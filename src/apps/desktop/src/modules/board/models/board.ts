@@ -123,14 +123,6 @@ export function neighbourStatus(
   return COLUMNS[index + step]?.status ?? null;
 }
 
-/**
- * Where a drop on a column sends a card: nothing when the column is the
- * card's own, so a drop never stores a change (0027/FR-007).
- */
-export function dropStatus(card: Card, target: CardStatus): CardStatus | null {
-  return card.status === target ? null : target;
-}
-
 /** The statuses a card can move to from the Actions list, in column order. */
 export function moveTargets(card: Card): Column[] {
   return COLUMNS.filter((column) => column.status !== card.status);

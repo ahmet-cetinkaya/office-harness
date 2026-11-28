@@ -9,7 +9,6 @@
   import {
     COLUMNS,
     cardsIn,
-    dropStatus,
     isBoardEmpty,
     placeText,
     type CardStatus,
@@ -92,11 +91,9 @@
     void controller.shiftCard(cardId, step);
   }
 
+  // The controller sends nothing for the card's own column and says so.
   function dropCard(cardId: string, status: CardStatus): void {
-    const card = snapshot.cards.find((candidate) => candidate.id === cardId);
-    if (card === undefined) return;
-    const target = dropStatus(card, status);
-    if (target !== null) void controller.moveCard(cardId, target);
+    void controller.moveCard(cardId, status);
   }
 </script>
 

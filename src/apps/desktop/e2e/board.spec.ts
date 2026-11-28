@@ -255,7 +255,7 @@ test("the keyboard alone makes a card, opens and closes its details, and moves i
   expect(await sentFields(page, "board.move")).toHaveLength(3);
 });
 
-test("a pointer drop moves five cards, and a drop on the card's own column changes nothing (0027/SC-002)", async ({
+test("a pointer drop moves five cards, and a drop on the card's own column says that it is already there (0027/SC-002, FR-007)", async ({
   page,
 }) => {
   const titles = ["One", "Two", "Three", "Four", "Five"];
@@ -277,10 +277,11 @@ test("a pointer drop moves five cards, and a drop on the card's own column chang
   await expectCounts(page, { todo: 0, doing: 5, blocked: 0, done: 0 });
   expect(await sentFields(page, "board.move")).toHaveLength(5);
 
+  await recordAnnouncements(page);
   await titleButton(page, "One")
     .locator("xpath=ancestor::li[1]")
     .dragTo(column(page, "doing"));
-  await page.waitForTimeout(300);
+  await expectLastAnnouncement(page, "One is already in Doing");
   expect(await sentFields(page, "board.move")).toHaveLength(5);
   const kept = await keptCards(page);
   expect(kept.every((row) => row.status === "doing")).toBe(true);

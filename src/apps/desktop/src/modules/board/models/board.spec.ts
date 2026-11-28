@@ -3,7 +3,6 @@
 import { describe, expect, test } from "bun:test";
 import {
   cardsIn,
-  dropStatus,
   isBoardEmpty,
   moveTargets,
   neighbourStatus,
@@ -69,11 +68,6 @@ describe("board moves", () => {
     expect(neighbourStatus("todo", -1)).toBeNull();
     expect(neighbourStatus("todo", 1)).toBe("doing");
     expect(neighbourStatus("done", 1)).toBeNull();
-  });
-
-  test("a drop on the own column sends nothing", () => {
-    expect(dropStatus(card(), "todo")).toBeNull();
-    expect(dropStatus(card(), "done")).toBe("done");
   });
 
   test("the Actions list offers every other column", () => {
