@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[package]
+name = "board-presentation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+board-application = { path = "../application" }
+board-domain = { path = "../domain" }
+serde_json.workspace = true
+wire = { path = "../../../shared/wire" }
+
+[lints]
+workspace = true

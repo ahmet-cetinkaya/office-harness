@@ -15,6 +15,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
 
 use super::agent_requests::AgentGateway;
+use super::board_requests::BoardGateway;
 use super::dispatcher::Dispatcher;
 use super::event_hub::EventHub;
 use super::hierarchy_requests::HierarchyGateway;
@@ -368,6 +369,15 @@ fn template_gateway(services: &Services) -> TemplateGateway {
     )
 }
 
+/// The user's `board.*` requests, over the board services.
+fn board_gateway(services: &Services) -> BoardGateway {
+    BoardGateway::new(
+        Arc::clone(&services.board.handlers),
+        services.events.clone(),
+        services.storage_alerts.clone(),
+    )
+}
+
 impl Server {
     /// Startup steps 7 and 8: binds `127.0.0.1` on a free port and writes
     /// `server.json`. The server never binds another interface.
@@ -498,6 +508,7 @@ impl Server {
             resume,
             temps,
             schedules,
+            board: board_gateway(services),
             events,
             restart: RestartSignal::default(),
             token_generations: services.access.token_store.subscribe(),
