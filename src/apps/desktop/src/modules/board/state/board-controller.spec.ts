@@ -453,6 +453,17 @@ describe("board controller new cards", () => {
     expect(controller.snapshot.announcement).toStartWith("was not added");
   });
 
+  test("a new card is a change in flight from its save to its answer", async () => {
+    const answer = deferred<unknown>();
+    const { controller } = await loaded(() => answer.promise, []);
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+    const saving = controller.createCard(draft, "key-1");
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+    answer.reject(refusal);
+    await saving;
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+  });
+
   test("no answer in time is not confirmed, with the notice and no card", async () => {
     const { controller } = await loaded(() => new Promise(() => {}), []);
     const outcome = await controller.createCard(draft, "key-1");

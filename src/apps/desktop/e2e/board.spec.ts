@@ -740,6 +740,32 @@ test("a result spoken by the board is not spoken again when the board view close
   expect(await liveRegionsInTree(page)).toEqual(PANEL_REGION_AND_BOARD_REGION);
 });
 
+test("a new card that gets no answer after the board view closed is spoken by one live region that was in the tree empty before (0028/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+  await page.getByRole("button", { name: "New card" }).click();
+  const form = page.getByRole("dialog", { name: "New card" });
+  await form.getByLabel("Title").fill("Slow");
+  await form.getByRole("button", { name: "Save card" }).click();
+
+  await page.evaluate(() =>
+    window.__mockCore.push({ status: "not_reachable" }),
+  );
+  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect
+    .poll(async () => (await liveRegionsInTree(page)).filter(Boolean))
+    .toEqual([]);
+  await expect
+    .poll(async () =>
+      (await liveRegionsInTree(page)).filter((text) =>
+        text.includes("Not confirmed: Slow may not have"),
+      ),
+    )
+    .toHaveLength(1);
+});
+
 test("a refusal with the same text as the one before is spoken again (0028/FR-006)", async ({
   page,
 }) => {

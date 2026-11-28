@@ -50,8 +50,9 @@ export interface BoardSnapshot {
   /** True while the board view is open; the app mounts the live region by it. */
   isViewOpen: boolean;
   /**
-   * True while a move waits for its answer or for the read that follows a
-   * lost one; the app mounts the live region by it, before the result comes.
+   * True while a move or a new card waits for its answer, or a move for the
+   * read that follows a lost one; the app mounts the live region by it,
+   * before the result comes.
    */
   hasChangesInFlight: boolean;
 }
@@ -126,6 +127,7 @@ export function createBoardController(
   const listeners = new Set<(snapshot: BoardSnapshot) => void>();
   let snapshot: BoardSnapshot = INITIAL_BOARD;
   let latestRead = 0;
+  let pendingCreates = 0;
 
   function displayedCards(): Card[] {
     return [...confirmed.values()]
@@ -141,7 +143,7 @@ export function createBoardController(
       ...snapshot,
       ...changes,
       cards: displayedCards(),
-      hasChangesInFlight: queues.size > 0,
+      hasChangesInFlight: queues.size > 0 || pendingCreates > 0,
     };
     for (const listener of listeners) listener(snapshot);
   }
@@ -368,6 +370,7 @@ export function createBoardController(
     draft: CardDraft,
     requestKey: string,
   ): Promise<CreateOutcome> {
+    pendingCreates += 1;
     publish({ notice: null, alreadyThere: null });
     try {
       const { card } = await service.create({ ...draft, requestKey });
@@ -392,6 +395,9 @@ export function createBoardController(
       announce(text, { notice: isNotConfirmed ? text : snapshot.notice });
       if (isNotConfirmed) void load();
       return { saved: false, problems, message, isNotConfirmed };
+    } finally {
+      pendingCreates -= 1;
+      publish();
     }
   }
 
