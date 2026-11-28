@@ -37,6 +37,8 @@ const TALL = { width: 1280, height: 1400 };
 const PHONE = { width: 360, height: 800 };
 /** A 1280 by 720 window at 200% zoom. */
 const ZOOMED = { width: 640, height: 360 };
+/** 0027/FR-002: an empty board says that it has no cards. */
+const EMPTY_BOARD_TEXT = "The board has no cards yet.";
 const NO_ANSWER_REASON = "The office did not answer within 2 seconds.";
 
 const AGENT_SEED: OfficeSeed["agents"] = [
@@ -186,9 +188,18 @@ test("the board opens from the panel and from the scene with four empty columns 
     ).toBeVisible();
   }
   await expect(page.getByText("No cards.")).toHaveCount(0);
+  await expect(page.getByText(EMPTY_BOARD_TEXT)).toHaveCount(0);
 
   await expectCounts(page, { todo: 0, doing: 0, blocked: 0, done: 0 });
   await expect(page.getByText("No cards.")).toHaveCount(4);
+  await expect(page.getByText(EMPTY_BOARD_TEXT)).toBeVisible();
+
+  await page.getByRole("button", { name: "New card" }).click();
+  const form = page.getByRole("dialog", { name: "New card" });
+  await form.getByLabel("Title").fill("First card");
+  await form.getByRole("button", { name: "Save card" }).click();
+  await expect(column(page, "todo")).toContainText("First card");
+  await expect(page.getByText(EMPTY_BOARD_TEXT)).toHaveCount(0);
 
   await page.getByRole("button", { name: "Back to the panel" }).click();
   await expect(
@@ -196,7 +207,7 @@ test("the board opens from the panel and from the scene with four empty columns 
   ).toBeVisible();
   await page.getByRole("button", { name: "To the scene" }).click();
   await page.getByRole("button", { name: "Task board", exact: true }).click();
-  await expectCounts(page, { todo: 0, doing: 0, blocked: 0, done: 0 });
+  await expectCounts(page, { todo: 1, doing: 0, blocked: 0, done: 0 });
 });
 
 test("the keyboard alone makes a card, opens and closes its details, and moves it through every column (0027/SC-002)", async ({

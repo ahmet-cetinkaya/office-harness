@@ -88,6 +88,14 @@ export function cardsIn(cards: readonly Card[], status: CardStatus): Card[] {
     .sort((first, second) => first.seq - second.seq);
 }
 
+/** True once the board is loaded and holds no card; before that it is unknown. */
+export function isBoardEmpty(
+  cards: readonly Card[],
+  isLoaded: boolean,
+): boolean {
+  return isLoaded && cards.length === 0;
+}
+
 /** The place of a card: 1-based rank by `seq` in its column, and the count. */
 export function placeOf(
   cards: readonly Card[],

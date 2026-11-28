@@ -10,6 +10,7 @@
     COLUMNS,
     cardsIn,
     dropStatus,
+    isBoardEmpty,
     placeText,
     type CardStatus,
   } from "../models/board";
@@ -126,6 +127,10 @@
         Try again
       </Button>
     </div>
+  {:else if isBoardEmpty(snapshot.cards, snapshot.phase === "ready")}
+    <p class="text-neutral-700">
+      The board has no cards yet. Use New card to add the first one.
+    </p>
   {/if}
 
   <!-- A focus change anywhere in the board ends or keeps the focus rule. -->

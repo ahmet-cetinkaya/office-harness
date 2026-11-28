@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   cardsIn,
   dropStatus,
+  isBoardEmpty,
   moveTargets,
   neighbourStatus,
   placeOf,
@@ -79,5 +80,13 @@ describe("board moves", () => {
     expect(moveTargets(card({ status: "doing" })).map((c) => c.status)).toEqual(
       ["todo", "blocked", "done"],
     );
+  });
+});
+
+describe("empty board", () => {
+  test("the board is empty only when it is loaded and has no cards", () => {
+    expect(isBoardEmpty([], true)).toBe(true);
+    expect(isBoardEmpty([], false)).toBe(false);
+    expect(isBoardEmpty([card()], true)).toBe(false);
   });
 });
