@@ -313,9 +313,19 @@ test("a pointer drop moves five cards, and a drop on the card's own column says 
     .locator("xpath=ancestor::li[1]")
     .dragTo(column(page, "doing"));
   await expectLastAnnouncement(page, "One is already in Doing");
+  const visibleText = page
+    .locator("p:not([aria-live])")
+    .getByText("One is already in Doing");
+  await expect(visibleText).toBeVisible();
   expect(await sentFields(page, "board.move")).toHaveLength(5);
   const kept = await keptCards(page);
   expect(kept.every((row) => row.status === "doing")).toBe(true);
+
+  // The next change clears the visible text.
+  await titleButton(page, "Two")
+    .locator("xpath=ancestor::li[1]")
+    .dragTo(column(page, "todo"));
+  await expect(visibleText).toHaveCount(0);
 });
 
 test("the live region says each of 10 moves and 3 refusals of this window and nothing for another window (0027/SC-003, 0028/SC-004)", async ({

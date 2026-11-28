@@ -260,6 +260,14 @@ describe("board controller moves", () => {
     await controller.moveCard("c1", "todo");
     expect(kinds()).not.toContain("board.move");
     expect(controller.snapshot.announcement).toBe("Fix it is already in To do");
+    expect(controller.snapshot.alreadyThere).toBe("Fix it is already in To do");
+  });
+
+  test("the already there text clears on the next move", async () => {
+    const { controller } = await loaded(() => moved({}));
+    await controller.moveCard("c1", "todo");
+    await controller.moveCard("c1", "doing");
+    expect(controller.snapshot.alreadyThere).toBeNull();
   });
 
   test("a key move past an edge sends nothing and says so", async () => {

@@ -38,6 +38,11 @@ export interface BoardSnapshot {
   cards: Card[];
   /** A change of this window that the office did not keep, or null. */
   notice: string | null;
+  /**
+   * Says in the window that a card is already in the column where it was
+   * moved; the next change clears it. Null when there is nothing to say.
+   */
+  alreadyThere: string | null;
   /** The text for the live region; only this window's changes set it. */
   announcement: string | null;
   /** Counts the announcements, so a repeated text is spoken again. */
@@ -71,6 +76,7 @@ export const INITIAL_BOARD: BoardSnapshot = {
   failure: null,
   cards: [],
   notice: null,
+  alreadyThere: null,
   announcement: null,
   announcementCount: 0,
   isViewOpen: false,
@@ -178,6 +184,11 @@ export function createBoardController(
     });
   }
 
+  function announceAlreadyThere(card: Card): void {
+    const text = alreadyInText(card.title, card.status);
+    announce(text, { alreadyThere: text });
+  }
+
   /** The text of a failed change, as the notice and the announcement. */
   function failureText(
     rejection: unknown,
@@ -198,13 +209,13 @@ export function createBoardController(
   function showMove(cardId: string, status: CardStatus): void {
     const lastSeq = Math.max(0, ...displayedCards().map((card) => card.seq));
     shown.set(cardId, { status, seq: lastSeq + 1 });
-    publish({ notice: null });
+    publish({ notice: null, alreadyThere: null });
   }
 
   function announceKept(change: CardChange): void {
     const { card } = change;
     if (!change.flag) {
-      announce(alreadyInText(card.title, card.status));
+      announceAlreadyThere(card);
       return;
     }
     const { place, total } = placeOf([...confirmed.values()], card);
@@ -248,7 +259,7 @@ export function createBoardController(
     const card = snapshot.cards.find((candidate) => candidate.id === cardId);
     if (card === undefined) return;
     if (card.status === status) {
-      announce(alreadyInText(card.title, status));
+      announceAlreadyThere(card);
       return;
     }
     showMove(cardId, status);
@@ -285,7 +296,7 @@ export function createBoardController(
     draft: CardDraft,
     requestKey: string,
   ): Promise<CreateOutcome> {
-    publish({ notice: null });
+    publish({ notice: null, alreadyThere: null });
     try {
       const { card } = await service.create({ ...draft, requestKey });
       keep(card);
@@ -339,7 +350,7 @@ export function createBoardController(
 
     /** The board view closed. */
     close(): void {
-      publish({ isViewOpen: false });
+      publish({ isViewOpen: false, alreadyThere: null });
     },
 
     dismissNotice(): void {

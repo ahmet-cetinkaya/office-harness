@@ -116,6 +116,10 @@
     </div>
   </div>
 
+  {#if snapshot.alreadyThere !== null}
+    <p class="text-neutral-900">{snapshot.alreadyThere}</p>
+  {/if}
+
   {#if snapshot.phase === "loading"}
     <p role="status" class="text-neutral-700">Loading the board.</p>
   {:else if snapshot.phase === "failed"}
