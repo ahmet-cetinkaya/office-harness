@@ -352,6 +352,20 @@ describe("board controller new cards", () => {
     expect(controller.snapshot.announcement).toContain("was not added");
   });
 
+  test("closing the view drops a pending added announcement", async () => {
+    const { controller } = await loaded(
+      () => ({
+        card: card({ id: "n", title: "New", seq: 1 }),
+        repeated: false,
+      }),
+      [],
+    );
+    await controller.createCard(draft, "key-1");
+    controller.close();
+    await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
+    expect(controller.snapshot.announcement).toBeNull();
+  });
+
   test("a blank title is trimmed in the refusal text", async () => {
     const { controller } = await loaded(() => {
       throw new CoreRequestError("invalid", "title blank");

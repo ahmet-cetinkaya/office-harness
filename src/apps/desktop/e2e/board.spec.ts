@@ -670,6 +670,32 @@ test("a refused, a not confirmed and a kept new card are each spoken by one live
   await expectOneLiveRegionInTree(page, "Fast, added to To do");
 });
 
+test("a result that arrives while the details dialog is open is spoken by the one live region in it (0028/FR-006, SC-004)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+  await moveWithActions(page, "Write", "doing");
+  await titleButton(page, "Write").click();
+  await expect(page.getByRole("dialog", { name: "Write" })).toBeVisible();
+  await expectOneLiveRegionInTree(page, "Not confirmed: Write may not have");
+});
+
+test("a dialog that opens after a result starts with an empty live region (0028/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() =>
+    window.__mockCore.board.failNext("refused", "the office is busy"),
+  );
+  await moveWithActions(page, "Write", "doing");
+  await expectOneLiveRegionInTree(page, "Write was not moved");
+
+  await page.getByRole("button", { name: "New card" }).click();
+  await expect(page.getByRole("dialog", { name: "New card" })).toBeVisible();
+  await expect.poll(() => liveRegionsInTree(page)).toEqual([""]);
+});
+
 test("a refusal with the same text as the one before is spoken again (0028/FR-006)", async ({
   page,
 }) => {

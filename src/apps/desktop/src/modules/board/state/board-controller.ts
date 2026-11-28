@@ -196,8 +196,14 @@ export function createBoardController(
   // behind a dialog is hidden from a screen reader until the dialog is gone.
   // The text is written after that, into the region that stays.
   function announceAfterFormCloses(text: string): void {
-    setTimeout(() => announce(text), FORM_CLOSE_SETTLE_MS);
+    clearTimeout(pendingAddedAnnouncement);
+    pendingAddedAnnouncement = setTimeout(
+      () => announce(text),
+      FORM_CLOSE_SETTLE_MS,
+    );
   }
+
+  let pendingAddedAnnouncement: ReturnType<typeof setTimeout> | undefined;
 
   function announceAlreadyThere(card: Card): void {
     const text = alreadyInText(card.title, card.status);
@@ -370,6 +376,9 @@ export function createBoardController(
 
     /** The board view closed. */
     close(): void {
+      // Dropped on purpose: a kept card is not a failure, so no region outside
+      // the board view needs its text, and a failure is announced at once.
+      clearTimeout(pendingAddedAnnouncement);
       publish({ isViewOpen: false, alreadyThere: null });
     },
 

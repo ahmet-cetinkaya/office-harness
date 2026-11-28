@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
@@ -14,10 +15,12 @@
     card: Card;
     /** "Column, n of m". */
     description: string;
+    /** The board's live region, which this dialog holds while it is open. */
+    announcer: Snippet;
     onclose: () => void;
   }
 
-  let { controller, card, description, onclose }: Props = $props();
+  let { controller, card, description, announcer, onclose }: Props = $props();
 
   // The note is read when the dialog opens, not kept in the list (0027 D6).
   let outcome = $state<DetailsOutcome | null>(null);
@@ -29,6 +32,7 @@
 </script>
 
 <Dialog title={card.title} {onclose}>
+  {@render announcer()}
   <p class="text-sm text-neutral-700">{description}</p>
   {#if outcome === null}
     <p role="status" class="text-neutral-700">Loading the note.</p>

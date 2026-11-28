@@ -2,8 +2,8 @@
 <script lang="ts">
   import { tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
-  import Announcer from "$shared/ui/announcer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import BoardAnnouncer from "../components/board-announcer.svelte";
   import BoardColumn from "../components/board-column.svelte";
   import CardDetails from "../components/card-details.svelte";
   import CardForm from "../components/card-form.svelte";
@@ -160,19 +160,21 @@
   </div>
 </section>
 
-<!-- A modal dialog hides the page behind it from a screen reader, so while the
-  form is open the form holds the one region, and this one is not mounted. -->
-{#if formStatus === null}
-  <Announcer
-    role="status"
+<!-- A modal dialog hides the page behind it from a screen reader, so the one
+  region is mounted in the open dialog, or here when no dialog is open. -->
+{#snippet announcer()}
+  <BoardAnnouncer
     announcement={snapshot.announcement}
     count={snapshot.announcementCount}
   />
-{:else}
+{/snippet}
+{#if formStatus === null && detailsCard === null}
+  {@render announcer()}
+{/if}
+{#if formStatus !== null}
   <CardForm
     initialStatus={formStatus}
-    announcement={snapshot.announcement}
-    announcementCount={snapshot.announcementCount}
+    {announcer}
     onsave={controller.createCard}
     onclose={() => (formStatus = null)}
   />
@@ -182,6 +184,7 @@
     {controller}
     card={detailsCard}
     description={placeText(snapshot.cards, detailsCard)}
+    {announcer}
     onclose={() => (detailsCardId = null)}
   />
 {/if}
