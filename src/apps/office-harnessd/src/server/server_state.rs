@@ -14,6 +14,7 @@ use tokio::sync::{Semaphore, watch};
 use crate::bridges::DirectiveJournalBridge;
 
 use super::agent_requests::AgentGateway;
+use super::board_requests::BoardGateway;
 use super::dispatcher::Dispatcher;
 use super::event_hub::EventHub;
 use super::hierarchy_requests::HierarchyGateway;
@@ -80,6 +81,9 @@ pub struct ServerState {
     /// The user's `schedule.*` requests (0025). The agent connection never
     /// routes requests to it; the agent-call gateway refuses them.
     pub schedules: ScheduleGateway,
+    /// The user's `board.*` requests (0027). The agent connection never
+    /// routes requests to it; the agent-call gateway refuses them.
+    pub board: BoardGateway,
     pub events: EventHub,
     /// Raised by `server.restart`.
     pub restart: RestartSignal,

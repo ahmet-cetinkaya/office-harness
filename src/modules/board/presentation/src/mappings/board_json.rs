@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use board_application::common::models::CardSummary;
+use board_domain::{BoardRule, Card, TextRule};
+use serde_json::{Map, Value, json};
+use wire::Event;
+
+const CARD_CHANGED_EVENT: &str = "board.card_changed";
+
+/// The wire form of a card without its note: what the list, an answer, and an
+/// event carry.
+#[must_use]
+pub fn card_summary_json(card: &CardSummary) -> Value {
+    json!({
+        "id": card.id.to_string(),
+        "title": card.title.as_str(),
+        "status": card.status.as_text(),
+        "seq": card.seq,
+        "version": card.version,
+    })
+}
+
+/// The wire form of a card with its note, for `board.get` only.
+#[must_use]
+pub fn card_json(card: &Card) -> Value {
+    json!({
+        "id": card.id.to_string(),
+        "title": card.title.as_str(),
+        "note": card.note.as_str(),
+        "status": card.status.as_text(),
+        "seq": card.seq,
+        "version": card.version,
+    })
+}
+
+fn rule_code(rule: TextRule) -> &'static str {
+    match rule {
+        TextRule::Blank => "blank",
+        TextRule::TooLong { .. } => "too_long",
+        TextRule::ControlCharacter => "control_character",
+        TextRule::FormatCharacter => "format_character",
+    }
+}
+
+/// The `fields` array of an `invalid` answer: each failing field with its
+/// rule as a code and as a sentence.
+#[must_use]
+pub fn rules_json(rules: &[BoardRule]) -> Value {
+    Value::Array(
+        rules
+            .iter()
+            .map(|entry| {
+                json!({
+                    "field": entry.field,
+                    "rule": rule_code(entry.rule),
+                    "message": entry.rule.to_string(),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// `board.card_changed`: the card after a kept change, without its note.
+#[must_use]
+pub fn card_changed_event(card: &CardSummary) -> Event {
+    let mut fields = Map::new();
+    fields.insert("card".to_owned(), card_summary_json(card));
+    Event::new(CARD_CHANGED_EVENT, fields)
+}

@@ -257,6 +257,13 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "audit_actions.action",
     "audit_actions.actor",
     "audit_actions.target_agent_id",
+    // Only the person writes a card, on the user connection; the agent
+    // connection is refused the whole `board.` prefix (0027).
+    "board_cards.id",
+    "board_cards.note",
+    "board_cards.request_key",
+    "board_cards.status",
+    "board_cards.title",
     "hierarchy_holds.scope",
     "hierarchy_holds.set_by",
     "hierarchy_team_members.agent_id",

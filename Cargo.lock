@@ -582,6 +582,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "board-presentation"
+version = "0.1.0"
+dependencies = [
+ "board-application",
+ "board-domain",
+ "serde_json",
+ "wire",
+]
+
+[[package]]
 name = "brotli"
 version = "9.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3214,7 +3224,9 @@ dependencies = [
  "audit-presentation",
  "auto-launch",
  "axum",
+ "board-application",
  "board-infrastructure",
+ "board-presentation",
  "console-control",
  "directories",
  "futures-util",

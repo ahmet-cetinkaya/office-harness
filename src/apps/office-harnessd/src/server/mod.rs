@@ -2,6 +2,7 @@
 
 mod agent_call;
 mod agent_requests;
+mod board_requests;
 mod channel_subscriber;
 mod connection;
 mod dispatcher;
@@ -37,6 +38,7 @@ mod upgrade_check;
 
 pub use agent_call::recorded_and_published;
 pub use agent_requests::AgentGateway;
+pub use board_requests::BoardGateway;
 pub use event_hub::EventHub;
 pub use hierarchy_requests::HierarchyGateway;
 pub use hold_requests::{HoldGateway, hold_changed_event};

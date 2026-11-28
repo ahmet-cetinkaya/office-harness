@@ -10,6 +10,7 @@ use wire::{CLOSE_TRY_AGAIN_LATER, CLOSE_UNAUTHORIZED, ErrorCode, Request, Respon
 
 use super::agent_call::serve_agent_connection;
 use super::agent_requests::AgentGateway;
+use super::board_requests::BoardGateway;
 use super::handshake::{Authenticated, HandshakeFailure, authenticate};
 use super::hierarchy_requests::HierarchyGateway;
 use super::hold_requests::HoldGateway;
@@ -311,6 +312,14 @@ async fn answer_request(
             spawn_answer(
                 responses.clone(),
                 async move { schedules.handle(request).await },
+            );
+            return Ok(());
+        }
+        Some(request) if BoardGateway::accepts(&request.kind) => {
+            let board = state.board.clone();
+            spawn_answer(
+                responses.clone(),
+                async move { board.handle(request).await },
             );
             return Ok(());
         }

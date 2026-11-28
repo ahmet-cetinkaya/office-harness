@@ -90,7 +90,7 @@ pub async fn serve_office_with(
     serve_bound(bind_office_with(options, login, quiet_period_ms).await)
 }
 
-fn serve_bound(mut office: RunningOffice) -> ServingOffice {
+pub fn serve_bound(mut office: RunningOffice) -> ServingOffice {
     let server = office.server.take().expect("bound server");
     let (stop, stopped) = oneshot::channel::<()>();
     let task = tokio::spawn(async move {
