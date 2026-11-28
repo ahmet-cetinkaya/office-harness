@@ -7,7 +7,11 @@ import type {
   NeedsYouItem,
   NeedsYouKind,
 } from "../src/modules/needs-you/models/needs-you";
-import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import {
+  installMockCore,
+  sentTerminalInputs,
+  type OfficeSeed,
+} from "./support/mock-core";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const JUMP_KEY = "Control+Shift+F11";
@@ -152,15 +156,6 @@ async function readAgentIds(page: Page): Promise<string[]> {
     agent_id: string;
   }[];
   return fields.map((field) => field.agent_id);
-}
-
-async function sentTerminalInputs(page: Page): Promise<string[]> {
-  return (await requestsOf(page, "terminal.input")).map((fields) =>
-    Buffer.from(
-      String((fields as { data?: string }).data),
-      "base64",
-    ).toString(),
-  );
 }
 
 test.describe("the Needs you section", () => {

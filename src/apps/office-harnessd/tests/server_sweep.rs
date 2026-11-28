@@ -307,6 +307,41 @@ impl Scenario {
             .expect("entries")
     }
 
+    /// What a failed plan assertion needs to tell which process the sweep did
+    /// not count: the plan entry, the stored rows with their agent names and
+    /// sweep outcomes, and the `end_leftover` entries. Built only on failure.
+    fn sweep_dump(&self, plan_entry: &Value) -> String {
+        let database = self.database();
+        let mut statement = database
+            .prepare(
+                "SELECT a.name, p.session_id, p.pid, p.kind, p.state, p.sweep_outcome \
+                 FROM agent_session_processes p \
+                 JOIN agent_sessions s ON s.id = p.session_id \
+                 JOIN agent_agents a ON a.id = s.agent_id ORDER BY p.id",
+            )
+            .expect("prepare the dump");
+        let rows: Vec<String> = statement
+            .query_map([], |row| {
+                Ok(format!(
+                    "agent {:?}, session {}, pid {}, kind {}, state {}, outcome {:?}",
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                ))
+            })
+            .expect("query the dump")
+            .collect::<Result<_, _>>()
+            .expect("dump rows");
+        format!(
+            "plan entry: {plan_entry}\nstored rows:\n{}\nsweep entries:\n{:#?}",
+            rows.join("\n"),
+            self.sweep_entries()
+        )
+    }
+
     fn entry_for(&self, pid: u32) -> SweepEntry {
         let mut found: Vec<SweepEntry> = self
             .sweep_entries()
@@ -953,7 +988,10 @@ async fn the_plan_says_for_each_lost_session_what_the_sweep_found() {
     ];
     for (agent, finding, warns) in expectations {
         let entry = plan_entry(&plan, agent);
-        assert_eq!(entry["unclean_stop"], finding, "{entry}");
-        assert_eq!(entry["after_unclean_stop"], warns, "{entry}");
+        assert!(
+            entry["unclean_stop"] == finding && entry["after_unclean_stop"] == warns,
+            "expected {finding} and warning {warns}, the plan says:\n{}",
+            scenario.sweep_dump(entry)
+        );
     }
 }

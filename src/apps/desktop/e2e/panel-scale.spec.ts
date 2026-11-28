@@ -3,7 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
-import { installMockCore } from "./support/mock-core";
+import { installMockCore, sentTerminalInputs } from "./support/mock-core";
 
 // 0003/SC-001 and SC-007 name 30 agents in 3 projects: 3 projects of 10.
 const PROJECT_COUNT = 3;
@@ -34,21 +34,6 @@ const AGENTS: Agent[] = Array.from({ length: AGENT_COUNT }, (_, index) => ({
   created_at: 1_700_000_000_000 + index,
   last_line: null,
 }));
-
-/** The text that the mock core received as terminal input. */
-async function sentTerminalInputs(page: Page): Promise<string> {
-  const calls = await page.evaluate(() => window.__mockCore.calls);
-  return calls
-    .filter(
-      (call) =>
-        call.command === "send_request" && call.args.kind === "terminal.input",
-    )
-    .map((call) => {
-      const fields = call.args.fields as { data?: unknown } | undefined;
-      return Buffer.from(String(fields?.data ?? ""), "base64").toString();
-    })
-    .join("");
-}
 
 function rowName(index: number, status: string): string {
   const project = PROJECTS[Math.floor(index / AGENTS_PER_PROJECT)].name;
@@ -141,6 +126,8 @@ test("the person finds the waiting agent among 30 and types within 10 seconds (S
   await expect(input).toBeFocused();
   await page.keyboard.type("y");
 
-  await expect.poll(() => sentTerminalInputs(page)).toBe("y");
+  await expect
+    .poll(async () => (await sentTerminalInputs(page)).join(""))
+    .toBe("y");
   expect(Date.now() - started).toBeLessThan(FIND_AND_TYPE_LIMIT_MS);
 });

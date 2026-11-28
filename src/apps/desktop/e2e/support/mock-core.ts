@@ -3015,3 +3015,17 @@ export async function installMockCore(
     });
   }, seeded);
 }
+
+/** The text of each `terminal.input` request that the mock core received. */
+export async function sentTerminalInputs(page: Page): Promise<string[]> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls
+    .filter(
+      (call) =>
+        call.command === "send_request" && call.args.kind === "terminal.input",
+    )
+    .map((call) => {
+      const fields = call.args.fields as { data?: unknown } | undefined;
+      return Buffer.from(String(fields?.data ?? ""), "base64").toString();
+    });
+}
