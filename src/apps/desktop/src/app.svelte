@@ -12,6 +12,7 @@
   } from "./core/connection";
   import { LoginStartPanel, NotAuthorizedView } from "./modules/access";
   import { createPanelStore, PanelView } from "./modules/panel";
+  import { BoardView, INITIAL_BOARD } from "./modules/board";
   import { SceneView } from "./modules/office-scene";
   import { createLastViewWriter } from "./modules/office-scene/state/last-view";
   import {
@@ -24,6 +25,7 @@
     INITIAL_TEMPLATES,
   } from "./modules/template";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import Announcer from "$shared/ui/announcer.svelte";
   import StatusPanel from "$shared/ui/status-panel.svelte";
   import Button from "$shared/ui/button.svelte";
 
@@ -58,7 +60,11 @@
     panel.setSceneOpenAgent(openView === "scene" ? openAgentId : null);
   });
   $effect(() => {
-    if (!isConnected || !panel.lastView.isRestored) return;
+    // The board is never the last view: the app opens the panel or the scene
+    // again (0027/PB-7), so a held write stays as the last one made there.
+    if (!isConnected || !panel.lastView.isRestored || openView === "board") {
+      return;
+    }
     const terminalOpen =
       openView === "scene"
         ? openAgentId !== null
@@ -98,6 +104,11 @@
   $effect(() => panel.templates.subscribe((next) => (templateSnapshot = next)));
   let treeSnapshot = $state(INITIAL_HIERARCHY);
   $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
+  // The board's notice and live region sit here, outside the board view, so
+  // a change that the office did not confirm is still said after the view is
+  // swapped for the not-reachable view (0028/FR-002).
+  let boardSnapshot = $state(INITIAL_BOARD);
+  $effect(() => panel.board.subscribe((next) => (boardSnapshot = next)));
 
   onMount(() => {
     void connection.start();
@@ -113,6 +124,7 @@
     void panel.needsYou.watch();
     void hierarchy.watch();
     void panel.templates.watch();
+    void panel.board.watch();
     void osNotificationTap();
   });
 
@@ -127,6 +139,7 @@
       void panel.needsYou.load();
       void hierarchy.load();
       void panel.templates.load();
+      void panel.board.load();
       // The jump key is unbound while the focus shortcut holds it, in the
       // scene too, so the shared copy loads before any view needs it.
       void sharedFocusShortcut(client);
@@ -201,13 +214,41 @@
         <Button variant="secondary" onclick={() => panel.switchView("scene")}
           >To the scene</Button
         >
-      {:else}
-        <Button variant="secondary" onclick={() => panel.switchView("panel")}
-          >To the panel</Button
-        >
+      {:else if openView === "scene"}
+        <!-- The scene region holds every desk as a button, so the Board
+          button stays in this row, outside the region. -->
+        <div class="flex flex-wrap gap-3">
+          <Button variant="secondary" onclick={() => panel.switchView("panel")}
+            >To the panel</Button
+          >
+          <Button variant="secondary" onclick={() => panel.switchView("board")}
+            >Task board</Button
+          >
+        </div>
       {/if}
     </div>
-    {#if openView === "panel"}
+    {#if boardSnapshot.notice !== null}
+      <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
+        <FailureMessage
+          lead="The board did not keep a change."
+          message={boardSnapshot.notice}
+          isAnnounced={false}
+        />
+        <div>
+          <Button variant="secondary" onclick={panel.board.dismissNotice}>
+            Dismiss
+          </Button>
+        </div>
+      </div>
+    {/if}
+    {#if openView === "board"}
+      <div class="mx-auto max-w-6xl p-6">
+        <BoardView
+          controller={panel.board}
+          onback={() => panel.switchView("panel")}
+        />
+      </div>
+    {:else if openView === "panel"}
       <PanelView store={panel} {hierarchy}>
         {#snippet side()}
           <HierarchyView
@@ -243,5 +284,15 @@
       />
     {/if}
     <LoginStartPanel {client} />
+  {/if}
+  <!-- The open board view speaks for itself, so that its form dialog can hold
+    the region while it is open. This one is for the notice that stays after
+    the board view is left. -->
+  {#if !boardSnapshot.isViewOpen && boardSnapshot.notice !== null}
+    <Announcer
+      role="status"
+      announcement={boardSnapshot.announcement}
+      count={boardSnapshot.announcementCount}
+    />
   {/if}
 </main>

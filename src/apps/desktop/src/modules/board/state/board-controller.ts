@@ -1,0 +1,404 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import {
+  CORE_UNAVAILABLE,
+  NOT_CONNECTED,
+  toCoreRequestError,
+  type CoreClient,
+  type FieldFailure,
+  type ServerEvent,
+} from "../../../core/api";
+import {
+  addedText,
+  addNotConfirmedText,
+  addRefusedText,
+  alreadyInText,
+  atEdgeText,
+  movedText,
+  moveNotConfirmedText,
+  moveRefusedText,
+  neighbourStatus,
+  placeOf,
+  readCard,
+  type Card,
+  type CardDetails,
+  type CardStatus,
+} from "../models/board";
+import {
+  createBoardService,
+  NOT_CONFIRMED,
+  type CardChange,
+} from "../services/board-service";
+
+export interface BoardSnapshot {
+  phase: "loading" | "ready" | "failed";
+  /** Why the first read failed, or null. */
+  failure: string | null;
+  /** The cards as shown: the office's cards with this window's moves applied. */
+  cards: Card[];
+  /** A change of this window that the office did not keep, or null. */
+  notice: string | null;
+  /**
+   * Says in the window that a card is already in the column where it was
+   * moved; the next change clears it. Null when there is nothing to say.
+   */
+  alreadyThere: string | null;
+  /** The text for the live region; only this window's changes set it. */
+  announcement: string | null;
+  /** Counts the announcements, so a repeated text is spoken again. */
+  announcementCount: number;
+  /** True while the board view is open; the app mounts the live region by it. */
+  isViewOpen: boolean;
+}
+
+/** What a save of a new card answered: it was kept, or why not. */
+export type CreateOutcome =
+  | { saved: true; card: Card }
+  | {
+      saved: false;
+      /** The failing fields, as the server words them; may be empty. */
+      problems: FieldFailure[];
+      message: string;
+      /** True when the card may be kept: the office did not answer. */
+      isNotConfirmed: boolean;
+    };
+
+export type DetailsOutcome = { card: CardDetails } | { failure: string };
+
+export interface CardDraft {
+  title: string;
+  note: string;
+  status: CardStatus;
+}
+
+export const INITIAL_BOARD: BoardSnapshot = {
+  phase: "loading",
+  failure: null,
+  cards: [],
+  notice: null,
+  alreadyThere: null,
+  announcement: null,
+  announcementCount: 0,
+  isViewOpen: false,
+};
+
+const EVENT_CARD_CHANGED = "board.card_changed";
+/** How long a closed form needs before the page behind it is spoken again. */
+export const FORM_CLOSE_SETTLE_MS = 150;
+const EVENT_RESYNC = "client.resync";
+const REQUEST_FAILED = "The request failed.";
+const NOT_REACHABLE_TEXT = "The background server is not reachable.";
+// The codes of a request that never got a server answer.
+const NO_ANSWER_CODES: readonly string[] = [
+  NOT_CONFIRMED,
+  CORE_UNAVAILABLE,
+  NOT_CONNECTED,
+];
+
+/** A move that this window shows before the office has answered. */
+interface ShownMove {
+  status: CardStatus;
+  seq: number;
+}
+
+/**
+ * Owns the board: the office's cards, this window's moves that wait for an
+ * answer, and the notice and announcement for this window's own changes. A
+ * card has one change in flight at a time; later moves of it wait and are sent
+ * with the version of the answer before, so a window never conflicts with
+ * itself (0028/FR-001).
+ */
+export function createBoardController(
+  client: CoreClient,
+  changeTimeoutMs?: number,
+) {
+  const service = createBoardService(client, changeTimeoutMs);
+  const confirmed = new Map<string, Card>();
+  const shown = new Map<string, ShownMove>();
+  // The targets of the moves of a card that still wait; the first is in flight.
+  const queues = new Map<string, CardStatus[]>();
+  const listeners = new Set<(snapshot: BoardSnapshot) => void>();
+  let snapshot: BoardSnapshot = INITIAL_BOARD;
+  let latestRead = 0;
+
+  function displayedCards(): Card[] {
+    return [...confirmed.values()]
+      .map((card) => {
+        const move = shown.get(card.id);
+        return move === undefined ? card : { ...card, ...move };
+      })
+      .sort((first, second) => first.seq - second.seq);
+  }
+
+  function publish(changes: Partial<BoardSnapshot> = {}): void {
+    snapshot = { ...snapshot, ...changes, cards: displayedCards() };
+    for (const listener of listeners) listener(snapshot);
+  }
+
+  const isNoAnswer = (rejection: unknown): boolean =>
+    NO_ANSWER_CODES.includes(toCoreRequestError(rejection).code);
+
+  /** The reason, with a lost server worded as the person knows it. */
+  function describe(rejection: unknown): string {
+    const error = toCoreRequestError(rejection);
+    if (error.code === NOT_CONNECTED || error.code === CORE_UNAVAILABLE) {
+      return NOT_REACHABLE_TEXT;
+    }
+    return error.message || REQUEST_FAILED;
+  }
+
+  /** Keeps the card unless the stored one is newer. */
+  function keep(card: Card): void {
+    const stored = confirmed.get(card.id);
+    if (stored === undefined || stored.version <= card.version) {
+      confirmed.set(card.id, card);
+    }
+  }
+
+  async function load(): Promise<void> {
+    const read = ++latestRead;
+    try {
+      const cards = await service.list();
+      if (read !== latestRead) return;
+      const listed = new Set(cards.map((card) => card.id));
+      for (const id of [...confirmed.keys()]) {
+        if (!listed.has(id)) confirmed.delete(id);
+      }
+      cards.forEach(keep);
+      publish({ phase: "ready", failure: null });
+    } catch (rejection) {
+      if (read !== latestRead || snapshot.phase === "ready") return;
+      publish({ phase: "failed", failure: describe(rejection) });
+    }
+  }
+
+  function handleEvent(event: ServerEvent): void {
+    if (event.type === EVENT_RESYNC) {
+      void load();
+      return;
+    }
+    if (event.type !== EVENT_CARD_CHANGED) return;
+    const card = readCard(event.card);
+    if (card === null) return;
+    keep(card);
+    publish();
+  }
+
+  function announce(text: string, changes: Partial<BoardSnapshot> = {}): void {
+    publish({
+      ...changes,
+      announcement: text,
+      announcementCount: snapshot.announcementCount + 1,
+    });
+  }
+
+  // A saved card closes the form, whose region leaves with it, and the page
+  // behind a dialog is hidden from a screen reader until the dialog is gone.
+  // The text is written after that, into the region that stays.
+  function announceAfterFormCloses(text: string): void {
+    clearTimeout(pendingAddedAnnouncement);
+    pendingAddedAnnouncement = setTimeout(
+      () => announce(text),
+      FORM_CLOSE_SETTLE_MS,
+    );
+  }
+
+  let pendingAddedAnnouncement: ReturnType<typeof setTimeout> | undefined;
+
+  function announceAlreadyThere(card: Card): void {
+    const text = alreadyInText(card.title, card.status);
+    announce(text, { alreadyThere: text });
+  }
+
+  /** The text of a failed change, as the notice and the announcement. */
+  function failureText(
+    rejection: unknown,
+    title: string,
+    texts: {
+      notConfirmed: typeof moveNotConfirmedText;
+      refused: typeof moveRefusedText;
+    },
+  ): string {
+    const reason = describe(rejection);
+    return isNoAnswer(rejection)
+      ? texts.notConfirmed(title, reason)
+      : texts.refused(title, reason);
+  }
+
+  // ---- moves ------------------------------------------------------------
+
+  function showMove(cardId: string, status: CardStatus): void {
+    const lastSeq = Math.max(0, ...displayedCards().map((card) => card.seq));
+    shown.set(cardId, { status, seq: lastSeq + 1 });
+    publish({ notice: null, alreadyThere: null });
+  }
+
+  function announceKept(change: CardChange): void {
+    const { card } = change;
+    if (!change.flag) {
+      announceAlreadyThere(card);
+      return;
+    }
+    const { place, total } = placeOf([...confirmed.values()], card);
+    announce(movedText(card.title, card.status, place, total));
+  }
+
+  /** Sends one move; resolves to whether the office kept (or knew) it. */
+  async function sendMove(card: Card, status: CardStatus): Promise<boolean> {
+    try {
+      const change = await service.move(card.id, status, card.version);
+      keep(change.card);
+      announceKept(change);
+      return true;
+    } catch (rejection) {
+      const text = failureText(rejection, card.title, {
+        notConfirmed: moveNotConfirmedText,
+        refused: moveRefusedText,
+      });
+      announce(text, { notice: text });
+      void load();
+      return false;
+    }
+  }
+
+  async function drainQueue(
+    cardId: string,
+    queue: CardStatus[],
+  ): Promise<void> {
+    while (queue.length > 0) {
+      const card = confirmed.get(cardId);
+      const isKept = card !== undefined && (await sendMove(card, queue[0]));
+      queue.shift();
+      if (!isKept) queue.length = 0;
+    }
+    queues.delete(cardId);
+    shown.delete(cardId);
+    publish();
+  }
+
+  async function moveCard(cardId: string, status: CardStatus): Promise<void> {
+    const card = snapshot.cards.find((candidate) => candidate.id === cardId);
+    if (card === undefined) return;
+    if (card.status === status) {
+      announceAlreadyThere(card);
+      return;
+    }
+    showMove(cardId, status);
+    const queue = queues.get(cardId);
+    if (queue !== undefined) {
+      queue.push(status);
+      return;
+    }
+    const started = [status];
+    queues.set(cardId, started);
+    await drainQueue(cardId, started);
+  }
+
+  async function shiftCard(cardId: string, step: -1 | 1): Promise<void> {
+    const card = snapshot.cards.find((candidate) => candidate.id === cardId);
+    if (card === undefined) return;
+    const status = neighbourStatus(card.status, step);
+    if (status === null) {
+      announce(atEdgeText(card.title, step));
+      return;
+    }
+    await moveCard(cardId, status);
+  }
+
+  // ---- new cards --------------------------------------------------------
+
+  function problemsText(problems: FieldFailure[], message: string): string {
+    return problems.length === 0
+      ? message
+      : problems.map((item) => `${item.field} ${item.message}`).join("; ");
+  }
+
+  async function createCard(
+    draft: CardDraft,
+    requestKey: string,
+  ): Promise<CreateOutcome> {
+    publish({ notice: null, alreadyThere: null });
+    try {
+      const { card } = await service.create({ ...draft, requestKey });
+      keep(card);
+      publish();
+      announceAfterFormCloses(addedText(card.title, card.status));
+      return { saved: true, card };
+    } catch (rejection) {
+      const error = toCoreRequestError(rejection);
+      const isNotConfirmed = isNoAnswer(rejection);
+      const problems = error.fields ?? [];
+      const message = error.message || REQUEST_FAILED;
+      const reason = problemsText(problems, message);
+      const title = draft.title.trim();
+      // A blank title leaves a space at the start of the refusal text.
+      const text = (
+        isNotConfirmed
+          ? addNotConfirmedText(title, reason)
+          : addRefusedText(title, reason)
+      ).trim();
+      // A refusal shows in the form; only a lost answer needs the notice.
+      announce(text, { notice: isNotConfirmed ? text : snapshot.notice });
+      if (isNotConfirmed) void load();
+      return { saved: false, problems, message, isNotConfirmed };
+    }
+  }
+
+  return {
+    get snapshot(): BoardSnapshot {
+      return snapshot;
+    },
+
+    /** Calls back on each change, starting with the current snapshot. */
+    subscribe(listener: (snapshot: BoardSnapshot) => void): () => void {
+      listeners.add(listener);
+      listener(snapshot);
+      return () => listeners.delete(listener);
+    },
+
+    /** Listens for the server's events. Call it once. */
+    watch: async (): Promise<void> => {
+      try {
+        await client.watchEvents(handleEvent);
+      } catch {
+        // Without events the board still reads the list on load and reconnect.
+      }
+    },
+
+    /** Reads the board; the app calls it on each new connection. */
+    load,
+
+    /** The board view opened. */
+    open: async (): Promise<void> => {
+      publish({ isViewOpen: true });
+      if (snapshot.phase !== "ready") await load();
+    },
+
+    /** The board view closed. */
+    close(): void {
+      // Dropped on purpose: a kept card is not a failure, so no region outside
+      // the board view needs its text, and a failure is announced at once.
+      clearTimeout(pendingAddedAnnouncement);
+      publish({ isViewOpen: false, alreadyThere: null });
+    },
+
+    dismissNotice(): void {
+      publish({ notice: null });
+    },
+
+    moveCard,
+    shiftCard,
+    createCard,
+
+    /** Reads one card with its note, for the details dialog. */
+    async loadDetails(cardId: string): Promise<DetailsOutcome> {
+      try {
+        return { card: await service.get(cardId) };
+      } catch (rejection) {
+        return { failure: describe(rejection) };
+      }
+    },
+  };
+}
+
+export type BoardController = ReturnType<typeof createBoardController>;
