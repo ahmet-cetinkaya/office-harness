@@ -166,17 +166,25 @@ export function createBoardController(
     }
   }
 
+  /** Shows the list that `list` reads, unless a newer read began meanwhile. */
+  async function showList(
+    read: number,
+    list: () => Promise<Card[]>,
+  ): Promise<void> {
+    const cards = await list();
+    if (read !== latestRead) return;
+    const listed = new Set(cards.map((card) => card.id));
+    for (const id of [...confirmed.keys()]) {
+      if (!listed.has(id)) confirmed.delete(id);
+    }
+    cards.forEach(keep);
+    publish({ phase: "ready", failure: null });
+  }
+
   async function load(): Promise<void> {
     const read = ++latestRead;
     try {
-      const cards = await service.list();
-      if (read !== latestRead) return;
-      const listed = new Set(cards.map((card) => card.id));
-      for (const id of [...confirmed.keys()]) {
-        if (!listed.has(id)) confirmed.delete(id);
-      }
-      cards.forEach(keep);
-      publish({ phase: "ready", failure: null });
+      await showList(read, service.list);
     } catch (rejection) {
       if (read !== latestRead || snapshot.phase === "ready") return;
       publish({ phase: "failed", failure: describe(rejection) });
@@ -271,9 +279,28 @@ export function createBoardController(
     }
   }
 
+  /** Reverts the moves that wait for a read that got no answer. */
+  function dropWaitingMoves(
+    cardId: string,
+    queue: CardStatus[],
+    rejection: unknown,
+  ): void {
+    const card = confirmed.get(cardId);
+    if (queue.length === 0 || card === undefined) return;
+    queue.length = 0;
+    shown.delete(cardId);
+    const text = failureText(rejection, card.title, {
+      notConfirmed: moveNotConfirmedText,
+      refused: moveRefusedText,
+    });
+    announce(text, { notice: text });
+  }
+
   // The window holds the old version until the read lands, and a move sent
   // with it would conflict with this window's own late change. Moves made
-  // meanwhile wait in the queue and use the version that the read brings.
+  // meanwhile wait in the queue and use the version that the read brings. The
+  // read races the same timer as a change, so a server that does not answer
+  // ends the wait with the moves reverted (0028/FR-002).
   async function revertAndRead(
     cardId: string,
     queue: CardStatus[],
@@ -281,7 +308,11 @@ export function createBoardController(
     queue.length = 0;
     shown.delete(cardId);
     publish();
-    await load();
+    try {
+      await showList(++latestRead, service.listWithinTimeout);
+    } catch (rejection) {
+      dropWaitingMoves(cardId, queue, rejection);
+    }
   }
 
   async function drainQueue(

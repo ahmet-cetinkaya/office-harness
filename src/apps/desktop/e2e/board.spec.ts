@@ -847,6 +847,30 @@ test("a move of a card made after a not confirmed move waits for the read and ca
   await expect(page.getByText(/changed in another window/)).toHaveCount(0);
 });
 
+test("a move made while the read after a not confirmed move gets no answer reverts with the notice within 2 seconds (0028/FR-002)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() => {
+    window.__mockCore.board.loseAnswerAndEventNext();
+    window.__mockCore.board.hangListNext();
+  });
+  await moveWithActions(page, "Write", "doing");
+  await expect(keptNotice(page)).toContainText("Not confirmed", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+
+  const started = Date.now();
+  await moveWithActions(page, "Write", "blocked");
+  await expect(column(page, "blocked")).toContainText("Write");
+  await expect(column(page, "todo")).toContainText("Write", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+  expect(Date.now() - started).toBeLessThan(NOT_CONFIRMED_LIMIT_MS);
+  await expect(keptNotice(page)).toContainText(NO_ANSWER_REASON);
+  expect((await sentFields(page, "board.move")).length).toBe(1);
+});
+
 test("Alt+Left and Alt+Right make the 10 moves of one card and keep focus on it (0027/SC-003)", async ({
   page,
 }) => {

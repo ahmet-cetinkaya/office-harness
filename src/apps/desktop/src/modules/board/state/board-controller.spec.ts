@@ -225,7 +225,7 @@ describe("board controller moves", () => {
     const controller = createBoardController(client, SHORT_TIMEOUT_MS);
     await controller.load();
     void controller.moveCard("c1", "doing");
-    await sleep(SHORT_TIMEOUT_MS * 3);
+    await sleep(SHORT_TIMEOUT_MS * 1.5);
     expect(controller.snapshot.notice).toStartWith("Not confirmed");
 
     void controller.moveCard("c1", "blocked");
@@ -248,6 +248,33 @@ describe("board controller moves", () => {
       status: "blocked",
       version: 3,
     });
+  });
+
+  test("a move made while the read after a not confirmed move gets no answer reverts with the notice", async () => {
+    let lists = 0;
+    const { client, requests } = fakeClient((kind) => {
+      if (kind !== "board.list") return new Promise(() => {});
+      lists += 1;
+      return lists === 1 ? { cards: [card()] } : new Promise(() => {});
+    });
+    const controller = createBoardController(client, SHORT_TIMEOUT_MS);
+    await controller.load();
+    void controller.moveCard("c1", "doing");
+    await sleep(SHORT_TIMEOUT_MS * 1.5);
+    const announcedBefore = controller.snapshot.announcementCount;
+
+    void controller.moveCard("c1", "blocked");
+    expect(controller.snapshot.cards[0].status).toBe("blocked");
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+    await sleep(SHORT_TIMEOUT_MS * 3);
+
+    expect(requests.filter((r) => r.kind === "board.move")).toHaveLength(1);
+    expect(controller.snapshot.cards[0].status).toBe("todo");
+    expect(controller.snapshot.announcementCount).toBeGreaterThan(
+      announcedBefore,
+    );
+    expect(controller.snapshot.notice).toStartWith("Not confirmed");
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
   });
 
   test("a card has a change in flight from its move to its answer", async () => {

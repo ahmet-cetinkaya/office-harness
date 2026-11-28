@@ -301,6 +301,8 @@ declare global {
         hangNext(): void;
         /** The next create or move is kept, but its answer never arrives. */
         loseAnswerNext(): void;
+        /** The next `board.list` never answers: a server that hangs. */
+        hangListNext(): void;
         /** The next create or move is kept, but neither its answer nor its event arrives. */
         loseAnswerAndEventNext(): void;
         /** The next create or move answers after this many milliseconds. */
@@ -504,6 +506,7 @@ export async function installMockCore(
       boardOutcomes: [] as BoardOutcome[],
       isConflictNext: false,
       isBoardEventLost: false,
+      isBoardListHungNext: false,
     };
     for (const agent of office.agents) {
       // Seeded roles and teams answer as given, or as no role at all, so
@@ -2069,6 +2072,10 @@ export async function installMockCore(
         case "terminal.detach":
           return null;
         case "board.list":
+          if (office.isBoardListHungNext) {
+            office.isBoardListHungNext = false;
+            await new Promise<never>(() => undefined);
+          }
           if (mock.office?.boardListDelayMs !== undefined) {
             await new Promise((resolve) =>
               setTimeout(resolve, mock.office?.boardListDelayMs),
@@ -2923,6 +2930,9 @@ export async function installMockCore(
           },
           loseAnswerNext: () => {
             office.boardOutcomes.push({ kind: "lose_answer" });
+          },
+          hangListNext: () => {
+            office.isBoardListHungNext = true;
           },
           loseAnswerAndEventNext: () => {
             office.boardOutcomes.push({ kind: "lose_answer_and_event" });
