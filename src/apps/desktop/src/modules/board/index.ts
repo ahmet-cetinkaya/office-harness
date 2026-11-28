@@ -6,3 +6,4 @@ export {
   type BoardController,
   type BoardSnapshot,
 } from "./state/board-controller";
+export { default as BoardView } from "./views/board-view.svelte";
