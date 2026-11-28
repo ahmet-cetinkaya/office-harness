@@ -49,6 +49,12 @@ export interface BoardSnapshot {
   announcementCount: number;
   /** True while the board view is open; the app mounts the live region by it. */
   isViewOpen: boolean;
+  /**
+   * True while a move or a new card waits for its answer, or a move for the
+   * read that follows a lost one; the app mounts the live region by it,
+   * before the result comes.
+   */
+  hasChangesInFlight: boolean;
 }
 
 /** What a save of a new card answered: it was kept, or why not. */
@@ -80,6 +86,7 @@ export const INITIAL_BOARD: BoardSnapshot = {
   announcement: null,
   announcementCount: 0,
   isViewOpen: false,
+  hasChangesInFlight: false,
 };
 
 const EVENT_CARD_CHANGED = "board.card_changed";
@@ -120,6 +127,7 @@ export function createBoardController(
   const listeners = new Set<(snapshot: BoardSnapshot) => void>();
   let snapshot: BoardSnapshot = INITIAL_BOARD;
   let latestRead = 0;
+  let pendingCreates = 0;
 
   function displayedCards(): Card[] {
     return [...confirmed.values()]
@@ -131,7 +139,12 @@ export function createBoardController(
   }
 
   function publish(changes: Partial<BoardSnapshot> = {}): void {
-    snapshot = { ...snapshot, ...changes, cards: displayedCards() };
+    snapshot = {
+      ...snapshot,
+      ...changes,
+      cards: displayedCards(),
+      hasChangesInFlight: queues.size > 0 || pendingCreates > 0,
+    };
     for (const listener of listeners) listener(snapshot);
   }
 
@@ -155,17 +168,25 @@ export function createBoardController(
     }
   }
 
+  /** Shows the list that `list` reads, unless a newer read began meanwhile. */
+  async function showList(
+    read: number,
+    list: () => Promise<Card[]>,
+  ): Promise<void> {
+    const cards = await list();
+    if (read !== latestRead) return;
+    const listed = new Set(cards.map((card) => card.id));
+    for (const id of [...confirmed.keys()]) {
+      if (!listed.has(id)) confirmed.delete(id);
+    }
+    cards.forEach(keep);
+    publish({ phase: "ready", failure: null });
+  }
+
   async function load(): Promise<void> {
     const read = ++latestRead;
     try {
-      const cards = await service.list();
-      if (read !== latestRead) return;
-      const listed = new Set(cards.map((card) => card.id));
-      for (const id of [...confirmed.keys()]) {
-        if (!listed.has(id)) confirmed.delete(id);
-      }
-      cards.forEach(keep);
-      publish({ phase: "ready", failure: null });
+      await showList(read, service.list);
     } catch (rejection) {
       if (read !== latestRead || snapshot.phase === "ready") return;
       publish({ phase: "failed", failure: describe(rejection) });
@@ -256,8 +277,43 @@ export function createBoardController(
         refused: moveRefusedText,
       });
       announce(text, { notice: text });
-      void load();
       return false;
+    }
+  }
+
+  /** Reverts the moves that wait for a read that got no answer. */
+  function dropWaitingMoves(
+    cardId: string,
+    queue: CardStatus[],
+    rejection: unknown,
+  ): void {
+    const card = confirmed.get(cardId);
+    if (queue.length === 0 || card === undefined) return;
+    queue.length = 0;
+    shown.delete(cardId);
+    const text = failureText(rejection, card.title, {
+      notConfirmed: moveNotConfirmedText,
+      refused: moveRefusedText,
+    });
+    announce(text, { notice: text });
+  }
+
+  // The window holds the old version until the read lands, and a move sent
+  // with it would conflict with this window's own late change. Moves made
+  // meanwhile wait in the queue and use the version that the read brings. The
+  // read races the same timer as a change, so a server that does not answer
+  // ends the wait with the moves reverted (0028/FR-002).
+  async function revertAndRead(
+    cardId: string,
+    queue: CardStatus[],
+  ): Promise<void> {
+    queue.length = 0;
+    shown.delete(cardId);
+    publish();
+    try {
+      await showList(++latestRead, service.listWithinTimeout);
+    } catch (rejection) {
+      dropWaitingMoves(cardId, queue, rejection);
     }
   }
 
@@ -269,7 +325,7 @@ export function createBoardController(
       const card = confirmed.get(cardId);
       const isKept = card !== undefined && (await sendMove(card, queue[0]));
       queue.shift();
-      if (!isKept) queue.length = 0;
+      if (!isKept) await revertAndRead(cardId, queue);
     }
     queues.delete(cardId);
     shown.delete(cardId);
@@ -283,15 +339,12 @@ export function createBoardController(
       announceAlreadyThere(card);
       return;
     }
+    const isRunning = queues.has(cardId);
+    const queue = queues.get(cardId) ?? [];
+    queues.set(cardId, queue);
+    queue.push(status);
     showMove(cardId, status);
-    const queue = queues.get(cardId);
-    if (queue !== undefined) {
-      queue.push(status);
-      return;
-    }
-    const started = [status];
-    queues.set(cardId, started);
-    await drainQueue(cardId, started);
+    if (!isRunning) await drainQueue(cardId, queue);
   }
 
   async function shiftCard(cardId: string, step: -1 | 1): Promise<void> {
@@ -317,6 +370,7 @@ export function createBoardController(
     draft: CardDraft,
     requestKey: string,
   ): Promise<CreateOutcome> {
+    pendingCreates += 1;
     publish({ notice: null, alreadyThere: null });
     try {
       const { card } = await service.create({ ...draft, requestKey });
@@ -341,6 +395,9 @@ export function createBoardController(
       announce(text, { notice: isNotConfirmed ? text : snapshot.notice });
       if (isNotConfirmed) void load();
       return { saved: false, problems, message, isNotConfirmed };
+    } finally {
+      pendingCreates -= 1;
+      publish();
     }
   }
 

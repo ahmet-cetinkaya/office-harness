@@ -61,7 +61,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const settle = () => sleep(0);
 
 const refusal = new CoreRequestError(
   "conflict",
@@ -207,6 +208,84 @@ describe("board controller moves", () => {
       version: 3,
     });
     expect(controller.snapshot.notice).toBeNull();
+  });
+
+  test("a move made while a not confirmed move is read again waits and uses the version read", async () => {
+    const reload = deferred<unknown>();
+    let lists = 0;
+    const { client, requests } = fakeClient((kind, fields) => {
+      if (kind === "board.list") {
+        lists += 1;
+        return lists === 1 ? { cards: [card()] } : reload.promise;
+      }
+      return fields?.status === "doing"
+        ? new Promise(() => {})
+        : moved({ status: "blocked", version: 3 });
+    });
+    const controller = createBoardController(client, SHORT_TIMEOUT_MS);
+    await controller.load();
+    void controller.moveCard("c1", "doing");
+    await sleep(SHORT_TIMEOUT_MS * 1.5);
+    expect(controller.snapshot.notice).toStartWith("Not confirmed");
+
+    void controller.moveCard("c1", "blocked");
+    await settle();
+    const sends = () => requests.filter((r) => r.kind === "board.move");
+    expect(sends()).toHaveLength(1);
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+
+    // The first move was kept after all; the read brings its version.
+    reload.resolve({ cards: [card({ status: "doing", version: 2 })] });
+    await settle();
+    expect(sends()).toHaveLength(2);
+    expect(sends()[1].fields).toEqual({
+      card_id: "c1",
+      status: "blocked",
+      expected_version: 2,
+    });
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+    expect(controller.snapshot.cards[0]).toMatchObject({
+      status: "blocked",
+      version: 3,
+    });
+  });
+
+  test("a move made while the read after a not confirmed move gets no answer reverts with the notice", async () => {
+    let lists = 0;
+    const { client, requests } = fakeClient((kind) => {
+      if (kind !== "board.list") return new Promise(() => {});
+      lists += 1;
+      return lists === 1 ? { cards: [card()] } : new Promise(() => {});
+    });
+    const controller = createBoardController(client, SHORT_TIMEOUT_MS);
+    await controller.load();
+    void controller.moveCard("c1", "doing");
+    await sleep(SHORT_TIMEOUT_MS * 1.5);
+    const announcedBefore = controller.snapshot.announcementCount;
+
+    void controller.moveCard("c1", "blocked");
+    expect(controller.snapshot.cards[0].status).toBe("blocked");
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+    await sleep(SHORT_TIMEOUT_MS * 3);
+
+    expect(requests.filter((r) => r.kind === "board.move")).toHaveLength(1);
+    expect(controller.snapshot.cards[0].status).toBe("todo");
+    expect(controller.snapshot.announcementCount).toBeGreaterThan(
+      announcedBefore,
+    );
+    expect(controller.snapshot.notice).toStartWith("Not confirmed");
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+  });
+
+  test("a card has a change in flight from its move to its answer", async () => {
+    const answer = deferred<unknown>();
+    const { controller } = await loaded(() => answer.promise);
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+    void controller.moveCard("c1", "doing");
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+    answer.resolve(moved({}));
+    await settle();
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
   });
 
   test("a refused first move drops the queued one and reverts", async () => {
@@ -372,6 +451,17 @@ describe("board controller new cards", () => {
     }, []);
     await controller.createCard({ ...draft, title: "   " }, "key-1");
     expect(controller.snapshot.announcement).toStartWith("was not added");
+  });
+
+  test("a new card is a change in flight from its save to its answer", async () => {
+    const answer = deferred<unknown>();
+    const { controller } = await loaded(() => answer.promise, []);
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+    const saving = controller.createCard(draft, "key-1");
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+    answer.reject(refusal);
+    await saving;
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
   });
 
   test("no answer in time is not confirmed, with the notice and no card", async () => {

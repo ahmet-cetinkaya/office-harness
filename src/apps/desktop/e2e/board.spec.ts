@@ -32,6 +32,8 @@ const MARGIN_MS = 500;
 /** 0027/SC-004: 200 cards load within 3 seconds; a change shows within 2. */
 const LOAD_LIMIT_MS = 3_000;
 const LIVE_UPDATE_LIMIT_MS = 2_000;
+/** A read slow enough that a move can be made before it lands. */
+const SLOW_READ_MS = 800;
 /** Tall enough for five cards in one column without scrolling. */
 const TALL = { width: 1280, height: 1400 };
 const PHONE = { width: 360, height: 800 };
@@ -696,6 +698,74 @@ test("a dialog that opens after a result starts with an empty live region (0028/
   await expect.poll(() => liveRegionsInTree(page)).toEqual([""]);
 });
 
+const BACK_BUTTON = "Back to the panel";
+/** The panel's own region (always empty here) and the app's board region. */
+const PANEL_REGION_AND_BOARD_REGION = ["", ""];
+
+test("a result that arrives after the board view closed is spoken by one live region that was in the tree empty before (0028/FR-006, 0027/FR-010)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+  await moveWithActions(page, "Write", "doing");
+  await page.getByRole("button", { name: BACK_BUTTON }).click();
+  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+
+  await expect
+    .poll(() => liveRegionsInTree(page))
+    .toEqual(PANEL_REGION_AND_BOARD_REGION);
+  await expectOneLiveRegionInTree(page, "Not confirmed: Write may not have");
+  expect(await liveRegionsInTree(page)).toHaveLength(
+    PANEL_REGION_AND_BOARD_REGION.length,
+  );
+});
+
+test("a result spoken by the board is not spoken again when the board view closes (0028/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() =>
+    window.__mockCore.board.failNext("refused", "the office is busy"),
+  );
+  await moveWithActions(page, "Write", "doing");
+  await expectOneLiveRegionInTree(page, "Write was not moved");
+
+  await page.getByRole("button", { name: BACK_BUTTON }).click();
+  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect(keptNotice(page)).toBeVisible();
+  await expect
+    .poll(() => liveRegionsInTree(page))
+    .toEqual(PANEL_REGION_AND_BOARD_REGION);
+  await page.waitForTimeout(MARGIN_MS);
+  expect(await liveRegionsInTree(page)).toEqual(PANEL_REGION_AND_BOARD_REGION);
+});
+
+test("a new card that gets no answer after the board view closed is spoken by one live region that was in the tree empty before (0028/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+  await page.getByRole("button", { name: "New card" }).click();
+  const form = page.getByRole("dialog", { name: "New card" });
+  await form.getByLabel("Title").fill("Slow");
+  await form.getByRole("button", { name: "Save card" }).click();
+
+  await page.evaluate(() =>
+    window.__mockCore.push({ status: "not_reachable" }),
+  );
+  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect
+    .poll(async () => (await liveRegionsInTree(page)).filter(Boolean))
+    .toEqual([]);
+  await expect
+    .poll(async () =>
+      (await liveRegionsInTree(page)).filter((text) =>
+        text.includes("Not confirmed: Slow may not have"),
+      ),
+    )
+    .toHaveLength(1);
+});
+
 test("a refusal with the same text as the one before is spoken again (0028/FR-006)", async ({
   page,
 }) => {
@@ -779,6 +849,52 @@ test("two quick moves of one card in one window cause no conflict (0028/FR-001)"
   const moves = await sentFields(page, "board.move");
   expect(moves.map((fields) => fields.expected_version)).toEqual([1, 2]);
   await expect(keptNotice(page)).toHaveCount(0);
+});
+
+test("a move of a card made after a not confirmed move waits for the read and causes no conflict (0028/FR-001)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")], { boardListDelayMs: SLOW_READ_MS });
+  await expect(titleButton(page, "Write")).toBeVisible();
+  await page.evaluate(() => window.__mockCore.board.loseAnswerAndEventNext());
+  await moveWithActions(page, "Write", "doing");
+  await expect(keptNotice(page)).toContainText("Not confirmed", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+
+  // The office kept the first move; the window learns it only when the read
+  // lands, since the lost connection also lost the event.
+  await moveWithActions(page, "Write", "blocked");
+
+  await expect(column(page, "blocked")).toContainText("Write");
+  await expect.poll(async () => (await keptCards(page))[0].version).toBe(3);
+  const moves = await sentFields(page, "board.move");
+  expect(moves.map((fields) => fields.expected_version)).toEqual([1, 2]);
+  await expect(page.getByText(/changed in another window/)).toHaveCount(0);
+});
+
+test("a move made while the read after a not confirmed move gets no answer reverts with the notice within 2 seconds (0028/FR-002)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() => {
+    window.__mockCore.board.loseAnswerAndEventNext();
+    window.__mockCore.board.hangListNext();
+  });
+  await moveWithActions(page, "Write", "doing");
+  await expect(keptNotice(page)).toContainText("Not confirmed", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+
+  const started = Date.now();
+  await moveWithActions(page, "Write", "blocked");
+  await expect(column(page, "blocked")).toContainText("Write");
+  await expect(column(page, "todo")).toContainText("Write", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+  expect(Date.now() - started).toBeLessThan(NOT_CONFIRMED_LIMIT_MS);
+  await expect(keptNotice(page)).toContainText(NO_ANSWER_REASON);
+  expect((await sentFields(page, "board.move")).length).toBe(1);
 });
 
 test("Alt+Left and Alt+Right make the 10 moves of one card and keep focus on it (0027/SC-003)", async ({

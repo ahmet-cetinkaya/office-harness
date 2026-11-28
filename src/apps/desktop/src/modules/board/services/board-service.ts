@@ -69,9 +69,15 @@ export function createBoardService(
   client: CoreClient,
   timeoutMs: number = CHANGE_TIMEOUT_MS,
 ) {
+  const listCards = async (): Promise<Card[]> =>
+    readCards(await client.sendRequest("board.list"));
+
   return {
-    list: async (): Promise<Card[]> =>
-      readCards(await client.sendRequest("board.list")),
+    list: listCards,
+
+    /** The same read, which rejects with `not_confirmed` when it is slow. */
+    listWithinTimeout: (): Promise<Card[]> =>
+      withinTimeout(listCards(), timeoutMs),
 
     get: async (cardId: string): Promise<CardDetails> => {
       const details = readCardDetails(

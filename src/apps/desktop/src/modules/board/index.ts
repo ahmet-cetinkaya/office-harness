@@ -6,4 +6,5 @@ export {
   type BoardController,
   type BoardSnapshot,
 } from "./state/board-controller";
+export { default as BoardAnnouncer } from "./components/board-announcer.svelte";
 export { default as BoardView } from "./views/board-view.svelte";
