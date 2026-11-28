@@ -46,7 +46,7 @@ test("the panel opens again after the board, and the board is never stored as th
   page,
 }) => {
   await openOffice(page);
-  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await page.getByRole("button", { name: "Task board", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
@@ -73,7 +73,7 @@ test("the scene opens again after the board, and the board is never stored as th
       view: "scene",
     }),
   );
-  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await page.getByRole("button", { name: "Task board", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);

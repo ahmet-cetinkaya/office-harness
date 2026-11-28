@@ -445,7 +445,7 @@
           New project
         </Button>
         <Button variant="secondary" onclick={() => store.switchView("board")}>
-          Board
+          Task board
         </Button>
         <Button
           variant="secondary"

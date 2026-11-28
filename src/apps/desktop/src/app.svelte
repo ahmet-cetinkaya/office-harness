@@ -222,7 +222,7 @@
             >To the panel</Button
           >
           <Button variant="secondary" onclick={() => panel.switchView("board")}
-            >Board</Button
+            >Task board</Button
           >
         </div>
       {/if}
