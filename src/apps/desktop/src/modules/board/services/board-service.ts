@@ -20,7 +20,8 @@ export const CHANGE_TIMEOUT_MS = 1500;
 export const NOT_CONFIRMED = "not_confirmed";
 
 const MALFORMED_ANSWER = "The server answered with a card that is unreadable.";
-const NO_ANSWER_TEXT = "The office did not answer within 2 seconds.";
+const NO_ANSWER_TEXT =
+  "The background server is not reachable: it did not answer in time.";
 
 export interface NewCard {
   title: string;

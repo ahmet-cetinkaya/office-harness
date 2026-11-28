@@ -101,7 +101,9 @@ describe("board controller loading", () => {
     const controller = createBoardController(fake.client);
     await controller.load();
     expect(controller.snapshot.phase).toBe("failed");
-    expect(controller.snapshot.failure).toBe("no server");
+    expect(controller.snapshot.failure).toBe(
+      "The background server is not reachable.",
+    );
     isDown = false;
     await controller.load();
     isDown = true;
@@ -241,6 +243,28 @@ describe("board controller moves", () => {
     expect(controller.snapshot.announcement).toStartWith("Not confirmed");
     await settle();
     expect(kinds().filter((kind) => kind === "board.list")).toHaveLength(2);
+  });
+
+  test("a lost connection is worded as a server that is not reachable", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError(
+        "not_connected",
+        "The office server is not connected.",
+      );
+    });
+    await controller.moveCard("c1", "doing");
+    expect(controller.snapshot.notice).toContain(
+      "The background server is not reachable.",
+    );
+    expect(controller.snapshot.notice).not.toContain("not connected");
+  });
+
+  test("no answer in time says the same, with the reason that it was slow", async () => {
+    const { controller } = await loaded(() => new Promise(() => {}));
+    await controller.moveCard("c1", "doing");
+    expect(controller.snapshot.notice).toContain(
+      "The background server is not reachable: it did not answer in time.",
+    );
   });
 
   test("two identical refusals are two announcements", async () => {

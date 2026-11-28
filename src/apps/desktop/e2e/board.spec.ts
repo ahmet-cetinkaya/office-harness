@@ -39,7 +39,8 @@ const PHONE = { width: 360, height: 800 };
 const ZOOMED = { width: 640, height: 360 };
 /** 0027/FR-002: an empty board says that it has no cards. */
 const EMPTY_BOARD_TEXT = "The board has no cards yet.";
-const NO_ANSWER_REASON = "The office did not answer within 2 seconds.";
+const NO_ANSWER_REASON =
+  "The background server is not reachable: it did not answer in time.";
 
 const AGENT_SEED: OfficeSeed["agents"] = [
   {
@@ -623,6 +624,23 @@ test("a refusal with the same text as the one before is spoken again (0028/FR-00
     .poll(() => firstNode?.evaluate((node) => node.isConnected))
     .toBe(false);
   await expect(spoken).toHaveText(refusalText);
+});
+
+test("a move refused because the connection is lost says that the background server is not reachable (0028/SC-001)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() =>
+    window.__mockCore.board.failNext(
+      "not_connected",
+      "The office server is not connected.",
+    ),
+  );
+  await moveWithActions(page, "Write", "doing");
+  await expect(keptNotice(page)).toContainText(
+    "The background server is not reachable.",
+  );
+  await expect(keptNotice(page)).not.toContainText("not connected");
 });
 
 test("two windows moving one card keep one move and refuse the other with a reason (0028/SC-002)", async ({

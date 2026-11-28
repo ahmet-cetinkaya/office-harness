@@ -85,6 +85,7 @@ export const INITIAL_BOARD: BoardSnapshot = {
 const EVENT_CARD_CHANGED = "board.card_changed";
 const EVENT_RESYNC = "client.resync";
 const REQUEST_FAILED = "The request failed.";
+const NOT_REACHABLE_TEXT = "The background server is not reachable.";
 // The codes of a request that never got a server answer.
 const NO_ANSWER_CODES: readonly string[] = [
   NOT_CONFIRMED,
@@ -132,12 +133,17 @@ export function createBoardController(
     for (const listener of listeners) listener(snapshot);
   }
 
-  function describe(rejection: unknown): string {
-    return toCoreRequestError(rejection).message || REQUEST_FAILED;
-  }
-
   const isNoAnswer = (rejection: unknown): boolean =>
     NO_ANSWER_CODES.includes(toCoreRequestError(rejection).code);
+
+  /** The reason, with a lost server worded as the person knows it. */
+  function describe(rejection: unknown): string {
+    const error = toCoreRequestError(rejection);
+    if (error.code === NOT_CONNECTED || error.code === CORE_UNAVAILABLE) {
+      return NOT_REACHABLE_TEXT;
+    }
+    return error.message || REQUEST_FAILED;
+  }
 
   /** Keeps the card unless the stored one is newer. */
   function keep(card: Card): void {
