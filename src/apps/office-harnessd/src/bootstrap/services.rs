@@ -11,6 +11,9 @@ use agent_infrastructure::persistence::{
 use audit_infrastructure::persistence::{
     LEDGER_TABLE as AUDIT_LEDGER_TABLE, SCRIPTS as AUDIT_SCRIPTS,
 };
+use board_infrastructure::persistence::{
+    LEDGER_TABLE as BOARD_LEDGER_TABLE, SCRIPTS as BOARD_SCRIPTS,
+};
 use gethostname::gethostname;
 use kernel::TextRedactor;
 use notification_infrastructure::persistence::{
@@ -102,6 +105,7 @@ fn migrate_modules(connection: &mut rusqlite::Connection) -> Result<(), StartupE
     run_migrations(connection, TEMPLATE_LEDGER_TABLE, TEMPLATE_SCRIPTS, &[])?;
     run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
     run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
+    run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
     Ok(())
 }
 

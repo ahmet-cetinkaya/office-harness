@@ -18,6 +18,7 @@ hierarchy-application = { path = "../../modules/hierarchy/application" }
 hierarchy-domain = { path = "../../modules/hierarchy/domain" }
 hierarchy-infrastructure = { path = "../../modules/hierarchy/infrastructure" }
 hierarchy-presentation = { path = "../../modules/hierarchy/presentation" }
+board-infrastructure = { path = "../../modules/board/infrastructure" }
 audit-application = { path = "../../modules/audit/application" }
 audit-domain = { path = "../../modules/audit/domain" }
 audit-infrastructure = { path = "../../modules/audit/infrastructure" }
