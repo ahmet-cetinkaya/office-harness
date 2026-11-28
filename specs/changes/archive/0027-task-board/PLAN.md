@@ -1,7 +1,7 @@
 ---
-status: approved
-spec: specs/changes/0027-task-board/SPEC.md
-also_spec: specs/changes/0028-safe-board-changes/SPEC.md
+status: completed
+spec: specs/changes/archive/0027-task-board/SPEC.md
+also_spec: specs/changes/archive/0028-safe-board-changes/SPEC.md
 commits: per-task
 ---
 
@@ -106,7 +106,7 @@ Phased delivery into one umbrella branch (chosen): the server (4 crates, a migra
 | T7 | `D/modules/board/{views,components}/**` | `feat(desktop): add the board view` |
 | T8 | `D/app.svelte`, `D/modules/panel/**`, scene header files, `D/../e2e/support/mock-core.ts` | `feat(desktop): open the board from the panel and the scene` |
 | T9 | `D/../e2e/board.spec.ts` | `test(desktop): cover the board in the browser` |
-| T10 | `specs/changes/0027-task-board/qa-report.md` | `docs(specs): add the board QA report` |
+| T10 | `specs/changes/archive/0027-task-board/qa-report.md` | `docs(specs): add the board QA report` |
 | T11 | `specs/**` (living spec, archive moves) | `docs(specs): ship the task board specs` |
 
 ## Scope
@@ -146,7 +146,7 @@ In: specs 0027 and 0028 as approved. Out: everything in their Out of scope lists
 **T9 e2e** (deps: T8). `D/../e2e/board.spec.ts` on the mock core, with one test per row: open from panel and scene with 4 empty columns and no count while loading (SC-001); keyboard-only make, open and close details, move through all columns, already-there, pointer drop of 5 cards (SC-002); live-region text for 10 moves, 3 refusals, 0 announcements for a second page's change (SC-003, 0028/SC-004); 200 cards with 200-character titles and 8,192-character notes load within 3 s and 20 moves show in a second page within 2 s (SC-004); refused titles and notes, kept 200 and 8,192, markup and bidi text inert (SC-006); the cap message (SC-007); the server not reachable: 5 moves return within 2 s with the reason (0028/SC-001); two pages moving one card (0028/SC-002); two quick moves of one card in one page cause no conflict; keyboard moves with Alt+Left and Alt+Right (the 10 moves of SC-003); repeat save keeps one card (0028/SC-003); axe and 360 px and 200% zoom with no sideways scroll (SC-008, 0027/FR-004).
 - Acceptance: all green on the plain Linux run; flaky-free in 10 repeats with the usual worker count.
 
-**T10 Real run and QA report** (deps: T9 and phase 1 merged into the umbrella). Run the real server and the desktop app on Linux: make, move, and restart cards; five server restarts and one cold machine start with 200 cards (the machine start is by hand; if it is not run, the report marks it a gap); two real clients (the app and a socket client) for the race and the 2 second live update; and a real-app row: stop the real server with a move in flight, record what the person sees and hears (the 0001 not-reachable view, then the notice and its announcement when the app is connected again), and the card after the server restarts (0028/SC-001, FR-002, FR-004); and a line for Alt+Left and Alt+Right in the real app (the web view must not navigate back). Write `specs/changes/0027-task-board/qa-report.md` (it covers 0028 too) with one row per SC and PB of both specs, the commands, the evidence folder, the Linux live-region residual, and the waived macOS and Windows rows.
+**T10 Real run and QA report** (deps: T9 and phase 1 merged into the umbrella). Run the real server and the desktop app on Linux: make, move, and restart cards; five server restarts and one cold machine start with 200 cards (the machine start is by hand; if it is not run, the report marks it a gap); two real clients (the app and a socket client) for the race and the 2 second live update; and a real-app row: stop the real server with a move in flight, record what the person sees and hears (the 0001 not-reachable view, then the notice and its announcement when the app is connected again), and the card after the server restarts (0028/SC-001, FR-002, FR-004); and a line for Alt+Left and Alt+Right in the real app (the web view must not navigate back). Write `specs/changes/archive/0027-task-board/qa-report.md` (it covers 0028 too) with one row per SC and PB of both specs, the commands, the evidence folder, the Linux live-region residual, and the waived macOS and Windows rows.
 - Acceptance: every SC has a PASS with evidence or a stated GAP; none is marked PASS unrun.
 
 **T11 Verify and ship the specs** (deps: T10). `/ac:verify` against both specs; then set both specs `shipped`, merge their requirements into `specs/task-board/SPEC.md` (ids with the change number as prefix), and move both change folders to `specs/changes/archive/`.

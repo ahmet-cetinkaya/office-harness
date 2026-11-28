@@ -1,8 +1,8 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: task-board
-plan:
+plan: specs/changes/archive/0027-task-board/PLAN.md
 ---
 
 # 0027: Task board
@@ -239,4 +239,9 @@ After a restart of the server and of the machine, the board shows the same cards
 
 ## Deviations
 
-None yet.
+No requirement is deferred or changed. The QA report ([qa-report.md](qa-report.md)) has the evidence for each line.
+
+- **Scene button.** The button that opens the board from the office scene sits in the top row of the app, beside "To the panel", because the scene region holds every desk as a button (finding 6).
+- **Button names.** Both buttons, in the panel and in the scene, are named "Task board" (finding 6).
+- **Conflict card and cap entry.** The desktop core does not pass the stored card of a `Conflict` answer or the cap entry to the webview; the board reloads the list, and the reason text carries the card cap value (finding 3).
+- **Real-window residuals.** The cold machine start with 200 cards (0027/SC-005) is PENDING the owner: it was not run and is not a pass. The pointer drop and the 360 px width were proven by the browser e2e only, not in the real window (findings 4 and 8). The Linux screen reader check is a residual (0027/A13), and the macOS and Windows hand rows are waived by the owner.
