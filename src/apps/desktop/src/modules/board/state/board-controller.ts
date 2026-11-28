@@ -267,9 +267,21 @@ export function createBoardController(
         refused: moveRefusedText,
       });
       announce(text, { notice: text });
-      void load();
       return false;
     }
+  }
+
+  // The window holds the old version until the read lands, and a move sent
+  // with it would conflict with this window's own late change. Moves made
+  // meanwhile wait in the queue and use the version that the read brings.
+  async function revertAndRead(
+    cardId: string,
+    queue: CardStatus[],
+  ): Promise<void> {
+    queue.length = 0;
+    shown.delete(cardId);
+    publish();
+    await load();
   }
 
   async function drainQueue(
@@ -280,7 +292,7 @@ export function createBoardController(
       const card = confirmed.get(cardId);
       const isKept = card !== undefined && (await sendMove(card, queue[0]));
       queue.shift();
-      if (!isKept) queue.length = 0;
+      if (!isKept) await revertAndRead(cardId, queue);
     }
     queues.delete(cardId);
     shown.delete(cardId);

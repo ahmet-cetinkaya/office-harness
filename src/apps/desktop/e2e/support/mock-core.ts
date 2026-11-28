@@ -107,6 +107,8 @@ export type BoardOutcome =
   | { kind: "hang" }
   /** Keeps the change, then never answers: the answer is lost. */
   | { kind: "lose_answer" }
+  /** Keeps the change, then loses its answer and its event: a lost connection. */
+  | { kind: "lose_answer_and_event" }
   /** Answers after this many milliseconds. */
   | { kind: "delay"; ms: number }
   | { kind: "conflict" };
@@ -299,6 +301,8 @@ declare global {
         hangNext(): void;
         /** The next create or move is kept, but its answer never arrives. */
         loseAnswerNext(): void;
+        /** The next create or move is kept, but neither its answer nor its event arrives. */
+        loseAnswerAndEventNext(): void;
         /** The next create or move answers after this many milliseconds. */
         delayNext(ms: number): void;
         /** Another window changes the card just before the next move, unseen. */
@@ -499,6 +503,7 @@ export async function installMockCore(
       nextBoardId: (mock.office?.board?.length ?? 0) + 1,
       boardOutcomes: [] as BoardOutcome[],
       isConflictNext: false,
+      isBoardEventLost: false,
     };
     for (const agent of office.agents) {
       // Seeded roles and teams answer as given, or as no role at all, so
@@ -1372,8 +1377,10 @@ export async function installMockCore(
       [...office.board].sort((first, second) => first.seq - second.seq);
     const nextBoardSeq = () =>
       Math.max(0, ...office.board.map((row) => row.seq)) + 1;
-    const publishBoardCard = (row: BoardCardRow) =>
+    const publishBoardCard = (row: BoardCardRow) => {
+      if (office.isBoardEventLost) return;
       pushEvent({ type: "board.card_changed", card: boardCard(row) });
+    };
     const moveBoardCard = (row: BoardCardRow, status: string) => {
       row.status = status;
       row.seq = nextBoardSeq();
@@ -1432,8 +1439,11 @@ export async function installMockCore(
         await new Promise((resolve) => setTimeout(resolve, outcome.ms));
       }
       if (outcome?.kind === "conflict") office.isConflictNext = true;
+      office.isBoardEventLost = outcome?.kind === "lose_answer_and_event";
       const answer = change();
+      office.isBoardEventLost = false;
       if (outcome?.kind === "lose_answer") await never();
+      if (outcome?.kind === "lose_answer_and_event") await never();
       return answer;
     };
     const createBoardCard = (fields: Record<string, unknown>) => {
@@ -2913,6 +2923,9 @@ export async function installMockCore(
           },
           loseAnswerNext: () => {
             office.boardOutcomes.push({ kind: "lose_answer" });
+          },
+          loseAnswerAndEventNext: () => {
+            office.boardOutcomes.push({ kind: "lose_answer_and_event" });
           },
           delayNext: (ms: number) => {
             office.boardOutcomes.push({ kind: "delay", ms });

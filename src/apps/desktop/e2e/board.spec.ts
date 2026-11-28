@@ -32,6 +32,8 @@ const MARGIN_MS = 500;
 /** 0027/SC-004: 200 cards load within 3 seconds; a change shows within 2. */
 const LOAD_LIMIT_MS = 3_000;
 const LIVE_UPDATE_LIMIT_MS = 2_000;
+/** A read slow enough that a move can be made before it lands. */
+const SLOW_READ_MS = 800;
 /** Tall enough for five cards in one column without scrolling. */
 const TALL = { width: 1280, height: 1400 };
 const PHONE = { width: 360, height: 800 };
@@ -821,6 +823,28 @@ test("two quick moves of one card in one window cause no conflict (0028/FR-001)"
   const moves = await sentFields(page, "board.move");
   expect(moves.map((fields) => fields.expected_version)).toEqual([1, 2]);
   await expect(keptNotice(page)).toHaveCount(0);
+});
+
+test("a move of a card made after a not confirmed move waits for the read and causes no conflict (0028/FR-001)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")], { boardListDelayMs: SLOW_READ_MS });
+  await expect(titleButton(page, "Write")).toBeVisible();
+  await page.evaluate(() => window.__mockCore.board.loseAnswerAndEventNext());
+  await moveWithActions(page, "Write", "doing");
+  await expect(keptNotice(page)).toContainText("Not confirmed", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+
+  // The office kept the first move; the window learns it only when the read
+  // lands, since the lost connection also lost the event.
+  await moveWithActions(page, "Write", "blocked");
+
+  await expect(column(page, "blocked")).toContainText("Write");
+  await expect.poll(async () => (await keptCards(page))[0].version).toBe(3);
+  const moves = await sentFields(page, "board.move");
+  expect(moves.map((fields) => fields.expected_version)).toEqual([1, 2]);
+  await expect(page.getByText(/changed in another window/)).toHaveCount(0);
 });
 
 test("Alt+Left and Alt+Right make the 10 moves of one card and keep focus on it (0027/SC-003)", async ({

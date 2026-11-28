@@ -61,7 +61,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const settle = () => sleep(0);
 
 const refusal = new CoreRequestError(
   "conflict",
@@ -207,6 +208,46 @@ describe("board controller moves", () => {
       version: 3,
     });
     expect(controller.snapshot.notice).toBeNull();
+  });
+
+  test("a move made while a not confirmed move is read again waits and uses the version read", async () => {
+    const reload = deferred<unknown>();
+    let lists = 0;
+    const { client, requests } = fakeClient((kind, fields) => {
+      if (kind === "board.list") {
+        lists += 1;
+        return lists === 1 ? { cards: [card()] } : reload.promise;
+      }
+      return fields?.status === "doing"
+        ? new Promise(() => {})
+        : moved({ status: "blocked", version: 3 });
+    });
+    const controller = createBoardController(client, SHORT_TIMEOUT_MS);
+    await controller.load();
+    void controller.moveCard("c1", "doing");
+    await sleep(SHORT_TIMEOUT_MS * 3);
+    expect(controller.snapshot.notice).toStartWith("Not confirmed");
+
+    void controller.moveCard("c1", "blocked");
+    await settle();
+    const sends = () => requests.filter((r) => r.kind === "board.move");
+    expect(sends()).toHaveLength(1);
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+
+    // The first move was kept after all; the read brings its version.
+    reload.resolve({ cards: [card({ status: "doing", version: 2 })] });
+    await settle();
+    expect(sends()).toHaveLength(2);
+    expect(sends()[1].fields).toEqual({
+      card_id: "c1",
+      status: "blocked",
+      expected_version: 2,
+    });
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+    expect(controller.snapshot.cards[0]).toMatchObject({
+      status: "blocked",
+      version: 3,
+    });
   });
 
   test("a card has a change in flight from its move to its answer", async () => {
