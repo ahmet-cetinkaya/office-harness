@@ -47,8 +47,8 @@
   class="flex min-w-0 flex-col gap-3 rounded-md border border-neutral-400 bg-neutral-50 p-3"
 >
   <h3 id={headingId} class="text-base font-semibold text-neutral-900">
-    {column.label}{#if isLoaded}<span class="font-normal text-neutral-700">
-        ({cards.length})</span
+    {column.label}{#if isLoaded}<span class="font-normal text-neutral-700"
+        >&nbsp;({cards.length})</span
       >{/if}
   </h3>
   {#if isLoaded && cards.length === 0}
