@@ -749,7 +749,8 @@ test("a repeated save after a lost answer keeps one card (0028/SC-003)", async (
   expect(creates[0].request_key).toBe(creates[1].request_key);
 });
 
-async function expectNoSidewaysScroll(page: Page) {
+/** The page, every column, and `dialog` when one is given, do not scroll sideways. */
+async function expectNoSidewaysScroll(page: Page, dialog?: Locator) {
   const overflow = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth - window.innerWidth,
     columns: [...document.querySelectorAll("main section section")].map(
@@ -758,6 +759,11 @@ async function expectNoSidewaysScroll(page: Page) {
   }));
   expect(overflow.page).toBeLessThanOrEqual(0);
   expect(Math.max(...overflow.columns)).toBeLessThanOrEqual(0);
+  if (dialog === undefined) return;
+  const dialogOverflow = await dialog.evaluate(
+    (element) => element.scrollWidth - element.clientWidth,
+  );
+  expect(dialogOverflow).toBeLessThanOrEqual(0);
 }
 
 async function expectNoSeriousViolations(page: Page) {
@@ -772,7 +778,7 @@ async function expectNoSeriousViolations(page: Page) {
 test("the board is axe clean and has no sideways scroll at 360 px and at 200% zoom (0027/SC-008, FR-004)", async ({
   page,
 }) => {
-  const unbroken = "W".repeat(150);
+  const unbroken = "W".repeat(TITLE_MAX);
   const cards = [
     card("Plain card", "todo"),
     card(unbroken, "doing", "A note"),
@@ -792,4 +798,42 @@ test("the board is axe clean and has no sideways scroll at 360 px and at 200% zo
     await expect(titleButton(page, unbroken)).toBeVisible();
     await expectNoSidewaysScroll(page);
   }
+
+  await page.setViewportSize(PHONE);
+  await page.getByRole("button", { name: "New card", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "New card" });
+  await form.getByLabel("Title").fill(unbroken);
+  await form.getByLabel("Note").fill("n".repeat(NOTE_MAX));
+  await expectNoSidewaysScroll(page, form);
+  await page.keyboard.press("Escape");
+
+  await titleButton(page, unbroken).click();
+  const details = page.getByRole("dialog", { name: unbroken });
+  await expect(details).toBeVisible();
+  await expectNoSidewaysScroll(page, details);
+});
+
+test("making and moving 10 cards sends no terminal input, no task change and nothing to Needs you or notifications (0027/SC-008, PB-1)", async ({
+  page,
+}) => {
+  await openBoard(page);
+  const callsBefore = await page.evaluate(() => window.__mockCore.calls.length);
+
+  for (let index = 1; index <= 10; index += 1) {
+    await saveCard(page, `Card ${index}`);
+    await expect(titleButton(page, `Card ${index}`)).toBeVisible();
+    await moveWithActions(page, `Card ${index}`, "doing");
+    await expect(column(page, "doing")).toContainText(`Card ${index}`);
+  }
+  await expectCounts(page, { todo: 0, doing: 10, blocked: 0, done: 0 });
+
+  const calls = await page.evaluate(
+    (skip) => window.__mockCore.calls.slice(skip),
+    callsBefore,
+  );
+  const requestKinds = calls.map((call) =>
+    call.command === "send_request" ? String(call.args.kind) : call.command,
+  );
+  expect(requestKinds.length).toBeGreaterThanOrEqual(20);
+  expect(requestKinds.filter((kind) => !kind.startsWith("board."))).toEqual([]);
 });
