@@ -12,6 +12,7 @@ import {
   LAST_AGENT_GONE_LEAD,
   LAST_AGENT_GONE_MESSAGE,
 } from "../../agent";
+import { createBoardController } from "../../board";
 import { createHoldController } from "../../hold";
 import { createNeedsYouController } from "../../needs-you";
 import { createResumeController } from "../../resume";
@@ -24,7 +25,7 @@ import { createTemplateController } from "../../template";
 import { createHookStatusController } from "../../hook-status";
 import { createWorktreeDependenciesController } from "../../worktree-dependencies";
 
-export type OpenView = "panel" | "scene";
+export type OpenView = "panel" | "scene" | "board";
 
 /**
  * The panel's stores over one client: the office, the project choice, the
@@ -44,6 +45,7 @@ export function createPanelStore(client: CoreClient) {
     needsYou.showOrigin,
   );
   const templates = createTemplateController(client);
+  const board = createBoardController(client);
   const hold = createHoldController(
     client,
     (agentId) =>
@@ -154,7 +156,7 @@ export function createPanelStore(client: CoreClient) {
     setProjectChoice(choice: string | null): void {
       projectChoice = choice;
     },
-    /** The open view: the panel, or the office scene (0005 D6). */
+    /** The open view: the panel, the office scene (0005 D6), or the board. */
     get openView(): OpenView {
       return openView;
     },
@@ -192,6 +194,7 @@ export function createPanelStore(client: CoreClient) {
     worktreeDependencies,
     hookStatus,
     templates,
+    board,
     lastView,
     client,
   };

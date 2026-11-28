@@ -444,6 +444,9 @@
         <Button variant="secondary" onclick={() => (isCreatingProject = true)}>
           New project
         </Button>
+        <Button variant="secondary" onclick={() => store.switchView("board")}>
+          Board
+        </Button>
         <Button
           variant="secondary"
           onclick={() => void showTemplates()}
