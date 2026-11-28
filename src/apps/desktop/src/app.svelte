@@ -12,7 +12,7 @@
   } from "./core/connection";
   import { LoginStartPanel, NotAuthorizedView } from "./modules/access";
   import { createPanelStore, PanelView } from "./modules/panel";
-  import { BoardView, INITIAL_BOARD } from "./modules/board";
+  import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import { SceneView } from "./modules/office-scene";
   import { createLastViewWriter } from "./modules/office-scene/state/last-view";
   import {
@@ -25,7 +25,6 @@
     INITIAL_TEMPLATES,
   } from "./modules/template";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import Announcer from "$shared/ui/announcer.svelte";
   import StatusPanel from "$shared/ui/status-panel.svelte";
   import Button from "$shared/ui/button.svelte";
 
@@ -286,11 +285,12 @@
     <LoginStartPanel {client} />
   {/if}
   <!-- The open board view speaks for itself, so that its form dialog can hold
-    the region while it is open. This one is for the notice that stays after
-    the board view is left. -->
-  {#if !boardSnapshot.isViewOpen && boardSnapshot.notice !== null}
-    <Announcer
-      role="status"
+    the region while it is open. This one is for a result after the view is
+    left. It mounts empty, as soon as the view closes with a change in flight
+    or a notice pending, because a region that is inserted with its text is
+    often not reported; it speaks only what comes after it mounted. -->
+  {#if !boardSnapshot.isViewOpen && (boardSnapshot.hasChangesInFlight || boardSnapshot.notice !== null)}
+    <BoardAnnouncer
       announcement={boardSnapshot.announcement}
       count={boardSnapshot.announcementCount}
     />

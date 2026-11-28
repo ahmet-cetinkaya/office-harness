@@ -696,6 +696,48 @@ test("a dialog that opens after a result starts with an empty live region (0028/
   await expect.poll(() => liveRegionsInTree(page)).toEqual([""]);
 });
 
+const BACK_BUTTON = "Back to the panel";
+/** The panel's own region (always empty here) and the app's board region. */
+const PANEL_REGION_AND_BOARD_REGION = ["", ""];
+
+test("a result that arrives after the board view closed is spoken by one live region that was in the tree empty before (0028/FR-006, 0027/FR-010)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+  await moveWithActions(page, "Write", "doing");
+  await page.getByRole("button", { name: BACK_BUTTON }).click();
+  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+
+  await expect
+    .poll(() => liveRegionsInTree(page))
+    .toEqual(PANEL_REGION_AND_BOARD_REGION);
+  await expectOneLiveRegionInTree(page, "Not confirmed: Write may not have");
+  expect(await liveRegionsInTree(page)).toHaveLength(
+    PANEL_REGION_AND_BOARD_REGION.length,
+  );
+});
+
+test("a result spoken by the board is not spoken again when the board view closes (0028/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.evaluate(() =>
+    window.__mockCore.board.failNext("refused", "the office is busy"),
+  );
+  await moveWithActions(page, "Write", "doing");
+  await expectOneLiveRegionInTree(page, "Write was not moved");
+
+  await page.getByRole("button", { name: BACK_BUTTON }).click();
+  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect(keptNotice(page)).toBeVisible();
+  await expect
+    .poll(() => liveRegionsInTree(page))
+    .toEqual(PANEL_REGION_AND_BOARD_REGION);
+  await page.waitForTimeout(MARGIN_MS);
+  expect(await liveRegionsInTree(page)).toEqual(PANEL_REGION_AND_BOARD_REGION);
+});
+
 test("a refusal with the same text as the one before is spoken again (0028/FR-006)", async ({
   page,
 }) => {

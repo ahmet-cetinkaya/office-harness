@@ -49,6 +49,11 @@ export interface BoardSnapshot {
   announcementCount: number;
   /** True while the board view is open; the app mounts the live region by it. */
   isViewOpen: boolean;
+  /**
+   * True while a move waits for its answer or for the read that follows a
+   * lost one; the app mounts the live region by it, before the result comes.
+   */
+  hasChangesInFlight: boolean;
 }
 
 /** What a save of a new card answered: it was kept, or why not. */
@@ -80,6 +85,7 @@ export const INITIAL_BOARD: BoardSnapshot = {
   announcement: null,
   announcementCount: 0,
   isViewOpen: false,
+  hasChangesInFlight: false,
 };
 
 const EVENT_CARD_CHANGED = "board.card_changed";
@@ -131,7 +137,12 @@ export function createBoardController(
   }
 
   function publish(changes: Partial<BoardSnapshot> = {}): void {
-    snapshot = { ...snapshot, ...changes, cards: displayedCards() };
+    snapshot = {
+      ...snapshot,
+      ...changes,
+      cards: displayedCards(),
+      hasChangesInFlight: queues.size > 0,
+    };
     for (const listener of listeners) listener(snapshot);
   }
 
@@ -283,15 +294,12 @@ export function createBoardController(
       announceAlreadyThere(card);
       return;
     }
+    const isRunning = queues.has(cardId);
+    const queue = queues.get(cardId) ?? [];
+    queues.set(cardId, queue);
+    queue.push(status);
     showMove(cardId, status);
-    const queue = queues.get(cardId);
-    if (queue !== undefined) {
-      queue.push(status);
-      return;
-    }
-    const started = [status];
-    queues.set(cardId, started);
-    await drainQueue(cardId, started);
+    if (!isRunning) await drainQueue(cardId, queue);
   }
 
   async function shiftCard(cardId: string, step: -1 | 1): Promise<void> {

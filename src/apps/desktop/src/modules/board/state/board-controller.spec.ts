@@ -209,6 +209,17 @@ describe("board controller moves", () => {
     expect(controller.snapshot.notice).toBeNull();
   });
 
+  test("a card has a change in flight from its move to its answer", async () => {
+    const answer = deferred<unknown>();
+    const { controller } = await loaded(() => answer.promise);
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+    void controller.moveCard("c1", "doing");
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+    answer.resolve(moved({}));
+    await settle();
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+  });
+
   test("a refused first move drops the queued one and reverts", async () => {
     const first = deferred<unknown>();
     const { controller, requests } = await loaded(() => first.promise);
