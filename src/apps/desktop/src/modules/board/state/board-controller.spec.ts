@@ -7,7 +7,10 @@ import {
   type ServerEvent,
 } from "../../../core/api";
 import { cardsIn, type Card } from "../models/board";
-import { createBoardController } from "./board-controller";
+import {
+  FORM_CLOSE_SETTLE_MS,
+  createBoardController,
+} from "./board-controller";
 
 type Handler = (kind: string, fields?: Record<string, unknown>) => unknown;
 
@@ -324,6 +327,9 @@ describe("board controller new cards", () => {
     });
     expect(await saving).toMatchObject({ saved: true });
     expect(controller.snapshot.cards).toHaveLength(1);
+    // Spoken after the form is gone, not while it closes.
+    expect(controller.snapshot.announcement).toBeNull();
+    await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
     expect(controller.snapshot.announcement).toBe("New, added to To do");
     expect(requests.at(-1)?.fields).toEqual({
       title: "New",
@@ -344,6 +350,14 @@ describe("board controller new cards", () => {
     expect(outcome.saved ? [] : outcome.problems).toHaveLength(1);
     expect(controller.snapshot.cards).toHaveLength(0);
     expect(controller.snapshot.announcement).toContain("was not added");
+  });
+
+  test("a blank title is trimmed in the refusal text", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError("invalid", "title blank");
+    }, []);
+    await controller.createCard({ ...draft, title: "   " }, "key-1");
+    expect(controller.snapshot.announcement).toStartWith("was not added");
   });
 
   test("no answer in time is not confirmed, with the notice and no card", async () => {

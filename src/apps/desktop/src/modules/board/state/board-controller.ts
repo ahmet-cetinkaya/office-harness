@@ -83,6 +83,8 @@ export const INITIAL_BOARD: BoardSnapshot = {
 };
 
 const EVENT_CARD_CHANGED = "board.card_changed";
+/** How long a closed form needs before the page behind it is spoken again. */
+export const FORM_CLOSE_SETTLE_MS = 150;
 const EVENT_RESYNC = "client.resync";
 const REQUEST_FAILED = "The request failed.";
 const NOT_REACHABLE_TEXT = "The background server is not reachable.";
@@ -188,6 +190,13 @@ export function createBoardController(
       announcement: text,
       announcementCount: snapshot.announcementCount + 1,
     });
+  }
+
+  // A saved card closes the form, whose region leaves with it, and the page
+  // behind a dialog is hidden from a screen reader until the dialog is gone.
+  // The text is written after that, into the region that stays.
+  function announceAfterFormCloses(text: string): void {
+    setTimeout(() => announce(text), FORM_CLOSE_SETTLE_MS);
   }
 
   function announceAlreadyThere(card: Card): void {
@@ -306,7 +315,8 @@ export function createBoardController(
     try {
       const { card } = await service.create({ ...draft, requestKey });
       keep(card);
-      announce(addedText(card.title, card.status));
+      publish();
+      announceAfterFormCloses(addedText(card.title, card.status));
       return { saved: true, card };
     } catch (rejection) {
       const error = toCoreRequestError(rejection);
@@ -314,9 +324,13 @@ export function createBoardController(
       const problems = error.fields ?? [];
       const message = error.message || REQUEST_FAILED;
       const reason = problemsText(problems, message);
-      const text = isNotConfirmed
-        ? addNotConfirmedText(draft.title, reason)
-        : addRefusedText(draft.title, reason);
+      const title = draft.title.trim();
+      // A blank title leaves a space at the start of the refusal text.
+      const text = (
+        isNotConfirmed
+          ? addNotConfirmedText(title, reason)
+          : addRefusedText(title, reason)
+      ).trim();
       // A refusal shows in the form; only a lost answer needs the notice.
       announce(text, { notice: isNotConfirmed ? text : snapshot.notice });
       if (isNotConfirmed) void load();

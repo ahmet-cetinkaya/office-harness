@@ -285,9 +285,10 @@
     {/if}
     <LoginStartPanel {client} />
   {/if}
-  <!-- Mounted only while it has board text to speak, so the one polite
-    region that the other views select stays alone outside the board. -->
-  {#if boardSnapshot.isViewOpen || boardSnapshot.notice !== null}
+  <!-- The open board view speaks for itself, so that its form dialog can hold
+    the region while it is open. This one is for the notice that stays after
+    the board view is left. -->
+  {#if !boardSnapshot.isViewOpen && boardSnapshot.notice !== null}
     <Announcer
       role="status"
       announcement={boardSnapshot.announcement}

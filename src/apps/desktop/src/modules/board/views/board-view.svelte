@@ -2,6 +2,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
+  import Announcer from "$shared/ui/announcer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import BoardColumn from "../components/board-column.svelte";
   import CardDetails from "../components/card-details.svelte";
@@ -159,9 +160,19 @@
   </div>
 </section>
 
-{#if formStatus !== null}
+<!-- A modal dialog hides the page behind it from a screen reader, so while the
+  form is open the form holds the one region, and this one is not mounted. -->
+{#if formStatus === null}
+  <Announcer
+    role="status"
+    announcement={snapshot.announcement}
+    count={snapshot.announcementCount}
+  />
+{:else}
   <CardForm
     initialStatus={formStatus}
+    announcement={snapshot.announcement}
+    announcementCount={snapshot.announcementCount}
     onsave={controller.createCard}
     onclose={() => (formStatus = null)}
   />

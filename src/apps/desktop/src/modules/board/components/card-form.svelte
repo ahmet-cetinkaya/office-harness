@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import Announcer from "$shared/ui/announcer.svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
@@ -12,11 +13,20 @@
   interface Props {
     /** The column the new card starts in. */
     initialStatus?: CardStatus;
+    /** The board's spoken result, which this dialog speaks while it is open. */
+    announcement: string | null;
+    announcementCount: number;
     onsave: (draft: CardDraft, requestKey: string) => Promise<CreateOutcome>;
     onclose: () => void;
   }
 
-  let { initialStatus = "todo", onsave, onclose }: Props = $props();
+  let {
+    initialStatus = "todo",
+    announcement,
+    announcementCount,
+    onsave,
+    onclose,
+  }: Props = $props();
 
   const uid = $props.id();
   const NOT_CONFIRMED_HINT =
@@ -73,6 +83,7 @@
 </script>
 
 <Dialog title="New card" {onclose}>
+  <Announcer role="status" {announcement} count={announcementCount} />
   <form class="flex flex-col gap-4" onsubmit={submit} novalidate>
     {#if problems.length > 0}
       <div

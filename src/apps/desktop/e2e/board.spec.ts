@@ -162,6 +162,46 @@ const liveElementsWith = (page: Page, text: string): Locator =>
     .locator("[role='alert'], [role='status'], [aria-live]")
     .filter({ hasText: text });
 
+interface AccessibilityNode {
+  nodeId: string;
+  ignored?: boolean;
+  role?: { value: string };
+  name?: { value?: string };
+  childIds?: string[];
+  properties?: { name: string }[];
+}
+
+/**
+ * The text of each live region that a screen reader can reach. A node that the
+ * page hides (an inert page behind a modal dialog) is not in this tree, which
+ * the DOM check cannot see.
+ */
+async function liveRegionsInTree(page: Page): Promise<string[]> {
+  const session = await page.context().newCDPSession(page);
+  const { nodes } = (await session.send("Accessibility.getFullAXTree")) as {
+    nodes: AccessibilityNode[];
+  };
+  await session.detach();
+  const byId = new Map(nodes.map((node) => [node.nodeId, node]));
+  const textOf = (node: AccessibilityNode): string =>
+    (node.role?.value === "StaticText" ? (node.name?.value ?? "") : "") +
+    (node.childIds ?? []).map((id) => textOf(byId.get(id)!)).join("");
+  return nodes
+    .filter(
+      (node) =>
+        node.ignored !== true &&
+        node.role?.value === "status" &&
+        (node.properties ?? []).some((property) => property.name === "live"),
+    )
+    .map((node) => textOf(node));
+}
+
+async function expectOneLiveRegionInTree(page: Page, text: string) {
+  await expect
+    .poll(async () => (await liveRegionsInTree(page)).filter(Boolean))
+    .toEqual([expect.stringContaining(text)]);
+}
+
 const keptCards = (page: Page) =>
   page.evaluate(() => window.__mockCore.board.cards());
 
@@ -599,6 +639,35 @@ test("a refused move, a not confirmed move and a refused new card are each spoke
   await expect(liveElementsWith(page, "title must not be blank")).toHaveCount(
     1,
   );
+});
+
+test("a refused, a not confirmed and a kept new card are each spoken by one live region that a screen reader reaches (0028/FR-006, SC-004, 0027/FR-010)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  await page.getByRole("button", { name: "New card" }).click();
+  const form = page.getByRole("dialog", { name: "New card" });
+  const title = form.getByLabel("Title");
+  const save = form.getByRole("button", { name: "Save card" });
+
+  await title.fill("   ");
+  await save.click();
+  await expect(cardError(form)).toContainText("title must not be blank");
+  await expectOneLiveRegionInTree(
+    page,
+    "was not added, title must not be blank",
+  );
+  expect((await liveRegionsInTree(page))[0]).not.toMatch(/^\s/);
+
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+  await title.fill("Slow");
+  await save.click();
+  await expectOneLiveRegionInTree(page, "Not confirmed: Slow may not have");
+
+  await title.fill("Fast");
+  await save.click();
+  await expect(form).toBeHidden();
+  await expectOneLiveRegionInTree(page, "Fast, added to To do");
 });
 
 test("a refusal with the same text as the one before is spoken again (0028/FR-006)", async ({
