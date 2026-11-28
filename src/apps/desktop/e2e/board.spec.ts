@@ -147,6 +147,20 @@ async function sentFields(
     .map((call) => call.args.fields as Record<string, unknown>);
 }
 
+/** The visible text of a refused save; the live region speaks it, not this. */
+const cardError = (form: Locator): Locator =>
+  form.getByText("The card was not saved.").locator("xpath=..");
+
+/** The visible notice of a change that the office did not keep. */
+const keptNotice = (page: Page): Locator =>
+  page.getByText("The board did not keep a change.").locator("xpath=..");
+
+/** The live elements (any live role or aria-live) that hold the text. */
+const liveElementsWith = (page: Page, text: string): Locator =>
+  page
+    .locator("[role='alert'], [role='status'], [aria-live]")
+    .filter({ hasText: text });
+
 const keptCards = (page: Page) =>
   page.evaluate(() => window.__mockCore.board.cards());
 
@@ -426,7 +440,7 @@ test("refused titles and notes keep the typed text, 200 and 8192 characters are 
     await title.fill(badTitle);
     await note.fill(badNote);
     await save.click();
-    await expect(form.getByRole("alert")).toContainText(reason);
+    await expect(cardError(form)).toContainText(reason);
     await expect(title).toHaveValue(badTitle);
     await expect(note).toHaveValue(badNote);
   }
@@ -464,7 +478,7 @@ test("a 201st card is refused with the cap message and the text stays in the for
   await form.getByLabel("Title").fill("One more");
   await form.getByRole("button", { name: "Save card" }).click();
 
-  await expect(form.getByRole("alert")).toContainText(
+  await expect(cardError(form)).toContainText(
     "the board already has 200 cards, the card cap",
   );
   await expect(form.getByLabel("Title")).toHaveValue("One more");
@@ -492,9 +506,7 @@ test("5 moves while the office does not answer return within 2 seconds with the 
   expect(Date.now() - started).toBeLessThan(
     NOT_CONFIRMED_LIMIT_MS + MARGIN_MS + 1_000,
   );
-  const notice = page.getByRole("alert").filter({
-    hasText: "The board did not keep a change.",
-  });
+  const notice = keptNotice(page);
   await expect(notice).toContainText("Not confirmed");
   await expect(notice).toContainText(NO_ANSWER_REASON);
   expect((await announcements(page)).at(-1)).toContain("Not confirmed");
@@ -528,6 +540,37 @@ test("a move shows at once and a lost answer returns it to its old place within 
     .getByRole("button", { name: /^(First|Second)$/ })
     .allTextContents();
   expect(todoTitles).toEqual(["First", "Second"]);
+});
+
+test("a refused move, a not confirmed move and a refused new card are each spoken by one live element (0028/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+
+  await page.evaluate(() =>
+    window.__mockCore.board.failNext("refused", "the office is busy"),
+  );
+  await moveWithActions(page, "Write", "doing");
+  const refused = "Write was not moved, the office is busy";
+  await expect(liveElementsWith(page, refused)).toHaveCount(1);
+  await expect(keptNotice(page)).toContainText(refused);
+  await page.getByRole("button", { name: "Dismiss" }).click();
+
+  await page.evaluate(() => window.__mockCore.board.hangNext());
+  await moveWithActions(page, "Write", "doing");
+  await expect(keptNotice(page)).toContainText("Not confirmed", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+  await expect(liveElementsWith(page, "Not confirmed")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "New card" }).click();
+  const form = page.getByRole("dialog", { name: "New card" });
+  await form.getByLabel("Title").fill("   ");
+  await form.getByRole("button", { name: "Save card" }).click();
+  await expect(cardError(form)).toContainText("title must not be blank");
+  await expect(liveElementsWith(page, "title must not be blank")).toHaveCount(
+    1,
+  );
 });
 
 test("two windows moving one card keep one move and refuse the other with a reason (0028/SC-002)", async ({
@@ -570,9 +613,7 @@ test("two quick moves of one card in one window cause no conflict (0028/FR-001)"
   expect((await keptCards(page))[0].status).toBe("blocked");
   const moves = await sentFields(page, "board.move");
   expect(moves.map((fields) => fields.expected_version)).toEqual([1, 2]);
-  await expect(
-    page.getByRole("alert").filter({ hasText: "did not keep a change" }),
-  ).toHaveCount(0);
+  await expect(keptNotice(page)).toHaveCount(0);
 });
 
 test("Alt+Left and Alt+Right make the 10 moves of one card and keep focus on it (0027/SC-003)", async ({
@@ -622,11 +663,10 @@ test("a repeated save after a lost answer keeps one card (0028/SC-003)", async (
   await form.getByLabel("Note").fill("Before Friday.");
   await form.getByRole("button", { name: "Save card" }).click();
 
-  await expect(form.getByRole("alert")).toContainText(
-    "The card was not saved.",
-    { timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS },
-  );
-  await expect(form.getByRole("alert")).toContainText("Save again to check");
+  await expect(cardError(form)).toContainText("The card was not saved.", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+  await expect(cardError(form)).toContainText("Save again to check");
   await expect(form.getByLabel("Title")).toHaveValue("Ship it");
   await expect(form.getByLabel("Note")).toHaveValue("Before Friday.");
 

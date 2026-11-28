@@ -232,6 +232,7 @@
         <FailureMessage
           lead="The board did not keep a change."
           message={boardSnapshot.notice}
+          isAnnounced={false}
         />
         <div>
           <Button variant="secondary" onclick={panel.board.dismissNotice}>

@@ -76,7 +76,6 @@
   <form class="flex flex-col gap-4" onsubmit={submit} novalidate>
     {#if problems.length > 0}
       <div
-        role="alert"
         class="rounded-md border border-red-700 bg-red-50 p-3 text-sm text-red-900"
       >
         <strong>The card was not saved.</strong>
@@ -90,7 +89,11 @@
         </ul>
       </div>
     {:else if message !== null}
-      <FailureMessage lead="The card was not saved." {message} />
+      <FailureMessage
+        lead="The card was not saved."
+        {message}
+        isAnnounced={false}
+      />
     {/if}
 
     <TextField
