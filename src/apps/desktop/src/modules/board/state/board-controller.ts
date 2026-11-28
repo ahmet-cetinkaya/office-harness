@@ -40,6 +40,8 @@ export interface BoardSnapshot {
   notice: string | null;
   /** The text for the live region; only this window's changes set it. */
   announcement: string | null;
+  /** Counts the announcements, so a repeated text is spoken again. */
+  announcementCount: number;
   /** True while the board view is open; the app mounts the live region by it. */
   isViewOpen: boolean;
 }
@@ -70,6 +72,7 @@ export const INITIAL_BOARD: BoardSnapshot = {
   cards: [],
   notice: null,
   announcement: null,
+  announcementCount: 0,
   isViewOpen: false,
 };
 
@@ -167,8 +170,12 @@ export function createBoardController(
     publish();
   }
 
-  function announce(text: string): void {
-    publish({ announcement: text });
+  function announce(text: string, changes: Partial<BoardSnapshot> = {}): void {
+    publish({
+      ...changes,
+      announcement: text,
+      announcementCount: snapshot.announcementCount + 1,
+    });
   }
 
   /** The text of a failed change, as the notice and the announcement. */
@@ -216,7 +223,7 @@ export function createBoardController(
         notConfirmed: moveNotConfirmedText,
         refused: moveRefusedText,
       });
-      publish({ notice: text, announcement: text });
+      announce(text, { notice: text });
       void load();
       return false;
     }
@@ -282,7 +289,7 @@ export function createBoardController(
     try {
       const { card } = await service.create({ ...draft, requestKey });
       keep(card);
-      publish({ announcement: addedText(card.title, card.status) });
+      announce(addedText(card.title, card.status));
       return { saved: true, card };
     } catch (rejection) {
       const error = toCoreRequestError(rejection);
@@ -294,10 +301,7 @@ export function createBoardController(
         ? addNotConfirmedText(draft.title, reason)
         : addRefusedText(draft.title, reason);
       // A refusal shows in the form; only a lost answer needs the notice.
-      publish({
-        announcement: text,
-        notice: isNotConfirmed ? text : snapshot.notice,
-      });
+      announce(text, { notice: isNotConfirmed ? text : snapshot.notice });
       if (isNotConfirmed) void load();
       return { saved: false, problems, message, isNotConfirmed };
     }

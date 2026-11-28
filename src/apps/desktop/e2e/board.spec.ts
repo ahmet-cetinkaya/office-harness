@@ -573,6 +573,31 @@ test("a refused move, a not confirmed move and a refused new card are each spoke
   );
 });
 
+test("a refusal with the same text as the one before is spoken again (0028/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [card("Write")]);
+  const spoken = page.locator("p.sr-only[aria-live='polite'][role='status']");
+  const refusalText = "Write was not moved, the office is busy";
+  const refuse = () =>
+    page.evaluate(() =>
+      window.__mockCore.board.failNext("refused", "the office is busy"),
+    );
+
+  await refuse();
+  await moveWithActions(page, "Write", "doing");
+  await expect(spoken).toHaveText(refusalText);
+  // A screen reader reports a new node, so the node is replaced, not kept.
+  const firstNode = await spoken.locator("span").elementHandle();
+
+  await refuse();
+  await moveWithActions(page, "Write", "doing");
+  await expect
+    .poll(() => firstNode?.evaluate((node) => node.isConnected))
+    .toBe(false);
+  await expect(spoken).toHaveText(refusalText);
+});
+
 test("two windows moving one card keep one move and refuse the other with a reason (0028/SC-002)", async ({
   page,
 }) => {

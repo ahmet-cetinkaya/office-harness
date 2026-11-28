@@ -288,6 +288,10 @@
   <!-- Mounted only while it has board text to speak, so the one polite
     region that the other views select stays alone outside the board. -->
   {#if boardSnapshot.isViewOpen || boardSnapshot.notice !== null}
-    <Announcer role="status" announcement={boardSnapshot.announcement} />
+    <Announcer
+      role="status"
+      announcement={boardSnapshot.announcement}
+      count={boardSnapshot.announcementCount}
+    />
   {/if}
 </main>

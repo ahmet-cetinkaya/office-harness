@@ -243,6 +243,18 @@ describe("board controller moves", () => {
     expect(kinds().filter((kind) => kind === "board.list")).toHaveLength(2);
   });
 
+  test("two identical refusals are two announcements", async () => {
+    const { controller } = await loaded(() => {
+      throw refusal;
+    });
+    await controller.moveCard("c1", "doing");
+    const first = controller.snapshot;
+    await controller.moveCard("c1", "doing");
+    const second = controller.snapshot;
+    expect(second.announcement).toBe(first.announcement);
+    expect(second.announcementCount).toBe(first.announcementCount + 1);
+  });
+
   test("a move to the own column sends nothing and says so", async () => {
     const { controller, kinds } = await loaded(() => ({}));
     await controller.moveCard("c1", "todo");
