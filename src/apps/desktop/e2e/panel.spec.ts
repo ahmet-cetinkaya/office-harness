@@ -5,7 +5,11 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import type { NotificationRow } from "../src/modules/notification/models/notification";
-import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import {
+  installMockCore,
+  sentTerminalInputs,
+  type OfficeSeed,
+} from "./support/mock-core";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -338,19 +342,6 @@ const TWELVE_NAMES = [
 /** The terminal's input area, the element that holds focus in a terminal. */
 function terminalInput(page: Page, name: string) {
   return page.getByLabel(`Terminal of ${name}`, { exact: true });
-}
-
-async function sentTerminalInputs(page: Page): Promise<string[]> {
-  const calls = await page.evaluate(() => window.__mockCore.calls);
-  const sent: string[] = [];
-  for (const call of calls) {
-    if (call.command !== "send_request") continue;
-    const fields = call.args.fields as { data?: unknown } | undefined;
-    if (call.args.kind === "terminal.input") {
-      sent.push(Buffer.from(String(fields?.data ?? ""), "base64").toString());
-    }
-  }
-  return sent;
 }
 
 test.describe("agent shortcuts", () => {
