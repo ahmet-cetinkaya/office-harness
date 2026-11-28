@@ -54,6 +54,18 @@ async fn recorded(office: &Office, name: &str) -> String {
     wait_for("the CLI's record", || std::fs::read_to_string(&path).ok()).await
 }
 
+/// The shell creates the record empty before it writes the line, so an empty
+/// read is a record that is not complete yet.
+async fn recorded_arguments(office: &Office) -> String {
+    let path = office.records_path().join("args");
+    wait_for("the CLI's arguments", || {
+        std::fs::read_to_string(&path)
+            .ok()
+            .filter(|arguments| !arguments.is_empty())
+    })
+    .await
+}
+
 fn hook_files(office: &Office) -> Vec<PathBuf> {
     let folder = office.serving.office.config.hooks_folder_path();
     std::fs::read_dir(folder)
@@ -81,10 +93,7 @@ fn session_of(file: &Path) -> String {
 async fn a_claude_session_gets_the_file_and_the_secret_and_loses_both_at_its_stop() {
     let (office, mut client, agent) = open_with("claude", claude_script).await;
     client.start(&agent).await;
-    let arguments = wait_for("the arguments", || {
-        std::fs::read_to_string(office.records_path().join("args")).ok()
-    })
-    .await;
+    let arguments = recorded_arguments(&office).await;
     let file = settings_path(&arguments).expect("the settings option");
     assert_eq!(hook_files(&office), vec![file.clone()]);
     let text = std::fs::read_to_string(&file).expect("settings file");
@@ -128,7 +137,7 @@ async fn a_claude_session_gets_the_file_and_the_secret_and_loses_both_at_its_sto
 async fn another_cli_gets_no_file_no_option_and_no_secret() {
     let (office, mut client, agent) = open_with("test-cli", claude_script).await;
     client.start(&agent).await;
-    let arguments = recorded(&office, "args").await;
+    let arguments = recorded_arguments(&office).await;
     assert_eq!(settings_path(&arguments), None, "{arguments}");
     assert_eq!(recorded(&office, "secret").await, "");
     assert_eq!(hook_files(&office), Vec::<PathBuf>::new());
@@ -140,14 +149,14 @@ async fn the_switch_off_and_an_old_version_give_a_session_without_the_file() {
     let (office, mut client, agent) = open_with("claude", claude_script).await;
     client.set_setting("hook_status", "off").await;
     client.start(&agent).await;
-    assert_eq!(settings_path(&recorded(&office, "args").await), None);
+    assert_eq!(settings_path(&recorded_arguments(&office).await), None);
     assert_eq!(hook_files(&office), Vec::<PathBuf>::new());
     office.serving.stop().await;
 
     let (old, mut old_client, old_agent) =
         open_with_version("claude", "2.1.100", claude_script).await;
     old_client.start(&old_agent).await;
-    assert_eq!(settings_path(&recorded(&old, "args").await), None);
+    assert_eq!(settings_path(&recorded_arguments(&old).await), None);
     assert_eq!(hook_files(&old), Vec::<PathBuf>::new());
     old.serving.stop().await;
 }
@@ -165,7 +174,7 @@ async fn the_cli_folders_are_not_touched() {
         .collect();
     let before = support::entries_under(&existing);
     client.start(&agent).await;
-    recorded(&office, "args").await;
+    recorded_arguments(&office).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(support::entries_under(&existing), before);
     office.serving.stop().await;
@@ -180,7 +189,7 @@ async fn a_session_that_exits_or_fails_or_stops_with_the_server_leaves_no_file()
         })
         .await;
         client.start(&agent).await;
-        let arguments = recorded(&office, "args").await;
+        let arguments = recorded_arguments(&office).await;
         let file = settings_path(&arguments).expect("the settings option");
         let session = session_of(&file);
         wait_for(name, || hook_files(&office).is_empty().then_some(())).await;
@@ -191,7 +200,7 @@ async fn a_session_that_exits_or_fails_or_stops_with_the_server_leaves_no_file()
 
     let (office, mut client, agent) = open_with("claude", claude_script).await;
     client.start(&agent).await;
-    recorded(&office, "args").await;
+    recorded_arguments(&office).await;
     assert_eq!(hook_files(&office).len(), 1);
     let services = &office.serving.office.services;
     office_harnessd::bootstrap::interrupt_running_agents(services, &office.serving.office.log)
