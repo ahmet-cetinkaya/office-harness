@@ -10,8 +10,12 @@ import {
   type CardStatus,
 } from "../models/board";
 
-/** How long a change waits for its answer before it counts as not confirmed. */
-export const CHANGE_TIMEOUT_MS = 2000;
+/**
+ * How long a change waits for its answer before it counts as not confirmed.
+ * It is shorter than the 2 seconds of 0028/SC-001, so the revert and the notice
+ * show within them.
+ */
+export const CHANGE_TIMEOUT_MS = 1500;
 /** The error code of a change that got no answer in time. */
 export const NOT_CONFIRMED = "not_confirmed";
 

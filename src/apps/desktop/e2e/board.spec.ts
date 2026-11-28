@@ -511,7 +511,7 @@ test("a move shows at once and a lost answer returns it to its old place within 
   await expect(column(page, "todo")).toContainText("Second", {
     timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
   });
-  expect(Date.now() - started).toBeLessThan(NOT_CONFIRMED_LIMIT_MS + MARGIN_MS);
+  expect(Date.now() - started).toBeLessThan(NOT_CONFIRMED_LIMIT_MS);
   const todoTitles = await column(page, "todo")
     .getByRole("button", { name: /^(First|Second)$/ })
     .allTextContents();

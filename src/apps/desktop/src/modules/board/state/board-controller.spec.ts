@@ -233,7 +233,7 @@ describe("board controller moves", () => {
     expect(kinds().filter((kind) => kind === "board.list")).toHaveLength(2);
   });
 
-  test("no answer in 2 seconds reverts, says not confirmed, and reads the board", async () => {
+  test("no answer in time reverts, says not confirmed, and reads the board", async () => {
     const { controller, kinds } = await loaded(() => new Promise(() => {}));
     await controller.moveCard("c1", "doing");
     expect(controller.snapshot.cards[0].status).toBe("todo");
