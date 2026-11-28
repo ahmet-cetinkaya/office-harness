@@ -224,6 +224,23 @@ test("the board opens from the panel and from the scene with four empty columns 
   await expectCounts(page, { todo: 1, doing: 0, blocked: 0, done: 0 });
 });
 
+test("a card made from a column starts in that column, and the header New card starts in To do (0027/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page);
+  const form = page.getByRole("dialog", { name: "New card" });
+
+  await page.getByRole("button", { name: "Add a card to Blocked" }).click();
+  await expect(form.getByLabel("Column")).toHaveValue("blocked");
+  await form.getByLabel("Title").fill("Waiting on review");
+  await form.getByRole("button", { name: "Save card" }).click();
+  await expect(column(page, "blocked")).toContainText("Waiting on review");
+  expect((await keptCards(page))[0].status).toBe("blocked");
+
+  await page.getByRole("button", { name: "New card", exact: true }).click();
+  await expect(form.getByLabel("Column")).toHaveValue("todo");
+});
+
 test("the keyboard alone makes a card, opens and closes its details, and moves it through every column (0027/SC-002)", async ({
   page,
 }) => {

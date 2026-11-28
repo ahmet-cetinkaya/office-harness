@@ -33,6 +33,7 @@
   let { controller, onback }: Props = $props();
 
   const HEADING_ID = "board-heading";
+  const DEFAULT_NEW_CARD_STATUS: CardStatus = "todo";
 
   // The controller's snapshot is a plain value, so the view keeps the last
   // seen one in runes state; the effect's cleanup stops the subscription.
@@ -46,7 +47,8 @@
     return () => controller.close();
   });
 
-  let isFormOpen = $state(false);
+  // The column that the open form starts in, or null while it is closed.
+  let formStatus = $state<CardStatus | null>(null);
   let detailsCardId = $state<string | null>(null);
   const detailsCard = $derived(
     snapshot.cards.find((card) => card.id === detailsCardId) ?? null,
@@ -107,7 +109,9 @@
       Board
     </h2>
     <div class="flex flex-wrap gap-3">
-      <Button onclick={() => (isFormOpen = true)}>New card</Button>
+      <Button onclick={() => (formStatus = DEFAULT_NEW_CARD_STATUS)}
+        >New card</Button
+      >
       <Button variant="secondary" onclick={onback}>Back to the panel</Button>
     </div>
   </div>
@@ -144,16 +148,18 @@
         onopen={(cardId) => (detailsCardId = cardId)}
         onmove={moveKeepingFocus}
         onshift={shiftKeepingFocus}
+        onadd={() => (formStatus = column.status)}
         ondrop={dropCard}
       />
     {/each}
   </div>
 </section>
 
-{#if isFormOpen}
+{#if formStatus !== null}
   <CardForm
+    initialStatus={formStatus}
     onsave={controller.createCard}
-    onclose={() => (isFormOpen = false)}
+    onclose={() => (formStatus = null)}
   />
 {/if}
 {#if detailsCard !== null}

@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import Button from "$shared/ui/button.svelte";
   import {
     placeText,
     type Card,
@@ -17,12 +18,22 @@
     onopen: (cardId: string) => void;
     onmove: (cardId: string, status: CardStatus) => void;
     onshift: (cardId: string, step: -1 | 1) => void;
+    /** The person asked for a new card that starts in this column. */
+    onadd: () => void;
     /** A card id was dropped on this column. */
     ondrop: (cardId: string, status: CardStatus) => void;
   }
 
-  let { column, cards, isLoaded, onopen, onmove, onshift, ondrop }: Props =
-    $props();
+  let {
+    column,
+    cards,
+    isLoaded,
+    onopen,
+    onmove,
+    onshift,
+    onadd,
+    ondrop,
+  }: Props = $props();
 
   const headingId = $derived(`board-column-${column.status}`);
 
@@ -65,4 +76,7 @@
       />
     {/each}
   </ul>
+  <Button variant="secondary" onclick={onadd}>
+    Add a card to {column.label}
+  </Button>
 </section>
