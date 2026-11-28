@@ -105,11 +105,17 @@ export interface BoardCardSeed {
 export type BoardOutcome =
   | { kind: "fail"; code: string; message: string }
   | { kind: "hang" }
+  /** Keeps the change, then never answers: the answer is lost. */
+  | { kind: "lose_answer" }
+  /** Answers after this many milliseconds. */
+  | { kind: "delay"; ms: number }
   | { kind: "conflict" };
 
 export interface OfficeSeed {
   /** The cards of the board, in board order. None when left out (0027). */
   board?: BoardCardSeed[];
+  /** Milliseconds that `board.list` waits before it answers, as a slow office. */
+  boardListDelayMs?: number;
   agents?: SeededAgent[];
   projects?: Project[];
   sessions?: Record<string, Session[]>;
@@ -291,6 +297,10 @@ declare global {
         failNext(code: string, message: string): void;
         /** The next create or move never answers and changes nothing. */
         hangNext(): void;
+        /** The next create or move is kept, but its answer never arrives. */
+        loseAnswerNext(): void;
+        /** The next create or move answers after this many milliseconds. */
+        delayNext(ms: number): void;
         /** Another window changes the card just before the next move, unseen. */
         conflictNext(): void;
       };
@@ -486,6 +496,7 @@ export async function installMockCore(
         version: 1,
         request_key: null as string | null,
       })) as BoardCardRow[],
+      nextBoardId: (mock.office?.board?.length ?? 0) + 1,
       boardOutcomes: [] as BoardOutcome[],
       isConflictNext: false,
     };
@@ -1411,15 +1422,21 @@ export async function installMockCore(
         failures,
       );
     };
-    /** Runs the scripted outcome of the next change, if one is queued. */
-    const scriptedBoardOutcome = async (): Promise<void> => {
+    const never = () => new Promise<never>(() => undefined);
+    /** Runs one change with the outcome that is queued for it, if any. */
+    const runBoardChange = async <Answer>(change: () => Answer) => {
       const outcome = office.boardOutcomes.shift();
       if (outcome?.kind === "fail") refuse(outcome.code, outcome.message);
-      if (outcome?.kind === "hang") await new Promise(() => undefined);
+      if (outcome?.kind === "hang") await never();
+      if (outcome?.kind === "delay") {
+        await new Promise((resolve) => setTimeout(resolve, outcome.ms));
+      }
       if (outcome?.kind === "conflict") office.isConflictNext = true;
+      const answer = change();
+      if (outcome?.kind === "lose_answer") await never();
+      return answer;
     };
-    const createBoardCard = async (fields: Record<string, unknown>) => {
-      await scriptedBoardOutcome();
+    const createBoardCard = (fields: Record<string, unknown>) => {
       const key = String(fields.request_key);
       const stored = office.board.find((row) => row.request_key === key);
       if (stored !== undefined) {
@@ -1437,7 +1454,7 @@ export async function installMockCore(
       if (!BOARD_STATUSES.includes(status))
         refuse("invalid", "status is unknown");
       const row: BoardCardRow = {
-        id: `card-${office.nextId++}`,
+        id: `card-${office.nextBoardId++}`,
         title,
         note,
         status,
@@ -1449,8 +1466,7 @@ export async function installMockCore(
       publishBoardCard(row);
       return { card: boardCard(row), repeated: false };
     };
-    const moveBoardRequest = async (fields: Record<string, unknown>) => {
-      await scriptedBoardOutcome();
+    const moveBoardRequest = (fields: Record<string, unknown>) => {
       const row = findBoardCard(fields.card_id);
       const status = String(fields.status);
       if (!BOARD_STATUSES.includes(status)) {
@@ -2043,15 +2059,20 @@ export async function installMockCore(
         case "terminal.detach":
           return null;
         case "board.list":
+          if (mock.office?.boardListDelayMs !== undefined) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, mock.office?.boardListDelayMs),
+            );
+          }
           return { cards: boardOrdered().map(boardCard) };
         case "board.get": {
           const row = findBoardCard(fields.card_id);
           return { card: { ...boardCard(row), note: row.note } };
         }
         case "board.create":
-          return createBoardCard(fields);
+          return runBoardChange(() => createBoardCard(fields));
         case "board.move":
-          return moveBoardRequest(fields);
+          return runBoardChange(() => moveBoardRequest(fields));
         case "schedule.list":
           return {
             schedules: structuredClone(office.schedules),
@@ -2872,7 +2893,7 @@ export async function installMockCore(
           },
           addElsewhere: (title: string, status: string) => {
             const row: BoardCardRow = {
-              id: `card-${office.nextId++}`,
+              id: `card-${office.nextBoardId++}`,
               title,
               note: "",
               status,
@@ -2889,6 +2910,12 @@ export async function installMockCore(
           },
           hangNext: () => {
             office.boardOutcomes.push({ kind: "hang" });
+          },
+          loseAnswerNext: () => {
+            office.boardOutcomes.push({ kind: "lose_answer" });
+          },
+          delayNext: (ms: number) => {
+            office.boardOutcomes.push({ kind: "delay", ms });
           },
           conflictNext: () => {
             office.boardOutcomes.push({ kind: "conflict" });
