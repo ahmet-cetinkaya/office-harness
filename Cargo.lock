@@ -555,6 +555,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "board-application"
+version = "0.1.0"
+dependencies = [
+ "board-domain",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "board-domain"
 version = "0.1.0"
 dependencies = [
