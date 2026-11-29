@@ -308,13 +308,16 @@ impl Scenario {
     }
 
     /// What a failed plan assertion needs to tell which process the sweep did
-    /// not count: the plan entry, the stored rows with their agent names and
-    /// sweep outcomes, and the `end_leftover` entries. Built only on failure.
+    /// not count: the plan entry, the stored rows with their agent names, sweep
+    /// outcomes, start times and boot ids (a reused pid or another boot is a
+    /// likely reason a process is not counted), and the `end_leftover`
+    /// entries. Built only on failure.
     fn sweep_dump(&self, plan_entry: &Value) -> String {
         let database = self.database();
         let mut statement = database
             .prepare(
-                "SELECT a.name, p.session_id, p.pid, p.kind, p.state, p.sweep_outcome \
+                "SELECT a.name, p.session_id, p.pid, p.kind, p.state, p.sweep_outcome, \
+                 p.started_at, p.boot \
                  FROM agent_session_processes p \
                  JOIN agent_sessions s ON s.id = p.session_id \
                  JOIN agent_agents a ON a.id = s.agent_id ORDER BY p.id",
@@ -323,13 +326,15 @@ impl Scenario {
         let rows: Vec<String> = statement
             .query_map([], |row| {
                 Ok(format!(
-                    "agent {:?}, session {}, pid {}, kind {}, state {}, outcome {:?}",
+                    "agent {:?}, session {}, pid {}, kind {}, state {}, outcome {:?}, started_at {}, boot {}",
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, i64>(2)?,
                     row.get::<_, String>(3)?,
                     row.get::<_, String>(4)?,
                     row.get::<_, Option<String>>(5)?,
+                    row.get::<_, i64>(6)?,
+                    row.get::<_, String>(7)?,
                 ))
             })
             .expect("query the dump")
