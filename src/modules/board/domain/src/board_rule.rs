@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use thiserror::Error;
+
+pub const TITLE_FIELD: &str = "title";
+pub const NOTE_FIELD: &str = "note";
+
+/// The rule that a card text broke.
+#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]
+pub enum TextRule {
+    #[error("must not be blank")]
+    Blank,
+    #[error("must have at most {max} characters")]
+    TooLong { max: usize },
+    #[error("must not have control characters")]
+    ControlCharacter,
+    #[error("must not have invisible or direction-changing characters")]
+    FormatCharacter,
+}
+
+/// One failing field and the rule it broke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BoardRule {
+    pub field: &'static str,
+    pub rule: TextRule,
+}

@@ -4,6 +4,7 @@
 
 mod actor;
 mod agent_id;
+mod format_char;
 mod project_id;
 mod schedule_id;
 mod text_redactor;
@@ -12,6 +13,7 @@ mod visible_text;
 
 pub use actor::Actor;
 pub use agent_id::{AgentId, AgentIdError};
+pub use format_char::is_format_char;
 pub use project_id::{ProjectId, ProjectIdError};
 pub use schedule_id::{ScheduleId, ScheduleIdError};
 pub use text_redactor::{NoRedaction, StreamRedactor, TextRedactor};

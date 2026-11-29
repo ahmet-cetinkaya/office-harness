@@ -11,6 +11,9 @@ use agent_infrastructure::persistence::{
 use audit_infrastructure::persistence::{
     LEDGER_TABLE as AUDIT_LEDGER_TABLE, SCRIPTS as AUDIT_SCRIPTS,
 };
+use board_infrastructure::persistence::{
+    LEDGER_TABLE as BOARD_LEDGER_TABLE, SCRIPTS as BOARD_SCRIPTS,
+};
 use gethostname::gethostname;
 use kernel::TextRedactor;
 use notification_infrastructure::persistence::{
@@ -29,12 +32,12 @@ use template_infrastructure::persistence::{
 
 use super::start_maintenance::clear_freed_text;
 use super::{
-    AccessServices, AgentServices, HierarchyServices, LoginSetup, NotificationServices,
-    ScheduleServices, SecretServices, ServerLog, StartupError, StorageAlerts, TemplateServices,
-    TerminalServices, build_access_services, build_agent_services, build_hierarchy_services,
-    build_notification_services, build_schedule_services, build_secret_services,
-    build_template_services, build_terminal_services, open_database, refuse_memory_dumps,
-    run_migrations,
+    AccessServices, AgentServices, BoardServices, HierarchyServices, LoginSetup,
+    NotificationServices, ScheduleServices, SecretServices, ServerLog, StartupError, StorageAlerts,
+    TemplateServices, TerminalServices, build_access_services, build_agent_services,
+    build_board_services, build_hierarchy_services, build_notification_services,
+    build_schedule_services, build_secret_services, build_template_services,
+    build_terminal_services, open_database, refuse_memory_dumps, run_migrations,
 };
 use crate::bridges::{
     AgentCalls, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge, StatusHookFiles,
@@ -61,6 +64,7 @@ pub struct Services {
     pub notification: NotificationServices,
     pub template: TemplateServices,
     pub schedule: ScheduleServices,
+    pub board: BoardServices,
     pub secret: SecretServices,
     /// Writes the notification rows; the hold notifier shares it with the
     /// status stream (0007 D7).
@@ -102,6 +106,7 @@ fn migrate_modules(connection: &mut rusqlite::Connection) -> Result<(), StartupE
     run_migrations(connection, TEMPLATE_LEDGER_TABLE, TEMPLATE_SCRIPTS, &[])?;
     run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
     run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
+    run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
     Ok(())
 }
 
@@ -256,6 +261,7 @@ pub fn start_with(
     );
     let session_processes = Arc::new(SessionProcessRepository::new(connection.clone()));
     let schedule = build_schedule_services(&connection, Arc::clone(&agent.settings), log);
+    let board = build_board_services(connection.handle());
     let services = Services {
         machine,
         agents,
@@ -270,6 +276,7 @@ pub fn start_with(
         notification,
         template,
         schedule,
+        board,
         secret,
         notification_bridge,
         needs_you_bridge,

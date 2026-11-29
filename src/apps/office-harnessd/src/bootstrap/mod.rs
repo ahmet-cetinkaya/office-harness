@@ -2,6 +2,7 @@
 
 mod access_services;
 mod agent_services;
+mod board_services;
 mod database;
 mod directive_delivery;
 mod hierarchy_services;
@@ -23,6 +24,7 @@ mod terminal_services;
 
 pub use access_services::{AccessServices, build_access_services};
 pub use agent_services::{AgentServices, build_agent_services};
+pub use board_services::{BoardServices, build_board_services};
 pub use database::open_database;
 pub use directive_delivery::SERVER_STOPPED;
 pub use hierarchy_services::{HierarchyServices, build_hierarchy_services};

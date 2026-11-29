@@ -3,6 +3,7 @@
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
 use agent_infrastructure::persistence::{LEDGER_TABLE, PRE_MIGRATION_CHECKS, SCRIPTS};
+use board_infrastructure::persistence::{LEDGER_TABLE as BOARD_LEDGER, SCRIPTS as BOARD_SCRIPTS};
 use office_harnessd::bootstrap::{StartupError, run_migrations};
 use rusqlite::Connection;
 use template_infrastructure::persistence::{
@@ -413,4 +414,33 @@ fn an_office_from_before_session_processes_keeps_its_sessions_and_stores_none() 
         )
         .expect("counts");
     assert_eq!((sessions, processes, capped), (1, 0, 0));
+}
+
+#[test]
+fn the_board_ledger_creates_the_card_table_and_runs_once() {
+    let mut connection = Connection::open_in_memory().expect("database");
+    run_migrations(&mut connection, LEDGER_TABLE, SCRIPTS, &[]).expect("agent");
+
+    let first = run_migrations(&mut connection, BOARD_LEDGER, BOARD_SCRIPTS, &[]).expect("board");
+    let second = run_migrations(&mut connection, BOARD_LEDGER, BOARD_SCRIPTS, &[]).expect("again");
+
+    assert_eq!((first, second), (BOARD_SCRIPTS.len(), 0));
+    assert_eq!(BOARD_LEDGER, "board_schema_version");
+    connection
+        .execute(
+            "INSERT INTO board_cards (id, title, note, status, seq, version) \
+             VALUES ('c1', 'task', '', 'todo', 1, 1)",
+            [],
+        )
+        .expect("card table exists");
+    let board_versions: Vec<i64> = connection
+        .prepare(&format!(
+            "SELECT version FROM {BOARD_LEDGER} ORDER BY version"
+        ))
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows");
+    assert_eq!(board_versions, [1]);
 }

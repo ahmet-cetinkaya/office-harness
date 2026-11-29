@@ -94,7 +94,30 @@ export interface SecretsSeed {
   }[];
 }
 
+/** One card the faked board holds when the page opens. */
+export interface BoardCardSeed {
+  title: string;
+  note?: string;
+  status: "todo" | "doing" | "blocked" | "done";
+}
+
+/** What the next board change does instead of the normal answer. */
+export type BoardOutcome =
+  | { kind: "fail"; code: string; message: string }
+  | { kind: "hang" }
+  /** Keeps the change, then never answers: the answer is lost. */
+  | { kind: "lose_answer" }
+  /** Keeps the change, then loses its answer and its event: a lost connection. */
+  | { kind: "lose_answer_and_event" }
+  /** Answers after this many milliseconds. */
+  | { kind: "delay"; ms: number }
+  | { kind: "conflict" };
+
 export interface OfficeSeed {
+  /** The cards of the board, in board order. None when left out (0027). */
+  board?: BoardCardSeed[];
+  /** Milliseconds that `board.list` waits before it answers, as a slow office. */
+  boardListDelayMs?: number;
   agents?: SeededAgent[];
   projects?: Project[];
   sessions?: Record<string, Session[]>;
@@ -220,6 +243,17 @@ export interface RecordedCall {
   args: Record<string, unknown>;
 }
 
+/** One card of the faked board, as the server keeps it. */
+export interface BoardCardRow {
+  id: string;
+  title: string;
+  note: string;
+  status: string;
+  seq: number;
+  version: number;
+  request_key: string | null;
+}
+
 /** One `settings.set` invoke, as the mock records it beside `calls`. */
 export interface RecordedSetting {
   key: string;
@@ -253,6 +287,29 @@ declare global {
       pushEvent(event: ServerEvent): void;
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
+      /** The faked board: what a person's other window does, and the next outcomes. */
+      board: {
+        /** The cards now held, in board order, with their notes. */
+        cards(): BoardCardRow[];
+        /** Another window moves a card: the card changes and its event is sent. */
+        moveElsewhere(cardId: string, status: string): void;
+        /** Another window adds a card: the card exists and its event is sent. */
+        addElsewhere(title: string, status: string): string;
+        /** The next create or move answers with this failure and changes nothing. */
+        failNext(code: string, message: string): void;
+        /** The next create or move never answers and changes nothing. */
+        hangNext(): void;
+        /** The next create or move is kept, but its answer never arrives. */
+        loseAnswerNext(): void;
+        /** The next `board.list` never answers: a server that hangs. */
+        hangListNext(): void;
+        /** The next create or move is kept, but neither its answer nor its event arrives. */
+        loseAnswerAndEventNext(): void;
+        /** The next create or move answers after this many milliseconds. */
+        delayNext(ms: number): void;
+        /** Another window changes the card just before the next move, unseen. */
+        conflictNext(): void;
+      };
       /** Replaces the tree that `hierarchy.tree` answers with. */
       setHierarchy(tree: HierarchyTree): void;
       /** Sends one `agent.line` frame, as the line bridge does (0003). */
@@ -436,6 +493,20 @@ export async function installMockCore(
       scheduleRuns: structuredClone(mock.office?.scheduleRuns ?? {}),
       sweep: mock.office?.sweep ?? "done",
       nextId: 1,
+      board: (mock.office?.board ?? []).map((seed, index) => ({
+        id: `card-${index + 1}`,
+        title: seed.title,
+        note: seed.note ?? "",
+        status: seed.status,
+        seq: index + 1,
+        version: 1,
+        request_key: null as string | null,
+      })) as BoardCardRow[],
+      nextBoardId: (mock.office?.board?.length ?? 0) + 1,
+      boardOutcomes: [] as BoardOutcome[],
+      isConflictNext: false,
+      isBoardEventLost: false,
+      isBoardListHungNext: false,
     };
     for (const agent of office.agents) {
       // Seeded roles and teams answer as given, or as no role at all, so
@@ -1248,6 +1319,189 @@ export async function installMockCore(
       }
     };
 
+    // The board requests of 0027, with the server's text rules and as the
+    // desktop core hands them on: its session reads `error.fields` only as an
+    // array of `{field, rule, message}`, so the cap and a conflict reach the
+    // webview with a code and a message and no fields.
+    const BOARD_CARD_CAP = 200;
+    const BOARD_TITLE_MAX = 200;
+    const BOARD_NOTE_MAX = 8192;
+    const BOARD_STATUSES = ["todo", "doing", "blocked", "done"];
+    const BOARD_CAP_REFUSAL = `the board already has ${BOARD_CARD_CAP} cards, the card cap`;
+    const BOARD_CONFLICT_REFUSAL = "the card changed in another window";
+    const BOARD_GONE_REFUSAL = "the card is gone";
+    // The code point ranges of the kernel's format character check:
+    // zero-width, bidi, and the blanks that show nothing.
+    const BOARD_FORMAT_RANGES: [number, number][] = [
+      [0xad, 0xad],
+      [0x34f, 0x34f],
+      [0x600, 0x605],
+      [0x61c, 0x61c],
+      [0x6dd, 0x6dd],
+      [0x70f, 0x70f],
+      [0x890, 0x891],
+      [0x8e2, 0x8e2],
+      [0x115f, 0x1160],
+      [0x180e, 0x180e],
+      [0x200b, 0x200f],
+      [0x202a, 0x202e],
+      [0x2060, 0x2064],
+      [0x2066, 0x206f],
+      [0x2800, 0x2800],
+      [0x3164, 0x3164],
+      [0xfeff, 0xfeff],
+      [0xffa0, 0xffa0],
+      [0xfff9, 0xfffb],
+      [0x110bd, 0x110bd],
+      [0x110cd, 0x110cd],
+      [0x13430, 0x1343f],
+      [0x1bca0, 0x1bca3],
+      [0x1d173, 0x1d17a],
+      [0xe0001, 0xe0001],
+      [0xe0020, 0xe007f],
+    ];
+    const hasFormatCharacter = (text: string) =>
+      [...text].some((character) => {
+        const point = character.codePointAt(0) ?? 0;
+        return BOARD_FORMAT_RANGES.some(
+          ([first, last]) => point >= first && point <= last,
+        );
+      });
+    const BOARD_CONTROL_CHARACTERS = /\p{Cc}/u;
+    const BOARD_NOTE_CONTROL_CHARACTERS = /[^\P{Cc}\n\t]/u;
+    const boardCard = (row: BoardCardRow) => ({
+      id: row.id,
+      title: row.title,
+      status: row.status,
+      seq: row.seq,
+      version: row.version,
+    });
+    const boardOrdered = () =>
+      [...office.board].sort((first, second) => first.seq - second.seq);
+    const nextBoardSeq = () =>
+      Math.max(0, ...office.board.map((row) => row.seq)) + 1;
+    const publishBoardCard = (row: BoardCardRow) => {
+      if (office.isBoardEventLost) return;
+      pushEvent({ type: "board.card_changed", card: boardCard(row) });
+    };
+    const moveBoardCard = (row: BoardCardRow, status: string) => {
+      row.status = status;
+      row.seq = nextBoardSeq();
+      row.version += 1;
+    };
+    const findBoardCard = (cardId: unknown): BoardCardRow =>
+      office.board.find((row) => row.id === cardId) ??
+      refuse("not_found", BOARD_GONE_REFUSAL);
+    const characterCount = (text: string) => [...text].length;
+    const titleRule = (title: string): [string, string] | null => {
+      if (title === "") return ["blank", "must not be blank"];
+      if (characterCount(title) > BOARD_TITLE_MAX) {
+        return ["too_long", `must have at most ${BOARD_TITLE_MAX} characters`];
+      }
+      if (BOARD_CONTROL_CHARACTERS.test(title)) {
+        return ["control_character", "must not have control characters"];
+      }
+      if (hasFormatCharacter(title)) {
+        return [
+          "format_character",
+          "must not have invisible or direction-changing characters",
+        ];
+      }
+      return null;
+    };
+    const noteRule = (note: string): [string, string] | null => {
+      if (characterCount(note) > BOARD_NOTE_MAX) {
+        return ["too_long", `must have at most ${BOARD_NOTE_MAX} characters`];
+      }
+      if (BOARD_NOTE_CONTROL_CHARACTERS.test(note)) {
+        return ["control_character", "must not have control characters"];
+      }
+      return null;
+    };
+    const checkBoardText = (title: string, note: string) => {
+      const failures = [
+        ["title", titleRule(title)],
+        ["note", noteRule(note)],
+      ].flatMap(([field, rule]) =>
+        rule === null ? [] : [{ field, rule: rule[0], message: rule[1] }],
+      ) as { field: string; rule: string; message: string }[];
+      if (failures.length === 0) return;
+      refuse(
+        "invalid",
+        failures.map((item) => `${item.field} ${item.message}`).join("; "),
+        failures,
+      );
+    };
+    const never = () => new Promise<never>(() => undefined);
+    /** Runs one change with the outcome that is queued for it, if any. */
+    const runBoardChange = async <Answer>(change: () => Answer) => {
+      const outcome = office.boardOutcomes.shift();
+      if (outcome?.kind === "fail") refuse(outcome.code, outcome.message);
+      if (outcome?.kind === "hang") await never();
+      if (outcome?.kind === "delay") {
+        await new Promise((resolve) => setTimeout(resolve, outcome.ms));
+      }
+      if (outcome?.kind === "conflict") office.isConflictNext = true;
+      office.isBoardEventLost = outcome?.kind === "lose_answer_and_event";
+      const answer = change();
+      office.isBoardEventLost = false;
+      if (outcome?.kind === "lose_answer") await never();
+      if (outcome?.kind === "lose_answer_and_event") await never();
+      return answer;
+    };
+    const createBoardCard = (fields: Record<string, unknown>) => {
+      const key = String(fields.request_key);
+      const stored = office.board.find((row) => row.request_key === key);
+      if (stored !== undefined) {
+        return { card: boardCard(stored), repeated: true };
+      }
+      const title = String(fields.title ?? "").trim();
+      const note = String(fields.note ?? "")
+        .replaceAll("\r\n", "\n")
+        .replaceAll("\r", "\n");
+      checkBoardText(title, note);
+      if (office.board.length >= BOARD_CARD_CAP) {
+        refuse("invalid", BOARD_CAP_REFUSAL);
+      }
+      const status = String(fields.status);
+      if (!BOARD_STATUSES.includes(status))
+        refuse("invalid", "status is unknown");
+      const row: BoardCardRow = {
+        id: `card-${office.nextBoardId++}`,
+        title,
+        note,
+        status,
+        seq: nextBoardSeq(),
+        version: 1,
+        request_key: key,
+      };
+      office.board.push(row);
+      publishBoardCard(row);
+      return { card: boardCard(row), repeated: false };
+    };
+    const moveBoardRequest = (fields: Record<string, unknown>) => {
+      const row = findBoardCard(fields.card_id);
+      const status = String(fields.status);
+      if (!BOARD_STATUSES.includes(status)) {
+        refuse("invalid", "status is unknown");
+      }
+      if (office.isConflictNext) {
+        office.isConflictNext = false;
+        const elsewhere = BOARD_STATUSES.find(
+          (candidate) => candidate !== row.status && candidate !== status,
+        );
+        moveBoardCard(row, String(elsewhere));
+      }
+      if (row.status === status)
+        return { card: boardCard(row), changed: false };
+      if (row.version > Number(fields.expected_version)) {
+        refuse("conflict", BOARD_CONFLICT_REFUSAL);
+      }
+      moveBoardCard(row, status);
+      publishBoardCard(row);
+      return { card: boardCard(row), changed: true };
+    };
+
     // The requests that the real server answers, in the shapes of the
     // contract. Each change also sends the events that the server sends.
     const answer = async (
@@ -1817,6 +2071,25 @@ export async function installMockCore(
         case "terminal.resize":
         case "terminal.detach":
           return null;
+        case "board.list":
+          if (office.isBoardListHungNext) {
+            office.isBoardListHungNext = false;
+            await new Promise<never>(() => undefined);
+          }
+          if (mock.office?.boardListDelayMs !== undefined) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, mock.office?.boardListDelayMs),
+            );
+          }
+          return { cards: boardOrdered().map(boardCard) };
+        case "board.get": {
+          const row = findBoardCard(fields.card_id);
+          return { card: { ...boardCard(row), note: row.note } };
+        }
+        case "board.create":
+          return runBoardChange(() => createBoardCard(fields));
+        case "board.move":
+          return runBoardChange(() => moveBoardRequest(fields));
         case "schedule.list":
           return {
             schedules: structuredClone(office.schedules),
@@ -2627,6 +2900,49 @@ export async function installMockCore(
               notification: { extra: { agent_id: agentId } },
             }),
           );
+        },
+        board: {
+          cards: () => structuredClone(boardOrdered()),
+          moveElsewhere: (cardId: string, status: string) => {
+            const row = findBoardCard(cardId);
+            moveBoardCard(row, status);
+            publishBoardCard(row);
+          },
+          addElsewhere: (title: string, status: string) => {
+            const row: BoardCardRow = {
+              id: `card-${office.nextBoardId++}`,
+              title,
+              note: "",
+              status,
+              seq: nextBoardSeq(),
+              version: 1,
+              request_key: null,
+            };
+            office.board.push(row);
+            publishBoardCard(row);
+            return row.id;
+          },
+          failNext: (code: string, message: string) => {
+            office.boardOutcomes.push({ kind: "fail", code, message });
+          },
+          hangNext: () => {
+            office.boardOutcomes.push({ kind: "hang" });
+          },
+          loseAnswerNext: () => {
+            office.boardOutcomes.push({ kind: "lose_answer" });
+          },
+          hangListNext: () => {
+            office.isBoardListHungNext = true;
+          },
+          loseAnswerAndEventNext: () => {
+            office.boardOutcomes.push({ kind: "lose_answer_and_event" });
+          },
+          delayNext: (ms: number) => {
+            office.boardOutcomes.push({ kind: "delay", ms });
+          },
+          conflictNext: () => {
+            office.boardOutcomes.push({ kind: "conflict" });
+          },
         },
         setHierarchy: (tree: HierarchyTree) => {
           office.hierarchy = structuredClone(tree);

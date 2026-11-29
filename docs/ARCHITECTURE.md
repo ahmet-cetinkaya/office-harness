@@ -25,7 +25,7 @@ flowchart LR
     end
     subgraph server["office-harnessd (background server)"]
         host["host app<br/>auth gate, request gateways, bridges"]
-        mods["modules<br/>access · agent · terminal · audit · hierarchy<br/>notification · schedule · secret · template"]
+        mods["modules<br/>access · agent · terminal · audit · hierarchy<br/>notification · schedule · secret · template · board"]
         host --> mods
     end
     core <-->|"WebSocket on 127.0.0.1<br/>HMAC challenge-response"| host
@@ -58,12 +58,12 @@ Every other decision in this document was made while the product was built, and 
 
 ## Module Pattern
 
-Each business module is a set of separate Cargo crates, one for each Clean Architecture layer. All nine modules have all four layers.
+Each business module is a set of separate Cargo crates, one for each Clean Architecture layer. All ten modules have all four layers.
 
 | Layer | Crate name | Contents |
 | --- | --- | --- |
 | `domain` | `<module>-domain` | `entities/`, `value_objects/`, `enums/`, `events/`, `services/`, `errors/`, and invariants. No I/O. A module has the folders that it needs. |
-| `application` | `<module>-application` | `common/` (ports in `interfaces/`, `models/`, `errors/`), `commands/<use_case>/`, and `queries/<use_case>/`. A module with no commands or no queries has no such folder, and `schedule` and `template` keep their use cases in `services/`. |
+| `application` | `<module>-application` | `common/` (ports in `interfaces/`, `models/`, `errors/`), `commands/<use_case>/`, and `queries/<use_case>/`. A module with no commands or no queries has no such folder, and `schedule`, `template`, and `board` keep their use cases in `services/`. |
 | `infrastructure` | `<module>-infrastructure` | `persistence/` (`repositories/`, `migrations/`) and outbound adapters (PTY host, CLI adapters, git, file stores, the secret vault). |
 | `presentation` | `<module>-presentation` | `handlers/` (the protocol messages that the module answers), `contracts/` (request, response, and event bodies), `mappings/`, and the request prefixes that the module owns. |
 
@@ -86,6 +86,7 @@ Boundaries follow the spec entities. A new module is added when a change needs a
 | `schedule` | The person's schedules: repeat and due-time rules, next due times, run history, and the schedule cap | `schedule.` | 0025 |
 | `secret` | Sealed secret values and their grants to agents; the store key lives in the OS keyring, with a key file as the fallback | `secret.` | 0026 |
 | `template` | Saved agent and team definitions | `template.` | 0009 |
+| `board` | The office's task board: cards with a title, a note, and one of four statuses, their order and version, the card cap, and the one lock that makes each change run alone. The agent connection is refused the whole prefix. | `board.` | 0027, 0028 |
 | (later) `machine` | Machines that join the office from another computer | | parked, 0006 |
 | (later) `meeting` | Meetings with chosen agents and presets | | parked, 0004 |
 
@@ -131,7 +132,7 @@ office-harness/
     │   │       ├── contracts/                  # requests/, responses/, events/
     │   │       └── mappings/
     │   ├── terminal/                           # same shape; infrastructure/services/pty_host.rs, screen_emulator.rs, output_store.rs
-    │   ├── access/  audit/  hierarchy/  notification/  schedule/  secret/  template/
+    │   ├── access/  audit/  hierarchy/  notification/  schedule/  secret/  template/  board/
     │   └── ...                                 # each has domain, application, infrastructure, presentation
     │
     ├── shared/                                 # technical crates only (see Shared Technical Crates)
@@ -298,7 +299,7 @@ The full rules are in [the client protocol](../specs/changes/archive/0001-office
 
 ### Request routing
 
-A connection reads each request and sends it by the prefix of its type. `terminal.` goes to the terminal gateway of the connection. Every other prefix goes to the gateway of the module that owns it (`AgentGateway`, `HierarchyGateway`, `HoldGateway`, `NotificationGateway`, `ResumeGateway`, `ScheduleGateway`, `SecretGateway`, `TempGateway`, `TemplateGateway`), and `token.` goes to `access`. The gateways live in `office-harnessd/src/server/*_requests.rs` and call the use cases of the module. An event reaches every connected client through the event hub (`server/event_hub.rs`).
+A connection reads each request and sends it by the prefix of its type. `terminal.` goes to the terminal gateway of the connection. Every other prefix goes to the gateway of the module that owns it (`AgentGateway`, `BoardGateway`, `HierarchyGateway`, `HoldGateway`, `NotificationGateway`, `ResumeGateway`, `ScheduleGateway`, `SecretGateway`, `TempGateway`, `TemplateGateway`), and `token.` goes to `access`. The gateways live in `office-harnessd/src/server/*_requests.rs` and call the use cases of the module. An event reaches every connected client through the event hub (`server/event_hub.rs`).
 
 ### Request flow: start an agent
 
@@ -378,7 +379,7 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
 └── worktrees/           # own git worktrees of agents (agent)
 ```
 
-- **One database file, one owner per table.** Each module's tables carry its prefix: `agent_`, `audit_`, `hierarchy_`, `notification_`, `schedule_`, `secret_`, `template_`. Each module has its own migration ledger table (`<module>_schema_version`) and its own forward-only migrations, so modules stay independent. SQLite has no schemas, so this replaces the per-module schema that a server database would use. A bridge never joins tables of two modules.
+- **One database file, one owner per table.** Each module's tables carry its prefix: `agent_`, `audit_`, `hierarchy_`, `notification_`, `schedule_`, `secret_`, `template_`, `board_`. Each module has its own migration ledger table (`<module>_schema_version`; the board's is `board_schema_version`, and its one table is `board_cards`) and its own forward-only migrations, so modules stay independent. SQLite has no schemas, so this replaces the per-module schema that a server database would use. A bridge never joins tables of two modules.
 - **Writes run in one transaction per command.** A full disk produces a `storage.error` event, and the agents keep running.
 - **Backup and removal:**
   - Stop the server, then copy the data folder to back it up.
@@ -465,7 +466,7 @@ Changing a crate rebuilds that crate and the crates that depend on it. Modules n
 | Level | Location | What it covers |
 | --- | --- | --- |
 | Unit | `<name>.tests.rs` beside the code, in every layer | Domain rules and the status machine with no I/O; handlers with in-memory port fakes; message decoding, error codes, and mappings of the presentation crates; bridges and gateways of the host |
-| Infrastructure integration | `<module>-infrastructure/tests/` (six of the nine modules) | Migrations, repositories on a temporary SQLite file, the PTY host with a test CLI, screen snapshots, the CLI adapters with fake CLIs on `PATH`, and the CLI configuration folders staying unchanged |
+| Infrastructure integration | `<module>-infrastructure/tests/` (six of the ten modules) | Migrations, repositories on a temporary SQLite file, the PTY host with a test CLI, screen snapshots, the CLI adapters with fake CLIs on `PATH`, and the CLI configuration folders staying unchanged |
 | Server end to end | `office-harnessd/tests/` | The real binary, a temporary data folder, and a `wire` test client: auth, routing, events, terminal frames, and the hook route |
 | Webview | `bun test` beside `.ts` files, plus Playwright with `@axe-core/playwright` against the Vite build with a mocked core | Logic, import boundaries, views, and accessibility |
 | Real surface | By hand, per change, in its QA report | The real CLIs, login start, and the success criteria of each spec |

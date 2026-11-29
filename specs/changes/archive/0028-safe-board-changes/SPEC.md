@@ -1,8 +1,8 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: task-board
-plan:
+plan: specs/changes/archive/0027-task-board/PLAN.md
 ---
 
 # 0028: Safe board changes
@@ -134,4 +134,4 @@ None new. A card of 0027 is the entity; its state is what the office keeps.
 
 ## Deviations
 
-None yet.
+None of its own. The shared QA report and the deviations of 0027 are in [the 0027 spec](../0027-task-board/SPEC.md).
