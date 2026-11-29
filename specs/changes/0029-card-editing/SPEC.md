@@ -2,7 +2,7 @@
 status: approved
 shape: full
 capability: task-board
-plan:
+plan: specs/changes/0029-card-editing/PLAN.md
 ---
 
 # 0029: Card editing
