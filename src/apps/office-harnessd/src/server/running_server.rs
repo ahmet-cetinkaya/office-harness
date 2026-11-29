@@ -369,13 +369,17 @@ fn template_gateway(services: &Services) -> TemplateGateway {
     )
 }
 
-/// The user's `board.*` requests, over the board services.
+/// The user's `board.*` requests, over the board services. A crash between
+/// a delete and its clear leaves a link behind, so the gateway clears the
+/// links to what is gone once at start (0029/FR-003).
 fn board_gateway(services: &Services) -> BoardGateway {
-    BoardGateway::new(
+    let gateway = BoardGateway::new(
         Arc::clone(&services.board.handlers),
         services.events.clone(),
         services.storage_alerts.clone(),
-    )
+    );
+    gateway.forget_gone_links();
+    gateway
 }
 
 impl Server {
@@ -424,7 +428,6 @@ impl Server {
         log: &ServerLog,
         options: ServerOptions,
     ) -> Self {
-        let port = address.port();
         services
             .terminal
             .person_input
@@ -442,6 +445,7 @@ impl Server {
             services.storage_alerts.clone(),
         );
         let secrets = secret_gateway(services, &events);
+        let board = board_gateway(services);
         let sweep_gate = services.orphan_sweep.gate();
         let agents = AgentGateway::new(
             Arc::clone(&services.agent.handlers),
@@ -458,6 +462,7 @@ impl Server {
             services.needs_you_bridge.clone(),
         )
         .with_secrets(secrets.clone())
+        .with_board(board.clone())
         .with_sweep_gate(sweep_gate.clone())
         .with_sign_in_checks(services.agent.sign_in_checks.clone())
         .with_temps(temp_hooks.clone())
@@ -486,7 +491,7 @@ impl Server {
         );
         let max_handshakes = options.max_concurrent_handshakes;
         let state = ServerState {
-            port,
+            port: address.port(),
             options,
             authentication: services.access.authentication.clone(),
             agent_authentication: services.access.agent_authentication.clone(),
@@ -508,7 +513,7 @@ impl Server {
             resume,
             temps,
             schedules,
-            board: board_gateway(services),
+            board,
             events,
             restart: RestartSignal::default(),
             token_generations: services.access.token_store.subscribe(),

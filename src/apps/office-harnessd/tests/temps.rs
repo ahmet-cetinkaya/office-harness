@@ -572,6 +572,45 @@ async fn the_keep_rule_keeps_a_worktree_with_changes_or_commits_and_removes_a_cl
     fixture.office.serving.stop().await;
 }
 
+/// The cards that name a temp lose it when the office ends the temp, and
+/// keep every other field (0029/FR-003).
+#[tokio::test]
+async fn a_temp_that_ends_clears_the_assignee_of_its_cards() {
+    let mut fixture = Fixture::open().await;
+    fixture.add_cli("ender", READY);
+    let temp = fixture.person_temp("ender", "work").await;
+    let mut watcher = fixture.office.client().await;
+    let created = fixture
+        .client
+        .ask(
+            "board.create",
+            json!({
+                "title": "Task", "note": "", "status": "doing",
+                "request_key": "key-a", "assignee_id": id_of(&temp),
+            }),
+        )
+        .await;
+    assert_eq!(created["ok"], true, "{created}");
+    let card = created["result"]["card"].clone();
+    drop(watcher.next_event("board.card_changed").await);
+
+    let ended = fixture
+        .client
+        .ask("temp.end", json!({"agent_id": id_of(&temp)}))
+        .await;
+    let seen = tokio::time::timeout(END_LIMIT, watcher.next_event("board.card_changed"))
+        .await
+        .expect("the card is cleared when the temp ends");
+
+    assert_eq!(ended["ok"], true, "{ended}");
+    assert_eq!(seen["card"]["id"], card["id"]);
+    assert_eq!(seen["card"]["assignee_id"], Value::Null, "{seen}");
+    assert_eq!(seen["card"]["changer"], json!({"kind": "office"}));
+    assert_eq!(seen["card"]["status"], "doing");
+    assert_eq!(seen["card"]["version"], card["version"]);
+    fixture.office.serving.stop().await;
+}
+
 fn refusal_of(answer: &Value) -> (String, String) {
     let (code, message) = error_text(answer);
     (code.to_owned(), message.to_owned())
