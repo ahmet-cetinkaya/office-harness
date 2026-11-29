@@ -252,7 +252,7 @@ Out of scope of 0028:
 - **Both changes: no requirement is deferred or changed.** The QA report lists eight findings fixed or accepted and eight defects (D-1 to D-8) fixed with tests.
 - **Scene button (0027/FR-001).** The button that opens the board from the office scene sits in the top row of the app, beside "To the panel", because the scene region holds every desk as a button. Both buttons are named "Task board".
 - **Conflict card and cap entry (0028/FR-001, 0028/FR-002, 0027/FR-006).** The desktop core does not pass the stored card of a `Conflict` answer or the cap entry to the webview. The board reloads the list and shows the stored card, and the cap value 200 is in the message text.
-- **Real-window residuals.** The cold machine start with 200 cards (0027/SC-005) is PENDING the owner: it was not run and is not a pass. The pointer drop and the 360 px width are proven by the browser e2e only. The Linux screen reader check is a residual (0027/A13), and the macOS and Windows hand rows are waived by the owner.
+- **Real-window residuals.** The cold machine start with 200 cards (0027/SC-005) was not run; the owner waived it on 2026-11-29 and accepted the 5 real restarts of 200 cards as the evidence (a recorded waiver, not a pass). The pointer drop and the 360 px width are proven by the browser e2e only, and the owner accepted that evidence on 2026-11-29. The Linux screen reader check is a residual (0027/A13), and the macOS and Windows hand rows are waived by the owner.
 - **0028 has no deviation of its own.** The evidence is in the QA report of both changes, and the archived 0027 spec lists its deviations.
 
 ## History
