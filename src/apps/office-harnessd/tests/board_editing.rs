@@ -26,6 +26,7 @@ use tokio::time::timeout;
 
 const LIVE_UPDATE_LIMIT: Duration = Duration::from_secs(2);
 const STALE_TRIALS: usize = 10;
+const RESTARTS: usize = 5;
 const CLEARED_CARDS: usize = 3;
 const GHOST: &str = "00000000-0000-0000-0000-00000000dead";
 
@@ -170,6 +171,10 @@ async fn a_stale_edit_is_refused_ten_of_ten_and_an_edit_of_a_deleted_card_is_ref
         );
         assert_eq!(stale["error"]["fields"]["current"]["title"], "kept");
         assert_eq!(stale["error"]["fields"]["current"]["version"], 2);
+        assert_eq!(
+            stale["error"]["fields"]["current"]["changer"],
+            json!({"kind": "person"})
+        );
         let cards = list(&mut first).await;
         assert_eq!(card_in(&cards, &card["id"])["title"], "kept");
     }
@@ -202,16 +207,19 @@ async fn a_title_a_note_a_project_and_an_assignee_that_break_a_rule_are_each_ref
     let office = Office::open().await;
     let mut client = office.client().await;
     let card = create(&mut client, "Write", "key-a", json!({})).await;
+    let live_agent = client.create_agent(&office, "Ana", "claude", None).await;
     let long_note = "n".repeat(8193);
     let cases = [
         ("title", json!({"title": "   "}), "blank"),
         ("note", json!({"note": long_note}), "too_long"),
         ("title", json!({"title": "bell\u{7}"}), "control_character"),
-        ("project_id", json!({"project_id": GHOST}), "does_not_exist"),
+        ("project_id", json!({"project_id": GHOST}), "exists"),
+        ("assignee_id", json!({"assignee_id": GHOST}), "exists"),
+        // A live agent in a form other than the standard text is refused too.
         (
             "assignee_id",
-            json!({"assignee_id": GHOST}),
-            "does_not_exist",
+            json!({"assignee_id": live_agent.to_uppercase()}),
+            "exists",
         ),
     ];
 
@@ -428,7 +436,7 @@ async fn a_link_that_a_crash_left_behind_is_cleared_at_start_and_the_fields_surv
     drop(connection);
 
     let mut serving = serve_again(stopped, LoginSetup::detect()).await;
-    for restart in 0..2 {
+    for restart in 0..RESTARTS {
         let port = serving.office.port;
         let mut client = Client::new(
             support::wire_client::WireClient::authenticate_ok(port, &serving.office.token()).await,

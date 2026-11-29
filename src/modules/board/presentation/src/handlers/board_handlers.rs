@@ -29,12 +29,14 @@ pub struct Handled {
     pub disk_failure: Option<String>,
 }
 
-/// What a clear of gone links did: one event per cleared card, and the disk
-/// failure text when the disk is at fault.
+/// What a clear of gone links did: one event per cleared card, the disk
+/// failure text when the disk is at fault, and the text of any failure, so
+/// that a clear that could not run is never silent.
 #[derive(Debug)]
 pub struct Cleared {
     pub events: Vec<Event>,
     pub disk_failure: Option<String>,
+    pub failure: Option<String>,
 }
 
 struct Success {
@@ -112,9 +114,11 @@ impl BoardHandlers {
             Ok(cards) => Cleared {
                 events: cards.iter().map(card_changed_event).collect(),
                 disk_failure: None,
+                failure: None,
             },
             Err(error) => Cleared {
                 events: Vec::new(),
+                failure: Some(error.to_string()),
                 disk_failure: HandlerError::from_application(error, &Requester::Window)
                     .disk_failure,
             },

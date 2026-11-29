@@ -372,11 +372,12 @@ fn template_gateway(services: &Services) -> TemplateGateway {
 /// The user's `board.*` requests, over the board services. A crash between
 /// a delete and its clear leaves a link behind, so the gateway clears the
 /// links to what is gone once at start (0029/FR-003).
-fn board_gateway(services: &Services) -> BoardGateway {
+fn board_gateway(services: &Services, log: &ServerLog) -> BoardGateway {
     let gateway = BoardGateway::new(
         Arc::clone(&services.board.handlers),
         services.events.clone(),
         services.storage_alerts.clone(),
+        log.clone(),
     );
     gateway.forget_gone_links();
     gateway
@@ -445,7 +446,7 @@ impl Server {
             services.storage_alerts.clone(),
         );
         let secrets = secret_gateway(services, &events);
-        let board = board_gateway(services);
+        let board = board_gateway(services, log);
         let sweep_gate = services.orphan_sweep.gate();
         let agents = AgentGateway::new(
             Arc::clone(&services.agent.handlers),

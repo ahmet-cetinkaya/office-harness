@@ -35,8 +35,10 @@ impl OfficeDirectory for BoardDirectory {
         let Some(agent_id) = AgentId::from_uuid_text(id) else {
             return Ok(false);
         };
+        // Only the standard text is stored, so a card never names an agent
+        // by a form that the clear and the window cannot match.
         let found = self.agents.find(agent_id).map_err(|e| unreadable(&e))?;
-        Ok(found.is_some())
+        Ok(found.is_some() && agent_id.to_string() == id)
     }
 
     fn project_exists(&self, id: &str) -> Result<bool, BoardApplicationError> {
@@ -44,7 +46,7 @@ impl OfficeDirectory for BoardDirectory {
             return Ok(false);
         };
         let found = self.projects.find(project_id).map_err(|e| unreadable(&e))?;
-        Ok(found.is_some())
+        Ok(found.is_some() && project_id.to_string() == id)
     }
 
     fn live_agent_ids(&self) -> Result<HashSet<String>, BoardApplicationError> {

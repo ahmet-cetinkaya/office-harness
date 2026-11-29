@@ -180,6 +180,7 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("agent_session_processes.command_display", "store"),
     ("audit_actions.detail", "net"),
     ("audit_actions.result", "net"),
+    ("board_cards.changed_by_name", "derived"),
     ("notification_notifications.agent_name", "derived"),
     ("notification_notifications.detail", "derived"),
     ("notification_needs_you.report_text", "derived"),
@@ -262,10 +263,9 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     // to the agents of 0030. The project and the assignee are ids that the
     // office checks against its projects and agents, the changer kind is one
     // of three constants, and the changer name is copied from the stored name
-    // of an agent.
+    // of an agent (it is listed with the agent text, as derived).
     "board_cards.assignee_id",
     "board_cards.changed_by",
-    "board_cards.changed_by_name",
     "board_cards.id",
     "board_cards.note",
     "board_cards.project_id",

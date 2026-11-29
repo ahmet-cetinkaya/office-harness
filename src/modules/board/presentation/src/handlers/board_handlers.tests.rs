@@ -551,7 +551,7 @@ fn an_update_to_a_gone_project_names_the_field_and_the_rule() {
     let body = answer(&handled);
     assert_eq!(body["error"]["code"], "invalid");
     assert_eq!(body["error"]["fields"][0]["field"], "project_id");
-    assert_eq!(body["error"]["fields"][0]["rule"], "does_not_exist");
+    assert_eq!(body["error"]["fields"][0]["rule"], "exists");
 }
 
 #[test]

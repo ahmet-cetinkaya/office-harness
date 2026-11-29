@@ -57,7 +57,7 @@ fn rule_code(rule: TextRule) -> &'static str {
         TextRule::TooLong { .. } => "too_long",
         TextRule::ControlCharacter => "control_character",
         TextRule::FormatCharacter => "format_character",
-        TextRule::DoesNotExist => "does_not_exist",
+        TextRule::DoesNotExist => "exists",
     }
 }
 

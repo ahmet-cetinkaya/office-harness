@@ -7,28 +7,34 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::event_hub::EventHub;
-use crate::bootstrap::StorageAlerts;
+use crate::bootstrap::{ServerLog, StorageAlerts};
 
 /// Runs the user's `board.*` requests. The use cases block, so each call runs
 /// on a blocking thread. Each kept change goes to every client as one
 /// `board.card_changed` or `board.card_deleted` event, and a disk failure goes
-/// to `storage.error`. The connection of a window routes here; the agent
-/// connection reaches `handle_as` only through the agent-call gateway, which
-/// checks the role, the hold, and the limit first.
+/// to `storage.error`. The agent connection never routes here yet: the
+/// agent-call gateway refuses the whole prefix and records the refusal.
 #[derive(Clone)]
 pub struct BoardGateway {
     handlers: Arc<BoardHandlers>,
     events: EventHub,
     alerts: StorageAlerts,
+    log: ServerLog,
 }
 
 impl BoardGateway {
     #[must_use]
-    pub fn new(handlers: Arc<BoardHandlers>, events: EventHub, alerts: StorageAlerts) -> Self {
+    pub fn new(
+        handlers: Arc<BoardHandlers>,
+        events: EventHub,
+        alerts: StorageAlerts,
+        log: ServerLog,
+    ) -> Self {
         Self {
             handlers,
             events,
             alerts,
+            log,
         }
     }
 
@@ -68,6 +74,11 @@ impl BoardGateway {
         let cleared = self.handlers.clear_gone_links();
         if let Some(message) = &cleared.disk_failure {
             self.alerts.report_disk_failure(message);
+        }
+        if let Some(message) = &cleared.failure {
+            self.log.error(&format!(
+                "the board could not clear the links to gone agents or projects: {message}"
+            ));
         }
         for event in &cleared.events {
             self.events.publish(event);

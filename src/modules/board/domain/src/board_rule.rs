@@ -19,7 +19,7 @@ pub enum TextRule {
     ControlCharacter,
     #[error("must not have invisible or direction-changing characters")]
     FormatCharacter,
-    #[error("no longer exists")]
+    #[error("does not exist in the office")]
     DoesNotExist,
 }
 
