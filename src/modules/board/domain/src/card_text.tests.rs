@@ -137,3 +137,17 @@ fn validate_returns_the_normalized_texts() {
     let (title, note) = validate_card_text(" task ", "a\r\nb").expect("valid");
     assert_eq!((title.as_str(), note.as_str()), ("task", "a\nb"));
 }
+
+#[test]
+fn an_optional_text_that_is_not_sent_is_not_checked() {
+    let (title, note) = validate_optional_card_text(None, Some("fine")).expect("valid");
+    assert_eq!(title, None);
+    assert_eq!(note.expect("note").as_str(), "fine");
+}
+
+#[test]
+fn every_failing_optional_text_is_named_title_first() {
+    let rules = validate_optional_card_text(Some("  "), Some("\u{7}")).expect_err("invalid");
+    let fields: Vec<&str> = rules.iter().map(|rule| rule.field).collect();
+    assert_eq!(fields, [TITLE_FIELD, NOTE_FIELD]);
+}

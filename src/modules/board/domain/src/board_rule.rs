@@ -4,8 +4,11 @@ use thiserror::Error;
 
 pub const TITLE_FIELD: &str = "title";
 pub const NOTE_FIELD: &str = "note";
+pub const PROJECT_FIELD: &str = "project_id";
+pub const ASSIGNEE_FIELD: &str = "assignee_id";
 
-/// The rule that a card text broke.
+/// The rule that a card field broke: a text rule, or a link that names
+/// nothing in the office.
 #[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]
 pub enum TextRule {
     #[error("must not be blank")]
@@ -16,6 +19,8 @@ pub enum TextRule {
     ControlCharacter,
     #[error("must not have invisible or direction-changing characters")]
     FormatCharacter,
+    #[error("no longer exists")]
+    DoesNotExist,
 }
 
 /// One failing field and the rule it broke.
