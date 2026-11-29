@@ -2,7 +2,7 @@
 status: approved
 shape: full
 capability: task-board
-plan:
+plan: specs/changes/0029-card-editing/PLAN.md
 supersedes: 0002/FR-008 (as modified by 0014, 0015, and 0026), 0007/FR-007 (as modified by 0026), 0007/FR-009 (as modified by 0026), 0001/FR-011
 ---
 
