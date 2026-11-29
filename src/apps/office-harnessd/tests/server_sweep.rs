@@ -182,17 +182,23 @@ impl Scenario {
 
     fn add_clis(&self) {
         let records = self.records.path().display();
+        // The stand-in must outlive its helper. A plain `wait` returns when the
+        // helper ends, so the stand-in then exits by itself, and the sweep that
+        // ends the helper first finds the stand-in already gone ("not running")
+        // when it reaches it. A read on a pipe that the stand-in also holds
+        // open for writing blocks without a child and never reads end of file.
+        let hold = format!("mkfifo {records}/hold-$$; exec 3<>{records}/hold-$$; read -r _ <&3");
         let helper = format!(
             "{SESSION_START_COMMAND} sh -c 'printf \"%s\\n\" \"$$\" >> {records}/helper-pids; exec sleep 600' &"
         );
         let record_cli = format!("printf '%s\\n' \"$$\" >> {records}/cli-pids");
         self.clis.add(
             STUBBORN_CLI,
-            &format!("trap '' HUP TERM\n{record_cli}\n{helper}\necho ready\nwait"),
+            &format!("trap '' HUP TERM\n{record_cli}\n{helper}\necho ready\n{hold}"),
         );
         self.clis.add(
             PLAIN_CLI,
-            &format!("trap '' HUP\n{record_cli}\n{helper}\necho ready\nwait"),
+            &format!("trap '' HUP\n{record_cli}\n{helper}\necho ready\n{hold}"),
         );
         self.clis.add(
             QUICK_CLI,
