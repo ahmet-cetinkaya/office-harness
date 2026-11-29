@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/0029-card-editing/SPEC.md
 also_spec: specs/changes/0030-board-agent-access/SPEC.md
 commits: per-task
