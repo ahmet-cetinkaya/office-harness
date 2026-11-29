@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::services::{CreateCard, CreateCardInput};
-use crate::test_support::MemoryStore;
+use crate::test_support::{MemoryDirectory, MemoryStore};
 
 struct Board {
     store: Arc<MemoryStore>,
@@ -14,7 +14,7 @@ fn board() -> Board {
     let store = MemoryStore::shared();
     let lock = BoardLock::default();
     Board {
-        create: CreateCard::new(store.clone(), lock.clone()),
+        create: CreateCard::new(store.clone(), MemoryDirectory::shared(), lock.clone()),
         movement: MoveCard::new(store.clone(), lock),
         store,
     }
@@ -26,6 +26,9 @@ impl Board {
             title: title.to_owned(),
             note: String::new(),
             status: CardStatus::Todo,
+            project_id: None,
+            assignee_id: None,
+            changer: Changer::Person,
             request_key: format!("key-{title}"),
         };
         self.create.run(&input).expect("create").card
@@ -41,6 +44,7 @@ fn move_to(id: CardId, status: CardStatus, expected_version: i64) -> MoveCardInp
         id,
         status,
         expected_version,
+        changer: Changer::Person,
     }
 }
 
@@ -51,7 +55,7 @@ fn a_move_changes_the_status_raises_the_version_and_takes_the_last_place() {
     let second = board.card("second");
     let moved = board
         .movement
-        .run(move_to(first.id, CardStatus::Doing, first.version))
+        .run(&move_to(first.id, CardStatus::Doing, first.version))
         .expect("move");
     assert!(moved.changed);
     assert_eq!(moved.card.status, CardStatus::Doing);
@@ -65,11 +69,11 @@ fn a_stale_version_is_refused_with_the_current_card() {
     let card = board.card("task");
     board
         .movement
-        .run(move_to(card.id, CardStatus::Doing, card.version))
+        .run(&move_to(card.id, CardStatus::Doing, card.version))
         .expect("first move");
     let error = board
         .movement
-        .run(move_to(card.id, CardStatus::Blocked, card.version))
+        .run(&move_to(card.id, CardStatus::Blocked, card.version))
         .expect_err("stale");
     let BoardApplicationError::Conflict { current } = error else {
         panic!("expected Conflict");
@@ -86,7 +90,7 @@ fn a_move_of_another_card_leaves_this_version_unchanged() {
     let other = board.card("other");
     board
         .movement
-        .run(move_to(other.id, CardStatus::Done, other.version))
+        .run(&move_to(other.id, CardStatus::Done, other.version))
         .expect("move other");
     assert_eq!(board.version_of(card.id), card.version);
 }
@@ -97,11 +101,11 @@ fn an_own_column_move_with_an_old_version_answers_no_change() {
     let card = board.card("task");
     board
         .movement
-        .run(move_to(card.id, CardStatus::Doing, card.version))
+        .run(&move_to(card.id, CardStatus::Doing, card.version))
         .expect("move");
     let moved = board
         .movement
-        .run(move_to(card.id, CardStatus::Doing, card.version))
+        .run(&move_to(card.id, CardStatus::Doing, card.version))
         .expect("own column");
     assert!(!moved.changed);
     assert_eq!(moved.card.version, card.version + 1);
@@ -115,11 +119,11 @@ fn two_moves_into_one_column_keep_the_order_they_arrived_in() {
     let second = board.card("second");
     let after_second = board
         .movement
-        .run(move_to(second.id, CardStatus::Done, second.version))
+        .run(&move_to(second.id, CardStatus::Done, second.version))
         .expect("second");
     let after_first = board
         .movement
-        .run(move_to(first.id, CardStatus::Done, first.version))
+        .run(&move_to(first.id, CardStatus::Done, first.version))
         .expect("first");
     assert!(after_second.card.seq < after_first.card.seq);
 }
@@ -129,7 +133,7 @@ fn a_missing_card_is_not_found() {
     let board = board();
     let error = board
         .movement
-        .run(move_to(CardId::from_u128(9), CardStatus::Done, 1))
+        .run(&move_to(CardId::from_u128(9), CardStatus::Done, 1))
         .expect_err("missing");
     assert_eq!(error, BoardApplicationError::NotFound);
 }

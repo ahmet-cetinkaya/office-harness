@@ -2,11 +2,15 @@
 
 use std::sync::Arc;
 
-use board_domain::{BoardRule, CARD_CAP, CardId, CardStatus, TextRule, validate_card_text};
+use board_domain::{
+    BoardRule, CARD_CAP, CardId, CardNote, CardStatus, CardTitle, Changer, TextRule,
+    validate_card_text,
+};
 
 use super::BoardLock;
+use super::link_check::missing_links;
 use crate::common::errors::BoardApplicationError;
-use crate::common::interfaces::BoardStore;
+use crate::common::interfaces::{BoardStore, OfficeDirectory};
 use crate::common::models::{CardSummary, NewCard};
 
 pub const REQUEST_KEY_FIELD: &str = "request_key";
@@ -18,6 +22,9 @@ pub struct CreateCardInput {
     pub title: String,
     pub note: String,
     pub status: CardStatus,
+    pub project_id: Option<String>,
+    pub assignee_id: Option<String>,
+    pub changer: Changer,
     pub request_key: String,
 }
 
@@ -32,19 +39,29 @@ pub struct Created {
 #[derive(Clone)]
 pub struct CreateCard {
     store: Arc<dyn BoardStore>,
+    directory: Arc<dyn OfficeDirectory>,
     lock: BoardLock,
 }
 
 impl CreateCard {
     #[must_use]
-    pub fn new(store: Arc<dyn BoardStore>, lock: BoardLock) -> Self {
-        Self { store, lock }
+    pub fn new(
+        store: Arc<dyn BoardStore>,
+        directory: Arc<dyn OfficeDirectory>,
+        lock: BoardLock,
+    ) -> Self {
+        Self {
+            store,
+            directory,
+            lock,
+        }
     }
 
     /// A key that the store already holds answers with that card, whatever the
     /// other fields say, and keeps nothing again, so a repeated save keeps one
-    /// card. Otherwise nothing is kept unless every field meets its rule and
-    /// the board holds fewer cards than the cap.
+    /// card. Otherwise nothing is kept unless every field meets its rule, the
+    /// project and the assignee exist in the office, and the board holds fewer
+    /// cards than the cap.
     ///
     /// # Errors
     /// `Invalid`, `CapReached`, `Storage`.
@@ -59,8 +76,7 @@ impl CreateCard {
                 repeated: true,
             });
         }
-        let (title, note) = validate_card_text(&input.title, &input.note)
-            .map_err(BoardApplicationError::Invalid)?;
+        let (title, note) = self.checked_text_and_links(input)?;
         if self.store.count()? >= CARD_CAP {
             return Err(BoardApplicationError::CapReached { cap: CARD_CAP });
         }
@@ -69,12 +85,36 @@ impl CreateCard {
             title,
             note,
             status: input.status,
+            project_id: input.project_id.clone(),
+            assignee_id: input.assignee_id.clone(),
+            changer: input.changer.clone(),
             request_key: input.request_key.clone(),
         })?;
         Ok(Created {
             card: card.into(),
             repeated: false,
         })
+    }
+}
+
+impl CreateCard {
+    /// The title and the note as kept, or every failing field at once: the
+    /// text rules and the links that name nothing in the office.
+    fn checked_text_and_links(
+        &self,
+        input: &CreateCardInput,
+    ) -> Result<(CardTitle, CardNote), BoardApplicationError> {
+        let text = validate_card_text(&input.title, &input.note);
+        let mut rules = text.as_ref().err().cloned().unwrap_or_default();
+        rules.extend(missing_links(
+            &*self.directory,
+            input.project_id.as_deref(),
+            input.assignee_id.as_deref(),
+        )?);
+        match text {
+            Ok(parsed) if rules.is_empty() => Ok(parsed),
+            _ => Err(BoardApplicationError::Invalid(rules)),
+        }
     }
 }
 

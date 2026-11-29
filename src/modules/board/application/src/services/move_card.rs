@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use board_domain::{CardId, CardStatus};
+use board_domain::{CardId, CardPatch, CardStatus, Changer};
 
 use super::BoardLock;
 use crate::common::errors::BoardApplicationError;
@@ -10,11 +10,12 @@ use crate::common::interfaces::BoardStore;
 use crate::common::models::CardSummary;
 
 /// A move that the window asks for, with the version it last saw.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MoveCardInput {
     pub id: CardId,
     pub status: CardStatus,
     pub expected_version: i64,
+    pub changer: Changer,
 }
 
 /// The card after the move, and whether the move changed anything.
@@ -44,7 +45,7 @@ impl MoveCard {
     ///
     /// # Errors
     /// `NotFound`, `Conflict`, `Storage`.
-    pub fn run(&self, input: MoveCardInput) -> Result<Moved, BoardApplicationError> {
+    pub fn run(&self, input: &MoveCardInput) -> Result<Moved, BoardApplicationError> {
         let _guard = self.lock.acquire();
         let card = self
             .store
@@ -58,12 +59,16 @@ impl MoveCard {
         }
         if card.version > input.expected_version {
             return Err(BoardApplicationError::Conflict {
-                current: card.into(),
+                current: Box::new(card.into()),
             });
         }
+        let patch = CardPatch {
+            status: Some(input.status),
+            ..CardPatch::default()
+        };
         let moved = self
             .store
-            .update_status(input.id, input.status)?
+            .update(input.id, &patch, &input.changer)?
             .ok_or(BoardApplicationError::NotFound)?;
         Ok(Moved {
             card: moved.into(),
