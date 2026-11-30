@@ -81,8 +81,9 @@ pub struct ServerState {
     /// The user's `schedule.*` requests (0025). The agent connection never
     /// routes requests to it; the agent-call gateway refuses them.
     pub schedules: ScheduleGateway,
-    /// The user's `board.*` requests (0027). The agent connection never
-    /// routes requests to it; the agent-call gateway refuses them.
+    /// The `board.*` requests (0027). The user's connection routes them here;
+    /// the agent connection reaches it only through the agent board path
+    /// (0030), after the role, hold, and limit checks.
     pub board: BoardGateway,
     /// Writes the deletes of cards by agents into the action record (0030).
     pub board_journal: Arc<BoardJournal>,

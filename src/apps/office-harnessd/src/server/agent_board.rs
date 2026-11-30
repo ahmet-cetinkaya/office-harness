@@ -12,6 +12,7 @@ use wire::{ErrorCode, Request, Response};
 use super::agent_call::{
     MAX_REFUSAL_TEXT_CHARS, NOT_ALLOWED, journal_refusal, smuggled_field, truncated,
 };
+use super::board_requests::AfterDelete;
 use super::server_state::ServerState;
 
 /// The requests of the board that a CEO or a team lead agent may send (0030).
@@ -63,6 +64,10 @@ pub(super) async fn answer_board_request(
     let caller_id = grant.agent_id;
     let is_read = READS.contains(&request.kind.as_str());
     if !is_read && !CHANGES.contains(&request.kind.as_str()) {
+        state.log.refusal(&format!(
+            "agent {caller_id} asked for {:?}, which an agent may not",
+            truncated(&request.kind, MAX_REFUSAL_TEXT_CHARS)
+        ));
         return refuse(state, caller_id, &request, NOT_ALLOWED.to_owned());
     }
     if let Some(field) = smuggled_field(&request.fields) {
@@ -120,25 +125,18 @@ async fn run_change(
         Ok(Err(refusal)) => return refuse(state, caller, &request, refusal.reason),
         Err(error) => return unreadable(state, caller, &request, &error.to_string()),
     };
-    let answered = state.board.handle_reporting(request, requester).await;
-    if answered.kept {
-        if let Some(title) = &answered.deleted_title {
-            record_delete(state, caller, title).await;
-        }
-    } else {
+    // The record of a delete is written on the thread that deletes, so a
+    // dropped connection cannot separate the two.
+    let journal = Arc::clone(&state.board_journal);
+    let record: AfterDelete = Box::new(move |title| journal.card_deleted(caller, title));
+    let answered = state
+        .board
+        .handle_reporting(request, requester, Some(record))
+        .await;
+    if !answered.kept {
         state.hold_service.release_board_change(slot);
     }
     answered.response
-}
-
-/// Writes the delete of a card by an agent into the action record, on the
-/// blocking pool because the record writes to the disk.
-async fn record_delete(state: &ServerState, agent: AgentId, title: &str) {
-    let journal = Arc::clone(&state.board_journal);
-    let title = title.to_owned();
-    // A failed task cannot be undone: the card is gone. The journal reports
-    // its own write failures, so there is nothing more to do here.
-    let _ = spawn_blocking(move || journal.card_deleted(agent, &title)).await;
 }
 
 /// Records the refusal with the caller as actor and answers `refused` with

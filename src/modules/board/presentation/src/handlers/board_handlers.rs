@@ -262,9 +262,13 @@ impl BoardHandlers {
     }
 }
 
+/// Reads a card id in its standard text only, so an id has one spelling on
+/// the wire.
 fn parse_card_id(text: &str) -> Result<CardId, HandlerError> {
-    text.parse()
-        .map_err(|_| HandlerError::invalid(format!("card_id is not a valid identifier: {text}")))
+    text.parse::<CardId>()
+        .ok()
+        .filter(|id| id.to_string() == text)
+        .ok_or_else(|| HandlerError::invalid(format!("card_id is not a valid identifier: {text}")))
 }
 
 fn parse_status(text: &str) -> Result<CardStatus, HandlerError> {

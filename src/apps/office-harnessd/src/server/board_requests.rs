@@ -14,15 +14,17 @@ pub struct Answered {
     pub response: Response,
     /// True when the request changed the board.
     pub kept: bool,
-    /// The title of the card that a kept delete removed.
-    pub deleted_title: Option<String>,
 }
+
+/// What runs after a kept delete, with the title of the card.
+pub type AfterDelete = Box<dyn FnOnce(&str) + Send>;
 
 /// Runs the user's `board.*` requests. The use cases block, so each call runs
 /// on a blocking thread. Each kept change goes to every client as one
 /// `board.card_changed` or `board.card_deleted` event, and a disk failure goes
-/// to `storage.error`. The agent connection never routes here yet: the
-/// agent-call gateway refuses the whole prefix and records the refusal.
+/// to `storage.error`. The connection of a window routes here; the agent
+/// connection reaches `handle_reporting` only through the agent board path,
+/// which checks the role, the hold, and the limit first.
 #[derive(Clone)]
 pub struct BoardGateway {
     handlers: Arc<BoardHandlers>,
@@ -62,16 +64,24 @@ impl BoardGateway {
     /// Answers a request for `requester`, who is named by the host from the
     /// connection, never from the request.
     pub async fn handle_as(&self, request: Request, requester: Requester) -> Response {
-        self.handle_reporting(request, requester).await.response
+        self.handle_reporting(request, requester, None)
+            .await
+            .response
     }
 
     /// Answers a request like `handle_as` and also says whether it changed the
-    /// board and, for a delete, the title of the card, which the agent path
-    /// needs for its rate slot and its action record.
-    pub async fn handle_reporting(&self, request: Request, requester: Requester) -> Answered {
+    /// board, which the agent path needs for its rate slot. `after_delete`
+    /// runs on the same blocking thread, right after a kept delete, with the
+    /// card's title, so that nothing can separate a delete from its record.
+    pub async fn handle_reporting(
+        &self,
+        request: Request,
+        requester: Requester,
+        after_delete: Option<AfterDelete>,
+    ) -> Answered {
         let id = request.id;
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request, &requester))
+        spawn_blocking(move || gateway.run(&request, &requester, after_delete))
             .await
             .unwrap_or_else(|error| Answered {
                 response: Response::failure(
@@ -80,7 +90,6 @@ impl BoardGateway {
                     format!("the request task failed: {error}"),
                 ),
                 kept: false,
-                deleted_title: None,
             })
     }
 
@@ -103,12 +112,16 @@ impl BoardGateway {
         }
     }
 
-    fn run(&self, request: &Request, requester: &Requester) -> Answered {
+    fn run(
+        &self,
+        request: &Request,
+        requester: &Requester,
+        after_delete: Option<AfterDelete>,
+    ) -> Answered {
         if let Err(message) = refuse_unknown_fields(request) {
             return Answered {
                 response: Response::failure(request.id, ErrorCode::Invalid, message),
                 kept: false,
-                deleted_title: None,
             };
         }
         let handled = self.handlers.handle(request, requester);
@@ -118,10 +131,12 @@ impl BoardGateway {
         for event in &handled.events {
             self.events.publish(event);
         }
+        if let (Some(after_delete), Some(title)) = (after_delete, &handled.deleted_title) {
+            after_delete(title);
+        }
         Answered {
             response: handled.response,
             kept: handled.kept,
-            deleted_title: handled.deleted_title,
         }
     }
 }

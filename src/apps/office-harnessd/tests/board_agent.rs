@@ -466,6 +466,21 @@ async fn a_change_with_an_old_version_is_refused_twenty_of_twenty_and_a_current_
         );
         assert_eq!(stale["error"]["fields"]["current"]["version"], 2);
     }
+    // A version that the card never had does not pass the check either.
+    let ahead_fields = [
+        ("board.update", json!({"title": "ahead"})),
+        ("board.move", json!({"status": "done"})),
+        ("board.delete", json!({})),
+    ];
+    for (kind, extra) in ahead_fields {
+        let mut fields = json!({"card_id": card["id"], "expected_version": 1_000_000});
+        fields
+            .as_object_mut()
+            .expect("fields")
+            .extend(extra.as_object().expect("extra").clone());
+        let ahead = call(&fixture.lead, kind, &fields).await;
+        assert_eq!(error_text(&ahead).0, "conflict", "{kind}: {ahead}");
+    }
     let mut version = bumped["result"]["card"]["version"].clone();
     for trial in 0..CURRENT_TRIALS {
         let kept = call(

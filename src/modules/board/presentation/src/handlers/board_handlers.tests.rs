@@ -658,3 +658,26 @@ fn the_new_requests_take_their_own_fields_and_no_others() {
     assert_eq!(refuse_unknown_fields(&delete), Ok(()));
     assert!(refuse_unknown_fields(&bad_delete).is_err());
 }
+
+#[test]
+fn a_card_id_in_a_non_standard_form_is_refused() {
+    let handlers = handlers_over(MemoryCards::default());
+    let id = created_id(&handlers, "Write");
+
+    let upper = answer(&handle_window(
+        &handlers,
+        &request(GET, &json!({"card_id": id.to_uppercase()})),
+    ));
+    let braced = answer(&handle_window(
+        &handlers,
+        &request(GET, &json!({"card_id": format!("{{{id}}}")})),
+    ));
+    let standard = answer(&handle_window(
+        &handlers,
+        &request(GET, &json!({"card_id": id})),
+    ));
+
+    assert_eq!(upper["error"]["code"], "invalid");
+    assert_eq!(braced["error"]["code"], "invalid");
+    assert_eq!(standard["ok"], true);
+}

@@ -54,8 +54,9 @@ impl UpdateCard {
         }
     }
 
-    /// The version is checked first, so a save of a card that changed after
-    /// the sender saw it is refused with the card as it is now. Then every
+    /// The version is checked first, so a save of a card that is not at the
+    /// version the sender saw (it changed, or the sender names a version the
+    /// card never had) is refused with the card as it is now. Then every
     /// failing field is named at once: a text that breaks its rules, and a
     /// project or an assignee that is set to something that does not exist.
     /// A field that holds the card's value is dropped before the links are
@@ -70,7 +71,7 @@ impl UpdateCard {
             .store
             .get(input.id)?
             .ok_or(BoardApplicationError::NotFound)?;
-        if card.version > input.expected_version {
+        if card.version != input.expected_version {
             return Err(BoardApplicationError::Conflict {
                 current: Box::new(card.into()),
             });

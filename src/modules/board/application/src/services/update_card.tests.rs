@@ -272,3 +272,19 @@ fn an_unreadable_office_is_a_storage_failure_not_a_pass() {
     assert!(matches!(error, BoardApplicationError::Storage { .. }));
     assert_eq!(board.stored(card.id).version, 1);
 }
+
+#[test]
+fn a_version_that_the_card_never_had_is_refused_like_a_stale_one() {
+    let board = board();
+    let card = board.card("task");
+    let error = board
+        .update
+        .run(UpdateCardInput {
+            expected_version: card.version + 1000,
+            title: Some("ahead".to_owned()),
+            ..edit(&card)
+        })
+        .expect_err("ahead");
+    assert!(matches!(error, BoardApplicationError::Conflict { .. }));
+    assert_eq!(board.stored(card.id).title.as_str(), "task");
+}
