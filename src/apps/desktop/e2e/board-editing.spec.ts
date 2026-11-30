@@ -440,7 +440,43 @@ test("a project that is deleted while the form is open refuses the save with the
     dialog.getByText("project_id does not exist in the office").last(),
   ).toBeVisible();
   await expect(dialog.getByLabel("Title")).toHaveValue("Fix it again");
+  await expect(dialog.getByLabel("Project")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(dialog.getByLabel("Project")).toHaveAttribute(
+    "aria-describedby",
+    /error-project_id/,
+  );
+  await expect(dialog.getByLabel("Assignee")).not.toHaveAttribute(
+    "aria-invalid",
+  );
   expect((await keptCards(page))[0].title).toBe("Fix it");
+});
+
+test("an assignee that is deleted while the form is open refuses the save with the field, linked to the assignee choice", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: "Fix it", status: "todo" }]);
+
+  await chooseAction(page, "Fix it", "Edit");
+  const dialog = page.getByRole("dialog", { name: "Edit card" });
+  await dialog.getByLabel("Assignee").selectOption(BOB.id);
+  await page.evaluate(
+    (id) => window.__mockCore.board.deleteAgentElsewhere(id),
+    BOB.id,
+  );
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+
+  const assignee = dialog.getByLabel("Assignee");
+  await expect(assignee).toHaveAttribute("aria-invalid", "true");
+  await expect(assignee).toHaveAttribute(
+    "aria-describedby",
+    /error-assignee_id/,
+  );
+  await expect(dialog.getByLabel("Project")).not.toHaveAttribute(
+    "aria-invalid",
+  );
 });
 
 test("a delete whose answer is lost says that it is not confirmed, and the card stays (0028/FR-002)", async ({

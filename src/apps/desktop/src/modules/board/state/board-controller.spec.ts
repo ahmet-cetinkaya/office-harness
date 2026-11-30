@@ -786,6 +786,74 @@ describe("board controller edits and deletes beside moves", () => {
     expect(controller.snapshot.notice).toBeNull();
   });
 
+  test("an edit that waited is refused when another window changed the card meanwhile", async () => {
+    const firstMove = deferred<unknown>();
+    let officeVersion = 1;
+    const { controller, requests, push } = await loaded((kind, fields) => {
+      if (kind === "board.move") return firstMove.promise;
+      if (fields?.expected_version !== officeVersion) throw refusal;
+      return edited(officeVersion + 1);
+    });
+
+    void controller.moveCard("c1", "doing");
+    const saving = controller.updateCard("c1", 1, { title: "New" });
+    await settle();
+
+    officeVersion = 3;
+    push({
+      type: "board.card_changed",
+      card: card({ title: "Elsewhere", version: 3 }),
+    });
+    firstMove.resolve(moved({}));
+
+    expect(await saving).toMatchObject({ saved: false });
+    expect(requests.at(-1)?.fields).toMatchObject({ expected_version: 2 });
+  });
+
+  test("a delete that waited is refused when another window changed the card meanwhile", async () => {
+    const firstMove = deferred<unknown>();
+    const { controller, requests, push } = await loaded((kind, fields) => {
+      if (kind === "board.move") return firstMove.promise;
+      if (fields?.expected_version !== 3) throw refusal;
+      return { card_id: "c1" };
+    });
+
+    void controller.moveCard("c1", "doing");
+    const deleting = controller.deleteCard("c1");
+    await settle();
+
+    push({
+      type: "board.card_changed",
+      card: card({ title: "Elsewhere", version: 3 }),
+    });
+    firstMove.resolve(moved({}));
+
+    expect(await deleting).toMatchObject({ deleted: false });
+    expect(requests.at(-1)?.fields).toMatchObject({ expected_version: 2 });
+  });
+
+  test("a move that waited for a move uses the version of its answer", async () => {
+    const firstMove = deferred<unknown>();
+    const { controller, requests, push } = await loaded((kind) =>
+      kind === "board.move" && requests.length === 2
+        ? firstMove.promise
+        : moved({ status: "done", version: 4 }),
+    );
+
+    void controller.moveCard("c1", "doing");
+    void controller.moveCard("c1", "done");
+    await settle();
+
+    push({
+      type: "board.card_changed",
+      card: card({ title: "Elsewhere", version: 3 }),
+    });
+    firstMove.resolve(moved({}));
+    await settle();
+
+    expect(requests.at(-1)?.fields).toMatchObject({ expected_version: 2 });
+  });
+
   test("a move made while an edit is in flight waits and uses its version", async () => {
     const edit = deferred<unknown>();
     const { controller, requests } = await loaded((kind) =>

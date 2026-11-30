@@ -13,9 +13,17 @@
     options: Option[];
     /** Runs with the new value after each change. The caller still binds. */
     onchange?: (value: string) => void;
+    /** The id of the message that refuses this field's value, when it does. */
+    errorId?: string;
   }
 
-  let { label, value = $bindable(), options, onchange }: Props = $props();
+  let {
+    label,
+    value = $bindable(),
+    options,
+    onchange,
+    errorId,
+  }: Props = $props();
 
   const id = $props.id();
 </script>
@@ -25,6 +33,8 @@
   <select
     {id}
     bind:value
+    aria-describedby={errorId}
+    aria-invalid={errorId === undefined ? undefined : "true"}
     class={FIELD_CLASS}
     onchange={() => onchange?.(value)}
   >

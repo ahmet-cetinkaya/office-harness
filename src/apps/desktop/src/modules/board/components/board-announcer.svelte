@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import Announcer from "$shared/ui/announcer.svelte";
 
   interface Props {
@@ -17,10 +18,16 @@
   // an old result does not show again each time a dialog opens or closes.
   // svelte-ignore state_referenced_locally
   const countAtMount = baseline ?? count;
+
+  // The region mounts empty and takes its text after the mount, because a
+  // region that is inserted already holding its text is often not reported.
+  let isMounted = $state(false);
+  onMount(() => {
+    isMounted = true;
+  });
+  const spokenText = $derived(
+    isMounted && count > countAtMount ? announcement : null,
+  );
 </script>
 
-<Announcer
-  role="status"
-  announcement={count > countAtMount ? announcement : null}
-  {count}
-/>
+<Announcer role="status" announcement={spokenText} {count} />
