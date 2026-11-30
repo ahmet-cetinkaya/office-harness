@@ -12,7 +12,7 @@ export const LIMIT_MAX = 1000;
 export const LIMIT_INVALID_MESSAGE =
   "a limit is a whole number of at least 1 and at most 1000";
 
-/** The six limits, in the order the dialog lists them. */
+/** The seven limits, in the order the dialog lists them. */
 export const LIMIT_SETTINGS: readonly LimitSetting[] = [
   {
     key: "limit_directives_per_agent",
@@ -42,6 +42,11 @@ export const LIMIT_SETTINGS: readonly LimitSetting[] = [
   {
     key: "limit_secret_reads_per_agent",
     label: "Reads of secrets by one agent",
+    defaultValue: 20,
+  },
+  {
+    key: "limit_board_changes_per_agent",
+    label: "Board changes by one agent",
     defaultValue: 20,
   },
 ];

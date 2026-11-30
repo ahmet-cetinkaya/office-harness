@@ -99,6 +99,9 @@ export interface BoardCardSeed {
   title: string;
   note?: string;
   status: "todo" | "doing" | "blocked" | "done";
+  /** The project and the assignee of the card, by id. None when left out. */
+  projectId?: string;
+  assigneeId?: string;
 }
 
 /** What the next board change does instead of the normal answer. */
@@ -249,8 +252,15 @@ export interface BoardCardRow {
   title: string;
   note: string;
   status: string;
+  project_id: string | null;
+  assignee_id: string | null;
+  /** Who changed the card last: `person`, `agent`, or `office`. */
+  changer_kind: "person" | "agent" | "office";
+  changer_name: string | null;
   seq: number;
   version: number;
+  /** Rises with every kept change, the office's clear included. */
+  revision: number;
   request_key: string | null;
 }
 
@@ -293,6 +303,25 @@ declare global {
         cards(): BoardCardRow[];
         /** Another window moves a card: the card changes and its event is sent. */
         moveElsewhere(cardId: string, status: string): void;
+        /** An agent changes a card: its changer is that agent, and its event is sent. */
+        changeAsAgent(
+          cardId: string,
+          agentName: string,
+          changes: {
+            title?: string;
+            status?: string;
+            projectId?: string | null;
+            assigneeId?: string | null;
+          },
+        ): void;
+        /** An agent deletes a card: the delete event names the agent. */
+        deleteAsAgent(cardId: string, agentName: string): void;
+        /** Another window deletes a card. */
+        deleteElsewhere(cardId: string): void;
+        /** Another window deletes an agent or a project: the office clears the
+         * links of the cards that named it, as the real server does. */
+        deleteAgentElsewhere(agentId: string): Promise<void>;
+        deleteProjectElsewhere(projectId: string): Promise<void>;
         /** Another window adds a card: the card exists and its event is sent. */
         addElsewhere(title: string, status: string): string;
         /** The next create or move answers with this failure and changes nothing. */
@@ -393,6 +422,7 @@ export async function installMockCore(
       limit_lifecycle_per_agent: "10",
       limit_reports_per_agent: "5",
       limit_secret_reads_per_agent: "20",
+      limit_board_changes_per_agent: "20",
     };
     const LIMIT_INVALID =
       "invalid: a limit is a whole number of at least 1 and at most 1000";
@@ -498,8 +528,13 @@ export async function installMockCore(
         title: seed.title,
         note: seed.note ?? "",
         status: seed.status,
+        project_id: seed.projectId ?? null,
+        assignee_id: seed.assigneeId ?? null,
+        changer_kind: "person",
+        changer_name: null,
         seq: index + 1,
         version: 1,
+        revision: 1,
         request_key: null as string | null,
       })) as BoardCardRow[],
       nextBoardId: (mock.office?.board?.length ?? 0) + 1,
@@ -549,7 +584,10 @@ export async function installMockCore(
     const refuse = (
       code: string,
       message: string,
-      fields?: { field: string; rule: string; message: string }[],
+      fields?:
+        | { field: string; rule: string; message: string }[]
+        | { cap: number }[]
+        | { current: unknown },
     ): never => {
       throw fields === undefined
         ? { code, message }
@@ -1369,13 +1407,33 @@ export async function installMockCore(
       });
     const BOARD_CONTROL_CHARACTERS = /\p{Cc}/u;
     const BOARD_NOTE_CONTROL_CHARACTERS = /[^\P{Cc}\n\t]/u;
+    const boardChanger = (row: BoardCardRow) =>
+      row.changer_kind === "agent"
+        ? { kind: "agent", name: row.changer_name }
+        : { kind: row.changer_kind };
     const boardCard = (row: BoardCardRow) => ({
       id: row.id,
       title: row.title,
       status: row.status,
+      project_id: row.project_id,
+      assignee_id: row.assignee_id,
+      changer: boardChanger(row),
       seq: row.seq,
       version: row.version,
+      revision: row.revision,
     });
+    /** One kept change: the version, the revision, and who made it. */
+    const touchBoardCard = (
+      row: BoardCardRow,
+      by: { kind: BoardCardRow["changer_kind"]; name?: string } = {
+        kind: "person",
+      },
+    ) => {
+      row.version += 1;
+      row.revision += 1;
+      row.changer_kind = by.kind;
+      row.changer_name = by.name ?? null;
+    };
     const boardOrdered = () =>
       [...office.board].sort((first, second) => first.seq - second.seq);
     const nextBoardSeq = () =>
@@ -1384,11 +1442,78 @@ export async function installMockCore(
       if (office.isBoardEventLost) return;
       pushEvent({ type: "board.card_changed", card: boardCard(row) });
     };
-    const moveBoardCard = (row: BoardCardRow, status: string) => {
+    const moveBoardCard = (
+      row: BoardCardRow,
+      status: string,
+      by?: { kind: BoardCardRow["changer_kind"]; name?: string },
+    ) => {
       row.status = status;
       row.seq = nextBoardSeq();
-      row.version += 1;
+      touchBoardCard(row, by);
     };
+    const boardConflict = (row: BoardCardRow): never =>
+      refuse("conflict", BOARD_CONFLICT_REFUSAL, {
+        current: boardCard(row),
+      });
+    const removeBoardCard = (
+      row: BoardCardRow,
+      by: { kind: BoardCardRow["changer_kind"]; name?: string },
+    ) => {
+      office.board = office.board.filter((card) => card.id !== row.id);
+      if (office.isBoardEventLost) return;
+      pushEvent({
+        type: "board.card_deleted",
+        card_id: row.id,
+        title: row.title,
+        changer:
+          by.kind === "agent"
+            ? { kind: "agent", name: by.name }
+            : { kind: by.kind },
+      });
+    };
+    /** The office clears a link to an agent or a project that is gone: the
+     * version stays, the revision rises, and the office is the changer. */
+    const clearGoneBoardLinks = () => {
+      for (const row of office.board) {
+        const agentGone =
+          row.assignee_id !== null &&
+          !office.agents.some((agent) => agent.id === row.assignee_id);
+        const projectGone =
+          row.project_id !== null &&
+          !office.projects.some((project) => project.id === row.project_id);
+        if (!agentGone && !projectGone) continue;
+        if (agentGone) row.assignee_id = null;
+        if (projectGone) row.project_id = null;
+        row.revision += 1;
+        row.changer_kind = "office";
+        row.changer_name = null;
+        publishBoardCard(row);
+      }
+    };
+    const linkRules = (
+      fields: Record<string, unknown>,
+    ): { field: string; rule: string; message: string }[] => [
+      ...(typeof fields.project_id === "string" &&
+      !office.projects.some((project) => project.id === fields.project_id)
+        ? [
+            {
+              field: "project_id",
+              rule: "exists",
+              message: "does not exist in the office",
+            },
+          ]
+        : []),
+      ...(typeof fields.assignee_id === "string" &&
+      !office.agents.some((agent) => agent.id === fields.assignee_id)
+        ? [
+            {
+              field: "assignee_id",
+              rule: "exists",
+              message: "does not exist in the office",
+            },
+          ]
+        : []),
+    ];
     const findBoardCard = (cardId: unknown): BoardCardRow =>
       office.board.find((row) => row.id === cardId) ??
       refuse("not_found", BOARD_GONE_REFUSAL);
@@ -1418,13 +1543,18 @@ export async function installMockCore(
       }
       return null;
     };
-    const checkBoardText = (title: string, note: string) => {
+    const checkBoardText = (
+      title: string,
+      note: string,
+      linkFailures: { field: string; rule: string; message: string }[] = [],
+    ) => {
       const failures = [
         ["title", titleRule(title)],
         ["note", noteRule(note)],
       ].flatMap(([field, rule]) =>
         rule === null ? [] : [{ field, rule: rule[0], message: rule[1] }],
       ) as { field: string; rule: string; message: string }[];
+      failures.push(...linkFailures);
       if (failures.length === 0) return;
       refuse(
         "invalid",
@@ -1459,9 +1589,9 @@ export async function installMockCore(
       const note = String(fields.note ?? "")
         .replaceAll("\r\n", "\n")
         .replaceAll("\r", "\n");
-      checkBoardText(title, note);
+      checkBoardText(title, note, linkRules(fields));
       if (office.board.length >= BOARD_CARD_CAP) {
-        refuse("invalid", BOARD_CAP_REFUSAL);
+        refuse("invalid", BOARD_CAP_REFUSAL, [{ cap: BOARD_CARD_CAP }]);
       }
       const status = String(fields.status);
       if (!BOARD_STATUSES.includes(status))
@@ -1471,8 +1601,15 @@ export async function installMockCore(
         title,
         note,
         status,
+        project_id:
+          typeof fields.project_id === "string" ? fields.project_id : null,
+        assignee_id:
+          typeof fields.assignee_id === "string" ? fields.assignee_id : null,
+        changer_kind: "person",
+        changer_name: null,
         seq: nextBoardSeq(),
         version: 1,
+        revision: 1,
         request_key: key,
       };
       office.board.push(row);
@@ -1494,12 +1631,68 @@ export async function installMockCore(
       }
       if (row.status === status)
         return { card: boardCard(row), changed: false };
-      if (row.version > Number(fields.expected_version)) {
-        refuse("conflict", BOARD_CONFLICT_REFUSAL);
+      if (row.version !== Number(fields.expected_version)) {
+        boardConflict(row);
       }
       moveBoardCard(row, status);
       publishBoardCard(row);
       return { card: boardCard(row), changed: true };
+    };
+    const updateBoardRequest = (fields: Record<string, unknown>) => {
+      const row = findBoardCard(fields.card_id);
+      if (row.version !== Number(fields.expected_version)) boardConflict(row);
+      const next = {
+        title:
+          typeof fields.title === "string" ? fields.title.trim() : row.title,
+        note:
+          typeof fields.note === "string"
+            ? fields.note.replaceAll("\r\n", "\n").replaceAll("\r", "\n")
+            : row.note,
+      };
+      const changesLink = (field: "project_id" | "assignee_id") =>
+        field in fields && fields[field] !== row[field];
+      checkBoardText(
+        next.title,
+        next.note,
+        linkRules({
+          project_id: changesLink("project_id") ? fields.project_id : null,
+          assignee_id: changesLink("assignee_id") ? fields.assignee_id : null,
+        }),
+      );
+      if (
+        typeof fields.status === "string" &&
+        !BOARD_STATUSES.includes(fields.status)
+      ) {
+        refuse("invalid", "status is unknown");
+      }
+      const isChanged =
+        next.title !== row.title ||
+        next.note !== row.note ||
+        (typeof fields.status === "string" && fields.status !== row.status) ||
+        changesLink("project_id") ||
+        changesLink("assignee_id");
+      if (!isChanged) return { card: boardCard(row), changed: false };
+      row.title = next.title;
+      row.note = next.note;
+      if (changesLink("project_id")) {
+        row.project_id = (fields.project_id as string | null) ?? null;
+      }
+      if (changesLink("assignee_id")) {
+        row.assignee_id = (fields.assignee_id as string | null) ?? null;
+      }
+      if (typeof fields.status === "string" && fields.status !== row.status) {
+        moveBoardCard(row, fields.status);
+      } else {
+        touchBoardCard(row);
+      }
+      publishBoardCard(row);
+      return { card: boardCard(row), changed: true };
+    };
+    const deleteBoardRequest = (fields: Record<string, unknown>) => {
+      const row = findBoardCard(fields.card_id);
+      if (row.version !== Number(fields.expected_version)) boardConflict(row);
+      removeBoardCard(row, { kind: "person" });
+      return { card_id: row.id };
     };
 
     // The requests that the real server answers, in the shapes of the
@@ -1542,6 +1735,7 @@ export async function installMockCore(
             cause: "deleted",
             project_id: fields.project_id,
           });
+          clearGoneBoardLinks();
           return null;
         }
         case "agent.list":
@@ -1922,6 +2116,7 @@ export async function installMockCore(
             removal_failure: null,
           });
           pushEvent({ type: "agent.deleted", agent_id: agent.id });
+          clearGoneBoardLinks();
           pushEvent({ type: "temp.changed" });
           record(agent.id, "end", "user", "ended by the person");
           return {};
@@ -1972,6 +2167,7 @@ export async function installMockCore(
           clearNeedsYou((item) => item.agent_id === agentId);
           removeFromTree([...descendantsOf(agentId), agentId]);
           pushEvent({ type: "agent.deleted", agent_id: agentId });
+          clearGoneBoardLinks();
           treeChanged("agent.deleted");
           record(agentId, "delete");
           return settled;
@@ -2090,6 +2286,10 @@ export async function installMockCore(
           return runBoardChange(() => createBoardCard(fields));
         case "board.move":
           return runBoardChange(() => moveBoardRequest(fields));
+        case "board.update":
+          return runBoardChange(() => updateBoardRequest(fields));
+        case "board.delete":
+          return runBoardChange(() => deleteBoardRequest(fields));
         case "schedule.list":
           return {
             schedules: structuredClone(office.schedules),
@@ -2914,13 +3114,58 @@ export async function installMockCore(
               title,
               note: "",
               status,
+              project_id: null,
+              assignee_id: null,
+              changer_kind: "person",
+              changer_name: null,
               seq: nextBoardSeq(),
               version: 1,
+              revision: 1,
               request_key: null,
             };
             office.board.push(row);
             publishBoardCard(row);
             return row.id;
+          },
+          changeAsAgent: (
+            cardId: string,
+            agentName: string,
+            changes: {
+              title?: string;
+              status?: string;
+              projectId?: string | null;
+              assigneeId?: string | null;
+            },
+          ) => {
+            const row = findBoardCard(cardId);
+            if (changes.title !== undefined) row.title = changes.title;
+            if (changes.projectId !== undefined)
+              row.project_id = changes.projectId;
+            if (changes.assigneeId !== undefined) {
+              row.assignee_id = changes.assigneeId;
+            }
+            const by = { kind: "agent" as const, name: agentName };
+            if (changes.status !== undefined && changes.status !== row.status) {
+              moveBoardCard(row, changes.status, by);
+            } else {
+              touchBoardCard(row, by);
+            }
+            publishBoardCard(row);
+          },
+          deleteAsAgent: (cardId: string, agentName: string) => {
+            removeBoardCard(findBoardCard(cardId), {
+              kind: "agent",
+              name: agentName,
+            });
+          },
+          deleteElsewhere: (cardId: string) => {
+            removeBoardCard(findBoardCard(cardId), { kind: "person" });
+          },
+          deleteAgentElsewhere: async (agentId: string) => {
+            await answer("agent.delete", { agent_id: agentId });
+          },
+          deleteProjectElsewhere: async (projectId: string) => {
+            await answer("project.delete", { project_id: projectId });
           },
           failNext: (code: string, message: string) => {
             office.boardOutcomes.push({ kind: "fail", code, message });
