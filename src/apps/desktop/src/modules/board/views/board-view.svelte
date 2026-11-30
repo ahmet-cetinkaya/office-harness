@@ -12,6 +12,7 @@
   import {
     COLUMNS,
     cardsIn,
+    columnLabel,
     isBoardEmpty,
     placeText,
     visibleCards,
@@ -24,6 +25,7 @@
     cardToRefocus,
     focusAfterDelete,
     movedCardAfterFocus,
+    type FocusAfterDelete,
   } from "../models/card-focus";
   import {
     INITIAL_BOARD,
@@ -107,11 +109,36 @@
     snapshot.cards.find((card) => card.id === cardToDeleteId) ?? null,
   );
 
+  // The ids of the column that the edited card started in, as shown when the
+  // form opened: where focus goes if the save takes the card out of view.
+  let editedColumnIds: string[] = [];
+
+  const isShown = (cardId: string): boolean =>
+    shownCards.some((card) => card.id === cardId);
+
   function edit(cardId: string): void {
     const card = snapshot.cards.find((candidate) => candidate.id === cardId);
     if (card === undefined) return;
     detailsCardId = null;
+    editedColumnIds = cardsIn(shownCards, card.status).map((item) => item.id);
     editedCard = { ...card };
+  }
+
+  // A dialog that opened from the details dialog has no control of the card
+  // to give focus back to, and a saved edit may draw the card in another
+  // column, so the view puts focus on the card after either one closes.
+  function closeEdit(): void {
+    const card = editedCard;
+    editedCard = null;
+    if (card === null) return;
+    void focusCardOrNeighbour(card.id, card.status, editedColumnIds);
+  }
+
+  function cancelDelete(): void {
+    const cardId = cardToDeleteId;
+    cardToDeleteId = null;
+    if (cardId === null) return;
+    void focusCardOrNeighbour(cardId, null, []);
   }
 
   // The card whose delete the person confirmed keeps the focus rule until the
@@ -128,21 +155,12 @@
     deletingCardId = null;
   }
 
-  async function moveFocusAfter(removal: Removal): Promise<void> {
-    const wasFocused =
-      focusedCardId() === removal.cardId || deletingCardId === removal.cardId;
-    if (!wasFocused) return;
-    // Read before anything is announced: the announcement publishes a board
-    // without the removed card.
-    const card = snapshot.cards.find((item) => item.id === removal.cardId);
-    const status = card?.status ?? "todo";
-    const columnIds = cardsIn(shownCards, status).map((item) => item.id);
-    const target = focusAfterDelete(columnIds, removal.cardId);
-    if (!removal.isOwn && removal.changer.kind === "person") {
-      controller.announceDeletedElsewhere(removal.title);
-    }
-    await tick();
-    // After the dialog that closed gave its focus back.
+  function isInDialogOf(cardId: string): boolean {
+    return [detailsCardId, editedCard?.id, cardToDeleteId].includes(cardId);
+  }
+
+  // Focus goes after the dialog that closed gave its own focus back.
+  function focusLater(target: FocusAfterDelete, status: CardStatus): void {
     setTimeout(() => {
       const selector =
         target.kind === "card"
@@ -150,6 +168,51 @@
           : `[data-add-column="${status}"] button`;
       document.querySelector<HTMLElement>(selector)?.focus();
     }, 0);
+  }
+
+  /** Focus on the card where it is drawn now; when the project choice hides
+   * it, on its neighbour in the column it left, else that column's Add. */
+  async function focusCardOrNeighbour(
+    cardId: string,
+    leftStatus: CardStatus | null,
+    leftColumnIds: readonly string[],
+  ): Promise<void> {
+    await tick();
+    if (isShown(cardId) || leftStatus === null) {
+      focusLater({ kind: "card", id: cardId }, leftStatus ?? "todo");
+      return;
+    }
+    focusLater(focusAfterDelete(leftColumnIds, cardId), leftStatus);
+  }
+
+  // The count of announcements that the page's region must still speak when
+  // it mounts: an agent's delete of a card whose dialog was open is announced
+  // while the dialog's own region leaves with it.
+  let replayAfterCount = $state<number | null>(null);
+
+  async function moveFocusAfter(removal: Removal): Promise<void> {
+    const wasInDialog = isInDialogOf(removal.cardId);
+    const wasFocused =
+      focusedCardId() === removal.cardId ||
+      deletingCardId === removal.cardId ||
+      wasInDialog;
+    if (!wasFocused) return;
+    if (wasInDialog) replayAfterCount = snapshot.announcementCount;
+    // Read before anything is announced: the announcement publishes a board
+    // without the removed card.
+    const card = snapshot.cards.find((item) => item.id === removal.cardId);
+    const status = card?.status ?? "todo";
+    const columnIds = cardsIn(shownCards, status).map((item) => item.id);
+    const target = focusAfterDelete(columnIds, removal.cardId);
+    // The form of the card is a copy, so it does not close by itself.
+    if (editedCard?.id === removal.cardId) editedCard = null;
+    // The dialogs close first, so the page's region is there to speak.
+    await tick();
+    replayAfterCount = null;
+    if (!removal.isOwn && removal.changer.kind === "person") {
+      controller.announceDeletedElsewhere(removal.title);
+    }
+    focusLater(target, status);
   }
   $effect(() =>
     controller.subscribeRemovals((removal) => void moveFocusAfter(removal)),
@@ -280,9 +343,10 @@
   <BoardAnnouncer
     announcement={snapshot.announcement}
     count={snapshot.announcementCount}
+    baseline={replayAfterCount ?? undefined}
   />
 {/snippet}
-{#if formStatus === null && editedCard === null && detailsCard === null}
+{#if formStatus === null && editedCard === null && detailsCard === null && cardToDelete === null}
   {@render announcer()}
 {/if}
 {#if formStatus !== null}
@@ -307,14 +371,16 @@
     oncreate={controller.createCard}
     onupdate={controller.updateCard}
     onloadnote={controller.loadDetails}
-    onclose={() => (editedCard = null)}
+    onclose={closeEdit}
   />
 {/if}
 {#if detailsCard !== null}
   <CardDetails
     {controller}
     card={detailsCard}
-    description={placeText(shownCards, detailsCard)}
+    description={isShown(detailsCard.id)
+      ? placeText(shownCards, detailsCard)
+      : columnLabel(detailsCard.status)}
     projectName={projectNameOf(detailsCard)}
     assigneeName={assigneeNameOf(detailsCard)}
     {announcer}
@@ -328,6 +394,7 @@
 {/if}
 {#if cardToDelete !== null}
   <ConfirmDialog
+    {announcer}
     text={{
       title: `Delete ${cardToDelete.title}?`,
       body: "The card leaves the board in every window. It cannot be undone.",
@@ -335,6 +402,6 @@
       isDestructive: true,
     }}
     onconfirm={() => void confirmDelete()}
-    oncancel={() => (cardToDeleteId = null)}
+    oncancel={cancelDelete}
   />
 {/if}

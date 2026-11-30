@@ -3,6 +3,7 @@
 // What the board e2e specs share: opening the office on the mock core with a
 // board, finding a column or a card, and reading what the live region said.
 
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
   installMockCore,
@@ -131,4 +132,60 @@ export async function chooseAction(
 ): Promise<void> {
   await page.getByRole("button", { name: `Actions for ${title}` }).click();
   await page.getByRole("button", { name: action, exact: true }).click();
+}
+
+export const PHONE = { width: 360, height: 800 };
+/** A 1280 by 720 window at 200% zoom. */
+export const ZOOMED = { width: 640, height: 360 };
+
+/** Nothing of the page, the columns, or the dialog is wider than its box. */
+export async function expectNoSidewaysScroll(
+  page: Page,
+  dialog?: Locator,
+): Promise<void> {
+  const overflow = await page.evaluate(() => ({
+    page: document.documentElement.scrollWidth - window.innerWidth,
+    columns: [...document.querySelectorAll("main section section")].map(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  }));
+  expect(overflow.page).toBeLessThanOrEqual(0);
+  expect(Math.max(...overflow.columns)).toBeLessThanOrEqual(0);
+  if (dialog === undefined) return;
+  const dialogOverflow = await dialog.evaluate(
+    (element) => element.scrollWidth - element.clientWidth,
+  );
+  expect(dialogOverflow).toBeLessThanOrEqual(0);
+}
+
+export async function expectNoSeriousViolations(page: Page): Promise<void> {
+  const report = await new AxeBuilder({ page }).analyze();
+  expect(
+    report.violations.filter((violation) =>
+      SERIOUS_IMPACTS.includes(violation.impact ?? ""),
+    ),
+  ).toEqual([]);
+}
+
+/** A second window on the same board: its own page and its own mock memory,
+ * which the test feeds with what the first window kept. */
+export async function openSecondWindow(
+  page: Page,
+  cards: BoardCardSeed[],
+  office: OfficeSeed = {},
+): Promise<Page> {
+  const second = await page.context().newPage();
+  await openBoard(second, cards, office);
+  return second;
+}
+
+/** Hands the card as the first window kept it to the second window. */
+export async function sendCardToSecondWindow(
+  first: Page,
+  second: Page,
+  title: string,
+): Promise<void> {
+  const row = (await keptCards(first)).find((card) => card.title === title);
+  if (row === undefined) throw new Error(`no card titled ${title}`);
+  await second.evaluate((kept) => window.__mockCore.board.receive(kept), row);
 }

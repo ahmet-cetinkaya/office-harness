@@ -318,10 +318,19 @@ declare global {
         deleteAsAgent(cardId: string, agentName: string): void;
         /** Another window deletes a card. */
         deleteElsewhere(cardId: string): void;
+        /** A card is deleted and no event reaches this window: a lost event. */
+        deleteUnseen(cardId: string): void;
+        /** An agent adds a card: its changer is that agent, and its event is sent. */
+        createAsAgent(agentName: string, title: string, status: string): string;
+        /** What a second window did: the card as that window kept it replaces
+         * the card here, and its event is sent. */
+        receive(row: BoardCardRow): void;
         /** Another window deletes an agent or a project: the office clears the
          * links of the cards that named it, as the real server does. */
         deleteAgentElsewhere(agentId: string): Promise<void>;
         deleteProjectElsewhere(projectId: string): Promise<void>;
+        /** Another window ends a temp: the office clears its cards' assignee. */
+        endTempElsewhere(agentId: string): Promise<void>;
         /** Another window adds a card: the card exists and its event is sent. */
         addElsewhere(title: string, status: string): string;
         /** The next create or move answers with this failure and changes nothing. */
@@ -3153,19 +3162,63 @@ export async function installMockCore(
             publishBoardCard(row);
           },
           deleteAsAgent: (cardId: string, agentName: string) => {
-            removeBoardCard(findBoardCard(cardId), {
-              kind: "agent",
-              name: agentName,
-            });
+            const row = findBoardCard(cardId);
+            removeBoardCard(row, { kind: "agent", name: agentName });
+            // The server records an agent's delete of a card under the
+            // agent, with the title as the detail (0001/FR-011).
+            const agent = office.agents.find(
+              (candidate) => candidate.name === agentName,
+            );
+            if (agent === undefined) return;
+            record(
+              agent.id,
+              "board_card_delete",
+              `agent:${agent.id}`,
+              row.title,
+            );
           },
           deleteElsewhere: (cardId: string) => {
             removeBoardCard(findBoardCard(cardId), { kind: "person" });
+          },
+          deleteUnseen: (cardId: string) => {
+            findBoardCard(cardId);
+            office.board = office.board.filter((card) => card.id !== cardId);
+          },
+          createAsAgent: (agentName: string, title: string, status: string) => {
+            const row: BoardCardRow = {
+              id: `card-${office.nextBoardId++}`,
+              title,
+              note: "",
+              status,
+              project_id: null,
+              assignee_id: null,
+              changer_kind: "agent",
+              changer_name: agentName,
+              seq: nextBoardSeq(),
+              version: 1,
+              revision: 1,
+              request_key: null,
+            };
+            office.board.push(row);
+            publishBoardCard(row);
+            return row.id;
+          },
+          receive: (row: BoardCardRow) => {
+            const kept = structuredClone(row);
+            office.board = [
+              ...office.board.filter((card) => card.id !== kept.id),
+              kept,
+            ];
+            publishBoardCard(kept);
           },
           deleteAgentElsewhere: async (agentId: string) => {
             await answer("agent.delete", { agent_id: agentId });
           },
           deleteProjectElsewhere: async (projectId: string) => {
             await answer("project.delete", { project_id: projectId });
+          },
+          endTempElsewhere: async (agentId: string) => {
+            await answer("temp.end", { agent_id: agentId });
           },
           failNext: (code: string, message: string) => {
             office.boardOutcomes.push({ kind: "fail", code, message });
