@@ -42,9 +42,9 @@ use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
 use crate::bootstrap::{ServerLog, Services};
 use crate::bridges::{
-    AgentLineBridge, AgentStatusBridge, HookStatusBridge, ScheduleBridge, ScheduleParts,
-    ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder,
-    TempEndings, TempHooks, TempLedger,
+    AgentLineBridge, AgentStatusBridge, BoardJournal, HookStatusBridge, ScheduleBridge,
+    ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock,
+    SystemScheduleTime, TempEnder, TempEndings, TempHooks, TempLedger,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -359,6 +359,15 @@ fn secret_gateway(services: &Services, events: &EventHub) -> SecretGateway {
     gateway
 }
 
+/// Writes the deletes of cards by agents into the action record (0030).
+fn board_journal(services: &Services) -> Arc<BoardJournal> {
+    Arc::new(BoardJournal::new(
+        services.agent.record_action.clone(),
+        services.events.clone(),
+        services.storage_alerts.clone(),
+    ))
+}
+
 /// The user's `template.*` requests, over the template services.
 fn template_gateway(services: &Services) -> TemplateGateway {
     TemplateGateway::new(
@@ -421,6 +430,10 @@ impl Server {
     /// Everything after the bind: the gateways, the watchers, and the state
     /// that every connection shares. It blocks on nothing, so it stays out of
     /// the future of `bind`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "it wires every gateway of the server into one state"
+    )]
     fn assemble(
         listener: TcpListener,
         address: SocketAddr,
@@ -515,6 +528,7 @@ impl Server {
             temps,
             schedules,
             board,
+            board_journal: board_journal(services),
             events,
             restart: RestartSignal::default(),
             token_generations: services.access.token_store.subscribe(),

@@ -21,12 +21,17 @@ use crate::mappings::{card_changed_event, card_deleted_event, card_json, card_su
 pub const REQUEST_PREFIX: &str = "board.";
 
 /// The answer to one request, the events that every client gets because of
-/// it, and the disk failure text when the disk is at fault.
+/// it, and the disk failure text when the disk is at fault. `kept` is true
+/// when the request changed the board: a no-change answer, a repeated create,
+/// a read, and every refusal keep nothing. `deleted_title` names the card of
+/// a kept delete.
 #[derive(Debug)]
 pub struct Handled {
     pub response: Response,
     pub events: Vec<Event>,
     pub disk_failure: Option<String>,
+    pub kept: bool,
+    pub deleted_title: Option<String>,
 }
 
 /// What a clear of gone links did: one event per cleared card, the disk
@@ -42,6 +47,7 @@ pub struct Cleared {
 struct Success {
     result: Value,
     events: Vec<Event>,
+    deleted_title: Option<String>,
 }
 
 impl Success {
@@ -49,6 +55,7 @@ impl Success {
         Self {
             result,
             events: Vec::new(),
+            deleted_title: None,
         }
     }
 
@@ -56,6 +63,7 @@ impl Success {
         Self {
             result,
             events: event.into_iter().collect(),
+            deleted_title: None,
         }
     }
 }
@@ -89,8 +97,10 @@ impl BoardHandlers {
         match self.route(request, requester) {
             Ok(success) => Handled {
                 response: Response::success(id, success.result),
+                kept: !success.events.is_empty(),
                 events: success.events,
                 disk_failure: None,
+                deleted_title: success.deleted_title,
             },
             Err(error) => Handled {
                 response: Response::failure_with_fields(
@@ -101,6 +111,8 @@ impl BoardHandlers {
                 ),
                 events: Vec::new(),
                 disk_failure: error.disk_failure,
+                kept: false,
+                deleted_title: None,
             },
         }
     }
@@ -242,16 +254,21 @@ impl BoardHandlers {
                 expected_version: fields.expected_version,
             })
             .map_err(|error| HandlerError::from_application(error, requester))?;
-        Ok(Success::changed(
-            json!({"card_id": removed.id.to_string()}),
-            Some(card_deleted_event(&removed, &requester.changer())),
-        ))
+        let event = card_deleted_event(&removed, &requester.changer());
+        Ok(Success {
+            deleted_title: Some(removed.title.as_str().to_owned()),
+            ..Success::changed(json!({"card_id": removed.id.to_string()}), Some(event))
+        })
     }
 }
 
+/// Reads a card id in its standard text only, so an id has one spelling on
+/// the wire.
 fn parse_card_id(text: &str) -> Result<CardId, HandlerError> {
-    text.parse()
-        .map_err(|_| HandlerError::invalid(format!("card_id is not a valid identifier: {text}")))
+    text.parse::<CardId>()
+        .ok()
+        .filter(|id| id.to_string() == text)
+        .ok_or_else(|| HandlerError::invalid(format!("card_id is not a valid identifier: {text}")))
 }
 
 fn parse_status(text: &str) -> Result<CardStatus, HandlerError> {

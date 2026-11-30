@@ -33,6 +33,7 @@ impl RateLimitSource for SettingsRateLimits {
                 lifecycle: settings.limit_lifecycle_per_agent,
                 report: settings.limit_reports_per_agent,
                 secret_read: settings.limit_secret_reads_per_agent,
+                board_change: settings.limit_board_changes_per_agent,
             },
             Err(error) => {
                 self.log.error(&format!(

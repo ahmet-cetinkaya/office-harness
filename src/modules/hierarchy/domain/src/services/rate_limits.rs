@@ -12,6 +12,9 @@ pub const DEFAULT_CREATE_LIMIT: u32 = 5;
 pub const DEFAULT_LIFECYCLE_LIMIT: u32 = 10;
 pub const DEFAULT_REPORT_LIMIT: u32 = 5;
 pub const DEFAULT_SECRET_READ_LIMIT: u32 = 20;
+/// A lead that sets up the cards of a plan for 5 members fits; a loop stops
+/// (0030/A7).
+pub const DEFAULT_BOARD_CHANGE_LIMIT: u32 = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LimitKind {
@@ -21,6 +24,7 @@ pub enum LimitKind {
     Lifecycle,
     Report,
     SecretRead,
+    BoardChange,
 }
 
 impl LimitKind {
@@ -34,6 +38,7 @@ impl LimitKind {
             Self::Lifecycle => "starts, stops, and new tasks by one agent",
             Self::Report => "reports sent by one agent",
             Self::SecretRead => "reads of secrets by one agent",
+            Self::BoardChange => "board changes by one agent",
         }
     }
 }
@@ -47,6 +52,7 @@ pub struct RateLimits {
     pub lifecycle: u32,
     pub report: u32,
     pub secret_read: u32,
+    pub board_change: u32,
 }
 
 impl Default for RateLimits {
@@ -58,6 +64,7 @@ impl Default for RateLimits {
             lifecycle: DEFAULT_LIFECYCLE_LIMIT,
             report: DEFAULT_REPORT_LIMIT,
             secret_read: DEFAULT_SECRET_READ_LIMIT,
+            board_change: DEFAULT_BOARD_CHANGE_LIMIT,
         }
     }
 }
@@ -72,6 +79,7 @@ impl RateLimits {
             LimitKind::Lifecycle => self.lifecycle,
             LimitKind::Report => self.report,
             LimitKind::SecretRead => self.secret_read,
+            LimitKind::BoardChange => self.board_change,
         }
     }
 }

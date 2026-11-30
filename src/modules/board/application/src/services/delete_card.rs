@@ -40,7 +40,7 @@ impl DeleteCard {
             .store
             .get(input.id)?
             .ok_or(BoardApplicationError::NotFound)?;
-        if card.version > input.expected_version {
+        if card.version != input.expected_version {
             return Err(BoardApplicationError::Conflict {
                 current: Box::new(card.into()),
             });

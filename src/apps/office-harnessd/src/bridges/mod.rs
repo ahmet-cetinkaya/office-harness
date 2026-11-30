@@ -8,6 +8,7 @@ mod agent_definition_bridge;
 mod agent_line_bridge;
 mod agent_status_bridge;
 mod board_directory;
+mod board_journal;
 mod directive_bridges;
 mod hold_bridges;
 mod hook_sessions;
@@ -51,6 +52,7 @@ pub use agent_definition_bridge::AgentDefinitionBridge;
 pub use agent_line_bridge::AgentLineBridge;
 pub use agent_status_bridge::{AgentStatusBridge, StatusOrder, StoppingFlag};
 pub use board_directory::BoardDirectory;
+pub use board_journal::BoardJournal;
 pub use directive_bridges::{
     DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge,
     TaskOrder,

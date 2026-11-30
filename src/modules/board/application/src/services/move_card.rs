@@ -40,7 +40,7 @@ impl MoveCard {
 
     /// A move to the card's own column keeps nothing and skips the version
     /// check, because the card is already where the person wants it. Any other
-    /// move is refused when the kept version is higher than the one the window
+    /// move is refused when the kept version is not the one the window
     /// saw, so a change made in another window is never lost without a word.
     ///
     /// # Errors
@@ -57,7 +57,7 @@ impl MoveCard {
                 changed: false,
             });
         }
-        if card.version > input.expected_version {
+        if card.version != input.expected_version {
             return Err(BoardApplicationError::Conflict {
                 current: Box::new(card.into()),
             });

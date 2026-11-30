@@ -19,6 +19,7 @@ use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use wire::{CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 
+use super::agent_board::answer_board_request;
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
 use super::server_state::ServerState;
@@ -44,15 +45,19 @@ const ALLOWED_REQUESTS: [&str; 10] = [
 /// Every request of this family is the person's: an agent that sends one is
 /// told why, and the refusal is recorded (0025/FR-014, D15).
 const SCHEDULE_PREFIX: &str = "schedule.";
+
+/// The board requests go to their own gateway path: the role, the hold, and
+/// the limit of board changes decide there (0030).
+const BOARD_PREFIX: &str = "board.";
 const ONLY_THE_PERSON_SCHEDULES: &str = "only the person makes schedules";
 
 /// What the connection of an agent says about a request it will not run.
-const NOT_ALLOWED: &str = "an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that the person granted to it";
+pub(super) const NOT_ALLOWED: &str = "an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that the person granted to it";
 
 /// The longest client text a refusal reason keeps: the type and a field key
 /// travel into the log and the record, so the limit keeps one hostile frame
 /// from flooding either.
-const MAX_REFUSAL_TEXT_CHARS: usize = 64;
+pub(super) const MAX_REFUSAL_TEXT_CHARS: usize = 64;
 
 /// A field a request must never carry: the server fixes the actor from the
 /// authenticated credential, so a client naming an actor is smuggling an
@@ -137,6 +142,8 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
                 _ => Refusal::NotYet,
             }
         }
+    } else if request.kind.starts_with(BOARD_PREFIX) {
+        return answer_board_request(state, grant, request).await;
     } else if request.kind.starts_with(SCHEDULE_PREFIX) {
         Refusal::ScheduleRequest
     } else {
@@ -181,7 +188,7 @@ fn redact_value(redactor: &dyn TextRedactor, value: &mut Value) {
 }
 
 /// Journals a refusal and publishes the entry it wrote.
-fn journal_refusal(state: &ServerState, caller: AgentId, reason: &str) {
+pub(super) fn journal_refusal(state: &ServerState, caller: AgentId, reason: &str) {
     recorded_and_published(&state.events, || {
         state.directive_journal.refused(caller, reason);
     });
@@ -205,7 +212,7 @@ pub fn recorded_and_published<T>(events: &EventHub, work: impl FnOnce() -> T) ->
 /// The name of the first field the frame carries that the server fixes
 /// itself, on any allowed type: the actor comes from the credential, never
 /// from the client.
-fn smuggled_field(fields: &serde_json::Map<String, Value>) -> Option<String> {
+pub(super) fn smuggled_field(fields: &serde_json::Map<String, Value>) -> Option<String> {
     FORBIDDEN_FIELDS
         .iter()
         .find(|field| fields.contains_key(**field))
@@ -1066,7 +1073,7 @@ fn wire_code(error: &HierarchyApplicationError) -> ErrorCode {
 
 /// Cuts `text` at `max` characters and adds one ellipsis when cut. The count
 /// is characters, so a cut never splits a character in half.
-fn truncated(text: &str, max: usize) -> String {
+pub(super) fn truncated(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_owned();
     }

@@ -33,10 +33,13 @@ pub enum ActionKind {
     SecretRead,
     /// The person changed a secret or a grant (0026).
     SecretChange,
+    /// A board agent deleted a card of the board; the detail holds the
+    /// card's title (0030).
+    BoardCardDelete,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -59,6 +62,7 @@ impl ActionKind {
         Self::Dismiss,
         Self::SecretRead,
         Self::SecretChange,
+        Self::BoardCardDelete,
     ];
 
     /// The stored and wire name.
@@ -87,6 +91,7 @@ impl ActionKind {
             Self::Dismiss => "dismiss",
             Self::SecretRead => "secret_read",
             Self::SecretChange => "secret_change",
+            Self::BoardCardDelete => "board_card_delete",
         }
     }
 }
