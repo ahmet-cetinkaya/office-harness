@@ -101,4 +101,15 @@ describe("actorText", () => {
   test("a schedule id is never read as an agent, even one that no agent has", () => {
     expect(actorText("schedule:unknown-id-0000")).toBe("schedule unknown-");
   });
+
+  test("a board card delete by an agent reads as text with the card's title", () => {
+    const deleted: ActionEntry = {
+      ...entry(1),
+      actor: "agent:a",
+      action: "board_card_delete",
+      detail: "Fix the login test",
+    };
+    expect(actionText(deleted.action)).toBe("Deleted a board card");
+    expect(detailText(deleted)).toBe("Detail: Fix the login test");
+  });
 });
