@@ -292,13 +292,13 @@ The task board of 0027 holds cards with a title, an optional note, and a status.
 
 ### Success criteria
 
-- **SC-001:** With the keyboard alone, the person edits a card's title, note, project, assignee, and status, and each step is kept and shows in a second window within 2 seconds.
-- **SC-002:** A title, note, project, or assignee that breaks a rule is refused 5 of 5 with the field and the rule named, and the card is unchanged.
-- **SC-003:** When the person deletes an agent that is the assignee of 3 cards, within 2 seconds the 3 cards show no assignee in every window, and 100% of their other fields, columns, and places are unchanged; the same holds for a deleted project and for a temp that ends.
-- **SC-004:** With the keyboard alone, the person deletes a card: it stays after Escape in 5 of 5 trials, and leaves every open window within 2 seconds after the confirmation.
-- **SC-005:** In 10 trials, an edit of a card that another window changed or deleted is refused 10 of 10 with the reason that the card changed or was deleted in another window.
-- **SC-006:** The live region holds the title and the change for 10 of 10 edits and deletes within 1 second (the Linux residual of 0027, A13, applies). The tests of 0027 pass unchanged (PB-1 to PB-3); the agents' terminals receive 0 inputs from 10 assignments.
-- **SC-007:** With 3 projects and 30 cards (10 each, 5 with no project), picking a project shows exactly its cards, and the column counts add up to the visible cards, in 3 of 3 picks; All projects shows 30 of 30 cards; a card with no project shows under All projects only; a card saved under another project says it is kept but not visible in 5 of 5 trials.
+- **0029/SC-001:** With the keyboard alone, the person edits a card's title, note, project, assignee, and status, and each step is kept and shows in a second window within 2 seconds.
+- **0029/SC-002:** A title, note, project, or assignee that breaks a rule is refused 5 of 5 with the field and the rule named, and the card is unchanged.
+- **0029/SC-003:** When the person deletes an agent that is the assignee of 3 cards, within 2 seconds the 3 cards show no assignee in every window, and 100% of their other fields, columns, and places are unchanged; the same holds for a deleted project and for a temp that ends.
+- **0029/SC-004:** With the keyboard alone, the person deletes a card: it stays after Escape in 5 of 5 trials, and leaves every open window within 2 seconds after the confirmation.
+- **0029/SC-005:** In 10 trials, an edit of a card that another window changed or deleted is refused 10 of 10 with the reason that the card changed or was deleted in another window.
+- **0029/SC-006:** The live region holds the title and the change for 10 of 10 edits and deletes within 1 second (the Linux residual of 0027, A13, applies). The tests of 0027 pass unchanged (PB-1 to PB-3); the agents' terminals receive 0 inputs from 10 assignments.
+- **0029/SC-007:** With 3 projects and 30 cards (10 each, 5 with no project), picking a project shows exactly its cards, and the column counts add up to the visible cards, in 3 of 3 picks; All projects shows 30 of 30 cards; a card with no project shows under All projects only; a card saved under another project says it is kept but not visible in 5 of 5 trials.
 
 ### Edge cases
 
@@ -392,13 +392,13 @@ The table of rate limits under Assumption A3 of 0007 gains one row: board change
 
 ### Success criteria
 
-- **SC-001:** A board agent reads the board and makes, edits, moves, and deletes 1 card each: 5 of 5 are kept under the rules of the person and show in an open window within 2 seconds with the agent as the changer, 0 announcements except for the delete, 0 Needs you items, and 0 inputs in any terminal.
-- **SC-002:** 5 of 5 requests of a member agent and 2 of 2 of an agent without a role to read or change the board are refused with the reason, and 7 refusals are recorded; 0 cards change.
-- **SC-003:** 3 of 3 requests of a board agent are refused with the reason and recorded: one while the agent is on hold, one while the office is on hold, and the 21st board change within 60 seconds under the default limit of 20; 0 cards change; a change of the limit in the settings applies to the next board change.
-- **SC-004:** In 20 trials in which a board agent changes a card with a version older than the card's version, 20 of 20 are refused with the reason, and 0 cards are lost or doubled; a change with the current version is kept 5 of 5.
-- **SC-005:** Each of 5 cards changed by an agent shows that agent's name as the changer; after the agent is renamed or deleted, 5 of 5 cards show the name that it had; a card made before this change shows the person, and a card whose assignee the office cleared shows the office.
-- **SC-006:** 5 of 5 deletes by a board agent are in the action record with the agent, the card's title, and the time, and each open window announces each once within 2 seconds.
-- **SC-007:** The tests of 0027, 0028, and 0029 pass unchanged (PB-1 to PB-3), and the tests of 0002 and 0007 pass with the modified requirements.
+- **0030/SC-001:** A board agent reads the board and makes, edits, moves, and deletes 1 card each: 5 of 5 are kept under the rules of the person and show in an open window within 2 seconds with the agent as the changer, 0 announcements except for the delete, 0 Needs you items, and 0 inputs in any terminal.
+- **0030/SC-002:** 5 of 5 requests of a member agent and 2 of 2 of an agent without a role to read or change the board are refused with the reason, and 7 refusals are recorded; 0 cards change.
+- **0030/SC-003:** 3 of 3 requests of a board agent are refused with the reason and recorded: one while the agent is on hold, one while the office is on hold, and the 21st board change within 60 seconds under the default limit of 20; 0 cards change; a change of the limit in the settings applies to the next board change.
+- **0030/SC-004:** In 20 trials in which a board agent changes a card with a version older than the card's version, 20 of 20 are refused with the reason, and 0 cards are lost or doubled; a change with the current version is kept 5 of 5.
+- **0030/SC-005:** Each of 5 cards changed by an agent shows that agent's name as the changer; after the agent is renamed or deleted, 5 of 5 cards show the name that it had; a card made before this change shows the person, and a card whose assignee the office cleared shows the office.
+- **0030/SC-006:** 5 of 5 deletes by a board agent are in the action record with the agent, the card's title, and the time, and each open window announces each once within 2 seconds.
+- **0030/SC-007:** The tests of 0027, 0028, and 0029 pass unchanged (PB-1 to PB-3), and the tests of 0002 and 0007 pass with the modified requirements.
 
 ### Edge cases
 
