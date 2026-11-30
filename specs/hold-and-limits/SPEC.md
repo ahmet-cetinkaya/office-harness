@@ -21,8 +21,8 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
-| 0007/FR-007 | 0026 | Change 0007, Requirements |
-| 0007/FR-009 | 0026 | Change 0007, Requirements |
+| 0007/FR-007 | 0026, 0030 | Change 0007, Requirements |
+| 0007/FR-009 | 0026, 0030 | Change 0007, Requirements |
 | 0007/FR-010 | 0025 | Change 0007, Requirements |
 
 Changes of other capabilities that this file names:
@@ -48,9 +48,9 @@ With 0002, agents create agents, start and stop them, start new tasks, and send 
 - **0007/FR-004** (US2): WHILE an agent is on hold, THE SYSTEM SHALL refuse every agent-made action taken by that agent or one of its descendants, and every agent-made action whose target is that agent or one of its descendants, with the reason that the agent is on hold.
 - **0007/FR-005** (US1, US2): WHILE the office or an agent is on hold, THE SYSTEM SHALL keep every agent's terminal and CLI running, deliver the user's typing, and carry out the user's own actions from the desktop app as without a hold.
 - **0007/FR-006** (US1, US2): THE SYSTEM SHALL keep the office hold and every agent hold across server and machine restarts until the user releases it.
-- **0007/FR-007** (US3): IF an agent's agent-made action would exceed one of the rate limits in the table under Assumption A3, with the row added by 0015 and the row added by 0026, THEN THE SYSTEM SHALL refuse the action with a reason that names the limit and its value. (modified by 0026)
+- **0007/FR-007** (US3): IF an agent's agent-made action would exceed one of the rate limits in the table under Assumption A3, with the row added by 0015, the row added by 0026, and the row added by 0030, THEN THE SYSTEM SHALL refuse the action with a reason that names the limit and its value, counting each kept board change by an agent as one action and a read of the board as none. (modified by 0026, 0030)
 - **0007/FR-008** (US3): WHEN an agent is refused by a rate limit for the third time within 60 seconds, THE SYSTEM SHALL put that agent on hold and notify the user once, naming the agent.
-- **0007/FR-009** (US3): THE SYSTEM SHALL let the user change each rate limit in the office settings, the limit of reads of secrets by one agent (`limit_secret_reads_per_agent`) included, and SHALL apply a changed value to the next agent-made action. (modified by 0026)
+- **0007/FR-009** (US3): THE SYSTEM SHALL let the user change each rate limit in the office settings, the limit of reads of secrets by one agent (`limit_secret_reads_per_agent`) and the limit of board changes by one agent (`limit_board_changes_per_agent`) included, and SHALL apply a changed value to the next agent-made action. (modified by 0026, 0030)
 - **0007/FR-010** (US1, US2, US3): THE SYSTEM SHALL add every hold, release, and refusal of this change to the action record, with the user as the actor of a hold or release that the user takes, the office as the actor of an automatic hold, the refused agent as the actor of a refusal of an agent-made action, and the schedule (its name, its id, and the note that the person made it) as the actor of a refusal of a schedule run (0025/FR-007). A refused directive of an agent appears in the action record of the sender and in the action record of the target; a refused run of a schedule appears once, in the action record of its target. (modified by 0025)
 - **0007/FR-011** (US1, US2): THE SYSTEM SHALL show in the desktop app, as text, whether the office is on hold and which agents are on hold.
 
@@ -97,6 +97,7 @@ The rate limits and their defaults, each counted over a rolling 60 seconds:
 | Starts, stops, and new tasks by one agent | 10 | One restart round of a 5-member team fits twice. |
 | Reports sent by one agent (added by 0015) | 5 | An agent reports each step of a short task, and a loop stops. |
 | Reads of secrets by one agent (added by 0026) | 20 | An agent reads each secret once per task, and a loop stops. |
+| Board changes by one agent (added by 0030) | 20 | A lead that sets up the cards of a 5-member plan fits, and a loop stops. |
 
 ## History
 

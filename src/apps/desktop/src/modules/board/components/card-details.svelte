@@ -4,7 +4,7 @@
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import type { Card } from "../models/board";
+  import { changerText, type Card } from "../models/board";
   import type {
     BoardController,
     DetailsOutcome,
@@ -15,12 +15,26 @@
     card: Card;
     /** "Column, n of m". */
     description: string;
+    projectName: string | null;
+    assigneeName: string | null;
     /** The board's live region, which this dialog holds while it is open. */
     announcer: Snippet;
+    onedit: () => void;
+    ondelete: () => void;
     onclose: () => void;
   }
 
-  let { controller, card, description, announcer, onclose }: Props = $props();
+  let {
+    controller,
+    card,
+    description,
+    projectName,
+    assigneeName,
+    announcer,
+    onedit,
+    ondelete,
+    onclose,
+  }: Props = $props();
 
   // The note is read when the dialog opens, not kept in the list (0027 D6).
   let outcome = $state<DetailsOutcome | null>(null);
@@ -34,6 +48,13 @@
 <Dialog title={card.title} {onclose}>
   {@render announcer()}
   <p class="text-sm text-neutral-700">{description}</p>
+  {#if projectName !== null}
+    <p class="text-sm text-neutral-700">Project: {projectName}</p>
+  {/if}
+  {#if assigneeName !== null}
+    <p class="text-sm text-neutral-700">Assigned to: {assigneeName}</p>
+  {/if}
+  <p class="text-sm text-neutral-700">{changerText(card.changer)}</p>
   {#if outcome === null}
     <p role="status" class="text-neutral-700">Loading the note.</p>
   {:else if "failure" in outcome}
@@ -48,5 +69,9 @@
       {outcome.card.note}
     </p>
   {/if}
-  <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
+  <div class="flex flex-wrap gap-3">
+    <Button onclick={onedit}>Edit</Button>
+    <Button variant="danger" onclick={ondelete}>Delete</Button>
+    <Button variant="secondary" onclick={onclose}>Close</Button>
+  </div>
 </Dialog>

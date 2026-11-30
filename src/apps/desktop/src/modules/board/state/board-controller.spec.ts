@@ -7,6 +7,7 @@ import {
   type ServerEvent,
 } from "../../../core/api";
 import { cardsIn, type Card } from "../models/board";
+import { card, toWire } from "../models/card-fixture";
 import {
   FORM_CLOSE_SETTLE_MS,
   createBoardController,
@@ -15,17 +16,6 @@ import {
 type Handler = (kind: string, fields?: Record<string, unknown>) => unknown;
 
 const SHORT_TIMEOUT_MS = 20;
-
-function card(overrides: Partial<Card> = {}): Card {
-  return {
-    id: "c1",
-    title: "Fix it",
-    status: "todo",
-    seq: 1,
-    version: 1,
-    ...overrides,
-  };
-}
 
 function fakeClient(handler: Handler) {
   const requests: { kind: string; fields?: Record<string, unknown> }[] = [];
@@ -38,7 +28,7 @@ function fakeClient(handler: Handler) {
     watchTerminalFrames: async () => {},
     sendRequest: async (kind, fields) => {
       requests.push({ kind, fields });
-      return handler(kind, fields);
+      return toWire(await handler(kind, fields));
     },
     startServer: async () => {},
     registerLoginStart: async () => {},
@@ -48,7 +38,12 @@ function fakeClient(handler: Handler) {
     importTemplatesFile: async () => null,
   };
   const kinds = () => requests.map((request) => request.kind);
-  return { client, requests, kinds, push: (e: ServerEvent) => onEvent(e) };
+  return {
+    client,
+    requests,
+    kinds,
+    push: (e: ServerEvent) => onEvent(toWire(e) as ServerEvent),
+  };
 }
 
 function deferred<T>() {
@@ -499,5 +494,562 @@ describe("board controller details and notice", () => {
     expect(controller.snapshot.isViewOpen).toBe(true);
     controller.close();
     expect(controller.snapshot.isViewOpen).toBe(false);
+  });
+});
+
+const linked = (overrides: Partial<Card> = {}): Card =>
+  card({ projectId: "p1", assigneeId: "a1", ...overrides });
+
+describe("board controller edits", () => {
+  test("an edit sends the fields it changes and is announced after the form closes", async () => {
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.update"
+        ? { card: card({ title: "New", version: 2 }), changed: true }
+        : {},
+    );
+
+    const saved = await controller.updateCard("c1", 1, { title: "New" });
+
+    expect(saved).toMatchObject({ saved: true, changed: true });
+    expect(requests.at(-1)).toEqual({
+      kind: "board.update",
+      fields: { card_id: "c1", expected_version: 1, title: "New" },
+    });
+    expect(controller.snapshot.cards[0].title).toBe("New");
+    await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
+    expect(controller.snapshot.announcement).toBe("New, saved: title");
+  });
+
+  test("a link is cleared with null and set with an id, and an unsent field stays out", async () => {
+    const { controller, requests } = await loaded(() => ({
+      card: card({ version: 2 }),
+      changed: true,
+    }));
+
+    await controller.updateCard("c1", 1, { projectId: null, assigneeId: "a2" });
+
+    expect(requests.at(-1)?.fields).toEqual({
+      card_id: "c1",
+      expected_version: 1,
+      project_id: null,
+      assignee_id: "a2",
+    });
+  });
+
+  test("a save that changes nothing says so and keeps the card", async () => {
+    const { controller } = await loaded(() => ({
+      card: card(),
+      changed: false,
+    }));
+
+    const saved = await controller.updateCard("c1", 1, { title: "Fix it" });
+
+    expect(saved).toMatchObject({ saved: true, changed: false });
+    await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
+    expect(controller.snapshot.announcement).toBe("Fix it, nothing to change");
+  });
+
+  test("a refusal returns the failing fields, keeps the board, and announces", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError("invalid", "x", [
+        {
+          field: "project_id",
+          rule: "exists",
+          message: "does not exist in the office",
+        },
+      ]);
+    });
+
+    const saved = await controller.updateCard("c1", 1, { projectId: "gone" });
+
+    expect(saved).toMatchObject({
+      saved: false,
+      isNotConfirmed: false,
+      problems: [{ field: "project_id", rule: "exists" }],
+    });
+    expect(controller.snapshot.announcement).toContain("Fix it was not saved");
+    expect(controller.snapshot.cards).toHaveLength(1);
+  });
+
+  test("a conflict shows the stored card and names the agent that changed it", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError(
+        "conflict",
+        "the card changed in another window",
+        {
+          current: toWire(
+            card({
+              title: "By the lead",
+              version: 3,
+              changer: { kind: "agent", name: "Lead" },
+            }),
+          ),
+        },
+      );
+    });
+
+    const saved = await controller.updateCard("c1", 1, { title: "Mine" });
+
+    expect(saved).toMatchObject({ saved: false });
+    expect(saved.saved ? "" : saved.message).toBe(
+      "The card was changed by Lead, so your change was not kept.",
+    );
+    expect(controller.snapshot.cards[0].title).toBe("By the lead");
+  });
+
+  test("an edit with no answer in time is not confirmed, with the notice", async () => {
+    const { controller } = await loaded(() => new Promise(() => {}));
+
+    const saved = await controller.updateCard("c1", 1, { title: "New" });
+
+    expect(saved).toMatchObject({ saved: false, isNotConfirmed: true });
+    expect(controller.snapshot.notice).toContain("Not confirmed");
+  });
+
+  test("a card kept under another project says so, and only an own change announces it", async () => {
+    const { controller, push } = await loaded(
+      () => ({ card: linked({ projectId: "p2", version: 2 }), changed: true }),
+      [linked()],
+    );
+    controller.setProjectFilter({ choice: "p1", label: "Docs" });
+
+    await controller.updateCard("c1", 1, { projectId: "p2" });
+
+    expect(controller.snapshot.hiddenText).toBe(
+      "Fix it is kept and is not visible under Docs",
+    );
+    await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
+    expect(controller.snapshot.announcement).toContain(
+      "not visible under Docs",
+    );
+
+    // Another window moves a card of this project out of the choice.
+    controller.dismissNotice();
+    const spoken = controller.snapshot.announcementCount;
+    push({
+      type: "board.card_changed",
+      card: linked({ id: "d", projectId: "p1" }),
+    });
+    push({
+      type: "board.card_changed",
+      card: linked({ id: "d", projectId: "p3", version: 2, revision: 2 }),
+    });
+    expect(controller.snapshot.hiddenText).toBe(
+      "Fix it is kept and is not visible under Docs",
+    );
+    expect(controller.snapshot.announcementCount).toBe(spoken);
+  });
+});
+
+describe("board controller deletes", () => {
+  test("a delete removes the card after the answer and names the card", async () => {
+    const { controller, requests } = await loaded(() => ({ card_id: "c1" }));
+    const removals: string[] = [];
+    controller.subscribeRemovals((removal) =>
+      removals.push(`${removal.cardId}:${removal.isOwn}`),
+    );
+
+    const outcome = await controller.deleteCard("c1");
+
+    expect(outcome).toEqual({ deleted: true });
+    expect(requests.at(-1)).toEqual({
+      kind: "board.delete",
+      fields: { card_id: "c1", expected_version: 1 },
+    });
+    expect(controller.snapshot.cards).toHaveLength(0);
+    expect(removals).toEqual(["c1:true"]);
+    await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
+    expect(controller.snapshot.announcement).toBe("Fix it, deleted");
+  });
+
+  test("a refused delete leaves the card and says why", async () => {
+    const { controller } = await loaded(() => {
+      throw refusal;
+    });
+
+    const outcome = await controller.deleteCard("c1");
+
+    expect(outcome).toMatchObject({ deleted: false, isNotConfirmed: false });
+    expect(controller.snapshot.cards).toHaveLength(1);
+    expect(controller.snapshot.announcement).toContain(
+      "Fix it was not deleted",
+    );
+  });
+
+  test("a delete of a card that is already gone takes it off the board", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError(
+        "not_found",
+        "the card was deleted in another window",
+      );
+    });
+
+    const outcome = await controller.deleteCard("c1");
+
+    expect(outcome).toMatchObject({ deleted: false });
+    expect(controller.snapshot.cards).toHaveLength(0);
+  });
+
+  test("the event of this window's own delete announces nothing more", async () => {
+    const { controller, push } = await loaded(() => ({ card_id: "c1" }));
+    await controller.deleteCard("c1");
+    await Bun.sleep(FORM_CLOSE_SETTLE_MS + 50);
+    const spoken = controller.snapshot.announcementCount;
+
+    push({
+      type: "board.card_deleted",
+      card_id: "c1",
+      title: "Fix it",
+      changer: { kind: "person" },
+    });
+
+    expect(controller.snapshot.announcementCount).toBe(spoken);
+  });
+
+  test("an agent's delete is announced once, a person's in another window is not", async () => {
+    const { controller, push } = await loaded(
+      () => ({}),
+      [card({ id: "a" }), card({ id: "b", seq: 2 })],
+    );
+    const removals: string[] = [];
+    controller.subscribeRemovals((removal) => removals.push(removal.cardId));
+
+    push({
+      type: "board.card_deleted",
+      card_id: "a",
+      title: "One",
+      changer: { kind: "agent", name: "Lead" },
+    });
+    expect(controller.snapshot.announcement).toBe("Lead deleted One");
+    const spoken = controller.snapshot.announcementCount;
+    push({
+      type: "board.card_deleted",
+      card_id: "a",
+      title: "One",
+      changer: { kind: "agent", name: "Lead" },
+    });
+    push({
+      type: "board.card_deleted",
+      card_id: "b",
+      title: "Two",
+      changer: { kind: "person" },
+    });
+
+    expect(controller.snapshot.announcementCount).toBe(spoken);
+    expect(controller.snapshot.cards).toHaveLength(0);
+    expect(removals).toEqual(["a", "b"]);
+  });
+
+  test("an agent's edit announces nothing", async () => {
+    const { controller, push } = await loaded(() => ({}));
+
+    push({
+      type: "board.card_changed",
+      card: card({
+        title: "By the lead",
+        version: 2,
+        changer: { kind: "agent", name: "Lead" },
+      }),
+    });
+
+    expect(controller.snapshot.cards[0].title).toBe("By the lead");
+    expect(controller.snapshot.announcement).toBeNull();
+  });
+});
+
+describe("board controller edits and deletes beside moves", () => {
+  const edited = (version: number) => ({
+    card: card({ title: "New", version, seq: 2 }),
+    changed: true,
+  });
+
+  test("an edit and a move of one card queue and never conflict", async () => {
+    const firstMove = deferred<unknown>();
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.move" ? firstMove.promise : edited(3),
+    );
+
+    void controller.moveCard("c1", "doing");
+    const saving = controller.updateCard("c1", 1, { title: "New" });
+    await settle();
+    expect(requests.map((request) => request.kind)).toEqual([
+      "board.list",
+      "board.move",
+    ]);
+
+    firstMove.resolve(moved({}));
+    expect(await saving).toMatchObject({ saved: true });
+    expect(requests.at(-1)).toEqual({
+      kind: "board.update",
+      fields: { card_id: "c1", expected_version: 2, title: "New" },
+    });
+    expect(controller.snapshot.notice).toBeNull();
+  });
+
+  test("a move made while an edit is in flight waits and uses its version", async () => {
+    const edit = deferred<unknown>();
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.update" ? edit.promise : moved({ version: 3 }),
+    );
+
+    void controller.updateCard("c1", 1, { title: "New" });
+    void controller.moveCard("c1", "doing");
+    await settle();
+    expect(requests.map((request) => request.kind)).not.toContain("board.move");
+
+    edit.resolve(edited(2));
+    await settle();
+    expect(requests.at(-1)?.fields).toMatchObject({ expected_version: 2 });
+  });
+
+  test("a delete after a move in flight uses the version of the move and says nothing wrong", async () => {
+    const firstMove = deferred<unknown>();
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.move" ? firstMove.promise : { card_id: "c1" },
+    );
+
+    void controller.moveCard("c1", "doing");
+    const deleting = controller.deleteCard("c1");
+    await settle();
+    expect(requests.map((request) => request.kind)).not.toContain(
+      "board.delete",
+    );
+
+    firstMove.resolve(moved({}));
+    expect(await deleting).toEqual({ deleted: true });
+    expect(requests.at(-1)).toEqual({
+      kind: "board.delete",
+      fields: { card_id: "c1", expected_version: 2 },
+    });
+    expect(controller.snapshot.notice).toBeNull();
+    expect(controller.snapshot.cards).toHaveLength(0);
+  });
+
+  test("a move made while a delete is in flight is dropped, with no refusal", async () => {
+    const removal = deferred<unknown>();
+    const { controller, requests } = await loaded(() => removal.promise);
+
+    const deleting = controller.deleteCard("c1");
+    void controller.moveCard("c1", "doing");
+    removal.resolve({ card_id: "c1" });
+    expect(await deleting).toEqual({ deleted: true });
+    await settle();
+
+    expect(requests.map((request) => request.kind)).not.toContain("board.move");
+    expect(controller.snapshot.notice).toBeNull();
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+  });
+
+  test("an edit or a delete is a change in flight from its call to its answer", async () => {
+    const answer = deferred<unknown>();
+    const { controller } = await loaded(() => answer.promise);
+
+    const saving = controller.updateCard("c1", 1, { title: "New" });
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+    answer.resolve(edited(2));
+    await saving;
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+
+    const never = deferred<unknown>();
+    const second = await loaded(() => never.promise);
+    const deleting = second.controller.deleteCard("c1");
+    expect(second.controller.snapshot.hasChangesInFlight).toBe(true);
+    never.resolve({ card_id: "c1" });
+    await deleting;
+    expect(second.controller.snapshot.hasChangesInFlight).toBe(false);
+  });
+
+  test("a delete with no answer keeps its mark, so its event is not another window's", async () => {
+    const { controller, push } = await loaded(() => new Promise(() => {}));
+    const removals: boolean[] = [];
+    controller.subscribeRemovals((removal) => removals.push(removal.isOwn));
+
+    const outcome = await controller.deleteCard("c1");
+    expect(outcome).toMatchObject({ deleted: false, isNotConfirmed: true });
+    push({
+      type: "board.card_deleted",
+      card_id: "c1",
+      title: "Fix it",
+      changer: { kind: "person" },
+    });
+
+    expect(removals).toEqual([true]);
+  });
+
+  test("a refused delete drops its mark", async () => {
+    const { controller, push } = await loaded(() => {
+      throw refusal;
+    });
+    const removals: boolean[] = [];
+    controller.subscribeRemovals((removal) => removals.push(removal.isOwn));
+
+    await controller.deleteCard("c1");
+    push({
+      type: "board.card_deleted",
+      card_id: "c1",
+      title: "Fix it",
+      changer: { kind: "person" },
+    });
+
+    expect(removals).toEqual([false]);
+  });
+
+  test("a move answered for a card an agent deleted meanwhile announces nothing", async () => {
+    const answer = deferred<unknown>();
+    const { controller, push } = await loaded(() => answer.promise);
+
+    void controller.moveCard("c1", "doing");
+    push({
+      type: "board.card_deleted",
+      card_id: "c1",
+      title: "Fix it",
+      changer: { kind: "agent", name: "Lead" },
+    });
+    answer.resolve(moved({}));
+    await settle();
+
+    expect(controller.snapshot.announcement).toBe("Lead deleted Fix it");
+  });
+
+  test("a move refused as a conflict shows the card as the office keeps it", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError("conflict", "changed", {
+        current: toWire(
+          card({ title: "By the lead", version: 3, revision: 3 }),
+        ),
+      });
+    });
+
+    await controller.moveCard("c1", "doing");
+
+    expect(controller.snapshot.cards[0].title).toBe("By the lead");
+  });
+});
+
+describe("board controller order of what arrives", () => {
+  test("a clear that raises no version wins over an older state, in both orders", async () => {
+    const older = linked({ version: 2, revision: 2 });
+    const cleared = linked({
+      assigneeId: null,
+      version: 2,
+      revision: 3,
+      changer: { kind: "office" },
+    });
+    for (const order of [
+      [older, cleared],
+      [cleared, older],
+    ]) {
+      const { controller, push } = await loaded(() => ({}), [card()]);
+      for (const arriving of order) {
+        push({ type: "board.card_changed", card: arriving });
+      }
+      expect(controller.snapshot.cards[0].assigneeId).toBeNull();
+      expect(controller.snapshot.cards[0].changer.kind).toBe("office");
+    }
+  });
+
+  test("a card that was deleted does not come back from a late event or list entry", async () => {
+    // The list that a read made before the delete answers after it.
+    const stale = [card()];
+    const { controller, push } = await loaded(() => ({}), stale);
+    push({
+      type: "board.card_deleted",
+      card_id: "c1",
+      title: "Fix it",
+      changer: { kind: "person" },
+    });
+
+    push({
+      type: "board.card_changed",
+      card: card({ version: 5, revision: 5 }),
+    });
+    await controller.load();
+
+    expect(controller.snapshot.cards).toHaveLength(0);
+  });
+});
+
+describe("board controller project choice", () => {
+  test("an equal choice keeps the text of a kept card, a different one clears it", async () => {
+    const { controller } = await loaded(
+      () => ({ card: linked({ projectId: "p2", version: 2 }), changed: true }),
+      [linked()],
+    );
+    controller.setProjectFilter({ choice: "p1", label: "Docs" });
+    await controller.updateCard("c1", 1, { projectId: "p2" });
+    const text = "Fix it is kept and is not visible under Docs";
+    expect(controller.snapshot.hiddenText).toBe(text);
+
+    controller.setProjectFilter({ choice: "p1", label: "Docs" });
+    expect(controller.snapshot.hiddenText).toBe(text);
+
+    controller.setProjectFilter({ choice: null, label: null });
+    expect(controller.snapshot.hiddenText).toBeNull();
+  });
+});
+
+describe("board controller cap and filter", () => {
+  test("the cap refusal names all projects", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError("invalid", "the board already has 200 cards", [
+        { cap: 200 },
+      ]);
+    });
+    controller.setProjectFilter({ choice: "p1", label: "Docs" });
+
+    const saved = await controller.createCard(
+      { title: "New", note: "", status: "todo", projectId: "p1" },
+      "key-1",
+    );
+
+    expect(saved).toMatchObject({ saved: false, problems: [] });
+    expect(saved.saved ? "" : saved.message).toBe(
+      "The board holds 200 cards in all projects, not only in Docs.",
+    );
+  });
+
+  test("a new card sends its project and assignee", async () => {
+    const { controller, requests } = await loaded(() => ({
+      card: linked({ id: "n" }),
+      repeated: false,
+    }));
+
+    await controller.createCard(
+      {
+        title: "New",
+        note: "",
+        status: "todo",
+        projectId: "p1",
+        assigneeId: "a1",
+      },
+      "key-1",
+    );
+
+    expect(requests.at(-1)?.fields).toMatchObject({
+      project_id: "p1",
+      assignee_id: "a1",
+    });
+  });
+
+  test("a move announces the place among the visible cards only", async () => {
+    const cards = [
+      linked({ id: "a", seq: 1, status: "doing" }),
+      card({ id: "b", seq: 2, status: "doing" }),
+      linked({ id: "c", seq: 3 }),
+    ];
+    const { controller } = await loaded(
+      () => ({
+        card: linked({ id: "c", status: "doing", seq: 4, version: 2 }),
+        changed: true,
+      }),
+      cards,
+    );
+    controller.setProjectFilter({ choice: "p1", label: "Docs" });
+
+    await controller.moveCard("c", "doing");
+
+    expect(controller.snapshot.announcement).toBe(
+      "Fix it, moved to Doing, 2 of 2",
+    );
   });
 });

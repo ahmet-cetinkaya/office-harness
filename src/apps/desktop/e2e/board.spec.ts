@@ -296,8 +296,8 @@ test("the keyboard alone makes a card, opens and closes its details, and moves i
   await page.keyboard.type("Write the guide");
   await page.keyboard.press("Tab");
   await page.keyboard.type("Cover the first run.");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // Column, Project, Assignee, then Save card.
+  for (let stop = 0; stop < 4; stop += 1) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
 
   await expect(form).toHaveCount(0);

@@ -31,3 +31,19 @@ export function movedCardAfterFocus(
     ? movedCardId
     : null;
 }
+
+/** Where focus goes when a card is deleted from a column (0029/FR-004): the
+ * next card of the column, else the previous one, else the column's button
+ * that adds a card. */
+export type FocusAfterDelete = { kind: "card"; id: string } | { kind: "add" };
+
+export function focusAfterDelete(
+  columnCardIds: readonly string[],
+  deletedId: string,
+): FocusAfterDelete {
+  const index = columnCardIds.indexOf(deletedId);
+  const neighbour = columnCardIds[index + 1] ?? columnCardIds[index - 1];
+  return index === -1 || neighbour === undefined
+    ? { kind: "add" }
+    : { kind: "card", id: neighbour };
+}

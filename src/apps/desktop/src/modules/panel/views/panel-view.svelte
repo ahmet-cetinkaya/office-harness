@@ -63,7 +63,7 @@
   import type { PanelStore } from "../state/panel-store.svelte";
   import AgentRow from "../components/agent-row.svelte";
   import AgentSwitcherDialog from "../components/agent-switcher-dialog.svelte";
-  import ProjectSwitcher from "../components/project-switcher.svelte";
+  import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
   import {
     agentHierarchy,
     ALL_PROJECTS,

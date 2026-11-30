@@ -21,6 +21,7 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
+| 0001/FR-011 | 0030 | Change 0001, Requirements |
 | 0001/FR-014 | 0018, 0024 | Change 0001, Requirements |
 | 0001/FR-017 | 0003, 0008 | [Change 0008](../needs-you-queue/SPEC.md), Requirements (the entry under Change 0001 is read with it) |
 | 0001/FR-020 | 0024 | Change 0001, Requirements |
@@ -53,7 +54,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 - **0001/FR-008** (US1): THE SYSTEM SHALL accept client connections only from the same machine.
 - **0001/FR-009** (US1): THE SYSTEM SHALL make the office token and the stored terminal output readable only by the OS user who owns the office.
 - **0001/FR-010** (US1): WHEN the user regenerates the office token, THE SYSTEM SHALL reject the old token and close every open connection that used it.
-- **0001/FR-011** (US1): THE SYSTEM SHALL record each create, start, stop, and delete action with its actor, its target agent, and its time, and SHALL show these entries in the target agent's details.
+- **0001/FR-011** (US1): THE SYSTEM SHALL record each create, start, stop, and delete action with its actor, its target agent, and its time, and each delete of a board card by an agent with the agent as actor, the card's title, and its time, and SHALL show these entries in the details of the target agent, or of the actor agent for a card. (modified by 0030)
 - **0001/FR-012** (US1): THE SYSTEM SHALL let the user create an agent with a name, a CLI command, a working folder, and an optional project, and start, stop, and delete it from the desktop app.
 - **0001/FR-013** (US1): THE SYSTEM SHALL let the user create a project with a name and a folder, and assign each agent to at most one project.
 - **0001/FR-014** (US1): THE SYSTEM SHALL show every agent of the office with its name and its status as text, where the status is one of `starting`, `working`, `waiting for input`, `exited`, `failed`, `stopped`, `interrupted`, or `asleep`; for an estimated or late session, `waiting for input` means that the CLI runs and produced no output during the quiet period; for an exact session it means that no turn runs and no compaction runs, or that a permission ask is open (0024/FR-011, 0024/FR-013); and `asleep` means that the office ended the CLI after an idle time and keeps its last session for a wake (0018/FR-003). (modified by 0018, 0024)

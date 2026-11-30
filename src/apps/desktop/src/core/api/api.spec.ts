@@ -4,6 +4,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   CORE_UNAVAILABLE,
   CoreRequestError,
+  capLimit,
+  conflictCurrent,
+  fieldFailures,
   toCoreRequestError,
 } from "./core-request-error";
 import { createTauriCoreClient } from "./tauri-core-client";
@@ -53,11 +56,82 @@ describe("toCoreRequestError", () => {
     ];
 
     expect(
-      toCoreRequestError({ code: "invalid", message: "bad", fields }).fields,
+      fieldFailures(
+        toCoreRequestError({ code: "invalid", message: "bad", fields }),
+      ),
     ).toEqual(fields);
     expect(
       toCoreRequestError({ code: "invalid", message: "bad" }).fields,
     ).toBeUndefined();
+  });
+
+  test("reads the current card of a conflict, and nothing from another shape", () => {
+    const current = { id: "c1", version: 3 };
+    const conflict = toCoreRequestError({
+      code: "conflict",
+      message: "changed",
+      fields: { current },
+    });
+
+    expect(conflictCurrent(conflict)).toEqual(current);
+    expect(fieldFailures(conflict)).toEqual([]);
+    expect(capLimit(conflict)).toBeUndefined();
+    for (const fields of [
+      [],
+      "text",
+      { current: "x" },
+      { current: [1] },
+      null,
+    ]) {
+      expect(
+        conflictCurrent(
+          toCoreRequestError({ code: "conflict", message: "m", fields }),
+        ),
+      ).toBeUndefined();
+    }
+  });
+
+  test("reads the card cap from a cap entry and ignores other entries", () => {
+    const cap = toCoreRequestError({
+      code: "invalid",
+      message: "full",
+      fields: [{ cap: 200 }],
+    });
+    const failures = toCoreRequestError({
+      code: "invalid",
+      message: "bad",
+      fields: [{ field: "title", rule: "blank", message: "x" }],
+    });
+
+    expect(capLimit(cap)).toBe(200);
+    expect(fieldFailures(cap)).toEqual([]);
+    expect(capLimit(failures)).toBeUndefined();
+    expect(
+      capLimit(
+        toCoreRequestError({
+          code: "invalid",
+          message: "m",
+          fields: [{ cap: "200" }],
+        }),
+      ),
+    ).toBeUndefined();
+  });
+
+  test("a list that mixes a field failure with other entries keeps only the failures", () => {
+    const error = toCoreRequestError({
+      code: "invalid",
+      message: "bad",
+      fields: [
+        { field: "title", rule: "blank", message: "x" },
+        { cap: 1 },
+        7,
+        { field: 1 },
+      ],
+    });
+
+    expect(fieldFailures(error)).toEqual([
+      { field: "title", rule: "blank", message: "x" },
+    ]);
   });
 
   test("wraps text rejections as core_unavailable", () => {

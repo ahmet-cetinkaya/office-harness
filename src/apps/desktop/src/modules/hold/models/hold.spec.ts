@@ -108,10 +108,18 @@ describe("limit rows", () => {
     });
   });
 
-  test("the secret reads limit is listed last, defaulting to 20 (0026)", () => {
-    expect(LIMIT_SETTINGS.at(-1)).toEqual({
+  test("the secret reads limit is listed before the board limit, defaulting to 20 (0026)", () => {
+    expect(LIMIT_SETTINGS.at(-2)).toEqual({
       key: "limit_secret_reads_per_agent",
       label: "Reads of secrets by one agent",
+      defaultValue: 20,
+    });
+  });
+
+  test("the board changes limit is listed last, defaulting to 20 (0030)", () => {
+    expect(LIMIT_SETTINGS.at(-1)).toEqual({
+      key: "limit_board_changes_per_agent",
+      label: "Board changes by one agent",
       defaultValue: 20,
     });
   });
