@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/0031-window-regions/SPEC.md
 also_spec: specs/changes/0032-office-building/SPEC.md, specs/changes/0033-window-accessibility/SPEC.md
 commits: per-task
