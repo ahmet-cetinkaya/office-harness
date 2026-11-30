@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const REPOSITORY = "/work/repo";
@@ -267,6 +268,7 @@ test("a subtree delete shows one question listing every worktree", async ({
       "agent-dee": { reachable: false },
     },
   });
+  await openView(page, "Team");
   const tree = page.getByRole("tree", { name: "Hierarchy" });
   await tree.getByRole("treeitem", { name: /^Bo, team lead/ }).click();
 

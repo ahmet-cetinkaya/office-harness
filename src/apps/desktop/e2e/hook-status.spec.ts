@@ -4,10 +4,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent, AgentHook } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { navigationRow } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const KEY = "hook_status";
-const DIALOG_NAME = "Status from CLI hooks";
+const SECTION_NAME = "Status from CLI hooks";
 const EXACT: AgentHook = {
   source: "exact",
   reason: null,
@@ -38,8 +39,11 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
   await page.goto("/");
 }
 
-async function pressOn(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name, exact: true }).focus();
+async function pressSave(page: Page): Promise<void> {
+  await page
+    .getByRole("region", { name: "Status from CLI hooks" })
+    .getByRole("button", { name: "Save" })
+    .focus();
   await page.keyboard.press("Enter");
 }
 
@@ -60,26 +64,29 @@ test("the setting is on by default, and turning it off by keyboard stores off", 
   page,
 }) => {
   await openOffice(page);
-  await pressOn(page, DIALOG_NAME);
-  const dialog = page.getByRole("dialog", { name: DIALOG_NAME });
-  const toggle = dialog.getByRole("switch", { name: DIALOG_NAME });
-  await expect(toggle).toBeFocused();
+  await navigationRow(page, "Settings").focus();
+  await page.keyboard.press("Enter");
+  const section = page.getByRole("region", { name: SECTION_NAME });
+  const toggle = section.getByRole("switch", { name: SECTION_NAME });
+  await toggle.focus();
   await expect(toggle).toBeChecked();
-  await expect(dialog).toContainText(
+  await expect(section).toContainText(
     "On: claude sessions report their status.",
   );
-  await expect(dialog).toContainText(
+  await expect(section).toContainText(
     "The change applies from the next session start of each agent.",
   );
   await expectNoSeriousViolations(page);
 
   await page.keyboard.press("Space");
-  await expect(dialog).toContainText(
+  await expect(section).toContainText(
     "Off: the status follows the quiet period.",
   );
-  await pressOn(page, "Save");
+  await pressSave(page);
 
-  await expect(dialog).toHaveCount(0);
+  await expect(
+    section.getByText("Status from CLI hooks was saved."),
+  ).toBeVisible();
   const settings = await page.evaluate(() => window.__mockCore.settings);
   expect(settings.filter((setting) => setting.key === KEY)).toEqual([
     { key: KEY, value: "off" },

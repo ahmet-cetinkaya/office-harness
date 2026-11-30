@@ -39,7 +39,9 @@ async function openPanel(page: Page, office: OfficeSeed): Promise<void> {
     office,
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Hold office" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "New agent" }).first(),
+  ).toBeVisible();
 }
 
 async function openDialog(page: Page, count: number) {

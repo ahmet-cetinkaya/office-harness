@@ -6,4 +6,4 @@ export {
   type TempsController,
   type TempsSnapshot,
 } from "./state/temps-controller";
-export { default as TempsDialog } from "./components/temps-dialog.svelte";
+export { default as TempsView } from "./views/temps-view.svelte";

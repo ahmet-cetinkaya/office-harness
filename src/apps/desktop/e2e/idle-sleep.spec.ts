@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { navigationRow, openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const AGENT_ID = "11111111-2222-4333-8444-555555555555";
@@ -41,7 +42,9 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     },
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Idle sleep" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "New agent" }).first(),
+  ).toBeVisible();
 }
 
 async function openAsleepTerminal(
@@ -55,11 +58,11 @@ async function openAsleepTerminal(
   await expect(page.locator(RENDERED_ROWS)).toContainText(LAST_OUTPUT);
 }
 
-async function openDialog(page: Page) {
-  await page.getByRole("button", { name: "Idle sleep" }).click();
-  const dialog = page.getByRole("dialog", { name: "Idle sleep" });
-  await expect(dialog.getByRole("switch")).toBeVisible();
-  return dialog;
+async function openSection(page: Page) {
+  await openView(page, "Settings");
+  const section = page.getByRole("region", { name: "Idle sleep" });
+  await expect(section.getByRole("switch")).toBeVisible();
+  return section;
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -93,22 +96,23 @@ function wakeResult(page: Page) {
 test.describe("idle sleep setting", () => {
   test("it is off by default and turning it on stores 30", async ({ page }) => {
     await openPanel(page);
-    const dialog = await openDialog(page);
+    const section = await openSection(page);
 
-    await expect(dialog.getByRole("switch")).not.toBeChecked();
-    await expect(dialog.getByLabel("Idle time in minutes")).toHaveCount(0);
-    await expect(dialog).toContainText(
+    await expect(section.getByRole("switch")).not.toBeChecked();
+    await expect(section.getByLabel("Idle time in minutes")).toHaveCount(0);
+    await expect(section).toContainText(
       "a background task or a development server",
     );
 
-    await dialog.getByRole("switch").check();
-    const minutes = dialog.getByLabel("Idle time in minutes");
+    await section.getByRole("switch").check();
+    const minutes = section.getByLabel("Idle time in minutes");
     await expect(minutes).toHaveValue("30");
-    await dialog.getByRole("button", { name: "Save" }).click();
+    await section.getByRole("button", { name: "Save" }).click();
 
-    await expect(dialog).toHaveCount(0);
+    await expect(section.getByText("Idle sleep was saved.")).toBeVisible();
     expect(await idleSleepWrites(page)).toEqual(["30"]);
-    const again = await openDialog(page);
+    await openView(page, "Agents");
+    const again = await openSection(page);
     await expect(again.getByRole("switch")).toBeChecked();
     await expect(again.getByLabel("Idle time in minutes")).toHaveValue("30");
   });
@@ -117,25 +121,26 @@ test.describe("idle sleep setting", () => {
     page,
   }) => {
     await openPanel(page);
-    let dialog = await openDialog(page);
-    await dialog.getByRole("switch").check();
-    await dialog.getByLabel("Idle time in minutes").fill("45");
-    await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toHaveCount(0);
+    let section = await openSection(page);
+    await section.getByRole("switch").check();
+    await section.getByLabel("Idle time in minutes").fill("45");
+    await section.getByRole("button", { name: "Save" }).click();
+    await expect(section.getByText("Idle sleep was saved.")).toBeVisible();
 
-    dialog = await openDialog(page);
-    const minutes = dialog.getByLabel("Idle time in minutes");
+    await openView(page, "Agents");
+    section = await openSection(page);
+    const minutes = section.getByLabel("Idle time in minutes");
     for (const text of ["4", "1441", "abc"]) {
       await minutes.fill(text);
-      await dialog.getByRole("button", { name: "Save" }).click();
-      await expect(dialog.getByRole("alert")).toContainText(INVALID_MESSAGE);
+      await section.getByRole("button", { name: "Save" }).click();
+      await expect(section.getByRole("alert")).toContainText(INVALID_MESSAGE);
       await expect(minutes).toHaveAttribute("aria-invalid", "true");
     }
     await expectNoSeriousViolations(page);
-    await page.keyboard.press("Escape");
+    await openView(page, "Agents");
 
     expect(await idleSleepWrites(page)).toEqual(["45"]);
-    const again = await openDialog(page);
+    const again = await openSection(page);
     await expect(again.getByLabel("Idle time in minutes")).toHaveValue("45");
   });
 
@@ -145,35 +150,32 @@ test.describe("idle sleep setting", () => {
         "settings.set": { code: "internal", message: "the disk is full" },
       },
     });
-    const dialog = await openDialog(page);
-    await dialog.getByRole("switch").check();
-    await dialog.getByRole("button", { name: "Save" }).click();
+    const section = await openSection(page);
+    await section.getByRole("switch").check();
+    await section.getByRole("button", { name: "Save" }).click();
 
-    await expect(dialog.getByRole("alert")).toContainText("the disk is full");
-    await expect(dialog).toBeVisible();
+    await expect(section.getByRole("alert")).toContainText("the disk is full");
+    await expect(section).toBeVisible();
   });
 
-  test("keyboard only: focus is visible, Space turns it on, Escape closes", async ({
+  test("keyboard only: focus is visible and Space turns it on", async ({
     page,
   }) => {
     await openPanel(page);
-    await page.getByRole("button", { name: "Idle sleep" }).focus();
+    await navigationRow(page, "Settings").focus();
     await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Idle sleep" });
-    const toggle = dialog.getByRole("switch");
+    const section = page.getByRole("region", { name: "Idle sleep" });
+    const toggle = section.getByRole("switch");
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused();
+
+    await page.keyboard.press("Tab");
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveCSS("outline-style", "solid");
 
     await page.keyboard.press("Space");
     await expect(toggle).toBeChecked();
     await page.keyboard.press("Tab");
-    await expect(dialog.getByLabel("Idle time in minutes")).toBeFocused();
-    await page.keyboard.press("Escape");
-
-    await expect(dialog).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Idle sleep" }),
-    ).toBeFocused();
+    await expect(section.getByLabel("Idle time in minutes")).toBeFocused();
     expect(await idleSleepWrites(page)).toEqual([]);
   });
 });
@@ -185,7 +187,7 @@ test.describe("an asleep agent", () => {
       page.getByRole("button", { name: "Ada, asleep" }),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
     await expect(
       page.getByRole("region", { name: "Office scene" }).getByRole("button", {
         name: "Ada, asleep",
@@ -270,7 +272,7 @@ test.describe("an asleep agent", () => {
 
   test("Wake in the scene desk terminal wakes the agent", async ({ page }) => {
     await openPanel(page);
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
     await page.getByRole("button", { name: "Ada, asleep" }).click();
     const desk = page.getByRole("region", { name: "Desk terminal" });
     await expect(desk.getByText(ASLEEP_TEXT)).toBeVisible();

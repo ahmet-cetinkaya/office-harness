@@ -2,7 +2,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
-  import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -23,11 +22,11 @@
     controller: SecretsController;
     /** The agents that a grant can name. */
     agents: { id: string; name: string }[];
-    onclose: () => void;
   }
 
-  let { controller, agents, onclose }: Props = $props();
+  let { controller, agents }: Props = $props();
 
+  const HEADING_ID = "secrets-heading";
   const ERROR_ID = "secrets-error";
 
   let snapshot = $state<SecretsSnapshot>(INITIAL_SECRETS);
@@ -69,7 +68,7 @@
     confirmResetButton?.focus();
   });
 
-  // A typed value never outlives the dialog (FR-018).
+  // A typed value never outlives the view (FR-018).
   onDestroy(clearTypedValues);
 
   function clearTypedValues(): void {
@@ -129,7 +128,8 @@
   }
 </script>
 
-<Dialog title="Secrets" {onclose}>
+<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
+  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">Secrets</h3>
   <p role="status" class="text-sm font-medium text-fg">
     {#if !snapshot.isLoaded && snapshot.loadFailure === null}
       Loading the secrets.
@@ -199,12 +199,12 @@
           aria-label={secret.name}
           class="flex flex-col gap-2 rounded-md border border-line p-3"
         >
-          <h3 class="text-base font-semibold text-fg">
+          <h4 class="text-base font-semibold text-fg">
             {secret.name}
             <span class="text-sm font-normal text-mut">
               version {secret.version}
             </span>
-          </h3>
+          </h4>
           {#if secret.isUnreadable}
             <p class="text-sm font-medium text-bad">
               This secret cannot be read. Replace its value.
@@ -315,7 +315,7 @@
   </ul>
 
   <form class="flex flex-col gap-3" onsubmit={add}>
-    <h3 class="text-base font-semibold text-fg">Add a secret</h3>
+    <h4 class="text-base font-semibold text-fg">Add a secret</h4>
     <TextField
       label="Name"
       hint="Letters A to Z, digits, and underscore, for example OPENAI_API_KEY."
@@ -340,5 +340,4 @@
       message={failure}
     />
   {/if}
-  <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
-</Dialog>
+</section>

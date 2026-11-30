@@ -3,6 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { installMockCore } from "./support/mock-core";
+import { openView, shownView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 
@@ -66,6 +67,54 @@ test("the navigation counts and the status bar show as text", async ({
   await expect(status).toContainText("0 agents");
   await expect(status).toContainText("Needs you: 0");
   await expect(status).toContainText("Office hold: off");
+});
+
+const VIEWS_WITH_A_HEADING = [
+  "Needs you",
+  "Team",
+  "Templates",
+  "Temps",
+  "Schedules",
+  "Notifications",
+  "Safety",
+  "Settings",
+];
+
+for (const name of VIEWS_WITH_A_HEADING) {
+  test(`the ${name} view shows in the middle region and takes focus at its heading`, async ({
+    page,
+  }) => {
+    await openView(page, name);
+
+    const view = shownView(page, name);
+    await expect(view).toBeVisible();
+    await expect(view.getByRole("heading", { level: 2 }).first()).toBeFocused();
+  });
+}
+
+test("the Settings view holds the four sections, and showing it changes nothing", async ({
+  page,
+}) => {
+  await openView(page, "Settings");
+
+  for (const section of [
+    "Idle sleep",
+    "Secrets",
+    "Status from CLI hooks",
+    "Worktree dependencies",
+  ]) {
+    await expect(
+      page.getByRole("region", { name: section, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("switch", { name: "Status from CLI hooks" }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("switch", { name: "Worktree dependencies" }),
+  ).toBeChecked();
+  const settings = await page.evaluate(() => window.__mockCore.settings);
+  expect(settings.filter((setting) => setting.key !== "last_view")).toEqual([]);
 });
 
 test("the window is axe clean", async ({ page }) => {

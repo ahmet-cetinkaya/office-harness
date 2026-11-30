@@ -7,6 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const TASK_TOO_LONG_MESSAGE = "a task text has at most 8,192 characters";
@@ -286,7 +287,7 @@ test.describe("task line", () => {
 
   test("the scene desks show no task text", async ({ page }) => {
     await openPanel(page, [agent({ task: task("Secret plan") })]);
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
 
     const scene = page.getByRole("region", { name: "Office scene" });
     await expect(scene.getByText("Ada").first()).toBeVisible();

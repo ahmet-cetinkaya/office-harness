@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick, type Snippet } from "svelte";
+  import { tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
@@ -25,36 +25,24 @@
     automaticHoldText,
     holdOfAgent,
     INITIAL_HOLD,
-    OfficeHoldBar,
     type FailureText,
     type HoldSnapshot,
   } from "../../hold";
   import {
     INITIAL_NOTIFICATIONS,
-    NotificationDialog,
     NotificationLiveRegion,
-    opensSchedules,
-    rowText,
-    UnreadButton,
-    unreadCount,
     type NotificationSnapshot,
   } from "../../notification";
   import {
     focusHeadingUnlessRunning,
     INITIAL_NEEDS_YOU,
     NeedsYouSection,
-    rowOf,
     type NeedsYouSnapshot,
   } from "../../needs-you";
   import { FileViewDialog } from "../../files";
   import { interruptedCount, ResumeAction } from "../../resume";
   import { SweepStatus } from "../../sweep";
-  import { IdleSleepDialog } from "../../sleep";
-  import { SchedulesDialog } from "../../schedule";
-  import { TempsDialog } from "../../temps";
-  import { HookStatusDialog } from "../../hook-status";
-  import { WorktreeDependenciesDialog } from "../../worktree-dependencies";
-  import { SaveAsTemplateDialog, TemplatesView } from "../../template";
+  import { SaveAsTemplateDialog } from "../../template";
   import {
     isJumpUnbound,
     pressedAppShortcut,
@@ -69,6 +57,7 @@
     ALL_PROJECTS,
     effectiveChoice,
     isEmptyProject,
+    needsYouRowsOf,
     projectNameOf,
     visibleAgents,
   } from "../models/panel";
@@ -77,11 +66,9 @@
     store: PanelStore;
     /** The 0002 tree that gives each row its role and team (D10). */
     hierarchy: HierarchyController;
-    /** Extra content of the left column, above the agent list. */
-    side?: Snippet;
   }
 
-  let { store, hierarchy: treeController, side }: Props = $props();
+  let { store, hierarchy: treeController }: Props = $props();
 
   const office = $derived(store.office.snapshot);
   const controller = $derived(store.office.controller);
@@ -159,21 +146,16 @@
   );
   const shown = $derived(visibleAgents(office.agents, choice));
   const emptyProject = $derived(isEmptyProject(office.projects, shown, choice));
-  const notifications = $derived(notificationSnapshot);
-  const unread = $derived(unreadCount(notifications.rows));
 
   const needsYouRows = $derived(
-    needsYouSnapshot.items.flatMap((item) => {
-      const agent = office.agents.find((known) => known.id === item.agent_id);
-      if (agent === undefined) return [];
-      const project = projectNameOf(agent, office.projects);
-      return [rowOf(item, agent.name, project, needsYouSnapshot.now)];
-    }),
+    needsYouRowsOf(
+      needsYouSnapshot.items,
+      needsYouSnapshot.now,
+      office.agents,
+      office.projects,
+    ),
   );
 
-  const tempCount = $derived(
-    office.agents.filter((agent) => agent.temp).length,
-  );
   const interrupted = $derived(interruptedCount(office.agents));
 
   function identifyForResume(agentId: string): { name: string; role: string } {
@@ -189,21 +171,11 @@
   /** The project the agent form opens with, from an empty-project offer. */
   let createAgentInProject = $state<string | null>(null);
   let isCreatingProject = $state(false);
-  let isEditingIdleSleep = $state(false);
-  let isShowingTemps = $state(false);
-  let isShowingSchedules = $state(false);
-  /** The schedule that a notification named, or null: its row scrolls into view. */
-  let highlightedScheduleName = $state<string | null>(null);
-  let isEditingWorktreeDependencies = $state(false);
-  let isEditingHookStatus = $state(false);
   let isSwitchingAgent = $state(false);
-  let isShowingNotifications = $state(false);
-  let isShowingTemplates = $state(false);
   /** The agent that the "save as template" dialog reads, or null when closed. */
   let templateSourceAgentId = $state<string | null>(null);
   /** The agent whose file view is open (0016), or null. */
   let filesAgentId = $state<string | null>(null);
-  let templatesButton = $state<HTMLButtonElement | null>(null);
   let projectToDelete = $state<Project | null>(null);
   let detailArea = $state<HTMLElement | null>(null);
 
@@ -252,22 +224,6 @@
     return outcome.kind;
   }
 
-  const TEMPLATES_HEADING_ID = "templates-heading";
-
-  // The view swaps the panel's content, so focus follows the swap: to the
-  // new heading on the way in, and back to the button that opened it.
-  async function showTemplates(): Promise<void> {
-    isShowingTemplates = true;
-    await tick();
-    document.getElementById(TEMPLATES_HEADING_ID)?.focus();
-  }
-
-  async function leaveTemplates(): Promise<void> {
-    isShowingTemplates = false;
-    await tick();
-    templatesButton?.focus();
-  }
-
   function deleteProject(): void {
     if (projectToDelete === null) return;
     const { id } = projectToDelete;
@@ -288,33 +244,6 @@
       void tick().then(() => {
         detailArea?.querySelector("textarea")?.focus();
       });
-    }
-  }
-
-  /**
-   * A notification click opens the agent's terminal and reads that one row
-   * (FR-009). A deleted agent's row opens nothing, but the click still reads
-   * it: the kept name tells the user what the row was about (edge case).
-   */
-  function showSchedules(scheduleName: string | null): void {
-    highlightedScheduleName = scheduleName;
-    isShowingSchedules = true;
-  }
-
-  function openNotification(notificationId: string): void {
-    const row = notifications.rows.find((known) => known.id === notificationId);
-    isShowingNotifications = false;
-    if (row === undefined) return;
-    void store.notifications.read(notificationId);
-    if (opensSchedules(row)) {
-      showSchedules(row.agent_name);
-      return;
-    }
-    if (
-      row.agent_id !== null &&
-      office.agents.some((agent) => agent.id === row.agent_id)
-    ) {
-      openAgent(row.agent_id);
     }
   }
 
@@ -347,10 +276,7 @@
   }
 
   async function toggleOfficeHold(): Promise<void> {
-    const failure =
-      holds.office === null
-        ? await store.hold.holdOffice()
-        : await store.hold.releaseOffice();
+    const failure = await store.hold.toggleOffice();
     // Undefined: the controller ignored the press, the request in flight
     // still owns the failure text.
     if (failure !== undefined) officeHoldFailure = failure;
@@ -437,22 +363,8 @@
     <h1 class="text-2xl font-semibold text-fg">office-harness</h1>
     {#if office.phase === "ready"}
       <div class="flex flex-wrap gap-3">
-        <UnreadButton
-          count={unread}
-          onopen={() => (isShowingNotifications = true)}
-        />
         <Button variant="secondary" onclick={() => (isCreatingProject = true)}>
           New project
-        </Button>
-        <Button variant="secondary" onclick={() => store.switchView("board")}>
-          Task board
-        </Button>
-        <Button
-          variant="secondary"
-          onclick={() => void showTemplates()}
-          bind:element={templatesButton}
-        >
-          Templates
         </Button>
         <ResumeAction
           controller={store.resume}
@@ -460,41 +372,6 @@
           identify={identifyForResume}
         />
         <Button onclick={() => offerAgentForm(null)}>New agent</Button>
-      </div>
-      <div class="flex basis-full flex-wrap items-start gap-3">
-        <OfficeHoldBar
-          controller={store.hold}
-          secrets={store.secrets}
-          agents={office.agents.map((agent) => ({
-            id: agent.id,
-            name: agent.name,
-          }))}
-          isOfficeHeld={holds.office !== null}
-          failure={officeHoldFailure}
-          isPending={holdSnapshot.isOfficeRequestPending}
-          ontoggle={() => void toggleOfficeHold()}
-        />
-        <Button variant="secondary" onclick={() => (isEditingIdleSleep = true)}>
-          Idle sleep
-        </Button>
-        <Button variant="secondary" onclick={() => (isShowingTemps = true)}>
-          Temps ({tempCount})
-        </Button>
-        <Button variant="secondary" onclick={() => showSchedules(null)}>
-          Schedules
-        </Button>
-        <Button
-          variant="secondary"
-          onclick={() => (isEditingWorktreeDependencies = true)}
-        >
-          Worktree dependencies
-        </Button>
-        <Button
-          variant="secondary"
-          onclick={() => (isEditingHookStatus = true)}
-        >
-          Status from CLI hooks
-        </Button>
       </div>
     {/if}
   </header>
@@ -507,12 +384,14 @@
 
   <NotificationLiveRegion announcement={liveAnnouncement} />
 
-  {#if isShowingTemplates && office.phase === "ready"}
-    <TemplatesView
-      controller={store.templates}
-      onback={() => void leaveTemplates()}
+  {#if officeHoldFailure !== null}
+    <FailureMessage
+      lead="The hold did not change."
+      message={officeHoldFailure}
     />
-  {:else if office.phase === "loading"}
+  {/if}
+
+  {#if office.phase === "loading"}
     <p role="status" class="text-mut">Loading the office.</p>
   {:else if office.phase === "failed"}
     <FailureMessage
@@ -530,13 +409,6 @@
       value={choice}
       onchange={store.setProjectChoice}
     />
-
-    <!-- The hierarchy stays reachable in both empty states: US1 builds the
-      first CEO from it, and an empty project must not hide it. With agents
-      present it keeps its place at the top of the left column below. -->
-    {#if (office.agents.length === 0 || emptyProject) && side}
-      {@render side()}
-    {/if}
 
     {#if office.agents.length === 0}
       <section
@@ -584,9 +456,6 @@
             aria-labelledby={AGENTS_HEADING_ID}
             class="flex flex-col gap-2"
           >
-            {#if side}
-              {@render side()}
-            {/if}
             <h2
               id={AGENTS_HEADING_ID}
               tabindex="-1"
@@ -676,19 +545,6 @@
   {/if}
 </div>
 
-{#if isShowingNotifications}
-  <NotificationDialog
-    rows={notifications.rows.map((row) => ({
-      id: row.id,
-      text: rowText(
-        row,
-        office.agents.some((agent) => agent.id === row.agent_id),
-      ),
-    }))}
-    onopen={openNotification}
-    onclose={() => (isShowingNotifications = false)}
-  />
-{/if}
 {#if isCreatingAgent}
   <AgentFormDialog
     projects={office.projects}
@@ -733,38 +589,6 @@
     stoppingAgentIds={office.stoppingAgentIds}
     onchoose={chooseFromSwitcher}
     onclose={() => (isSwitchingAgent = false)}
-  />
-{/if}
-{#if isEditingIdleSleep}
-  <IdleSleepDialog
-    controller={store.sleep}
-    onclose={() => (isEditingIdleSleep = false)}
-  />
-{/if}
-{#if isShowingSchedules}
-  <SchedulesDialog
-    controller={store.schedules}
-    agents={office.agents}
-    highlightName={highlightedScheduleName}
-    onclose={() => (isShowingSchedules = false)}
-  />
-{/if}
-{#if isShowingTemps}
-  <TempsDialog
-    controller={store.temps}
-    onclose={() => (isShowingTemps = false)}
-  />
-{/if}
-{#if isEditingWorktreeDependencies}
-  <WorktreeDependenciesDialog
-    controller={store.worktreeDependencies}
-    onclose={() => (isEditingWorktreeDependencies = false)}
-  />
-{/if}
-{#if isEditingHookStatus}
-  <HookStatusDialog
-    controller={store.hookStatus}
-    onclose={() => (isEditingHookStatus = false)}
   />
 {/if}
 {#if isCreatingProject}

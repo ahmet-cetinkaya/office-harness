@@ -5,9 +5,8 @@ export {
   INITIAL_NOTIFICATIONS,
   type NotificationSnapshot,
 } from "./state/notification-store";
-export { default as NotificationDialog } from "./components/notification-dialog.svelte";
+export { default as NotificationsView } from "./views/notifications-view.svelte";
 export { default as NotificationLiveRegion } from "./components/notification-live-region.svelte";
-export { default as UnreadButton } from "./components/unread-button.svelte";
 export {
   opensSchedules,
   rowText,

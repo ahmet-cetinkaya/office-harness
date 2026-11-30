@@ -12,6 +12,7 @@ import {
   sentTerminalInputs,
   type OfficeSeed,
 } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const JUMP_KEY = "Control+Shift+F11";
@@ -406,11 +407,11 @@ test.describe("the jump shortcut", () => {
       .getByLabel("Project", { exact: true })
       .inputValue();
 
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
     await page.keyboard.press(JUMP_KEY);
 
     await expect(terminalInput(page, "Cy")).toBeFocused();
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await openView(page, "Agents");
     await expect(
       page.getByText(
         "Choose an agent to open its terminal, details, and action record.",
@@ -491,7 +492,7 @@ test.describe("the window title count", () => {
       ],
     });
     await expect.poll(() => titleCounts(page)).toEqual([3]);
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
 
     await page.keyboard.press(JUMP_KEY);
     await expect(terminalInput(page, "Cy")).toBeFocused();
@@ -555,14 +556,14 @@ test.describe("announcements", () => {
       .click();
     await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
 
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
     await expect(
       page.getByRole("heading", { name: "Office scene" }),
     ).toBeVisible();
     await expect(page.locator("p.sr-only[role='status']")).not.toContainText(
       "Needs you",
     );
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await openView(page, "Agents");
 
     await expect(needsYouSection(page)).toBeVisible();
     await expect(liveRegion(page)).not.toContainText("Needs you");

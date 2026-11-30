@@ -2,6 +2,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { installMockCore } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
 const OFFICE = {
@@ -53,7 +54,7 @@ test("the panel opens again after the board, and the board is never stored as th
   page,
 }) => {
   await openOffice(page);
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
@@ -80,12 +81,12 @@ test("the scene opens again after the board, and the board is never stored as th
       view: "scene",
     }),
   );
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
   await page.getByRole("button", { name: "Back to the panel" }).click();
-  await page.getByRole("button", { name: "To the scene" }).click();
+  await openView(page, "Office");
   await expect(
     page.getByRole("heading", { name: "Office scene" }),
   ).toBeVisible();
@@ -100,7 +101,7 @@ test("a project picked in the board is stored in the last view with the view tha
   page,
 }) => {
   await openOffice(page);
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);

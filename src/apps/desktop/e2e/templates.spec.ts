@@ -11,6 +11,7 @@ import {
   type TemplateFilesOptions,
   type TemplateSeed,
 } from "./support/mock-core";
+import { navigationRow, openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const WORK_FOLDER = "/work/office";
@@ -94,6 +95,7 @@ async function openOffice(
     templateFiles,
   });
   await page.goto("/");
+  await openView(page, "Team");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -115,7 +117,7 @@ async function activateButton(page: Page, name: string | RegExp) {
 }
 
 async function openTemplates(page: Page): Promise<void> {
-  await activateButton(page, "Templates");
+  await activate(page, navigationRow(page, "Templates"));
   await expect(
     page.getByRole("heading", { name: "Templates", level: 2 }),
   ).toBeFocused();
@@ -188,6 +190,7 @@ test("saves an agent as a template from its details", async ({ page }) => {
       },
     },
   });
+  await openView(page, "Agents");
   await activate(page, page.getByRole("button", { name: /^Ada,/ }));
   await activateButton(page, "Save as template");
 
@@ -591,7 +594,7 @@ test("SC-001: a 15-agent tree from two templates in three create actions", async
   await openTemplates(page);
   await buildAgentTemplate(page, "CEO");
   await buildTeamTemplate(page, "Squad");
-  await activateButton(page, "Back to the panel");
+  await openView(page, "Team");
   await createFromTemplate(page, "CEO (Agent template)", null);
   await createFromTemplate(page, "Squad (Team template)", "api");
   await createFromTemplate(page, "Squad (Team template)", "web");
@@ -641,6 +644,7 @@ test("an agent's details show a variable without a value as no value", async ({
       },
     },
   });
+  await openView(page, "Agents");
 
   await page.getByRole("button", { name: "Ada, stopped" }).click();
 
@@ -670,6 +674,7 @@ test("an agent's details show every saved variable, even two with one name", asy
       },
     },
   });
+  await openView(page, "Agents");
 
   await page.getByRole("button", { name: "Ada, stopped" }).click();
 
@@ -720,7 +725,7 @@ test("a member entry's own worktree box is set by keyboard, saved with the templ
     },
   });
 
-  await activateButton(page, "Back to the panel");
+  await openView(page, "Team");
   await activateButton(page, "Create from template");
   const create = page.getByRole("dialog", { name: "Create from template" });
   await create

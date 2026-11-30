@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { FinishedTemp } from "../src/modules/temps/models/temps";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { navigationRow, openView, shownView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const REPOSITORY = "/work/repo";
@@ -69,7 +70,9 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { repositories: REPOSITORIES, ...office },
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Idle sleep" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "New agent" }).first(),
+  ).toBeVisible();
 }
 
 const seededTemps: OfficeSeed = {
@@ -81,10 +84,10 @@ const seededTemps: OfficeSeed = {
 };
 
 async function openTemps(page: Page) {
-  await page.getByRole("button", { name: /^Temps \(\d+\)$/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Temps" });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  await openView(page, "Temps");
+  const view = shownView(page, "Temps");
+  await expect(view).toBeVisible();
+  return view;
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -205,14 +208,14 @@ test.describe("create form", () => {
   });
 });
 
-test.describe("temps dialog", () => {
+test.describe("temps view", () => {
   test("it lists temps and finished entries with every field", async ({
     page,
   }) => {
     await openOffice(page, seededTemps);
-    const dialog = await openTemps(page);
+    const view = await openTemps(page);
 
-    const row = dialog.getByRole("article", {
+    const row = view.getByRole("article", {
       name: "Scout, working, created by the person",
     });
     await expect(row).toContainText("the person");
@@ -223,7 +226,7 @@ test.describe("temps dialog", () => {
     await expect(row).toContainText("1 min");
     await expect(row.getByRole("button", { name: "End Scout" })).toBeVisible();
 
-    const entry = dialog.getByRole("article", {
+    const entry = view.getByRole("article", {
       name: "Courier, finished, created by the person",
     });
     await expect(entry).toContainText("Check the release notes");
@@ -251,25 +254,25 @@ test.describe("temps dialog", () => {
         }),
       ],
     });
-    const dialog = await openTemps(page);
-    await expect(dialog).toContainText("folder /data/worktrees/courier");
-    await expect(dialog).toContainText("branch office-harness/courier");
-    await expect(dialog).not.toContainText(NOTHING_KEPT);
+    const view = await openTemps(page);
+    await expect(view).toContainText("folder /data/worktrees/courier");
+    await expect(view).toContainText("branch office-harness/courier");
+    await expect(view).not.toContainText(NOTHING_KEPT);
   });
 
   test("both lists say when they are empty", async ({ page }) => {
     await openOffice(page);
-    const dialog = await openTemps(page);
-    await expect(dialog.getByText("No temps.")).toBeVisible();
-    await expect(dialog.getByText("No finished temps.")).toBeVisible();
+    const view = await openTemps(page);
+    await expect(view.getByText("No temps.")).toBeVisible();
+    await expect(view.getByText("No finished temps.")).toBeVisible();
   });
 
   test("End asks, Cancel and Escape end nothing, and confirming sends temp.end", async ({
     page,
   }) => {
     await openOffice(page, seededTemps);
-    const dialog = await openTemps(page);
-    const end = dialog.getByRole("button", { name: "End Scout" });
+    const view = await openTemps(page);
+    const end = view.getByRole("button", { name: "End Scout" });
 
     await end.click();
     const confirm = page.getByRole("dialog", { name: "End Scout?" });
@@ -282,18 +285,18 @@ test.describe("temps dialog", () => {
     await expect(confirm).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(confirm).toHaveCount(0);
-    await expect(dialog).toBeVisible();
+    await expect(view).toBeVisible();
     expect(await sentFields(page, "temp.end")).toEqual([]);
 
     await end.click();
     await confirm.getByRole("button", { name: "End temp" }).click();
 
-    await expect(dialog.getByText("No temps.")).toBeVisible();
+    await expect(view.getByText("No temps.")).toBeVisible();
     expect(await sentFields(page, "temp.end")).toEqual([
       { agent_id: "agent-scout" },
     ]);
     await expect(
-      dialog.getByRole("article", { name: /^Scout, finished/ }),
+      view.getByRole("article", { name: /^Scout, finished/ }),
     ).toContainText("Ended by the person");
   });
 
@@ -301,27 +304,27 @@ test.describe("temps dialog", () => {
     page,
   }) => {
     await openOffice(page, seededTemps);
-    const dialog = await openTemps(page);
+    const view = await openTemps(page);
 
-    await dialog.getByRole("button", { name: "Dismiss Courier" }).click();
+    await view.getByRole("button", { name: "Dismiss Courier" }).click();
 
-    await expect(dialog.getByText("No finished temps.")).toBeVisible();
+    await expect(view.getByText("No finished temps.")).toBeVisible();
     expect(await sentFields(page, "temp.dismiss")).toEqual([
       { entry_id: "finished-1" },
     ]);
   });
 
-  test("the header button counts the temps", async ({ page }) => {
-    await openOffice(page, seededTemps);
-    await expect(page.getByRole("button", { name: "Temps (1)" })).toBeVisible();
-  });
-
   test("it works by keyboard alone, with a visible focus", async ({ page }) => {
     await openOffice(page, seededTemps);
-    await page.getByRole("button", { name: "Temps (1)" }).focus();
+    await navigationRow(page, "Temps").focus();
     await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog", { name: "Temps" });
-    const end = dialog.getByRole("button", { name: "End Scout" });
+    const view = shownView(page, "Temps");
+    await expect(
+      view.getByRole("heading", { name: "Temps", level: 2 }),
+    ).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    const end = view.getByRole("button", { name: "End Scout" });
     await expect(end).toBeFocused();
     await expect(end).toHaveCSS("outline-width", FOCUS_OUTLINE_WIDTH);
 
@@ -333,35 +336,28 @@ test.describe("temps dialog", () => {
     await expect(end).toBeFocused();
 
     await page.keyboard.press("Tab");
-    const dismiss = dialog.getByRole("button", { name: "Dismiss Courier" });
+    const dismiss = view.getByRole("button", { name: "Dismiss Courier" });
     await expect(dismiss).toBeFocused();
     await expect(dismiss).toHaveCSS("outline-width", FOCUS_OUTLINE_WIDTH);
-    await page.keyboard.press("Tab");
-    await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
   });
 
   test("it has no horizontal scroll at 360 px", async ({ page }) => {
     await page.setViewportSize(NARROW_VIEWPORT);
     await openOffice(page, seededTemps);
-    const dialog = await openTemps(page);
+    const view = await openTemps(page);
 
     const overflow = await page.evaluate(() => {
-      const dialogElement = document.querySelector("dialog[open]");
+      const viewElement = document.querySelector("main");
       return {
         page:
           document.documentElement.scrollWidth -
           document.documentElement.clientWidth,
-        dialog:
-          (dialogElement?.scrollWidth ?? 0) - (dialogElement?.clientWidth ?? 0),
+        view: (viewElement?.scrollWidth ?? 0) - (viewElement?.clientWidth ?? 0),
       };
     });
     expect(overflow.page).toBeLessThanOrEqual(0);
-    expect(overflow.dialog).toBeLessThanOrEqual(0);
-    await expect(
-      dialog.getByRole("button", { name: "End Scout" }),
-    ).toBeVisible();
+    expect(overflow.view).toBeLessThanOrEqual(0);
+    await expect(view.getByRole("button", { name: "End Scout" })).toBeVisible();
   });
 
   test("an axe scan finds no serious or critical violation", async ({
@@ -411,40 +407,38 @@ test.describe("temp details", () => {
 
 test.describe("temp limits", () => {
   async function openLimits(page: Page) {
-    await page.getByRole("button", { name: "Limits" }).click();
-    const dialog = page.getByRole("dialog", { name: "Limits" });
-    await expect(dialog.getByLabel("Temp cap")).toBeVisible();
-    return dialog;
+    await openView(page, "Safety");
+    const view = page.getByRole("region", { name: "Limits" });
+    await expect(view.getByLabel("Temp cap")).toBeVisible();
+    return view;
   }
 
   test("the cap and the idle limit show their defaults", async ({ page }) => {
     await openOffice(page);
-    const dialog = await openLimits(page);
-    await expect(dialog.getByLabel("Temp cap")).toHaveValue("8");
-    await expect(dialog.getByLabel("Temp idle limit, minutes")).toHaveValue(
-      "30",
-    );
+    const view = await openLimits(page);
+    await expect(view.getByLabel("Temp cap")).toHaveValue("8");
+    await expect(view.getByLabel("Temp idle limit, minutes")).toHaveValue("30");
   });
 
   test("a cap of 0 or 101 and an idle limit of 4 or 1441 are refused", async ({
     page,
   }) => {
     await openOffice(page);
-    const dialog = await openLimits(page);
-    const cap = dialog.getByLabel("Temp cap");
-    const idle = dialog.getByLabel("Temp idle limit, minutes");
+    const view = await openLimits(page);
+    const cap = view.getByLabel("Temp cap");
+    const idle = view.getByLabel("Temp idle limit, minutes");
 
     for (const text of ["0", "101"]) {
       await cap.fill(text);
-      await dialog.getByRole("button", { name: "Save limits" }).click();
-      await expect(dialog.getByRole("alert")).toContainText(TEMP_CAP_REFUSAL);
+      await view.getByRole("button", { name: "Save limits" }).click();
+      await expect(view.getByRole("alert")).toContainText(TEMP_CAP_REFUSAL);
       await expect(cap).toHaveAttribute("aria-invalid", "true");
     }
     await cap.fill("8");
     for (const text of ["4", "1441"]) {
       await idle.fill(text);
-      await dialog.getByRole("button", { name: "Save limits" }).click();
-      await expect(dialog.getByRole("alert")).toContainText(TEMP_IDLE_REFUSAL);
+      await view.getByRole("button", { name: "Save limits" }).click();
+      await expect(view.getByRole("alert")).toContainText(TEMP_IDLE_REFUSAL);
       await expect(idle).toHaveAttribute("aria-invalid", "true");
     }
     const saved = await page.evaluate(() =>
@@ -457,12 +451,12 @@ test.describe("temp limits", () => {
 
   test("valid values are saved under their keys", async ({ page }) => {
     await openOffice(page);
-    const dialog = await openLimits(page);
-    await dialog.getByLabel("Temp cap").fill("100");
-    await dialog.getByLabel("Temp idle limit, minutes").fill("5");
-    await dialog.getByRole("button", { name: "Save limits" }).click();
+    const view = await openLimits(page);
+    await view.getByLabel("Temp cap").fill("100");
+    await view.getByLabel("Temp idle limit, minutes").fill("5");
+    await view.getByRole("button", { name: "Save limits" }).click();
 
-    await expect(dialog).toHaveCount(0);
+    await expect(view.getByText("The limits were saved.")).toBeVisible();
     const saved = await page.evaluate(() => window.__mockCore.settings);
     expect(saved).toContainEqual({ key: "temp_cap", value: "100" });
     expect(saved).toContainEqual({ key: "temp_idle_minutes", value: "5" });

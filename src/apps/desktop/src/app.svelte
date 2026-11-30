@@ -14,13 +14,24 @@
   import {
     createPanelStore,
     effectiveChoice,
+    NeedsYouView,
     PanelView,
+    SettingsView,
     type OpenView,
   } from "./modules/panel";
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import { SceneView } from "./modules/office-scene";
   import { createLastViewWriter } from "./modules/office-scene/state/last-view";
-  import type { LastView } from "./modules/notification";
+  import {
+    INITIAL_NOTIFICATIONS,
+    NotificationsView,
+    opensSchedules,
+    rowText,
+    type LastView,
+  } from "./modules/notification";
+  import { SafetyView } from "./modules/hold";
+  import { SchedulesView } from "./modules/schedule";
+  import { TempsView } from "./modules/temps";
   import {
     createHierarchyController,
     HierarchyView,
@@ -29,6 +40,7 @@
   import {
     CreateFromTemplateDialog,
     INITIAL_TEMPLATES,
+    TemplatesView,
   } from "./modules/template";
   import Window from "./shell/window.svelte";
   import { createWindowStore } from "./shell/window-store.svelte";
@@ -125,7 +137,6 @@
     panel: "agents",
     board: "tasks",
   };
-  const hasScreen = (view: MiddleView) => OLD_VIEW_OF[view] !== undefined;
   $effect(() => {
     const oldView = OLD_VIEW_OF[windowStore.state.middleView];
     if (oldView !== undefined && untrack(() => panel.openView) !== oldView) {
@@ -138,6 +149,19 @@
       windowStore.openView(view);
     }
   });
+
+  const shownView = $derived(windowStore.state.middleView);
+
+  // A notification that names a schedule opens the Schedules view with that
+  // row in sight; the name lasts only until the view is left.
+  let highlightedScheduleName = $state<string | null>(null);
+  $effect(() => {
+    if (shownView !== "schedules") highlightedScheduleName = null;
+  });
+  let notificationSnapshot = $state(INITIAL_NOTIFICATIONS);
+  $effect(() =>
+    panel.notifications.subscribe((next) => (notificationSnapshot = next)),
+  );
 
   // The create-from-template dialog opens beside the hierarchy's create
   // buttons (0009 D8). The controllers' snapshots are plain values, so each
@@ -212,37 +236,51 @@
     void setWindowTitleCount(needsYouCount);
   });
 
+  const isKnownAgent = (agentId: string) =>
+    panel.office.snapshot.agents.some((agent) => agent.id === agentId);
+
+  const notificationRows = $derived(
+    notificationSnapshot.rows.map((row) => ({
+      id: row.id,
+      text: rowText(row, row.agent_id !== null && isKnownAgent(row.agent_id)),
+    })),
+  );
+
+  /**
+   * A notification click reads that one row and opens what it names: the
+   * schedule, or the agent when it still exists (0003/FR-009). A deleted
+   * agent's row opens nothing, but the click still reads it.
+   */
+  function openNotification(notificationId: string): void {
+    const row = notificationSnapshot.rows.find(
+      (known) => known.id === notificationId,
+    );
+    if (row === undefined) return;
+    void panel.notifications.read(notificationId);
+    if (opensSchedules(row)) {
+      highlightedScheduleName = row.agent_name;
+      windowStore.openView("schedules");
+    } else if (row.agent_id !== null && isKnownAgent(row.agent_id)) {
+      showAgent(row.agent_id);
+    }
+  }
+
+  // The agent region has no tabs yet, so a selected agent shows in the Agents
+  // view.
+  function showAgent(agentId: string): void {
+    panel.office.controller.select(agentId);
+    windowStore.openView("agents");
+  }
+
   /** Opens the tapped notification's agent, when it still exists (D7). */
   async function osNotificationTap(): Promise<void> {
     await panel.notifications.onTap((agentId) => {
-      if (panel.office.snapshot.agents.some((agent) => agent.id === agentId)) {
-        panel.office.controller.select(agentId);
-      }
+      if (isKnownAgent(agentId)) panel.office.controller.select(agentId);
     });
   }
 </script>
 
 {#snippet middle()}
-  <!-- The shell owns the view switch, so both views offer the other in
-      one step (0005 D6). -->
-  <div class="mx-auto flex max-w-6xl px-6 pt-6">
-    {#if openView === "panel"}
-      <Button variant="secondary" onclick={() => panel.switchView("scene")}
-        >To the scene</Button
-      >
-    {:else if openView === "scene"}
-      <!-- The scene region holds every desk as a button, so the Board
-          button stays in this row, outside the region. -->
-      <div class="flex flex-wrap gap-3">
-        <Button variant="secondary" onclick={() => panel.switchView("panel")}
-          >To the panel</Button
-        >
-        <Button variant="secondary" onclick={() => panel.switchView("board")}
-          >Task board</Button
-        >
-      </div>
-    {/if}
-  </div>
   {#if boardSnapshot.notice !== null}
     <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
       <FailureMessage
@@ -257,34 +295,7 @@
       </div>
     </div>
   {/if}
-  {#if openView === "board"}
-    <div class="mx-auto max-w-6xl p-6">
-      <BoardView
-        controller={panel.board}
-        projects={panel.office.snapshot.projects}
-        agents={panel.office.snapshot.agents}
-        projectChoice={effectiveChoice(
-          panel.office.snapshot.projects,
-          panel.projectChoice,
-        )}
-        onprojectchoice={panel.setProjectChoice}
-        onback={() => panel.switchView("panel")}
-      />
-    </div>
-  {:else if openView === "panel"}
-    <PanelView store={panel} {hierarchy}>
-      {#snippet side()}
-        <HierarchyView
-          controller={hierarchy}
-          agents={panel.office.snapshot.agents}
-          projects={panel.office.snapshot.projects}
-          selectedAgentId={panel.office.snapshot.selectedAgentId}
-          onselect={panel.office.controller.select}
-          oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
-        />
-      {/snippet}
-    </PanelView>
-  {:else}
+  {#if shownView === "office"}
     <SceneView
       store={panel.office}
       {hierarchy}
@@ -295,11 +306,59 @@
       needsYou={panel.needsYou}
       sleep={panel.sleep}
     />
+  {:else if shownView === "agents"}
+    <PanelView store={panel} {hierarchy} />
+  {:else}
+    <div class="mx-auto max-w-6xl p-6">
+      {#if shownView === "tasks"}
+        <BoardView
+          controller={panel.board}
+          projects={panel.office.snapshot.projects}
+          agents={panel.office.snapshot.agents}
+          projectChoice={effectiveChoice(
+            panel.office.snapshot.projects,
+            panel.projectChoice,
+          )}
+          onprojectchoice={panel.setProjectChoice}
+          onback={() => windowStore.openView("agents")}
+        />
+      {:else if shownView === "needs-you"}
+        <NeedsYouView store={panel} />
+      {:else if shownView === "team"}
+        <HierarchyView
+          controller={hierarchy}
+          agents={panel.office.snapshot.agents}
+          projects={panel.office.snapshot.projects}
+          selectedAgentId={panel.office.snapshot.selectedAgentId}
+          onselect={panel.office.controller.select}
+          oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
+        />
+      {:else if shownView === "templates"}
+        <TemplatesView
+          controller={panel.templates}
+          onback={() => windowStore.openView("agents")}
+        />
+      {:else if shownView === "temps"}
+        <TempsView controller={panel.temps} />
+      {:else if shownView === "schedules"}
+        <SchedulesView
+          controller={panel.schedules}
+          agents={panel.office.snapshot.agents}
+          highlightName={highlightedScheduleName}
+        />
+      {:else if shownView === "notifications"}
+        <NotificationsView rows={notificationRows} onopen={openNotification} />
+      {:else if shownView === "safety"}
+        <SafetyView controller={panel.hold} />
+      {:else}
+        <SettingsView store={panel} />
+      {/if}
+    </div>
   {/if}
 {/snippet}
 
 {#if snapshot.coreError === null && isConnected}
-  <Window store={panel} {windowStore} {needsYouCount} {middle} {hasScreen} />
+  <Window store={panel} {windowStore} {needsYouCount} {middle} />
   {#if isCreatingFromTemplate}
     <CreateFromTemplateDialog
       controller={panel.templates}
