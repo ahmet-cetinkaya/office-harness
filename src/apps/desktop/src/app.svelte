@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { createTauriCoreClient, setWindowTitleCount } from "./core/api";
   import { sharedFocusShortcut } from "./core/shortcuts";
   import {
@@ -15,6 +15,7 @@
     createPanelStore,
     effectiveChoice,
     PanelView,
+    type OpenView,
   } from "./modules/panel";
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import { SceneView } from "./modules/office-scene";
@@ -29,6 +30,9 @@
     CreateFromTemplateDialog,
     INITIAL_TEMPLATES,
   } from "./modules/template";
+  import Window from "./shell/window.svelte";
+  import { createWindowStore } from "./shell/window-store.svelte";
+  import type { MiddleView } from "./shell/window-state";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import StatusPanel from "$shared/ui/status-panel.svelte";
   import Button from "$shared/ui/button.svelte";
@@ -105,6 +109,34 @@
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
     };
+  });
+
+  // The old screens are still driven by the panel store's open view. The
+  // window and the store follow each other, each effect tracking only the
+  // side that changed, so a view without an old screen leaves the store alone.
+  const windowStore = createWindowStore();
+  const OLD_VIEW_OF: Partial<Record<MiddleView, OpenView>> = {
+    office: "scene",
+    agents: "panel",
+    tasks: "board",
+  };
+  const WINDOW_VIEW_OF: Record<OpenView, MiddleView> = {
+    scene: "office",
+    panel: "agents",
+    board: "tasks",
+  };
+  const hasScreen = (view: MiddleView) => OLD_VIEW_OF[view] !== undefined;
+  $effect(() => {
+    const oldView = OLD_VIEW_OF[windowStore.state.middleView];
+    if (oldView !== undefined && untrack(() => panel.openView) !== oldView) {
+      panel.switchView(oldView);
+    }
+  });
+  $effect(() => {
+    const view = WINDOW_VIEW_OF[openView];
+    if (untrack(() => windowStore.state.middleView) !== view) {
+      windowStore.openView(view);
+    }
   });
 
   // The create-from-template dialog opens beside the hierarchy's create
@@ -190,128 +222,134 @@
   }
 </script>
 
-<main>
-  {#if snapshot.coreError !== null}
-    <StatusPanel title="The app core did not answer">
-      <FailureMessage
-        lead="No connection to the desktop core."
-        message="Open office-harness from its own window. A browser tab has no desktop core."
-      />
-    </StatusPanel>
-  {:else if snapshot.state.status === "loading"}
-    <LoadingView />
-  {:else if snapshot.state.status === "busy"}
-    <BusyView />
-  {:else if snapshot.state.status === "not_reachable"}
-    <NotReachableView
-      action={snapshot.action}
-      onstart={connection.startServer}
-    />
-  {:else if snapshot.state.status === "not_authorized"}
-    <NotAuthorizedView onretry={connection.retry} />
-  {:else if snapshot.state.status === "version_mismatch"}
-    <VersionMismatchView
-      serverVersion={snapshot.state.server_version}
-      appVersion={snapshot.state.app_version}
-      canRestart={snapshot.state.can_restart}
-      action={snapshot.action}
-      onrestart={connection.restartServer}
-    />
-  {:else}
-    <!-- The shell owns the view switch, so both views offer the other in
+{#snippet middle()}
+  <!-- The shell owns the view switch, so both views offer the other in
       one step (0005 D6). -->
-    <div class="mx-auto flex max-w-6xl px-6 pt-6">
-      {#if openView === "panel"}
-        <Button variant="secondary" onclick={() => panel.switchView("scene")}
-          >To the scene</Button
-        >
-      {:else if openView === "scene"}
-        <!-- The scene region holds every desk as a button, so the Board
+  <div class="mx-auto flex max-w-6xl px-6 pt-6">
+    {#if openView === "panel"}
+      <Button variant="secondary" onclick={() => panel.switchView("scene")}
+        >To the scene</Button
+      >
+    {:else if openView === "scene"}
+      <!-- The scene region holds every desk as a button, so the Board
           button stays in this row, outside the region. -->
-        <div class="flex flex-wrap gap-3">
-          <Button variant="secondary" onclick={() => panel.switchView("panel")}
-            >To the panel</Button
-          >
-          <Button variant="secondary" onclick={() => panel.switchView("board")}
-            >Task board</Button
-          >
-        </div>
-      {/if}
+      <div class="flex flex-wrap gap-3">
+        <Button variant="secondary" onclick={() => panel.switchView("panel")}
+          >To the panel</Button
+        >
+        <Button variant="secondary" onclick={() => panel.switchView("board")}
+          >Task board</Button
+        >
+      </div>
+    {/if}
+  </div>
+  {#if boardSnapshot.notice !== null}
+    <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
+      <FailureMessage
+        lead="The board did not keep a change."
+        message={boardSnapshot.notice}
+        isAnnounced={false}
+      />
+      <div>
+        <Button variant="secondary" onclick={panel.board.dismissNotice}>
+          Dismiss
+        </Button>
+      </div>
     </div>
-    {#if boardSnapshot.notice !== null}
-      <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
-        <FailureMessage
-          lead="The board did not keep a change."
-          message={boardSnapshot.notice}
-          isAnnounced={false}
-        />
-        <div>
-          <Button variant="secondary" onclick={panel.board.dismissNotice}>
-            Dismiss
-          </Button>
-        </div>
-      </div>
-    {/if}
-    {#if openView === "board"}
-      <div class="mx-auto max-w-6xl p-6">
-        <BoardView
-          controller={panel.board}
-          projects={panel.office.snapshot.projects}
-          agents={panel.office.snapshot.agents}
-          projectChoice={effectiveChoice(
-            panel.office.snapshot.projects,
-            panel.projectChoice,
-          )}
-          onprojectchoice={panel.setProjectChoice}
-          onback={() => panel.switchView("panel")}
-        />
-      </div>
-    {:else if openView === "panel"}
-      <PanelView store={panel} {hierarchy}>
-        {#snippet side()}
-          <HierarchyView
-            controller={hierarchy}
-            agents={panel.office.snapshot.agents}
-            projects={panel.office.snapshot.projects}
-            selectedAgentId={panel.office.snapshot.selectedAgentId}
-            onselect={panel.office.controller.select}
-            oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
-          />
-        {/snippet}
-      </PanelView>
-    {:else}
-      <SceneView
-        store={panel.office}
-        {hierarchy}
-        projectChoice={panel.projectChoice}
-        onProjectChoice={panel.setProjectChoice}
-        bind:openAgentId
-        onreopen={(agentId) => void panel.notifications.readAgent(agentId)}
-        needsYou={panel.needsYou}
-        sleep={panel.sleep}
-      />
-    {/if}
-    {#if isCreatingFromTemplate}
-      <CreateFromTemplateDialog
-        controller={panel.templates}
-        templates={templateSnapshot.templates}
-        tree={treeSnapshot.tree}
-        agents={panel.office.snapshot.agents}
-        projects={panel.office.snapshot.projects}
-        onclose={() => (isCreatingFromTemplate = false)}
-      />
-    {/if}
-    <LoginStartPanel {client} />
   {/if}
-  <!-- The open board view speaks for itself, so that its form dialog can hold
-    the region while it is open. This one is for a result after the view is
-    left. It mounts empty, as soon as the view closes with a change in flight
-    or a notice pending, because a region that is inserted with its text is
-    often not reported; it speaks only what comes after it mounted. -->
-  {#if !boardSnapshot.isViewOpen && (boardSnapshot.hasChangesInFlight || boardSnapshot.notice !== null)}
-    <BoardAnnouncer
-      announcement={boardSnapshot.announcement}
-      count={boardSnapshot.announcementCount}
+  {#if openView === "board"}
+    <div class="mx-auto max-w-6xl p-6">
+      <BoardView
+        controller={panel.board}
+        projects={panel.office.snapshot.projects}
+        agents={panel.office.snapshot.agents}
+        projectChoice={effectiveChoice(
+          panel.office.snapshot.projects,
+          panel.projectChoice,
+        )}
+        onprojectchoice={panel.setProjectChoice}
+        onback={() => panel.switchView("panel")}
+      />
+    </div>
+  {:else if openView === "panel"}
+    <PanelView store={panel} {hierarchy}>
+      {#snippet side()}
+        <HierarchyView
+          controller={hierarchy}
+          agents={panel.office.snapshot.agents}
+          projects={panel.office.snapshot.projects}
+          selectedAgentId={panel.office.snapshot.selectedAgentId}
+          onselect={panel.office.controller.select}
+          oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
+        />
+      {/snippet}
+    </PanelView>
+  {:else}
+    <SceneView
+      store={panel.office}
+      {hierarchy}
+      projectChoice={panel.projectChoice}
+      onProjectChoice={panel.setProjectChoice}
+      bind:openAgentId
+      onreopen={(agentId) => void panel.notifications.readAgent(agentId)}
+      needsYou={panel.needsYou}
+      sleep={panel.sleep}
     />
   {/if}
-</main>
+{/snippet}
+
+{#if snapshot.coreError === null && isConnected}
+  <Window store={panel} {windowStore} {needsYouCount} {middle} {hasScreen} />
+  {#if isCreatingFromTemplate}
+    <CreateFromTemplateDialog
+      controller={panel.templates}
+      templates={templateSnapshot.templates}
+      tree={treeSnapshot.tree}
+      agents={panel.office.snapshot.agents}
+      projects={panel.office.snapshot.projects}
+      onclose={() => (isCreatingFromTemplate = false)}
+    />
+  {/if}
+  <LoginStartPanel {client} />
+{:else}
+  <main>
+    {#if snapshot.coreError !== null}
+      <StatusPanel title="The app core did not answer">
+        <FailureMessage
+          lead="No connection to the desktop core."
+          message="Open office-harness from its own window. A browser tab has no desktop core."
+        />
+      </StatusPanel>
+    {:else if snapshot.state.status === "loading"}
+      <LoadingView />
+    {:else if snapshot.state.status === "busy"}
+      <BusyView />
+    {:else if snapshot.state.status === "not_reachable"}
+      <NotReachableView
+        action={snapshot.action}
+        onstart={connection.startServer}
+      />
+    {:else if snapshot.state.status === "not_authorized"}
+      <NotAuthorizedView onretry={connection.retry} />
+    {:else if snapshot.state.status === "version_mismatch"}
+      <VersionMismatchView
+        serverVersion={snapshot.state.server_version}
+        appVersion={snapshot.state.app_version}
+        canRestart={snapshot.state.can_restart}
+        action={snapshot.action}
+        onrestart={connection.restartServer}
+      />
+    {/if}
+  </main>
+{/if}
+<!-- The open board view speaks for itself, so that its form dialog can hold
+  the region while it is open. This one is for a result after the view is
+  left. It mounts empty, as soon as the view closes with a change in flight
+  or a notice pending, because a region that is inserted with its text is
+  often not reported; it speaks only what comes after it mounted. -->
+{#if !boardSnapshot.isViewOpen && (boardSnapshot.hasChangesInFlight || boardSnapshot.notice !== null)}
+  <BoardAnnouncer
+    announcement={boardSnapshot.announcement}
+    count={boardSnapshot.announcementCount}
+  />
+{/if}
