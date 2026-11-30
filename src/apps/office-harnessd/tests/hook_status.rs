@@ -89,7 +89,11 @@ async fn output_of_a_waiting_exact_session_makes_no_change_and_no_notification()
     let (office, mut client, agent, poster) = open_agent(REDRAWING_CLI).await;
     poster.report("UserPromptSubmit", "").await;
     poster.report("Stop", "").await;
-    wait_for_status_within(&mut client, &agent, "waiting_for_input", REPORT_LIMIT).await;
+    // The server applies reports and records notifications after it has
+    // answered, and the status already read `waiting_for_input` before the
+    // turn began. The turn's item is stored after its notification, so once
+    // the item is listed the count below holds every notification of the turn.
+    wait_for_item_of_kind(&mut client, "waiting_for_input", Some("turn_stopped")).await;
     let before = notifications_of(&mut client, "waiting_for_input").await;
     let watch_ends = Instant::now() + Duration::from_millis(3500);
     while Instant::now() < watch_ends {
