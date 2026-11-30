@@ -76,9 +76,9 @@ export interface BoardSnapshot {
   /** True while the board view is open; the app mounts the live region by it. */
   isViewOpen: boolean;
   /**
-   * True while a move or a new card waits for its answer, or a move for the
-   * read that follows a lost one; the app mounts the live region by it,
-   * before the result comes.
+   * True while a move, a new card, an edit, or a delete waits for its answer,
+   * or a move for the read that follows a lost one; the app mounts the live
+   * region by it, before the result comes.
    */
   hasChangesInFlight: boolean;
 }
@@ -164,6 +164,12 @@ const NO_ANSWER_CODES: readonly string[] = [
   NOT_CONNECTED,
 ];
 
+const CARD_NOT_FOUND: DeleteOutcome = {
+  deleted: false,
+  message: "",
+  isNotConfirmed: false,
+};
+
 /** A move that this window shows before the office has answered. */
 interface ShownMove {
   status: CardStatus;
@@ -197,6 +203,12 @@ export function createBoardController(
   let snapshot: BoardSnapshot = INITIAL_BOARD;
   let latestRead = 0;
   let pendingCreates = 0;
+  // The edits and deletes that wait for their answer, or for an earlier change
+  // of the same card.
+  let pendingEdits = 0;
+  // The last change of each card that is still in flight (a chain of moves, an
+  // edit, or a delete); the next change of the card starts after it.
+  const chains = new Map<string, Promise<unknown>>();
 
   function displayedCards(): Card[] {
     return [...confirmed.values()]
@@ -212,7 +224,8 @@ export function createBoardController(
       ...snapshot,
       ...changes,
       cards: displayedCards(),
-      hasChangesInFlight: queues.size > 0 || pendingCreates > 0,
+      hasChangesInFlight:
+        queues.size > 0 || pendingCreates > 0 || pendingEdits > 0,
     };
     for (const listener of listeners) listener(snapshot);
   }
@@ -375,6 +388,29 @@ export function createBoardController(
       : texts.refused(title, reason);
   }
 
+  /**
+   * Runs a change of a card after the changes of it that are in flight, so a
+   * window never conflicts with itself. `job` learns whether it waited: then
+   * the version of the answer before is the one to send.
+   */
+  function afterPrevious<T>(
+    cardId: string,
+    job: (hasWaited: boolean) => Promise<T>,
+  ): Promise<T> {
+    const previous = chains.get(cardId);
+    const run =
+      previous === undefined ? job(false) : previous.then(() => job(true));
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    chains.set(cardId, tail);
+    void tail.then(() => {
+      if (chains.get(cardId) === tail) chains.delete(cardId);
+    });
+    return run;
+  }
+
   // ---- moves ------------------------------------------------------------
 
   function showMove(cardId: string, status: CardStatus): void {
@@ -397,10 +433,11 @@ export function createBoardController(
   async function sendMove(card: Card, status: CardStatus): Promise<boolean> {
     try {
       const change = await service.move(card.id, status, card.version);
-      keep(change.card);
-      announceKept(change);
+      // A card that left the board meanwhile is not announced as moved.
+      if (keep(change.card)) announceKept(change);
       return true;
     } catch (rejection) {
+      keepConflictCurrent(rejection);
       const text = failureText(rejection, card.title, {
         notConfirmed: moveNotConfirmedText,
         refused: moveRefusedText,
@@ -408,6 +445,15 @@ export function createBoardController(
       announce(text, { notice: text });
       return false;
     }
+  }
+
+  /** Shows the card as the office keeps it, when the answer was a conflict. */
+  function keepConflictCurrent(rejection: unknown): Card | null {
+    const currentCard = readCard(
+      conflictCurrent(toCoreRequestError(rejection)),
+    );
+    if (currentCard !== null) keep(currentCard);
+    return currentCard;
   }
 
   /** Reverts the moves that wait for a read that got no answer. */
@@ -452,7 +498,12 @@ export function createBoardController(
   ): Promise<void> {
     while (queue.length > 0) {
       const card = confirmed.get(cardId);
-      const isKept = card !== undefined && (await sendMove(card, queue[0]));
+      // The card was deleted while the move waited: there is nothing to send.
+      if (card === undefined) {
+        queue.length = 0;
+        break;
+      }
+      const isKept = await sendMove(card, queue[0]);
       queue.shift();
       if (!isKept) await revertAndRead(cardId, queue);
     }
@@ -473,7 +524,8 @@ export function createBoardController(
     queues.set(cardId, queue);
     queue.push(status);
     showMove(cardId, status);
-    if (!isRunning) await drainQueue(cardId, queue);
+    if (!isRunning)
+      await afterPrevious(cardId, () => drainQueue(cardId, queue));
   }
 
   async function shiftCard(cardId: string, step: -1 | 1): Promise<void> {
@@ -550,38 +602,63 @@ export function createBoardController(
   /** The reason of a refused edit or delete. A conflict names who changed the
    * card, when an agent or the office did, and shows the card as it is now. */
   function reasonOf(rejection: unknown): string {
-    const error = toCoreRequestError(rejection);
-    const currentCard = readCard(conflictCurrent(error));
-    if (currentCard !== null) keep(currentCard);
+    const currentCard = keepConflictCurrent(rejection);
     return conflictText(currentCard, describe(rejection));
   }
 
   /**
    * Saves an edit of a card. `expectedVersion` is the version of the card as
    * the form opened, so a change that anyone made after that is refused
-   * (0029/FR-005). Nothing is shown before the answer.
+   * (0029/FR-005). When it waits for an earlier change of this window, the
+   * version of that answer is sent instead. Nothing is shown before the
+   * answer.
    */
   async function updateCard(
     cardId: string,
     expectedVersion: number,
     edit: CardEdit,
   ): Promise<UpdateOutcome> {
-    const before = confirmed.get(cardId);
-    const title = (edit.title ?? before?.title ?? "").trim();
+    pendingEdits += 1;
     publish({ notice: null, alreadyThere: null, hiddenText: null });
     try {
+      return await afterPrevious(cardId, (hasWaited) =>
+        saveEdit(
+          cardId,
+          hasWaited
+            ? (confirmed.get(cardId)?.version ?? expectedVersion)
+            : expectedVersion,
+          edit,
+        ),
+      );
+    } finally {
+      pendingEdits -= 1;
+      publish();
+    }
+  }
+
+  async function saveEdit(
+    cardId: string,
+    expectedVersion: number,
+    edit: CardEdit,
+  ): Promise<UpdateOutcome> {
+    const before = confirmed.get(cardId);
+    const title = (edit.title ?? before?.title ?? "").trim();
+    try {
       const change = await service.update(cardId, expectedVersion, edit);
-      keep(change.card);
+      const isKept = keep(change.card);
       const fields = change.flag
         ? (Object.keys(edit) as (keyof CardEdit)[]).map(
             (key) => EDIT_FIELD_LABELS[key],
           )
         : [];
-      const hiddenText = hiddenTextOf(change.card);
-      publish({ hiddenText });
-      announceAfterFormCloses(
-        withHidden(savedText(change.card.title, fields), hiddenText),
-      );
+      // A card that left the board meanwhile is not announced as saved.
+      if (isKept) {
+        const hiddenText = hiddenTextOf(change.card);
+        publish({ hiddenText });
+        announceAfterFormCloses(
+          withHidden(savedText(change.card.title, fields), hiddenText),
+        );
+      }
       return { saved: true, card: change.card, changed: change.flag };
     } catch (rejection) {
       const error = toCoreRequestError(rejection);
@@ -600,12 +677,23 @@ export function createBoardController(
     }
   }
 
-  /** Deletes a card after the person confirmed it. */
+  /** Deletes a card after the person confirmed it, once the earlier changes
+   * of the card in this window have answered. */
   async function deleteCard(cardId: string): Promise<DeleteOutcome> {
-    const card = confirmed.get(cardId);
-    if (card === undefined)
-      return { deleted: false, message: "", isNotConfirmed: false };
+    if (!confirmed.has(cardId)) return CARD_NOT_FOUND;
+    pendingEdits += 1;
     publish({ notice: null, alreadyThere: null, hiddenText: null });
+    try {
+      return await afterPrevious(cardId, () => removeCard(cardId));
+    } finally {
+      pendingEdits -= 1;
+      publish();
+    }
+  }
+
+  async function removeCard(cardId: string): Promise<DeleteOutcome> {
+    const card = confirmed.get(cardId);
+    if (card === undefined) return CARD_NOT_FOUND;
     ownDeletes.add(cardId);
     try {
       await service.remove(cardId, card.version);
@@ -619,9 +707,10 @@ export function createBoardController(
       announceAfterFormCloses(deletedText(card.title));
       return { deleted: true };
     } catch (rejection) {
-      ownDeletes.delete(cardId);
-      const error = toCoreRequestError(rejection);
       const isNotConfirmed = isNoAnswer(rejection);
+      // With no answer the delete may be stored, and its event is still ours.
+      if (!isNotConfirmed) ownDeletes.delete(cardId);
+      const error = toCoreRequestError(rejection);
       const reason = reasonOf(rejection);
       // The card is gone: another window or an agent deleted it first.
       if (error.code === "not_found") {
@@ -692,8 +781,11 @@ export function createBoardController(
     /** Tells the controller the project choice, for the places "n of m", the
      * cap text, and the text for a card that left the choice. */
     setProjectFilter(filter: ProjectFilter): void {
+      const isChoiceChange = filter.choice !== projectFilter.choice;
       projectFilter = filter;
-      publish({ hiddenText: null });
+      // The view sets the choice again on every office update; only a new
+      // choice drops the text of a card kept out of the old one.
+      if (isChoiceChange) publish({ hiddenText: null });
     },
 
     /** Calls back for each card that leaves the board, by any sender. */

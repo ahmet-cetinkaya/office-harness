@@ -757,6 +757,175 @@ describe("board controller deletes", () => {
   });
 });
 
+describe("board controller edits and deletes beside moves", () => {
+  const edited = (version: number) => ({
+    card: card({ title: "New", version, seq: 2 }),
+    changed: true,
+  });
+
+  test("an edit and a move of one card queue and never conflict", async () => {
+    const firstMove = deferred<unknown>();
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.move" ? firstMove.promise : edited(3),
+    );
+
+    void controller.moveCard("c1", "doing");
+    const saving = controller.updateCard("c1", 1, { title: "New" });
+    await settle();
+    expect(requests.map((request) => request.kind)).toEqual([
+      "board.list",
+      "board.move",
+    ]);
+
+    firstMove.resolve(moved({}));
+    expect(await saving).toMatchObject({ saved: true });
+    expect(requests.at(-1)).toEqual({
+      kind: "board.update",
+      fields: { card_id: "c1", expected_version: 2, title: "New" },
+    });
+    expect(controller.snapshot.notice).toBeNull();
+  });
+
+  test("a move made while an edit is in flight waits and uses its version", async () => {
+    const edit = deferred<unknown>();
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.update" ? edit.promise : moved({ version: 3 }),
+    );
+
+    void controller.updateCard("c1", 1, { title: "New" });
+    void controller.moveCard("c1", "doing");
+    await settle();
+    expect(requests.map((request) => request.kind)).not.toContain("board.move");
+
+    edit.resolve(edited(2));
+    await settle();
+    expect(requests.at(-1)?.fields).toMatchObject({ expected_version: 2 });
+  });
+
+  test("a delete after a move in flight uses the version of the move and says nothing wrong", async () => {
+    const firstMove = deferred<unknown>();
+    const { controller, requests } = await loaded((kind) =>
+      kind === "board.move" ? firstMove.promise : { card_id: "c1" },
+    );
+
+    void controller.moveCard("c1", "doing");
+    const deleting = controller.deleteCard("c1");
+    await settle();
+    expect(requests.map((request) => request.kind)).not.toContain(
+      "board.delete",
+    );
+
+    firstMove.resolve(moved({}));
+    expect(await deleting).toEqual({ deleted: true });
+    expect(requests.at(-1)).toEqual({
+      kind: "board.delete",
+      fields: { card_id: "c1", expected_version: 2 },
+    });
+    expect(controller.snapshot.notice).toBeNull();
+    expect(controller.snapshot.cards).toHaveLength(0);
+  });
+
+  test("a move made while a delete is in flight is dropped, with no refusal", async () => {
+    const removal = deferred<unknown>();
+    const { controller, requests } = await loaded(() => removal.promise);
+
+    const deleting = controller.deleteCard("c1");
+    void controller.moveCard("c1", "doing");
+    removal.resolve({ card_id: "c1" });
+    expect(await deleting).toEqual({ deleted: true });
+    await settle();
+
+    expect(requests.map((request) => request.kind)).not.toContain("board.move");
+    expect(controller.snapshot.notice).toBeNull();
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+  });
+
+  test("an edit or a delete is a change in flight from its call to its answer", async () => {
+    const answer = deferred<unknown>();
+    const { controller } = await loaded(() => answer.promise);
+
+    const saving = controller.updateCard("c1", 1, { title: "New" });
+    expect(controller.snapshot.hasChangesInFlight).toBe(true);
+    answer.resolve(edited(2));
+    await saving;
+    expect(controller.snapshot.hasChangesInFlight).toBe(false);
+
+    const never = deferred<unknown>();
+    const second = await loaded(() => never.promise);
+    const deleting = second.controller.deleteCard("c1");
+    expect(second.controller.snapshot.hasChangesInFlight).toBe(true);
+    never.resolve({ card_id: "c1" });
+    await deleting;
+    expect(second.controller.snapshot.hasChangesInFlight).toBe(false);
+  });
+
+  test("a delete with no answer keeps its mark, so its event is not another window's", async () => {
+    const { controller, push } = await loaded(() => new Promise(() => {}));
+    const removals: boolean[] = [];
+    controller.subscribeRemovals((removal) => removals.push(removal.isOwn));
+
+    const outcome = await controller.deleteCard("c1");
+    expect(outcome).toMatchObject({ deleted: false, isNotConfirmed: true });
+    push({
+      type: "board.card_deleted",
+      card_id: "c1",
+      title: "Fix it",
+      changer: { kind: "person" },
+    });
+
+    expect(removals).toEqual([true]);
+  });
+
+  test("a refused delete drops its mark", async () => {
+    const { controller, push } = await loaded(() => {
+      throw refusal;
+    });
+    const removals: boolean[] = [];
+    controller.subscribeRemovals((removal) => removals.push(removal.isOwn));
+
+    await controller.deleteCard("c1");
+    push({
+      type: "board.card_deleted",
+      card_id: "c1",
+      title: "Fix it",
+      changer: { kind: "person" },
+    });
+
+    expect(removals).toEqual([false]);
+  });
+
+  test("a move answered for a card an agent deleted meanwhile announces nothing", async () => {
+    const answer = deferred<unknown>();
+    const { controller, push } = await loaded(() => answer.promise);
+
+    void controller.moveCard("c1", "doing");
+    push({
+      type: "board.card_deleted",
+      card_id: "c1",
+      title: "Fix it",
+      changer: { kind: "agent", name: "Lead" },
+    });
+    answer.resolve(moved({}));
+    await settle();
+
+    expect(controller.snapshot.announcement).toBe("Lead deleted Fix it");
+  });
+
+  test("a move refused as a conflict shows the card as the office keeps it", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError("conflict", "changed", {
+        current: toWire(
+          card({ title: "By the lead", version: 3, revision: 3 }),
+        ),
+      });
+    });
+
+    await controller.moveCard("c1", "doing");
+
+    expect(controller.snapshot.cards[0].title).toBe("By the lead");
+  });
+});
+
 describe("board controller order of what arrives", () => {
   test("a clear that raises no version wins over an older state, in both orders", async () => {
     const older = linked({ version: 2, revision: 2 });
@@ -797,6 +966,25 @@ describe("board controller order of what arrives", () => {
     await controller.load();
 
     expect(controller.snapshot.cards).toHaveLength(0);
+  });
+});
+
+describe("board controller project choice", () => {
+  test("an equal choice keeps the text of a kept card, a different one clears it", async () => {
+    const { controller } = await loaded(
+      () => ({ card: linked({ projectId: "p2", version: 2 }), changed: true }),
+      [linked()],
+    );
+    controller.setProjectFilter({ choice: "p1", label: "Docs" });
+    await controller.updateCard("c1", 1, { projectId: "p2" });
+    const text = "Fix it is kept and is not visible under Docs";
+    expect(controller.snapshot.hiddenText).toBe(text);
+
+    controller.setProjectFilter({ choice: "p1", label: "Docs" });
+    expect(controller.snapshot.hiddenText).toBe(text);
+
+    controller.setProjectFilter({ choice: null, label: null });
+    expect(controller.snapshot.hiddenText).toBeNull();
   });
 });
 

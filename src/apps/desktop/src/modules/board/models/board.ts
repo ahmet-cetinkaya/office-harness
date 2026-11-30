@@ -308,3 +308,12 @@ export function addRefusedText(title: string, reason: string): string {
 export function addNotConfirmedText(title: string, reason: string): string {
   return `Not confirmed: ${title} may not have been added. ${reason}`;
 }
+
+/** What a form says after a new card got no answer. */
+export const ADD_NOT_CONFIRMED_HINT =
+  "The card may have been saved. Save again to check: a repeated save keeps one card.";
+
+/** What a form says after an edit got no answer: a save has no request key,
+ * so a second one is not a safe check. */
+export const EDIT_NOT_CONFIRMED_HINT =
+  "The change may have been kept, and the window shows the board again when the server answers. Saving again may be refused as changed in another window.";

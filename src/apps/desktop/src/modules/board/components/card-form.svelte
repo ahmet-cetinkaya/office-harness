@@ -8,7 +8,9 @@
   import TextField from "$shared/ui/text-field.svelte";
   import type { FieldFailure } from "../../../core/api";
   import {
+    ADD_NOT_CONFIRMED_HINT,
     COLUMNS,
+    EDIT_NOT_CONFIRMED_HINT,
     type Card,
     type CardEdit,
     type CardStatus,
@@ -68,11 +70,12 @@
     assignee_id: "assignee",
   };
   const uid = $props.id();
-  const NOT_CONFIRMED_HINT =
-    "The card may have been saved. Save again to check: a repeated save keeps one card.";
 
   // svelte-ignore state_referenced_locally
   const isEdit = card !== undefined;
+  const NOT_CONFIRMED_HINT = isEdit
+    ? EDIT_NOT_CONFIRMED_HINT
+    : ADD_NOT_CONFIRMED_HINT;
   // A link to a project or an agent that is no longer in the office shows as
   // none, and a link that the person does not touch is never sent, so a gone
   // link never blocks a save (0029/FR-002).

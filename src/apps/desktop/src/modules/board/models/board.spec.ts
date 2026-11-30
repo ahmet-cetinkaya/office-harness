@@ -2,6 +2,8 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  ADD_NOT_CONFIRMED_HINT,
+  EDIT_NOT_CONFIRMED_HINT,
   cardsIn,
   changerText,
   conflictText,
@@ -166,5 +168,13 @@ describe("who changed a card", () => {
     );
     expect(conflictText(by({ kind: "person" }), "fallback")).toBe("fallback");
     expect(conflictText(null, "fallback")).toBe("fallback");
+  });
+});
+
+describe("not confirmed hints", () => {
+  test("the hint of an edit does not promise that a repeated save keeps one card", () => {
+    expect(ADD_NOT_CONFIRMED_HINT).toContain("a repeated save keeps one card");
+    expect(EDIT_NOT_CONFIRMED_HINT).not.toContain("keeps one card");
+    expect(EDIT_NOT_CONFIRMED_HINT).toContain("changed in another window");
   });
 });
