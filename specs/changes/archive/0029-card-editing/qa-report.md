@@ -1,6 +1,6 @@
 # 0029 and 0030 QA report
 
-This report covers 0029 (card editing) and 0030 (board agent access). The two changes release together. The precedent is the [0027 and 0028 report](../archive/0027-task-board/qa-report.md).
+This report covers 0029 (card editing) and 0030 (board agent access). The two changes release together. The precedent is the [0027 and 0028 report](../0027-task-board/qa-report.md).
 
 ## Summary
 

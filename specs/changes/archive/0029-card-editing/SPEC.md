@@ -1,8 +1,8 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: task-board
-plan: specs/changes/0029-card-editing/PLAN.md
+plan: specs/changes/archive/0029-card-editing/PLAN.md
 ---
 
 # 0029: Card editing

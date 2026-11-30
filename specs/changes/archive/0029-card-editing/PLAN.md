@@ -1,7 +1,7 @@
 ---
-status: approved
-spec: specs/changes/0029-card-editing/SPEC.md
-also_spec: specs/changes/0030-board-agent-access/SPEC.md
+status: completed
+spec: specs/changes/archive/0029-card-editing/SPEC.md
+also_spec: specs/changes/archive/0030-board-agent-access/SPEC.md
 commits: per-task
 ---
 
@@ -132,7 +132,7 @@ Phased delivery into one umbrella branch `feat/0029-board-editing` (recommended;
 | T10 | `D/modules/board/{views,components}/**`, `D/shared/ui/project-switcher.svelte`, `D/modules/panel/components/**` | `feat(desktop): add the edit form, the delete confirmation, and the project choice` |
 | T11 | `D/app.svelte`, `D/modules/panel/**`, `D/modules/office-scene/state/last-view.ts`, `D/modules/hold/models/limits.ts`, `D/modules/audit/models/action-entry.ts`, `D/../e2e/support/mock-core.ts` | `feat(desktop): wire the board to the shared project choice and the new limit` |
 | T12 | `D/../e2e/board-editing.spec.ts`, `D/../e2e/board-agents.spec.ts` | `test(desktop): cover card editing and agent changes in the browser` |
-| T13 | `specs/changes/0029-card-editing/qa-report.md` | `docs(specs): add the card editing and agent access QA report` |
+| T13 | `specs/changes/archive/0029-card-editing/qa-report.md` | `docs(specs): add the card editing and agent access QA report` |
 | T14 | `docs/ARCHITECTURE.md` | `docs(architecture): add board editing, agent access, and the new limit` |
 | T15 | `specs/**` (living specs, archive moves) | `docs(specs): ship card editing and board agent access` |
 
@@ -184,7 +184,7 @@ In: specs 0029 and 0030 as approved, including the four MODIFIED requirements of
 **T12 e2e** (deps: T11). `D/../e2e/board-editing.spec.ts`: keyboard-only edit of title, note, project, assignee, and status, each shown in a second page within 2 s (0029/SC-001); 5 refusals with field and rule (SC-002); an assignee, a project, and a temp that ends clear 3 cards with the other fields unchanged (SC-003); delete with Escape in 5 of 5 and a confirmed delete that leaves both pages within 2 s with the focus rule (SC-004); 10 stale or deleted edits refused with the reason (SC-005); 10 edits and deletes in the live region within 1 s, 0 terminal inputs (SC-006); 3 projects and 30 cards, 3 picks, All, a card with no project, and 5 cards saved under another project (SC-007); the form refusal when a link is deleted while the form is open; the cap text; the shared choice with the panel and from the scene; the not-confirmed edit and delete. `D/../e2e/board-agents.spec.ts`: an agent's create, edit, move, and delete shown with the changer, silent except the delete (0030/SC-001, SC-006); the changer texts for person, agent, and office (SC-005); the conflict text that names the agent; the limit entry in the settings and the delete label in the agent details. Axe, 360 px, and 200% zoom on the new elements.
 - Acceptance: all green on the plain Linux run; flaky-free in 10 repeats with the usual worker count.
 
-**T13 Real run and QA report** (deps: T12 and phase 2 in the umbrella). On Linux with the real server and the app: edit, delete, project choice, and restart; a delete of an agent, of a temp that ends, and of a project, each clearing the cards; two real clients for the stale edit and the 2 s live update; a real lead agent and a real member agent session using the agent helper (the role rule, a hold, the limit of 20, a stale version, a delete and its record and announcement); the stop of the real server with an edit in flight; the keys F2 and Delete; the 5-card real run of 0030/SC-005. Write `specs/changes/0029-card-editing/qa-report.md` (it covers 0030 too) with one row per SC and PB of both specs, the commands, the evidence folder, the Linux live-region residual, and the waived macOS and Windows rows.
+**T13 Real run and QA report** (deps: T12 and phase 2 in the umbrella). On Linux with the real server and the app: edit, delete, project choice, and restart; a delete of an agent, of a temp that ends, and of a project, each clearing the cards; two real clients for the stale edit and the 2 s live update; a real lead agent and a real member agent session using the agent helper (the role rule, a hold, the limit of 20, a stale version, a delete and its record and announcement); the stop of the real server with an edit in flight; the keys F2 and Delete; the 5-card real run of 0030/SC-005. Write `specs/changes/archive/0029-card-editing/qa-report.md` (it covers 0030 too) with one row per SC and PB of both specs, the commands, the evidence folder, the Linux live-region residual, and the waived macOS and Windows rows.
 - Acceptance: every SC has a PASS with evidence or a stated GAP; none is marked PASS unrun.
 
 **T14 Architecture doc** (deps: T13). `docs/ARCHITECTURE.md`: the two new requests, the event, the table columns and the script, the agent board path, the new setting, the new action kind, and the module hook list of D8.
