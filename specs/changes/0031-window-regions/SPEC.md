@@ -2,7 +2,7 @@
 status: approved
 shape: full
 capability: agent-panel
-plan:
+plan: specs/changes/0031-window-regions/PLAN.md
 supersedes: 0003/FR-008 (as modified by 0005), 0005/FR-001, 0005/FR-006, 0008/FR-004, 0008/FR-010, 0005/SC-005, 0005/SC-006, 0005/PB-2, 0027/PB-7
 ---
 
