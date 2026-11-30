@@ -257,11 +257,13 @@
     <SelectField
       label="Project"
       options={projectOptions}
+      errorId={errorId("project_id")}
       bind:value={values.project}
     />
     <SelectField
       label="Assignee"
       options={assigneeOptions}
+      errorId={errorId("assignee_id")}
       bind:value={values.assignee}
     />
 

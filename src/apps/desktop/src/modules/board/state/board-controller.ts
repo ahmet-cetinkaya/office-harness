@@ -190,6 +190,12 @@ export function createBoardController(
   const service = createBoardService(client, changeTimeoutMs);
   const confirmed = new Map<string, Card>();
   const shown = new Map<string, ShownMove>();
+  // The version of the last answer of this window's own change of a card, for
+  // as long as the card has changes in flight. It is kept even when a newer
+  // event already replaced the card. A change that waited sends it,
+  // not a version that an event brought meanwhile, so another window's change
+  // is refused and never overwritten.
+  const answeredVersions = new Map<string, number>();
   // The targets of the moves of a card that still wait; the first is in flight.
   const queues = new Map<string, CardStatus[]>();
   const listeners = new Set<(snapshot: BoardSnapshot) => void>();
@@ -406,7 +412,9 @@ export function createBoardController(
     );
     chains.set(cardId, tail);
     void tail.then(() => {
-      if (chains.get(cardId) === tail) chains.delete(cardId);
+      if (chains.get(cardId) !== tail) return;
+      chains.delete(cardId);
+      answeredVersions.delete(cardId);
     });
     return run;
   }
@@ -432,11 +440,17 @@ export function createBoardController(
   /** Sends one move; resolves to whether the office kept (or knew) it. */
   async function sendMove(card: Card, status: CardStatus): Promise<boolean> {
     try {
-      const change = await service.move(card.id, status, card.version);
+      const change = await service.move(
+        card.id,
+        status,
+        answeredVersions.get(card.id) ?? card.version,
+      );
       // A card that left the board meanwhile is not announced as moved.
+      answeredVersions.set(card.id, change.card.version);
       if (keep(change.card)) announceKept(change);
       return true;
     } catch (rejection) {
+      answeredVersions.delete(card.id);
       keepConflictCurrent(rejection);
       const text = failureText(rejection, card.title, {
         notConfirmed: moveNotConfirmedText,
@@ -484,6 +498,7 @@ export function createBoardController(
   ): Promise<void> {
     queue.length = 0;
     shown.delete(cardId);
+    answeredVersions.delete(cardId);
     publish();
     try {
       await showList(++latestRead, service.listWithinTimeout);
@@ -625,7 +640,7 @@ export function createBoardController(
         saveEdit(
           cardId,
           hasWaited
-            ? (confirmed.get(cardId)?.version ?? expectedVersion)
+            ? (answeredVersions.get(cardId) ?? expectedVersion)
             : expectedVersion,
           edit,
         ),
@@ -645,6 +660,7 @@ export function createBoardController(
     const title = (edit.title ?? before?.title ?? "").trim();
     try {
       const change = await service.update(cardId, expectedVersion, edit);
+      answeredVersions.set(cardId, change.card.version);
       const isKept = keep(change.card);
       const fields = change.flag
         ? (Object.keys(edit) as (keyof CardEdit)[]).map(
@@ -661,6 +677,7 @@ export function createBoardController(
       }
       return { saved: true, card: change.card, changed: change.flag };
     } catch (rejection) {
+      answeredVersions.delete(cardId);
       const error = toCoreRequestError(rejection);
       const isNotConfirmed = isNoAnswer(rejection);
       const problems = fieldFailures(error);
@@ -696,7 +713,10 @@ export function createBoardController(
     if (card === undefined) return CARD_NOT_FOUND;
     ownDeletes.add(cardId);
     try {
-      await service.remove(cardId, card.version);
+      await service.remove(
+        cardId,
+        answeredVersions.get(cardId) ?? card.version,
+      );
       forget({
         cardId,
         title: card.title,
