@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import {
+    changerText,
     columnLabel,
     moveTargets,
     neighbourStatus,
@@ -17,13 +18,28 @@
     card: Card;
     /** "Column, n of m", the description of the card for assistive tech. */
     description: string;
+    /** The current names of the card's project and assignee, as text. */
+    projectName: string | null;
+    assigneeName: string | null;
     onopen: () => void;
+    onedit: () => void;
+    ondelete: () => void;
     onmove: (status: CardStatus) => void;
     /** Alt+Left (-1) and Alt+Right (1) on the focused card. */
     onshift: (step: -1 | 1) => void;
   }
 
-  let { card, description, onopen, onmove, onshift }: Props = $props();
+  let {
+    card,
+    description,
+    projectName,
+    assigneeName,
+    onopen,
+    onedit,
+    ondelete,
+    onmove,
+    onshift,
+  }: Props = $props();
 
   const uid = $props.id();
   const menuId = `${uid}-actions`;
@@ -57,6 +73,18 @@
     onopen();
   }
 
+  function edit(): void {
+    isMenuOpen = false;
+    titleButton?.focus();
+    onedit();
+  }
+
+  function remove(): void {
+    isMenuOpen = false;
+    titleButton?.focus();
+    ondelete();
+  }
+
   function moveTo(status: CardStatus): void {
     isMenuOpen = false;
     onmove(status);
@@ -67,6 +95,16 @@
       event.stopPropagation();
       isMenuOpen = false;
       actionsButton?.focus();
+      return;
+    }
+    if (event.key === "F2" && !event.altKey && !event.ctrlKey) {
+      event.preventDefault();
+      edit();
+      return;
+    }
+    if (event.key === "Delete" && !isMenuOpen) {
+      event.preventDefault();
+      remove();
       return;
     }
     const step = SHIFT_KEYS[event.key];
@@ -105,7 +143,14 @@
   >
     {card.title}
   </button>
-  <p id={descriptionId} class="text-sm text-neutral-700">{description}</p>
+  <div id={descriptionId} class="flex flex-col gap-1 text-sm text-neutral-700">
+    <p>{description}</p>
+    {#if projectName !== null}<p dir="auto">Project: {projectName}</p>{/if}
+    {#if assigneeName !== null}<p dir="auto">
+        Assigned to: {assigneeName}
+      </p>{/if}
+    <p dir="auto">{changerText(card.changer)}</p>
+  </div>
   <div>
     <Button
       variant="secondary"
@@ -118,6 +163,7 @@
   {#if isMenuOpen}
     <ul id={menuId} class="flex flex-col gap-2">
       <li><Button variant="secondary" onclick={open}>Open</Button></li>
+      <li><Button variant="secondary" onclick={edit}>Edit</Button></li>
       {#if previous !== null}
         <li>
           <Button variant="secondary" onclick={() => moveTo(previous)}>
@@ -139,6 +185,7 @@
           </Button>
         </li>
       {/each}
+      <li><Button variant="danger" onclick={remove}>Delete</Button></li>
     </ul>
   {/if}
 </li>

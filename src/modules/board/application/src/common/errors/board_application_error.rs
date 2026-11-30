@@ -16,7 +16,7 @@ pub enum BoardApplicationError {
     /// The card changed after the window last saw it; `current` is the card
     /// as the office keeps it now.
     #[error("the card changed in another window")]
-    Conflict { current: CardSummary },
+    Conflict { current: Box<CardSummary> },
     #[error("the card is gone")]
     NotFound,
     #[error("storage failure: {message}")]

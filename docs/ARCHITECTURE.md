@@ -80,13 +80,13 @@ Boundaries follow the spec entities. A new module is added when a change needs a
 | `access` | The office token, the challenge and proofs, token regeneration, and the owner-only file rules | `token.` | 0001 |
 | `agent` | Agents, projects, office additions, sessions, the status state machine, settings, the CLI adapters (`claude`, `codex`, `gemini`, `opencode`, generic), own git worktrees and their dependency links, the read-only file view, and finished temps | `agent.`, `project.`, `session.`, `settings.` | 0001, 0010, 0011, 0016, 0018, 0019, 0020, 0021, 0024 |
 | `terminal` | PTY processes, the server-side screen emulator, the capped output store, terminal-query answers, attach, input, resize, and the process inspection that the sweep reads | `terminal.` | 0001, 0017 |
-| `audit` | Action record entries: actor, target, action, time, and result | `agent.actions` (one request) | 0001, 0007 |
-| `hierarchy` | Roles, teams, the parent tree, directives, upward reports, subtree reads, and the hold switch | `team.`, `hierarchy.` (and the agent-side `lead` and `subtree` calls) | 0002, 0007, 0012, 0014, 0015 |
+| `audit` | Action record entries: actor, target, action, time, and result; the delete of a board card by an agent is one kind of entry (`board_card_delete`, the card's title in the detail) | `agent.actions` (one request) | 0001, 0007, 0030 |
+| `hierarchy` | Roles, teams, the parent tree, directives, upward reports, subtree reads, the hold switch, and the rate limits (the limit of board changes by one agent, `limit_board_changes_per_agent`, counts each change that the office keeps and gives its slot back when a request keeps nothing) | `team.`, `hierarchy.` (and the agent-side `lead` and `subtree` calls) | 0002, 0007, 0012, 0014, 0015, 0030 |
 | `notification` | Notifications, their read state, and the Needs-you queue | `notification.`, `needs_you.` | 0003, 0008 |
 | `schedule` | The person's schedules: repeat and due-time rules, next due times, run history, and the schedule cap | `schedule.` | 0025 |
 | `secret` | Sealed secret values and their grants to agents; the store key lives in the OS keyring, with a key file as the fallback | `secret.` | 0026 |
 | `template` | Saved agent and team definitions | `template.` | 0009 |
-| `board` | The office's task board: cards with a title, a note, and one of four statuses, their order and version, the card cap, and the one lock that makes each change run alone. The agent connection is refused the whole prefix. | `board.` | 0027, 0028 |
+| `board` | The office's task board: cards with a title, a note, one of four statuses, a project and an assignee (ids that the host checks), who changed the card last, their order, version, and revision, the card cap, and the one lock that makes each change run alone. It never names the agent or project module: the host tells it which agents and projects exist, and clears the links to one that is gone. A CEO or team lead agent reaches it through the agent connection; the host checks the role, the hold, and the limit of board changes first. | `board.` (`list`, `get`, `create`, `update`, `move`, `delete`; events `board.card_changed` and `board.card_deleted`) | 0027, 0028, 0029, 0030 |
 | (later) `machine` | Machines that join the office from another computer | | parked, 0006 |
 | (later) `meeting` | Meetings with chosen agents and presets | | parked, 0004 |
 
@@ -299,7 +299,7 @@ The full rules are in [the client protocol](../specs/changes/archive/0001-office
 
 ### Request routing
 
-A connection reads each request and sends it by the prefix of its type. `terminal.` goes to the terminal gateway of the connection. Every other prefix goes to the gateway of the module that owns it (`AgentGateway`, `BoardGateway`, `HierarchyGateway`, `HoldGateway`, `NotificationGateway`, `ResumeGateway`, `ScheduleGateway`, `SecretGateway`, `TempGateway`, `TemplateGateway`), and `token.` goes to `access`. The gateways live in `office-harnessd/src/server/*_requests.rs` and call the use cases of the module. An event reaches every connected client through the event hub (`server/event_hub.rs`).
+A connection reads each request and sends it by the prefix of its type. `terminal.` goes to the terminal gateway of the connection. Every other prefix goes to the gateway of the module that owns it (`AgentGateway`, `BoardGateway` (the agent connection reaches it only through `agent_board.rs`, after the role, hold, and limit checks), `HierarchyGateway`, `HoldGateway`, `NotificationGateway`, `ResumeGateway`, `ScheduleGateway`, `SecretGateway`, `TempGateway`, `TemplateGateway`), and `token.` goes to `access`. The gateways live in `office-harnessd/src/server/*_requests.rs` and call the use cases of the module. An event reaches every connected client through the event hub (`server/event_hub.rs`).
 
 ### Request flow: start an agent
 
@@ -379,7 +379,7 @@ There is one data folder per OS user, chosen by the `directories` crate (or by `
 └── worktrees/           # own git worktrees of agents (agent)
 ```
 
-- **One database file, one owner per table.** Each module's tables carry its prefix: `agent_`, `audit_`, `hierarchy_`, `notification_`, `schedule_`, `secret_`, `template_`, `board_`. Each module has its own migration ledger table (`<module>_schema_version`; the board's is `board_schema_version`, and its one table is `board_cards`) and its own forward-only migrations, so modules stay independent. SQLite has no schemas, so this replaces the per-module schema that a server database would use. A bridge never joins tables of two modules.
+- **One database file, one owner per table.** Each module's tables carry its prefix: `agent_`, `audit_`, `hierarchy_`, `notification_`, `schedule_`, `secret_`, `template_`, `board_`. Each module has its own migration ledger table (`<module>_schema_version`; the board's is `board_schema_version`, and its one table is `board_cards`; script 0002 adds the project, the assignee, the changer, and the revision) and its own forward-only migrations, so modules stay independent. SQLite has no schemas, so this replaces the per-module schema that a server database would use. A bridge never joins tables of two modules.
 - **Writes run in one transaction per command.** A full disk produces a `storage.error` event, and the agents keep running.
 - **Backup and removal:**
   - Stop the server, then copy the data folder to back it up.

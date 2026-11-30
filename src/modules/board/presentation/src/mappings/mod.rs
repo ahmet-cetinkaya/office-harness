@@ -2,4 +2,6 @@
 
 mod board_json;
 
-pub use board_json::{card_changed_event, card_json, card_summary_json, rules_json};
+pub use board_json::{
+    card_changed_event, card_deleted_event, card_json, card_summary_json, changer_json, rules_json,
+};

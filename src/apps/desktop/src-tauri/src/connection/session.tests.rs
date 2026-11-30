@@ -61,22 +61,54 @@ fn a_failure_keeps_the_code_and_the_message() {
     );
 }
 
-#[test]
-fn a_failure_keeps_the_failing_fields() {
-    let inbound = classify_frame(
-        r#"{"id":4,"ok":false,"error":{"code":"invalid","message":"bad","fields":[{"field":"name","rule":"blank","message":"must not be blank"}]}}"#,
-    );
-
+fn failure_fields(frame: &str) -> Option<Value> {
     let Inbound::Response {
         outcome: Err(error),
         ..
-    } = inbound
+    } = classify_frame(frame)
     else {
         panic!("a failure is expected");
     };
-    let fields = error.fields.expect("the fields are kept");
-    assert_eq!(fields[0].field, "name");
-    assert_eq!(fields[0].rule, "blank");
+    error.fields
+}
+
+#[test]
+fn a_failure_keeps_the_failing_fields_as_sent() {
+    let fields = failure_fields(
+        r#"{"id":4,"ok":false,"error":{"code":"invalid","message":"bad","fields":[{"field":"name","rule":"blank","message":"must not be blank"}]}}"#,
+    );
+
+    assert_eq!(
+        fields,
+        Some(json!([{"field": "name", "rule": "blank", "message": "must not be blank"}]))
+    );
+}
+
+#[test]
+fn a_cap_entry_and_the_current_card_of_a_conflict_reach_the_caller_as_sent() {
+    let cap = failure_fields(
+        r#"{"id":4,"ok":false,"error":{"code":"invalid","message":"full","fields":[{"cap":200}]}}"#,
+    );
+    let current = failure_fields(
+        r#"{"id":5,"ok":false,"error":{"code":"conflict","message":"changed","fields":{"current":{"id":"c1","version":3,"changer":{"kind":"agent","name":"Lead"}}}}}"#,
+    );
+
+    assert_eq!(cap, Some(json!([{"cap": 200}])));
+    assert_eq!(
+        current,
+        Some(
+            json!({"current": {"id": "c1", "version": 3, "changer": {"kind": "agent", "name": "Lead"}}})
+        )
+    );
+}
+
+#[test]
+fn a_failure_without_fields_or_with_null_fields_has_none() {
+    let without = failure_fields(r#"{"id":4,"ok":false,"error":{"code":"x","message":"m"}}"#);
+    let null =
+        failure_fields(r#"{"id":4,"ok":false,"error":{"code":"x","message":"m","fields":null}}"#);
+
+    assert_eq!((without, null), (None, None));
 }
 
 #[test]

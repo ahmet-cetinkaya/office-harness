@@ -465,6 +465,165 @@ fn the_exact_limit_passes_and_the_next_action_is_refused() {
     assert_eq!(fixture.recorder.count(is_held), 0);
 }
 
+fn set_board_limit(fixture: &Fixture, allowed: u32) {
+    locked(&fixture.limits.0).board_change = allowed;
+}
+
+#[test]
+fn a_board_change_passes_up_to_the_limit_and_the_next_is_refused_with_its_value() {
+    let fixture = fixture();
+    for _ in 0..RateLimits::default().board_change {
+        fixture
+            .service
+            .reserve_board_change(id(LEAD), &rows())
+            .expect("within the limit");
+    }
+    let refusal = fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .unwrap_err();
+    assert!(refusal.reason.contains("board changes by one agent"));
+    assert!(refusal.reason.contains("allows 20 per 60 seconds"));
+}
+
+#[test]
+fn a_released_slot_is_free_again_and_a_read_takes_none() {
+    let fixture = fixture();
+    set_board_limit(&fixture, 1);
+    for _ in 0..5 {
+        assert_eq!(fixture.service.read_refusal(id(LEAD), &rows()), None);
+    }
+    let slot = fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .expect("first");
+    assert!(
+        fixture
+            .service
+            .reserve_board_change(id(LEAD), &rows())
+            .is_err()
+    );
+    fixture.service.release_board_change(slot);
+    fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .expect("the released slot is free");
+}
+
+#[test]
+fn releasing_the_first_of_two_reservations_in_flight_keeps_the_second() {
+    let fixture = fixture();
+    set_board_limit(&fixture, 2);
+    let first = fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .expect("first");
+    fixture.advance(1);
+    fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .expect("second");
+    fixture.service.release_board_change(first);
+    fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .expect("one slot is free");
+    assert!(
+        fixture
+            .service
+            .reserve_board_change(id(LEAD), &rows())
+            .is_err()
+    );
+}
+
+#[test]
+fn a_hold_refuses_a_board_change_and_a_read_first_and_counts_nothing() {
+    let fixture = fixture();
+    fixture
+        .service
+        .set_hold(HoldScope::Agent(id(LEAD)))
+        .expect("hold");
+    for _ in 0..10 {
+        assert!(
+            fixture
+                .service
+                .reserve_board_change(id(LEAD), &rows())
+                .unwrap_err()
+                .reason
+                .contains("on hold")
+        );
+        assert!(
+            fixture
+                .service
+                .read_refusal(id(LEAD), &rows())
+                .is_some_and(|reason| reason.contains("on hold"))
+        );
+    }
+    fixture
+        .service
+        .release_hold(HoldScope::Agent(id(LEAD)))
+        .expect("release");
+    for _ in 0..RateLimits::default().board_change {
+        fixture
+            .service
+            .reserve_board_change(id(LEAD), &rows())
+            .expect("the whole allowance is free");
+    }
+    assert_eq!(fixture.recorder.count(is_notification), 0);
+}
+
+#[test]
+fn an_office_hold_refuses_the_board_for_every_agent() {
+    let fixture = fixture();
+    fixture.service.set_hold(HoldScope::Office).expect("hold");
+    assert!(fixture.service.read_refusal(id(MEMBER), &rows()).is_some());
+    assert!(
+        fixture
+            .service
+            .reserve_board_change(id(MEMBER), &rows())
+            .is_err()
+    );
+}
+
+#[test]
+fn the_third_board_limit_refusal_holds_the_caller() {
+    let fixture = fixture();
+    set_board_limit(&fixture, 1);
+    fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .expect("first");
+    for _ in 0..AUTO_HOLD_REFUSAL_COUNT {
+        fixture
+            .service
+            .reserve_board_change(id(LEAD), &rows())
+            .unwrap_err();
+    }
+    assert_eq!(fixture.recorder.count(is_held), 1);
+    assert_eq!(fixture.recorder.count(is_notification), 1);
+}
+
+#[test]
+fn a_changed_board_limit_applies_to_the_next_change() {
+    let fixture = fixture();
+    set_board_limit(&fixture, 1);
+    fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .expect("first");
+    assert!(
+        fixture
+            .service
+            .reserve_board_change(id(LEAD), &rows())
+            .is_err()
+    );
+    set_board_limit(&fixture, 5);
+    fixture
+        .service
+        .reserve_board_change(id(LEAD), &rows())
+        .expect("the new limit applies");
+}
+
 /// Refuses every create the way the agent module refuses one at the
 /// temporary-agent cap (0020/FR-003).
 struct CapRefusingCreator;

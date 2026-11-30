@@ -34,7 +34,17 @@ fn new_card(number: u128, status: CardStatus) -> NewCard {
         title: CardTitle::parse(&format!("card {number}")).expect("title"),
         note: CardNote::parse("a note\nwith\ttabs").expect("note"),
         status,
+        project_id: None,
+        assignee_id: None,
+        changer: Changer::Person,
         request_key: format!("key-{number}"),
+    }
+}
+
+fn status_patch(status: CardStatus) -> CardPatch {
+    CardPatch {
+        status: Some(status),
+        ..CardPatch::default()
     }
 }
 
@@ -47,9 +57,9 @@ fn memory_repository() -> BoardRepository {
 }
 
 #[test]
-fn the_ledger_has_its_own_name_and_one_script() {
+fn the_ledger_has_its_own_name_and_two_scripts() {
     assert_eq!(LEDGER_TABLE, "board_schema_version");
-    assert_eq!(SCRIPTS.len(), 1);
+    assert_eq!(SCRIPTS.len(), 2);
 }
 
 #[test]
@@ -61,13 +71,13 @@ fn insert_keeps_version_one_and_the_next_seq() {
     let second = repository
         .insert(&new_card(2, CardStatus::Done))
         .expect("second");
-    assert_eq!((first.seq, first.version), (1, 1));
+    assert_eq!((first.seq, first.version, first.revision), (1, 1, 1));
     assert_eq!(second.seq, 2);
     assert_eq!(first.note.as_str(), "a note\nwith\ttabs");
 }
 
 #[test]
-fn update_status_takes_the_next_seq_and_raises_only_this_version() {
+fn a_status_change_takes_the_next_seq_and_raises_only_this_version() {
     let repository = memory_repository();
     let first = repository
         .insert(&new_card(1, CardStatus::Todo))
@@ -76,20 +86,24 @@ fn update_status_takes_the_next_seq_and_raises_only_this_version() {
         .insert(&new_card(2, CardStatus::Todo))
         .expect("second");
     let moved = repository
-        .update_status(first.id, CardStatus::Doing)
+        .update(first.id, &status_patch(CardStatus::Doing), &Changer::Person)
         .expect("move")
         .expect("card");
     assert_eq!(moved.status, CardStatus::Doing);
-    assert_eq!((moved.seq, moved.version), (3, 2));
+    assert_eq!((moved.seq, moved.version, moved.revision), (3, 2, 2));
     let untouched = repository.get(second.id).expect("get").expect("card");
     assert_eq!((untouched.seq, untouched.version), (2, 1));
 }
 
 #[test]
-fn update_status_of_a_missing_card_changes_nothing() {
+fn an_update_of_a_missing_card_changes_nothing() {
     let repository = memory_repository();
     let moved = repository
-        .update_status(CardId::from_u128(9), CardStatus::Done)
+        .update(
+            CardId::from_u128(9),
+            &status_patch(CardStatus::Done),
+            &Changer::Person,
+        )
         .expect("move");
     assert_eq!(moved, None);
     assert_eq!(repository.count(), Ok(0));
@@ -139,7 +153,7 @@ fn the_list_has_no_notes_and_follows_seq() {
         .insert(&new_card(2, CardStatus::Todo))
         .expect("second");
     repository
-        .update_status(first.id, CardStatus::Done)
+        .update(first.id, &status_patch(CardStatus::Done), &Changer::Person)
         .expect("move");
     let ids: Vec<_> = repository
         .list()
@@ -170,7 +184,11 @@ fn a_full_board_with_long_notes_reads_back_the_same_after_a_reopen() {
         kept.push(first.insert(&card).expect("insert"));
     }
     first
-        .update_status(kept[0].id, CardStatus::Done)
+        .update(
+            kept[0].id,
+            &status_patch(CardStatus::Done),
+            &Changer::Person,
+        )
         .expect("move");
     kept[0] = first.get(kept[0].id).expect("get").expect("card");
     let expected_order: Vec<_> = kept.iter().map(|card| card.seq).collect();
@@ -186,4 +204,129 @@ fn a_full_board_with_long_notes_reads_back_the_same_after_a_reopen() {
     let mut sorted = expected_order;
     sorted.sort_unstable();
     assert_eq!(listed_seqs, sorted);
+}
+
+fn linked_card(number: u128, project: Option<&str>, agent: Option<&str>) -> NewCard {
+    NewCard {
+        project_id: project.map(str::to_owned),
+        assignee_id: agent.map(str::to_owned),
+        changer: Changer::Agent {
+            name: "Lead".to_owned(),
+        },
+        ..new_card(number, CardStatus::Doing)
+    }
+}
+
+fn ids(items: &[&str]) -> HashSet<String> {
+    items.iter().map(|item| (*item).to_owned()).collect()
+}
+
+#[test]
+fn links_and_the_changer_are_kept_and_read_back() {
+    let repository = memory_repository();
+    let kept = repository
+        .insert(&linked_card(1, Some("project-1"), Some("agent-1")))
+        .expect("insert");
+    assert_eq!(kept.project_id.as_deref(), Some("project-1"));
+    assert_eq!(kept.assignee_id.as_deref(), Some("agent-1"));
+    assert_eq!(kept.changer.name(), Some("Lead"));
+    let summary = repository.list().expect("list").remove(0);
+    assert_eq!(summary.project_id, kept.project_id);
+    assert_eq!(summary.changer, kept.changer);
+}
+
+#[test]
+fn a_patch_changes_only_its_fields_and_sets_the_changer() {
+    let repository = memory_repository();
+    let kept = repository
+        .insert(&linked_card(1, Some("project-1"), Some("agent-1")))
+        .expect("insert");
+    let patch = CardPatch {
+        title: Some(CardTitle::parse("renamed").expect("title")),
+        assignee_id: Some(None),
+        ..CardPatch::default()
+    };
+    let changed = repository
+        .update(kept.id, &patch, &Changer::Person)
+        .expect("update")
+        .expect("card");
+    assert_eq!(changed.title.as_str(), "renamed");
+    assert_eq!(changed.note, kept.note);
+    assert_eq!(changed.project_id.as_deref(), Some("project-1"));
+    assert_eq!(changed.assignee_id, None);
+    assert_eq!(changed.status, kept.status);
+    assert_eq!(changed.seq, kept.seq);
+    assert_eq!(changed.changer, Changer::Person);
+    assert_eq!((changed.version, changed.revision), (2, 2));
+}
+
+#[test]
+fn a_delete_removes_the_card_and_a_second_delete_finds_nothing() {
+    let repository = memory_repository();
+    let kept = repository
+        .insert(&new_card(1, CardStatus::Todo))
+        .expect("insert");
+    assert_eq!(repository.delete(kept.id), Ok(true));
+    assert_eq!(repository.delete(kept.id), Ok(false));
+    assert_eq!(repository.get(kept.id), Ok(None));
+    assert_eq!(repository.find_by_key("key-1"), Ok(None));
+}
+
+#[test]
+fn the_clear_drops_only_gone_links_and_keeps_version_and_seq() {
+    let repository = memory_repository();
+    let both = repository
+        .insert(&linked_card(1, Some("project-1"), Some("agent-1")))
+        .expect("both");
+    let live = repository
+        .insert(&linked_card(2, Some("project-1"), Some("agent-2")))
+        .expect("live");
+    let cleared = repository
+        .clear_gone_links(&ids(&["agent-2"]), &ids(&["project-1"]))
+        .expect("clear");
+    assert_eq!(cleared.len(), 1);
+    let after = repository.get(both.id).expect("get").expect("card");
+    assert_eq!(after.assignee_id, None);
+    assert_eq!(after.project_id.as_deref(), Some("project-1"));
+    assert_eq!(after.changer, Changer::Office);
+    assert_eq!((after.seq, after.version), (both.seq, both.version));
+    assert_eq!(after.revision, both.revision + 1);
+    assert_eq!(repository.get(live.id), Ok(Some(live)));
+    assert_eq!(
+        repository.clear_gone_links(&ids(&["agent-2"]), &ids(&["project-1"])),
+        Ok(Vec::new())
+    );
+}
+
+#[test]
+fn a_database_at_script_one_upgrades_with_the_person_as_changer() {
+    let connection = Connection::open_in_memory().expect("open");
+    connection.execute_batch(SCRIPTS[0]).expect("script one");
+    connection
+        .execute(
+            "INSERT INTO board_cards (id, title, note, status, seq, version, request_key) \
+             VALUES ('00000000-0000-0000-0000-000000000001', 'old', 'n', 'doing', 1, 3, 'k')",
+            [],
+        )
+        .expect("old card");
+    connection.execute_batch(SCRIPTS[1]).expect("script two");
+    let repository = BoardRepository::new(Arc::new(Mutex::new(connection)));
+    let card = repository
+        .get(CardId::from_u128(1))
+        .expect("get")
+        .expect("card");
+    assert_eq!(card.changer, Changer::Person);
+    assert_eq!((card.project_id, card.assignee_id), (None, None));
+    assert_eq!((card.version, card.revision), (3, 3));
+}
+
+#[test]
+fn a_changer_kind_outside_the_three_is_refused_by_the_table() {
+    let repository = memory_repository();
+    let result = repository.connection().execute(
+        "INSERT INTO board_cards (id, title, note, status, seq, version, changed_by) \
+         VALUES ('x', 't', '', 'todo', 1, 1, 'robot')",
+        [],
+    );
+    assert!(result.is_err());
 }

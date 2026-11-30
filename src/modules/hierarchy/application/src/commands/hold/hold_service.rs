@@ -7,7 +7,7 @@ use hierarchy_domain::{
     AgentAction, AutoHoldTracker, Hold, HoldScope, HoldSetter, LimitRefusal, RateWindows, TreeRow,
     hold_refusal,
 };
-use kernel::AgentId;
+use kernel::{AgentId, Timestamp};
 
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HoldStore;
@@ -42,6 +42,14 @@ impl HoldsView {
                 .collect(),
         }
     }
+}
+
+/// The board-change slot that `reserve_board_change` took. Handing it back
+/// frees that reservation's own entry, and no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BoardSlot {
+    caller: AgentId,
+    taken_at: Timestamp,
 }
 
 /// Why `guard` refused an agent action.
@@ -220,9 +228,48 @@ impl HoldService {
         target: Option<AgentId>,
         rows: &[TreeRow],
     ) -> Result<(), GuardRefusal> {
-        let Err(refused) = self.decide(caller, action, target, rows) else {
-            return Ok(());
-        };
+        match self.decide(caller, action, target, rows) {
+            Ok(_taken_at) => Ok(()),
+            Err(refused) => Err(self.refuse(caller, refused)),
+        }
+    }
+
+    /// Checks one board change by an agent like `guard` does, and returns the
+    /// slot it took. The caller hands the slot to `release_board_change` when
+    /// the request kept nothing, so the limit counts kept changes only
+    /// (0007/FR-007 as modified by 0030). A refusal feeds the automatic hold
+    /// as every other limit refusal does.
+    ///
+    /// # Errors
+    /// A `GuardRefusal` with the hold reason, or the limit and its value.
+    pub fn reserve_board_change(
+        &self,
+        caller: AgentId,
+        rows: &[TreeRow],
+    ) -> Result<BoardSlot, GuardRefusal> {
+        match self.decide(caller, AgentAction::BoardChange, None, rows) {
+            Ok(taken_at) => Ok(BoardSlot { caller, taken_at }),
+            Err(refused) => Err(self.refuse(caller, refused)),
+        }
+    }
+
+    /// Gives back a slot of `reserve_board_change` for a request that kept
+    /// nothing.
+    pub fn release_board_change(&self, slot: BoardSlot) {
+        self.locked()
+            .windows
+            .release_board_change(slot.caller, slot.taken_at);
+    }
+
+    /// The reason a hold would refuse `caller` to read the board now, or
+    /// `None`. A read counts toward no limit and feeds no automatic hold.
+    #[must_use]
+    pub fn read_refusal(&self, caller: AgentId, rows: &[TreeRow]) -> Option<String> {
+        hold_refusal(&self.locked().holds, rows, caller, None).map(|refusal| refusal.to_string())
+    }
+
+    /// Reports what `decide` found, outside the lock, and gives the refusal.
+    fn refuse(&self, caller: AgentId, refused: Refused) -> GuardRefusal {
         if let Some(message) = &refused.storage_failure {
             self.journal.storage_failed(message);
         }
@@ -230,9 +277,9 @@ impl HoldService {
             self.journal.held(hold);
             self.notifier.auto_held(caller, limit);
         }
-        Err(GuardRefusal {
+        GuardRefusal {
             reason: refused.reason,
-        })
+        }
     }
 
     /// The reason a hold would refuse `caller` acting on `target` now, or
@@ -293,7 +340,7 @@ impl HoldService {
         action: AgentAction,
         target: Option<AgentId>,
         rows: &[TreeRow],
-    ) -> Result<(), Refused> {
+    ) -> Result<Timestamp, Refused> {
         let mut state = self.locked();
         if let Some(refusal) = hold_refusal(&state.holds, rows, caller, target) {
             return Err(Refused {
@@ -306,7 +353,7 @@ impl HoldService {
         // Read per call, so a changed limit applies to the next action.
         let limits = self.limits.limits();
         let Err(limit) = state.windows.try_take(caller, action, &limits, now) else {
-            return Ok(());
+            return Ok(now);
         };
         let should_hold = state.tracker.record_limit_refusal(caller, now)
             && !is_held(&state.holds, HoldScope::Agent(caller));

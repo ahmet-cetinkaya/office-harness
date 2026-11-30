@@ -4,6 +4,7 @@ mod board_requests;
 mod fields;
 
 pub use board_requests::{
-    CREATE, CreateFields, GET, GetFields, LIST, MOVE, MoveFields, refuse_unknown_fields,
+    CREATE, CreateFields, DELETE, DeleteFields, GET, GetFields, LIST, MOVE, MoveFields, UPDATE,
+    UpdateFields, refuse_unknown_fields,
 };
 pub use fields::Fields;

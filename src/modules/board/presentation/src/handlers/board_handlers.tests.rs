@@ -3,10 +3,12 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use board_application::common::errors::BoardApplicationError;
-use board_application::common::interfaces::BoardStore;
+use std::collections::HashSet;
+
+use board_application::common::interfaces::{BoardStore, OfficeDirectory};
 use board_application::common::models::{CardSummary, NewCard};
 use board_application::services::BoardLock;
-use board_domain::Card;
+use board_domain::{Card, CardPatch, Changer};
 use serde_json::{Map, Value, json};
 use wire::ErrorCode;
 
@@ -78,18 +80,23 @@ impl BoardStore for MemoryCards {
             title: new_card.title.clone(),
             note: new_card.note.clone(),
             status: new_card.status,
+            project_id: new_card.project_id.clone(),
+            assignee_id: new_card.assignee_id.clone(),
+            changer: new_card.changer.clone(),
             seq: self.next_seq(),
             version: 1,
+            revision: 1,
         };
         self.rows()
             .push((card.clone(), new_card.request_key.clone()));
         Ok(card)
     }
 
-    fn update_status(
+    fn update(
         &self,
         id: CardId,
-        status: CardStatus,
+        patch: &CardPatch,
+        changer: &Changer,
     ) -> Result<Option<Card>, BoardApplicationError> {
         self.disk_check()?;
         let seq = self.next_seq();
@@ -97,10 +104,60 @@ impl BoardStore for MemoryCards {
         let Some((card, _)) = rows.iter_mut().find(|(card, _)| card.id == id) else {
             return Ok(None);
         };
-        card.status = status;
-        card.seq = seq;
+        if let Some(title) = &patch.title {
+            card.title = title.clone();
+        }
+        if let Some(note) = &patch.note {
+            card.note = note.clone();
+        }
+        if let Some(status) = patch.status {
+            card.status = status;
+            card.seq = seq;
+        }
+        if let Some(project_id) = &patch.project_id {
+            card.project_id = project_id.clone();
+        }
+        if let Some(assignee_id) = &patch.assignee_id {
+            card.assignee_id = assignee_id.clone();
+        }
+        card.changer = changer.clone();
         card.version += 1;
+        card.revision += 1;
         Ok(Some(card.clone()))
+    }
+
+    fn delete(&self, id: CardId) -> Result<bool, BoardApplicationError> {
+        self.disk_check()?;
+        let mut rows = self.rows();
+        let before = rows.len();
+        rows.retain(|(card, _)| card.id != id);
+        Ok(rows.len() < before)
+    }
+
+    fn clear_gone_links(
+        &self,
+        live_agent_ids: &HashSet<String>,
+        live_project_ids: &HashSet<String>,
+    ) -> Result<Vec<Card>, BoardApplicationError> {
+        let mut cleared = Vec::new();
+        for (card, _) in &mut *self.rows() {
+            let gone_agent = card
+                .assignee_id
+                .as_ref()
+                .is_some_and(|id| !live_agent_ids.contains(id));
+            let gone_project = card
+                .project_id
+                .as_ref()
+                .is_some_and(|id| !live_project_ids.contains(id));
+            if gone_agent || gone_project {
+                card.assignee_id = card.assignee_id.take().filter(|_| !gone_agent);
+                card.project_id = card.project_id.take().filter(|_| !gone_project);
+                card.changer = Changer::Office;
+                card.revision += 1;
+                cleared.push(card.clone());
+            }
+        }
+        Ok(cleared)
     }
 
     fn count(&self) -> Result<u32, BoardApplicationError> {
@@ -108,15 +165,76 @@ impl BoardStore for MemoryCards {
     }
 }
 
+const LIVE_AGENT: &str = "agent-1";
+const LIVE_PROJECT: &str = "project-1";
+
+/// An office with one agent and one project, which can be made to lose both.
+#[derive(Default)]
+struct Office {
+    is_empty: Mutex<bool>,
+}
+
+impl Office {
+    fn ids(&self, id: &str) -> HashSet<String> {
+        let is_empty = *self.is_empty.lock().unwrap_or_else(PoisonError::into_inner);
+        if is_empty {
+            HashSet::new()
+        } else {
+            HashSet::from([id.to_owned()])
+        }
+    }
+
+    fn lose_everyone(&self) {
+        *self.is_empty.lock().unwrap_or_else(PoisonError::into_inner) = true;
+    }
+}
+
+impl OfficeDirectory for Office {
+    fn agent_exists(&self, id: &str) -> Result<bool, BoardApplicationError> {
+        Ok(self.ids(LIVE_AGENT).contains(id))
+    }
+
+    fn project_exists(&self, id: &str) -> Result<bool, BoardApplicationError> {
+        Ok(self.ids(LIVE_PROJECT).contains(id))
+    }
+
+    fn live_agent_ids(&self) -> Result<HashSet<String>, BoardApplicationError> {
+        Ok(self.ids(LIVE_AGENT))
+    }
+
+    fn live_project_ids(&self) -> Result<HashSet<String>, BoardApplicationError> {
+        Ok(self.ids(LIVE_PROJECT))
+    }
+}
+
 fn handlers_over(store: MemoryCards) -> BoardHandlers {
+    handlers_in(store, Arc::new(Office::default()))
+}
+
+fn handlers_in(store: MemoryCards, office: Arc<Office>) -> BoardHandlers {
     let store: Arc<dyn BoardStore> = Arc::new(store);
+    let directory: Arc<dyn OfficeDirectory> = office;
     let lock = BoardLock::default();
-    BoardHandlers::new(
-        ListBoard::new(Arc::clone(&store)),
-        GetCard::new(Arc::clone(&store)),
-        CreateCard::new(Arc::clone(&store), lock.clone()),
-        MoveCard::new(store, lock),
-    )
+    BoardHandlers::new(BoardUseCases {
+        list: ListBoard::new(Arc::clone(&store)),
+        get: GetCard::new(Arc::clone(&store)),
+        create: CreateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
+        update: UpdateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
+        move_card: MoveCard::new(Arc::clone(&store), lock.clone()),
+        delete: DeleteCard::new(Arc::clone(&store), lock.clone()),
+        clear: ClearGoneLinks::new(store, directory, lock),
+    })
+}
+
+fn handle_window(handlers: &BoardHandlers, request: &Request) -> Handled {
+    handlers.handle(request, &Requester::Window)
+}
+
+fn handle_agent(handlers: &BoardHandlers, request: &Request) -> Handled {
+    let lead = Requester::Agent {
+        name: "Lead".to_owned(),
+    };
+    handlers.handle(request, &lead)
 }
 
 fn request(kind: &str, fields: &Value) -> Request {
@@ -136,7 +254,7 @@ fn answer(handled: &Handled) -> Value {
 }
 
 fn created_id(handlers: &BoardHandlers, title: &str) -> String {
-    let handled = handlers.handle(&request(CREATE, &create_body(title, title)));
+    let handled = handle_window(handlers, &request(CREATE, &create_body(title, title)));
     answer(&handled)["result"]["card"]["id"]
         .as_str()
         .expect("id")
@@ -147,7 +265,7 @@ fn created_id(handlers: &BoardHandlers, title: &str) -> String {
 fn a_created_card_answers_without_its_note_and_publishes_one_event() {
     let handlers = handlers_over(MemoryCards::default());
 
-    let handled = handlers.handle(&request(CREATE, &create_body("Write", "k1")));
+    let handled = handle_window(&handlers, &request(CREATE, &create_body("Write", "k1")));
 
     let body = answer(&handled);
     assert_eq!(body["ok"], true);
@@ -164,9 +282,12 @@ fn a_created_card_answers_without_its_note_and_publishes_one_event() {
 #[test]
 fn a_repeated_key_answers_the_stored_card_and_publishes_nothing() {
     let handlers = handlers_over(MemoryCards::default());
-    drop(handlers.handle(&request(CREATE, &create_body("Write", "k1"))));
+    drop(handle_window(
+        &handlers,
+        &request(CREATE, &create_body("Write", "k1")),
+    ));
 
-    let handled = handlers.handle(&request(CREATE, &create_body("Other", "k1")));
+    let handled = handle_window(&handlers, &request(CREATE, &create_body("Other", "k1")));
 
     let body = answer(&handled);
     assert_eq!(body["result"]["repeated"], true);
@@ -179,8 +300,11 @@ fn the_list_has_no_notes_and_get_has_one() {
     let handlers = handlers_over(MemoryCards::default());
     let id = created_id(&handlers, "Write");
 
-    let listed = answer(&handlers.handle(&request(LIST, &json!({}))));
-    let got = answer(&handlers.handle(&request(GET, &json!({"card_id": id}))));
+    let listed = answer(&handle_window(&handlers, &request(LIST, &json!({}))));
+    let got = answer(&handle_window(
+        &handlers,
+        &request(GET, &json!({"card_id": id})),
+    ));
 
     assert!(listed["result"]["cards"][0].get("note").is_none());
     assert_eq!(got["result"]["card"]["note"], "a note");
@@ -191,14 +315,20 @@ fn a_move_publishes_one_event_and_an_own_column_move_none() {
     let handlers = handlers_over(MemoryCards::default());
     let id = created_id(&handlers, "Write");
 
-    let moved = handlers.handle(&request(
-        MOVE,
-        &json!({"card_id": id, "status": "doing", "expected_version": 1}),
-    ));
-    let same = handlers.handle(&request(
-        MOVE,
-        &json!({"card_id": id, "status": "doing", "expected_version": 1}),
-    ));
+    let moved = handle_window(
+        &handlers,
+        &request(
+            MOVE,
+            &json!({"card_id": id, "status": "doing", "expected_version": 1}),
+        ),
+    );
+    let same = handle_window(
+        &handlers,
+        &request(
+            MOVE,
+            &json!({"card_id": id, "status": "doing", "expected_version": 1}),
+        ),
+    );
 
     assert_eq!(answer(&moved)["result"]["changed"], true);
     assert_eq!(answer(&moved)["result"]["card"]["version"], 2);
@@ -211,15 +341,21 @@ fn a_move_publishes_one_event_and_an_own_column_move_none() {
 fn a_stale_move_is_a_conflict_that_carries_the_current_card() {
     let handlers = handlers_over(MemoryCards::default());
     let id = created_id(&handlers, "Write");
-    drop(handlers.handle(&request(
-        MOVE,
-        &json!({"card_id": id, "status": "doing", "expected_version": 1}),
-    )));
-
-    let handled = handlers.handle(&request(
-        MOVE,
-        &json!({"card_id": id, "status": "done", "expected_version": 1}),
+    drop(handle_window(
+        &handlers,
+        &request(
+            MOVE,
+            &json!({"card_id": id, "status": "doing", "expected_version": 1}),
+        ),
     ));
+
+    let handled = handle_window(
+        &handlers,
+        &request(
+            MOVE,
+            &json!({"card_id": id, "status": "done", "expected_version": 1}),
+        ),
+    );
 
     let body = answer(&handled);
     assert_eq!(body["error"]["code"], "conflict");
@@ -231,7 +367,10 @@ fn a_stale_move_is_a_conflict_that_carries_the_current_card() {
 fn a_broken_rule_names_its_field_and_its_rule() {
     let handlers = handlers_over(MemoryCards::default());
 
-    let blank = answer(&handlers.handle(&request(CREATE, &create_body("  ", "k1"))));
+    let blank = answer(&handle_window(
+        &handlers,
+        &request(CREATE, &create_body("  ", "k1")),
+    ));
 
     assert_eq!(blank["error"]["code"], "invalid");
     assert_eq!(blank["error"]["fields"][0]["field"], "title");
@@ -243,7 +382,7 @@ fn bad_fields_are_invalid_and_a_missing_card_is_not_found() {
     let handlers = handlers_over(MemoryCards::default());
     let missing = "00000000-0000-0000-0000-000000000001";
     let code_of = |kind: &str, body: &Value| {
-        answer(&handlers.handle(&request(kind, body)))["error"]["code"].clone()
+        answer(&handle_window(&handlers, &request(kind, body)))["error"]["code"].clone()
     };
 
     assert_eq!(code_of(GET, &json!({"card_id": "nope"})), "invalid");
@@ -275,7 +414,7 @@ fn a_disk_failure_answers_internal_and_carries_the_alert_text() {
         ..MemoryCards::default()
     });
 
-    let handled = handlers.handle(&request(CREATE, &create_body("Write", "k1")));
+    let handled = handle_window(&handlers, &request(CREATE, &create_body("Write", "k1")));
 
     assert_eq!(answer(&handled)["error"]["code"], "internal");
     assert!(
@@ -305,10 +444,240 @@ fn a_field_that_the_request_does_not_take_is_refused() {
 fn an_unknown_board_request_is_not_found() {
     let handlers = handlers_over(MemoryCards::default());
 
-    let handled = handlers.handle(&request("board.delete", &json!({})));
+    let handled = handle_window(&handlers, &request("board.archive", &json!({})));
 
     assert_eq!(
         answer(&handled)["error"]["code"],
         ErrorCode::NotFound.as_str()
     );
+}
+
+fn card_body(id: &str, version: i64) -> serde_json::Map<String, Value> {
+    json!({"card_id": id, "expected_version": version})
+        .as_object()
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn update_request(id: &str, version: i64, changes: &Value) -> Request {
+    let mut fields = card_body(id, version);
+    fields.extend(changes.as_object().cloned().unwrap_or_default());
+    Request {
+        id: 7,
+        kind: UPDATE.to_owned(),
+        fields,
+    }
+}
+
+fn event_of(handled: &Handled) -> Value {
+    serde_json::from_str(&handled.events[0].encode()).expect("json")
+}
+
+#[test]
+fn a_card_carries_its_links_its_changer_and_its_revision() {
+    let handlers = handlers_over(MemoryCards::default());
+    let body = json!({
+        "title": "Write", "note": "", "status": "todo", "request_key": "k1",
+        "project_id": LIVE_PROJECT, "assignee_id": LIVE_AGENT,
+    });
+
+    let handled = handle_agent(&handlers, &request(CREATE, &body));
+
+    let card = &answer(&handled)["result"]["card"];
+    assert_eq!(card["project_id"], LIVE_PROJECT);
+    assert_eq!(card["assignee_id"], LIVE_AGENT);
+    assert_eq!(card["changer"], json!({"kind": "agent", "name": "Lead"}));
+    assert_eq!(card["revision"], 1);
+}
+
+#[test]
+fn a_card_without_links_has_null_links_and_the_person_as_changer() {
+    let handlers = handlers_over(MemoryCards::default());
+
+    let handled = handle_window(&handlers, &request(CREATE, &create_body("Write", "k1")));
+
+    let card = &answer(&handled)["result"]["card"];
+    assert_eq!(card["project_id"], Value::Null);
+    assert_eq!(card["assignee_id"], Value::Null);
+    assert_eq!(card["changer"], json!({"kind": "person"}));
+}
+
+#[test]
+fn an_update_keeps_the_fields_it_sends_and_publishes_one_event() {
+    let handlers = handlers_over(MemoryCards::default());
+    let id = created_id(&handlers, "Write");
+
+    let handled = handle_window(
+        &handlers,
+        &update_request(
+            &id,
+            1,
+            &json!({"title": "Rewrite", "assignee_id": LIVE_AGENT, "project_id": null}),
+        ),
+    );
+
+    let body = answer(&handled);
+    assert_eq!(body["result"]["changed"], true);
+    assert_eq!(body["result"]["card"]["title"], "Rewrite");
+    assert_eq!(body["result"]["card"]["assignee_id"], LIVE_AGENT);
+    assert_eq!(body["result"]["card"]["version"], 2);
+    assert_eq!(event_of(&handled)["type"], "board.card_changed");
+}
+
+#[test]
+fn an_update_that_repeats_the_card_publishes_nothing() {
+    let handlers = handlers_over(MemoryCards::default());
+    let id = created_id(&handlers, "Write");
+
+    let handled = handle_window(
+        &handlers,
+        &update_request(&id, 1, &json!({"title": "Write"})),
+    );
+
+    assert_eq!(answer(&handled)["result"]["changed"], false);
+    assert_eq!(handled.events.len(), 0);
+}
+
+#[test]
+fn an_update_to_a_gone_project_names_the_field_and_the_rule() {
+    let handlers = handlers_over(MemoryCards::default());
+    let id = created_id(&handlers, "Write");
+
+    let handled = handle_window(
+        &handlers,
+        &update_request(&id, 1, &json!({"project_id": "nowhere"})),
+    );
+
+    let body = answer(&handled);
+    assert_eq!(body["error"]["code"], "invalid");
+    assert_eq!(body["error"]["fields"][0]["field"], "project_id");
+    assert_eq!(body["error"]["fields"][0]["rule"], "exists");
+}
+
+#[test]
+fn a_stale_update_words_the_conflict_for_a_window_and_for_an_agent() {
+    let handlers = handlers_over(MemoryCards::default());
+    let id = created_id(&handlers, "Write");
+    drop(handle_window(
+        &handlers,
+        &update_request(&id, 1, &json!({"note": "x"})),
+    ));
+    let stale = update_request(&id, 1, &json!({"title": "late"}));
+
+    let window = answer(&handle_window(&handlers, &stale));
+    let agent = answer(&handle_agent(&handlers, &stale));
+
+    assert_eq!(window["error"]["code"], "conflict");
+    assert_eq!(
+        window["error"]["message"],
+        "the card changed in another window"
+    );
+    assert_eq!(
+        agent["error"]["message"],
+        "the card changed after you read it"
+    );
+    assert_eq!(agent["error"]["fields"]["current"]["note"], Value::Null);
+    assert_eq!(agent["error"]["fields"]["current"]["version"], 2);
+}
+
+#[test]
+fn a_delete_publishes_the_card_deleted_event_with_the_title_and_the_changer() {
+    let handlers = handlers_over(MemoryCards::default());
+    let id = created_id(&handlers, "Write");
+
+    let handled = handle_agent(
+        &handlers,
+        &Request {
+            id: 7,
+            kind: DELETE.to_owned(),
+            fields: card_body(&id, 1),
+        },
+    );
+
+    assert_eq!(answer(&handled)["result"]["card_id"], id);
+    let event = event_of(&handled);
+    assert_eq!(event["type"], "board.card_deleted");
+    assert_eq!(event["card_id"], id);
+    assert_eq!(event["title"], "Write");
+    assert_eq!(event["changer"], json!({"kind": "agent", "name": "Lead"}));
+}
+
+#[test]
+fn a_second_delete_is_not_found_in_the_words_of_the_requester() {
+    let handlers = handlers_over(MemoryCards::default());
+    let id = created_id(&handlers, "Write");
+    let delete = Request {
+        id: 7,
+        kind: DELETE.to_owned(),
+        fields: card_body(&id, 1),
+    };
+    drop(handle_window(&handlers, &delete));
+
+    let window = answer(&handle_window(&handlers, &delete));
+    let agent = answer(&handle_agent(&handlers, &delete));
+
+    assert_eq!(window["error"]["code"], "not_found");
+    assert_eq!(
+        window["error"]["message"],
+        "the card was deleted in another window"
+    );
+    assert_eq!(agent["error"]["message"], "the card was deleted");
+}
+
+#[test]
+fn clearing_gone_links_publishes_one_event_per_cleared_card() {
+    let office = Arc::new(Office::default());
+    let handlers = handlers_in(MemoryCards::default(), Arc::clone(&office));
+    let body = json!({
+        "title": "Write", "note": "", "status": "todo", "request_key": "k1",
+        "assignee_id": LIVE_AGENT,
+    });
+    drop(handle_window(&handlers, &request(CREATE, &body)));
+    assert_eq!(handlers.clear_gone_links().events.len(), 0);
+
+    office.lose_everyone();
+    let cleared = handlers.clear_gone_links();
+
+    assert_eq!(cleared.events.len(), 1);
+    let event: Value = serde_json::from_str(&cleared.events[0].encode()).expect("json");
+    assert_eq!(event["card"]["assignee_id"], Value::Null);
+    assert_eq!(event["card"]["changer"], json!({"kind": "office"}));
+    assert_eq!(event["card"]["version"], 1);
+    assert_eq!(event["card"]["revision"], 2);
+}
+
+#[test]
+fn the_new_requests_take_their_own_fields_and_no_others() {
+    let update = update_request("x", 1, &json!({"title": "t", "project_id": null}));
+    let bad_update = update_request("x", 1, &json!({"titel": "t"}));
+    let delete = request(DELETE, &json!({"card_id": "x", "expected_version": 1}));
+    let bad_delete = request(DELETE, &json!({"card_id": "x", "status": "done"}));
+
+    assert_eq!(refuse_unknown_fields(&update), Ok(()));
+    assert!(refuse_unknown_fields(&bad_update).is_err());
+    assert_eq!(refuse_unknown_fields(&delete), Ok(()));
+    assert!(refuse_unknown_fields(&bad_delete).is_err());
+}
+
+#[test]
+fn a_card_id_in_a_non_standard_form_is_refused() {
+    let handlers = handlers_over(MemoryCards::default());
+    let id = created_id(&handlers, "Write");
+
+    let upper = answer(&handle_window(
+        &handlers,
+        &request(GET, &json!({"card_id": id.to_uppercase()})),
+    ));
+    let braced = answer(&handle_window(
+        &handlers,
+        &request(GET, &json!({"card_id": format!("{{{id}}}")})),
+    ));
+    let standard = answer(&handle_window(
+        &handlers,
+        &request(GET, &json!({"card_id": id})),
+    ));
+
+    assert_eq!(upper["error"]["code"], "invalid");
+    assert_eq!(braced["error"]["code"], "invalid");
+    assert_eq!(standard["ok"], true);
 }

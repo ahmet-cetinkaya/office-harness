@@ -7,6 +7,7 @@ import {
   readCards,
   type Card,
   type CardDetails,
+  type CardEdit,
   type CardStatus,
 } from "../models/board";
 
@@ -27,6 +28,9 @@ export interface NewCard {
   title: string;
   note: string;
   status: CardStatus;
+  /** The project and the assignee of the card, or none. */
+  projectId?: string | null;
+  assigneeId?: string | null;
   /** Made when the form opened; a repeated save with it keeps one card. */
   requestKey: string;
 }
@@ -41,6 +45,28 @@ function field(answer: unknown, name: string): unknown {
   return typeof answer === "object" && answer !== null
     ? (answer as Record<string, unknown>)[name]
     : undefined;
+}
+
+/** The links that a request sends: a link that is absent is not sent, and
+ * `null` clears it. */
+function linkFields(source: {
+  projectId?: string | null;
+  assigneeId?: string | null;
+}): Record<string, string | null> {
+  return {
+    ...(source.projectId === undefined ? {} : { project_id: source.projectId }),
+    ...(source.assigneeId === undefined
+      ? {}
+      : { assignee_id: source.assigneeId }),
+  };
+}
+
+function textFields(edit: CardEdit): Record<string, string> {
+  return {
+    ...(edit.title === undefined ? {} : { title: edit.title }),
+    ...(edit.note === undefined ? {} : { note: edit.note }),
+    ...(edit.status === undefined ? {} : { status: edit.status }),
+  };
 }
 
 function cardChangeOf(answer: unknown, flagName: string): CardChange {
@@ -98,11 +124,43 @@ export function createBoardService(
             note: card.note,
             status: card.status,
             request_key: card.requestKey,
+            ...linkFields(card),
           }),
           timeoutMs,
         ),
         "repeated",
       ),
+
+    /** Sends the fields of an edit only; the answer says whether anything
+     * changed. */
+    update: async (
+      cardId: string,
+      expectedVersion: number,
+      edit: CardEdit,
+    ): Promise<CardChange> =>
+      cardChangeOf(
+        await withinTimeout(
+          client.sendRequest("board.update", {
+            card_id: cardId,
+            expected_version: expectedVersion,
+            ...textFields(edit),
+            ...linkFields(edit),
+          }),
+          timeoutMs,
+        ),
+        "changed",
+      ),
+
+    /** Deletes the card; resolves when the office kept the delete. */
+    remove: async (cardId: string, expectedVersion: number): Promise<void> => {
+      await withinTimeout(
+        client.sendRequest("board.delete", {
+          card_id: cardId,
+          expected_version: expectedVersion,
+        }),
+        timeoutMs,
+      );
+    },
 
     move: async (
       cardId: string,

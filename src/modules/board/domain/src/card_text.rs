@@ -84,22 +84,42 @@ pub fn validate_card_text(
 ) -> Result<(CardTitle, CardNote), Vec<BoardRule>> {
     let title = CardTitle::parse(title);
     let note = CardNote::parse(note);
+    let rules = failed_rules(Some(&title), Some(&note));
     match (title, note) {
         (Ok(title), Ok(note)) => Ok((title, note)),
-        (title, note) => Err([
-            title.err().map(|rule| BoardRule {
-                field: TITLE_FIELD,
-                rule,
-            }),
-            note.err().map(|rule| BoardRule {
-                field: NOTE_FIELD,
-                rule,
-            }),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()),
+        _ => Err(rules),
     }
+}
+
+/// Checks the title and the note that a save sends; a text that is not sent
+/// is not checked.
+///
+/// # Errors
+/// Every failing field and its rule, title first.
+pub fn validate_optional_card_text(
+    title: Option<&str>,
+    note: Option<&str>,
+) -> Result<(Option<CardTitle>, Option<CardNote>), Vec<BoardRule>> {
+    let title = title.map(CardTitle::parse);
+    let note = note.map(CardNote::parse);
+    let rules = failed_rules(title.as_ref(), note.as_ref());
+    if !rules.is_empty() {
+        return Err(rules);
+    }
+    Ok((title.and_then(Result::ok), note.and_then(Result::ok)))
+}
+
+fn failed_rules(
+    title: Option<&Result<CardTitle, TextRule>>,
+    note: Option<&Result<CardNote, TextRule>>,
+) -> Vec<BoardRule> {
+    let title = title.and_then(|parsed| failed_rule(TITLE_FIELD, parsed.as_ref().err()));
+    let note = note.and_then(|parsed| failed_rule(NOTE_FIELD, parsed.as_ref().err()));
+    [title, note].into_iter().flatten().collect()
+}
+
+fn failed_rule(field: &'static str, rule: Option<&TextRule>) -> Option<BoardRule> {
+    rule.map(|rule| BoardRule { field, rule: *rule })
 }
 
 #[cfg(test)]

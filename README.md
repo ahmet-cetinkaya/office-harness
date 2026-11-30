@@ -119,8 +119,10 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 | Agents created by one agent | 5 |
 | Starts, stops, and new tasks by one agent | 10 |
 | Reports sent by one agent | 5 |
+| Reads of secrets by one agent | 20 |
+| Board changes by one agent | 20 |
 
-A limit is a whole number from 1 to 1000. Choose "Limits" in the panel header to see each limit with its default and to change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, and `limit_reports_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
+A limit is a whole number from 1 to 1000. Choose "Limits" in the panel header to see each limit with its default and to change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, `limit_reports_per_agent`, `limit_secret_reads_per_agent`, and `limit_board_changes_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
 
 **Automatic hold.** When an agent is refused by a limit 3 times within 60 seconds, the office puts that agent on hold and sends you one notification. The notification names the agent and the limit. Refusals that come from a hold do not count. You release an automatic hold the same way as any other hold.
 
@@ -410,7 +412,7 @@ An agent creates a temp below it with `agent.create` and the fields `"temp": tru
 office-harnessd agent-call agent.create '{"name":"docs","command":"claude","role":{"kind":"member"},"temp":true,"objective":"update the changelog and report done"}'
 ```
 
-An agent also creates, starts, and stops agents below it, starts new tasks on them, and sends them directives; the protocol contract lists the request shapes. Every other request type is refused, and the refusal names the rule: an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that you granted to it.
+An agent also creates, starts, and stops agents below it, starts new tasks on them, and sends them directives; the protocol contract lists the request shapes. Every other request type is refused, and the refusal names the rule: an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that you granted to it. A CEO or a team lead agent may also read and change the board (see [The board for agents](#the-board-for-agents)).
 
 A hold or a limit can refuse these requests as well. The answer is `refused`, and its message is one of these, checked after the rules above in this order:
 
@@ -418,7 +420,7 @@ A hold or a limit can refuse these requests as well. The answer is `refused`, an
 | ------- | ------- |
 | `the office is on hold` | You hold the office. |
 | `the agent <id> is on hold` | The asking agent, the target, or one of their ancestors is on hold. |
-| `the limit "<name>" allows <n> per 60 seconds` | The agent is over a limit. `<name>` is `directives sent by one agent`, `directives sent to one target agent`, `agents created by one agent`, `starts, stops, and new tasks by one agent`, `reports sent by one agent`, or `reads of secrets by one agent`. |
+| `the limit "<name>" allows <n> per 60 seconds` | The agent is over a limit. `<name>` is `directives sent by one agent`, `directives sent to one target agent`, `agents created by one agent`, `starts, stops, and new tasks by one agent`, `reports sent by one agent`, `reads of secrets by one agent`, or `board changes by one agent`. |
 
 The agent decides whether to try again. See [Holding the office and limiting agents](#holding-the-office-and-limiting-agents).
 
@@ -449,6 +451,23 @@ office-harnessd agent-call secret.get '{"name":"OPENAI_API_KEY"}' --value-only |
 `--value-only` prints the value alone, with no line break, and prints nothing to standard output on an error. Hand the value to a tool through standard input or a file descriptor, never as an argument: a command line is stored for the sweep of leftover processes and shown in the CLI's own transcript. Every read, and every refusal, is in the agent's action record with the name and the version, never the value. A hold refuses a read, and the limit `reads of secrets by one agent` (default 20 per 60 seconds) applies.
 
 What the office does with a value besides sealing it: it replaces each exact occurrence of a saved value by `[secret NAME]` in the output it stores and replays, in the stored command lines of processes, in the action record, in notifications and Needs you items, and in the text agents send in directives, reports, task texts, and the names and objectives of new agents; template exports never hold a secret. It does not change the live terminal you watch, a value that an agent changed (for example base64), or what a CLI keeps in its own transcript. A value that an agent has read is in the agent's hands: revoke the grant and save a new value. The server asks the OS not to write a memory dump of itself (Linux and macOS); Windows has no per-process switch for that. A program that runs as you can read the keyring and the key file, as it can read the office token. The full threat model is in `specs/changes/archive/0026-agent-secrets/SPEC.md`.
+
+## The board for agents
+
+An agent whose role is CEO or team lead reads and changes the task board with the helper. A member agent, and an agent with no role, cannot: the answer is `refused`, its message says that the board is for CEO and team lead agents, and the action record keeps the refusal.
+
+```sh
+office-harnessd agent-call board.list
+office-harnessd agent-call board.get '{"card_id":"<card id>"}'
+office-harnessd agent-call board.create '{"title":"Fix the login test","note":"","status":"todo","request_key":"<a new key for each card>"}'
+office-harnessd agent-call board.update '{"card_id":"<card id>","expected_version":3,"title":"New title","assignee_id":"<agent id>","project_id":null}'
+office-harnessd agent-call board.move '{"card_id":"<card id>","status":"doing","expected_version":3}'
+office-harnessd agent-call board.delete '{"card_id":"<card id>","expected_version":3}'
+```
+
+`board.list` answers every card with its `version`, its project and assignee, and who changed it last, but without the note; `board.get` answers one card with its note. A change names the `version` that the agent read. If anyone changed the card after that, the answer is `conflict` with the card as it is now; if the card was deleted, the answer is `not_found`. `board.update` sends only the fields it changes, and `null` clears the project or the assignee. A new card carries a `request_key`, so a repeated request keeps one card. The assignee and the project must exist in the office.
+
+A hold on the agent or on the office refuses every board request. The limit `board changes by one agent` (default 20 per 60 seconds) counts each change that the office keeps; a read, a refused change, and a change that keeps nothing count none. Each card shows its last changer to you as text: you, the agent by the name it had at the change, or the office when it cleared a link to an agent or a project that was deleted. A delete by an agent is in that agent's action record with the card's title, and every open window says once that the agent deleted the card. An agent change types nothing into any terminal.
 
 ## Known limits
 

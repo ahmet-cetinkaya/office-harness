@@ -40,8 +40,8 @@ use super::{
     build_terminal_services, open_database, refuse_memory_dumps, run_migrations,
 };
 use crate::bridges::{
-    AgentCalls, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge, StatusHookFiles,
-    SystemClock,
+    AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
+    StatusHookFiles, SystemClock,
 };
 use crate::config::Config;
 use crate::server::EventHub;
@@ -261,7 +261,11 @@ pub fn start_with(
     );
     let session_processes = Arc::new(SessionProcessRepository::new(connection.clone()));
     let schedule = build_schedule_services(&connection, Arc::clone(&agent.settings), log);
-    let board = build_board_services(connection.handle());
+    let board_directory = BoardDirectory::new(
+        Arc::clone(&agent_bridge_store),
+        Arc::new(ProjectRepository::new(connection.clone())),
+    );
+    let board = build_board_services(connection.handle(), Arc::new(board_directory));
     let services = Services {
         machine,
         agents,

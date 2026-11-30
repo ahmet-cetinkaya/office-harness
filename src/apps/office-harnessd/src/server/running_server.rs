@@ -42,9 +42,9 @@ use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
 use crate::bootstrap::{ServerLog, Services};
 use crate::bridges::{
-    AgentLineBridge, AgentStatusBridge, HookStatusBridge, ScheduleBridge, ScheduleParts,
-    ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder,
-    TempEndings, TempHooks, TempLedger,
+    AgentLineBridge, AgentStatusBridge, BoardJournal, HookStatusBridge, ScheduleBridge,
+    ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock,
+    SystemScheduleTime, TempEnder, TempEndings, TempHooks, TempLedger,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -359,6 +359,15 @@ fn secret_gateway(services: &Services, events: &EventHub) -> SecretGateway {
     gateway
 }
 
+/// Writes the deletes of cards by agents into the action record (0030).
+fn board_journal(services: &Services) -> Arc<BoardJournal> {
+    Arc::new(BoardJournal::new(
+        services.agent.record_action.clone(),
+        services.events.clone(),
+        services.storage_alerts.clone(),
+    ))
+}
+
 /// The user's `template.*` requests, over the template services.
 fn template_gateway(services: &Services) -> TemplateGateway {
     TemplateGateway::new(
@@ -369,13 +378,18 @@ fn template_gateway(services: &Services) -> TemplateGateway {
     )
 }
 
-/// The user's `board.*` requests, over the board services.
-fn board_gateway(services: &Services) -> BoardGateway {
-    BoardGateway::new(
+/// The user's `board.*` requests, over the board services. A crash between
+/// a delete and its clear leaves a link behind, so the gateway clears the
+/// links to what is gone once at start (0029/FR-003).
+fn board_gateway(services: &Services, log: &ServerLog) -> BoardGateway {
+    let gateway = BoardGateway::new(
         Arc::clone(&services.board.handlers),
         services.events.clone(),
         services.storage_alerts.clone(),
-    )
+        log.clone(),
+    );
+    gateway.forget_gone_links();
+    gateway
 }
 
 impl Server {
@@ -416,6 +430,10 @@ impl Server {
     /// Everything after the bind: the gateways, the watchers, and the state
     /// that every connection shares. It blocks on nothing, so it stays out of
     /// the future of `bind`.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "it wires every gateway of the server into one state"
+    )]
     fn assemble(
         listener: TcpListener,
         address: SocketAddr,
@@ -424,7 +442,6 @@ impl Server {
         log: &ServerLog,
         options: ServerOptions,
     ) -> Self {
-        let port = address.port();
         services
             .terminal
             .person_input
@@ -442,6 +459,7 @@ impl Server {
             services.storage_alerts.clone(),
         );
         let secrets = secret_gateway(services, &events);
+        let board = board_gateway(services, log);
         let sweep_gate = services.orphan_sweep.gate();
         let agents = AgentGateway::new(
             Arc::clone(&services.agent.handlers),
@@ -458,6 +476,7 @@ impl Server {
             services.needs_you_bridge.clone(),
         )
         .with_secrets(secrets.clone())
+        .with_board(board.clone())
         .with_sweep_gate(sweep_gate.clone())
         .with_sign_in_checks(services.agent.sign_in_checks.clone())
         .with_temps(temp_hooks.clone())
@@ -486,7 +505,7 @@ impl Server {
         );
         let max_handshakes = options.max_concurrent_handshakes;
         let state = ServerState {
-            port,
+            port: address.port(),
             options,
             authentication: services.access.authentication.clone(),
             agent_authentication: services.access.agent_authentication.clone(),
@@ -508,7 +527,8 @@ impl Server {
             resume,
             temps,
             schedules,
-            board: board_gateway(services),
+            board,
+            board_journal: board_journal(services),
             events,
             restart: RestartSignal::default(),
             token_generations: services.access.token_store.subscribe(),

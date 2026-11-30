@@ -293,3 +293,24 @@ fn an_actor_label_reads_back_and_an_entry_from_before_the_column_reads_as_none()
     assert_eq!(listed[0].record.actor_label, None);
     assert_eq!(listed[1].record, labeled);
 }
+
+#[test]
+fn a_board_card_delete_keeps_its_title_and_shows_for_the_agent_that_made_it() {
+    let repository = repository();
+    let agent_id = AgentId::generate();
+    let entry = ActionRecord {
+        actor: Actor::Agent(agent_id),
+        detail: Some("Fix the login test".to_owned()),
+        ..record(agent_id, ActionKind::BoardCardDelete, ActionResult::Ok)
+    };
+
+    repository.append(&entry).expect("append");
+    let listed = repository.list_for_agent(agent_id).expect("list");
+
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].record, entry);
+    assert_eq!(
+        listed[0].record.detail.as_deref(),
+        Some("Fix the login test")
+    );
+}

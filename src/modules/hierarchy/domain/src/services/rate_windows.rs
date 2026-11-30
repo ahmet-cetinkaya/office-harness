@@ -21,6 +21,9 @@ pub enum AgentAction {
     Report,
     /// One read of a secret by an agent (0026).
     SecretRead,
+    /// One kept change of a board card by an agent (0030). A read of the
+    /// board counts nothing.
+    BoardChange,
 }
 
 /// Timestamps of passed actions inside a rolling window, per key. Only
@@ -66,6 +69,20 @@ impl<Key: Eq + Hash + Copy> SlidingWindows<Key> {
     fn record(&mut self, key: Key, now_millis: i64) {
         self.entries.entry(key).or_default().push_back(now_millis);
     }
+
+    /// Takes back the entry that `record` made at `taken_millis`. Two entries
+    /// of the same millisecond are the same to the window, so either goes.
+    fn release(&mut self, key: Key, taken_millis: i64) {
+        let Some(times) = self.entries.get_mut(&key) else {
+            return;
+        };
+        if let Some(position) = times.iter().position(|&taken| taken == taken_millis) {
+            times.remove(position);
+        }
+        if times.is_empty() {
+            self.entries.remove(&key);
+        }
+    }
 }
 
 /// The rolling 60-second windows of every rate limit (A3).
@@ -81,6 +98,7 @@ pub struct RateWindows {
     /// a slot of an agent's window (0025/PB-4).
     scheduled_directives: SlidingWindows<AgentId>,
     secret_reads: SlidingWindows<AgentId>,
+    board_changes: SlidingWindows<AgentId>,
 }
 
 impl RateWindows {
@@ -145,8 +163,25 @@ impl RateWindows {
                 }
                 self.secret_reads.record(caller, now_millis);
             }
+            AgentAction::BoardChange => {
+                if self
+                    .board_changes
+                    .is_full(caller, limits.board_change, now_millis)
+                {
+                    return Err(refusal(LimitKind::BoardChange, limits));
+                }
+                self.board_changes.record(caller, now_millis);
+            }
         }
         Ok(())
+    }
+
+    /// Gives back the board-change slot that `try_take` took at `taken_at`, for
+    /// a request that kept nothing, so the window counts kept changes only.
+    /// It frees that request's own entry and no other.
+    pub fn release_board_change(&mut self, caller: AgentId, taken_at: Timestamp) {
+        self.board_changes
+            .release(caller, taken_at.as_unix_millis());
     }
 
     /// Takes one slot in the schedule window of `target`, which holds the

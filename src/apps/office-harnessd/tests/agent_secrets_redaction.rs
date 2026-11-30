@@ -180,6 +180,9 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("agent_session_processes.command_display", "store"),
     ("audit_actions.detail", "net"),
     ("audit_actions.result", "net"),
+    ("board_cards.changed_by_name", "derived"),
+    ("board_cards.note", "frame"),
+    ("board_cards.title", "frame"),
     ("notification_notifications.agent_name", "derived"),
     ("notification_notifications.detail", "derived"),
     ("notification_needs_you.report_text", "derived"),
@@ -257,13 +260,17 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "audit_actions.action",
     "audit_actions.actor",
     "audit_actions.target_agent_id",
-    // Only the person writes a card, on the user connection; the agent
-    // connection is refused the whole `board.` prefix (0027).
+    // The person and the CEO and team lead agents write a card (0030); the
+    // title and the note are listed with the agent text, as frame. The
+    // project and the assignee are ids that the office checks against its
+    // projects and agents, the changer kind is one of three constants, and the
+    // changer name is copied from the stored name of an agent (derived).
+    "board_cards.assignee_id",
+    "board_cards.changed_by",
     "board_cards.id",
-    "board_cards.note",
+    "board_cards.project_id",
     "board_cards.request_key",
     "board_cards.status",
-    "board_cards.title",
     "hierarchy_holds.scope",
     "hierarchy_holds.set_by",
     "hierarchy_team_members.agent_id",
@@ -362,4 +369,69 @@ async fn output_that_ends_with_the_first_byte_of_a_value_is_not_held_back() {
 
     assert!(!contains(&stored, FIRST_VALUE));
     office.serving.stop().await;
+}
+
+/// A board agent writes a card, and the value it names in the title and the
+/// note is replaced at the frame before the card is stored (0030).
+#[tokio::test]
+async fn a_card_that_an_agent_writes_carries_the_placeholder_in_its_title_and_note() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let agent_id = agent_that_runs(&office, &mut client, "writer", "sleep 60\n").await;
+    hierarchy_application::CreateTeamHandler::new(team_store(&office))
+        .handle(
+            &hierarchy_application::commands::create_team::CreateTeamRequest {
+                name: "The Team".to_owned(),
+                project_id: None,
+                lead_agent_id: agent_id.parse().expect("agent id"),
+            },
+        )
+        .expect("team");
+    let caller = caller_of(office.records_path(), "writer").await;
+
+    let made = call(
+        &caller,
+        "board.create",
+        &json!({
+            "title": format!("rotate {FIRST_VALUE}"),
+            "note": format!("the key is {FIRST_VALUE}"),
+            "status": "todo",
+            "request_key": "key-a",
+        }),
+    )
+    .await;
+
+    assert_eq!(made["ok"], true, "{made}");
+    assert_eq!(
+        made["result"]["card"]["title"],
+        format!("rotate {PLACEHOLDER}"),
+        "{made}"
+    );
+    let got = client
+        .ask(
+            "board.get",
+            json!({"card_id": made["result"]["card"]["id"]}),
+        )
+        .await;
+    assert_eq!(
+        got["result"]["card"]["note"],
+        format!("the key is {PLACEHOLDER}"),
+        "{got}"
+    );
+    let folder = data_folder(&office);
+    let _running = office.serving.stop().await;
+    assert!(!contains(&data_folder_bytes(&folder), FIRST_VALUE));
+}
+
+fn team_store(
+    office: &Office,
+) -> std::sync::Arc<dyn hierarchy_application::common::interfaces::HierarchyStore> {
+    let connection =
+        Connection::open(office.serving.office.config.database_path()).expect("database");
+    std::sync::Arc::new(
+        hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository::new(
+            agent_infrastructure::persistence::SharedConnection::new(connection).handle(),
+            hierarchy_infrastructure::services::agent_places::AgentPlaces::new(),
+        ),
+    )
 }

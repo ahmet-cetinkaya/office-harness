@@ -36,6 +36,7 @@ const ACTION_TEXT: Record<string, string> = {
   end: "Ended",
   secret_read: "Read a secret",
   secret_change: "Changed a secret",
+  board_card_delete: "Deleted a board card",
 };
 
 /**
@@ -47,6 +48,7 @@ const DETAIL_ACTIONS: readonly string[] = [
   "helper_limit",
   "secret_read",
   "secret_change",
+  "board_card_delete",
 ];
 
 /**

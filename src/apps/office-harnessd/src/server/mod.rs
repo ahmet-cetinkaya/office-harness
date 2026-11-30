@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+mod agent_board;
 mod agent_call;
 mod agent_requests;
 mod board_requests;
@@ -38,7 +39,7 @@ mod upgrade_check;
 
 pub use agent_call::recorded_and_published;
 pub use agent_requests::AgentGateway;
-pub use board_requests::BoardGateway;
+pub use board_requests::{AfterDelete, BoardGateway};
 pub use event_hub::EventHub;
 pub use hierarchy_requests::HierarchyGateway;
 pub use hold_requests::{HoldGateway, hold_changed_event};

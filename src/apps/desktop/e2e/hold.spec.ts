@@ -372,7 +372,7 @@ test.describe("limits", () => {
     return dialog;
   }
 
-  test("the dialog shows the six limits with their defaults and saves new values", async ({
+  test("the dialog shows the seven limits with their defaults and saves new values", async ({
     page,
   }) => {
     await openPanel(page);
@@ -396,6 +396,9 @@ test.describe("limits", () => {
     await expect(
       dialog.getByLabel("Reads of secrets by one agent"),
     ).toHaveValue("20");
+    await expect(dialog.getByLabel("Board changes by one agent")).toHaveValue(
+      "20",
+    );
     // Focus lands on the first field.
     await expect(
       dialog.getByLabel("Directives sent by one agent"),
