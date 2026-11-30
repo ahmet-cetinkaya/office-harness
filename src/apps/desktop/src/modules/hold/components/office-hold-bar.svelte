@@ -39,7 +39,7 @@
 <section aria-label="Office hold" class="flex flex-col gap-2">
   <div class="flex flex-wrap items-center gap-3">
     {#if isOfficeHeld}
-      <p class="text-sm font-semibold text-neutral-900">
+      <p class="text-sm font-semibold text-fg">
         {OFFICE_ON_HOLD_TEXT}
       </p>
     {/if}

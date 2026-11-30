@@ -434,7 +434,7 @@
 
 <div class="mx-auto flex max-w-6xl flex-col gap-6 p-6">
   <header class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="text-2xl font-semibold text-neutral-900">office-harness</h1>
+    <h1 class="text-2xl font-semibold text-fg">office-harness</h1>
     {#if office.phase === "ready"}
       <div class="flex flex-wrap gap-3">
         <UnreadButton
@@ -513,7 +513,7 @@
       onback={() => void leaveTemplates()}
     />
   {:else if office.phase === "loading"}
-    <p role="status" class="text-neutral-700">Loading the office.</p>
+    <p role="status" class="text-mut">Loading the office.</p>
   {:else if office.phase === "failed"}
     <FailureMessage
       lead="The office did not load."
@@ -546,11 +546,11 @@
         <h2
           id={EMPTY_HEADING_ID}
           tabindex="-1"
-          class="text-xl font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
         >
           The office is empty
         </h2>
-        <p class="text-neutral-700">
+        <p class="text-mut">
           No agent exists yet. An agent runs one CLI, such as claude or codex,
           in a folder that you choose.
         </p>
@@ -567,13 +567,11 @@
         <h2
           id="panel-empty-project-heading"
           tabindex="-1"
-          class="text-xl font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
         >
           This project has no agents
         </h2>
-        <p class="text-neutral-700">
-          The project exists, but no agent runs in it yet.
-        </p>
+        <p class="text-mut">The project exists, but no agent runs in it yet.</p>
         <Button onclick={() => offerAgentForm(choice)}>
           Create an agent in this project
         </Button>
@@ -592,7 +590,7 @@
             <h2
               id={AGENTS_HEADING_ID}
               tabindex="-1"
-              class="text-lg font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+              class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
             >
               Agents
             </h2>
@@ -663,7 +661,7 @@
               {/key}
             {/if}
           {:else}
-            <p class="text-neutral-700">
+            <p class="text-mut">
               Choose an agent to open its terminal, details, and action record.
             </p>
           {/if}

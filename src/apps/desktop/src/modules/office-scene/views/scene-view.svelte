@@ -342,7 +342,7 @@
   aria-labelledby="scene-heading"
   class="mx-auto flex max-w-6xl flex-col gap-6 p-6"
 >
-  <h1 id="scene-heading" class="text-2xl font-semibold text-neutral-900">
+  <h1 id="scene-heading" class="text-2xl font-semibold text-fg">
     Office scene
   </h1>
 
@@ -355,7 +355,7 @@
   {/if}
 
   {#if office.phase === "loading"}
-    <p class="text-neutral-700">Loading the office.</p>
+    <p class="text-mut">Loading the office.</p>
   {:else if office.phase === "failed"}
     <FailureMessage
       lead="The office did not load."
@@ -374,11 +374,11 @@
       <h2
         id={EMPTY_HEADING_ID}
         tabindex="-1"
-        class="text-xl font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+        class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
       >
         The office is empty
       </h2>
-      <p class="text-neutral-700">
+      <p class="text-mut">
         No agent exists yet. Each agent gets a desk here once one exists, and
         the create action stays in the panel.
       </p>
@@ -391,7 +391,7 @@
         onchange={onProjectChoice}
       />
       <div class="flex flex-col gap-1">
-        <label for="scene-search" class="text-sm font-medium text-neutral-900">
+        <label for="scene-search" class="text-sm font-medium text-fg">
           Search agents
         </label>
         <input
@@ -399,13 +399,13 @@
           bind:value={searchText}
           type="search"
           autocomplete="off"
-          class="min-h-11 w-64 rounded-md border border-neutral-500 bg-white px-3 py-2 text-sm text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="min-h-11 w-64 rounded-md border border-line bg-card px-3 py-2 text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
         />
       </div>
     </div>
 
     {#if shown.length === 0}
-      <p class="text-neutral-700">No desk matches the search.</p>
+      <p class="text-mut">No desk matches the search.</p>
     {:else}
       <!-- The zero-match case routes through the one live region below,
         so a screen reader hears it too (D9). -->

@@ -47,24 +47,24 @@
 
 <Dialog title={card.title} {onclose}>
   {@render announcer()}
-  <p class="text-sm text-neutral-700">{description}</p>
+  <p class="text-sm text-mut">{description}</p>
   {#if projectName !== null}
-    <p class="text-sm text-neutral-700">Project: {projectName}</p>
+    <p class="text-sm text-mut">Project: {projectName}</p>
   {/if}
   {#if assigneeName !== null}
-    <p class="text-sm text-neutral-700">Assigned to: {assigneeName}</p>
+    <p class="text-sm text-mut">Assigned to: {assigneeName}</p>
   {/if}
-  <p class="text-sm text-neutral-700">{changerText(card.changer)}</p>
+  <p class="text-sm text-mut">{changerText(card.changer)}</p>
   {#if outcome === null}
-    <p role="status" class="text-neutral-700">Loading the note.</p>
+    <p role="status" class="text-mut">Loading the note.</p>
   {:else if "failure" in outcome}
     <FailureMessage lead="The note did not load." message={outcome.failure} />
   {:else if outcome.card.note === ""}
-    <p class="text-sm text-neutral-700">This card has no note.</p>
+    <p class="text-sm text-mut">This card has no note.</p>
   {:else}
     <p
       dir="auto"
-      class="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap text-neutral-900"
+      class="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap text-fg"
     >
       {outcome.card.note}
     </p>

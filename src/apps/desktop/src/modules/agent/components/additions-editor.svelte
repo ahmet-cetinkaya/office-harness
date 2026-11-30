@@ -60,17 +60,17 @@
   class="flex flex-col gap-4"
   onsubmit={save}
 >
-  <h3 id="additions-heading" class="text-lg font-semibold text-neutral-900">
+  <h3 id="additions-heading" class="text-lg font-semibold text-fg">
     Office additions
   </h3>
-  <p class="text-sm text-neutral-700">
+  <p class="text-sm text-mut">
     office-harness adds these when it starts this agent. It never writes the
     CLI's own configuration files.
   </p>
   {#if isRunning}
     <p
       role="status"
-      class="rounded-md border border-neutral-500 bg-neutral-50 p-3 text-sm text-neutral-900"
+      class="rounded-md border border-line bg-s1 p-3 text-sm text-fg"
     >
       <strong>Applies to the next session.</strong>
       The running session keeps the values it started with. A change that you save
@@ -85,13 +85,10 @@
   />
   {#if additions.env.length > 0}
     <section aria-labelledby="saved-environment-heading">
-      <h4
-        id="saved-environment-heading"
-        class="text-sm font-medium text-neutral-900"
-      >
+      <h4 id="saved-environment-heading" class="text-sm font-medium text-fg">
         Saved environment variables
       </h4>
-      <ul class="text-sm text-neutral-900">
+      <ul class="text-sm text-fg">
         <!-- Keyed by position: the office keeps two variables with one name. -->
         {#each additions.env as entry, position (position)}
           <li class="break-all whitespace-pre-wrap">
@@ -119,7 +116,7 @@
   <div class="flex flex-wrap items-center gap-3">
     <Button type="submit" disabled={isBusy}>Save additions</Button>
     {#if isSaved}
-      <p role="status" class="text-sm text-neutral-900">Additions saved.</p>
+      <p role="status" class="text-sm text-fg">Additions saved.</p>
     {/if}
   </div>
 </form>

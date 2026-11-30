@@ -38,14 +38,14 @@
 </script>
 
 <Dialog {title} onclose={oncancel} initialFocus={cancelButton}>
-  <p class="text-neutral-700">{body} Press Escape to cancel.</p>
+  <p class="text-mut">{body} Press Escape to cancel.</p>
   {#if choices !== null && onchoose !== null}
     <fieldset class="flex flex-col gap-2">
       <!-- The legend names the radio group for screen readers; the visible
         question is the dialog text above. -->
       <legend class="sr-only">{title}</legend>
       {#each choices as choice, index (choice.label)}
-        <label class="flex items-start gap-2 text-sm text-neutral-900">
+        <label class="flex items-start gap-2 text-sm text-fg">
           <input
             type="radio"
             name="stop-choice"
@@ -55,7 +55,7 @@
           />
           <span>
             <strong>{choice.label}</strong>
-            <span class="block text-neutral-700">{choice.body}</span>
+            <span class="block text-mut">{choice.body}</span>
           </span>
         </label>
       {/each}

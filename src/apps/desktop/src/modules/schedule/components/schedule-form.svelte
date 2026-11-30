@@ -81,7 +81,7 @@
     {#if refusedFields.length > 0}
       <div
         role="alert"
-        class="rounded-md border border-red-700 bg-red-50 p-3 text-sm text-red-900"
+        class="rounded-md border border-bad bg-bad-bg p-3 text-sm text-bad"
       >
         <strong>The schedule was not saved.</strong>
         <ul class="mt-1 list-disc pl-5">
@@ -127,11 +127,9 @@
     {/if}
     {#if values.kind === "weekly"}
       <fieldset class="flex flex-col gap-1">
-        <legend class="text-sm font-medium text-neutral-900">Days</legend>
+        <legend class="text-sm font-medium text-fg">Days</legend>
         {#each WEEKDAYS as day (day.code)}
-          <label
-            class="flex min-h-11 items-center gap-2 text-sm text-neutral-900"
-          >
+          <label class="flex min-h-11 items-center gap-2 text-sm text-fg">
             <input
               type="checkbox"
               class="size-5"
@@ -160,7 +158,7 @@
       />
     {/if}
 
-    <label class="flex min-h-11 items-center gap-2 text-sm text-neutral-900">
+    <label class="flex min-h-11 items-center gap-2 text-sm text-fg">
       <input type="checkbox" class="size-5" bind:checked={values.on} />
       Switched on
     </label>

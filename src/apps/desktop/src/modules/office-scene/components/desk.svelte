@@ -33,16 +33,16 @@
   type="button"
   data-agent-id={agent.id}
   aria-label={entryName}
-  class="flex w-full flex-col items-start gap-1 rounded-md border border-neutral-500 bg-white px-3 py-2 text-left text-sm text-neutral-900 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+  class="flex w-full flex-col items-start gap-1 rounded-md border border-line bg-card px-3 py-2 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
   onkeydown={onnavigate}
   onclick={() => onopen?.(agent.id)}
 >
   <span class="w-full truncate font-medium">{agent.name}</span>
   {#if projectName !== null}
-    <span class="text-neutral-700">project {projectName}</span>
+    <span class="text-mut">project {projectName}</span>
   {/if}
-  <span class="text-neutral-700">{shownStatusText(agent, isStopping)}</span>
+  <span class="text-mut">{shownStatusText(agent, isStopping)}</span>
   {#if agent.last_line !== null}
-    <span class="w-full truncate text-neutral-700">{agent.last_line}</span>
+    <span class="w-full truncate text-mut">{agent.last_line}</span>
   {/if}
 </button>

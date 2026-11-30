@@ -23,22 +23,22 @@
 
 <Dialog title={`History of ${schedule.name}`} size="wide" {onclose}>
   <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-    <p class="text-sm text-neutral-700">The last 20 runs, newest first.</p>
+    <p class="text-sm text-mut">The last 20 runs, newest first.</p>
     {#if history === null || history.isLoading}
-      <p role="status" class="text-neutral-700">Loading the history.</p>
+      <p role="status" class="text-mut">Loading the history.</p>
     {:else if history.failure !== null}
       <FailureMessage
         lead="The history did not load."
         message={history.failure}
       />
     {:else if history.runs.length === 0}
-      <p class="text-sm text-neutral-700">{NO_HISTORY_TEXT}</p>
+      <p class="text-sm text-mut">{NO_HISTORY_TEXT}</p>
     {:else}
       <ul class="flex flex-col gap-2">
         {#each history.runs as run (run.id)}
-          <li class="rounded-md border border-neutral-400 p-3">
+          <li class="rounded-md border border-line p-3">
             <dl
-              class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-neutral-900"
+              class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg"
             >
               <dt class="font-medium">Due</dt>
               <dd>{dueText(run.due)}</dd>

@@ -22,7 +22,7 @@
 
 <Dialog title={text.title} onclose={oncancel} initialFocus={cancelButton}>
   {@render announcer?.()}
-  <p class="text-neutral-700">{text.body} Press Escape to cancel.</p>
+  <p class="text-mut">{text.body} Press Escape to cancel.</p>
   <div class="flex flex-wrap gap-3">
     <Button
       variant={text.isDestructive ? "danger" : "primary"}

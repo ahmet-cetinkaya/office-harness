@@ -62,13 +62,13 @@
 
 <Dialog title="Limits" {onclose}>
   {#if values === null && failure === null}
-    <p role="status" class="text-neutral-700">Loading the limits.</p>
+    <p role="status" class="text-mut">Loading the limits.</p>
   {:else if values === null}
     <FailureMessage lead="The limits did not load." message={failure ?? ""} />
     <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
   {:else}
     <form bind:this={form} class="flex flex-col gap-4" onsubmit={save}>
-      <p class="text-sm text-neutral-700">
+      <p class="text-sm text-mut">
         Each limit counts the actions of agents within 60 seconds.
       </p>
       {#each LIMIT_SETTINGS as limit (limit.key)}
@@ -79,7 +79,7 @@
           bind:value={values[limit.key]}
         />
       {/each}
-      <h3 class="text-base font-semibold text-neutral-900">Temporary agents</h3>
+      <h3 class="text-base font-semibold text-fg">Temporary agents</h3>
       {#each TEMP_SETTINGS as setting (setting.key)}
         <TextField
           label={setting.label}
@@ -88,7 +88,7 @@
           bind:value={values[setting.key]}
         />
       {/each}
-      <h3 class="text-base font-semibold text-neutral-900">Schedules</h3>
+      <h3 class="text-base font-semibold text-fg">Schedules</h3>
       {#each SCHEDULE_SETTINGS as setting (setting.key)}
         <TextField
           label={setting.label}

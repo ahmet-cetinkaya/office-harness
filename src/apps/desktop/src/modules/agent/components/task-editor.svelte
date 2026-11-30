@@ -76,7 +76,7 @@
 </script>
 
 <section aria-labelledby="task-heading" class="flex flex-col gap-2">
-  <h3 id="task-heading" class="text-lg font-semibold text-neutral-900">Task</h3>
+  <h3 id="task-heading" class="text-lg font-semibold text-fg">Task</h3>
   {#if isEditing}
     <form bind:this={editor} class="flex flex-col gap-3" onsubmit={save}>
       <TextField
@@ -85,7 +85,7 @@
         isMultiline
         bind:value={draft}
       />
-      <p role="status" class="text-sm text-neutral-900">
+      <p role="status" class="text-sm text-fg">
         {#if changedWhileEditing}{TASK_CHANGED_NOTICE}{/if}
       </p>
       <div class="flex flex-wrap gap-3">
@@ -95,9 +95,9 @@
     </form>
   {:else}
     {#if task === null}
-      <p class="text-sm text-neutral-700">No task text.</p>
+      <p class="text-sm text-mut">No task text.</p>
     {:else}
-      <p class="text-sm break-words whitespace-pre-wrap text-neutral-900">
+      <p class="text-sm break-words whitespace-pre-wrap text-fg">
         {visibleText(task.text)}
       </p>
     {/if}

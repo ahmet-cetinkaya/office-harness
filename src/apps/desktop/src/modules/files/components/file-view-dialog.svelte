@@ -58,9 +58,7 @@
 
 <Dialog title={`Files of ${agentName}`} {onclose} size="wide">
   <div class="flex min-h-0 flex-1 flex-col gap-4">
-    <div
-      class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-neutral-900"
-    >
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-fg">
       {#if view.root !== null}
         <p class="break-all">
           <span class="font-medium">Folder</span>
@@ -77,7 +75,7 @@
       bind:this={tabList}
       role="tablist"
       aria-label="File view parts"
-      class="flex gap-1 border-b border-neutral-400"
+      class="flex gap-1 border-b border-line"
     >
       {#each TABS as tab, index (tab.id)}
         <button
@@ -87,7 +85,7 @@
           aria-selected={view.tab === tab.id}
           aria-controls={`${uid}-panel`}
           tabindex={view.tab === tab.id ? 0 : -1}
-          class="min-h-11 rounded-t-md px-4 text-sm font-medium text-neutral-900 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 aria-selected:border-b-2 aria-selected:border-blue-700 aria-selected:text-blue-800"
+          class="min-h-11 rounded-t-md px-4 text-sm font-medium text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc aria-selected:border-b-2 aria-selected:border-pri aria-selected:text-pri"
           onclick={() => fileView.showTab(tab.id)}
           onkeydown={(event) => moveTab(event, index)}
         >

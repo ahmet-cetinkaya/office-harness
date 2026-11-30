@@ -15,7 +15,7 @@
 </script>
 
 <StatusPanel title="The office server is not running">
-  <p class="text-neutral-700">
+  <p class="text-mut">
     The app cannot reach the office server. Agents keep running only while the
     server runs. Start it here, and it keeps running after you close the app.
   </p>
@@ -28,7 +28,7 @@
     </Button>
   </div>
   {#if isStarting}
-    <p role="status" class="text-sm text-neutral-700">
+    <p role="status" class="text-sm text-mut">
       Starting the server. This takes a few seconds.
     </p>
   {/if}

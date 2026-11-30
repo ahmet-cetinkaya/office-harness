@@ -28,7 +28,7 @@
   <p
     bind:this={explanation}
     tabindex="-1"
-    class="text-neutral-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+    class="text-mut focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
   >
     Nothing is saved yet. Values in the file are not imported: every environment
     variable is saved with no value. Control characters are shown as symbols.
@@ -39,16 +39,14 @@
   <ul
     aria-label="Templates in the file"
     tabindex="0"
-    class="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+    class="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
   >
     {#each entries as entry (entry.save_name)}
-      <li class="flex flex-col gap-2 rounded-md border border-neutral-400 p-3">
-        <h3 class="text-base font-semibold text-neutral-900">
+      <li class="flex flex-col gap-2 rounded-md border border-line p-3">
+        <h3 class="text-base font-semibold text-fg">
           {visibleText(entry.save_name)}
         </h3>
-        <dl
-          class="grid grid-cols-[max-content_1fr] gap-x-4 text-sm text-neutral-900"
-        >
+        <dl class="grid grid-cols-[max-content_1fr] gap-x-4 text-sm text-fg">
           <dt class="font-medium">Name in the file</dt>
           <dd class="break-all">{visibleText(entry.name)}</dd>
           <dt class="font-medium">Kind</dt>

@@ -29,7 +29,7 @@
 
 <div class="flex flex-col gap-2">
   {#if isAsleep}
-    <p class="text-sm text-neutral-900">{ASLEEP_TEXT}</p>
+    <p class="text-sm text-fg">{ASLEEP_TEXT}</p>
     <div>
       <Button
         disabled={isWakeBusy(entry)}
@@ -38,7 +38,7 @@
     </div>
   {/if}
   <!-- Always in the page, so that a screen reader hears the first result. -->
-  <p role="status" aria-label="Wake result" class="text-sm text-neutral-900">
+  <p role="status" aria-label="Wake result" class="text-sm text-fg">
     {entry === undefined ? "" : wakeText(entry)}
   </p>
 </div>

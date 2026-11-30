@@ -78,10 +78,10 @@
   }
 
   const HEADING_CLASS =
-    "text-lg font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
+    "text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc";
   const FIELDS_CLASS =
-    "grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-neutral-900";
-  const ROW_CLASS = "rounded-md border border-neutral-400 p-3";
+    "grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg";
+  const ROW_CLASS = "rounded-md border border-line p-3";
 </script>
 
 <Dialog title="Temps" size="wide" {onclose}>
@@ -90,7 +90,7 @@
     class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
   >
     {#if snapshot.phase === "loading"}
-      <p role="status" class="text-neutral-700">Loading the temps.</p>
+      <p role="status" class="text-mut">Loading the temps.</p>
     {/if}
     {#if snapshot.failure !== null}
       <FailureMessage
@@ -108,7 +108,7 @@
     <section aria-labelledby={TEMPS_HEADING_ID} class="flex flex-col gap-2">
       <h3 id={TEMPS_HEADING_ID} tabindex="-1" class={HEADING_CLASS}>Temps</h3>
       {#if snapshot.temps.length === 0}
-        <p class="text-sm text-neutral-700">{NO_TEMPS_TEXT}</p>
+        <p class="text-sm text-mut">{NO_TEMPS_TEXT}</p>
       {:else}
         <ul class="flex flex-col gap-2">
           {#each snapshot.temps as row (row.agent.id)}
@@ -119,7 +119,7 @@
                 aria-label={rowName(row, statusText(row.agent.status))}
                 aria-describedby={`${rowId}-objective`}
               >
-                <h4 class="font-semibold break-words text-neutral-900">
+                <h4 class="font-semibold break-words text-fg">
                   {row.agent.name}
                 </h4>
                 <dl class={FIELDS_CLASS}>
@@ -161,7 +161,7 @@
         Finished
       </h3>
       {#if snapshot.finished.length === 0}
-        <p class="text-sm text-neutral-700">{NO_FINISHED_TEMPS_TEXT}</p>
+        <p class="text-sm text-mut">{NO_FINISHED_TEMPS_TEXT}</p>
       {:else}
         <ul class="flex flex-col gap-2">
           {#each snapshot.finished as entry (entry.id)}
@@ -175,7 +175,7 @@
                   ? `${entryId}-objective`
                   : `${entryId}-objective ${entryId}-report`}
               >
-                <h4 class="font-semibold break-words text-neutral-900">
+                <h4 class="font-semibold break-words text-fg">
                   {entry.name}
                 </h4>
                 <dl class={FIELDS_CLASS}>

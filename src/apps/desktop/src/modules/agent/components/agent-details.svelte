@@ -125,11 +125,11 @@
 
 <section aria-labelledby="details-heading" class="flex flex-col gap-6">
   <header class="flex flex-col gap-2">
-    <h2 id="details-heading" class="text-2xl font-semibold text-neutral-900">
+    <h2 id="details-heading" class="text-2xl font-semibold text-fg">
       {agent.name}
     </h2>
     <dl
-      class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-neutral-900"
+      class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg"
     >
       <dt class="font-medium">Status</dt>
       <dd>
@@ -156,7 +156,7 @@
         <dt class="font-medium">Temp</dt>
         <dd class="break-words">
           {agent.temp.objective}
-          <span class="block text-neutral-700">
+          <span class="block text-mut">
             Created by {creatorName}
           </span>
         </dd>
@@ -172,9 +172,7 @@
     </dl>
     <TaskEditor task={agent.task ?? null} {isBusy} onsave={onsavetask} />
     {#if statusDetail !== null}
-      <p
-        class="rounded-md border border-neutral-500 bg-neutral-50 p-3 text-sm text-neutral-900"
-      >
+      <p class="rounded-md border border-line bg-s1 p-3 text-sm text-fg">
         <strong>Last message:</strong>
         {statusDetail}
       </p>
@@ -236,7 +234,7 @@
   {/key}
 
   {#if details.phase === "loading"}
-    <p role="status" class="text-neutral-700">Loading the agent's details.</p>
+    <p role="status" class="text-mut">Loading the agent's details.</p>
   {:else if details.phase === "failed"}
     <FailureMessage
       lead="The details did not load."

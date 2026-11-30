@@ -268,7 +268,7 @@
     <h2
       id={HEADING_ID}
       tabindex="-1"
-      class="text-xl font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+      class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
     >
       Board
     </h2>
@@ -286,14 +286,14 @@
   </div>
 
   {#if snapshot.alreadyThere !== null}
-    <p class="text-neutral-900">{snapshot.alreadyThere}</p>
+    <p class="text-fg">{snapshot.alreadyThere}</p>
   {/if}
   {#if snapshot.hiddenText !== null}
-    <p class="text-neutral-900">{snapshot.hiddenText}</p>
+    <p class="text-fg">{snapshot.hiddenText}</p>
   {/if}
 
   {#if snapshot.phase === "loading"}
-    <p role="status" class="text-neutral-700">Loading the board.</p>
+    <p role="status" class="text-mut">Loading the board.</p>
   {:else if snapshot.phase === "failed"}
     <FailureMessage
       lead="The board did not load."
@@ -305,11 +305,11 @@
       </Button>
     </div>
   {:else if isBoardEmpty(snapshot.cards, snapshot.phase === "ready")}
-    <p class="text-neutral-700">
+    <p class="text-mut">
       The board has no cards yet. Use New card to add the first one.
     </p>
   {:else if hasNoCardsHere}
-    <p class="text-neutral-700">This project has no cards.</p>
+    <p class="text-mut">This project has no cards.</p>
   {/if}
 
   <!-- A focus change anywhere in the board ends or keeps the focus rule. -->

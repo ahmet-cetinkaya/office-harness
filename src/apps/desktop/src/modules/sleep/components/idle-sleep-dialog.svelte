@@ -52,9 +52,7 @@
 
 <Dialog title="Idle sleep" {onclose}>
   {#if form === null && failure === null}
-    <p role="status" class="text-neutral-700">
-      Loading the idle sleep setting.
-    </p>
+    <p role="status" class="text-mut">Loading the idle sleep setting.</p>
   {:else if form === null}
     <FailureMessage
       lead="The idle sleep setting did not load."
@@ -63,12 +61,12 @@
     <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
   {:else}
     <form bind:this={formElement} class="flex flex-col gap-4" onsubmit={save}>
-      <p class="text-sm text-neutral-700">{IDLE_SLEEP_HELP_TEXT}</p>
-      <label class="flex items-start gap-3 text-sm text-neutral-900">
+      <p class="text-sm text-mut">{IDLE_SLEEP_HELP_TEXT}</p>
+      <label class="flex items-start gap-3 text-sm text-fg">
         <input
           type="checkbox"
           role="switch"
-          class="mt-0.5 size-5 shrink-0 accent-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="mt-0.5 size-5 shrink-0 accent-pri focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
           bind:checked={form.isOn}
         />
         Put idle agents to sleep

@@ -92,15 +92,15 @@
 
 {#if info !== null}
   <div class="flex flex-col gap-3">
-    <label class="flex items-center gap-2 text-sm font-medium text-neutral-900">
+    <label class="flex items-center gap-2 text-sm font-medium text-fg">
       <input type="checkbox" bind:checked={isOwn} />
       Own worktree
     </label>
     <SelectField label="Base" options={baseOptions(info)} bind:value={base} />
-    <p class="text-sm text-neutral-900">
+    <p class="text-sm text-fg">
       Branch to create: <strong class="break-all">{info.branch_name}</strong>
     </p>
-    <p class="text-sm text-neutral-700">
+    <p class="text-sm text-mut">
       Untracked files such as local environment files are not copied.
       {info.shares_dependencies ? SHARED_PACKAGES_NOTE : UNSHARED_PACKAGES_NOTE}
     </p>

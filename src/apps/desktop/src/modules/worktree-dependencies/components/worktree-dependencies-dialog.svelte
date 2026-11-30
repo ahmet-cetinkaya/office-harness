@@ -51,7 +51,7 @@
 
 <Dialog title="Worktree dependencies" {onclose}>
   {#if isOn === null && failure === null}
-    <p role="status" class="text-neutral-700">
+    <p role="status" class="text-mut">
       Loading the worktree dependencies setting.
     </p>
   {:else if isOn === null}
@@ -62,22 +62,22 @@
     <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
   {:else}
     <form bind:this={formElement} class="flex flex-col gap-4" onsubmit={save}>
-      <p id={HELP_ID} class="text-sm text-neutral-700">
+      <p id={HELP_ID} class="text-sm text-mut">
         {WORKTREE_DEPENDENCIES_HELP_TEXT}
       </p>
-      <label class="flex items-start gap-3 text-sm text-neutral-900">
+      <label class="flex items-start gap-3 text-sm text-fg">
         <input
           type="checkbox"
           role="switch"
           aria-describedby={failure === null
             ? HELP_ID
             : `${HELP_ID} ${ERROR_ID}`}
-          class="mt-0.5 size-5 shrink-0 accent-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="mt-0.5 size-5 shrink-0 accent-pri focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
           bind:checked={isOn}
         />
         Worktree dependencies
       </label>
-      <p class="text-sm text-neutral-900">
+      <p class="text-sm text-fg">
         {isOn ? SWITCH_ON_TEXT : SWITCH_OFF_TEXT}
       </p>
       {#if failure !== null}

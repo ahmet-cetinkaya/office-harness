@@ -53,9 +53,15 @@
 
   const RESIZE_DEBOUNCE_MS = 100;
   const SCROLLBACK_LINES = 10_000;
-  // Light grey on near black is 15:1, well above the 4.5:1 that text needs.
   const FUNCTION_KEY = /^F\d{1,2}$/;
-  const THEME = { background: "#111827", foreground: "#f3f4f6" };
+  // The tokens are the one source of the terminal colours (17:1 for the text).
+  function terminalTheme() {
+    const tokens = getComputedStyle(document.documentElement);
+    return {
+      background: tokens.getPropertyValue("--term").trim(),
+      foreground: tokens.getPropertyValue("--term-fg").trim(),
+    };
+  }
 
   let host: HTMLDivElement;
   let heading: HTMLHeadingElement;
@@ -71,7 +77,7 @@
 
   onMount(() => {
     const terminal = new Terminal({
-      theme: THEME,
+      theme: terminalTheme(),
       scrollback: SCROLLBACK_LINES,
       // Puts the screen text in the page for screen readers.
       screenReaderMode: true,
@@ -276,11 +282,11 @@
     bind:this={heading}
     tabindex="-1"
     aria-label="Terminal, {agentName}"
-    class="text-lg font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+    class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
   >
     Terminal
   </h3>
-  <p class="text-sm text-neutral-900">
+  <p class="text-sm text-fg">
     {#if isAsleep}
       The agent is asleep. The terminal shows the output of its last session.
     {:else if !isRunning}
@@ -302,7 +308,7 @@
   {#if hasDroppedOutput}
     <p
       role="status"
-      class="rounded-md border border-neutral-500 bg-neutral-50 p-3 text-sm text-neutral-900"
+      class="rounded-md border border-line bg-s1 p-3 text-sm text-fg"
     >
       <strong>Some output was dropped.</strong>
       The terminal fell behind, so older output is missing from the screen.
@@ -315,6 +321,6 @@
     bind:this={host}
     role="group"
     aria-label={`Live terminal of ${agentName}`}
-    class="h-96 overflow-hidden rounded-md bg-gray-900 p-2"
+    class="h-96 overflow-hidden rounded-md bg-term p-2"
   ></div>
 </section>
