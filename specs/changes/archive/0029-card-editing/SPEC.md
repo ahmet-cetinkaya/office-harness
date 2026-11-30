@@ -137,7 +137,7 @@ The person deletes a card from its action list or with a key. The window asks to
 - **SC-004:** With the keyboard alone, the person deletes a card: it stays after Escape in 5 of 5 trials, and leaves every open window within 2 seconds after the confirmation.
 - **SC-005:** In 10 trials, an edit of a card that another window changed or deleted is refused 10 of 10 with the reason that the card changed or was deleted in another window.
 - **SC-006:** The live region holds the title and the change for 10 of 10 edits and deletes within 1 second (the Linux residual of 0027, A13, applies). The tests of 0027 pass unchanged (PB-1 to PB-3); the agents' terminals receive 0 inputs from 10 assignments.
-- **SC-007:** With 3 projects and 30 cards (10 each, 5 with no project), picking a project shows exactly its cards, and the column counts add up to the visible cards, in 3 of 3 picks; All projects shows 30 of 30 cards; a card with no project shows under All projects only; a card saved under another project says it is kept but not visible in 5 of 5 trials.
+- **SC-007:** With 3 projects and 35 cards (10 in each of the 3 projects and 5 with no project), picking a project shows exactly its cards, and the column counts add up to the visible cards, in 3 of 3 picks; All projects shows 35 of 35 cards; a card with no project shows under All projects only; a card saved under another project says it is kept but not visible in 5 of 5 trials.
 
 ## Edge cases
 
@@ -177,4 +177,4 @@ The person deletes a card from its action list or with a key. The window asks to
 
 ## Deviations
 
-None yet.
+Count correction of SC-007 (2026-11-30): the criterion said 30 cards and 30 of 30 with 10 cards in each of 3 projects and 5 with no project, which is 35 cards. The text now says 35 and 35 of 35. No behavior changed.
