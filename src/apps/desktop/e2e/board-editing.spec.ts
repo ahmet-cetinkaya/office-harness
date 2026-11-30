@@ -103,7 +103,9 @@ test("a save that changes nothing sends nothing, and a refused title or project 
   await dialog.getByLabel("Title").fill("   ");
   await dialog.getByLabel("Note").fill("keep this text");
   await dialog.getByRole("button", { name: "Save changes" }).click();
-  await expect(dialog.getByText("Title must not be blank")).toBeVisible();
+  await expect(
+    dialog.getByText("title must not be blank").last(),
+  ).toBeVisible();
   await expect(dialog.getByLabel("Note")).toHaveValue("keep this text");
   expect((await keptCards(page))[0].title).toBe("Fix it");
 });
@@ -152,7 +154,7 @@ test("a card whose agent or project is deleted keeps its text and loses only tha
   await expect(page.getByText("Project: Docs")).toHaveCount(0, {
     timeout: LIVE_UPDATE_LIMIT_MS,
   });
-  await expect(page.getByText("Task 1")).toBeVisible();
+  await expect(titleButton(page, "Task 1")).toBeVisible();
 });
 
 test("a delete asks to confirm, names the card, stays after Escape in 5 of 5, and leaves after the confirmation with focus on the next card (0029/SC-004)", async ({
@@ -226,7 +228,7 @@ test("an edit or a delete of a card that another window changed or deleted is re
   );
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(
-    dialog.getByText("the card changed in another window"),
+    dialog.getByText("the card changed in another window").last(),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
@@ -238,7 +240,7 @@ test("an edit or a delete of a card that another window changed or deleted is re
   await dialog.getByLabel("Title").fill("Late");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(
-    dialog.getByText("the card was deleted in another window"),
+    dialog.getByText("the card was deleted in another window").last(),
   ).toBeVisible();
 });
 
@@ -281,9 +283,9 @@ test("an agent's change shows the agent as the changer and says nothing; its del
   );
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await expect(
-    dialog.getByText(
-      "The card was changed by Lead, so your change was not kept.",
-    ),
+    dialog
+      .getByText("The card was changed by Lead, so your change was not kept.")
+      .last(),
   ).toBeVisible();
 });
 
@@ -420,9 +422,9 @@ test("the cap refusal says that the board holds the cap in all projects (0029/FR
   await dialog.getByRole("button", { name: "Save card" }).click();
 
   await expect(
-    dialog.getByText(
-      "The board holds 200 cards in all projects, not only in Docs.",
-    ),
+    dialog
+      .getByText("The board holds 200 cards in all projects, not only in Docs.")
+      .last(),
   ).toBeVisible();
 });
 
@@ -485,7 +487,7 @@ test("an edit that gets no answer is not confirmed and the card stays as it was 
   await dialog.getByRole("button", { name: "Save changes" }).click();
 
   await expect(
-    dialog.getByText(/may not have been saved|did not answer/),
+    dialog.getByText(/may not have been saved|did not answer/).last(),
   ).toBeVisible({
     timeout: 3_000,
   });

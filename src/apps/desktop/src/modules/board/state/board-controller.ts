@@ -250,6 +250,8 @@ export function createBoardController(
   function forget(removal: Removal): void {
     confirmed.delete(removal.cardId);
     shown.delete(removal.cardId);
+    // The answer and the event of one delete both arrive: tell the view once.
+    if (removed.has(removal.cardId)) return;
     removed.add(removal.cardId);
     for (const listener of removalListeners) listener(removal);
   }
@@ -519,8 +521,10 @@ export function createBoardController(
       const isNotConfirmed = isNoAnswer(rejection);
       const problems = fieldFailures(error);
       const cap = capLimit(error);
+      // Under one project the refusal says that the cap is for all of them
+      // (0029/FR-009); under All projects the office's own text is enough.
       const message =
-        cap === undefined
+        cap === undefined || projectFilter.label === null
           ? error.message || REQUEST_FAILED
           : capText(cap, projectFilter.label);
       const reason = problemsText(problems, message);

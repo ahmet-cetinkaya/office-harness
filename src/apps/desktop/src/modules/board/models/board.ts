@@ -267,10 +267,8 @@ export function notVisibleText(title: string, projectLabel: string): string {
 }
 
 /** The card cap refusal, which names all projects (0029/FR-009). */
-export function capText(cap: number, projectLabel: string | null): string {
-  return projectLabel === null
-    ? `The board holds ${cap} cards.`
-    : `The board holds ${cap} cards in all projects, not only in ${projectLabel}.`;
+export function capText(cap: number, projectLabel: string): string {
+  return `The board holds ${cap} cards in all projects, not only in ${projectLabel}.`;
 }
 
 export function movedText(

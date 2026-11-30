@@ -1367,7 +1367,7 @@ export async function installMockCore(
     const BOARD_STATUSES = ["todo", "doing", "blocked", "done"];
     const BOARD_CAP_REFUSAL = `the board already has ${BOARD_CARD_CAP} cards, the card cap`;
     const BOARD_CONFLICT_REFUSAL = "the card changed in another window";
-    const BOARD_GONE_REFUSAL = "the card is gone";
+    const BOARD_GONE_REFUSAL = "the card was deleted in another window";
     // The code point ranges of the kernel's format character check:
     // zero-width, bidi, and the blanks that show nothing.
     const BOARD_FORMAT_RANGES: [number, number][] = [

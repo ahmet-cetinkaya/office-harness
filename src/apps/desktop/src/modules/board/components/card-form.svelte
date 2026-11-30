@@ -61,11 +61,11 @@
   }: Props = $props();
 
   const NONE = "";
+  // The two links are named as the form names them; the texts keep the
+  // server's own field names.
   const FIELD_LABELS: Record<string, string> = {
-    title: "Title",
-    note: "Note",
-    project_id: "Project",
-    assignee_id: "Assignee",
+    project_id: "project",
+    assignee_id: "assignee",
   };
   const uid = $props.id();
   const NOT_CONFIRMED_HINT =

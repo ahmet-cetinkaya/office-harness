@@ -737,7 +737,7 @@ describe("board controller deletes", () => {
 
     expect(controller.snapshot.announcementCount).toBe(spoken);
     expect(controller.snapshot.cards).toHaveLength(0);
-    expect(removals).toEqual(["a", "a", "b"]);
+    expect(removals).toEqual(["a", "b"]);
   });
 
   test("an agent's edit announces nothing", async () => {

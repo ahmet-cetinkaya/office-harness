@@ -132,15 +132,15 @@
     const wasFocused =
       focusedCardId() === removal.cardId || deletingCardId === removal.cardId;
     if (!wasFocused) return;
+    // Read before anything is announced: the announcement publishes a board
+    // without the removed card.
+    const card = snapshot.cards.find((item) => item.id === removal.cardId);
+    const status = card?.status ?? "todo";
+    const columnIds = cardsIn(shownCards, status).map((item) => item.id);
+    const target = focusAfterDelete(columnIds, removal.cardId);
     if (!removal.isOwn && removal.changer.kind === "person") {
       controller.announceDeletedElsewhere(removal.title);
     }
-    const card = snapshot.cards.find((item) => item.id === removal.cardId);
-    const columnIds = cardsIn(shownCards, card?.status ?? "todo").map(
-      (item) => item.id,
-    );
-    const target = focusAfterDelete(columnIds, removal.cardId);
-    const status = card?.status ?? "todo";
     await tick();
     // After the dialog that closed gave its focus back.
     setTimeout(() => {

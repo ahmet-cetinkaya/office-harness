@@ -59,6 +59,7 @@
   // shell derives the panel side per view so the value never outlives the
   // view that owns it.
   let openAgentId = $state<string | null>(null);
+  let lastWrittenView = "";
   $effect(() => {
     panel.setSceneOpenAgent(openView === "scene" ? openAgentId : null);
   });
@@ -73,14 +74,19 @@
         ? openAgentId !== null
         : panel.office.snapshot.selectedAgentId !== null &&
           panel.office.snapshot.details !== null;
-    lastView.write({
+    const next = {
       project: panel.projectChoice,
       // The scene never changes the selection, so the agent is the panel's
       // in both views (0003 FR-008: the value restores the panel's place).
       agent: panel.office.snapshot.selectedAgentId,
       terminal_open: terminalOpen,
       view: storedView,
-    });
+    };
+    // Opening the board changes nothing that is stored, so it writes nothing.
+    const key = JSON.stringify(next);
+    if (key === lastWrittenView) return;
+    lastWrittenView = key;
+    lastView.write(next);
   });
   // The app-close moment flushes a held write (D6). The visibilitychange
   // path covers webview suspension; `pagehide` covers actual teardown.
