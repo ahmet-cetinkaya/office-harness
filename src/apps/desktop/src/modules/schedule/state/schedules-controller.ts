@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  fieldFailures,
   toCoreRequestError,
   type CoreClient,
   type ServerEvent,
@@ -228,7 +229,7 @@ export function createSchedulesController(client: CoreClient) {
         const error = toCoreRequestError(rejection);
         return {
           saved: false,
-          problems: error.fields ?? [],
+          problems: fieldFailures(error),
           message: error.message || REQUEST_FAILED,
         };
       }

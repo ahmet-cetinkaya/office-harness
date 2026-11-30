@@ -68,10 +68,13 @@ fn outcome_of(body: &Map<String, Value>) -> Outcome {
             .and_then(Value::as_str)
             .unwrap_or_default()
     };
-    // A `fields` array that does not read as field failures is left out.
+    // The server's `fields` goes to the webview as sent, whatever its shape:
+    // a list of failing fields, the card cap, or the current card of a
+    // conflict. The webview checks the shape it needs.
     let fields = error
         .and_then(|error| error.get("fields"))
-        .and_then(|fields| serde_json::from_value(fields.clone()).ok());
+        .filter(|fields| !fields.is_null())
+        .cloned();
     Err(ApiError::new(text("code"), text("message")).with_fields(fields))
 }
 

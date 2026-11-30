@@ -5,6 +5,9 @@ export {
   CORE_UNAVAILABLE,
   CoreRequestError,
   NOT_CONNECTED,
+  capLimit,
+  conflictCurrent,
+  fieldFailures,
   toCoreRequestError,
 } from "./core-request-error";
 export type { ApiError } from "./generated/ApiError";

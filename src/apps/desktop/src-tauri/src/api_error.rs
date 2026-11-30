@@ -11,6 +11,12 @@ pub const WINDOW_TITLE_FAILED: &str = "window_title_failed";
 pub const TEMPLATE_FILE_FAILED: &str = "template_file_failed";
 
 /// One failing field of an `invalid` answer and the rule it broke.
+/// The core passes `error.fields` on unchanged, so only the TypeScript type
+/// of this shape is used, by the webview reader of the failing fields.
+#[allow(
+    dead_code,
+    reason = "it only gives the webview its type; the core never builds one"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../src/core/api/generated/")]
 pub struct FieldFailure {
@@ -27,11 +33,14 @@ pub struct FieldFailure {
 pub struct ApiError {
     pub code: String,
     pub message: String,
-    /// The failing fields of an `invalid` answer; left out when the server
-    /// names none.
+    /// What the server sent under `error.fields`, unchanged: the failing
+    /// fields of an `invalid` answer (a list of `FieldFailure`), the card cap
+    /// (a list with a `cap` entry), or the current card of a `conflict` (an
+    /// object with `current`). The webview checks the shape it needs. Left out
+    /// when the server sends none.
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub fields: Option<Vec<FieldFailure>>,
+    #[ts(optional, type = "unknown")]
+    pub fields: Option<serde_json::Value>,
 }
 
 impl ApiError {
@@ -44,7 +53,7 @@ impl ApiError {
     }
 
     #[must_use]
-    pub fn with_fields(mut self, fields: Option<Vec<FieldFailure>>) -> Self {
+    pub fn with_fields(mut self, fields: Option<serde_json::Value>) -> Self {
         self.fields = fields;
         self
     }

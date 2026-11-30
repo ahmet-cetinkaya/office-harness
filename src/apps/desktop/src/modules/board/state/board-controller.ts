@@ -3,6 +3,7 @@
 import {
   CORE_UNAVAILABLE,
   NOT_CONNECTED,
+  fieldFailures,
   toCoreRequestError,
   type CoreClient,
   type FieldFailure,
@@ -381,7 +382,7 @@ export function createBoardController(
     } catch (rejection) {
       const error = toCoreRequestError(rejection);
       const isNotConfirmed = isNoAnswer(rejection);
-      const problems = error.fields ?? [];
+      const problems = fieldFailures(error);
       const message = error.message || REQUEST_FAILED;
       const reason = problemsText(problems, message);
       const title = draft.title.trim();

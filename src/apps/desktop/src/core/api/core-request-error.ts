@@ -9,10 +9,13 @@ export const NOT_CONNECTED = "not_connected";
 /** A failed command: the server's error code or one of the core's own. */
 export class CoreRequestError extends Error {
   readonly code: string;
-  /** The failing fields of an `invalid` answer, each with its rule. */
-  readonly fields: FieldFailure[] | undefined;
+  /**
+   * What the server sent under `error.fields`, unchanged and unchecked: read
+   * it with `fieldFailures`, `conflictCurrent`, or `capLimit`.
+   */
+  readonly fields: unknown;
 
-  constructor(code: string, message: string, fields?: FieldFailure[]) {
+  constructor(code: string, message: string, fields?: unknown) {
     super(message);
     this.name = "CoreRequestError";
     this.code = code;
@@ -42,4 +45,42 @@ export function toCoreRequestError(rejection: unknown): CoreRequestError {
   const message =
     rejection instanceof Error ? rejection.message : String(rejection);
   return new CoreRequestError(CORE_UNAVAILABLE, message);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isFieldFailure(value: unknown): value is FieldFailure {
+  return (
+    isRecord(value) &&
+    typeof value.field === "string" &&
+    typeof value.rule === "string" &&
+    typeof value.message === "string"
+  );
+}
+
+/** The failing fields of an `invalid` answer, each with its rule. Entries
+ * that do not read as a failing field (a cap entry, for one) are left out. */
+export function fieldFailures(error: CoreRequestError): FieldFailure[] {
+  return Array.isArray(error.fields) ? error.fields.filter(isFieldFailure) : [];
+}
+
+/** The card the office keeps now, from a `conflict` answer, or undefined when
+ * the answer carries none. The caller reads the card with its own model. */
+export function conflictCurrent(
+  error: CoreRequestError,
+): Record<string, unknown> | undefined {
+  if (!isRecord(error.fields)) return undefined;
+  const { current } = error.fields;
+  return isRecord(current) ? current : undefined;
+}
+
+/** The card cap from a refusal that names it, or undefined. */
+export function capLimit(error: CoreRequestError): number | undefined {
+  if (!Array.isArray(error.fields)) return undefined;
+  for (const entry of error.fields) {
+    if (isRecord(entry) && typeof entry.cap === "number") return entry.cap;
+  }
+  return undefined;
 }
