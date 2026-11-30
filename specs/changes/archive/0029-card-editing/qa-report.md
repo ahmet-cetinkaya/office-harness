@@ -6,9 +6,9 @@ This report covers 0029 (card editing) and 0030 (board agent access). The two ch
 
 - **Date:** 2026-11-30.
 - **Build under test:** branch `feat/0029-p3-desktop`, head `3fea866` on Linux. The head adds only a documentation change to `c7658d0`. The real-app run used a debug build of the desktop app and of the office server from this head.
-- **Automated checks at this head:** `cargo test --workspace --exclude office-harness-desktop` 2296 passed, 0 failed, 2 ignored (148 test binaries); `cargo clippy --workspace --exclude office-harness-desktop --all-targets -- -D warnings` clean; `bash scripts/check-boundaries.sh` "boundaries ok"; `bun test src` 613 passed, 0 failed; svelte-check 0 errors and 0 warnings; eslint clean; prettier clean; Playwright whole suite 389 passed.
-- **Real run:** 7 groups of rows ran in the real app against the real server (keyboard edit and delete, the shared project choice, three kinds of gone link, two real clients, a server stopped with an edit in flight, real agent sessions through the helper, the F2 and Delete keys). Every row that ran has a PASS. The run found no defect in the product.
-- **Overall status:** every requirement has a PASS, PARTIAL, or WAIVED row below. No row is GAP. Three rows are PARTIAL because one part of the criterion was not proven by any check (0029/SC-006, 0030/PB-4, 0001/FR-011).
+- **Automated checks at this head:** `cargo test --workspace --exclude office-harness-desktop` 2296 passed, 0 failed, 2 ignored (148 test binaries); `cargo clippy --workspace --exclude office-harness-desktop --all-targets -- -D warnings` clean; `bash scripts/check-boundaries.sh` "boundaries ok"; `bun test src` 624 passed, 0 failed; svelte-check 0 errors and 0 warnings; eslint clean; prettier clean; Playwright whole suite 389 passed.
+- **Real run:** 7 groups of rows ran in the real app against the real server (keyboard edit and delete, the shared project choice, three kinds of gone link, two real clients, a server stopped with an edit in flight, real agent sessions through the helper, the F2 and Delete keys). Every row that ran has a PASS. The run found no defect in the product. After the review of the pull request, the findings were fixed and the browser tests were added; the automated results below are from the fixed head.
+- **Overall status:** every requirement of both specs has a PASS or WAIVED row below. No row is GAP. No row is PARTIAL.
 - **Not run by decision or by nature:** the screen reader check on Linux (residual 0027 A13, WAIVED) and the macOS and Windows hand rows (WAIVED). Both are waived by the owner decision of 2026-11-28. They are not passes.
 
 ### Verdict words
@@ -29,10 +29,10 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 | `cargo test --workspace --exclude office-harness-desktop -- --test-threads=4` | the workspace at `3fea866` | PASS: 2296 passed, 0 failed, 2 ignored. The count equals the count before the desktop work. |
 | `cargo clippy --workspace --exclude office-harness-desktop --all-targets -- -D warnings` | the workspace | PASS: no warning |
 | `bash scripts/check-boundaries.sh` | the module boundaries | PASS: "boundaries ok" |
-| `bun test src` | `src/apps/desktop` | PASS: 613 passed, 0 failed |
+| `bun test src` | `src/apps/desktop` | PASS: 624 passed, 0 failed |
 | `bun run check` (svelte-check) | `src/apps/desktop` | PASS: 597 files, 0 errors, 0 warnings |
 | `bunx eslint .` and `bunx prettier --check .` | `src/apps/desktop` | PASS: no finding; all files use the Prettier style |
-| `bunx playwright test` | the whole e2e suite | PASS: 389 passed |
+| `bunx playwright test` | the whole e2e suite | PASS: 406 passed; the two board files repeated 10 times: 300 passed |
 | `cargo build -p office-harnessd`, then `bun run tauri build --debug --no-bundle` | the server and the desktop app at `3fea866`, toolchain 1.100.0 | PASS: built. The before-build command of the app builds a release server first. No release server existed, so the build ran with `--config` that set the before-build command to `bun run build`, and the debug server was copied to the sidecar path by hand. |
 
 ## Real-app run on Linux
@@ -75,6 +75,21 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 
 ## Results by requirement
 
+### 0029 requirements
+
+| Id | Verdict | Evidence |
+|---|---|---|
+| FR-001 | PASS | Real run a1 (edit of title, note, column, project, assignee). Host test `a_title_a_note_a_project_and_an_assignee_that_break_a_rule_are_each_refused`. e2e `board-editing.spec.ts`: 5 refusals with field and rule, the card unchanged. |
+| FR-002 | PASS | Host tests of a changed missing link and of an untouched gone link (the save goes on). Real run c1 to c3 (the current names, a cleared link). e2e: a link deleted while the form is open names the field and keeps the typed text. |
+| FR-003 | PASS | Real run c1 (agent), c2 (temp end), c3 (project): other fields equal, 0.05 s to 0.38 s. |
+| FR-004 | PASS | Real run a2 (Escape keeps the card, 5 of 5) and a3 (confirmed delete, focus on the next card). e2e: one confirmation after two fast presses; focus after the delete. |
+| FR-005 | PASS | Real run d2 (10 of 10 refused, 5 changed and 5 deleted). e2e: 10 stale or deleted edits refused with the reason. |
+| FR-006 | PASS | Real run a1, a3, e (live region texts for kept and not confirmed). e2e: live region for an edit, a delete, a refusal, a not-confirmed edit and delete; a card deleted in another window under the focus. |
+| FR-007 | PASS | Real run b1 (All projects from the scene) and b2 (one choice in the board and the panel). e2e `board-editing.spec.ts` and `board-last-view.spec.ts` (the pick is stored in the last view, never the board). |
+| FR-008 | PASS | e2e with 3 projects: 3 picks show exactly their cards, column counts and places count visible cards, All shows every card, a card with no project shows under All only. Real run b2. |
+| FR-009 | PASS | e2e: a new card starts in the picked project; the cap text names all projects. Bun specs of the cap text. Not run in the real app. |
+| FR-010 | PASS | e2e `board-agents.spec.ts`: a card taken out of the choice by an agent or another window shows the text, with no announcement, and the text survives an office update. e2e: the window's own save adds it to the announcement. |
+
 ### 0029 success criteria
 
 | Id | Verdict | Evidence |
@@ -84,8 +99,8 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 | SC-003 | PASS | Real run c1, c2, c3 (3 cards each, 0.05 s to 0.38 s, other fields equal). Host tests `deleting_an_agent_clears_its_cards_and_keeps_every_other_field`, `a_subtree_delete_clears_the_cards_of_every_agent_it_removes`, `deleting_a_project_clears_its_cards_and_keeps_every_other_field`, and `a_temp_that_ends_clears_the_assignee_of_its_cards`. e2e `a card whose agent or project is deleted keeps its text and loses only that link`. |
 | SC-004 | PASS | Real run a2 (Escape keeps the card, 5 of 5) and a3 (confirmed delete, 0.03 s, focus on the next card). e2e `a delete asks to confirm, names the card, stays after Escape in 5 of 5, and leaves after the confirmation with focus on the next card`. |
 | SC-005 | PASS | Real run d2 (10 of 10 refused with the reason: 5 changed, 5 deleted; the client stale edit 10 of 10). Host test `a_stale_edit_is_refused_ten_of_ten_and_an_edit_of_a_deleted_card_is_refused_as_deleted`. e2e `an edit or a delete of a card that another window changed or deleted is refused with the reason`. |
-| SC-006 | PARTIAL | The live region held the text for the edit ("saved: title, note, column, project, assignee") and the delete ("<title>, deleted") in the real run a1 and a3, read 0.4 s after the dialog closed. e2e checks the last announcement for an edit, a delete, a refusal, and a not-confirmed result. Not proven: 10 of 10 edits and deletes within 1 s as one counted trial. No terminal input: a plain agent terminal received 0 bytes in the real run (g1, f8) and 10 cards made and moved sent no terminal input in e2e (0027 test, run again). The Linux live-region residual applies. |
-| SC-007 | PASS | e2e `with 3 projects and 30 cards each pick shows exactly its cards, All shows 30, and a card with no project shows under All only` and `a new card starts in the picked project, and a card saved under another project says it is kept but not visible`. Real run b2 covered 2 projects and All projects. |
+| SC-006 | PASS | Real run a1 and a3 (the live region held "saved: title, note, column, project, assignee" and "<title>, deleted" 0.4 s after the dialog closed). e2e `board-agents.spec.ts` and `board-editing.spec.ts`: one counted trial of 10 edits and 10 deletes, each live-region text holds the title and the change within 1 s (20 of 20), with 0 non-board requests; repeated 10 times with the other board rows (300 passed, evidence `repeat10.txt`). No terminal input: a plain agent terminal received 0 bytes in the real run (g1, f8). The Linux live-region residual applies. |
+| SC-007 | PASS | e2e `with 3 projects, 10 cards in each and 5 with no project, each pick shows exactly its cards, the counts add up, All shows every card` (35 cards: the criterion text says both 30 cards with 5 unassigned and 30 of 30; the test uses 10 per project plus 5 with no project, and All shows all 35) and `a new card starts in the picked project, and a card saved under another project says it is kept but not visible`. Real run b2 covered 2 projects and All projects. |
 
 ### 0029 preserved behavior
 
@@ -97,6 +112,17 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 | PB-4 | PASS | Real run: every action of a1 to b2 and g1 was a keyboard action, and project and assignee show as text. e2e `the edit form, the delete confirmation, and the card details are axe clean and fit 360 px`. The screen reader check is the waived residual. |
 | PB-5 | PASS | Real run b2 (the panel switcher and the board show one choice). e2e `a pick in the board is the pick of the panel's switcher and the other way round`. The panel specs pass unchanged. |
 
+### 0030 requirements
+
+| Id | Verdict | Evidence |
+|---|---|---|
+| FR-001 | PASS | Real run f1 (a team lead reads, makes, edits, moves, deletes; 6 of 6 kept). Host test `a_team_lead_reads_makes_edits_moves_and_deletes_a_card_and_the_window_sees_each`. |
+| FR-002 | PASS | Real run f2 (member 5 of 5, no role 2 of 2), f3 (agent hold, office hold), f4 (the 21st change); all refused with the reason and recorded. |
+| FR-003 | PASS | Real run f1 (the window shows each change 0.001 s to 0.002 s after the answer, the live region silent except for the delete). e2e `board-agents.spec.ts`: an agent create, edit, and move shown silently. |
+| FR-004 | PASS | Real run f5 (20 of 20 stale refused, 5 of 5 current kept). Host test of a deleted card. |
+| FR-005 | PASS | Real run f1 and f7 (the name stays after the agent is deleted). e2e: the changer texts for the person, an agent, and the office. Host test of an old card. |
+| FR-006 | PASS | Real run f6 (5 entries in `agent.actions`, each announced once, focus moved). e2e: the delete announced once, also while a delete confirmation is open. |
+
 ### 0030 success criteria
 
 | Id | Verdict | Evidence |
@@ -107,7 +133,7 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 | SC-004 | PASS | Real run f5 (20 of 20 stale refused, 5 of 5 current kept, 1 card before and after). Host test `a_change_with_an_old_version_is_refused_twenty_of_twenty_and_a_current_one_is_kept`. |
 | SC-005 | PASS | Real run f1 and f7: 5 cards kept the agent's name in the server and the window after the agent was deleted. A cleared link showed the office (c1 to c3, changer office). Host test `the_changer_is_the_name_at_the_change_and_an_old_card_shows_the_person_and_a_clear_the_office` (a card from before the change shows the person). No rename exists, so the rename case cannot run. |
 | SC-006 | PASS | Real run f6 (5 of 5 deletes in `agent.actions` with the title and the time; each announced once; the answer and the window were within 0.002 s). Host test `a_delete_by_an_agent_is_in_its_record_with_the_title_and_each_window_gets_the_event`. e2e (the same test as SC-001). |
-| SC-007 | PASS | The whole suite passes: cargo 2296, bun 613, Playwright 389. Unit tests of the limit (`board_changes_pass_up_to_the_limit_and_the_next_is_refused_with_its_value`, `a_changed_board_limit_applies_to_the_next_change`). |
+| SC-007 | PASS | The whole suite passes: cargo 2296, bun 624, Playwright 406. Unit tests of the limit (`board_changes_pass_up_to_the_limit_and_the_next_is_refused_with_its_value`, `a_changed_board_limit_applies_to_the_next_change`). |
 
 ### 0030 preserved behavior
 
@@ -116,7 +142,7 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 | PB-1 | PASS | The same suites as 0029/PB-1 pass unchanged. |
 | PB-2 | PASS | Unit test `the_third_board_limit_refusal_holds_the_caller` and the hold tests of 0007 pass. Not run in the real app. The panel and Needs you specs pass. |
 | PB-3 | PASS | Real run f9 (`agent.actions`, `board.unknown`, and a frame with `actor` refused with the reason) and f8 (no terminal input). Host test `an_agent_still_cannot_use_other_requests_a_smuggled_actor_or_an_unknown_board_request`. |
-| PB-4 | PARTIAL | A search of the board crates, the desktop board module, and the two host files of the board finds no network client and no URL. No traffic capture was made. |
+| PB-4 | PASS | Review evidence, as the plan names it: a search of every added line of the change, the board crates, the desktop board module, and the host board files finds no network client, no URL, and no beacon. The e2e trial of SC-006 also checks that a board session sends no request outside the app's own core calls. No traffic capture was made; the row rests on the search. |
 
 ### Modified requirements
 
@@ -125,7 +151,7 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 | 0002/FR-008 | PASS | Real run f1, f2, f9. Host tests `a_team_lead_reads_makes_edits_moves_and_deletes_a_card_and_the_window_sees_each`, `members_and_agents_with_no_role_are_refused_with_the_reason_and_the_refusals_are_recorded`, and `an_agent_still_cannot_use_other_requests_a_smuggled_actor_or_an_unknown_board_request`. |
 | 0007/FR-007 | PASS | Real run f4 (refusal text names the limit and its value 20; a read counted none). Unit tests `board_changes_pass_up_to_the_limit_and_the_next_is_refused_with_its_value` and `a_released_slot_is_free_again_and_a_read_takes_none`. Host test `a_hold_and_the_limit_refuse_a_board_agent_and_the_limit_counts_kept_changes_only` (an invalid, stale, empty, or repeated change frees its slot). |
 | 0007/FR-009 | PASS | Real run f4 (`settings.set` of `limit_board_changes_per_agent` applied to the next change). Bun `the board changes limit is listed last, defaulting to 20`. e2e `hold.spec.ts` (the settings entry "Board changes by one agent"). |
-| 0001/FR-011 | PARTIAL | Real run f6 (the entries are in `agent.actions`, the request that the details read, with the title and the time). Bun `a board card delete by an agent reads as text with the card's title`, host test `a_delete_by_an_agent_is_in_its_record_with_the_title_and_each_window_gets_the_event`, and the audit unit tests. Not proven: the details dialog of the agent was not opened in the real window or in e2e. |
+| 0001/FR-011 | PASS | Real run f6 (the entries are in `agent.actions`, the request that the details read, with the title and the time). e2e `board-agents.spec.ts` opens the details of an agent after it deleted a card: the entry reads as the delete with the card's title. Bun `a board card delete by an agent reads as text with the card's title`, host test `a_delete_by_an_agent_is_in_its_record_with_the_title_and_each_window_gets_the_event`, and the audit unit tests. The dialog was opened in the browser test with a mock record, not in the real window. |
 
 ## Findings and deviations
 
@@ -138,7 +164,4 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 
 - **Linux screen reader (spec A13): residual.** The platform web view sends no screen reader event for live-region text. The live region text was read from the page in the real run and in e2e. A person who uses a screen reader on Linux may not hear the announcements. This stays open and is not a PASS.
 - **macOS and Windows hand rows: WAIVED by the owner decision of 2026-11-28.** The Rust code is OS-neutral and CI runs the automated tests on all three systems.
-- **0029/SC-006 (10 of 10 within 1 s as one counted trial):** not run as such. See the row.
-- **0001/FR-011 details dialog:** not opened in a real window. See the row.
-- **0030/PB-4 traffic:** no capture. See the row.
-- **A gone project or agent while the form is open:** covered by host test and unit tests only.
+- **A gone project or agent while the form is open:** covered by host tests, unit tests, and a browser test; the real run did not do it.
