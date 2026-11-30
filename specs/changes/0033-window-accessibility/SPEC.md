@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: window-accessibility
 plan:
@@ -173,6 +173,7 @@ The user makes the window narrow or zooms to 200%, and the window shows fewer re
 
 ### Session 2026-11-30
 
+- Approval: the owner approved this spec on 2026-11-30. The approval covers the intent, not the risky operations that a plan may propose.
 - Q: Is accessibility part of the new layout or a later pass? → A: Part of it. This change takes the place of the accessibility pass on the old layout. Decided when this spec was requested.
 - Q: Does the window get a light theme? → A: Yes, with the same contrast thresholds as the dark theme (FR-007, A4).
 

@@ -1,6 +1,6 @@
 # Requirements checklist: 0031-window-regions
 
-Spec: `specs/changes/0031-window-regions/SPEC.md` · Status: draft · Shape: full · Date: 2026-11-30 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker. Every requirement id that the spec cites was checked against the specs on this branch.
+Spec: `specs/changes/0031-window-regions/SPEC.md` · Status: approved · Shape: full · Date: 2026-11-30 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker. Every requirement id that the spec cites was checked against the specs on this branch.
 
 ## Checklist
 

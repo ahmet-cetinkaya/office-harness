@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: office-scene
 plan:
@@ -277,6 +277,7 @@ None. The entity Department goes (Key entities): the team floor takes its place.
 
 ### Session 2026-11-30
 
+- Approval: the owner approved this spec on 2026-11-30. The approval covers the intent, not the risky operations that a plan may propose.
 - Q: 2D or 3D? → A: A fixed scene with depth, and characters made once from 3D models (A1). Decided when this spec was requested.
 - Q: Which angle? → A: From the front and above (A2).
 - Q: One character per CLI or per agent? → A: Per CLI, in original art (A3, A4).

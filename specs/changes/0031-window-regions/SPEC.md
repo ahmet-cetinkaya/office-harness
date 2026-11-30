@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: agent-panel
 plan:
@@ -246,6 +246,7 @@ The user closes the app and opens it later. The window shows the same view, the 
 
 ### Session 2026-11-30
 
+- Approval: the owner approved this spec on 2026-11-30. The approval covers the intent, not the risky operations that a plan may propose.
 - Q: Which layout? → A: The design that the owner chose on 2026-11-28: navigation on the left, the chosen view in the middle, the selected agent with Terminal, Details, Settings, and Files tabs on the right, and a status bar.
 - Q: Can the user reorder the tabs? → A: No. The order is fixed (A3). Decided when this spec was requested.
 - Q: Does the per-agent idle sleep field or the command palette of the design go into the spec? → A: No. Idle sleep is an office setting (0018/FR-001), and a palette key would take a key from the CLI (0001/FR-017). The sample numbers of the design are not requirements.

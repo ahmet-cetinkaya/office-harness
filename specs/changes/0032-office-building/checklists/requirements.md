@@ -1,6 +1,6 @@
 # Requirements checklist: 0032-office-building
 
-Spec: `specs/changes/0032-office-building/SPEC.md` · Status: draft · Shape: full · Date: 2026-11-30 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker. Every requirement id that the spec cites was checked against the specs on this branch.
+Spec: `specs/changes/0032-office-building/SPEC.md` · Status: approved · Shape: full · Date: 2026-11-30 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker. Every requirement id that the spec cites was checked against the specs on this branch.
 
 ## Checklist
 
