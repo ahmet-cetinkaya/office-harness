@@ -2,7 +2,7 @@
 status: approved
 shape: full
 capability: office-scene
-plan:
+plan: specs/changes/0031-window-regions/PLAN.md
 supersedes: 0005/FR-002, 0005/FR-003, 0005/FR-007, 0005/FR-008, 0005/FR-009, 0005/SC-001, 0005/SC-002, 0005/SC-003, 0005/SC-004, 0005/SC-007
 ---
 

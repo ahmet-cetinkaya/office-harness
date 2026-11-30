@@ -2,7 +2,7 @@
 status: approved
 shape: full
 capability: window-accessibility
-plan:
+plan: specs/changes/0031-window-regions/PLAN.md
 supersedes:
 ---
 
