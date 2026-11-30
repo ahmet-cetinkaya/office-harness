@@ -3,6 +3,8 @@
 import {
   CORE_UNAVAILABLE,
   NOT_CONNECTED,
+  capLimit,
+  conflictCurrent,
   fieldFailures,
   toCoreRequestError,
   type CoreClient,
@@ -15,15 +17,31 @@ import {
   addRefusedText,
   alreadyInText,
   atEdgeText,
+  capText,
+  conflictText,
+  deleteNotConfirmedText,
+  deleteRefusedText,
+  deletedByAgentText,
+  deletedElsewhereText,
+  deletedText,
+  EDIT_FIELD_LABELS,
+  editNotConfirmedText,
+  editRefusedText,
   movedText,
   moveNotConfirmedText,
   moveRefusedText,
   neighbourStatus,
+  notVisibleText,
   placeOf,
   readCard,
+  readChanger,
+  savedText,
+  visibleCards,
   type Card,
   type CardDetails,
+  type CardEdit,
   type CardStatus,
+  type Changer,
 } from "../models/board";
 import {
   createBoardService,
@@ -44,6 +62,13 @@ export interface BoardSnapshot {
    * moved; the next change clears it. Null when there is nothing to say.
    */
   alreadyThere: string | null;
+  /**
+   * Says that a card is kept but not visible under the project choice, after
+   * a change that took it out of the choice; the next change clears it. It is
+   * text for the window, announced only for this window's own change
+   * (0029/FR-010).
+   */
+  hiddenText: string | null;
   /** The text for the live region; only this window's changes set it. */
   announcement: string | null;
   /** Counts the announcements, so a repeated text is spoken again. */
@@ -76,6 +101,40 @@ export interface CardDraft {
   title: string;
   note: string;
   status: CardStatus;
+  projectId?: string | null;
+  assigneeId?: string | null;
+}
+
+/** What a save of an edit answered. `current` is the card as the office keeps
+ * it now, when the answer was a conflict. */
+export type UpdateOutcome =
+  | { saved: true; card: Card; changed: boolean }
+  | {
+      saved: false;
+      problems: FieldFailure[];
+      message: string;
+      isNotConfirmed: boolean;
+    };
+
+/** What a delete answered: the card is gone, or why it is not. */
+export type DeleteOutcome =
+  | { deleted: true }
+  | { deleted: false; message: string; isNotConfirmed: boolean };
+
+/** A card that left the board, for the view that moves the focus. */
+export interface Removal {
+  cardId: string;
+  title: string;
+  changer: Changer;
+  /** True for a delete that this window made. */
+  isOwn: boolean;
+}
+
+/** The project choice as the board shows it: the project id, or null for All
+ * projects, and its name for the texts. */
+export interface ProjectFilter {
+  choice: string | null;
+  label: string | null;
 }
 
 export const INITIAL_BOARD: BoardSnapshot = {
@@ -84,6 +143,7 @@ export const INITIAL_BOARD: BoardSnapshot = {
   cards: [],
   notice: null,
   alreadyThere: null,
+  hiddenText: null,
   announcement: null,
   announcementCount: 0,
   isViewOpen: false,
@@ -91,6 +151,7 @@ export const INITIAL_BOARD: BoardSnapshot = {
 };
 
 const EVENT_CARD_CHANGED = "board.card_changed";
+const EVENT_CARD_DELETED = "board.card_deleted";
 /** How long a closed form needs before the page behind it is spoken again. */
 export const FORM_CLOSE_SETTLE_MS = 150;
 const EVENT_RESYNC = "client.resync";
@@ -126,6 +187,13 @@ export function createBoardController(
   // The targets of the moves of a card that still wait; the first is in flight.
   const queues = new Map<string, CardStatus[]>();
   const listeners = new Set<(snapshot: BoardSnapshot) => void>();
+  const removalListeners = new Set<(removal: Removal) => void>();
+  // Ids of the cards that left the board. A late answer, event, or list entry
+  // for one never brings it back: ids are not reused.
+  const removed = new Set<string>();
+  // The deletes of this window whose event has not come yet.
+  const ownDeletes = new Set<string>();
+  let projectFilter: ProjectFilter = { choice: null, label: null };
   let snapshot: BoardSnapshot = INITIAL_BOARD;
   let latestRead = 0;
   let pendingCreates = 0;
@@ -161,12 +229,39 @@ export function createBoardController(
     return error.message || REQUEST_FAILED;
   }
 
-  /** Keeps the card unless the stored one is newer. */
-  function keep(card: Card): void {
+  /**
+   * Keeps the card unless the stored one is newer by revision, so a late
+   * answer or event never undoes a newer state, in any arrival order, and
+   * unless the card already left the board. True when it took the card.
+   */
+  function keep(card: Card): boolean {
+    if (removed.has(card.id)) return false;
     const stored = confirmed.get(card.id);
-    if (stored === undefined || stored.version <= card.version) {
-      confirmed.set(card.id, card);
-    }
+    if (stored !== undefined && stored.revision > card.revision) return false;
+    confirmed.set(card.id, card);
+    return true;
+  }
+
+  /** The cards that the board view shows now, under the project choice. */
+  const visibleNow = (): Card[] =>
+    visibleCards([...confirmed.values()], projectFilter.choice);
+
+  /** Takes a card off the board for good and tells the view. */
+  function forget(removal: Removal): void {
+    confirmed.delete(removal.cardId);
+    shown.delete(removal.cardId);
+    removed.add(removal.cardId);
+    for (const listener of removalListeners) listener(removal);
+  }
+
+  /**
+   * The text for a card that this change took out of the project choice, or
+   * null when it is still shown (0029/FR-010).
+   */
+  function hiddenTextOf(card: Card): string | null {
+    const { choice, label } = projectFilter;
+    if (choice === null || card.projectId === choice) return null;
+    return notVisibleText(card.title, label ?? "this project");
   }
 
   /** Shows the list that `list` reads, unless a newer read began meanwhile. */
@@ -199,10 +294,41 @@ export function createBoardController(
       void load();
       return;
     }
+    if (event.type === EVENT_CARD_DELETED) {
+      handleDeleted(event);
+      return;
+    }
     if (event.type !== EVENT_CARD_CHANGED) return;
     const card = readCard(event.card);
     if (card === null) return;
-    keep(card);
+    const before = confirmed.get(card.id);
+    if (!keep(card)) return;
+    // Another window, an agent, or the office took the card out of the
+    // choice: text for the window, never announced (0029/FR-010).
+    const wasShown =
+      before !== undefined &&
+      visibleCards([before], projectFilter.choice).length > 0;
+    const hiddenText = wasShown ? hiddenTextOf(card) : null;
+    publish(hiddenText === null ? {} : { hiddenText });
+  }
+
+  /** A card that another window or an agent deleted (or this window did). */
+  function handleDeleted(event: ServerEvent): void {
+    const cardId = typeof event.card_id === "string" ? event.card_id : null;
+    const title = typeof event.title === "string" ? event.title : null;
+    const changer = readChanger(event.changer);
+    if (cardId === null || title === null || changer === null) return;
+    const isOwn = ownDeletes.delete(cardId);
+    const isNew = !removed.has(cardId);
+    forget({ cardId, title, changer, isOwn });
+    // An agent's delete is the one that every window announces once, because
+    // the card leaves the board without a trace (0030/FR-006). The delete of
+    // a person in another window is announced by the view when it moved the
+    // focus (0029/FR-006).
+    if (isNew && !isOwn && changer.kind === "agent") {
+      announce(deletedByAgentText(changer.name, title));
+      return;
+    }
     publish();
   }
 
@@ -252,7 +378,7 @@ export function createBoardController(
   function showMove(cardId: string, status: CardStatus): void {
     const lastSeq = Math.max(0, ...displayedCards().map((card) => card.seq));
     shown.set(cardId, { status, seq: lastSeq + 1 });
-    publish({ notice: null, alreadyThere: null });
+    publish({ notice: null, alreadyThere: null, hiddenText: null });
   }
 
   function announceKept(change: CardChange): void {
@@ -261,7 +387,7 @@ export function createBoardController(
       announceAlreadyThere(card);
       return;
     }
-    const { place, total } = placeOf([...confirmed.values()], card);
+    const { place, total } = placeOf(visibleNow(), card);
     announce(movedText(card.title, card.status, place, total));
   }
 
@@ -361,6 +487,12 @@ export function createBoardController(
 
   // ---- new cards --------------------------------------------------------
 
+  /** The announcement of a kept change, with the text for a card that the
+   * change took out of the project choice. */
+  function withHidden(text: string, hiddenText: string | null): string {
+    return hiddenText === null ? text : `${text}. ${hiddenText}`;
+  }
+
   function problemsText(problems: FieldFailure[], message: string): string {
     return problems.length === 0
       ? message
@@ -372,18 +504,25 @@ export function createBoardController(
     requestKey: string,
   ): Promise<CreateOutcome> {
     pendingCreates += 1;
-    publish({ notice: null, alreadyThere: null });
+    publish({ notice: null, alreadyThere: null, hiddenText: null });
     try {
       const { card } = await service.create({ ...draft, requestKey });
       keep(card);
-      publish();
-      announceAfterFormCloses(addedText(card.title, card.status));
+      const hiddenText = hiddenTextOf(card);
+      publish({ hiddenText });
+      announceAfterFormCloses(
+        withHidden(addedText(card.title, card.status), hiddenText),
+      );
       return { saved: true, card };
     } catch (rejection) {
       const error = toCoreRequestError(rejection);
       const isNotConfirmed = isNoAnswer(rejection);
       const problems = fieldFailures(error);
-      const message = error.message || REQUEST_FAILED;
+      const cap = capLimit(error);
+      const message =
+        cap === undefined
+          ? error.message || REQUEST_FAILED
+          : capText(cap, projectFilter.label);
       const reason = problemsText(problems, message);
       const title = draft.title.trim();
       // A blank title leaves a space at the start of the refusal text.
@@ -399,6 +538,102 @@ export function createBoardController(
     } finally {
       pendingCreates -= 1;
       publish();
+    }
+  }
+
+  // ---- edits and deletes ------------------------------------------------
+
+  /** The reason of a refused edit or delete. A conflict names who changed the
+   * card, when an agent or the office did, and shows the card as it is now. */
+  function reasonOf(rejection: unknown): string {
+    const error = toCoreRequestError(rejection);
+    const currentCard = readCard(conflictCurrent(error));
+    if (currentCard !== null) keep(currentCard);
+    return conflictText(currentCard, describe(rejection));
+  }
+
+  /**
+   * Saves an edit of a card. `expectedVersion` is the version of the card as
+   * the form opened, so a change that anyone made after that is refused
+   * (0029/FR-005). Nothing is shown before the answer.
+   */
+  async function updateCard(
+    cardId: string,
+    expectedVersion: number,
+    edit: CardEdit,
+  ): Promise<UpdateOutcome> {
+    const before = confirmed.get(cardId);
+    const title = (edit.title ?? before?.title ?? "").trim();
+    publish({ notice: null, alreadyThere: null, hiddenText: null });
+    try {
+      const change = await service.update(cardId, expectedVersion, edit);
+      keep(change.card);
+      const fields = change.flag
+        ? (Object.keys(edit) as (keyof CardEdit)[]).map(
+            (key) => EDIT_FIELD_LABELS[key],
+          )
+        : [];
+      const hiddenText = hiddenTextOf(change.card);
+      publish({ hiddenText });
+      announceAfterFormCloses(
+        withHidden(savedText(change.card.title, fields), hiddenText),
+      );
+      return { saved: true, card: change.card, changed: change.flag };
+    } catch (rejection) {
+      const error = toCoreRequestError(rejection);
+      const isNotConfirmed = isNoAnswer(rejection);
+      const problems = fieldFailures(error);
+      const reason = reasonOf(rejection);
+      const message = problemsText(problems, reason);
+      const text = (
+        isNotConfirmed
+          ? editNotConfirmedText(title, message)
+          : editRefusedText(title, message)
+      ).trim();
+      announce(text, { notice: isNotConfirmed ? text : snapshot.notice });
+      if (isNotConfirmed) void load();
+      return { saved: false, problems, message: reason, isNotConfirmed };
+    }
+  }
+
+  /** Deletes a card after the person confirmed it. */
+  async function deleteCard(cardId: string): Promise<DeleteOutcome> {
+    const card = confirmed.get(cardId);
+    if (card === undefined)
+      return { deleted: false, message: "", isNotConfirmed: false };
+    publish({ notice: null, alreadyThere: null, hiddenText: null });
+    ownDeletes.add(cardId);
+    try {
+      await service.remove(cardId, card.version);
+      forget({
+        cardId,
+        title: card.title,
+        changer: { kind: "person" },
+        isOwn: true,
+      });
+      publish();
+      announceAfterFormCloses(deletedText(card.title));
+      return { deleted: true };
+    } catch (rejection) {
+      ownDeletes.delete(cardId);
+      const error = toCoreRequestError(rejection);
+      const isNotConfirmed = isNoAnswer(rejection);
+      const reason = reasonOf(rejection);
+      // The card is gone: another window or an agent deleted it first.
+      if (error.code === "not_found") {
+        forget({
+          cardId,
+          title: card.title,
+          changer: { kind: "person" },
+          isOwn: false,
+        });
+      }
+      const text = isNotConfirmed
+        ? deleteNotConfirmedText(card.title, reason)
+        : deleteRefusedText(card.title, reason);
+      announce(text, { notice: isNotConfirmed ? text : snapshot.notice });
+      if (isNotConfirmed) void load();
+      return { deleted: false, message: reason, isNotConfirmed };
     }
   }
 
@@ -441,12 +676,32 @@ export function createBoardController(
     },
 
     dismissNotice(): void {
-      publish({ notice: null });
+      publish({ notice: null, hiddenText: null });
     },
 
     moveCard,
     shiftCard,
     createCard,
+    updateCard,
+    deleteCard,
+
+    /** Tells the controller the project choice, for the places "n of m", the
+     * cap text, and the text for a card that left the choice. */
+    setProjectFilter(filter: ProjectFilter): void {
+      projectFilter = filter;
+      publish({ hiddenText: null });
+    },
+
+    /** Calls back for each card that leaves the board, by any sender. */
+    subscribeRemovals(listener: (removal: Removal) => void): () => void {
+      removalListeners.add(listener);
+      return () => removalListeners.delete(listener);
+    },
+
+    /** Says that a card the person was on was deleted in another window. */
+    announceDeletedElsewhere(title: string): void {
+      announce(deletedElsewhereText(title));
+    },
 
     /** Reads one card with its note, for the details dialog. */
     async loadDetails(cardId: string): Promise<DetailsOutcome> {
