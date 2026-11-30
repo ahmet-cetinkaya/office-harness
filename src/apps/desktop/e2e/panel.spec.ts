@@ -769,6 +769,7 @@ test.describe("notifications", () => {
         project: "project-api",
         agent: "agent-bo",
         terminal_open: true,
+        view: "agents",
       }),
     });
 
@@ -818,6 +819,7 @@ test.describe("notifications", () => {
         project: null,
         agent: "agent-bo",
         terminal_open: true,
+        view: "agents",
       }),
     });
     await expect(
@@ -881,7 +883,8 @@ test.describe("notifications", () => {
           project: null,
           agent: "agent-cy",
           terminal_open: true,
-          view: "panel",
+          view: "agents",
+          agent_tab: "terminal",
         }),
       );
   });

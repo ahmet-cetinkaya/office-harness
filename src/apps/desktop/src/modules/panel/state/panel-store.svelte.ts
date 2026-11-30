@@ -139,7 +139,8 @@ export function createPanelStore(client: CoreClient) {
         office.snapshot.agents.map((agent) => agent.id),
       );
       projectChoice = plan.choice;
-      if (!hasUserSwitched) openView = stored.view;
+      if (!hasUserSwitched)
+        openView = stored.view === "office" ? "scene" : "panel";
       if (plan.agent.kind === "missing") {
         controller.showNotice(LAST_AGENT_GONE_LEAD, LAST_AGENT_GONE_MESSAGE);
       } else if (plan.agent.kind === "present") {

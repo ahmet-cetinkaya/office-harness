@@ -19,6 +19,7 @@
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import { SceneView } from "./modules/office-scene";
   import { createLastViewWriter } from "./modules/office-scene/state/last-view";
+  import type { LastView } from "./modules/notification";
   import {
     createHierarchyController,
     HierarchyView,
@@ -74,13 +75,14 @@
         ? openAgentId !== null
         : panel.office.snapshot.selectedAgentId !== null &&
           panel.office.snapshot.details !== null;
-    const next = {
+    const next: LastView = {
       project: panel.projectChoice,
       // The scene never changes the selection, so the agent is the panel's
       // in both views (0003 FR-008: the value restores the panel's place).
       agent: panel.office.snapshot.selectedAgentId,
       terminal_open: terminalOpen,
-      view: storedView,
+      view: storedView === "scene" ? "office" : "agents",
+      agent_tab: terminalOpen ? "terminal" : "details",
     };
     // Opening the board changes nothing that is stored, so it writes nothing.
     const key = JSON.stringify(next);

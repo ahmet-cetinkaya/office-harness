@@ -739,19 +739,19 @@ test("view switches write last_view with the view field, throttled", async ({
 
   await expect
     .poll(async () => (await writes()).at(-1))
-    .toMatchObject({ view: "scene", project: null, terminal_open: false });
+    .toMatchObject({ view: "office", project: null, terminal_open: false });
 
   // Back to the panel: the newest write carries view "panel".
   await page.getByRole("button", { name: "To the panel" }).click();
   await expect
     .poll(async () => (await writes()).at(-1))
-    .toMatchObject({ view: "panel" });
+    .toMatchObject({ view: "agents" });
 
   // One step each way, so at most a handful of writes ever go out (D6's
   // at-most-once-per-second throttle; the whole test runs in well under 1s
   // apart from polling, and the held tail never exceeds one write).
   const sceneWrites = (await writes()).filter(
-    (value) => value.view === "scene",
+    (value) => value.view === "office",
   );
   expect(sceneWrites.length).toBeLessThanOrEqual(2);
 });
@@ -1005,7 +1005,7 @@ test.describe("T4: return and restore", () => {
             : JSON.parse(String(writes.at(-1)?.value));
         }),
       )
-      .toMatchObject({ view: "panel" });
+      .toMatchObject({ view: "agents" });
   });
 
   for (const { view, isRead } of [
@@ -1329,7 +1329,7 @@ test.describe("T4: return and restore", () => {
     expect(readRequests).toEqual([]);
   });
 
-  test("a stored last_view without the view field (a 0003-era write) opens the panel", async ({
+  test("a stored last_view without the view field (a 0003-era write) opens the scene", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1346,15 +1346,15 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
 
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-    expect(
-      await page.getByRole("region", { name: "Office scene" }).count(),
-    ).toBe(0);
-    // The panel-side restore of the stored project/agent is 0003's reader;
-    // this branch proves only the view: the panel opens.
+    await expect(
+      page.getByRole("region", { name: "Office scene" }),
+    ).toBeVisible();
+    expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
+    // The restore of the stored project and agent is 0003's reader; this
+    // branch proves only the view: the scene opens.
   });
 
-  test("an unknown view word opens the panel", async ({ page }) => {
+  test("an unknown view word opens the scene", async ({ page }) => {
     await installMockCore(page, {
       initialState: { status: "connected" },
       office: {
@@ -1370,10 +1370,10 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
 
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-    expect(
-      await page.getByRole("region", { name: "Office scene" }).count(),
-    ).toBe(0);
+    await expect(
+      page.getByRole("region", { name: "Office scene" }),
+    ).toBeVisible();
+    expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
   });
 
   test("last_view's terminal_open follows the view that owns the terminal", async ({
@@ -1402,7 +1402,7 @@ test.describe("T4: return and restore", () => {
     ).toBeFocused();
     await expect
       .poll(lastWrite)
-      .toMatchObject({ view: "scene", terminal_open: true });
+      .toMatchObject({ view: "office", terminal_open: true });
 
     // Back in the panel with no selection: the scene's desk must not leak
     // into the write; terminal_open is false.
@@ -1410,7 +1410,7 @@ test.describe("T4: return and restore", () => {
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     await expect
       .poll(lastWrite)
-      .toMatchObject({ view: "panel", terminal_open: false });
+      .toMatchObject({ view: "agents", terminal_open: false });
 
     // The panel opens Ada's terminal through its selection: true again.
     await page
@@ -1421,7 +1421,7 @@ test.describe("T4: return and restore", () => {
       page.getByLabel("Terminal of Ada", { exact: true }),
     ).toBeFocused();
     await expect.poll(lastWrite).toMatchObject({
-      view: "panel",
+      view: "agents",
       terminal_open: true,
       agent: "agent-ada",
     });
@@ -1469,7 +1469,7 @@ test.describe("T4: return and restore", () => {
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     await expect
       .poll(async () => (await writes()).at(-1))
-      .toMatchObject({ view: "panel" });
+      .toMatchObject({ view: "agents" });
 
     // Once the delayed answer lands, the user's view still stands.
     await page.waitForTimeout(3_500);
@@ -1479,7 +1479,7 @@ test.describe("T4: return and restore", () => {
     ).toBe(0);
     await expect
       .poll(async () => (await writes()).at(-1))
-      .toMatchObject({ view: "panel" });
+      .toMatchObject({ view: "agents" });
   });
 
   test("a scene round trip during the restore read starts no second restore", async ({
@@ -1585,14 +1585,14 @@ test.describe("T4: return and restore", () => {
         ) as Array<{ args: { fields?: { value?: string } } }>;
         return JSON.parse(String(writes.at(-1)?.args.fields?.value));
       });
-    expect(await lastWrite()).toMatchObject({ view: "scene" });
+    expect(await lastWrite()).toMatchObject({ view: "office" });
     await expect(
       page.getByRole("region", { name: "Office scene" }),
     ).toBeVisible();
 
     // A later switch is recorded, and no second restore starts.
     await page.getByRole("button", { name: "To the panel" }).click();
-    await expect.poll(lastWrite).toMatchObject({ view: "panel" });
+    await expect.poll(lastWrite).toMatchObject({ view: "agents" });
     expect(await lastViewReads()).toBe(1);
   });
 

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+export const AGENT_TABS = ["terminal", "details", "settings", "files"] as const;
+export type AgentTab = (typeof AGENT_TABS)[number];
+export const DEFAULT_AGENT_TAB: AgentTab = "terminal";
+
 /** The last view the app restores from (FR-008, D6). */
 export interface LastView {
   /** The chosen project id, or null for "All projects". */
@@ -8,13 +12,16 @@ export interface LastView {
   agent: string | null;
   /** Whether that agent's terminal was open. */
   terminal_open: boolean;
-  /** The view that was open (0005 D6). */
-  view: "panel" | "scene";
+  /** The last of Office and Agents that was shown (0031 D7). */
+  view: "office" | "agents";
+  /** The tab of the agent region. `terminal_open` is true when it is the terminal, so an older app still restores a terminal. */
+  agent_tab: AgentTab;
 }
 
 /** Parses the stored text. Anything that is not the documented shape is
  * ignored, so the app falls back to its default view (D6). A missing or
- * unknown `view` (a 0003-era write) means the panel. */
+ * unknown `view` means Office, the old `scene` means Office, and the old
+ * `panel` means Agents. A missing or unknown `agent_tab` means the terminal. */
 export function parseLastView(text: unknown): LastView | null {
   if (typeof text !== "string" || text === "") return null;
   let view: unknown;
@@ -38,7 +45,10 @@ export function parseLastView(text: unknown): LastView | null {
     project,
     agent,
     terminal_open: fields.terminal_open,
-    view: fields.view === "scene" ? "scene" : "panel",
+    view:
+      fields.view === "panel" || fields.view === "agents" ? "agents" : "office",
+    agent_tab:
+      AGENT_TABS.find((tab) => tab === fields.agent_tab) ?? DEFAULT_AGENT_TAB,
   };
 }
 

@@ -65,7 +65,7 @@ test("the panel opens again after the board, and the board is never stored as th
   await page.waitForTimeout(WRITE_WINDOW_MS);
   const views = await writtenViews(page);
   expect(views).not.toContain("board");
-  expect(views.at(-1)).toBe("panel");
+  expect(views.at(-1)).toBe("agents");
 });
 
 test("the scene opens again after the board, and the board is never stored as the last view (PB-7)", async ({
@@ -93,7 +93,7 @@ test("the scene opens again after the board, and the board is never stored as th
   await page.waitForTimeout(WRITE_WINDOW_MS);
   const views = await writtenViews(page);
   expect(views).not.toContain("board");
-  expect(views.at(-1)).toBe("scene");
+  expect(views.at(-1)).toBe("office");
 });
 
 test("a project picked in the board is stored in the last view with the view that the board was opened from (0029/FR-007)", async ({
@@ -108,6 +108,6 @@ test("a project picked in the board is stored in the last view with the view tha
   await page.waitForTimeout(WRITE_WINDOW_MS);
 
   const written = await writtenLastViews(page);
-  expect(written.at(-1)).toMatchObject({ project: DOCS.id, view: "panel" });
+  expect(written.at(-1)).toMatchObject({ project: DOCS.id, view: "agents" });
   expect(written.map((entry) => entry.view)).not.toContain("board");
 });

@@ -15,7 +15,13 @@ export {
   type NotificationRow,
 } from "./models/notification";
 export { readLastView } from "./services/last-view-service";
-export { resolveLastView, type LastView } from "./models/last-view";
+export {
+  AGENT_TABS,
+  DEFAULT_AGENT_TAB,
+  resolveLastView,
+  type AgentTab,
+  type LastView,
+} from "./models/last-view";
 export {
   createOsNotificationService,
   type OsNotificationService,
