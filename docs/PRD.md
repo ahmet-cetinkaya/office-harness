@@ -102,7 +102,7 @@ There is no small agent cap (12 or more must work). Anything not in this table i
 - **The user's CLI configuration stays untouched.** office-harness starts each CLI as the user's shell would, with the same home folder, environment, and configuration files. It never writes to a CLI's configuration files. Office additions (flags, environment variables, a startup prompt) live in office-harness's own configuration, where the user sees and edits them per agent.
 - **Resume where you left off.** The app opens in the state the user left it in.
 - **A fresh session by default.** Each new task starts a new CLI session. Continuing an old session is an explicit choice.
-- **The panel is the main interface.** A later view (R7, R8) opens from the panel and does not replace it.
+- **The window is the main interface.** A later view (R7, R8) opens in the window as a middle view, beside the agent region, and replaces no region of the window (0031).
 - **Only the owner reaches the office.** Every client proves that it knows the office token, from the first release on, so remote clients (R5) need no second access model.
 
 ### 4.2 R9 acceptance criteria (approved 2026-11-15)
@@ -237,3 +237,4 @@ Approving this PRD does not start development. Each change starts when its spec 
 | 0.2 | 2026-11-15 | No office sub-agents (CEO, team lead, member). R9 criteria approved. MVP CLIs, running only while logged in, and no outside paths in the docs. |
 | 0.3 | 2026-11-15 | Restructured: confirmed facts and assumptions, prior art, user stories, scope by release with spec links, screens and flow, agent states and rules, data concepts, quality targets, MVP acceptance, success measures, phases, and a decision log. Architecture and license recorded. |
 | 0.4 | 2026-11-17 | Specs 0004 and 0005 approved; 0005 moved into the MVP (built after 0003), 0004 post-MVP, R5 machines (0006) deferred. D-11 settled by 0004's approved Clarifications. |
+| 0.5 | 2026-11-30 | Section 4.1: the window is the main interface, and a later view opens in the window as a middle view (spec 0031, draft). |
