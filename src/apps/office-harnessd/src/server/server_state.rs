@@ -11,7 +11,7 @@ use hierarchy_application::queries::tree::TreeQuery;
 use kernel::TextRedactor;
 use tokio::sync::{Semaphore, watch};
 
-use crate::bridges::DirectiveJournalBridge;
+use crate::bridges::{BoardJournal, DirectiveJournalBridge};
 
 use super::agent_requests::AgentGateway;
 use super::board_requests::BoardGateway;
@@ -84,6 +84,8 @@ pub struct ServerState {
     /// The user's `board.*` requests (0027). The agent connection never
     /// routes requests to it; the agent-call gateway refuses them.
     pub board: BoardGateway,
+    /// Writes the deletes of cards by agents into the action record (0030).
+    pub board_journal: Arc<BoardJournal>,
     pub events: EventHub,
     /// Raised by `server.restart`.
     pub restart: RestartSignal,

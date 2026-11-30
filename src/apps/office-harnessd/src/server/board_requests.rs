@@ -9,6 +9,15 @@ use wire::{ErrorCode, Request, Response};
 use super::event_hub::EventHub;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 
+/// The answer to a board request, and what it did to the board.
+pub struct Answered {
+    pub response: Response,
+    /// True when the request changed the board.
+    pub kept: bool,
+    /// The title of the card that a kept delete removed.
+    pub deleted_title: Option<String>,
+}
+
 /// Runs the user's `board.*` requests. The use cases block, so each call runs
 /// on a blocking thread. Each kept change goes to every client as one
 /// `board.card_changed` or `board.card_deleted` event, and a disk failure goes
@@ -53,16 +62,25 @@ impl BoardGateway {
     /// Answers a request for `requester`, who is named by the host from the
     /// connection, never from the request.
     pub async fn handle_as(&self, request: Request, requester: Requester) -> Response {
+        self.handle_reporting(request, requester).await.response
+    }
+
+    /// Answers a request like `handle_as` and also says whether it changed the
+    /// board and, for a delete, the title of the card, which the agent path
+    /// needs for its rate slot and its action record.
+    pub async fn handle_reporting(&self, request: Request, requester: Requester) -> Answered {
         let id = request.id;
         let gateway = self.clone();
         spawn_blocking(move || gateway.run(&request, &requester))
             .await
-            .unwrap_or_else(|error| {
-                Response::failure(
+            .unwrap_or_else(|error| Answered {
+                response: Response::failure(
                     id,
                     ErrorCode::Internal,
                     format!("the request task failed: {error}"),
-                )
+                ),
+                kept: false,
+                deleted_title: None,
             })
     }
 
@@ -85,9 +103,13 @@ impl BoardGateway {
         }
     }
 
-    fn run(&self, request: &Request, requester: &Requester) -> Response {
+    fn run(&self, request: &Request, requester: &Requester) -> Answered {
         if let Err(message) = refuse_unknown_fields(request) {
-            return Response::failure(request.id, ErrorCode::Invalid, message);
+            return Answered {
+                response: Response::failure(request.id, ErrorCode::Invalid, message),
+                kept: false,
+                deleted_title: None,
+            };
         }
         let handled = self.handlers.handle(request, requester);
         if let Some(message) = &handled.disk_failure {
@@ -96,6 +118,10 @@ impl BoardGateway {
         for event in &handled.events {
             self.events.publish(event);
         }
-        handled.response
+        Answered {
+            response: handled.response,
+            kept: handled.kept,
+            deleted_title: handled.deleted_title,
+        }
     }
 }
