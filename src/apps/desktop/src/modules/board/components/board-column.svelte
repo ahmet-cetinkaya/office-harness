@@ -15,7 +15,12 @@
     cards: Card[];
     /** False while the board loads: the count then stays off. */
     isLoaded: boolean;
+    /** The current names of a card's project and assignee, or null. */
+    projectNameOf: (card: Card) => string | null;
+    assigneeNameOf: (card: Card) => string | null;
     onopen: (cardId: string) => void;
+    onedit: (cardId: string) => void;
+    ondelete: (cardId: string) => void;
     onmove: (cardId: string, status: CardStatus) => void;
     onshift: (cardId: string, step: -1 | 1) => void;
     /** The person asked for a new card that starts in this column. */
@@ -28,7 +33,11 @@
     column,
     cards,
     isLoaded,
+    projectNameOf,
+    assigneeNameOf,
     onopen,
+    onedit,
+    ondelete,
     onmove,
     onshift,
     onadd,
@@ -70,13 +79,19 @@
       <BoardCard
         {card}
         description={placeText(cards, card)}
+        projectName={projectNameOf(card)}
+        assigneeName={assigneeNameOf(card)}
         onopen={() => onopen(card.id)}
+        onedit={() => onedit(card.id)}
+        ondelete={() => ondelete(card.id)}
         onmove={(status) => onmove(card.id, status)}
         onshift={(step) => onshift(card.id, step)}
       />
     {/each}
   </ul>
-  <Button variant="secondary" onclick={onadd}>
-    Add a card to {column.label}
-  </Button>
+  <div data-add-column={column.status}>
+    <Button variant="secondary" onclick={onadd}>
+      Add a card to {column.label}
+    </Button>
+  </div>
 </section>

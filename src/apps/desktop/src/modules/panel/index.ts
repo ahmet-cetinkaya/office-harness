@@ -2,7 +2,7 @@
 
 export { createPanelStore, type PanelStore } from "./state/panel-store.svelte";
 export { default as PanelView } from "./views/panel-view.svelte";
-export { default as ProjectSwitcher } from "./components/project-switcher.svelte";
+export { default as ProjectSwitcher } from "../../shared/ui/project-switcher.svelte";
 export { matchesAgentName } from "./models/name-matcher";
-export { ALL_PROJECTS } from "./models/panel";
+export { ALL_PROJECTS, effectiveChoice } from "./models/panel";
 export { default as AgentSwitcherDialog } from "./components/agent-switcher-dialog.svelte";

@@ -1,10 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import SelectField from "$shared/ui/select-field.svelte";
-  import type { Project } from "../../agent";
+  import SelectField from "./select-field.svelte";
 
   interface Props {
-    projects: Project[];
+    projects: { id: string; name: string }[];
     /** The chosen project id, or null for "All projects". */
     value: string | null;
     onchange: (choice: string | null) => void;

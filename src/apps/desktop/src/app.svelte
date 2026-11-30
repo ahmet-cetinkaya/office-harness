@@ -11,7 +11,11 @@
     VersionMismatchView,
   } from "./core/connection";
   import { LoginStartPanel, NotAuthorizedView } from "./modules/access";
-  import { createPanelStore, PanelView } from "./modules/panel";
+  import {
+    createPanelStore,
+    effectiveChoice,
+    PanelView,
+  } from "./modules/panel";
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import { SceneView } from "./modules/office-scene";
   import { createLastViewWriter } from "./modules/office-scene/state/last-view";
@@ -60,12 +64,12 @@
   });
   $effect(() => {
     // The board is never the last view: the app opens the panel or the scene
-    // again (0027/PB-7), so a held write stays as the last one made there.
-    if (!isConnected || !panel.lastView.isRestored || openView === "board") {
-      return;
-    }
+    // again (0027/PB-7), so while it is open the view it was opened from is
+    // written, with the project choice that a pick in the board changed.
+    if (!isConnected || !panel.lastView.isRestored) return;
+    const storedView = panel.storedView;
     const terminalOpen =
-      openView === "scene"
+      storedView === "scene"
         ? openAgentId !== null
         : panel.office.snapshot.selectedAgentId !== null &&
           panel.office.snapshot.details !== null;
@@ -75,7 +79,7 @@
       // in both views (0003 FR-008: the value restores the panel's place).
       agent: panel.office.snapshot.selectedAgentId,
       terminal_open: terminalOpen,
-      view: openView,
+      view: storedView,
     });
   });
   // The app-close moment flushes a held write (D6). The visibilitychange
@@ -244,6 +248,13 @@
       <div class="mx-auto max-w-6xl p-6">
         <BoardView
           controller={panel.board}
+          projects={panel.office.snapshot.projects}
+          agents={panel.office.snapshot.agents}
+          projectChoice={effectiveChoice(
+            panel.office.snapshot.projects,
+            panel.projectChoice,
+          )}
+          onprojectchoice={panel.setProjectChoice}
           onback={() => panel.switchView("panel")}
         />
       </div>

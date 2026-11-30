@@ -78,6 +78,9 @@ export function createPanelStore(client: CoreClient) {
   // instruction.
   let openView = $state<OpenView>("panel");
   let hasUserSwitched = false;
+  // The view that the board was opened from, so that the last view holds that
+  // one while the board is open and never the board itself (0027/PB-7).
+  let viewBeforeBoard: Exclude<OpenView, "board"> = "panel";
   // The restored agent whose read the scene's restore skipped. The panel's
   // next show reads it once; a user selection reads it already.
   let unreadRestoredAgentId: string | null = null;
@@ -160,9 +163,15 @@ export function createPanelStore(client: CoreClient) {
     get openView(): OpenView {
       return openView;
     },
+    /** The view that the last view stores: the open one, or the one the board
+     * was opened from while the board is open. */
+    get storedView(): Exclude<OpenView, "board"> {
+      return openView === "board" ? viewBeforeBoard : openView;
+    },
     /** The user's own switch of the view. */
     switchView(view: OpenView): void {
       hasUserSwitched = true;
+      if (view === "board" && openView !== "board") viewBeforeBoard = openView;
       openView = view;
       if (view === "panel") readRestoredAgentOnPanel();
     },
