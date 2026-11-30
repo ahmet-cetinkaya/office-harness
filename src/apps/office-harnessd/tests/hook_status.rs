@@ -223,7 +223,11 @@ async fn an_ask_in_a_session_that_already_waits_still_brings_its_item() {
     let (office, mut client, agent, poster) = open_agent(WAITING_CLI).await;
     poster.report("UserPromptSubmit", "").await;
     poster.report("Stop", "").await;
-    wait_for_status_within(&mut client, &agent, "waiting_for_input", REPORT_LIMIT).await;
+    // The server applies reports and updates the queue after it has
+    // answered, and the status already read `waiting_for_input` before the
+    // turn began. A late `working` or Stop update would then replace the
+    // ask's item, so the ask waits until the turn's own item is listed.
+    wait_for_item_of_kind(&mut client, "waiting_for_input", Some("turn_stopped")).await;
     client.dismiss_needs_you(&agent).await;
     poster.report("PermissionRequest", "").await;
     wait_for_item_of_kind(&mut client, "permission_asked", None).await;
