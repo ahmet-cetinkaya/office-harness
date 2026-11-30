@@ -2,10 +2,12 @@
 
 use std::sync::{Arc, Mutex};
 
-use board_application::common::interfaces::BoardStore;
-use board_application::services::{BoardLock, CreateCard, GetCard, ListBoard, MoveCard};
+use board_application::common::interfaces::{BoardStore, OfficeDirectory};
+use board_application::services::{
+    BoardLock, ClearGoneLinks, CreateCard, DeleteCard, GetCard, ListBoard, MoveCard, UpdateCard,
+};
 use board_infrastructure::persistence::BoardRepository;
-use board_presentation::BoardHandlers;
+use board_presentation::{BoardHandlers, BoardUseCases};
 use rusqlite::Connection;
 
 /// The board module's handlers over the office database.
@@ -13,19 +15,26 @@ pub struct BoardServices {
     pub handlers: Arc<BoardHandlers>,
 }
 
-/// Builds the board services over the one database connection. The create and
-/// move use cases share one lock, so every change of the board runs one at a
-/// time in the order it arrives.
+/// Builds the board services over the one database connection. Every use case
+/// that changes the board shares one lock, so the changes run one at a time in
+/// the order they arrive. The directory tells the board which agents and
+/// projects the office has.
 #[must_use]
-pub fn build_board_services(connection: Arc<Mutex<Connection>>) -> BoardServices {
+pub fn build_board_services(
+    connection: Arc<Mutex<Connection>>,
+    directory: Arc<dyn OfficeDirectory>,
+) -> BoardServices {
     let store: Arc<dyn BoardStore> = Arc::new(BoardRepository::new(connection));
     let lock = BoardLock::default();
     BoardServices {
-        handlers: Arc::new(BoardHandlers::new(
-            ListBoard::new(Arc::clone(&store)),
-            GetCard::new(Arc::clone(&store)),
-            CreateCard::new(Arc::clone(&store), lock.clone()),
-            MoveCard::new(store, lock),
-        )),
+        handlers: Arc::new(BoardHandlers::new(BoardUseCases {
+            list: ListBoard::new(Arc::clone(&store)),
+            get: GetCard::new(Arc::clone(&store)),
+            create: CreateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
+            update: UpdateCard::new(Arc::clone(&store), Arc::clone(&directory), lock.clone()),
+            move_card: MoveCard::new(Arc::clone(&store), lock.clone()),
+            delete: DeleteCard::new(Arc::clone(&store), lock.clone()),
+            clear: ClearGoneLinks::new(store, directory, lock),
+        })),
     }
 }

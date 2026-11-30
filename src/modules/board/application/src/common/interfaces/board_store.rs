@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use board_domain::{Card, CardId, CardStatus};
+use std::collections::HashSet;
+
+use board_domain::{Card, CardId, CardPatch, Changer};
 
 use crate::common::errors::BoardApplicationError;
 use crate::common::models::{CardSummary, NewCard};
@@ -23,23 +25,44 @@ pub trait BoardStore: Send + Sync {
     /// `Storage`.
     fn find_by_key(&self, request_key: &str) -> Result<Option<Card>, BoardApplicationError>;
 
-    /// Keeps a new card at version 1 with the next `seq`, the highest kept
-    /// `seq` plus 1, and returns it as kept.
+    /// Keeps a new card at version 1 and revision 1 with the next `seq`, the
+    /// highest kept `seq` plus 1, and returns it as kept.
     ///
     /// # Errors
     /// `Storage`.
     fn insert(&self, card: &NewCard) -> Result<Card, BoardApplicationError>;
 
-    /// Gives the card its new status and the next `seq`, and raises its
-    /// version by 1, in one step; `None` when the card is not there.
+    /// Keeps the fields of the patch and the changer in one step, and raises
+    /// the card's version and revision by 1. A new status also gives the card
+    /// the next `seq`. `None` when the card is not there.
     ///
     /// # Errors
     /// `Storage`.
-    fn update_status(
+    fn update(
         &self,
         id: CardId,
-        status: CardStatus,
+        patch: &CardPatch,
+        changer: &Changer,
     ) -> Result<Option<Card>, BoardApplicationError>;
+
+    /// Removes the card; false when it is not there.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn delete(&self, id: CardId) -> Result<bool, BoardApplicationError>;
+
+    /// Clears the project and the assignee of every card that names an id
+    /// outside the given sets, in one step. A cleared card gets the office as
+    /// its changer and a revision higher by 1; its version and `seq` stay.
+    /// Returns the cards it changed.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn clear_gone_links(
+        &self,
+        live_agent_ids: &HashSet<String>,
+        live_project_ids: &HashSet<String>,
+    ) -> Result<Vec<Card>, BoardApplicationError>;
 
     /// # Errors
     /// `Storage`.

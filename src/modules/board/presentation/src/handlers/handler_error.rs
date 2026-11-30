@@ -4,6 +4,7 @@ use board_application::common::errors::BoardApplicationError;
 use serde_json::{Value, json};
 use wire::ErrorCode;
 
+use super::requester::Requester;
 use crate::mappings::{card_summary_json, rules_json};
 
 /// A failed request: the wire code and a message that names the field or
@@ -40,8 +41,11 @@ impl HandlerError {
     }
 }
 
-impl From<BoardApplicationError> for HandlerError {
-    fn from(error: BoardApplicationError) -> Self {
+impl HandlerError {
+    /// The wire answer to a use case failure, in the words that suit the
+    /// requester.
+    #[must_use]
+    pub fn from_application(error: BoardApplicationError, requester: &Requester) -> Self {
         let message = error.to_string();
         match error {
             BoardApplicationError::Invalid(rules) => Self {
@@ -59,9 +63,9 @@ impl From<BoardApplicationError> for HandlerError {
             },
             BoardApplicationError::Conflict { current } => Self {
                 fields: Some(json!({ "current": card_summary_json(&current) })),
-                ..Self::plain(ErrorCode::Conflict, message)
+                ..Self::plain(ErrorCode::Conflict, requester.conflict_message())
             },
-            BoardApplicationError::NotFound => Self::not_found(message),
+            BoardApplicationError::NotFound => Self::not_found(requester.gone_message()),
             BoardApplicationError::Storage {
                 is_disk_failure, ..
             } => Self {

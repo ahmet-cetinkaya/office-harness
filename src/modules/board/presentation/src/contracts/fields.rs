@@ -25,4 +25,30 @@ impl Fields<'_> {
             .and_then(Value::as_i64)
             .ok_or_else(|| format!("{name} must be a whole number"))
     }
+
+    /// A text that may be left out: `None` when it is absent.
+    ///
+    /// # Errors
+    /// The field is present and is not text.
+    pub fn optional_text(&self, name: &str) -> Result<Option<String>, String> {
+        match self.0.get(name) {
+            None => Ok(None),
+            Some(Value::String(text)) => Ok(Some(text.clone())),
+            Some(_) => Err(format!("{name} must be text")),
+        }
+    }
+
+    /// A link that may be left out or cleared: `None` when it is absent,
+    /// `Some(None)` when it is `null`, `Some(Some(id))` when it is text.
+    ///
+    /// # Errors
+    /// The field is present and is neither `null` nor text.
+    pub fn optional_link(&self, name: &str) -> Result<Option<Option<String>>, String> {
+        match self.0.get(name) {
+            None => Ok(None),
+            Some(Value::Null) => Ok(Some(None)),
+            Some(Value::String(text)) => Ok(Some(Some(text.clone()))),
+            Some(_) => Err(format!("{name} must be text or null")),
+        }
+    }
 }

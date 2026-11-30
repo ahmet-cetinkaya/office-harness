@@ -27,6 +27,7 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::agent_call::recorded_and_published;
+use super::board_requests::BoardGateway;
 use super::event_hub::EventHub;
 use super::hold_requests::HoldGateway;
 use super::hook_events::hook_json;
@@ -44,6 +45,7 @@ use crate::sweep::SweepGate;
 /// at a time, and apart from the status bridge, so that a delete never
 /// overtakes a slow start, and a stop never races an exit.
 const DELETE_REQUEST: &str = "agent.delete";
+const PROJECT_DELETE_REQUEST: &str = "project.delete";
 
 const CREATE_REQUEST: &str = "agent.create";
 const STOP_REQUEST: &str = "agent.stop";
@@ -121,6 +123,8 @@ pub struct AgentGateway {
     schedules: Arc<OnceLock<ScheduleBridge>>,
     /// Drops the grants of deleted agents (0026/FR-009).
     secrets: Option<SecretGateway>,
+    /// Clears the board cards' links to a deleted agent or project (0029).
+    board: Option<Arc<BoardGateway>>,
 }
 
 impl AgentGateway {
@@ -162,6 +166,7 @@ impl AgentGateway {
             hooks: None,
             schedules: Arc::default(),
             secrets: None,
+            board: None,
         }
     }
 
@@ -193,6 +198,14 @@ impl AgentGateway {
     #[must_use]
     pub fn with_secrets(mut self, secrets: SecretGateway) -> Self {
         self.secrets = Some(secrets);
+        self
+    }
+
+    /// Lets a delete of an agent or a project clear the board cards' links to
+    /// what it removed (0029/FR-003).
+    #[must_use]
+    pub fn with_board(mut self, board: BoardGateway) -> Self {
+        self.board = Some(Arc::new(board));
         self
     }
 
@@ -307,6 +320,14 @@ impl AgentGateway {
             // And the secret grants (0026/FR-009).
             if let Some(secrets) = &self.secrets {
                 secrets.forget_deleted_agents();
+            }
+        }
+        if request.kind == DELETE_REQUEST || request.kind == PROJECT_DELETE_REQUEST {
+            // The board cards that named the agent, a temp that ended
+            // included, or the project lose that link (0029/FR-003). It is
+            // idempotent, so it also runs when the delete failed.
+            if let Some(board) = &self.board {
+                board.forget_gone_links();
             }
         }
         self.add_last_lines(&mut response);

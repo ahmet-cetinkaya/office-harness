@@ -7,9 +7,12 @@
 
 mod support;
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use board_application::common::errors::BoardApplicationError;
+use board_application::common::interfaces::OfficeDirectory;
 use office_harnessd::bootstrap::{self, LoginSetup, build_board_services};
 use office_harnessd::server::{Server, ServerOptions};
 use serde_json::{Value, json};
@@ -354,6 +357,27 @@ async fn the_database_file_is_owner_only_once_the_board_holds_cards() {
     serving.stop().await;
 }
 
+/// An office with no agent and no project, for a board that never names one.
+struct EmptyOffice;
+
+impl OfficeDirectory for EmptyOffice {
+    fn agent_exists(&self, _id: &str) -> Result<bool, BoardApplicationError> {
+        Ok(false)
+    }
+
+    fn project_exists(&self, _id: &str) -> Result<bool, BoardApplicationError> {
+        Ok(false)
+    }
+
+    fn live_agent_ids(&self) -> Result<HashSet<String>, BoardApplicationError> {
+        Ok(HashSet::new())
+    }
+
+    fn live_project_ids(&self) -> Result<HashSet<String>, BoardApplicationError> {
+        Ok(HashSet::new())
+    }
+}
+
 /// A server whose board store runs on a connection that is capped at the
 /// current size of the database, so the next growth hits `SQLITE_FULL`, the
 /// error that a full disk produces.
@@ -366,7 +390,8 @@ async fn serve_with_a_full_disk() -> ServingOffice {
     connection
         .execute_batch(&format!("PRAGMA max_page_count = {pages}"))
         .expect("cap");
-    office.services.board = build_board_services(Arc::new(Mutex::new(connection)));
+    office.services.board =
+        build_board_services(Arc::new(Mutex::new(connection)), Arc::new(EmptyOffice));
     drop(office.server.take());
     let server = Server::bind(
         &office.config,

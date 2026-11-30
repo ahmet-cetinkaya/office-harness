@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use board_application::common::errors::BoardApplicationError;
 use board_application::common::interfaces::BoardStore;
 use board_application::common::models::{CardSummary, NewCard};
-use board_domain::{Card, CardId, CardNote, CardStatus, CardTitle};
+use board_domain::{Card, CardId, CardNote, CardPatch, CardStatus, CardTitle, Changer};
 use rusqlite::ffi::ErrorCode;
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 
@@ -13,10 +14,13 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 /// every module (each module keeps its own tables).
 pub type SharedHandle = Arc<Mutex<Connection>>;
 
-const SELECT_CARD: &str = "SELECT id, title, note, status, seq, version FROM board_cards";
-const SELECT_SUMMARY: &str = "SELECT id, title, status, seq, version FROM board_cards";
+const SELECT_CARD: &str = "SELECT id, title, note, status, project_id, assignee_id, changed_by, \
+     changed_by_name, seq, version, revision FROM board_cards";
+const SELECT_SUMMARY: &str = "SELECT id, title, status, project_id, assignee_id, changed_by, \
+     changed_by_name, seq, version, revision FROM board_cards";
 const NEXT_SEQ: &str = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM board_cards)";
 const FIRST_VERSION: i64 = 1;
+const FIRST_REVISION: i64 = 1;
 
 fn corrupt(field: &'static str, text: &str) -> BoardApplicationError {
     BoardApplicationError::Storage {
@@ -47,8 +51,13 @@ struct CardRow {
     title: String,
     note: Option<String>,
     status: String,
+    project_id: Option<String>,
+    assignee_id: Option<String>,
+    changed_by: String,
+    changed_by_name: Option<String>,
     seq: i64,
     version: i64,
+    revision: i64,
 }
 
 impl CardRow {
@@ -58,8 +67,13 @@ impl CardRow {
             title: row.get(1)?,
             note: Some(row.get(2)?),
             status: row.get(3)?,
-            seq: row.get(4)?,
-            version: row.get(5)?,
+            project_id: row.get(4)?,
+            assignee_id: row.get(5)?,
+            changed_by: row.get(6)?,
+            changed_by_name: row.get(7)?,
+            seq: row.get(8)?,
+            version: row.get(9)?,
+            revision: row.get(10)?,
         })
     }
 
@@ -69,8 +83,13 @@ impl CardRow {
             title: row.get(1)?,
             note: None,
             status: row.get(2)?,
-            seq: row.get(3)?,
-            version: row.get(4)?,
+            project_id: row.get(3)?,
+            assignee_id: row.get(4)?,
+            changed_by: row.get(5)?,
+            changed_by_name: row.get(6)?,
+            seq: row.get(7)?,
+            version: row.get(8)?,
+            revision: row.get(9)?,
         })
     }
 
@@ -86,8 +105,13 @@ impl CardRow {
                 .status
                 .parse::<CardStatus>()
                 .map_err(|error| corrupt("status", &error.to_string()))?,
+            project_id: self.project_id,
+            assignee_id: self.assignee_id,
+            changer: Changer::from_stored(&self.changed_by, self.changed_by_name.as_deref())
+                .map_err(|error| corrupt("changer", &error.to_string()))?,
             seq: self.seq,
             version: self.version,
+            revision: self.revision,
         })
     }
 
@@ -100,8 +124,12 @@ impl CardRow {
             title: summary.title,
             note,
             status: summary.status,
+            project_id: summary.project_id,
+            assignee_id: summary.assignee_id,
+            changer: summary.changer,
             seq: summary.seq,
             version: summary.version,
+            revision: summary.revision,
         })
     }
 }
@@ -148,15 +176,21 @@ fn insert_card(connection: &mut Connection, card: &NewCard) -> rusqlite::Result<
     let id = card.id.to_string();
     transaction.execute(
         &format!(
-            "INSERT INTO board_cards (id, title, note, status, seq, version, request_key) \
-             VALUES (?1, ?2, ?3, ?4, {NEXT_SEQ}, ?5, ?6)"
+            "INSERT INTO board_cards (id, title, note, status, project_id, assignee_id, \
+             changed_by, changed_by_name, seq, version, revision, request_key) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NEXT_SEQ}, ?9, ?10, ?11)"
         ),
         params![
             id,
             card.title.as_str(),
             card.note.as_str(),
             card.status.as_text(),
+            card.project_id,
+            card.assignee_id,
+            card.changer.kind_text(),
+            card.changer.name(),
             FIRST_VERSION,
+            FIRST_REVISION,
             card.request_key,
         ],
     )?;
@@ -165,26 +199,112 @@ fn insert_card(connection: &mut Connection, card: &NewCard) -> rusqlite::Result<
     Ok(stored)
 }
 
-fn change_status(
+fn next_seq(transaction: &Connection) -> rusqlite::Result<i64> {
+    transaction.query_row(
+        "SELECT COALESCE(MAX(seq), 0) + 1 FROM board_cards",
+        [],
+        |row| row.get(0),
+    )
+}
+
+fn change_card(
     connection: &mut Connection,
     id: CardId,
-    status: CardStatus,
+    patch: &CardPatch,
+    changer: &Changer,
 ) -> rusqlite::Result<Option<CardRow>> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let id = id.to_string();
-    let changed = transaction.execute(
-        &format!(
-            "UPDATE board_cards SET status = ?1, seq = {NEXT_SEQ}, version = version + 1 \
-             WHERE id = ?2"
-        ),
-        params![status.as_text(), id],
-    )?;
-    if changed == 0 {
+    let Some(current) = find_card(&transaction, "id", &id)? else {
         return Ok(None);
-    }
+    };
+    let seq = if patch.status.is_some() {
+        next_seq(&transaction)?
+    } else {
+        current.seq
+    };
+    let status = patch.status.map_or_else(
+        || current.status.clone(),
+        |status| status.as_text().to_owned(),
+    );
+    transaction.execute(
+        "UPDATE board_cards SET title = ?1, note = ?2, status = ?3, project_id = ?4, \
+         assignee_id = ?5, changed_by = ?6, changed_by_name = ?7, seq = ?8, \
+         version = version + 1, revision = revision + 1 WHERE id = ?9",
+        params![
+            patch
+                .title
+                .as_ref()
+                .map_or(current.title.as_str(), CardTitle::as_str),
+            patch.note.as_ref().map_or(
+                current.note.as_deref().unwrap_or_default(),
+                CardNote::as_str
+            ),
+            status,
+            patch
+                .project_id
+                .as_ref()
+                .map_or(current.project_id.as_deref(), Option::as_deref),
+            patch
+                .assignee_id
+                .as_ref()
+                .map_or(current.assignee_id.as_deref(), Option::as_deref),
+            changer.kind_text(),
+            changer.name(),
+            seq,
+            id,
+        ],
+    )?;
     let stored = find_card(&transaction, "id", &id)?;
     transaction.commit()?;
     Ok(stored)
+}
+
+fn remove_card(connection: &Connection, id: CardId) -> rusqlite::Result<bool> {
+    let removed = connection.execute(
+        "DELETE FROM board_cards WHERE id = ?1",
+        params![id.to_string()],
+    )?;
+    Ok(removed > 0)
+}
+
+fn clear_links(
+    connection: &mut Connection,
+    live_agent_ids: &HashSet<String>,
+    live_project_ids: &HashSet<String>,
+) -> rusqlite::Result<Vec<CardRow>> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let linked: Vec<(String, Option<String>, Option<String>)> = transaction
+        .prepare(
+            "SELECT id, project_id, assignee_id FROM board_cards \
+             WHERE project_id IS NOT NULL OR assignee_id IS NOT NULL ORDER BY seq",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut cleared = Vec::new();
+    for (id, project_id, assignee_id) in linked {
+        let project_gone = project_id
+            .as_ref()
+            .is_some_and(|link| !live_project_ids.contains(link));
+        let assignee_gone = assignee_id
+            .as_ref()
+            .is_some_and(|link| !live_agent_ids.contains(link));
+        if !project_gone && !assignee_gone {
+            continue;
+        }
+        transaction.execute(
+            "UPDATE board_cards SET project_id = ?1, assignee_id = ?2, changed_by = 'office', \
+             changed_by_name = NULL, revision = revision + 1 WHERE id = ?3",
+            params![
+                project_id.filter(|_| !project_gone),
+                assignee_id.filter(|_| !assignee_gone),
+                id,
+            ],
+        )?;
+        cleared.extend(find_card(&transaction, "id", &id)?);
+    }
+    transaction.commit()?;
+    Ok(cleared)
 }
 
 impl BoardStore for BoardRepository {
@@ -222,15 +342,32 @@ impl BoardStore for BoardRepository {
         stored.into_card()
     }
 
-    fn update_status(
+    fn update(
         &self,
         id: CardId,
-        status: CardStatus,
+        patch: &CardPatch,
+        changer: &Changer,
     ) -> Result<Option<Card>, BoardApplicationError> {
-        change_status(&mut self.connection(), id, status)
+        change_card(&mut self.connection(), id, patch, changer)
             .map_err(|error| storage_failure(&error))?
             .map(CardRow::into_card)
             .transpose()
+    }
+
+    fn delete(&self, id: CardId) -> Result<bool, BoardApplicationError> {
+        remove_card(&self.connection(), id).map_err(|error| storage_failure(&error))
+    }
+
+    fn clear_gone_links(
+        &self,
+        live_agent_ids: &HashSet<String>,
+        live_project_ids: &HashSet<String>,
+    ) -> Result<Vec<Card>, BoardApplicationError> {
+        clear_links(&mut self.connection(), live_agent_ids, live_project_ids)
+            .map_err(|error| storage_failure(&error))?
+            .into_iter()
+            .map(CardRow::into_card)
+            .collect()
     }
 
     fn count(&self) -> Result<u32, BoardApplicationError> {

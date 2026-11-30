@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::*;
-use crate::{CardNote, CardStatus, CardTitle};
+use crate::{CardNote, CardStatus, CardTitle, Changer};
 
 fn card(number: u128, status: CardStatus, seq: i64) -> Card {
     Card {
@@ -9,8 +9,12 @@ fn card(number: u128, status: CardStatus, seq: i64) -> Card {
         title: CardTitle::parse("task").expect("title"),
         note: CardNote::parse("").expect("note"),
         status,
+        project_id: None,
+        assignee_id: None,
+        changer: Changer::Person,
         seq,
         version: 1,
+        revision: 1,
     }
 }
 

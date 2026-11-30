@@ -2,32 +2,39 @@
 
 use std::sync::Arc;
 
-use board_presentation::{BoardHandlers, REQUEST_PREFIX, refuse_unknown_fields};
+use board_presentation::{BoardHandlers, REQUEST_PREFIX, Requester, refuse_unknown_fields};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::event_hub::EventHub;
-use crate::bootstrap::StorageAlerts;
+use crate::bootstrap::{ServerLog, StorageAlerts};
 
 /// Runs the user's `board.*` requests. The use cases block, so each call runs
 /// on a blocking thread. Each kept change goes to every client as one
-/// `board.card_changed` event, and a disk failure goes to `storage.error`. The
-/// agent connection never routes here: the agent-call gateway refuses the
-/// whole prefix and records the refusal.
+/// `board.card_changed` or `board.card_deleted` event, and a disk failure goes
+/// to `storage.error`. The agent connection never routes here yet: the
+/// agent-call gateway refuses the whole prefix and records the refusal.
 #[derive(Clone)]
 pub struct BoardGateway {
     handlers: Arc<BoardHandlers>,
     events: EventHub,
     alerts: StorageAlerts,
+    log: ServerLog,
 }
 
 impl BoardGateway {
     #[must_use]
-    pub fn new(handlers: Arc<BoardHandlers>, events: EventHub, alerts: StorageAlerts) -> Self {
+    pub fn new(
+        handlers: Arc<BoardHandlers>,
+        events: EventHub,
+        alerts: StorageAlerts,
+        log: ServerLog,
+    ) -> Self {
         Self {
             handlers,
             events,
             alerts,
+            log,
         }
     }
 
@@ -38,10 +45,17 @@ impl BoardGateway {
         kind.starts_with(REQUEST_PREFIX)
     }
 
+    /// Answers a request of a window.
     pub async fn handle(&self, request: Request) -> Response {
+        self.handle_as(request, Requester::Window).await
+    }
+
+    /// Answers a request for `requester`, who is named by the host from the
+    /// connection, never from the request.
+    pub async fn handle_as(&self, request: Request, requester: Requester) -> Response {
         let id = request.id;
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request))
+        spawn_blocking(move || gateway.run(&request, &requester))
             .await
             .unwrap_or_else(|error| {
                 Response::failure(
@@ -52,11 +66,30 @@ impl BoardGateway {
             })
     }
 
-    fn run(&self, request: &Request) -> Response {
+    /// Clears the project and the assignee of every card that names an agent
+    /// or a project the office no longer has, and tells every client about
+    /// each cleared card. It is idempotent, so the host runs it after every
+    /// delete of an agent or a project and once at start.
+    pub fn forget_gone_links(&self) {
+        let cleared = self.handlers.clear_gone_links();
+        if let Some(message) = &cleared.disk_failure {
+            self.alerts.report_disk_failure(message);
+        }
+        if let Some(message) = &cleared.failure {
+            self.log.error(&format!(
+                "the board could not clear the links to gone agents or projects: {message}"
+            ));
+        }
+        for event in &cleared.events {
+            self.events.publish(event);
+        }
+    }
+
+    fn run(&self, request: &Request, requester: &Requester) -> Response {
         if let Err(message) = refuse_unknown_fields(request) {
             return Response::failure(request.id, ErrorCode::Invalid, message);
         }
-        let handled = self.handlers.handle(request);
+        let handled = self.handlers.handle(request, requester);
         if let Some(message) = &handled.disk_failure {
             self.alerts.report_disk_failure(message);
         }

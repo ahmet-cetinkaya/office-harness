@@ -2,18 +2,25 @@
 
 use super::*;
 use crate::services::{BoardLock, CreateCard, CreateCardInput, ListBoard};
-use crate::test_support::MemoryStore;
-use board_domain::CardStatus;
+use crate::test_support::{MemoryDirectory, MemoryStore};
+use board_domain::{CardStatus, Changer};
 
 #[test]
 fn the_list_has_no_notes_and_get_has_the_note() {
     let store = MemoryStore::shared();
-    let create = CreateCard::new(store.clone(), BoardLock::default());
+    let create = CreateCard::new(
+        store.clone(),
+        MemoryDirectory::shared(),
+        BoardLock::default(),
+    );
     let created = create
         .run(&CreateCardInput {
             title: "task".to_owned(),
             note: "the full note".to_owned(),
             status: CardStatus::Blocked,
+            project_id: None,
+            assignee_id: None,
+            changer: Changer::Person,
             request_key: "key-1".to_owned(),
         })
         .expect("create");

@@ -442,5 +442,5 @@ fn the_board_ledger_creates_the_card_table_and_runs_once() {
         .expect("query")
         .collect::<Result<_, _>>()
         .expect("rows");
-    assert_eq!(board_versions, [1]);
+    assert_eq!(board_versions, [1, 2]);
 }
