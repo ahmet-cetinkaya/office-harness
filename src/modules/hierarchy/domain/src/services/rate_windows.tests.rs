@@ -27,6 +27,7 @@ fn wide_limits() -> RateLimits {
         lifecycle: 100,
         report: 100,
         secret_read: 100,
+        board_change: 100,
     }
 }
 
@@ -360,6 +361,106 @@ fn a_full_schedule_window_never_refuses_an_agent_and_agents_never_fill_it() {
     );
     assert_eq!(
         other.try_take_scheduled(id(TARGET), &limits, at_seconds(0)),
+        Ok(())
+    );
+}
+
+fn board_limits(board_change: u32) -> RateLimits {
+    RateLimits {
+        board_change,
+        ..wide_limits()
+    }
+}
+
+#[test]
+fn board_changes_pass_up_to_the_limit_and_the_next_is_refused_with_its_value() {
+    assert_passes_limit_then_refuses(
+        AgentAction::BoardChange,
+        &board_limits(20),
+        LimitKind::BoardChange,
+        20,
+    );
+}
+
+#[test]
+fn the_board_window_is_the_callers_own_and_slides_after_sixty_seconds() {
+    let limits = board_limits(1);
+    let mut windows = RateWindows::default();
+    assert_eq!(
+        windows.try_take(id(SENDER), AgentAction::BoardChange, &limits, at_seconds(0)),
+        Ok(())
+    );
+    assert_eq!(
+        windows.try_take(
+            id(OTHER_TARGET),
+            AgentAction::BoardChange,
+            &limits,
+            at_seconds(1)
+        ),
+        Ok(())
+    );
+    assert!(
+        windows
+            .try_take(
+                id(SENDER),
+                AgentAction::BoardChange,
+                &limits,
+                at_seconds(59)
+            )
+            .is_err()
+    );
+    assert_eq!(
+        windows.try_take(
+            id(SENDER),
+            AgentAction::BoardChange,
+            &limits,
+            at_seconds(60)
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_released_slot_leaves_the_window_as_before_and_frees_only_its_own_entry() {
+    let limits = board_limits(2);
+    let mut windows = RateWindows::default();
+    for seconds in [0, 1] {
+        assert_eq!(
+            windows.try_take(
+                id(SENDER),
+                AgentAction::BoardChange,
+                &limits,
+                at_seconds(seconds)
+            ),
+            Ok(())
+        );
+    }
+    // Two reservations are in flight; the first one keeps nothing.
+    windows.release_board_change(id(SENDER), at_seconds(0));
+    assert_eq!(
+        windows.try_take(id(SENDER), AgentAction::BoardChange, &limits, at_seconds(2)),
+        Ok(())
+    );
+    // The entry of the second reservation (at 1 s) is still there: the window
+    // holds 2 entries again, so the next take is refused.
+    assert!(
+        windows
+            .try_take(id(SENDER), AgentAction::BoardChange, &limits, at_seconds(3))
+            .is_err()
+    );
+}
+
+#[test]
+fn releasing_a_slot_that_is_not_there_changes_nothing() {
+    let mut windows = RateWindows::default();
+    windows.release_board_change(id(SENDER), at_seconds(5));
+    assert_eq!(
+        windows.try_take(
+            id(SENDER),
+            AgentAction::BoardChange,
+            &board_limits(1),
+            at_seconds(5)
+        ),
         Ok(())
     );
 }

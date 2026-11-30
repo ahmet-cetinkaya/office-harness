@@ -16,6 +16,7 @@ const DEFAULT_LIMIT_CREATES_PER_AGENT: u32 = 5;
 const DEFAULT_LIMIT_LIFECYCLE_PER_AGENT: u32 = 10;
 const DEFAULT_LIMIT_REPORTS_PER_AGENT: u32 = 5;
 const DEFAULT_LIMIT_SECRET_READS_PER_AGENT: u32 = 20;
+const DEFAULT_LIMIT_BOARD_CHANGES_PER_AGENT: u32 = 20;
 /// Idle sleep is off until the person turns it on (0018 D1).
 const DEFAULT_IDLE_SLEEP_MINUTES: u32 = 0;
 /// A new own worktree shares the installed packages unless the person turns
@@ -140,6 +141,7 @@ pub struct Settings {
     pub limit_lifecycle_per_agent: u32,
     pub limit_reports_per_agent: u32,
     pub limit_secret_reads_per_agent: u32,
+    pub limit_board_changes_per_agent: u32,
     pub idle_sleep_minutes: u32,
     pub temp_cap: u32,
     pub temp_idle_minutes: u32,
@@ -161,6 +163,7 @@ pub enum SettingKey {
     LimitLifecyclePerAgent,
     LimitReportsPerAgent,
     LimitSecretReadsPerAgent,
+    LimitBoardChangesPerAgent,
     IdleSleepMinutes,
     TempCap,
     TempIdleMinutes,
@@ -170,7 +173,7 @@ pub enum SettingKey {
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -182,6 +185,7 @@ impl SettingKey {
         Self::LimitLifecyclePerAgent,
         Self::LimitReportsPerAgent,
         Self::LimitSecretReadsPerAgent,
+        Self::LimitBoardChangesPerAgent,
         Self::IdleSleepMinutes,
         Self::TempCap,
         Self::TempIdleMinutes,
@@ -204,6 +208,7 @@ impl SettingKey {
             Self::LimitLifecyclePerAgent => "limit_lifecycle_per_agent",
             Self::LimitReportsPerAgent => "limit_reports_per_agent",
             Self::LimitSecretReadsPerAgent => "limit_secret_reads_per_agent",
+            Self::LimitBoardChangesPerAgent => "limit_board_changes_per_agent",
             Self::IdleSleepMinutes => "idle_sleep_minutes",
             Self::TempCap => "temp_cap",
             Self::TempIdleMinutes => "temp_idle_minutes",
@@ -237,6 +242,7 @@ impl Default for Settings {
             limit_lifecycle_per_agent: DEFAULT_LIMIT_LIFECYCLE_PER_AGENT,
             limit_reports_per_agent: DEFAULT_LIMIT_REPORTS_PER_AGENT,
             limit_secret_reads_per_agent: DEFAULT_LIMIT_SECRET_READS_PER_AGENT,
+            limit_board_changes_per_agent: DEFAULT_LIMIT_BOARD_CHANGES_PER_AGENT,
             idle_sleep_minutes: DEFAULT_IDLE_SLEEP_MINUTES,
             temp_cap: DEFAULT_TEMP_CAP,
             temp_idle_minutes: DEFAULT_TEMP_IDLE_MINUTES,
@@ -264,6 +270,7 @@ impl Settings {
             SettingKey::LimitLifecyclePerAgent => self.limit_lifecycle_per_agent.to_string(),
             SettingKey::LimitReportsPerAgent => self.limit_reports_per_agent.to_string(),
             SettingKey::LimitSecretReadsPerAgent => self.limit_secret_reads_per_agent.to_string(),
+            SettingKey::LimitBoardChangesPerAgent => self.limit_board_changes_per_agent.to_string(),
             SettingKey::IdleSleepMinutes => self.idle_sleep_minutes.to_string(),
             SettingKey::TempCap => self.temp_cap.to_string(),
             SettingKey::TempIdleMinutes => self.temp_idle_minutes.to_string(),
@@ -306,6 +313,9 @@ impl Settings {
             }
             SettingKey::LimitSecretReadsPerAgent => {
                 self.limit_secret_reads_per_agent = parse_limit(key, text)?;
+            }
+            SettingKey::LimitBoardChangesPerAgent => {
+                self.limit_board_changes_per_agent = parse_limit(key, text)?;
             }
             SettingKey::LimitReportsPerAgent => {
                 self.limit_reports_per_agent = parse_limit(key, text)?;
