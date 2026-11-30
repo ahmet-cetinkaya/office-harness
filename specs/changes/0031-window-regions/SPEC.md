@@ -3,7 +3,7 @@ status: draft
 shape: full
 capability: agent-panel
 plan:
-supersedes: 0003/FR-008 (as modified by 0005), 0005/FR-001, 0005/FR-006, 0008/FR-010
+supersedes: 0003/FR-008 (as modified by 0005), 0005/FR-001, 0005/FR-006, 0008/FR-004, 0008/FR-010, 0005/SC-005, 0005/SC-006, 0005/PB-2, 0027/PB-7
 ---
 
 # 0031: Window regions
@@ -15,10 +15,12 @@ Today the desktop app shows the agent list or the office scene, and an agent's t
 ## Context
 
 - This is the first of three changes of the new layout. They ship in this order: 0031 window regions, [0032 office building](../0032-office-building/SPEC.md) (the new office scene), and [0033 window accessibility](../0033-window-accessibility/SPEC.md) (keyboard moves between regions, reflow, zoom, contrast, and themes). The layout is split into three changes so that each change has ten requirements or fewer. One plan can build all three.
-- The owner chose the design on 2026-11-28. The design is not in this repository. This spec states its behavior in text, and the plan adds a fixed copy of the design before it builds the visuals.
+- The owner chose the design on 2026-11-28. The design is not in this repository. This spec states its behavior in text, and the plan adds a fixed copy of the design before it builds the visuals. The drawings of the design use text smaller than 12 CSS px in places. The build follows the spec (0033/FR-005), not the drawing.
 - This change extends the capability `agent-panel` ([living spec](../../agent-panel/SPEC.md)). It also modifies requirements of the [office scene](../../office-scene/SPEC.md) and of the [Needs-you queue](../../needs-you-queue/SPEC.md).
-- This change gives three terms of earlier changes a new meaning (Terms): "the panel" is the window, "the agent list" is the Agents view, and "the office scene" is the Office view. With these meanings, these requirements keep their text and need no change: 0003/FR-001, 0003/FR-004, 0003/FR-005, 0003/SC-002, 0003/SC-006, 0005/FR-005, 0008/FR-009 ("in either view" now means "whatever middle view shows"), 0017/FR-007, 0027/FR-001 and 0027/SC-001 (the user opens the board with one action from the Tasks row or the Tasks tab and leaves it with one action for any other middle view), and 0029/FR-007 (the project choice of the board view is the project switcher above the middle view).
-- This change also changes two preserved statements of earlier changes. 0005/PB-2 now reads: "The window is the main interface. The Agents view keeps every function of the agent list, and the Office view adds no function that the window lacks." 0027/PB-7 now reads: "When the desktop app opens, it opens the Office view or the Agents view as the last view says (0003/FR-008). The board view is not a last view (0027/A8)."
+- `docs/PRD.md` section 4.1 says: "The panel is the main interface. A later view (R7, R8) opens from the panel and does not replace it." With this change, the rule reads: "The window is the main interface. A later view (R7, R8) opens in the window as a middle view, beside the agent region, and replaces no region of the window." The office scene (R7) is now the default middle view, but it stays one middle view among others, and the terminal of the selected agent stays in view beside it. This change amends that line of the PRD.
+- This change gives four terms of earlier changes a new meaning (Terms): "the panel" is the window, "the agent list" is the Agents view, "the office scene" is the Office view, and "the agent whose terminal is open in the focused window" is the agent whose Terminal tab shows in the focused window. With these meanings, these requirements keep their text and need no change: 0003/FR-001, 0003/FR-004, 0003/FR-005, 0003/FR-006 (exception (b)), 0003/SC-002, 0003/SC-006, 0005/FR-005, 0008/FR-009 ("in either view" now means "whatever middle view shows"), 0027/FR-001 and 0027/SC-001 (the user opens the board with one action from the Tasks row or the Tasks tab and leaves it with one action for any other middle view), and 0029/FR-007 (the project choice of the board view is the project switcher above the middle view). The 0008 edge case "an attention event occurs for the agent whose terminal is open in the focused window" uses the same meaning: such an event adds no item.
+- 0017/FR-007 keeps its text. Its message, that the office ends processes left from the last run, shows in the status bar, beside the state of the background server (FR-006), and in the "Resume interrupted" dialog as before.
+- This change also changes two preserved statements of earlier changes. 0005/PB-2 now reads: "The window is the main interface (`docs/PRD.md` section 4.1, as this change amends it). The Agents view keeps every function of the agent list, and the Office view adds no agent function that the Agents view lacks." Both views open an agent and select an agent without opening it (FR-004). 0027/PB-7 now reads: "When the desktop app opens, it opens the Office view or the Agents view as the last view says (0003/FR-008). The board view is not a last view (0027/A8)."
 - The requirements describe behavior only. The plan decides how to build them.
 
 ## Terms
@@ -37,6 +39,8 @@ Today the desktop app shows the agent list or the office scene, and an agent's t
 | Agent tab | One of the four tabs of the agent region: Terminal, Details, Settings, and Files. |
 | Selected agent | The agent that the agent region shows. A window has one selected agent or none. |
 | Open an agent | Make an agent the selected agent and show its terminal with keyboard focus (FR-004). |
+| Select an agent | Make an agent the selected agent without opening it: keyboard focus stays where it is (FR-004). |
+| Agent whose Terminal tab shows in the focused window | The selected agent, while the agent region shows on the Terminal tab and the window has the system focus. At a width where one region shows at a time (0033), this holds only while the agent region shows. Where an earlier spec says "the agent whose terminal is open in the focused window", it means this agent. |
 | Short Needs you list | The Needs you items in the navigation region, in a short form. The Needs you view keeps the full form of 0008/FR-002. |
 | Status bar | The line at the bottom edge of the window. |
 | Last view | As defined in 0003, with the attributes that Key entities gives. |
@@ -58,6 +62,7 @@ The user opens the app and sees the office in the middle. The user opens an agen
 3. Given an agent is selected, When the user shows another middle view, Then the agent region keeps that agent and its agent tab, and the project choice does not change.
 4. Given no agent is selected and Needs you has items, When the user looks at the agent region, Then it asks the user to select an agent and offers "Next that needs you", which opens the agent at the top of Needs you.
 5. Given an agent is selected, When it is deleted, Then the agent region says that the agent was deleted, and keyboard focus that was in the agent region moves to the heading of the middle view.
+6. Given the Agents view or the Office view, When the user presses Space on an agent's row or desk, Then the agent region shows that agent on the agent tab that shows, and keyboard focus stays on the row or desk.
 
 ### US2: Reach every view with one action (Priority: P1)
 
@@ -93,6 +98,8 @@ The navigation region shows a short Needs you list and the counts, and the statu
 
 ### US4: Open the app where it was left (Priority: P3)
 
+The user closes the app and opens it later. The window shows the same view, the same selected agent on the same agent tab, and the same project choice.
+
 **Why this priority:** it saves a few actions at each start. The layout is useful without it.
 
 **Independent test:** the user closes the app with the Agents view showing, agent X selected on the Details tab, and project P chosen. When the app opens, within 3 seconds it shows the Agents view, agent X on the Details tab, and project P.
@@ -110,20 +117,20 @@ The navigation region shows a short Needs you list and the counts, and the statu
 - **FR-001** (US2): THE SYSTEM SHALL show a navigation region with one row for each middle view, in the fixed order Office, Agents, Needs you, Tasks, Team, Templates, Temps, Schedules, and, apart at the bottom of the region, Notifications, Safety, and Settings, each row with the view's name as text, the Agents row with the number of agents in the project choice, the Needs you row with the number of items, and the Notifications row with the number of unread notifications, each number as text; and WHEN the user activates a row, THE SYSTEM SHALL show that middle view.
 - **FR-002** (US3): WHILE Needs you has items, THE SYSTEM SHALL show in the navigation region a short Needs you list, with the items grouped by latest event in the order of 0008/FR-003, each group under a heading with the group's name and its number of items, no heading for a group with no items, and each item with the agent's name and its wait time as text and with the agent's project and the latest event in its accessible name; WHILE Needs you has no items, THE SYSTEM SHALL say there that no agent needs the user; and WHEN the user activates an item, THE SYSTEM SHALL open that agent.
 - **FR-003** (US2): WHEN the user shows a middle view, THE SYSTEM SHALL show a view tab for it above the middle region, keep the view tabs in the order of the navigation region, give every view tab except Office a close control, show above the middle view its name, the project switcher of 0003/FR-005 for the Office, Agents, and Tasks views (the board filter of 0029), and the search for an agent by name for the Office and Agents views; and WHEN the user closes the view tab of the middle view that shows, THE SYSTEM SHALL show the Office view.
-- **FR-004** (US1): WHEN the user opens an agent by a click or Enter on its row or desk, by a short Needs you item, by its agent shortcut, by the switcher, by the jump shortcut, or by "Next that needs you", THE SYSTEM SHALL make it the selected agent, show it in the agent region on the Terminal tab with keyboard focus in its live terminal, and keep the middle view that shows.
+- **FR-004** (US1): WHEN the user opens an agent by a click or Enter on its row or desk, by a short Needs you item, by its agent shortcut, by the switcher, by the jump shortcut, or by "Next that needs you", THE SYSTEM SHALL make it the selected agent, show it in the agent region on the Terminal tab with keyboard focus in its live terminal, keep the middle view that shows and the project choice, and, WHILE the middle view shows the agent's row or desk, show the row or desk as selected and scroll it into view; and WHEN the user presses Space on an agent's row in the Agents view or on its desk in the Office view, THE SYSTEM SHALL select the agent, show it in the agent region on the agent tab that shows, and keep keyboard focus on the row or desk.
 - **FR-005** (US1, US3): WHILE an agent is selected, THE SYSTEM SHALL show in the agent region a header with the agent's name, its status as text, and the hold and stop actions that the agent has today (0007, 0001); a line with the program of its command, its project, its role and parent, and its working folder; WHILE the agent has a Needs you item, a banner with the wait time, the latest event, and a Dismiss action (0008/FR-004); and the agent tabs Terminal (the live terminal of 0001, with a line that names the agent that receives the typing and the current focus shortcut), Details (the details of 0003 and 0011), Settings (the agent definition of 0001), and Files (the file view of 0016); and WHILE no agent is selected, THE SYSTEM SHALL ask the user there to select an agent and, WHILE Needs you has items, offer "Next that needs you".
-- **FR-006** (US3): THE SYSTEM SHALL show a status bar with, as text, the name of the machine that runs the office, the state of the background server, the number of agents of the office, the number of Needs you items, and whether the office is on hold (0007), and, as shortcut hints, only app shortcuts that exist with their current keys, and SHALL show each change of these values within 2 seconds.
+- **FR-006** (US3): THE SYSTEM SHALL show a status bar with, as text, the name of the machine that runs the office, the state of the background server, which says while the sweep of 0017 runs that the office ends processes left from the last run (0017/FR-007), the number of agents of the office, the number of Needs you items, and whether the office is on hold (0007), and, as shortcut hints, only app shortcuts that exist with their current keys, and SHALL show each change of these values within 2 seconds.
 
 ### MODIFIED
 
 - **0003/FR-008** (as modified by 0005) (US4): WHEN the user opens the desktop app, THE SYSTEM SHALL show the current state of the office with the last view, where the last view names the project choice, the selected agent, its agent tab, and the last of the Office view and the Agents view that showed, and SHALL show that middle view, that agent, and that agent tab. Steps 1 and 6 of the 0003 Flow and 0003/SC-006 read "the last view" in this meaning.
 - **0005/FR-001** (US1): THE SYSTEM SHALL show the office scene as the Office view, the default middle view, beside the other middle views, and SHALL let the user switch between the Office view and any other middle view with one action each.
 - **0005/FR-006** (US1): WHEN the user switches from one middle view to another, THE SYSTEM SHALL keep the project choice, the search for an agent by name, and the selected agent with its agent tab.
-- **0008/FR-010** (US1): WHEN the user presses the jump shortcut and Needs you has items, THE SYSTEM SHALL open the agent at the top of Needs you as 0031/FR-004 says, whatever middle view shows, and SHALL keep the project choice; and WHILE the Office view shows that agent's desk, THE SYSTEM SHALL show the desk as selected and scroll it into view.
+- **0008/FR-004** (US1, US3): WHEN the user opens an agent (0031/FR-004) by any route, switches the agent region of the selected agent to its Terminal tab, or dismisses the agent's item, THE SYSTEM SHALL remove that agent's item from Needs you; selecting an agent without opening it (0031/FR-004) SHALL leave its item.
 
 ### REMOVED
 
-None.
+- **0008/FR-010:** the special case "WHILE the office scene is open" has no place in the new window. The jump shortcut opens the top agent in the agent region whatever middle view shows, keeps the middle view and the project choice, and shows the agent's desk or row as selected and in view, as 0031/FR-004 says for every way to open an agent. 0008/FR-007 keeps its text.
 
 ### PRESERVED
 
@@ -183,14 +190,15 @@ None.
 - **SC-002:** With 30 agents running, from the Office view, the user opens any agent with 1 click or 1 key press, its terminal shows live output in the agent region within 1 second, and the Office view stays, in 20 of 20 trials.
 - **SC-003:** Over 20 switches between middle views, the project choice, the search, the selected agent, and its agent tab keep their values 20 of 20 times.
 - **SC-004:** With 5 items in 3 groups, the short Needs you list shows 3 headings in the order of 0008/FR-003 with the right counts, and 5 names with their wait times; activating each item opens its agent with keyboard focus in the terminal and removes the item within 2 seconds, 5 of 5 times.
-- **SC-005:** In 20 samples taken while 12 agents change status and 5 items come and go, the number of agents, the number of items, and the hold state in the status bar equal those of the Agents view, the Needs you view, and the Safety view within 2 seconds, 20 of 20 times, and the status bar shows 0 hints for a shortcut that does not exist.
+- **SC-005:** In 20 samples taken with All projects chosen while 12 agents change status and 5 items come and go, the number of agents, the number of items, and the hold state in the status bar equal those of the Agents view, the Needs you view, and the Safety view within 2 seconds, 20 of 20 times, and the status bar shows 0 hints for a shortcut that does not exist.
 - **SC-006:** The jump shortcut, pressed once from each of 5 middle views, opens the top agent in the agent region with keyboard focus within 1 second and keeps the middle view and the project choice, 5 of 5 times.
 - **SC-007:** After the user closes the app in 5 different states (middle view, selected agent, agent tab, and project choice), the app opens in that state within 3 seconds, 5 of 5 times; after a close with the Tasks view showing, it opens the last of the Office view and the Agents view that showed.
 - **SC-008:** The existing tests of 0003, 0008, 0011, 0016, 0020, 0025, and 0027 pass with only their way into a view changed, and the Settings tab of an agent shows 0 idle sleep fields.
+- **SC-009:** With 5 agents with items, selecting each agent with Space while the Details tab shows leaves its item and shows its banner, and switching to its Terminal tab removes the item within 2 seconds, 5 of 5 times. In the focused window, 5 attention events for the agent whose Terminal tab shows add 0 items and send 0 OS notifications, and 5 attention events for the selected agent while its Details tab shows add its item and show its banner within 2 seconds, 5 of 5 times.
 
 ### MODIFIED
 
-- **0005/SC-005:** With only the keyboard, a user switches from the Agents view to the Office view, opens a desk, and switches back to the Agents view, with 0 pointer actions.
+- **0005/SC-005:** With only the keyboard, a user switches from the Agents view to the Office view, opens a desk, switches back to the Agents view, and selects a row with Space while focus stays on the row, with 0 pointer actions.
 - **0005/SC-006:** After a round trip from the Agents view to the Office view and back, the project choice and the selected agent equal their earlier values in 100% of 20 trials.
 
 ## Edge cases
@@ -202,6 +210,8 @@ None.
 | The last view names an agent that was deleted while the app was closed. | Boundary | No agent is selected, and the agent region asks the user to select one. |
 | The user closed the app while a view other than Office or Agents showed. | Boundary | The app opens the last of the Office view and the Agents view that showed (0003/FR-008, modified). |
 | The selected agent is deleted. | Concurrent | US1 scenario 5. |
+| An attention event occurs for the selected agent. | Boundary | While its Terminal tab shows in the focused window, the event adds no item, and it shows as read with no OS notification (0003/FR-006). While the agent region shows another agent tab, or the window does not have the system focus, the event adds the item, and the banner shows (FR-005). |
+| The user selects an agent that has an item with Space. | Boundary | The item stays, and the banner shows. Switching to the Terminal tab, opening the agent, or Dismiss removes the item (0008/FR-004, modified). |
 | The selected agent is not running (`exited`, `failed`, or `stopped`). | Failure | The Terminal tab shows its recent output and takes no typing (0001/FR-016), and keyboard focus goes to the heading of the agent region, which names the agent, as the 0008 note on jump focus says. |
 | The project choice hides the selected agent's row and desk. | Boundary | The agent region keeps the agent. |
 | The Settings tab has changes that are not saved, and the user opens another agent or another agent tab. | Failure | The window asks whether to discard the changes. Cancel keeps the agent, the tab, and the changes. |
