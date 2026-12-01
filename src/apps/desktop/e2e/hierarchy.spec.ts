@@ -68,6 +68,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office,
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, "Team");
 }
 
@@ -289,6 +290,7 @@ test("a failed tree read shows the failure, and Try again loads the tree", async
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, "Team");
 
   await expect(page.getByText("The hierarchy did not load.")).toBeVisible();

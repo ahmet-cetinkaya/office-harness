@@ -12,6 +12,7 @@ import {
   SEEDED_COMMIT_COUNT,
 } from "./support/file-fixture";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -55,6 +56,7 @@ async function openFileView(
   });
   await page.setViewportSize(DESKTOP);
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: /^Ada/ }).click();
   await page
     .getByRole("tablist", { name: AGENT_PARTS })

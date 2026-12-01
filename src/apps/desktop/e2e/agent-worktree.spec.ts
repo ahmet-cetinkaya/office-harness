@@ -52,6 +52,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { repositories: REPOSITORIES, ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {

@@ -27,6 +27,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
 }
 
 async function pressSave(page: Page): Promise<void> {

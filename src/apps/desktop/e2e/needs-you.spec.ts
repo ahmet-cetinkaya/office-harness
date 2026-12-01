@@ -102,6 +102,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await expect(shortList(page)).toBeVisible();
 }
 

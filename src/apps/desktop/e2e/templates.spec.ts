@@ -95,6 +95,7 @@ async function openOffice(
     templateFiles,
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, "Team");
 }
 

@@ -233,6 +233,10 @@ export interface MockCoreOptions {
   hierarchyTreeFailure?: { code: string; message: string };
   /** The save and open dialogs of the template files (0009 D6). */
   templateFiles?: TemplateFilesOptions;
+  /** True lets the OS grant the permission to notify, so each notification
+   * that the webview sends shows in `calls` as `plugin:notification|notify`.
+   * Left out, the browser's own notification object stays, as before. */
+  osNotifications?: boolean;
   /** The login item. Not registered, and registering works, when left out. */
   loginStart?: {
     registered?: boolean;
@@ -352,6 +356,8 @@ declare global {
       setHierarchy(tree: HierarchyTree): void;
       /** Sends one `agent.line` frame, as the line bridge does (0003). */
       pushAgentLine(agentId: string, line: string): void;
+      /** Gives or takes the system focus of the window, which the attention rule reads. */
+      setWindowFocus(isFocused: boolean): void;
       /** Taps an OS notification of the agent, as the notification plugin reports it. */
       pushNotificationTap(agentId: string): void;
       /** Creates one notification, as the bridge does, with its event. */
@@ -3042,6 +3048,8 @@ export async function installMockCore(
             eventChannels.push(id);
             return undefined;
           }
+          case "plugin:notification|is_permission_granted":
+            return mock.osNotifications === true;
           case "plugin:notification|register_listener": {
             if (args.event === "actionPerformed") {
               const { id } = args.handler as { id: number };
@@ -3094,6 +3102,20 @@ export async function installMockCore(
         }
       },
     };
+    // The runtime's notification object, as the plugin script replaces it:
+    // each notification that the webview creates is one `notify` call.
+    if (mock.osNotifications === true) {
+      class RecordedNotification {
+        static permission = "default";
+        constructor(title: string, options: object = {}) {
+          calls.push({
+            command: "plugin:notification|notify",
+            args: { title, ...options },
+          });
+        }
+      }
+      Object.assign(window, { Notification: RecordedNotification });
+    }
     Object.assign(window, {
       __TAURI_INTERNALS__: internals,
       __mockCore: {
@@ -3244,6 +3266,9 @@ export async function installMockCore(
         },
         setHierarchy: (tree: HierarchyTree) => {
           office.hierarchy = structuredClone(tree);
+        },
+        setWindowFocus: (isFocused: boolean) => {
+          document.hasFocus = () => isFocused;
         },
         notify: (
           agentName: string,

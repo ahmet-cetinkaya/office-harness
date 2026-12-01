@@ -69,6 +69,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: OFFICE_AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -309,6 +310,8 @@ test("keyboard focus is visible on a row at both widths", async ({ page }) => {
   const row = page.getByRole("button", {
     name: "Ada, project Site, working",
   });
+  // A key press first, so the script focus counts as keyboard focus.
+  await page.keyboard.press("Tab");
   await row.focus();
   await expectFocusVisible(row);
 
@@ -520,6 +523,7 @@ test.describe("the agent switcher", () => {
       stopDelayMs: 1_500,
     });
     await page.goto("/");
+    await openView(page, "Agents");
     await page
       .getByRole("button", { name: "Ada, project Site, working" })
       .click();

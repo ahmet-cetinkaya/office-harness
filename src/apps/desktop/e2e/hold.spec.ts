@@ -41,6 +41,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await expect(
     page.getByRole("button", { name: "New agent" }).first(),
   ).toBeVisible();
@@ -118,6 +119,7 @@ test.describe("office hold", () => {
       },
     });
     await page.goto("/");
+    await openView(page, "Agents");
     await openView(page, "Safety");
 
     await expect(page.getByText(OFFICE_ON_HOLD, { exact: true })).toBeVisible();

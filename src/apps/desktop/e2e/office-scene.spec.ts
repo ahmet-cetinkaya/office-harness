@@ -72,6 +72,7 @@ async function openScene(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: OFFICE_AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, "Office");
 }
 
@@ -294,6 +295,7 @@ test("the floors name their departments and the roles order the desks (FR-003)",
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, "Office");
 
   const floor = (name: string) => scene(page).getByRole("region", { name });
@@ -431,6 +433,7 @@ test("switching views sends no agent request (PB-4, recorded calls)", async ({
     office: { agents: OFFICE_AGENTS, projects: PROJECTS },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, "Office");
 
   const agentRequests = async () =>
@@ -473,6 +476,7 @@ test("the empty office says so and the shell returns to the panel", async ({
     office: { agents: [], projects: [] },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, "Office");
 
   await expect(
@@ -778,6 +782,7 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   // The plan (T5 d) measures at 360 width.
   await page.setViewportSize(PHONE);
   await page.goto("/");
+  await openView(page, "Agents");
   await expect(navigationRow(page, "Office")).toBeVisible();
 
   // The clock runs in the browser from the scene click to the last desk in
@@ -896,6 +901,7 @@ test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => 
       },
     });
     await page.goto("/");
+    await openView(page, "Agents");
     await openView(page, "Office");
 
     await desks(page).filter({ hasText: "Ada" }).click();
@@ -927,6 +933,7 @@ test.describe("T4: return and restore", () => {
       office: { agents: OFFICE_AGENTS, projects: PROJECTS },
     });
     await page.goto("/");
+    await openView(page, "Agents");
 
     for (let trial = 0; trial < 20; trial += 1) {
       // Alternate the project and the agent inside it (SC-006's mixed runs).
@@ -1389,6 +1396,7 @@ test.describe("T4: return and restore", () => {
       office: { agents: OFFICE_AGENTS, projects: PROJECTS },
     });
     await page.goto("/");
+    await openView(page, "Agents");
     const lastWrite = async () =>
       page.evaluate(() => {
         const writes = window.__mockCore.calls.filter(
@@ -1618,6 +1626,7 @@ test.describe("T4: return and restore", () => {
       },
     });
     await page.goto("/");
+    await openView(page, "Agents");
     await openView(page, "Office");
 
     const floor = (name: string) => scene(page).getByRole("region", { name });

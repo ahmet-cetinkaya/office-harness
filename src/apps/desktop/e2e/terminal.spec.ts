@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const AGENT_ID = "11111111-2222-4333-8444-555555555555";
 const KIND_OUTPUT = 2;
@@ -37,6 +38,7 @@ async function openTerminal(
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: "Ada, working" }).click();
   // The details have one more action button (0016), which can put the
   // terminal below the fold, where xterm pauses its rendering.
@@ -166,6 +168,7 @@ test("a stopped agent shows its last output and takes no input", async ({
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: "Ada, stopped" }).click();
   // As in openTerminal: below the fold xterm pauses its rendering, and the
   // rows stay blank on a short viewport.
@@ -185,6 +188,7 @@ test("Tab moves past the terminal of a stopped agent", async ({ page }) => {
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: "Ada, stopped" }).click();
   const input = page.getByLabel("Terminal of Ada", { exact: true });
   await input.focus();

@@ -527,6 +527,7 @@ test("a pick made in the scene is the board's pick (0029/FR-007)", async ({
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, "Office");
 
   await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);

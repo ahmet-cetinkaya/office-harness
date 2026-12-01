@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent, Session } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { openAgentTab } from "./support/navigation";
+import { openAgentTab, openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 
@@ -44,6 +44,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office,
   });
   await page.goto("/");
+  await openView(page, "Agents");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -388,6 +389,7 @@ test("the agent shows Stopping at once and the stop is disabled until the answer
     stopDelayMs,
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: "Ada, working" }).click();
 
   await page.getByRole("button", { name: "Stop agent" }).click();

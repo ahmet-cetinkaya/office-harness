@@ -76,6 +76,7 @@ async function openWindow(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, projects: [], ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
 }
 
 const shortList = (page: Page) =>
@@ -100,7 +101,7 @@ function readAgentIds(page: Page): Promise<string[]> {
 }
 
 test.describe("the short Needs you list (0031/FR-002)", () => {
-  test("shows 3 headings in the order of the groups, with counts, names, and wait times", async ({
+  test("0031/SC-004: shows 3 headings in the order of the groups, with counts, names, and wait times", async ({
     page,
   }) => {
     await openWindow(page, { needsYou: fiveItems() });
@@ -137,7 +138,7 @@ test.describe("the short Needs you list (0031/FR-002)", () => {
     await expect(shortList(page)).toHaveText("No agent needs you");
   });
 
-  test("activating each of 5 items opens its agent and removes the item", async ({
+  test("0031/SC-004: activating each of 5 items opens its agent with focus in the terminal and removes the item", async ({
     page,
   }) => {
     await openWindow(page, { needsYou: fiveItems() });

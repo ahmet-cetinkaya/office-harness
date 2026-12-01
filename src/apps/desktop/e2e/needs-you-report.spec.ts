@@ -34,6 +34,7 @@ async function openPanel(page: Page): Promise<void> {
     office: { agents: [agent(), agent({ id: "agent-bo", name: "Bo" })] },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await openView(page, /^Needs you/);
   await expect(needsYouSection(page)).toBeVisible();
 }

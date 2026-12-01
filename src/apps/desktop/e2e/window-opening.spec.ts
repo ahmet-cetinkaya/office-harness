@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { expect, test, type Page } from "@playwright/test";
+import type { NeedsYouKind } from "../src/modules/needs-you/models/needs-you";
+import { sentTerminalInputs } from "./support/mock-core";
+import { openAgentTab, openView, shownView } from "./support/navigation";
+import {
+  agent,
+  agentRegion,
+  agentsList,
+  ITEM_UPDATE_BUDGET_MS,
+  item,
+  JUMP_KEY,
+  officeScene,
+  openWindow,
+  projectSwitcher,
+  SECOND_MS,
+  shortList,
+  terminalInput,
+} from "./support/window-fixtures";
+
+/** The rendered rows, which is what the user sees; the reader tree lags them. */
+const TERMINAL_TEXT = ".xterm-rows";
+const KIND_OUTPUT = 2;
+const OPEN_BUDGET_MS = 1_000;
+const TRIAL_COUNT = 20;
+const AGENT_COUNT = 30;
+const POINTER_TRIALS = 10;
+const SHORTCUT_TRIALS = 9;
+
+function numbered(index: number): string {
+  return String(index).padStart(2, "0");
+}
+
+/** A terminal frame names its agent by the 16 bytes of a UUID. */
+function uuidOf(index: number): string {
+  return `00000000-0000-4000-8000-0000000000${numbered(index)}`;
+}
+
+const THIRTY_SNAPSHOTS = Object.fromEntries(
+  Array.from({ length: AGENT_COUNT }, (_, index) => [
+    uuidOf(index + 1),
+    `ready ${numbered(index + 1)}`,
+  ]),
+);
+
+const THIRTY_AGENTS = Array.from({ length: AGENT_COUNT }, (_, index) =>
+  agent(uuidOf(index + 1), `Agent ${numbered(index + 1)}`, "working", {
+    created_at: 1_700_000_000_000 + index,
+  }),
+);
+
+/** Waits for the terminal of the agent to take focus and show a new output line. */
+async function expectLiveOutputWithin(
+  page: Page,
+  agentName: string,
+  startedAt: number,
+): Promise<void> {
+  const id = uuidOf(Number(agentName.slice(-2)));
+  const line = `live output of ${agentName}`;
+  await expect(terminalInput(page, agentName)).toBeFocused();
+  // Below the fold xterm pauses its rendering, so the terminal comes into view.
+  await page.locator(".xterm").scrollIntoViewIfNeeded();
+  await expect(page.locator(TERMINAL_TEXT)).toContainText(
+    `ready ${agentName.slice(-2)}`,
+  );
+  await page.evaluate(
+    ([kind, agentId, text]) =>
+      window.__mockCore.pushTerminalFrame(
+        kind as number,
+        agentId as string,
+        `\r\n${text}`,
+      ),
+    [KIND_OUTPUT, id, line],
+  );
+  await expect(page.locator(TERMINAL_TEXT)).toContainText(line);
+  expect(Date.now() - startedAt).toBeLessThan(OPEN_BUDGET_MS);
+}
+
+test("0031/SC-002: with 30 agents, 1 click or 1 key press opens an agent, its terminal shows live output within 1 second, and the Office view stays, in 20 of 20 trials", async ({
+  page,
+}) => {
+  await openWindow(page, {
+    agents: THIRTY_AGENTS,
+    snapshots: THIRTY_SNAPSHOTS,
+    needsYou: [item(uuidOf(AGENT_COUNT), "bell", SECOND_MS)],
+  });
+  await expect(shownView(page, "Office")).toBeVisible();
+
+  for (let trial = 0; trial < TRIAL_COUNT; trial += 1) {
+    let openedNumber: number;
+    let startedAt: number;
+    if (trial < POINTER_TRIALS) {
+      openedNumber = POINTER_TRIALS + 1 + trial;
+      const desk = officeScene(page).getByRole("button", {
+        name: new RegExp(`^Agent ${numbered(openedNumber)},`),
+      });
+      startedAt = Date.now();
+      await desk.click();
+    } else if (trial < POINTER_TRIALS + SHORTCUT_TRIALS) {
+      openedNumber = trial - POINTER_TRIALS + 1;
+      startedAt = Date.now();
+      await page.keyboard.press(`Control+Shift+F${openedNumber}`);
+    } else {
+      openedNumber = AGENT_COUNT;
+      startedAt = Date.now();
+      await page.keyboard.press(JUMP_KEY);
+    }
+
+    await expectLiveOutputWithin(
+      page,
+      `Agent ${numbered(openedNumber)}`,
+      startedAt,
+    );
+    await expect(shownView(page, "Office")).toBeVisible();
+    await expect(officeScene(page)).toBeVisible();
+  }
+});
+
+const FIVE_VIEWS = ["Office", "Agents", "Tasks", "Team", "Settings"];
+const FIVE_RUNNING = ["Ada", "Bo", "Cy", "Di", "Ed"];
+const KINDS: NeedsYouKind[] = [
+  "waiting_for_input",
+  "bell",
+  "failed",
+  "waiting_for_input",
+  "bell",
+];
+const BETA = { id: "project-beta", name: "Beta", folder: "/work/beta" };
+
+function runningAgents() {
+  return FIVE_RUNNING.map((name) =>
+    agent(`agent-${name.toLowerCase()}`, name, "working", {
+      project_id: BETA.id,
+    }),
+  );
+}
+
+function fiveItemsOf(kinds: NeedsYouKind[]) {
+  return FIVE_RUNNING.map((name, index) =>
+    item(`agent-${name.toLowerCase()}`, kinds[index], (index + 1) * SECOND_MS),
+  );
+}
+
+test("0031/SC-006: the jump shortcut, pressed once from each of 5 middle views, opens the top agent with focus within 1 second and keeps the view and the project choice", async ({
+  page,
+}) => {
+  await openWindow(page, {
+    agents: runningAgents(),
+    projects: [BETA],
+    needsYou: fiveItemsOf(KINDS),
+    board: [],
+  });
+  await openView(page, "Agents");
+  await projectSwitcher(page).selectOption({ label: BETA.name });
+
+  for (const view of FIVE_VIEWS) {
+    await openView(page, view);
+    await expect(shownView(page, view)).toBeVisible();
+    const topName = await topItemName(page);
+
+    const startedAt = Date.now();
+    await page.keyboard.press(JUMP_KEY);
+
+    await expect(terminalInput(page, topName)).toBeFocused({
+      timeout: OPEN_BUDGET_MS,
+    });
+    expect(Date.now() - startedAt).toBeLessThan(OPEN_BUDGET_MS);
+    await expect(shownView(page, view)).toBeVisible();
+    await openView(page, "Agents");
+    await expect(projectSwitcher(page)).toHaveValue(BETA.id);
+  }
+  await expect(shortList(page)).toHaveText("No agent needs you");
+});
+
+/** The agent name of the item at the top of the short Needs you list. */
+async function topItemName(page: Page): Promise<string> {
+  const label = await shortList(page)
+    .getByRole("button")
+    .first()
+    .getAttribute("aria-label");
+  return String(label).split(",")[0];
+}
+
+async function osNotificationCount(page: Page): Promise<number> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls.filter((call) => call.command === "plugin:notification|notify")
+    .length;
+}
+
+async function readCount(page: Page): Promise<number> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls.filter(
+    (call) =>
+      call.command === "send_request" && call.args.kind === "notification.read",
+  ).length;
+}
+
+test.describe("0031/SC-009 select, open, and the attention rule", () => {
+  test("selecting each of 5 agents with Space on the Details tab leaves its item and shows its banner, and the Terminal tab removes the item within 2 seconds", async ({
+    page,
+  }) => {
+    await openWindow(page, {
+      agents: [...runningAgents(), agent("agent-zed", "Zed")],
+      projects: [BETA],
+      needsYou: fiveItemsOf(KINDS),
+    });
+    await openView(page, "Agents");
+    await page.getByRole("button", { name: /^Zed,/ }).first().click();
+    await openAgentTab(page, "Details");
+
+    for (const name of FIVE_RUNNING) {
+      const row = agentsList(page).getByRole("button", {
+        name: new RegExp(`^${name},`),
+      });
+      await row.focus();
+      await page.keyboard.press("Space");
+
+      await expect(row).toBeFocused();
+      await expect(
+        shortList(page).getByRole("button", { name: new RegExp(`^${name},`) }),
+      ).toHaveCount(1);
+      await expect(
+        agentRegion(page).getByRole("region", { name: "Needs you" }),
+      ).toBeVisible();
+
+      await openAgentTab(page, "Terminal");
+      await expect(
+        shortList(page).getByRole("button", { name: new RegExp(`^${name},`) }),
+      ).toHaveCount(0, { timeout: ITEM_UPDATE_BUDGET_MS });
+      await openAgentTab(page, "Details");
+    }
+    await expect(shortList(page)).toHaveText("No agent needs you");
+  });
+
+  test("5 attention events for the agent whose Terminal tab shows in the focused window add 0 items and send 0 OS notifications", async ({
+    page,
+  }) => {
+    await openWindow(
+      page,
+      { agents: [agent("agent-zed", "Zed")] },
+      { osNotifications: true },
+    );
+    await page.getByRole("button", { name: /^Zed,/ }).click();
+    await expect(terminalInput(page, "Zed")).toBeFocused();
+
+    for (const [index, kind] of KINDS.entries()) {
+      await page.evaluate(
+        (eventKind) =>
+          window.__mockCore.attention("agent-zed", eventKind, "5000"),
+        kind,
+      );
+      await expect
+        .poll(() => readCount(page))
+        .toBeGreaterThanOrEqual(index + 1);
+      await expect(shortList(page)).toHaveText("No agent needs you");
+    }
+
+    expect(await osNotificationCount(page)).toBe(0);
+    await expect(
+      agentRegion(page).getByRole("region", { name: "Needs you" }),
+    ).toHaveCount(0);
+  });
+
+  test("5 attention events for the selected agent while its Details tab shows add its item and show its banner within 2 seconds", async ({
+    page,
+  }) => {
+    await openWindow(page, {
+      agents: [...runningAgents(), agent("agent-zed", "Zed")],
+      projects: [BETA],
+    });
+    await openView(page, "Agents");
+    await page.getByRole("button", { name: /^Zed,/ }).first().click();
+    await openAgentTab(page, "Details");
+
+    for (const [index, name] of FIVE_RUNNING.entries()) {
+      const row = agentsList(page).getByRole("button", {
+        name: new RegExp(`^${name},`),
+      });
+      await row.focus();
+      await page.keyboard.press("Space");
+      await page.evaluate(
+        ([agentId, kind]) =>
+          window.__mockCore.attention(agentId, kind as NeedsYouKind, "5000"),
+        [`agent-${name.toLowerCase()}`, KINDS[index]],
+      );
+
+      await expect(
+        shortList(page).getByRole("button", { name: new RegExp(`^${name},`) }),
+      ).toBeVisible({ timeout: ITEM_UPDATE_BUDGET_MS });
+      await expect(
+        agentRegion(page).getByRole("region", { name: "Needs you" }),
+      ).toBeVisible({ timeout: ITEM_UPDATE_BUDGET_MS });
+    }
+  });
+
+  test("a window without the system focus gets the item and one OS notification for the agent whose Terminal tab shows", async ({
+    page,
+  }) => {
+    await openWindow(
+      page,
+      { agents: [agent("agent-zed", "Zed")] },
+      { osNotifications: true },
+    );
+    await page.getByRole("button", { name: /^Zed,/ }).click();
+    await expect(terminalInput(page, "Zed")).toBeFocused();
+    await page.evaluate(() => window.__mockCore.setWindowFocus(false));
+
+    await page.evaluate(() =>
+      window.__mockCore.attention("agent-zed", "waiting_for_input", "5000"),
+    );
+
+    await expect(
+      shortList(page).getByRole("button", { name: /^Zed,/ }),
+    ).toBeVisible({ timeout: ITEM_UPDATE_BUDGET_MS });
+    await expect.poll(() => osNotificationCount(page)).toBe(1);
+  });
+});
+
+test("an open and a jump send no terminal input", async ({ page }) => {
+  await openWindow(page, {
+    agents: runningAgents(),
+    projects: [BETA],
+    needsYou: fiveItemsOf(KINDS),
+  });
+  await officeScene(page).getByRole("button", { name: /^Ada,/ }).click();
+  await expect(terminalInput(page, "Ada")).toBeFocused();
+  const next = await topItemName(page);
+  await page.keyboard.press(JUMP_KEY);
+
+  await expect(terminalInput(page, next)).toBeFocused();
+  expect(await sentTerminalInputs(page)).toEqual([]);
+});

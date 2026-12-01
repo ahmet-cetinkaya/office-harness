@@ -43,6 +43,7 @@ async function openPanel(
     office: { agents, setTaskDelayMs },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await expect(page.getByRole("button", { name: /^Ada/ })).toBeVisible();
 }
 
