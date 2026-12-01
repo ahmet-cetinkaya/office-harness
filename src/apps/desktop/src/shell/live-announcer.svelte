@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { tick } from "svelte";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import {
     INITIAL_NEEDS_YOU,
@@ -11,6 +12,11 @@
     type NotificationSnapshot,
   } from "../modules/notification";
   import type { PanelStore } from "../modules/panel";
+  import {
+    statusChangeTexts,
+    statusesOf,
+    type KnownStatuses,
+  } from "./status-announcements";
 
   interface Props {
     store: PanelStore;
@@ -35,6 +41,24 @@
   $effect(() => store.needsYou.subscribe((next) => (needsYouSnapshot = next)));
 
   let liveAnnouncement = $state<string | null>(null);
+
+  // Each change of an agent's status is announced once, here, whatever views
+  // have a tab (0032/FR-005). The office's agents are compared with the last
+  // ones seen, so a change is found however it arrives. Each text takes its
+  // own turn, so that a snapshot with two changes speaks both.
+  let knownStatuses: KnownStatuses = new Map();
+  async function speakEach(texts: string[]): Promise<void> {
+    for (const text of texts) {
+      liveAnnouncement = text;
+      await tick();
+    }
+  }
+  $effect(() => {
+    const { agents, stoppingAgentIds } = store.office.snapshot;
+    const texts = statusChangeTexts(knownStatuses, agents, stoppingAgentIds);
+    knownStatuses = statusesOf(agents);
+    void speakEach(texts);
+  });
   let lastHoldAnnouncement: string | null = null;
   let lastNotificationAnnouncement: string | null = null;
   let lastNeedsYouAnnouncement: string | null = null;
