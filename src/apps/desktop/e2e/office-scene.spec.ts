@@ -663,7 +663,7 @@ test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => 
     ).toHaveAttribute("readonly", "");
   });
 
-  test("the focus shortcut moves focus out of the terminal, to its heading", async ({
+  test("the focus shortcut moves focus out of the terminal, to the desk that opened it", async ({
     page,
   }) => {
     await openScene(page);
@@ -674,9 +674,7 @@ test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => 
     ).toBeFocused();
 
     await page.keyboard.press("Control+Shift+F12");
-    await expect(
-      page.getByRole("heading", { name: "Terminal, Cy" }),
-    ).toBeFocused();
+    await expect(desks(page).filter({ hasText: "Cy" })).toBeFocused();
   });
 
   test("a stopped agent's desk opens with its recent output", async ({

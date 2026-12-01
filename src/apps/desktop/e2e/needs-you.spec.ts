@@ -403,9 +403,7 @@ test.describe("the jump shortcut", () => {
     await openView(page, "Agents");
     await openTerminalOf(page, "Zed");
     await page.keyboard.press(JUMP_KEY);
-    await expect(
-      page.getByRole("heading", { name: "Terminal, Zed" }),
-    ).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Zed,/ })).toBeFocused();
     expect(await readAgentIds(page)).toEqual(["agent-zed"]);
     expect(await sentTerminalInputs(page)).toEqual([]);
   });
