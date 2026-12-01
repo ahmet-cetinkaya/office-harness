@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openView, openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const REPOSITORY = "/work/repo";
@@ -51,6 +52,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { repositories: REPOSITORIES, ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -141,7 +143,8 @@ test("turning the choice on sends the base and the branch name, and the details 
     base: "develop",
     branch_name: "office-harness/ada",
   });
-  const details = page.getByRole("region", { name: "Ada" });
+  await openAgentTab(page, "Details");
+  const details = page.getByRole("region", { name: "Details" });
   await expect(details.getByText("Branch", { exact: true })).toBeVisible();
   await expect(details.getByText("office-harness/ada")).toBeVisible();
   await expect(details.getByText("develop", { exact: true })).toBeVisible();
@@ -157,6 +160,7 @@ test("a delete asks keep or remove, keep is focused, and keeping lists the kept 
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
   await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openAgentTab(page, "Details");
 
   await pressOn(page, "Delete agent");
   const dialog = page.getByRole("dialog", { name: "Delete Ada?" });
@@ -187,6 +191,7 @@ test("removing a worktree with changes asks again with the counts, and cancel ke
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
   await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openAgentTab(page, "Details");
 
   await pressOn(page, "Delete agent");
   await pressOn(page, "Remove worktrees");
@@ -267,6 +272,7 @@ test("a subtree delete shows one question listing every worktree", async ({
       "agent-dee": { reachable: false },
     },
   });
+  await openView(page, "Team");
   const tree = page.getByRole("tree", { name: "Hierarchy" });
   await tree.getByRole("treeitem", { name: /^Bo, team lead/ }).click();
 

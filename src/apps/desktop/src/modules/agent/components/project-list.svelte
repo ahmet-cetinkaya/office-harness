@@ -13,18 +13,16 @@
 </script>
 
 <section aria-labelledby="projects-heading" class="flex flex-col gap-2">
-  <h2 id="projects-heading" class="text-lg font-semibold text-neutral-900">
-    Projects
-  </h2>
+  <h2 id="projects-heading" class="text-lg font-semibold text-fg">Projects</h2>
   {#if projects.length === 0}
-    <p class="text-sm text-neutral-700">No project exists yet.</p>
+    <p class="text-sm text-mut">No project exists yet.</p>
   {:else}
     <ul class="flex flex-col gap-2">
       {#each projects as project (project.id)}
-        <li class="flex flex-wrap items-center gap-3 text-sm text-neutral-900">
+        <li class="flex flex-wrap items-center gap-3 text-sm text-fg">
           <span>
             <span class="font-medium">{project.name}</span>
-            <span class="break-all text-neutral-700">{project.folder}</span>
+            <span class="break-all text-mut">{project.folder}</span>
           </span>
           <Button
             variant="secondary"

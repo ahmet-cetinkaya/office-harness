@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { navigationRow, openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 
@@ -67,6 +68,8 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office,
   });
   await page.goto("/");
+  await openView(page, "Agents");
+  await openView(page, "Team");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -219,9 +222,10 @@ test("Arrow keys walk the tree and Enter opens the agent", async ({ page }) => {
   await expect(web).toBeFocused();
   await expect(web).toHaveAttribute("aria-expanded", "true");
 
-  // Enter on an agent opens its details.
+  // Enter on an agent selects it, and the Agents view shows its details.
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
+  await openView(page, "Agents");
   await expect(
     page.getByRole("heading", { name: "El", exact: true }),
   ).toBeVisible();
@@ -286,6 +290,8 @@ test("a failed tree read shows the failure, and Try again loads the tree", async
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
+  await openView(page, "Team");
 
   await expect(page.getByText("The hierarchy did not load.")).toBeVisible();
   await expect(page.getByText("the tree read broke")).toBeVisible();
@@ -337,8 +343,8 @@ test("deleting the active row from elsewhere leaves outside focus alone", async 
   const ceoRow = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
   await ceoRow.click();
 
-  // The user then moves on to the agents list, say to open its terminal.
-  const agentsButton = page.getByRole("button", { name: "Ada, working" });
+  // The user then moves on to the navigation, say to open another view.
+  const agentsButton = navigationRow(page, "Agents");
   await agentsButton.focus();
   await expect(agentsButton).toBeFocused();
 
@@ -449,8 +455,8 @@ test("a moved focused row keeps focus, and its later delete leaves outside focus
   await expect(cyRow).toBeVisible();
   await expect(cyRow).toBeFocused();
 
-  // The user then moves on to the agents list, say to open its terminal.
-  const agentsButton = page.getByRole("button", { name: "Ada, working" });
+  // The user then moves on to the navigation, say to open another view.
+  const agentsButton = navigationRow(page, "Agents");
   await agentsButton.focus();
   await expect(agentsButton).toBeFocused();
 
@@ -479,10 +485,12 @@ test("tabbing out of the tree keeps a later row delete from stealing focus", asy
   await cyRow.focus();
   await expect(cyRow).toBeFocused();
 
-  // Tab leaves the tree for the next tab stop, the agents list.
+  // Tab leaves the tree for the next tab stop.
   await page.keyboard.press("Tab");
-  const agentsButton = page.getByRole("button", { name: "Ada, working" });
-  await expect(agentsButton).toBeFocused();
+  await expect(cyRow).not.toBeFocused();
+  const outsideFocus = () =>
+    page.evaluate(() => document.activeElement?.outerHTML);
+  const focusedOutside = await outsideFocus();
 
   // Another client deletes Cy, whose row held focus until the tab-out;
   // the tree does not pull focus back from the agents list.
@@ -495,7 +503,7 @@ test("tabbing out of the tree keeps a later row delete from stealing focus", asy
   }, TREE_WITHOUT_CY);
 
   await expect(cyRow).toHaveCount(0);
-  await expect(agentsButton).toBeFocused();
+  expect(await outsideFocus()).toBe(focusedOutside);
 });
 
 test("a hierarchy.changed event re-renders the tree", async ({ page }) => {

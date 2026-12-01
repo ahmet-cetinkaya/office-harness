@@ -105,7 +105,7 @@
 
 <Dialog title="Create from template" {onclose}>
   {#if templates.length === 0}
-    <p class="text-neutral-700">
+    <p class="text-mut">
       No template exists yet. Save an agent as a template, or build one in the
       templates view.
     </p>
@@ -123,12 +123,12 @@
           hint="Up to 64 characters, unique in the office."
           bind:value={teamName}
         />
-        <p class="text-sm text-neutral-900">
+        <p class="text-sm text-fg">
           <strong>Parent of the lead:</strong>
           {ceoName ?? "none, the office has no CEO yet"}
         </p>
       {:else if isPlaced && teams.length === 0}
-        <p class="text-sm text-neutral-900">
+        <p class="text-sm text-fg">
           <strong>This template has a role that needs a team.</strong>
           The office has no team yet.
         </p>
@@ -142,9 +142,7 @@
           bind:value={projectId}
         />
       {/if}
-      <h3 class="text-base font-semibold text-neutral-900">
-        What the template holds
-      </h3>
+      <h3 class="text-base font-semibold text-fg">What the template holds</h3>
       <BodyGroups groups={bodyGroups(template.body)} level="h4" />
       {#if failure !== null}
         <FailureMessage lead="Nothing was created." message={failure} />

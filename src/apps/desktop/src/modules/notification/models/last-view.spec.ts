@@ -13,7 +13,8 @@ describe("last view parse", () => {
       project: "p-site",
       agent: "a",
       terminal_open: true,
-      view: "panel",
+      view: "office",
+      agent_tab: "terminal",
     });
     expect(
       parseLastView(
@@ -23,11 +24,12 @@ describe("last view parse", () => {
       project: null,
       agent: null,
       terminal_open: false,
-      view: "panel",
+      view: "office",
+      agent_tab: "terminal",
     });
   });
 
-  test("the scene view parses, and an unknown view word means the panel", () => {
+  test("the old words map to the new views, and an unknown word means Office", () => {
     const stored = (view: unknown) =>
       parseLastView(
         JSON.stringify({
@@ -37,9 +39,31 @@ describe("last view parse", () => {
           view,
         }),
       )?.view;
-    expect(stored("scene")).toBe("scene");
-    expect(stored("panel")).toBe("panel");
-    expect(stored("galaxy")).toBe("panel");
+    expect(stored("scene")).toBe("office");
+    expect(stored("panel")).toBe("agents");
+    expect(stored("office")).toBe("office");
+    expect(stored("agents")).toBe("agents");
+    expect(stored("galaxy")).toBe("office");
+    expect(stored(undefined)).toBe("office");
+  });
+
+  test("each agent tab parses, and a missing or unknown tab means the terminal", () => {
+    const stored = (agentTab: unknown) =>
+      parseLastView(
+        JSON.stringify({
+          project: null,
+          agent: "a",
+          terminal_open: false,
+          agent_tab: agentTab,
+        }),
+      )?.agent_tab;
+    expect(stored("terminal")).toBe("terminal");
+    expect(stored("details")).toBe("details");
+    expect(stored("settings")).toBe("settings");
+    expect(stored("files")).toBe("files");
+    expect(stored("browser")).toBe("terminal");
+    expect(stored(7)).toBe("terminal");
+    expect(stored(undefined)).toBe("terminal");
   });
 
   test("absent or unreadable text is ignored, so the default view stands", () => {
@@ -68,7 +92,8 @@ describe("last view resolve", () => {
         project: "p-site",
         agent: "agent-ada",
         terminal_open: true,
-        view: "panel",
+        view: "agents",
+        agent_tab: "terminal",
       },
       PROJECTS,
       AGENTS,
@@ -79,7 +104,13 @@ describe("last view resolve", () => {
 
   test("a missing project falls back to all projects", () => {
     const plan = resolveLastView(
-      { project: "p-gone", agent: null, terminal_open: false, view: "panel" },
+      {
+        project: "p-gone",
+        agent: null,
+        terminal_open: false,
+        view: "agents",
+        agent_tab: "terminal",
+      },
       PROJECTS,
       AGENTS,
     );
@@ -93,7 +124,8 @@ describe("last view resolve", () => {
         project: "p-site",
         agent: "agent-gone",
         terminal_open: true,
-        view: "panel",
+        view: "agents",
+        agent_tab: "terminal",
       },
       PROJECTS,
       AGENTS,
@@ -104,7 +136,13 @@ describe("last view resolve", () => {
 
   test("no stored agent restores the project alone", () => {
     const plan = resolveLastView(
-      { project: "p-api", agent: null, terminal_open: false, view: "panel" },
+      {
+        project: "p-api",
+        agent: null,
+        terminal_open: false,
+        view: "agents",
+        agent_tab: "terminal",
+      },
       PROJECTS,
       AGENTS,
     );

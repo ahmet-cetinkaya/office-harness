@@ -16,4 +16,4 @@ export {
   type Hold,
   type HoldState,
 } from "./models/hold";
-export { default as OfficeHoldBar } from "./components/office-hold-bar.svelte";
+export { default as SafetyView } from "./views/safety-view.svelte";

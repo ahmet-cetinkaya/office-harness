@@ -41,7 +41,7 @@
     onclose={oncancel}
     initialFocus={cancelButton}
   >
-    <div role="alert" class="flex flex-col gap-2 text-neutral-700">
+    <div role="alert" class="flex flex-col gap-2 text-mut">
       <p>Removing deletes these changes. They cannot be brought back.</p>
       <ul class="list-disc pl-5">
         {#each withChanges as status (status.agent_id)}
@@ -66,8 +66,8 @@
   </Dialog>
 {:else}
   <Dialog {title} onclose={oncancel} initialFocus={keepButton}>
-    <p class="text-neutral-700">{body} Press Escape to cancel.</p>
-    <ul class="list-disc pl-5 text-sm text-neutral-900">
+    <p class="text-mut">{body} Press Escape to cancel.</p>
+    <ul class="list-disc pl-5 text-sm text-fg">
       {#each statuses as status (status.agent_id)}
         <li>
           <strong>{status.name}</strong>, branch {status.branch}:
@@ -75,7 +75,7 @@
         </li>
       {/each}
     </ul>
-    <p class="text-sm text-neutral-700">
+    <p class="text-sm text-mut">
       Files that git ignores are removed with the worktree.
     </p>
     <div class="flex flex-wrap gap-3">

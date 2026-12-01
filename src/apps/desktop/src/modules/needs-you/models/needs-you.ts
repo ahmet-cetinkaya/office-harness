@@ -35,9 +35,22 @@ export interface ItemReport {
   at: number;
 }
 
+/** The groups of the list, in the order of 0008/FR-003. */
+export type NeedsYouGroupId = "failed" | "waiting" | "exited";
+
+export const NEEDS_YOU_GROUPS: readonly {
+  id: NeedsYouGroupId;
+  name: string;
+}[] = [
+  { id: "failed", name: "Failed" },
+  { id: "waiting", name: "Waiting" },
+  { id: "exited", name: "Exited" },
+];
+
 /** One row of the section: the item with the words the desktop writes. */
 export interface NeedsYouRow {
   agentId: string;
+  group: NeedsYouGroupId;
   agentName: string;
   projectName: string | null;
   event: string;
@@ -178,6 +191,26 @@ export function waitText(firstEventAt: number, now: number): string {
   return `waiting ${hours} h ${minutes % MINUTES_PER_HOUR} min`;
 }
 
+/** The group of an event kind; the server orders the list by the same groups. */
+function groupOf(kind: NeedsYouKind): NeedsYouGroupId {
+  if (kind === "failed") return "failed";
+  return kind === "exited" ? "exited" : "waiting";
+}
+
+export interface NeedsYouGroup {
+  id: NeedsYouGroupId;
+  name: string;
+  rows: NeedsYouRow[];
+}
+
+/** The rows in their groups, in group order; a group with no row is left out. */
+export function groupRows(rows: readonly NeedsYouRow[]): NeedsYouGroup[] {
+  return NEEDS_YOU_GROUPS.map((group) => ({
+    ...group,
+    rows: rows.filter((row) => row.group === group.id),
+  })).filter((group) => group.rows.length > 0);
+}
+
 export function rowOf(
   item: NeedsYouItem,
   agentName: string,
@@ -195,6 +228,7 @@ export function rowOf(
   ].join(", ");
   return {
     agentId: item.agent_id,
+    group: groupOf(item.kind),
     agentName,
     projectName,
     event,

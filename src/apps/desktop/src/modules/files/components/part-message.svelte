@@ -24,12 +24,12 @@
 </script>
 
 {#if phase === "loading"}
-  <p role="status" class="text-neutral-700">{loadingText}</p>
+  <p role="status" class="text-mut">{loadingText}</p>
 {:else if phase === "failed"}
   <div class="flex flex-col items-start gap-3">
     <FailureMessage lead={failureLead} message={failure ?? ""} />
     <Button variant="secondary" onclick={onrefresh}>Refresh</Button>
   </div>
 {:else if phase === "empty"}
-  <p role="status" class="text-neutral-700">{emptyText}</p>
+  <p role="status" class="text-mut">{emptyText}</p>
 {/if}

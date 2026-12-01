@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const AGENT_ID = "11111111-2222-4333-8444-555555555555";
 const KIND_OUTPUT = 2;
@@ -37,6 +38,7 @@ async function openTerminal(
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: "Ada, working" }).click();
   // The details have one more action button (0016), which can put the
   // terminal below the fold, where xterm pauses its rendering.
@@ -166,6 +168,7 @@ test("a stopped agent shows its last output and takes no input", async ({
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: "Ada, stopped" }).click();
   // As in openTerminal: below the fold xterm pauses its rendering, and the
   // rows stay blank on a short viewport.
@@ -185,6 +188,7 @@ test("Tab moves past the terminal of a stopped agent", async ({ page }) => {
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: "Ada, stopped" }).click();
   const input = page.getByLabel("Terminal of Ada", { exact: true });
   await input.focus();
@@ -258,12 +262,12 @@ test("a deleted agent closes the terminal with a message", async ({ page }) => {
 });
 
 const MEDIUM_WINDOW = { width: 960, height: 600 };
-const WIDE_WINDOW = { width: 1280, height: 800 };
+const TALL_WINDOW = { width: 1280, height: 1100 };
 
-test("a medium window with a terminal open does not scroll sideways or clip the details", async ({
+test("a shorter window with a terminal open refits the terminal and does not scroll sideways or clip the line", async ({
   page,
 }) => {
-  await page.setViewportSize(WIDE_WINDOW);
+  await page.setViewportSize(TALL_WINDOW);
   await openTerminal(page);
   await expect(page.locator(SCREEN)).toContainText("saved output");
   const attach = (await terminalRequests(page)).find(
@@ -290,13 +294,14 @@ test("a medium window with a terminal open does not scroll sideways or clip the 
     .getByRole("group", { name: "Live terminal of Ada" })
     .evaluate((element) => element.getBoundingClientRect().right);
   expect(hostRight).toBeLessThanOrEqual(MEDIUM_WINDOW.width);
-  // The narrower column makes the terminal refit and tell the PTY.
+  // The terminal fills the region height, so a shorter window makes it refit
+  // and tell the PTY.
   await expect
     .poll(async () => {
       const resize = (await terminalRequests(page))
         .filter((request) => request.kind === "terminal.resize")
         .at(-1);
-      return Number(resize?.fields.cols ?? Infinity);
+      return Number(resize?.fields.rows ?? Infinity);
     })
-    .toBeLessThan(Number(attach?.fields.cols));
+    .toBeLessThan(Number(attach?.fields.rows));
 });

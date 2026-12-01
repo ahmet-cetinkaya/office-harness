@@ -7,4 +7,4 @@ export {
   type SecretsController,
   type SecretsSnapshot,
 } from "./state/secrets-controller";
-export { default as SecretsDialog } from "./components/secrets-dialog.svelte";
+export { default as SecretsSection } from "./components/secrets-section.svelte";

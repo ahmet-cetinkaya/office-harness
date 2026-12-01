@@ -101,7 +101,7 @@
       bind:this={tree}
       role="tree"
       aria-label="Files"
-      class="min-h-0 flex-1 overflow-auto rounded-md border border-neutral-400 bg-white py-1"
+      class="min-h-0 flex-1 overflow-auto rounded-md border border-line bg-card py-1"
     >
       {#each rows as row, index (row.path)}
         <div
@@ -112,25 +112,25 @@
           aria-expanded={row.isFolder ? row.isExpanded : undefined}
           data-path={row.path}
           style:padding-left={`${row.depth * 0.75}rem`}
-          class="flex min-h-11 cursor-pointer items-center gap-2 pr-3 text-sm text-neutral-900 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 aria-selected:bg-blue-50"
+          class="flex min-h-11 cursor-pointer items-center gap-2 pr-3 text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc aria-selected:bg-pri/15"
           onclick={() => open(index)}
           onkeydown={(event) => onkeydown(event, index)}
         >
-          <span aria-hidden="true" class="w-3 shrink-0 text-neutral-700">
+          <span aria-hidden="true" class="w-3 shrink-0 text-mut">
             {row.isFolder ? (row.isExpanded ? "▾" : "▸") : ""}
           </span>
           <span class="min-w-0 break-all">{visibleLine(row.entry.name)}</span>
           {#if row.entry.kind === "file"}
             <span class="sr-only">, file</span>
             {#if row.entry.size !== null}
-              <span class="shrink-0 text-xs text-neutral-700">
+              <span class="shrink-0 text-xs text-mut">
                 {formatByteCount(row.entry.size)}
               </span>
             {/if}
           {:else if row.entry.kind === "folder"}
             <span class="sr-only">, folder</span>
           {:else}
-            <span class="shrink-0 text-xs text-neutral-700">
+            <span class="shrink-0 text-xs text-mut">
               {row.entry.kind}
             </span>
           {/if}
@@ -138,7 +138,7 @@
       {/each}
     </div>
     {#if rootMore > 0}
-      <p class="text-sm text-neutral-700">{rootMore} more not shown</p>
+      <p class="text-sm text-mut">{rootMore} more not shown</p>
     {/if}
   </div>
 {/if}

@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openAgentTab, openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const SWEEP_TEXT = "Ending processes left from the last run";
@@ -37,7 +38,10 @@ async function openPanel(page: Page, office: OfficeSeed): Promise<void> {
     office,
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Hold office" })).toBeVisible();
+  await openView(page, "Agents");
+  await expect(
+    page.getByRole("button", { name: "New agent" }).first(),
+  ).toBeVisible();
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -195,6 +199,7 @@ test.describe("orphan sweep (0017)", () => {
     );
 
     await page.getByRole("button", { name: /^Ada, interrupted/ }).click();
+    await openAgentTab(page, "Details");
     const record = page.getByRole("region", { name: "Action record" });
 
     await expect(record).toContainText(
@@ -223,6 +228,7 @@ test.describe("orphan sweep (0017)", () => {
       core.attention("agent-bo", "leftover_kept", "Access is denied");
     });
 
+    await openView(page, /^Needs you/);
     const needsYou = page.getByRole("region", { name: /Needs you/ });
     await expect(needsYou).toContainText(
       "has a leftover process that could not be ended: Operation not permitted",

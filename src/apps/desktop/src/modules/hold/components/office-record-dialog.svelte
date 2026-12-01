@@ -36,9 +36,9 @@
   {#if failure !== null}
     <FailureMessage lead="The office record did not load." message={failure} />
   {:else if entries === null}
-    <p role="status" class="text-neutral-700">Loading the office record.</p>
+    <p role="status" class="text-mut">Loading the office record.</p>
   {:else if entries.length === 0}
-    <p class="text-neutral-700">No office hold or release has been recorded.</p>
+    <p class="text-mut">No office hold or release has been recorded.</p>
   {:else}
     <ol class="flex max-h-80 flex-col gap-1 overflow-y-auto text-sm">
       {#each entries as entry (entry.id)}

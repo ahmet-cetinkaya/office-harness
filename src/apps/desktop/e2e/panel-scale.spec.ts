@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, sentTerminalInputs } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 // 0003/SC-001 and SC-007 name 30 agents in 3 projects: 3 projects of 10.
 const PROJECT_COUNT = 3;
@@ -46,6 +47,7 @@ async function openPanelWith30Agents(page: Page): Promise<void> {
     office: { agents: AGENTS, projects: PROJECTS },
   });
   await page.goto("/");
+  await openView(page, "Agents");
 }
 
 test("the panel lists 30 agents of 3 projects, each with its project and status", async ({

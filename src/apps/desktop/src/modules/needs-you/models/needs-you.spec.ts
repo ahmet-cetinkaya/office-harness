@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   countAnnouncement,
   eventText,
+  groupRows,
   readItems,
   rowOf,
   waitText,
@@ -224,5 +225,35 @@ describe("count announcement", () => {
     expect(countAnnouncement(1)).toBe("Needs you: 1 agent");
     expect(countAnnouncement(3)).toBe("Needs you: 3 agents");
     expect(countAnnouncement(0)).toBe("Needs you is empty");
+  });
+});
+
+describe("groups", () => {
+  const row = (agentId: string, kind: NeedsYouItem["kind"]) =>
+    rowOf(item({ agent_id: agentId, kind }), agentId, null, 2_000);
+
+  test("failed comes first, then waiting kinds, then exited", () => {
+    const rows = [
+      row("a", "exited"),
+      row("b", "report"),
+      row("c", "failed"),
+      row("d", "bell"),
+      row("e", "auto_hold"),
+      row("f", "permission_asked"),
+    ];
+    expect(
+      groupRows(rows).map((group) => [group.name, group.rows.length]),
+    ).toEqual([
+      ["Failed", 1],
+      ["Waiting", 4],
+      ["Exited", 1],
+    ]);
+  });
+
+  test("rows keep their order inside a group, and an empty group has no heading", () => {
+    const groups = groupRows([row("a", "bell"), row("b", "bell")]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].rows.map((each) => each.agentId)).toEqual(["a", "b"]);
+    expect(groupRows([])).toEqual([]);
   });
 });

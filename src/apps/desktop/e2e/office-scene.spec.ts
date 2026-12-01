@@ -11,6 +11,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent, Project } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import {
+  navigationRow,
+  openAgentTab,
+  openView,
+  shownView,
+} from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -66,7 +72,8 @@ async function openScene(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: OFFICE_AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "To the scene" }).click();
+  await openView(page, "Agents");
+  await openView(page, "Office");
 }
 
 /** The agent id of every `notification.read_agent` request, in order. */
@@ -288,7 +295,8 @@ test("the floors name their departments and the roles order the desks (FR-003)",
     },
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "To the scene" }).click();
+  await openView(page, "Agents");
+  await openView(page, "Office");
 
   const floor = (name: string) => scene(page).getByRole("region", { name });
   // The desk's accessible name opens with the agent's name.
@@ -425,7 +433,8 @@ test("switching views sends no agent request (PB-4, recorded calls)", async ({
     office: { agents: OFFICE_AGENTS, projects: PROJECTS },
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "To the scene" }).click();
+  await openView(page, "Agents");
+  await openView(page, "Office");
 
   const agentRequests = async () =>
     page.evaluate(() =>
@@ -436,9 +445,9 @@ test("switching views sends no agent request (PB-4, recorded calls)", async ({
     );
 
   const before = await agentRequests();
-  await page.getByRole("button", { name: "To the panel" }).click();
+  await openView(page, "Agents");
   await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-  await page.getByRole("button", { name: "To the scene" }).click();
+  await openView(page, "Office");
   await expect(
     page.getByRole("region", { name: "Office scene" }),
   ).toBeVisible();
@@ -467,7 +476,8 @@ test("the empty office says so and the shell returns to the panel", async ({
     office: { agents: [], projects: [] },
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "To the scene" }).click();
+  await openView(page, "Agents");
+  await openView(page, "Office");
 
   await expect(
     page.getByRole("heading", { name: "The office is empty" }),
@@ -479,7 +489,7 @@ test("the empty office says so and the shell returns to the panel", async ({
 
   await expectNoSeriousViolationsAtBothWidths(page);
 
-  await page.getByRole("button", { name: "To the panel" }).click();
+  await openView(page, "Agents");
   await expect(
     page.getByRole("heading", { name: "The office is empty" }),
   ).toBeVisible();
@@ -723,9 +733,9 @@ test("view switches write last_view with the view field, throttled", async ({
 }) => {
   await openScene(page);
 
-  // The scene is open: the write carries view "scene" plus the 0003 fields.
-  // The switch happens inside the 1s throttle window, so the scene write
-  // rides the held tail and lands within about a second.
+  // The Office view is open: the write carries view "office" and the fields
+  // of 0003. The switch happens inside the 1s throttle window, so the
+  // write rides the held tail and lands within about a second.
   const writes = async () =>
     page.evaluate(() =>
       (
@@ -739,19 +749,24 @@ test("view switches write last_view with the view field, throttled", async ({
 
   await expect
     .poll(async () => (await writes()).at(-1))
-    .toMatchObject({ view: "scene", project: null, terminal_open: false });
+    .toMatchObject({
+      view: "office",
+      project: null,
+      agent: null,
+      agent_tab: "terminal",
+    });
 
-  // Back to the panel: the newest write carries view "panel".
-  await page.getByRole("button", { name: "To the panel" }).click();
+  // Back to the Agents view: the newest write carries view "agents".
+  await openView(page, "Agents");
   await expect
     .poll(async () => (await writes()).at(-1))
-    .toMatchObject({ view: "panel" });
+    .toMatchObject({ view: "agents" });
 
   // One step each way, so at most a handful of writes ever go out (D6's
   // at-most-once-per-second throttle; the whole test runs in well under 1s
   // apart from polling, and the held tail never exceeds one write).
   const sceneWrites = (await writes()).filter(
-    (value) => value.view === "scene",
+    (value) => value.view === "office",
   );
   expect(sceneWrites.length).toBeLessThanOrEqual(2);
 });
@@ -767,15 +782,14 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   // The plan (T5 d) measures at 360 width.
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "To the scene" }),
-  ).toBeVisible();
+  await openView(page, "Agents");
+  await expect(navigationRow(page, "Office")).toBeVisible();
 
   // The clock runs in the browser from the scene click to the last desk in
   // the DOM, so the Playwright round-trip does not count in.
   const openMs = await page.evaluate(async (deskCount) => {
-    const toScene = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "To the scene",
+    const toScene = [...document.querySelectorAll<HTMLElement>("nav a")].find(
+      (link) => link.textContent?.trim() === "Office",
     );
     if (toScene === undefined) return null;
     const startedAt = performance.now();
@@ -818,8 +832,8 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   ).toBe(true);
 });
 
-test.describe("desk opens the terminal in the scene (D5)", () => {
-  test("a click embeds the terminal with focus, no second window", async ({
+test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => {
+  test("a click shows the terminal in the agent region with focus, and the Office view stays", async ({
     page,
   }) => {
     await openScene(page);
@@ -828,7 +842,11 @@ test.describe("desk opens the terminal in the scene (D5)", () => {
     const terminal = page.getByLabel("Terminal of Cy", { exact: true });
     await expect(terminal).toBeFocused();
     await expect(page.getByText("Every key goes to the agent")).toBeVisible();
-    // One page only: the desk click never spawns a second window (D5).
+    await expect(
+      page.getByText("Typing goes to Cy", { exact: false }),
+    ).toBeVisible();
+    await expect(shownView(page, "Office")).toBeVisible();
+    // One page only: the desk click never spawns a second window.
     // Bo is stopped, so its readonly embed proves itself via its note.
     const contexts = page.context().pages().length;
     await desks(page).filter({ hasText: "Bo" }).click();
@@ -850,7 +868,7 @@ test.describe("desk opens the terminal in the scene (D5)", () => {
     ).toHaveAttribute("readonly", "");
   });
 
-  test("the focus-leave shortcut returns focus to the desk", async ({
+  test("the focus shortcut moves focus out of the terminal, to its heading", async ({
     page,
   }) => {
     await openScene(page);
@@ -861,7 +879,9 @@ test.describe("desk opens the terminal in the scene (D5)", () => {
     ).toBeFocused();
 
     await page.keyboard.press("Control+Shift+F12");
-    await expect(desks(page).filter({ hasText: "Cy" })).toBeFocused();
+    await expect(
+      page.getByRole("heading", { name: "Terminal, Cy" }),
+    ).toBeFocused();
   });
 
   test("a stopped agent's desk opens with its recent output", async ({
@@ -881,7 +901,8 @@ test.describe("desk opens the terminal in the scene (D5)", () => {
       },
     });
     await page.goto("/");
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Agents");
+    await openView(page, "Office");
 
     await desks(page).filter({ hasText: "Ada" }).click();
     const input = page.getByLabel("Terminal of Ada", { exact: true });
@@ -912,6 +933,7 @@ test.describe("T4: return and restore", () => {
       office: { agents: OFFICE_AGENTS, projects: PROJECTS },
     });
     await page.goto("/");
+    await openView(page, "Agents");
 
     for (let trial = 0; trial < 20; trial += 1) {
       // Alternate the project and the agent inside it (SC-006's mixed runs).
@@ -927,12 +949,12 @@ test.describe("T4: return and restore", () => {
         .getByRole("button", { name: rowName });
       await row.click();
 
-      await page.getByRole("button", { name: "To the scene" }).click();
+      await openView(page, "Office");
       await expect(
         page.getByRole("region", { name: "Office scene" }),
       ).toBeVisible();
 
-      await page.getByRole("button", { name: "To the panel" }).click();
+      await openView(page, "Agents");
       await expect(
         page.getByRole("region", { name: "Agents" }).getByRole("list"),
       ).toBeVisible();
@@ -994,7 +1016,7 @@ test.describe("T4: return and restore", () => {
       page.getByRole("region", { name: "Office scene" }),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await openView(page, "Agents");
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     await expect
       .poll(() =>
@@ -1005,14 +1027,14 @@ test.describe("T4: return and restore", () => {
             : JSON.parse(String(writes.at(-1)?.value));
         }),
       )
-      .toMatchObject({ view: "panel" });
+      .toMatchObject({ view: "agents" });
   });
 
-  for (const { view, isRead } of [
-    { view: "scene", isRead: false },
-    { view: "panel", isRead: true },
+  for (const { tab, isRead } of [
+    { tab: "details", isRead: false },
+    { tab: "terminal", isRead: true },
   ]) {
-    test(`a ${view} restore ${isRead ? "reads" : "does not read"} the stored agent's notifications (FR-009)`, async ({
+    test(`a restore on the ${tab} tab ${isRead ? "reads" : "does not read"} the stored agent's notifications (FR-009)`, async ({
       page,
     }) => {
       await installMockCore(page, {
@@ -1033,8 +1055,9 @@ test.describe("T4: return and restore", () => {
           lastView: JSON.stringify({
             project: null,
             agent: "agent-ada",
-            terminal_open: view === "panel",
-            view,
+            terminal_open: isRead,
+            view: "office",
+            agent_tab: tab,
           }),
         },
       });
@@ -1056,7 +1079,7 @@ test.describe("T4: return and restore", () => {
     });
   }
 
-  test("a scene restore's skipped read happens once when the panel shows the terminal (FR-009 scenario 6)", async ({
+  test("a restore on the Details tab reads the rows when the Terminal tab shows (FR-009 scenario 6)", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1078,37 +1101,25 @@ test.describe("T4: return and restore", () => {
           project: null,
           agent: "agent-ada",
           terminal_open: false,
-          view: "scene",
+          view: "office",
+          agent_tab: "details",
         }),
       },
     });
     await page.goto("/");
-    await expect(
-      page.getByRole("region", { name: "Office scene" }),
-    ).toBeVisible();
+    await expect(shownView(page, "Office")).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.__mockCore.settings.length > 0))
       .toBe(true);
     const readAgentCalls = () => readAgentIds(page);
     expect(await readAgentCalls()).toEqual([]);
 
-    await page.getByRole("button", { name: "To the panel" }).click();
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await openAgentTab(page, "Terminal");
 
     await expect.poll(readAgentCalls).toEqual(["agent-ada"]);
-
-    // The pending read is spent: a second round trip adds no read.
-    await page.getByRole("button", { name: "To the scene" }).click();
-    await expect(
-      page.getByRole("region", { name: "Office scene" }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "To the panel" }).click();
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
-    expect(await readAgentCalls()).toEqual(["agent-ada"]);
   });
 
-  test("a deleted restored agent's rows stay unread on the switch to the panel (FR-009, LOW-1)", async ({
+  test("a deleted restored agent's rows stay unread (FR-009, LOW-1)", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1121,7 +1132,8 @@ test.describe("T4: return and restore", () => {
           project: null,
           agent: "agent-ada",
           terminal_open: false,
-          view: "scene",
+          view: "office",
+          agent_tab: "details",
         }),
       },
     });
@@ -1140,17 +1152,15 @@ test.describe("T4: return and restore", () => {
       }),
     );
     await expect(desks(page).filter({ hasText: "Ada" })).toHaveCount(0);
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await openView(page, "Agents");
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
 
     expect(await readAgentIds(page)).toEqual([]);
-    await expect(
-      page.getByRole("button", { name: "Notifications, 1 unread" }),
-    ).toBeVisible();
+    await expect(navigationRow(page, "Notifications 1")).toBeVisible();
   });
 
-  test("a tap in the scene selects the agent and clears the pending restored read (FR-009)", async ({
+  test("a tap opens the agent in the agent region and reads only its rows (FR-009)", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1166,7 +1176,8 @@ test.describe("T4: return and restore", () => {
           project: null,
           agent: "agent-ada",
           terminal_open: false,
-          view: "scene",
+          view: "office",
+          agent_tab: "details",
         }),
       },
     });
@@ -1183,11 +1194,11 @@ test.describe("T4: return and restore", () => {
     );
     await expect.poll(() => readAgentIds(page)).toEqual(["agent-cy"]);
 
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await openView(page, "Agents");
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
 
-    // No stale read for Ada, whose rows were pending before the tap.
+    // No read for Ada, whose Details tab showed before the tap.
     expect(await readAgentIds(page)).toEqual(["agent-cy"]);
   });
 
@@ -1280,7 +1291,7 @@ test.describe("T4: return and restore", () => {
       .toBe(true);
   });
 
-  test("a new event of the panel-selected agent stays unread while the scene is open (FR-006 b)", async ({
+  test("a new event of the selected agent stays unread while its Details tab shows (FR-006 b)", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1292,7 +1303,8 @@ test.describe("T4: return and restore", () => {
           project: null,
           agent: "agent-ada",
           terminal_open: false,
-          view: "scene",
+          view: "office",
+          agent_tab: "details",
         }),
       },
     });
@@ -1329,7 +1341,7 @@ test.describe("T4: return and restore", () => {
     expect(readRequests).toEqual([]);
   });
 
-  test("a stored last_view without the view field (a 0003-era write) opens the panel", async ({
+  test("a stored last_view without the view field (a 0003-era write) opens the scene", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1346,15 +1358,15 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
 
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-    expect(
-      await page.getByRole("region", { name: "Office scene" }).count(),
-    ).toBe(0);
-    // The panel-side restore of the stored project/agent is 0003's reader;
-    // this branch proves only the view: the panel opens.
+    await expect(
+      page.getByRole("region", { name: "Office scene" }),
+    ).toBeVisible();
+    expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
+    // The restore of the stored project and agent is 0003's reader; this
+    // branch proves only the view: the scene opens.
   });
 
-  test("an unknown view word opens the panel", async ({ page }) => {
+  test("an unknown view word opens the scene", async ({ page }) => {
     await installMockCore(page, {
       initialState: { status: "connected" },
       office: {
@@ -1370,13 +1382,13 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
 
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-    expect(
-      await page.getByRole("region", { name: "Office scene" }).count(),
-    ).toBe(0);
+    await expect(
+      page.getByRole("region", { name: "Office scene" }),
+    ).toBeVisible();
+    expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
   });
 
-  test("last_view's terminal_open follows the view that owns the terminal", async ({
+  test("last_view follows the selected agent and its tab, in either view", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1384,6 +1396,7 @@ test.describe("T4: return and restore", () => {
       office: { agents: OFFICE_AGENTS, projects: PROJECTS },
     });
     await page.goto("/");
+    await openView(page, "Agents");
     const lastWrite = async () =>
       page.evaluate(() => {
         const writes = window.__mockCore.calls.filter(
@@ -1394,36 +1407,27 @@ test.describe("T4: return and restore", () => {
         return JSON.parse(String(writes.at(-1)?.args.fields?.value ?? "{}"));
       });
 
-    // Open Cy's desk in the scene: the scene owns the open terminal.
-    await page.getByRole("button", { name: "To the scene" }).click();
+    // Open Cy's desk: the agent region shows its terminal.
+    await openView(page, "Office");
     await desks(page).filter({ hasText: "Cy" }).click();
     await expect(
       page.getByLabel("Terminal of Cy", { exact: true }),
     ).toBeFocused();
-    await expect
-      .poll(lastWrite)
-      .toMatchObject({ view: "scene", terminal_open: true });
-
-    // Back in the panel with no selection: the scene's desk must not leak
-    // into the write; terminal_open is false.
-    await page.getByRole("button", { name: "To the panel" }).click();
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-    await expect
-      .poll(lastWrite)
-      .toMatchObject({ view: "panel", terminal_open: false });
-
-    // The panel opens Ada's terminal through its selection: true again.
-    await page
-      .getByRole("region", { name: "Agents" })
-      .getByRole("button", { name: "Ada, project Site, working" })
-      .click();
-    await expect(
-      page.getByLabel("Terminal of Ada", { exact: true }),
-    ).toBeFocused();
     await expect.poll(lastWrite).toMatchObject({
-      view: "panel",
+      view: "office",
+      agent: "agent-cy",
       terminal_open: true,
-      agent: "agent-ada",
+      agent_tab: "terminal",
+    });
+
+    // The Details tab shows, and the Agents view keeps the same agent.
+    await openAgentTab(page, "Details");
+    await openView(page, "Agents");
+    await expect.poll(lastWrite).toMatchObject({
+      view: "agents",
+      agent: "agent-cy",
+      terminal_open: false,
+      agent_tab: "details",
     });
   });
 
@@ -1448,7 +1452,7 @@ test.describe("T4: return and restore", () => {
 
     // The user switches before the slow restore answers: the early choice
     // wins the view...
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
     await expect(
       page.getByRole("region", { name: "Office scene" }),
     ).toBeVisible();
@@ -1465,11 +1469,11 @@ test.describe("T4: return and restore", () => {
           ) as Array<{ args: { fields?: { value?: string } } }>
         ).map((call) => JSON.parse(String(call.args.fields?.value))),
       );
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await openView(page, "Agents");
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     await expect
       .poll(async () => (await writes()).at(-1))
-      .toMatchObject({ view: "panel" });
+      .toMatchObject({ view: "agents" });
 
     // Once the delayed answer lands, the user's view still stands.
     await page.waitForTimeout(3_500);
@@ -1479,7 +1483,7 @@ test.describe("T4: return and restore", () => {
     ).toBe(0);
     await expect
       .poll(async () => (await writes()).at(-1))
-      .toMatchObject({ view: "panel" });
+      .toMatchObject({ view: "agents" });
   });
 
   test("a scene round trip during the restore read starts no second restore", async ({
@@ -1503,11 +1507,11 @@ test.describe("T4: return and restore", () => {
 
     // The panel's restore read is in flight; the panel unmounts and mounts
     // again, and the second mount must find the restore already under way.
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
     await expect(
       page.getByRole("region", { name: "Office scene" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await openView(page, "Agents");
 
     await expect(
       page.getByRole("button", { name: "Bo, project Site, stopped" }),
@@ -1547,7 +1551,7 @@ test.describe("T4: return and restore", () => {
 
     // The scene opens while the office still loads: the panel's first ready
     // never happens on screen, so only the shell can run the restore.
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
     await expect(
       page.getByRole("region", { name: "Office scene" }),
     ).toBeVisible();
@@ -1585,14 +1589,14 @@ test.describe("T4: return and restore", () => {
         ) as Array<{ args: { fields?: { value?: string } } }>;
         return JSON.parse(String(writes.at(-1)?.args.fields?.value));
       });
-    expect(await lastWrite()).toMatchObject({ view: "scene" });
+    expect(await lastWrite()).toMatchObject({ view: "office" });
     await expect(
       page.getByRole("region", { name: "Office scene" }),
     ).toBeVisible();
 
     // A later switch is recorded, and no second restore starts.
-    await page.getByRole("button", { name: "To the panel" }).click();
-    await expect.poll(lastWrite).toMatchObject({ view: "panel" });
+    await openView(page, "Agents");
+    await expect.poll(lastWrite).toMatchObject({ view: "agents" });
     expect(await lastViewReads()).toBe(1);
   });
 
@@ -1622,7 +1626,8 @@ test.describe("T4: return and restore", () => {
       },
     });
     await page.goto("/");
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Agents");
+    await openView(page, "Office");
 
     const floor = (name: string) => scene(page).getByRole("region", { name });
 

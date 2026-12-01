@@ -4,6 +4,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import {
+  navigationRow,
+  openView,
+  shownView,
+  openAgentTab,
+} from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const INVALID_LIMIT_MESSAGE =
@@ -35,6 +41,15 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
+  await expect(
+    page.getByRole("button", { name: "New agent" }).first(),
+  ).toBeVisible();
+}
+
+async function openSafety(page: Page, office: OfficeSeed = {}): Promise<void> {
+  await openPanel(page, office);
+  await openView(page, "Safety");
   await expect(page.getByRole("button", { name: "Hold office" })).toBeVisible();
 }
 
@@ -68,7 +83,7 @@ test.describe("office hold", () => {
   test("the office is held and released by keyboard, and says so as text", async ({
     page,
   }) => {
-    await openPanel(page);
+    await openSafety(page);
     await expect(page.getByText(OFFICE_ON_HOLD, { exact: true })).toHaveCount(
       0,
     );
@@ -104,6 +119,8 @@ test.describe("office hold", () => {
       },
     });
     await page.goto("/");
+    await openView(page, "Agents");
+    await openView(page, "Safety");
 
     await expect(page.getByText(OFFICE_ON_HOLD, { exact: true })).toBeVisible();
     await expect(
@@ -112,7 +129,7 @@ test.describe("office hold", () => {
   });
 
   test("the hold change is announced in the live region", async ({ page }) => {
-    await openPanel(page);
+    await openSafety(page);
     const region = page.locator("p.sr-only[aria-live='polite']");
 
     await pressByKeyboard(page, "Hold office");
@@ -125,7 +142,7 @@ test.describe("office hold", () => {
   test("each announcement is a new node of the live region", async ({
     page,
   }) => {
-    await openPanel(page);
+    await openSafety(page);
     const region = page.locator("p.sr-only[aria-live='polite']");
     await pressByKeyboard(page, "Hold office");
     await expect(region).toHaveText(OFFICE_ON_HOLD);
@@ -144,15 +161,15 @@ test.describe("office hold", () => {
     await openPanel(page);
     await page.getByRole("heading", { name: "office-harness" }).click();
 
-    const bar = page.getByRole("region", { name: "Office hold" });
+    const status = page.getByRole("contentinfo");
     await page.keyboard.press("Control+Shift+H");
 
-    await expect(bar.getByText(OFFICE_ON_HOLD, { exact: true })).toBeVisible();
+    await expect(status).toContainText("Office hold: on");
     expect(await requestFields(page, "hold.set")).toHaveLength(1);
 
     await page.keyboard.press("Control+Shift+H");
 
-    await expect(bar.getByText(OFFICE_ON_HOLD, { exact: true })).toHaveCount(0);
+    await expect(status).toContainText("Office hold: off");
   });
 
   test("Ctrl+Shift+H holds the office while focus is in a terminal (D9 = b)", async ({
@@ -165,8 +182,9 @@ test.describe("office hold", () => {
 
     await page.keyboard.press("Control+Shift+H");
 
-    const bar = page.getByRole("region", { name: "Office hold" });
-    await expect(bar.getByText(OFFICE_ON_HOLD, { exact: true })).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toContainText(
+      "Office hold: on",
+    );
     expect(await requestFields(page, "hold.set")).toHaveLength(1);
     // A later key reaching the terminal shows any earlier byte has arrived:
     // the hold key went to the app only, so no Ctrl+H byte reached the CLI.
@@ -188,7 +206,7 @@ test.describe("office hold", () => {
   test("the server's already-held message reaches the user", async ({
     page,
   }) => {
-    await openPanel(page, {
+    await openSafety(page, {
       refusals: {
         "hold.set": {
           code: "conflict",
@@ -207,7 +225,7 @@ test.describe("office hold", () => {
   test("the office record opens beside the hold control with the office entries (A11)", async ({
     page,
   }) => {
-    await openPanel(page);
+    await openSafety(page);
     await pressByKeyboard(page, "Hold office");
     await pressByKeyboard(page, "Release office");
 
@@ -239,7 +257,7 @@ test.describe("agent hold", () => {
   }) => {
     await openPanel(page);
     await page.getByRole("button", { name: "Ada, working" }).click();
-    const details = page.getByRole("region", { name: "Ada" });
+    const details = page.getByRole("complementary", { name: "Agent" });
 
     await pressByKeyboard(page, "Hold agent");
 
@@ -296,7 +314,8 @@ test.describe("agent hold", () => {
       window.__mockCore.autoHold("agent-ada", "directives sent by one agent"),
     );
 
-    const details = page.getByRole("region", { name: "Ada" });
+    await openAgentTab(page, "Details");
+    const details = page.getByRole("region", { name: "Details" });
     await expect(
       page.getByRole("button", { name: "Ada, working, on hold" }),
     ).toBeVisible();
@@ -310,8 +329,8 @@ test.describe("agent hold", () => {
     );
 
     // The agent's terminal is open, yet the notification stays unread.
-    await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
-    const dialog = page.getByRole("dialog", { name: "Notifications" });
+    await navigationRow(page, "Notifications 1").click();
+    const dialog = shownView(page, "Notifications");
     await expect(
       dialog.getByRole("button", { name: `Ada, ${expected.slice(4)}` }),
     ).toBeVisible();
@@ -331,8 +350,8 @@ test.describe("agent hold", () => {
     const expected = "Ada was put on hold: ended at once";
 
     // The agent's terminal is open, yet the notification stays unread.
-    await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
-    const dialog = page.getByRole("dialog", { name: "Notifications" });
+    await navigationRow(page, "Notifications 1").click();
+    const dialog = shownView(page, "Notifications");
     await expect(
       dialog.getByRole("button", { name: `Ada, ${expected.slice(4)}` }),
     ).toBeVisible();
@@ -351,28 +370,33 @@ test.describe("live region", () => {
     );
     await expect(region).toContainText("Notification: Ada was put on hold");
 
-    await pressByKeyboard(page, "Hold office");
+    await page.keyboard.press("Control+Shift+H");
     await expect(region).toHaveText(OFFICE_ON_HOLD);
 
     // Selecting an agent marks its notifications read, which publishes the
     // notification snapshot again with its old announcement.
     await page.getByRole("button", { name: /^Ada, working/ }).click();
-    await expect(page.getByRole("region", { name: "Ada" })).toBeVisible();
+    await expect(
+      page.getByRole("complementary", { name: "Agent" }).getByRole("heading", {
+        name: "Ada",
+        level: 2,
+      }),
+    ).toBeVisible();
     await expect(region).toHaveText(OFFICE_ON_HOLD);
   });
 });
 
 test.describe("limits", () => {
   async function openLimits(page: Page) {
-    await page.getByRole("button", { name: "Limits" }).click();
-    const dialog = page.getByRole("dialog", { name: "Limits" });
+    await openView(page, "Safety");
+    const dialog = page.getByRole("region", { name: "Limits" });
     await expect(
       dialog.getByLabel("Directives sent by one agent"),
     ).toBeVisible();
     return dialog;
   }
 
-  test("the dialog shows the seven limits with their defaults and saves new values", async ({
+  test("the view shows the seven limits with their defaults and saves new values", async ({
     page,
   }) => {
     await openPanel(page);
@@ -399,22 +423,21 @@ test.describe("limits", () => {
     await expect(dialog.getByLabel("Board changes by one agent")).toHaveValue(
       "20",
     );
-    // Focus lands on the first field.
-    await expect(
-      dialog.getByLabel("Directives sent by one agent"),
-    ).toBeFocused();
+    // Focus lands on the view's heading.
+    await expect(page.getByRole("heading", { name: "Safety" })).toBeFocused();
     await expectNoSeriousViolations(page);
 
     await dialog.getByLabel("Directives sent to one target agent").fill("7");
     await dialog.getByRole("button", { name: "Save limits" }).click();
 
-    await expect(dialog).toHaveCount(0);
+    await expect(dialog.getByText("The limits were saved.")).toBeVisible();
     const saved = await page.evaluate(() => window.__mockCore.settings);
     expect(saved).toContainEqual({
       key: "limit_directives_per_target",
       value: "7",
     });
-    // The new value shows when the dialog opens again.
+    // The new value shows when the view opens again.
+    await openView(page, "Agents");
     const again = await openLimits(page);
     await expect(
       again.getByLabel("Directives sent to one target agent"),
@@ -465,17 +488,5 @@ test.describe("limits", () => {
       INVALID_LIMIT_MESSAGE,
     );
     await expect(dialog).toBeVisible();
-  });
-
-  test("Escape closes the dialog and focus returns to the Limits control", async ({
-    page,
-  }) => {
-    await openPanel(page);
-    const dialog = await openLimits(page);
-
-    await page.keyboard.press("Escape");
-
-    await expect(dialog).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Limits" })).toBeFocused();
   });
 });

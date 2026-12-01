@@ -4,4 +4,4 @@ export {
   createWorktreeDependenciesController,
   type WorktreeDependenciesController,
 } from "./state/worktree-dependencies-controller";
-export { default as WorktreeDependenciesDialog } from "./components/worktree-dependencies-dialog.svelte";
+export { default as WorktreeDependenciesSection } from "./components/worktree-dependencies-section.svelte";

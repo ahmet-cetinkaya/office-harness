@@ -143,6 +143,11 @@ export function createHoldController(
       submitOffice(() => service.set()),
     releaseOffice: (): Promise<FailureText | undefined> =>
       submitOffice(() => service.release()),
+    /** Holds the office, or releases it while it is held. */
+    toggleOffice: (): Promise<FailureText | undefined> =>
+      submitOffice(() =>
+        snapshot.state.office === null ? service.set() : service.release(),
+      ),
     holdAgent: (agentId: string): Promise<FailureText> =>
       submit(() => service.set(agentId)),
     releaseAgent: (agentId: string): Promise<FailureText> =>

@@ -12,6 +12,7 @@ import {
   type BoardCardSeed,
   type OfficeSeed,
 } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 type Status = BoardCardSeed["status"];
 
@@ -86,7 +87,7 @@ async function openBoard(
   viewport?: { width: number; height: number },
 ): Promise<void> {
   await startOffice(page, { ...office, board: cards }, viewport);
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 }
 
@@ -236,7 +237,7 @@ test("the board opens from the panel and from the scene with four empty columns 
   page,
 }) => {
   await startOffice(page, { board: [], boardListDelayMs: 1_000 });
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
 
   await expect(page.getByText("Loading the board.")).toBeVisible();
   for (const label of Object.values(COLUMN_LABELS)) {
@@ -262,8 +263,8 @@ test("the board opens from the panel and from the scene with four empty columns 
   await expect(
     page.getByRole("heading", { name: "office-harness" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "To the scene" }).click();
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Office");
+  await openView(page, "Tasks");
   await expectCounts(page, { todo: 1, doing: 0, blocked: 0, done: 0 });
 });
 
@@ -444,7 +445,7 @@ test("200 cards with full titles and notes load within 3 seconds and 20 moves of
   });
   const started = Date.now();
   await page.goto("/");
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
   await expectCounts(page, { todo: 50, doing: 50, blocked: 50, done: 50 });
   expect(Date.now() - started).toBeLessThan(LOAD_LIMIT_MS);
 

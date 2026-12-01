@@ -55,14 +55,14 @@
   aria-labelledby="login-start-heading"
   class="mx-auto flex max-w-5xl flex-col items-start gap-3 px-6 pb-6"
 >
-  <h2 id="login-start-heading" class="text-xl font-semibold text-neutral-900">
+  <h2 id="login-start-heading" class="text-xl font-semibold text-fg">
     Server at login
   </h2>
-  <p class="text-neutral-700">
+  <p class="text-mut">
     Agents run only while the office server runs. Registering the server keeps
     it running without this app, from your next login on.
   </p>
-  <p aria-live="polite" class="text-sm text-neutral-700">{statusText}</p>
+  <p aria-live="polite" class="text-sm text-mut">{statusText}</p>
   {#if statusFailure !== null && isRegistered === null}
     <FailureMessage
       lead="The login start status could not be read."

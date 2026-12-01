@@ -64,15 +64,15 @@
   aria-labelledby={headingId}
   ondragover={allowDrop}
   ondrop={drop}
-  class="flex min-w-0 flex-col gap-3 rounded-md border border-neutral-400 bg-neutral-50 p-3"
+  class="flex min-w-0 flex-col gap-3 rounded-md border border-line bg-s1 p-3"
 >
-  <h3 id={headingId} class="text-base font-semibold text-neutral-900">
-    {column.label}{#if isLoaded}<span class="font-normal text-neutral-700"
+  <h3 id={headingId} class="text-base font-semibold text-fg">
+    {column.label}{#if isLoaded}<span class="font-normal text-mut"
         >&nbsp;({cards.length})</span
       >{/if}
   </h3>
   {#if isLoaded && cards.length === 0}
-    <p class="text-sm text-neutral-700">No cards.</p>
+    <p class="text-sm text-mut">No cards.</p>
   {/if}
   <ul class="flex flex-col gap-2">
     {#each cards as card (card.id)}

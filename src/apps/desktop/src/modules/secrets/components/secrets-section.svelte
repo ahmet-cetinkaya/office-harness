@@ -2,7 +2,6 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
-  import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -23,11 +22,11 @@
     controller: SecretsController;
     /** The agents that a grant can name. */
     agents: { id: string; name: string }[];
-    onclose: () => void;
   }
 
-  let { controller, agents, onclose }: Props = $props();
+  let { controller, agents }: Props = $props();
 
+  const HEADING_ID = "secrets-heading";
   const ERROR_ID = "secrets-error";
 
   let snapshot = $state<SecretsSnapshot>(INITIAL_SECRETS);
@@ -69,7 +68,7 @@
     confirmResetButton?.focus();
   });
 
-  // A typed value never outlives the dialog (FR-018).
+  // A typed value never outlives the view (FR-018).
   onDestroy(clearTypedValues);
 
   function clearTypedValues(): void {
@@ -129,8 +128,9 @@
   }
 </script>
 
-<Dialog title="Secrets" {onclose}>
-  <p role="status" class="text-sm font-medium text-neutral-900">
+<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
+  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">Secrets</h3>
+  <p role="status" class="text-sm font-medium text-fg">
     {#if !snapshot.isLoaded && snapshot.loadFailure === null}
       Loading the secrets.
     {:else}
@@ -143,7 +143,7 @@
       message={snapshot.loadFailure}
     />
   {/if}
-  <p class="text-sm text-neutral-700">
+  <p class="text-sm text-mut">
     A saved value is never shown again; replace it to change it. An agent reads
     a secret it holds a grant for, with
     <code>office-harnessd agent-call secret.get</code>, and must hand it to a
@@ -155,12 +155,12 @@
 
   {#if isLocked}
     <section aria-label="Reset the store" class="flex flex-col gap-2">
-      <p class="text-sm text-neutral-900">
+      <p class="text-sm text-fg">
         Reads and saves are refused while the store is locked. If the key is
         gone, reset the store and save the secrets again.
       </p>
       {#if isResetting}
-        <p class="text-sm font-medium text-neutral-900">
+        <p class="text-sm font-medium text-fg">
           {resetQuestion(view.secrets.length)}
         </p>
         <div class="flex flex-wrap gap-3">
@@ -187,7 +187,7 @@
   {/if}
 
   {#if snapshot.isLoaded && view.secrets.length === 0}
-    <p class="text-sm text-neutral-700">
+    <p class="text-sm text-mut">
       No secret is saved. Add one below to give an agent a key.
     </p>
   {/if}
@@ -197,29 +197,29 @@
       <li>
         <section
           aria-label={secret.name}
-          class="flex flex-col gap-2 rounded-md border border-neutral-400 p-3"
+          class="flex flex-col gap-2 rounded-md border border-line p-3"
         >
-          <h3 class="text-base font-semibold text-neutral-900">
+          <h4 class="text-base font-semibold text-fg">
             {secret.name}
-            <span class="text-sm font-normal text-neutral-700">
+            <span class="text-sm font-normal text-mut">
               version {secret.version}
             </span>
-          </h3>
+          </h4>
           {#if secret.isUnreadable}
-            <p class="text-sm font-medium text-red-900">
+            <p class="text-sm font-medium text-bad">
               This secret cannot be read. Replace its value.
             </p>
           {/if}
           {#if secret.grants.length === 0}
-            <p class="text-sm text-neutral-700">No agent holds a grant.</p>
+            <p class="text-sm text-mut">No agent holds a grant.</p>
           {:else}
             <ul class="flex flex-col gap-1">
               {#each secret.grants as held (held.agentId)}
                 <li class="flex flex-wrap items-center gap-2 text-sm">
-                  <span class="font-medium text-neutral-900">
+                  <span class="font-medium text-fg">
                     {nameOfAgent(held.agentId)}
                   </span>
-                  <span class="text-neutral-700">
+                  <span class="text-mut">
                     {grantStatus(secret, held)}
                   </span>
                   <Button
@@ -276,7 +276,7 @@
               </div>
             </form>
           {:else if deleting === secret.name}
-            <p class="text-sm font-medium text-neutral-900">
+            <p class="text-sm font-medium text-fg">
               Delete {secret.name} and its {secret.grants.length} grants?
             </p>
             <div class="flex flex-wrap gap-3">
@@ -315,7 +315,7 @@
   </ul>
 
   <form class="flex flex-col gap-3" onsubmit={add}>
-    <h3 class="text-base font-semibold text-neutral-900">Add a secret</h3>
+    <h4 class="text-base font-semibold text-fg">Add a secret</h4>
     <TextField
       label="Name"
       hint="Letters A to Z, digits, and underscore, for example OPENAI_API_KEY."
@@ -340,5 +340,4 @@
       message={failure}
     />
   {/if}
-  <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
-</Dialog>
+</section>

@@ -55,9 +55,9 @@
 
 <Dialog title="Resume interrupted agents" {onclose} {initialFocus}>
   {#if snapshot.phase === "loading"}
-    <p role="status" class="text-neutral-700">Loading the resume plan.</p>
+    <p role="status" class="text-mut">Loading the resume plan.</p>
   {:else if snapshot.phase === "sweeping"}
-    <p role="status" class="text-neutral-700">{SWEEP_RUNNING_TEXT}</p>
+    <p role="status" class="text-mut">{SWEEP_RUNNING_TEXT}</p>
   {:else if snapshot.phase === "failed"}
     <FailureMessage
       lead="The resume plan did not load."
@@ -68,19 +68,19 @@
       {#each snapshot.entries as entry, index (entry.agent_id)}
         {@const agent = identify(entry.agent_id)}
         <li>
-          <label class="flex items-start gap-3 text-sm text-neutral-900">
+          <label class="flex items-start gap-3 text-sm text-fg">
             <input
               type="checkbox"
-              class="mt-0.5 size-5 shrink-0 accent-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+              class="mt-0.5 size-5 shrink-0 accent-pri focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
               checked={snapshot.checkedIds.includes(entry.agent_id)}
               onchange={() => controller.toggle(entry.agent_id)}
               bind:this={checkboxes[index]}
             />
             <span class="flex flex-col">
               <span><strong>{agent.name}</strong>, {agent.role}</span>
-              <span class="text-neutral-700">{planText(entry)}</span>
+              <span class="text-mut">{planText(entry)}</span>
               {#each marksOf(entry) as mark (mark)}
-                <span class="font-medium text-neutral-900">{mark}</span>
+                <span class="font-medium text-fg">{mark}</span>
               {/each}
             </span>
           </label>
@@ -90,15 +90,15 @@
     {#if hasWarning}
       <p
         id={warningId}
-        class="rounded-md border border-neutral-400 p-3 text-sm text-neutral-900"
+        class="rounded-md border border-line p-3 text-sm text-fg"
       >
         <strong>Warning.</strong>
         {UNCLEAN_STOP_WARNING}
       </p>
-      <label class="flex items-start gap-3 text-sm text-neutral-900">
+      <label class="flex items-start gap-3 text-sm text-fg">
         <input
           type="checkbox"
-          class="mt-0.5 size-5 shrink-0 accent-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="mt-0.5 size-5 shrink-0 accent-pri focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
           checked={snapshot.isAcknowledged}
           onchange={(event) =>
             controller.acknowledge(event.currentTarget.checked)}
@@ -113,15 +113,13 @@
       />
     {/if}
     {#if block === "nothing_checked"}
-      <p class="text-sm text-neutral-700">{NOTHING_CHECKED_TEXT}</p>
+      <p class="text-sm text-mut">{NOTHING_CHECKED_TEXT}</p>
     {:else if block === "needs_acknowledgement"}
-      <p class="text-sm text-neutral-700">{ACKNOWLEDGEMENT_NEEDED_TEXT}</p>
+      <p class="text-sm text-mut">{ACKNOWLEDGEMENT_NEEDED_TEXT}</p>
     {/if}
   {:else}
     <div role="status" aria-label="Resume results">
-      <ul
-        class="flex max-h-80 flex-col gap-2 overflow-y-auto text-sm text-neutral-900"
-      >
+      <ul class="flex max-h-80 flex-col gap-2 overflow-y-auto text-sm text-fg">
         {#each snapshot.sentIds as agentId (agentId)}
           {@const result = snapshot.results[agentId]}
           <li>

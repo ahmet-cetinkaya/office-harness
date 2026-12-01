@@ -1,23 +1,18 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!--
   The scene view renders the floors, keyboard, announcements, and the name
-  matcher. It does not restore `last_view`: the restore reads the stored
-  view and applies it in the panel store, because the panel owns the project
-  choice and the selected agent that the restore sets. This view neither
-  reads nor writes `last_view`.
+  matcher. It does not restore `last_view`: the shell reads the stored view
+  and applies it, because the shell owns the selected agent and the panel
+  store owns the project choice that the restore sets. This view neither
+  reads nor writes `last_view`. A desk opens or selects an agent in the agent
+  region; the scene embeds no terminal.
 -->
 <script lang="ts">
   import { tick } from "svelte";
+  import AgentSearch from "$shared/ui/agent-search.svelte";
   import Announcer from "$shared/ui/announcer.svelte";
-  import { shownStatusText, isActive, type OfficeStore } from "../../agent";
+  import { shownStatusText, type OfficeStore } from "../../agent";
   import { INITIAL_HIERARCHY, type HierarchyController } from "../../hierarchy";
-  import {
-    focusHeadingUnlessRunning,
-    type NeedsYouController,
-  } from "../../needs-you";
-  import { pressedAppShortcut } from "../../../core/shortcuts";
-  import type { SleepController } from "../../sleep";
-  import { TerminalView } from "../../terminal";
   import { ALL_PROJECTS, ProjectSwitcher } from "../../panel";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
@@ -37,14 +32,14 @@
     projectChoice: string | null;
     /** Applies the switcher's next choice, so both views share one choice (D7). */
     onProjectChoice: (choice: string | null) => void;
-    /** The desk whose terminal is embedded, or none (the shell records it). */
-    openAgentId?: string | null;
-    /** A click on the desk that is already open: its rows are read again. */
-    onreopen: (agentId: string) => void;
-    /** The Needs you list, whose top agent the jump shortcut opens (0008 D5). */
-    needsYou: NeedsYouController;
-    /** Wakes the asleep agent of the open desk (0018). */
-    sleep: SleepController;
+    /** The agent region's agent, whose desk shows as selected. */
+    selectedAgentId: string | null;
+    /** Click or Enter on a desk: opens the agent in the agent region. */
+    onopen: (agentId: string, control: HTMLElement) => void;
+    /** Space on a desk: selects the agent and keeps focus on the desk. */
+    onselect: (agentId: string) => void;
+    /** The search for an agent by name; the window keeps it across views. */
+    searchText: string;
   }
 
   let {
@@ -52,15 +47,14 @@
     hierarchy,
     projectChoice,
     onProjectChoice,
-    openAgentId = $bindable(null),
-    onreopen,
-    needsYou,
-    sleep,
+    selectedAgentId,
+    onopen,
+    onselect,
+    searchText = $bindable(),
   }: Props = $props();
 
   const office = $derived(store.snapshot);
   const controller = $derived(store.controller);
-  const client = $derived(store.client);
   // Same subscription pattern as the panel view: the controller's snapshot
   // is a plain value, and the effect's cleanup stops the subscription when
   // the view unmounts. Subscribe calls back at once, so the tree starts
@@ -76,8 +70,6 @@
       ? { kind: "one", projectId: projectChoice }
       : { kind: "all" },
   );
-
-  let searchText = $state("");
 
   const floors = $derived(
     floorGroups(office.agents, office.projects, choice, treeSnapshot.tree),
@@ -280,60 +272,6 @@
       }
     });
   }
-
-  // --- Open a desk (D5, FR-005): the agent's terminal embeds in the scene,
-  // no second window; the office selection is never touched (FR-006). A
-  // freshly mounted terminal focuses itself once the attach answers; an
-  // already open one takes focus here, as the panel does.
-  function openDesk(agentId: string): void {
-    const wasOpen = openAgentId === agentId;
-    openAgentId = agentId;
-    if (wasOpen) {
-      onreopen(agentId);
-      void tick().then(() => {
-        sceneRoot?.querySelector("textarea")?.focus();
-      });
-    }
-  }
-
-  // --- Needs you (0008 D5, FR-010): the scene has no other app shortcut, so
-  // this window listener handles the jump only. The panel's selection and
-  // project choice stay as they are.
-  function jumpToTopDesk(event: KeyboardEvent): void {
-    if (event.repeat || pressedAppShortcut(event)?.kind !== "jump") return;
-    event.preventDefault();
-    const agentId = needsYou.takeTop((id) =>
-      office.agents.some((agent) => agent.id === id),
-    );
-    if (agentId === null) return;
-    openDesk(agentId);
-    const agent = office.agents.find((known) => known.id === agentId);
-    void focusHeadingUnlessRunning(
-      sceneRoot,
-      agent !== undefined && isActive(agent.status),
-    );
-  }
-
-  $effect(() => {
-    window.addEventListener("keydown", jumpToTopDesk);
-    return () => window.removeEventListener("keydown", jumpToTopDesk);
-  });
-
-  // A count change speaks through the scene's one live region.
-  // An announcement that stood before this view mounted was spoken already.
-  $effect(() => {
-    let lastAnnouncement = needsYou.snapshot.announcement;
-    return needsYou.subscribe((next) => {
-      if (next.announcement === lastAnnouncement) return;
-      lastAnnouncement = next.announcement;
-      if (next.announcement !== null) announce(next.announcement);
-    });
-  });
-
-  /** The focus shortcut hands focus back to the desk that opened it (D5). */
-  function leaveTerminalToDesk(): void {
-    if (openAgentId !== null) deskElement(openAgentId)?.focus();
-  }
 </script>
 
 <div
@@ -342,7 +280,12 @@
   aria-labelledby="scene-heading"
   class="mx-auto flex max-w-6xl flex-col gap-6 p-6"
 >
-  <h1 id="scene-heading" class="text-2xl font-semibold text-neutral-900">
+  <h1
+    id="scene-heading"
+    data-view-heading
+    tabindex="-1"
+    class="text-2xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+  >
     Office scene
   </h1>
 
@@ -355,7 +298,7 @@
   {/if}
 
   {#if office.phase === "loading"}
-    <p class="text-neutral-700">Loading the office.</p>
+    <p class="text-mut">Loading the office.</p>
   {:else if office.phase === "failed"}
     <FailureMessage
       lead="The office did not load."
@@ -373,12 +316,13 @@
     >
       <h2
         id={EMPTY_HEADING_ID}
+        data-view-heading
         tabindex="-1"
-        class="text-xl font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+        class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
       >
         The office is empty
       </h2>
-      <p class="text-neutral-700">
+      <p class="text-mut">
         No agent exists yet. Each agent gets a desk here once one exists, and
         the create action stays in the panel.
       </p>
@@ -390,22 +334,11 @@
         value={choice.kind === "one" ? choice.projectId : ALL_PROJECTS}
         onchange={onProjectChoice}
       />
-      <div class="flex flex-col gap-1">
-        <label for="scene-search" class="text-sm font-medium text-neutral-900">
-          Search agents
-        </label>
-        <input
-          id="scene-search"
-          bind:value={searchText}
-          type="search"
-          autocomplete="off"
-          class="min-h-11 w-64 rounded-md border border-neutral-500 bg-white px-3 py-2 text-sm text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-        />
-      </div>
+      <AgentSearch bind:value={searchText} />
     </div>
 
     {#if shown.length === 0}
-      <p class="text-neutral-700">No desk matches the search.</p>
+      <p class="text-mut">No desk matches the search.</p>
     {:else}
       <!-- The zero-match case routes through the one live region below,
         so a screen reader hears it too (D9). -->
@@ -426,31 +359,12 @@
             projectName={floorProjectName}
             {isStopping}
             onnavigate={ondeskskeydown}
-            onopen={openDesk}
+            {onopen}
+            {onselect}
+            {selectedAgentId}
           />
         {/each}
       </div>
-    {/if}
-
-    {#if openAgentId !== null}
-      {@const openAgent = office.agents.find(
-        (agent) => agent.id === openAgentId,
-      )}
-      {#if openAgent !== undefined}
-        <section aria-label="Desk terminal">
-          {#key openAgent.id}
-            <TerminalView
-              {client}
-              agentId={openAgent.id}
-              agentName={openAgent.name}
-              isRunning={isActive(openAgent.status)}
-              status={openAgent.status}
-              {sleep}
-              onFocusLeave={leaveTerminalToDesk}
-            />
-          {/key}
-        </section>
-      {/if}
     {/if}
   {/if}
 </div>

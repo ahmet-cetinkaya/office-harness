@@ -2,6 +2,7 @@
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { navigationRow, openView } from "./support/navigation";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
@@ -26,6 +27,15 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     },
   });
   await page.goto("/");
+  await openView(page, "Agents");
+}
+
+async function pressSave(page: Page): Promise<void> {
+  await page
+    .getByRole("region", { name: "Worktree dependencies" })
+    .getByRole("button", { name: "Save" })
+    .focus();
+  await page.keyboard.press("Enter");
 }
 
 async function pressOn(page: Page, name: string): Promise<void> {
@@ -34,10 +44,11 @@ async function pressOn(page: Page, name: string): Promise<void> {
 }
 
 async function openDialog(page: Page) {
-  await pressOn(page, "Worktree dependencies");
-  const dialog = page.getByRole("dialog", { name: "Worktree dependencies" });
-  await expect(dialog.getByRole("switch")).toBeFocused();
-  return dialog;
+  await navigationRow(page, "Settings").focus();
+  await page.keyboard.press("Enter");
+  const section = page.getByRole("region", { name: "Worktree dependencies" });
+  await section.getByRole("switch").focus();
+  return section;
 }
 
 async function storedSettings(page: Page) {
@@ -79,31 +90,32 @@ test("the setting is on by default, and turning it off by keyboard stores off", 
 
   await page.keyboard.press("Space");
   await expect(dialog).toContainText("Off: each agent installs the packages");
-  await pressOn(page, "Save");
+  await pressSave(page);
 
-  await expect(dialog).toHaveCount(0);
+  await expect(
+    dialog.getByText("Worktree dependencies was saved."),
+  ).toBeVisible();
   expect(await storedSettings(page)).toEqual([{ key: KEY, value: "off" }]);
+  await openView(page, "Agents");
   const reopened = await openDialog(page);
   await expect(reopened.getByRole("switch")).not.toBeChecked();
 });
 
-test("Escape and Cancel close without storing anything", async ({ page }) => {
+test("leaving the view without Save stores nothing", async ({ page }) => {
   await openOffice(page);
-  await openDialog(page);
-  await page.keyboard.press("Space");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-
   const dialog = await openDialog(page);
   await expect(dialog.getByRole("switch")).toBeChecked();
   await page.keyboard.press("Space");
-  await pressOn(page, "Cancel");
+  await expect(dialog.getByRole("switch")).not.toBeChecked();
 
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await openView(page, "Agents");
+  const reopened = await openDialog(page);
+
+  await expect(reopened.getByRole("switch")).toBeChecked();
   expect(await storedSettings(page)).toEqual([]);
 });
 
-test("a setting that cannot be saved shows the reason and keeps the dialog", async ({
+test("a setting that cannot be saved shows the reason and keeps the form", async ({
   page,
 }) => {
   await openOffice(page, {
@@ -117,7 +129,7 @@ test("a setting that cannot be saved shows the reason and keeps the dialog", asy
   const dialog = await openDialog(page);
 
   await page.keyboard.press("Space");
-  await pressOn(page, "Save");
+  await pressSave(page);
 
   await expect(dialog).toContainText("Worktree dependencies was not saved.");
   await expect(dialog).toContainText("storage failure: disk full");
@@ -135,8 +147,11 @@ test("the create form note says whether the packages are shared", async ({
 
   await openDialog(page);
   await page.keyboard.press("Space");
-  await pressOn(page, "Save");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await pressSave(page);
+  await expect(
+    page.getByText("Worktree dependencies was saved."),
+  ).toBeVisible();
+  await openView(page, "Agents");
   await openCreateForm(page);
 
   await expect(page.getByText(UNSHARED_NOTE)).toBeVisible();

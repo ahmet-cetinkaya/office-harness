@@ -33,7 +33,7 @@
 </script>
 
 <div class="flex flex-col gap-1">
-  <label for={id} class="text-sm font-medium text-neutral-900">{label}</label>
+  <label for={id} class="text-sm font-medium text-fg">{label}</label>
   {#if isMultiline}
     <textarea
       {id}
@@ -55,6 +55,6 @@
     />
   {/if}
   {#if hint !== ""}
-    <p id={hintId} class="text-sm text-neutral-700">{hint}</p>
+    <p id={hintId} class="text-sm text-mut">{hint}</p>
   {/if}
 </div>

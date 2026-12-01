@@ -8,6 +8,7 @@ import type {
   Schedule,
 } from "../src/modules/schedule/models/schedule";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openView, shownView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const NARROW_VIEWPORT = { width: 360, height: 740 };
@@ -67,14 +68,17 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, ...office },
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Idle sleep" })).toBeVisible();
+  await openView(page, "Agents");
+  await expect(
+    page.getByRole("button", { name: "New agent" }).first(),
+  ).toBeVisible();
 }
 
 async function openSchedules(page: Page) {
-  await page.getByRole("button", { name: "Schedules", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Schedules" });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  await openView(page, "Schedules");
+  const view = shownView(page, "Schedules");
+  await expect(view).toBeVisible();
+  return view;
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -111,11 +115,11 @@ test.describe("list", () => {
     page,
   }) => {
     await openOffice(page);
-    const dialog = await openSchedules(page);
+    const view = await openSchedules(page);
 
-    await expect(dialog.getByText("No schedules.")).toBeVisible();
+    await expect(view.getByText("No schedules.")).toBeVisible();
     await expect(
-      dialog.getByRole("button", { name: "New schedule" }),
+      view.getByRole("button", { name: "New schedule" }),
     ).toBeVisible();
   });
 
@@ -123,8 +127,8 @@ test.describe("list", () => {
     page,
   }) => {
     await openOffice(page, seeded);
-    const dialog = await openSchedules(page);
-    const row = dialog.getByRole("article", {
+    const view = await openSchedules(page);
+    const row = view.getByRole("article", {
       name: /^nightly, on, next run /,
     });
 
@@ -145,8 +149,8 @@ test.describe("list", () => {
         schedule({ on: false, next_due: null, off_reason: "time_missed" }),
       ],
     });
-    const dialog = await openSchedules(page);
-    const row = dialog.getByRole("article", {
+    const view = await openSchedules(page);
+    const row = view.getByRole("article", {
       name: /^nightly, off, next run none/,
     });
 
@@ -166,9 +170,9 @@ test.describe("list", () => {
         ],
       },
     });
-    const dialog = await openSchedules(page);
+    const view = await openSchedules(page);
 
-    await dialog.getByRole("button", { name: "History of nightly" }).click();
+    await view.getByRole("button", { name: "History of nightly" }).click();
     const history = page.getByRole("dialog", { name: "History of nightly" });
 
     await expect(history.getByRole("listitem")).toHaveCount(2);
@@ -188,9 +192,9 @@ test.describe("keyboard", () => {
     page,
   }) => {
     await openOffice(page);
-    const dialog = await openSchedules(page);
+    const view = await openSchedules(page);
 
-    await dialog.getByRole("button", { name: "New schedule" }).focus();
+    await view.getByRole("button", { name: "New schedule" }).focus();
     await page.keyboard.press("Enter");
     const form = page.getByRole("dialog", { name: "New schedule" });
     await form.getByLabel("Name", { exact: true }).fill("tidy");
@@ -203,17 +207,17 @@ test.describe("keyboard", () => {
     await page.keyboard.press("Enter");
     await expect(form).toHaveCount(0);
 
-    const row = dialog.getByRole("article", { name: /^tidy, on/ });
+    const row = view.getByRole("article", { name: /^tidy, on/ });
     await expect(row).toContainText("every day at 07:45");
     const switchButton = row.getByRole("button", { name: "Switch off tidy" });
     await switchButton.focus();
     await expect(switchButton).toHaveCSS("outline-width", FOCUS_OUTLINE_WIDTH);
     await page.keyboard.press("Enter");
     await expect(
-      dialog.getByRole("article", { name: /^tidy, off/ }),
+      view.getByRole("article", { name: /^tidy, off/ }),
     ).toBeVisible();
 
-    await dialog.getByRole("button", { name: "Edit tidy" }).focus();
+    await view.getByRole("button", { name: "Edit tidy" }).focus();
     await page.keyboard.press("Enter");
     const edit = page.getByRole("dialog", { name: "Edit tidy" });
     await expect(edit.getByLabel("Name", { exact: true })).toHaveValue("tidy");
@@ -222,19 +226,19 @@ test.describe("keyboard", () => {
     await page.keyboard.press("Enter");
     await expect(edit).toHaveCount(0);
 
-    await dialog.getByRole("button", { name: "Switch on tidy up" }).focus();
+    await view.getByRole("button", { name: "Switch on tidy up" }).focus();
     await page.keyboard.press("Enter");
     await expect(
-      dialog.getByRole("article", { name: /^tidy up, on/ }),
+      view.getByRole("article", { name: /^tidy up, on/ }),
     ).toBeVisible();
 
-    await dialog.getByRole("button", { name: "Run now tidy up" }).focus();
+    await view.getByRole("button", { name: "Run now tidy up" }).focus();
     await page.keyboard.press("Enter");
     await expect
       .poll(async () => (await sentFields(page, "schedule.run_now")).length)
       .toBe(1);
 
-    const remove = dialog.getByRole("button", { name: "Delete tidy up" });
+    const remove = view.getByRole("button", { name: "Delete tidy up" });
     await remove.focus();
     await page.keyboard.press("Enter");
     const confirm = page.getByRole("dialog", { name: "Delete tidy up?" });
@@ -245,9 +249,7 @@ test.describe("keyboard", () => {
     await page.keyboard.press("Escape");
     await expect(confirm).toHaveCount(0);
     expect(await sentFields(page, "schedule.delete")).toEqual([]);
-    await expect(
-      dialog.getByRole("article", { name: /^tidy up/ }),
-    ).toBeVisible();
+    await expect(view.getByRole("article", { name: /^tidy up/ })).toBeVisible();
 
     await remove.focus();
     await page.keyboard.press("Enter");
@@ -256,22 +258,20 @@ test.describe("keyboard", () => {
       confirm.getByRole("button", { name: "Delete schedule" }),
     ).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(dialog.getByText("No schedules.")).toBeVisible();
+    await expect(view.getByText("No schedules.")).toBeVisible();
   });
 
   test("Escape closes the form and changes nothing", async ({ page }) => {
     await openOffice(page, seeded);
-    const dialog = await openSchedules(page);
+    const view = await openSchedules(page);
 
-    await dialog.getByRole("button", { name: "Edit nightly" }).click();
+    await view.getByRole("button", { name: "Edit nightly" }).click();
     const form = page.getByRole("dialog", { name: "Edit nightly" });
     await form.getByLabel("Name", { exact: true }).fill("changed");
     await page.keyboard.press("Escape");
 
     await expect(form).toHaveCount(0);
-    await expect(
-      dialog.getByRole("article", { name: /^nightly/ }),
-    ).toBeVisible();
+    await expect(view.getByRole("article", { name: /^nightly/ })).toBeVisible();
     expect(await sentFields(page, "schedule.save")).toEqual([]);
   });
 });
@@ -281,8 +281,8 @@ test.describe("save refusals", () => {
     page,
   }) => {
     await openOffice(page);
-    const dialog = await openSchedules(page);
-    await dialog.getByRole("button", { name: "New schedule" }).click();
+    const view = await openSchedules(page);
+    await view.getByRole("button", { name: "New schedule" }).click();
     const form = page.getByRole("dialog", { name: "New schedule" });
 
     await form.getByLabel("Repeat", { exact: true }).selectOption("once");
@@ -303,8 +303,8 @@ test.describe("save refusals", () => {
     page,
   }) => {
     await openOffice(page);
-    const dialog = await openSchedules(page);
-    await dialog.getByRole("button", { name: "New schedule" }).click();
+    const view = await openSchedules(page);
+    await view.getByRole("button", { name: "New schedule" }).click();
     const form = page.getByRole("dialog", { name: "New schedule" });
 
     await form.getByLabel("Text sent to the target").fill("go");
@@ -327,8 +327,8 @@ test.describe("save refusals", () => {
     page,
   }) => {
     await openOffice(page);
-    const dialog = await openSchedules(page);
-    await dialog.getByRole("button", { name: "New schedule" }).click();
+    const view = await openSchedules(page);
+    await view.getByRole("button", { name: "New schedule" }).click();
     const form = page.getByRole("dialog", { name: "New schedule" });
 
     await form.getByLabel("Repeat", { exact: true }).selectOption("weekly");
@@ -343,9 +343,9 @@ test.describe("save refusals", () => {
     await form.getByRole("checkbox", { name: "Friday" }).check();
     await form.getByRole("button", { name: "Save schedule" }).click();
     await expect(form).toHaveCount(0);
-    await expect(
-      dialog.getByRole("article", { name: /^weekly/ }),
-    ).toContainText("every Monday, Friday at 09:00");
+    await expect(view.getByRole("article", { name: /^weekly/ })).toContainText(
+      "every Monday, Friday at 09:00",
+    );
   });
 
   test("the schedule cap refusal shows its text", async ({ page }) => {
@@ -353,8 +353,8 @@ test.describe("save refusals", () => {
       schedules: [schedule()],
       limits: { schedule_cap: "1" },
     });
-    const dialog = await openSchedules(page);
-    await dialog.getByRole("button", { name: "New schedule" }).click();
+    const view = await openSchedules(page);
+    await view.getByRole("button", { name: "New schedule" }).click();
     const form = page.getByRole("dialog", { name: "New schedule" });
 
     await form.getByLabel("Name", { exact: true }).fill("one more");
@@ -372,15 +372,15 @@ test.describe("save refusals", () => {
         schedule({ on: false, next_due: null, off_reason: "target_deleted" }),
       ],
     });
-    const dialog = await openSchedules(page);
+    const view = await openSchedules(page);
 
-    await dialog.getByRole("button", { name: "Switch on nightly" }).click();
+    await view.getByRole("button", { name: "Switch on nightly" }).click();
 
-    await expect(dialog.getByRole("alert")).toContainText(
+    await expect(view.getByRole("alert")).toContainText(
       "a switch on is refused",
     );
     await expect(
-      dialog.getByRole("article", { name: /^nightly, off/ }),
+      view.getByRole("article", { name: /^nightly, off/ }),
     ).toBeVisible();
   });
 });
@@ -390,7 +390,7 @@ test.describe("events", () => {
     page,
   }) => {
     await openOffice(page, seeded);
-    const dialog = await openSchedules(page);
+    const view = await openSchedules(page);
 
     await page.evaluate(
       (changed) => {
@@ -402,9 +402,9 @@ test.describe("events", () => {
       schedule({ on: false, next_due: null }),
     );
     await expect(
-      dialog.getByRole("article", { name: /^nightly, off/ }),
+      view.getByRole("article", { name: /^nightly, off/ }),
     ).toHaveCount(1);
-    await expect(dialog.getByRole("article")).toHaveCount(1);
+    await expect(view.getByRole("article")).toHaveCount(1);
 
     await page.evaluate(() => {
       window.__mockCore.pushEvent({
@@ -412,7 +412,7 @@ test.describe("events", () => {
         id: "schedule-1",
       });
     });
-    await expect(dialog.getByText("No schedules.")).toBeVisible();
+    await expect(view.getByText("No schedules.")).toBeVisible();
   });
 });
 
@@ -434,16 +434,13 @@ test.describe("notifications", () => {
         },
       ],
     });
-    await page
-      .getByRole("button", { name: /Unread|Notifications/ })
-      .first()
-      .click();
-    const list = page.getByRole("dialog", { name: "Notifications" });
+    await openView(page, /^Notifications/);
+    const list = shownView(page, "Notifications");
     const item = list.getByRole("button", { name: "2 schedules missed runs" });
     await expect(item).toBeVisible();
     await item.click();
 
-    await expect(page.getByRole("dialog", { name: "Schedules" })).toBeVisible();
+    await expect(shownView(page, "Schedules")).toBeVisible();
   });
 
   test("a missed-runs row that arrives again with its id is one row", async ({
@@ -468,11 +465,10 @@ test.describe("notifications", () => {
     await push("1 schedule missed runs");
     await push("3 schedules missed runs");
 
-    await page
-      .getByRole("button", { name: /Unread|Notifications/ })
-      .first()
-      .click();
-    const list = page.getByRole("dialog", { name: "Notifications" });
+    await openView(page, /^Notifications/);
+    const list = shownView(page, "Notifications").getByRole("region", {
+      name: "Notifications",
+    });
     await expect(list.getByRole("listitem")).toHaveCount(1);
     await expect(list).toContainText("3 schedules missed runs");
   });
@@ -483,22 +479,22 @@ test.describe("limits", () => {
     page,
   }) => {
     await openOffice(page);
-    await page.getByRole("button", { name: "Limits" }).click();
-    const dialog = page.getByRole("dialog", { name: "Limits" });
-    const cap = dialog.getByLabel("Schedule cap");
+    await openView(page, "Safety");
+    const view = page.getByRole("region", { name: "Limits" });
+    const cap = view.getByLabel("Schedule cap");
     await expect(cap).toHaveValue("50");
 
     for (const text of ["0", "201"]) {
       await cap.fill(text);
-      await dialog.getByRole("button", { name: "Save limits" }).click();
-      await expect(dialog.getByRole("alert")).toContainText(
+      await view.getByRole("button", { name: "Save limits" }).click();
+      await expect(view.getByRole("alert")).toContainText(
         "schedule_cap is a whole number from 1 to 200",
       );
       await expect(cap).toHaveAttribute("aria-invalid", "true");
     }
     await cap.fill("200");
-    await dialog.getByRole("button", { name: "Save limits" }).click();
-    await expect(dialog).toHaveCount(0);
+    await view.getByRole("button", { name: "Save limits" }).click();
+    await expect(view.getByText("The limits were saved.")).toBeVisible();
     const saved = await page.evaluate(() => window.__mockCore.settings);
     expect(saved).toContainEqual({ key: "schedule_cap", value: "200" });
   });
@@ -510,10 +506,10 @@ test.describe("reflow and contrast", () => {
   }) => {
     await page.setViewportSize(NARROW_VIEWPORT);
     await openOffice(page, seeded);
-    const dialog = await openSchedules(page);
+    const view = await openSchedules(page);
     const overflow = () =>
       page.evaluate(() => {
-        const open = [...document.querySelectorAll("dialog[open]")].pop();
+        const open = [...document.querySelectorAll("main, view[open]")].pop();
         return {
           page:
             document.documentElement.scrollWidth -
@@ -524,7 +520,7 @@ test.describe("reflow and contrast", () => {
 
     expect((await overflow()).page).toBeLessThanOrEqual(0);
     expect((await overflow()).dialog).toBeLessThanOrEqual(0);
-    await dialog.getByRole("button", { name: "Edit nightly" }).click();
+    await view.getByRole("button", { name: "Edit nightly" }).click();
     await page.getByLabel("Repeat", { exact: true }).selectOption("weekly");
     expect((await overflow()).page).toBeLessThanOrEqual(0);
     expect((await overflow()).dialog).toBeLessThanOrEqual(0);
@@ -534,14 +530,14 @@ test.describe("reflow and contrast", () => {
     page,
   }) => {
     await openOffice(page, seeded);
-    const dialog = await openSchedules(page);
+    const view = await openSchedules(page);
     await expectNoSeriousViolations(page);
 
-    await dialog.getByRole("button", { name: "Edit nightly" }).click();
+    await view.getByRole("button", { name: "Edit nightly" }).click();
     await expectNoSeriousViolations(page);
     await page.keyboard.press("Escape");
 
-    await dialog.getByRole("button", { name: "History of nightly" }).click();
+    await view.getByRole("button", { name: "History of nightly" }).click();
     await expectNoSeriousViolations(page);
   });
 });

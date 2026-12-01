@@ -33,12 +33,8 @@
     status?: string;
     /** Wakes an asleep agent; without it the view has no wake. */
     sleep?: SleepController;
-    /**
-     * Runs on the focus shortcut instead of the default return to this
-     * view's heading; the scene uses it to hand focus back to the desk
-     * (0005 D5). The heading keeps the default when left out.
-     */
-    onFocusLeave?: () => void;
+    /** False keeps the keyboard focus where it is when the terminal attaches. */
+    shouldFocus?: boolean;
   }
 
   let {
@@ -48,14 +44,20 @@
     isRunning,
     status,
     sleep,
-    onFocusLeave,
+    shouldFocus = true,
   }: Props = $props();
 
   const RESIZE_DEBOUNCE_MS = 100;
   const SCROLLBACK_LINES = 10_000;
-  // Light grey on near black is 15:1, well above the 4.5:1 that text needs.
   const FUNCTION_KEY = /^F\d{1,2}$/;
-  const THEME = { background: "#111827", foreground: "#f3f4f6" };
+  // The tokens are the one source of the terminal colours (17:1 for the text).
+  function terminalTheme() {
+    const tokens = getComputedStyle(document.documentElement);
+    return {
+      background: tokens.getPropertyValue("--term").trim(),
+      foreground: tokens.getPropertyValue("--term-fg").trim(),
+    };
+  }
 
   let host: HTMLDivElement;
   let heading: HTMLHeadingElement;
@@ -71,13 +73,13 @@
 
   onMount(() => {
     const terminal = new Terminal({
-      theme: THEME,
+      theme: terminalTheme(),
       scrollback: SCROLLBACK_LINES,
       // Puts the screen text in the page for screen readers.
       screenReaderMode: true,
       disableStdin: !isRunning,
     });
-    // A wake in the scene turns the same view from stopped to running.
+    // A wake turns the same view from stopped to running.
     $effect(() => {
       terminal.options.disableStdin = !isRunning;
     });
@@ -151,8 +153,7 @@
           // The webview would otherwise run its own action for the key,
           // such as the developer tools on F12.
           event.preventDefault();
-          if (onFocusLeave !== undefined) onFocusLeave();
-          else heading.focus();
+          heading.focus();
         }
         return false;
       }
@@ -235,7 +236,9 @@
       if (terminal.cols !== cols || terminal.rows !== rows) {
         requestResize(terminal.cols, terminal.rows);
       }
-      if (isRunning && !isEditable(document.activeElement)) terminal.focus();
+      if (shouldFocus && isRunning && !isEditable(document.activeElement)) {
+        terminal.focus();
+      }
     }
 
     terminal.loadAddon(fit);
@@ -270,23 +273,24 @@
   });
 </script>
 
-<section aria-label="Terminal" class="flex flex-col gap-2">
+<section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col gap-2">
   <h3
     id="terminal-heading"
     bind:this={heading}
     tabindex="-1"
     aria-label="Terminal, {agentName}"
-    class="text-lg font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+    class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
   >
     Terminal
   </h3>
-  <p class="text-sm text-neutral-900">
+  <p class="text-sm text-fg">
     {#if isAsleep}
       The agent is asleep. The terminal shows the output of its last session.
     {:else if !isRunning}
       The agent is stopped. The terminal shows the output of its last session.
     {:else if focusShortcut !== null}
-      Every key goes to the agent, except
+      Typing goes to <strong>{agentName}</strong>. Every key goes to the agent,
+      except
       <kbd class="font-mono font-medium">{focusShortcut.label}</kbd>, which
       moves focus out of the terminal back to the app, and the app shortcuts
       <kbd class="font-mono font-medium">Ctrl+Shift+F1</kbd> to
@@ -302,7 +306,7 @@
   {#if hasDroppedOutput}
     <p
       role="status"
-      class="rounded-md border border-neutral-500 bg-neutral-50 p-3 text-sm text-neutral-900"
+      class="rounded-md border border-line bg-s1 p-3 text-sm text-fg"
     >
       <strong>Some output was dropped.</strong>
       The terminal fell behind, so older output is missing from the screen.
@@ -315,6 +319,6 @@
     bind:this={host}
     role="group"
     aria-label={`Live terminal of ${agentName}`}
-    class="h-96 overflow-hidden rounded-md bg-gray-900 p-2"
+    class="min-h-96 flex-1 overflow-hidden rounded-md bg-term p-2"
   ></div>
 </section>

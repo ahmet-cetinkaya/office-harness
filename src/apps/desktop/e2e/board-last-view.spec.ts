@@ -2,6 +2,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { installMockCore } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
 const OFFICE = {
@@ -49,11 +50,12 @@ async function writtenViews(page: Page): Promise<string[]> {
   return (await writtenLastViews(page)).map((written) => written.view);
 }
 
-test("the panel opens again after the board, and the board is never stored as the last view (PB-7)", async ({
+test("the Agents view shows again after the board, and the board is never stored as the last view (PB-7)", async ({
   page,
 }) => {
   await openOffice(page);
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Agents");
+  await openView(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
@@ -65,10 +67,10 @@ test("the panel opens again after the board, and the board is never stored as th
   await page.waitForTimeout(WRITE_WINDOW_MS);
   const views = await writtenViews(page);
   expect(views).not.toContain("board");
-  expect(views.at(-1)).toBe("panel");
+  expect(views.at(-1)).toBe("agents");
 });
 
-test("the scene opens again after the board, and the board is never stored as the last view (PB-7)", async ({
+test("the Office view shows again after the board, and the board is never stored as the last view (PB-7)", async ({
   page,
 }) => {
   await openOffice(
@@ -80,12 +82,12 @@ test("the scene opens again after the board, and the board is never stored as th
       view: "scene",
     }),
   );
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
   await page.getByRole("button", { name: "Back to the panel" }).click();
-  await page.getByRole("button", { name: "To the scene" }).click();
+  await openView(page, "Office");
   await expect(
     page.getByRole("heading", { name: "Office scene" }),
   ).toBeVisible();
@@ -93,14 +95,15 @@ test("the scene opens again after the board, and the board is never stored as th
   await page.waitForTimeout(WRITE_WINDOW_MS);
   const views = await writtenViews(page);
   expect(views).not.toContain("board");
-  expect(views.at(-1)).toBe("scene");
+  expect(views.at(-1)).toBe("office");
 });
 
 test("a project picked in the board is stored in the last view with the view that the board was opened from (0029/FR-007)", async ({
   page,
 }) => {
   await openOffice(page);
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Agents");
+  await openView(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
@@ -108,6 +111,44 @@ test("a project picked in the board is stored in the last view with the view tha
   await page.waitForTimeout(WRITE_WINDOW_MS);
 
   const written = await writtenLastViews(page);
-  expect(written.at(-1)).toMatchObject({ project: DOCS.id, view: "panel" });
+  expect(written.at(-1)).toMatchObject({ project: DOCS.id, view: "agents" });
   expect(written.map((entry) => entry.view)).not.toContain("board");
+});
+
+for (const storedView of ["board", "tasks"]) {
+  test(`a stored view named ${storedView} opens the Office view (0027/PB-7)`, async ({
+    page,
+  }) => {
+    await openOffice(
+      page,
+      JSON.stringify({
+        project: null,
+        agent: null,
+        terminal_open: false,
+        view: storedView,
+      }),
+    );
+
+    await expect(
+      page.getByRole("region", { name: "Office scene" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  });
+}
+
+test("the app opens the Agents view when the last view says so, never the board (0027/PB-7)", async ({
+  page,
+}) => {
+  await openOffice(
+    page,
+    JSON.stringify({
+      project: null,
+      agent: null,
+      terminal_open: false,
+      view: "agents",
+    }),
+  );
+
+  await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
 });

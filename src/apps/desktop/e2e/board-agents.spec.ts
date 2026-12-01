@@ -16,6 +16,7 @@ import {
   recordAnnouncements,
   titleButton,
 } from "./support/board-page";
+import { openAgentTab } from "./support/navigation";
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
@@ -184,6 +185,7 @@ test("a board card that an agent deleted shows in the details of that agent as a
   await page
     .getByRole("button", { name: new RegExp(`^${ADA.name}, `) })
     .click();
+  await openAgentTab(page, "Details");
 
   const record = page.getByRole("region", { name: "Action record" });
   await expect(record).toContainText("Deleted a board card");

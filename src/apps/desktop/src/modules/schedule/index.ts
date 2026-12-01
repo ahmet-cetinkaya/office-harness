@@ -6,4 +6,4 @@ export {
   type SchedulesController,
   type SchedulesSnapshot,
 } from "./state/schedules-controller";
-export { default as SchedulesDialog } from "./components/schedules-dialog.svelte";
+export { default as SchedulesView } from "./views/schedules-view.svelte";

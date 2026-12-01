@@ -106,7 +106,7 @@
       options={projectOptions}
       bind:value={projectId}
     />
-    <label class="flex items-center gap-2 text-sm font-medium text-neutral-900">
+    <label class="flex items-center gap-2 text-sm font-medium text-fg">
       <input type="checkbox" bind:checked={isTemp} />
       Temporary agent (one job)
     </label>

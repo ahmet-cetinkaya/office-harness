@@ -11,12 +11,12 @@
 </script>
 
 <StatusPanel title="The server did not accept this app">
-  <p class="text-neutral-700">
+  <p class="text-mut">
     The app reads the office token from a file in the office data folder. The
     server rejected that token, so it will not share any agents with this app.
     To give the app a token that the server accepts:
   </p>
-  <ol class="list-decimal space-y-2 pl-6 text-neutral-900">
+  <ol class="list-decimal space-y-2 pl-6 text-fg">
     <li>
       In the office data folder, the one that holds the file server.json, delete
       the file named token.
@@ -30,7 +30,7 @@
       reads it.
     </li>
   </ol>
-  <p class="text-neutral-700">
+  <p class="text-mut">
     If you changed the token file another way, choose Check again.
   </p>
   <div>

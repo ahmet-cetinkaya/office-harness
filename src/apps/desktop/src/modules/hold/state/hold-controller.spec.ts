@@ -110,6 +110,20 @@ describe("hold controller", () => {
     expect(state().state).toEqual({ office: null, agents: [] });
   });
 
+  test("toggling the office holds it, and releases it once it is held", async () => {
+    const { client, requests, push } = fakeClient();
+    const { controller } = observe(client);
+
+    expect(await controller.toggleOffice()).toBeNull();
+    push({ type: "hold.changed", office: OFFICE, agents: [] });
+    expect(await controller.toggleOffice()).toBeNull();
+
+    expect(requests.map((sent) => sent.kind)).toEqual([
+      "hold.set",
+      "hold.release",
+    ]);
+  });
+
   test("the office hold sends no agent id and the agent hold sends one", async () => {
     const { client, requests } = fakeClient();
     const { controller } = observe(client);

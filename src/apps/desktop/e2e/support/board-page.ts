@@ -10,6 +10,7 @@ import {
   type BoardCardSeed,
   type OfficeSeed,
 } from "./mock-core";
+import { openView } from "./navigation";
 
 export type Status = BoardCardSeed["status"];
 
@@ -48,7 +49,7 @@ export async function openBoard(
   });
   if (viewport !== undefined) await page.setViewportSize(viewport);
   await page.goto("/");
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 }
 
