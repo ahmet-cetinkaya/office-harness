@@ -67,6 +67,29 @@ describe("eyes by status (0032)", () => {
     expect(statuses.filter((s) => lookOf(s).isFaded)).toEqual(["stopped"]);
   });
 
+  test("working bobs, waiting for input and asleep breathe, the rest stand still", () => {
+    const statuses = [
+      "working",
+      "waiting_for_input",
+      "failed",
+      "asleep",
+      "stopped",
+      "starting",
+      "exited",
+      "interrupted",
+    ];
+    expect(statuses.map((status) => lookOf(status).movement)).toEqual([
+      "bob",
+      "breathe",
+      "still",
+      "breathe",
+      "still",
+      "still",
+      "still",
+      "still",
+    ]);
+  });
+
   test("a status that is new looks like starting", () => {
     expect(lookOf("paused")).toEqual(lookOf("starting"));
   });

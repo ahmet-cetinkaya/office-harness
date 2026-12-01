@@ -28,6 +28,10 @@
   import AgentRegion from "./agent-region/agent-region.svelte";
   import AgentShortcuts from "./agent-shortcuts.svelte";
   import { buildBuilding, type Building } from "./building/building";
+  import {
+    followMotionSettings,
+    REDUCED_MOTION_QUERY,
+  } from "./building/motion";
   import { showFloor } from "./building/show-floor";
   import LiveAnnouncer from "./live-announcer.svelte";
   import Navigation from "./navigation.svelte";
@@ -104,6 +108,11 @@
       office.projects,
     ),
   );
+  // The characters move only while the system allows it and the window shows.
+  $effect(() =>
+    followMotionSettings(window.matchMedia(REDUCED_MOTION_QUERY), document),
+  );
+
   // The building is built here, once, for the Floors list in the navigation
   // and for the Office view.
   let treeSnapshot = $state(INITIAL_HIERARCHY);

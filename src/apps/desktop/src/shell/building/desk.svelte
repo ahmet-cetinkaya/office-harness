@@ -4,6 +4,7 @@
   import type { Desk } from "./building";
   import { CARD_WIDTH, placeCard, type CardPlacement } from "./card-placement";
   import { accessibleName, type DeskFacts } from "./desk-text";
+  import { motionTimingOf } from "./motion";
 
   interface Props {
     desk: Desk;
@@ -37,6 +38,7 @@
   let isFocused = $state(false);
   let isPointerOver = $state(false);
   let isDismissed = $state(false);
+  const timing = $derived(motionTimingOf(desk.agentId));
   const isCardShown = $derived((isFocused || isPointerOver) && !isDismissed);
 
   // The card stays inside the building view, so its place is measured once it
@@ -104,7 +106,11 @@
     onkeyup={keepSpaceFromClicking}
     onclick={(event) => onopen(desk.agentId, event.currentTarget)}
   >
-    <span class="relative block w-16">
+    <span
+      class="relative block w-16"
+      style:--motion-delay="-{timing.delaySeconds}s"
+      style:--bob-period="{timing.bobSeconds}s"
+    >
       <Character command={desk.agent.command} status={desk.agent.status} />
       {#if desk.hasNeedsYou}
         <svg

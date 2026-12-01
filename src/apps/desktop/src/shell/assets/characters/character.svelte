@@ -53,6 +53,7 @@
   class="character"
   aria-hidden="true"
   data-laptop={look.laptop}
+  data-movement={look.movement}
   data-faded={look.isFaded}
 >
   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -144,5 +145,66 @@
   }
   .character[data-laptop="dim"] :global(.screen) {
     opacity: 0.12;
+  }
+
+  /*
+   * Motion runs only while the body has no motion-off class and the floor is
+   * in view (0032/FR-005). Each keyframe list holds one pose per step, so an
+   * element changes at most twice per period, far under 3 times per second,
+   * and nothing flashes. The eyes change shape with no transition.
+   */
+  :global(body:not(.motion-off) [data-in-view="true"])
+    .character[data-movement="bob"] {
+    animation: bob var(--bob-period, 3s) step-end var(--motion-delay, 0s)
+      infinite;
+  }
+  :global(body:not(.motion-off) [data-in-view="true"])
+    .character[data-movement="breathe"] {
+    transform-origin: 50% 100%;
+    animation: breathe 6s step-end var(--motion-delay, 0s) infinite;
+  }
+  :global(body:not(.motion-off) [data-in-view="true"]) .blink {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 5s step-end var(--motion-delay, 0s) infinite;
+  }
+  :global(body:not(.motion-off) [data-in-view="true"]) .sleep-sign {
+    animation: drift 4s step-end var(--motion-delay, 0s) infinite;
+  }
+
+  @keyframes bob {
+    0% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-2px);
+    }
+  }
+  @keyframes breathe {
+    0% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.03);
+    }
+  }
+  @keyframes blink {
+    0% {
+      transform: scaleY(1);
+    }
+    96% {
+      transform: scaleY(0.1);
+    }
+    98% {
+      transform: scaleY(1);
+    }
+  }
+  @keyframes drift {
+    0% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-2px);
+    }
   }
 </style>

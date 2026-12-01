@@ -8,6 +8,7 @@
     MEMBER_COLUMN_WIDTH,
     type FloorLayout,
   } from "./floor-layout";
+  import { trackInView } from "./motion";
 
   interface Props {
     floor: Floor;
@@ -75,6 +76,7 @@
   role="group"
   aria-label="Floor {floor.label}"
   data-floor={floor.id}
+  use:trackInView
   bind:clientHeight={ownHeight}
   style:--pinned-height="{isPinned ? 0 : pinnedHeight}px"
   class="flex scroll-mt-(--pinned-height) flex-col gap-3 rounded-md border border-hair bg-floor p-4 {isPinned

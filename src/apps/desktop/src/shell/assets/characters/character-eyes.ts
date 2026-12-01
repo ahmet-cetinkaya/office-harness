@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+/** How the whole character moves in place while motion is on. */
+export type Movement = "bob" | "breathe" | "still";
+
 export type EyeShape = "open" | "half" | "closed" | "cross";
 
 /** How lit the laptop is: lit while the agent works, closed after it exits. */
@@ -10,6 +13,7 @@ export interface CharacterLook {
   /** Where the pupils look, in eye radii from the centre. */
   gaze: { x: number; y: number };
   blinks: boolean;
+  movement: Movement;
   hasSleepSign: boolean;
   isFaded: boolean;
   laptop: LaptopState;
@@ -24,6 +28,7 @@ const LOOK_BY_STATUS: Record<string, CharacterLook> = {
     shape: "open",
     gaze: DOWN,
     blinks: true,
+    movement: "bob",
     hasSleepSign: false,
     isFaded: false,
     laptop: "lit",
@@ -32,6 +37,7 @@ const LOOK_BY_STATUS: Record<string, CharacterLook> = {
     shape: "open",
     gaze: FORWARD,
     blinks: true,
+    movement: "breathe",
     hasSleepSign: false,
     isFaded: false,
     laptop: "dim",
@@ -40,6 +46,7 @@ const LOOK_BY_STATUS: Record<string, CharacterLook> = {
     shape: "cross",
     gaze: FORWARD,
     blinks: false,
+    movement: "still",
     hasSleepSign: false,
     isFaded: false,
     laptop: "dim",
@@ -48,6 +55,7 @@ const LOOK_BY_STATUS: Record<string, CharacterLook> = {
     shape: "closed",
     gaze: FORWARD,
     blinks: false,
+    movement: "breathe",
     hasSleepSign: true,
     isFaded: false,
     laptop: "dim",
@@ -56,6 +64,7 @@ const LOOK_BY_STATUS: Record<string, CharacterLook> = {
     shape: "open",
     gaze: FORWARD,
     blinks: false,
+    movement: "still",
     hasSleepSign: false,
     isFaded: true,
     laptop: "dim",
@@ -64,6 +73,7 @@ const LOOK_BY_STATUS: Record<string, CharacterLook> = {
     shape: "half",
     gaze: FORWARD,
     blinks: false,
+    movement: "still",
     hasSleepSign: false,
     isFaded: false,
     laptop: "dim",
@@ -72,6 +82,7 @@ const LOOK_BY_STATUS: Record<string, CharacterLook> = {
     shape: "closed",
     gaze: FORWARD,
     blinks: false,
+    movement: "still",
     hasSleepSign: false,
     isFaded: false,
     laptop: "closed",
@@ -80,6 +91,7 @@ const LOOK_BY_STATUS: Record<string, CharacterLook> = {
     shape: "half",
     gaze: ASIDE,
     blinks: false,
+    movement: "still",
     hasSleepSign: false,
     isFaded: false,
     laptop: "dim",
