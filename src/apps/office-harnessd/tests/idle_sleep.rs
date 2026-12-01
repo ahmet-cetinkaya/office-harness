@@ -25,6 +25,9 @@ const CHECK_PERIOD: Duration = Duration::from_secs(2);
 const RESULT_WAIT: Duration = Duration::from_secs(60);
 /// Three idle times: long enough for any sleep the rule would allow.
 const AWAKE_WATCH: Duration = Duration::from_millis(1_500);
+/// The bell comes after the agent has begun to wait, so the item turns into
+/// a bell item that the test can see before it turns idle sleep on.
+const BELL_AFTER_WAIT: &str = "echo ready; sleep 1; printf '\\a'; sleep 30";
 const KEEPS_RUNNING: &str = "echo ready; sleep 30";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
 /// The first run of a fake CLI keeps running until the sleep; every later run
@@ -217,6 +220,21 @@ async fn idle_agent_with_item(client: &mut Client, office: &Office, command: &st
     agent
 }
 
+/// Waits until the agent's item has turned into a bell item. The agent is
+/// idle before its bell is recorded, so a test that needs the bell must not
+/// turn idle sleep on until then.
+async fn wait_for_bell_item(client: &mut Client, agent: &str) {
+    let deadline = Instant::now() + RESULT_WAIT;
+    loop {
+        let items = items_of(client, agent).await;
+        if items.iter().any(|item| item["kind"] == "bell") {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the bell never reached the item");
+        tokio::time::sleep(TICK).await;
+    }
+}
+
 async fn items_of(client: &mut Client, agent: &str) -> Vec<Value> {
     let listed = client.ask("needs_you.list", json!({})).await;
     listed["result"]["items"]
@@ -249,11 +267,10 @@ async fn an_idle_agent_with_a_plain_waiting_item_sleeps_and_its_item_stays_with_
 #[tokio::test]
 async fn an_item_that_recorded_a_bell_keeps_the_agent_awake() {
     let office = open_office().await;
-    office
-        .clis
-        .add("bell-cli", "echo hi; sleep 0.1; printf '\\a'; sleep 30");
+    office.clis.add("bell-cli", BELL_AFTER_WAIT);
     let mut client = office.client().await;
     let agent = idle_agent_with_item(&mut client, &office, "bell-cli").await;
+    wait_for_bell_item(&mut client, &agent).await;
 
     turn_on(&mut client, IDLE_MINUTES).await;
     stays_awake(&mut client, &agent).await;
