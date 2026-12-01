@@ -19,9 +19,8 @@
     SettingsView,
   } from "./modules/panel";
   import { isActive } from "./modules/agent";
+  import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
-  import { SceneView } from "./modules/office-scene";
-  import { createLastViewWriter } from "./modules/office-scene/state/last-view";
   import {
     INITIAL_NOTIFICATIONS,
     NotificationsView,
@@ -42,6 +41,9 @@
     TemplatesView,
   } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import type { Building } from "./shell/building/building";
+  import BuildingView from "./shell/building/building-view.svelte";
+  import { createLastViewWriter } from "./shell/last-view-writer";
   import { restoreLastView } from "./shell/restore-last-view";
   import { createShowOpenedAgent } from "./shell/show-opened-agent";
   import Window from "./shell/window.svelte";
@@ -79,13 +81,9 @@
   let lastWrittenView = "";
   $effect(() => {
     if (!isConnected || !isLastViewRestored) return;
-    // The project choice has its own owner (0031 D6), so it joins the state
-    // here. The board is never the last view (0027/PB-7): the state holds
+    // The board is never the last view (0027/PB-7): the state holds
     // the last of Office and Agents.
-    const next = toLastView({
-      ...windowStore.state,
-      projectChoice: panel.projectChoice,
-    });
+    const next = toLastView(windowStore.state, panel.projectChoice);
     // Opening the board changes nothing that is stored, so it writes nothing.
     const key = JSON.stringify(next);
     if (key === lastWrittenView) return;
@@ -200,17 +198,13 @@
 
   // The window title shows the count in both views (0008 D7, FR-009). The
   // title is set by the core, which takes only the number.
-  let needsYouAgentIds = $state<string[]>([]);
-  $effect(() =>
-    panel.needsYou.subscribe(
-      (next) => (needsYouAgentIds = next.items.map((item) => item.agent_id)),
-    ),
-  );
+  let needsYouSnapshot = $state(INITIAL_NEEDS_YOU);
+  $effect(() => panel.needsYou.subscribe((next) => (needsYouSnapshot = next)));
   // The panel's rows drop items of agents that are gone, so the title counts
   // the same items.
   const needsYouCount = $derived(
-    needsYouAgentIds.filter((agentId) =>
-      panel.office.snapshot.agents.some((agent) => agent.id === agentId),
+    needsYouSnapshot.items.filter((item) =>
+      panel.office.snapshot.agents.some((agent) => agent.id === item.agent_id),
     ).length,
   );
   // The window starts without a count, so a first count of 0 sends nothing.
@@ -256,7 +250,7 @@
   }
 </script>
 
-{#snippet middle()}
+{#snippet middle(building: Building)}
   {#if boardSnapshot.notice !== null}
     <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
       <FailureMessage
@@ -272,9 +266,10 @@
     </div>
   {/if}
   {#if shownView === "office"}
-    <SceneView
+    <BuildingView
       store={panel.office}
-      {hierarchy}
+      {building}
+      needsYou={needsYouSnapshot}
       projectChoice={panel.projectChoice}
       onProjectChoice={panel.setProjectChoice}
       selectedAgentId={windowStore.state.selectedAgentId}

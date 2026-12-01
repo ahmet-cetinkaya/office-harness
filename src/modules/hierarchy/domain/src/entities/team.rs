@@ -2,6 +2,7 @@
 
 use kernel::AgentId;
 use kernel::ProjectId;
+use kernel::Timestamp;
 use uuid::Uuid;
 
 use crate::value_objects::TeamName;
@@ -13,6 +14,7 @@ pub struct Team {
     name: TeamName,
     project_id: Option<ProjectId>,
     lead_agent_id: AgentId,
+    created_at: Timestamp,
 }
 
 /// Identifier of a team, shared with the other layers.
@@ -50,12 +52,18 @@ impl TeamId {
 
 impl Team {
     #[must_use]
-    pub fn new(name: TeamName, project_id: Option<ProjectId>, lead_agent_id: AgentId) -> Self {
+    pub fn new(
+        name: TeamName,
+        project_id: Option<ProjectId>,
+        lead_agent_id: AgentId,
+        created_at: Timestamp,
+    ) -> Self {
         Self {
             id: TeamId::generate(),
             name,
             project_id,
             lead_agent_id,
+            created_at,
         }
     }
 
@@ -66,12 +74,14 @@ impl Team {
         name: TeamName,
         project_id: Option<ProjectId>,
         lead_agent_id: AgentId,
+        created_at: Timestamp,
     ) -> Self {
         Self {
             id,
             name,
             project_id,
             lead_agent_id,
+            created_at,
         }
     }
 
@@ -93,5 +103,11 @@ impl Team {
     #[must_use]
     pub fn lead_agent_id(&self) -> AgentId {
         self.lead_agent_id
+    }
+
+    /// When the team was made. The building numbers its floors by it.
+    #[must_use]
+    pub fn created_at(&self) -> Timestamp {
+        self.created_at
     }
 }

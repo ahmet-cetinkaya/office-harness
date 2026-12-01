@@ -378,15 +378,18 @@ async fn a_card_that_an_agent_writes_carries_the_placeholder_in_its_title_and_no
     let office = Office::open().await;
     let mut client = office.client().await;
     let agent_id = agent_that_runs(&office, &mut client, "writer", "sleep 60\n").await;
-    hierarchy_application::CreateTeamHandler::new(team_store(&office))
-        .handle(
-            &hierarchy_application::commands::create_team::CreateTeamRequest {
-                name: "The Team".to_owned(),
-                project_id: None,
-                lead_agent_id: agent_id.parse().expect("agent id"),
-            },
-        )
-        .expect("team");
+    hierarchy_application::CreateTeamHandler::new(
+        team_store(&office),
+        std::sync::Arc::new(office_harnessd::bridges::SystemClock),
+    )
+    .handle(
+        &hierarchy_application::commands::create_team::CreateTeamRequest {
+            name: "The Team".to_owned(),
+            project_id: None,
+            lead_agent_id: agent_id.parse().expect("agent id"),
+        },
+    )
+    .expect("team");
     let caller = caller_of(office.records_path(), "writer").await;
 
     let made = call(

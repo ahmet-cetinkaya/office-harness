@@ -222,7 +222,7 @@ test.describe("select with Space and open with Enter", () => {
     await showDetailsTab(page);
     await openView(page, "Office");
     const desk = page
-      .getByRole("region", { name: "Office scene" })
+      .getByRole("region", { name: "Office building" })
       .getByRole("button", { name: /^Bo,/ });
 
     await desk.focus();

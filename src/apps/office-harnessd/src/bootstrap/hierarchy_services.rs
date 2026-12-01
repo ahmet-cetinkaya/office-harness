@@ -34,7 +34,7 @@ use crate::bridges::{
     AgentCreatorBridge, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
     DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
     NotificationBridge, PersonReportsBridge, RoleRequestsBridge, ScheduleLabels,
-    ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge,
+    ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
 };
 use crate::server::EventHub;
 
@@ -84,6 +84,16 @@ fn directive_targets(
         .with_sleeping(agent.sleep_gate.sleeping())
         .with_hook_sessions(terminal.hook_sessions.clone()),
     )
+}
+
+/// The create-team use case: new leads come from the agent module and a new
+/// team takes the wall clock as its creation time.
+fn team_creation(
+    store: &Arc<dyn HierarchyStore>,
+    creator: &Arc<dyn AgentCreator>,
+) -> CreateTeamHandler {
+    CreateTeamHandler::new(Arc::clone(store), Arc::new(SystemClock))
+        .with_creator(Arc::clone(creator))
 }
 
 /// Runs the hierarchy migrations and builds its services. The subtree ports
@@ -153,7 +163,7 @@ pub fn build_hierarchy_services(
     let tree = Arc::new(TreeQuery::new(Arc::clone(&store)));
     let handlers = Arc::new(HierarchyHandlers::new(HierarchyUseCases {
         tree: Arc::clone(&tree),
-        create_team: CreateTeamHandler::new(Arc::clone(&store)).with_creator(Arc::clone(&creator)),
+        create_team: team_creation(&store, &creator),
         delete_team: DeleteTeamHandler::new(Arc::clone(&store)),
         place_agent: PlaceAgentHandler::new(Arc::clone(&store)),
         subtree: subtree(),

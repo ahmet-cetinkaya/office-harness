@@ -4,12 +4,11 @@ use std::sync::Arc;
 
 use hierarchy_domain::value_objects::TeamName;
 use hierarchy_domain::{Placement, Role, Team, check_placement, resolved_parent};
-use kernel::AgentId;
-use kernel::ProjectId;
+use kernel::{AgentId, ProjectId};
 
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
-use crate::common::ports::{AgentCreator, AgentSeed, CreatorError};
+use crate::common::ports::{AgentCreator, AgentSeed, CreatorError, TeamClock};
 
 /// What `team.create` carries.
 #[derive(Debug, Clone)]
@@ -33,14 +32,16 @@ pub struct CreateTeamWithLeadRequest {
 /// team row and the lead's place columns go together or not at all.
 pub struct CreateTeamHandler {
     store: Arc<dyn HierarchyStore>,
+    clock: Arc<dyn TeamClock>,
     creator: Option<Arc<dyn AgentCreator>>,
 }
 
 impl CreateTeamHandler {
     #[must_use]
-    pub fn new(store: Arc<dyn HierarchyStore>) -> Self {
+    pub fn new(store: Arc<dyn HierarchyStore>, clock: Arc<dyn TeamClock>) -> Self {
         Self {
             store,
+            clock,
             creator: None,
         }
     }
@@ -58,7 +59,12 @@ impl CreateTeamHandler {
     /// another tree rule, naming the reason.
     pub fn handle(&self, request: &CreateTeamRequest) -> Result<Team, HierarchyApplicationError> {
         let name = self.free_name(&request.name)?;
-        let team = Team::new(name, request.project_id, request.lead_agent_id);
+        let team = Team::new(
+            name,
+            request.project_id,
+            request.lead_agent_id,
+            self.clock.now(),
+        );
         let snapshot = self.store.snapshot()?;
         // The lead is checked against the current tree first, so a refusal
         // writes nothing.
@@ -87,7 +93,12 @@ impl CreateTeamHandler {
         })?;
         let name = self.free_name(&request.name)?;
         // The lead does not exist yet, so the check uses a stand-in id.
-        let stand_in = Team::new(name, request.project_id, AgentId::generate());
+        let stand_in = Team::new(
+            name,
+            request.project_id,
+            AgentId::generate(),
+            self.clock.now(),
+        );
         check_placement(&self.store.snapshot()?.rows, lead_placement(&stand_in))
             .map_err(HierarchyApplicationError::from_place)?;
         let lead_agent_id = creator

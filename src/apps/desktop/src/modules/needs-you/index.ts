@@ -9,8 +9,10 @@ export {
 } from "./state/needs-you-controller";
 export {
   EMPTY_TEXT,
+  eventText,
   groupRows,
   rowOf,
+  waitText,
   type NeedsYouGroup,
   type NeedsYouItem,
   type NeedsYouRow,

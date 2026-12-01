@@ -81,7 +81,7 @@ export const agentHeading = (page: Page): Locator =>
   page.locator("#agent-heading");
 export const statusBar = (page: Page): Locator => page.getByRole("contentinfo");
 export const officeScene = (page: Page): Locator =>
-  page.getByRole("region", { name: "Office scene" });
+  page.getByRole("region", { name: "Office building" });
 export const agentsList = (page: Page): Locator =>
   page.getByRole("region", { name: "Agents" });
 export const projectSwitcher = (page: Page): Locator =>

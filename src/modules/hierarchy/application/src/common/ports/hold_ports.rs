@@ -23,6 +23,12 @@ pub trait HoldClock: Send + Sync {
     fn steady_now(&self) -> Timestamp;
 }
 
+/// The wall time a new team takes as its creation time.
+pub trait TeamClock: Send + Sync {
+    #[must_use]
+    fn now(&self) -> Timestamp;
+}
+
 /// Keeps hold changes in the action record. The service never names an
 /// actor; the host bridge maps each call to one: `held` of a user hold and
 /// `released` use the user actor, `held` of an automatic hold (`set_by` is

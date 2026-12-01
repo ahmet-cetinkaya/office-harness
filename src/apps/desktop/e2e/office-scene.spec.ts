@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Scene e2e. Landed: floors, desks, switcher, search, empty states; the
-// keyboard traversal, announcements, and deletion focus moves (T5 a, b);
-// the reduced-motion scan (T5 c); the desk terminal embed (D5); and the
-// review acceptance tests (SC-002 shape under a search, PB-1, PB-4).
-// Still waiting for test/mock-core-extensions: departments from a seeded
-// tree and the SC-004 100-agent measurement.
+// Scene e2e of the Office view: the desks, the switcher, the search, the empty
+// states, the deletion focus moves, the reduced-motion scan, last_view writes,
+// the scale of 0005/SC-004, and the desk that opens an agent. The building's
+// floors, keys, announcements, and motion are in office-building*.spec.ts.
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -123,12 +121,12 @@ async function expectNoSeriousViolationsAtBothWidths(
 
 /** The scene's own area; the shell's switch actions stay outside it. */
 function scene(page: Page) {
-  return page.getByRole("region", { name: "Office scene" });
+  return page.getByRole("region", { name: "Office building" });
 }
 
 /** The desks inside the scene, in reading order. */
 function desks(page: Page) {
-  return scene(page).getByRole("button");
+  return scene(page).locator("button[data-agent-id]");
 }
 
 /** The SC-004 office: 100 agents across 10 projects, ten per project. */
@@ -148,30 +146,21 @@ function scaleOffice(): { agents: Agent[]; projects: Project[] } {
   return { agents, projects };
 }
 
-test("the floors show their desks with name, status, and last line", async ({
+test("the desks show name, status, and last line on the No team floor of an office with no tree", async ({
   page,
 }) => {
   await openScene(page);
 
-  const ada = desks(page).filter({ hasText: "Ada" });
-  await expect(ada).toHaveAttribute(
-    "aria-label",
-    "Ada, project Site, working, Building the site",
+  await expect(desks(page).filter({ hasText: "Ada" })).toHaveAccessibleName(
+    "Ada, working, Floor 0 · No team, last output: Building the site",
   );
-  await expect(desks(page).filter({ hasText: "Dee" })).toHaveAttribute(
-    "aria-label",
-    "Dee, exited, Bye.",
+  await expect(desks(page).filter({ hasText: "Dee" })).toHaveAccessibleName(
+    "Dee, exited, Floor 0 · No team, last output: Bye.",
   );
-  // The "No project" floor holds Dee, and the agentless floor shows its text.
   await expect(
-    scene(page).getByRole("heading", { name: "No project (1)" }),
+    scene(page).getByRole("group", { name: "Floor 0 · No team" }),
   ).toBeVisible();
-  await expect(
-    scene(page).getByRole("heading", { name: "Empty (0)" }),
-  ).toBeVisible();
-  await expect(
-    scene(page).getByText("This floor has no agents."),
-  ).toBeVisible();
+  await expect(scene(page).getByText("The office has no CEO.")).toBeVisible();
   // The desk text is the panel row's text for the same agent (SC-003 shape).
   await expect(desks(page).filter({ hasText: "Cy" })).toContainText(
     "waiting for input",
@@ -218,7 +207,7 @@ test("the desk border meets 3:1 against the floor (WCAG 1.4.11)", async ({
   expect(contrast).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST_MIN);
 });
 
-test("the switcher shows one project's floor and All projects brings the rest back", async ({
+test("the switcher shows one project's desks and All projects brings the rest back", async ({
   page,
 }) => {
   await openScene(page);
@@ -226,112 +215,13 @@ test("the switcher shows one project's floor and All projects brings the rest ba
   await page.getByLabel("Project", { exact: true }).selectOption({
     label: "Site",
   });
-  await expect(
-    scene(page).getByRole("heading", { name: "Site (2)" }),
-  ).toBeVisible();
-  await expect(
-    scene(page).getByRole("heading", { name: "Api (1)" }),
-  ).toHaveCount(0);
   await expect(desks(page)).toHaveCount(2);
+  await expect(desks(page).filter({ hasText: "Cy" })).toHaveCount(0);
 
   await page.getByLabel("Project", { exact: true }).selectOption({
     label: "All projects",
   });
   await expect(desks(page)).toHaveCount(4);
-  await expect(
-    scene(page).getByRole("heading", { name: "No project (1)" }),
-  ).toBeVisible();
-});
-
-test("the floors name their departments and the roles order the desks (FR-003)", async ({
-  page,
-}) => {
-  /** Ada is the CEO; Bo leads Backend and Cy sits in it; El leads Web with
-   * Fi in it; Dee has no team. Cy sits on Api, so its department spans two
-   * floors and shows there without its lead. */
-  const agents = [
-    agent({ project_id: "project-site" }),
-    agent({
-      id: "agent-bo",
-      name: "Bo",
-      project_id: "project-site",
-      status: "stopped",
-    }),
-    agent({
-      id: "agent-cy",
-      name: "Cy",
-      project_id: "project-api",
-      status: "waiting_for_input",
-    }),
-    agent({ id: "agent-el", name: "El", project_id: "project-api" }),
-    agent({ id: "agent-fi", name: "Fi", project_id: "project-api" }),
-    agent({ id: "agent-dee", name: "Dee", status: "exited" }),
-  ];
-  await installMockCore(page, {
-    initialState: { status: "connected" },
-    office: {
-      agents,
-      projects: PROJECTS,
-      hierarchy: {
-        ceo: { id: "agent-ada", role: "ceo" },
-        teams: [
-          {
-            id: "team-backend",
-            name: "Backend",
-            project_id: "project-site",
-            lead: { id: "agent-bo", role: "lead" },
-            members: [{ id: "agent-cy", role: "member" }],
-          },
-          {
-            id: "team-web",
-            name: "Web",
-            project_id: "project-api",
-            lead: { id: "agent-el", role: "lead" },
-            members: [{ id: "agent-fi", role: "member" }],
-          },
-        ],
-        unassigned: [],
-      },
-    },
-  });
-  await page.goto("/");
-  await openView(page, "Agents");
-  await openView(page, "Office");
-
-  const floor = (name: string) => scene(page).getByRole("region", { name });
-  // The desk's accessible name opens with the agent's name.
-  const deskNames = (area: ReturnType<typeof scene>) =>
-    area
-      .getByRole("button")
-      .evaluateAll((desks) =>
-        desks.map(
-          (desk) => desk.getAttribute("aria-label")?.split(",")[0] ?? "",
-        ),
-      );
-
-  // Departments sort by team name after the unnamed group; a department
-  // shows on every floor where one of its agents sits.
-  const api = floor("Api (3)");
-  await expect(api.getByRole("heading", { name: "Backend" })).toBeVisible();
-  await expect(api.getByRole("heading", { name: "Web" })).toBeVisible();
-  // Cy's department's lead sits on Site, so Cy is first on Api; El leads
-  // Web here, so El comes before Fi.
-  expect(await deskNames(api)).toEqual(["Cy", "El", "Fi"]);
-
-  // The unnamed group goes first on its floor with the CEO at its head,
-  // and the lead Bo heads his department alone (Cy is on Api). Dee has no
-  // team and no project, so it sits on the No project floor instead.
-  const site = floor("Site (2)");
-  await expect(site.getByRole("heading", { name: "Backend" })).toBeVisible();
-  expect(await deskNames(site)).toEqual(["Ada", "Bo"]);
-
-  // The switcher narrows to one floor with its departments intact.
-  await page.getByLabel("Project", { exact: true }).selectOption({
-    label: "Api",
-  });
-  await expect(api.getByRole("heading", { name: "Web" })).toBeVisible();
-  await expect(desks(page)).toHaveCount(3);
-  expect(await deskNames(scene(page))).toEqual(["Cy", "El", "Fi"]);
 });
 
 test("the search filters desks, focuses the match, and says when nothing matches", async ({
@@ -348,12 +238,12 @@ test("the search filters desks, focuses the match, and says when nothing matches
   await expect(desks(page)).toHaveCount(0);
   await expect(
     scene(page).getByRole("paragraph").filter({
-      hasText: "No desk matches the search.",
+      hasText: "No agent matches the search.",
     }),
   ).toBeVisible();
   // The zero-match case is heard through the one live region as well (D9).
   await expect(scene(page).getByRole("status")).toContainText(
-    "No desk matches the search.",
+    "No agent matches the search.",
   );
 
   // Spaces-only is no search: every desk is back.
@@ -396,7 +286,7 @@ test("a pushed status and line change update the desk under an active search (SC
   const updated = desks(page).filter({ hasText: "Bo" });
   await expect(updated).toHaveAttribute(
     "aria-label",
-    "Bo, project Site, starting, Rebuilt from clean.",
+    "Bo, starting, Floor 0 · No team, last output: Rebuilt from clean.",
   );
   await expect(desks(page)).toHaveCount(1);
   await expect(search).toHaveValue("bo");
@@ -449,7 +339,7 @@ test("switching views sends no agent request (PB-4, recorded calls)", async ({
   await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
   await openView(page, "Office");
   await expect(
-    page.getByRole("region", { name: "Office scene" }),
+    page.getByRole("region", { name: "Office building" }),
   ).toBeVisible();
 
   // Only settings.set rides the switch (last_view); agent.list and friends
@@ -480,7 +370,9 @@ test("the empty office says so and the shell returns to the panel", async ({
   await openView(page, "Office");
 
   await expect(
-    page.getByRole("heading", { name: "The office is empty" }),
+    scene(page)
+      .getByRole("group", { name: "Floor CEO" })
+      .getByText("The office has no agents yet."),
   ).toBeVisible();
   // The create action lives in the panel; the scene offers only the way back.
   await expect(
@@ -498,105 +390,12 @@ test("the empty office says so and the shell returns to the panel", async ({
   ).toBeVisible();
 });
 
-test("the keyboard alone moves over every desk in reading order", async ({
-  page,
-}) => {
-  await openScene(page);
-
-  // Reading order: floors sort by name, so Api (Cy) comes first, then
-  // Site (Ada, Bo), then No project (Dee). Tab walks all four desks in
-  // DOM order across floor edges; the arrows stop inside one floor.
-  const cy = desks(page).filter({ hasText: "Cy" });
-  await cy.focus();
-  await expect(cy).toBeFocused();
-
-  await page.keyboard.press("Tab");
-  await expect(desks(page).filter({ hasText: "Ada" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(desks(page).filter({ hasText: "Bo" })).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(desks(page).filter({ hasText: "Dee" })).toBeFocused();
-
-  // The arrows move inside one floor and stop at its edge, no wrap. The
-  // Site floor has two desks (Ada, Bo); the Api and No project floors
-  // have one each, so arrows hold there.
-  await desks(page).filter({ hasText: "Ada" }).focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(desks(page).filter({ hasText: "Bo" })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(desks(page).filter({ hasText: "Bo" })).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(desks(page).filter({ hasText: "Ada" })).toBeFocused();
-  await page.keyboard.press("ArrowUp");
-  await expect(desks(page).filter({ hasText: "Ada" })).toBeFocused();
-
-  // The focus mark is the shared focus-visible outline, always there.
-  const outline = await desks(page)
-    .filter({ hasText: "Ada" })
-    .evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { width: style.outlineWidth, style: style.outlineStyle };
-    });
-  expect(outline.style).not.toBe("none");
-  expect(Number.parseFloat(outline.width)).toBeGreaterThanOrEqual(2);
-
-  await expectNoSeriousViolations(page);
-});
-
-test("a pushed status change is announced with the agent's name", async ({
-  page,
-}) => {
-  await openScene(page);
-
-  const region = page
-    .locator('[role="region"][aria-labelledby="scene-heading"]')
-    .getByRole("status")
-    .first();
-  await expect(region).toHaveText("");
-
-  await page.evaluate(() => {
-    window.__mockCore.pushEvent({
-      type: "agent.status",
-      agent_id: "agent-ada",
-      status: "waiting_for_input",
-    });
-  });
-
-  await expect(region).toHaveText("Ada, waiting for input");
-});
-
-test("each scene announcement is a new node of the live region", async ({
-  page,
-}) => {
-  await openScene(page);
-  const region = page
-    .locator('[role="region"][aria-labelledby="scene-heading"]')
-    .getByRole("status")
-    .first();
-  const pushStatus = (status: string) =>
-    page.evaluate((next) => {
-      window.__mockCore.pushEvent({
-        type: "agent.status",
-        agent_id: "agent-ada",
-        status: next,
-      });
-    }, status);
-
-  await pushStatus("waiting_for_input");
-  await expect(region).toHaveText("Ada, waiting for input");
-  const first = await region.locator("span").elementHandle();
-  await pushStatus("working");
-  await expect(region).not.toHaveText("Ada, waiting for input");
-
-  expect(await first?.evaluate((node) => node.isConnected)).toBe(false);
-});
-
 test("deleting the focused desk's agent moves focus forward, back, or to the empty state", async ({
   page,
 }) => {
   await openScene(page);
 
-  // Reading order: Cy (Api), Dee (Site), Ada (Site), Bo (Site).
+  // Reading order on the No team floor: Ada, Bo, Cy, Dee.
   const ada = desks(page).filter({ hasText: "Ada" });
   const bo = desks(page).filter({ hasText: "Bo" });
   await ada.focus();
@@ -611,23 +410,18 @@ test("deleting the focused desk's agent moves focus forward, back, or to the emp
   await expect(bo).toBeFocused();
 
   // The last desk's deletion falls back to the previous one.
-  const boAgain = desks(page).filter({ hasText: "Bo" });
-  await boAgain.focus();
-  await page.evaluate(() => {
-    window.__mockCore.pushEvent({
-      type: "agent.deleted",
-      agent_id: "agent-bo",
-    });
-  });
-  await expect(desks(page).filter({ hasText: "Dee" })).toBeFocused();
-
-  // The last desk left drops the scene into its empty state heading.
   await desks(page).filter({ hasText: "Dee" }).focus();
   await page.evaluate(() => {
     window.__mockCore.pushEvent({
       type: "agent.deleted",
       agent_id: "agent-dee",
     });
+  });
+  await expect(desks(page).filter({ hasText: "Cy" })).toBeFocused();
+
+  // The last desk left drops focus to the heading of the Office view.
+  await desks(page).filter({ hasText: "Cy" }).focus();
+  await page.evaluate(() => {
     window.__mockCore.pushEvent({
       type: "agent.deleted",
       agent_id: "agent-cy",
@@ -638,7 +432,7 @@ test("deleting the focused desk's agent moves focus forward, back, or to the emp
     });
   });
   await expect(
-    page.getByRole("heading", { name: "The office is empty" }),
+    page.getByRole("heading", { name: "Office building" }),
   ).toBeFocused();
 });
 
@@ -675,11 +469,8 @@ test.describe("reduced motion (SC-007, research R5)", () => {
     // Pass 1 (deterministic): no motion-producing computed style anywhere
     // in the scene. Color/opacity-only changes are not motion (R4/R5).
     const motion = await page.evaluate(() => {
-      const sceneRoot = document.querySelector(
-        '[role="region"][aria-labelledby="scene-heading"]',
-      );
+      const sceneRoot = document.querySelector("[data-building-view]")!;
       const offenders: Array<Record<string, string>> = [];
-      if (sceneRoot === null) return offenders;
       for (const element of sceneRoot.querySelectorAll("*")) {
         const style = getComputedStyle(element);
         const transitionActive =
@@ -951,7 +742,7 @@ test.describe("T4: return and restore", () => {
 
       await openView(page, "Office");
       await expect(
-        page.getByRole("region", { name: "Office scene" }),
+        page.getByRole("region", { name: "Office building" }),
       ).toBeVisible();
 
       await openView(page, "Agents");
@@ -990,7 +781,7 @@ test.describe("T4: return and restore", () => {
     await page.goto("/");
 
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect(page.getByRole("region", { name: "Agents" })).toHaveCount(0);
   });
@@ -1013,7 +804,7 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
     await openView(page, "Agents");
@@ -1139,7 +930,7 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.__mockCore.settings.length > 0))
@@ -1183,7 +974,7 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.__mockCore.settings.length > 0))
@@ -1310,7 +1101,7 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.__mockCore.settings.length > 0))
@@ -1359,7 +1150,7 @@ test.describe("T4: return and restore", () => {
     await page.goto("/");
 
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
     // The restore of the stored project and agent is 0003's reader; this
@@ -1383,7 +1174,7 @@ test.describe("T4: return and restore", () => {
     await page.goto("/");
 
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
   });
@@ -1454,7 +1245,7 @@ test.describe("T4: return and restore", () => {
     // wins the view...
     await openView(page, "Office");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
     // ...and the writes keep flowing afterwards (the restore gate opens
@@ -1479,7 +1270,7 @@ test.describe("T4: return and restore", () => {
     await page.waitForTimeout(3_500);
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     expect(
-      await page.getByRole("region", { name: "Office scene" }).count(),
+      await page.getByRole("region", { name: "Office building" }).count(),
     ).toBe(0);
     await expect
       .poll(async () => (await writes()).at(-1))
@@ -1509,7 +1300,7 @@ test.describe("T4: return and restore", () => {
     // again, and the second mount must find the restore already under way.
     await openView(page, "Office");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await openView(page, "Agents");
 
@@ -1553,7 +1344,7 @@ test.describe("T4: return and restore", () => {
     // never happens on screen, so only the shell can run the restore.
     await openView(page, "Office");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
     const calls = (kind: string) =>
@@ -1591,62 +1382,12 @@ test.describe("T4: return and restore", () => {
       });
     expect(await lastWrite()).toMatchObject({ view: "office" });
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
     // A later switch is recorded, and no second restore starts.
     await openView(page, "Agents");
     await expect.poll(lastWrite).toMatchObject({ view: "agents" });
     expect(await lastViewReads()).toBe(1);
-  });
-
-  test("departments group the floors from the seeded tree (D2, FR-003)", async ({
-    page,
-  }) => {
-    /** Ada is the CEO on Site; Bo leads Backend and sits on Site; Cy is a
-     * Backend member on Api, so Backend spans two floors; Dee has no team. */
-    await installMockCore(page, {
-      initialState: { status: "connected" },
-      office: {
-        agents: OFFICE_AGENTS,
-        projects: PROJECTS,
-        hierarchy: {
-          ceo: { id: "agent-ada", role: "ceo" },
-          teams: [
-            {
-              id: "team-backend",
-              name: "Backend",
-              project_id: "project-site",
-              lead: { id: "agent-bo", role: "lead" },
-              members: [{ id: "agent-cy", role: "member" }],
-            },
-          ],
-          unassigned: [],
-        },
-      },
-    });
-    await page.goto("/");
-    await openView(page, "Agents");
-    await openView(page, "Office");
-
-    const floor = (name: string) => scene(page).getByRole("region", { name });
-
-    // Api floor: the cross-floor department's member sits here without Bo.
-    const api = floor("Api (1)");
-    await expect(api.getByRole("heading", { name: "Backend" })).toBeVisible();
-    await expect(api.getByRole("button", { name: /Cy/ })).toBeVisible();
-
-    // Site floor: the unnamed group first (CEO Ada, no-team Dee), then the
-    // department with its lead Bo before Cy... Cy is on Api, so Bo alone.
-    const site = floor("Site (2)");
-    const siteDesks = site.getByRole("button");
-    await expect(siteDesks).toHaveCount(2);
-    expect(await siteDesks.first().getAttribute("aria-label")).toContain("Ada");
-    await expect(site.getByRole("heading", { name: "Backend" })).toBeVisible();
-
-    // Dee (no team) sits in the unnamed group on the No project floor.
-    await expect(
-      floor("No project (1)").getByRole("button", { name: /Dee/ }),
-    ).toBeVisible();
   });
 });

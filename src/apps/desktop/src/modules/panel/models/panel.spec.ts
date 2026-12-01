@@ -85,6 +85,7 @@ describe("panel list", () => {
           id: "t",
           name: "Backend",
           project_id: null,
+          created_at: 1,
           lead: { id: "lead", role: "lead" },
           members: [{ id: "member", role: "member" }],
         },

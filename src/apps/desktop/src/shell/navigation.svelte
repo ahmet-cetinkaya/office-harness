@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { Floor } from "./building/building";
+  import FloorsList from "./building/floors-list.svelte";
   import { BOTTOM_VIEWS, VIEW_NAMES } from "./view-names";
   import { MIDDLE_VIEWS, type MiddleView } from "./window-state";
 
@@ -9,11 +11,15 @@
     /** The number to show beside a view's name, or undefined for none. */
     counts: Partial<Record<MiddleView, number>>;
     onshow: (view: MiddleView) => void;
+    /** The floors of the Office view, listed under the views. */
+    floors: readonly Floor[];
+    onshowfloor: (floorId: string) => void;
     /** The short Needs you list, between the two groups of rows. */
     children: Snippet;
   }
 
-  let { shownView, counts, onshow, children }: Props = $props();
+  let { shownView, counts, onshow, floors, onshowfloor, children }: Props =
+    $props();
 
   const topViews = MIDDLE_VIEWS.filter((view) => !BOTTOM_VIEWS.includes(view));
 </script>
@@ -45,7 +51,10 @@
   aria-label="Navigation"
   class="flex flex-col justify-between gap-6 border-b border-hair bg-s1 p-3 min-[960px]:overflow-y-auto min-[960px]:border-r min-[960px]:border-b-0"
 >
-  {@render rows(topViews)}
-  <div class="min-h-0 flex-1">{@render children()}</div>
+  <div class="flex flex-col gap-3">
+    {@render rows(topViews)}
+    <FloorsList {floors} onshow={onshowfloor} />
+  </div>
+  <div class="min-h-32 flex-1 overflow-y-auto">{@render children()}</div>
   {@render rows(BOTTOM_VIEWS)}
 </nav>

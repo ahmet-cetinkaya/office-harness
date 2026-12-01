@@ -11,6 +11,7 @@ const TREE: HierarchyTree = {
       id: "team-1",
       name: "api",
       project_id: null,
+      created_at: 1,
       lead: { id: "lead-1", role: "lead" },
       members: [],
     },

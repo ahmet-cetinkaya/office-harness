@@ -9,6 +9,7 @@ const BACKEND = {
   id: "team-a",
   name: "Backend",
   project_id: null,
+  created_at: 1,
   lead: { id: "lead-1", role: "lead" as const },
   members: [{ id: "member-1", role: "member" as const }],
 };

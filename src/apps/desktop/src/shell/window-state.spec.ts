@@ -9,7 +9,6 @@ import {
   openView,
   restoreWindowState,
   selectAgent,
-  setProjectChoice,
   setSearch,
   showAgentTab,
   terminalAgentId,
@@ -77,15 +76,14 @@ describe("window state views", () => {
 describe("window state agents", () => {
   const base = openView(initialWindowState(), "tasks");
 
-  test("openAgent selects, shows the Terminal tab, and keeps view and project", () => {
-    const state = setProjectChoice(showAgentTab(base, "files"), "p-site");
+  test("openAgent selects, shows the Terminal tab, and keeps the view", () => {
+    const state = showAgentTab(base, "files");
     const origin = { kind: "desk", id: "agent-ada" };
     const opened = openAgent(state, "agent-ada", origin);
     expect(opened.selectedAgentId).toBe("agent-ada");
     expect(opened.agentTab).toBe("terminal");
     expect(opened.origin).toBe(origin);
     expect(opened.middleView).toBe("tasks");
-    expect(opened.projectChoice).toBe("p-site");
   });
 
   test("openAgent without an origin clears the old one", () => {
@@ -150,14 +148,13 @@ describe("window state and the last view", () => {
     agent_tab: "files" as const,
   };
 
-  test("a stored view restores the view, the tab, the agent, and the project", () => {
+  test("a stored view restores the view, the tab, and the agent", () => {
     const state = restoreWindowState(stored, PROJECTS, AGENTS);
     expect(state.middleView).toBe("agents");
     expect(state.openTabs).toEqual(["office", "agents"]);
     expect(state.lastBrowseView).toBe("agents");
     expect(state.agentTab).toBe("files");
     expect(state.selectedAgentId).toBe("agent-ada");
-    expect(state.projectChoice).toBe("p-site");
   });
 
   test("a deleted agent and a deleted project restore no selection", () => {
@@ -167,7 +164,6 @@ describe("window state and the last view", () => {
       AGENTS,
     );
     expect(state.selectedAgentId).toBeNull();
-    expect(state.projectChoice).toBeNull();
   });
 
   test("the stored value has the last browse view and the tab", () => {
@@ -175,8 +171,8 @@ describe("window state and the last view", () => {
       selectAgent(openView(initialWindowState(), "agents"), "a"),
       "details",
     );
-    expect(toLastView(openView(state, "tasks"))).toEqual({
-      project: null,
+    expect(toLastView(openView(state, "tasks"), "p-site")).toEqual({
+      project: "p-site",
       agent: "a",
       terminal_open: false,
       view: "agents",
@@ -186,7 +182,7 @@ describe("window state and the last view", () => {
 
   test("terminal_open is true when the tab is the terminal", () => {
     const state = openAgent(initialWindowState(), "a");
-    expect(toLastView(state).terminal_open).toBe(true);
-    expect(toLastView(state).agent_tab).toBe("terminal");
+    expect(toLastView(state, null).terminal_open).toBe(true);
+    expect(toLastView(state, null).agent_tab).toBe("terminal");
   });
 });

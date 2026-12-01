@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { CoreClient } from "../../../core/api";
-import type { LastView } from "../../notification";
+import type { CoreClient } from "../core/api";
+import type { LastView } from "../modules/notification";
 
 const WRITE_INTERVAL_MS = 1_000;
 const SETTING_KEY = "last_view";
@@ -10,7 +10,7 @@ const SETTING_KEY = "last_view";
  * Writes `last_view` through `settings.set` at most once per second (D6):
  * the first write of a window goes out at once, a write inside the window
  * is held and flushed at the window's end, so the final state always
- * lands. This is the scene-owned writer standing in for the 0003 T7 panel
+ * lands. This is the window's writer standing in for the 0003 T7 panel
  * writer, which is not on `main` yet (research R1); when that lands, both
  * call sites unify behind it and this module folds away.
  */

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import { createLastViewWriter } from "./last-view";
+import { createLastViewWriter } from "./last-view-writer";
 
 type Recorded = Array<{ key: string; value: string }>;
 

@@ -50,15 +50,18 @@ fn store_of(office: &Office) -> Arc<dyn HierarchyStore> {
 }
 
 fn place_lead_with_team(office: &Office, lead: &str) {
-    hierarchy_application::CreateTeamHandler::new(store_of(office))
-        .handle(
-            &hierarchy_application::commands::create_team::CreateTeamRequest {
-                name: "The Team".to_owned(),
-                project_id: None,
-                lead_agent_id: lead.parse().expect("agent id"),
-            },
-        )
-        .expect("team");
+    hierarchy_application::CreateTeamHandler::new(
+        store_of(office),
+        std::sync::Arc::new(office_harnessd::bridges::SystemClock),
+    )
+    .handle(
+        &hierarchy_application::commands::create_team::CreateTeamRequest {
+            name: "The Team".to_owned(),
+            project_id: None,
+            lead_agent_id: lead.parse().expect("agent id"),
+        },
+    )
+    .expect("team");
 }
 
 fn place_member(office: &Office, member: &str, lead: &str) {

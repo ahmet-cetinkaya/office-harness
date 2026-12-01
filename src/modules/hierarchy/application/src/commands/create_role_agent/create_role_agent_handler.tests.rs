@@ -318,6 +318,7 @@ fn a_member_without_a_folder_takes_its_teams_project() {
         hierarchy_domain::TeamName::parse("Backend").expect("name"),
         Some(project),
         family.lead,
+        kernel::Timestamp::from_unix_millis(0),
     );
     let tree_writes = Mutex::new(());
     let tree = TreeExclusion::new(&tree_writes);
@@ -348,6 +349,7 @@ fn a_project_other_than_the_teams_is_refused_and_the_teams_own_passes() {
         hierarchy_domain::TeamName::parse("Backend").expect("name"),
         Some(project),
         family.lead,
+        kernel::Timestamp::from_unix_millis(0),
     );
     let tree_writes = Mutex::new(());
     let tree = TreeExclusion::new(&tree_writes);

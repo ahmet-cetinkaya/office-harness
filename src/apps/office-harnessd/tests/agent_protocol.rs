@@ -469,6 +469,33 @@ async fn the_last_view_is_stored_and_read_back() {
 }
 
 #[tokio::test]
+async fn a_last_view_with_keys_the_server_does_not_know_is_stored_and_read_back() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let value = json!({
+        "project": null,
+        "agent": null,
+        "terminal_open": false,
+        "view": "scene",
+        "regions": {"left": 280},
+    })
+    .to_string();
+
+    let set = call(
+        &mut client,
+        1,
+        "settings.set",
+        json!({"key": "last_view", "value": value}),
+    )
+    .await;
+    assert_eq!(set["result"], json!({"key": "last_view", "value": value}));
+
+    let read = call(&mut client, 2, "settings.get", json!({"key": "last_view"})).await;
+    assert_eq!(read["result"]["value"], value);
+    office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn a_last_view_that_is_oversize_or_not_the_shape_is_refused() {
     let office = Office::open().await;
     let mut client = office.client().await;
