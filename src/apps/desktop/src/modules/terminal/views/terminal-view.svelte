@@ -276,7 +276,7 @@
   });
 </script>
 
-<section aria-label="Terminal" class="flex flex-col gap-2">
+<section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col gap-2">
   <h3
     id="terminal-heading"
     bind:this={heading}
@@ -321,6 +321,6 @@
     bind:this={host}
     role="group"
     aria-label={`Live terminal of ${agentName}`}
-    class="h-96 overflow-hidden rounded-md bg-term p-2"
+    class="min-h-96 flex-1 overflow-hidden rounded-md bg-term p-2"
   ></div>
 </section>

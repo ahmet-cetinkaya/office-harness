@@ -4,17 +4,12 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
-    AgentDetails,
     AgentFormDialog,
     ConfirmDialog,
-    creatorText,
     isActive,
     ProjectFormDialog,
     ProjectList,
-    WorktreeDeleteDialog,
     type Project,
-    type WorktreeChoice,
-    type WorktreeStatus,
   } from "../../agent";
   import {
     INITIAL_HIERARCHY,
@@ -22,7 +17,6 @@
     type HierarchyController,
   } from "../../hierarchy";
   import {
-    automaticHoldText,
     holdOfAgent,
     INITIAL_HOLD,
     type FailureText,
@@ -34,15 +28,12 @@
     type NotificationSnapshot,
   } from "../../notification";
   import {
-    focusHeadingUnlessRunning,
     INITIAL_NEEDS_YOU,
     NeedsYouSection,
     type NeedsYouSnapshot,
   } from "../../needs-you";
-  import { FileViewDialog } from "../../files";
   import { interruptedCount, ResumeAction } from "../../resume";
   import { SweepStatus } from "../../sweep";
-  import { SaveAsTemplateDialog } from "../../template";
   import {
     isJumpUnbound,
     pressedAppShortcut,
@@ -66,9 +57,11 @@
     store: PanelStore;
     /** The 0002 tree that gives each row its role and team (D10). */
     hierarchy: HierarchyController;
+    /** The agent region, which shows the agent that a row opens. */
+    agentRegion: HTMLElement | null;
   }
 
-  let { store, hierarchy: treeController }: Props = $props();
+  let { store, hierarchy: treeController, agentRegion }: Props = $props();
 
   const office = $derived(store.office.snapshot);
   const controller = $derived(store.office.controller);
@@ -93,9 +86,6 @@
   $effect(() => store.hold.subscribe((next) => (holdSnapshot = next)));
   const holds = $derived(holdSnapshot.state);
   let officeHoldFailure = $state<FailureText>(null);
-  /** The last agent hold refusal and the agent it came from, so that it
-   * does not show on the details of another agent. */
-  let agentHoldFailure = $state<{ agentId: string; text: string } | null>(null);
 
   // Needs you is a plain value too, so it subscribes the same way. The tick
   // moves its clock, and the effect's cleanup stops it with the view.
@@ -172,57 +162,7 @@
   let createAgentInProject = $state<string | null>(null);
   let isCreatingProject = $state(false);
   let isSwitchingAgent = $state(false);
-  /** The agent that the "save as template" dialog reads, or null when closed. */
-  let templateSourceAgentId = $state<string | null>(null);
-  /** The agent whose file view is open (0016), or null. */
-  let filesAgentId = $state<string | null>(null);
   let projectToDelete = $state<Project | null>(null);
-  let detailArea = $state<HTMLElement | null>(null);
-
-  /** The agent whose delete waits on the worktree question (0010, FR-005). */
-  let worktreeQuestion = $state<{
-    agentId: string;
-    name: string;
-    statuses: WorktreeStatus[];
-  } | null>(null);
-
-  // An agent with a worktree is asked about it first; the dialog is also the
-  // delete confirmation, so the details skip their own for these agents.
-  async function deleteAgent(agentId: string): Promise<void> {
-    const agent = office.agents.find((known) => known.id === agentId);
-    if (agent?.worktree) {
-      const statuses = await controller.worktreeStatus([agentId]);
-      if (statuses === null) return;
-      if (statuses.length > 0) {
-        worktreeQuestion = { agentId, name: agent.name, statuses };
-        return;
-      }
-    }
-    await removeAgent(agentId);
-  }
-
-  async function answerWorktrees(choice: WorktreeChoice): Promise<void> {
-    if (worktreeQuestion === null) return;
-    const { agentId } = worktreeQuestion;
-    worktreeQuestion = null;
-    const outcome = await removeAgent(agentId, choice);
-    if (outcome === "changed") await deleteAgent(agentId);
-  }
-
-  // The deleted agent's controls are gone, so focus would fall to the page.
-  async function removeAgent(
-    agentId: string,
-    choice?: WorktreeChoice,
-  ): Promise<"deleted" | "changed" | "refused"> {
-    const outcome = await controller.deleteAgent(agentId, choice);
-    await tick();
-    if (office.agents.some((agent) => agent.id === agentId))
-      return outcome.kind;
-    const headingId =
-      office.agents.length > 0 ? AGENTS_HEADING_ID : EMPTY_HEADING_ID;
-    document.getElementById(headingId)?.focus();
-    return outcome.kind;
-  }
 
   function deleteProject(): void {
     if (projectToDelete === null) return;
@@ -231,27 +171,32 @@
     void controller.deleteProject(id);
   }
 
+  const AGENT_HEADING_SELECTOR = "#agent-heading";
+
   /**
-   * A row click or a shortcut opens the agent's terminal in the detail area
+   * A row click or a shortcut opens the agent's terminal in the agent region
    * (FR-004). A freshly mounted terminal focuses itself once the attach
    * answers; an already open one takes focus here, because nothing remounts
-   * for it. The store's select reads the agent's notifications (FR-009).
+   * for it. An agent that is not running has no typing, so focus goes to the
+   * region heading. The store's select reads the agent's notifications
+   * (FR-009).
    */
-  function openAgent(agentId: string): void {
+  async function openAgent(agentId: string): Promise<void> {
     const wasSelected = office.selectedAgentId === agentId;
     controller.select(agentId);
-    if (wasSelected) {
-      void tick().then(() => {
-        detailArea?.querySelector("textarea")?.focus();
-      });
+    await tick();
+    if (!isAgentActive(agentId)) {
+      agentRegion?.querySelector<HTMLElement>(AGENT_HEADING_SELECTOR)?.focus();
+    } else if (wasSelected) {
+      agentRegion?.querySelector("textarea")?.focus();
     }
   }
 
   /**
    * The jump opens the top item's agent through the same path as the
    * switcher, so a project that the choice hides does not matter (0008 D5).
-   * An empty project shows no detail area, so the view shows all projects
-   * first and the terminal has a place to render.
+   * An empty project shows no agent list, so the view shows all projects
+   * first.
    */
   async function jumpToTopAgent(): Promise<void> {
     const agentId = store.needsYou.takeTop((id) =>
@@ -262,12 +207,7 @@
       store.setProjectChoice(ALL_PROJECTS);
       await tick();
     }
-    openAgent(agentId);
-    await focusHeadingUnlessRunning(detailArea, isAgentActive(agentId));
-  }
-
-  function nameOfAgent(agentId: string): string {
-    return office.agents.find((agent) => agent.id === agentId)?.name ?? "agent";
+    await openAgent(agentId);
   }
 
   function isAgentActive(agentId: string): boolean {
@@ -280,14 +220,6 @@
     // Undefined: the controller ignored the press, the request in flight
     // still owns the failure text.
     if (failure !== undefined) officeHoldFailure = failure;
-  }
-
-  async function showAgentHoldResult(
-    agentId: string,
-    request: Promise<FailureText>,
-  ): Promise<void> {
-    const text = await request;
-    agentHoldFailure = text === null ? null : { agentId, text };
   }
 
   /**
@@ -319,7 +251,7 @@
     }
     if (pressed.position === null) return;
     const agent = shown[pressed.position - 1];
-    if (agent !== undefined) openAgent(agent.id);
+    if (agent !== undefined) void openAgent(agent.id);
   }
 
   $effect(() => {
@@ -329,7 +261,7 @@
 
   function chooseFromSwitcher(agentId: string): void {
     isSwitchingAgent = false;
-    openAgent(agentId);
+    void openAgent(agentId);
   }
 
   /**
@@ -417,6 +349,7 @@
       >
         <h2
           id={EMPTY_HEADING_ID}
+          data-view-heading
           tabindex="-1"
           class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
         >
@@ -438,6 +371,7 @@
       >
         <h2
           id="panel-empty-project-heading"
+          data-view-heading
           tabindex="-1"
           class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
         >
@@ -449,92 +383,35 @@
         </Button>
       </section>
     {:else}
-      <div class="grid gap-6 md:grid-cols-[20rem_minmax(0,1fr)]">
-        <div class="flex flex-col gap-6">
-          {@render needsYouSection()}
-          <section
-            aria-labelledby={AGENTS_HEADING_ID}
-            class="flex flex-col gap-2"
+      <div class="flex flex-col gap-6">
+        {@render needsYouSection()}
+        <section
+          aria-labelledby={AGENTS_HEADING_ID}
+          class="flex flex-col gap-2"
+        >
+          <h2
+            id={AGENTS_HEADING_ID}
+            data-view-heading
+            tabindex="-1"
+            class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
           >
-            <h2
-              id={AGENTS_HEADING_ID}
-              tabindex="-1"
-              class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
-            >
-              Agents
-            </h2>
-            <ul class="flex flex-col gap-2">
-              {#each shown as agent (agent.id)}
-                {@const isStopping = office.stoppingAgentIds.has(agent.id)}
-                <AgentRow
-                  {agent}
-                  projectName={projectNameOf(agent, office.projects)}
-                  hierarchy={agentHierarchy(treeSnapshot.tree, agent.id)}
-                  {isStopping}
-                  isSelected={agent.id === office.selectedAgentId}
-                  isOnHold={holdOfAgent(holds, agent.id) !== null}
-                  onopen={openAgent}
-                />
-              {/each}
-            </ul>
-          </section>
-        </div>
-        <div bind:this={detailArea}>
-          {#if office.selectedAgentId !== null && office.details !== null}
-            {@const selected = office.agents.find(
-              (agent) => agent.id === office.selectedAgentId,
-            )}
-            {#if selected !== undefined}
-              {@const agentId = selected.id}
-              {#key agentId}
-                <AgentDetails
-                  {client}
-                  sleep={store.sleep}
-                  agent={selected}
-                  details={office.details}
-                  statusDetail={office.statusDetails[agentId] ?? null}
-                  projectName={projectNameOf(selected, office.projects)}
-                  creatorName={selected.temp
-                    ? creatorText(selected.temp.creator, office.agents)
-                    : null}
-                  isBusy={office.isBusy}
-                  isStopping={office.stoppingAgentIds.has(agentId)}
-                  isOnHold={holdOfAgent(holds, agentId) !== null}
-                  holdNote={automaticHoldText(holdOfAgent(holds, agentId))}
-                  holdFailure={agentHoldFailure?.agentId === agentId
-                    ? agentHoldFailure.text
-                    : null}
-                  onhold={() =>
-                    void showAgentHoldResult(
-                      agentId,
-                      store.hold.holdAgent(agentId),
-                    )}
-                  onrelease={() =>
-                    void showAgentHoldResult(
-                      agentId,
-                      store.hold.releaseAgent(agentId),
-                    )}
-                  onstart={() => void controller.startAgent(agentId)}
-                  onstop={() => void controller.stopAgent(agentId)}
-                  onnewtask={() => void controller.startNewTask(agentId)}
-                  oncontinue={(sessionId) =>
-                    void controller.continueSession(agentId, sessionId)}
-                  ondelete={() => void deleteAgent(agentId)}
-                  onsaveadditions={(additions) =>
-                    controller.saveAdditions(agentId, additions)}
-                  onsavetask={(text) => controller.saveTask(agentId, text)}
-                  onsaveastemplate={() => (templateSourceAgentId = agentId)}
-                  onbrowsefiles={() => (filesAgentId = agentId)}
-                  onretry={controller.retryDetails}
-                />
-              {/key}
-            {/if}
-          {:else}
-            <p class="text-mut">
-              Choose an agent to open its terminal, details, and action record.
-            </p>
-          {/if}
-        </div>
+            Agents
+          </h2>
+          <ul class="flex flex-col gap-2">
+            {#each shown as agent (agent.id)}
+              {@const isStopping = office.stoppingAgentIds.has(agent.id)}
+              <AgentRow
+                {agent}
+                projectName={projectNameOf(agent, office.projects)}
+                hierarchy={agentHierarchy(treeSnapshot.tree, agent.id)}
+                {isStopping}
+                isSelected={agent.id === office.selectedAgentId}
+                isOnHold={holdOfAgent(holds, agent.id) !== null}
+                onopen={(agentId) => void openAgent(agentId)}
+              />
+            {/each}
+          </ul>
+        </section>
       </div>
     {/if}
     <ProjectList
@@ -553,33 +430,6 @@
     onsubmit={controller.createAgent}
     onworktreeinfo={controller.worktreeInfo}
     onclose={closeAgentForm}
-  />
-{/if}
-{#if templateSourceAgentId !== null}
-  {@const sourceId = templateSourceAgentId}
-  <SaveAsTemplateDialog
-    controller={store.templates}
-    agentId={sourceId}
-    agentName={nameOfAgent(sourceId)}
-    onclose={() => (templateSourceAgentId = null)}
-  />
-{/if}
-{#if filesAgentId !== null}
-  {@const browsedId = filesAgentId}
-  <FileViewDialog
-    {client}
-    agentId={browsedId}
-    agentName={nameOfAgent(browsedId)}
-    onclose={() => (filesAgentId = null)}
-  />
-{/if}
-{#if worktreeQuestion !== null}
-  <WorktreeDeleteDialog
-    title={`Delete ${worktreeQuestion.name}?`}
-    body="This removes the agent, its office additions, and its session list. A running session ends."
-    statuses={worktreeQuestion.statuses}
-    onanswer={(choice) => void answerWorktrees(choice)}
-    oncancel={() => (worktreeQuestion = null)}
   />
 {/if}
 {#if isSwitchingAgent}

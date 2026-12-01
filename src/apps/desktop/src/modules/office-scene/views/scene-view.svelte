@@ -342,7 +342,12 @@
   aria-labelledby="scene-heading"
   class="mx-auto flex max-w-6xl flex-col gap-6 p-6"
 >
-  <h1 id="scene-heading" class="text-2xl font-semibold text-fg">
+  <h1
+    id="scene-heading"
+    data-view-heading
+    tabindex="-1"
+    class="text-2xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+  >
     Office scene
   </h1>
 
@@ -373,6 +378,7 @@
     >
       <h2
         id={EMPTY_HEADING_ID}
+        data-view-heading
         tabindex="-1"
         class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
       >

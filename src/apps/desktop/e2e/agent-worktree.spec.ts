@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { openView } from "./support/navigation";
+import { openView, openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const REPOSITORY = "/work/repo";
@@ -142,7 +142,8 @@ test("turning the choice on sends the base and the branch name, and the details 
     base: "develop",
     branch_name: "office-harness/ada",
   });
-  const details = page.getByRole("region", { name: "Ada" });
+  await openAgentTab(page, "Details");
+  const details = page.getByRole("region", { name: "Details" });
   await expect(details.getByText("Branch", { exact: true })).toBeVisible();
   await expect(details.getByText("office-harness/ada")).toBeVisible();
   await expect(details.getByText("develop", { exact: true })).toBeVisible();
@@ -158,6 +159,7 @@ test("a delete asks keep or remove, keep is focused, and keeping lists the kept 
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
   await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openAgentTab(page, "Details");
 
   await pressOn(page, "Delete agent");
   const dialog = page.getByRole("dialog", { name: "Delete Ada?" });
@@ -188,6 +190,7 @@ test("removing a worktree with changes asks again with the counts, and cancel ke
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
   await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openAgentTab(page, "Details");
 
   await pressOn(page, "Delete agent");
   await pressOn(page, "Remove worktrees");

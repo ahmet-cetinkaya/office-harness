@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { AgentTab } from "../modules/notification";
 import {
   closeView as closeViewIn,
   initialWindowState,
   openView as openViewIn,
+  showAgentTab as showAgentTabIn,
   type MiddleView,
 } from "./window-state";
 
@@ -23,6 +25,9 @@ export function createWindowStore() {
     },
     closeView(view: MiddleView): void {
       state = closeViewIn(state, view);
+    },
+    showAgentTab(tab: AgentTab): void {
+      state = showAgentTabIn(state, tab);
     },
   };
 }

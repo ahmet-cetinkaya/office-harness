@@ -4,7 +4,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { navigationRow, openView, shownView } from "./support/navigation";
+import {
+  navigationRow,
+  openView,
+  shownView,
+  openAgentTab,
+} from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const INVALID_LIMIT_MESSAGE =
@@ -250,7 +255,7 @@ test.describe("agent hold", () => {
   }) => {
     await openPanel(page);
     await page.getByRole("button", { name: "Ada, working" }).click();
-    const details = page.getByRole("region", { name: "Ada" });
+    const details = page.getByRole("complementary", { name: "Agent" });
 
     await pressByKeyboard(page, "Hold agent");
 
@@ -307,7 +312,8 @@ test.describe("agent hold", () => {
       window.__mockCore.autoHold("agent-ada", "directives sent by one agent"),
     );
 
-    const details = page.getByRole("region", { name: "Ada" });
+    await openAgentTab(page, "Details");
+    const details = page.getByRole("region", { name: "Details" });
     await expect(
       page.getByRole("button", { name: "Ada, working, on hold" }),
     ).toBeVisible();
@@ -368,7 +374,12 @@ test.describe("live region", () => {
     // Selecting an agent marks its notifications read, which publishes the
     // notification snapshot again with its old announcement.
     await page.getByRole("button", { name: /^Ada, working/ }).click();
-    await expect(page.getByRole("region", { name: "Ada" })).toBeVisible();
+    await expect(
+      page.getByRole("complementary", { name: "Agent" }).getByRole("heading", {
+        name: "Ada",
+        level: 2,
+      }),
+    ).toBeVisible();
     await expect(region).toHaveText(OFFICE_ON_HOLD);
   });
 });

@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const SWEEP_TEXT = "Ending processes left from the last run";
@@ -197,6 +198,7 @@ test.describe("orphan sweep (0017)", () => {
     );
 
     await page.getByRole("button", { name: /^Ada, interrupted/ }).click();
+    await openAgentTab(page, "Details");
     const record = page.getByRole("region", { name: "Action record" });
 
     await expect(record).toContainText(

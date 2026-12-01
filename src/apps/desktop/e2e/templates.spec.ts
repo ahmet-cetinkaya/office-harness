@@ -11,7 +11,7 @@ import {
   type TemplateFilesOptions,
   type TemplateSeed,
 } from "./support/mock-core";
-import { navigationRow, openView } from "./support/navigation";
+import { navigationRow, openView, openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const WORK_FOLDER = "/work/office";
@@ -192,6 +192,7 @@ test("saves an agent as a template from its details", async ({ page }) => {
   });
   await openView(page, "Agents");
   await activate(page, page.getByRole("button", { name: /^Ada,/ }));
+  await openAgentTab(page, "Details");
   await activateButton(page, "Save as template");
 
   const dialog = page.getByRole("dialog", { name: "Save Ada as a template" });
@@ -647,6 +648,7 @@ test("an agent's details show a variable without a value as no value", async ({
   await openView(page, "Agents");
 
   await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openAgentTab(page, "Settings");
 
   const saved = page.getByRole("region", {
     name: "Saved environment variables",
@@ -677,6 +679,7 @@ test("an agent's details show every saved variable, even two with one name", asy
   await openView(page, "Agents");
 
   await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openAgentTab(page, "Settings");
 
   const saved = page.getByRole("region", {
     name: "Saved environment variables",

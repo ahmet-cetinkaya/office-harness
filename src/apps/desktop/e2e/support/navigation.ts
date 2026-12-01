@@ -21,3 +21,14 @@ export async function openView(
 export function shownView(page: Page, name: string): Locator {
   return page.getByRole("main", { name, exact: true });
 }
+
+/** Shows a tab of the selected agent in the agent region. */
+export async function openAgentTab(
+  page: Page,
+  name: "Terminal" | "Details" | "Settings" | "Files",
+): Promise<void> {
+  await page
+    .getByRole("tablist", { name: "Agent parts" })
+    .getByRole("tab", { name })
+    .click();
+}

@@ -40,7 +40,7 @@
 
 <nav
   aria-label="Navigation"
-  class="flex flex-col justify-between gap-6 border-b border-hair bg-s1 p-3 min-[960px]:border-r min-[960px]:border-b-0"
+  class="flex flex-col justify-between gap-6 border-b border-hair bg-s1 p-3 min-[960px]:overflow-y-auto min-[960px]:border-r min-[960px]:border-b-0"
 >
   {@render rows(topViews)}
   {@render rows(BOTTOM_VIEWS)}

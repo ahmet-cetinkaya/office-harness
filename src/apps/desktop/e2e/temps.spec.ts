@@ -5,7 +5,12 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { FinishedTemp } from "../src/modules/temps/models/temps";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { navigationRow, openView, shownView } from "./support/navigation";
+import {
+  navigationRow,
+  openView,
+  shownView,
+  openAgentTab,
+} from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const REPOSITORY = "/work/repo";
@@ -375,8 +380,9 @@ test.describe("temp details", () => {
   }) => {
     await openOffice(page, seededTemps);
     await page.getByRole("button", { name: /^Scout, working/ }).click();
+    await openAgentTab(page, "Details");
 
-    const details = page.getByRole("region", { name: "Scout" });
+    const details = page.getByRole("region", { name: "Details" });
     await expect(details.getByText("Temp", { exact: true })).toBeVisible();
     await expect(details).toContainText(OBJECTIVE);
     await expect(details).toContainText("Created by the person");
@@ -387,7 +393,7 @@ test.describe("temp details", () => {
   }) => {
     await openOffice(page, seededTemps);
     await page.getByRole("button", { name: /^Scout, working/ }).click();
-    const details = page.getByRole("region", { name: "Scout" });
+    const details = page.getByRole("complementary", { name: "Agent" });
 
     await details.getByRole("button", { name: "Stop agent" }).click();
     const confirm = page.getByRole("dialog", { name: "End Scout?" });

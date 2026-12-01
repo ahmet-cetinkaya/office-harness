@@ -12,7 +12,9 @@
     visibleAgents,
     type PanelStore,
   } from "../modules/panel";
+  import type { HierarchyController } from "../modules/hierarchy";
   import { INITIAL_SWEEP, SWEEP_RUNNING_TEXT } from "../modules/sweep";
+  import AgentRegion from "./agent-region/agent-region.svelte";
   import Navigation from "./navigation.svelte";
   import StatusBar from "./status-bar.svelte";
   import ViewTabs from "./view-tabs.svelte";
@@ -22,10 +24,13 @@
 
   interface Props {
     store: PanelStore;
+    hierarchy: HierarchyController;
     windowStore: WindowStore;
     needsYouCount: number;
     /** The screen of the shown middle view. */
     middle: Snippet;
+    /** The agent region's element, for the views that open an agent in it. */
+    agentRegion?: HTMLElement | null;
   }
 
   // One computer runs the office (0031/A8), and the server answers the
@@ -33,7 +38,14 @@
   const MACHINE_NAME = "This computer";
   const SERVER_TEXT = "Server running";
 
-  let { store, windowStore, needsYouCount, middle }: Props = $props();
+  let {
+    store,
+    hierarchy,
+    windowStore,
+    needsYouCount,
+    middle,
+    agentRegion = $bindable(null),
+  }: Props = $props();
 
   let notifications = $state<NotificationSnapshot>(INITIAL_NOTIFICATIONS);
   $effect(() =>
@@ -59,6 +71,7 @@
   // at its heading, which is the first focus target of the view.
   const VIEWS_WITH_OWN_FOCUS: readonly MiddleView[] = ["office", "agents"];
   const VIEW_HEADING = "h2[tabindex='-1']";
+  const OWN_VIEW_HEADING = "[data-view-heading]";
   let main = $state<HTMLElement | null>(null);
 
   async function showView(view: MiddleView): Promise<void> {
@@ -66,6 +79,14 @@
     if (VIEWS_WITH_OWN_FOCUS.includes(view)) return;
     await tick();
     main?.querySelector<HTMLElement>(VIEW_HEADING)?.focus();
+  }
+
+  // The heading that names the view, for a focus that its place lost.
+  function focusMiddleHeading(): void {
+    const heading =
+      main?.querySelector<HTMLElement>(OWN_VIEW_HEADING) ??
+      main?.querySelector<HTMLElement>(VIEW_HEADING);
+    heading?.focus();
   }
 
   // The closed tab's controls are gone, so focus moves to the tab that shows.
@@ -77,10 +98,10 @@
 </script>
 
 <div
-  class="grid min-h-dvh grid-cols-1 bg-bg min-[960px]:grid-cols-[14rem_minmax(0,1fr)_minmax(0,31rem)]"
+  class="grid min-h-dvh grid-cols-1 bg-bg min-[960px]:h-dvh min-[960px]:grid-cols-[14rem_minmax(0,1fr)_minmax(0,31rem)] min-[960px]:grid-rows-[minmax(0,1fr)_auto]"
 >
   <Navigation {shownView} {counts} onshow={showView} />
-  <div class="flex min-w-0 flex-col">
+  <div class="flex min-w-0 flex-col min-[960px]:overflow-y-auto">
     <main
       bind:this={main}
       aria-label={VIEW_NAMES[shownView]}
@@ -96,14 +117,11 @@
     </main>
   </div>
   <aside
+    bind:this={agentRegion}
     aria-label="Agent"
-    class="border-t border-hair bg-s1 p-4 min-[960px]:border-t-0 min-[960px]:border-l"
+    class="border-t border-hair bg-s1 p-4 min-[960px]:overflow-y-auto min-[960px]:border-t-0 min-[960px]:border-l"
   >
-    <h2 class="text-lg font-medium text-fg">Agent</h2>
-    <p class="text-sm text-mut">
-      The agent region has no tabs yet. The selected agent still opens in the
-      middle view.
-    </p>
+    <AgentRegion {store} {hierarchy} {windowStore} {focusMiddleHeading} />
   </aside>
   <div class="min-[960px]:col-span-3">
     <StatusBar

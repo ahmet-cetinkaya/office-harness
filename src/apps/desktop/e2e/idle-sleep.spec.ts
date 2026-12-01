@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { navigationRow, openView } from "./support/navigation";
+import { navigationRow, openView, openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const AGENT_ID = "11111111-2222-4333-8444-555555555555";
@@ -257,17 +257,18 @@ test.describe("an asleep agent", () => {
   test("Wake in the details wakes the agent", async ({ page }) => {
     await openAsleepTerminal(page);
 
+    await openAgentTab(page, "Details");
     await page
-      .getByRole("heading", { name: "Ada", level: 2 })
-      .locator("..")
+      .getByRole("region", { name: "Details" })
       .getByRole("button", { name: "Wake" })
       .click();
 
-    await expect(wakeResult(page)).toHaveText("Continued");
+    await expect(page.getByText(/Woke by user/)).toBeVisible();
     expect(await requests(page, "wake.start")).toEqual([
       { agent_id: AGENT_ID },
     ]);
-    await expect(page.getByText(/Woke by user/)).toBeVisible();
+    await openAgentTab(page, "Terminal");
+    await expect(wakeResult(page)).toHaveText("Continued");
   });
 
   test("Wake in the scene desk terminal wakes the agent", async ({ page }) => {
@@ -310,6 +311,7 @@ test.describe("wake results", () => {
       .click();
 
     await expect(wakeResult(page)).toHaveText(`New session: ${REFUSED_REASON}`);
+    await openAgentTab(page, "Details");
     await expect(
       page.getByText(`Reason: new session: ${REFUSED_REASON}`),
     ).toBeVisible();

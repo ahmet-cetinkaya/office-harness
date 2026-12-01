@@ -2,7 +2,6 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import type { CoreClient } from "../../../core/api";
   import { ActionRecord } from "../../audit";
   import { AGENT_ON_HOLD_TEXT } from "../../hold";
   import {
@@ -11,12 +10,10 @@
     isWakeBusy,
     type SleepController,
   } from "../../sleep";
-  import { TerminalView } from "../../terminal";
   import {
     isActive,
     shownStatusText,
     statusSourceText,
-    type Additions,
     type Agent,
   } from "../models/agent";
   import {
@@ -25,13 +22,11 @@
     type Confirmation,
   } from "../services/confirmations";
   import type { AgentDetails, FailureText } from "../state/office-controller";
-  import AdditionsEditor from "./additions-editor.svelte";
   import TaskEditor from "./task-editor.svelte";
   import ConfirmDialog from "./confirm-dialog.svelte";
   import SessionList from "./session-list.svelte";
 
   interface Props {
-    client: CoreClient;
     /** Wakes the agent when it is asleep (0018). */
     sleep: SleepController;
     agent: Agent;
@@ -48,26 +43,17 @@
     isOnHold: boolean;
     /** Why the office held the agent by itself, or null for a hold by the user. */
     holdNote: string | null;
-    /** The server's refusal of the last hold or release, or null. */
-    holdFailure: string | null;
-    onhold: () => void;
-    onrelease: () => void;
     onstart: () => void;
-    onstop: () => void;
     onnewtask: () => void;
     oncontinue: (sessionId: string) => void;
     ondelete: () => void;
-    onsaveadditions: (additions: Additions) => Promise<FailureText>;
     onsavetask: (text: string) => Promise<FailureText>;
     /** Opens the "save as template" dialog for this agent (0009). */
     onsaveastemplate: () => void;
-    /** Opens the read-only file view of this agent (0016). */
-    onbrowsefiles: () => void;
     onretry: () => void;
   }
 
   let {
-    client,
     sleep,
     agent,
     details,
@@ -78,29 +64,29 @@
     isStopping,
     isOnHold,
     holdNote,
-    holdFailure,
-    onhold,
-    onrelease,
     onstart,
-    onstop,
     onnewtask,
     oncontinue,
     ondelete,
-    onsaveadditions,
     onsavetask,
     onsaveastemplate,
-    onbrowsefiles,
     onretry,
   }: Props = $props();
 
-  let confirmation = $state<Confirmation | null>(null);
+  // Stopping and holding are the agent region's header actions.
+  type DetailsConfirmation = Exclude<
+    Confirmation,
+    { kind: "stop" } | { kind: "end_temp" }
+  >;
+
+  let confirmation = $state<DetailsConfirmation | null>(null);
   const isRunning = $derived(isActive(agent.status));
   const sourceText = $derived(statusSourceText(agent));
   const isAsleep = $derived(agent.status === ASLEEP_STATUS);
   let sleepSnapshot = $state(INITIAL_SLEEP);
   $effect(() => sleep.subscribe((next) => (sleepSnapshot = next)));
 
-  function ask(next: Confirmation): void {
+  function ask(next: DetailsConfirmation): void {
     // The delete of an agent with a worktree asks its own question, which
     // is also the confirmation (0010, FR-005).
     const asksAboutWorktree = next.kind === "delete" && agent.worktree != null;
@@ -115,9 +101,8 @@
     run(confirmed);
   }
 
-  function run(chosen: Confirmation): void {
-    if (chosen.kind === "stop" || chosen.kind === "end_temp") onstop();
-    else if (chosen.kind === "delete") ondelete();
+  function run(chosen: DetailsConfirmation): void {
+    if (chosen.kind === "delete") ondelete();
     else if (chosen.kind === "new_task") onnewtask();
     else oncontinue(chosen.sessionId);
   }
@@ -125,9 +110,7 @@
 
 <section aria-labelledby="details-heading" class="flex flex-col gap-6">
   <header class="flex flex-col gap-2">
-    <h2 id="details-heading" class="text-2xl font-semibold text-fg">
-      {agent.name}
-    </h2>
+    <h3 id="details-heading" class="text-lg font-semibold text-fg">Details</h3>
     <dl
       class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg"
     >
@@ -178,21 +161,14 @@
       </p>
     {/if}
     <div class="flex flex-wrap gap-3">
-      {#if isRunning}
-        <Button
-          disabled={isBusy || isStopping}
-          onclick={() => ask({ kind: agent.temp ? "end_temp" : "stop" })}
-        >
-          Stop agent
-        </Button>
-      {:else if isAsleep}
+      {#if isAsleep}
         <Button
           disabled={isWakeBusy(sleepSnapshot.wakes[agent.id])}
           onclick={() => void sleep.wake(agent.id)}
         >
           Wake
         </Button>
-      {:else}
+      {:else if !isRunning}
         <Button disabled={isBusy} onclick={onstart}>Start agent</Button>
       {/if}
       <Button
@@ -202,10 +178,6 @@
       >
         Start new task
       </Button>
-      <Button variant="secondary" onclick={isOnHold ? onrelease : onhold}>
-        {isOnHold ? "Release agent" : "Hold agent"}
-      </Button>
-      <Button variant="secondary" onclick={onbrowsefiles}>Browse files</Button>
       <Button variant="secondary" onclick={onsaveastemplate}>
         Save as template
       </Button>
@@ -217,21 +189,7 @@
         Delete agent
       </Button>
     </div>
-    {#if holdFailure !== null}
-      <FailureMessage lead="The hold did not change." message={holdFailure} />
-    {/if}
   </header>
-
-  {#key isRunning}
-    <TerminalView
-      {client}
-      agentId={agent.id}
-      agentName={agent.name}
-      {isRunning}
-      status={agent.status}
-      {sleep}
-    />
-  {/key}
 
   {#if details.phase === "loading"}
     <p role="status" class="text-mut">Loading the agent's details.</p>
@@ -242,14 +200,6 @@
     />
     <div><Button variant="secondary" onclick={onretry}>Try again</Button></div>
   {:else}
-    {#if details.additions !== null}
-      <AdditionsEditor
-        additions={details.additions}
-        {isRunning}
-        {isBusy}
-        onsave={onsaveadditions}
-      />
-    {/if}
     <SessionList
       sessions={details.sessions}
       {isBusy}

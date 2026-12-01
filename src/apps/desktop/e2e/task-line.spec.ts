@@ -7,7 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore } from "./support/mock-core";
-import { openView } from "./support/navigation";
+import { openView, openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const TASK_TOO_LONG_MESSAGE = "a task text has at most 8,192 characters";
@@ -62,6 +62,7 @@ async function pressByKeyboard(page: Page, name: string): Promise<void> {
 async function openDetails(page: Page): Promise<void> {
   await page.getByRole("button", { name: /^Ada/ }).first().focus();
   await page.keyboard.press("Enter");
+  await openAgentTab(page, "Details");
   await expect(page.getByRole("heading", { name: "Task" })).toBeVisible();
 }
 

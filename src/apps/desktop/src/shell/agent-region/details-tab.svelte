@@ -1,0 +1,92 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import {
+    AgentDetails,
+    creatorText,
+    WorktreeDeleteDialog,
+    type Agent,
+    type WorktreeChoice,
+    type WorktreeStatus,
+  } from "../../modules/agent";
+  import { automaticHoldText, type Hold } from "../../modules/hold";
+  import { projectNameOf, type PanelStore } from "../../modules/panel";
+  import { SaveAsTemplateDialog } from "../../modules/template";
+
+  interface Props {
+    store: PanelStore;
+    agent: Agent;
+    /** The hold on this agent, or null. */
+    hold: Hold | null;
+  }
+
+  let { store, agent, hold }: Props = $props();
+
+  const office = $derived(store.office.snapshot);
+  const controller = $derived(store.office.controller);
+  let isSavingTemplate = $state(false);
+
+  /** The agent whose delete waits on the worktree question (0010, FR-005). */
+  let worktreeQuestion = $state<WorktreeStatus[] | null>(null);
+
+  // An agent with a worktree is asked about it first; the dialog is also the
+  // delete confirmation, so the details skip their own for these agents.
+  async function deleteAgent(): Promise<void> {
+    if (agent.worktree) {
+      const statuses = await controller.worktreeStatus([agent.id]);
+      if (statuses === null) return;
+      if (statuses.length > 0) {
+        worktreeQuestion = statuses;
+        return;
+      }
+    }
+    await controller.deleteAgent(agent.id);
+  }
+
+  async function answerWorktrees(choice: WorktreeChoice): Promise<void> {
+    worktreeQuestion = null;
+    const outcome = await controller.deleteAgent(agent.id, choice);
+    if (outcome.kind === "changed") await deleteAgent();
+  }
+</script>
+
+{#if office.details !== null}
+  <AgentDetails
+    sleep={store.sleep}
+    {agent}
+    details={office.details}
+    statusDetail={office.statusDetails[agent.id] ?? null}
+    projectName={projectNameOf(agent, office.projects)}
+    creatorName={agent.temp
+      ? creatorText(agent.temp.creator, office.agents)
+      : null}
+    isBusy={office.isBusy}
+    isStopping={office.stoppingAgentIds.has(agent.id)}
+    isOnHold={hold !== null}
+    holdNote={automaticHoldText(hold)}
+    onstart={() => void controller.startAgent(agent.id)}
+    onnewtask={() => void controller.startNewTask(agent.id)}
+    oncontinue={(sessionId) =>
+      void controller.continueSession(agent.id, sessionId)}
+    ondelete={() => void deleteAgent()}
+    onsavetask={(text) => controller.saveTask(agent.id, text)}
+    onsaveastemplate={() => (isSavingTemplate = true)}
+    onretry={controller.retryDetails}
+  />
+{/if}
+{#if isSavingTemplate}
+  <SaveAsTemplateDialog
+    controller={store.templates}
+    agentId={agent.id}
+    agentName={agent.name}
+    onclose={() => (isSavingTemplate = false)}
+  />
+{/if}
+{#if worktreeQuestion !== null}
+  <WorktreeDeleteDialog
+    title={`Delete ${agent.name}?`}
+    body="This removes the agent, its office additions, and its session list. A running session ends."
+    statuses={worktreeQuestion}
+    onanswer={(choice) => void answerWorktrees(choice)}
+    oncancel={() => (worktreeQuestion = null)}
+  />
+{/if}

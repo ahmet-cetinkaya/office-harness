@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent, AgentHook } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { navigationRow } from "./support/navigation";
+import { navigationRow, openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const KEY = "hook_status";
@@ -50,6 +50,7 @@ async function pressSave(page: Page): Promise<void> {
 async function openDetails(page: Page, rowName: string): Promise<void> {
   await page.getByRole("button", { name: rowName }).focus();
   await page.keyboard.press("Enter");
+  await openAgentTab(page, "Details");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {

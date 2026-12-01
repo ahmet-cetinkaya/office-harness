@@ -151,6 +151,7 @@
   });
 
   const shownView = $derived(windowStore.state.middleView);
+  let agentRegion = $state<HTMLElement | null>(null);
 
   // A notification that names a schedule opens the Schedules view with that
   // row in sight; the name lasts only until the view is left.
@@ -265,8 +266,8 @@
     }
   }
 
-  // The agent region has no tabs yet, so a selected agent shows in the Agents
-  // view.
+  // The selected agent shows in the agent region; the Agents view comes
+  // forward beside it.
   function showAgent(agentId: string): void {
     panel.office.controller.select(agentId);
     windowStore.openView("agents");
@@ -307,7 +308,7 @@
       sleep={panel.sleep}
     />
   {:else if shownView === "agents"}
-    <PanelView store={panel} {hierarchy} />
+    <PanelView store={panel} {hierarchy} {agentRegion} />
   {:else}
     <div class="mx-auto max-w-6xl p-6">
       {#if shownView === "tasks"}
@@ -358,7 +359,14 @@
 {/snippet}
 
 {#if snapshot.coreError === null && isConnected}
-  <Window store={panel} {windowStore} {needsYouCount} {middle} />
+  <Window
+    store={panel}
+    {hierarchy}
+    {windowStore}
+    {needsYouCount}
+    {middle}
+    bind:agentRegion
+  />
   {#if isCreatingFromTemplate}
     <CreateFromTemplateDialog
       controller={panel.templates}

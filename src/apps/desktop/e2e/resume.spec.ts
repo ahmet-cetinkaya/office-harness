@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const UNCLEAN_WARNING =
@@ -168,6 +169,7 @@ test.describe("resume interrupted", () => {
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: /^Bo, working/ }).click();
+    await openAgentTab(page, "Details");
     const record = page.getByRole("region", { name: "Action record" });
     await expect(record).toContainText(`Reason: ${REFUSED_REASON}`);
   });

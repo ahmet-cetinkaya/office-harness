@@ -19,9 +19,17 @@
     isRunning: boolean;
     isBusy: boolean;
     onsave: (additions: Additions) => Promise<FailureText>;
+    /** True while the fields differ from the saved values. */
+    isDirty?: boolean;
   }
 
-  let { additions, isRunning, isBusy, onsave }: Props = $props();
+  let {
+    additions,
+    isRunning,
+    isBusy,
+    onsave,
+    isDirty = $bindable(false),
+  }: Props = $props();
 
   let flagsText = $state("");
   let environmentText = $state("");
@@ -36,6 +44,13 @@
     flagsText = formatFlags(additions.flags);
     environmentText = formatEnvironment(additions.env);
     promptText = additions.startup_prompt ?? "";
+  });
+
+  $effect(() => {
+    isDirty =
+      flagsText !== formatFlags(additions.flags) ||
+      environmentText !== formatEnvironment(additions.env) ||
+      promptText !== (additions.startup_prompt ?? "");
   });
 
   async function save(event: SubmitEvent): Promise<void> {

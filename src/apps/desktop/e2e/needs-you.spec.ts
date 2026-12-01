@@ -87,13 +87,13 @@ function fiveItems(): NeedsYouItem[] {
 }
 const FIVE_NAMES = ["Cy", "Ada", "Bo", "Di", "Ed"];
 /** Ed has exited: its read-only terminal cannot take focus (0001), so the
- * jump puts focus on the terminal view's heading, which names the agent
- * (0008 FR-007, decision of 2026-11-22). */
+ * jump puts focus on the agent region's heading, which names the agent
+ * (0008 FR-007, 0031 FR-005). */
 const NOT_RUNNING_NAMES = new Set(["Ed"]);
 
-/** The opened terminal view's focusable heading (terminal-view.svelte). */
-function terminalHeading(page: Page): Locator {
-  return page.locator("#terminal-heading");
+/** The agent region's focusable heading (agent-header.svelte). */
+function agentHeading(page: Page): Locator {
+  return page.locator("#agent-heading");
 }
 
 async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
@@ -271,10 +271,8 @@ test.describe("the jump shortcut", () => {
       const timeout = index === 0 ? FIRST_JUMP_BUDGET_MS : undefined;
       if (NOT_RUNNING_NAMES.has(name)) {
         await expect(terminalInput(page, name)).toBeAttached({ timeout });
-        await expect(terminalHeading(page)).toBeFocused({ timeout });
-        await expect(terminalHeading(page)).toHaveAccessibleName(
-          `Terminal, ${name}`,
-        );
+        await expect(agentHeading(page)).toBeFocused({ timeout });
+        await expect(agentHeading(page)).toHaveAccessibleName(name);
         continue;
       }
       // SC-001: the top agent's terminal has focus within one second.
@@ -413,9 +411,9 @@ test.describe("the jump shortcut", () => {
     await expect(terminalInput(page, "Cy")).toBeFocused();
     await openView(page, "Agents");
     await expect(
-      page.getByText(
-        "Choose an agent to open its terminal, details, and action record.",
-      ),
+      page
+        .getByRole("complementary", { name: "Agent" })
+        .getByRole("heading", { name: "No agent selected" }),
     ).toBeVisible();
     expect(await page.getByLabel("Project", { exact: true }).inputValue()).toBe(
       projectBefore,
