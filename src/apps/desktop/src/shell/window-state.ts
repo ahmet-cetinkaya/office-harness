@@ -56,7 +56,6 @@ export interface WindowState {
    * (0031/FR-004); opening an agent and showing a tab set it.
    */
   shouldFocusTerminal: boolean;
-  projectChoice: string | null;
   search: string;
   origin: Origin | null;
 }
@@ -69,7 +68,6 @@ export function initialWindowState(): WindowState {
     selectedAgentId: null,
     agentTab: DEFAULT_AGENT_TAB,
     shouldFocusTerminal: true,
-    projectChoice: null,
     search: "",
     origin: null,
   };
@@ -145,13 +143,6 @@ export function terminalAgentId(state: WindowState): string | null {
   return state.agentTab === "terminal" ? state.selectedAgentId : null;
 }
 
-export function setProjectChoice(
-  state: WindowState,
-  projectChoice: string | null,
-): WindowState {
-  return { ...state, projectChoice };
-}
-
 export function setSearch(state: WindowState, search: string): WindowState {
   return { ...state, search };
 }
@@ -167,14 +158,19 @@ export function restoreWindowState(
     ...openView(initialWindowState(), stored.view),
     selectedAgentId: plan.agent.kind === "present" ? plan.agent.agentId : null,
     agentTab: stored.agent_tab,
-    projectChoice: plan.choice,
   };
 }
 
-/** The `last_view` value to store; open tabs are not stored (0031/A4). */
-export function toLastView(state: WindowState): LastView {
+/**
+ * The `last_view` value to store; open tabs are not stored (0031/A4). The
+ * project choice has its own owner, so the caller passes it in.
+ */
+export function toLastView(
+  state: WindowState,
+  projectChoice: string | null,
+): LastView {
   return {
-    project: state.projectChoice,
+    project: projectChoice,
     agent: state.selectedAgentId,
     terminal_open: state.agentTab === "terminal",
     view: state.lastBrowseView,

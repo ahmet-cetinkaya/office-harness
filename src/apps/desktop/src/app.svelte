@@ -79,13 +79,9 @@
   let lastWrittenView = "";
   $effect(() => {
     if (!isConnected || !isLastViewRestored) return;
-    // The project choice has its own owner (0031 D6), so it joins the state
-    // here. The board is never the last view (0027/PB-7): the state holds
+    // The board is never the last view (0027/PB-7): the state holds
     // the last of Office and Agents.
-    const next = toLastView({
-      ...windowStore.state,
-      projectChoice: panel.projectChoice,
-    });
+    const next = toLastView(windowStore.state, panel.projectChoice);
     // Opening the board changes nothing that is stored, so it writes nothing.
     const key = JSON.stringify(next);
     if (key === lastWrittenView) return;

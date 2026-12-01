@@ -7,7 +7,6 @@ import {
   openAgent,
   openView,
   selectAgent,
-  setProjectChoice,
   showAgentTab,
   type WindowState,
 } from "./window-state";
@@ -47,10 +46,10 @@ function setup(
 }
 
 describe("open an agent", () => {
-  test("shows the Terminal tab, reads the agent, and keeps view and project", () => {
-    const start = setProjectChoice(
-      showAgentTab(openView(initialWindowState(), "tasks"), "files"),
-      "p-site",
+  test("shows the Terminal tab, reads the agent, and keeps the view", () => {
+    const start = showAgentTab(
+      openView(initialWindowState(), "tasks"),
+      "files",
     );
     const { actions, calls, shown, state } = setup(start);
     actions.open("a", { kind: "desk", id: "a" });
@@ -58,7 +57,6 @@ describe("open an agent", () => {
     expect(state().agentTab).toBe("terminal");
     expect(state().origin).toEqual({ kind: "desk", id: "a" });
     expect(state().middleView).toBe("tasks");
-    expect(state().projectChoice).toBe("p-site");
     expect(calls).toEqual(["select a", "read a"]);
     expect(shown).toEqual([["a", false]]);
   });
