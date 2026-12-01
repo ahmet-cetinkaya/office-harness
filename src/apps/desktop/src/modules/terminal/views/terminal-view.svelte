@@ -21,6 +21,11 @@
     textBytes,
     type TerminalFrame,
   } from "../services/terminal";
+  import {
+    LIGHT_SCHEME_QUERY,
+    MINIMUM_CONTRAST_RATIO,
+    terminalThemeFor,
+  } from "../models/terminal-theme";
   import { terminalFeedFor } from "../services/terminal-feed";
 
   interface Props {
@@ -50,14 +55,6 @@
   const RESIZE_DEBOUNCE_MS = 100;
   const SCROLLBACK_LINES = 10_000;
   const FUNCTION_KEY = /^F\d{1,2}$/;
-  // The tokens are the one source of the terminal colours (17:1 for the text).
-  function terminalTheme() {
-    const tokens = getComputedStyle(document.documentElement);
-    return {
-      background: tokens.getPropertyValue("--term").trim(),
-      foreground: tokens.getPropertyValue("--term-fg").trim(),
-    };
-  }
 
   let host: HTMLDivElement;
   let heading: HTMLHeadingElement;
@@ -72,8 +69,10 @@
   });
 
   onMount(() => {
+    const lightScheme = window.matchMedia(LIGHT_SCHEME_QUERY);
     const terminal = new Terminal({
-      theme: terminalTheme(),
+      theme: terminalThemeFor(lightScheme.matches),
+      minimumContrastRatio: MINIMUM_CONTRAST_RATIO,
       scrollback: SCROLLBACK_LINES,
       // Puts the screen text in the page for screen readers.
       screenReaderMode: true,
@@ -83,6 +82,10 @@
     $effect(() => {
       terminal.options.disableStdin = !isRunning;
     });
+    const showScheme = () => {
+      terminal.options.theme = terminalThemeFor(lightScheme.matches);
+    };
+    lightScheme.addEventListener("change", showScheme);
     const fit = new FitAddon();
     let isDisposed = false;
     let isTypingKey = false;
@@ -261,6 +264,7 @@
     return () => {
       isDisposed = true;
       terminalInput = null;
+      lightScheme.removeEventListener("change", showScheme);
       clearTimeout(resizeTimer);
       observer.disconnect();
       stopListening();
