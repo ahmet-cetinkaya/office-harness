@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import { tick } from "svelte";
+  import AgentSearch from "$shared/ui/agent-search.svelte";
   import Announcer from "$shared/ui/announcer.svelte";
   import { shownStatusText, type OfficeStore } from "../../agent";
   import { INITIAL_HIERARCHY, type HierarchyController } from "../../hierarchy";
@@ -37,6 +38,8 @@
     onopen: (agentId: string, control: HTMLElement) => void;
     /** Space on a desk: selects the agent and keeps focus on the desk. */
     onselect: (agentId: string) => void;
+    /** The search for an agent by name; the window keeps it across views. */
+    searchText: string;
   }
 
   let {
@@ -47,6 +50,7 @@
     selectedAgentId,
     onopen,
     onselect,
+    searchText = $bindable(),
   }: Props = $props();
 
   const office = $derived(store.snapshot);
@@ -66,8 +70,6 @@
       ? { kind: "one", projectId: projectChoice }
       : { kind: "all" },
   );
-
-  let searchText = $state("");
 
   const floors = $derived(
     floorGroups(office.agents, office.projects, choice, treeSnapshot.tree),
@@ -332,18 +334,7 @@
         value={choice.kind === "one" ? choice.projectId : ALL_PROJECTS}
         onchange={onProjectChoice}
       />
-      <div class="flex flex-col gap-1">
-        <label for="scene-search" class="text-sm font-medium text-fg">
-          Search agents
-        </label>
-        <input
-          id="scene-search"
-          bind:value={searchText}
-          type="search"
-          autocomplete="off"
-          class="min-h-11 w-64 rounded-md border border-line bg-card px-3 py-2 text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
-        />
-      </div>
+      <AgentSearch bind:value={searchText} />
     </div>
 
     {#if shown.length === 0}

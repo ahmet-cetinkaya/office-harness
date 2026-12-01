@@ -83,6 +83,7 @@
         {store}
         {agent}
         tab={windowStore.state.agentTab}
+        shouldFocusTerminal={windowStore.state.shouldFocusTerminal}
         onshowtab={actions.showTab}
         hold={holdOfAgent(holdSnapshot.state, agent.id)}
         hierarchy={agentHierarchy(treeSnapshot.tree, agent.id)}

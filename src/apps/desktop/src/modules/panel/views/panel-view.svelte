@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import AgentSearch from "$shared/ui/agent-search.svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
@@ -19,6 +20,7 @@
   import { SweepStatus } from "../../sweep";
   import type { PanelStore } from "../state/panel-store.svelte";
   import AgentRow from "../components/agent-row.svelte";
+  import { matchesAgentName } from "../models/name-matcher";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
   import {
     agentHierarchy,
@@ -36,9 +38,17 @@
     onopen: (agentId: string, control: HTMLElement) => void;
     /** Space on a row: selects the agent and keeps focus on the row. */
     onselect: (agentId: string) => void;
+    /** The search for an agent by name; the window keeps it across views. */
+    searchText: string;
   }
 
-  let { store, hierarchy: treeController, onopen, onselect }: Props = $props();
+  let {
+    store,
+    hierarchy: treeController,
+    onopen,
+    onselect,
+    searchText = $bindable(),
+  }: Props = $props();
 
   const office = $derived(store.office.snapshot);
   const controller = $derived(store.office.controller);
@@ -56,8 +66,15 @@
   const choice = $derived(
     effectiveChoice(office.projects, store.projectChoice),
   );
-  const shown = $derived(visibleAgents(office.agents, choice));
-  const emptyProject = $derived(isEmptyProject(office.projects, shown, choice));
+  const inChoice = $derived(visibleAgents(office.agents, choice));
+  const shown = $derived(
+    searchText.trim() === ""
+      ? inChoice
+      : inChoice.filter((agent) => matchesAgentName(agent, searchText)),
+  );
+  const emptyProject = $derived(
+    isEmptyProject(office.projects, inChoice, choice),
+  );
 
   const interrupted = $derived(interruptedCount(office.agents));
 
@@ -140,6 +157,9 @@
       value={choice}
       onchange={store.setProjectChoice}
     />
+    {#if office.agents.length > 0}
+      <AgentSearch bind:value={searchText} />
+    {/if}
 
     {#if office.agents.length === 0}
       <section
@@ -194,6 +214,9 @@
           >
             Agents
           </h2>
+          {#if shown.length === 0}
+            <p class="text-mut">No agent matches the search.</p>
+          {/if}
           <ul class="flex flex-col gap-2">
             {#each shown as agent (agent.id)}
               {@const isStopping = office.stoppingAgentIds.has(agent.id)}

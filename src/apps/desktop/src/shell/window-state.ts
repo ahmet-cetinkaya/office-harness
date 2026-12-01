@@ -50,6 +50,12 @@ export interface WindowState {
   lastBrowseView: BrowseView;
   selectedAgentId: string | null;
   agentTab: AgentTab;
+  /**
+   * True when a Terminal tab that mounts takes keyboard focus. Selecting an
+   * agent without opening it clears it, so focus stays on the row or desk
+   * (0031/FR-004); opening an agent and showing a tab set it.
+   */
+  shouldFocusTerminal: boolean;
   projectChoice: string | null;
   search: string;
   origin: Origin | null;
@@ -62,6 +68,7 @@ export function initialWindowState(): WindowState {
     lastBrowseView: HOME_VIEW,
     selectedAgentId: null,
     agentTab: DEFAULT_AGENT_TAB,
+    shouldFocusTerminal: true,
     projectChoice: null,
     search: "",
     origin: null,
@@ -102,16 +109,22 @@ export function openAgent(
   agentId: string,
   origin: Origin | null = null,
 ): WindowState {
-  return { ...state, selectedAgentId: agentId, agentTab: "terminal", origin };
+  return {
+    ...state,
+    selectedAgentId: agentId,
+    agentTab: "terminal",
+    shouldFocusTerminal: true,
+    origin,
+  };
 }
 
 /** Selects an agent and leaves the tab and the origin alone (D8). */
 export function selectAgent(state: WindowState, agentId: string): WindowState {
-  return { ...state, selectedAgentId: agentId };
+  return { ...state, selectedAgentId: agentId, shouldFocusTerminal: false };
 }
 
 export function showAgentTab(state: WindowState, tab: AgentTab): WindowState {
-  return { ...state, agentTab: tab };
+  return { ...state, agentTab: tab, shouldFocusTerminal: true };
 }
 
 /** Drops the selection when its agent no longer exists. */

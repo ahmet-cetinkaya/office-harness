@@ -8,6 +8,7 @@ import {
   openAgent as openAgentIn,
   openView as openViewIn,
   selectAgent as selectAgentIn,
+  setSearch as setSearchIn,
   showAgentTab as showAgentTabIn,
   terminalAgentId,
   type MiddleView,
@@ -15,13 +16,9 @@ import {
   type WindowState,
 } from "./window-state";
 
-/**
- * The window's state as runes state. It starts on Agents, because 120 of the
- * older end-to-end specs open the window and expect the agent list; the
- * Office default of 0031/US1 comes with their rewrite.
- */
+/** The window's state as runes state. It starts on the Office view (0031/US1). */
 export function createWindowStore() {
-  let state = $state.raw(openViewIn(initialWindowState(), "agents"));
+  let state = $state.raw(initialWindowState());
   // A view the user chose before the stored one was read wins over it.
   let hasUserSwitched = false;
 
@@ -50,19 +47,24 @@ export function createWindowStore() {
     selectAgent(agentId: string): void {
       state = selectAgentIn(state, agentId);
     },
+    /** The one search for an agent by name, for Office and Agents (0031/A5). */
+    setSearch(search: string): void {
+      state = setSearchIn(state, search);
+    },
     forgetMissingAgent(agentIds: readonly string[]): void {
       state = forgetMissingAgentIn(state, agentIds);
     },
-    /** Applies the stored state, keeping a view the user already chose. */
+    /** Applies the stored state, keeping a view and a search the user already chose. */
     restore(stored: WindowState): void {
+      const restored = { ...stored, search: state.search };
       state = hasUserSwitched
         ? {
-            ...stored,
+            ...restored,
             middleView: state.middleView,
             openTabs: state.openTabs,
             lastBrowseView: state.lastBrowseView,
           }
-        : stored;
+        : restored;
     },
   };
 }

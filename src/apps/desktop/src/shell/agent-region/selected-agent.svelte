@@ -23,6 +23,8 @@
     store: PanelStore;
     agent: Agent;
     tab: AgentTab;
+    /** False after a selection without opening: focus stays where it is. */
+    shouldFocusTerminal: boolean;
     onshowtab: (tab: AgentTab) => void;
     /** The hold on this agent, or null. */
     hold: Hold | null;
@@ -31,8 +33,16 @@
     needsYouRow: NeedsYouRow | null;
   }
 
-  let { store, agent, tab, onshowtab, hold, hierarchy, needsYouRow }: Props =
-    $props();
+  let {
+    store,
+    agent,
+    tab,
+    shouldFocusTerminal,
+    onshowtab,
+    hold,
+    hierarchy,
+    needsYouRow,
+  }: Props = $props();
 
   const NO_PROJECT_TEXT = "none";
   const NO_ROLE_TEXT = "no role";
@@ -150,6 +160,7 @@
           {isRunning}
           status={agent.status}
           sleep={store.sleep}
+          shouldFocus={shouldFocusTerminal}
         />
       {/key}
     {:else if tab === "details"}

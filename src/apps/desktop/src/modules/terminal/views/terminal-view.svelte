@@ -33,10 +33,19 @@
     status?: string;
     /** Wakes an asleep agent; without it the view has no wake. */
     sleep?: SleepController;
+    /** False keeps the keyboard focus where it is when the terminal attaches. */
+    shouldFocus?: boolean;
   }
 
-  let { client, agentId, agentName, isRunning, status, sleep }: Props =
-    $props();
+  let {
+    client,
+    agentId,
+    agentName,
+    isRunning,
+    status,
+    sleep,
+    shouldFocus = true,
+  }: Props = $props();
 
   const RESIZE_DEBOUNCE_MS = 100;
   const SCROLLBACK_LINES = 10_000;
@@ -227,7 +236,9 @@
       if (terminal.cols !== cols || terminal.rows !== rows) {
         requestResize(terminal.cols, terminal.rows);
       }
-      if (isRunning && !isEditable(document.activeElement)) terminal.focus();
+      if (shouldFocus && isRunning && !isEditable(document.activeElement)) {
+        terminal.focus();
+      }
     }
 
     terminal.loadAddon(fit);

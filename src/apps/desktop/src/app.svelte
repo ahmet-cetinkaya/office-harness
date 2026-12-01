@@ -280,6 +280,7 @@
       selectedAgentId={windowStore.state.selectedAgentId}
       onopen={openFrom("desk")}
       onselect={actions.select}
+      bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "agents"}
     <PanelView
@@ -287,6 +288,7 @@
       {hierarchy}
       onopen={openFrom("row")}
       onselect={actions.select}
+      bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else}
     <div class="mx-auto max-w-6xl p-6">

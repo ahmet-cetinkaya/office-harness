@@ -93,6 +93,13 @@ describe("window state agents", () => {
     expect(openAgent(withOrigin, "b").origin).toBeNull();
   });
 
+  test("a selection keeps the focus where it is, and opening or showing a tab wants the terminal focus", () => {
+    const selected = selectAgent(base, "a");
+    expect(selected.shouldFocusTerminal).toBe(false);
+    expect(openAgent(selected, "a").shouldFocusTerminal).toBe(true);
+    expect(showAgentTab(selected, "terminal").shouldFocusTerminal).toBe(true);
+  });
+
   test("selectAgent leaves the tab and the origin alone", () => {
     const origin = { kind: "row", id: "a" };
     const state = showAgentTab(openAgent(base, "a", origin), "details");
