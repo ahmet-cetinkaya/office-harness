@@ -10,7 +10,7 @@ const SKIPPED_SUFFIX = ".spec.ts";
 const GENERATED_FOLDER = "generated";
 // The terminal palettes and the character art keep their own colours.
 const OWN_COLOUR_FILES = ["terminal-theme.ts"];
-const OWN_COLOUR_FOLDERS = ["shell/characters"];
+const OWN_COLOUR_FOLDERS = ["shell/assets/characters"];
 
 const PALETTE_COLOURS =
   "(?:neutral|gray|grey|slate|zinc|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)";
