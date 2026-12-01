@@ -291,7 +291,7 @@ test.describe("task line", () => {
     await openPanel(page, [agent({ task: task("Secret plan") })]);
     await openView(page, "Office");
 
-    const scene = page.getByRole("region", { name: "Office scene" });
+    const scene = page.getByRole("region", { name: "Office building" });
     await expect(scene.getByText("Ada").first()).toBeVisible();
     await expect(scene).not.toContainText("Secret plan");
     await expect(scene).not.toContainText("Task given");

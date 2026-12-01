@@ -190,9 +190,11 @@ test.describe("an asleep agent", () => {
 
     await openView(page, "Office");
     await expect(
-      page.getByRole("region", { name: "Office scene" }).getByRole("button", {
-        name: "Ada, asleep",
-      }),
+      page
+        .getByRole("region", { name: "Office building" })
+        .getByRole("button", {
+          name: "Ada, asleep",
+        }),
     ).toBeVisible();
   });
 

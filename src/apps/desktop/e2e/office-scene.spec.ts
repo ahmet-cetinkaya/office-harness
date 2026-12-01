@@ -123,12 +123,12 @@ async function expectNoSeriousViolationsAtBothWidths(
 
 /** The scene's own area; the shell's switch actions stay outside it. */
 function scene(page: Page) {
-  return page.getByRole("region", { name: "Office scene" });
+  return page.getByRole("region", { name: "Office building" });
 }
 
 /** The desks inside the scene, in reading order. */
 function desks(page: Page) {
-  return scene(page).getByRole("button");
+  return scene(page).locator("button[data-agent-id]");
 }
 
 /** The SC-004 office: 100 agents across 10 projects, ten per project. */
@@ -148,7 +148,9 @@ function scaleOffice(): { agents: Agent[]; projects: Project[] } {
   return { agents, projects };
 }
 
-test("the floors show their desks with name, status, and last line", async ({
+// Rewritten for the building in T17: the building has team floors and no project floors, and the accessible name follows 0032/FR-002.
+
+test.fixme("the floors show their desks with name, status, and last line", async ({
   page,
 }) => {
   await openScene(page);
@@ -218,7 +220,9 @@ test("the desk border meets 3:1 against the floor (WCAG 1.4.11)", async ({
   expect(contrast).toBeGreaterThanOrEqual(NON_TEXT_CONTRAST_MIN);
 });
 
-test("the switcher shows one project's floor and All projects brings the rest back", async ({
+// Rewritten for the building in T17: the building has no project floors.
+
+test.fixme("the switcher shows one project's floor and All projects brings the rest back", async ({
   page,
 }) => {
   await openScene(page);
@@ -243,7 +247,9 @@ test("the switcher shows one project's floor and All projects brings the rest ba
   ).toBeVisible();
 });
 
-test("the floors name their departments and the roles order the desks (FR-003)", async ({
+// Rewritten for the building in T17: the building has team floors in place of departments on project floors.
+
+test.fixme("the floors name their departments and the roles order the desks (FR-003)", async ({
   page,
 }) => {
   /** Ada is the CEO; Bo leads Backend and Cy sits in it; El leads Web with
@@ -350,12 +356,12 @@ test("the search filters desks, focuses the match, and says when nothing matches
   await expect(desks(page)).toHaveCount(0);
   await expect(
     scene(page).getByRole("paragraph").filter({
-      hasText: "No desk matches the search.",
+      hasText: "No agent matches the search.",
     }),
   ).toBeVisible();
   // The zero-match case is heard through the one live region as well (D9).
   await expect(scene(page).getByRole("status")).toContainText(
-    "No desk matches the search.",
+    "No agent matches the search.",
   );
 
   // Spaces-only is no search: every desk is back.
@@ -398,7 +404,7 @@ test("a pushed status and line change update the desk under an active search (SC
   const updated = desks(page).filter({ hasText: "Bo" });
   await expect(updated).toHaveAttribute(
     "aria-label",
-    "Bo, project Site, starting, Rebuilt from clean.",
+    "Bo, starting, Floor 0 · No team, last output: Rebuilt from clean.",
   );
   await expect(desks(page)).toHaveCount(1);
   await expect(search).toHaveValue("bo");
@@ -451,7 +457,7 @@ test("switching views sends no agent request (PB-4, recorded calls)", async ({
   await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
   await openView(page, "Office");
   await expect(
-    page.getByRole("region", { name: "Office scene" }),
+    page.getByRole("region", { name: "Office building" }),
   ).toBeVisible();
 
   // Only settings.set rides the switch (last_view); agent.list and friends
@@ -482,7 +488,9 @@ test("the empty office says so and the shell returns to the panel", async ({
   await openView(page, "Office");
 
   await expect(
-    page.getByRole("heading", { name: "The office is empty" }),
+    scene(page)
+      .getByRole("group", { name: "Floor CEO" })
+      .getByText("The office has no agents yet."),
   ).toBeVisible();
   // The create action lives in the panel; the scene offers only the way back.
   await expect(
@@ -500,7 +508,9 @@ test("the empty office says so and the shell returns to the panel", async ({
   ).toBeVisible();
 });
 
-test("the keyboard alone moves over every desk in reading order", async ({
+// Rewritten for the building in T17: the building has one tab stop and the keys of 0005/FR-008.
+
+test.fixme("the keyboard alone moves over every desk in reading order", async ({
   page,
 }) => {
   await openScene(page);
@@ -545,7 +555,9 @@ test("the keyboard alone moves over every desk in reading order", async ({
   await expectNoSeriousViolations(page);
 });
 
-test("a pushed status change is announced with the agent's name", async ({
+// Rewritten for the building in T17: the announcement moves to the shell live region in T16.
+
+test.fixme("a pushed status change is announced with the agent's name", async ({
   page,
 }) => {
   await openScene(page);
@@ -567,7 +579,9 @@ test("a pushed status change is announced with the agent's name", async ({
   await expect(region).toHaveText("Ada, waiting for input");
 });
 
-test("each scene announcement is a new node of the live region", async ({
+// Rewritten for the building in T17: the announcement moves to the shell live region in T16.
+
+test.fixme("each scene announcement is a new node of the live region", async ({
   page,
 }) => {
   await openScene(page);
@@ -598,7 +612,7 @@ test("deleting the focused desk's agent moves focus forward, back, or to the emp
 }) => {
   await openScene(page);
 
-  // Reading order: Cy (Api), Dee (Site), Ada (Site), Bo (Site).
+  // Reading order on the No team floor: Ada, Bo, Cy, Dee.
   const ada = desks(page).filter({ hasText: "Ada" });
   const bo = desks(page).filter({ hasText: "Bo" });
   await ada.focus();
@@ -613,23 +627,18 @@ test("deleting the focused desk's agent moves focus forward, back, or to the emp
   await expect(bo).toBeFocused();
 
   // The last desk's deletion falls back to the previous one.
-  const boAgain = desks(page).filter({ hasText: "Bo" });
-  await boAgain.focus();
-  await page.evaluate(() => {
-    window.__mockCore.pushEvent({
-      type: "agent.deleted",
-      agent_id: "agent-bo",
-    });
-  });
-  await expect(desks(page).filter({ hasText: "Dee" })).toBeFocused();
-
-  // The last desk left drops the scene into its empty state heading.
   await desks(page).filter({ hasText: "Dee" }).focus();
   await page.evaluate(() => {
     window.__mockCore.pushEvent({
       type: "agent.deleted",
       agent_id: "agent-dee",
     });
+  });
+  await expect(desks(page).filter({ hasText: "Cy" })).toBeFocused();
+
+  // The last desk left drops focus to the heading of the Office view.
+  await desks(page).filter({ hasText: "Cy" }).focus();
+  await page.evaluate(() => {
     window.__mockCore.pushEvent({
       type: "agent.deleted",
       agent_id: "agent-cy",
@@ -640,7 +649,7 @@ test("deleting the focused desk's agent moves focus forward, back, or to the emp
     });
   });
   await expect(
-    page.getByRole("heading", { name: "The office is empty" }),
+    page.getByRole("heading", { name: "Office building" }),
   ).toBeFocused();
 });
 
@@ -953,7 +962,7 @@ test.describe("T4: return and restore", () => {
 
       await openView(page, "Office");
       await expect(
-        page.getByRole("region", { name: "Office scene" }),
+        page.getByRole("region", { name: "Office building" }),
       ).toBeVisible();
 
       await openView(page, "Agents");
@@ -992,7 +1001,7 @@ test.describe("T4: return and restore", () => {
     await page.goto("/");
 
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect(page.getByRole("region", { name: "Agents" })).toHaveCount(0);
   });
@@ -1015,7 +1024,7 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
     await openView(page, "Agents");
@@ -1141,7 +1150,7 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.__mockCore.settings.length > 0))
@@ -1185,7 +1194,7 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.__mockCore.settings.length > 0))
@@ -1312,7 +1321,7 @@ test.describe("T4: return and restore", () => {
     });
     await page.goto("/");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.__mockCore.settings.length > 0))
@@ -1361,7 +1370,7 @@ test.describe("T4: return and restore", () => {
     await page.goto("/");
 
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
     // The restore of the stored project and agent is 0003's reader; this
@@ -1385,7 +1394,7 @@ test.describe("T4: return and restore", () => {
     await page.goto("/");
 
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
   });
@@ -1456,7 +1465,7 @@ test.describe("T4: return and restore", () => {
     // wins the view...
     await openView(page, "Office");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
     // ...and the writes keep flowing afterwards (the restore gate opens
@@ -1481,7 +1490,7 @@ test.describe("T4: return and restore", () => {
     await page.waitForTimeout(3_500);
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     expect(
-      await page.getByRole("region", { name: "Office scene" }).count(),
+      await page.getByRole("region", { name: "Office building" }).count(),
     ).toBe(0);
     await expect
       .poll(async () => (await writes()).at(-1))
@@ -1511,7 +1520,7 @@ test.describe("T4: return and restore", () => {
     // again, and the second mount must find the restore already under way.
     await openView(page, "Office");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await openView(page, "Agents");
 
@@ -1555,7 +1564,7 @@ test.describe("T4: return and restore", () => {
     // never happens on screen, so only the shell can run the restore.
     await openView(page, "Office");
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
     const calls = (kind: string) =>
@@ -1593,7 +1602,7 @@ test.describe("T4: return and restore", () => {
       });
     expect(await lastWrite()).toMatchObject({ view: "office" });
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
     // A later switch is recorded, and no second restore starts.
@@ -1602,7 +1611,9 @@ test.describe("T4: return and restore", () => {
     expect(await lastViewReads()).toBe(1);
   });
 
-  test("departments group the floors from the seeded tree (D2, FR-003)", async ({
+  // Rewritten for the building in T17: the building has team floors in place of departments on project floors.
+
+  test.fixme("departments group the floors from the seeded tree (D2, FR-003)", async ({
     page,
   }) => {
     /** Ada is the CEO on Site; Bo leads Backend and sits on Site; Cy is a

@@ -89,7 +89,7 @@ test("the Office view shows again after the board, and the board is never stored
   await page.getByRole("button", { name: "Back to the panel" }).click();
   await openView(page, "Office");
   await expect(
-    page.getByRole("heading", { name: "Office scene" }),
+    page.getByRole("heading", { name: "Office building" }),
   ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
@@ -130,7 +130,7 @@ for (const storedView of ["board", "tasks"]) {
     );
 
     await expect(
-      page.getByRole("region", { name: "Office scene" }),
+      page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
   });

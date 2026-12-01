@@ -269,7 +269,9 @@ test.describe("edge cases", () => {
     page,
   }) => {
     await expect(
-      page.getByRole("heading", { name: "The office is empty" }),
+      page
+        .getByRole("group", { name: "Floor CEO" })
+        .getByText("The office has no agents yet."),
     ).toBeVisible();
     await expect(navigationRow(page, "Agents 0")).toBeVisible();
     await expect(agentRegion(page).getByText("Select an agent")).toBeVisible();
