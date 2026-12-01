@@ -12,6 +12,7 @@ import {
   setProjectChoice,
   setSearch,
   showAgentTab,
+  terminalAgentId,
   toLastView,
 } from "./window-state";
 
@@ -111,6 +112,19 @@ describe("window state agents", () => {
   test("a present agent stays selected", () => {
     const state = selectAgent(base, "a");
     expect(forgetMissingAgent(state, ["a"])).toBe(state);
+  });
+
+  test("only a selected agent on the Terminal tab is the terminal agent", () => {
+    expect(terminalAgentId(base)).toBeNull();
+    const opened = openAgent(base, "a");
+    expect(terminalAgentId(opened)).toBe("a");
+    expect(terminalAgentId(showAgentTab(opened, "details"))).toBeNull();
+    expect(terminalAgentId(showAgentTab(opened, "terminal"))).toBe("a");
+  });
+
+  test("selecting without opening on the Details tab shows no terminal", () => {
+    const state = selectAgent(showAgentTab(base, "details"), "a");
+    expect(terminalAgentId(state)).toBeNull();
   });
 
   test("the search is kept in the state", () => {

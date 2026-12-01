@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-export {
-  createPanelStore,
-  type OpenView,
-  type PanelStore,
-} from "./state/panel-store.svelte";
+export { createPanelStore, type PanelStore } from "./state/panel-store.svelte";
 export { default as PanelView } from "./views/panel-view.svelte";
 export { default as NeedsYouView } from "./views/needs-you-view.svelte";
 export { default as SettingsView } from "./views/settings-view.svelte";

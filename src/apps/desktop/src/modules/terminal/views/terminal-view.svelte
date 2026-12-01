@@ -33,23 +33,10 @@
     status?: string;
     /** Wakes an asleep agent; without it the view has no wake. */
     sleep?: SleepController;
-    /**
-     * Runs on the focus shortcut instead of the default return to this
-     * view's heading; the scene uses it to hand focus back to the desk
-     * (0005 D5). The heading keeps the default when left out.
-     */
-    onFocusLeave?: () => void;
   }
 
-  let {
-    client,
-    agentId,
-    agentName,
-    isRunning,
-    status,
-    sleep,
-    onFocusLeave,
-  }: Props = $props();
+  let { client, agentId, agentName, isRunning, status, sleep }: Props =
+    $props();
 
   const RESIZE_DEBOUNCE_MS = 100;
   const SCROLLBACK_LINES = 10_000;
@@ -83,7 +70,7 @@
       screenReaderMode: true,
       disableStdin: !isRunning,
     });
-    // A wake in the scene turns the same view from stopped to running.
+    // A wake turns the same view from stopped to running.
     $effect(() => {
       terminal.options.disableStdin = !isRunning;
     });
@@ -157,8 +144,7 @@
           // The webview would otherwise run its own action for the key,
           // such as the developer tools on F12.
           event.preventDefault();
-          if (onFocusLeave !== undefined) onFocusLeave();
-          else heading.focus();
+          heading.focus();
         }
         return false;
       }
@@ -292,7 +278,8 @@
     {:else if !isRunning}
       The agent is stopped. The terminal shows the output of its last session.
     {:else if focusShortcut !== null}
-      Every key goes to the agent, except
+      Typing goes to <strong>{agentName}</strong>. Every key goes to the agent,
+      except
       <kbd class="font-mono font-medium">{focusShortcut.label}</kbd>, which
       moves focus out of the terminal back to the app, and the app shortcuts
       <kbd class="font-mono font-medium">Ctrl+Shift+F1</kbd> to

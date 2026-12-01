@@ -271,14 +271,18 @@ test.describe("an asleep agent", () => {
     await expect(wakeResult(page)).toHaveText("Continued");
   });
 
-  test("Wake in the scene desk terminal wakes the agent", async ({ page }) => {
+  test("Wake in the terminal opened from a desk wakes the agent", async ({
+    page,
+  }) => {
     await openPanel(page);
     await openView(page, "Office");
     await page.getByRole("button", { name: "Ada, asleep" }).click();
-    const desk = page.getByRole("region", { name: "Desk terminal" });
-    await expect(desk.getByText(ASLEEP_TEXT)).toBeVisible();
+    const terminal = page
+      .getByRole("complementary", { name: "Agent" })
+      .getByRole("region", { name: "Terminal" });
+    await expect(terminal.getByText(ASLEEP_TEXT)).toBeVisible();
 
-    await desk.getByRole("button", { name: "Wake" }).click();
+    await terminal.getByRole("button", { name: "Wake" }).click();
 
     await expect(wakeResult(page)).toHaveText("Continued");
   });

@@ -13,6 +13,7 @@
     needsYouRowsOf,
     type PanelStore,
   } from "../../modules/panel";
+  import type { AgentActions } from "../agent-actions";
   import type { WindowStore } from "../window-store.svelte";
   import { regionViewOf, type ShownAgent } from "./agent-region-model";
   import SelectedAgent from "./selected-agent.svelte";
@@ -21,11 +22,13 @@
     store: PanelStore;
     hierarchy: HierarchyController;
     windowStore: WindowStore;
+    actions: AgentActions;
     /** Moves focus to the heading of the middle view that shows. */
     focusMiddleHeading: () => void;
   }
 
-  let { store, hierarchy, windowStore, focusMiddleHeading }: Props = $props();
+  let { store, hierarchy, windowStore, actions, focusMiddleHeading }: Props =
+    $props();
 
   let treeSnapshot = $state(INITIAL_HIERARCHY);
   $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
@@ -33,8 +36,6 @@
   $effect(() => store.hold.subscribe((next) => (holdSnapshot = next)));
   let needsYouSnapshot = $state(INITIAL_NEEDS_YOU);
   $effect(() => store.needsYou.subscribe((next) => (needsYouSnapshot = next)));
-  // The banner shows a wait time, so the clock moves while the region shows.
-  $effect(() => store.needsYou.startTicking());
 
   const office = $derived(store.office.snapshot);
   let root = $state<HTMLElement | null>(null);
@@ -72,15 +73,6 @@
       office.projects,
     ),
   );
-
-  function openNextThatNeedsYou(): void {
-    const agentId = store.needsYou.takeTop((id) =>
-      office.agents.some((agent) => agent.id === id),
-    );
-    if (agentId === null) return;
-    store.office.controller.select(agentId);
-    windowStore.showAgentTab("terminal");
-  }
 </script>
 
 <div bind:this={root} class="h-full min-h-0">
@@ -91,7 +83,7 @@
         {store}
         {agent}
         tab={windowStore.state.agentTab}
-        onshowtab={windowStore.showAgentTab}
+        onshowtab={actions.showTab}
         hold={holdOfAgent(holdSnapshot.state, agent.id)}
         hierarchy={agentHierarchy(treeSnapshot.tree, agent.id)}
         needsYouRow={needsYouRows.find((row) => row.agentId === agent.id) ??
@@ -122,7 +114,7 @@
         Select an agent to see its terminal, details, settings, and files.
       </p>
       {#if needsYouRows.length > 0}
-        <Button variant="secondary" onclick={openNextThatNeedsYou}>
+        <Button variant="secondary" onclick={actions.openNextThatNeedsYou}>
           Next that needs you
         </Button>
       {/if}

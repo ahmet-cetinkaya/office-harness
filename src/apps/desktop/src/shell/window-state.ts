@@ -33,6 +33,15 @@ export interface Origin {
   element?: WeakRef<HTMLElement>;
 }
 
+/** The origin of an opened agent, from the control that opened it (D12). */
+export function originOf(
+  kind: string,
+  id: string,
+  control: HTMLElement,
+): Origin {
+  return { kind, id, element: new WeakRef(control) };
+}
+
 export interface WindowState {
   middleView: MiddleView;
   /** In navigation order; Office is always present. */
@@ -113,6 +122,14 @@ export function forgetMissingAgent(
   const isMissing =
     state.selectedAgentId !== null && !agentIds.includes(state.selectedAgentId);
   return isMissing ? { ...state, selectedAgentId: null, origin: null } : state;
+}
+
+/**
+ * The agent whose Terminal tab shows, or null. The attention rule reads it
+ * together with the window's system focus (0031 D9).
+ */
+export function terminalAgentId(state: WindowState): string | null {
+  return state.agentTab === "terminal" ? state.selectedAgentId : null;
 }
 
 export function setProjectChoice(

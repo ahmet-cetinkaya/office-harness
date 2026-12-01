@@ -11,7 +11,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent, Project } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { navigationRow, openView } from "./support/navigation";
+import {
+  navigationRow,
+  openAgentTab,
+  openView,
+  shownView,
+} from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -724,9 +729,9 @@ test("view switches write last_view with the view field, throttled", async ({
 }) => {
   await openScene(page);
 
-  // The scene is open: the write carries view "scene" plus the 0003 fields.
-  // The switch happens inside the 1s throttle window, so the scene write
-  // rides the held tail and lands within about a second.
+  // The Office view is open: the write carries view "office" and the fields
+  // of 0003. The switch happens inside the 1s throttle window, so the
+  // write rides the held tail and lands within about a second.
   const writes = async () =>
     page.evaluate(() =>
       (
@@ -740,9 +745,14 @@ test("view switches write last_view with the view field, throttled", async ({
 
   await expect
     .poll(async () => (await writes()).at(-1))
-    .toMatchObject({ view: "office", project: null, terminal_open: false });
+    .toMatchObject({
+      view: "office",
+      project: null,
+      agent: null,
+      agent_tab: "terminal",
+    });
 
-  // Back to the panel: the newest write carries view "panel".
+  // Back to the Agents view: the newest write carries view "agents".
   await openView(page, "Agents");
   await expect
     .poll(async () => (await writes()).at(-1))
@@ -817,8 +827,8 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   ).toBe(true);
 });
 
-test.describe("desk opens the terminal in the scene (D5)", () => {
-  test("a click embeds the terminal with focus, no second window", async ({
+test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => {
+  test("a click shows the terminal in the agent region with focus, and the Office view stays", async ({
     page,
   }) => {
     await openScene(page);
@@ -827,7 +837,11 @@ test.describe("desk opens the terminal in the scene (D5)", () => {
     const terminal = page.getByLabel("Terminal of Cy", { exact: true });
     await expect(terminal).toBeFocused();
     await expect(page.getByText("Every key goes to the agent")).toBeVisible();
-    // One page only: the desk click never spawns a second window (D5).
+    await expect(
+      page.getByText("Typing goes to Cy", { exact: false }),
+    ).toBeVisible();
+    await expect(shownView(page, "Office")).toBeVisible();
+    // One page only: the desk click never spawns a second window.
     // Bo is stopped, so its readonly embed proves itself via its note.
     const contexts = page.context().pages().length;
     await desks(page).filter({ hasText: "Bo" }).click();
@@ -849,7 +863,7 @@ test.describe("desk opens the terminal in the scene (D5)", () => {
     ).toHaveAttribute("readonly", "");
   });
 
-  test("the focus-leave shortcut returns focus to the desk", async ({
+  test("the focus shortcut moves focus out of the terminal, to its heading", async ({
     page,
   }) => {
     await openScene(page);
@@ -860,7 +874,9 @@ test.describe("desk opens the terminal in the scene (D5)", () => {
     ).toBeFocused();
 
     await page.keyboard.press("Control+Shift+F12");
-    await expect(desks(page).filter({ hasText: "Cy" })).toBeFocused();
+    await expect(
+      page.getByRole("heading", { name: "Terminal, Cy" }),
+    ).toBeFocused();
   });
 
   test("a stopped agent's desk opens with its recent output", async ({
@@ -1007,11 +1023,11 @@ test.describe("T4: return and restore", () => {
       .toMatchObject({ view: "agents" });
   });
 
-  for (const { view, isRead } of [
-    { view: "scene", isRead: false },
-    { view: "panel", isRead: true },
+  for (const { tab, isRead } of [
+    { tab: "details", isRead: false },
+    { tab: "terminal", isRead: true },
   ]) {
-    test(`a ${view} restore ${isRead ? "reads" : "does not read"} the stored agent's notifications (FR-009)`, async ({
+    test(`a restore on the ${tab} tab ${isRead ? "reads" : "does not read"} the stored agent's notifications (FR-009)`, async ({
       page,
     }) => {
       await installMockCore(page, {
@@ -1032,8 +1048,9 @@ test.describe("T4: return and restore", () => {
           lastView: JSON.stringify({
             project: null,
             agent: "agent-ada",
-            terminal_open: view === "panel",
-            view,
+            terminal_open: isRead,
+            view: "office",
+            agent_tab: tab,
           }),
         },
       });
@@ -1055,7 +1072,7 @@ test.describe("T4: return and restore", () => {
     });
   }
 
-  test("a scene restore's skipped read happens once when the panel shows the terminal (FR-009 scenario 6)", async ({
+  test("a restore on the Details tab reads the rows when the Terminal tab shows (FR-009 scenario 6)", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1077,37 +1094,25 @@ test.describe("T4: return and restore", () => {
           project: null,
           agent: "agent-ada",
           terminal_open: false,
-          view: "scene",
+          view: "office",
+          agent_tab: "details",
         }),
       },
     });
     await page.goto("/");
-    await expect(
-      page.getByRole("region", { name: "Office scene" }),
-    ).toBeVisible();
+    await expect(shownView(page, "Office")).toBeVisible();
     await expect
       .poll(() => page.evaluate(() => window.__mockCore.settings.length > 0))
       .toBe(true);
     const readAgentCalls = () => readAgentIds(page);
     expect(await readAgentCalls()).toEqual([]);
 
-    await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await openAgentTab(page, "Terminal");
 
     await expect.poll(readAgentCalls).toEqual(["agent-ada"]);
-
-    // The pending read is spent: a second round trip adds no read.
-    await openView(page, "Office");
-    await expect(
-      page.getByRole("region", { name: "Office scene" }),
-    ).toBeVisible();
-    await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
-    expect(await readAgentCalls()).toEqual(["agent-ada"]);
   });
 
-  test("a deleted restored agent's rows stay unread on the switch to the panel (FR-009, LOW-1)", async ({
+  test("a deleted restored agent's rows stay unread (FR-009, LOW-1)", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1120,7 +1125,8 @@ test.describe("T4: return and restore", () => {
           project: null,
           agent: "agent-ada",
           terminal_open: false,
-          view: "scene",
+          view: "office",
+          agent_tab: "details",
         }),
       },
     });
@@ -1147,7 +1153,7 @@ test.describe("T4: return and restore", () => {
     await expect(navigationRow(page, "Notifications 1")).toBeVisible();
   });
 
-  test("a tap in the scene selects the agent and clears the pending restored read (FR-009)", async ({
+  test("a tap opens the agent in the agent region and reads only its rows (FR-009)", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1163,7 +1169,8 @@ test.describe("T4: return and restore", () => {
           project: null,
           agent: "agent-ada",
           terminal_open: false,
-          view: "scene",
+          view: "office",
+          agent_tab: "details",
         }),
       },
     });
@@ -1184,7 +1191,7 @@ test.describe("T4: return and restore", () => {
     await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
     await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
 
-    // No stale read for Ada, whose rows were pending before the tap.
+    // No read for Ada, whose Details tab showed before the tap.
     expect(await readAgentIds(page)).toEqual(["agent-cy"]);
   });
 
@@ -1277,7 +1284,7 @@ test.describe("T4: return and restore", () => {
       .toBe(true);
   });
 
-  test("a new event of the panel-selected agent stays unread while the scene is open (FR-006 b)", async ({
+  test("a new event of the selected agent stays unread while its Details tab shows (FR-006 b)", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1289,7 +1296,8 @@ test.describe("T4: return and restore", () => {
           project: null,
           agent: "agent-ada",
           terminal_open: false,
-          view: "scene",
+          view: "office",
+          agent_tab: "details",
         }),
       },
     });
@@ -1373,7 +1381,7 @@ test.describe("T4: return and restore", () => {
     expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
   });
 
-  test("last_view's terminal_open follows the view that owns the terminal", async ({
+  test("last_view follows the selected agent and its tab, in either view", async ({
     page,
   }) => {
     await installMockCore(page, {
@@ -1391,36 +1399,27 @@ test.describe("T4: return and restore", () => {
         return JSON.parse(String(writes.at(-1)?.args.fields?.value ?? "{}"));
       });
 
-    // Open Cy's desk in the scene: the scene owns the open terminal.
+    // Open Cy's desk: the agent region shows its terminal.
     await openView(page, "Office");
     await desks(page).filter({ hasText: "Cy" }).click();
     await expect(
       page.getByLabel("Terminal of Cy", { exact: true }),
     ).toBeFocused();
-    await expect
-      .poll(lastWrite)
-      .toMatchObject({ view: "office", terminal_open: true });
+    await expect.poll(lastWrite).toMatchObject({
+      view: "office",
+      agent: "agent-cy",
+      terminal_open: true,
+      agent_tab: "terminal",
+    });
 
-    // Back in the panel with no selection: the scene's desk must not leak
-    // into the write; terminal_open is false.
+    // The Details tab shows, and the Agents view keeps the same agent.
+    await openAgentTab(page, "Details");
     await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-    await expect
-      .poll(lastWrite)
-      .toMatchObject({ view: "agents", terminal_open: false });
-
-    // The panel opens Ada's terminal through its selection: true again.
-    await page
-      .getByRole("region", { name: "Agents" })
-      .getByRole("button", { name: "Ada, project Site, working" })
-      .click();
-    await expect(
-      page.getByLabel("Terminal of Ada", { exact: true }),
-    ).toBeFocused();
     await expect.poll(lastWrite).toMatchObject({
       view: "agents",
-      terminal_open: true,
-      agent: "agent-ada",
+      agent: "agent-cy",
+      terminal_open: false,
+      agent_tab: "details",
     });
   });
 

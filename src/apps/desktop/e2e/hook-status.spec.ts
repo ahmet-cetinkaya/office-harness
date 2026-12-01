@@ -4,7 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent, AgentHook } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { navigationRow, openAgentTab } from "./support/navigation";
+import { navigationRow, openAgentTab, openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const KEY = "hook_status";
@@ -171,6 +171,7 @@ test("Needs you says asks permission, finished its turn, and its turn ended with
   page,
 }) => {
   await openOffice(page, { agents: [agent(EXACT)] });
+  await openView(page, /^Needs you/);
   const section = page.getByRole("region", { name: "Needs you" });
   const attention = (kind: string, detail?: string) =>
     page.evaluate(

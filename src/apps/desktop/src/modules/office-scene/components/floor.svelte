@@ -11,11 +11,20 @@
     isStopping: (agentId: string) => boolean;
     /** Moves focus within the floor on an arrow key (D9). */
     onnavigate?: (event: KeyboardEvent) => void;
-    /** Opens the agent's terminal in the scene (D5). */
-    onopen?: (agentId: string) => void;
+    onopen: (agentId: string, control: HTMLElement) => void;
+    onselect: (agentId: string) => void;
+    selectedAgentId: string | null;
   }
 
-  let { floor, projectName, isStopping, onnavigate, onopen }: Props = $props();
+  let {
+    floor,
+    projectName,
+    isStopping,
+    onnavigate,
+    onopen,
+    onselect,
+    selectedAgentId,
+  }: Props = $props();
 
   // The no-project floor's id is the one null maps to, so two floors can
   // never share a label id.
@@ -52,6 +61,8 @@
               isStopping={isStopping(agent.id)}
               {onnavigate}
               {onopen}
+              {onselect}
+              isSelected={agent.id === selectedAgentId}
             />
           </li>
         {/each}

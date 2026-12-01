@@ -44,13 +44,13 @@ const DEFAULT_LEFTOVER_BATCH_MS = 1500;
  * Owns the notification list and the OS-notification rule (FR-006, D5, D7).
  * It reads `notification.list` on load, adds each `notification.created` row,
  * and decides per event whether an OS notification is useful: an event for
- * the agent whose terminal is open while the window is focused is already on
+ * the agent whose Terminal tab shows while the window is focused is already on
  * screen, so it enters the list as read instead.
  */
 export function createNotificationController(
   client: CoreClient,
   os: OsNotificationService,
-  /** The agent whose terminal is open and selected, or null. */
+  /** The agent whose Terminal tab shows in the window, or null (0031 D9). */
   selectedAgentId: () => string | null,
   /** Whether the desktop app window holds the focus (D5). */
   isWindowFocused: () => boolean,

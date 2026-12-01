@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { StatusHint } from "./status-hints";
+
   interface Props {
     machineName: string;
     serverText: string;
@@ -8,6 +10,8 @@
     agentCount: number;
     needsYouCount: number;
     isOfficeHeld: boolean;
+    /** The shortcuts that exist, with their current keys. */
+    hints: StatusHint[];
   }
 
   let {
@@ -17,6 +21,7 @@
     agentCount,
     needsYouCount,
     isOfficeHeld,
+    hints,
   }: Props = $props();
 </script>
 
@@ -31,4 +36,10 @@
   <span>{agentCount} {agentCount === 1 ? "agent" : "agents"}</span>
   <span>Needs you: {needsYouCount}</span>
   <span>Office hold: {isOfficeHeld ? "on" : "off"}</span>
+  {#each hints as hint (hint.action)}
+    <span>
+      <kbd class="font-mono font-medium text-fg">{hint.keys}</kbd>
+      {hint.action}
+    </span>
+  {/each}
 </footer>

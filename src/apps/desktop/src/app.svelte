@@ -17,8 +17,8 @@
     NeedsYouView,
     PanelView,
     SettingsView,
-    type OpenView,
   } from "./modules/panel";
+  import { isActive } from "./modules/agent";
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import { SceneView } from "./modules/office-scene";
   import { createLastViewWriter } from "./modules/office-scene/state/last-view";
@@ -27,7 +27,6 @@
     NotificationsView,
     opensSchedules,
     rowText,
-    type LastView,
   } from "./modules/notification";
   import { SafetyView } from "./modules/hold";
   import { SchedulesView } from "./modules/schedule";
@@ -42,64 +41,51 @@
     INITIAL_TEMPLATES,
     TemplatesView,
   } from "./modules/template";
+  import { createAgentActions } from "./shell/agent-actions";
+  import { restoreLastView } from "./shell/restore-last-view";
+  import { createShowOpenedAgent } from "./shell/show-opened-agent";
   import Window from "./shell/window.svelte";
   import { createWindowStore } from "./shell/window-store.svelte";
-  import type { MiddleView } from "./shell/window-state";
+  import { originOf, toLastView } from "./shell/window-state";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import StatusPanel from "$shared/ui/status-panel.svelte";
   import Button from "$shared/ui/button.svelte";
 
   const client = createTauriCoreClient();
   const connection = createConnectionStore(client);
-  const panel = createPanelStore(client);
+  const windowStore = createWindowStore();
+  const panel = createPanelStore(client, () => windowStore.terminalAgentId);
   const hierarchy = createHierarchyController(client);
   const snapshot = $derived(connection.snapshot);
   const isConnected = $derived(snapshot.state.status === "connected");
 
-  // The shell owns the open view (0005 D6) and is the one writer of
-  // `last_view` (the `view` field, MODIFIED 0003/FR-008), at most once per
-  // second and on close. The shell restores the stored view once at the
+  // The shell is the one writer of `last_view` (MODIFIED 0003/FR-008), at
+  // most once per second and on close. It restores the stored view once at the
   // office's first ready, whichever view is open, and only then does
   // recording begin, so the restore's read cannot be clobbered by an eager
-  // write.
-  const openView = $derived(panel.openView);
-  const lastView = createLastViewWriter(client);
-  $effect(() => {
-    if (panel.office.snapshot.phase === "ready") void panel.restoreLastView();
-  });
-  // The write rides the connection and the panel's restore, not the mount: a
+  // write. The write rides the connection and the restore, not the mount: a
   // pre-connection shell (not reachable, unauthorized, version mismatch)
   // sends no request at all, as the office and hierarchy loads hold to below.
-  // The scene's open desk is the terminal that is open in the scene; the
-  // panel's is its selected agent's embedded terminal (D6). The scene
-  // reports its desk through the bindable `openAgentId` prop, and the
-  // shell derives the panel side per view so the value never outlives the
-  // view that owns it.
-  let openAgentId = $state<string | null>(null);
+  const lastView = createLastViewWriter(client);
+  let isLastViewRestoring = false;
+  let isLastViewRestored = $state(false);
+  $effect(() => {
+    if (panel.office.snapshot.phase !== "ready" || isLastViewRestoring) return;
+    isLastViewRestoring = true;
+    void restoreLastView(panel, windowStore).finally(
+      () => (isLastViewRestored = true),
+    );
+  });
   let lastWrittenView = "";
   $effect(() => {
-    panel.setSceneOpenAgent(openView === "scene" ? openAgentId : null);
-  });
-  $effect(() => {
-    // The board is never the last view: the app opens the panel or the scene
-    // again (0027/PB-7), so while it is open the view it was opened from is
-    // written, with the project choice that a pick in the board changed.
-    if (!isConnected || !panel.lastView.isRestored) return;
-    const storedView = panel.storedView;
-    const terminalOpen =
-      storedView === "scene"
-        ? openAgentId !== null
-        : panel.office.snapshot.selectedAgentId !== null &&
-          panel.office.snapshot.details !== null;
-    const next: LastView = {
-      project: panel.projectChoice,
-      // The scene never changes the selection, so the agent is the panel's
-      // in both views (0003 FR-008: the value restores the panel's place).
-      agent: panel.office.snapshot.selectedAgentId,
-      terminal_open: terminalOpen,
-      view: storedView === "scene" ? "office" : "agents",
-      agent_tab: terminalOpen ? "terminal" : "details",
-    };
+    if (!isConnected || !isLastViewRestored) return;
+    // The project choice has its own owner (0031 D6), so it joins the state
+    // here. The board is never the last view (0027/PB-7): the state holds
+    // the last of Office and Agents.
+    const next = toLastView({
+      ...windowStore.state,
+      projectChoice: panel.projectChoice,
+    });
     // Opening the board changes nothing that is stored, so it writes nothing.
     const key = JSON.stringify(next);
     if (key === lastWrittenView) return;
@@ -123,35 +109,33 @@
     };
   });
 
-  // The old screens are still driven by the panel store's open view. The
-  // window and the store follow each other, each effect tracking only the
-  // side that changed, so a view without an old screen leaves the store alone.
-  const windowStore = createWindowStore();
-  const OLD_VIEW_OF: Partial<Record<MiddleView, OpenView>> = {
-    office: "scene",
-    agents: "panel",
-    tasks: "board",
-  };
-  const WINDOW_VIEW_OF: Record<OpenView, MiddleView> = {
-    scene: "office",
-    panel: "agents",
-    board: "tasks",
-  };
+  // The office clears its selection when the agent is deleted, and the
+  // window follows.
   $effect(() => {
-    const oldView = OLD_VIEW_OF[windowStore.state.middleView];
-    if (oldView !== undefined && untrack(() => panel.openView) !== oldView) {
-      panel.switchView(oldView);
-    }
-  });
-  $effect(() => {
-    const view = WINDOW_VIEW_OF[openView];
-    if (untrack(() => windowStore.state.middleView) !== view) {
-      windowStore.openView(view);
-    }
+    if (panel.office.snapshot.phase !== "ready") return;
+    const agentIds = panel.office.snapshot.agents.map((agent) => agent.id);
+    untrack(() => windowStore.forgetMissingAgent(agentIds));
   });
 
   const shownView = $derived(windowStore.state.middleView);
   let agentRegion = $state<HTMLElement | null>(null);
+
+  const isKnownAgent = (agentId: string) =>
+    panel.office.snapshot.agents.some((agent) => agent.id === agentId);
+  const isRunning = (agentId: string) =>
+    panel.office.snapshot.agents.some(
+      (agent) => agent.id === agentId && isActive(agent.status),
+    );
+  const actions = createAgentActions({
+    window: windowStore,
+    takeNextThatNeedsYou: () => panel.needsYou.takeTop(isKnownAgent),
+    selectInOffice: panel.office.controller.select,
+    readNotifications: panel.notifications.readAgent,
+    showOpened: createShowOpenedAgent(() => agentRegion, isRunning),
+  });
+  // A control that opens an agent is the origin of the opening (0031 D12).
+  const openFrom = (kind: string) => (agentId: string, control: HTMLElement) =>
+    actions.open(agentId, originOf(kind, agentId, control));
 
   // A notification that names a schedule opens the Schedules view with that
   // row in sight; the name lasts only until the view is left.
@@ -237,9 +221,6 @@
     void setWindowTitleCount(needsYouCount);
   });
 
-  const isKnownAgent = (agentId: string) =>
-    panel.office.snapshot.agents.some((agent) => agent.id === agentId);
-
   const notificationRows = $derived(
     notificationSnapshot.rows.map((row) => ({
       id: row.id,
@@ -262,21 +243,15 @@
       highlightedScheduleName = row.agent_name;
       windowStore.openView("schedules");
     } else if (row.agent_id !== null && isKnownAgent(row.agent_id)) {
-      showAgent(row.agent_id);
+      actions.open(row.agent_id);
+      windowStore.openView("agents");
     }
-  }
-
-  // The selected agent shows in the agent region; the Agents view comes
-  // forward beside it.
-  function showAgent(agentId: string): void {
-    panel.office.controller.select(agentId);
-    windowStore.openView("agents");
   }
 
   /** Opens the tapped notification's agent, when it still exists (D7). */
   async function osNotificationTap(): Promise<void> {
     await panel.notifications.onTap((agentId) => {
-      if (isKnownAgent(agentId)) panel.office.controller.select(agentId);
+      if (isKnownAgent(agentId)) actions.open(agentId);
     });
   }
 </script>
@@ -302,13 +277,17 @@
       {hierarchy}
       projectChoice={panel.projectChoice}
       onProjectChoice={panel.setProjectChoice}
-      bind:openAgentId
-      onreopen={(agentId) => void panel.notifications.readAgent(agentId)}
-      needsYou={panel.needsYou}
-      sleep={panel.sleep}
+      selectedAgentId={windowStore.state.selectedAgentId}
+      onopen={openFrom("desk")}
+      onselect={actions.select}
     />
   {:else if shownView === "agents"}
-    <PanelView store={panel} {hierarchy} {agentRegion} />
+    <PanelView
+      store={panel}
+      {hierarchy}
+      onopen={openFrom("row")}
+      onselect={actions.select}
+    />
   {:else}
     <div class="mx-auto max-w-6xl p-6">
       {#if shownView === "tasks"}
@@ -331,7 +310,7 @@
           agents={panel.office.snapshot.agents}
           projects={panel.office.snapshot.projects}
           selectedAgentId={panel.office.snapshot.selectedAgentId}
-          onselect={panel.office.controller.select}
+          onselect={actions.select}
           oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
         />
       {:else if shownView === "templates"}
@@ -363,6 +342,7 @@
     store={panel}
     {hierarchy}
     {windowStore}
+    {actions}
     {needsYouCount}
     {middle}
     bind:agentRegion

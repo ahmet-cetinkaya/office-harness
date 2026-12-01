@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { BOTTOM_VIEWS, VIEW_NAMES } from "./view-names";
   import { MIDDLE_VIEWS, type MiddleView } from "./window-state";
 
@@ -8,9 +9,11 @@
     /** The number to show beside a view's name, or undefined for none. */
     counts: Partial<Record<MiddleView, number>>;
     onshow: (view: MiddleView) => void;
+    /** The short Needs you list, between the two groups of rows. */
+    children: Snippet;
   }
 
-  let { shownView, counts, onshow }: Props = $props();
+  let { shownView, counts, onshow, children }: Props = $props();
 
   const topViews = MIDDLE_VIEWS.filter((view) => !BOTTOM_VIEWS.includes(view));
 </script>
@@ -43,5 +46,6 @@
   class="flex flex-col justify-between gap-6 border-b border-hair bg-s1 p-3 min-[960px]:overflow-y-auto min-[960px]:border-r min-[960px]:border-b-0"
 >
   {@render rows(topViews)}
+  <div class="min-h-0 flex-1">{@render children()}</div>
   {@render rows(BOTTOM_VIEWS)}
 </nav>

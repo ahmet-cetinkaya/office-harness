@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const JUMP_KEY = "Control+Shift+F11";
@@ -33,6 +34,7 @@ async function openPanel(page: Page): Promise<void> {
     office: { agents: [agent(), agent({ id: "agent-bo", name: "Bo" })] },
   });
   await page.goto("/");
+  await openView(page, /^Needs you/);
   await expect(needsYouSection(page)).toBeVisible();
 }
 
@@ -125,6 +127,8 @@ test.describe("a report in the Needs you section", () => {
       name: SHOW_WHOLE_NAME,
     });
 
+    // A key press makes the next focus a keyboard focus, which shows the ring.
+    await page.keyboard.press("Shift");
     await toggle.focus();
     const outline = await toggle.evaluate((element) => {
       const style = getComputedStyle(element);

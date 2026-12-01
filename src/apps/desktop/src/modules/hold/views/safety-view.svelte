@@ -1,6 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import Announcer from "$shared/ui/announcer.svelte";
   import LimitsSection from "../components/limits-section.svelte";
   import OfficeHoldBar from "../components/office-hold-bar.svelte";
   import {
@@ -21,20 +20,6 @@
   let snapshot = $state<HoldSnapshot>(INITIAL_HOLD);
   $effect(() => controller.subscribe((next) => (snapshot = next)));
   let failure = $state<FailureText>(null);
-
-  // The snapshot keeps its last announcement, so the region speaks only a
-  // change that happens while the view shows, not one that stood before.
-  let spoken = $state<string | null>(null);
-  let lastAnnouncement: string | null = null;
-  let isFirstRun = true;
-  $effect(() => {
-    const next = snapshot.announcement;
-    const wasStanding = isFirstRun;
-    isFirstRun = false;
-    if (next === lastAnnouncement) return;
-    lastAnnouncement = next;
-    if (next !== null && !wasStanding) spoken = next;
-  });
 
   async function toggleOfficeHold(): Promise<void> {
     const refusal = await controller.toggleOffice();
@@ -60,5 +45,4 @@
     ontoggle={() => void toggleOfficeHold()}
   />
   <LimitsSection {controller} />
-  <Announcer announcement={spoken} />
 </section>
