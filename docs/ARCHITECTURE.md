@@ -406,11 +406,14 @@ The webview is modular in the same way as the server. Its feature folders sit in
 ```text
 src/apps/desktop/src/
 ├── boundaries.spec.ts          # import rules
-├── app.svelte                  # shell: connection state, then the main view
+├── app.svelte                  # connection state, then the window
+├── shell/                      # the window: regions, navigation, view tabs, status bar,
+│   │                           # window state, agent region, theme specs
+│   └── agent-region/           # header, line, banner, and the four agent tabs
 ├── main.ts
 ├── modules/
 │   ├── access/  audit/  agent/  terminal/  hierarchy/  notification/
-│   ├── panel/                  # the agent list and the main layout
+│   ├── panel/                  # the Agents view and the views that were panel dialogs
 │   ├── needs-you/  hold/  office-scene/  template/  schedule/  secrets/
 │   ├── files/  worktree-dependencies/  temps/  sleep/  sweep/  resume/
 │   └── hook-status/            # each has index.ts and, as needed, views/, components/, services/, state/, models/
@@ -422,15 +425,26 @@ src/apps/desktop/src/
 ├── shared/
 │   ├── ui/                     # shadcn-svelte components
 │   └── utils.ts
-└── styles/app.css
+└── styles/                     # app.css and tokens.css (the one source of colours)
 ```
 
 **Rules:**
-1. **Dependency direction:** a module imports `core/`, `shared/`, its own files, and other modules' `index.ts`. `core/` may import `shared/`. `shared/` imports neither `core/` nor `modules/`.
+1. **Dependency direction:** `shell/`, like `app.svelte`, may import the `index.ts` of every module and `core/` and `shared/`; no module, `core/`, or `shared/` imports `shell/`. A module imports `core/`, `shared/`, its own files, and other modules' `index.ts`. `core/` may import `shared/`. `shared/` imports neither `core/` nor `modules/`.
 2. **No cycles:** imports between modules go in one direction only.
 3. **Types:** the types of the desktop core's own errors and connection state are generated into `core/api/generated`. Nobody copies those by hand.
 4. **Enforcement:** `boundaries.spec.ts` fails on a deep import into another module, a cycle, or `shared/` importing `core/` or `modules/`.
-5. **File names** are kebab-case with a type suffix: `agent-service.ts`, `office-controller.ts`. The two Svelte rune stores are `office.store.svelte.ts` and `connection.store.svelte.ts`.
+5. **Colours:** components use the token classes of `styles/tokens.css` (`bg-card`, `text-fg`, `border-line`). A bun spec fails on a raw palette class or a hex colour outside the tokens.
+6. **File names** are kebab-case with a type suffix: `agent-service.ts`, `office-controller.ts`. The two Svelte rune stores are `office.store.svelte.ts` and `connection.store.svelte.ts`.
+
+### The window
+
+The window has four regions: the navigation, the middle region, the agent region, and the status bar. `shell/window.svelte` lays them out. The middle region shows one of 11 views (Office, Agents, Needs you, Tasks, Team, Templates, Temps, Schedules, Notifications, Safety, Settings); view tabs show the opened ones, and Office stays open.
+
+- **Window state:** `shell/window-state.ts` is a pure model of the shown view, the open tabs, the selected agent, the agent tab, the project choice, the search, and the origin of an opened agent. `window-store.svelte.ts` wraps it in runes. `shell/agent-actions.ts` holds the two actions: open an agent (shows its Terminal tab and removes its Needs you item) and select an agent (changes only the selection).
+- **Middle views:** each view reuses the controller and service of its module. The two former dialogs, status from CLI hooks and worktree dependencies, are sections of the Settings view.
+- **Agent region:** `shell/agent-region/` shows the selected agent in four tabs (Terminal, Details, Settings, Files). The terminal fills the height of the region and refits by `ResizeObserver`.
+- **Last view:** the `last_view` setting stores `view` (`office` or `agents`), `agent`, `agent_tab`, and `terminal_open`. An older value `scene` reads as `office` and `panel` as `agents`.
+- **Attention rule:** an event for the agent whose Terminal tab shows in the focused window adds no Needs you item and sends no OS notification. The rule reads the window state.
 
 ## Desktop Core
 
