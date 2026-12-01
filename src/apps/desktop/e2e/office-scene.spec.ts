@@ -574,6 +574,8 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   await page.setViewportSize(PHONE);
   await page.goto("/");
   await openView(page, "Agents");
+  // At 360 the navigation is a drawer that closes after a choice.
+  await page.getByRole("button", { name: "Navigation", exact: true }).click();
   await expect(navigationRow(page, "Office")).toBeVisible();
 
   // The clock runs in the browser from the scene click to the last desk in
@@ -609,6 +611,8 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   ).toBeFocused();
   const findOpenMs = Date.now() - findStarted;
   expect(findOpenMs).toBeLessThan(SC004_FIND_OPEN_LIMIT_MS);
+  // At 360 the opened agent fills the window; Back shows the desks again.
+  await page.getByRole("button", { name: "Back" }).click();
 
   // The scale edge case holds too: every desk keeps its readable size and
   // the page scrolls instead of shrinking anything.

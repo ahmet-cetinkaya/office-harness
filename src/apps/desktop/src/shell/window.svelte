@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import {
     APP_SHORTCUT_TABLE,
     isJumpUnbound,
@@ -25,6 +25,12 @@
   } from "../modules/hierarchy";
   import { INITIAL_SWEEP, SWEEP_RUNNING_TEXT } from "../modules/sweep";
   import type { AgentActions } from "./agent-actions";
+  import {
+    clampAgentWidth,
+    DEFAULT_AGENT_WIDTH,
+    maxAgentWidth,
+    NAVIGATION_WIDTH,
+  } from "./agent-width";
   import AgentRegion from "./agent-region/agent-region.svelte";
   import AgentShortcuts from "./agent-shortcuts.svelte";
   import FocusKeys from "./focus/focus-keys.svelte";
@@ -35,8 +41,16 @@
     REDUCED_MOTION_QUERY,
   } from "./building/motion";
   import { showFloor } from "./building/show-floor";
+  import { escapeToOpener } from "./focus/escape-to-opener";
+  import { returnToMiddleRegion } from "./focus/return-to-middle";
+  import {
+    followLayoutMode,
+    layoutModeNow,
+    type LayoutMode,
+  } from "./layout-mode";
   import LiveAnnouncer from "./live-announcer.svelte";
   import Navigation from "./navigation.svelte";
+  import Separator from "./separator.svelte";
   import ShortNeedsYou from "./short-needs-you.svelte";
   import StatusBar from "./status-bar.svelte";
   import { statusHints } from "./status-hints";
@@ -128,6 +142,35 @@
       needsYou: needsYouSnapshot.items,
     }),
   );
+  // The layout follows the window's width; the shell tells the window store,
+  // which the attention rule reads (D9).
+  let layoutMode = $state<LayoutMode>(layoutModeNow(window));
+  $effect(() => followLayoutMode(window, (next) => (layoutMode = next)));
+  $effect(() => {
+    const mode = layoutMode;
+    untrack(() => windowStore.setLayoutMode(mode));
+  });
+  const isOneRegion = $derived(layoutMode === "one");
+  const shownRegion = $derived(windowStore.state.shownRegion);
+
+  // The agent region's width belongs to the window and is not stored (0033/A5).
+  let windowWidth = $state(window.innerWidth);
+  let requestedAgentWidth = $state(DEFAULT_AGENT_WIDTH);
+  const sideBySideMode = $derived(layoutMode === "one" ? "icons" : layoutMode);
+  const agentWidth = $derived(
+    clampAgentWidth(requestedAgentWidth, windowWidth, sideBySideMode),
+  );
+  const columns = $derived(
+    `${NAVIGATION_WIDTH[sideBySideMode]}px minmax(0, 1fr) ${agentWidth}px`,
+  );
+
+  // In the one-region layout the navigation is a drawer, closed at the start.
+  let isDrawerOpen = $state(false);
+  $effect(() => {
+    if (!isOneRegion) isDrawerOpen = false;
+  });
+  const DRAWER_ID = "navigation-drawer";
+
   const hints = $derived(statusHints(APP_SHORTCUT_TABLE, isJumpOff));
   const shownView = $derived(windowStore.state.middleView);
 
@@ -137,18 +180,30 @@
   const VIEW_HEADING = "h2[tabindex='-1']";
   let main = $state<HTMLElement | null>(null);
 
+  // A view chosen in the drawer closes it, and focus goes to the view's
+  // heading, because the link that had focus is gone.
   async function showView(view: MiddleView): Promise<void> {
+    const wasDrawerOpen = isDrawerOpen;
+    isDrawerOpen = false;
     windowStore.openView(view);
-    if (VIEWS_WITH_OWN_FOCUS.includes(view)) return;
+    if (!wasDrawerOpen && VIEWS_WITH_OWN_FOCUS.includes(view)) return;
     await tick();
-    main?.querySelector<HTMLElement>(VIEW_HEADING)?.focus();
+    if (wasDrawerOpen) focusMiddleHeading();
+    else main?.querySelector<HTMLElement>(VIEW_HEADING)?.focus();
   }
 
   // The Floors list shows the Office view at a floor, whichever view shows.
   async function showOfficeFloor(floorId: string): Promise<void> {
+    isDrawerOpen = false;
     windowStore.openView("office");
     await tick();
     if (main !== null) showFloor(main, floorId);
+  }
+
+  async function openDrawer(): Promise<void> {
+    isDrawerOpen = true;
+    await tick();
+    document.querySelector<HTMLElement>(`#${DRAWER_ID} a`)?.focus();
   }
 
   // The heading that names the view, for a focus that its place lost.
@@ -164,15 +219,14 @@
   }
 </script>
 
-<div
-  class="grid min-h-dvh grid-cols-1 bg-bg min-[960px]:h-dvh min-[960px]:grid-cols-[14rem_minmax(0,1fr)_minmax(0,31rem)] min-[960px]:grid-rows-[minmax(0,1fr)_auto]"
->
+{#snippet navigation(isCompact: boolean)}
   <Navigation
     {shownView}
     {counts}
     onshow={showView}
     floors={building.floors}
     onshowfloor={showOfficeFloor}
+    {isCompact}
   >
     <ShortNeedsYou
       rows={needsYouRows}
@@ -180,9 +234,38 @@
         actions.open(agentId, originOf(NEEDS_YOU_ITEM, agentId, control))}
     />
   </Navigation>
+{/snippet}
+
+<div
+  bind:clientWidth={windowWidth}
+  style:grid-template-columns={isOneRegion ? undefined : columns}
+  class="grid bg-bg {isOneRegion
+    ? 'min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]'
+    : 'h-dvh grid-rows-[minmax(0,1fr)_auto]'}"
+>
+  {#if !isOneRegion}
+    {@render navigation(layoutMode === "icons")}
+  {:else if isDrawerOpen}
+    <div
+      role="presentation"
+      onclick={() => (isDrawerOpen = false)}
+      class="fixed inset-0 z-20 bg-bg/60"
+    ></div>
+    <div
+      id={DRAWER_ID}
+      use:escapeToOpener={() => (isDrawerOpen = false)}
+      class="fixed inset-y-0 left-0 z-30 flex w-62 max-w-[85vw] flex-col"
+    >
+      {@render navigation(false)}
+    </div>
+  {/if}
   <div
     data-scroll-area
-    class="flex min-w-0 flex-col min-[960px]:overflow-y-auto"
+    class="min-w-0 flex-col {isOneRegion
+      ? shownRegion === 'agent'
+        ? 'hidden'
+        : 'flex'
+      : 'col-start-2 row-start-1 flex overflow-y-auto'}"
   >
     <main
       bind:this={main}
@@ -191,6 +274,19 @@
       aria-label={VIEW_NAMES[shownView]}
       class="min-w-0 flex-1"
     >
+      {#if isOneRegion}
+        <div class="border-b border-hair bg-s1 px-3 py-2">
+          <button
+            type="button"
+            aria-expanded={isDrawerOpen}
+            aria-controls={DRAWER_ID}
+            onclick={openDrawer}
+            class="min-h-11 rounded-md border border-line px-3 text-sm text-fg hover:bg-s2"
+          >
+            Navigation
+          </button>
+        </div>
+      {/if}
       <ViewTabs
         openTabs={windowStore.state.openTabs}
         {shownView}
@@ -205,17 +301,39 @@
     data-region="agent"
     tabindex="-1"
     aria-label="Agent"
-    class="border-t border-hair bg-s1 p-4 min-[960px]:overflow-y-auto min-[960px]:border-t-0 min-[960px]:border-l"
+    class="bg-s1 {isOneRegion
+      ? shownRegion === 'middle'
+        ? 'hidden'
+        : ''
+      : 'relative col-start-3 row-start-1 border-l border-hair'}"
   >
-    <AgentRegion
-      {store}
-      {hierarchy}
-      {windowStore}
-      {actions}
-      {focusMiddleHeading}
-    />
+    {#if !isOneRegion}
+      <Separator
+        value={agentWidth}
+        max={maxAgentWidth(windowWidth, sideBySideMode)}
+        onchange={(width) => (requestedAgentWidth = width)}
+      />
+    {/if}
+    <div class="p-4 {isOneRegion ? '' : 'h-full overflow-y-auto'}">
+      {#if isOneRegion}
+        <button
+          type="button"
+          onclick={() => void returnToMiddleRegion(windowStore)}
+          class="mb-3 min-h-11 rounded-md border border-line px-3 text-sm text-fg hover:bg-s2"
+        >
+          Back
+        </button>
+      {/if}
+      <AgentRegion
+        {store}
+        {hierarchy}
+        {windowStore}
+        {actions}
+        {focusMiddleHeading}
+      />
+    </div>
   </aside>
-  <div class="min-[960px]:col-span-3">
+  <div class={isOneRegion ? "" : "col-span-3"}>
     <AgentShortcuts {store} {actions} />
     <FocusKeys client={store.office.client} {windowStore} />
     <StatusBar

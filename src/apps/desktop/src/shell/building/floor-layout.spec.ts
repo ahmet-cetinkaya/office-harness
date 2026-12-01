@@ -2,12 +2,12 @@
 
 import { describe, expect, test } from "bun:test";
 import {
-  CEO_PIN_MIN_HEIGHT,
   columnsFor,
   floorLayout,
   LEAD_OFFICE_FIXED_PART,
   memberRows,
 } from "./floor-layout";
+import { CEO_PIN_MIN_HEIGHT } from "../layout-mode";
 
 const TALL = 900;
 
@@ -57,13 +57,13 @@ describe("floorLayout", () => {
     expect(layout.officeColumns).toBe(1);
   });
 
-  test("the CEO floor is pinned at a floor area of 500 px and not at 499 px", () => {
-    expect(CEO_PIN_MIN_HEIGHT).toBe(500);
+  test("the CEO floor is pinned at a floor area of 508 px and not at 507 px", () => {
+    expect(CEO_PIN_MIN_HEIGHT).toBe(508);
     expect(
-      floorLayout({ regionWidth: 689, floorAreaHeight: 500 }).isCeoPinned,
+      floorLayout({ regionWidth: 689, floorAreaHeight: 508 }).isCeoPinned,
     ).toBe(true);
     expect(
-      floorLayout({ regionWidth: 689, floorAreaHeight: 499 }).isCeoPinned,
+      floorLayout({ regionWidth: 689, floorAreaHeight: 507 }).isCeoPinned,
     ).toBe(false);
   });
 });

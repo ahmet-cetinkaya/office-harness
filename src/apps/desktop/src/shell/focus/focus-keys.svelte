@@ -4,7 +4,8 @@
   import { sharedFocusShortcut, type Shortcut } from "../../core/shortcuts";
   import type { WindowStore } from "../window-store.svelte";
   import { focusKeyAction } from "./focus-keys";
-  import { focusNextRegion, focusOrigin, isInTerminal } from "./focus-targets";
+  import { focusNextRegion, isInTerminal } from "./focus-targets";
+  import { returnToMiddleRegion } from "./return-to-middle";
 
   interface Props {
     client: CoreClient;
@@ -33,8 +34,7 @@
       focusNextRegion(action.direction);
       return;
     }
-    const { origin, selectedAgentId } = windowStore.state;
-    focusOrigin(origin, selectedAgentId);
+    void returnToMiddleRegion(windowStore);
   }
 </script>
 

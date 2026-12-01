@@ -2,6 +2,7 @@
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
+import { CEO_PIN_MIN_HEIGHT } from "../src/shell/layout-mode";
 import { openView } from "./support/navigation";
 import {
   agent,
@@ -13,7 +14,6 @@ import {
 
 const SECOND_MS = 1_000;
 const MEMBER_COLUMN_WIDTH = 141;
-const PINNED_AREA_HEIGHT = 500;
 
 /** A CEO, an older team of Backend with two members, a newer team of Web. */
 const TREE: HierarchyTree = {
@@ -197,7 +197,7 @@ test("the desks per row follow the width of the region", async ({ page }) => {
   expect(tops).toHaveLength(5);
 });
 
-test("the CEO floor stays at the top of the scroll area at 500 px and scrolls away at 499 px", async ({
+test("the CEO floor stays at the top of the scroll area at the pin height and scrolls away 1 px under it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -207,14 +207,14 @@ test("the CEO floor stays at the top of the scroll area at 500 px and scrolls aw
 
   await page.setViewportSize({
     width: 1280,
-    height: PINNED_AREA_HEIGHT + chrome,
+    height: CEO_PIN_MIN_HEIGHT + chrome,
   });
   const ceoFloor = officeScene(page).locator("[data-floor='ceo']");
   await expect(ceoFloor).toHaveCSS("position", "sticky");
 
   await page.setViewportSize({
     width: 1280,
-    height: PINNED_AREA_HEIGHT - 1 + chrome,
+    height: CEO_PIN_MIN_HEIGHT - 1 + chrome,
   });
   await expect(ceoFloor).not.toHaveCSS("position", "sticky");
 });
