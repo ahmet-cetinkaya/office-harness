@@ -65,7 +65,7 @@
         <input
           type="checkbox"
           role="switch"
-          class="mt-0.5 size-5 shrink-0 accent-pri focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+          class="mt-0.5 size-5 shrink-0 accent-pri"
           bind:checked={form.isOn}
         />
         Put idle agents to sleep

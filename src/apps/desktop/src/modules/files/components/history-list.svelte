@@ -39,7 +39,7 @@
             <button
               type="button"
               aria-current={opened?.id === commit.id}
-              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc aria-[current=true]:bg-pri/15"
+              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
               onclick={() => void fileView.openCommit(commit.id)}
             >
               <span class="break-words">
@@ -88,7 +88,7 @@
           role="region"
           aria-label="Commit details"
           tabindex="0"
-          class="max-h-[45%] min-h-24 overflow-auto rounded-md border border-line bg-card p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+          class="max-h-[45%] min-h-24 overflow-auto rounded-md border border-line bg-card p-3"
         >
           <dl
             class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm text-fg"
@@ -112,7 +112,7 @@
                 <button
                   type="button"
                   aria-current={opened.selectedPath === file.path}
-                  class="flex min-h-11 w-full items-center gap-2 px-2 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc aria-[current=true]:bg-pri/15"
+                  class="flex min-h-11 w-full items-center gap-2 px-2 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
                   onclick={() => fileView.openCommitFile(file)}
                 >
                   <span class="font-medium">{changeKindText(file.kind)}</span>

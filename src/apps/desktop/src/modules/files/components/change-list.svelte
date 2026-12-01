@@ -33,7 +33,7 @@
             <button
               type="button"
               aria-current={changes.selectedPath === file.path}
-              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc aria-[current=true]:bg-pri/15"
+              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
               onclick={() => fileView.openChange(file)}
             >
               <span class="break-all">

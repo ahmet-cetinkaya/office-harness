@@ -68,7 +68,7 @@
   );
 
   const base =
-    "flex min-h-11 w-full flex-col items-start rounded-md border border-line px-3 py-2 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc aria-[current=true]:bg-s2 aria-[current=true]:ring-2 aria-[current=true]:ring-pri";
+    "flex min-h-11 w-full flex-col items-start rounded-md border border-line px-3 py-2 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-s2 aria-[current=true]:ring-2 aria-[current=true]:ring-pri";
 </script>
 
 <li>

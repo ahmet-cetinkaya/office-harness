@@ -112,7 +112,7 @@
           aria-expanded={row.isFolder ? row.isExpanded : undefined}
           data-path={row.path}
           style:padding-left={`${row.depth * 0.75}rem`}
-          class="flex min-h-11 cursor-pointer items-center gap-2 pr-3 text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc aria-selected:bg-pri/15"
+          class="flex min-h-11 cursor-pointer items-center gap-2 pr-3 text-sm text-fg hover:bg-s2 aria-selected:bg-pri/15"
           onclick={() => open(index)}
           onkeydown={(event) => onkeydown(event, index)}
         >

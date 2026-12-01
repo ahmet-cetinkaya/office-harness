@@ -35,7 +35,7 @@
             event.preventDefault();
             onshow(view);
           }}
-          class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc aria-[current=page]:bg-s2 aria-[current=page]:font-medium"
+          class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-s2 aria-[current=page]:bg-s2 aria-[current=page]:font-medium"
         >
           <span>{VIEW_NAMES[view]}</span>
           {#if counts[view] !== undefined}
@@ -48,6 +48,8 @@
 {/snippet}
 
 <nav
+  data-region="navigation"
+  tabindex="-1"
   aria-label="Navigation"
   class="flex flex-col justify-between gap-6 border-b border-hair bg-s1 p-3 min-[960px]:overflow-y-auto min-[960px]:border-r min-[960px]:border-b-0"
 >

@@ -56,11 +56,7 @@
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2
-      id={HEADING_ID}
-      tabindex="-1"
-      class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
-    >
+    <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
       Templates
     </h2>
     <Button variant="secondary" onclick={onback}>Back to the panel</Button>

@@ -57,7 +57,6 @@
   const FUNCTION_KEY = /^F\d{1,2}$/;
 
   let host: HTMLDivElement;
-  let heading: HTMLHeadingElement;
   let focusShortcut = $state<FocusShortcut | null>(null);
   let hasDroppedOutput = $state(false);
   let problem = $state<string | null>(null);
@@ -154,9 +153,8 @@
       ) {
         if (event.type === "keydown") {
           // The webview would otherwise run its own action for the key,
-          // such as the developer tools on F12.
+          // such as the developer tools on F12. The window moves the focus.
           event.preventDefault();
-          heading.focus();
         }
         return false;
       }
@@ -280,10 +278,9 @@
 <section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col gap-2">
   <h3
     id="terminal-heading"
-    bind:this={heading}
     tabindex="-1"
     aria-label="Terminal, {agentName}"
-    class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="text-lg font-semibold text-fg"
   >
     Terminal
   </h3>

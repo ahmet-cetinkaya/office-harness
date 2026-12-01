@@ -25,11 +25,7 @@
 </script>
 
 <Dialog title="Import preview" onclose={oncancel} initialFocus={explanation}>
-  <p
-    bind:this={explanation}
-    tabindex="-1"
-    class="text-mut focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
-  >
+  <p bind:this={explanation} tabindex="-1" class="text-mut">
     Nothing is saved yet. Values in the file are not imported: every environment
     variable is saved with no value. Control characters are shown as symbols.
     Press Escape to cancel.
@@ -39,7 +35,7 @@
   <ul
     aria-label="Templates in the file"
     tabindex="0"
-    class="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto"
   >
     {#each entries as entry (entry.save_name)}
       <li class="flex flex-col gap-2 rounded-md border border-line p-3">

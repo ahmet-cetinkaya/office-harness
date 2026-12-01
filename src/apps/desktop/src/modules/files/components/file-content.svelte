@@ -60,7 +60,7 @@
         role="region"
         aria-label="File content"
         tabindex="0"
-        class="min-h-0 flex-1 overflow-auto rounded-md border border-line bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+        class="min-h-0 flex-1 overflow-auto rounded-md border border-line bg-card"
       >
         <table class="border-collapse font-mono text-sm text-fg">
           <tbody>

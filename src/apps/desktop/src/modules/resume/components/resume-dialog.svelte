@@ -71,7 +71,7 @@
           <label class="flex items-start gap-3 text-sm text-fg">
             <input
               type="checkbox"
-              class="mt-0.5 size-5 shrink-0 accent-pri focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+              class="mt-0.5 size-5 shrink-0 accent-pri"
               checked={snapshot.checkedIds.includes(entry.agent_id)}
               onchange={() => controller.toggle(entry.agent_id)}
               bind:this={checkboxes[index]}
@@ -98,7 +98,7 @@
       <label class="flex items-start gap-3 text-sm text-fg">
         <input
           type="checkbox"
-          class="mt-0.5 size-5 shrink-0 accent-pri focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+          class="mt-0.5 size-5 shrink-0 accent-pri"
           checked={snapshot.isAcknowledged}
           onchange={(event) =>
             controller.acknowledge(event.currentTarget.checked)}

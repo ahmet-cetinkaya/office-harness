@@ -16,10 +16,9 @@
   let list = $state<HTMLElement | null>(null);
 
   const HEADING_ID = "notifications-heading";
-  const HEADING_CLASS =
-    "text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc";
+  const HEADING_CLASS = "text-xl font-semibold text-fg";
   const OPTION_CLASS =
-    "min-h-11 w-full rounded-md px-3 py-2 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc";
+    "min-h-11 w-full rounded-md px-3 py-2 text-left text-sm text-fg hover:bg-s2";
 
   function focusOption(step: number, from: HTMLElement): void {
     const buttons = [...(list?.querySelectorAll<HTMLElement>("button") ?? [])];

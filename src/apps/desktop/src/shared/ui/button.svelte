@@ -28,7 +28,7 @@
   // cannot be undone; the 2.75rem height keeps the target above the 44px
   // minimum.
   const base =
-    "min-h-11 rounded-md px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc disabled:opacity-60";
+    "min-h-11 rounded-md px-4 text-sm font-medium disabled:opacity-60";
   const variants = {
     primary: "bg-pri text-pri-ink hover:bg-pri/85",
     danger: "bg-bad text-bad-ink hover:bg-bad/85",

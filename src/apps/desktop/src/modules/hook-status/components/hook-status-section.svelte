@@ -71,7 +71,7 @@
           aria-describedby={failure === null
             ? HELP_ID
             : `${HELP_ID} ${ERROR_ID}`}
-          class="mt-0.5 size-5 shrink-0 accent-pri focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+          class="mt-0.5 size-5 shrink-0 accent-pri"
           bind:checked={isOn}
         />
         Status from CLI hooks

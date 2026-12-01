@@ -27,6 +27,8 @@
   import type { AgentActions } from "./agent-actions";
   import AgentRegion from "./agent-region/agent-region.svelte";
   import AgentShortcuts from "./agent-shortcuts.svelte";
+  import FocusKeys from "./focus/focus-keys.svelte";
+  import { middleHeading } from "./focus/focus-targets";
   import { buildBuilding, type Building } from "./building/building";
   import {
     followMotionSettings,
@@ -133,7 +135,6 @@
   // at its heading, which is the first focus target of the view.
   const VIEWS_WITH_OWN_FOCUS: readonly MiddleView[] = ["office", "agents"];
   const VIEW_HEADING = "h2[tabindex='-1']";
-  const OWN_VIEW_HEADING = "[data-view-heading]";
   let main = $state<HTMLElement | null>(null);
 
   async function showView(view: MiddleView): Promise<void> {
@@ -152,10 +153,7 @@
 
   // The heading that names the view, for a focus that its place lost.
   function focusMiddleHeading(): void {
-    const heading =
-      main?.querySelector<HTMLElement>(OWN_VIEW_HEADING) ??
-      main?.querySelector<HTMLElement>(VIEW_HEADING);
-    heading?.focus();
+    middleHeading()?.focus();
   }
 
   // The closed tab's controls are gone, so focus moves to the tab that shows.
@@ -188,6 +186,8 @@
   >
     <main
       bind:this={main}
+      data-region="middle"
+      tabindex="-1"
       aria-label={VIEW_NAMES[shownView]}
       class="min-w-0 flex-1"
     >
@@ -202,6 +202,8 @@
   </div>
   <aside
     bind:this={agentRegion}
+    data-region="agent"
+    tabindex="-1"
     aria-label="Agent"
     class="border-t border-hair bg-s1 p-4 min-[960px]:overflow-y-auto min-[960px]:border-t-0 min-[960px]:border-l"
   >
@@ -215,6 +217,7 @@
   </aside>
   <div class="min-[960px]:col-span-3">
     <AgentShortcuts {store} {actions} />
+    <FocusKeys client={store.office.client} {windowStore} />
     <StatusBar
       machineName={MACHINE_NAME}
       serverText={SERVER_TEXT}

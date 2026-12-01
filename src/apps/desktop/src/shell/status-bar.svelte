@@ -26,6 +26,8 @@
 </script>
 
 <footer
+  data-region="status"
+  tabindex="-1"
   class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-hair bg-s1 px-4 py-2 text-sm text-mut"
 >
   <span>{machineName}</span>

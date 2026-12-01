@@ -54,7 +54,17 @@
   --color-leaf: var(--leaf);
 }
 
+/*
+ * The one focus mark of the window (0033/FR-008): 2 CSS px in the focus
+ * token, set off by 2 px so that it sits on the surface behind the control.
+ * The contrast spec measures the token against each surface.
+ */
 @layer base {
+  :focus-visible {
+    outline: 2px solid var(--foc);
+    outline-offset: 2px;
+  }
+
   body {
     background-color: var(--bg);
     color: var(--fg);

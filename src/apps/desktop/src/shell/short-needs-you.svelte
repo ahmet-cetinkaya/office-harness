@@ -40,7 +40,7 @@
             <button
               type="button"
               aria-label={itemName(row)}
-              class="flex min-h-11 w-full flex-col items-start rounded-md px-3 py-1 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc"
+              class="flex min-h-11 w-full flex-col items-start rounded-md px-3 py-1 text-left text-sm text-fg hover:bg-s2"
               onclick={(event) => onopen(row.agentId, event.currentTarget)}
             >
               <span class="w-full truncate font-medium">{row.agentName}</span>

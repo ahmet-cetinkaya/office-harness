@@ -21,7 +21,7 @@
 
   const id = $props.id();
   const OPTION_CLASS =
-    "min-h-11 w-full rounded-md px-3 py-2 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc";
+    "min-h-11 w-full rounded-md px-3 py-2 text-left text-sm text-fg hover:bg-s2";
 
   let query = $state("");
   let filter = $state<HTMLInputElement | null>(null);
