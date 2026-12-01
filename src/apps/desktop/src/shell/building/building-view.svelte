@@ -10,25 +10,18 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import type { OfficeStore } from "../../modules/agent";
-  import {
-    INITIAL_HIERARCHY,
-    type HierarchyController,
-  } from "../../modules/hierarchy";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
   import { effectiveChoice, ProjectSwitcher } from "../../modules/panel";
-  import {
-    buildBuilding,
-    type Desk,
-    type Floor as FloorModel,
-  } from "./building";
+  import type { Building, Desk, Floor as FloorModel } from "./building";
   import { deskKey, tabStopDesk, type FloorRows } from "./desk-focus";
   import { deskFacts } from "./desk-text";
+  import { columnsFor, floorLayout, memberRows } from "./floor-layout";
   import FloorView from "./floor.svelte";
 
   interface Props {
     store: OfficeStore;
-    /** The tree controller whose answer gives the CEO, the teams, and the leads. */
-    hierarchy: HierarchyController;
+    /** The floors and desks that the window built for the choice and the search. */
+    building: Building;
     needsYou: NeedsYouSnapshot;
     /** The project choice the panel store holds; null is "All projects". */
     projectChoice: string | null;
@@ -45,7 +38,7 @@
 
   let {
     store,
-    hierarchy,
+    building,
     needsYou,
     projectChoice,
     onProjectChoice,
@@ -59,31 +52,47 @@
 
   const office = $derived(store.snapshot);
   const controller = $derived(store.controller);
-  let treeSnapshot = $state(INITIAL_HIERARCHY);
-  $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
 
   // A choice that names a project the office no longer has shows every
   // project, as the Agents view does.
   const choice = $derived(effectiveChoice(office.projects, projectChoice));
-  const building = $derived(
-    buildBuilding({
-      agents: office.agents,
-      tree: treeSnapshot.tree,
-      projectChoice: choice,
-      search: searchText,
-      needsYou: needsYou.items,
-    }),
-  );
   const itemOfAgent = $derived(
     new Map(needsYou.items.map((item) => [item.agent_id, item])),
   );
 
-  // The lead office is a row of its own; the member desks are one row until
-  // the layout of the floors measures the region.
+  // The view measures the middle region and the area in which the floors
+  // scroll; the layout rules turn both into the rows that the keys follow.
+  let buildingRoot = $state<HTMLElement | null>(null);
+  const SCROLL_AREA_SELECTOR = "[data-scroll-area]";
+  let regionWidth = $state(0);
+  let floorAreaHeight = $state(0);
+  let pinnedHeight = $state(0);
+  const layout = $derived(floorLayout({ regionWidth, floorAreaHeight }));
+  $effect(() => {
+    const area = buildingRoot?.closest<HTMLElement>(SCROLL_AREA_SELECTOR);
+    if (!area) return;
+    // At the narrow layouts the page scrolls, and the area is as tall as it.
+    const measure = () =>
+      (floorAreaHeight = Math.min(area.clientHeight, window.innerHeight));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  });
+
+  // The lead office is a row of its own, and the member desks follow in rows
+  // of the layout's column count.
   function rowsOf(floor: FloorModel): FloorRows {
     const lead = floor.lead === null ? [] : [[floor.lead.agentId]];
-    const members = floor.others.map((desk) => desk.agentId);
-    return members.length === 0 ? lead : [...lead, members];
+    const members = memberRows(
+      floor.others.map((desk) => desk.agentId),
+      columnsFor(layout, floor.kind),
+    );
+    return [...lead, ...members];
   }
   const floorRows = $derived(
     building.floors.map(rowsOf).filter((rows) => rows.length > 0),
@@ -99,8 +108,6 @@
       ? focusedDeskId
       : tabStopDesk(floorRows, selectedAgentId),
   );
-
-  let buildingRoot = $state<HTMLElement | null>(null);
 
   function deskElement(agentId: string): HTMLElement | null {
     return (
@@ -162,6 +169,8 @@
 
 <div
   bind:this={buildingRoot}
+  bind:clientWidth={regionWidth}
+  data-building-view
   role="region"
   aria-labelledby={HEADING_ID}
   class="mx-auto flex max-w-6xl flex-col gap-6 p-6"
@@ -216,6 +225,8 @@
       {#each building.floors as floor (floor.id)}
         <FloorView
           {floor}
+          {layout}
+          bind:pinnedHeight
           {factsOf}
           {selectedAgentId}
           {tabStopAgentId}

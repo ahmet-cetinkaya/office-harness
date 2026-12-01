@@ -2,6 +2,7 @@
 <script lang="ts">
   import Character from "../assets/characters/character.svelte";
   import type { Desk } from "./building";
+  import { CARD_WIDTH, placeCard, type CardPlacement } from "./card-placement";
   import { accessibleName, type DeskFacts } from "./desk-text";
 
   interface Props {
@@ -38,6 +39,26 @@
   let isDismissed = $state(false);
   const isCardShown = $derived((isFocused || isPointerOver) && !isDismissed);
 
+  // The card stays inside the building view, so its place is measured once it
+  // has mounted.
+  const VIEW_SELECTOR = "[data-building-view]";
+  let wrapper = $state<HTMLElement | null>(null);
+  let card = $state<HTMLElement | null>(null);
+  let placement = $state<CardPlacement | null>(null);
+  $effect(() => {
+    const view = wrapper?.closest(VIEW_SELECTOR);
+    if (!isCardShown || wrapper === null || card === null || !view) {
+      placement = null;
+      return;
+    }
+    placement = placeCard({
+      desk: wrapper.getBoundingClientRect(),
+      view: view.getBoundingClientRect(),
+      cardHeight: card.offsetHeight,
+      viewportHeight: window.innerHeight,
+    });
+  });
+
   function resetDismissal(): void {
     if (!isFocused && !isPointerOver) isDismissed = false;
   }
@@ -55,6 +76,7 @@
 <svelte:window onkeydown={dismissCard} />
 
 <div
+  bind:this={wrapper}
   class="relative"
   role="presentation"
   onpointerenter={() => (isPointerOver = true)}
@@ -69,7 +91,7 @@
     tabindex={isTabStop ? 0 : -1}
     aria-label={accessibleName(facts)}
     aria-current={isSelected ? "true" : undefined}
-    class="flex w-40 flex-col items-center gap-1 rounded-md border border-line bg-card p-2 text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="flex w-32 scroll-mt-(--pinned-height,0px) flex-col items-center gap-1 rounded-md border border-line bg-card p-2 text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
     onfocus={() => {
       isFocused = true;
       onfocusdesk(desk.agentId);
@@ -128,9 +150,14 @@
   </button>
   {#if isCardShown}
     <div
+      bind:this={card}
       aria-hidden="true"
       data-focus-card
-      class="absolute top-full left-0 z-10 flex w-64 flex-col gap-1 rounded-md border border-line bg-s1 p-3 text-sm text-fg"
+      style:left="{placement?.offsetX ?? 0}px"
+      style:width="{placement?.width ?? CARD_WIDTH}px"
+      class="absolute z-20 {placement?.isAbove
+        ? 'bottom-full'
+        : 'top-full'} flex flex-col gap-1 rounded-md border border-line bg-s1 p-3 text-sm text-fg"
     >
       <p class="font-semibold break-words">
         {facts.name}{#if facts.role !== null}

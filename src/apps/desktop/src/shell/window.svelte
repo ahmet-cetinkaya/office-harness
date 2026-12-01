@@ -19,11 +19,16 @@
     visibleAgents,
     type PanelStore,
   } from "../modules/panel";
-  import type { HierarchyController } from "../modules/hierarchy";
+  import {
+    INITIAL_HIERARCHY,
+    type HierarchyController,
+  } from "../modules/hierarchy";
   import { INITIAL_SWEEP, SWEEP_RUNNING_TEXT } from "../modules/sweep";
   import type { AgentActions } from "./agent-actions";
   import AgentRegion from "./agent-region/agent-region.svelte";
   import AgentShortcuts from "./agent-shortcuts.svelte";
+  import { buildBuilding, type Building } from "./building/building";
+  import { showFloor } from "./building/show-floor";
   import LiveAnnouncer from "./live-announcer.svelte";
   import Navigation from "./navigation.svelte";
   import ShortNeedsYou from "./short-needs-you.svelte";
@@ -40,8 +45,8 @@
     windowStore: WindowStore;
     actions: AgentActions;
     needsYouCount: number;
-    /** The screen of the shown middle view. */
-    middle: Snippet;
+    /** The screen of the shown middle view, given the building it shows. */
+    middle: Snippet<[Building]>;
     /** The agent region's element, for the views that open an agent in it. */
     agentRegion?: HTMLElement | null;
   }
@@ -99,6 +104,19 @@
       office.projects,
     ),
   );
+  // The building is built here, once, for the Floors list in the navigation
+  // and for the Office view.
+  let treeSnapshot = $state(INITIAL_HIERARCHY);
+  $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
+  const building = $derived(
+    buildBuilding({
+      agents: office.agents,
+      tree: treeSnapshot.tree,
+      projectChoice: choice,
+      search: windowStore.state.search,
+      needsYou: needsYouSnapshot.items,
+    }),
+  );
   const hints = $derived(statusHints(APP_SHORTCUT_TABLE, isJumpOff));
   const shownView = $derived(windowStore.state.middleView);
 
@@ -114,6 +132,13 @@
     if (VIEWS_WITH_OWN_FOCUS.includes(view)) return;
     await tick();
     main?.querySelector<HTMLElement>(VIEW_HEADING)?.focus();
+  }
+
+  // The Floors list shows the Office view at a floor, whichever view shows.
+  async function showOfficeFloor(floorId: string): Promise<void> {
+    windowStore.openView("office");
+    await tick();
+    if (main !== null) showFloor(main, floorId);
   }
 
   // The heading that names the view, for a focus that its place lost.
@@ -135,14 +160,23 @@
 <div
   class="grid min-h-dvh grid-cols-1 bg-bg min-[960px]:h-dvh min-[960px]:grid-cols-[14rem_minmax(0,1fr)_minmax(0,31rem)] min-[960px]:grid-rows-[minmax(0,1fr)_auto]"
 >
-  <Navigation {shownView} {counts} onshow={showView}>
+  <Navigation
+    {shownView}
+    {counts}
+    onshow={showView}
+    floors={building.floors}
+    onshowfloor={showOfficeFloor}
+  >
     <ShortNeedsYou
       rows={needsYouRows}
       onopen={(agentId, control) =>
         actions.open(agentId, originOf(NEEDS_YOU_ITEM, agentId, control))}
     />
   </Navigation>
-  <div class="flex min-w-0 flex-col min-[960px]:overflow-y-auto">
+  <div
+    data-scroll-area
+    class="flex min-w-0 flex-col min-[960px]:overflow-y-auto"
+  >
     <main
       bind:this={main}
       aria-label={VIEW_NAMES[shownView]}
@@ -154,7 +188,7 @@
         onshow={showView}
         onclose={closeView}
       />
-      {@render middle()}
+      {@render middle(building)}
     </main>
   </div>
   <aside

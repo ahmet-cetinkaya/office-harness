@@ -41,6 +41,7 @@
     TemplatesView,
   } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import type { Building } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
   import { createLastViewWriter } from "./shell/last-view-writer";
   import { restoreLastView } from "./shell/restore-last-view";
@@ -249,7 +250,7 @@
   }
 </script>
 
-{#snippet middle()}
+{#snippet middle(building: Building)}
   {#if boardSnapshot.notice !== null}
     <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
       <FailureMessage
@@ -267,7 +268,7 @@
   {#if shownView === "office"}
     <BuildingView
       store={panel.office}
-      {hierarchy}
+      {building}
       needsYou={needsYouSnapshot}
       projectChoice={panel.projectChoice}
       onProjectChoice={panel.setProjectChoice}
