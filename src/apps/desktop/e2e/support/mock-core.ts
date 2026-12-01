@@ -813,6 +813,7 @@ export async function installMockCore(
       id: string;
       name: string;
       project_id: string | null;
+      created_at: number;
       lead: TreeAgentRow;
       members: TreeAgentRow[];
     }
@@ -1791,6 +1792,7 @@ export async function installMockCore(
             id: `team-${office.nextId++}`,
             name,
             project_id: (fields.project_id as string) ?? null,
+            created_at: Date.now(),
             lead: { id: leadAgent.id, role: "lead" },
             members: [],
           };
@@ -1975,6 +1977,7 @@ export async function installMockCore(
             id: `team-${office.nextId++}`,
             name: teamName,
             project_id: (projectId as string | null) ?? null,
+            created_at: Date.now(),
             lead: { id: lead.id, role: "lead" },
             members: members.map((member) => ({
               id: member.id,

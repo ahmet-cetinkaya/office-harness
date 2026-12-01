@@ -43,6 +43,8 @@ export interface HierarchyTreeTeam {
   id: string;
   name: string;
   project_id: string | null;
+  /** When the team was made, in milliseconds since the Unix epoch. */
+  created_at: number;
   lead: HierarchyTreeAgent;
   members: HierarchyTreeAgent[];
 }
@@ -116,6 +118,7 @@ function readTeam(value: unknown): HierarchyTreeTeam | null {
     name: fields.name,
     project_id:
       typeof fields.project_id === "string" ? fields.project_id : null,
+    created_at: typeof fields.created_at === "number" ? fields.created_at : 0,
     lead,
     members: asArray(fields.members)
       .map(readAgent)

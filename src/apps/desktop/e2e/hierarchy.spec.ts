@@ -32,6 +32,7 @@ const COMPANY_TREE: HierarchyTree = {
       id: "team-backend",
       name: "Backend",
       project_id: "project-site",
+      created_at: 1,
       lead: { id: "agent-lead-bo", role: "lead" },
       members: [
         { id: "agent-member-cy", role: "member" },
@@ -42,6 +43,7 @@ const COMPANY_TREE: HierarchyTree = {
       id: "team-web",
       name: "Web",
       project_id: null,
+      created_at: 1,
       lead: { id: "agent-lead-el", role: "lead" },
       members: [
         { id: "agent-member-fay", role: "member" },
@@ -131,6 +133,7 @@ test("an office without a CEO shows the teams at the top", async ({ page }) => {
           id: "team-backend",
           name: "Backend",
           project_id: null,
+          created_at: 1,
           lead: { id: "agent-lead-bo", role: "lead" },
           members: [],
         },
@@ -313,6 +316,7 @@ const TREE_WITHOUT_CEO = {
       id: "team-backend",
       name: "Backend",
       project_id: "project-site" as const,
+      created_at: 1,
       lead: { id: "agent-lead-bo", role: "lead" as const },
       members: [
         { id: "agent-member-cy", role: "member" as const },
@@ -386,6 +390,7 @@ const TREE_WITH_CY_IN_WEB: HierarchyTree = {
       id: "team-backend",
       name: "Backend",
       project_id: "project-site",
+      created_at: 1,
       lead: { id: "agent-lead-bo", role: "lead" },
       members: [{ id: "agent-member-dee", role: "member" }],
     },
@@ -393,6 +398,7 @@ const TREE_WITH_CY_IN_WEB: HierarchyTree = {
       id: "team-web",
       name: "Web",
       project_id: null,
+      created_at: 1,
       lead: { id: "agent-lead-el", role: "lead" },
       members: [
         { id: "agent-member-fay", role: "member" },
@@ -412,6 +418,7 @@ const TREE_WITHOUT_CY: HierarchyTree = {
       id: "team-backend",
       name: "Backend",
       project_id: "project-site",
+      created_at: 1,
       lead: { id: "agent-lead-bo", role: "lead" },
       members: [{ id: "agent-member-dee", role: "member" }],
     },
@@ -419,6 +426,7 @@ const TREE_WITHOUT_CY: HierarchyTree = {
       id: "team-web",
       name: "Web",
       project_id: null,
+      created_at: 1,
       lead: { id: "agent-lead-el", role: "lead" },
       members: [
         { id: "agent-member-fay", role: "member" },
@@ -921,6 +929,7 @@ test("the create actions list only the roles the place allows (FR-003)", async (
           id: "team-backend",
           name: "Backend",
           project_id: null,
+          created_at: 1,
           lead: { id: "agent-lead-bo", role: "lead" },
           members: [],
         },
@@ -983,6 +992,7 @@ test("a stale counted delete shows the server's recount refusal", async ({
           id: "team-backend",
           name: "Backend",
           project_id: null,
+          created_at: 1,
           lead: { id: "agent-lead-bo", role: "lead" },
           members: [
             { id: "agent-member-cy", role: "member" },
@@ -1025,6 +1035,7 @@ const TREE_WITHOUT_BO_MEMBERS: HierarchyTree = {
       id: "team-backend",
       name: "Backend",
       project_id: null,
+      created_at: 1,
       lead: { id: "agent-lead-bo", role: "lead" },
       members: [],
     },
@@ -1032,6 +1043,7 @@ const TREE_WITHOUT_BO_MEMBERS: HierarchyTree = {
       id: "team-web",
       name: "Web",
       project_id: null,
+      created_at: 1,
       lead: { id: "agent-lead-el", role: "lead" },
       members: [
         { id: "agent-member-fay", role: "member" },
@@ -1050,6 +1062,7 @@ const TREE_WITHOUT_BO: HierarchyTree = {
       id: "team-web",
       name: "Web",
       project_id: null,
+      created_at: 1,
       lead: { id: "agent-lead-el", role: "lead" },
       members: [
         { id: "agent-member-fay", role: "member" },

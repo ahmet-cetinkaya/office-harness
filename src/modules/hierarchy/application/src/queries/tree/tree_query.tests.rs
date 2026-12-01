@@ -2,7 +2,7 @@
 
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::{Role, Team, TeamName, TreeRow};
-use kernel::AgentId;
+use kernel::{AgentId, Timestamp};
 
 use super::{RowPlace, assemble, row_places};
 
@@ -22,7 +22,13 @@ fn row(
 }
 
 fn team(id: TeamId, name: &str, seat: AgentId) -> Team {
-    Team::stored(id, TeamName::parse(name).expect("team name"), None, seat)
+    Team::stored(
+        id,
+        TeamName::parse(name).expect("team name"),
+        None,
+        seat,
+        Timestamp::from_unix_millis(0),
+    )
 }
 
 /// The tree finds a lead's team through the lead's own row, so a team row

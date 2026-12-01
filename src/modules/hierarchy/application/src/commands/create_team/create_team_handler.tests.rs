@@ -6,6 +6,7 @@ use super::*;
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
 use crate::common::ports::CreatorErrorKind;
 use hierarchy_domain::{TeamId, TreeRow};
+use kernel::Timestamp;
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -149,8 +150,19 @@ fn request() -> CreateTeamWithLeadRequest {
     }
 }
 
+/// The time the tests make a team at.
+const CREATED_AT: Timestamp = Timestamp::from_unix_millis(1_700_000_000_000);
+
+struct FixedClock;
+
+impl TeamClock for FixedClock {
+    fn now(&self) -> Timestamp {
+        CREATED_AT
+    }
+}
+
 fn handler(store: Arc<TeamStore>, creator: Arc<RecordingCreator>) -> CreateTeamHandler {
-    CreateTeamHandler::new(store).with_creator(creator)
+    CreateTeamHandler::new(store, Arc::new(FixedClock)).with_creator(creator)
 }
 
 fn creator_error(message: &str) -> CreatorError {
@@ -173,6 +185,22 @@ fn a_new_lead_is_created_and_leads_the_saved_team() {
     assert_eq!(made, vec![team.lead_agent_id()]);
     assert_eq!(store.saved(), vec![team]);
     assert_eq!(*locked(&creator.removed), Vec::<AgentId>::new());
+}
+
+#[test]
+fn a_new_team_takes_the_clock_as_its_creation_time() {
+    let store = Arc::new(TeamStore::with_ceo());
+
+    let team = handler(Arc::clone(&store), Arc::new(RecordingCreator::default()))
+        .handle(&CreateTeamRequest {
+            name: "Backend".to_owned(),
+            project_id: None,
+            lead_agent_id: AgentId::generate(),
+        })
+        .expect("team");
+
+    assert_eq!(team.created_at(), CREATED_AT);
+    assert_eq!(store.saved()[0].created_at(), CREATED_AT);
 }
 
 #[test]
@@ -257,7 +285,7 @@ fn a_failed_removal_names_the_leftover_lead() {
 
 #[test]
 fn without_a_creator_a_new_lead_is_an_internal_failure() {
-    let error = CreateTeamHandler::new(Arc::new(TeamStore::with_ceo()))
+    let error = CreateTeamHandler::new(Arc::new(TeamStore::with_ceo()), Arc::new(FixedClock))
         .handle_with_new_lead(request())
         .expect_err("no creator");
 

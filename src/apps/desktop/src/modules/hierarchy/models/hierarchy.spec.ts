@@ -41,6 +41,7 @@ function treeWithCeoAndTeam(): HierarchyTree {
         id: "team-a",
         name: "Backend",
         project_id: "project-site",
+        created_at: 1,
         lead: LEAD_A,
         members: [MEMBER_A1],
       },
@@ -85,6 +86,7 @@ describe("readHierarchyTree", () => {
           id: "team-a",
           name: "Backend",
           project_id: "project-site",
+          created_at: 1,
           lead: LEAD_A,
           members: [MEMBER_A1],
         },
@@ -92,6 +94,13 @@ describe("readHierarchyTree", () => {
       unassigned: [{ id: "agent-float", role: null }],
     };
     expect(readHierarchyTree(answer)).toEqual(treeWithCeoAndTeam());
+  });
+
+  test("a team without a creation time reads as the oldest", () => {
+    const [team] = readHierarchyTree({
+      teams: [{ id: "team-a", name: "Backend", lead: LEAD_A, members: [] }],
+    }).teams;
+    expect(team.created_at).toBe(0);
   });
 
   test("a malformed answer becomes the empty tree", () => {
@@ -154,6 +163,7 @@ describe("buildHierarchy", () => {
             id: "team-a",
             name: "Backend",
             project_id: null,
+            created_at: 1,
             lead: LEAD_A,
             members: [],
           },
@@ -253,6 +263,7 @@ describe("descendantIdsOf", () => {
         id: "t",
         name: "T",
         project_id: null,
+        created_at: 1,
         lead: { id: "lead", role: "lead" },
         members: [{ id: "m1", role: "member" }],
       },

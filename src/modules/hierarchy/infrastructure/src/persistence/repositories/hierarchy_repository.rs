@@ -7,7 +7,7 @@ use hierarchy_application::common::interfaces::{HierarchyStore, TreeExclusion, T
 use hierarchy_domain::Team;
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::{Role, TeamName};
-use kernel::AgentId;
+use kernel::{AgentId, Timestamp};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::services::agent_places::AgentPlaces;
@@ -65,6 +65,7 @@ impl HierarchyRepository {
         let name: String = row.get(1)?;
         let project_id: Option<String> = row.get(2)?;
         let lead_agent_id: String = row.get(3)?;
+        let created_at: i64 = row.get(4)?;
         Ok(Team::stored(
             TeamId::from_uuid_text(&id).ok_or(rusqlite::Error::InvalidQuery)?,
             TeamName::parse(&name).map_err(|_| rusqlite::Error::InvalidQuery)?,
@@ -74,6 +75,7 @@ impl HierarchyRepository {
                 })
                 .transpose()?,
             AgentId::from_uuid_text(&lead_agent_id).ok_or(rusqlite::Error::InvalidQuery)?,
+            Timestamp::from_unix_millis(created_at),
         ))
     }
 }
@@ -84,7 +86,10 @@ impl HierarchyStore for HierarchyRepository {
         self.locked(|connection| {
             let rows = places.read_tree(connection)?;
             let teams = connection
-                .prepare("SELECT id, name, project_id, lead_agent_id FROM hierarchy_teams ORDER BY rowid")
+                .prepare(
+                    "SELECT id, name, project_id, lead_agent_id, created_at \
+                     FROM hierarchy_teams ORDER BY rowid",
+                )
                 .and_then(|mut statement| {
                     statement
                         .query_map([], Self::read_team)
@@ -130,14 +135,16 @@ impl HierarchyStore for HierarchyRepository {
                 .map_err(|error| error.to_string())?;
             transaction
                 .execute(
-                    "INSERT INTO hierarchy_teams (id, name, name_key, project_id, lead_agent_id) \
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    "INSERT INTO hierarchy_teams \
+                     (id, name, name_key, project_id, lead_agent_id, created_at) \
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         team.id().as_uuid_text(),
                         team.name().display(),
                         team.name().key(),
                         team.project_id().map(|id| id.as_uuid_text()),
-                        team.lead_agent_id().as_uuid_text()
+                        team.lead_agent_id().as_uuid_text(),
+                        team.created_at().as_unix_millis()
                     ],
                 )
                 .map_err(|error| error.to_string())?;

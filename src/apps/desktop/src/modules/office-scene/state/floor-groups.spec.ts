@@ -172,6 +172,7 @@ describe("floorGroups with a tree", () => {
         id: "team-backend",
         name: "Backend",
         project_id: "project-site",
+        created_at: 1,
         lead: { id: "agent-lead-backend", role: "lead" },
         members: [
           { id: "agent-backend-1", role: "member" },
@@ -182,6 +183,7 @@ describe("floorGroups with a tree", () => {
         id: "team-frontend",
         name: "Frontend",
         project_id: "project-site",
+        created_at: 1,
         lead: { id: "agent-lead-frontend", role: "lead" },
         members: [{ id: "agent-api-1", role: "member" }],
       },

@@ -232,6 +232,7 @@ const COMPANY_TREE: HierarchyTree = {
       id: "team-backend",
       name: "Backend",
       project_id: null,
+      created_at: 1,
       lead: { id: "agent-bo", role: "lead" },
       members: [
         { id: "agent-cy", role: "member" },

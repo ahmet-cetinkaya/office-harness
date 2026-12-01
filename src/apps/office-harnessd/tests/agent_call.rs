@@ -252,15 +252,18 @@ fn place_lead_with_team(office: &Office, lead_agent_id: &str, team_name: &str) {
         SharedConnection::new(connection).handle(),
         AgentPlaces::new(),
     ));
-    hierarchy_application::CreateTeamHandler::new(store)
-        .handle(
-            &hierarchy_application::commands::create_team::CreateTeamRequest {
-                name: team_name.to_owned(),
-                project_id: None,
-                lead_agent_id: lead_agent_id.parse().expect("agent id"),
-            },
-        )
-        .expect("team");
+    hierarchy_application::CreateTeamHandler::new(
+        store,
+        std::sync::Arc::new(office_harnessd::bridges::SystemClock),
+    )
+    .handle(
+        &hierarchy_application::commands::create_team::CreateTeamRequest {
+            name: team_name.to_owned(),
+            project_id: None,
+            lead_agent_id: lead_agent_id.parse().expect("agent id"),
+        },
+    )
+    .expect("team");
 }
 
 /// A lead agent-creates a member over agent-call: the child is placed in

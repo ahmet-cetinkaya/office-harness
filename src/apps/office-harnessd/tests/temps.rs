@@ -139,15 +139,18 @@ fn store_of(office: &Office) -> Arc<dyn HierarchyStore> {
 /// Gives an agent its team through the same store the server built, so the
 /// members that it creates sit under it.
 fn place_lead_with_team(office: &Office, lead_agent_id: &str, team_name: &str) {
-    hierarchy_application::CreateTeamHandler::new(store_of(office))
-        .handle(
-            &hierarchy_application::commands::create_team::CreateTeamRequest {
-                name: team_name.to_owned(),
-                project_id: None,
-                lead_agent_id: lead_agent_id.parse().expect("agent id"),
-            },
-        )
-        .expect("team");
+    hierarchy_application::CreateTeamHandler::new(
+        store_of(office),
+        std::sync::Arc::new(office_harnessd::bridges::SystemClock),
+    )
+    .handle(
+        &hierarchy_application::commands::create_team::CreateTeamRequest {
+            name: team_name.to_owned(),
+            project_id: None,
+            lead_agent_id: lead_agent_id.parse().expect("agent id"),
+        },
+    )
+    .expect("team");
 }
 
 /// The real git with no user configuration, for the fixture's own commits.

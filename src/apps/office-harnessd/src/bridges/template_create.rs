@@ -3,7 +3,7 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 
-use agent_application::common::interfaces::{AgentStore, ProjectStore, WorktreeManager};
+use agent_application::common::interfaces::{AgentStore, Clock, ProjectStore, WorktreeManager};
 use agent_domain::entities::Agent;
 use hierarchy_application::common::interfaces::{HierarchyStore, TreeExclusion, TreeSnapshot};
 use hierarchy_application::common::ports::{AgentCreator, AgentSeed};
@@ -16,6 +16,7 @@ use template_domain::{AgentBody, Template, TemplateBody, TemplateId, TemplateRol
 
 use crate::bootstrap::StorageAlerts;
 
+use super::SystemClock;
 use super::template_create_error::TemplateCreateError;
 use super::template_plan::Planner;
 
@@ -372,7 +373,12 @@ impl TemplateCreateBridge {
         created: &mut Created,
     ) -> Result<Team, TemplateCreateError> {
         let lead_id = self.create_tracked(&plan.lead, created)?;
-        let team = Team::new(plan.team_name.clone(), plan.project_id, lead_id);
+        let team = Team::new(
+            plan.team_name.clone(),
+            plan.project_id,
+            lead_id,
+            Clock::now(&SystemClock),
+        );
         // Recorded before the write: deleting a team row that was never
         // written is harmless, and a half-written one is then still removed.
         created.team = Some(team.id());

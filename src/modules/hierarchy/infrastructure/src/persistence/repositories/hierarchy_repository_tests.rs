@@ -10,19 +10,27 @@ use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::interfaces::HierarchyStore;
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::Role;
-use kernel::AgentId;
+use kernel::{AgentId, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::hierarchy_repository::HierarchyRepository;
 use crate::persistence::migrations::SCRIPTS;
 use crate::services::agent_places::AgentPlaces;
 
+/// The creation time the tests give a new team.
+const CREATED_AT: i64 = 1_700_000_000_000;
+
 /// The team table the migration owns, plus the agent module's own
 /// `agent_agents` migrations run verbatim, so the fixture cannot drift
 /// from the real schema: the SQL is included from the agent crate's files
 /// at compile time, not copied by hand.
 fn schema() -> String {
-    let mut script = SCRIPTS.concat();
+    schema_with(SCRIPTS)
+}
+
+/// The schema as `schema` builds it, with the hierarchy scripts given.
+fn schema_with(hierarchy_scripts: &[&str]) -> String {
+    let mut script = hierarchy_scripts.concat();
     for migration in [
         include_str!(
             "../../../../../agent/infrastructure/src/persistence/migrations/0001_machines_projects_agents.sql"
@@ -167,6 +175,7 @@ fn a_failed_team_save_leaves_no_team_and_no_membership() {
         hierarchy_domain::TeamName::parse("Core").expect("name"),
         None,
         lead,
+        Timestamp::from_unix_millis(CREATED_AT),
     );
 
     let error = store
@@ -242,6 +251,7 @@ fn the_held_variants_write_and_delete_a_team_under_the_callers_exclusion() {
         hierarchy_domain::TeamName::parse("Core").expect("name"),
         None,
         lead,
+        Timestamp::from_unix_millis(CREATED_AT),
     );
 
     let held = store.tree_exclusion();
@@ -275,6 +285,7 @@ fn the_plain_team_writes_take_the_exclusion_themselves() {
         hierarchy_domain::TeamName::parse("Core").expect("name"),
         None,
         lead,
+        Timestamp::from_unix_millis(CREATED_AT),
     );
 
     store.save_team_and_place_lead(&team, None).expect("saved");
@@ -374,4 +385,90 @@ fn a_failed_ceo_placement_moves_no_lead() {
         )
         .expect("the CEO row");
     assert_eq!(ceo_role, None);
+}
+
+/// D14: a stored team reads back the time it was saved with.
+#[test]
+fn a_saved_team_reads_back_its_creation_time() {
+    let shared = database();
+    let lead = AgentId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &lead, "Bo");
+    }
+    let store = repository(&shared);
+    let team = hierarchy_domain::Team::new(
+        hierarchy_domain::TeamName::parse("Core").expect("name"),
+        None,
+        lead,
+        Timestamp::from_unix_millis(CREATED_AT),
+    );
+
+    store.save_team_and_place_lead(&team, None).expect("saved");
+
+    let teams = store.snapshot().expect("snapshot").teams;
+    assert_eq!(teams.len(), 1);
+    assert_eq!(teams[0].created_at().as_unix_millis(), CREATED_AT);
+}
+
+/// D14: teams made before the column keep their order (their rowid becomes
+/// their creation time) and a team made after it sorts last.
+#[test]
+fn teams_made_before_the_column_keep_their_order_and_a_new_team_sorts_last() {
+    let connection = Connection::open_in_memory().expect("database");
+    let (before_column, column_script) = SCRIPTS.split_at(SCRIPTS.len() - 1);
+    connection
+        .execute_batch(&schema_with(before_column))
+        .expect("schema before the column");
+    let leads = [
+        AgentId::generate(),
+        AgentId::generate(),
+        AgentId::generate(),
+    ];
+    for (position, lead) in leads.iter().enumerate() {
+        agent(&connection, lead, &format!("Lead {position}"));
+        connection
+            .execute(
+                "INSERT INTO hierarchy_teams (id, name, name_key, lead_agent_id) \
+                 VALUES (?1, ?2, ?2, ?3)",
+                params![
+                    TeamId::generate().as_uuid_text(),
+                    format!("team {position}"),
+                    lead.as_uuid_text()
+                ],
+            )
+            .expect("team row");
+    }
+    connection
+        .execute_batch(column_script[0])
+        .expect("the migration");
+    let new_lead = AgentId::generate();
+    agent(&connection, &new_lead, "New Lead");
+    let shared = Arc::new(Mutex::new(connection));
+    let new_team = hierarchy_domain::Team::new(
+        hierarchy_domain::TeamName::parse("team 3").expect("name"),
+        None,
+        new_lead,
+        Timestamp::from_unix_millis(CREATED_AT),
+    );
+
+    repository(&shared)
+        .save_team_and_place_lead(&new_team, None)
+        .expect("saved");
+
+    let mut teams = repository(&shared).snapshot().expect("snapshot").teams;
+    assert_eq!(teams.len(), 4);
+    let stored_order: Vec<String> = teams
+        .iter()
+        .map(|team| team.name().display().to_owned())
+        .collect();
+    teams.sort_by_key(hierarchy_domain::Team::created_at);
+    let time_order: Vec<String> = teams
+        .iter()
+        .map(|team| team.name().display().to_owned())
+        .collect();
+    assert_eq!(time_order, stored_order);
+    assert_eq!(time_order, ["team 0", "team 1", "team 2", "team 3"]);
+    assert_eq!(teams[0].created_at().as_unix_millis(), 1);
+    assert!(teams[2].created_at() < teams[3].created_at());
 }
