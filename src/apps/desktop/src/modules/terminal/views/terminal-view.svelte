@@ -22,7 +22,6 @@
     type TerminalFrame,
   } from "../services/terminal";
   import {
-    LIGHT_SCHEME_QUERY,
     MINIMUM_CONTRAST_RATIO,
     terminalThemeFor,
   } from "../models/terminal-theme";
@@ -54,6 +53,8 @@
 
   const RESIZE_DEBOUNCE_MS = 100;
   const SCROLLBACK_LINES = 10_000;
+  // The shell sets this on the root from the system theme.
+  const LIGHT_THEME = "light";
   const FUNCTION_KEY = /^F\d{1,2}$/;
 
   let host: HTMLDivElement;
@@ -68,9 +69,10 @@
   });
 
   onMount(() => {
-    const lightScheme = window.matchMedia(LIGHT_SCHEME_QUERY);
+    const root = document.documentElement;
+    const isLightTheme = () => root.dataset.theme === LIGHT_THEME;
     const terminal = new Terminal({
-      theme: terminalThemeFor(lightScheme.matches),
+      theme: terminalThemeFor(isLightTheme()),
       minimumContrastRatio: MINIMUM_CONTRAST_RATIO,
       scrollback: SCROLLBACK_LINES,
       // Puts the screen text in the page for screen readers.
@@ -82,9 +84,13 @@
       terminal.options.disableStdin = !isRunning;
     });
     const showScheme = () => {
-      terminal.options.theme = terminalThemeFor(lightScheme.matches);
+      terminal.options.theme = terminalThemeFor(isLightTheme());
     };
-    lightScheme.addEventListener("change", showScheme);
+    const themeObserver = new MutationObserver(showScheme);
+    themeObserver.observe(root, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
     const fit = new FitAddon();
     let isDisposed = false;
     let isTypingKey = false;
@@ -262,7 +268,7 @@
     return () => {
       isDisposed = true;
       terminalInput = null;
-      lightScheme.removeEventListener("change", showScheme);
+      themeObserver.disconnect();
       clearTimeout(resizeTimer);
       observer.disconnect();
       stopListening();

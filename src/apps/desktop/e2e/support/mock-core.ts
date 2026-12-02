@@ -358,6 +358,8 @@ declare global {
       pushAgentLine(agentId: string, line: string): void;
       /** Gives or takes the system focus of the window, which the attention rule reads. */
       setWindowFocus(isFocused: boolean): void;
+      /** Sends the window's theme event, as the Tauri window reports a system change. */
+      pushThemeChanged(theme: "light" | "dark"): void;
       /** Taps an OS notification of the agent, as the notification plugin reports it. */
       pushNotificationTap(agentId: string): void;
       /** Creates one notification, as the bridge does, with its event. */
@@ -427,6 +429,7 @@ export async function installMockCore(
     const eventChannels: number[] = [];
     const notificationActionChannels: number[] = [];
     const terminalChannels: number[] = [];
+    const themeHandlers: number[] = [];
     const calls: RecordedCall[] = [];
     const settings: RecordedSetting[] = [];
     // The limits of the contract, with the server's defaults (0007).
@@ -3051,6 +3054,11 @@ export async function installMockCore(
             eventChannels.push(id);
             return undefined;
           }
+          case "plugin:event|listen":
+            if (args.event === "tauri://theme-changed") {
+              themeHandlers.push(args.handler as number);
+            }
+            return themeHandlers.length;
           case "plugin:notification|is_permission_granted":
             return mock.osNotifications === true;
           case "plugin:notification|register_listener": {
@@ -3120,13 +3128,24 @@ export async function installMockCore(
       Object.assign(window, { Notification: RecordedNotification });
     }
     Object.assign(window, {
-      __TAURI_INTERNALS__: internals,
+      __TAURI_INTERNALS__: {
+        ...internals,
+        metadata: { currentWindow: { label: "main" } },
+      },
       __mockCore: {
         push,
         pushEvent,
         pushTerminalFrame,
         pushAgentLine,
         pushNotificationCreated,
+        pushThemeChanged: (theme: "light" | "dark") =>
+          themeHandlers.forEach((id) =>
+            callbacks.get(id)?.({
+              event: "tauri://theme-changed",
+              id,
+              payload: theme,
+            }),
+          ),
         pushNotificationTap: (agentId: string) => {
           notificationActionChannels.forEach((id) =>
             send(id, {

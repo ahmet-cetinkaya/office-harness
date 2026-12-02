@@ -61,8 +61,6 @@ export const TERMINAL_THEMES = {
 
 export type TerminalThemeName = keyof typeof TERMINAL_THEMES;
 
-export const LIGHT_SCHEME_QUERY = "(prefers-color-scheme: light)";
-
 /** The palette for the system setting; no setting means dark (0033/FR-007). */
 export function terminalThemeFor(isLight: boolean): ITheme {
   return isLight ? TERMINAL_THEMES.light : TERMINAL_THEMES.dark;

@@ -25,8 +25,7 @@ const terminalThemeSource = readFileSync(
 
 const TOKEN_ENTRY = /--([a-z0-9-]+):\s*(#[0-9a-f]{6});/gi;
 const DARK_BLOCK = /:root\s*\{([^}]*)\}/;
-const LIGHT_BLOCK =
-  /@media \(prefers-color-scheme: light\)\s*\{\s*:root\s*\{([^}]*)\}/;
+const LIGHT_BLOCK = /:root\[data-theme="light"\]\s*\{([^}]*)\}/;
 
 function tokensIn(block: RegExp): Map<string, string> {
   const body = block.exec(tokensCss)?.[1] ?? "";
@@ -120,6 +119,14 @@ const THEMES = {
   dark: tokensIn(DARK_BLOCK),
   light: tokensIn(LIGHT_BLOCK),
 };
+
+describe("theme source", () => {
+  test("the light tokens apply only under data-theme, and the dark ones are the default", () => {
+    expect(tokensCss).not.toContain("prefers-color-scheme");
+    expect(THEMES.light.size).toBeGreaterThan(0);
+    expect(tokensCss.match(/--bg:/g)).toHaveLength(2);
+  });
+});
 
 for (const [themeName, tokens] of Object.entries(THEMES)) {
   describe(`${themeName} theme contrast`, () => {

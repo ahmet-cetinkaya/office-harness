@@ -4,8 +4,9 @@
  * The one source of colours. The names and the dark values come from the
  * design in docs/design/window-layout. The bad, bad-ink, bad-bg, and ok-bg
  * tokens are not in the design: the design has no error or diff surfaces.
- * The light values follow the system setting; without one the dark values
- * stay (0033/FR-007). The light ok is darker than the design's #2e8a4e, which
+ * The light values apply while the root has data-theme="light", which
+ * shell/theme/system-theme.ts sets from the system setting; without one the
+ * dark values stay (0033/FR-007). The light ok is darker than the design's #2e8a4e, which
  * reaches 3.8:1 on the added surface where text needs 4.5:1.
  */
 :root {
@@ -63,57 +64,61 @@
   --leaf: #5a8f65;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f3f3f2;
-    --s1: #ebebea;
-    --s2: #dcdcda;
-    --card: #ffffff;
-    --line: #7a7a7a;
-    --hair: #d6d6d4;
-    --fg: #1c1c1c;
-    --mut: #5c5c5c;
-    --acc: #8a5300;
-    --acc-ink: #ffffff;
-    --pri: #1a58c4;
-    --pri-ink: #ffffff;
-    --foc: #1c1c1c;
-    --tb: #f3f3f2;
-    --rowline: #d6d6d4;
-    --ok: #25783f;
-    --ok-bg: #e6f4ea;
-    --bad: #9b2323;
-    --bad-ink: #ffffff;
-    --bad-bg: #fbeaea;
-    --scroll: #c4c4c2;
-    --input: #ffffff;
+/* Both colour-scheme rules keep the native controls with the theme. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
 
-    --term: #fbfbfa;
-    --term-fg: #1c1c1c;
-    --term-dim: #5c5c5c;
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f3f2;
+  --s1: #ebebea;
+  --s2: #dcdcda;
+  --card: #ffffff;
+  --line: #7a7a7a;
+  --hair: #d6d6d4;
+  --fg: #1c1c1c;
+  --mut: #5c5c5c;
+  --acc: #8a5300;
+  --acc-ink: #ffffff;
+  --pri: #1a58c4;
+  --pri-ink: #ffffff;
+  --foc: #1c1c1c;
+  --tb: #f3f3f2;
+  --rowline: #d6d6d4;
+  --ok: #25783f;
+  --ok-bg: #e6f4ea;
+  --bad: #9b2323;
+  --bad-ink: #ffffff;
+  --bad-bg: #fbeaea;
+  --scroll: #c4c4c2;
+  --input: #ffffff;
 
-    --plate: #ffffff;
-    --plate-line: #b8b8b6;
-    --floor: #e6e5e2;
-    --tile: #d6d4cf;
-    --carpet: #dad8d3;
-    --slab: #dad8d3;
-    --wall: #efeeeb;
-    --wall-line: #c2c0bb;
-    --pane: #d5dee8;
-    --pane-line: #a3b0bf;
-    --sign: #ffffff;
-    --sign-line: #bdbbb6;
-    --side-t: #d9d7d2;
-    --side-f: #c8c6c0;
-    --desk-t: #b48d68;
-    --desk-f: #8f6c4d;
-    --lap-k: #3a3a3a;
-    --lap-b: #4a4a4a;
-    --glass: rgba(40, 80, 120, 0.06);
-    --glass-line: rgba(40, 70, 110, 0.35);
-    --pot-t: #8a6c55;
-    --pot-f: #6e5444;
-    --leaf: #4f8a5b;
-  }
+  --term: #fbfbfa;
+  --term-fg: #1c1c1c;
+  --term-dim: #5c5c5c;
+
+  --plate: #ffffff;
+  --plate-line: #b8b8b6;
+  --floor: #e6e5e2;
+  --tile: #d6d4cf;
+  --carpet: #dad8d3;
+  --slab: #dad8d3;
+  --wall: #efeeeb;
+  --wall-line: #c2c0bb;
+  --pane: #d5dee8;
+  --pane-line: #a3b0bf;
+  --sign: #ffffff;
+  --sign-line: #bdbbb6;
+  --side-t: #d9d7d2;
+  --side-f: #c8c6c0;
+  --desk-t: #b48d68;
+  --desk-f: #8f6c4d;
+  --lap-k: #3a3a3a;
+  --lap-b: #4a4a4a;
+  --glass: rgba(40, 80, 120, 0.06);
+  --glass-line: rgba(40, 70, 110, 0.35);
+  --pot-t: #8a6c55;
+  --pot-f: #6e5444;
+  --leaf: #4f8a5b;
 }
