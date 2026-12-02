@@ -21,6 +21,11 @@
     textBytes,
     type TerminalFrame,
   } from "../services/terminal";
+  import {
+    LIGHT_SCHEME_QUERY,
+    MINIMUM_CONTRAST_RATIO,
+    terminalThemeFor,
+  } from "../models/terminal-theme";
   import { terminalFeedFor } from "../services/terminal-feed";
 
   interface Props {
@@ -50,17 +55,8 @@
   const RESIZE_DEBOUNCE_MS = 100;
   const SCROLLBACK_LINES = 10_000;
   const FUNCTION_KEY = /^F\d{1,2}$/;
-  // The tokens are the one source of the terminal colours (17:1 for the text).
-  function terminalTheme() {
-    const tokens = getComputedStyle(document.documentElement);
-    return {
-      background: tokens.getPropertyValue("--term").trim(),
-      foreground: tokens.getPropertyValue("--term-fg").trim(),
-    };
-  }
 
   let host: HTMLDivElement;
-  let heading: HTMLHeadingElement;
   let focusShortcut = $state<FocusShortcut | null>(null);
   let hasDroppedOutput = $state(false);
   let problem = $state<string | null>(null);
@@ -72,8 +68,10 @@
   });
 
   onMount(() => {
+    const lightScheme = window.matchMedia(LIGHT_SCHEME_QUERY);
     const terminal = new Terminal({
-      theme: terminalTheme(),
+      theme: terminalThemeFor(lightScheme.matches),
+      minimumContrastRatio: MINIMUM_CONTRAST_RATIO,
       scrollback: SCROLLBACK_LINES,
       // Puts the screen text in the page for screen readers.
       screenReaderMode: true,
@@ -83,6 +81,10 @@
     $effect(() => {
       terminal.options.disableStdin = !isRunning;
     });
+    const showScheme = () => {
+      terminal.options.theme = terminalThemeFor(lightScheme.matches);
+    };
+    lightScheme.addEventListener("change", showScheme);
     const fit = new FitAddon();
     let isDisposed = false;
     let isTypingKey = false;
@@ -151,9 +153,8 @@
       ) {
         if (event.type === "keydown") {
           // The webview would otherwise run its own action for the key,
-          // such as the developer tools on F12.
+          // such as the developer tools on F12. The window moves the focus.
           event.preventDefault();
-          heading.focus();
         }
         return false;
       }
@@ -261,6 +262,7 @@
     return () => {
       isDisposed = true;
       terminalInput = null;
+      lightScheme.removeEventListener("change", showScheme);
       clearTimeout(resizeTimer);
       observer.disconnect();
       stopListening();
@@ -276,10 +278,9 @@
 <section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col gap-2">
   <h3
     id="terminal-heading"
-    bind:this={heading}
     tabindex="-1"
     aria-label="Terminal, {agentName}"
-    class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="text-lg font-semibold text-fg"
   >
     Terminal
   </h3>

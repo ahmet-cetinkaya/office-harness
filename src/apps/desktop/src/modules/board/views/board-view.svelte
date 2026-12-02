@@ -265,11 +265,7 @@
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2
-      id={HEADING_ID}
-      tabindex="-1"
-      class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
-    >
+    <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
       Board
     </h2>
     <div class="flex flex-wrap items-end gap-3">

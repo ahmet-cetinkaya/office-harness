@@ -49,7 +49,7 @@
     id={HEADING_ID}
     bind:this={heading}
     tabindex="-1"
-    class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="text-lg font-semibold text-fg"
   >
     Needs you
     {#if count > 0}
@@ -96,7 +96,7 @@
                     aria-expanded={isExpanded(row.agentId)}
                     aria-controls={reportId(row.agentId)}
                     onclick={() => toggleReport(row.agentId)}
-                    class="min-h-11 self-start rounded-md px-2 text-sm font-medium text-pri underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+                    class="min-h-11 self-start rounded-md px-2 text-sm font-medium text-pri underline"
                   >
                     {isExpanded(row.agentId)
                       ? LESS_REPORT_TEXT

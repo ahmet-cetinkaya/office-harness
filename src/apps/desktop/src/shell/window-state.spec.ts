@@ -9,8 +9,10 @@ import {
   openView,
   restoreWindowState,
   selectAgent,
+  setLayoutMode,
   setSearch,
   showAgentTab,
+  showMiddleRegion,
   terminalAgentId,
   toLastView,
 } from "./window-state";
@@ -184,5 +186,25 @@ describe("window state and the last view", () => {
     const state = openAgent(initialWindowState(), "a");
     expect(toLastView(state, null).terminal_open).toBe(true);
     expect(toLastView(state, null).agent_tab).toBe("terminal");
+  });
+});
+
+describe("window state regions", () => {
+  test("opening an agent shows the agent region, and a view or Back shows the middle", () => {
+    const opened = openAgent(initialWindowState(), "a");
+    expect(opened.shownRegion).toBe("agent");
+    expect(selectAgent(initialWindowState(), "a").shownRegion).toBe("middle");
+    expect(showMiddleRegion(opened).shownRegion).toBe("middle");
+    expect(openView(opened, "tasks").shownRegion).toBe("middle");
+  });
+
+  test("a terminal that shows only in the middle region of one region is not shown", () => {
+    const opened = openAgent(initialWindowState(), "a");
+    const oneRegion = setLayoutMode(opened, "one");
+    expect(terminalAgentId(oneRegion)).toBe("a");
+    expect(terminalAgentId(showMiddleRegion(oneRegion))).toBeNull();
+    expect(
+      terminalAgentId(showMiddleRegion(setLayoutMode(opened, "icons"))),
+    ).toBe("a");
   });
 });

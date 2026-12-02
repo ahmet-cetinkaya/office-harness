@@ -136,7 +136,7 @@
         aria-selected={tab === name}
         aria-controls={PANEL_ID}
         tabindex={tab === name ? 0 : -1}
-        class="min-h-11 rounded-t-md px-4 text-sm font-medium text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc aria-selected:border-b-2 aria-selected:border-pri aria-selected:text-pri"
+        class="min-h-11 rounded-t-md px-4 text-sm font-medium text-fg hover:bg-s2 aria-selected:border-b-2 aria-selected:border-pri aria-selected:text-pri"
         onclick={() => showTab(name)}
         {onkeydown}
       >

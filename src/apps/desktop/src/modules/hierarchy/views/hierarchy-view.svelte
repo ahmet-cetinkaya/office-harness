@@ -529,7 +529,7 @@
   <h2
     id="hierarchy-heading"
     tabindex="-1"
-    class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="text-lg font-semibold text-fg"
   >
     Hierarchy
   </h2>

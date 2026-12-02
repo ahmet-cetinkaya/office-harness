@@ -114,7 +114,7 @@ test("the focus shortcut leaves the terminal and is the only key held back", asy
 
   await expect(input).not.toBeFocused();
   await expect(
-    page.getByRole("heading", { name: /^Terminal, / }),
+    page.getByRole("button", { name: "Ada, working" }),
   ).toBeFocused();
   const sent = (await terminalRequests(page)).filter(
     (request) => request.kind === "terminal.input",

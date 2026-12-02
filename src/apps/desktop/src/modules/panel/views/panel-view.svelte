@@ -170,7 +170,7 @@
           id={EMPTY_HEADING_ID}
           data-view-heading
           tabindex="-1"
-          class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+          class="text-xl font-semibold text-fg"
         >
           The office is empty
         </h2>
@@ -191,7 +191,7 @@
           id="panel-empty-project-heading"
           data-view-heading
           tabindex="-1"
-          class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+          class="text-xl font-semibold text-fg"
         >
           This project has no agents
         </h2>
@@ -210,7 +210,7 @@
             id={AGENTS_HEADING_ID}
             data-view-heading
             tabindex="-1"
-            class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+            class="text-lg font-semibold text-fg"
           >
             Agents
           </h2>

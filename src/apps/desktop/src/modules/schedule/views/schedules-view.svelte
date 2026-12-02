@@ -109,10 +109,8 @@
     snapshot.schedules.find((item) => item.id === history?.scheduleId) ?? null,
   );
 
-  const VIEW_HEADING_CLASS =
-    "text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc";
-  const HEADING_CLASS =
-    "text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc";
+  const VIEW_HEADING_CLASS = "text-xl font-semibold text-fg";
+  const HEADING_CLASS = "text-lg font-semibold text-fg";
   const FIELDS_CLASS =
     "grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg";
 </script>

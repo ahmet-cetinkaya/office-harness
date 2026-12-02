@@ -6,6 +6,7 @@ import {
   type AgentTab,
   type LastView,
 } from "../modules/notification";
+import type { LayoutMode } from "./layout-mode";
 
 /** The middle views, in the order of the navigation column (0031 D6). */
 export const MIDDLE_VIEWS = [
@@ -22,6 +23,8 @@ export const MIDDLE_VIEWS = [
   "settings",
 ] as const;
 export type MiddleView = (typeof MIDDLE_VIEWS)[number];
+/** The region that shows while the window lays out one region at a time. */
+export type ShownRegion = "middle" | "agent";
 export type BrowseView = Extract<MiddleView, "office" | "agents">;
 
 const HOME_VIEW: BrowseView = "office";
@@ -58,6 +61,10 @@ export interface WindowState {
   shouldFocusTerminal: boolean;
   search: string;
   origin: Origin | null;
+  /** The region of the one-region layout; the other layouts show both. */
+  shownRegion: ShownRegion;
+  /** The layout that the shell measured, for the attention rule (D9). */
+  layoutMode: LayoutMode;
 }
 
 export function initialWindowState(): WindowState {
@@ -70,6 +77,8 @@ export function initialWindowState(): WindowState {
     shouldFocusTerminal: true,
     search: "",
     origin: null,
+    shownRegion: "middle",
+    layoutMode: "three",
   };
 }
 
@@ -88,6 +97,7 @@ export function openView(state: WindowState, view: MiddleView): WindowState {
     middleView: view,
     openTabs: inNavigationOrder([...state.openTabs, view]),
     lastBrowseView: isBrowseView(view) ? view : state.lastBrowseView,
+    shownRegion: "middle",
   };
 }
 
@@ -113,7 +123,22 @@ export function openAgent(
     agentTab: "terminal",
     shouldFocusTerminal: true,
     origin,
+    shownRegion: "agent",
   };
+}
+
+/** Shows the middle region again in the one-region layout (Back). */
+export function showMiddleRegion(state: WindowState): WindowState {
+  return state.shownRegion === "middle"
+    ? state
+    : { ...state, shownRegion: "middle" };
+}
+
+export function setLayoutMode(
+  state: WindowState,
+  layoutMode: LayoutMode,
+): WindowState {
+  return state.layoutMode === layoutMode ? state : { ...state, layoutMode };
 }
 
 /** Selects an agent and leaves the tab and the origin alone (D8). */
@@ -136,10 +161,14 @@ export function forgetMissingAgent(
 }
 
 /**
- * The agent whose Terminal tab shows, or null. The attention rule reads it
- * together with the window's system focus (0031 D9).
+ * The agent whose Terminal tab shows, or null. The one-region layout shows it
+ * only while the agent region shows. The attention rule reads it together
+ * with the window's system focus (0031 D9).
  */
 export function terminalAgentId(state: WindowState): string | null {
+  const isAgentRegionHidden =
+    state.layoutMode === "one" && state.shownRegion === "middle";
+  if (isAgentRegionHidden) return null;
   return state.agentTab === "terminal" ? state.selectedAgentId : null;
 }
 

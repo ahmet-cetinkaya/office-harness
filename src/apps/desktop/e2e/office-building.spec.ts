@@ -7,6 +7,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
+import { CEO_PIN_MIN_HEIGHT } from "../src/shell/layout-mode";
 import type { NeedsYouKind } from "../src/modules/needs-you/models/needs-you";
 import {
   agentId,
@@ -32,7 +33,6 @@ import {
 
 const SAMPLES = 10;
 const NEEDS_YOU_SAMPLES = 20;
-const PINNED_AREA_HEIGHT = 500;
 const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 360, height: 800 };
 
@@ -356,7 +356,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
     }
   });
 
-  test("the CEO floor stays in view at 500 px and scrolls with the floors at 499 px", async ({
+  test("the CEO floor stays in view at the pin height and scrolls with the floors 1 px under it", async ({
     page,
   }) => {
     const { agents, hierarchy } = crowdedOffice();
@@ -371,13 +371,13 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
     for (let sample = 0; sample < SAMPLES; sample += 1) {
       await page.setViewportSize({
         width: DESKTOP.width,
-        height: PINNED_AREA_HEIGHT + chrome,
+        height: CEO_PIN_MIN_HEIGHT + chrome,
       });
       await expect.poll(() => ceoFloorOffset(page)).toBeCloseTo(0, 0);
 
       await page.setViewportSize({
         width: DESKTOP.width,
-        height: PINNED_AREA_HEIGHT - 1 + chrome,
+        height: CEO_PIN_MIN_HEIGHT - 1 + chrome,
       });
       await expect.poll(() => ceoFloorOffset(page)).toBeLessThan(-1);
     }

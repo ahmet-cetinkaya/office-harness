@@ -574,6 +574,8 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   await page.setViewportSize(PHONE);
   await page.goto("/");
   await openView(page, "Agents");
+  // At 360 the navigation is a drawer that closes after a choice.
+  await page.getByRole("button", { name: "Navigation", exact: true }).click();
   await expect(navigationRow(page, "Office")).toBeVisible();
 
   // The clock runs in the browser from the scene click to the last desk in
@@ -609,6 +611,8 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   ).toBeFocused();
   const findOpenMs = Date.now() - findStarted;
   expect(findOpenMs).toBeLessThan(SC004_FIND_OPEN_LIMIT_MS);
+  // At 360 the opened agent fills the window; Back shows the desks again.
+  await page.getByRole("button", { name: "Back" }).click();
 
   // The scale edge case holds too: every desk keeps its readable size and
   // the page scrolls instead of shrinking anything.
@@ -659,7 +663,7 @@ test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => 
     ).toHaveAttribute("readonly", "");
   });
 
-  test("the focus shortcut moves focus out of the terminal, to its heading", async ({
+  test("the focus shortcut moves focus out of the terminal, to the desk that opened it", async ({
     page,
   }) => {
     await openScene(page);
@@ -670,9 +674,7 @@ test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => 
     ).toBeFocused();
 
     await page.keyboard.press("Control+Shift+F12");
-    await expect(
-      page.getByRole("heading", { name: "Terminal, Cy" }),
-    ).toBeFocused();
+    await expect(desks(page).filter({ hasText: "Cy" })).toBeFocused();
   });
 
   test("a stopped agent's desk opens with its recent output", async ({

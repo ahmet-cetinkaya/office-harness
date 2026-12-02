@@ -17,6 +17,6 @@
     bind:value
     type="search"
     autocomplete="off"
-    class="min-h-11 w-64 rounded-md border border-line bg-card px-3 py-2 text-sm text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="min-h-11 w-64 rounded-md border border-line bg-card px-3 py-2 text-sm text-fg"
   />
 </div>

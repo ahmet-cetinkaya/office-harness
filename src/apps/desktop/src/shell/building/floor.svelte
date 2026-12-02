@@ -83,11 +83,7 @@
     ? 'sticky top-0 z-10'
     : ''}"
 >
-  <h2
-    id={headingId}
-    tabindex="-1"
-    class="text-lg font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
-  >
+  <h2 id={headingId} tabindex="-1" class="text-lg font-semibold text-fg">
     {floor.label}
     {#if floor.needsYouCount > 0}
       <span class="font-normal text-acc" data-floor-needs-you>

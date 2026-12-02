@@ -139,7 +139,7 @@
     aria-describedby={descriptionId}
     onclick={open}
     dir="auto"
-    class="min-h-11 rounded-md text-left text-sm font-medium [overflow-wrap:anywhere] text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="min-h-11 rounded-md text-left text-sm font-medium [overflow-wrap:anywhere] text-fg hover:underline"
   >
     {card.title}
   </button>

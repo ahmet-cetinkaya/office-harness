@@ -179,7 +179,7 @@
     id={HEADING_ID}
     data-view-heading
     tabindex="-1"
-    class="text-2xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="text-2xl font-semibold text-fg"
   >
     Office building
   </h1>

@@ -30,11 +30,7 @@
 </script>
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col gap-6">
-  <h2
-    id={HEADING_ID}
-    tabindex="-1"
-    class="text-xl font-semibold text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
-  >
+  <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
     Safety
   </h2>
   <OfficeHoldBar

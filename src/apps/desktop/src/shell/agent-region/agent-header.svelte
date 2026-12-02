@@ -51,7 +51,7 @@
   <h2
     id="agent-heading"
     tabindex="-1"
-    class="text-xl font-semibold break-words text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="text-xl font-semibold break-words text-fg"
   >
     {agent.name}
   </h2>

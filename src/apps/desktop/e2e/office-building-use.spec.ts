@@ -285,7 +285,7 @@ test.describe("SC-006: the motion scan of 30 agents", () => {
     await setPageHidden(page, false);
     await expect.poll(() => runningAnimations(page)).toBeGreaterThan(0);
 
-    // Under 500 px the CEO floor scrolls away with the others.
+    // Under the pin height the CEO floor scrolls away with the others.
     const last = floorOf(page, "0 · No team");
     await last.evaluate((floor) => floor.scrollIntoView());
     const runningIn = (floor: string) =>

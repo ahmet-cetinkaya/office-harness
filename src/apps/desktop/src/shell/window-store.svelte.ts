@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { AgentTab } from "../modules/notification";
+import type { LayoutMode } from "./layout-mode";
 import {
   closeView as closeViewIn,
   forgetMissingAgent as forgetMissingAgentIn,
@@ -8,8 +9,10 @@ import {
   openAgent as openAgentIn,
   openView as openViewIn,
   selectAgent as selectAgentIn,
+  setLayoutMode as setLayoutModeIn,
   setSearch as setSearchIn,
   showAgentTab as showAgentTabIn,
+  showMiddleRegion as showMiddleRegionIn,
   terminalAgentId,
   type MiddleView,
   type Origin,
@@ -44,6 +47,12 @@ export function createWindowStore() {
     openAgent(agentId: string, origin: Origin | null): void {
       state = openAgentIn(state, agentId, origin);
     },
+    showMiddleRegion(): void {
+      state = showMiddleRegionIn(state);
+    },
+    setLayoutMode(mode: LayoutMode): void {
+      state = setLayoutModeIn(state, mode);
+    },
     selectAgent(agentId: string): void {
       state = selectAgentIn(state, agentId);
     },
@@ -56,7 +65,12 @@ export function createWindowStore() {
     },
     /** Applies the stored state, keeping a view and a search the user already chose. */
     restore(stored: WindowState): void {
-      const restored = { ...stored, search: state.search };
+      const restored = {
+        ...stored,
+        search: state.search,
+        shownRegion: state.shownRegion,
+        layoutMode: state.layoutMode,
+      };
       state = hasUserSwitched
         ? {
             ...restored,

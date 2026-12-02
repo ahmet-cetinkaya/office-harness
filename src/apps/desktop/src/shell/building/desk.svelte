@@ -93,7 +93,7 @@
     tabindex={isTabStop ? 0 : -1}
     aria-label={accessibleName(facts)}
     aria-current={isSelected ? "true" : undefined}
-    class="flex w-32 scroll-mt-(--pinned-height,0px) flex-col items-center gap-1 rounded-md border border-line bg-card p-2 text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc"
+    class="flex w-32 scroll-mt-(--pinned-height,0px) flex-col items-center gap-1 rounded-md border border-line bg-card p-2 text-sm text-fg hover:bg-s2"
     onfocus={() => {
       isFocused = true;
       onfocusdesk(desk.agentId);

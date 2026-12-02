@@ -28,7 +28,7 @@
   }: Props = $props();
 
   const base =
-    "flex min-h-11 w-full items-center gap-2 rounded-md border border-line bg-card px-3 py-2 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foc";
+    "flex min-h-11 w-full items-center gap-2 rounded-md border border-line bg-card px-3 py-2 text-left text-sm text-fg hover:bg-s2";
   const isBranch = $derived(node.children.length > 0);
 </script>
 

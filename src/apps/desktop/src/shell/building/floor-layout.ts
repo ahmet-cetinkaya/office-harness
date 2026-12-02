@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/** Below this floor area height the CEO floor scrolls with the others (D13). */
-export const CEO_PIN_MIN_HEIGHT = 500;
+import { CEO_PIN_MIN_HEIGHT } from "../layout-mode";
 
 /** The width one member column takes, gap included. */
 export const MEMBER_COLUMN_WIDTH = 141;

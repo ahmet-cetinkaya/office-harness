@@ -23,7 +23,7 @@
           type="button"
           data-floor-row={floor.id}
           onclick={() => onshow(floor.id)}
-          class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-s2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foc"
+          class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-s2"
         >
           <span class="min-w-0 break-words">{floor.label}</span>
           <span class="text-mut">

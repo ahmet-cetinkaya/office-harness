@@ -43,7 +43,7 @@ test("reduced motion stops every animation, and the setting is followed live", a
 test("a floor that scrolled out of view is marked and runs no animation", async ({
   page,
 }) => {
-  // Under 500 px the CEO floor scrolls away instead of staying pinned.
+  // Under the pin height the CEO floor scrolls away instead of staying pinned.
   await page.setViewportSize({ width: 1280, height: 400 });
   const members = (team: string) =>
     Array.from({ length: 30 }, (_, index) => `${team}-${index}`);
