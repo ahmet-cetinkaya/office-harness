@@ -144,17 +144,6 @@
   // A deleted focused desk leaves no focus event that names a target, so
   // after focus leaves the building and the desk is gone, focus goes to the
   // desk that took its seat, else the one before it, else the heading.
-  // The first match takes focus on each search change. Only the text is read
-  // here: the desks are read after the update, so a pushed status change never
-  // steals focus. Spaces only is no search and moves no focus.
-  $effect(() => {
-    if (searchText.trim() === "") return;
-    void tick().then(() => {
-      const [firstDeskId] = shownDeskIds;
-      if (firstDeskId !== undefined) deskElement(firstDeskId)?.focus();
-    });
-  });
-
   async function onfocusout(event: FocusEvent): Promise<void> {
     if (buildingRoot?.contains(event.relatedTarget as Node | null)) return;
     const lostId = focusedDeskId;
