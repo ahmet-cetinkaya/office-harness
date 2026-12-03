@@ -48,6 +48,8 @@ export interface Floor {
   /** The floor's number: 1 and up on team floors, 0 on the No team floor. */
   number: number | null;
   label: string;
+  /** The team's name on a team floor; null on the CEO and No team floors. */
+  teamName: string | null;
   lead: Desk | null;
   others: Desk[];
   note: FloorNote | null;
@@ -157,7 +159,7 @@ function needsYouCountOf(
 }
 
 function floorOf(
-  base: Pick<Floor, "id" | "kind" | "number" | "label" | "note">,
+  base: Pick<Floor, "id" | "kind" | "number" | "label" | "teamName" | "note">,
   lead: Desk | null,
   others: Desk[],
   items: readonly NeedsYouItem[],
@@ -217,6 +219,7 @@ export function buildBuilding(input: BuildingInput): Building {
       kind: "ceo",
       number: null,
       label: CEO_FLOOR_LABEL,
+      teamName: null,
       note: ceoNote(agents.length, ceoId, ceoDesk),
     },
     ceoDesk,
@@ -239,6 +242,7 @@ export function buildBuilding(input: BuildingInput): Building {
             kind: "team",
             number,
             label: `${number} · ${team.name}`,
+            teamName: team.name,
             note: hasMember.has(team.id) ? null : "no-members",
           },
           lead,
@@ -259,6 +263,7 @@ export function buildBuilding(input: BuildingInput): Building {
               kind: "no-team",
               number: 0,
               label: NO_TEAM_FLOOR_LABEL,
+              teamName: null,
               note: null,
             },
             null,

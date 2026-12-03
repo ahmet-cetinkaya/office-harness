@@ -11,7 +11,11 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import type { OfficeStore } from "../../modules/agent";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
-  import { effectiveChoice, ProjectSwitcher } from "../../modules/panel";
+  import {
+    effectiveChoice,
+    projectNameOf,
+    ProjectSwitcher,
+  } from "../../modules/panel";
   import type { Building, Desk, Floor as FloorModel } from "./building";
   import { deskKey, tabStopDesk, type FloorRows } from "./desk-focus";
   import { deskFacts } from "./desk-text";
@@ -117,10 +121,12 @@
     );
   }
 
-  function factsOf(desk: Desk, floorLabel: string) {
+  function factsOf(desk: Desk, floor: FloorModel) {
     return deskFacts(
       desk,
-      floorLabel,
+      floor.teamName,
+      projectNameOf(desk.agent, office.projects),
+
       itemOfAgent.get(desk.agentId),
       needsYou.now,
     );

@@ -152,10 +152,10 @@ test("the desks show name, status, and last line on the No team floor of an offi
   await openScene(page);
 
   await expect(desks(page).filter({ hasText: "Ada" })).toHaveAccessibleName(
-    "Ada, working, Floor 0 · No team, last output: Building the site",
+    "Ada, working, member, No team, project Site, last output: Building the site",
   );
   await expect(desks(page).filter({ hasText: "Dee" })).toHaveAccessibleName(
-    "Dee, exited, Floor 0 · No team, last output: Bye.",
+    "Dee, exited, member, No team, last output: Bye.",
   );
   await expect(
     scene(page).getByRole("group", { name: "Floor 0 · No team" }),
@@ -167,6 +167,22 @@ test("the desks show name, status, and last line on the No team floor of an offi
   );
 
   await expectNoSeriousViolationsAtBothWidths(page);
+});
+
+test("the focus card names the member role and the project, and leaves the project out without one", async ({
+  page,
+}) => {
+  await openScene(page);
+  const card = scene(page).locator("[data-focus-card]");
+
+  await desks(page).filter({ hasText: "Ada" }).focus();
+  await expect(card).toContainText("member");
+  await expect(card).toContainText("No team");
+  await expect(card).toContainText("Project Site");
+
+  await desks(page).filter({ hasText: "Dee" }).focus();
+  await expect(card).toContainText("member");
+  await expect(card).not.toContainText("Project");
 });
 
 // WCAG 1.4.11: the border alone marks a desk, so it needs 3:1 against the
@@ -334,7 +350,7 @@ test("a pushed status and line change update the desk under an active search (SC
   const updated = desks(page).filter({ hasText: "Bo" });
   await expect(updated).toHaveAttribute(
     "aria-label",
-    "Bo, starting, Floor 0 · No team, last output: Rebuilt from clean.",
+    "Bo, starting, member, No team, project Site, last output: Rebuilt from clean.",
   );
   await expect(desks(page)).toHaveCount(1);
   await expect(search).toHaveValue("bo");
