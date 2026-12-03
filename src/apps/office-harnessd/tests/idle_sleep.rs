@@ -9,6 +9,8 @@
 
 mod support;
 
+use std::fs;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use office_harnessd::server::ServerOptions;
@@ -25,9 +27,15 @@ const CHECK_PERIOD: Duration = Duration::from_secs(2);
 const RESULT_WAIT: Duration = Duration::from_secs(60);
 /// Three idle times: long enough for any sleep the rule would allow.
 const AWAKE_WATCH: Duration = Duration::from_millis(1_500);
-/// The bell comes after the agent has begun to wait, so the item turns into
-/// a bell item that the test can see before it turns idle sleep on.
-const BELL_AFTER_WAIT: &str = "echo ready; sleep 2; printf '\\a'; sleep 30";
+/// The file that tells the fake CLI to ring its bell. The bell comes only
+/// after the agent has begun to wait and the test has created this file, so
+/// the item turns into a bell item that the test can see before it turns
+/// idle sleep on, with no wait that depends on timing.
+const RING_FILE: &str = "ring-bell";
+
+fn bell_on_signal() -> String {
+    format!("echo ready; while [ ! -e {RING_FILE} ]; do sleep 0.1; done; printf '\\a'; sleep 30")
+}
 const KEEPS_RUNNING: &str = "echo ready; sleep 30";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
 /// The first run of a fake CLI keeps running until the sleep; every later run
@@ -267,9 +275,10 @@ async fn an_idle_agent_with_a_plain_waiting_item_sleeps_and_its_item_stays_with_
 #[tokio::test]
 async fn an_item_that_recorded_a_bell_keeps_the_agent_awake() {
     let office = open_office().await;
-    office.clis.add("bell-cli", BELL_AFTER_WAIT);
+    office.clis.add("bell-cli", &bell_on_signal());
     let mut client = office.client().await;
     let agent = idle_agent_with_item(&mut client, &office, "bell-cli").await;
+    fs::write(Path::new(office.work_path()).join(RING_FILE), "").expect("ring file");
     wait_for_bell_item(&mut client, &agent).await;
 
     turn_on(&mut client, IDLE_MINUTES).await;
