@@ -19,6 +19,7 @@ import {
   shortList,
   statusBar,
 } from "./support/window-fixtures";
+import { installMockCore } from "./support/mock-core";
 
 const NAVIGATION_ORDER = [
   "Office",
@@ -371,5 +372,45 @@ test.describe("edge cases", () => {
       second.getByRole("list", { name: "Open views" }).getByRole("listitem"),
     ).toHaveText([/^Office/, /^Agents/]);
     await expect(statusBar(first)).toContainText("2 agents");
+  });
+});
+
+test.describe("0031 rows closed without the real desktop", () => {
+  const WIDE_NAME = "W".repeat(200);
+
+  test("FR-005: an agent name wider than the region wraps in the header, stays whole, and adds no sideways scroll", async ({
+    page,
+  }) => {
+    await openWindow(page, { agents: [agent("agent-wide", WIDE_NAME)] });
+    await page
+      .getByRole("button", { name: new RegExp(`^${WIDE_NAME}`) })
+      .click();
+
+    const heading = agentRegion(page).locator("#agent-heading");
+    await expect(heading).toHaveText(WIDE_NAME);
+    const fit = await heading.evaluate((node) => ({
+      insideRegion: node.scrollWidth <= node.clientWidth,
+      pageOverflow:
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+    }));
+    expect(fit).toEqual({ insideRegion: true, pageOverflow: false });
+  });
+
+  test("PB-5: a server that did not accept the app shows its own state and no regions", async ({
+    page,
+  }) => {
+    await installMockCore(page, {
+      initialState: { status: "not_authorized" },
+    });
+    await page.goto("/");
+
+    await expect(
+      page.getByRole("heading", { name: "The server did not accept this app" }),
+    ).toBeVisible();
+    await expect(agentRegion(page)).toHaveCount(0);
+    await expect(
+      page.getByRole("navigation", { name: "Navigation" }),
+    ).toHaveCount(0);
   });
 });
