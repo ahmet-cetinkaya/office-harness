@@ -218,6 +218,8 @@ export interface OfficeSeed {
 
 export interface MockCoreOptions {
   initialState: ConnectionState;
+  /** The theme that the Tauri window reports at launch. None reports none. */
+  windowTheme?: "light" | "dark";
   /** The office that the faked server holds. It starts empty. */
   office?: OfficeSeed;
   /** What "start_server" answers with. When it succeeds the state becomes
@@ -3054,6 +3056,8 @@ export async function installMockCore(
             eventChannels.push(id);
             return undefined;
           }
+          case "plugin:window|theme":
+            return mock.windowTheme ?? null;
           case "plugin:event|listen":
             if (args.event === "tauri://theme-changed") {
               themeHandlers.push(args.handler as number);

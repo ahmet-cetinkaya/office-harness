@@ -94,3 +94,20 @@ test("the window and the terminal follow the Tauri theme event while the media q
       .toBe(terminal);
   }
 });
+
+for (const [windowTheme, ground] of [
+  ["light", LIGHT_GROUND],
+  ["dark", DARK_GROUND],
+] as const) {
+  test(`the window starts ${windowTheme} when the window reports it against the opposite media query`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({
+      colorScheme: windowTheme === "light" ? "dark" : "light",
+    });
+    await openWindow(page, { agents: AGENTS }, { windowTheme });
+    await expect
+      .poll(() => groundColour(page), { timeout: ITEM_UPDATE_BUDGET_MS })
+      .toBe(ground);
+  });
+}

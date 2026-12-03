@@ -33,10 +33,13 @@ function fakeMedia(isLight: boolean) {
   };
 }
 
-function fakeEventWindow() {
+function fakeEventWindow(
+  launchTheme: () => Promise<Theme | null> = async () => null,
+) {
   let handler: ((event: { payload: Theme }) => void) | undefined;
   const state = { unlistened: 0 };
   const eventWindow: ThemeEventWindow = {
+    theme: launchTheme,
     onThemeChanged: async (next) => {
       handler = next;
       return () => {
@@ -104,6 +107,40 @@ describe("system theme", () => {
     expect(root.dataset.theme).toBe("light");
   });
 
+  test("the window theme at launch overrides the media query", async () => {
+    const root = rootOf();
+    const events = fakeEventWindow(async () => "light");
+    followSystemTheme(fakeMedia(false).win, root, events.eventWindow);
+    expect(root.dataset.theme).toBe("dark");
+    await settle();
+    expect(root.dataset.theme).toBe("light");
+  });
+
+  test("a window without a theme keeps the media query", async () => {
+    const root = rootOf();
+    const events = fakeEventWindow(async () => null);
+    followSystemTheme(fakeMedia(true).win, root, events.eventWindow);
+    await settle();
+    expect(root.dataset.theme).toBe("light");
+  });
+
+  test("a failing window theme keeps the media query", async () => {
+    const root = rootOf();
+    const events = fakeEventWindow(() => Promise.reject(new Error("denied")));
+    followSystemTheme(fakeMedia(true).win, root, events.eventWindow);
+    await settle();
+    expect(root.dataset.theme).toBe("light");
+  });
+
+  test("an event after the launch theme wins", async () => {
+    const root = rootOf();
+    const events = fakeEventWindow(async () => "light");
+    followSystemTheme(fakeMedia(false).win, root, events.eventWindow);
+    await settle();
+    events.emit("dark");
+    expect(root.dataset.theme).toBe("dark");
+  });
+
   test("without a window the media query alone decides", () => {
     const media = fakeMedia(true);
     const root = rootOf();
@@ -116,6 +153,7 @@ describe("system theme", () => {
     const media = fakeMedia(false);
     const root = rootOf();
     followSystemTheme(media.win, root, {
+      theme: async () => null,
       onThemeChanged: () => Promise.reject(new Error("not allowed")),
     });
     await settle();

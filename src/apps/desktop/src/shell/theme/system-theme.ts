@@ -13,6 +13,8 @@ export function resolveTheme(isLight: boolean): Theme {
 
 /** The part of the Tauri window that reports the system theme. */
 export interface ThemeEventWindow {
+  /** The theme now, or null where the system gives none. */
+  theme(): Promise<Theme | null>;
   onThemeChanged(
     handler: (event: { payload: Theme }) => void,
   ): Promise<() => void>;
@@ -32,8 +34,9 @@ export function currentThemeEventWindow(): ThemeEventWindow | undefined {
 
 /**
  * Sets `data-theme` on the root from the media query and, when given, the
- * window's theme event. The latest report from either source wins. Returns
- * the function that stops following.
+ * window's theme at launch and its theme events. The media query is the first
+ * value and the fallback. The latest report from any source wins. Returns the
+ * function that stops following.
  */
 export function followSystemTheme(
   win: MediaWindow,
@@ -50,6 +53,13 @@ export function followSystemTheme(
 
   let isStopped = false;
   let stopEvents = () => {};
+  eventWindow
+    ?.theme()
+    .then((theme) => {
+      if (theme && !isStopped) show(theme);
+    })
+    // The media query still reports the setting where the window cannot.
+    .catch(() => {});
   eventWindow
     ?.onThemeChanged((event) => show(resolveTheme(event.payload === "light")))
     .then((unlisten) => {
