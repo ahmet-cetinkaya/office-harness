@@ -36,10 +36,7 @@
   import FocusKeys from "./focus/focus-keys.svelte";
   import { middleHeading } from "./focus/focus-targets";
   import { buildBuilding, type Building } from "./building/building";
-  import {
-    followMotionSettings,
-    REDUCED_MOTION_QUERY,
-  } from "./building/motion";
+  import { followMotionSettings } from "./building/motion";
   import { showFloor } from "./building/show-floor";
   import { escapeToOpener } from "./focus/escape-to-opener";
   import { returnToMiddleRegion } from "./focus/return-to-middle";
@@ -125,9 +122,7 @@
     ),
   );
   // The characters move only while the system allows it and the window shows.
-  $effect(() =>
-    followMotionSettings(window.matchMedia(REDUCED_MOTION_QUERY), document),
-  );
+  $effect(() => followMotionSettings(window, document));
 
   // The building is built here, once, for the Floors list in the navigation
   // and for the Office view.

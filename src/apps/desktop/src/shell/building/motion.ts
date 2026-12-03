@@ -29,6 +29,17 @@ export interface ReducedMotionQuery {
   removeEventListener(type: "change", listener: () => void): void;
 }
 
+/**
+ * The part of the window that the motion rule reads. The query is asked
+ * again at each check, because some web views send no change event when the
+ * system setting turns off again (0032/FR-005).
+ */
+export interface MotionWindow {
+  matchMedia(query: string): ReducedMotionQuery;
+  addEventListener(type: "focus", listener: () => void): void;
+  removeEventListener(type: "focus", listener: () => void): void;
+}
+
 /** The part of the document that the motion rule reads and sets. */
 export interface MotionDocument {
   hidden: boolean;
@@ -39,27 +50,31 @@ export interface MotionDocument {
 
 /**
  * Keeps the `motion-off` class of the body in step with the system setting and
- * the visibility of the window, now and on each change. Returns the function
- * that stops following.
+ * the visibility of the window, now, on a change of the setting, when the
+ * window shows again, and when it gets focus. Returns the function that stops
+ * following.
  */
 export function followMotionSettings(
-  query: ReducedMotionQuery,
+  win: MotionWindow,
   doc: MotionDocument,
 ): () => void {
+  const query = win.matchMedia(REDUCED_MOTION_QUERY);
   const apply = () =>
     doc.body.classList.toggle(
       MOTION_OFF_CLASS,
       isMotionOff({
-        prefersReducedMotion: query.matches,
+        prefersReducedMotion: win.matchMedia(REDUCED_MOTION_QUERY).matches,
         isHidden: doc.hidden,
       }),
     );
   apply();
   query.addEventListener("change", apply);
   doc.addEventListener("visibilitychange", apply);
+  win.addEventListener("focus", apply);
   return () => {
     query.removeEventListener("change", apply);
     doc.removeEventListener("visibilitychange", apply);
+    win.removeEventListener("focus", apply);
   };
 }
 

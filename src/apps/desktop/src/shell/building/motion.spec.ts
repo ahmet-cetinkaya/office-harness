@@ -9,6 +9,7 @@ import {
   motionTimingOf,
   trackInView,
   type MotionDocument,
+  type MotionWindow,
   type ReducedMotionQuery,
 } from "./motion";
 
@@ -23,6 +24,27 @@ class FakeQuery implements ReducedMotionQuery {
   }
   change(matches: boolean): void {
     this.matches = matches;
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+/** A window whose query can turn off with no change event, as in some web views. */
+class FakeWindow implements MotionWindow {
+  query: FakeQuery;
+  listeners = new Set<() => void>();
+  constructor(matches: boolean) {
+    this.query = new FakeQuery(matches);
+  }
+  matchMedia(): FakeQuery {
+    return this.query;
+  }
+  addEventListener(_type: "focus", listener: () => void): void {
+    this.listeners.add(listener);
+  }
+  removeEventListener(_type: "focus", listener: () => void): void {
+    this.listeners.delete(listener);
+  }
+  focus(): void {
     this.listeners.forEach((listener) => listener());
   }
 }
@@ -75,20 +97,21 @@ describe("isMotionOff", () => {
 describe("followMotionSettings", () => {
   test("sets the class at once from the system setting", () => {
     const doc = new FakeDocument(false);
-    followMotionSettings(new FakeQuery(true), doc);
+    followMotionSettings(new FakeWindow(true), doc);
     expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
   });
 
   test("leaves the class off while motion is allowed and the window shows", () => {
     const doc = new FakeDocument(false);
-    followMotionSettings(new FakeQuery(false), doc);
+    followMotionSettings(new FakeWindow(false), doc);
     expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(false);
   });
 
   test("follows a change of the system setting both ways", () => {
-    const query = new FakeQuery(false);
+    const win = new FakeWindow(false);
+    const query = win.query;
     const doc = new FakeDocument(false);
-    followMotionSettings(query, doc);
+    followMotionSettings(win, doc);
     query.change(true);
     expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
     query.change(false);
@@ -97,7 +120,7 @@ describe("followMotionSettings", () => {
 
   test("follows the window hidden and shown", () => {
     const doc = new FakeDocument(false);
-    followMotionSettings(new FakeQuery(false), doc);
+    followMotionSettings(new FakeWindow(false), doc);
     doc.setHidden(true);
     expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
     doc.setHidden(false);
@@ -105,20 +128,40 @@ describe("followMotionSettings", () => {
   });
 
   test("keeps the class while one of the two reasons stands", () => {
-    const query = new FakeQuery(true);
     const doc = new FakeDocument(false);
-    followMotionSettings(query, doc);
+    followMotionSettings(new FakeWindow(true), doc);
     doc.setHidden(true);
     doc.setHidden(false);
     expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
   });
 
   test("stops following after the returned function runs", () => {
-    const query = new FakeQuery(false);
+    const win = new FakeWindow(false);
     const doc = new FakeDocument(false);
-    followMotionSettings(query, doc)();
-    expect(query.listeners.size).toBe(0);
+    followMotionSettings(win, doc)();
+    expect(win.query.listeners.size).toBe(0);
+    expect(win.listeners.size).toBe(0);
     expect(doc.listeners.size).toBe(0);
+  });
+
+  test("follows a setting that turned off with no change event, once the window gets focus", () => {
+    const win = new FakeWindow(true);
+    const doc = new FakeDocument(false);
+    followMotionSettings(win, doc);
+    expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
+    win.query.matches = false;
+    expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
+    win.focus();
+    expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(false);
+  });
+
+  test("follows it when the window shows again", () => {
+    const win = new FakeWindow(true);
+    const doc = new FakeDocument(true);
+    followMotionSettings(win, doc);
+    win.query.matches = false;
+    doc.setHidden(false);
+    expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(false);
   });
 });
 
