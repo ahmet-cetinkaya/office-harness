@@ -9,19 +9,28 @@ export function navigationRow(page: Page, name: string | RegExp): Locator {
     .getByRole("link", { name });
 }
 
+/** Below this window width the window shows one region at a time. */
+const ONE_REGION_BELOW_PX = 960;
+
 /**
  * Opens the navigation drawer when the window shows one region at a time.
- * Waits for the layout to settle first: right after a resize neither the
- * drawer button nor the navigation list may be in place yet.
+ * Waits for the layout that the viewport asks for: right after a resize the
+ * window still shows the old layout, and a drawer button of the old layout
+ * is gone again before a click on it lands.
  */
 async function revealNavigation(page: Page): Promise<void> {
   const opener = page.getByRole("button", { name: "Navigation", exact: true });
   const list = page.getByRole("navigation", { name: "Navigation" });
-  await opener.or(list).first().waitFor();
-  const isDrawerClosed =
-    (await opener.isVisible()) &&
-    (await opener.getAttribute("aria-expanded")) === "false";
-  if (isDrawerClosed) await opener.click();
+  const isOneRegion =
+    (page.viewportSize()?.width ?? Infinity) < ONE_REGION_BELOW_PX;
+  if (!isOneRegion) {
+    await list.waitFor();
+    return;
+  }
+  await opener.waitFor();
+  if ((await opener.getAttribute("aria-expanded")) === "false") {
+    await opener.click();
+  }
 }
 
 /** Shows a middle view by its navigation row, through the drawer if needed. */
