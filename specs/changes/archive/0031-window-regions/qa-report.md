@@ -7,7 +7,7 @@ This report covers 0031 (window regions), 0032 (office building), and 0033 (wind
 - **Date:** 2026-12-03.
 - **Build under test:** branch `feat/0031-p4-ship`, head `0171bf2` on Linux. The QA report commit adds only this file to `0171bf2`.
 - **Real runs:** 79 rows ran in the real desktop app against the real server (51 rows for 0031 and 0033, 28 rows for 0032 and the modified 0005 requirements). The debug app and server were built at `2dbfabd` for the first runs, at `512642e` and `3e84626` for later runs, and at `0171bf2` for the final re-runs. Each row below names the build it used. The first runs of 0031 and 0033 ran on the real display and are marked "real display". Every run of the final pass used a private virtual display (Xvfb) and a private message bus. None used the owner's desktop.
-- **Automated checks at `0171bf2`:** `bun run check` 0 errors and 0 warnings; lint clean; format clean; `bun test src` 995 passed, 0 failed; headless Playwright 550 passed, 0 failed. The Rust change of this work (the team creation time and its migration) was gated in phase 2 (PR #185). No Rust code changed after that gate, and this report claims no cargo result for `0171bf2`.
+- **Automated checks at `0171bf2`:** `bun run check` 0 errors and 0 warnings; lint clean; format clean; `bun test src` 995 passed, 0 failed; headless Playwright 550 passed, 0 failed. The Rust change of this work (the team creation time and its migration) was gated in phase 2 (PR #185). One Rust test changed after that gate: the test that reads the capability JSON (`commands.tests.rs`) now lists the window theme event permissions. It is checked by the Rust CI jobs. It was not run locally, because the system library dbus-1 is missing, so this report claims no cargo result.
 - **Overall status:** not every requirement has a PASS. 19 rows are PARTIAL, 1 row is GAP, and 1 row is OWNER-HANDS-ON. Each of them states what was not proven. The table below counts the rows.
 - **Bugs found by the real run:** four product defects. Three are fixed and re-run (see "Findings and deviations"). One is open as a PARTIAL row: live "reduce motion" turned off again is not followed. Four more findings are owner questions or notes.
 - **Not run by decision or by nature:** the screen reader check on Linux (residual 0027/A13, WAIVED) and the macOS and Windows hand rows (WAIVED). Both are waived by the owner decision of 2026-11-28. They are not passes. Six checks need the owner's desktop (see "Owner hands-on rows").
@@ -46,7 +46,7 @@ Evidence names: "real run" is the real-app run on Linux (the real desktop app, t
 | web format check | `src/apps/desktop` | PASS: all files use the project style |
 | `bun test src` | `src/apps/desktop` | PASS: 995 passed, 0 failed |
 | `bunx playwright test` (headless) | the whole e2e suite | PASS: 550 passed, 0 failed |
-| Rust gate of the team creation time | phase 2, PR #185 | Gated in phase 2. Not re-run at `0171bf2`: no Rust change since that gate. |
+| Rust gate of the team creation time | phase 2, PR #185 | Gated in phase 2. The capability test (`commands.tests.rs`) was updated after that gate for the window theme event permissions. It is checked by the Rust CI jobs and was not run locally (missing system library dbus-1). |
 
 These results come from the gate run on the final fix commit `0171bf2`. The earlier fix commits `512642e` and `3e84626` ran their own gates before their real re-runs.
 

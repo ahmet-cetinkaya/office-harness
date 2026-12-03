@@ -103,6 +103,7 @@ The new window of 0031 and 0032 must work for a user who uses only the keyboard,
 - **0033/A4:** The light theme is drawn (Context) and meets FR-007 for the window's own colors. The colors of the terminal in the light theme, its 16 ANSI colors included, are not designed yet: the plan measures them within FR-007. The owner approved the light theme of the design on 2026-11-30 and sees the terminal colors before they ship.
 - **0033/A5:** The width of the agent region is not kept across app starts.
 - **0033/A6:** The design has no command palette in this change, so no palette key is needed outside the terminal.
+- **0033/A7:** The capability of the window grants `core:event:allow-listen` and `core:event:allow-unlisten` without a scope, because Tauri 2 has no per-event scope for them. The webview listens only to the window theme event (`tauri://theme-changed`): the one use of event listening in the webview is `system-theme.ts`, and every other command of the webview uses a channel or a command. The Rust test of the capability lists both permissions, and no `dialog:` or `fs:` permission is granted.
 
 ## Notes from Deviations
 
