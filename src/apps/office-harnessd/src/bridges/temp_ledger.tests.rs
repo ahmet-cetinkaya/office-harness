@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use agent_domain::value_objects::{AgentCommand, DisplayName, MachineId, Objective, TempMark};
 use serde_json::json;
 
 use super::*;
@@ -10,6 +11,7 @@ fn snapshot(worktree: Option<AgentWorktree>) -> TempSnapshot {
         name: "Temp".to_owned(),
         objective: "job".to_owned(),
         creator: Actor::User,
+        creator_label: None,
         parent_name: None,
         started_at: Timestamp::from_unix_millis(0),
         worktree,
@@ -80,4 +82,27 @@ fn a_removed_worktree_and_branch_keep_nothing() {
     let kept = KeptWork::from_outcome(&snapshot(Some(worktree())), &outcome, true);
 
     assert_eq!(kept, KeptWork::default());
+}
+
+#[test]
+fn a_snapshot_copies_the_schedule_label_of_the_temp() {
+    let mut agent = Agent::new(
+        AgentId::from_u128(1),
+        DisplayName::parse("agent name", "Nightly 1").expect("name"),
+        AgentCommand::parse("claude").expect("command"),
+        None,
+        None,
+        MachineId::generate(),
+        Timestamp::from_unix_millis(0),
+    )
+    .expect("agent");
+    agent.temp = Some(TempMark {
+        objective: Objective::new("job").expect("objective"),
+        creator: Actor::Schedule(kernel::ScheduleId::from_u128(9)),
+        creator_label: Some("Nightly".to_owned()),
+    });
+
+    let snapshot = TempSnapshot::of(&agent, None).expect("a temp");
+
+    assert_eq!(snapshot.creator_label.as_deref(), Some("Nightly"));
 }

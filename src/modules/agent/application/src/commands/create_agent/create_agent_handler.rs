@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use agent_domain::entities::{AdditionsRecord, Agent};
 use agent_domain::errors::AgentError;
+use agent_domain::services::temp_name;
 use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, DisplayName, MachineId, Objective, OfficeAdditions, ProjectId,
     TempMark,
@@ -43,7 +44,16 @@ pub struct CreateAgentRequest {
 pub struct NewTemp {
     pub objective: String,
     pub creator: Actor,
+    /// The schedule's name at the run, for a temp that a schedule creates.
+    pub creator_label: Option<String>,
+    /// Present makes the handler name the temp `<base> <n>` (0034 D6) and
+    /// ignore the request's name; the number is the lowest free one, and a
+    /// name conflict at the insert tries the next.
+    pub name_base: Option<String>,
 }
+
+/// Tries of a numbered name before the create gives up with the conflict.
+const NAME_TRIES: usize = 10;
 
 /// Held from the count of temps to the insert of the new one, so two creates
 /// at once cannot both take the last place under the cap (0020 D3). Clones
@@ -126,7 +136,7 @@ impl CreateAgentHandler {
     /// folder is left (0010 FR-004). A temp with a bad objective is `Invalid`,
     /// and one past the temp cap is `Refused`; both create nothing (0020).
     pub fn handle(&self, request: CreateAgentRequest) -> Result<Agent, ApplicationError> {
-        let name = DisplayName::parse("agent name", &request.name)?;
+        let name = self.first_name(&request)?;
         let command = AgentCommand::parse(&request.command)?;
         // A command that cannot be split would fail every start.
         split_command(&command)?;
@@ -159,7 +169,11 @@ impl CreateAgentHandler {
             created,
         )?;
         agent.temp = temp;
-        if let Err(error) = self.insert_agent(&agent) {
+        let numbered = request
+            .temp
+            .as_ref()
+            .and_then(|temp| temp.name_base.as_deref());
+        if let Err(error) = self.insert_agent(&mut agent, numbered) {
             self.discard_worktree(&agent);
             return Err(error);
         }
@@ -217,13 +231,56 @@ impl CreateAgentHandler {
         }
     }
 
+    /// The name the create starts with: the request's, or the first free
+    /// numbered name when the temp asks for one.
+    fn first_name(&self, request: &CreateAgentRequest) -> Result<DisplayName, ApplicationError> {
+        match request
+            .temp
+            .as_ref()
+            .and_then(|temp| temp.name_base.as_deref())
+        {
+            Some(base) => self.free_numbered_name(base),
+            None => Ok(DisplayName::parse("agent name", &request.name)?),
+        }
+    }
+
+    fn free_numbered_name(&self, base: &str) -> Result<DisplayName, ApplicationError> {
+        let agents = self.agents.list()?;
+        Ok(temp_name(
+            base,
+            agents.iter().map(|agent| agent.name.as_str()),
+        )?)
+    }
+
     /// Stores the agent. A temp is counted against the cap under the lock,
-    /// which stays held until the insert is done.
-    fn insert_agent(&self, agent: &Agent) -> Result<(), ApplicationError> {
+    /// which stays held until the insert is done. A numbered name that
+    /// another create took first is renamed to the next free number.
+    fn insert_agent(
+        &self,
+        agent: &mut Agent,
+        numbered_from: Option<&str>,
+    ) -> Result<(), ApplicationError> {
         let _place = agent.temp.is_some().then(|| self.temp_cap_lock.hold());
         if agent.temp.is_some() {
             self.require_room_for_temp()?;
         }
+        let tries = if numbered_from.is_some() {
+            NAME_TRIES
+        } else {
+            1
+        };
+        let mut outcome = self.insert_once(agent);
+        for _ in 1..tries {
+            let (Err(ApplicationError::Conflict(_)), Some(base)) = (&outcome, numbered_from) else {
+                break;
+            };
+            agent.name = self.free_numbered_name(base)?;
+            outcome = self.insert_once(agent);
+        }
+        outcome
+    }
+
+    fn insert_once(&self, agent: &Agent) -> Result<(), ApplicationError> {
         self.agents.insert(agent).map_err(|error| {
             ApplicationError::from_insert(error, "agent name", agent.name.as_str())
         })
@@ -326,6 +383,7 @@ fn temp_mark(new: &NewTemp) -> Result<TempMark, AgentError> {
     Ok(TempMark {
         objective: Objective::new(&new.objective)?,
         creator: new.creator,
+        creator_label: new.creator_label.clone(),
     })
 }
 

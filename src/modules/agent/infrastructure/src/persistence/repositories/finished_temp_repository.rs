@@ -11,7 +11,7 @@ use crate::persistence::{PersistenceError, SharedConnection};
 
 const SELECT_FINISHED_TEMP: &str = "SELECT id, agent_id, name, objective, creator, parent_name, \
                                     started_at, ended_at, reason, report_kind, report_text, \
-                                    kept_folder, kept_branch, removal_failure \
+                                    kept_folder, kept_branch, removal_failure, creator_label \
                                     FROM agent_finished_temps";
 
 pub struct FinishedTempRepository {
@@ -33,6 +33,7 @@ struct FinishedTempRow {
     kept_folder: Option<String>,
     kept_branch: Option<String>,
     removal_failure: Option<String>,
+    creator_label: Option<String>,
 }
 
 impl FinishedTempRow {
@@ -52,6 +53,7 @@ impl FinishedTempRow {
             kept_folder: row.get(11)?,
             kept_branch: row.get(12)?,
             removal_failure: row.get(13)?,
+            creator_label: row.get(14)?,
         })
     }
 
@@ -68,6 +70,7 @@ impl FinishedTempRow {
             name: self.name,
             objective: self.objective,
             creator,
+            creator_label: self.creator_label,
             parent_name: self.parent_name,
             started_at: Timestamp::from_unix_millis(self.started_at),
             ended_at: Timestamp::from_unix_millis(self.ended_at),
@@ -96,8 +99,8 @@ impl FinishedTempRepository {
             connection.execute(
                 "INSERT INTO agent_finished_temps (id, agent_id, name, objective, creator, \
                  parent_name, started_at, ended_at, reason, report_kind, report_text, \
-                 kept_folder, kept_branch, removal_failure) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                 kept_folder, kept_branch, removal_failure, creator_label) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     entry.id.to_string(),
                     entry.agent_id.to_string(),
@@ -116,6 +119,7 @@ impl FinishedTempRepository {
                         .map(|folder| folder.to_string_lossy()),
                     entry.kept_branch,
                     entry.removal_failure,
+                    entry.creator_label,
                 ],
             )?;
             Ok(())

@@ -603,6 +603,7 @@ fn temp_mark(creator: Actor) -> TempMark {
     TempMark {
         objective: Objective::new("fix the failing build").expect("objective"),
         creator,
+        creator_label: None,
     }
 }
 
@@ -630,6 +631,55 @@ fn a_temp_mark_survives_a_reopen_for_each_kind_of_creator() {
 }
 
 #[test]
+fn a_schedule_label_survives_a_reopen_on_the_temp_mark() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let first = open_office(&database);
+    let mut agent = agent_named(&first, "Nightly 1", None);
+    let mut mark = temp_mark(Actor::Schedule(kernel::ScheduleId::from_u128(9)));
+    mark.creator_label = Some("Nightly".to_owned());
+    agent.temp = Some(mark);
+    first.agents.insert(&agent).expect("agent");
+    drop(first);
+
+    let second = open_office(&database);
+
+    assert_eq!(second.agents.list().expect("agents"), [agent]);
+}
+
+#[test]
+fn rows_from_before_the_label_column_read_with_no_label() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let connection = Connection::open(&database).expect("open");
+    for script in &SCRIPTS[..10] {
+        connection.execute_batch(script).expect("migrate");
+    }
+    connection
+        .execute(
+            "INSERT INTO agent_finished_temps (id, agent_id, name, objective, creator, \
+             started_at, ended_at, reason) \
+             VALUES (?1, ?2, 'Old', 'job', 'user', 1, 2, 'done')",
+            [
+                FinishedTempId::generate().to_string(),
+                AgentId::generate().to_string(),
+            ],
+        )
+        .expect("old entry");
+    connection
+        .execute_batch(SCRIPTS[10])
+        .expect("label migration");
+    drop(connection);
+
+    let office = open_office(&database);
+
+    let entries = office.finished_temps.list().expect("list");
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "Old");
+    assert_eq!(entries[0].creator_label, None);
+}
+
+#[test]
 fn a_row_with_only_one_temp_column_reads_as_no_temp() {
     let folder = tempfile::tempdir().expect("folder");
     let database = database_in(&folder);
@@ -654,6 +704,7 @@ fn finished_temp(name: &str, ended_at: i64) -> FinishedTemp {
         name: name.to_owned(),
         objective: "fix the failing build".to_owned(),
         creator: Actor::User,
+        creator_label: None,
         parent_name: None,
         started_at: Timestamp::from_unix_millis(1),
         ended_at: Timestamp::from_unix_millis(ended_at),
@@ -673,6 +724,9 @@ fn finished_temps_list_newest_first_and_survive_a_reopen() {
     let oldest = finished_temp("Old", 10);
     let mut newest = finished_temp("New", 30);
     newest.creator = Actor::Agent(AgentId::generate());
+    let mut scheduled = finished_temp("Sched", 40);
+    scheduled.creator = Actor::Schedule(kernel::ScheduleId::from_u128(9));
+    scheduled.creator_label = Some("Nightly".to_owned());
     newest.parent_name = Some("Lead".to_owned());
     newest.report = Some(FinishedReport {
         kind: "done".to_owned(),
@@ -682,7 +736,7 @@ fn finished_temps_list_newest_first_and_survive_a_reopen() {
     newest.kept_branch = Some("office-harness/new".to_owned());
     newest.removal_failure = Some("git refused".to_owned());
     let middle = finished_temp("Mid", 20);
-    for entry in [&oldest, &newest, &middle] {
+    for entry in [&oldest, &newest, &middle, &scheduled] {
         first.finished_temps.insert(entry).expect("insert");
     }
     drop(first);
@@ -691,7 +745,7 @@ fn finished_temps_list_newest_first_and_survive_a_reopen() {
 
     assert_eq!(
         second.finished_temps.list().expect("list"),
-        [newest, middle, oldest]
+        [scheduled, newest, middle, oldest]
     );
 }
 

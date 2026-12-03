@@ -417,7 +417,7 @@ async fn the_person_creates_a_temp_that_starts_in_its_own_worktree_and_gets_its_
 
     assert_eq!(
         temp["temp"],
-        json!({"objective": objective, "creator": "user"})
+        json!({"objective": objective, "creator": "user", "creator_label": null})
     );
     assert!(folder_of(&temp).is_dir(), "{temp}");
     let typed = wait_for("the objective", || {

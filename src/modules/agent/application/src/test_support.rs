@@ -872,7 +872,7 @@ impl Office {
         }
     }
 
-    fn journal(&self) -> ActionJournal {
+    pub fn journal(&self) -> ActionJournal {
         ActionJournal::new(self.recorder.clone(), Arc::new(FixedClock))
     }
 

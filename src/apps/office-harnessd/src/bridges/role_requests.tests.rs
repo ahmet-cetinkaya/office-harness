@@ -22,6 +22,8 @@ fn a_temp_seed_carries_its_objective_to_the_hierarchy_seed() {
     temp_seed.temp = Some(NewTemp {
         objective: "fix it".to_owned(),
         creator: kernel::Actor::User,
+        creator_label: None,
+        name_base: None,
     });
 
     let carried = seed_of(&temp_seed).expect("seed");

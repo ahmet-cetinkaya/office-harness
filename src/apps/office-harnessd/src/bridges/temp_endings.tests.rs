@@ -27,6 +27,7 @@ fn agent(id: u128, status: AgentStatus, temp: bool) -> Agent {
         agent.temp = Some(TempMark {
             objective: Objective::new("job").expect("objective"),
             creator: Actor::User,
+            creator_label: None,
         });
     }
     agent

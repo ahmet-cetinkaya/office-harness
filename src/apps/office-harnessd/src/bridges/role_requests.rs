@@ -202,6 +202,8 @@ impl AgentCreator for AgentCreatorBridge {
                     temp: seed.temp.map(|temp| NewTemp {
                         objective: temp.objective,
                         creator: ActorScope::current(),
+                        creator_label: None,
+                        name_base: None,
                     }),
                 },
             )

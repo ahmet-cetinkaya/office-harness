@@ -379,6 +379,8 @@ fn temp_request(name: &str) -> CreateAgentRequest {
         temp: Some(NewTemp {
             objective: OBJECTIVE.to_owned(),
             creator: kernel::Actor::User,
+            creator_label: None,
+            name_base: None,
         }),
         ..request(name)
     }
@@ -409,6 +411,8 @@ fn a_temp_create_stores_the_objective_and_the_creator() {
         temp: Some(NewTemp {
             objective: OBJECTIVE.to_owned(),
             creator,
+            creator_label: None,
+            name_base: None,
         }),
         ..request("Ana")
     };
@@ -441,6 +445,8 @@ fn a_bad_objective_creates_nothing_and_records_nothing() {
             temp: Some(NewTemp {
                 objective: objective.to_owned(),
                 creator: kernel::Actor::User,
+                creator_label: None,
+                name_base: None,
             }),
             ..request("Ana")
         };
@@ -574,4 +580,132 @@ fn two_creates_at_once_with_one_place_left_make_one_temp() {
         assert_eq!(made, 1, "round {round}");
         assert_eq!(stored_temps(&office), 2, "round {round}");
     }
+}
+
+fn scheduled_request(base: &str, label: Option<&str>) -> CreateAgentRequest {
+    CreateAgentRequest {
+        name: String::new(),
+        temp: Some(NewTemp {
+            objective: OBJECTIVE.to_owned(),
+            creator: kernel::Actor::Schedule(kernel::ScheduleId::from_u128(9)),
+            creator_label: label.map(str::to_owned),
+            name_base: Some(base.to_owned()),
+        }),
+        ..request("unused")
+    }
+}
+
+#[test]
+fn a_scheduled_temp_takes_the_lowest_free_number_and_keeps_the_label() {
+    let office = Office::new();
+    office
+        .create_agent()
+        .handle(request("Nightly 1"))
+        .expect("one");
+    office
+        .create_agent()
+        .handle(request("nightly 3"))
+        .expect("three");
+
+    let agent = office
+        .create_agent()
+        .handle(scheduled_request("Nightly", Some("Nightly")))
+        .expect("create");
+
+    assert_eq!(agent.name.as_str(), "Nightly 2");
+    let mark = agent.temp.as_ref().expect("a temp");
+    assert_eq!(mark.creator_label.as_deref(), Some("Nightly"));
+    assert_eq!(office.agents.all().len(), 3);
+}
+
+#[test]
+fn a_scheduled_temp_name_is_cut_to_64_characters() {
+    let office = Office::new();
+
+    let agent = office
+        .create_agent()
+        .handle(scheduled_request(&"n".repeat(90), None))
+        .expect("create");
+
+    assert_eq!(agent.name.as_str().chars().count(), 64);
+}
+
+/// Lists no agents the first time, as a create that raced another does.
+struct StaleFirstList {
+    agents: Arc<crate::test_support::MemoryAgents>,
+    listed: Mutex<bool>,
+}
+
+impl AgentStore for StaleFirstList {
+    fn insert(&self, agent: &Agent) -> Result<(), PortError> {
+        self.agents.insert(agent)
+    }
+
+    fn find(&self, id: AgentId) -> Result<Option<Agent>, PortError> {
+        self.agents.find(id)
+    }
+
+    fn list(&self) -> Result<Vec<Agent>, PortError> {
+        let mut listed = self.listed.lock().expect("lock");
+        if std::mem::replace(&mut *listed, true) {
+            return self.agents.list();
+        }
+        Ok(Vec::new())
+    }
+
+    fn update_status(&self, id: AgentId, status: AgentStatus) -> Result<(), PortError> {
+        self.agents.update_status(id, status)
+    }
+
+    fn update_task(
+        &self,
+        id: AgentId,
+        task: Option<&agent_domain::value_objects::TaskText>,
+    ) -> Result<(), PortError> {
+        self.agents.update_task(id, task)
+    }
+
+    fn delete(&self, id: AgentId) -> Result<(), PortError> {
+        self.agents.delete(id)
+    }
+}
+
+#[test]
+fn a_scheduled_temp_that_loses_a_name_race_takes_the_next_number() {
+    let office = Office::new();
+    office
+        .create_agent()
+        .handle(request("Nightly 1"))
+        .expect("rival");
+    let handler = CreateAgentHandler::new(
+        Arc::new(StaleFirstList {
+            agents: office.agents.clone(),
+            listed: Mutex::new(false),
+        }),
+        office.projects.clone(),
+        office.additions.clone(),
+        Office::clock(),
+        office.settings.clone(),
+        office.journal(),
+        office.machine_id,
+    );
+
+    let agent = handler
+        .handle(scheduled_request("Nightly", None))
+        .expect("create");
+
+    assert_eq!(agent.name.as_str(), "Nightly 2");
+}
+
+#[test]
+fn a_person_create_that_conflicts_still_fails_with_a_temp_choice() {
+    let office = Office::new();
+    office.create_agent().handle(request("Ana")).expect("first");
+
+    let error = office
+        .create_agent()
+        .handle(temp_request("ana"))
+        .expect_err("conflict");
+
+    assert!(matches!(error, ApplicationError::Conflict(_)));
 }
