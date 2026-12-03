@@ -141,6 +141,25 @@ test("the Settings view holds the four sections, and showing it changes nothing"
   expect(settings.filter((setting) => setting.key !== "last_view")).toEqual([]);
 });
 
+test("showing every view makes no request outside the local preview (0031/PB-8)", async ({
+  page,
+}) => {
+  const origin = new URL(page.url()).origin;
+  const foreign: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith(origin) && !/^(data|blob|about):/.test(url)) {
+      foreign.push(url);
+    }
+  });
+
+  for (const name of NAVIGATION_ORDER) {
+    await openView(page, name);
+  }
+
+  expect(foreign).toEqual([]);
+});
+
 test("the window is axe clean", async ({ page }) => {
   await expectNoViolations(page);
 });
