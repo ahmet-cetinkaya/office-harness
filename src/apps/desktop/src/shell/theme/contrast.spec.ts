@@ -95,7 +95,6 @@ const PAIRS: Pair[] = [
   // The ring of the bad button: the outside ring touches the surface and the
   // inside ring (the bad ink) touches the red fill.
   part("focus ring on ground", "foc", "bg"),
-  part("focus ring beside the bad button inside ring", "foc", "bad-ink"),
   part("bad button inside ring on red fill", "bad-ink", "bad"),
   text("primary text on selected row", "pri", "s2"),
   text("error text on error surface", "bad", "bad-bg"),

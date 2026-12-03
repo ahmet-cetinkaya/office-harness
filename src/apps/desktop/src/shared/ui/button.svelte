@@ -33,7 +33,7 @@
   const variants = {
     primary: "bg-pri text-pri-ink hover:bg-pri/85",
     danger:
-      "bg-bad text-bad-ink hover:bg-bad/85 focus-visible:outline-offset-0 focus-visible:shadow-[inset_0_0_0_2px_var(--bad-ink)]",
+      "bg-bad text-bad-ink hover:bg-bad/85 focus-visible:shadow-[inset_0_0_0_2px_var(--bad-ink)]",
     secondary: "border border-line bg-card text-fg hover:bg-s2",
   };
 </script>
