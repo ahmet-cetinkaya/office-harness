@@ -27,7 +27,7 @@ const RESULT_WAIT: Duration = Duration::from_secs(60);
 const AWAKE_WATCH: Duration = Duration::from_millis(1_500);
 /// The bell comes after the agent has begun to wait, so the item turns into
 /// a bell item that the test can see before it turns idle sleep on.
-const BELL_AFTER_WAIT: &str = "echo ready; sleep 1; printf '\\a'; sleep 30";
+const BELL_AFTER_WAIT: &str = "echo ready; sleep 2; printf '\\a'; sleep 30";
 const KEEPS_RUNNING: &str = "echo ready; sleep 30";
 const ENDS_AT_ONCE: &str = "echo 'the session cannot be continued'; exit 1";
 /// The first run of a fake CLI keeps running until the sleep; every later run

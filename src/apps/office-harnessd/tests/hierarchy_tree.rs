@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#![cfg(unix)]
+#![allow(clippy::expect_used, reason = "tests fail by panicking")]
+
+//! The hierarchy tree at protocol level: the creation time of a team that a
+//! template made, and how it survives a restart of the server.
+
+mod support;
+
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use office_harnessd::bootstrap::LoginSetup;
+use serde_json::{Value, json};
+use support::office_client::{Client, Office};
+use support::running_office::serve_again;
+use support::wire_client::WireClient;
+
+/// Sends a request that must succeed and returns its result.
+async fn ok(client: &mut Client, kind: &str, fields: Value) -> Value {
+    let answer = client.ask(kind, fields).await;
+    assert_eq!(answer["ok"], true, "{kind}: {answer}");
+    answer["result"].clone()
+}
+
+fn team_body(office: &Office, member_count: u64) -> Value {
+    let entry = |pattern: &str| json!({"name_pattern": pattern, "command": "claude", "working_folder": office.work_path()});
+    json!({
+        "body_version": 1,
+        "lead": entry("{team}-lead"),
+        "members": [{"entry": entry("{team}-member-{n}"), "count": member_count}],
+    })
+}
+
+async fn save(client: &mut Client, name: &str, kind: &str, body: Value) -> String {
+    let result = ok(
+        client,
+        "template.save",
+        json!({"name": name, "kind": kind, "body": body}),
+    )
+    .await;
+    result["template"]["id"].as_str().expect("id").to_owned()
+}
+
+async fn create_ceo(client: &mut Client, office: &Office) -> String {
+    let result = ok(
+        client,
+        "agent.create",
+        json!({
+            "name": "Chief",
+            "command": "claude",
+            "working_folder": office.work_path(),
+            "role": {"kind": "ceo"},
+        }),
+    )
+    .await;
+    result["id"].as_str().expect("id").to_owned()
+}
+
+fn unix_millis_now() -> i64 {
+    let since_epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("the clock is past the epoch");
+    i64::try_from(since_epoch.as_millis()).expect("milliseconds fit")
+}
+
+fn created_at_of(tree: &Value, team_id: &str) -> i64 {
+    tree["teams"]
+        .as_array()
+        .expect("teams")
+        .iter()
+        .find(|team| team["id"] == team_id)
+        .expect("the team is in the tree")["created_at"]
+        .as_i64()
+        .expect("created_at is a number")
+}
+
+#[tokio::test]
+async fn the_tree_carries_the_creation_time_of_each_team_and_keeps_it_over_a_restart() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let ceo = create_ceo(&mut client, &office).await;
+    let template_id = save(&mut client, "Squad", "team", team_body(&office, 1)).await;
+    let before = unix_millis_now();
+    let mut team_ids = Vec::new();
+    for team_name in ["Alpha", "Beta"] {
+        let created = ok(
+            &mut client,
+            "template.create_team",
+            json!({"template_id": template_id, "team_name": team_name, "parent_agent_id": ceo}),
+        )
+        .await;
+        team_ids.push(created["team"]["id"].as_str().expect("id").to_owned());
+    }
+    let after = unix_millis_now();
+
+    let tree = ok(&mut client, "hierarchy.tree", json!({})).await;
+    let first = created_at_of(&tree, &team_ids[0]);
+    let second = created_at_of(&tree, &team_ids[1]);
+    assert!((before..=after).contains(&first), "{first}");
+    assert!((first..=after).contains(&second), "{second}");
+
+    let Office { serving, .. } = office;
+    let serving = serve_again(serving.stop().await, LoginSetup::detect()).await;
+    let mut client = Client::new(
+        WireClient::authenticate_ok(serving.office.port, &serving.office.token()).await,
+    );
+    let tree_after_restart = ok(&mut client, "hierarchy.tree", json!({})).await;
+    assert_eq!(created_at_of(&tree_after_restart, &team_ids[0]), first);
+    assert_eq!(created_at_of(&tree_after_restart, &team_ids[1]), second);
+    serving.stop().await;
+}

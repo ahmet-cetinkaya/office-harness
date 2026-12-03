@@ -9,15 +9,12 @@
 
 mod support;
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use office_harnessd::bootstrap::LoginSetup;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use support::entries_under;
 use support::office_client::{Client, Office, error_text};
-use support::running_office::serve_again;
-use support::wire_client::WireClient;
 use tokio::time::timeout;
 
 const EVENT_WAIT: Duration = Duration::from_secs(20);
@@ -183,60 +180,6 @@ async fn two_teams_from_one_template_get_their_names_from_the_patterns() {
     for team in teams {
         assert_eq!(team["members"].as_array().expect("members").len(), 6);
     }
-}
-
-fn unix_millis_now() -> i64 {
-    let since_epoch = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("the clock is past the epoch");
-    i64::try_from(since_epoch.as_millis()).expect("milliseconds fit")
-}
-
-fn created_at_of(tree: &Value, team_id: &str) -> i64 {
-    tree["teams"]
-        .as_array()
-        .expect("teams")
-        .iter()
-        .find(|team| team["id"] == team_id)
-        .expect("the team is in the tree")["created_at"]
-        .as_i64()
-        .expect("created_at is a number")
-}
-
-#[tokio::test]
-async fn the_tree_carries_the_creation_time_of_each_team_and_keeps_it_over_a_restart() {
-    let office = Office::open().await;
-    let mut client = office.client().await;
-    let ceo = create_ceo(&mut client, &office).await;
-    let template_id = save(&mut client, "Squad", "team", team_body(&office, 1)).await;
-    let before = unix_millis_now();
-    let mut team_ids = Vec::new();
-    for team_name in ["Alpha", "Beta"] {
-        let created = ok(
-            &mut client,
-            "template.create_team",
-            json!({"template_id": template_id, "team_name": team_name, "parent_agent_id": ceo}),
-        )
-        .await;
-        team_ids.push(created["team"]["id"].as_str().expect("id").to_owned());
-    }
-    let after = unix_millis_now();
-
-    let tree = ok(&mut client, "hierarchy.tree", json!({})).await;
-    let first = created_at_of(&tree, &team_ids[0]);
-    let second = created_at_of(&tree, &team_ids[1]);
-    assert!((before..=after).contains(&first), "{first}");
-    assert!((first..=after).contains(&second), "{second}");
-
-    let Office { serving, .. } = office;
-    let serving = serve_again(serving.stop().await, LoginSetup::detect()).await;
-    let mut client = Client::new(
-        WireClient::authenticate_ok(serving.office.port, &serving.office.token()).await,
-    );
-    let tree_after_restart = ok(&mut client, "hierarchy.tree", json!({})).await;
-    assert_eq!(created_at_of(&tree_after_restart, &team_ids[0]), first);
-    assert_eq!(created_at_of(&tree_after_restart, &team_ids[1]), second);
-    serving.stop().await;
 }
 
 #[tokio::test]
