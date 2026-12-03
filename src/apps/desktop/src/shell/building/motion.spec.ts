@@ -31,11 +31,12 @@ class FakeQuery implements ReducedMotionQuery {
 /** A window whose query can turn off with no change event, as in some web views. */
 class FakeWindow implements MotionWindow {
   query: FakeQuery;
+  asked = 0;
   listeners = new Set<() => void>();
   constructor(matches: boolean) {
     this.query = new FakeQuery(matches);
   }
-  matchMedia(): FakeQuery {
+  matchMedia(): ReducedMotionQuery {
     return this.query;
   }
   addEventListener(_type: "focus", listener: () => void): void {
@@ -150,6 +151,18 @@ describe("followMotionSettings", () => {
     followMotionSettings(win, doc);
     expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
     win.query.matches = false;
+    expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
+    win.focus();
+    expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(false);
+  });
+
+  test("asks the media query again at each check instead of reading the one it first got", () => {
+    const stale = new FakeQuery(true);
+    const win = new FakeWindow(true);
+    // The first two asks are the subscription and the first check.
+    win.matchMedia = () => (win.asked++ < 2 ? stale : new FakeQuery(false));
+    const doc = new FakeDocument(false);
+    followMotionSettings(win, doc);
     expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(true);
     win.focus();
     expect(doc.classes.has(MOTION_OFF_CLASS)).toBe(false);
