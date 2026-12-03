@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in_progress
 shape: full
 capability: scheduled-directives
 supersedes: 0025/FR-014 (as modified by 0034)

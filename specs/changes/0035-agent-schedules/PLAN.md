@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in_progress
 spec: specs/changes/0035-agent-schedules/SPEC.md
 commits: per-task
 ---
