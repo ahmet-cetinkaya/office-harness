@@ -8,6 +8,7 @@ mod due;
 mod repeat;
 mod schedule;
 mod schedule_cap;
+mod target;
 mod validation;
 mod zone_source;
 
@@ -17,8 +18,10 @@ pub use due::{
 pub use repeat::{Repeat, parse_time, parse_weekday, time_text, weekday_code};
 pub use schedule::{OffReason, Schedule};
 pub use schedule_cap::{ScheduleCap, ScheduleCapError};
+pub use target::{DEFAULT_OWN_WORKTREE, LastTemp, Target, TempTemplate};
 pub use validation::{
-    FieldError, NAME_FIELD, NAME_MAX_CHARS, REPEAT_FIELD, Rule, TARGET_FIELD, TEXT_FIELD,
-    TEXT_MAX_CHARS, normalize_name, validate_fields,
+    FieldError, NAME_FIELD, NAME_MAX_CHARS, PARENT_FIELD, REPEAT_FIELD, Rule, TARGET_FIELD,
+    TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD, TEXT_FIELD, TEXT_MAX_CHARS, normalize_name,
+    validate_fields, validate_template,
 };
 pub use zone_source::ZoneSource;

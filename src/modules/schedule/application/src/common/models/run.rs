@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use kernel::{ScheduleId, Timestamp};
+use schedule_domain::LastTemp;
 
 /// How many runs the history of one schedule keeps.
 pub const HISTORY_LIMIT: usize = 20;
@@ -127,4 +128,6 @@ pub struct ScheduleRun {
     pub via: RunVia,
     /// `None` while the run is open.
     pub outcome: Option<RunOutcome>,
+    /// The temp that this run of a new-temp schedule made, once it exists.
+    pub temp: Option<LastTemp>,
 }

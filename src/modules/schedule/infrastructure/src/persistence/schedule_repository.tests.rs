@@ -50,7 +50,7 @@ fn schedule(number: u128, name: &str, repeat: Repeat) -> Schedule {
         id: ScheduleId::from_u128(number),
         name: name.to_owned(),
         text: "ship the report".to_owned(),
-        target: AgentId::from_u128(100 + number),
+        target: Target::Agent(AgentId::from_u128(100 + number)),
         repeat,
         switched_on: true,
         anchor: Timestamp::from_unix_millis(1_000),
@@ -59,6 +59,7 @@ fn schedule(number: u128, name: &str, repeat: Repeat) -> Schedule {
         last_missed: Some(Timestamp::from_unix_millis(1_500)),
         off_reason: None,
         notified_since_success: true,
+        last_temp: None,
     }
 }
 
@@ -505,4 +506,251 @@ fn a_name_whose_lower_case_is_longer_than_the_name_is_stored() {
         .expect("a valid name is never a storage failure");
 
     assert_eq!(repository.list().expect("list")[0].name, name);
+}
+
+fn new_temp(number: u128, name: &str) -> Schedule {
+    let mut schedule = hourly(number, name);
+    schedule.target = Target::NewTemp(TempTemplate {
+        parent: AgentId::from_u128(200 + number),
+        cli_command: "claude --model fast".to_owned(),
+        working_folder: "/work/reports".to_owned(),
+        own_worktree: false,
+    });
+    schedule
+}
+
+fn last_temp(number: u128) -> LastTemp {
+    LastTemp {
+        id: AgentId::from_u128(300 + number),
+        name: format!("Report {number}"),
+    }
+}
+
+#[test]
+fn both_target_kinds_survive_a_reopen_with_the_last_temp_and_the_off_reason() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join("office.db");
+    let mut ran = new_temp(1, "Ran");
+    ran.last_temp = Some(last_temp(1));
+    let mut worktree_on = new_temp(2, "Worktree");
+    if let Target::NewTemp(template) = &mut worktree_on.target {
+        template.own_worktree = true;
+    }
+    let mut orphan = new_temp(3, "Orphan");
+    orphan.switched_on = false;
+    orphan.next_due = None;
+    orphan.off_reason = Some(OffReason::ParentRemoved);
+    let schedules = [ran, worktree_on, orphan, hourly(4, "Agent")];
+    {
+        let repository = repository_at(&path);
+        for schedule in &schedules {
+            repository.save(schedule, cap(50)).expect("save");
+        }
+    }
+
+    let repository = repository_at(&path);
+    for schedule in &schedules {
+        assert_eq!(
+            repository.get(schedule.id).expect("get").as_ref(),
+            Some(schedule)
+        );
+    }
+    assert_eq!(repository.list().expect("list").len(), schedules.len());
+}
+
+#[test]
+fn an_edit_from_a_new_temp_to_an_agent_clears_the_template_columns() {
+    let repository = memory_repository();
+    let mut temp = new_temp(1, "Report");
+    temp.last_temp = Some(last_temp(1));
+    repository.save(&temp, cap(50)).expect("save");
+    let mut agent = hourly(1, "Report");
+    agent.id = temp.id;
+    repository.save(&agent, cap(50)).expect("edit");
+    assert_eq!(repository.get(temp.id).expect("get"), Some(agent));
+}
+
+#[test]
+fn rows_of_every_old_kind_and_result_load_as_agent_schedules_after_the_migration() {
+    let connection = Connection::open_in_memory().expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON")
+        .expect("pragma");
+    for script in &SCRIPTS[..2] {
+        connection.execute_batch(script).expect("old script");
+    }
+    let id = |number: u128| ScheduleId::from_u128(number).to_string();
+    let agent = |number: u128| AgentId::from_u128(number).to_string();
+    let reasons = [None, Some("target_deleted"), Some("time_missed")];
+    for (index, reason) in reasons.iter().enumerate() {
+        let number = u128::try_from(index).expect("index") + 1;
+        connection
+            .execute(
+                "INSERT INTO schedule_schedules (id, name, name_key, text, target_agent_id, \
+                 repeat_kind, repeat_time, switched_on, anchor, notified_since_success, \
+                 off_reason) VALUES (?1, ?2, ?2, 'go', ?3, 'daily', '08:00', 0, 0, 0, ?4)",
+                params![id(number), format!("s{number}"), agent(number), reason],
+            )
+            .expect("old schedule");
+    }
+    let results = [
+        None,
+        Some("submitted"),
+        Some("waiting"),
+        Some("unsubmitted"),
+        Some("withdrawn"),
+        Some("refused"),
+        Some("skipped"),
+        Some("failed"),
+        Some("missed"),
+    ];
+    for result in results {
+        connection
+            .execute(
+                "INSERT INTO schedule_runs (schedule_id, due, started, via, result, reason) \
+                 VALUES (?1, 1, 2, 'due', ?2, 'why')",
+                params![id(1), result],
+            )
+            .expect("old run");
+    }
+
+    connection.execute_batch(SCRIPTS[2]).expect("third script");
+
+    let repository = ScheduleRepository::new(Arc::new(Mutex::new(connection)));
+    let loaded = repository.list().expect("list");
+    assert_eq!(loaded.len(), 3);
+    for (index, schedule) in loaded.iter().enumerate() {
+        let number = u128::try_from(index).expect("index") + 1;
+        assert_eq!(schedule.target, Target::Agent(AgentId::from_u128(number)));
+        assert_eq!(schedule.last_temp, None);
+        assert_eq!(
+            schedule.off_reason,
+            reasons[index].and_then(OffReason::parse)
+        );
+    }
+    let kept: Vec<Option<String>> = repository
+        .history(ScheduleId::from_u128(1))
+        .expect("history")
+        .iter()
+        .rev()
+        .map(|run| {
+            assert_eq!(run.temp, None);
+            run.outcome
+                .as_ref()
+                .map(|outcome| outcome.result.as_str().to_owned())
+        })
+        .collect();
+    let expected: Vec<Option<String>> = results
+        .iter()
+        .map(|result| result.map(str::to_owned))
+        .collect();
+    assert_eq!(kept, expected);
+}
+
+#[test]
+fn the_target_check_refuses_a_half_set_kind() {
+    let connection = Connection::open_in_memory().expect("open");
+    for script in SCRIPTS {
+        connection.execute_batch(script).expect("migrate");
+    }
+    connection.execute_batch(INSERT_DAILY).expect("a good row");
+    let refused = [
+        (
+            "an agent without its agent",
+            "UPDATE schedule_schedules SET target_agent_id = NULL",
+        ),
+        (
+            "an agent that also has a parent",
+            "UPDATE schedule_schedules SET temp_parent_id = 'p'",
+        ),
+        (
+            "an agent with a last temp",
+            "UPDATE schedule_schedules SET last_temp_id = 'a', last_temp_name = 'n'",
+        ),
+        (
+            "a kind that is neither",
+            "UPDATE schedule_schedules SET target_kind = 'other'",
+        ),
+        (
+            "a new temp with no field set",
+            "UPDATE schedule_schedules SET target_kind = 'new_temp', target_agent_id = NULL",
+        ),
+        (
+            "a new temp that keeps its agent",
+            "UPDATE schedule_schedules SET target_kind = 'new_temp', temp_parent_id = 'p', \
+             temp_cli_command = 'c', temp_working_folder = '/w', temp_own_worktree = 1",
+        ),
+        (
+            "a new temp without its folder",
+            "UPDATE schedule_schedules SET target_kind = 'new_temp', target_agent_id = NULL, \
+             temp_parent_id = 'p', temp_cli_command = 'c', temp_own_worktree = 1",
+        ),
+        (
+            "a new temp with a blank command",
+            "UPDATE schedule_schedules SET target_kind = 'new_temp', target_agent_id = NULL, \
+             temp_parent_id = 'p', temp_cli_command = ' ', temp_working_folder = '/w', \
+             temp_own_worktree = 1",
+        ),
+        (
+            "a new temp with half a last temp",
+            "UPDATE schedule_schedules SET target_kind = 'new_temp', target_agent_id = NULL, \
+             temp_parent_id = 'p', temp_cli_command = 'c', temp_working_folder = '/w', \
+             temp_own_worktree = 1, last_temp_id = 'a'",
+        ),
+        (
+            "an off reason that is none of the three",
+            "UPDATE schedule_schedules SET off_reason = 'bogus'",
+        ),
+    ];
+    for (what, statement) in refused {
+        assert!(connection.execute_batch(statement).is_err(), "{what}");
+    }
+    connection
+        .execute_batch(
+            "UPDATE schedule_schedules SET target_kind = 'new_temp', target_agent_id = NULL, \
+             temp_parent_id = 'p', temp_cli_command = 'c', temp_working_folder = '/w', \
+             temp_own_worktree = 0, last_temp_id = 'a', last_temp_name = 'n', \
+             off_reason = 'parent_removed'",
+        )
+        .expect("a whole new-temp row is allowed");
+}
+
+#[test]
+fn the_history_keeps_the_temp_of_a_run_across_a_reopen() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join("office.db");
+    let temp = last_temp(1);
+    let (with_temp, without_temp);
+    {
+        let repository = repository_at(&path);
+        repository
+            .save(&new_temp(1, "Report"), cap(50))
+            .expect("save");
+        with_temp = repository.record_run(&run(1, 10, None)).expect("run");
+        without_temp = repository
+            .record_run(&run(1, 20, Some(outcome(RunResult::Failed))))
+            .expect("run");
+        assert!(repository.record_run_temp(with_temp, &temp).expect("temp"));
+        assert!(
+            repository
+                .settle_run(with_temp, &outcome(RunResult::Submitted))
+                .expect("settle")
+        );
+        assert!(
+            !repository
+                .record_run_temp(RunId(99), &temp)
+                .expect("unknown")
+        );
+    }
+
+    let repository = repository_at(&path);
+    let kept = repository.get_run(with_temp).expect("get").expect("row");
+    assert_eq!(kept.temp, Some(temp));
+    assert_eq!(kept.outcome, Some(outcome(RunResult::Submitted)));
+    let plain = repository.get_run(without_temp).expect("get").expect("row");
+    assert_eq!(plain.temp, None);
+    let history = repository
+        .history(ScheduleId::from_u128(1))
+        .expect("history");
+    assert_eq!(history[1].temp, kept.temp);
 }

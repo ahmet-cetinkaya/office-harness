@@ -2,14 +2,20 @@
 
 use std::sync::Arc;
 
+use std::path::Path;
+
 use kernel::{AgentId, ScheduleId};
 use schedule_domain::{
-    FieldError, NAME_FIELD, Repeat, Rule, Schedule, TARGET_FIELD, ZoneSource, normalize_name,
-    validate_fields,
+    FieldError, NAME_FIELD, PARENT_FIELD, Repeat, Rule, Schedule, TARGET_FIELD, TEMP_COMMAND_FIELD,
+    TEMP_FOLDER_FIELD, Target, TempTemplate, ZoneSource, normalize_name, validate_fields,
+    validate_template,
 };
 
 use crate::common::errors::{ScheduleApplicationError, SwitchRefusal};
-use crate::common::interfaces::{ScheduleCapSource, ScheduleClock, ScheduleStore, TargetCheck};
+use crate::common::interfaces::{
+    CommandCheck, ParentCheck, ParentStanding, ScheduleCapSource, ScheduleClock, ScheduleStore,
+    TargetCheck,
+};
 use crate::common::models::ScheduleRun;
 
 /// The fields the person saves.
@@ -19,7 +25,7 @@ pub struct SaveInput {
     pub id: Option<ScheduleId>,
     pub name: String,
     pub text: String,
-    pub target: AgentId,
+    pub target: Target,
     pub repeat: Repeat,
     pub switched_on: bool,
 }
@@ -32,6 +38,8 @@ pub struct ScheduleService {
     clock: Arc<dyn ScheduleClock>,
     cap: Arc<dyn ScheduleCapSource>,
     targets: Arc<dyn TargetCheck>,
+    parents: Arc<dyn ParentCheck>,
+    commands: Arc<dyn CommandCheck>,
     zone: Arc<dyn ZoneSource + Send + Sync>,
 }
 
@@ -42,6 +50,8 @@ impl ScheduleService {
         clock: Arc<dyn ScheduleClock>,
         cap: Arc<dyn ScheduleCapSource>,
         targets: Arc<dyn TargetCheck>,
+        parents: Arc<dyn ParentCheck>,
+        commands: Arc<dyn CommandCheck>,
         zone: Arc<dyn ZoneSource + Send + Sync>,
     ) -> Self {
         Self {
@@ -49,6 +59,8 @@ impl ScheduleService {
             clock,
             cap,
             targets,
+            parents,
+            commands,
             zone,
         }
     }
@@ -95,12 +107,7 @@ impl ScheduleService {
             now,
             &zone,
         );
-        if !self.targets.exists(input.target) {
-            errors.push(FieldError {
-                field: TARGET_FIELD,
-                rule: Rule::TargetMissing,
-            });
-        }
+        errors.extend(self.target_errors(&input.target));
         if !errors.is_empty() {
             return Err(ScheduleApplicationError::Invalid(errors));
         }
@@ -115,6 +122,51 @@ impl ScheduleService {
             .save(&schedule, self.cap.cap())
             .map_err(name_rule)?;
         Ok(schedule)
+    }
+
+    fn target_errors(&self, target: &Target) -> Vec<FieldError> {
+        match target {
+            Target::Agent(agent_id) if self.targets.exists(*agent_id) => Vec::new(),
+            Target::Agent(_) => vec![FieldError {
+                field: TARGET_FIELD,
+                rule: Rule::TargetMissing,
+            }],
+            Target::NewTemp(template) => self.template_errors(template),
+        }
+    }
+
+    /// The parent, the command, and the folder, each named with its rule; a
+    /// blank value has the blank rule and no other.
+    fn template_errors(&self, template: &TempTemplate) -> Vec<FieldError> {
+        let blanks = validate_template(template);
+        let blank = |field: &str| blanks.iter().find(|error| error.field == field).copied();
+        let command =
+            blank(TEMP_COMMAND_FIELD).or_else(|| self.command_error(&template.cli_command));
+        let folder = blank(TEMP_FOLDER_FIELD).or_else(|| folder_error(&template.working_folder));
+        [self.parent_error(template.parent), command, folder]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    fn parent_error(&self, parent: AgentId) -> Option<FieldError> {
+        let rule = match self.parents.standing(parent) {
+            ParentStanding::TeamLead => return None,
+            ParentStanding::NotTeamLead => Rule::ParentNotTeamLead,
+            ParentStanding::Missing => Rule::ParentMissing,
+        };
+        Some(FieldError {
+            field: PARENT_FIELD,
+            rule,
+        })
+    }
+
+    fn command_error(&self, command: &str) -> Option<FieldError> {
+        let reason = self.commands.check(command).err()?;
+        Some(FieldError {
+            field: TEMP_COMMAND_FIELD,
+            rule: Rule::CommandRefused { reason },
+        })
     }
 
     /// Switches a schedule on or off. Off clears the next due time. On is
@@ -174,6 +226,13 @@ impl ScheduleService {
     }
 }
 
+fn folder_error(folder: &str) -> Option<FieldError> {
+    (!Path::new(folder).is_dir()).then_some(FieldError {
+        field: TEMP_FOLDER_FIELD,
+        rule: Rule::FolderMissing,
+    })
+}
+
 fn created(input: SaveInput, now: kernel::Timestamp) -> Schedule {
     Schedule {
         id: ScheduleId::generate(),
@@ -188,16 +247,23 @@ fn created(input: SaveInput, now: kernel::Timestamp) -> Schedule {
         last_missed: None,
         off_reason: None,
         notified_since_success: false,
+        last_temp: None,
     }
 }
 
 fn edited(existing: &Schedule, input: SaveInput, now: kernel::Timestamp) -> Schedule {
     let anchor_moves =
         existing.repeat != input.repeat || (input.switched_on && !existing.switched_on);
+    // A last temp belongs to a new-temp schedule only.
+    let last_temp = match input.target {
+        Target::NewTemp(_) => existing.last_temp.clone(),
+        Target::Agent(_) => None,
+    };
     Schedule {
         name: input.name,
         text: input.text,
         target: input.target,
+        last_temp,
         repeat: input.repeat,
         switched_on: input.switched_on,
         anchor: if anchor_moves { now } else { existing.anchor },

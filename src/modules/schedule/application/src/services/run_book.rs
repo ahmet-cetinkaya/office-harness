@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use kernel::ScheduleId;
+use schedule_domain::LastTemp;
 
 use crate::common::errors::ScheduleApplicationError;
 use crate::common::interfaces::ScheduleStore;
@@ -50,6 +51,21 @@ impl RunBook {
     /// `Storage`.
     pub fn open(&self, run: &NewRun) -> Result<RunId, ScheduleApplicationError> {
         self.store.record_run(run)
+    }
+
+    /// Keeps the temp that the run made in the run's history row, so the
+    /// history names it after the run settles.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown run, `Storage`.
+    pub fn note_temp(&self, id: RunId, temp: &LastTemp) -> Result<(), ScheduleApplicationError> {
+        if self.store.record_run_temp(id, temp)? {
+            return Ok(());
+        }
+        Err(ScheduleApplicationError::NotFound(format!(
+            "run {} does not exist",
+            id.0
+        )))
     }
 
     /// Writes the result of a run in one step, by the rule of

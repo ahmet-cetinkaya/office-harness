@@ -8,10 +8,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use jiff::civil::time;
 use jiff::tz::TimeZone;
 use kernel::{AgentId, ScheduleId, Timestamp};
-use schedule_domain::{Repeat, Schedule, ScheduleCap, ZoneSource};
+use schedule_domain::{LastTemp, Repeat, Schedule, ScheduleCap, Target, ZoneSource};
 
 use crate::common::errors::ScheduleApplicationError;
-use crate::common::interfaces::{ScheduleCapSource, ScheduleClock, ScheduleStore, TargetCheck};
+use crate::common::interfaces::{
+    CommandCheck, ParentCheck, ParentStanding, ScheduleCapSource, ScheduleClock, ScheduleStore,
+    TargetCheck,
+};
 use crate::common::models::{HISTORY_LIMIT, NewRun, RunId, RunOutcome, RunResult, ScheduleRun};
 use crate::services::ScheduleService;
 
@@ -87,6 +90,7 @@ impl ScheduleStore for MemoryStore {
             started: run.started,
             via: run.via,
             outcome: run.outcome.clone(),
+            temp: None,
         });
         Ok(id)
     }
@@ -109,6 +113,19 @@ impl ScheduleStore for MemoryStore {
             return Ok(false);
         }
         run.outcome = Some(outcome.clone());
+        Ok(true)
+    }
+
+    fn record_run_temp(
+        &self,
+        id: RunId,
+        temp: &LastTemp,
+    ) -> Result<bool, ScheduleApplicationError> {
+        let mut rows = self.rows();
+        let Some(run) = rows.runs.iter_mut().find(|run| run.id == id) else {
+            return Ok(false);
+        };
+        run.temp = Some(temp.clone());
         Ok(true)
     }
 
@@ -177,6 +194,40 @@ impl TargetCheck for KnownAgents {
     }
 }
 
+/// The team leads and the other agents that exist.
+pub struct KnownParents {
+    pub team_leads: HashSet<AgentId>,
+    pub members: HashSet<AgentId>,
+}
+
+impl ParentCheck for KnownParents {
+    fn standing(&self, agent_id: AgentId) -> ParentStanding {
+        if self.team_leads.contains(&agent_id) {
+            ParentStanding::TeamLead
+        } else if self.members.contains(&agent_id) {
+            ParentStanding::NotTeamLead
+        } else {
+            ParentStanding::Missing
+        }
+    }
+}
+
+pub const REFUSED_COMMAND: &str = "rm";
+pub const COMMAND_REFUSAL: &str = "is not a CLI the office starts";
+
+/// Refuses one command, as the person's create rules would.
+pub struct RefusesOneCommand;
+
+impl CommandCheck for RefusesOneCommand {
+    fn check(&self, command: &str) -> Result<(), &'static str> {
+        if command == REFUSED_COMMAND {
+            Err(COMMAND_REFUSAL)
+        } else {
+            Ok(())
+        }
+    }
+}
+
 pub struct FixedZone(pub TimeZone);
 
 impl ZoneSource for FixedZone {
@@ -189,8 +240,20 @@ impl ZoneSource for FixedZone {
 pub const NOW: i64 = 1_780_315_200_000;
 pub const HOUR: i64 = 3_600_000;
 
-pub fn target() -> AgentId {
+pub fn target() -> Target {
+    Target::Agent(AgentId::from_u128(42))
+}
+
+pub fn target_agent_id() -> AgentId {
     AgentId::from_u128(42)
+}
+
+pub fn team_lead() -> AgentId {
+    AgentId::from_u128(70)
+}
+
+pub fn member() -> AgentId {
+    AgentId::from_u128(71)
 }
 
 pub fn utc() -> TimeZone {
@@ -210,7 +273,12 @@ pub fn fixture_with_cap(cap: u32) -> Fixture {
         store.clone(),
         clock.clone(),
         Arc::new(FixedCap(cap)),
-        Arc::new(KnownAgents(HashSet::from([target()]))),
+        Arc::new(KnownAgents(HashSet::from([target_agent_id()]))),
+        Arc::new(KnownParents {
+            team_leads: HashSet::from([team_lead()]),
+            members: HashSet::from([member()]),
+        }),
+        Arc::new(RefusesOneCommand),
         Arc::new(FixedZone(utc())),
     );
     Fixture {
