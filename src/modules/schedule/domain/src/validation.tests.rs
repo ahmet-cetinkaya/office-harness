@@ -219,8 +219,9 @@ fn template() -> TempTemplate {
 
 #[test]
 fn a_good_template_passes_and_an_own_worktree_is_on_by_default() {
-    assert_eq!(validate_template(&template()), []);
-    assert!(DEFAULT_OWN_WORKTREE);
+    let template = template();
+    assert_eq!(validate_template(&template), []);
+    assert_eq!(template.own_worktree, DEFAULT_OWN_WORKTREE);
 }
 
 #[test]

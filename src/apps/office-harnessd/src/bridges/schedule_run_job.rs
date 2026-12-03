@@ -380,7 +380,7 @@ impl ScheduleBridge {
         let agent = self.entry_agent(schedule, ended);
         match ended.result {
             RunResult::Submitted => {
-                self.record_entry(schedule, agent, AgentAction::Directive, None)
+                self.record_entry(schedule, agent, AgentAction::Directive, None);
             }
             RunResult::Refused => self.record_entry(schedule, agent, AgentAction::Refused, reason),
             RunResult::Skipped | RunResult::Failed => {

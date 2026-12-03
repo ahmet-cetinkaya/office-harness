@@ -436,14 +436,11 @@ impl AgentGateway {
             return None;
         };
         let objective = result.pointer("/temp/objective").and_then(Value::as_str);
-        let Some((agent_id, objective)) = result
+        let (agent_id, objective) = result
             .get("id")
             .and_then(Value::as_str)
             .and_then(AgentId::from_uuid_text)
-            .zip(objective)
-        else {
-            return None;
-        };
+            .zip(objective)?;
         let mut fields = serde_json::Map::new();
         fields.insert("agent_id".to_owned(), Value::String(agent_id.to_string()));
         let started = self.run(&Request {

@@ -1661,7 +1661,7 @@ fn give_team(world: &World, lead: &str) {
 
 /// The save of a new-temp schedule that is on, with the CLI of the tests and
 /// no own worktree; a test changes the fields it is about.
-fn temp_fields(name: &str, parent: &str, folder: &str, repeat: Value) -> Value {
+fn temp_fields(name: &str, parent: &str, folder: &str, repeat: &Value) -> Value {
     json!({
         "name": name,
         "text": TEXT_OF_THE_TEMP,
@@ -1783,8 +1783,12 @@ impl World {
                 .filter_map(|entry| Some(entry.ok()?.path()))
                 .find(|path| {
                     let name = path.file_name().and_then(|name| name.to_str());
-                    name.is_some_and(|name| name.starts_with("temp-") && name.ends_with(".env"))
-                        && !used.contains(path)
+                    name.is_some_and(|name| {
+                        name.starts_with("temp-")
+                            && Path::new(name)
+                                .extension()
+                                .is_some_and(|extension| extension.eq_ignore_ascii_case("env"))
+                    }) && !used.contains(path)
                 })
         })
         .await;
@@ -1847,7 +1851,7 @@ async fn sc_001_a_run_makes_a_member_temp_in_its_own_worktree_and_types_the_text
         "smoke",
         &lead,
         repository.to_str().expect("utf-8"),
-        once_at(start_of_day() + 3 * MINUTE),
+        &once_at(start_of_day() + 3 * MINUTE),
     );
     fields["own_worktree"] = json!(true);
     let id = world.saved_temp(fields).await;
@@ -1878,11 +1882,11 @@ async fn the_creator_label_of_a_temp_stays_after_the_schedule_is_renamed_and_del
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("smoke", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("smoke", &lead, &folder, &every_hours(1)))
         .await;
     world.time.advance(HOUR + SECOND);
     world.wait_for_result(&id, "submitted").await;
-    let mut renamed = temp_fields("renamed", &lead, &folder, every_hours(1));
+    let mut renamed = temp_fields("renamed", &lead, &folder, &every_hours(1));
     renamed["schedule_id"] = json!(id);
     world.saved_temp(renamed).await;
 
@@ -1912,7 +1916,7 @@ async fn sc_002_five_daily_runs_make_five_temps_that_end_by_done_and_the_schedul
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("nightly", &lead, &folder, every_hours(24)))
+        .saved_temp(temp_fields("nightly", &lead, &folder, &every_hours(24)))
         .await;
     let mut used = Vec::new();
 
@@ -1929,7 +1933,7 @@ async fn sc_002_five_daily_runs_make_five_temps_that_end_by_done_and_the_schedul
         .await;
         assert_eq!(done["ok"], true, "{done}");
         world.wait_for_finished(day).await;
-        assert!(world.temps().await.is_empty());
+        assert_eq!(world.temps().await, Vec::<Value>::new());
         let schedule = world.schedule(&id).await;
         assert_eq!(schedule["on"], true, "{schedule}");
         let next = start_of_day() + (i64::try_from(day).expect("day") + 1) * DAY;
@@ -1947,7 +1951,7 @@ async fn sc_003_a_temp_that_works_skips_two_runs_with_one_notice_and_the_next_ru
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("hourly", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("hourly", &lead, &folder, &every_hours(1)))
         .await;
     world.time.advance(HOUR + SECOND);
     world.wait_for_result(&id, "submitted").await;
@@ -1982,7 +1986,7 @@ async fn a_run_now_while_the_first_run_has_no_result_is_skipped() {
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("now", &lead, &folder, every_hours(24)))
+        .saved_temp(temp_fields("now", &lead, &folder, &every_hours(24)))
         .await;
 
     for _ in 0..2 {
@@ -2025,7 +2029,7 @@ async fn sc_004_the_cap_fails_three_runs_with_its_value_one_notice_and_no_automa
     }
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("capped", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("capped", &lead, &folder, &every_hours(1)))
         .await;
 
     for count in 1..=3 {
@@ -2057,11 +2061,11 @@ async fn assert_holds_refuse_the_runs(world: &mut World, id: &str, release: Valu
         assert_eq!(runs[0]["result"], "refused", "{runs:?}");
         assert!(runs[0]["reason"].as_str().expect("reason").contains("hold"));
     }
-    assert!(world.temps().await.is_empty());
+    assert_eq!(world.temps().await, Vec::<Value>::new());
     world.client.ask("hold.release", release).await;
     tokio::time::sleep(SEVERAL_ROUNDS).await;
     assert_eq!(world.history(id).await.len(), 5, "no catch-up run");
-    assert!(world.temps().await.is_empty());
+    assert_eq!(world.temps().await, Vec::<Value>::new());
     assert_eq!(world.schedule_notifications().await, Vec::<Value>::new());
 }
 
@@ -2071,7 +2075,7 @@ async fn sc_005_an_office_hold_refuses_five_runs_and_makes_no_temp_also_after_th
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("held", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("held", &lead, &folder, &every_hours(1)))
         .await;
     world.client.ask("hold.set", json!({})).await;
 
@@ -2086,7 +2090,7 @@ async fn sc_005_a_hold_on_the_parent_refuses_five_runs_and_makes_no_temp() {
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("held", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("held", &lead, &folder, &every_hours(1)))
         .await;
     world
         .client
@@ -2105,7 +2109,7 @@ async fn sc_006_deleting_the_parent_switches_the_schedule_off_with_one_notice_an
     let other = world.lead_with_team("Other").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("orphan", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("orphan", &lead, &folder, &every_hours(1)))
         .await;
 
     let deleted = world
@@ -2134,7 +2138,7 @@ async fn sc_006_deleting_the_parent_switches_the_schedule_off_with_one_notice_an
         .ask("schedule.switch", json!({"schedule_id": id, "on": true}))
         .await;
     assert_eq!(error_text(&refused).0, "refused", "{refused}");
-    let mut moved = temp_fields("orphan", &other, &folder, every_hours(1));
+    let mut moved = temp_fields("orphan", &other, &folder, &every_hours(1));
     moved["schedule_id"] = json!(id);
     world.saved_temp(moved).await;
     let back = world.schedule(&id).await;
@@ -2152,7 +2156,7 @@ async fn sc_006_a_subtree_delete_that_holds_the_parent_switches_the_schedule_off
     place(&world, &lead, Role::Lead, Some(&ceo));
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("orphan", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("orphan", &lead, &folder, &every_hours(1)))
         .await;
 
     let deleted = world
@@ -2182,7 +2186,7 @@ async fn sc_007_a_restart_makes_no_temp_and_an_interrupted_last_temp_skips_the_n
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("hourly", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("hourly", &lead, &folder, &every_hours(1)))
         .await;
     time.advance(HOUR + SECOND);
     world.wait_for_result(&id, "submitted").await;
@@ -2225,7 +2229,7 @@ async fn sc_008_a_removed_folder_fails_the_run_and_leaves_nothing_behind() {
         "gone",
         &lead,
         repository.to_str().expect("utf-8"),
-        every_hours(1),
+        &every_hours(1),
     );
     fields["own_worktree"] = json!(true);
     let id = world.saved_temp(fields).await;
@@ -2239,7 +2243,7 @@ async fn sc_008_a_removed_folder_fails_the_run_and_leaves_nothing_behind() {
         reason.contains(repository.to_str().expect("utf-8")),
         "{reason}"
     );
-    assert!(world.temps().await.is_empty());
+    assert_eq!(world.temps().await, Vec::<Value>::new());
     assert!(
         !world
             .agent_names()
@@ -2256,7 +2260,7 @@ async fn sc_008_a_folder_outside_a_repository_gives_a_temp_without_a_worktree_an
     let mut world = World::open_for_temps().await;
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
-    let mut fields = temp_fields("plain", &lead, &folder, every_hours(1));
+    let mut fields = temp_fields("plain", &lead, &folder, &every_hours(1));
     fields["own_worktree"] = json!(true);
     let id = world.saved_temp(fields).await;
 
@@ -2279,7 +2283,7 @@ async fn sc_009_a_cli_that_is_not_signed_in_fails_the_run_and_the_temp_ends_with
     );
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
-    let mut fields = temp_fields("signin", &lead, &folder, every_hours(1));
+    let mut fields = temp_fields("signin", &lead, &folder, &every_hours(1));
     fields["cli_command"] = json!("claude");
     let id = world.saved_temp(fields).await;
 
@@ -2294,7 +2298,7 @@ async fn sc_009_a_cli_that_is_not_signed_in_fails_the_run_and_the_temp_ends_with
         "{failed}"
     );
     world.wait_for_finished(1).await;
-    assert!(world.temps().await.is_empty());
+    assert_eq!(world.temps().await, Vec::<Value>::new());
     let schedule = world.schedule(&id).await;
     assert_eq!(schedule["on"], true, "{schedule}");
     assert_eq!(schedule["next_due"], start_of_day() + 2 * HOUR);
@@ -2310,7 +2314,7 @@ async fn sc_010_ten_schedules_due_together_with_a_cap_of_8_make_8_temps_and_fail
     let folder = world.office.work_path().to_owned();
     let mut ids = Vec::new();
     for number in 0..10 {
-        let fields = temp_fields(&format!("s{number}"), &lead, &folder, every_hours(1));
+        let fields = temp_fields(&format!("s{number}"), &lead, &folder, &every_hours(1));
         ids.push(world.saved_temp(fields).await);
     }
 
@@ -2342,7 +2346,7 @@ async fn the_end_of_a_scheduled_temp_leaves_the_schedule_on_with_its_next_due_ti
     let lead = world.lead_with_team("Lead").await;
     let folder = world.office.work_path().to_owned();
     let id = world
-        .saved_temp(temp_fields("ender", &lead, &folder, every_hours(1)))
+        .saved_temp(temp_fields("ender", &lead, &folder, &every_hours(1)))
         .await;
     world.time.advance(HOUR + SECOND);
     world.wait_for_result(&id, "submitted").await;

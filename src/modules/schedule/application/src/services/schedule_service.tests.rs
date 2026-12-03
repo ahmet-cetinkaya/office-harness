@@ -368,10 +368,13 @@ fn a_good_new_temp_schedule_is_kept_with_no_last_temp() {
     assert_eq!(fixture.service.list().expect("list"), [saved]);
 }
 
+/// A case name, the change to a good template, and the field error it gives.
+type TemplateCase<'a> = (&'a str, Box<dyn Fn(&mut TempTemplate)>, (&'a str, Rule));
+
 #[test]
 fn each_template_field_names_its_rule() {
     let missing_folder = std::env::temp_dir().join("office-harness-no-such-folder-0034");
-    let cases: [(&str, Box<dyn Fn(&mut TempTemplate)>, (&str, Rule)); 8] = [
+    let cases: [TemplateCase; 8] = [
         (
             "parent that does not exist",
             Box::new(|t| t.parent = kernel::AgentId::from_u128(1)),
@@ -410,7 +413,7 @@ fn each_template_field_names_its_rule() {
         (
             "folder that is a file",
             Box::new(|t| {
-                t.working_folder = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml").to_owned()
+                t.working_folder = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml").to_owned();
             }),
             ("temp_working_folder", Rule::FolderMissing),
         ),
