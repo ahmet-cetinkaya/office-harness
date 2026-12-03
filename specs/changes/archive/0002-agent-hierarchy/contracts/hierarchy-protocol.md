@@ -32,11 +32,13 @@ No fields. Result: `{tree}`:
 
 ```
 tree := { ceo: agent?, teams: [team], unassigned: [agent] }
-team := { id, name, project_id, lead: agent, members: [agent] }
+team := { id, name, project_id, created_at, lead: agent, members: [agent] }
 agent := { id, name, role, status, project_id }   // role: "ceo"|"lead"|"member"; in `unassigned` it is null
 ```
 
 One read; no pagination (FR-005 forbids a cap; the report of a huge office is a 0003 concern).
+
+> Amended by 0032: each `team` object carries `created_at`, the creation time of the team in Unix milliseconds (integer). A team that existed before the field took its row order as its time, so the order is kept and every new team sorts after it. The Office view numbers the team floors by ascending `created_at`, ties by team id (the migration is `0003_team_created_at.sql` of the hierarchy module). The `team` object of `team.create` carries the same field.
 
 ### Agent rows carry `role` and `team`
 

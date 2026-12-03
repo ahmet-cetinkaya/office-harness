@@ -18,7 +18,7 @@
      * other floors read to keep a scrolled-to desk out from under it.
      */
     pinnedHeight: number;
-    factsOf: (desk: DeskModel, floorLabel: string) => DeskFacts;
+    factsOf: (desk: DeskModel, floor: Floor) => DeskFacts;
     selectedAgentId: string | null;
     tabStopAgentId: string | null;
     onkey: (event: KeyboardEvent, desk: DeskModel) => void;
@@ -63,7 +63,7 @@
 {#snippet deskOf(desk: DeskModel)}
   <Desk
     {desk}
-    facts={factsOf(desk, floor.label)}
+    facts={factsOf(desk, floor)}
     isSelected={desk.agentId === selectedAgentId}
     isTabStop={desk.agentId === tabStopAgentId}
     {onkey}

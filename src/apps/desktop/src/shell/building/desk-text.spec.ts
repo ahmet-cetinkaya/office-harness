@@ -42,28 +42,45 @@ const ITEM: NeedsYouItem = {
 };
 
 describe("desk facts and accessible name", () => {
-  test("a plain desk names the agent, floor, status, and last line", () => {
-    const facts = deskFacts(deskOf(), "2 · mobile", undefined, NOW);
+  test("a plain desk names the agent, member role, status, team, and last line", () => {
+    const facts = deskFacts(deskOf(), "mobile", null, undefined, NOW);
 
     expect(accessibleName(facts)).toBe(
-      "Ada, working, Floor 2 · mobile, last output: Building the site",
+      "Ada, working, member, team mobile, last output: Building the site",
     );
   });
 
   test("the role comes after the name", () => {
-    const facts = deskFacts(deskOf({}, "lead"), "2 · mobile", undefined, NOW);
+    const facts = deskFacts(deskOf({}, "lead"), "mobile", null, undefined, NOW);
 
     expect(accessibleName(facts)).toStartWith(
-      "Ada, lead, working, Floor 2 · mobile",
+      "Ada, lead, working, team mobile",
     );
   });
 
+  test("a project name follows the team and is left out without a project", () => {
+    const withProject = deskFacts(deskOf(), "mobile", "Site", undefined, NOW);
+    const without = deskFacts(deskOf(), "mobile", null, undefined, NOW);
+
+    expect(accessibleName(withProject)).toContain(
+      "team mobile, project Site, last output",
+    );
+    expect(without.project).toBeNull();
+    expect(accessibleName(without)).not.toContain("project");
+  });
+
+  test("an agent without a team says No team", () => {
+    const facts = deskFacts(deskOf(), null, null, undefined, NOW);
+
+    expect(facts.team).toBe("No team");
+  });
+
   test("a Needs you item adds the latest event and the wait time", () => {
-    const facts = deskFacts(deskOf(), "CEO", ITEM, NOW);
+    const facts = deskFacts(deskOf(), null, null, ITEM, NOW);
 
     expect(facts.needsYou).toBe("needs you, asks permission, waiting 3 min");
     expect(accessibleName(facts)).toContain(
-      "Floor CEO, needs you, asks permission, waiting 3 min, last output",
+      "No team, needs you, asks permission, waiting 3 min, last output",
     );
   });
 
@@ -72,7 +89,8 @@ describe("desk facts and accessible name", () => {
     (lastLine) => {
       const facts = deskFacts(
         deskOf({ last_line: lastLine }),
-        "CEO",
+        null,
+        null,
         undefined,
         NOW,
       );
@@ -84,7 +102,7 @@ describe("desk facts and accessible name", () => {
 
   test("a long name stays whole in the accessible name", () => {
     const name = "A".repeat(120);
-    const facts = deskFacts(deskOf({ name }), "CEO", undefined, NOW);
+    const facts = deskFacts(deskOf({ name }), null, null, undefined, NOW);
 
     expect(accessibleName(facts)).toStartWith(`${name}, `);
   });

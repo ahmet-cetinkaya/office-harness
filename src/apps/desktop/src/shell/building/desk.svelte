@@ -166,11 +166,13 @@
         : 'top-full'} flex flex-col gap-1 rounded-md border border-line bg-s1 p-3 text-sm text-fg"
     >
       <p class="font-semibold break-words">
-        {facts.name}{#if facts.role !== null}
-          <span class="font-normal text-mut">{facts.role}</span>
-        {/if}
+        {facts.name}
+        <span class="font-normal text-mut">{facts.role}</span>
       </p>
-      <p class="text-mut">{facts.floor}</p>
+      <p class="text-mut">{facts.team}</p>
+      {#if facts.project !== null}
+        <p class="text-mut">Project {facts.project}</p>
+      {/if}
       <p>{facts.status}</p>
       {#if facts.needsYou !== null}
         <p class="font-medium text-acc">{facts.needsYou}</p>

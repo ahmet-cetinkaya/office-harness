@@ -25,8 +25,7 @@ const terminalThemeSource = readFileSync(
 
 const TOKEN_ENTRY = /--([a-z0-9-]+):\s*(#[0-9a-f]{6});/gi;
 const DARK_BLOCK = /:root\s*\{([^}]*)\}/;
-const LIGHT_BLOCK =
-  /@media \(prefers-color-scheme: light\)\s*\{\s*:root\s*\{([^}]*)\}/;
+const LIGHT_BLOCK = /:root\[data-theme="light"\]\s*\{([^}]*)\}/;
 
 function tokensIn(block: RegExp): Map<string, string> {
   const body = block.exec(tokensCss)?.[1] ?? "";
@@ -93,6 +92,10 @@ const PAIRS: Pair[] = [
   part("focus ring on card", "foc", "card", 14.23),
   part("focus ring on sidebar", "foc", "s1", 13.94),
   part("focus ring on selected row", "foc", "s2", 12.13),
+  // The ring of the bad button: the outside ring touches the surface and the
+  // inside ring (the bad ink) touches the red fill.
+  part("focus ring on ground", "foc", "bg"),
+  part("bad button inside ring on red fill", "bad-ink", "bad"),
   text("primary text on selected row", "pri", "s2"),
   text("error text on error surface", "bad", "bad-bg"),
   text("error button text on error button", "bad-ink", "bad"),
@@ -120,6 +123,14 @@ const THEMES = {
   dark: tokensIn(DARK_BLOCK),
   light: tokensIn(LIGHT_BLOCK),
 };
+
+describe("theme source", () => {
+  test("the light tokens apply only under data-theme, and the dark ones are the default", () => {
+    expect(tokensCss).not.toContain("prefers-color-scheme");
+    expect(THEMES.light.size).toBeGreaterThan(0);
+    expect(tokensCss.match(/--bg:/g)).toHaveLength(2);
+  });
+});
 
 for (const [themeName, tokens] of Object.entries(THEMES)) {
   describe(`${themeName} theme contrast`, () => {

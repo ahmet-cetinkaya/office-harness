@@ -152,10 +152,10 @@ test("the desks show name, status, and last line on the No team floor of an offi
   await openScene(page);
 
   await expect(desks(page).filter({ hasText: "Ada" })).toHaveAccessibleName(
-    "Ada, working, Floor 0 · No team, last output: Building the site",
+    "Ada, working, member, No team, project Site, last output: Building the site",
   );
   await expect(desks(page).filter({ hasText: "Dee" })).toHaveAccessibleName(
-    "Dee, exited, Floor 0 · No team, last output: Bye.",
+    "Dee, exited, member, No team, last output: Bye.",
   );
   await expect(
     scene(page).getByRole("group", { name: "Floor 0 · No team" }),
@@ -167,6 +167,22 @@ test("the desks show name, status, and last line on the No team floor of an offi
   );
 
   await expectNoSeriousViolationsAtBothWidths(page);
+});
+
+test("the focus card names the member role and the project, and leaves the project out without one", async ({
+  page,
+}) => {
+  await openScene(page);
+  const card = scene(page).locator("[data-focus-card]");
+
+  await desks(page).filter({ hasText: "Ada" }).focus();
+  await expect(card).toContainText("member");
+  await expect(card).toContainText("No team");
+  await expect(card).toContainText("Project Site");
+
+  await desks(page).filter({ hasText: "Dee" }).focus();
+  await expect(card).toContainText("member");
+  await expect(card).not.toContainText("Project");
 });
 
 // WCAG 1.4.11: the border alone marks a desk, so it needs 3:1 against the
@@ -224,7 +240,7 @@ test("the switcher shows one project's desks and All projects brings the rest ba
   await expect(desks(page)).toHaveCount(4);
 });
 
-test("the search filters desks, focuses the match, and says when nothing matches", async ({
+test("the search filters desks, keeps focus in the field, and says when nothing matches", async ({
   page,
 }) => {
   await openScene(page);
@@ -232,6 +248,8 @@ test("the search filters desks, focuses the match, and says when nothing matches
   const search = page.getByLabel("Search agents");
   await search.fill("bo");
   await expect(desks(page)).toHaveCount(1);
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(desks(page).filter({ hasText: "Bo" })).toBeFocused();
 
   await search.fill("zzz");
@@ -255,7 +273,54 @@ test("the search filters desks, focuses the match, and says when nothing matches
   // only Dee, case-insensitively.
   await search.fill("dE");
   await expect(desks(page)).toHaveCount(1);
-  await expect(desks(page).filter({ hasText: "Dee" })).toBeFocused();
+  await expect(search).toBeFocused();
+});
+
+test("typing a name key by key keeps the whole text and the focus in the field", async ({
+  page,
+}) => {
+  await openScene(page);
+
+  const search = page.getByLabel("Search agents");
+  await search.focus();
+  for (const [key, pauseMs] of [
+    ["a", 0],
+    ["l", 400],
+    ["b", 150],
+  ] as const) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(pauseMs);
+  }
+  await expect(search).toHaveValue("alb");
+  await expect(search).toBeFocused();
+});
+
+test("with a search active, Space on a desk selects it and keeps focus there", async ({
+  page,
+}) => {
+  await openScene(page);
+
+  await page.getByLabel("Search agents").fill("bo");
+  const bo = desks(page).filter({ hasText: "Bo" });
+  await bo.focus();
+  await page.keyboard.press("Space");
+  await expect(bo).toHaveAttribute("aria-current", "true");
+  await expect(bo).toBeFocused();
+});
+
+test("with a search active, the focus shortcut after opening an agent lands on its desk", async ({
+  page,
+}) => {
+  await openScene(page);
+
+  await page.getByLabel("Search agents").fill("cy");
+  const cy = desks(page).filter({ hasText: "Cy" });
+  await cy.click();
+  await expect(
+    page.getByLabel("Terminal of Cy", { exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Control+Shift+F12");
+  await expect(cy).toBeFocused();
 });
 
 test("a pushed status and line change update the desk under an active search (SC-002 shape)", async ({
@@ -267,7 +332,6 @@ test("a pushed status and line change update the desk under an active search (SC
   // Only Bo matches, so the update must land on the one rendered desk.
   await search.fill("bo");
   await expect(desks(page)).toHaveCount(1);
-  await expect(desks(page).filter({ hasText: "Bo" })).toBeFocused();
 
   await page.evaluate(() => {
     window.__mockCore.pushEvent({
@@ -282,15 +346,15 @@ test("a pushed status and line change update the desk under an active search (SC
     });
   });
 
-  // The desk updates in place; the search text and the focus hold.
+  // The desk updates in place; the search text and the field focus hold.
   const updated = desks(page).filter({ hasText: "Bo" });
   await expect(updated).toHaveAttribute(
     "aria-label",
-    "Bo, starting, Floor 0 · No team, last output: Rebuilt from clean.",
+    "Bo, starting, member, No team, project Site, last output: Rebuilt from clean.",
   );
   await expect(desks(page)).toHaveCount(1);
   await expect(search).toHaveValue("bo");
-  await expect(updated).toBeFocused();
+  await expect(search).toBeFocused();
 });
 
 test("the scene exposes no create, start, stop, or delete control (PB-1)", async ({

@@ -1,8 +1,8 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: agent-panel
-plan: specs/changes/0031-window-regions/PLAN.md
+plan: specs/changes/archive/0031-window-regions/PLAN.md
 supersedes: 0003/FR-008 (as modified by 0005), 0005/FR-001, 0005/FR-006, 0008/FR-004, 0008/FR-010, 0005/SC-005, 0005/SC-006, 0005/PB-2, 0027/PB-7
 ---
 
@@ -16,7 +16,7 @@ Today the desktop app shows the agent list or the office scene, and an agent's t
 
 - This is the first of three changes of the new layout. They ship in this order: 0031 window regions, [0032 office building](../0032-office-building/SPEC.md) (the new office scene), and [0033 window accessibility](../0033-window-accessibility/SPEC.md) (keyboard moves between regions, reflow, zoom, contrast, and themes). The layout is split into three changes so that each change has ten requirements or fewer. One plan can build all three.
 - The owner chose the design on 2026-11-28. The design is not in this repository. This spec states its behavior in text, and the plan adds a fixed copy of the design before it builds the visuals. The drawings of the design use text smaller than 12 CSS px in places. The build follows the spec (0033/FR-005), not the drawing.
-- This change extends the capability `agent-panel` ([living spec](../../agent-panel/SPEC.md)). It also modifies requirements of the [office scene](../../office-scene/SPEC.md) and of the [Needs-you queue](../../needs-you-queue/SPEC.md).
+- This change extends the capability `agent-panel` ([living spec](../../../agent-panel/SPEC.md)). It also modifies requirements of the [office scene](../../../office-scene/SPEC.md) and of the [Needs-you queue](../../../needs-you-queue/SPEC.md).
 - `docs/PRD.md` section 4.1 says: "The panel is the main interface. A later view (R7, R8) opens from the panel and does not replace it." With this change, the rule reads: "The window is the main interface. A later view (R7, R8) opens in the window as a middle view, beside the agent region, and replaces no region of the window." The office scene (R7) is now the default middle view, but it stays one middle view among others, and the terminal of the selected agent stays in view beside it. This change amends that line of the PRD.
 - This change gives four terms of earlier changes a new meaning (Terms): "the panel" is the window, "the agent list" is the Agents view, "the office scene" is the Office view, and "the agent whose terminal is open in the focused window" is the agent whose Terminal tab shows in the focused window. With these meanings, these requirements keep their text and need no change: 0003/FR-001, 0003/FR-004, 0003/FR-005, 0003/FR-006 (exception (b)), 0003/SC-002, 0003/SC-006, 0005/FR-005, 0008/FR-009 ("in either view" now means "whatever middle view shows"), 0027/FR-001 and 0027/SC-001 (the user opens the board with one action from the Tasks row or the Tasks tab and leaves it with one action for any other middle view), and 0029/FR-007 (the project choice of the board view is the project switcher above the middle view). The 0008 edge case "an attention event occurs for the agent whose terminal is open in the focused window" uses the same meaning: such an event adds no item.
 - 0017/FR-007 keeps its text. Its message, that the office ends processes left from the last run, shows in the status bar, beside the state of the background server (FR-006), and in the "Resume interrupted" dialog as before.

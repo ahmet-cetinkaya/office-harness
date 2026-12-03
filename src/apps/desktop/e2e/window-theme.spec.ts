@@ -70,3 +70,44 @@ test("the window and the terminal follow a change of the system setting within 2
       .toBe(terminal);
   }
 });
+
+test("the window and the terminal follow the Tauri theme event while the media query stays silent", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openWindow(page, { agents: AGENTS });
+  await showTerminal(page);
+
+  for (const [theme, ground, terminal] of [
+    ["light", LIGHT_GROUND, LIGHT_TERMINAL_TEXT],
+    ["dark", DARK_GROUND, DARK_TERMINAL_TEXT],
+  ] as const) {
+    await page.evaluate(
+      (next) => window.__mockCore.pushThemeChanged(next),
+      theme,
+    );
+    await expect
+      .poll(() => groundColour(page), { timeout: ITEM_UPDATE_BUDGET_MS })
+      .toBe(ground);
+    await expect
+      .poll(() => terminalTextColour(page), { timeout: ITEM_UPDATE_BUDGET_MS })
+      .toBe(terminal);
+  }
+});
+
+for (const [windowTheme, ground] of [
+  ["light", LIGHT_GROUND],
+  ["dark", DARK_GROUND],
+] as const) {
+  test(`the window starts ${windowTheme} when the window reports it against the opposite media query`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({
+      colorScheme: windowTheme === "light" ? "dark" : "light",
+    });
+    await openWindow(page, { agents: AGENTS }, { windowTheme });
+    await expect
+      .poll(() => groundColour(page), { timeout: ITEM_UPDATE_BUDGET_MS })
+      .toBe(ground);
+  });
+}

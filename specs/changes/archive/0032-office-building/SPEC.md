@@ -1,8 +1,8 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: office-scene
-plan: specs/changes/0031-window-regions/PLAN.md
+plan: specs/changes/archive/0031-window-regions/PLAN.md
 supersedes: 0005/FR-002, 0005/FR-003, 0005/FR-007, 0005/FR-008, 0005/FR-009, 0005/SC-001, 0005/SC-002, 0005/SC-003, 0005/SC-004, 0005/SC-007
 ---
 
@@ -15,7 +15,7 @@ The owner wants an office that he can read at a glance: the CEO on top in its ow
 ## Context
 
 - This is the second of three changes of the new layout: [0031 window regions](../0031-window-regions/SPEC.md), 0032 office building, and [0033 window accessibility](../0033-window-accessibility/SPEC.md). It depends on 0031 (the Office view, the navigation region, the agent region, and the selected agent), on 0002 (roles and teams), on 0008 (Needs you), on 0020 (temps), and on 0001 (statuses and CLIs).
-- This change extends the capability `office-scene` ([living spec](../../office-scene/SPEC.md)).
+- This change extends the capability `office-scene` ([living spec](../../../office-scene/SPEC.md)).
 - The owner chose the design on 2026-11-28. The design is not in this repository. This spec states its behavior in text, and the plan adds a fixed copy of the design before it builds the visuals.
 - This change replaces assumption A1 of 0005 (a flat picture with no moving figures). The building is a fixed picture with depth, seen from the front and above, and the characters move in place. No figure walks, as A1 of 0005 said.
 - 0005/PB-3 (every state shows as text, never color alone) stays. The Needs you state of a desk shows as two shapes on the desk, as text in the desk's accessible name and focus card, and as text in the short Needs you list of 0031/FR-002, on the same screen.

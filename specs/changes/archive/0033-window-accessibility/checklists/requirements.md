@@ -1,6 +1,6 @@
 # Requirements checklist: 0033-window-accessibility
 
-Spec: `specs/changes/0033-window-accessibility/SPEC.md` · Status: approved · Shape: full · Date: 2026-11-30 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker. Every requirement id that the spec cites was checked against the specs on this branch.
+Spec: `specs/changes/archive/0033-window-accessibility/SPEC.md` · Status: shipped · Shape: full · Date: 2026-11-30 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker. Every requirement id that the spec cites was checked against the specs on this branch.
 
 ## Checklist
 

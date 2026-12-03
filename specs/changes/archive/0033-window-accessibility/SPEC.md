@@ -1,8 +1,8 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: window-accessibility
-plan: specs/changes/0031-window-regions/PLAN.md
+plan: specs/changes/archive/0031-window-regions/PLAN.md
 supersedes:
 ---
 
