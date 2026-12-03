@@ -2,4 +2,4 @@
 
 mod schedule_application_error;
 
-pub use schedule_application_error::{ScheduleApplicationError, SwitchRefusal};
+pub use schedule_application_error::{ConflictReason, ScheduleApplicationError, SwitchRefusal};

@@ -4,6 +4,8 @@
 //! daylight saving, every-N-hours), and the rules each field must meet. No
 //! I/O: the zone comes in through `ZoneSource` and the time as a parameter.
 
+mod actor;
+mod change;
 mod due;
 mod repeat;
 mod schedule;
@@ -12,11 +14,13 @@ mod target;
 mod validation;
 mod zone_source;
 
+pub use actor::{Actor, Changer};
+pub use change::{ChangeKind, ScheduleChange};
 pub use due::{
     DueWindow, MAX_STEPS, Missed, Split, TAIL_LEN, classify, due_times_in, next_due_after,
 };
 pub use repeat::{Repeat, parse_time, parse_weekday, time_text, weekday_code};
-pub use schedule::{OffReason, Schedule};
+pub use schedule::{FIRST_VERSION, OffReason, SWITCH_FIELD, Schedule, TEMP_WORKTREE_FIELD};
 pub use schedule_cap::{ScheduleCap, ScheduleCapError};
 pub use target::{DEFAULT_OWN_WORKTREE, LastTemp, Target, TempTemplate};
 pub use validation::{

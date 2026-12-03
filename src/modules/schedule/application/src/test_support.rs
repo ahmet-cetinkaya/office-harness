@@ -8,20 +8,24 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use jiff::civil::time;
 use jiff::tz::TimeZone;
 use kernel::{AgentId, ScheduleId, Timestamp};
-use schedule_domain::{LastTemp, Repeat, Schedule, ScheduleCap, Target, ZoneSource};
+use schedule_domain::{
+    Actor, ChangeKind, LastTemp, Repeat, Schedule, ScheduleCap, ScheduleChange, Target, ZoneSource,
+};
 
+use crate::common::errors::ConflictReason;
 use crate::common::errors::ScheduleApplicationError;
 use crate::common::interfaces::{
-    CommandCheck, ParentCheck, ParentStanding, ScheduleCapSource, ScheduleClock, ScheduleStore,
-    TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, SaveLimits, ScheduleCapSource,
+    ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
 };
 use crate::common::models::{HISTORY_LIMIT, NewRun, RunId, RunOutcome, RunResult, ScheduleRun};
-use crate::services::ScheduleService;
+use crate::services::{ScheduleService, ScheduleServicePorts};
 
 #[derive(Default)]
 struct Rows {
     schedules: Vec<Schedule>,
     runs: Vec<ScheduleRun>,
+    changes: Vec<ScheduleChange>,
     last_run_id: i64,
 }
 
@@ -61,7 +65,9 @@ impl ScheduleStore for MemoryStore {
             });
         }
         if let Some(row) = rows.schedules.iter_mut().find(|row| row.id == schedule.id) {
+            let kept = (row.maker.clone(), row.last_changer.clone(), row.version);
             *row = schedule.clone();
+            (row.maker, row.last_changer, row.version) = kept;
         } else {
             if rows.schedules.len() >= cap.get() as usize {
                 return Err(ScheduleApplicationError::CapReached { cap: cap.get() });
@@ -71,12 +77,78 @@ impl ScheduleStore for MemoryStore {
         Ok(())
     }
 
-    fn delete(&self, id: ScheduleId) -> Result<bool, ScheduleApplicationError> {
+    fn save_change(
+        &self,
+        schedule: &Schedule,
+        change: &ScheduleChange,
+        limits: SaveLimits,
+    ) -> Result<(), ScheduleApplicationError> {
         let mut rows = self.rows();
-        let before = rows.schedules.len();
+        let key = schedule.name.to_lowercase();
+        if rows
+            .schedules
+            .iter()
+            .any(|row| row.id != schedule.id && row.name.to_lowercase() == key)
+        {
+            return Err(ScheduleApplicationError::NameTaken {
+                name: schedule.name.clone(),
+            });
+        }
+        if change.kind == ChangeKind::Made {
+            let cap = limits.cap.get();
+            if rows.schedules.len() >= cap as usize {
+                return Err(ScheduleApplicationError::CapReached { cap });
+            }
+            let made = |row: &&Schedule| {
+                schedule.maker.agent_id().is_some() && row.maker == schedule.maker
+            };
+            if rows.schedules.iter().filter(made).count() >= limits.per_agent_cap as usize {
+                return Err(ScheduleApplicationError::PerAgentCapReached {
+                    cap: limits.per_agent_cap,
+                });
+            }
+            rows.schedules.push(schedule.clone());
+        } else {
+            let Some(row) = rows.schedules.iter_mut().find(|row| row.id == schedule.id) else {
+                return Err(ScheduleApplicationError::Conflict(ConflictReason::Deleted));
+            };
+            if row.version + 1 != schedule.version {
+                return Err(ScheduleApplicationError::Conflict(ConflictReason::Changed));
+            }
+            *row = schedule.clone();
+        }
+        rows.changes.push(change.clone());
+        Ok(())
+    }
+
+    fn changes(&self, id: ScheduleId) -> Result<Vec<ScheduleChange>, ScheduleApplicationError> {
+        let mut changes: Vec<ScheduleChange> = self
+            .rows()
+            .changes
+            .iter()
+            .filter(|change| change.schedule_id == id)
+            .cloned()
+            .collect();
+        changes.reverse();
+        Ok(changes)
+    }
+
+    fn delete(
+        &self,
+        id: ScheduleId,
+        expected_version: Option<u32>,
+    ) -> Result<bool, ScheduleApplicationError> {
+        let mut rows = self.rows();
+        let Some(row) = rows.schedules.iter().find(|row| row.id == id) else {
+            return Ok(false);
+        };
+        if expected_version.is_some_and(|version| version != row.version) {
+            return Err(ScheduleApplicationError::Conflict(ConflictReason::Changed));
+        }
         rows.schedules.retain(|row| row.id != id);
         rows.runs.retain(|run| run.schedule_id != id);
-        Ok(rows.schedules.len() != before)
+        rows.changes.retain(|change| change.schedule_id != id);
+        Ok(true)
     }
 
     fn record_run(&self, run: &NewRun) -> Result<RunId, ScheduleApplicationError> {
@@ -179,6 +251,33 @@ impl ScheduleClock for SetClock {
 
 pub struct FixedCap(pub u32);
 
+pub struct FixedAgentCap(pub u32);
+
+impl AgentCapSource for FixedAgentCap {
+    fn per_agent_cap(&self) -> u32 {
+        self.0
+    }
+}
+
+/// One agent reaches the schedules whose target, or new-temp parent, is in the
+/// set, and whose maker is the person or that agent; every other agent reaches
+/// nothing.
+pub struct ReachSet {
+    pub agent: AgentId,
+    pub destinations: HashSet<AgentId>,
+}
+
+impl ScheduleReach for ReachSet {
+    fn reaches(&self, agent: AgentId, target: &Target, maker: &Actor) -> bool {
+        let destination = match target {
+            Target::Agent(id) => *id,
+            Target::NewTemp(template) => template.parent,
+        };
+        let maker_in_reach = maker.agent_id().is_none_or(|id| id == agent);
+        agent == self.agent && maker_in_reach && self.destinations.contains(&destination)
+    }
+}
+
 impl ScheduleCapSource for FixedCap {
     fn cap(&self) -> ScheduleCap {
         ScheduleCap::new(i64::from(self.0)).unwrap_or_default()
@@ -252,8 +351,29 @@ pub fn team_lead() -> AgentId {
     AgentId::from_u128(70)
 }
 
+pub fn other_team_lead() -> AgentId {
+    AgentId::from_u128(72)
+}
+
 pub fn member() -> AgentId {
     AgentId::from_u128(71)
+}
+
+/// An agent whose reach is the target and the team lead of the fixtures.
+pub fn lead_agent() -> AgentId {
+    AgentId::from_u128(80)
+}
+
+/// A lead that reaches nothing.
+pub fn other_agent() -> AgentId {
+    AgentId::from_u128(81)
+}
+
+pub fn agent_requester(id: AgentId) -> Actor {
+    Actor::Agent {
+        id,
+        name: "Lead".to_owned(),
+    }
 }
 
 pub fn utc() -> TimeZone {
@@ -266,26 +386,37 @@ pub struct Fixture {
     pub clock: Arc<SetClock>,
 }
 
-pub fn fixture_with_cap(cap: u32) -> Fixture {
+pub const PER_AGENT_CAP: u32 = 3;
+
+pub fn fixture_with_caps(cap: u32, per_agent_cap: u32) -> Fixture {
     let store = Arc::new(MemoryStore::default());
     let clock = Arc::new(SetClock(Mutex::new(NOW)));
-    let service = ScheduleService::new(
-        store.clone(),
-        clock.clone(),
-        Arc::new(FixedCap(cap)),
-        Arc::new(KnownAgents(HashSet::from([target_agent_id()]))),
-        Arc::new(KnownParents {
-            team_leads: HashSet::from([team_lead()]),
+    let service = ScheduleService::new(ScheduleServicePorts {
+        store: store.clone(),
+        clock: clock.clone(),
+        cap: Arc::new(FixedCap(cap)),
+        agent_cap: Arc::new(FixedAgentCap(per_agent_cap)),
+        reach: Arc::new(ReachSet {
+            agent: lead_agent(),
+            destinations: HashSet::from([target_agent_id(), team_lead(), other_team_lead()]),
+        }),
+        targets: Arc::new(KnownAgents(HashSet::from([target_agent_id()]))),
+        parents: Arc::new(KnownParents {
+            team_leads: HashSet::from([team_lead(), other_team_lead()]),
             members: HashSet::from([member()]),
         }),
-        Arc::new(RefusesOneCommand),
-        Arc::new(FixedZone(utc())),
-    );
+        commands: Arc::new(RefusesOneCommand),
+        zone: Arc::new(FixedZone(utc())),
+    });
     Fixture {
         service,
         store,
         clock,
     }
+}
+
+pub fn fixture_with_cap(cap: u32) -> Fixture {
+    fixture_with_caps(cap, PER_AGENT_CAP)
 }
 
 pub fn fixture() -> Fixture {
