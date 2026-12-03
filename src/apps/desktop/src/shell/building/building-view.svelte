@@ -126,7 +126,6 @@
       desk,
       floor.teamName,
       projectNameOf(desk.agent, office.projects),
-
       itemOfAgent.get(desk.agentId),
       needsYou.now,
     );
