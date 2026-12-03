@@ -3,6 +3,7 @@
 use jiff::civil::{Weekday, date, time};
 
 use super::*;
+use crate::DEFAULT_OWN_WORKTREE;
 
 fn zone() -> TimeZone {
     TimeZone::get("America/New_York").expect("zone")
@@ -205,4 +206,74 @@ fn a_name_is_trimmed_and_kept_in_normalization_form_c() {
     // "e" with a combining acute accent becomes the one letter "\u{e9}".
     assert_eq!(normalize_name("Cafe\u{301}"), "Caf\u{e9}");
     assert_eq!(normalize_name("   "), "");
+}
+
+fn template() -> TempTemplate {
+    TempTemplate {
+        parent: kernel::AgentId::from_u128(7),
+        cli_command: "claude".to_owned(),
+        working_folder: "/work".to_owned(),
+        own_worktree: DEFAULT_OWN_WORKTREE,
+    }
+}
+
+#[test]
+fn a_good_template_passes_and_an_own_worktree_is_on_by_default() {
+    let template = template();
+    assert_eq!(validate_template(&template), []);
+    assert_eq!(template.own_worktree, DEFAULT_OWN_WORKTREE);
+}
+
+#[test]
+fn a_blank_command_or_folder_is_named_with_its_field() {
+    for blank in ["", "   ", "\t"] {
+        let mut broken = template();
+        broken.cli_command = blank.to_owned();
+        assert_eq!(
+            validate_template(&broken),
+            [error("temp_cli_command", Rule::Blank)],
+            "{blank:?}"
+        );
+        let mut broken = template();
+        broken.working_folder = blank.to_owned();
+        assert_eq!(
+            validate_template(&broken),
+            [error("temp_working_folder", Rule::Blank)],
+            "{blank:?}"
+        );
+    }
+}
+
+#[test]
+fn every_blank_template_field_is_named_in_field_order() {
+    let mut broken = template();
+    broken.cli_command.clear();
+    broken.working_folder.clear();
+    assert_eq!(
+        validate_template(&broken),
+        [
+            error("temp_cli_command", Rule::Blank),
+            error("temp_working_folder", Rule::Blank)
+        ]
+    );
+}
+
+#[test]
+fn the_new_rules_read_as_the_person_sees_them() {
+    assert_eq!(
+        Rule::ParentMissing.to_string(),
+        "must name an agent that exists"
+    );
+    assert_eq!(Rule::ParentNotTeamLead.to_string(), "must name a team lead");
+    assert_eq!(
+        Rule::FolderMissing.to_string(),
+        "must be an existing folder"
+    );
+    assert_eq!(
+        Rule::CommandRefused {
+            reason: "has a space"
+        }
+        .to_string(),
+        "has a space"
+    );
 }

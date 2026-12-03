@@ -12,7 +12,8 @@ use schedule_application::common::models::{
     HISTORY_LIMIT, NewRun, RunId, RunOutcome, RunResult, RunVia, ScheduleRun,
 };
 use schedule_domain::{
-    OffReason, Repeat, Schedule, ScheduleCap, parse_time, parse_weekday, time_text, weekday_code,
+    LastTemp, OffReason, Repeat, Schedule, ScheduleCap, Target, TempTemplate, parse_time,
+    parse_weekday, time_text, weekday_code,
 };
 
 /// One shared SQLite connection, the way the host app hands the database to
@@ -21,18 +22,26 @@ pub type SharedHandle = Arc<Mutex<Connection>>;
 
 const SELECT_SCHEDULE: &str = "SELECT id, name, text, target_agent_id, repeat_kind, repeat_date, \
      repeat_time, repeat_days, repeat_hours, switched_on, anchor, next_due, last_handled_due, \
-     last_missed, off_reason, notified_since_success FROM schedule_schedules";
-const SELECT_RUN: &str = "SELECT id, schedule_id, due, started, via, result, reason, queue_entry \
-     FROM schedule_runs";
+     last_missed, off_reason, notified_since_success, target_kind, temp_parent_id, \
+     temp_cli_command, temp_working_folder, temp_own_worktree, last_temp_id, last_temp_name \
+     FROM schedule_schedules";
+const SELECT_RUN: &str = "SELECT id, schedule_id, due, started, via, result, reason, queue_entry, \
+     temp_id, temp_name FROM schedule_runs";
 const UPSERT_SCHEDULE: &str = "INSERT INTO schedule_schedules \
      (id, name, name_key, text, target_agent_id, repeat_kind, repeat_date, repeat_time, \
       repeat_days, repeat_hours, switched_on, anchor, next_due, last_handled_due, last_missed, \
-      off_reason, notified_since_success) \
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) \
+      off_reason, notified_since_success, target_kind, temp_parent_id, temp_cli_command, \
+      temp_working_folder, temp_own_worktree, last_temp_id, last_temp_name) \
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
+      ?19, ?20, ?21, ?22, ?23, ?24) \
      ON CONFLICT(id) DO UPDATE SET name = ?2, name_key = ?3, text = ?4, target_agent_id = ?5, \
       repeat_kind = ?6, repeat_date = ?7, repeat_time = ?8, repeat_days = ?9, repeat_hours = ?10, \
       switched_on = ?11, anchor = ?12, next_due = ?13, last_handled_due = ?14, last_missed = ?15, \
-      off_reason = ?16, notified_since_success = ?17";
+      off_reason = ?16, notified_since_success = ?17, target_kind = ?18, temp_parent_id = ?19, \
+      temp_cli_command = ?20, temp_working_folder = ?21, temp_own_worktree = ?22, \
+      last_temp_id = ?23, last_temp_name = ?24";
+const KIND_AGENT: &str = "agent";
+const KIND_NEW_TEMP: &str = "new_temp";
 const DAY_SEPARATOR: &str = ",";
 
 fn corrupt(field: &'static str, text: &str) -> ScheduleApplicationError {
@@ -145,11 +154,96 @@ fn decode_repeat(columns: &RepeatColumns, kind: &str) -> Result<Repeat, Schedule
     }
 }
 
+/// The target and the last temp as the columns that hold them.
+#[derive(Default)]
+struct TargetColumns {
+    kind: String,
+    agent_id: Option<String>,
+    parent_id: Option<String>,
+    cli_command: Option<String>,
+    working_folder: Option<String>,
+    own_worktree: Option<bool>,
+    last_temp_id: Option<String>,
+    last_temp_name: Option<String>,
+}
+
+fn encode_target(target: &Target, last_temp: Option<&LastTemp>) -> TargetColumns {
+    let last = TargetColumns {
+        last_temp_id: last_temp.map(|temp| temp.id.to_string()),
+        last_temp_name: last_temp.map(|temp| temp.name.clone()),
+        ..TargetColumns::default()
+    };
+    match target {
+        Target::Agent(agent_id) => TargetColumns {
+            kind: KIND_AGENT.to_owned(),
+            agent_id: Some(agent_id.to_string()),
+            last_temp_id: None,
+            last_temp_name: None,
+            ..last
+        },
+        Target::NewTemp(template) => TargetColumns {
+            kind: KIND_NEW_TEMP.to_owned(),
+            parent_id: Some(template.parent.to_string()),
+            cli_command: Some(template.cli_command.clone()),
+            working_folder: Some(template.working_folder.clone()),
+            own_worktree: Some(template.own_worktree),
+            ..last
+        },
+    }
+}
+
+fn parse_agent_id(
+    field: &'static str,
+    text: Option<&str>,
+) -> Result<AgentId, ScheduleApplicationError> {
+    let text = text.ok_or_else(|| corrupt(field, "missing"))?;
+    text.parse::<AgentId>()
+        .map_err(|error| corrupt(field, &error.to_string()))
+}
+
+fn decode_target(columns: &TargetColumns) -> Result<Target, ScheduleApplicationError> {
+    match columns.kind.as_str() {
+        KIND_AGENT => Ok(Target::Agent(parse_agent_id(
+            "target",
+            columns.agent_id.as_deref(),
+        )?)),
+        KIND_NEW_TEMP => Ok(Target::NewTemp(TempTemplate {
+            parent: parse_agent_id("temp parent", columns.parent_id.as_deref())?,
+            cli_command: columns
+                .cli_command
+                .clone()
+                .ok_or_else(|| corrupt("temp cli command", "missing"))?,
+            working_folder: columns
+                .working_folder
+                .clone()
+                .ok_or_else(|| corrupt("temp working folder", "missing"))?,
+            own_worktree: columns
+                .own_worktree
+                .ok_or_else(|| corrupt("temp own worktree", "missing"))?,
+        })),
+        other => Err(corrupt("target kind", other)),
+    }
+}
+
+fn decode_temp(
+    id: Option<&str>,
+    name: Option<&String>,
+) -> Result<Option<LastTemp>, ScheduleApplicationError> {
+    match (id, name) {
+        (Some(id), Some(name)) => Ok(Some(LastTemp {
+            id: parse_agent_id("last temp", Some(id))?,
+            name: name.clone(),
+        })),
+        (None, None) => Ok(None),
+        _ => Err(corrupt("last temp", "half set")),
+    }
+}
+
 struct ScheduleRow {
     id: String,
     name: String,
     text: String,
-    target: String,
+    target: TargetColumns,
     kind: String,
     repeat: RepeatColumns,
     switched_on: bool,
@@ -167,7 +261,16 @@ impl ScheduleRow {
             id: row.get(0)?,
             name: row.get(1)?,
             text: row.get(2)?,
-            target: row.get(3)?,
+            target: TargetColumns {
+                agent_id: row.get(3)?,
+                kind: row.get(16)?,
+                parent_id: row.get(17)?,
+                cli_command: row.get(18)?,
+                working_folder: row.get(19)?,
+                own_worktree: row.get(20)?,
+                last_temp_id: row.get(21)?,
+                last_temp_name: row.get(22)?,
+            },
             kind: row.get(4)?,
             repeat: RepeatColumns {
                 kind: "",
@@ -200,10 +303,7 @@ impl ScheduleRow {
                 .map_err(|error| corrupt("schedule id", &error.to_string()))?,
             name: self.name,
             text: self.text,
-            target: self
-                .target
-                .parse::<AgentId>()
-                .map_err(|error| corrupt("target", &error.to_string()))?,
+            target: decode_target(&self.target)?,
             repeat: decode_repeat(&self.repeat, &self.kind)?,
             switched_on: self.switched_on,
             anchor: Timestamp::from_unix_millis(self.anchor),
@@ -212,6 +312,10 @@ impl ScheduleRow {
             last_missed: millis(self.last_missed),
             off_reason,
             notified_since_success: self.notified_since_success,
+            last_temp: decode_temp(
+                self.target.last_temp_id.as_deref(),
+                self.target.last_temp_name.as_ref(),
+            )?,
         })
     }
 }
@@ -225,6 +329,8 @@ struct RunRow {
     result: Option<String>,
     reason: Option<String>,
     queue_entry: Option<String>,
+    temp_id: Option<String>,
+    temp_name: Option<String>,
 }
 
 impl RunRow {
@@ -238,6 +344,8 @@ impl RunRow {
             result: row.get(5)?,
             reason: row.get(6)?,
             queue_entry: row.get(7)?,
+            temp_id: row.get(8)?,
+            temp_name: row.get(9)?,
         })
     }
 
@@ -265,6 +373,7 @@ impl RunRow {
             started: Timestamp::from_unix_millis(self.started),
             via: RunVia::parse(&self.via).ok_or_else(|| corrupt("run via", &self.via))?,
             outcome,
+            temp: decode_temp(self.temp_id.as_deref(), self.temp_name.as_ref())?,
         })
     }
 }
@@ -333,6 +442,7 @@ fn save_schedule(
         }
     }
     let repeat = encode_repeat(&schedule.repeat);
+    let target = encode_target(&schedule.target, schedule.last_temp.as_ref());
     let millis = |value: Option<Timestamp>| value.map(Timestamp::as_unix_millis);
     transaction.execute(
         UPSERT_SCHEDULE,
@@ -341,7 +451,7 @@ fn save_schedule(
             schedule.name,
             name_key,
             schedule.text,
-            schedule.target.to_string(),
+            target.agent_id,
             repeat.kind,
             repeat.date,
             repeat.time,
@@ -354,6 +464,13 @@ fn save_schedule(
             millis(schedule.last_missed),
             schedule.off_reason.map(OffReason::as_str),
             schedule.notified_since_success,
+            target.kind,
+            target.parent_id,
+            target.cli_command,
+            target.working_folder,
+            target.own_worktree,
+            target.last_temp_id,
+            target.last_temp_name,
         ],
     )?;
     transaction.commit()?;
@@ -481,6 +598,21 @@ impl ScheduleStore for ScheduleRepository {
                     RunResult::Waiting.as_str(),
                     outcome.result.settles_a_waiting_run()
                 ],
+            )
+            .map_err(|error| storage_failure(&error))?;
+        Ok(changed > 0)
+    }
+
+    fn record_run_temp(
+        &self,
+        id: RunId,
+        temp: &LastTemp,
+    ) -> Result<bool, ScheduleApplicationError> {
+        let changed = self
+            .connection()
+            .execute(
+                "UPDATE schedule_runs SET temp_id = ?2, temp_name = ?3 WHERE id = ?1",
+                params![id.0, temp.id.to_string(), temp.name],
             )
             .map_err(|error| storage_failure(&error))?;
         Ok(changed > 0)

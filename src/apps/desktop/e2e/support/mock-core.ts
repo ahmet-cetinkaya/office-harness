@@ -2341,14 +2341,15 @@ export async function installMockCore(
         }
         case "schedule.run_now": {
           const schedule = findSchedule(fields.schedule_id);
-          if (schedule.off_reason === "target_deleted") {
-            refuse(
-              "refused",
-              "its target was deleted; edit the schedule to name another target",
-            );
+          if (
+            schedule.off_reason !== null &&
+            schedule.off_reason !== "time_missed"
+          ) {
+            refuse("refused", SWITCH_REFUSALS[schedule.off_reason]);
           }
           const runs = (office.scheduleRuns[schedule.id] ??= []);
           const now = Date.now();
+          const temp = makeScheduledTemp(schedule);
           runs.unshift({
             id: office.nextId++,
             schedule_id: schedule.id,
@@ -2357,7 +2358,9 @@ export async function installMockCore(
             via: "now",
             result: "submitted",
             reason: null,
+            temp,
           });
+          if (temp !== null) schedule.last_temp = temp;
           pushEvent({ type: "schedule.changed", schedule });
           return { schedule_id: schedule.id };
         }
@@ -2852,6 +2855,8 @@ export async function installMockCore(
         "its target was deleted; edit the schedule to name another target",
       time_missed:
         "the office switched it off because its time was missed; edit it to name a new time",
+      parent_removed:
+        "its parent was deleted or removed; edit the schedule to name another parent",
     };
     const ONCE_PASSED =
       "its once time has passed; edit the schedule to name a future time";
@@ -2970,6 +2975,110 @@ export async function installMockCore(
       }
       return null;
     };
+    // The fields of a new-temp target, with the server's rule codes. A folder
+    // that holds "missing" and a command that starts with "rm" are the
+    // refusals that a test can trigger.
+    const newTempFailures = (fields: Record<string, unknown>) => {
+      const failure = (field: string, rule: string, message: string) => ({
+        field,
+        rule,
+        message,
+      });
+      const leadIds = treeOf().teams.map((team) => team.lead.id);
+      const parentId = fields.parent_agent_id;
+      const command = String(fields.cli_command ?? "").trim();
+      const folder = String(fields.working_folder ?? "").trim();
+      const parentFailure = !office.agents.some(
+        (known) => known.id === parentId,
+      )
+        ? failure(
+            "parent_agent_id",
+            "parent_missing",
+            "must name an agent that exists",
+          )
+        : !leadIds.includes(String(parentId))
+          ? failure(
+              "parent_agent_id",
+              "parent_not_team_lead",
+              "must be a team lead",
+            )
+          : null;
+      const commandFailure =
+        command === ""
+          ? failure("cli_command", "blank", "must not be blank")
+          : command.startsWith("rm")
+            ? failure(
+                "cli_command",
+                "command_refused",
+                "rm is not a CLI program of the office",
+              )
+            : null;
+      const folderFailure =
+        folder === ""
+          ? failure("working_folder", "blank", "must not be blank")
+          : folder.includes("missing")
+            ? failure(
+                "working_folder",
+                "folder_missing",
+                "must be a folder that exists",
+              )
+            : null;
+      return [parentFailure, commandFailure, folderFailure];
+    };
+    const targetFailures = (fields: Record<string, unknown>) => {
+      if (fields.target_kind === undefined || fields.target_kind === "agent") {
+        return [
+          office.agents.some((agent) => agent.id === fields.target_agent_id)
+            ? null
+            : {
+                field: "target",
+                rule: "target_missing",
+                message: "must name an agent that exists",
+              },
+        ];
+      }
+      if (fields.target_kind === "new_temp") return newTempFailures(fields);
+      return [
+        {
+          field: "target_kind",
+          rule: "unknown",
+          message: "must be agent or new_temp",
+        },
+      ];
+    };
+    // A run of a new-temp schedule makes a temp that the schedule created.
+    const makeScheduledTemp = (schedule: Schedule) => {
+      if (schedule.target_kind !== "new_temp") return null;
+      const agent = createAgentRow({
+        name: `${schedule.name}-${office.nextId}`,
+        command: schedule.cli_command,
+        working_folder: schedule.working_folder,
+        temp: true,
+        objective: schedule.text,
+      });
+      agent.temp = {
+        objective: schedule.text,
+        creator: `schedule:${schedule.id}`,
+        creator_label: schedule.name,
+      };
+      pushEvent({ type: "agent.changed", agent });
+      pushEvent({ type: "temp.changed" });
+      return { id: agent.id, name: agent.name };
+    };
+    const scheduleTarget = (fields: Record<string, unknown>) =>
+      fields.target_kind === "new_temp"
+        ? {
+            target_kind: "new_temp" as const,
+            target_agent_id: null,
+            parent_agent_id: String(fields.parent_agent_id),
+            cli_command: String(fields.cli_command).trim(),
+            working_folder: String(fields.working_folder).trim(),
+            own_worktree: fields.own_worktree !== false,
+          }
+        : {
+            target_kind: "agent" as const,
+            target_agent_id: String(fields.target_agent_id),
+          };
     const saveSchedule = (fields: Record<string, unknown>) => {
       const repeat = fields.repeat as ScheduleRepeat;
       const isOn = fields.on === true;
@@ -2977,13 +3086,7 @@ export async function installMockCore(
         textFailure("name", fields.name, 100),
         textFailure("text", fields.text, 8192),
         repeatFailure(repeat, isOn),
-        office.agents.some((agent) => agent.id === fields.target_agent_id)
-          ? null
-          : {
-              field: "target",
-              rule: "target_missing",
-              message: "must name an agent that exists",
-            },
+        ...targetFailures(fields),
       ].filter((failure): failure is FieldFailure => failure !== null);
       if (failures.length > 0) {
         refuse(
@@ -3017,13 +3120,14 @@ export async function installMockCore(
         id: existing?.id ?? `schedule-${office.nextId++}`,
         name,
         text: String(fields.text),
-        target_agent_id: String(fields.target_agent_id),
+        ...scheduleTarget(fields),
         repeat,
         on: isOn,
         next_due: isOn ? nextDue(repeat, Date.now()) : null,
         last_handled_due: existing?.last_handled_due ?? null,
         last_missed: existing?.last_missed ?? null,
         off_reason: null,
+        last_temp: existing?.last_temp ?? null,
       };
       office.schedules = [
         ...office.schedules.filter((known) => known.id !== schedule.id),

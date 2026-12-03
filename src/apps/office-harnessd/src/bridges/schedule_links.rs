@@ -4,7 +4,19 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use hierarchy_application::common::ports::{ScheduledOutcome, ScheduledOutcomes};
-use kernel::ScheduleId;
+use kernel::{AgentId, ScheduleId};
+use schedule_domain::{Schedule, Target};
+
+/// The agent that stays with a schedule: the target of an agent schedule, the
+/// parent of a new-temp schedule. Its record holds the entries of the person's
+/// actions on the schedule and of the runs that created no temp (0034 A10).
+#[must_use]
+pub fn lasting_agent(schedule: &Schedule) -> AgentId {
+    match &schedule.target {
+        Target::Agent(agent) => *agent,
+        Target::NewTemp(template) => template.parent,
+    }
+}
 
 /// The name that each schedule had at its last run. The action record names a
 /// schedule by this label also after a rename or a delete (0025 D7), and the

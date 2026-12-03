@@ -14,6 +14,10 @@ pub enum SwitchRefusal {
     TargetDeleted,
     #[error("the office switched it off because its time was missed; edit it to name a new time")]
     TimeMissed,
+    #[error(
+        "the office switched it off because its parent was deleted or removed; edit it to name another parent"
+    )]
+    ParentRemoved,
 }
 
 impl From<OffReason> for SwitchRefusal {
@@ -21,6 +25,7 @@ impl From<OffReason> for SwitchRefusal {
         match reason {
             OffReason::TargetDeleted => Self::TargetDeleted,
             OffReason::TimeMissed => Self::TimeMissed,
+            OffReason::ParentRemoved => Self::ParentRemoved,
         }
     }
 }

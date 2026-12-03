@@ -1364,15 +1364,19 @@ impl StoppedWorld {
 /// The real server binary that the fake CLIs run as the helper.
 const HELPER: &str = env!("CARGO_BIN_EXE_office-harnessd");
 
-/// Places an agent through the same store the server built.
-fn place(world: &World, agent_id: &str, role: Role, parent: Option<&str>) {
+/// The hierarchy store that the server built, opened a second time.
+fn hierarchy_store(world: &World) -> Arc<dyn HierarchyStore> {
     let connection = rusqlite::Connection::open(world.office.serving.office.config.database_path())
         .expect("database");
-    let store: Arc<dyn HierarchyStore> = Arc::new(HierarchyRepository::new(
+    Arc::new(HierarchyRepository::new(
         SharedConnection::new(connection).handle(),
         AgentPlaces::new(),
-    ));
-    PlaceAgentHandler::new(store)
+    ))
+}
+
+/// Places an agent through the same store the server built.
+fn place(world: &World, agent_id: &str, role: Role, parent: Option<&str>) {
+    PlaceAgentHandler::new(hierarchy_store(world))
         .handle(PlaceAgentRequest {
             agent_id: agent_id.parse().expect("agent id"),
             role,
@@ -1618,5 +1622,745 @@ async fn twelve_schedules_due_in_the_same_minute_for_agents_that_wait_all_run() 
     for name in &names {
         world.wait_for_typed(name, "go\r").await;
     }
+    world.stop().await;
+}
+
+// ---- Scheduled temps (0034) ----
+
+const TEMP_COMMAND: &str = "cli-temp";
+const TEXT_OF_THE_TEMP: &str = "print hello";
+const TYPED_OF_THE_TEMP: &str = "print hello\r";
+const DAY: i64 = 24 * HOUR;
+
+/// A CLI that hands its session's environment to the records, prints a
+/// prompt, and keeps what is typed to it, as the temps of a run do.
+fn temp_cli_body(records: &Path) -> String {
+    let folder = records.display();
+    format!(
+        "env > {folder}/temp-$$.part\nmv {folder}/temp-$$.part {folder}/temp-$$.env\n\
+         echo ready\nstty raw echo\ncat >> {folder}/typed-temp"
+    )
+}
+
+/// Makes `lead` the lead of a new team, so the members that a run creates sit
+/// under it.
+fn give_team(world: &World, lead: &str) {
+    hierarchy_application::CreateTeamHandler::new(
+        hierarchy_store(world),
+        Arc::new(office_harnessd::bridges::SystemClock),
+    )
+    .handle(
+        &hierarchy_application::commands::create_team::CreateTeamRequest {
+            name: format!("{lead} team"),
+            project_id: None,
+            lead_agent_id: lead.parse().expect("agent id"),
+        },
+    )
+    .expect("team");
+}
+
+/// The save of a new-temp schedule that is on, with the CLI of the tests and
+/// no own worktree; a test changes the fields it is about.
+fn temp_fields(name: &str, parent: &str, folder: &str, repeat: &Value) -> Value {
+    json!({
+        "name": name,
+        "text": TEXT_OF_THE_TEMP,
+        "target_kind": "new_temp",
+        "parent_agent_id": parent,
+        "cli_command": TEMP_COMMAND,
+        "working_folder": folder,
+        "own_worktree": false,
+        "repeat": repeat,
+        "on": true,
+    })
+}
+
+impl World {
+    /// An office whose fake CLI of the temps is installed.
+    async fn open_for_temps() -> Self {
+        Self::open_for_temps_with(FakeClis::new()).await
+    }
+
+    async fn open_for_temps_with(clis: FakeClis) -> Self {
+        let time = FakeTime::leak(start_of_day());
+        let world = Self::open_with(clis, options(time), time).await;
+        world
+            .office
+            .clis
+            .add(TEMP_COMMAND, &temp_cli_body(&world.records()));
+        world
+    }
+
+    /// An office whose login `PATH` finds the real git, for own worktrees.
+    async fn open_for_temps_with_git() -> Self {
+        let clis = FakeClis::new();
+        let environment = std::env::vars().collect();
+        let git = find_program("git", &environment, Path::new("/")).expect("git is installed");
+        clis.add("git", &format!("exec '{}' \"$@\"", git.display()));
+        Self::open_for_temps_with(clis).await
+    }
+
+    /// A started lead with a team, which a schedule can name as its parent.
+    async fn lead_with_team(&mut self, name: &str) -> String {
+        let lead = self.ready_agent(name).await;
+        give_team(self, &lead);
+        lead
+    }
+
+    async fn saved_temp(&mut self, fields: Value) -> String {
+        let answer = self.client.ask("schedule.save", fields).await;
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer["result"]["schedule"]["id"]
+            .as_str()
+            .expect("id")
+            .to_owned()
+    }
+
+    async fn temp_list(&mut self) -> Value {
+        let answer = self.client.ask("temp.list", json!({})).await;
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer["result"].clone()
+    }
+
+    async fn temps(&mut self) -> Vec<Value> {
+        self.temp_list().await["temps"]
+            .as_array()
+            .expect("temps")
+            .clone()
+    }
+
+    async fn wait_for_temps(&mut self, count: usize) -> Vec<Value> {
+        let deadline = Instant::now() + RESULT_LIMIT;
+        loop {
+            let temps = self.temps().await;
+            if temps.len() == count {
+                return temps;
+            }
+            assert!(Instant::now() < deadline, "{count} temps: {temps:?}");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
+    async fn wait_for_finished(&mut self, count: usize) -> Vec<Value> {
+        let deadline = Instant::now() + RESULT_LIMIT;
+        loop {
+            let finished = self.temp_list().await["finished"]
+                .as_array()
+                .expect("finished")
+                .clone();
+            if finished.len() >= count {
+                return finished;
+            }
+            assert!(Instant::now() < deadline, "{count} finished: {finished:?}");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
+    async fn agent_names(&mut self) -> Vec<String> {
+        let listed = self.client.ask("agent.list", json!({})).await;
+        listed["result"]
+            .as_array()
+            .expect("agents")
+            .iter()
+            .map(|agent| agent["name"].as_str().expect("name").to_owned())
+            .collect()
+    }
+
+    async fn end_temp(&mut self, temp: &Value) {
+        let ended = self
+            .client
+            .ask("temp.end", json!({"agent_id": temp["agent"]["id"]}))
+            .await;
+        assert_eq!(ended["ok"], true, "{ended}");
+    }
+
+    /// The call credential of the newest temp session that is not in `used`.
+    async fn temp_session(&self, used: &mut Vec<PathBuf>) -> (String, String) {
+        let records = self.records();
+        let path = wait_for("a new temp session", || {
+            fs::read_dir(&records)
+                .ok()?
+                .filter_map(|entry| Some(entry.ok()?.path()))
+                .find(|path| {
+                    let name = path.file_name().and_then(|name| name.to_str());
+                    name.is_some_and(|name| {
+                        name.starts_with("temp-")
+                            && Path::new(name)
+                                .extension()
+                                .is_some_and(|extension| extension.eq_ignore_ascii_case("env"))
+                    }) && !used.contains(path)
+                })
+        })
+        .await;
+        used.push(path.clone());
+        let env = fs::read_to_string(&path).expect("environment");
+        let value = |variable: &str| {
+            env.lines()
+                .find_map(|line| line.strip_prefix(&format!("{variable}=")))
+                .expect(variable)
+                .to_owned()
+        };
+        (
+            value("OFFICE_HARNESS_AGENT_TOKEN"),
+            value("OFFICE_HARNESS_SERVER_FILE"),
+        )
+    }
+
+    /// Waits until the history holds `count` rows and the newest has `result`.
+    async fn wait_for_newest_result(&mut self, id: &str, count: usize, result: &str) {
+        let deadline = Instant::now() + RESULT_LIMIT;
+        loop {
+            let runs = self.history(id).await;
+            if runs.len() == count && runs[0]["result"] == result {
+                return;
+            }
+            assert!(Instant::now() < deadline, "{id}: {count} runs: {runs:?}");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
+    /// Waits for the only run of a schedule to leave `waiting`.
+    async fn wait_for_settled_run(&mut self, id: &str) -> Value {
+        let deadline = Instant::now() + RESULT_LIMIT;
+        loop {
+            let runs = self.history(id).await;
+            if let Some(run) = runs
+                .iter()
+                .find(|run| !run["result"].is_null() && run["result"] != "waiting")
+            {
+                return run.clone();
+            }
+            assert!(Instant::now() < deadline, "{id}: {runs:?}");
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
+    async fn holds(&mut self) -> Value {
+        self.client.ask("hold.list", json!({})).await["result"].clone()
+    }
+}
+
+#[tokio::test]
+async fn sc_001_a_run_makes_a_member_temp_in_its_own_worktree_and_types_the_text() {
+    let mut world = World::open_for_temps_with_git().await;
+    let lead = world.lead_with_team("Lead").await;
+    let repository_folder = tempfile::tempdir().expect("repository folder");
+    let repository = repository_folder.path().join("repo");
+    repository_with_a_commit(&repository);
+    let mut fields = temp_fields(
+        "smoke",
+        &lead,
+        repository.to_str().expect("utf-8"),
+        &once_at(start_of_day() + 3 * MINUTE),
+    );
+    fields["own_worktree"] = json!(true);
+    let id = world.saved_temp(fields).await;
+
+    world.time.advance(3 * MINUTE + SECOND);
+
+    let run = world.wait_for_result(&id, "submitted").await;
+    assert_eq!(run["temp"]["name"], "smoke 1", "{run}");
+    world.wait_for_typed("temp", TYPED_OF_THE_TEMP).await;
+    let temps = world.wait_for_temps(1).await;
+    assert_eq!(temps[0]["agent"]["name"], "smoke 1");
+    assert_eq!(temps[0]["agent"]["id"], run["temp"]["id"]);
+    assert_eq!(temps[0]["agent"]["role"], "member");
+    assert_eq!(temps[0]["parent_name"], "Lead");
+    assert!(temps[0]["agent"]["worktree"].is_object(), "{}", temps[0]);
+    assert_eq!(
+        temps[0]["creator_name"],
+        "smoke (schedule, made by the person)"
+    );
+    let schedule = world.schedule(&id).await;
+    assert_eq!(schedule["last_temp"]["name"], "smoke 1", "{schedule}");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn the_creator_label_of_a_temp_stays_after_the_schedule_is_renamed_and_deleted() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("smoke", &lead, &folder, &every_hours(1)))
+        .await;
+    world.time.advance(HOUR + SECOND);
+    world.wait_for_result(&id, "submitted").await;
+    let mut renamed = temp_fields("renamed", &lead, &folder, &every_hours(1));
+    renamed["schedule_id"] = json!(id);
+    world.saved_temp(renamed).await;
+
+    let deleted = world
+        .client
+        .ask("schedule.delete", json!({"schedule_id": id}))
+        .await;
+
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let temps = world.temps().await;
+    assert_eq!(
+        temps[0]["creator_name"],
+        "smoke (schedule, made by the person)"
+    );
+    world.end_temp(&temps[0]).await;
+    let finished = world.wait_for_finished(1).await;
+    assert_eq!(
+        finished[0]["creator_name"],
+        "smoke (schedule, made by the person)"
+    );
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_002_five_daily_runs_make_five_temps_that_end_by_done_and_the_schedule_stays_on() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("nightly", &lead, &folder, &every_hours(24)))
+        .await;
+    let mut used = Vec::new();
+
+    for day in 1..=5_usize {
+        world.time.advance(DAY + SECOND);
+        world.wait_for_newest_result(&id, day, "submitted").await;
+        let (credential, server_file) = world.temp_session(&mut used).await;
+        let done = agent_call(
+            &credential,
+            &server_file,
+            "report.send",
+            &json!({"kind": "done", "text": "finished"}),
+        )
+        .await;
+        assert_eq!(done["ok"], true, "{done}");
+        world.wait_for_finished(day).await;
+        assert_eq!(world.temps().await, Vec::<Value>::new());
+        let schedule = world.schedule(&id).await;
+        assert_eq!(schedule["on"], true, "{schedule}");
+        let next = start_of_day() + (i64::try_from(day).expect("day") + 1) * DAY;
+        assert_eq!(schedule["next_due"], next);
+    }
+
+    assert_eq!(world.schedule_notifications().await, Vec::<Value>::new());
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_003_a_temp_that_works_skips_two_runs_with_one_notice_and_the_next_run_after_its_end_creates()
+ {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("hourly", &lead, &folder, &every_hours(1)))
+        .await;
+    world.time.advance(HOUR + SECOND);
+    world.wait_for_result(&id, "submitted").await;
+
+    for count in 2..=3 {
+        world.time.advance(HOUR);
+        let runs = world.wait_for_runs(&id, count).await;
+        assert_eq!(runs[0]["result"], "skipped", "{runs:?}");
+        let reason = runs[0]["reason"].as_str().expect("reason");
+        assert!(reason.starts_with("previous temp still exists"), "{reason}");
+        assert!(reason.contains("hourly 1"), "{reason}");
+    }
+    assert_eq!(world.temps().await.len(), 1);
+    let notices = world.schedule_notifications().await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert_eq!(notices[0]["agent_name"], "hourly");
+
+    let temps = world.temps().await;
+    world.end_temp(&temps[0]).await;
+    world.wait_for_finished(1).await;
+    world.time.advance(HOUR);
+    world.wait_for_newest_result(&id, 4, "submitted").await;
+    let runs = world.history(&id).await;
+    assert_eq!(runs[0]["temp"]["name"], "hourly 1");
+    assert_eq!(world.temps().await.len(), 1);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_run_now_while_the_first_run_has_no_result_is_skipped() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("now", &lead, &folder, &every_hours(24)))
+        .await;
+
+    for _ in 0..2 {
+        world
+            .client
+            .send("schedule.run_now", json!({"schedule_id": id}))
+            .await;
+    }
+
+    let skipped = world.wait_for_result(&id, "skipped").await;
+    let reason = skipped["reason"].as_str().expect("reason");
+    assert!(
+        reason == "previous run still waiting" || reason.starts_with("previous temp still exists"),
+        "{reason}"
+    );
+    world.wait_for_result(&id, "submitted").await;
+    assert_eq!(world.wait_for_temps(1).await.len(), 1);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_004_the_cap_fails_three_runs_with_its_value_one_notice_and_no_automatic_hold() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    world.client.set_setting("temp_cap", "3").await;
+    world.office.clis.add("cli-person", "echo ready; sleep 30");
+    for number in 1..=3 {
+        let created = world
+            .client
+            .ask(
+                "agent.create",
+                json!({
+                    "name": format!("person {number}"), "command": "cli-person",
+                    "working_folder": world.office.work_path(),
+                    "temp": true, "objective": "job",
+                }),
+            )
+            .await;
+        assert_eq!(created["ok"], true, "{created}");
+    }
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("capped", &lead, &folder, &every_hours(1)))
+        .await;
+
+    for count in 1..=3 {
+        world.time.advance(HOUR + SECOND);
+        let runs = world.wait_for_runs(&id, count).await;
+        assert_eq!(runs[0]["result"], "failed", "{runs:?}");
+        assert!(
+            runs[0]["reason"]
+                .as_str()
+                .expect("reason")
+                .contains("the temp cap is 3"),
+            "{runs:?}"
+        );
+    }
+
+    assert_eq!(world.temps().await.len(), 3, "no temp beyond the cap");
+    assert_eq!(world.schedule_notifications().await.len(), 1);
+    assert_eq!(world.holds().await["agents"], json!([]));
+    assert_eq!(world.schedule(&id).await["on"], true);
+    world.stop().await;
+}
+
+/// Five due runs of a new-temp schedule that a hold refuses: nothing is made,
+/// nothing notifies, and a release makes no run later.
+async fn assert_holds_refuse_the_runs(world: &mut World, id: &str, release: Value) {
+    for count in 1..=5 {
+        world.time.advance(HOUR + SECOND);
+        let runs = world.wait_for_runs(id, count).await;
+        assert_eq!(runs[0]["result"], "refused", "{runs:?}");
+        assert!(runs[0]["reason"].as_str().expect("reason").contains("hold"));
+    }
+    assert_eq!(world.temps().await, Vec::<Value>::new());
+    world.client.ask("hold.release", release).await;
+    tokio::time::sleep(SEVERAL_ROUNDS).await;
+    assert_eq!(world.history(id).await.len(), 5, "no catch-up run");
+    assert_eq!(world.temps().await, Vec::<Value>::new());
+    assert_eq!(world.schedule_notifications().await, Vec::<Value>::new());
+}
+
+#[tokio::test]
+async fn sc_005_an_office_hold_refuses_five_runs_and_makes_no_temp_also_after_the_release() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("held", &lead, &folder, &every_hours(1)))
+        .await;
+    world.client.ask("hold.set", json!({})).await;
+
+    assert_holds_refuse_the_runs(&mut world, &id, json!({})).await;
+
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_005_a_hold_on_the_parent_refuses_five_runs_and_makes_no_temp() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("held", &lead, &folder, &every_hours(1)))
+        .await;
+    world
+        .client
+        .ask("hold.set", json!({"agent_id": lead}))
+        .await;
+
+    assert_holds_refuse_the_runs(&mut world, &id, json!({"agent_id": lead})).await;
+
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_006_deleting_the_parent_switches_the_schedule_off_with_one_notice_and_no_later_run() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let other = world.lead_with_team("Other").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("orphan", &lead, &folder, &every_hours(1)))
+        .await;
+
+    let deleted = world
+        .client
+        .ask("agent.delete", json!({"agent_id": lead}))
+        .await;
+
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while world.schedule(&id).await["off_reason"] != "parent_removed" {
+        assert!(Instant::now() < deadline, "the schedule never went off");
+        tokio::time::sleep(POLL).await;
+    }
+    let off = world.schedule(&id).await;
+    assert_eq!(off["on"], false, "{off}");
+    assert_eq!(off["next_due"], Value::Null);
+    assert_eq!(world.schedule_notifications().await.len(), 1);
+    for _ in 0..3 {
+        world.time.advance(HOUR + SECOND);
+    }
+    tokio::time::sleep(SEVERAL_ROUNDS).await;
+    assert!(world.history(&id).await.is_empty(), "no run follows");
+
+    let refused = world
+        .client
+        .ask("schedule.switch", json!({"schedule_id": id, "on": true}))
+        .await;
+    assert_eq!(error_text(&refused).0, "refused", "{refused}");
+    let mut moved = temp_fields("orphan", &other, &folder, &every_hours(1));
+    moved["schedule_id"] = json!(id);
+    world.saved_temp(moved).await;
+    let back = world.schedule(&id).await;
+    assert_eq!(back["on"], true, "{back}");
+    assert_eq!(back["off_reason"], Value::Null);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_006_a_subtree_delete_that_holds_the_parent_switches_the_schedule_off() {
+    let mut world = World::open_for_temps().await;
+    let ceo = world.ready_agent("Chief").await;
+    let lead = world.ready_agent("Lead").await;
+    place(&world, &ceo, Role::Ceo, None);
+    place(&world, &lead, Role::Lead, Some(&ceo));
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("orphan", &lead, &folder, &every_hours(1)))
+        .await;
+
+    let deleted = world
+        .client
+        .ask(
+            "agent.delete",
+            json!({"agent_id": ceo, "include_descendants": true, "descendant_count": 1}),
+        )
+        .await;
+
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let off = world.schedule(&id).await;
+    assert_eq!(off["off_reason"], "parent_removed", "{off}");
+    assert_eq!(off["on"], false);
+    assert_eq!(world.schedule_notifications().await.len(), 1);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_007_a_restart_makes_no_temp_and_an_interrupted_last_temp_skips_the_next_run() {
+    let time = FakeTime::leak(start_of_day());
+    let mut world = World::open_with(FakeClis::new(), options(time), time).await;
+    world
+        .office
+        .clis
+        .add(TEMP_COMMAND, &temp_cli_body(&world.records()));
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("hourly", &lead, &folder, &every_hours(1)))
+        .await;
+    time.advance(HOUR + SECOND);
+    world.wait_for_result(&id, "submitted").await;
+    world.wait_for_typed("temp", TYPED_OF_THE_TEMP).await;
+
+    let mut world = restart(world, time).await;
+    // The machine was off over the due times of 12:00, 13:00, and 14:00.
+    time.set(start_of_day() + 4 * HOUR + 40 * MINUTE);
+
+    let missed = world.wait_for_result(&id, "missed").await;
+    assert!(
+        missed["reason"]
+            .as_str()
+            .expect("reason")
+            .starts_with("3 runs missed"),
+        "{missed}"
+    );
+    let temps = world.temps().await;
+    assert_eq!(temps.len(), 1, "no temp at the start");
+    assert_eq!(temps[0]["agent"]["status"], "interrupted", "{}", temps[0]);
+    assert_eq!(world.typed("temp"), TYPED_OF_THE_TEMP, "no start, no text");
+
+    time.set(start_of_day() + 5 * HOUR + 10 * SECOND);
+    let skipped = world.wait_for_result(&id, "skipped").await;
+    let reason = skipped["reason"].as_str().expect("reason");
+    assert!(reason.contains("hourly 1"), "{reason}");
+    assert!(reason.contains("interrupted"), "{reason}");
+    assert_eq!(world.temps().await.len(), 1);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_008_a_removed_folder_fails_the_run_and_leaves_nothing_behind() {
+    let mut world = World::open_for_temps_with_git().await;
+    let lead = world.lead_with_team("Lead").await;
+    let parent_folder = tempfile::tempdir().expect("folder");
+    let repository = parent_folder.path().join("repo");
+    repository_with_a_commit(&repository);
+    let mut fields = temp_fields(
+        "gone",
+        &lead,
+        repository.to_str().expect("utf-8"),
+        &every_hours(1),
+    );
+    fields["own_worktree"] = json!(true);
+    let id = world.saved_temp(fields).await;
+    fs::remove_dir_all(&repository).expect("remove the folder");
+
+    world.time.advance(HOUR + SECOND);
+
+    let failed = world.wait_for_result(&id, "failed").await;
+    let reason = failed["reason"].as_str().expect("reason");
+    assert!(
+        reason.contains(repository.to_str().expect("utf-8")),
+        "{reason}"
+    );
+    assert_eq!(world.temps().await, Vec::<Value>::new());
+    assert!(
+        !world
+            .agent_names()
+            .await
+            .iter()
+            .any(|name| name == "gone 1")
+    );
+    assert_eq!(world.schedule(&id).await["on"], true);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_008_a_folder_outside_a_repository_gives_a_temp_without_a_worktree_and_no_failure() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let mut fields = temp_fields("plain", &lead, &folder, &every_hours(1));
+    fields["own_worktree"] = json!(true);
+    let id = world.saved_temp(fields).await;
+
+    world.time.advance(HOUR + SECOND);
+
+    world.wait_for_result(&id, "submitted").await;
+    let temps = world.wait_for_temps(1).await;
+    assert_eq!(temps[0]["agent"]["worktree"], Value::Null, "{}", temps[0]);
+    assert_eq!(world.schedule_notifications().await, Vec::<Value>::new());
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_009_a_cli_that_is_not_signed_in_fails_the_run_and_the_temp_ends_with_its_entry() {
+    let mut world = World::open_for_temps().await;
+    world.office.clis.add_with_status_answer(
+        "claude",
+        "if [ \"$1 $2\" = 'auth status' ]; then printf 'Not logged in.\\n' >&2; exit 1; fi",
+        "echo running; sleep 30",
+    );
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let mut fields = temp_fields("signin", &lead, &folder, &every_hours(1));
+    fields["cli_command"] = json!("claude");
+    let id = world.saved_temp(fields).await;
+
+    world.time.advance(HOUR + SECOND);
+
+    let failed = world.wait_for_result(&id, "failed").await;
+    assert!(
+        failed["reason"]
+            .as_str()
+            .expect("reason")
+            .contains("not signed in"),
+        "{failed}"
+    );
+    world.wait_for_finished(1).await;
+    assert_eq!(world.temps().await, Vec::<Value>::new());
+    let schedule = world.schedule(&id).await;
+    assert_eq!(schedule["on"], true, "{schedule}");
+    assert_eq!(schedule["next_due"], start_of_day() + 2 * HOUR);
+    assert_eq!(world.schedule_notifications().await.len(), 1);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn sc_010_ten_schedules_due_together_with_a_cap_of_8_make_8_temps_and_fail_2() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    world.client.set_setting("temp_cap", "8").await;
+    let folder = world.office.work_path().to_owned();
+    let mut ids = Vec::new();
+    for number in 0..10 {
+        let fields = temp_fields(&format!("s{number}"), &lead, &folder, &every_hours(1));
+        ids.push(world.saved_temp(fields).await);
+    }
+
+    world.time.advance(HOUR + SECOND);
+
+    let (mut submitted, mut failed) = (0, 0);
+    for id in &ids {
+        let run = world.wait_for_settled_run(id).await;
+        match run["result"].as_str().expect("result") {
+            "submitted" => submitted += 1,
+            "failed" => {
+                failed += 1;
+                let reason = run["reason"].as_str().expect("reason");
+                assert!(reason.contains("the temp cap is 8"), "{reason}");
+            }
+            other => panic!("unexpected result {other}: {run}"),
+        }
+        assert_eq!(world.schedule(id).await["on"], true);
+    }
+    assert_eq!((submitted, failed), (8, 2));
+    assert_eq!(world.temps().await.len(), 8);
+    assert_eq!(world.holds().await["agents"], json!([]));
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn the_end_of_a_scheduled_temp_leaves_the_schedule_on_with_its_next_due_time() {
+    let mut world = World::open_for_temps().await;
+    let lead = world.lead_with_team("Lead").await;
+    let folder = world.office.work_path().to_owned();
+    let id = world
+        .saved_temp(temp_fields("ender", &lead, &folder, &every_hours(1)))
+        .await;
+    world.time.advance(HOUR + SECOND);
+    world.wait_for_result(&id, "submitted").await;
+    let before = world.schedule(&id).await;
+    let temps = world.wait_for_temps(1).await;
+
+    world.end_temp(&temps[0]).await;
+
+    world.wait_for_finished(1).await;
+    tokio::time::sleep(SEVERAL_ROUNDS).await;
+    let after = world.schedule(&id).await;
+    assert_eq!(after["on"], true, "{after}");
+    assert_eq!(after["off_reason"], Value::Null);
+    assert_eq!(after["next_due"], before["next_due"]);
+    assert_eq!(world.schedule_notifications().await, Vec::<Value>::new());
     world.stop().await;
 }

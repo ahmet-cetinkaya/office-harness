@@ -321,6 +321,9 @@
         <SchedulesView
           controller={panel.schedules}
           agents={panel.office.snapshot.agents}
+          tree={treeSnapshot.tree}
+          onopenagent={openFrom("schedule")}
+          onopentemps={() => windowStore.openView("temps")}
           highlightName={highlightedScheduleName}
         />
       {:else if shownView === "notifications"}

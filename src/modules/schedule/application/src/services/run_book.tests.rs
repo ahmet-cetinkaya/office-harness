@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use kernel::Timestamp;
+use kernel::{AgentId, Timestamp};
+use schedule_domain::LastTemp;
 
 use super::*;
 use crate::common::models::RunVia;
@@ -155,4 +156,36 @@ fn a_late_waiting_result_never_overwrites_a_submitted_one() {
         store.get_run(id).expect("get").expect("row").outcome,
         Some(outcome(RunResult::Submitted))
     );
+}
+
+#[test]
+fn a_run_keeps_the_temp_it_made_after_it_settles() {
+    let (book, store) = book();
+    let id = book.open(&new_run(None)).expect("open");
+    let temp = LastTemp {
+        id: AgentId::from_u128(9),
+        name: "Report 1".to_owned(),
+    };
+    assert_eq!(store.history(schedule_id()).expect("history")[0].temp, None);
+
+    book.note_temp(id, &temp).expect("note");
+    book.settle(id, &outcome(RunResult::Submitted))
+        .expect("settle");
+
+    let history = store.history(schedule_id()).expect("history");
+    assert_eq!(history[0].temp, Some(temp));
+    assert_eq!(history[0].outcome, Some(outcome(RunResult::Submitted)));
+}
+
+#[test]
+fn a_temp_of_an_unknown_run_is_not_found() {
+    let (book, _) = book();
+    let temp = LastTemp {
+        id: AgentId::from_u128(9),
+        name: "Report 1".to_owned(),
+    };
+    assert!(matches!(
+        book.note_temp(RunId(99), &temp),
+        Err(ScheduleApplicationError::NotFound(_))
+    ));
 }

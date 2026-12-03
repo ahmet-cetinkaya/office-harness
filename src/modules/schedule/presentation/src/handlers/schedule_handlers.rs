@@ -2,10 +2,13 @@
 
 use std::sync::Arc;
 
-use kernel::{AgentId, ScheduleId};
+use kernel::ScheduleId;
 use schedule_application::common::interfaces::RunNow;
 use schedule_application::services::{SaveInput, ScheduleService};
-use schedule_domain::{FieldError, OffReason, Rule, TARGET_FIELD};
+use schedule_domain::{
+    DEFAULT_OWN_WORKTREE, FieldError, OffReason, PARENT_FIELD, Repeat, Rule, TARGET_FIELD, Target,
+    TempTemplate,
+};
 use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
@@ -14,7 +17,10 @@ use crate::contracts::{
     DELETE, HISTORY, LIST, RUN_NOW, ReadError, SAVE, SWITCH, SaveFields, ScheduleIdFields,
     SwitchFields, read_repeat,
 };
-use crate::mappings::{run_json, schedule_changed_event, schedule_json, schedule_removed_event};
+use crate::mappings::{
+    TARGET_KIND_AGENT, TARGET_KIND_NEW_TEMP, run_json, schedule_changed_event, schedule_json,
+    schedule_removed_event,
+};
 
 /// The request types of this module all start with this prefix.
 pub const REQUEST_PREFIX: &str = "schedule.";
@@ -148,10 +154,18 @@ impl ScheduleHandlers {
     fn run_now(&self, request: &Request) -> Result<Success, HandlerError> {
         let fields = ScheduleIdFields::read(&request.fields).map_err(HandlerError::invalid)?;
         let schedule = self.service.get(parse_schedule_id(&fields.schedule_id)?)?;
-        if schedule.off_reason == Some(OffReason::TargetDeleted) {
-            return Err(HandlerError::refused(
-                "its target was deleted; edit the schedule to name another target",
-            ));
+        match schedule.off_reason {
+            Some(OffReason::TargetDeleted) => {
+                return Err(HandlerError::refused(
+                    "its target was deleted; edit the schedule to name another target",
+                ));
+            }
+            Some(OffReason::ParentRemoved) => {
+                return Err(HandlerError::refused(
+                    "its parent was deleted; edit the schedule to name another parent",
+                ));
+            }
+            _ => {}
         }
         self.run_now
             .run_now(&schedule)
@@ -188,23 +202,26 @@ fn parse_schedule_id(text: &str) -> Result<ScheduleId, HandlerError> {
     })
 }
 
+/// Why a target could not be read: the request is malformed, or one field
+/// fails a rule and is reported with the repeat's failures.
+enum TargetError {
+    Request(HandlerError),
+    Field(FieldError),
+}
+
 /// Reads the target and the repeat of a save together, so that one answer
 /// names every field that is wrong.
-fn read_target_and_repeat(
-    fields: &SaveFields,
-) -> Result<(AgentId, schedule_domain::Repeat), HandlerError> {
-    let target = fields.target_agent_id.parse::<AgentId>();
+fn read_target_and_repeat(fields: &SaveFields) -> Result<(Target, Repeat), HandlerError> {
+    let target = read_target(fields);
     let repeat = read_repeat(&fields.repeat);
     match (target, repeat) {
-        (Ok(target), Ok(repeat)) => Ok((target, repeat)),
+        (Err(TargetError::Request(error)), _) => Err(error),
         (_, Err(ReadError::Request(message))) => Err(HandlerError::invalid(message)),
+        (Ok(target), Ok(repeat)) => Ok((target, repeat)),
         (target, repeat) => {
             let mut errors = Vec::new();
-            if target.is_err() {
-                errors.push(FieldError {
-                    field: TARGET_FIELD,
-                    rule: Rule::TargetMissing,
-                });
+            if let Err(TargetError::Field(error)) = target {
+                errors.push(error);
             }
             if let Err(ReadError::Rule(error)) = repeat {
                 errors.push(error);
@@ -212,6 +229,72 @@ fn read_target_and_repeat(
             Err(HandlerError::invalid_fields(&errors))
         }
     }
+}
+
+fn read_target(fields: &SaveFields) -> Result<Target, TargetError> {
+    match fields.target_kind.as_deref().unwrap_or(TARGET_KIND_AGENT) {
+        TARGET_KIND_AGENT => read_agent_target(fields),
+        TARGET_KIND_NEW_TEMP => read_new_temp_target(fields),
+        _ => Err(TargetError::Request(HandlerError::invalid_field(
+            "target_kind",
+            "unknown_kind",
+            format!("must be {TARGET_KIND_AGENT} or {TARGET_KIND_NEW_TEMP}"),
+        ))),
+    }
+}
+
+fn read_agent_target(fields: &SaveFields) -> Result<Target, TargetError> {
+    let template_fields = [
+        ("parent_agent_id", fields.parent_agent_id.is_some()),
+        ("cli_command", fields.cli_command.is_some()),
+        ("working_folder", fields.working_folder.is_some()),
+        ("own_worktree", fields.own_worktree.is_some()),
+    ];
+    if let Some((name, _)) = template_fields.iter().find(|(_, given)| *given) {
+        return Err(not_for_kind(name, TARGET_KIND_AGENT));
+    }
+    let text = fields.target_agent_id.as_deref().ok_or_else(|| {
+        TargetError::Request(HandlerError::invalid("target_agent_id is required"))
+    })?;
+    text.parse().map(Target::Agent).map_err(|_| {
+        TargetError::Field(FieldError {
+            field: TARGET_FIELD,
+            rule: Rule::TargetMissing,
+        })
+    })
+}
+
+fn read_new_temp_target(fields: &SaveFields) -> Result<Target, TargetError> {
+    if fields.target_agent_id.is_some() {
+        return Err(not_for_kind("target_agent_id", TARGET_KIND_NEW_TEMP));
+    }
+    let parent_text = required(fields.parent_agent_id.as_deref(), "parent_agent_id")?;
+    let cli_command = required(fields.cli_command.as_deref(), "cli_command")?;
+    let working_folder = required(fields.working_folder.as_deref(), "working_folder")?;
+    let parent = parent_text.parse().map_err(|_| {
+        TargetError::Field(FieldError {
+            field: PARENT_FIELD,
+            rule: Rule::ParentMissing,
+        })
+    })?;
+    Ok(Target::NewTemp(TempTemplate {
+        parent,
+        cli_command: cli_command.to_owned(),
+        working_folder: working_folder.to_owned(),
+        own_worktree: fields.own_worktree.unwrap_or(DEFAULT_OWN_WORKTREE),
+    }))
+}
+
+fn required<'a>(value: Option<&'a str>, field: &str) -> Result<&'a str, TargetError> {
+    value.ok_or_else(|| TargetError::Request(HandlerError::invalid(format!("{field} is required"))))
+}
+
+fn not_for_kind(field: &str, kind: &str) -> TargetError {
+    TargetError::Request(HandlerError::invalid_field(
+        field,
+        "not_for_kind",
+        format!("is not a field of a {kind} target"),
+    ))
 }
 
 #[cfg(test)]

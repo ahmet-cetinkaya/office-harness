@@ -5,8 +5,8 @@ use jiff::tz::TimeZone;
 use kernel::{Timestamp, is_format_char};
 use thiserror::Error;
 
-use crate::Repeat;
 use crate::due::local_due;
+use crate::{Repeat, TempTemplate};
 
 pub const NAME_MAX_CHARS: usize = 100;
 pub const TEXT_MAX_CHARS: usize = 8192;
@@ -17,6 +17,9 @@ pub const NAME_FIELD: &str = "name";
 pub const TEXT_FIELD: &str = "text";
 pub const REPEAT_FIELD: &str = "repeat";
 pub const TARGET_FIELD: &str = "target";
+pub const PARENT_FIELD: &str = "temp_parent";
+pub const TEMP_COMMAND_FIELD: &str = "temp_cli_command";
+pub const TEMP_FOLDER_FIELD: &str = "temp_working_folder";
 
 /// The name as the office keeps it: without the spaces at its ends and in
 /// Unicode normalization form C, so "Nightly" and "Nightly " are one name and
@@ -53,6 +56,16 @@ pub enum Rule {
     NameTaken,
     #[error("must name an agent that exists")]
     TargetMissing,
+    #[error("must name an agent that exists")]
+    ParentMissing,
+    #[error("must name a team lead")]
+    ParentNotTeamLead,
+    /// The reason is the one the person's create of an agent gives for a CLI
+    /// command.
+    #[error("{reason}")]
+    CommandRefused { reason: &'static str },
+    #[error("must be an existing folder")]
+    FolderMissing,
 }
 
 /// One failing field and the rule it broke.
@@ -91,6 +104,25 @@ pub fn validate_fields(
         });
     }
     errors
+}
+
+/// Checks the fields of a new temp's template that need no other part of the
+/// office: a CLI command and a working folder are not blank. Whether the
+/// parent is a team lead, the command passes the create rules, and the folder
+/// exists are the application's checks.
+#[must_use]
+pub fn validate_template(template: &TempTemplate) -> Vec<FieldError> {
+    [
+        (TEMP_COMMAND_FIELD, &template.cli_command),
+        (TEMP_FOLDER_FIELD, &template.working_folder),
+    ]
+    .into_iter()
+    .filter(|(_, value)| value.trim().is_empty())
+    .map(|(field, _)| FieldError {
+        field,
+        rule: Rule::Blank,
+    })
+    .collect()
 }
 
 // A line break counts as a control character here, as in a directive's text.

@@ -5,7 +5,10 @@
 
   interface Props {
     children: Snippet;
-    onclick?: () => void;
+    /** Runs on a click; the event names the control, for a caller whose action needs its origin. */
+    onclick?: (
+      event: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement },
+    ) => void;
     disabled?: boolean;
     variant?: "primary" | "secondary" | "danger";
     type?: "button" | "submit";

@@ -124,6 +124,7 @@ fn the_idle_end_names_the_status_the_round_read_so_a_new_task_that_took_the_orde
     temp.temp = Some(TempMark {
         objective: Objective::new("job").expect("objective"),
         creator: Actor::User,
+        creator_label: None,
     });
 
     let order = idle_end_of(&temp, 5);

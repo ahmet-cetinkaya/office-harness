@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use kernel::ScheduleId;
-use schedule_domain::{Schedule, ScheduleCap};
+use schedule_domain::{LastTemp, Schedule, ScheduleCap};
 
 use crate::common::errors::ScheduleApplicationError;
 use crate::common::models::{NewRun, RunId, RunOutcome, ScheduleRun};
@@ -49,6 +49,14 @@ pub trait ScheduleStore: Send + Sync {
     /// # Errors
     /// `Storage`.
     fn settle_run(&self, id: RunId, outcome: &RunOutcome)
+    -> Result<bool, ScheduleApplicationError>;
+
+    /// Keeps the temp that a run made, in the run's history row; `false` when
+    /// the row is gone.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn record_run_temp(&self, id: RunId, temp: &LastTemp)
     -> Result<bool, ScheduleApplicationError>;
 
     /// The schedule's last 20 runs, newest first.

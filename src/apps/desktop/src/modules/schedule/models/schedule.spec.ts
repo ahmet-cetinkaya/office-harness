@@ -7,6 +7,7 @@ import {
   draftProblems,
   dueText,
   emptyDraft,
+  leadOptions,
   offReasonText,
   problemText,
   readHistory,
@@ -16,6 +17,7 @@ import {
   rowName,
   saveFields,
   switchText,
+  targetText,
   type RunRecord,
   type Schedule,
 } from "./schedule";
@@ -229,5 +231,146 @@ describe("form", () => {
     expect(draft.kind).toBe("weekly");
     expect(draft.days).toEqual(["tue"]);
     expect(draft.time).toBe("07:00");
+  });
+});
+
+describe("new temp target", () => {
+  const newTemp = {
+    ...emptyDraft("", "lead-1"),
+    name: "sweeper",
+    text: "go",
+    targetKind: "new_temp" as const,
+    cliCommand: " claude ",
+    workingFolder: "/work/repo",
+  };
+
+  test("a valid draft passes, and an agent target is not needed", () => {
+    expect(draftProblems(newTemp)).toEqual([]);
+  });
+
+  test("a blank command, a blank folder, and no parent each name their field", () => {
+    const problems = draftProblems({
+      ...newTemp,
+      parentAgentId: "",
+      cliCommand: " ",
+      workingFolder: "",
+    });
+    expect(problems.map((item) => [item.field, item.rule])).toEqual([
+      ["parent_agent_id", "parent_missing"],
+      ["cli_command", "blank"],
+      ["working_folder", "blank"],
+    ]);
+    expect(problems.map(problemText)).toEqual([
+      "Parent must name a team lead",
+      "CLI command must not be blank",
+      "Working folder must not be blank",
+    ]);
+  });
+
+  test("the agent field is not checked for a new temp", () => {
+    expect(
+      draftProblems({ ...newTemp, targetAgentId: "" }).map(
+        (item) => item.field,
+      ),
+    ).toEqual([]);
+  });
+
+  test("a save sends the temp fields and no target agent", () => {
+    expect(saveFields(newTemp, null)).toEqual({
+      name: "sweeper",
+      text: "go",
+      target_kind: "new_temp",
+      parent_agent_id: "lead-1",
+      cli_command: "claude",
+      working_folder: "/work/repo",
+      own_worktree: true,
+      repeat: { kind: "daily", time: "09:00" },
+      on: true,
+    });
+  });
+
+  test("an agent save does not send the kind, as before", () => {
+    expect(saveFields(emptyDraft("a1"), null)).not.toHaveProperty(
+      "target_kind",
+    );
+  });
+
+  test("a draft of a new-temp schedule copies its fields", () => {
+    const draft = draftOf(
+      schedule({
+        target_kind: "new_temp",
+        target_agent_id: null,
+        parent_agent_id: "lead-1",
+        cli_command: "claude",
+        working_folder: "/work/repo",
+        own_worktree: false,
+      }),
+    );
+    expect(draft).toMatchObject({
+      targetKind: "new_temp",
+      targetAgentId: "",
+      parentAgentId: "lead-1",
+      cliCommand: "claude",
+      workingFolder: "/work/repo",
+      ownWorktree: false,
+    });
+    expect(draftOf(schedule())).toMatchObject({
+      targetKind: "agent",
+      ownWorktree: true,
+    });
+  });
+
+  test("the row names the parent, and a parent that is gone is said so", () => {
+    const row = schedule({
+      target_kind: "new_temp",
+      target_agent_id: null,
+      parent_agent_id: "lead-1",
+    });
+    expect(targetText(row, [{ id: "lead-1", name: "Ana" }])).toBe(
+      "New temp under Ana",
+    );
+    expect(targetText(row, [])).toBe("New temp under an agent that is gone");
+    expect(targetText(schedule(), [{ id: "a1", name: "Bo" }])).toBe("Bo");
+  });
+
+  test("the parent options are the team leads with their teams", () => {
+    const tree = {
+      ceo: null,
+      unassigned: [],
+      teams: [
+        {
+          id: "t1",
+          name: "Core",
+          project_id: null,
+          created_at: 1,
+          lead: { id: "lead-1", role: "lead" },
+          members: [{ id: "m1", role: "member" }],
+        },
+      ],
+    };
+    const agents = [
+      { id: "lead-1", name: "Ana" },
+      { id: "m1", name: "Bo" },
+    ];
+    expect(leadOptions(tree, agents)).toEqual([
+      { value: "lead-1", label: "Ana (Core)" },
+    ]);
+    expect(leadOptions({ ...tree, teams: [] }, agents)).toEqual([]);
+  });
+
+  test("the reason of a removed parent reads as text", () => {
+    expect(
+      offReasonText(schedule({ on: false, off_reason: "parent_removed" })),
+    ).toBe(
+      "Switched off by the office: its parent was deleted or removed; edit it to name another parent.",
+    );
+  });
+
+  test("a schedule of the older shape reads as an agent target", () => {
+    expect(
+      readScheduleList({ schedules: [schedule()], zone: "UTC" }).schedules[0]
+        .target_kind,
+    ).toBeUndefined();
+    expect(draftOf(schedule()).targetKind).toBe("agent");
   });
 });

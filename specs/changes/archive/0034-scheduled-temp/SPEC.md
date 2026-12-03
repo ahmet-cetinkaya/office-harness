@@ -1,7 +1,8 @@
 ---
-status: draft
+status: shipped
 shape: full
 capability: scheduled-directives
+plan: specs/changes/archive/0034-scheduled-temp/PLAN.md
 supersedes: 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1, 0025 A14
 ---
 
@@ -297,3 +298,13 @@ The person picks the target kind in the schedule form, sees for each new-temp sc
 - Q: Can a temp start after a restart without the person? → A: Only at a due time that comes while the server runs, or within the grace after it; due times that passed while the server did not run are missed and create no temp, and an `interrupted` temp is not started (PB-3, MODIFIED 0025/PB-1).
 
 ## Deviations
+
+The build matches the requirements above, except in these seven places. None changes what the person sees or what a requirement demands.
+
+- **Own store write for the run's temp.** The temp of a run is recorded on the run and on the schedule by a separate write (`record_run_temp`), not inside the write that settles the run (FR-002).
+- **Second hold check.** The second hold check sits right before the create request, not inside the create handler just before the insert (FR-004).
+- **Objective through the directive queue.** The objective is queued through the schedule's directive queue, so a run settles `waiting`, then `submitted`. A hold that arrives before the first typing gives `refused`, not `withdrawn` (FR-002, edge case "A hold starts after the temp was created").
+- **A CLI that does not start.** The run is recorded as `failed` with "the CLI did not start: <reason>", and the existing temp watcher ends the temp (FR-005).
+- **SC-010 without own worktree.** The test for SC-010 runs with own worktree off, so it proves the cap and the 2 failed results, not 8 worktrees.
+- **Creator label always in the JSON.** `creator_label` is in the JSON of every temp, `null` for a temp that a person or an agent made (FR-009).
+- **Missing temp field.** A required new-temp field that is missing from a save is a plain invalid answer without a list of fields; a field that breaks a rule is named with its rule (FR-001).

@@ -3,13 +3,14 @@
 use std::sync::{Mutex, PoisonError};
 
 use jiff::tz::TimeZone;
-use kernel::Timestamp;
+use kernel::{AgentId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{
-    ScheduleCapSource, ScheduleClock, ScheduleStore, TargetCheck,
+    CommandCheck, ParentCheck, ParentStanding, ScheduleCapSource, ScheduleClock, ScheduleStore,
+    TargetCheck,
 };
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, ScheduleRun};
-use schedule_domain::{Schedule, ScheduleCap, ZoneSource};
+use schedule_domain::{LastTemp, Schedule, ScheduleCap, ZoneSource};
 use serde_json::{Map, json};
 use wire::ErrorCode;
 
@@ -74,6 +75,14 @@ impl ScheduleStore for MemorySchedules {
         unreachable!("these tests never read a run")
     }
 
+    fn record_run_temp(
+        &self,
+        _id: RunId,
+        _temp: &LastTemp,
+    ) -> Result<bool, ScheduleApplicationError> {
+        unreachable!("these tests never record a temp")
+    }
+
     fn settle_run(
         &self,
         _id: RunId,
@@ -115,6 +124,35 @@ impl TargetCheck for OnlyTarget {
     }
 }
 
+const LEAD: u128 = 7;
+const MEMBER: u128 = 8;
+const REFUSED_COMMAND: &str = "rm";
+const COMMAND_REASON: &str = "is not a command an agent may run";
+
+struct Parents;
+
+impl ParentCheck for Parents {
+    fn standing(&self, agent_id: AgentId) -> ParentStanding {
+        match agent_id {
+            id if id == AgentId::from_u128(LEAD) => ParentStanding::TeamLead,
+            id if id == AgentId::from_u128(MEMBER) => ParentStanding::NotTeamLead,
+            _ => ParentStanding::Missing,
+        }
+    }
+}
+
+struct Commands;
+
+impl CommandCheck for Commands {
+    fn check(&self, command: &str) -> Result<(), &'static str> {
+        if command == REFUSED_COMMAND {
+            Err(COMMAND_REASON)
+        } else {
+            Ok(())
+        }
+    }
+}
+
 struct Berlin;
 
 impl ZoneSource for Berlin {
@@ -145,12 +183,22 @@ impl RunNow for RefusingRunNow {
 }
 
 fn handlers_with(cap: u32, run_now: Arc<dyn RunNow>) -> ScheduleHandlers {
+    handlers_over(Arc::new(MemorySchedules::default()), cap, run_now)
+}
+
+fn handlers_over(
+    store: Arc<MemorySchedules>,
+    cap: u32,
+    run_now: Arc<dyn RunNow>,
+) -> ScheduleHandlers {
     ScheduleHandlers::new(
         ScheduleService::new(
-            Arc::new(MemorySchedules::default()),
+            store,
             Arc::new(FixedClock),
             Arc::new(Cap(cap)),
             Arc::new(OnlyTarget),
+            Arc::new(Parents),
+            Arc::new(Commands),
             Arc::new(Berlin),
         ),
         run_now,
@@ -180,6 +228,48 @@ fn save_fields(name: &str) -> Value {
         "repeat": {"kind": "daily", "time": "08:00"},
         "on": true,
     })
+}
+
+fn temp_fields(name: &str, folder: &str) -> Value {
+    json!({
+        "name": name,
+        "text": "ship the report",
+        "target_kind": "new_temp",
+        "parent_agent_id": AgentId::from_u128(LEAD).to_string(),
+        "cli_command": "claude",
+        "working_folder": folder,
+        "repeat": {"kind": "daily", "time": "08:00"},
+        "on": true,
+    })
+}
+
+fn existing_folder() -> String {
+    std::env::temp_dir().to_string_lossy().into_owned()
+}
+
+fn field_pairs(handled: &Handled) -> Vec<(String, String)> {
+    handled
+        .error_fields
+        .as_ref()
+        .expect("fields")
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|entry| {
+            (
+                entry["field"].as_str().expect("field").to_owned(),
+                entry["rule"].as_str().expect("rule").to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn saved_temp_id(handlers: &ScheduleHandlers) -> String {
+    let handled = handlers.handle(&request(SAVE, &temp_fields("Temp", &existing_folder())));
+    result_of(&handled)["schedule"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned()
 }
 
 fn failure_of(handled: &Handled) -> (ErrorCode, &str) {
@@ -455,5 +545,253 @@ fn a_weekday_named_twice_is_kept_once() {
     assert_eq!(
         result_of(&handled)["schedule"]["repeat"]["days"],
         json!(["mon", "fri"])
+    );
+}
+
+#[test]
+fn no_target_kind_is_an_agent_schedule() {
+    let handled = handlers().handle(&request(SAVE, &save_fields("Nightly")));
+
+    let schedule = &result_of(&handled)["schedule"];
+    assert_eq!(schedule["target_kind"], "agent");
+    assert_eq!(
+        schedule["target_agent_id"],
+        AgentId::from_u128(42).to_string()
+    );
+    assert_eq!(schedule["parent_agent_id"], Value::Null);
+    assert_eq!(schedule["own_worktree"], Value::Null);
+    assert_eq!(schedule["last_temp"], Value::Null);
+}
+
+#[test]
+fn a_new_temp_schedule_is_saved_with_its_template() {
+    let folder = existing_folder();
+    let handled = handlers().handle(&request(SAVE, &temp_fields("Nightly temp", &folder)));
+
+    let schedule = &result_of(&handled)["schedule"];
+    assert_eq!(schedule["target_kind"], "new_temp");
+    assert_eq!(schedule["target_agent_id"], Value::Null);
+    assert_eq!(
+        schedule["parent_agent_id"],
+        AgentId::from_u128(LEAD).to_string()
+    );
+    assert_eq!(schedule["cli_command"], "claude");
+    assert_eq!(schedule["working_folder"], folder);
+    assert_eq!(schedule["own_worktree"], true);
+    assert_eq!(schedule["last_temp"], Value::Null);
+}
+
+#[test]
+fn an_own_worktree_of_false_is_kept() {
+    let mut fields = temp_fields("Shared tree", &existing_folder());
+    fields["own_worktree"] = json!(false);
+
+    let handled = handlers().handle(&request(SAVE, &fields));
+
+    assert_eq!(result_of(&handled)["schedule"]["own_worktree"], false);
+}
+
+#[test]
+fn an_unknown_target_kind_is_a_target_kind_error() {
+    let mut fields = save_fields("Odd");
+    fields["target_kind"] = json!("team");
+
+    let handled = handlers().handle(&request(SAVE, &fields));
+
+    assert_eq!(failure_of(&handled).0, ErrorCode::Invalid);
+    assert_eq!(
+        field_pairs(&handled),
+        [("target_kind".to_owned(), "unknown_kind".to_owned())]
+    );
+}
+
+#[test]
+fn each_broken_template_field_is_named_with_its_wire_field() {
+    let folder = existing_folder();
+    let missing_folder = format!("{folder}/no-such-folder-0034");
+    let cases = [
+        (
+            "parent_agent_id",
+            json!(AgentId::from_u128(99).to_string()),
+            "parent_missing",
+        ),
+        ("parent_agent_id", json!("not-an-id"), "parent_missing"),
+        (
+            "parent_agent_id",
+            json!(AgentId::from_u128(MEMBER).to_string()),
+            "parent_not_team_lead",
+        ),
+        ("cli_command", json!(REFUSED_COMMAND), "command_refused"),
+        ("cli_command", json!("  "), "blank"),
+        ("working_folder", json!(missing_folder), "folder_missing"),
+        ("working_folder", json!(""), "blank"),
+    ];
+    for (field, value, rule) in cases {
+        let mut fields = temp_fields("Broken", &folder);
+        fields[field] = value.clone();
+
+        let handled = handlers().handle(&request(SAVE, &fields));
+
+        assert_eq!(
+            failure_of(&handled).0,
+            ErrorCode::Invalid,
+            "{field} {value}"
+        );
+        assert_eq!(
+            field_pairs(&handled),
+            [(field.to_owned(), rule.to_owned())],
+            "{field} {value}"
+        );
+    }
+}
+
+#[test]
+fn a_refused_command_carries_the_reason_as_its_message() {
+    let mut fields = temp_fields("Broken", &existing_folder());
+    fields["cli_command"] = json!(REFUSED_COMMAND);
+
+    let handled = handlers().handle(&request(SAVE, &fields));
+
+    assert_eq!(
+        handled.error_fields.expect("fields")[0]["message"],
+        COMMAND_REASON
+    );
+}
+
+#[test]
+fn template_and_repeat_failures_come_in_one_answer() {
+    let mut fields = temp_fields("Broken", &existing_folder());
+    fields["cli_command"] = json!(REFUSED_COMMAND);
+    fields["repeat"] = json!({"kind": "weekly", "days": [], "time": "08:00"});
+
+    let handled = handlers().handle(&request(SAVE, &fields));
+
+    assert_eq!(
+        field_pairs(&handled),
+        [
+            ("repeat".to_owned(), "no_day".to_owned()),
+            ("cli_command".to_owned(), "command_refused".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn a_target_agent_with_a_new_temp_is_refused_and_so_is_a_template_field_with_an_agent() {
+    let mut temp = temp_fields("Both", &existing_folder());
+    temp["target_agent_id"] = json!(AgentId::from_u128(42).to_string());
+    let handled = handlers().handle(&request(SAVE, &temp));
+    assert_eq!(
+        field_pairs(&handled),
+        [("target_agent_id".to_owned(), "not_for_kind".to_owned())]
+    );
+
+    for field in [
+        "parent_agent_id",
+        "cli_command",
+        "working_folder",
+        "own_worktree",
+    ] {
+        let mut agent = save_fields("Both");
+        agent[field] = if field == "own_worktree" {
+            json!(true)
+        } else {
+            json!("x")
+        };
+        let handled = handlers().handle(&request(SAVE, &agent));
+        assert_eq!(
+            field_pairs(&handled),
+            [(field.to_owned(), "not_for_kind".to_owned())]
+        );
+    }
+}
+
+#[test]
+fn a_template_field_that_is_missing_is_a_malformed_request() {
+    for field in ["parent_agent_id", "cli_command", "working_folder"] {
+        let mut fields = temp_fields("Missing", &existing_folder());
+        fields.as_object_mut().expect("object").remove(field);
+
+        let handled = handlers().handle(&request(SAVE, &fields));
+
+        assert_eq!(failure_of(&handled).0, ErrorCode::Invalid);
+        assert!(failure_of(&handled).1.contains(field));
+    }
+}
+
+#[test]
+fn an_agent_save_without_a_target_agent_is_malformed() {
+    let mut fields = save_fields("No target");
+    fields
+        .as_object_mut()
+        .expect("object")
+        .remove("target_agent_id");
+
+    let handled = handlers().handle(&request(SAVE, &fields));
+
+    assert_eq!(
+        failure_of(&handled),
+        (ErrorCode::Invalid, "target_agent_id is required")
+    );
+}
+
+#[test]
+fn run_now_refuses_a_schedule_whose_parent_was_deleted() {
+    let run_now = Arc::new(RecordingRunNow::default());
+    let store = Arc::new(MemorySchedules::default());
+    let handlers = handlers_over(store.clone(), 50, run_now.clone());
+    let id = saved_temp_id(&handlers);
+    store.rows()[0].off_reason = Some(OffReason::ParentRemoved);
+
+    let handled = handlers.handle(&request(RUN_NOW, &json!({"schedule_id": id})));
+
+    assert_eq!(failure_of(&handled).0, ErrorCode::Refused);
+    assert!(failure_of(&handled).1.contains("parent"));
+    assert!(run_now.0.lock().expect("lock").is_empty());
+}
+
+#[test]
+fn the_schedule_json_carries_the_last_temp_and_the_off_reason() {
+    let handlers = handlers();
+    let id = saved_temp_id(&handlers);
+    let mut schedule = handlers
+        .service
+        .get(parse_schedule_id(&id).expect("id"))
+        .expect("row");
+    schedule.last_temp = Some(LastTemp {
+        id: AgentId::from_u128(5),
+        name: "temp-1".to_owned(),
+    });
+    schedule.off_reason = Some(OffReason::ParentRemoved);
+
+    let json = schedule_json(&schedule);
+
+    assert_eq!(
+        json["last_temp"],
+        json!({"id": AgentId::from_u128(5).to_string(), "name": "temp-1"})
+    );
+    assert_eq!(json["off_reason"], "parent_removed");
+}
+
+#[test]
+fn the_run_json_carries_the_temp_of_the_run() {
+    let mut run = ScheduleRun {
+        id: RunId(1),
+        schedule_id: ScheduleId::from_u128(3),
+        due: Timestamp::from_unix_millis(NOW),
+        started: Timestamp::from_unix_millis(NOW),
+        via: schedule_application::common::models::RunVia::Due,
+        outcome: None,
+        temp: None,
+    };
+    assert_eq!(run_json(&run)["temp"], Value::Null);
+
+    run.temp = Some(LastTemp {
+        id: AgentId::from_u128(5),
+        name: "temp-1".to_owned(),
+    });
+
+    assert_eq!(
+        run_json(&run)["temp"],
+        json!({"id": AgentId::from_u128(5).to_string(), "name": "temp-1"})
     );
 }

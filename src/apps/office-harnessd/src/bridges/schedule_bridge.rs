@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
-use agent_application::common::interfaces::AgentStore;
+use agent_application::common::interfaces::{AgentStore, WorktreeManager};
 use agent_application::common::models::AgentAction;
 use hierarchy_application::common::ports::{ScheduledOutcome, ScheduledOutcomes};
 use hierarchy_application::{
@@ -25,18 +25,20 @@ use schedule_application::common::models::{NewRun, RunId, RunOutcome, RunResult,
 use schedule_application::services::{
     DueRun, MissedBatch, RunBook, SETTLED_AT_START_REASON, WAITING_REASON,
 };
-use schedule_domain::{OffReason, Schedule};
+use schedule_domain::{LastTemp, OffReason, Schedule, Target};
 use schedule_presentation::schedule_changed_event;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 use super::{
-    NotificationBridge, ScheduleLabels, ScheduleTime, SleepingAgents, take_recorded_events,
+    NotificationBridge, ScheduleLabels, ScheduleTime, SleepingAgents, lasting_agent,
+    take_recorded_events,
 };
 use crate::bootstrap::{SERVER_STOPPED, ServerLog, StorageAlerts};
 use crate::server::{EventHub, ResumeContext};
 
 const TARGET_REMOVED_NOTICE: &str = "its target was deleted or removed, so the schedule is off";
+const PARENT_REMOVED_NOTICE: &str = "its parent was deleted or removed, so the schedule is off";
 
 /// What the bridge reads and writes. Every field is shared state or a handle.
 #[derive(Clone)]
@@ -47,6 +49,8 @@ pub struct ScheduleParts {
     pub holds: Arc<HoldService>,
     pub directives: Arc<SendDirectiveHandler>,
     pub resume: ResumeContext,
+    /// Tells a folder inside a git repository from one outside (0034/FR-005).
+    pub worktrees: Arc<dyn WorktreeManager>,
     pub sleeping: SleepingAgents,
     pub journal: ActionJournal,
     pub notifications: NotificationBridge,
@@ -164,7 +168,12 @@ impl ScheduleBridge {
             }),
         };
         self.book.open(&skipped)?;
-        self.record_entry(schedule, AgentAction::Directive, Some(WAITING_REASON));
+        self.record_entry(
+            schedule,
+            lasting_agent(schedule),
+            AgentAction::Directive,
+            Some(WAITING_REASON),
+        );
         self.publish_changed(schedule.id);
         Ok(None)
     }
@@ -195,12 +204,19 @@ impl ScheduleBridge {
             self.report_storage(&error);
         }
         self.parts.labels.remember(schedule.id, &schedule.name);
-        self.record_entry(schedule, AgentAction::Directive, Some(&reason));
+        self.record_entry(
+            schedule,
+            lasting_agent(schedule),
+            AgentAction::Directive,
+            Some(&reason),
+        );
     }
 
-    /// Switches off, with the off reason, every schedule whose target no
-    /// longer exists, and notifies once (FR-010). It runs after each delete,
-    /// a subtree delete and the end of a temp included, and is idempotent.
+    /// Switches off, with the off reason, every schedule whose target (for a
+    /// new-temp schedule, its parent) no longer exists, and notifies once
+    /// (0025/FR-010, 0034/FR-006). It runs after each delete, a subtree delete
+    /// and the end of a temp included, and is idempotent. The end of a temp
+    /// that a new-temp schedule made is no loss: that schedule has no target.
     pub fn forget_removed_targets(&self) {
         let _locked = self.lock_schedules();
         let schedules = match self.parts.store.list() {
@@ -209,27 +225,40 @@ impl ScheduleBridge {
         };
         for schedule in schedules
             .iter()
-            .filter(|schedule| schedule.off_reason != Some(OffReason::TargetDeleted))
-            .filter(|schedule| self.target_is_gone(schedule.target))
+            .filter(|schedule| self.has_lost_its_agent(schedule))
         {
             self.switch_off_for_removed_target(schedule);
         }
     }
 
-    /// Switches one schedule off because its target is gone. The caller holds
-    /// the schedule lock.
+    /// True while the agent that the schedule follows is gone and the
+    /// schedule is not yet off for that reason.
+    fn has_lost_its_agent(&self, schedule: &Schedule) -> bool {
+        let (agent, own_reason) = match &schedule.target {
+            Target::Agent(target) => (*target, OffReason::TargetDeleted),
+            Target::NewTemp(template) => (template.parent, OffReason::ParentRemoved),
+        };
+        schedule.off_reason != Some(own_reason) && self.target_is_gone(agent)
+    }
+
+    /// Switches one schedule off because its target, or the parent of a
+    /// new-temp schedule, is gone. The caller holds the schedule lock.
     pub(super) fn switch_off_for_removed_target(&self, schedule: &Schedule) {
+        let (reason, notice) = match schedule.target {
+            Target::Agent(_) => (OffReason::TargetDeleted, TARGET_REMOVED_NOTICE),
+            Target::NewTemp(_) => (OffReason::ParentRemoved, PARENT_REMOVED_NOTICE),
+        };
         let mut off = schedule.clone();
         let was_on = off.switched_on;
         off.switched_on = false;
         off.next_due = None;
-        off.off_reason = Some(OffReason::TargetDeleted);
+        off.off_reason = Some(reason);
         if let Err(error) = self.parts.store.save(&off, self.parts.cap.cap()) {
             return self.report_storage(&error);
         }
         self.publish_changed(off.id);
         if was_on {
-            self.notify_once(&off, TARGET_REMOVED_NOTICE, None);
+            self.notify_once(&off, notice, None);
         }
     }
 
@@ -279,17 +308,12 @@ impl ScheduleBridge {
     pub(super) fn record_entry(
         &self,
         schedule: &Schedule,
+        agent: AgentId,
         action: AgentAction,
         failure: Option<&str>,
     ) {
         drop(take_recorded_events());
-        self.write_entry(
-            schedule.id,
-            &schedule.name,
-            schedule.target,
-            action,
-            failure,
-        );
+        self.write_entry(schedule.id, &schedule.name, agent, action, failure);
         for event in take_recorded_events() {
             self.parts.events.publish(&event);
         }
@@ -401,7 +425,7 @@ impl ScheduledOutcomes for ScheduleBridge {
             }
             return;
         }
-        self.after_result(schedule_id, result, reason.as_deref());
+        self.after_result(schedule_id, result, reason.as_deref(), None);
     }
 }
 
@@ -413,31 +437,53 @@ impl ScheduleBridge {
         schedule_id: ScheduleId,
         result: RunResult,
         reason: Option<&str>,
+        temp: Option<&LastTemp>,
     ) {
         if result == RunResult::Submitted {
             self.clear_notified(schedule_id);
         } else if notifies(result, reason) {
-            self.notify_for_result(schedule_id, result, reason);
+            self.notify_for_result(schedule_id, result, reason, temp);
         }
         self.publish_changed(schedule_id);
     }
 
-    fn notify_for_result(&self, schedule_id: ScheduleId, result: RunResult, reason: Option<&str>) {
+    fn notify_for_result(
+        &self,
+        schedule_id: ScheduleId,
+        result: RunResult,
+        reason: Option<&str>,
+        temp: Option<&LastTemp>,
+    ) {
         let Ok(Some(schedule)) = self.parts.store.get(schedule_id) else {
             return;
         };
-        let target = self
+        let agent = lasting_agent(&schedule);
+        let name = self
             .parts
             .agents
-            .find(schedule.target)
+            .find(agent)
             .ok()
             .flatten()
-            .map_or_else(|| "the target".to_owned(), |agent| agent.name.to_string());
-        let detail = match reason {
-            Some(reason) => format!("{target}: {}: {reason}", result.as_str()),
-            None => format!("{target}: {}", result.as_str()),
+            .map(|agent| agent.name.to_string());
+        let subject = match &schedule.target {
+            Target::Agent(_) => name.unwrap_or_else(|| "the target".to_owned()),
+            Target::NewTemp(_) => new_temp_subject(name.as_deref(), temp),
         };
-        self.notify_once(&schedule, &detail, Some(schedule.target));
+        let detail = match reason {
+            Some(reason) => format!("{subject}: {}: {reason}", result.as_str()),
+            None => format!("{subject}: {}", result.as_str()),
+        };
+        self.notify_once(&schedule, &detail, Some(agent));
+    }
+}
+
+/// What a notification of a new-temp schedule names besides the schedule: its
+/// parent and, when the run created one, the temp (0034/FR-007).
+fn new_temp_subject(parent: Option<&str>, temp: Option<&LastTemp>) -> String {
+    let parent = parent.unwrap_or("a parent that is gone");
+    match temp {
+        Some(temp) => format!("new temp {} under {parent}", temp.name),
+        None => format!("new temp under {parent}"),
     }
 }
 

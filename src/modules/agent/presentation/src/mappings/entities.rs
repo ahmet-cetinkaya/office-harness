@@ -31,13 +31,14 @@ pub fn agent_json(agent: &Agent) -> Value {
     })
 }
 
-/// `{objective, creator}` of a temp; the creator is `user` or an agent id
-/// (0020 D1).
+/// `{objective, creator, creator_label}` of a temp; the creator is `user` or an
+/// agent id (0020 D1), and the label is the schedule's name at the run or null.
 #[must_use]
 pub fn temp_json(temp: &TempMark) -> Value {
     json!({
         "objective": temp.objective.as_str(),
         "creator": creator_text(temp.creator),
+        "creator_label": temp.creator_label,
     })
 }
 
@@ -50,6 +51,7 @@ pub fn finished_temp_json(entry: &FinishedTemp) -> Value {
         "name": entry.name,
         "objective": entry.objective,
         "creator": creator_text(entry.creator),
+        "creator_label": entry.creator_label,
         "parent_name": entry.parent_name,
         "started_at": entry.started_at.as_unix_millis(),
         "ended_at": entry.ended_at.as_unix_millis(),

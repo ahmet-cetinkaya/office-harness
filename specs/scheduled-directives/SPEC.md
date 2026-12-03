@@ -9,6 +9,7 @@ The person schedules a directive for an agent to be sent later or on a repeat. T
 Archived change specs merged here:
 
 - [0025-scheduled-directives](../changes/archive/0025-scheduled-directives/SPEC.md)
+- [0034-scheduled-temp](../changes/archive/0034-scheduled-temp/SPEC.md)
 
 ## How to read this file
 
@@ -38,7 +39,7 @@ The person gives some directives again and again at the same time: a nightly "ru
 
 ### Requirements
 
-- **0025/FR-001** (US1, US4): WHEN the person saves a schedule from the desktop app, THE SYSTEM SHALL keep it only IF its name, after the spaces at its ends are removed and the text is put in Unicode normalization form C, is not blank, has at most 100 characters, has no control characters, has no invisible or direction-changing format characters (the zero-width characters and the bidi controls), and is used by no other schedule of the office, compared without case; a weekday that the repeat names twice counts once; its target is an existing agent; its text follows the text rules of a directive; and its repeat is one of the Terms, a weekly repeat has at least one day, an every-N-hours repeat has a whole N from 1 to 168, and a once repeat of a schedule that is saved on names a future local time; IF any field breaks a rule, THEN THE SYSTEM SHALL keep nothing, name each failing field and its rule, and leave a schedule that the person edited as it was.
+- **0025/FR-001** (US1, US3): WHEN the person saves a schedule from the desktop app, THE SYSTEM SHALL keep it only IF its name, after the spaces at its ends are removed and the text is put in Unicode normalization form C, is not blank, has at most 100 characters, has no control characters, and is used by no other schedule of the office, compared without case; a weekday that the repeat names twice counts once; its target kind is "Existing agent" with a target that is an existing agent, or "New temp" with temp fields that pass 0034/FR-001; its text follows the text rules of a directive; and its repeat is one of the Terms, a weekly repeat has at least one day, an every-N-hours repeat has a whole N from 1 to 168, and a once repeat of a schedule that is saved on names a future local time; IF any field breaks a rule, THEN THE SYSTEM SHALL keep nothing, name each failing field and its rule, and leave a schedule that the person edited as it was. *(Modified by change 0034.)*
 - **0025/FR-002** (US4): IF a save of a new schedule would make the number of schedules in the office greater than the schedule cap, THEN THE SYSTEM SHALL keep nothing and refuse the save with a reason that names the cap and its value; THE SYSTEM SHALL let the person set the schedule cap in the office settings as a whole number from 1 to 200, 50 by default, SHALL refuse any other value with that rule and keep the previous value, and SHALL apply a changed value to the next save without deleting or switching off any schedule.
 - **0025/FR-003** (US1, US4): WHEN the person saves a schedule that is on, edits one, or switches one on, THE SYSTEM SHALL compute its next due time at once, without a restart, as the first due time that is later than both that moment and the schedule's last handled due time, SHALL show it in the schedules view in local time with the date and the day of the week, and SHALL clear the off reason at a save; and THE SYSTEM SHALL keep every schedule, its switch, its next and last handled due times, its off reason, and its history across server and machine restarts, readable only by the OS user who owns the office (0001/FR-009).
 - **0025/FR-004** (US2): THE SYSTEM SHALL compute the due times of a once, daily, or weekly repeat in local time, in the time zone that the machine has at that moment, and recompute the next due time within 60 seconds after the machine's time zone changes; WHERE a set time does not exist on a day because daylight saving time starts, THE SYSTEM SHALL use the first minute after the skipped hour; WHERE a set time occurs twice on a day because daylight saving time ends, THE SYSTEM SHALL use only its first occurrence; and THE SYSTEM SHALL compute the due times of an every-N-hours repeat as the anchor plus N, 2N, 3N, and each further whole multiple of N hours of elapsed time, which no change of time zone or daylight saving time moves.
@@ -47,17 +48,19 @@ The person gives some directives again and again at the same time: a nightly "ru
 - **0025/FR-007** (US3): THE SYSTEM SHALL treat each run as an agent-made action for the holds of 0007 and SHALL check the holds when the run starts and again when its directive enters the target's queue: WHILE the office is on hold, or an agent hold covers the target, THE SYSTEM SHALL refuse the run with the hold as the reason; IF a scheduled directive would make the target's schedule window exceed the value of the rate limit "directives sent to one target agent" (0007 A3), THEN THE SYSTEM SHALL refuse the run with a reason that names the limit and its value; THE SYSTEM SHALL count a scheduled directive only in the target's schedule window and never in the count of directives that agents send to that target, so that no agent's directive is refused because of a schedule; and THE SYSTEM SHALL NOT make a refused run later and SHALL NOT count a refused run toward the automatic hold of any agent (0007/FR-008).
 - **0025/FR-008** (US3): IF a schedule's latest run has no result yet (for example while its target wakes), or its directive still waits in a queue, when a new run of that schedule starts, THEN THE SYSTEM SHALL skip the new run with the reason "previous run still waiting".
 - **0025/FR-009** (US1, US3): WHEN a run passes FR-007 and FR-008 and its target is running, THE SYSTEM SHALL put the text into the target's queue as a scheduled directive whose sender is the schedule itself, never the target and never an agent, typed under 0012/FR-001 to 0012/FR-005 as modified by this change; SHALL record the run result as 0012 answers it (`submitted`, `waiting` with the place in the queue, or `unsubmitted`), or as `refused` with the reason when the queue is full (0012/FR-004); and SHALL change a `waiting` result to `submitted`, `unsubmitted`, or `withdrawn` with the reason when 0012 settles that directive.
-- **0025/FR-010** (US3): WHEN a run passes FR-007 and FR-008 and its target is asleep, THE SYSTEM SHALL wake the target as 0018/FR-007 wakes it for the person, with the sign-in check of 0019/FR-001, the fallback of 0013/FR-004, and the hold of 0013/FR-005, and with the schedule as the actor of the wake entry, and SHALL then go on under FR-009 WHEN the wake result is `continued` or `new session`; WHERE the target is going to sleep, THE SYSTEM SHALL wait until it is asleep and then wake it; IF the wake ends `on hold`, or the session does not start, THEN THE SYSTEM SHALL send no directive and record the run as `failed` with the wake's reason; IF the target is `stopped`, `exited`, `failed`, or `interrupted`, THEN THE SYSTEM SHALL start nothing and record the run as `skipped` with the target's status as the reason; and WHEN the target of a schedule is deleted by the person, or removed because it was a temp that ended (0020/FR-006), THE SYSTEM SHALL switch that schedule off at once and show the off reason.
+- **0025/FR-010** (US1, US3): WHEN a run of an agent schedule passes FR-007 and FR-008 and its target is asleep, THE SYSTEM SHALL wake the target as 0018/FR-007 wakes it for the person, with the sign-in check of 0019/FR-001, the fallback of 0013/FR-004, and the hold of 0013/FR-005, and with the schedule as the actor of the wake entry, and SHALL then go on under FR-009 WHEN the wake result is `continued` or `new session`; WHERE the target is going to sleep, THE SYSTEM SHALL wait until it is asleep and then wake it; IF the wake ends `on hold`, or the session does not start, THEN THE SYSTEM SHALL send no directive and record the run as `failed` with the wake's reason; IF the target is `stopped`, `exited`, `failed`, or `interrupted`, THEN THE SYSTEM SHALL start nothing and record the run as `skipped` with the target's status as the reason; and WHEN the target of an agent schedule is deleted by the person, or removed because it was a temp that ended (0020/FR-006), THE SYSTEM SHALL switch that schedule off at once and show the off reason; and THE SYSTEM SHALL NOT switch a new-temp schedule (0034) off when a temp that one of its runs created ends, because such a schedule has no lasting target and only 0034/FR-006 switches it off. *(Modified by change 0034.)*
 - **0025/FR-011** (US3): WHEN a run ends `skipped` because its target does not run, `failed`, `refused` for a reason other than a hold, `unsubmitted`, or `withdrawn` for a reason other than a stop of the background server, or WHEN the system switches a schedule off under FR-010, THE SYSTEM SHALL notify the person with the schedule's name, its target, the run result, and the reason, and SHALL add no further such notification for that schedule until a run of it succeeds; THE SYSTEM SHALL add no Needs you item for a schedule notification; and WHEN the person opens a schedule notification, THE SYSTEM SHALL show that schedule in the schedules view, or the schedules view itself for a notification of missed runs (FR-006), and SHALL open no terminal.
-- **0025/FR-012** (US1, US3, US4): THE SYSTEM SHALL add each run result and each schedule-made action, refusal, unsubmitted directive, and withdrawal to the action record once, in the target's details, with the schedule as the actor, named by its name and its id with the note that the person made it; SHALL add each save, edit, switch, Run now, and delete of a schedule with the person as the actor, in the details of its target while the target exists; and SHALL keep the last 20 run results of each schedule in its history, newest first, each with its due time, the time the run started, whether it was due or Run now, the result, and the reason.
+- **0025/FR-012** (US1, US2, US3): THE SYSTEM SHALL add each run result and each schedule-made action, refusal, unsubmitted directive, and withdrawal to the action record once, with the schedule as the actor, named by its name and its id with the note that the person made it, in the target's details, where for a run of a new-temp schedule (0034) the target is the temp that the run created, or the schedule's parent when the run created no temp; SHALL add each save, edit, switch, Run now, and delete of a schedule with the person as the actor, in the details of its target while the target exists, or of its parent for a new-temp schedule; and SHALL keep the last 20 run results of each schedule in its history, newest first, each with its due time, the time the run started, whether it was due or Run now, the result, the reason, and, for a run that created a temp, the temp's name and id. *(Modified by change 0034.)*
 - **0025/FR-013** (US1, US4): THE SYSTEM SHALL show the person, in one schedules view of the desktop app, every schedule with its name, its target, its repeat in words, its switch as text, its next due time, its last run result with its time, its last missed time, and its off reason; SHALL let the person, with the keyboard alone, make, edit, switch off and on, run now, open the history of, and delete each schedule, a delete only after one confirmation that says that the history goes, that the action record stays, and that a waiting directive stays; SHALL apply an edit and a switch at once under FR-003, where a switch on makes no run for a time the schedule was off and is refused for a once schedule whose time has passed or a schedule with an off reason until the person edits it; and SHALL make a Run now a run under FR-007 to FR-012 that changes neither the next due time nor the switch.
 - **0025/FR-014** (US4): THE SYSTEM SHALL let only the person, through the desktop app, make, edit, switch, run, or delete a schedule or change the schedule cap; and IF an agent asks the office for any of these actions, THEN THE SYSTEM SHALL refuse the request, tell the agent the reason, and record the refusal as 0002/FR-009 requires.
 
 This change modified: 0003 Key entities (Notification), 0007/FR-010, 0012/FR-003, 0012/FR-005, 0018/FR-004. The final text is under the change that owns each id.
 
+A later change, 0034, modified 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1, and A14 of this change. The final text of each is above, and the section of change 0034 below adds the new-temp target.
+
 ### Preserved behaviors
 
-- **0025/PB-1:** The office starts no agent at a server start, and no agent without an explicit action (0001/FR-004, 0013/PB-1, 0018/PB-1). An `interrupted` agent stays `interrupted` until the person acts; a run skips it. The only start that a schedule makes is the wake of its own asleep target, at a due time while the server runs or at the person's Run now.
+- **0025/PB-1:** The office starts no agent at a server start, and no agent without an explicit action (0001/FR-004, 0013/PB-1, 0018/PB-1). An `interrupted` agent stays `interrupted` until the person acts; a run skips it, and a run of a new-temp schedule whose last temp is `interrupted` creates nothing (0034/FR-003). The only starts that a schedule makes are the wake of its own asleep target and, for a new-temp schedule (0034), the create and start of one new temp, each at a due time while the server runs or at the person's Run now. *(Modified by change 0034.)*
 - **0025/PB-2:** The person's own direct actions from the desktop app (create, start, stop, delete, new task, wake, and typing into a terminal) are never held or rate-limited (0007/PB-1, 0018/FR-006). Holds and the per-target limit apply to runs, Run now included.
 - **0025/PB-3:** A scheduled directive keeps every 0012 behavior: one queue per target, the readiness and question checks, the input-line check before Enter, the 20-entry queue, the 10-minute limit, and the withdrawals other than the subtree one. Person input reaches the terminal at once and unchanged (0012/PB-5).
 - **0025/PB-4:** The rate limits of agents count as before (0007 A3): a scheduled directive adds nothing to any count of directives that agents send, and an agent is refused or put on automatic hold only for its own actions (0007/FR-007, 0007/FR-008).
@@ -81,10 +84,10 @@ Terms that this change defines. The other terms are as in 0001, 0002, 0003, 0007
 | Check period | As defined in 0013: the 20 seconds after a start in which the office watches whether the session ends by itself. |
 | Sweep | As defined in 0017. While it runs, starts wait (0017/FR-007). |
 | Asleep, going to sleep, wake, wake result | As defined in 0018. |
-| Temp | As defined in 0020. A temp can be the target of a schedule. |
+| Temp | As defined in 0020. A temp can be the target of an agent schedule (A14), and a creator of a temp can be a schedule (0034/FR-009). |
 | Schedule | A rule that the person makes in the desktop app. It has a name, a target, a directive text, a repeat, and a switch that is on or off. |
 | Scheduled directive | The directive that a run of a schedule puts into its target's queue. Its sender is the schedule itself, never the target and never an agent. |
-| Target | The agent that a schedule sends its directive to. The schedule follows the agent by its id, not by its name or its place in the tree. |
+| Target | The agent that an agent schedule sends its directive to. The schedule follows the agent by its id, not by its name or its place in the tree. A new-temp schedule (0034) has no lasting target. |
 | Repeat | When a schedule runs: once (a date and a time), daily (a time), weekly (one or more days of the week and a time), or every N hours (N is a whole number from 1 to 168). Times are in hours and minutes. |
 | Local time | The wall-clock time of the machine's current time zone, with its daylight saving rules. |
 | Due time | A moment at which the repeat says that the schedule runs. |
@@ -95,11 +98,11 @@ Terms that this change defines. The other terms are as in 0001, 0002, 0003, 0007
 | Handled due time | A due time for which the office recorded a run result, `missed` included. |
 | Grace | 2 minutes: the longest time after a due time at which the office still starts the run. |
 | Missed entry | One entry in a schedule's history for all the due times of that schedule that the office found missed at the same moment: their count, the first one, and the last one. |
-| Schedule-made action | An action that a run takes: a wake or a directive. |
+| Schedule-made action | An action that a run takes: a wake or a directive. For a new-temp schedule (0034): the create and start of a temp and the typing of its objective. |
 | Schedule window | For one target: the scheduled directives that went to it in the last 60 seconds. It is counted apart from the directives of agents (FR-007). |
 | Schedule cap | An office setting: the highest number of schedules, on and off, that the office keeps. |
 | Schedule history | The last 20 run results of one schedule, newest first. |
-| Off reason | Why the office switched a schedule off: its target was deleted or removed, or its one-time due time was missed. |
+| Off reason | Why the office switched a schedule off: its target was deleted or removed, its one-time due time was missed, or, for a new-temp schedule (0034), its parent was deleted or removed. |
 | Schedules view | The desktop app view that lists every schedule (FR-013). |
 
 ### Data flow and trust boundary
@@ -176,13 +179,13 @@ The bare `A1` to `A15` in the text above and in the data flow name these assumpt
 - **A11:** The sender of a scheduled directive is the schedule itself, never the target and never an agent. A schedule has no action record of its own, so each result that 0012 records "in the sender's and the target's action records" is recorded once, in the target's, with the schedule as actor, and also as a run result in the schedule's history. The 0012 withdrawal for a target that left the sender's subtree does not apply, because the person, not an agent, chose the target. The task line (0011) shows a scheduled directive once it is submitted, as for any directive (0012/PB-3).
 - **A12:** Run now exists so that the person can try a schedule. It makes a normal run, so it obeys holds, the limit, and the overlap rule, and its result shows in the history. It never changes the next due time, so it does not move an every-N-hours anchor.
 - **A13:** A delete removes the schedule and its history, but no action record entry, because the action record is the office's lasting trail (0001/FR-011). It does not withdraw a waiting directive, because it already left the schedule; the person withdraws nothing by deleting a rule.
-- **A14:** A schedule follows its target by id. A target that is deleted, or a temp target that ends, switches the schedule off, rather than letting it pick a new agent with the same name, which could be a different job.
+- **A14:** A schedule follows its target by id. For an agent schedule, a target that is deleted, or a temp target that ends, switches the schedule off, rather than letting it pick a new agent with the same name, which could be a different job. A new-temp schedule (0034) has no lasting target: each run creates a new temp, so the end of that temp is the normal end of one run and leaves the schedule on. It follows its parent by id instead, and a parent that is deleted, or a parent temp that ends, switches it off for the same reason. *(Modified by change 0034.)*
 - **A15:** Every schedule field can be edited, the target included. An edit never changes a run that already started.
 
 ### Out of scope
 
 - Schedules made, changed, or run by an agent, and any agent request about schedules (FR-014).
-- A schedule that starts a temp (0020). A follow-up change adds it and reuses the schedule, the repeat and missed-run rules, the schedule as actor, and the schedule notifications of this change.
+- A schedule that starts a temp (0020). Change 0034 adds it, with the new-temp target; it reuses the schedule, the repeat and missed-run rules, the schedule as actor, and the schedule notifications of this change.
 - Catch-up runs, late runs, and retries of a refused, skipped, or failed run (A1, A4).
 - Waking the machine, or running a schedule while the background server is off.
 - Other repeats: monthly, cron-style rules, an end date, a run count, skipped dates, or a time zone per schedule.
@@ -200,9 +203,144 @@ The bare `A1` to `A15` in the text above and in the data flow name these assumpt
 - **Success criteria that the QA report marks PARTIAL (automated).** 0025/SC-002 and 0025/SC-003 prove the daylight saving rules in the domain tests with fixed zones, not over real days. 0025/SC-005 has no wire test of the wait for a running sweep. 0025/SC-007, 0025/SC-009, 0025/SC-015 and 0025/SC-016 run on fewer cases than the criterion names (3 of 10 refused runs, 1 of 10 wakes, 12 agents instead of 50, 5 of 10 agent requests). 0025/SC-014 runs one restart, not 5 restarts and a machine restart. 0025/SC-019 proves the withdraw by a stop of the target, not by the 10-minute queue limit.
 - **Edge cases, user stories, the user experience, and the Clarifications** are in the archived spec.
 
+## Change 0034: Scheduled temps
+
+### Intent
+
+Some repeated jobs should not go to an agent that already exists: a nightly "run the full test suite and report" is better done by a fresh helper with its own branch, which reports `done` and goes away. This change adds a second target kind to a schedule, "New temp": each run creates one new temp under a team lead that the person picked, with the schedule's text as its objective. The schedule keeps its repeat, missed-run, hold, Run now, actor, and notification rules from 0025; a run never stacks a second temp on one that has not ended; and the end of a temp leaves the schedule on, because each run makes a new one.
+
+### Requirements
+
+- **0034/FR-001** (US1, US3): WHEN the person saves a schedule whose target kind is "New temp", THE SYSTEM SHALL keep it only IF it passes 0025/FR-001 as modified by this change, its parent is an existing agent whose role is team lead, its CLI command is not blank and passes the rules that the person's create of an agent applies to a CLI command (0001/FR-012), its working folder is an existing folder, and its own worktree choice is on or off, on by default; IF any of these fields breaks a rule, THEN THE SYSTEM SHALL keep nothing, name each failing field and its rule, and leave a schedule that the person edited as it was.
+- **0034/FR-002** (US1): WHEN a run of a new-temp schedule passes FR-003 and FR-004, THE SYSTEM SHALL create exactly one temp as 0020/FR-001 creates a temp that the person creates: a member under the schedule's parent in the parent's team, with the schedule's CLI command and working folder, with own worktree under 0020/FR-002 as the schedule's own worktree choice says and from the base of that folder at the run, with the schedule's text as the objective, the same text at every run, with the schedule as the creator and as the sender of the objective, and with a name made of the schedule's name, cut where needed to meet the name rules of an agent, a space, and the lowest whole number from 1 that makes the name unique in the office; SHALL start it at once with the sign-in check of 0019/FR-001; and SHALL record the run result from the objective as 0025/FR-009 records a scheduled directive (`waiting` with the place in the queue, then `submitted`, `unsubmitted`, or `withdrawn` with the reason), with the temp's name and id.
+- **0034/FR-003** (US2): IF the last temp of a new-temp schedule has not ended when a new run of that schedule starts, THEN THE SYSTEM SHALL create no temp and SHALL record the run as `skipped` with the reason "previous temp still exists", the temp's name, and its status; and THE SYSTEM SHALL apply 0025/FR-008 to a run whose previous run has no result yet.
+- **0034/FR-004** (US2): THE SYSTEM SHALL treat each run of a new-temp schedule as an agent-made action for the holds of 0007 and SHALL check the holds when the run starts and again just before it creates the temp: WHILE the office is on hold, or an agent hold covers the schedule's parent, THE SYSTEM SHALL refuse the run with the hold as the reason and create nothing; IF the create would make the number of temps greater than the temp cap (0020/FR-003), THEN THE SYSTEM SHALL create nothing and record the run as `failed` with a reason that names the cap and its value; THE SYSTEM SHALL count the run, its create, and its objective toward no rate limit and no schedule window; and THE SYSTEM SHALL NOT make a refused or failed run later and SHALL NOT count it toward the automatic hold of any agent (0007/FR-008).
+- **0034/FR-005** (US2): IF, when a run of a new-temp schedule creates its temp, the working folder no longer exists or is not a folder, the parent no longer exists, or the office cannot make the branch or the worktree (0010/FR-004), THEN THE SYSTEM SHALL create nothing, leave no branch or folder behind, and record the run as `failed` with the reason; IF the temp's CLI does not start, because the sign-in check answers "not signed in" (0019/FR-002) or for another reason, THEN THE SYSTEM SHALL record the run as `failed` with that reason and end the temp as 0020/FR-005 and 0020/FR-006 end a temp whose CLI failed; and WHERE the working folder is not inside a git repository at the run, THE SYSTEM SHALL create the temp without own worktree (0020/FR-002) and SHALL NOT record that as a failure.
+- **0034/FR-006** (US1, US3): THE SYSTEM SHALL keep a new-temp schedule, its switch, and its next due time unchanged WHEN a temp that one of its runs created ends, for any end reason of 0020/FR-005; and WHEN the parent of a new-temp schedule is deleted by the person, or removed because it was a temp that ended (0020/FR-006), THE SYSTEM SHALL switch that schedule off at once with the off reason that its parent was deleted or removed, notify the person once under 0025/FR-011, and refuse a switch on of that schedule until the person saves it with another parent (0025/FR-013).
+- **0034/FR-007** (US2): THE SYSTEM SHALL notify the person about the runs of a new-temp schedule under 0025/FR-011, where a run `skipped` under FR-003, a run `failed` under FR-004 or FR-005, and a run `unsubmitted` or `withdrawn` as 0025/FR-011 lists them each count as a run that did not deliver, and a successful run is one whose objective was submitted; each such notification SHALL name the schedule, its parent, the temp when the run created one, the run result, and the reason; and THE SYSTEM SHALL add no schedule notification for the end of a temp that a run created, which 0020/FR-007 and 0003/FR-006 notify as for any temp.
+- **0034/FR-008** (US1, US3): THE SYSTEM SHALL offer in the schedule form a target kind with the two choices "Existing agent", the default, and "New temp"; for "New temp", SHALL show a parent choice that lists each team lead with its team's name, the CLI command, the working folder, and the own worktree choice, and SHALL hide the choice of an existing agent, or, WHERE no team lead exists, SHALL say that a new temp needs a team lead as parent; and SHALL show in the schedules view, for a new-temp schedule, its target as "New temp under" followed by the parent's name, and with its last run result the last temp's name and a control that opens the temp's details while the temp has not ended, or its finished temp entry in the temps view after it ended, or, when neither exists, the name as text without a control.
+- **0034/FR-009** (US1, US3): THE SYSTEM SHALL show the creator of a temp that a run created as the schedule, by the name that the schedule had at that run and with the note that the person made it, as text in the temps view, in the temp's details, and in its finished temp entry, also after the schedule is deleted or renamed; and SHALL keep the temp running, with that creator, WHEN the person switches the schedule off, edits it, or deletes it.
+
+This change modified: 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1, and A14 of 0025. The final text is under change 0025.
+
+### Preserved behaviors
+
+- **0034/PB-1:** Agent schedules keep every 0025 behavior: the directive and its queue rules, the wake of an asleep target, the skip of a target that does not run, the per-target limit in the schedule window, and the switch off when the target is deleted or is a temp that ends (0025/FR-007 to 0025/FR-011, 0025 A14 for agent schedules). A schedule saved before this change is an agent schedule and needs no action of the person.
+- **0034/PB-2:** The repeat, due time, grace, missed-run, sweep wait, Run now, schedule cap, edit, switch, delete, and history rules of 0025 stay as they are and apply to both target kinds (0025/FR-002 to 0025/FR-006, 0025/FR-013).
+- **0034/PB-3:** The office starts no agent by itself after a restart (0001/FR-004, 0020/PB-6): a due time that passed while the server did not run, or more than 2 minutes before the office could start the run, creates no temp and is a missed entry (0025/FR-005, 0025/FR-006); an `interrupted` temp waits until the person resumes, ends, or deletes it.
+- **0034/PB-4:** A temp that a run creates follows every 0020 rule: the temp cap and the idle limit with their values and ranges, the end reasons, the keep rule, the end notice, the finished temp entry, the temps view, and the person's end and delete. Its objective and reports are typed under the 0012 and 0015 rules.
+- **0034/PB-5:** Only the person makes, edits, switches, runs, and deletes a schedule; the agent's connection to the office gets no new request (0025/FR-014, 0025/PB-5). The 0002 tree rules stay as they are; the temp of a run is a member under a team lead, the place where the person's own create puts a member temp.
+- **0034/PB-6:** Holds, idle sleep, and the sign-in check stay as they are: a hold refuses runs and never the person's own actions (0007/PB-1, 0025/PB-2), an asleep target of an agent schedule is woken under 0025/FR-010, and each start of a temp runs the sign-in check as any start does (0019/FR-001).
+- **0034/PB-7:** The person's own creates of temps and the agent-made creates of temps keep their 0020 behavior, with the person or the agent as the creator, and the rate limit "agents created by one agent" counts agent-made creates as before (0007, 0020/PB-3).
+- **0034/PB-8:** Every desktop app action is available from the keyboard, the actions of this change included, and every status and result shows as text (0001/FR-014, 0001/FR-028, 0025/PB-7). office-harness creates, changes, or deletes nothing in a CLI's configuration (0001/FR-021).
+
+### Terms
+
+Terms that this change defines. The other terms are as in 0025 and in the changes that it names.
+
+| Term | Meaning |
+|---|---|
+| Target kind | A field of a schedule: "Existing agent" or "New temp". A schedule saved before this change has the kind "Existing agent". |
+| Agent schedule | A schedule whose target kind is "Existing agent". It works as 0025 says. |
+| New-temp schedule | A schedule whose target kind is "New temp". Each run creates one new temp (0034/FR-002). It has no lasting target. |
+| Parent (of a new-temp schedule) | The team lead under which each run of the schedule creates its temp. The schedule follows it by id. |
+| Temp fields | The fields of a new-temp schedule that a create of an agent needs: the parent, the CLI command, the working folder, and the own worktree choice. |
+| Last temp | The temp that the latest run of a schedule created, kept by its name and id, also after an edit of the schedule. |
+| Has not ended | A temp that is still an agent of the office, whatever its status, `interrupted` and `asleep` included. A temp that ended is no longer an agent (0020/FR-006). |
+| Successful run (new-temp schedule) | A run whose temp was created and whose objective was submitted. |
+| Creator label | The name that a schedule had when its run created a temp, kept on the temp and on its finished temp entry, with the note that the person made it. |
+
+### Data flow and trust boundary
+
+- **Boundaries:** as in 0025: the person's desktop app connection and the agent's connection to the office. Only the first can make, change, or run a schedule (0025/FR-014).
+- **Into the office:** from the person, the target kind and the temp fields of a schedule, checked at save (0034/FR-001).
+- **Out of the office, to a new temp's terminal:** the objective, typed under the rules of 0012 as 0020/FR-001 types it.
+- **Out of the office, into a git repository:** a branch and a worktree record for each new temp with own worktree on, as 0010/FR-002 makes them.
+- **Out of the office, to the person:** the schedules view, the schedule history, the temps view, and notifications.
+- **Into the action record:** each run result, each create and start of a temp by a run, and each person action on a schedule (0025/FR-012 as modified).
+- **Threats and controls:**
+
+  | Threat | Control |
+  |---|---|
+  | An agent makes a new-temp schedule and so creates temps outside the tree rules or a hold. | The agent's connection gets no schedule request (0025/FR-014, 0034/PB-5). |
+  | A schedule fills the machine with temps. | One temp per schedule at a time (0034/FR-003); the temp cap counts every temp (0034/FR-004, 0020/FR-003); the shortest repeat is 1 hour and the schedule cap bounds the count (0025/FR-001, 0025/FR-002). |
+  | A schedule acts while the person has held the office or the parent. | A hold refuses the run, at its start and again just before the create; the run is not made later (0034/FR-004). |
+  | Refused or failed runs put an agent on automatic hold. | A run counts toward no rate limit and no automatic hold (0034/FR-004). |
+  | After a restart, missed due times create a burst of temps. | A due time that passed while the server did not run creates no temp; it is a missed entry (0025/FR-005, 0025/FR-006, 0034/PB-3). |
+  | The office removes work that a scheduled temp made. | The 0020 keep rule applies to every temp that a run creates (0034/PB-4). |
+  | The objective carries control characters or escape codes. | The text rules of a directive refuse them at save (0025/FR-001); the objective is typed only under the 0012 rules (0034/PB-4). |
+
+- **Residual risk:** as in 0025 and 0020: an agent CLI runs as the person's OS user and can act outside the office (0002 A8). A new-temp schedule that is on starts a new CLI session at each run while the person is away, which uses the CLI's quota. A temp that never ends blocks the later runs of its schedule until the person ends it (0034/FR-003).
+
+### Key entities
+
+| Entity | Represents | Key attributes | Identity and relationships |
+|---|---|---|---|
+| Schedule (extends 0025) | One rule of the person. | as in 0025, plus target kind; for a new-temp schedule the parent, CLI command, working folder, own worktree choice, and the last temp (name and id) | As in 0025. A new-temp schedule refers to its parent by id and to no lasting target. |
+| Run result (extends 0025) | What one run did. | as in 0025, plus the name and id of the temp that the run created, if any | As in 0025. |
+| Temp (extends 0020) | An agent for one job. | creator: the person, an agent, or now a schedule (its name, its id, and the note that the person made it) | As in 0020. The creator stays after the schedule is deleted. |
+| Finished temp entry (extends 0020) | What stays of a temp after it ends. | the creator as above | As in 0020. The schedules view can open it from the run that created the temp. |
+
+### Success criteria
+
+
+- **0034/SC-001:** The person saves a new-temp schedule that is on, with a once repeat 3 minutes ahead, a team lead as parent, and a folder in a git repository: with 0 restarts, within 60 seconds after the due time 1 temp exists under that lead in its own worktree, its terminal receives the text with Enter once its CLI waits for input (1 of 1), and the temps view names the schedule as its creator.
+- **0034/SC-002:** A daily new-temp schedule whose temps each send `done` within 30 minutes runs on 5 days in a row: 5 of 5 due runs create a temp, 5 of 5 temps end, the schedule is on with a next due time after each end (5 of 5), and 0 schedule notifications are added.
+- **0034/SC-003:** An every-1-hour new-temp schedule whose temp works for 150 minutes: the 2 due times while it works give 2 `skipped` results that name the temp, 0 further temps, and exactly 1 notification; the first due time after the temp ended creates 1 temp within 60 seconds.
+- **0034/SC-004:** With the temp cap at 3 and 3 temps in the office, 3 due runs of one new-temp schedule give 3 `failed` results that name the cap and its value, 0 temps created, exactly 1 notification, and 0 agents on automatic hold.
+- **0034/SC-005:** Under an office hold, 5 of 5 due runs are refused with the hold reason; under an agent hold on the parent, 5 of 5 are refused; 0 temps are created, and after the release 0 of these runs are made later.
+- **0034/SC-006:** When the person deletes the parent of a new-temp schedule that is on, the row shows "off" with the reason that the parent was deleted within 2 seconds, the person gets 1 schedule notification, and 0 runs follow in the next 3 due times.
+- **0034/SC-007:** With an every-1-hour new-temp schedule, a server stop over 3 due times leads to 0 temps created at or after the server start for those due times, exactly 1 missed entry with count 3, and, when the last temp is `interrupted` after the start, 0 starts of it by the office and a `skipped` result at the next due time.
+- **0034/SC-008:** A run whose working folder was removed after the save gives 1 `failed` result that names the folder, 0 agents created, and 0 branches or folders left behind; a run whose folder is not in a git repository creates 1 temp without own worktree (1 of 1) and records no failure.
+- **0034/SC-009:** A run whose CLI is not signed in gives 1 `failed` result with the not-signed-in reason and 1 finished temp entry, and the schedule stays on with its next due time (1 of 1).
+- **0034/SC-010:** With the temp cap at 8 and 0 temps, 10 new-temp schedules due in the same minute give 8 temps created within 60 seconds after the due time and 2 `failed` results with the cap reason, and 0 schedules are switched off.
+- **0034/SC-011:** With the keyboard alone, the person makes a new-temp schedule (kind, parent, CLI command, folder, own worktree, text, repeat), presses Run now, opens the last temp from the row, and, after the temp ended, opens its finished temp entry from the row, with 0 pointer actions; each run result and reason shows as text.
+- **0034/SC-012:** An agent schedule whose target is a temp that ends is switched off within 2 seconds with its off reason (1 of 1), and an agent schedule whose target is asleep wakes it and submits its directive within 2 minutes after the due time (1 of 1), as in 0025.
+- **0034/SC-013:** 10 new-temp schedules (5 on, 5 off), each with a last temp, survive 5 server restarts with 100% of their kind, temp fields, last temp, and history unchanged.
+
+### Assumptions
+
+The bare `A1` to `A11` in the 0034 text above and in this section name these assumptions of 0034.
+
+
+- **A1:** The parent of a new temp is a team lead that the person picks, and the temp is a member of that lead's team. The 0002 tree rules allow nothing narrower that works at every run: a temp under the CEO would be a team lead and would need a team without a lead for each run. A new temp without a parent, or as a CEO or team lead, is out of scope.
+- **A2:** A new-temp schedule keeps the fields that a create of an agent needs (0001/FR-012): the CLI command and the working folder, plus the own worktree choice, on by default as 0020/FR-002 has it. The temp gets no project, no office additions, and no granted secrets; these stay with the person's own create.
+- **A3:** Agent names are unique in the office (0001), so each temp name is the schedule's name and the lowest free number. A number can come back after an earlier temp ended; finished entries then differ by number and start time, and 0010 gives each new branch a free name.
+- **A4:** "Previous temp still exists" counts every status of a temp that has not ended, `interrupted` and `asleep` included, so a restart or a sleep never lets a second temp start beside the first. Unlike the overlap skip of 0025 A5, this skip notifies the person once, because a temp that does not end blocks every later run until the person acts.
+- **A5:** A run refused by the temp cap is `failed`, not `refused`, and notifies the person, because the cap is a bound of the machine, not a rate limit or a hold (0020/PB-3), and the person must lower the number of temps or raise the cap.
+- **A6:** No rate limit counts a run of a new-temp schedule: the limits of 0007 count actions per sending agent, and a schedule is not an agent (0025 A4). The objective is the first entry of a new queue and counts toward no directive limit (0020 A3). One temp per schedule, the temp cap, the 1-hour shortest repeat, and the schedule cap bound the runs instead. Where 0025/FR-007 speaks of the target's schedule window, FR-004 is the rule for a new-temp run: the holds of 0025/FR-007 apply, and the schedule window does not.
+- **A7:** A run neither needs nor changes the parent's status: it does not start or wake the parent, as the person's own create of a member temp does not. A temp whose parent does not run can still mark its report for the person (0015), and the idle limit ends it if it stays quiet (0020/FR-004).
+- **A8:** The end of a temp is the normal end of one run, so it leaves the schedule on. The parent is the only lasting agent of a new-temp schedule, so its delete or removal switches the schedule off with one notification, as a target delete does for an agent schedule (0025 A14).
+- **A9:** A successful run of a new-temp schedule is one whose objective was submitted, matching the successful run of 0025 (a submitted directive). What the temp then does is its own job; its end and its reports follow 0020 and 0015.
+- **A10:** A run that created a temp is recorded in that temp's details; a run that created none (skipped, refused, failed before the create, missed) is recorded in the parent's details, the lasting agent of the schedule.
+- **A11:** Every field of a schedule can be edited, the target kind included (0025 A15). An edit, a switch off, and a delete never change a temp that already exists; the person ends it from the temps view.
+
+### Out of scope
+
+- Schedules made, changed, or run by any agent, a team lead or the CEO included (0025/FR-014).
+- More than one temp per run, or a second temp while the last one has not ended (stacking).
+- An objective that changes per run, such as variables, dates, or the result of the last run in the text.
+- Any change of the temp cap, the idle limit, their defaults, or their ranges.
+- A new temp under the CEO, as a CEO or team lead, or without a parent (A1).
+- A temp from an agent template, with office additions, granted secrets, or a project (A2). The owner decided this: a scheduled temp gets no project, no office additions, and no secrets.
+- A time limit for each scheduled temp. The owner decided this: a runaway temp is bounded by the temp cap, the idle limit, and the token cap, and its schedule stays blocked until the person ends it (0034/FR-003).
+- Waking, starting, or holding the parent for a run (A7), and ending a temp from a schedule.
+- Retries, catch-up runs, and late runs (0025 A1, A4).
+
+### Notes from Deviations
+
+- **Run's temp is its own store write.** The temp of a run is recorded on the run and on the schedule by a separate write (`record_run_temp`), not inside the write that settles the run.
+- **Second hold check.** The hold is checked again right before the create request, not inside the create handler just before the insert (0034/FR-004).
+- **Objective through the directive queue.** The objective is queued as a directive of the schedule, so a new-temp run settles `waiting` and then `submitted`. A hold that arrives before the first typing gives `refused`, not `withdrawn`.
+- **A CLI that does not start.** The run is `failed` with "the CLI did not start: <reason>", and the existing temp watcher ends the temp (0034/FR-005).
+- **Creator label on the wire.** `creator_label` is always in the JSON of a temp: `null` for a temp that a person or an agent made.
+- **Missing temp field in a save.** A required new-temp field that is missing from a save is a plain invalid answer, without a list of fields. A field that is present and breaks a rule is named with its rule (0034/FR-001).
+- **Proof limits.** The QA report of change 0034 lists what is not proven: no run with a real CLI, 5 days of runs on a fake clock, 10 schedules due together with own worktree off, the desktop checked against the mock core only, and the persistence of 5 restarts proved by reopen tests.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0025-scheduled-directives - 2026-11-26
+- 0034-scheduled-temp - 2026-12-03
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

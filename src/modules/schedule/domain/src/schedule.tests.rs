@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use jiff::civil::time;
+use kernel::AgentId;
 
 use super::*;
 
@@ -9,7 +10,7 @@ fn schedule(repeat: Repeat) -> Schedule {
         id: ScheduleId::from_u128(1),
         name: "Nightly".to_owned(),
         text: "go".to_owned(),
-        target: AgentId::from_u128(2),
+        target: Target::Agent(AgentId::from_u128(2)),
         repeat,
         switched_on: true,
         anchor: Timestamp::from_unix_millis(0),
@@ -18,6 +19,7 @@ fn schedule(repeat: Repeat) -> Schedule {
         last_missed: None,
         off_reason: None,
         notified_since_success: false,
+        last_temp: None,
     }
 }
 
@@ -82,4 +84,16 @@ fn mark_handled_through_never_moves_back() {
     schedule.mark_handled_through(utc(5 * HOUR));
     schedule.mark_handled_through(utc(3 * HOUR));
     assert_eq!(schedule.last_handled_due, Some(utc(5 * HOUR)));
+}
+
+#[test]
+fn an_off_reason_round_trips_through_its_text() {
+    for reason in [
+        OffReason::TargetDeleted,
+        OffReason::TimeMissed,
+        OffReason::ParentRemoved,
+    ] {
+        assert_eq!(OffReason::parse(reason.as_str()), Some(reason));
+    }
+    assert_eq!(OffReason::ParentRemoved.as_str(), "parent_removed");
 }

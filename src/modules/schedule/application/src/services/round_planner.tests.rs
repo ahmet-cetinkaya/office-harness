@@ -2,6 +2,7 @@
 
 use jiff::civil::{date, time};
 use kernel::AgentId;
+use schedule_domain::Target;
 
 use super::*;
 use crate::test_support::{HOUR, NOW};
@@ -15,7 +16,8 @@ fn schedule(repeat: Repeat, handled_through: i64) -> Schedule {
         id: ScheduleId::from_u128(1),
         name: "Nightly".to_owned(),
         text: "go".to_owned(),
-        target: AgentId::from_u128(2),
+        target: Target::Agent(AgentId::from_u128(2)),
+        last_temp: None,
         repeat,
         switched_on: true,
         anchor: at(NOW),

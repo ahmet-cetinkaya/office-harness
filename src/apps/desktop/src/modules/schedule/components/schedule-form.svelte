@@ -11,14 +11,18 @@
     FIELD_LABELS,
     MAX_HOURS,
     MIN_HOURS,
+    NO_TEAM_LEAD_TEXT,
     problemsOfField,
     problemText,
     REPEAT_KINDS,
+    TARGET_KINDS,
     WEEKDAYS,
     type FieldName,
     type FieldProblem,
+    type LeadOption,
     type RepeatKind,
     type ScheduleDraft,
+    type TargetKind,
     type WeekdayCode,
   } from "../models/schedule";
   import type { SaveOutcome } from "../state/schedules-controller";
@@ -28,14 +32,25 @@
     title: string;
     draft: ScheduleDraft;
     agents: readonly Pick<Agent, "id" | "name">[];
+    /** The team leads a new temp can be made under, with their teams. */
+    leads: readonly LeadOption[];
     onsave: (draft: ScheduleDraft) => Promise<SaveOutcome>;
     onclose: () => void;
   }
 
-  let { title, draft, agents, onsave, onclose }: Props = $props();
+  let { title, draft, agents, leads, onsave, onclose }: Props = $props();
 
   const uid = $props.id();
-  const FIELD_ORDER: FieldName[] = ["name", "text", "target", "repeat"];
+  const FIELD_ORDER: FieldName[] = [
+    "name",
+    "text",
+    "target_kind",
+    "target",
+    "parent_agent_id",
+    "cli_command",
+    "working_folder",
+    "repeat",
+  ];
 
   // The form edits its own copy; Escape leaves the schedule as it was.
   // svelte-ignore state_referenced_locally
@@ -47,6 +62,8 @@
   const targetOptions = $derived(
     agents.map((agent) => ({ value: agent.id, label: agent.name })),
   );
+  const isNewTemp = $derived(values.targetKind === "new_temp");
+  const hasNoLead = $derived(isNewTemp && leads.length === 0);
   const refusedFields = $derived(
     FIELD_ORDER.filter((field) => problemsOfField(problems, field).length > 0),
   );
@@ -106,10 +123,52 @@
       bind:value={values.text}
     />
     <SelectField
-      label={FIELD_LABELS.target}
-      options={targetOptions}
-      bind:value={values.targetAgentId}
+      label={FIELD_LABELS.target_kind}
+      options={[...TARGET_KINDS]}
+      value={values.targetKind}
+      onchange={(kind) => (values.targetKind = kind as TargetKind)}
     />
+    {#if isNewTemp}
+      {#if hasNoLead}
+        <p role="status" class="text-sm font-medium text-bad">
+          {NO_TEAM_LEAD_TEXT}
+        </p>
+      {:else}
+        <SelectField
+          label={FIELD_LABELS.parent_agent_id}
+          options={[...leads]}
+          errorId={errorId("parent_agent_id")}
+          bind:value={values.parentAgentId}
+        />
+      {/if}
+      <TextField
+        label={FIELD_LABELS.cli_command}
+        hint="The CLI program and its fixed arguments, for example claude."
+        errorId={errorId("cli_command")}
+        bind:value={values.cliCommand}
+      />
+      <TextField
+        label={FIELD_LABELS.working_folder}
+        hint="An absolute path to the folder the temp starts in."
+        errorId={errorId("working_folder")}
+        bind:value={values.workingFolder}
+      />
+      <label class="flex min-h-11 items-center gap-2 text-sm text-fg">
+        <input
+          type="checkbox"
+          class="size-5"
+          bind:checked={values.ownWorktree}
+        />
+        Own worktree
+      </label>
+    {:else}
+      <SelectField
+        label={FIELD_LABELS.target}
+        options={targetOptions}
+        errorId={errorId("target")}
+        bind:value={values.targetAgentId}
+      />
+    {/if}
     <SelectField
       label={FIELD_LABELS.repeat}
       options={[...REPEAT_KINDS]}
@@ -164,7 +223,9 @@
     </label>
 
     <div class="flex flex-wrap gap-3">
-      <Button type="submit" disabled={isSaving}>Save schedule</Button>
+      <Button type="submit" disabled={isSaving || hasNoLead}>
+        Save schedule
+      </Button>
       <Button variant="secondary" onclick={onclose}>Cancel</Button>
     </div>
   </form>

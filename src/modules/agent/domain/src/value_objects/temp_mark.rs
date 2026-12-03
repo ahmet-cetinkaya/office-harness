@@ -14,6 +14,9 @@ const SCHEDULE_PREFIX: &str = "schedule:";
 pub struct TempMark {
     pub objective: Objective,
     pub creator: Actor,
+    /// The schedule's name at the run that made the temp; set only when the
+    /// creator is a schedule (0034 D7).
+    pub creator_label: Option<String>,
 }
 
 /// The creator as text: `user`, `office`, `schedule:<id>`, or the agent id.

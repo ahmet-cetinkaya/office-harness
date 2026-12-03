@@ -26,6 +26,8 @@ export interface FinishedTemp {
   objective: string;
   creator: string;
   creator_name: string;
+  /** The name of the schedule that made it; null for another creator. */
+  creator_label?: string | null;
   parent_name: string | null;
   started_at: number;
   ended_at: number;

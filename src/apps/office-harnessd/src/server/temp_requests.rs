@@ -156,7 +156,7 @@ impl TempGateway {
             .map(|entry| {
                 let mut row = finished_temp_json(entry);
                 row["creator_name"] = json!(
-                    creator_name(entry.creator, &agents)
+                    creator_name(entry.creator, entry.creator_label.as_deref(), &agents)
                         .unwrap_or_else(|| creator_text(entry.creator))
                 );
                 row
@@ -166,7 +166,7 @@ impl TempGateway {
     }
 
     fn temp_entry(&self, agent: &Agent, agents: &[Agent], rows: &[TreeRow]) -> Value {
-        let creator = agent.temp.as_ref().map(|temp| temp.creator);
+        let mark = agent.temp.as_ref();
         let parent_name = rows
             .iter()
             .find(|row| row.agent_id == agent.id)
@@ -181,7 +181,9 @@ impl TempGateway {
             .map(|quiet| quiet.as_secs());
         json!({
             "agent": agent_json(agent),
-            "creator_name": creator.and_then(|creator| creator_name(creator, agents)),
+            "creator_name": mark.and_then(|temp| {
+                creator_name(temp.creator, temp.creator_label.as_deref(), agents)
+            }),
             "parent_name": parent_name,
             "run_seconds": run_seconds(agent),
             "quiet_seconds": quiet_seconds,
@@ -269,7 +271,9 @@ fn internal(error: &impl ToString) -> (ErrorCode, String) {
 }
 
 /// "the person", the creating agent's name, or `None` when that agent is gone.
-fn creator_name(creator: Actor, agents: &[Agent]) -> Option<String> {
+/// A schedule shows by the name it had at the run, with the note that the
+/// person made it (0034 FR-009), or by its id when no name was kept.
+fn creator_name(creator: Actor, label: Option<&str>, agents: &[Agent]) -> Option<String> {
     match creator {
         Actor::User => Some(THE_PERSON.to_owned()),
         Actor::Office => Some(THE_OFFICE.to_owned()),
@@ -277,7 +281,10 @@ fn creator_name(creator: Actor, agents: &[Agent]) -> Option<String> {
             .iter()
             .find(|agent| agent.id == agent_id)
             .map(|agent| agent.name.as_str().to_owned()),
-        Actor::Schedule(schedule_id) => Some(format!("schedule {schedule_id}")),
+        Actor::Schedule(schedule_id) => Some(match label {
+            Some(label) => format!("{label} (schedule, made by the person)"),
+            None => format!("schedule {schedule_id}"),
+        }),
     }
 }
 
@@ -285,3 +292,7 @@ fn run_seconds(agent: &Agent) -> i64 {
     let elapsed = SystemClock.now().as_unix_millis() - agent.created_at.as_unix_millis();
     elapsed.max(0) / MILLIS_PER_SECOND
 }
+
+#[cfg(test)]
+#[path = "temp_requests.tests.rs"]
+mod tests;

@@ -1,6 +1,6 @@
 # Requirements checklist: 0034-scheduled-temp
 
-Spec: `specs/changes/0034-scheduled-temp/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-03 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker. Every requirement id that the spec cites was checked against the specs on this branch (base `aca312f`).
+Spec: `specs/changes/archive/0034-scheduled-temp/SPEC.md` · Status: shipped · Shape: full · Date: 2026-12-03 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker. Every requirement id that the spec cites was checked against the specs on this branch (base `aca312f`).
 
 ## Checklist
 

@@ -2,11 +2,17 @@
 
 use kernel::ScheduleId;
 use schedule_application::common::models::ScheduleRun;
-use schedule_domain::{FieldError, Rule, Schedule};
+use schedule_domain::{
+    FieldError, LastTemp, PARENT_FIELD, Rule, Schedule, TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD,
+    Target,
+};
 use serde_json::{Map, Value, json};
 use wire::Event;
 
 use crate::contracts::repeat_json;
+
+pub const TARGET_KIND_AGENT: &str = "agent";
+pub const TARGET_KIND_NEW_TEMP: &str = "new_temp";
 
 const SCHEDULE_CHANGED_EVENT: &str = "schedule.changed";
 const SCHEDULE_REMOVED_EVENT: &str = "schedule.removed";
@@ -16,11 +22,21 @@ const SCHEDULE_REMOVED_EVENT: &str = "schedule.removed";
 #[must_use]
 pub fn schedule_json(schedule: &Schedule) -> Value {
     let millis = |value: Option<kernel::Timestamp>| value.map(kernel::Timestamp::as_unix_millis);
+    let (target_kind, target_agent_id, template) = match &schedule.target {
+        Target::Agent(agent_id) => (TARGET_KIND_AGENT, Some(agent_id.to_string()), None),
+        Target::NewTemp(template) => (TARGET_KIND_NEW_TEMP, None, Some(template)),
+    };
     json!({
         "id": schedule.id.to_string(),
         "name": schedule.name,
         "text": schedule.text,
-        "target_agent_id": schedule.target.to_string(),
+        "target_kind": target_kind,
+        "target_agent_id": target_agent_id,
+        "parent_agent_id": template.map(|template| template.parent.to_string()),
+        "cli_command": template.map(|template| template.cli_command.as_str()),
+        "working_folder": template.map(|template| template.working_folder.as_str()),
+        "own_worktree": template.map(|template| template.own_worktree),
+        "last_temp": schedule.last_temp.as_ref().map(temp_json),
         "repeat": repeat_json(&schedule.repeat),
         "on": schedule.switched_on,
         "next_due": millis(schedule.next_due),
@@ -42,7 +58,12 @@ pub fn run_json(run: &ScheduleRun) -> Value {
         "via": run.via.as_str(),
         "result": outcome.map(|outcome| outcome.result.as_str()),
         "reason": outcome.and_then(|outcome| outcome.reason.as_deref()),
+        "temp": run.temp.as_ref().map(temp_json),
     })
+}
+
+fn temp_json(temp: &LastTemp) -> Value {
+    json!({"id": temp.id.to_string(), "name": temp.name})
 }
 
 fn rule_code(rule: Rule) -> &'static str {
@@ -58,6 +79,21 @@ fn rule_code(rule: Rule) -> &'static str {
         Rule::BadDate => "bad_date",
         Rule::NameTaken => "name_taken",
         Rule::TargetMissing => "target_missing",
+        Rule::ParentMissing => "parent_missing",
+        Rule::ParentNotTeamLead => "parent_not_team_lead",
+        Rule::CommandRefused { .. } => "command_refused",
+        Rule::FolderMissing => "folder_missing",
+    }
+}
+
+/// The wire name of a failing field: the template fields are named as the
+/// request names them.
+fn wire_field(field: &'static str) -> &'static str {
+    match field {
+        PARENT_FIELD => "parent_agent_id",
+        TEMP_COMMAND_FIELD => "cli_command",
+        TEMP_FOLDER_FIELD => "working_folder",
+        other => other,
     }
 }
 
@@ -70,7 +106,7 @@ pub fn field_errors_json(errors: &[FieldError]) -> Value {
             .iter()
             .map(|error| {
                 json!({
-                    "field": error.field,
+                    "field": wire_field(error.field),
                     "rule": rule_code(error.rule),
                     "message": error.rule.to_string(),
                 })

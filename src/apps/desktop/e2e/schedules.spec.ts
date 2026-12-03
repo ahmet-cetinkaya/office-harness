@@ -61,6 +61,36 @@ function run(overrides: Partial<RunRecord> = {}): RunRecord {
 }
 
 const AGENTS = [agent("agent-ana", "Ana"), agent("agent-bo", "Bo")];
+const TEAM_OF_ANA: OfficeSeed = {
+  hierarchy: {
+    ceo: null,
+    teams: [
+      {
+        id: "team-core",
+        name: "Core",
+        project_id: null,
+        created_at: 1_700_000_000_000,
+        lead: { id: "agent-ana", role: "lead" },
+        members: [{ id: "agent-bo", role: "member" }],
+      },
+    ],
+    unassigned: [],
+  },
+};
+
+function tempSchedule(overrides: Partial<Schedule> = {}): Schedule {
+  return schedule({
+    name: "sweeper",
+    target_kind: "new_temp",
+    target_agent_id: null,
+    parent_agent_id: "agent-ana",
+    cli_command: "claude",
+    working_folder: "/work/repo",
+    own_worktree: true,
+    last_temp: null,
+    ...overrides,
+  });
+}
 
 async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
   await installMockCore(page, {
@@ -539,5 +569,263 @@ test.describe("reflow and contrast", () => {
 
     await view.getByRole("button", { name: "History of nightly" }).click();
     await expectNoSeriousViolations(page);
+  });
+});
+
+test.describe("new temp target", () => {
+  const agentRegion = (page: Page) =>
+    page.getByRole("complementary", { name: "Agent" });
+
+  async function openNewForm(page: Page) {
+    const view = await openSchedules(page);
+    await view.getByRole("button", { name: "New schedule" }).click();
+    return { view, form: page.getByRole("dialog", { name: "New schedule" }) };
+  }
+
+  test("the keyboard alone makes a new-temp schedule, runs it, and opens its temp", async ({
+    page,
+  }) => {
+    await openOffice(page, TEAM_OF_ANA);
+    const view = await openSchedules(page);
+
+    await view.getByRole("button", { name: "New schedule" }).focus();
+    await page.keyboard.press("Enter");
+    const form = page.getByRole("dialog", { name: "New schedule" });
+    await form.getByLabel("Name", { exact: true }).focus();
+    await page.keyboard.type("sweeper");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("sweep the repository");
+    await page.keyboard.press("Tab");
+    const kind = form.getByLabel("Target kind", { exact: true });
+    await expect(kind).toBeFocused();
+    await expect(form.getByLabel("Target", { exact: true })).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(kind).toHaveValue("new_temp");
+    await expect(form.getByLabel("Target", { exact: true })).toHaveCount(0);
+
+    await page.keyboard.press("Tab");
+    await expect(form.getByLabel("Parent", { exact: true })).toBeFocused();
+    await expect(
+      form.getByLabel("Parent", { exact: true }).getByRole("option"),
+    ).toHaveText(["Ana (Core)"]);
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("claude");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("/work/repo");
+    await page.keyboard.press("Tab");
+    const worktree = form.getByRole("checkbox", { name: "Own worktree" });
+    await expect(worktree).toBeFocused();
+    await expect(worktree).toBeChecked();
+    await page.keyboard.press("Space");
+    await expect(worktree).not.toBeChecked();
+    await page.keyboard.press("Tab");
+    await expect(form.getByLabel("Repeat", { exact: true })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(form.getByLabel("Hours between runs")).toBeVisible();
+    await form.getByRole("button", { name: "Save schedule" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(form).toHaveCount(0);
+
+    expect(await sentFields(page, "schedule.save")).toEqual([
+      {
+        name: "sweeper",
+        text: "sweep the repository",
+        target_kind: "new_temp",
+        parent_agent_id: "agent-ana",
+        cli_command: "claude",
+        working_folder: "/work/repo",
+        own_worktree: false,
+        repeat: { kind: "every_hours", hours: 6 },
+        on: true,
+      },
+    ]);
+    const row = view.getByRole("article", { name: /^sweeper, on/ });
+    await expect(row).toContainText("New temp under Ana");
+
+    await row.getByRole("button", { name: "Run now sweeper" }).focus();
+    await page.keyboard.press("Enter");
+    const open = row.getByRole("button", { name: /^Open sweeper-/ });
+    await expect(open).toBeVisible();
+    await open.focus();
+    await page.keyboard.press("Enter");
+    await expect(agentRegion(page)).toContainText(/sweeper-/);
+  });
+
+  test("the row opens the finished entry of a temp that ended", async ({
+    page,
+  }) => {
+    await openOffice(page, {
+      ...TEAM_OF_ANA,
+      schedules: [
+        tempSchedule({ last_temp: { id: "agent-gone", name: "Courier" } }),
+      ],
+      finishedTemps: [
+        {
+          id: "finished-1",
+          agent_id: "agent-gone",
+          name: "Courier",
+          objective: "sweep",
+          creator: "schedule:schedule-1",
+          creator_name: "sweeper (schedule, made by the person)",
+          creator_label: "sweeper",
+          parent_name: "Ana",
+          started_at: 1_700_000_000_000,
+          ended_at: 1_700_000_600_000,
+          reason: "done",
+          report: null,
+          kept_folder: null,
+          kept_branch: null,
+          removal_failure: null,
+        },
+      ],
+    });
+    const view = await openSchedules(page);
+    const row = view.getByRole("article", { name: /^sweeper/ });
+    await expect(row).toContainText("Courier");
+
+    const entry = row.getByRole("button", {
+      name: "Open finished entry of Courier",
+    });
+    await entry.focus();
+    await page.keyboard.press("Enter");
+
+    const temps = shownView(page, "Temps");
+    await expect(temps).toBeVisible();
+    await expect(
+      temps.getByRole("article", {
+        name: "Courier, finished, created by sweeper (schedule, made by the person)",
+      }),
+    ).toBeVisible();
+  });
+
+  test("without a team lead the form says so and Save stays off", async ({
+    page,
+  }) => {
+    await openOffice(page);
+    const { form } = await openNewForm(page);
+
+    await form
+      .getByLabel("Target kind", { exact: true })
+      .selectOption("new_temp");
+
+    await expect(
+      form.getByText("A new temp needs a team lead as its parent."),
+    ).toBeVisible();
+    await expect(form.getByLabel("Parent", { exact: true })).toHaveCount(0);
+    await expect(
+      form.getByRole("button", { name: "Save schedule" }),
+    ).toBeDisabled();
+    await form.getByLabel("Target kind", { exact: true }).selectOption("agent");
+    await expect(
+      form.getByRole("button", { name: "Save schedule" }),
+    ).toBeEnabled();
+  });
+
+  test("each failing field shows its own rule as text", async ({ page }) => {
+    await openOffice(page, TEAM_OF_ANA);
+    const { form } = await openNewForm(page);
+    await form
+      .getByLabel("Target kind", { exact: true })
+      .selectOption("new_temp");
+    await form.getByLabel("Name", { exact: true }).fill("sweeper");
+    await form.getByLabel("Text sent to the target").fill("go");
+
+    await form.getByRole("button", { name: "Save schedule" }).click();
+    const alert = form.getByRole("alert");
+    await expect(alert).toContainText("CLI command must not be blank");
+    await expect(alert).toContainText("Working folder must not be blank");
+    await expect(form.getByLabel("CLI command")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(await sentFields(page, "schedule.save")).toEqual([]);
+
+    await form.getByLabel("CLI command").fill("rm -rf");
+    await form.getByLabel("Working folder").fill("/missing/folder");
+    await form.getByRole("button", { name: "Save schedule" }).click();
+    await expect(alert).toContainText(
+      "CLI command rm is not a CLI program of the office",
+    );
+    await expect(alert).toContainText(
+      "Working folder must be a folder that exists",
+    );
+    await expect(form.getByLabel("Working folder")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+    expect(await sentFields(page, "schedule.save")).toHaveLength(1);
+  });
+
+  test("the history shows the temp of a run and the reason of a skipped or failed run", async ({
+    page,
+  }) => {
+    await openOffice(page, {
+      ...TEAM_OF_ANA,
+      schedules: [tempSchedule()],
+      scheduleRuns: {
+        "schedule-1": [
+          run({ id: 3, result: "failed", reason: "the folder is gone" }),
+          run({ id: 2, result: "skipped", reason: "the parent was stopped" }),
+          run({ id: 1, temp: { id: "agent-t1", name: "Courier" } }),
+        ],
+      },
+    });
+    const view = await openSchedules(page);
+    await view.getByRole("button", { name: "History of sweeper" }).click();
+    const items = page
+      .getByRole("dialog", { name: "History of sweeper" })
+      .getByRole("listitem");
+
+    await expect(items.nth(0)).toContainText("Failed");
+    await expect(items.nth(0)).toContainText("the folder is gone");
+    await expect(items.nth(1)).toContainText("Skipped");
+    await expect(items.nth(1)).toContainText("the parent was stopped");
+    await expect(items.nth(2)).toContainText("Courier");
+  });
+
+  test("a schedule whose parent was removed says why, in text", async ({
+    page,
+  }) => {
+    await openOffice(page, {
+      schedules: [
+        tempSchedule({
+          on: false,
+          next_due: null,
+          off_reason: "parent_removed",
+          parent_agent_id: "agent-gone",
+        }),
+      ],
+    });
+    const view = await openSchedules(page);
+    const row = view.getByRole("article", { name: /^sweeper, off/ });
+
+    await expect(row).toContainText("New temp under an agent that is gone");
+    await expect(row).toContainText(
+      "Switched off by the office: its parent was deleted or removed",
+    );
+  });
+
+  test("the form has no serious axe violation and no horizontal scroll at 360 px", async ({
+    page,
+  }) => {
+    await page.setViewportSize(NARROW_VIEWPORT);
+    await openOffice(page, TEAM_OF_ANA);
+    const { form } = await openNewForm(page);
+    await form
+      .getByLabel("Target kind", { exact: true })
+      .selectOption("new_temp");
+
+    await expectNoSeriousViolations(page);
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    const dialog = await form.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    );
+    expect(dialog).toBeLessThanOrEqual(0);
   });
 });

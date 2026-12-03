@@ -603,6 +603,8 @@ fn new_temp(body: &CreateAgentRequest) -> Option<NewTemp> {
     body.temp_objective.clone().map(|objective| NewTemp {
         objective,
         creator: ActorScope::current(),
+        creator_label: None,
+        name_base: None,
     })
 }
 

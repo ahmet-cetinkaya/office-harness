@@ -16,7 +16,7 @@ use wire::{ErrorCode, Request, Response};
 
 use super::event_hub::EventHub;
 use crate::bootstrap::StorageAlerts;
-use crate::bridges::{ScheduleBridge, take_recorded_events};
+use crate::bridges::{ScheduleBridge, lasting_agent, take_recorded_events};
 
 const SAVE: &str = "schedule.save";
 const SWITCH: &str = "schedule.switch";
@@ -123,17 +123,16 @@ impl ScheduleGateway {
         let Some(action) = self.person_action(request, result, before) else {
             return;
         };
-        // Only while the target exists (FR-012).
-        if !matches!(self.agents.find(action.schedule.target), Ok(Some(_))) {
+        // Only while the target, or the parent of a new-temp schedule, exists
+        // (FR-012).
+        let agent = lasting_agent(&action.schedule);
+        if !matches!(self.agents.find(agent), Ok(Some(_))) {
             return;
         }
         let _actor = ActorScope::enter(Actor::User);
-        let recorded = self.journal.record_detailed(
-            action.schedule.target,
-            AgentAction::Directive,
-            None,
-            Some(&action.detail),
-        );
+        let recorded =
+            self.journal
+                .record_detailed(agent, AgentAction::Directive, None, Some(&action.detail));
         if let Err(error) = recorded {
             self.alerts
                 .report_disk_failure(&format!("the action record failed: {error}"));

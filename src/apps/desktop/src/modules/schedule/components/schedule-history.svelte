@@ -48,6 +48,10 @@
               <dd>{viaText(run.via)}</dd>
               <dt class="font-medium">Result</dt>
               <dd>{resultText(run.result)}</dd>
+              {#if run.temp}
+                <dt class="font-medium">Temp</dt>
+                <dd class="break-words">{run.temp.name}</dd>
+              {/if}
               {#if run.reason !== null}
                 <dt class="font-medium">Reason</dt>
                 <dd class="break-words">{run.reason}</dd>

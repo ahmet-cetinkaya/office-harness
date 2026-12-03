@@ -22,6 +22,8 @@ fn a_temp_seed_carries_its_objective_to_the_hierarchy_seed() {
     temp_seed.temp = Some(NewTemp {
         objective: "fix it".to_owned(),
         creator: kernel::Actor::User,
+        creator_label: None,
+        name_base: None,
     });
 
     let carried = seed_of(&temp_seed).expect("seed");
@@ -172,4 +174,25 @@ impl AgentCreator for RefusingCreator {
     fn remove(&self, _agent_id: AgentId) -> Result<(), CreatorError> {
         unreachable!()
     }
+}
+
+#[test]
+fn a_temp_of_the_person_keeps_the_seeds_name_and_has_no_label() {
+    let temp = new_temp("job".to_owned(), "Ana");
+
+    assert_eq!(temp.creator, kernel::Actor::User);
+    assert_eq!(temp.creator_label, None);
+    assert_eq!(temp.name_base, None);
+}
+
+#[test]
+fn a_temp_of_a_schedule_is_named_after_the_schedule_and_keeps_its_label() {
+    let schedule = kernel::ScheduleId::generate();
+    let _scope = ActorScope::enter_labeled(kernel::Actor::Schedule(schedule), "nightly tests");
+
+    let temp = new_temp("job".to_owned(), "seed name");
+
+    assert_eq!(temp.creator, kernel::Actor::Schedule(schedule));
+    assert_eq!(temp.creator_label.as_deref(), Some("nightly tests"));
+    assert_eq!(temp.name_base.as_deref(), Some("seed name"));
 }

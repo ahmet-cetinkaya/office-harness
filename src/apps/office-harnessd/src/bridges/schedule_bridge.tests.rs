@@ -4,8 +4,11 @@ use jiff::tz::TimeZone;
 use kernel::{ScheduleId, Timestamp};
 use schedule_application::common::models::RunResult;
 use schedule_application::services::MissedBatch;
+use schedule_domain::LastTemp;
 
-use super::{SERVER_STOPPED, SETTLED_AT_START_REASON, local_text, missed_reason, notifies};
+use super::{
+    SERVER_STOPPED, SETTLED_AT_START_REASON, local_text, missed_reason, new_temp_subject, notifies,
+};
 
 const DAY_MILLIS: i64 = 86_400_000;
 
@@ -55,4 +58,22 @@ fn a_result_notifies_unless_it_is_a_success_a_wait_or_a_stop_of_the_server() {
     for result in [RunResult::Submitted, RunResult::Waiting, RunResult::Missed] {
         assert!(!notifies(result, None), "{}", result.as_str());
     }
+}
+
+#[test]
+fn a_new_temp_notification_names_the_parent_and_the_temp_when_there_is_one() {
+    let temp = LastTemp {
+        id: kernel::AgentId::generate(),
+        name: "nightly 3".to_owned(),
+    };
+
+    assert_eq!(
+        new_temp_subject(Some("Lead"), Some(&temp)),
+        "new temp nightly 3 under Lead"
+    );
+    assert_eq!(new_temp_subject(Some("Lead"), None), "new temp under Lead");
+    assert_eq!(
+        new_temp_subject(None, None),
+        "new temp under a parent that is gone"
+    );
 }
