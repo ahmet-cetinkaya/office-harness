@@ -40,7 +40,7 @@ use super::temp_requests::TempGateway;
 use super::temp_run::{QuietBoard, TempWatcher, WatcherParts};
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
-use crate::bootstrap::{ServerLog, Services};
+use crate::bootstrap::{AgentCommandCheck, ServerLog, Services, TreeParentCheck};
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, BoardJournal, HookStatusBridge, ScheduleBridge,
     ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock,
@@ -159,6 +159,7 @@ fn schedule_gateway(
         holds: Arc::clone(&services.hierarchy.holds),
         directives: Arc::clone(&services.hierarchy.send_directive),
         resume: context,
+        worktrees: Arc::clone(&services.terminal.worktrees),
         sleeping: services.agent.sleep_gate.sleeping(),
         journal: services.agent.journal.clone(),
         notifications: services.notification_bridge.clone(),
@@ -192,6 +193,8 @@ fn schedule_gateway(
         Arc::new(SharedScheduleTime(time)),
         Arc::clone(&services.schedule.cap),
         Arc::new(bridge.clone()),
+        Arc::new(TreeParentCheck::new(Arc::clone(&services.hierarchy.tree))),
+        Arc::new(AgentCommandCheck),
         Arc::new(SharedScheduleTime(time)),
     );
     ScheduleGateway::new(

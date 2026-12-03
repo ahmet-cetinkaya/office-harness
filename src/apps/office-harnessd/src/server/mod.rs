@@ -39,6 +39,7 @@ mod upgrade_check;
 
 pub use agent_call::recorded_and_published;
 pub use agent_requests::AgentGateway;
+pub(crate) use agent_requests::Ran;
 pub use board_requests::{AfterDelete, BoardGateway};
 pub use event_hub::EventHub;
 pub use hierarchy_requests::HierarchyGateway;

@@ -18,7 +18,7 @@ use hierarchy_application::common::ports::{
     AgentCreator, AgentSeed, CreatorError, CreatorErrorKind, SeedAdditions, SeedWorktree, TempSeed,
 };
 use hierarchy_domain::{Role, TeamId};
-use kernel::AgentId;
+use kernel::{Actor, AgentId};
 use wire::ErrorCode;
 
 /// Answers the agent module's role port with the hierarchy's one-step
@@ -186,6 +186,7 @@ impl AgentCreator for AgentCreatorBridge {
     }
 
     fn create(&self, seed: AgentSeed) -> Result<AgentId, CreatorError> {
+        let temp = seed.temp.map(|temp| new_temp(temp.objective, &seed.name));
         let agent = self
             .create
             .handle(
@@ -199,12 +200,7 @@ impl AgentCreator for AgentCreatorBridge {
                         base: own.base,
                         branch_name: own.branch_name,
                     }),
-                    temp: seed.temp.map(|temp| NewTemp {
-                        objective: temp.objective,
-                        creator: ActorScope::current(),
-                        creator_label: None,
-                        name_base: None,
-                    }),
+                    temp,
                 },
             )
             .map_err(|error| agent_failure(&error))?;
@@ -218,6 +214,23 @@ impl AgentCreator for AgentCreatorBridge {
             .handle(agent_id, &DeleteWorktrees::Discard)
             .map(|_| ())
             .map_err(|error| agent_failure(&error))
+    }
+}
+
+/// The temp mark of a seeded create. The creator is the actor of the request.
+/// A schedule that creates the temp gives its name at the run as the seed's
+/// name: the temp is named after it, numbered by the create, and keeps it as
+/// the creator's label (0034 D6, D7).
+fn new_temp(objective: String, name: &str) -> NewTemp {
+    let creator = ActorScope::current();
+    let is_scheduled = matches!(creator, Actor::Schedule(_));
+    NewTemp {
+        objective,
+        creator,
+        creator_label: is_scheduled.then(|| {
+            ActorScope::label().map_or_else(|| name.to_owned(), |label| label.to_string())
+        }),
+        name_base: is_scheduled.then(|| name.to_owned()),
     }
 }
 

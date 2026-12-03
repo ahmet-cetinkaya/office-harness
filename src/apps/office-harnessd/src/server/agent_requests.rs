@@ -19,7 +19,7 @@ use hierarchy_presentation::{
     CAUSE_AGENT_PLACED, CAUSE_AGENT_UNPLACED, CAUSE_SUBTREE_DELETED, CAUSE_SUBTREE_STOPPED,
     tree_event,
 };
-use kernel::AgentId;
+use kernel::{Actor, AgentId};
 use notification_presentation::NeedsYouUseCases;
 use serde_json::Value;
 use terminal_application::common::interfaces::TerminalRuntime;
@@ -39,7 +39,7 @@ use crate::bridges::{
     StatusOrder, StoppingFlag, SystemClock, TaskOrder, TempHooks, TempSnapshot, TerminalEvents,
     take_recorded_events, temp_changed_event,
 };
-use crate::sweep::SweepGate;
+use crate::sweep::{ServerStopping, SweepGate};
 
 /// The requests that change an agent's status or its terminal. They run one
 /// at a time, and apart from the status bridge, so that a delete never
@@ -91,6 +91,23 @@ pub(super) const STOPPING_MESSAGE: &str = "the server is stopping and starts no 
 /// The requests whose answers carry agent rows; `project.*`, `session.*`
 /// and `settings.*` answers carry other ids and get no place fields.
 const AGENT_PREFIX: &str = "agent.";
+
+/// The answer of a request and, for a temp create, the answer of the start
+/// that followed it, which a schedule run reads to learn of a CLI that did
+/// not start (0034/FR-005).
+pub(crate) struct Ran {
+    pub response: Response,
+    pub start: Option<Response>,
+}
+
+impl From<Response> for Ran {
+    fn from(response: Response) -> Self {
+        Self {
+            response,
+            start: None,
+        }
+    }
+}
 
 /// Runs the `agent.*`, `project.*`, `session.*`, and `settings.*` requests. The use cases
 /// block, so each call runs on a blocking thread. The events that a request
@@ -263,10 +280,21 @@ impl AgentGateway {
     /// checked request here, so both entrances share one handler and one
     /// ordering.
     pub(crate) fn run(&self, request: &Request) -> Response {
+        self.run_detailed(request).response
+    }
+
+    /// Waits until the sweep of 0017 is over, as each request that starts a
+    /// CLI does; `Err` when the server stops first.
+    pub(crate) async fn wait_for_sweep(&self) -> Result<(), ServerStopping> {
+        self.sweep_gate.wait_until_done().await
+    }
+
+    /// As `run`, and keeps the answer of the start that a temp create makes.
+    pub(crate) fn run_detailed(&self, request: &Request) -> Ran {
         if request.kind == ACTIONS_REQUEST {
             let (response, disk_failure) = self.audit.handle(request);
             self.raise(disk_failure.as_deref());
-            return response;
+            return response.into();
         }
         // Held to the end of the request, which includes the start of a new
         // temp, so the watcher never judges the temp before its start.
@@ -283,10 +311,10 @@ impl AgentGateway {
                 .unwrap_or_else(PoisonError::into_inner)
         });
         if let Some(response) = self.temp_answer(request) {
-            return response;
+            return response.into();
         }
         if refused_while_stopping(&request.kind, self.stopping.load(Ordering::SeqCst)) {
-            return Response::failure(request.id, ErrorCode::Refused, STOPPING_MESSAGE);
+            return Response::failure(request.id, ErrorCode::Refused, STOPPING_MESSAGE).into();
         }
         // Taken after the status order and held to the end of the function,
         // which is after the events are published.
@@ -345,8 +373,8 @@ impl AgentGateway {
         {
             self.events.publish(event);
         }
-        self.after_temp_request(request, &response, &deleting);
-        response
+        let start = self.after_temp_request(request, &response, &deleting);
+        Ran { response, start }
     }
 
     /// The answer of a request that the temp rules decide before it runs: the
@@ -390,23 +418,22 @@ impl AgentGateway {
         request: &Request,
         response: &Response,
         deleting: &[TempSnapshot],
-    ) {
-        let Some(temps) = &self.temps else {
-            return;
-        };
+    ) -> Option<Response> {
+        let temps = self.temps.as_ref()?;
         if request.kind == DELETE_REQUEST {
             temps.after_delete(deleting, request, response);
         } else if request.kind == CREATE_REQUEST {
-            self.start_new_temp(temps, response);
+            return self.start_new_temp(temps, response);
         }
+        None
     }
 
     /// D5: starts the temp as its creator, then queues its objective at the
     /// head of its queue. A start that fails leaves the temp failed, which
     /// the watcher ends.
-    fn start_new_temp(&self, temps: &TempHooks, response: &Response) {
+    fn start_new_temp(&self, temps: &TempHooks, response: &Response) -> Option<Response> {
         let Response::Success { result, .. } = response else {
-            return;
+            return None;
         };
         let objective = result.pointer("/temp/objective").and_then(Value::as_str);
         let Some((agent_id, objective)) = result
@@ -415,22 +442,27 @@ impl AgentGateway {
             .and_then(AgentId::from_uuid_text)
             .zip(objective)
         else {
-            return;
+            return None;
         };
         let mut fields = serde_json::Map::new();
         fields.insert("agent_id".to_owned(), Value::String(agent_id.to_string()));
-        drop(self.run(&Request {
+        let started = self.run(&Request {
             id: OWN_REQUEST_ID,
             kind: START_REQUEST.to_owned(),
             fields,
-        }));
-        // A refusal is journaled by the handler itself.
-        let _ = recorded_and_published(&self.events, || {
-            temps
-                .directives
-                .queue_objective(agent_id, objective, ActorScope::current())
         });
+        // A temp that a schedule run creates gets its objective from the run,
+        // which settles its history from what the queue does with the text
+        // (0034/FR-002). A refusal is journaled by the handler itself.
+        if !matches!(ActorScope::current(), Actor::Schedule(_)) {
+            let _ = recorded_and_published(&self.events, || {
+                temps
+                    .directives
+                    .queue_objective(agent_id, objective, ActorScope::current())
+            });
+        }
         self.events.publish(&temp_changed_event());
+        Some(started)
     }
 
     /// The sign-in check of the agent that a start request names, or of the

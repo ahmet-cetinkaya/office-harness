@@ -175,3 +175,24 @@ impl AgentCreator for RefusingCreator {
         unreachable!()
     }
 }
+
+#[test]
+fn a_temp_of_the_person_keeps_the_seeds_name_and_has_no_label() {
+    let temp = new_temp("job".to_owned(), "Ana");
+
+    assert_eq!(temp.creator, kernel::Actor::User);
+    assert_eq!(temp.creator_label, None);
+    assert_eq!(temp.name_base, None);
+}
+
+#[test]
+fn a_temp_of_a_schedule_is_named_after_the_schedule_and_keeps_its_label() {
+    let schedule = kernel::ScheduleId::generate();
+    let _scope = ActorScope::enter_labeled(kernel::Actor::Schedule(schedule), "nightly tests");
+
+    let temp = new_temp("job".to_owned(), "seed name");
+
+    assert_eq!(temp.creator, kernel::Actor::Schedule(schedule));
+    assert_eq!(temp.creator_label.as_deref(), Some("nightly tests"));
+    assert_eq!(temp.name_base.as_deref(), Some("seed name"));
+}

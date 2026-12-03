@@ -15,11 +15,11 @@ use kernel::{Actor, AgentId};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::models::{RunId, RunOutcome, RunResult};
 use schedule_application::services::SETTLED_AT_START_REASON;
-use schedule_domain::Schedule;
+use schedule_domain::{LastTemp, Schedule, Target};
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
-use super::{ScheduleBridge, take_recorded_events};
+use super::{ScheduleBridge, lasting_agent, take_recorded_events};
 use crate::server::WakeResult;
 
 /// How often a run that waits for its target to fall asleep looks again.
@@ -33,12 +33,14 @@ const NOT_SHOWN_AT_INPUT_LINE: &str = "the text did not show at the input line";
 const TARGET_GONE_REASON: &str = "the target no longer exists";
 
 /// What a run did, before it is written to the history.
-struct Ended {
-    result: RunResult,
-    reason: Option<String>,
-    queue_entry: Option<String>,
+pub(super) struct Ended {
+    pub(super) result: RunResult,
+    pub(super) reason: Option<String>,
+    pub(super) queue_entry: Option<String>,
     /// A hold refused the run: the person set the hold, so no notification.
-    is_hold_refusal: bool,
+    pub(super) is_hold_refusal: bool,
+    /// The temp that a run of a new-temp schedule created, if it got so far.
+    pub(super) temp: Option<LastTemp>,
 }
 
 impl Ended {
@@ -48,30 +50,32 @@ impl Ended {
             reason: Some(reason.into()),
             queue_entry: None,
             is_hold_refusal: false,
+            temp: None,
         }
     }
 
-    fn skipped(reason: impl Into<String>) -> Self {
+    pub(super) fn skipped(reason: impl Into<String>) -> Self {
         Self::with_reason(RunResult::Skipped, reason)
     }
 
-    fn failed(reason: impl Into<String>) -> Self {
+    pub(super) fn failed(reason: impl Into<String>) -> Self {
         Self::with_reason(RunResult::Failed, reason)
     }
 
-    fn refused_by_hold(reason: String) -> Self {
+    pub(super) fn refused_by_hold(reason: String) -> Self {
         Self {
             is_hold_refusal: true,
             ..Self::with_reason(RunResult::Refused, reason)
         }
     }
 
-    fn submitted() -> Self {
+    pub(super) fn submitted() -> Self {
         Self {
             result: RunResult::Submitted,
             reason: None,
             queue_entry: None,
             is_hold_refusal: false,
+            temp: None,
         }
     }
 
@@ -112,7 +116,7 @@ impl ScheduleBridge {
         }
     }
 
-    async fn blocking<T, F>(&self, work: F) -> Result<T, String>
+    pub(super) async fn blocking<T, F>(&self, work: F) -> Result<T, String>
     where
         F: FnOnce(&Self) -> T + Send + 'static,
         T: Send + 'static,
@@ -123,10 +127,18 @@ impl ScheduleBridge {
             .map_err(|error| format!("the run task failed: {error}"))
     }
 
+    /// The run of the schedule's kind: an agent schedule follows its target,
+    /// a new-temp schedule makes its temp (`temp_run_job.rs`).
+    async fn walk(&self, schedule: &Schedule, run: RunId) -> Ended {
+        match &schedule.target {
+            Target::Agent(target) => self.walk_agent(schedule, run, *target).await,
+            Target::NewTemp(template) => self.run_new_temp(schedule, template, run).await,
+        }
+    }
+
     /// Follows the target's state to a result: skip, wait for sleep, wake, or
     /// queue.
-    async fn walk(&self, schedule: &Schedule, run: RunId) -> Ended {
-        let target = schedule.target;
+    async fn walk_agent(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
         let mut waited = Duration::ZERO;
         loop {
             let state = match self
@@ -137,11 +149,11 @@ impl ScheduleBridge {
                 Err(message) => return Ended::failed(message),
             };
             match state {
-                TargetState::Gone => return self.target_gone(schedule).await,
+                TargetState::Gone => return self.target_gone(schedule, target).await,
                 TargetState::NotRunning(status) => return Ended::skipped(status),
                 TargetState::Unreadable(message) => return Ended::failed(message),
-                TargetState::Running => return self.queue(schedule, run).await,
-                TargetState::Asleep => return self.wake_then_queue(schedule, run).await,
+                TargetState::Running => return self.queue(schedule, run, target).await,
+                TargetState::Asleep => return self.wake_then_queue(schedule, run, target).await,
                 TargetState::GoingToSleep if waited >= GOING_TO_SLEEP_LIMIT => {
                     return Ended::failed(STILL_GOING_TO_SLEEP);
                 }
@@ -177,13 +189,15 @@ impl ScheduleBridge {
 
     /// The pre-run existence check (D13): a missed removal hook cannot make a
     /// run against a missing agent.
-    async fn target_gone(&self, schedule: &Schedule) -> Ended {
-        let (id, target) = (schedule.id, schedule.target);
+    async fn target_gone(&self, schedule: &Schedule, target: AgentId) -> Ended {
+        let id = schedule.id;
         let switched = self
             .blocking(move |bridge| {
                 let _locked = bridge.lock_schedules();
                 let current = bridge.parts.store.get(id).ok().flatten();
-                if let Some(current) = current.filter(|current| current.target == target) {
+                if let Some(current) =
+                    current.filter(|current| current.target == Target::Agent(target))
+                {
                     bridge.switch_off_for_removed_target(&current);
                 }
             })
@@ -196,8 +210,7 @@ impl ScheduleBridge {
 
     /// An asleep target: the hold first, then the wake as the schedule, then
     /// the directive when the agent runs again (FR-010).
-    async fn wake_then_queue(&self, schedule: &Schedule, run: RunId) -> Ended {
-        let target = schedule.target;
+    async fn wake_then_queue(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
         let held = self
             .blocking(move |bridge| bridge.hold_refusal(target))
             .await
@@ -210,14 +223,18 @@ impl ScheduleBridge {
         let woke = self
             .parts
             .resume
-            .wake_and_wait(schedule.target, Actor::Schedule(schedule.id))
+            .wake_and_wait(target, Actor::Schedule(schedule.id))
             .await;
         match woke {
-            WakeResult::Continued | WakeResult::NewSession => self.queue(schedule, run).await,
+            WakeResult::Continued | WakeResult::NewSession => {
+                self.queue(schedule, run, target).await
+            }
             WakeResult::Held(reason) => Ended::failed(reason),
-            WakeResult::Refused(reason) => self.queue_if_running(schedule, run, reason).await,
+            WakeResult::Refused(reason) => {
+                self.queue_if_running(schedule, run, target, reason).await
+            }
             WakeResult::Unfinished => {
-                self.queue_if_running(schedule, run, WAKE_DID_NOT_END.to_owned())
+                self.queue_if_running(schedule, run, target, WAKE_DID_NOT_END.to_owned())
                     .await
             }
         }
@@ -226,20 +243,25 @@ impl ScheduleBridge {
     /// The wake gave no answer of its own: another run may have woken the
     /// target first, or the answer was lost. A target that runs now takes the
     /// directive in the queue; any other state fails with `reason`.
-    async fn queue_if_running(&self, schedule: &Schedule, run: RunId, reason: String) -> Ended {
-        let target = schedule.target;
+    async fn queue_if_running(
+        &self,
+        schedule: &Schedule,
+        run: RunId,
+        target: AgentId,
+        reason: String,
+    ) -> Ended {
         let state = self
             .blocking(move |bridge| bridge.target_state(target))
             .await;
         match state {
-            Ok(TargetState::Running) => self.queue(schedule, run).await,
+            Ok(TargetState::Running) => self.queue(schedule, run, target).await,
             Ok(_) | Err(_) => Ended::failed(reason),
         }
     }
 
-    async fn queue(&self, schedule: &Schedule, run: RunId) -> Ended {
+    pub(super) async fn queue(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
         let owned = schedule.clone();
-        self.blocking(move |bridge| bridge.queue_blocking(&owned, run))
+        self.blocking(move |bridge| bridge.queue_blocking(&owned, run, target))
             .await
             .unwrap_or_else(Ended::failed)
     }
@@ -247,7 +269,7 @@ impl ScheduleBridge {
     /// The reason a hold refuses a run on the target now, from the tree as it
     /// is now (FR-007). A tree that cannot be read is an error, not "no
     /// hold": the run fails before it wakes or queues anything.
-    fn hold_refusal(&self, target: AgentId) -> Result<Option<String>, String> {
+    pub(super) fn hold_refusal(&self, target: AgentId) -> Result<Option<String>, String> {
         match self.parts.tree.store_snapshot() {
             Ok(rows) => Ok(self.parts.holds.scheduled_refusal(target, &rows)),
             Err(error) => {
@@ -260,21 +282,21 @@ impl ScheduleBridge {
 
     /// The hold check at the start, then the queue, which checks again and
     /// takes the slot of the schedule window.
-    fn queue_blocking(&self, schedule: &Schedule, run: RunId) -> Ended {
-        match self.hold_refusal(schedule.target) {
+    fn queue_blocking(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
+        match self.hold_refusal(target) {
             Ok(Some(reason)) => return Ended::refused_by_hold(reason),
             Ok(None) => {}
             Err(message) => return Ended::failed(message),
         }
         let directive = ScheduledDirective {
             schedule: schedule.id,
-            target: schedule.target,
+            target,
             text: schedule.text.clone(),
             run_id: run.0,
         };
         // Registered first: the delivery thread may settle the entry before
         // this call returns.
-        self.register_waiting(run, schedule.id, schedule.target);
+        self.register_waiting(run, schedule.id, target);
         let outcome = {
             let _actor = ActorScope::enter_labeled(Actor::Schedule(schedule.id), &*schedule.name);
             drop(take_recorded_events());
@@ -290,7 +312,7 @@ impl ScheduleBridge {
             Ok(DirectiveOutcome::Unsubmitted) => {
                 Ended::with_reason(RunResult::Unsubmitted, NOT_SHOWN_AT_INPUT_LINE)
             }
-            Err(error) => self.ended_by(&error, schedule.target),
+            Err(error) => self.ended_by(&error, target),
         };
         if ended.result != RunResult::Waiting {
             self.forget_waiting(run);
@@ -330,8 +352,24 @@ impl ScheduleBridge {
         if ended.is_hold_refusal {
             self.publish_changed(schedule.id);
         } else {
-            self.after_result(schedule.id, ended.result, ended.reason.as_deref());
+            self.after_result(
+                schedule.id,
+                ended.result,
+                ended.reason.as_deref(),
+                ended.temp.as_ref(),
+            );
         }
+    }
+
+    /// The agent whose record holds the entry of the run: the agent target,
+    /// the temp that the run created while it still exists, or else the
+    /// parent of a new-temp schedule (0034 A10).
+    fn entry_agent(&self, schedule: &Schedule, ended: &Ended) -> AgentId {
+        let created = ended
+            .temp
+            .as_ref()
+            .filter(|temp| matches!(self.parts.agents.find(temp.id), Ok(Some(_))));
+        created.map_or_else(|| lasting_agent(schedule), |temp| temp.id)
     }
 
     /// The entry of the run in the target's record. An unsubmitted or a
@@ -339,11 +377,14 @@ impl ScheduleBridge {
     /// recorded when it ends.
     fn record_result(&self, schedule: &Schedule, ended: &Ended) {
         let reason = ended.reason.as_deref();
+        let agent = self.entry_agent(schedule, ended);
         match ended.result {
-            RunResult::Submitted => self.record_entry(schedule, AgentAction::Directive, None),
-            RunResult::Refused => self.record_entry(schedule, AgentAction::Refused, reason),
+            RunResult::Submitted => {
+                self.record_entry(schedule, agent, AgentAction::Directive, None)
+            }
+            RunResult::Refused => self.record_entry(schedule, agent, AgentAction::Refused, reason),
             RunResult::Skipped | RunResult::Failed => {
-                self.record_entry(schedule, AgentAction::Directive, reason);
+                self.record_entry(schedule, agent, AgentAction::Directive, reason);
             }
             RunResult::Waiting
             | RunResult::Unsubmitted

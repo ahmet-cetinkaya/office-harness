@@ -90,7 +90,7 @@ fn a_snapshot_copies_the_schedule_label_of_the_temp() {
         AgentId::from_u128(1),
         DisplayName::parse("agent name", "Nightly 1").expect("name"),
         AgentCommand::parse("claude").expect("command"),
-        None,
+        Some(std::path::PathBuf::from("/work")),
         None,
         MachineId::generate(),
         Timestamp::from_unix_millis(0),
