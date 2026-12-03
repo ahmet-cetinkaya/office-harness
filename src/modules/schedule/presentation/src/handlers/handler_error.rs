@@ -2,7 +2,7 @@
 
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_domain::FieldError;
-use serde_json::Value;
+use serde_json::{Value, json};
 use wire::ErrorCode;
 
 use crate::mappings::field_errors_json;
@@ -46,6 +46,17 @@ impl HandlerError {
         Self {
             fields: Some(field_errors_json(errors)),
             ..Self::invalid(message)
+        }
+    }
+
+    /// One failing wire field for a rule that the domain does not have: a
+    /// field that the request kind does not take, or an unknown kind.
+    #[must_use]
+    pub fn invalid_field(field: &str, rule: &str, message: impl Into<String>) -> Self {
+        let message = message.into();
+        Self {
+            fields: Some(json!([{"field": field, "rule": rule, "message": message}])),
+            ..Self::invalid(format!("{field} {message}"))
         }
     }
 

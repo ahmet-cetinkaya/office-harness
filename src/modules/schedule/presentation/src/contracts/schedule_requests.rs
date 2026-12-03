@@ -20,7 +20,12 @@ fn known_fields(kind: &str) -> &'static [&'static str] {
             "schedule_id",
             "name",
             "text",
+            "target_kind",
             "target_agent_id",
+            "parent_agent_id",
+            "cli_command",
+            "working_folder",
+            "own_worktree",
             "repeat",
             "on",
         ],
@@ -83,12 +88,19 @@ impl SwitchFields {
 }
 
 /// `schedule.save`: a new schedule without `schedule_id`, an edit with one.
+/// Which target fields are required depends on `target_kind`, so the handler
+/// checks them; here each one is only read.
 #[derive(Debug)]
 pub struct SaveFields {
     pub schedule_id: Option<String>,
     pub name: String,
     pub text: String,
-    pub target_agent_id: String,
+    pub target_kind: Option<String>,
+    pub target_agent_id: Option<String>,
+    pub parent_agent_id: Option<String>,
+    pub cli_command: Option<String>,
+    pub working_folder: Option<String>,
+    pub own_worktree: Option<bool>,
     pub repeat: Map<String, Value>,
     pub on: bool,
 }
@@ -102,7 +114,12 @@ impl SaveFields {
             schedule_id: fields.optional_text("schedule_id")?,
             name: fields.required_text("name")?,
             text: fields.required_text("text")?,
-            target_agent_id: fields.required_text("target_agent_id")?,
+            target_kind: fields.optional_text("target_kind")?,
+            target_agent_id: fields.optional_text("target_agent_id")?,
+            parent_agent_id: fields.optional_text("parent_agent_id")?,
+            cli_command: fields.optional_text("cli_command")?,
+            working_folder: fields.optional_text("working_folder")?,
+            own_worktree: fields.optional_bool("own_worktree")?,
             repeat: fields.required_object("repeat")?.clone(),
             on: fields.required_bool("on")?,
         })
