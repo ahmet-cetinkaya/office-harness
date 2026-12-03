@@ -32,21 +32,21 @@
     <div class="flex min-h-0 flex-col gap-2">
       <ul
         aria-label="Commits"
-        class="min-h-0 flex-1 overflow-auto rounded-md border border-neutral-400 bg-white"
+        class="min-h-0 flex-1 overflow-auto rounded-md border border-line bg-card"
       >
         {#each history.commits as commit (commit.id)}
           <li>
             <button
               type="button"
               aria-current={opened?.id === commit.id}
-              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-neutral-900 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 aria-[current=true]:bg-blue-50"
+              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
               onclick={() => void fileView.openCommit(commit.id)}
             >
               <span class="break-words">
                 <span class="font-mono">{commit.short_id}</span>
                 {visibleLine(commit.subject)}
               </span>
-              <span class="text-xs break-words text-neutral-700">
+              <span class="text-xs break-words text-mut">
                 {visibleLine(commit.author)}, {formatCommitTime(commit.time)}
               </span>
             </button>
@@ -73,9 +73,9 @@
     </div>
     <div class="flex min-h-0 min-w-0 flex-col gap-4">
       {#if opened === null}
-        <p class="text-neutral-700">Choose a commit to see its files.</p>
+        <p class="text-mut">Choose a commit to see its files.</p>
       {:else if opened.phase === "loading"}
-        <p role="status" class="text-neutral-700">Loading the commit.</p>
+        <p role="status" class="text-mut">Loading the commit.</p>
       {:else if opened.phase === "failed"}
         <FailureMessage
           lead="The commit did not load."
@@ -88,10 +88,10 @@
           role="region"
           aria-label="Commit details"
           tabindex="0"
-          class="max-h-[45%] min-h-24 overflow-auto rounded-md border border-neutral-400 bg-white p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          class="max-h-[45%] min-h-24 overflow-auto rounded-md border border-line bg-card p-3"
         >
           <dl
-            class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm text-neutral-900"
+            class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm text-fg"
           >
             <dt class="font-medium">Commit</dt>
             <dd class="font-mono break-all">{detail.id}</dd>
@@ -103,7 +103,7 @@
             <dd>{formatCommitTime(detail.time)}</dd>
           </dl>
           <pre
-            class="mt-3 font-sans text-sm break-words whitespace-pre-wrap text-neutral-900">{visibleBlock(
+            class="mt-3 font-sans text-sm break-words whitespace-pre-wrap text-fg">{visibleBlock(
               detail.message,
             )}</pre>
           <ul aria-label="Files of the commit" class="mt-3 flex flex-col">
@@ -112,7 +112,7 @@
                 <button
                   type="button"
                   aria-current={opened.selectedPath === file.path}
-                  class="flex min-h-11 w-full items-center gap-2 px-2 text-left text-sm text-neutral-900 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 aria-[current=true]:bg-blue-50"
+                  class="flex min-h-11 w-full items-center gap-2 px-2 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
                   onclick={() => fileView.openCommitFile(file)}
                 >
                   <span class="font-medium">{changeKindText(file.kind)}</span>
@@ -127,7 +127,7 @@
             {/each}
           </ul>
           {#if detail.more > 0}
-            <p class="text-sm text-neutral-700">{detail.more} more not shown</p>
+            <p class="text-sm text-mut">{detail.more} more not shown</p>
           {/if}
         </div>
         <DiffView

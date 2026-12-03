@@ -130,7 +130,7 @@
   draggable="true"
   ondragstart={startDrag}
   onkeydown={handleKeydown}
-  class="flex flex-col gap-2 rounded-md border border-neutral-400 bg-white p-3"
+  class="flex flex-col gap-2 rounded-md border border-line bg-card p-3"
 >
   <button
     type="button"
@@ -139,11 +139,11 @@
     aria-describedby={descriptionId}
     onclick={open}
     dir="auto"
-    class="min-h-11 rounded-md text-left text-sm font-medium [overflow-wrap:anywhere] text-neutral-900 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+    class="min-h-11 rounded-md text-left text-sm font-medium [overflow-wrap:anywhere] text-fg hover:underline"
   >
     {card.title}
   </button>
-  <div id={descriptionId} class="flex flex-col gap-1 text-sm text-neutral-700">
+  <div id={descriptionId} class="flex flex-col gap-1 text-sm text-mut">
     <p>{description}</p>
     {#if projectName !== null}<p dir="auto">Project: {projectName}</p>{/if}
     {#if assigneeName !== null}<p dir="auto">

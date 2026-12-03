@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type { AgentTab } from "../modules/notification";
+import type { LayoutMode } from "./layout-mode";
+import {
+  closeView as closeViewIn,
+  forgetMissingAgent as forgetMissingAgentIn,
+  initialWindowState,
+  openAgent as openAgentIn,
+  openView as openViewIn,
+  selectAgent as selectAgentIn,
+  setLayoutMode as setLayoutModeIn,
+  setSearch as setSearchIn,
+  showAgentTab as showAgentTabIn,
+  showMiddleRegion as showMiddleRegionIn,
+  terminalAgentId,
+  type MiddleView,
+  type Origin,
+  type WindowState,
+} from "./window-state";
+
+/** The window's state as runes state. It starts on the Office view (0031/US1). */
+export function createWindowStore() {
+  let state = $state.raw(initialWindowState());
+  // A view the user chose before the stored one was read wins over it.
+  let hasUserSwitched = false;
+
+  return {
+    get state() {
+      return state;
+    },
+    /** The agent whose Terminal tab shows, for the attention rule (D9). */
+    get terminalAgentId(): string | null {
+      return terminalAgentId(state);
+    },
+    openView(view: MiddleView): void {
+      hasUserSwitched = true;
+      state = openViewIn(state, view);
+    },
+    closeView(view: MiddleView): void {
+      hasUserSwitched = true;
+      state = closeViewIn(state, view);
+    },
+    showAgentTab(tab: AgentTab): void {
+      state = showAgentTabIn(state, tab);
+    },
+    openAgent(agentId: string, origin: Origin | null): void {
+      state = openAgentIn(state, agentId, origin);
+    },
+    showMiddleRegion(): void {
+      state = showMiddleRegionIn(state);
+    },
+    setLayoutMode(mode: LayoutMode): void {
+      state = setLayoutModeIn(state, mode);
+    },
+    selectAgent(agentId: string): void {
+      state = selectAgentIn(state, agentId);
+    },
+    /** The one search for an agent by name, for Office and Agents (0031/A5). */
+    setSearch(search: string): void {
+      state = setSearchIn(state, search);
+    },
+    forgetMissingAgent(agentIds: readonly string[]): void {
+      state = forgetMissingAgentIn(state, agentIds);
+    },
+    /** Applies the stored state, keeping a view and a search the user already chose. */
+    restore(stored: WindowState): void {
+      const restored = {
+        ...stored,
+        search: state.search,
+        shownRegion: state.shownRegion,
+        layoutMode: state.layoutMode,
+      };
+      state = hasUserSwitched
+        ? {
+            ...restored,
+            middleView: state.middleView,
+            openTabs: state.openTabs,
+            lastBrowseView: state.lastBrowseView,
+          }
+        : restored;
+    },
+  };
+}
+
+export type WindowStore = ReturnType<typeof createWindowStore>;

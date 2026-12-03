@@ -9,4 +9,5 @@ pub const LEDGER_TABLE: &str = "hierarchy_schema_version";
 pub const SCRIPTS: &[&str] = &[
     include_str!("0001_teams.sql"),
     include_str!("0002_holds.sql"),
+    include_str!("0003_team_created_at.sql"),
 ];

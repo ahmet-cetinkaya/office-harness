@@ -13,7 +13,7 @@ pub use directive_ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
     Readiness, ScheduledOutcome, ScheduledOutcomes,
 };
-pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
+pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource, TeamClock};
 pub use report_ports::{PersonReports, ReportJournal};
 pub use subtree_ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,

@@ -12,6 +12,7 @@ import {
   SEEDED_COMMIT_COUNT,
 } from "./support/file-fixture";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -33,12 +34,17 @@ function agent(id = "agent-ada"): Agent {
   };
 }
 
-async function pressOn(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name, exact: true }).focus();
-  await page.keyboard.press("Enter");
+const AGENT_PARTS = "Agent parts";
+const FILE_VIEW_PARTS = "File view parts";
+
+/** A tab of the file view's own tab list, not of the agent region's. */
+function partTab(page: Page, name: string): Locator {
+  return page
+    .getByRole("tablist", { name: FILE_VIEW_PARTS })
+    .getByRole("tab", { name, exact: true });
 }
 
-/** Opens the file view of the agent from its details, by keyboard. */
+/** Opens the Files tab of the selected agent, by keyboard. */
 async function openFileView(
   page: Page,
   agentId = "agent-ada",
@@ -50,11 +56,16 @@ async function openFileView(
   });
   await page.setViewportSize(DESKTOP);
   await page.goto("/");
+  await openView(page, "Agents");
   await page.getByRole("button", { name: /^Ada/ }).click();
-  await pressOn(page, "Browse files");
-  const dialog = page.getByRole("dialog", { name: "Files of Ada" });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  await page
+    .getByRole("tablist", { name: AGENT_PARTS })
+    .getByRole("tab", { name: "Files" })
+    .focus();
+  await page.keyboard.press("Enter");
+  const fileView = page.getByRole("region", { name: "Files" });
+  await expect(fileView).toBeVisible();
+  return fileView;
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -95,13 +106,9 @@ async function lastRevealFlag(page: Page, path: string): Promise<unknown> {
   return reads.filter((fields) => fields.path === path).at(-1)?.reveal;
 }
 
-/**
- * Whether the dialog sticks out of the viewport or scrolls sideways itself.
- * The panel behind it is not measured: it already scrolls sideways at this
- * width, and the dialog covers it.
- */
-async function overflowsSideways(dialog: Locator): Promise<boolean> {
-  return dialog.evaluate((element) => {
+/** Whether the file view sticks out of the viewport or scrolls sideways. */
+async function overflowsSideways(fileView: Locator): Promise<boolean> {
+  return fileView.evaluate((element) => {
     const box = element.getBoundingClientRect();
     return (
       element.scrollWidth > element.clientWidth ||
@@ -112,7 +119,7 @@ async function overflowsSideways(dialog: Locator): Promise<boolean> {
 }
 
 test.describe("opening and closing", () => {
-  test("opens from the details by keyboard, shows the header, and closes with Escape", async ({
+  test("opens from the Files tab by keyboard, shows the header, and leaves with another tab", async ({
     page,
   }) => {
     const dialog = await openFileView(page);
@@ -121,25 +128,25 @@ test.describe("opening and closing", () => {
     await expect(
       dialog.getByRole("button", { name: "Refresh", exact: true }),
     ).toBeVisible();
-    await expect(dialog.getByRole("tab", { name: "Files" })).toHaveAttribute(
+    await expect(partTab(page, "Files")).toHaveAttribute(
       "aria-selected",
       "true",
     );
     await expect(treeItem(page, "src")).toBeVisible();
     await expectNoSeriousViolations(page);
 
-    await page.keyboard.press("Escape");
+    await page
+      .getByRole("tablist", { name: AGENT_PARTS })
+      .getByRole("tab", { name: "Details" })
+      .click();
     await expect(dialog).toBeHidden();
-    await expect(
-      page.getByRole("button", { name: "Browse files", exact: true }),
-    ).toBeFocused();
   });
 
   test("moves between the parts with the arrow keys, Home, and End", async ({
     page,
   }) => {
     await openFileView(page);
-    await page.getByRole("tab", { name: "Files" }).focus();
+    await partTab(page, "Files").focus();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("tab", { name: "Changes" })).toBeFocused();
     await expect(page.getByRole("tab", { name: "Changes" })).toHaveAttribute(
@@ -149,11 +156,11 @@ test.describe("opening and closing", () => {
     await page.keyboard.press("End");
     await expect(page.getByRole("tab", { name: "History" })).toBeFocused();
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("tab", { name: "Files" })).toBeFocused();
+    await expect(partTab(page, "Files")).toBeFocused();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("tab", { name: "History" })).toBeFocused();
     await page.keyboard.press("Home");
-    await expect(page.getByRole("tab", { name: "Files" })).toBeFocused();
+    await expect(partTab(page, "Files")).toBeFocused();
   });
 });
 
@@ -394,7 +401,7 @@ test.describe("reveal", () => {
     await expect(page.getByText("API_TOKEN=abc")).toBeVisible();
 
     await openTab(page, "Changes");
-    await openTab(page, "Files");
+    await partTab(page, "Files").click();
     await expect(page.getByText("API_TOKEN")).toHaveCount(0);
 
     await openTreeItem(page, ".env");
@@ -550,7 +557,7 @@ test.describe("changes and history", () => {
 });
 
 test.describe("reflow", () => {
-  test("keeps every part inside the dialog at 200 percent zoom", async ({
+  test("keeps every part inside the agent region at 200 percent zoom", async ({
     page,
   }) => {
     const dialog = await openFileView(page);

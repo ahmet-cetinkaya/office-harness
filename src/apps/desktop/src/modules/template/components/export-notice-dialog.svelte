@@ -12,7 +12,7 @@
 </script>
 
 <Dialog title="Export templates" onclose={oncancel}>
-  <p class="text-neutral-700">
+  <p class="text-mut">
     The file leaves out every environment value. Flags and startup prompts are
     written as they are, so remove a secret from them first. Press Escape to
     cancel.

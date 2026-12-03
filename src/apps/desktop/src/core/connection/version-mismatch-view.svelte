@@ -36,7 +36,7 @@
 </script>
 
 <StatusPanel title="The server has another version">
-  <p class="text-neutral-700">
+  <p class="text-mut">
     The app is version {appVersion} and the running server is version {serverVersion}.
     They cannot work together until the server runs the same version.
   </p>
@@ -47,7 +47,7 @@
     />
   {/if}
   {#if !canRestart}
-    <p class="text-neutral-700">
+    <p class="text-mut">
       This server speaks a protocol that the app does not know, so the app
       cannot ask it to restart. Stop the server program yourself, then reopen
       the app.
@@ -57,10 +57,10 @@
     <div
       role="group"
       aria-labelledby="restart-warning"
-      class="flex flex-col gap-3 rounded-md border border-neutral-400 p-4"
+      class="flex flex-col gap-3 rounded-md border border-line p-4"
       onkeydown={cancelOnEscape}
     >
-      <p id="restart-warning" class="text-neutral-900">
+      <p id="restart-warning" class="text-fg">
         Restarting the server stops every running agent and ends its session.
         The server stops, then you start it again. Press Escape to cancel.
       </p>
@@ -83,7 +83,7 @@
     </div>
   {/if}
   {#if isRestarting}
-    <p role="status" class="text-sm text-neutral-700">
+    <p role="status" class="text-sm text-mut">
       Stopping the server. The app then shows its Start action.
     </p>
   {/if}

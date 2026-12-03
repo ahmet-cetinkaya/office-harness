@@ -2,6 +2,7 @@
 
 import type { Agent, Project } from "../../agent";
 import { roleText, type HierarchyTree } from "../../hierarchy";
+import { rowOf, type NeedsYouItem, type NeedsYouRow } from "../../needs-you";
 
 /** The project choice that shows the agents of every project. */
 export const ALL_PROJECTS = null;
@@ -87,4 +88,21 @@ export function agentHierarchy(
     if (entry !== undefined) return { role: entry.role, teamName: team.name };
   }
   return { role: null, teamName: null };
+}
+
+/**
+ * The Needs you rows of the items whose agent still exists; an item of a
+ * deleted agent shows no row.
+ */
+export function needsYouRowsOf(
+  items: NeedsYouItem[],
+  now: number,
+  agents: Agent[],
+  projects: Project[],
+): NeedsYouRow[] {
+  return items.flatMap((item) => {
+    const agent = agents.find((known) => known.id === item.agent_id);
+    if (agent === undefined) return [];
+    return [rowOf(item, agent.name, projectNameOf(agent, projects), now)];
+  });
 }

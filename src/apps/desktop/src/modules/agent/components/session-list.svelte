@@ -23,15 +23,13 @@
 </script>
 
 <section aria-labelledby="sessions-heading" class="flex flex-col gap-2">
-  <h3 id="sessions-heading" class="text-lg font-semibold text-neutral-900">
-    Sessions
-  </h3>
+  <h3 id="sessions-heading" class="text-lg font-semibold text-fg">Sessions</h3>
   {#if sessions.length === 0}
-    <p class="text-neutral-700">This agent has not run yet.</p>
+    <p class="text-mut">This agent has not run yet.</p>
   {:else}
     <ul class="flex flex-col gap-3">
       {#each sessions as session (session.id)}
-        <li class="flex flex-wrap items-center gap-3 text-sm text-neutral-900">
+        <li class="flex flex-wrap items-center gap-3 text-sm text-fg">
           <span>
             Started {formatTimestamp(session.started_at)}. {endText(session)}.
           </span>
@@ -44,7 +42,7 @@
               Continue session from {formatTimestamp(session.started_at)}
             </Button>
           {:else}
-            <span class="text-neutral-700">
+            <span class="text-mut">
               Cannot continue: {session.reason ?? NO_REASON}
             </span>
           {/if}

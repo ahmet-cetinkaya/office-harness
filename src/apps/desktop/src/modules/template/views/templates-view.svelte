@@ -56,16 +56,12 @@
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2
-      id={HEADING_ID}
-      tabindex="-1"
-      class="text-xl font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-    >
+    <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
       Templates
     </h2>
     <Button variant="secondary" onclick={onback}>Back to the panel</Button>
   </div>
-  <p class="text-neutral-700">
+  <p class="text-mut">
     A template is a copy of an agent or team definition. Editing or deleting one
     changes no agent that was created from it.
   </p>
@@ -89,7 +85,7 @@
   </div>
 
   {#if snapshot.exportResult !== null}
-    <p role="status" class="text-sm text-neutral-900">
+    <p role="status" class="text-sm text-fg">
       {snapshot.exportResult}
     </p>
   {/if}
@@ -113,7 +109,7 @@
   {/if}
 
   {#if snapshot.phase === "loading"}
-    <p role="status" class="text-neutral-700">Loading the templates.</p>
+    <p role="status" class="text-mut">Loading the templates.</p>
   {:else if snapshot.phase === "failed"}
     <FailureMessage
       lead="The templates did not load."
@@ -125,7 +121,7 @@
       </Button>
     </div>
   {:else if snapshot.templates.length === 0}
-    <p class="text-neutral-700">
+    <p class="text-mut">
       No template exists yet. Choose New template to build one, or Import
       templates to read a file.
     </p>
@@ -133,13 +129,13 @@
     <ul class="flex flex-col gap-3">
       {#each snapshot.templates as template (template.id)}
         <li
-          class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-neutral-400 p-3"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line p-3"
         >
           <div class="flex flex-col gap-1">
-            <h3 class="text-base font-semibold text-neutral-900">
+            <h3 class="text-base font-semibold text-fg">
               {template.name}
             </h3>
-            <p class="text-sm text-neutral-700">
+            <p class="text-sm text-mut">
               {kindText(template.kind)}: {templateSummaryText(template)}
             </p>
           </div>

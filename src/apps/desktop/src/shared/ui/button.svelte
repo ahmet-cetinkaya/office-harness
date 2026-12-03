@@ -24,16 +24,17 @@
     describedby,
   }: Props = $props();
 
-  // One accent (blue-700, 6.7:1 against white) marks the main action and
-  // red-700 (6.5:1) marks one that cannot be undone; the 2.75rem height keeps
-  // the target above the 44px minimum.
+  // The primary colour marks the main action and the bad colour marks one that
+  // cannot be undone; the 2.75rem height keeps the target above the 44px
+  // minimum. The ring of the bad button is two colours: the outside ring has
+  // the contrast against the surface and the inside ring against the red fill.
   const base =
-    "min-h-11 rounded-md px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60";
+    "min-h-11 rounded-md px-4 text-sm font-medium disabled:opacity-60";
   const variants = {
-    primary: "bg-blue-700 text-white hover:bg-blue-800",
-    danger: "bg-red-700 text-white hover:bg-red-800",
-    secondary:
-      "border border-neutral-400 bg-white text-neutral-900 hover:bg-neutral-100",
+    primary: "bg-pri text-pri-ink hover:bg-pri/85",
+    danger:
+      "bg-bad text-bad-ink hover:bg-bad/85 focus-visible:shadow-[inset_0_0_0_2px_var(--bad-ink)]",
+    secondary: "border border-line bg-card text-fg hover:bg-s2",
   };
 </script>
 

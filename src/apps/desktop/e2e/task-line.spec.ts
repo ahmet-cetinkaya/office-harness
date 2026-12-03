@@ -7,6 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore } from "./support/mock-core";
+import { openView, openAgentTab } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const TASK_TOO_LONG_MESSAGE = "a task text has at most 8,192 characters";
@@ -42,6 +43,7 @@ async function openPanel(
     office: { agents, setTaskDelayMs },
   });
   await page.goto("/");
+  await openView(page, "Agents");
   await expect(page.getByRole("button", { name: /^Ada/ })).toBeVisible();
 }
 
@@ -61,6 +63,7 @@ async function pressByKeyboard(page: Page, name: string): Promise<void> {
 async function openDetails(page: Page): Promise<void> {
   await page.getByRole("button", { name: /^Ada/ }).first().focus();
   await page.keyboard.press("Enter");
+  await openAgentTab(page, "Details");
   await expect(page.getByRole("heading", { name: "Task" })).toBeVisible();
 }
 
@@ -286,9 +289,9 @@ test.describe("task line", () => {
 
   test("the scene desks show no task text", async ({ page }) => {
     await openPanel(page, [agent({ task: task("Secret plan") })]);
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
 
-    const scene = page.getByRole("region", { name: "Office scene" });
+    const scene = page.getByRole("region", { name: "Office building" });
     await expect(scene.getByText("Ada").first()).toBeVisible();
     await expect(scene).not.toContainText("Secret plan");
     await expect(scene).not.toContainText("Task given");

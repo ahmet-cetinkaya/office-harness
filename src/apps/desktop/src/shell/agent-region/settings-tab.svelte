@@ -1,0 +1,42 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import Button from "$shared/ui/button.svelte";
+  import FailureMessage from "$shared/ui/failure-message.svelte";
+  import { AdditionsEditor, isActive, type Agent } from "../../modules/agent";
+  import type { PanelStore } from "../../modules/panel";
+
+  interface Props {
+    store: PanelStore;
+    agent: Agent;
+    /** True while the fields differ from the saved values. */
+    isDirty: boolean;
+  }
+
+  let { store, agent, isDirty = $bindable() }: Props = $props();
+
+  const office = $derived(store.office.snapshot);
+  const controller = $derived(store.office.controller);
+  const details = $derived(office.details);
+</script>
+
+{#if details === null || details.phase === "loading"}
+  <p role="status" class="text-mut">Loading the agent's settings.</p>
+{:else if details.phase === "failed"}
+  <FailureMessage
+    lead="The settings did not load."
+    message={details.failure ?? ""}
+  />
+  <div>
+    <Button variant="secondary" onclick={controller.retryDetails}>
+      Try again
+    </Button>
+  </div>
+{:else if details.additions !== null}
+  <AdditionsEditor
+    additions={details.additions}
+    isRunning={isActive(agent.status)}
+    isBusy={office.isBusy}
+    onsave={(additions) => controller.saveAdditions(agent.id, additions)}
+    bind:isDirty
+  />
+{/if}

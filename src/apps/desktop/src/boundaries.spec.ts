@@ -14,6 +14,8 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 
 const SELF_FILE_NAME = "boundaries.spec.ts";
 const SOURCE_EXTENSIONS = [".ts", ".svelte"];
+// The shell, like app.svelte, may import every module through its public face.
+const BELOW_SHELL_AREAS = ["modules", "core", "shared"];
 const PUBLIC_FACE_FILES = ["index", "index.ts", "index.js"];
 // `$shared` is the only alias in tsconfig.json and vite.config.ts. Another `$`
 // alias would point past the folder rules below.
@@ -96,11 +98,11 @@ export function findViolations(sourceRoot: string): string[] {
       if (area === "core" && targetArea === "modules") {
         violations.push(`${where}: core/ must not import modules/`);
       }
-      if (
-        area !== "modules" ||
-        targetArea !== "modules" ||
-        targetModule === owner
-      )
+      if (BELOW_SHELL_AREAS.includes(area) && targetArea === "shell") {
+        violations.push(`${where}: ${area}/ must not import shell/`);
+      }
+      const isModuleImport = area === "modules" && targetModule !== owner;
+      if (targetArea !== "modules" || !(isModuleImport || area === "shell"))
         continue;
       const isPublicFace =
         rest.length === 0 ||
@@ -110,10 +112,12 @@ export function findViolations(sourceRoot: string): string[] {
           `${where}: deep import, use modules/${targetModule}/index.ts`,
         );
       }
-      moduleEdges.set(
-        owner,
-        (moduleEdges.get(owner) ?? new Set()).add(targetModule),
-      );
+      if (area === "modules") {
+        moduleEdges.set(
+          owner,
+          (moduleEdges.get(owner) ?? new Set()).add(targetModule),
+        );
+      }
     }
   }
 
@@ -204,6 +208,39 @@ describe("webview import boundaries", () => {
         (root) =>
           expect(findViolations(root).join()).toContain(
             "core/ must not import modules/",
+          ),
+      );
+    });
+
+    test("accepts the shell importing a module through its index", () => {
+      withTree(
+        {
+          "shell/x.ts": 'import "../modules/a/index";',
+          "modules/a/index.ts": "",
+        },
+        (root) => expect(findViolations(root)).toEqual([]),
+      );
+    });
+
+    test("rejects the shell importing deep into a module", () => {
+      withTree(
+        {
+          "shell/x.ts": 'import "../modules/a/state/y";',
+          "modules/a/state/y.ts": "",
+        },
+        (root) => expect(findViolations(root).join()).toContain("deep import"),
+      );
+    });
+
+    test("rejects a module importing the shell", () => {
+      withTree(
+        {
+          "modules/a/x.ts": 'import "../../shell/y";',
+          "shell/y.ts": "",
+        },
+        (root) =>
+          expect(findViolations(root).join()).toContain(
+            "modules/ must not import shell/",
           ),
       );
     });

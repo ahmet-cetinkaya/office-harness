@@ -3,7 +3,7 @@
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use agent_application::common::interfaces::Clock;
-use hierarchy_application::common::ports::{DirectiveClock, HoldClock};
+use hierarchy_application::common::ports::{DirectiveClock, HoldClock, TeamClock};
 use kernel::Timestamp;
 use notification_application::common::interfaces::NotificationClock;
 use template_application::common::interfaces::TemplateClock;
@@ -12,6 +12,12 @@ use template_application::common::interfaces::TemplateClock;
 pub struct SystemClock;
 
 impl Clock for SystemClock {
+    fn now(&self) -> Timestamp {
+        wall_now()
+    }
+}
+
+impl TeamClock for SystemClock {
     fn now(&self) -> Timestamp {
         wall_now()
     }

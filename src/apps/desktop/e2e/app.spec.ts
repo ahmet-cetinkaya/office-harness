@@ -3,6 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { installMockCore, type MockCoreOptions } from "./support/mock-core";
+import { openView } from "./support/navigation";
 
 async function openWith(page: Page, options: MockCoreOptions): Promise<void> {
   await installMockCore(page, options);
@@ -42,6 +43,7 @@ test("a busy server is shown as busy and the app retries on its own", async ({
 
 test("the connected state shows the office shell", async ({ page }) => {
   await openWith(page, { initialState: { status: "connected" } });
+  await openView(page, "Agents");
 
   await expect(
     page.getByRole("heading", { name: "office-harness" }),
@@ -66,6 +68,7 @@ test.describe("not reachable", () => {
 
     await page.getByRole("button", { name: "Start server" }).focus();
     await page.keyboard.press("Enter");
+    await openView(page, "Agents");
 
     await expect(
       page.getByRole("heading", { name: "office-harness" }),

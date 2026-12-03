@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openAgentTab, openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const UNCLEAN_WARNING =
@@ -39,7 +40,10 @@ async function openPanel(page: Page, office: OfficeSeed): Promise<void> {
     office,
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Hold office" })).toBeVisible();
+  await openView(page, "Agents");
+  await expect(
+    page.getByRole("button", { name: "New agent" }).first(),
+  ).toBeVisible();
 }
 
 async function openDialog(page: Page, count: number) {
@@ -166,6 +170,7 @@ test.describe("resume interrupted", () => {
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: /^Bo, working/ }).click();
+    await openAgentTab(page, "Details");
     const record = page.getByRole("region", { name: "Action record" });
     await expect(record).toContainText(`Reason: ${REFUSED_REASON}`);
   });

@@ -529,13 +529,13 @@
   <h2
     id="hierarchy-heading"
     tabindex="-1"
-    class="text-lg font-semibold text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+    class="text-lg font-semibold text-fg"
   >
     Hierarchy
   </h2>
 
   {#if deleteResult !== null}
-    <p role="status" class="text-sm text-neutral-900">{deleteResult}</p>
+    <p role="status" class="text-sm text-fg">{deleteResult}</p>
   {/if}
 
   {#if shownRefusal !== null}
@@ -546,7 +546,7 @@
   {/if}
 
   {#if snapshot.phase === "loading"}
-    <p role="status" class="text-neutral-700">Loading the hierarchy.</p>
+    <p role="status" class="text-mut">Loading the hierarchy.</p>
   {:else if snapshot.phase === "failed"}
     <FailureMessage
       lead="The hierarchy did not load."
@@ -561,7 +561,7 @@
     {#if empty}
       {@render empty()}
     {:else}
-      <p class="text-neutral-700">
+      <p class="text-mut">
         The office has no CEO and no team. Create them to build the hierarchy.
       </p>
     {/if}

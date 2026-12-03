@@ -4,4 +4,4 @@ export {
   createHookStatusController,
   type HookStatusController,
 } from "./state/hook-status-controller";
-export { default as HookStatusDialog } from "./components/hook-status-dialog.svelte";
+export { default as HookStatusSection } from "./components/hook-status-section.svelte";

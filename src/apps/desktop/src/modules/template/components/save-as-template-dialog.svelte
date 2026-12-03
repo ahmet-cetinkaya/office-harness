@@ -46,7 +46,7 @@
 
 <Dialog title={`Save ${agentName} as a template`} {onclose}>
   {#if phase.kind === "loading"}
-    <p role="status" class="text-neutral-700">Reading the agent.</p>
+    <p role="status" class="text-mut">Reading the agent.</p>
   {:else if phase.kind === "failed"}
     <FailureMessage
       lead="The agent could not be read."

@@ -15,7 +15,8 @@ Archived change specs merged here:
 - An id such as `0003/FR-004` names the requirement `FR-004` of change 0003.
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
-- Requirements removed by a later change: none.
+- Requirements removed by a later change: 0008/FR-010 (removed by 0031). Its entry stays under the original id and states the removal.
+- Since 0031, the terms "the panel", "the agent list", "the office scene", and "the agent whose terminal is open in the focused window" have new meanings, which the Terms of Change 0031 in [Agent panel](../agent-panel/SPEC.md) give. An older entry that keeps its text is to be read with them.
 
 Modified requirements:
 
@@ -24,7 +25,9 @@ Modified requirements:
 | 0008/FR-001 | 0022 | Change 0008, Requirements |
 | 0008/FR-002 | 0015, 0024 | Change 0008, Requirements |
 | 0008/FR-003 | 0015 | Change 0008, Requirements |
+| 0008/FR-004 | 0031 | Change 0008, Requirements |
 | 0008/FR-005 | 0015, 0022 | Change 0008, Requirements |
+| 0008/FR-010 | removed by 0031 | Change 0008, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -35,6 +38,7 @@ Changes of other capabilities that this file names:
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
 - 0022: [Idle sleep](../idle-sleep/SPEC.md)
 - 0005: [Office scene](../office-scene/SPEC.md)
+- 0031: [Agent panel](../agent-panel/SPEC.md)
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 
 ## Change 0008: Needs-you queue
@@ -60,16 +64,16 @@ With 12 to 30 agents, the owner must find the agents that wait for him. Today 00
 - **0008/FR-001** (US1): WHEN an attention event occurs that 0003/FR-006 does not show as read on arrival, THE SYSTEM SHALL add an item for that agent to Needs you, or, if the agent already has an item, SHALL keep that one item and its wait time and record the new event as its latest event. A bell that 0003/FR-006 (a) coalesces still counts as an attention event for Needs you. An unprompted change to `waiting for input` is not an attention event for Needs you: THE SYSTEM SHALL NOT add an item for it and SHALL NOT change an existing item, its wait time, or its latest event because of it.
 - **0008/FR-002** (US1): THE SYSTEM SHALL show each item with the agent's name, project, latest event as the office saw it (for an exact session `finished its turn`, `its turn ended with an error`, or `asks permission`; otherwise quiet for the quiet period, bell, exit with its exit code, put on hold by the office with the limit it hit, or a report with its kind), and wait time, as text, and, while the item holds a report, the report's kind and its whole text in visible form.
 - **0008/FR-003** (US1): THE SYSTEM SHALL order the items in groups by their latest event, `failed` first, then `waiting for input`, bell, automatic hold (the resume hold of 0013 included), and report, then `exited`, and inside each group by wait time, longest first, and items with the same wait time by agent name.
-- **0008/FR-004** (US1, US3): WHEN the user opens an agent's terminal by any route, or dismisses the agent's item, THE SYSTEM SHALL remove that agent's item from Needs you.
+- **0008/FR-004** (US1, US3): WHEN the user opens an agent (0031/FR-004) by any route, switches the agent region of the selected agent to its Terminal tab, or dismisses the agent's item, THE SYSTEM SHALL remove that agent's item from Needs you; selecting an agent without opening it (0031/FR-004) SHALL leave its item. (modified by 0031)
 - **0008/FR-005** (US1): WHEN an agent with an item is deleted or changes to `stopped`, or, for an item that holds no report, changes to `starting`, makes a prompted change to `working`, gets a person input or office text in its terminal while it shows `working`, or has shown `working` without a break for longer than the work bound, or, for an item that holds no report and whose latest event is an automatic hold (the resume hold of 0013 included), has its hold released, THE SYSTEM SHALL remove that agent's item from Needs you; an unprompted change to `working` SHALL leave the item, its wait time, and its latest event unchanged while the stretch of `working` stays within the work bound.
 - **0008/FR-006** (US1): IF an attention event occurs while the desktop app is closed, THEN THE SYSTEM SHALL show its item in Needs you, with the wait time counted from the event, when the app opens.
 - **0008/FR-007** (US2): WHEN the user presses the jump shortcut and Needs you has items, THE SYSTEM SHALL open the terminal of the agent at the top of Needs you with keyboard focus.
 - **0008/FR-008** (US2): IF the user presses the jump shortcut while Needs you is empty, THEN THE SYSTEM SHALL keep the current view and say that no agent needs the user.
-- **0008/FR-009** (US3): WHILE Needs you has one or more items, THE SYSTEM SHALL show the number of items as text next to Needs you in the panel and in the desktop app's window title in either view.
-- **0008/FR-010** (US2): WHILE the office scene (0005) is open, WHEN the user presses the jump shortcut and Needs you has items, THE SYSTEM SHALL open the top agent's desk in the scene with keyboard focus, as 0005/FR-005 does, and SHALL leave the panel's project choice and selected agent unchanged (0005/FR-006).
+- **0008/FR-009** (US3): WHILE Needs you has one or more items, THE SYSTEM SHALL show the number of items as text next to Needs you in the panel and in the desktop app's window title in either view. Since 0031, "in either view" means whatever middle view shows, and "the panel" is the window (modified by 0031).
+- **0008/FR-010** (US2): Removed by 0031. The special case "WHILE the office scene is open" has no place in the new window. The jump shortcut opens the top agent in the agent region whatever middle view shows, keeps the middle view and the project choice, and shows the agent's desk or row as selected and in view, as 0031/FR-004 says for every way to open an agent. 0008/FR-007 keeps its text. (removed by 0031)
 - **0001/FR-017** (as modified by 0003) (US2): WHILE an agent's terminal has keyboard focus, THE SYSTEM SHALL send every key to the agent's CLI except the documented app shortcuts that approved changes let out of a terminal (the focus, agent, and switcher shortcuts of 0003 A1, and any that another approved change adds, such as the 0007 office hold shortcut) and the jump shortcut.
 
-Modified by later changes: 0008/FR-001 (by 0022), 0008/FR-002 (by 0015, 0024), 0008/FR-003 (by 0015), 0008/FR-005 (by 0015, 0022). This change modified 0001/FR-017; its final text is the last entry above, and the entry under [Change 0001](../server-and-terminal/SPEC.md) is to be read with it.
+Modified by later changes: 0008/FR-001 (by 0022), 0008/FR-002 (by 0015, 0024), 0008/FR-003 (by 0015), 0008/FR-004 (by 0031), 0008/FR-005 (by 0015, 0022), 0008/FR-010 (removed by 0031). This change modified 0001/FR-017; its final text is the last entry above, and the entry under [Change 0001](../server-and-terminal/SPEC.md) is to be read with it.
 
 ### Preserved behaviors
 
@@ -111,4 +115,5 @@ Modified by later changes: 0008/FR-001 (by 0022), 0008/FR-002 (by 0015, 0024), 0
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0008-needs-you-queue - 2026-11-28
+- 0031-window-regions - 2026-12-03 - folded in as modified and removed requirements only; its own requirements are in the [Agent panel](../agent-panel/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

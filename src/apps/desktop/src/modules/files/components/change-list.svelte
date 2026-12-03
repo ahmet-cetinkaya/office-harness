@@ -26,14 +26,14 @@
     <div class="flex min-h-0 flex-col gap-2">
       <ul
         aria-label="Changed files"
-        class="min-h-0 flex-1 overflow-auto rounded-md border border-neutral-400 bg-white"
+        class="min-h-0 flex-1 overflow-auto rounded-md border border-line bg-card"
       >
         {#each changes.files as file (file.path)}
           <li>
             <button
               type="button"
               aria-current={changes.selectedPath === file.path}
-              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-neutral-900 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 aria-[current=true]:bg-blue-50"
+              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
               onclick={() => fileView.openChange(file)}
             >
               <span class="break-all">
@@ -41,7 +41,7 @@
                 {visibleLine(file.path)}
               </span>
               {#if file.old_path !== null}
-                <span class="text-xs break-all text-neutral-700">
+                <span class="text-xs break-all text-mut">
                   from {visibleLine(file.old_path)}
                 </span>
               {/if}
@@ -50,7 +50,7 @@
         {/each}
       </ul>
       {#if changes.more > 0}
-        <p class="text-sm text-neutral-700">{changes.more} more not shown</p>
+        <p class="text-sm text-mut">{changes.more} more not shown</p>
       {/if}
     </div>
     <DiffView

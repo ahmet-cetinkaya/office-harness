@@ -7,6 +7,7 @@ import {
   agentHierarchy,
   hierarchyText,
   isEmptyProject,
+  needsYouRowsOf,
   projectNameOf,
   visibleAgents,
 } from "./panel";
@@ -84,6 +85,7 @@ describe("panel list", () => {
           id: "t",
           name: "Backend",
           project_id: null,
+          created_at: 1,
           lead: { id: "lead", role: "lead" },
           members: [{ id: "member", role: "member" }],
         },
@@ -118,5 +120,27 @@ describe("panel list", () => {
       "team lead, Backend",
     );
     expect(hierarchyText({ role: null, teamName: null })).toBe("");
+  });
+
+  test("a Needs you item shows a row with its agent's name and project, and the item of a deleted agent shows none", () => {
+    const item = (agentId: string) => ({
+      agent_id: agentId,
+      kind: "waiting_for_input" as const,
+      detail: null,
+      first_event_at: 0,
+      latest_at: 0,
+      origin_notification_id: null,
+      report: null,
+    });
+    const rows = needsYouRowsOf(
+      [item("a"), item("gone")],
+      60_000,
+      [agent("a", { name: "Ada", project_id: "p-site" })],
+      PROJECTS,
+    );
+
+    expect(rows.map((row) => [row.agentName, row.projectName])).toEqual([
+      ["Ada", "Site"],
+    ]);
   });
 });

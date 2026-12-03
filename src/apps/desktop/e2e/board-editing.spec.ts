@@ -7,6 +7,7 @@
 
 import { expect, test, type Locator } from "@playwright/test";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import { openView } from "./support/navigation";
 import {
   ADA,
   BOB,
@@ -526,10 +527,11 @@ test("a pick made in the scene is the board's pick (0029/FR-007)", async ({
     },
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "To the scene" }).click();
+  await openView(page, "Agents");
+  await openView(page, "Office");
 
   await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
-  await page.getByRole("button", { name: "Task board", exact: true }).click();
+  await openView(page, "Tasks");
 
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
   await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
@@ -766,10 +768,7 @@ test("a pick in the board is the pick of the panel's switcher and the other way 
   );
 
   await page.getByLabel("Project", { exact: true }).selectOption(SITE.id);
-  await page
-    .getByRole("button", { name: "Task board", exact: true })
-    .first()
-    .click();
+  await openView(page, "Tasks");
   await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
     SITE.id,
   );

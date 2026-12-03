@@ -12,6 +12,7 @@ import {
   sentTerminalInputs,
   type OfficeSeed,
 } from "./support/mock-core";
+import { openView, shownView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const JUMP_KEY = "Control+Shift+F11";
@@ -86,13 +87,13 @@ function fiveItems(): NeedsYouItem[] {
 }
 const FIVE_NAMES = ["Cy", "Ada", "Bo", "Di", "Ed"];
 /** Ed has exited: its read-only terminal cannot take focus (0001), so the
- * jump puts focus on the terminal view's heading, which names the agent
- * (0008 FR-007, decision of 2026-11-22). */
+ * jump puts focus on the agent region's heading, which names the agent
+ * (0008 FR-007, 0031 FR-005). */
 const NOT_RUNNING_NAMES = new Set(["Ed"]);
 
-/** The opened terminal view's focusable heading (terminal-view.svelte). */
-function terminalHeading(page: Page): Locator {
-  return page.locator("#terminal-heading");
+/** The agent region's focusable heading (agent-header.svelte). */
+function agentHeading(page: Page): Locator {
+  return page.locator("#agent-heading");
 }
 
 async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
@@ -101,15 +102,28 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
-  await expect(needsYouSection(page)).toBeVisible();
+  await openView(page, "Agents");
+  await expect(shortList(page)).toBeVisible();
 }
 
+/** The Needs you view's section, which shows while that view shows. */
 function needsYouSection(page: Page) {
   return page.getByRole("region", { name: /^Needs you/ });
 }
 
+/** The short list in the navigation region (0031/FR-002). */
+function shortList(page: Page) {
+  return page.getByRole("region", { name: "Waiting on you" });
+}
+
+async function openNeedsYouView(page: Page): Promise<void> {
+  await openView(page, /^Needs you/);
+  await expect(needsYouSection(page)).toBeVisible();
+}
+
+/** The app's live region; the scene's own region has the status role. */
 function liveRegion(page: Page) {
-  return page.locator("p.sr-only[aria-live='polite']");
+  return page.locator("p.sr-only[aria-live='polite']:not([role='status'])");
 }
 
 function terminalInput(page: Page, name: string) {
@@ -163,6 +177,7 @@ test.describe("the Needs you section", () => {
     page,
   }) => {
     await openPanel(page, { needsYou: fiveItems() });
+    await openNeedsYouView(page);
     const section = needsYouSection(page);
 
     const rows = section.getByRole("group");
@@ -191,9 +206,13 @@ test.describe("the Needs you section", () => {
     page,
   }) => {
     await openPanel(page);
+    await openNeedsYouView(page);
 
     await expect(
       needsYouSection(page).getByText(EMPTY_TEXT, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      shortList(page).getByText(EMPTY_TEXT, { exact: true }),
     ).toBeVisible();
     await expectNoSeriousViolations(page);
     expect(await titleCounts(page)).toEqual([]);
@@ -209,6 +228,7 @@ test.describe("the Needs you section", () => {
       item(known.id, "bell", (index + 1) * SECOND_MS),
     );
     await openPanel(page, { agents: manyAgents, needsYou: manyItems });
+    await openNeedsYouView(page);
 
     const list = needsYouSection(page).getByRole("list");
     const isScrollable = await list.evaluate(
@@ -226,6 +246,7 @@ test.describe("the Needs you section", () => {
       .getByRole("region", { name: "Agents" })
       .getByRole("button", { name: /^Cy,/ });
     const statusBefore = await cyRow.getAttribute("aria-label");
+    await openNeedsYouView(page);
 
     await page.getByRole("button", { name: "Dismiss Cy" }).focus();
     await page.keyboard.press("Enter");
@@ -237,16 +258,20 @@ test.describe("the Needs you section", () => {
     expect(await requestsOf(page, "needs_you.dismiss")).toEqual([
       { agent_id: "agent-cy" },
     ]);
-    expect(await cyRow.getAttribute("aria-label")).toBe(statusBefore);
     await expect(
       needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
     ).toBeFocused();
+    await openView(page, "Agents");
+    expect(await cyRow.getAttribute("aria-label")).toBe(statusBefore);
   });
 
   test("the dismiss button shows a focus ring", async ({ page }) => {
     await openPanel(page, { needsYou: fiveItems() });
+    await openNeedsYouView(page);
     const dismiss = page.getByRole("button", { name: "Dismiss Cy" });
 
+    // A key press makes the next focus a keyboard focus, which shows the ring.
+    await page.keyboard.press("Shift");
     await dismiss.focus();
 
     const outline = await dismiss.evaluate((element) => {
@@ -270,10 +295,8 @@ test.describe("the jump shortcut", () => {
       const timeout = index === 0 ? FIRST_JUMP_BUDGET_MS : undefined;
       if (NOT_RUNNING_NAMES.has(name)) {
         await expect(terminalInput(page, name)).toBeAttached({ timeout });
-        await expect(terminalHeading(page)).toBeFocused({ timeout });
-        await expect(terminalHeading(page)).toHaveAccessibleName(
-          `Terminal, ${name}`,
-        );
+        await expect(agentHeading(page)).toBeFocused({ timeout });
+        await expect(agentHeading(page)).toHaveAccessibleName(name);
         continue;
       }
       // SC-001: the top agent's terminal has focus within one second.
@@ -281,7 +304,7 @@ test.describe("the jump shortcut", () => {
     }
 
     await expect(
-      needsYouSection(page).getByText(EMPTY_TEXT, { exact: true }),
+      shortList(page).getByText(EMPTY_TEXT, { exact: true }),
     ).toBeVisible();
     // The key never reaches the CLI.
     expect(await sentTerminalInputs(page)).toEqual([]);
@@ -364,6 +387,7 @@ test.describe("the jump shortcut", () => {
       focusShortcut: JUMP_KEY_LABEL,
       needsYou: [item("agent-ada", "bell", SECOND_MS)],
     });
+    await openNeedsYouView(page);
     await expect(
       needsYouSection(page).getByText(/The jump shortcut is off because/),
     ).toContainText(
@@ -371,16 +395,15 @@ test.describe("the jump shortcut", () => {
     );
     await expectNoSeriousViolations(page);
 
-    // In the panel the key opens no agent.
+    // In the window the key opens no agent.
     await page.keyboard.press(JUMP_KEY);
     await expect(terminalInput(page, "Ada")).toHaveCount(0);
 
     // In a focused terminal it moves focus out, as the focus shortcut does.
+    await openView(page, "Agents");
     await openTerminalOf(page, "Zed");
     await page.keyboard.press(JUMP_KEY);
-    await expect(
-      page.getByRole("heading", { name: "Terminal, Zed" }),
-    ).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Zed,/ })).toBeFocused();
     expect(await readAgentIds(page)).toEqual(["agent-zed"]);
     expect(await sentTerminalInputs(page)).toEqual([]);
   });
@@ -392,33 +415,34 @@ test.describe("the jump shortcut", () => {
     // The shared load has settled once a terminal shows its focus key.
     await openTerminalOf(page, "Zed");
     await expect(page.getByText("Ctrl+Shift+F12").first()).toBeVisible();
+    await openNeedsYouView(page);
 
     await expect(
       needsYouSection(page).getByText(/The jump shortcut is off/),
     ).toHaveCount(0);
   });
 
-  test("in the scene it opens the top desk and leaves the panel's choices alone", async ({
+  test("from the Office view it opens the top agent in the agent region and keeps the view and the project", async ({
     page,
   }) => {
     await openPanel(page, { needsYou: fiveItems() });
+    await openView(page, "Office");
     const projectBefore = await page
       .getByLabel("Project", { exact: true })
       .inputValue();
 
-    await page.getByRole("button", { name: "To the scene" }).click();
     await page.keyboard.press(JUMP_KEY);
 
     await expect(terminalInput(page, "Cy")).toBeFocused();
-    await page.getByRole("button", { name: "To the panel" }).click();
-    await expect(
-      page.getByText(
-        "Choose an agent to open its terminal, details, and action record.",
-      ),
-    ).toBeVisible();
+    await expect(shownView(page, "Office")).toBeVisible();
     expect(await page.getByLabel("Project", { exact: true }).inputValue()).toBe(
       projectBefore,
     );
+    await expect(
+      page
+        .getByRole("button", { name: /^Cy,/ })
+        .and(page.locator("[data-agent-id]")),
+    ).toHaveAttribute("aria-current", "true");
   });
 });
 
@@ -438,6 +462,7 @@ test.describe("with an empty project chosen", () => {
 
   test("Needs you still covers every project", async ({ page }) => {
     await chooseEmptyProject(page);
+    await openNeedsYouView(page);
 
     await expect(
       needsYouSection(page).getByRole("heading", { name: "Needs you (1)" }),
@@ -450,7 +475,7 @@ test.describe("with an empty project chosen", () => {
     ).toBeVisible();
   });
 
-  test("the jump shows all projects first, so the opened terminal renders", async ({
+  test("the jump opens the agent in the agent region and keeps the project choice", async ({
     page,
   }) => {
     await chooseEmptyProject(page);
@@ -458,13 +483,15 @@ test.describe("with an empty project chosen", () => {
     await page.keyboard.press(JUMP_KEY);
 
     await expect(terminalInput(page, "Ada")).toBeFocused();
-    await expect(page.getByLabel("Project", { exact: true })).toHaveValue("");
+    await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
+      EMPTY_PROJECT.id,
+    );
     expect(await readAgentIds(page)).toEqual(["agent-ada"]);
   });
 });
 
 test.describe("the window title count", () => {
-  test("follows the dismissals in the panel", async ({ page }) => {
+  test("follows the dismissals in the Needs you view", async ({ page }) => {
     await openPanel(page, {
       needsYou: [
         item("agent-cy", "failed", 30 * SECOND_MS, FAILED_DETAIL),
@@ -473,6 +500,7 @@ test.describe("the window title count", () => {
       ],
     });
     await expect.poll(() => titleCounts(page)).toEqual([3]);
+    await openNeedsYouView(page);
 
     await page.getByRole("button", { name: "Dismiss Cy" }).click();
     await expect.poll(() => titleCounts(page)).toEqual([3, 2]);
@@ -491,7 +519,7 @@ test.describe("the window title count", () => {
       ],
     });
     await expect.poll(() => titleCounts(page)).toEqual([3]);
-    await page.getByRole("button", { name: "To the scene" }).click();
+    await openView(page, "Office");
 
     await page.keyboard.press(JUMP_KEY);
     await expect(terminalInput(page, "Cy")).toBeFocused();
@@ -550,22 +578,34 @@ test.describe("announcements", () => {
         item("agent-bo", "bell", SECOND_MS),
       ],
     });
+    await openNeedsYouView(page);
     await needsYouSection(page)
       .getByRole("button", { name: "Dismiss Ada" })
       .click();
     await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+    const spoken = await liveRegion(page).locator("span").elementHandle();
 
-    await page.getByRole("button", { name: "To the scene" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Office scene" }),
-    ).toBeVisible();
-    await expect(page.locator("p.sr-only[role='status']")).not.toContainText(
-      "Needs you",
+    await openView(page, "Office");
+    await expect(shownView(page, "Office")).toBeVisible();
+    await openView(page, "Agents");
+    await expect(shownView(page, "Agents")).toBeVisible();
+
+    // The region stays mounted, so its text node is the one spoken before.
+    expect(await spoken?.evaluate((node) => node.isConnected)).toBe(true);
+    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
+  });
+
+  test("the count is announced in a view that is not Agents", async ({
+    page,
+  }) => {
+    await openPanel(page);
+    await openView(page, "Templates");
+
+    await page.evaluate(() =>
+      window.__mockCore.attention("agent-cy", "waiting_for_input", "5000"),
     );
-    await page.getByRole("button", { name: "To the panel" }).click();
 
-    await expect(needsYouSection(page)).toBeVisible();
-    await expect(liveRegion(page)).not.toContainText("Needs you");
+    await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
   });
 
   test("an event for the on-screen agent in the focused window leaves no item, title, or count announcement", async ({
@@ -583,7 +623,7 @@ test.describe("announcements", () => {
       .poll(() => requestsOf(page, "notification.read"))
       .toHaveLength(1);
     await expect(
-      needsYouSection(page).getByText(EMPTY_TEXT, { exact: true }),
+      shortList(page).getByText(EMPTY_TEXT, { exact: true }),
     ).toBeVisible();
     await expect(liveRegion(page)).not.toContainText("Needs you");
     expect(await titleCounts(page)).toEqual([]);

@@ -17,13 +17,13 @@
 </script>
 
 <section aria-labelledby="action-record-heading" class="flex flex-col gap-2">
-  <h3 id="action-record-heading" class="text-lg font-semibold text-neutral-900">
+  <h3 id="action-record-heading" class="text-lg font-semibold text-fg">
     Action record
   </h3>
   {#if entries.length === 0}
-    <p class="text-neutral-700">No action has been recorded for this agent.</p>
+    <p class="text-mut">No action has been recorded for this agent.</p>
   {:else}
-    <ol class="flex flex-col gap-1 text-sm text-neutral-900">
+    <ol class="flex flex-col gap-1 text-sm text-fg">
       {#each entries as entry (entry.id)}
         <li>
           <time datetime={new Date(entry.at).toISOString()}>

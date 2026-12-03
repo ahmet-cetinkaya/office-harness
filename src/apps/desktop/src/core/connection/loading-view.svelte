@@ -4,7 +4,7 @@
 </script>
 
 <StatusPanel title="Connecting">
-  <p role="status" class="text-neutral-700">
+  <p role="status" class="text-mut">
     Connecting to the office server. This takes a few seconds.
   </p>
 </StatusPanel>

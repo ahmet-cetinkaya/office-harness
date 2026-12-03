@@ -10,6 +10,7 @@ import {
   sentTerminalInputs,
   type OfficeSeed,
 } from "./support/mock-core";
+import { navigationRow, openView, shownView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -55,6 +56,7 @@ const TEAM_TREE: HierarchyTree = {
       id: "team-backend",
       name: "Backend",
       project_id: null,
+      created_at: 1,
       lead: { id: "agent-bo", role: "lead" },
       members: [{ id: "agent-cy", role: "member" }],
     },
@@ -68,6 +70,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: OFFICE_AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
+  await openView(page, "Agents");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -156,9 +159,10 @@ test("an empty project says so and offers to create an agent", async ({
   await expect(
     page.getByRole("button", { name: "Create an agent in this project" }),
   ).toBeVisible();
-  // The hierarchy stays reachable while the chosen project has no agents.
-  await expect(page.getByRole("region", { name: "Hierarchy" })).toBeVisible();
   await expectNoSeriousViolationsAtBothWidths(page);
+  // The hierarchy stays reachable while the chosen project has no agents.
+  await openView(page, "Team");
+  await expect(page.getByRole("region", { name: "Hierarchy" })).toBeVisible();
 });
 
 test("the empty office keeps its offer at both widths", async ({ page }) => {
@@ -167,9 +171,10 @@ test("the empty office keeps its offer at both widths", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "The office is empty" }),
   ).toBeVisible();
-  // The hierarchy stays reachable: the first CEO is built from it (US1).
-  await expect(page.getByRole("region", { name: "Hierarchy" })).toBeVisible();
   await expectNoSeriousViolationsAtBothWidths(page);
+  // The hierarchy stays reachable: the first CEO is built from it (US1).
+  await openView(page, "Team");
+  await expect(page.getByRole("region", { name: "Hierarchy" })).toBeVisible();
 });
 
 test("the agent form opens with the empty project's project chosen", async ({
@@ -306,6 +311,8 @@ test("keyboard focus is visible on a row at both widths", async ({ page }) => {
   const row = page.getByRole("button", {
     name: "Ada, project Site, working",
   });
+  // A key press first, so the script focus counts as keyboard focus.
+  await page.keyboard.press("Tab");
   await row.focus();
   await expectFocusVisible(row);
 
@@ -517,6 +524,7 @@ test.describe("the agent switcher", () => {
       stopDelayMs: 1_500,
     });
     await page.goto("/");
+    await openView(page, "Agents");
     await page
       .getByRole("button", { name: "Ada, project Site, working" })
       .click();
@@ -621,12 +629,10 @@ test.describe("notifications", () => {
       ],
     });
 
-    await expect(
-      page.getByRole("button", { name: "Notifications, 2 unread" }),
-    ).toBeVisible();
+    await expect(navigationRow(page, "Notifications 2")).toBeVisible();
 
-    await page.getByRole("button", { name: "Notifications, 2 unread" }).click();
-    const dialog = page.getByRole("dialog", { name: "Notifications" });
+    await navigationRow(page, "Notifications 2").click();
+    const dialog = shownView(page, "Notifications");
     await expect(dialog).toBeVisible();
     // Unread first, then newest first (D4); the read row is there too.
     await expect(
@@ -652,9 +658,7 @@ test.describe("notifications", () => {
     await page.evaluate(() => {
       window.__mockCore.notify("Bo", "agent-bo", "bell");
     });
-    await expect(
-      page.getByRole("button", { name: "Notifications, 1 unread" }),
-    ).toBeVisible();
+    await expect(navigationRow(page, "Notifications 1")).toBeVisible();
     // The office's own live region, not the login panel's (both are polite).
     const region = page.locator("p.sr-only[aria-live='polite']");
     await expect(region).toContainText("Bo rang the bell");
@@ -672,8 +676,8 @@ test.describe("notifications", () => {
       notifications: [notification({ id: "n1", event: "bell" })],
     });
 
-    await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
-    const dialog = page.getByRole("dialog", { name: "Notifications" });
+    await navigationRow(page, "Notifications 1").click();
+    const dialog = shownView(page, "Notifications");
     await dialog.getByRole("button", { name: "Bo, rang the bell" }).click();
 
     await expect(dialog).toHaveCount(0);
@@ -681,9 +685,7 @@ test.describe("notifications", () => {
     await expect(
       page.getByRole("group", { name: "Live terminal of Bo" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Notifications, 0 unread" }),
-    ).toBeVisible();
+    await expect(navigationRow(page, "Notifications 0")).toBeVisible();
     expect(await requestKinds(page)).toContain("notification.read");
   });
 
@@ -701,8 +703,8 @@ test.describe("notifications", () => {
       ],
     });
 
-    await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
-    const dialog = page.getByRole("dialog", { name: "Notifications" });
+    await navigationRow(page, "Notifications 1").click();
+    const dialog = shownView(page, "Notifications");
     const row = dialog.getByRole("button", {
       name: "Hal, failed, agent deleted",
     });
@@ -713,12 +715,8 @@ test.describe("notifications", () => {
     await expect(
       page.getByRole("group", { name: "Live terminal" }),
     ).toHaveCount(0);
-    // The click reads the row and closes the dialog, as every row does; the
-    // deleted agent's terminal alone stays shut.
-    await expect(dialog).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Notifications, 0 unread" }),
-    ).toBeVisible();
+    // The click reads the row; the deleted agent's terminal alone stays shut.
+    await expect(navigationRow(page, "Notifications 0")).toBeVisible();
     expect(await requestKinds(page)).toContain("notification.read");
   });
 
@@ -756,9 +754,7 @@ test.describe("notifications", () => {
         );
       })
       .toBe(true);
-    await expect(
-      page.getByRole("button", { name: "Notifications, 1 unread" }),
-    ).toBeVisible();
+    await expect(navigationRow(page, "Notifications 1")).toBeVisible();
   });
 
   test("the last view restores the project, the agent, and its terminal (FR-008)", async ({
@@ -769,6 +765,7 @@ test.describe("notifications", () => {
         project: "project-api",
         agent: "agent-bo",
         terminal_open: true,
+        view: "agents",
       }),
     });
 
@@ -818,6 +815,7 @@ test.describe("notifications", () => {
         project: null,
         agent: "agent-bo",
         terminal_open: true,
+        view: "agents",
       }),
     });
     await expect(
@@ -827,8 +825,8 @@ test.describe("notifications", () => {
     // The scene swap unmounts the panel, so the restore-once guard must
     // live in the store: a per-mount guard would read the stored view
     // again on the way back and revert what the user chose since.
-    await page.getByRole("button", { name: "To the scene" }).click();
-    await page.getByRole("button", { name: "To the panel" }).click();
+    await openView(page, "Office");
+    await openView(page, "Agents");
     await page.getByRole("button", { name: "Cy, waiting for input" }).click();
     await expect(
       page.getByRole("group", { name: "Live terminal of Cy" }),
@@ -881,7 +879,8 @@ test.describe("notifications", () => {
           project: null,
           agent: "agent-cy",
           terminal_open: true,
-          view: "panel",
+          view: "agents",
+          agent_tab: "terminal",
         }),
       );
   });
@@ -893,10 +892,8 @@ test.describe("notifications", () => {
       notifications: [notification({ id: "n1" })],
     });
 
-    await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
-    await expect(
-      page.getByRole("dialog", { name: "Notifications" }),
-    ).toBeVisible();
+    await navigationRow(page, "Notifications 1").click();
+    await expect(shownView(page, "Notifications")).toBeVisible();
     await expectNoSeriousViolationsAtBothWidths(page);
   });
 });

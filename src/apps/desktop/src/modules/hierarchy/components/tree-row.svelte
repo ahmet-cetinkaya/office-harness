@@ -28,7 +28,7 @@
   }: Props = $props();
 
   const base =
-    "flex min-h-11 w-full items-center gap-2 rounded-md border border-neutral-400 bg-white px-3 py-2 text-left text-sm text-neutral-900 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
+    "flex min-h-11 w-full items-center gap-2 rounded-md border border-line bg-card px-3 py-2 text-left text-sm text-fg hover:bg-s2";
   const isBranch = $derived(node.children.length > 0);
 </script>
 
@@ -56,14 +56,14 @@
   {onkeydown}
 >
   {#if isBranch}
-    <span aria-hidden="true" class="w-3 shrink-0 text-neutral-700">
+    <span aria-hidden="true" class="w-3 shrink-0 text-mut">
       {node.expanded ? "▾" : "▸"}
     </span>
   {/if}
   <div class="flex flex-col">
     <span class="font-medium">{node.title}</span>
     {#if node.meta !== ""}
-      <span class="text-neutral-700">{node.meta}</span>
+      <span class="text-mut">{node.meta}</span>
     {/if}
   </div>
 </div>

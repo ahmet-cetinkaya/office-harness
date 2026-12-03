@@ -1,0 +1,370 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  navigationRow,
+  openAgentTab,
+  openView,
+  shownView,
+} from "./support/navigation";
+import {
+  agent,
+  agentRegion,
+  agentsList,
+  expectNoViolations,
+  item,
+  JUMP_KEY,
+  officeScene,
+  openWindow,
+  shortList,
+  statusBar,
+} from "./support/window-fixtures";
+
+const NAVIGATION_ORDER = [
+  "Office",
+  "Agents",
+  "Needs you",
+  "Tasks",
+  "Team",
+  "Templates",
+  "Temps",
+  "Schedules",
+  "Notifications",
+  "Safety",
+  "Settings",
+];
+
+const AGENTS = [agent("agent-ada", "Ada"), agent("agent-bo", "Bo")];
+
+test.beforeEach(async ({ page }) => {
+  await openWindow(page);
+});
+
+test("the window has the navigation, main, agent, and status landmarks", async ({
+  page,
+}) => {
+  await expect(
+    page.getByRole("navigation", { name: "Navigation" }),
+  ).toBeVisible();
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await expect(
+    page.getByRole("complementary", { name: "Agent" }),
+  ).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+});
+
+test("a navigation row shows its view and adds its tab, and a tab closes", async ({
+  page,
+}) => {
+  const tabs = page.getByRole("list", { name: "Open views" });
+  await expect(tabs.getByRole("listitem")).toHaveText([/^Office/]);
+
+  await page
+    .getByRole("navigation")
+    .getByRole("link", { name: "Templates" })
+    .click();
+  await expect(tabs.getByRole("listitem")).toHaveText([
+    /^Office/,
+    /^Templates/,
+  ]);
+  await expect(
+    tabs.getByRole("button", { name: "Templates", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+
+  await page.getByRole("button", { name: "Close Templates" }).click();
+  await expect(
+    tabs.getByRole("button", { name: "Office", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: /^Close Office/ })).toHaveCount(
+    0,
+  );
+});
+
+test("the navigation counts and the status bar show as text", async ({
+  page,
+}) => {
+  const navigation = page.getByRole("navigation", { name: "Navigation" });
+  await expect(
+    navigation.getByRole("link", { name: "Agents 0" }),
+  ).toBeVisible();
+  const status = page.getByRole("contentinfo");
+  await expect(status).toContainText("0 agents");
+  await expect(status).toContainText("Needs you: 0");
+  await expect(status).toContainText("Office hold: off");
+});
+
+const VIEWS_WITH_A_HEADING = [
+  "Needs you",
+  "Team",
+  "Templates",
+  "Temps",
+  "Schedules",
+  "Notifications",
+  "Safety",
+  "Settings",
+];
+
+for (const name of VIEWS_WITH_A_HEADING) {
+  test(`the ${name} view shows in the middle region and takes focus at its heading`, async ({
+    page,
+  }) => {
+    await openView(page, name);
+
+    const view = shownView(page, name);
+    await expect(view).toBeVisible();
+    await expect(view.getByRole("heading", { level: 2 }).first()).toBeFocused();
+  });
+}
+
+test("the Settings view holds the four sections, and showing it changes nothing", async ({
+  page,
+}) => {
+  await openView(page, "Settings");
+
+  for (const section of [
+    "Idle sleep",
+    "Secrets",
+    "Status from CLI hooks",
+    "Worktree dependencies",
+  ]) {
+    await expect(
+      page.getByRole("region", { name: section, exact: true }),
+    ).toBeVisible();
+  }
+  await expect(
+    page.getByRole("switch", { name: "Status from CLI hooks" }),
+  ).toBeChecked();
+  await expect(
+    page.getByRole("switch", { name: "Worktree dependencies" }),
+  ).toBeChecked();
+  const settings = await page.evaluate(() => window.__mockCore.settings);
+  expect(settings.filter((setting) => setting.key !== "last_view")).toEqual([]);
+});
+
+test("showing every view makes no request outside the local preview (0031/PB-8)", async ({
+  page,
+}) => {
+  const origin = new URL(page.url()).origin;
+  const foreign: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (!url.startsWith(origin) && !/^(data|blob|about):/.test(url)) {
+      foreign.push(url);
+    }
+  });
+
+  for (const name of NAVIGATION_ORDER) {
+    await openView(page, name);
+  }
+
+  expect(foreign).toEqual([]);
+});
+
+test("the window is axe clean", async ({ page }) => {
+  await expectNoViolations(page);
+});
+
+/** The content that proves each view shows, beyond its main landmark. */
+function viewContent(page: Page, name: string): Locator {
+  if (name === "Office") return officeScene(page);
+  if (name === "Agents") return agentsList(page);
+  if (name === "Tasks") return page.getByRole("heading", { name: "Board" });
+  return shownView(page, name).getByRole("heading", { level: 2 }).first();
+}
+
+test.describe("with agents", () => {
+  test.beforeEach(async ({ page }) => {
+    await openWindow(page, { agents: AGENTS });
+  });
+
+  test("0031/SC-001: each of the 11 views shows with 1 action from the navigation, 11 of 11 with the pointer", async ({
+    page,
+  }) => {
+    for (const name of NAVIGATION_ORDER.slice(1)) {
+      await navigationRow(page, name).click();
+
+      await expect(shownView(page, name)).toBeVisible();
+      await expect(viewContent(page, name)).toBeVisible();
+      await expect(
+        page.getByRole("list", { name: "Open views" }).getByRole("button", {
+          name,
+          exact: true,
+        }),
+      ).toHaveAttribute("aria-current", "page");
+      await navigationRow(page, "Office").click();
+      await expect(viewContent(page, "Office")).toBeVisible();
+    }
+  });
+
+  test("0031/SC-001: each of the 11 views shows with 1 action from the navigation, 11 of 11 with the keyboard", async ({
+    page,
+  }) => {
+    for (const name of NAVIGATION_ORDER.slice(1)) {
+      await navigationRow(page, name).focus();
+      await page.keyboard.press("Enter");
+
+      await expect(shownView(page, name)).toBeVisible();
+      await expect(viewContent(page, name)).toBeVisible();
+      await navigationRow(page, "Office").focus();
+      await page.keyboard.press("Enter");
+      await expect(viewContent(page, "Office")).toBeVisible();
+    }
+  });
+
+  test("the navigation lists the 11 views in the fixed order, and the Office view shows at the start", async ({
+    page,
+  }) => {
+    const rows = page
+      .getByRole("navigation", { name: "Navigation" })
+      .getByRole("link");
+
+    await expect(rows).toHaveText(
+      NAVIGATION_ORDER.map((name) => new RegExp(`^${name}\\s*\\d*\\s*$`)),
+    );
+    await expect(shownView(page, "Office")).toBeVisible();
+    await expect(agentRegion(page).getByText("Select an agent")).toBeVisible();
+  });
+
+  test("activating a view tab shows its view, and the Tasks tab closes to the Office view (US2 scenarios 2 and 4)", async ({
+    page,
+  }) => {
+    await openView(page, "Tasks");
+    await openView(page, "Templates");
+    const tabs = page.getByRole("list", { name: "Open views" });
+
+    await tabs.getByRole("button", { name: "Tasks", exact: true }).click();
+    await expect(shownView(page, "Tasks")).toBeVisible();
+    await page.getByRole("button", { name: "Close Tasks" }).click();
+
+    await expect(shownView(page, "Office")).toBeVisible();
+    await expect(tabs.getByRole("listitem")).toHaveText([
+      /^Office/,
+      /^Templates/,
+    ]);
+  });
+
+  test("the Settings tab of an agent shows 0 idle sleep fields, and the Settings view shows the one (0031/SC-008, PB-3)", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: /^Ada,/ }).click();
+    await openAgentTab(page, "Settings");
+
+    await expect(
+      agentRegion(page)
+        .getByRole("tabpanel")
+        .getByLabel(/idle sleep/i),
+    ).toHaveCount(0);
+    await expect(
+      agentRegion(page)
+        .getByRole("tabpanel")
+        .getByText(/idle sleep/i),
+    ).toHaveCount(0);
+
+    await openView(page, "Settings");
+
+    await expect(
+      page.getByRole("region", { name: "Idle sleep", exact: true }),
+    ).toBeVisible();
+  });
+
+  test("every region is axe clean: each of the 11 views and each of the 4 agent tabs", async ({
+    page,
+  }) => {
+    await page.getByRole("button", { name: /^Ada,/ }).click();
+    for (const tab of ["Terminal", "Details", "Settings", "Files"] as const) {
+      await openAgentTab(page, tab);
+      await expectNoViolations(page);
+    }
+    for (const name of NAVIGATION_ORDER) {
+      await navigationRow(page, name).click();
+      await expect(shownView(page, name)).toBeVisible();
+      await expectNoViolations(page);
+    }
+  });
+});
+
+test.describe("edge cases", () => {
+  test("the office has no agents: the Office view is empty, the Agents row shows 0, and the region has no Next that needs you", async ({
+    page,
+  }) => {
+    await expect(
+      page
+        .getByRole("group", { name: "Floor CEO" })
+        .getByText("The office has no agents yet."),
+    ).toBeVisible();
+    await expect(navigationRow(page, "Agents 0")).toBeVisible();
+    await expect(agentRegion(page).getByText("Select an agent")).toBeVisible();
+    await expect(
+      agentRegion(page).getByRole("button", { name: "Next that needs you" }),
+    ).toHaveCount(0);
+  });
+
+  test("Needs you has no items: the list says so, the region offers no Next that needs you, and the jump says so", async ({
+    page,
+  }) => {
+    await openWindow(page, { agents: AGENTS });
+
+    await expect(shortList(page)).toHaveText("No agent needs you");
+    await expect(
+      agentRegion(page).getByRole("button", { name: "Next that needs you" }),
+    ).toHaveCount(0);
+    await page.keyboard.press(JUMP_KEY);
+    await expect(
+      page.locator("p.sr-only[aria-live='polite']:not([role='status'])"),
+    ).toHaveText("No agent needs you");
+  });
+
+  test("Needs you has items and no agent is selected: the region offers Next that needs you", async ({
+    page,
+  }) => {
+    await openWindow(page, {
+      agents: AGENTS,
+      needsYou: [item("agent-bo", "bell", 5_000)],
+    });
+
+    await expect(
+      agentRegion(page).getByRole("button", { name: "Next that needs you" }),
+    ).toBeVisible();
+  });
+
+  test("a view with a tab shows again by its row, and no second tab is added", async ({
+    page,
+  }) => {
+    await openView(page, "Templates");
+    await openView(page, "Office");
+    await openView(page, "Templates");
+    await openView(page, "Templates");
+
+    await expect(shownView(page, "Templates")).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Open views" }).getByRole("listitem"),
+    ).toHaveText([/^Office/, /^Templates/]);
+  });
+
+  test("two windows keep their own middle view, view tabs, and selected agent", async ({
+    context,
+  }) => {
+    const first = await context.newPage();
+    const second = await context.newPage();
+    await openWindow(first, { agents: AGENTS });
+    await openWindow(second, { agents: AGENTS });
+
+    await first.getByRole("button", { name: /^Ada,/ }).click();
+    await openView(first, "Templates");
+    await openView(second, "Agents");
+    await second.getByRole("button", { name: /^Bo,/ }).click();
+
+    await expect(shownView(first, "Templates")).toBeVisible();
+    await expect(agentRegion(first).locator("#agent-heading")).toHaveText(
+      /Ada/,
+    );
+    await expect(shownView(second, "Agents")).toBeVisible();
+    await expect(agentRegion(second).locator("#agent-heading")).toHaveText(
+      /Bo/,
+    );
+    await expect(
+      second.getByRole("list", { name: "Open views" }).getByRole("listitem"),
+    ).toHaveText([/^Office/, /^Agents/]);
+    await expect(statusBar(first)).toContainText("2 agents");
+  });
+});
