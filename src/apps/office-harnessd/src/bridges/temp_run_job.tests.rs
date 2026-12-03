@@ -50,3 +50,38 @@ fn a_start_that_ended_at_once_names_its_exit_result_and_a_running_start_names_no
         Some("the server is stopping")
     );
 }
+
+fn seen(name: &str) -> (String, String) {
+    (name.to_owned(), "running".to_owned())
+}
+
+#[test]
+fn a_remembered_temp_or_one_found_by_its_creator_skips_the_run() {
+    assert_eq!(
+        previous_temp_skip(Ok(Some(seen("nightly 1"))), Ok(None)).as_deref(),
+        Some("previous temp still exists: nightly 1 (running)")
+    );
+    assert_eq!(
+        previous_temp_skip(Ok(None), Ok(Some(seen("nightly 2")))).as_deref(),
+        Some("previous temp still exists: nightly 2 (running)")
+    );
+}
+
+#[test]
+fn no_temp_in_both_reads_lets_the_run_go_on() {
+    assert_eq!(previous_temp_skip(Ok(None), Ok(None)), None);
+}
+
+#[test]
+fn a_read_that_fails_skips_the_run_with_its_reason() {
+    let reason = previous_temp_skip(Err("disk gone".to_owned()), Ok(None));
+    assert_eq!(
+        reason.as_deref(),
+        Some("cannot tell whether the previous temp still exists: disk gone")
+    );
+    let reason = previous_temp_skip(Ok(None), Err("list failed".to_owned()));
+    assert_eq!(
+        reason.as_deref(),
+        Some("cannot tell whether the previous temp still exists: list failed")
+    );
+}

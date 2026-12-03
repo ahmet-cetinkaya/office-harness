@@ -90,22 +90,50 @@ impl ScheduleBridge {
         })
     }
 
-    /// The reason to skip when the schedule's last temp has not ended,
-    /// whatever its status (0034/FR-003, A4). Read fresh: the schedule of the
-    /// round may be older than the last run.
+    /// The reason to skip when a temp of the schedule has not ended, whatever
+    /// its status (0034/FR-003, A4). It fails closed: a read that fails skips
+    /// the run with that reason, because a second temp must never start beside
+    /// a first one that cannot be seen. Two reads agree: the last temp that the
+    /// schedule remembers, and every temp that the schedule created, so a
+    /// temp whose record failed to save still blocks the next run.
     fn previous_temp_still_exists(&self, schedule_id: kernel::ScheduleId) -> Option<String> {
-        let last = self
+        previous_temp_skip(
+            self.remembered_temp(schedule_id),
+            self.temp_made_by(schedule_id),
+        )
+    }
+
+    /// The name and status of the schedule's last temp, read fresh: the
+    /// schedule of the round may be older than the last run.
+    fn remembered_temp(
+        &self,
+        schedule_id: kernel::ScheduleId,
+    ) -> Result<Option<(String, String)>, String> {
+        let stored = self
             .parts
             .store
             .get(schedule_id)
-            .ok()
-            .flatten()?
-            .last_temp?;
-        let agent = self.parts.agents.find(last.id).ok().flatten()?;
-        Some(format!(
-            "{PREVIOUS_TEMP_EXISTS}: {} ({})",
-            last.name, agent.status
-        ))
+            .map_err(|e| e.to_string())?;
+        let Some(last) = stored.and_then(|schedule| schedule.last_temp) else {
+            return Ok(None);
+        };
+        let agent = self.parts.agents.find(last.id).map_err(|e| e.to_string())?;
+        Ok(agent.map(|agent| (last.name, agent.status.to_string())))
+    }
+
+    /// The name and status of a temp that this schedule created and that
+    /// still exists.
+    fn temp_made_by(
+        &self,
+        schedule_id: kernel::ScheduleId,
+    ) -> Result<Option<(String, String)>, String> {
+        let agents = self.parts.agents.list().map_err(|e| e.to_string())?;
+        Ok(agents.into_iter().find_map(|agent| {
+            let made_here = agent.temp.as_ref().is_some_and(
+                |mark| matches!(mark.creator, Actor::Schedule(id) if id == schedule_id),
+            );
+            made_here.then(|| (agent.name.to_string(), agent.status.to_string()))
+        }))
     }
 
     /// The hold check of a schedule-made create: it counts toward no rate
@@ -193,8 +221,9 @@ impl ScheduleBridge {
         }
     }
 
-    /// Keeps the temp on the run's history row and on the schedule, so the
-    /// next run finds it. A failed write is logged; the run still ends.
+    /// Keeps the temp on the run's history row and on the schedule. A failed
+    /// write is logged; the next run still finds the temp through the agent
+    /// list (`temp_made_by`), so temps cannot stack.
     fn keep_temp(&self, schedule: &Schedule, run: RunId, temp: &LastTemp) {
         if let Err(error) = self.book.note_temp(run, temp) {
             self.report_storage(&error);
@@ -245,3 +274,20 @@ fn failed_start(answer: &Response) -> Option<String> {
 #[cfg(test)]
 #[path = "temp_run_job.tests.rs"]
 mod tests;
+
+/// The skip reason from the two reads of the previous temp. A failed read
+/// skips the run, with the failure as the reason.
+fn previous_temp_skip(
+    remembered: Result<Option<(String, String)>, String>,
+    made: Result<Option<(String, String)>, String>,
+) -> Option<String> {
+    match (remembered, made) {
+        (Ok(None), Ok(None)) => None,
+        (Ok(Some((name, status))), _) | (_, Ok(Some((name, status)))) => {
+            Some(format!("{PREVIOUS_TEMP_EXISTS}: {name} ({status})"))
+        }
+        (Err(error), _) | (_, Err(error)) => Some(format!(
+            "cannot tell whether the previous temp still exists: {error}"
+        )),
+    }
+}
