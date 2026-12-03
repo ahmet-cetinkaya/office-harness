@@ -1,5 +1,5 @@
 ---
-status: draft
+status: in_progress
 shape: full
 capability: scheduled-directives
 supersedes: 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1, 0025 A14
