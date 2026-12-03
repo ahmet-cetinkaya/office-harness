@@ -7,4 +7,4 @@
 - [x] Edge cases cover unauthorized, boundary, concurrent, and failure.
 - [x] No open [NEEDS CLARIFICATION] marker; the owner answered on 2026-12-03.
 - [x] No technology choices, no vendor names.
-- [ ] Owner approval pending; the spec stays draft.
+- [x] Owner approved on 2026-12-03 (relayed); status approved.

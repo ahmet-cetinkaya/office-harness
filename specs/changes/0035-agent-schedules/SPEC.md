@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: scheduled-directives
 supersedes: 0025/FR-014 (as modified by 0034)
@@ -28,7 +28,7 @@ The person sets recurring directives in the schedules view of 0025 and 0034. Thi
 | Own subtree | The descendants of a schedule agent in the tree of 0002; for the CEO, every agent except itself. A schedule agent is not in its own subtree. |
 | Maker | Who made a schedule: the person, or a schedule agent. The office keeps the agent's id, which decides every check of ownership, and the name it had at the make, which is shown as text. A later rename of the agent changes neither the id nor the shown name; a name that another agent takes later never gives that agent the schedule. A schedule made before this change has the person as maker. |
 | Agent-made schedule | A schedule whose maker is a schedule agent. |
-| Subtree schedule | A schedule whose target, or whose new-temp parent, is in the agent's own subtree, and whose maker is the person, the agent itself, or an agent in its own subtree. A schedule made by an agent above or beside the asking agent is not a subtree schedule, even when its target is in the subtree. |
+| Subtree schedule | A schedule whose target is in the agent's own subtree, or whose new-temp parent is the agent itself or in its own subtree, and whose maker is the person, the agent itself, or an agent in its own subtree. A schedule made by an agent above or beside the asking agent is not a subtree schedule, even when its target is in the subtree. |
 | Last changer | Who made the last change of a schedule: the person, a schedule agent by its id and the name it had at the change, or the office. A schedule that no agent changed shows the person. |
 | Schedule change | A make, an edit, a switch on or off, or a delete of a schedule by an agent. A read is not a schedule change. |
 | Schedule version | A number that the office keeps for each schedule. It rises by one with each kept change by a window, an agent, or the office (a switch off under FR-008 or FR-009), and a run does not raise it. A read gives the version of each schedule. |
