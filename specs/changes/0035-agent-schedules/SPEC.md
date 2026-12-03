@@ -30,7 +30,7 @@ The person sets recurring directives in the schedules view of 0025 and 0034. Thi
 | Agent-made schedule | A schedule whose maker is a schedule agent. |
 | Schedule change | A make, an edit, a switch on or off, or a delete of a schedule by an agent. A read is not a schedule change. |
 | Schedule version | A number that the office keeps for each schedule. It rises by one with each kept change by a window, an agent, or the office (a switch off under FR-008 or FR-009), and a run does not raise it. A read gives the version of each schedule. |
-| Office-off | The state of a schedule that the office switched off under FR-008 or FR-009. Only the person may switch an office-off schedule on. |
+| Office-off | The state of a schedule that the office switched off under FR-008 or FR-009. Only the person may switch any agent-made schedule on, the first time and after each switch off by the office. |
 | Agent switch | The office setting "Agents may manage schedules". |
 
 ## Data flow and trust boundary
@@ -55,18 +55,18 @@ The person sets recurring directives in the schedules view of 0025 and 0034. Thi
 
 ### US1: A team lead sets up its own recurring directive (Priority: P1)
 
-A team lead L reads the schedules of its subtree, makes a nightly schedule that sends "run the full test suite and report" to its member M, and switches it on. The person sees the schedule in the schedules view with L as maker, gets one notification, and the schedule runs as any other. A member agent that asks to make a schedule is refused.
+A team lead L reads the schedules of its subtree, makes a nightly schedule that sends "run the full test suite and report" to its member M, and asks for it to run. The schedule is made off. The person sees it in the schedules view with L as maker, gets one notification, reads it, and switches it on; it then runs as any other. A member agent that asks to make a schedule is refused.
 
 **Why this priority:** it is the owner's wish for the lead role, and it is the whole value of the change.
 
-**Independent test:** with a team lead L and its member M, L makes a daily schedule for M and switches it on. Within 2 seconds the person's view shows it on with L as maker, 1 notification is added, 0 Needs you items. At its due time the directive reaches M as for any schedule, with the run recorded. M asks to make a schedule: refused with the reason, 1 refusal recorded.
+**Independent test:** with a team lead L and its member M, L makes a daily schedule for M: it is off, and L's request to switch it on is refused with the reason that only the person switches it on. Within 2 seconds the person's view shows it off with L as maker, 1 notification is added, 0 Needs you items. The person switches it on; at its due time the directive reaches M as for any schedule, with the run recorded. M asks to make a schedule: refused with the reason, 1 refusal recorded.
 
 **Scenarios:**
 
 1. Given a schedule agent, When it asks for schedules, Then it gets every schedule whose target, or whose parent for a new-temp schedule, is in its own subtree, with the fields, the maker, the version, the next due time, and the last result.
 2. Given a schedule agent, When it makes a schedule for a descendant, or for a new temp whose parent is itself or a team lead in its subtree, Then the office applies the rules of 0025 and 0034 as for the person, with the limits of FR-004, and shows it in every open window within 2 seconds with the agent as maker.
-3. Given an agent-made schedule, When its maker edits, switches, or deletes it with the version it read, Then the office applies the change under the same rules; a delete needs no confirmation.
-4. Given a schedule of the person or of another agent, When a schedule agent asks to change it, Then the office refuses it with the reason that the agent did not make it, and records the refusal.
+3. Given an agent-made schedule, When its maker, or a schedule agent above the maker, edits, switches it off, or deletes it with the version it read, Then the office applies the change under the same rules; a delete needs no confirmation. WHEN the edit changes the target or the directive text of a schedule that is on, Then the schedule goes off until the person switches it on; an edit of another field keeps it on.
+4. Given a schedule of the person, or of an agent that is not in the asking agent's subtree, or a request to switch a schedule on, When a schedule agent asks to change it, Then the office refuses it with the reason, and records the refusal.
 5. Given a member agent, an agent without a role, or any agent while the agent switch is off, When it asks to read or change schedules, Then the office refuses it with the reason and records the refusal.
 6. Given a target outside the agent's own subtree, or the agent itself, When the agent makes or edits a schedule, Then the office keeps nothing and names the rule.
 
@@ -102,14 +102,14 @@ A lead is deleted, put on hold, or demoted. Its schedules do not keep sending di
 
 ### ADDED
 
-- **FR-001** (US1): THE SYSTEM SHALL let an agent whose role is CEO or team lead read the schedules of its own subtree with the version of each, and make, edit, switch off, and delete schedules that it made, and switch on a schedule that it made and that is not office-off, on its own connection, under the rules of 0025 and 0034 and the limits of FR-003 and FR-004, without the confirmation of a delete that the person gets.
+- **FR-001** (US1): THE SYSTEM SHALL let an agent whose role is CEO or team lead read the schedules of its own subtree with the version of each, and make schedules, which are made off, and edit, switch off, and delete the schedules of its own subtree that it made or that an agent in its own subtree made, on its own connection, under the rules of 0025 and 0034 and the limits of FR-003 and FR-004, without the confirmation of a delete that the person gets.
 - **FR-002** (US1, US2): IF an agent whose role is member, or that has no role, asks to read or change schedules, or IF any agent asks while the agent switch is off, or IF a schedule agent asks while it or the office is on hold, or beyond the rate limit of FR-004, THEN THE SYSTEM SHALL refuse the request, tell the agent the reason in its answer, record the refusal (0002/FR-009), and change no schedule.
-- **FR-003** (US1): IF a schedule agent makes or edits a schedule whose target is not a descendant of the agent, or is the agent itself, or whose new-temp parent is neither the agent nor a team lead in its subtree, THEN THE SYSTEM SHALL keep nothing and name the rule; AND IF a schedule agent asks to edit, switch, or delete a schedule whose maker id is not its own id, or asks to switch on an office-off schedule, THEN THE SYSTEM SHALL refuse the request with that reason and record the refusal; a name never decides ownership.
+- **FR-003** (US1): IF a schedule agent makes or edits a schedule whose target is not a descendant of the agent, or is the agent itself, or whose new-temp parent is neither the agent nor a team lead in its subtree, THEN THE SYSTEM SHALL keep nothing and name the rule; AND IF a schedule agent asks to edit, switch, or delete a schedule whose maker is neither its own id nor the id of an agent in its own subtree, or asks to switch any schedule on, THEN THE SYSTEM SHALL refuse the request with that reason and record the refusal; a name never decides ownership.
 - **FR-004** (US1): IF a schedule change by an agent would give the agent more agent-made schedules than the cap per agent, or would exceed the rate limit for schedule changes, or would break the schedule cap of 0025/FR-002, THEN THE SYSTEM SHALL keep nothing and refuse with a reason that names the limit and its value; the cap per agent is 10 and the rate limit 10 schedule changes per rolling 60 seconds by default, and the person may change both in the office settings (0007/FR-009), 1 to 50 for the cap.
 - **FR-005** (US1): IF a schedule change by an agent names a schedule version older than the current version, or names a schedule that was deleted, THEN THE SYSTEM SHALL refuse it with the reason that the schedule changed or was deleted, and tell the agent in its answer.
 - **FR-006** (US1, US2): THE SYSTEM SHALL record the maker on each schedule and show it as text in the schedules view and the history, and SHALL show each agent change in every open window within 2 seconds.
 - **FR-007** (US1, US2): WHEN the office keeps a schedule change by an agent, THE SYSTEM SHALL record it in the action record with the agent as actor, the schedule's name and id, the kind of change, and the time, show it in the agent's details, and add one notification for the person that names the agent, the schedule, and the change, and no Needs you item.
-- **FR-008** (US2): THE SYSTEM SHALL give the person an office setting "Agents may manage schedules", on by default; WHEN the person switches it off, THE SYSTEM SHALL refuse every agent request about schedules with that reason, switch off every agent-made schedule that is on with the off reason, and notify once per schedule; WHEN the person switches it on, THE SYSTEM SHALL switch no schedule on, and the schedules stay office-off until the person switches each on.
+- **FR-008** (US2): THE SYSTEM SHALL give the person an office setting "Agents may manage schedules", on by default; WHEN the person switches it off, THE SYSTEM SHALL refuse every agent request about schedules with that reason, switch off every agent-made schedule that is on with the off reason, and notify once per schedule; WHEN the person switches it on, THE SYSTEM SHALL switch no schedule on, and the schedules stay off until the person switches each on.
 - **FR-009** (US3): WHEN a run of an agent-made schedule is due, THE SYSTEM SHALL check again that its maker exists, is a CEO or team lead, and is not on hold, that the agent switch is on, and that the target, or the new-temp parent, is still in the maker's own subtree; IF the maker is on hold THEN THE SYSTEM SHALL refuse the run with the hold as reason; IF any other check fails THEN THE SYSTEM SHALL make no run, switch the schedule off with that reason (the schedule is then office-off), and notify the person once; for a new-temp schedule the check covers the parent only, because the command, folder, and worktree choice are fixed at the make and an agent edit of them is checked as at the make.
 
 ### MODIFIED
@@ -153,7 +153,7 @@ A lead is deleted, put on hold, or demoted. Its schedules do not keep sending di
 - **SC-002:** 5 of 5 requests of a member agent and 2 of 2 of an agent without a role are refused with the reason and recorded; 0 schedules change.
 - **SC-003:** 6 of 6 invalid makes by a lead are refused with the rule named and 0 schedules kept: a target outside the subtree, the agent itself, a new-temp parent outside the subtree, the 11th agent-made schedule, a schedule beyond the schedule cap, and the 11th change within 60 seconds.
 - **SC-004:** 5 of 5 requests to change a schedule of the person or of another agent are refused with the reason and recorded; in 20 trials with an older version, 20 of 20 are refused and 0 schedules are lost or doubled.
-- **SC-005:** With the agent switch off, 5 of 5 agent requests are refused with the reason, every agent-made schedule that was on is off within 2 seconds with 1 notification each, and 0 runs are made; switching it on switches 0 schedules on.
+- **SC-005:** With the agent switch off, 5 of 5 agent requests are refused with the reason, every agent-made schedule that was on is off within 2 seconds with 1 notification each, and 0 runs are made; switching it on switches 0 schedules on; 5 of 5 requests of an agent to switch a schedule on are refused, and a rename of an agent that takes another agent's old name gives it 0 of the old agent's schedules.
 - **SC-006:** For 5 agent-made schedules, a hold on the maker gives 5 of 5 refused runs with the hold as reason, and a delete of the maker, or a change of its role, or a move of the target out of its subtree switches the schedule off within 2 seconds with 1 notification, 0 runs made.
 - **SC-007:** Each of the 5 agent changes is in the action record with the agent, the schedule, the kind, and the time, and shows in the agent's details.
 - **SC-008:** The tests of 0025, 0034, 0002, and 0007 pass unchanged except for the modified requirements (PB-1 to PB-3).
@@ -175,7 +175,7 @@ A lead is deleted, put on hold, or demoted. Its schedules do not keep sending di
 
 - **A1:** Scope is the own subtree, so a schedule gives a lead no reach beyond what 0002/FR-008 already lets it do by a directive now. A lead cannot target itself, as it cannot send itself a directive.
 - **A2:** An agent changes only schedules it made. A schedule of the person is the person's plan; an agent that wants to change it asks in a report (0015). This default is an owner question (Clarifications).
-- **A3:** There is no approval step before the first run of an agent-made schedule. The control is the notification at the make, the cap and rate limit, the agent switch, and the person's own switch off. This default is an owner question (Clarifications).
+- **A3:** The first run of an agent-made schedule waits for the person: an agent makes a schedule off and only the person switches it on, the first time and after each switch off by the office or after an agent edit of its target or text. The other controls are the notification at the make, the cap and rate limit, and the agent switch. The owner may overturn this (Clarifications).
 - **A4:** Agent makes use the same repeats as the person; the shortest repeat is every hour (0025/FR-001), so a lead cannot make a fast loop. The 10 schedules per agent is enough for a lead's nightly, weekly, and hourly checks.
 - **A5:** The agent switch is on by default, as 0030 gives the board; the person can switch it off at any time.
 - **A6:** The notification for each agent change is bounded by the rate limit of 10 per 60 seconds; the person accepts it as the price of seeing every change.
@@ -188,7 +188,7 @@ A lead is deleted, put on hold, or demoted. Its schedules do not keep sending di
 
 - Request: a spec for lead-agent read, make, edit, switch, and delete of schedules within the lead's own subtree, modelled on 0030, with a security section. It lifts the 0025 out-of-scope item and needs the owner's approval before a plan.
 - [NEEDS CLARIFICATION: May a lead edit or delete schedules that the person made for its subtree? The spec says no (A2); a yes would make agent changes to the person's plan.]
-- [NEEDS CLARIFICATION: Should the first run of an agent-made schedule wait for the person's approval? The spec says no (A3); a yes adds an approval state and a Needs you item.]
+- Decided in review (the owner may overturn): only the person switches an agent-made schedule on (A3).
 
 ## Out of scope
 
