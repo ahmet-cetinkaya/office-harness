@@ -9,6 +9,7 @@ A temp is a short-lived agent that one lead starts for one job and that the offi
 Archived change specs merged here:
 
 - [0020-temporary-agents](../changes/archive/0020-temporary-agents/SPEC.md)
+- [0034-scheduled-temp](../changes/archive/0034-scheduled-temp/SPEC.md), which lets a schedule be the creator of a temp (see the creator rules in the notes below)
 
 ## How to read this file
 
@@ -45,7 +46,7 @@ A lead that gives a member one small job keeps that member in the tree after the
 - **0020/FR-006** (US1, US4): WHEN the system ends a temp, THE SYSTEM SHALL end its child temps first, stop its CLI as the person's stop does when it runs, apply the keep rule to its own worktree (or, for a delete, the person's keep or remove answer of 0010/FR-005), remove the agent as a delete does, add one finished temp entry, and add one action record entry for the end with the reason and with the person, the stopping agent, or the office as the actor; and IF the office cannot remove a worktree or a branch that the keep rule removes, THEN THE SYSTEM SHALL keep it and name it and the failure in the finished entry.
 - **0020/FR-007** (US3): WHEN the system ends a temp because of the idle limit or because its CLI exited or failed, THE SYSTEM SHALL put one end notice, with the temp's name in visible form, its id, and the reason, into the parent's queue under 0015/FR-004 and 0015/FR-010 as a report of that temp WHERE the parent runs and its queue has room; and, for an end because of the idle limit whose notice reaches no queue, THE SYSTEM SHALL notify the person once with the temp's name and the reason (an exit or a failure notifies the person under 0003/FR-006 as before).
 - **0020/FR-008** (US1, US2): THE SYSTEM SHALL keep each finished temp entry across server and machine restarts until the person dismisses it, and a dismiss SHALL remove only the entry, never a worktree, a branch, or a file.
-- **0020/FR-009** (US2): THE SYSTEM SHALL show the person, in one temps view of the desktop app, every temp with its name, its creator, its parent, its objective, its status, its run time, and its quiet time, and every finished temp entry, newest first; SHALL let the person end each temp and dismiss each entry from that view with the keyboard alone, ending after one confirmation that says the temp will be removed, that work not merged stays, and that files git ignores are removed with a removed worktree, and SHALL ask the same confirmation when the person stops a single temp from its details or its terminal view; and SHALL mark a temp as "temp", as text, in its details.
+- **0020/FR-009** (US2): THE SYSTEM SHALL show the person, in one temps view of the desktop app, every temp with its name, its creator (the person, an agent, or a schedule, as the creator rules below say), its parent, its objective, its status, its run time, and its quiet time, and every finished temp entry, newest first; SHALL let the person end each temp and dismiss each entry from that view with the keyboard alone, ending after one confirmation that says the temp will be removed, that work not merged stays, and that files git ignores are removed with a removed worktree, and SHALL ask the same confirmation when the person stops a single temp from its details or its terminal view; and SHALL mark a temp as "temp", as text, in its details.
 
 This change modified: 0015/FR-005. The final text is under the change that owns that id.
 
@@ -63,8 +64,8 @@ This change modified: 0015/FR-005. The final text is under the change that owns 
 
 | Entity | Represents | Key attributes | Identity and relationships |
 |---|---|---|---|
-| Temp (an agent, extended) | An agent for one job. | the temp mark, objective, creator, created time | An agent of 0001 and 0002; its children are temps; removed when it ends. |
-| Finished temp entry | What stays of a temp after it ends. | temp name and id, objective, creator, parent, start and end time, end reason, last `done` report (kind, text), kept worktree folder and branch or none, a removal failure | One per ended temp; kept until the person dismisses it; no link to a live agent. |
+| Temp (an agent, extended) | An agent for one job. | the temp mark, objective, creator (the person, an agent, or a schedule), the creator label of a schedule, created time | An agent of 0001 and 0002; its children are temps; removed when it ends. |
+| Finished temp entry | What stays of a temp after it ends. | temp name and id, objective, creator and its label, parent, start and end time, end reason, last `done` report (kind, text), kept worktree folder and branch or none, a removal failure | One per ended temp; kept until the person dismisses it; no link to a live agent. |
 | Temp settings | The office bounds of temps. | temp cap (1 to 100, default 8), idle limit (5 to 1440 minutes, default 30) | One set per office, with the 0007 settings. |
 
 ### Success criteria
@@ -84,6 +85,7 @@ This change modified: 0015/FR-005. The final text is under the change that owns 
 
 ### Notes from Deviations
 
+- **Creator may be a schedule (0034).** A temp that a run of a new-temp schedule creates has the schedule as its creator and as the sender of its objective (0034/FR-002). The creator label is the name that the schedule had at that run, with the note that the person made it. It shows in the temps view, in the temp's details, and in its finished temp entry, and it stays after the schedule is renamed or deleted (0034/FR-009). A temp that a person or an agent creates has no label and shows its creator as before. The temp follows every 0020 rule: the temp cap and the idle limit, the end reasons, the keep rule, the end notice, and the finished temp entry (0034/PB-4). A create by a schedule counts toward no rate limit and no automatic hold (0034/FR-004).
 - **Dismiss record.** A dismiss adds a `dismiss` entry (actor `user`, detail the entry id) to the ended temp's action record.
 - **Refused from the role path.** An agent's create through the role path returns the cap refusal as `refused`, not as `internal`.
 - **Temp create and the 0017 sweep gate.** A person's temp create starts its CLI inside the create, so it waits for the sweep gate like `agent.start`: no CLI starts while the sweep runs. An agent cannot create a temp during the sweep, because no agent CLI runs before a gated start.
@@ -93,4 +95,5 @@ This change modified: 0015/FR-005. The final text is under the change that owns 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0020-temporary-agents - 2026-11-23
+- 0034-scheduled-temp - 2026-12-03 - the creator of a temp may be a schedule
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

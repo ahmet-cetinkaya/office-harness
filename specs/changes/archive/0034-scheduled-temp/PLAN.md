@@ -1,6 +1,6 @@
 ---
-status: approved
-spec: specs/changes/0034-scheduled-temp/SPEC.md
+status: completed
+spec: specs/changes/archive/0034-scheduled-temp/SPEC.md
 commits: per-task
 ---
 
@@ -25,7 +25,7 @@ A schedule gets a second target kind, "New temp". At each due time the office cr
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0034-scheduled-temp/SPEC.md`, proven by unit, wire, and e2e tests, with CI green on Linux, macOS, and Windows.
+Every FR, SC, and PB of `specs/changes/archive/0034-scheduled-temp/SPEC.md`, proven by unit, wire, and e2e tests, with CI green on Linux, macOS, and Windows.
 
 ## Context
 
@@ -150,3 +150,32 @@ Done when: every SC has evidence in the QA report and the link check passes.
 - **R6 A temp that never ends blocks its schedule** (accepted by the owner for v1, D11). The skip notifies once so the person knows.
 
 ## Result
+
+T1 to T7 are done, one commit per task on `feat/0034-scheduled-temp`.
+
+**What shipped**
+
+- The `schedule` module has the target kinds `Agent` and `NewTemp` (parent, CLI command, working folder, own worktree choice) and the last temp of a schedule. Migration 0003 rebuilds the schedule table for them, and the off reason `parent_removed` is new.
+- The wire saves and returns both kinds, names each failing field, and refuses `run_now` for a deleted parent.
+- The agent module has `TempNamer` (lowest free number, cut to 64 characters, retry on a name conflict) and the creator label on the temp mark and on finished temps (migration 0011).
+- The host run path (`temp_run_job.rs`) skips, holds, creates, starts, and settles a run of a new-temp schedule. The parent that is deleted or removed switches the schedule off with one notification.
+- The Schedules view has the kind control, the temp fields, the row with the last temp and its control, and the creator label in the temps view.
+- `docs/ARCHITECTURE.md` and the living specs `scheduled-directives` and `temporary-agents` are updated. The change is archived with its QA report.
+
+**Tests**
+
+- Wire: 16 new tests in `src/apps/office-harnessd/tests/schedules.rs` (49 in the file, 33 before), named `sc_001_` to `sc_010_` for the success criteria, plus the creator label, the end of a scheduled temp, and the open-run case.
+- Module crates: validation, service, repository, migration, handler, namer, create handler, and mapping tests in `schedule-*` and `agent-*`; host tests for the run job and the label.
+- Desktop: 12 new unit tests and 7 new e2e tests in the block "new temp target" (24 in `e2e/schedules.spec.ts`, 17 before).
+
+**Deviations** (also in the spec)
+
+- The run's temp is recorded by its own store write (`record_run_temp`), not inside the settle.
+- The second hold check sits right before the create request, not inside the handler just before the insert.
+- The objective goes through the schedule's directive queue, so the run settles `waiting`, then `submitted`; a hold before the first typing gives `refused`, not `withdrawn`.
+- A CLI that does not start fails the run with "the CLI did not start: <reason>"; the temp watcher ends the temp.
+- SC-010 ran with own worktree off.
+- `creator_label` is always in the temp JSON (`null` for a person or an agent).
+- A missing required new-temp field in a save is a plain invalid answer without a field list.
+
+**Not proven here:** a run with a real CLI, 5 real server restarts, the 5 days of SC-002 on a real clock, the desktop against the real server, clippy and the desktop Rust crate on this machine. See the QA report.
