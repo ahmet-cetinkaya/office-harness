@@ -5,6 +5,7 @@ Status: current with `main` · Date: 2026-11-28. Product scope is in [PRD.md](PR
 This file describes the code as it is on `main`. When the code and this file differ, the code is right: fix this file.
 
 Mark:
+
 - **Decided** means that the owner made the decision.
 
 ## System Overview
@@ -37,6 +38,7 @@ flowchart LR
 ```
 
 **Decided** (2026-11-15):
+
 - the stack: a Rust server, Tauri v2, xterm.js, SQLite, and a loopback WebSocket with a token;
 - Svelte with TypeScript for the webview;
 - the license, AGPL-3.0-or-later.
@@ -47,25 +49,25 @@ Every other decision in this document was made while the product was built, and 
 
 **Modular monolith with Clean Architecture in each module.**
 
-| Property | Decision |
-| --- | --- |
-| Deployment | Two binaries: `office-harnessd` and the Tauri app. The installer bundles the server as a Tauri sidecar. The server registers itself as a per-user login item. |
-| Process model | The server is one process with one Tokio runtime. It runs each agent CLI as a child process in its own PTY. |
-| Database | One SQLite file. Each module owns the tables that carry its prefix, and each module runs its own migrations. |
-| Composition | Constructor injection at one composition root per program. |
-| Module boundary | The Cargo dependency graph enforces it, not a runtime registry. |
-| Clients | The only client is the desktop app. A later client (R5 remote machines, parked as change 0006) would use the same protocol and the same token proof. |
+| Property        | Decision                                                                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deployment      | Two binaries: `office-harnessd` and the Tauri app. The installer bundles the server as a Tauri sidecar. The server registers itself as a per-user login item. |
+| Process model   | The server is one process with one Tokio runtime. It runs each agent CLI as a child process in its own PTY.                                                   |
+| Database        | One SQLite file. Each module owns the tables that carry its prefix, and each module runs its own migrations.                                                  |
+| Composition     | Constructor injection at one composition root per program.                                                                                                    |
+| Module boundary | The Cargo dependency graph enforces it, not a runtime registry.                                                                                               |
+| Clients         | The only client is the desktop app. A later client (R5 remote machines, parked as change 0006) would use the same protocol and the same token proof.          |
 
 ## Module Pattern
 
 Each business module is a set of separate Cargo crates, one for each Clean Architecture layer. All ten modules have all four layers.
 
-| Layer | Crate name | Contents |
-| --- | --- | --- |
-| `domain` | `<module>-domain` | `entities/`, `value_objects/`, `enums/`, `events/`, `services/`, `errors/`, and invariants. No I/O. A module has the folders that it needs. |
-| `application` | `<module>-application` | `common/` (ports in `interfaces/`, `models/`, `errors/`), `commands/<use_case>/`, and `queries/<use_case>/`. A module with no commands or no queries has no such folder, and `schedule`, `template`, and `board` keep their use cases in `services/`. |
-| `infrastructure` | `<module>-infrastructure` | `persistence/` (`repositories/`, `migrations/`) and outbound adapters (PTY host, CLI adapters, git, file stores, the secret vault). |
-| `presentation` | `<module>-presentation` | `handlers/` (the protocol messages that the module answers), `contracts/` (request, response, and event bodies), `mappings/`, and the request prefixes that the module owns. |
+| Layer            | Crate name                | Contents                                                                                                                                                                                                                                              |
+| ---------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain`         | `<module>-domain`         | `entities/`, `value_objects/`, `enums/`, `events/`, `services/`, `errors/`, and invariants. No I/O. A module has the folders that it needs.                                                                                                           |
+| `application`    | `<module>-application`    | `common/` (ports in `interfaces/`, `models/`, `errors/`), `commands/<use_case>/`, and `queries/<use_case>/`. A module with no commands or no queries has no such folder, and `schedule`, `template`, and `board` keep their use cases in `services/`. |
+| `infrastructure` | `<module>-infrastructure` | `persistence/` (`repositories/`, `migrations/`) and outbound adapters (PTY host, CLI adapters, git, file stores, the secret vault).                                                                                                                   |
+| `presentation`   | `<module>-presentation`   | `handlers/` (the protocol messages that the module answers), `contracts/` (request, response, and event bodies), `mappings/`, and the request prefixes that the module owns.                                                                          |
 
 Package names use the form `<module>-<layer>`. The Rust import path is `<module>_<layer>`. For example, the package `agent-domain` is imported as `agent_domain`.
 
@@ -75,24 +77,25 @@ Presentation here means the protocol surface, not a screen. A module's `presenta
 
 Boundaries follow the spec entities. A new module is added when a change needs a new boundary.
 
-| Module | Owns | Request prefixes | Change |
-| --- | --- | --- | --- |
-| `access` | The office token, the challenge and proofs, token regeneration, and the owner-only file rules | `token.` | 0001 |
-| `agent` | Agents, projects, office additions, sessions, the status state machine, settings, the CLI adapters (`claude`, `codex`, `gemini`, `opencode`, generic), own git worktrees and their dependency links, the read-only file view, and finished temps | `agent.`, `project.`, `session.`, `settings.` | 0001, 0010, 0011, 0016, 0018, 0019, 0020, 0021, 0024 |
-| `terminal` | PTY processes, the server-side screen emulator, the capped output store, terminal-query answers, attach, input, resize, and the process inspection that the sweep reads | `terminal.` | 0001, 0017 |
-| `audit` | Action record entries: actor, target, action, time, and result; the delete of a board card by an agent is one kind of entry (`board_card_delete`, the card's title in the detail) | `agent.actions` (one request) | 0001, 0007, 0030 |
-| `hierarchy` | Roles, teams, the parent tree, directives, upward reports, subtree reads, the hold switch, and the rate limits (the limit of board changes by one agent, `limit_board_changes_per_agent`, counts each change that the office keeps and gives its slot back when a request keeps nothing) | `team.`, `hierarchy.` (and the agent-side `lead` and `subtree` calls) | 0002, 0007, 0012, 0014, 0015, 0030 |
-| `notification` | Notifications, their read state, and the Needs-you queue | `notification.`, `needs_you.` | 0003, 0008 |
-| `schedule` | The person's schedules: repeat and due-time rules, next due times, run history, and the schedule cap | `schedule.` | 0025 |
-| `secret` | Sealed secret values and their grants to agents; the store key lives in the OS keyring, with a key file as the fallback | `secret.` | 0026 |
-| `template` | Saved agent and team definitions | `template.` | 0009 |
-| `board` | The office's task board: cards with a title, a note, one of four statuses, a project and an assignee (ids that the host checks), who changed the card last, their order, version, and revision, the card cap, and the one lock that makes each change run alone. It never names the agent or project module: the host tells it which agents and projects exist, and clears the links to one that is gone. A CEO or team lead agent reaches it through the agent connection; the host checks the role, the hold, and the limit of board changes first. | `board.` (`list`, `get`, `create`, `update`, `move`, `delete`; events `board.card_changed` and `board.card_deleted`) | 0027, 0028, 0029, 0030 |
-| (later) `machine` | Machines that join the office from another computer | | parked, 0006 |
-| (later) `meeting` | Meetings with chosen agents and presets | | parked, 0004 |
+| Module            | Owns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Request prefixes                                                                                                     | Change                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `access`          | The office token, the challenge and proofs, token regeneration, and the owner-only file rules                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `token.`                                                                                                             | 0001                                                 |
+| `agent`           | Agents, projects, office additions, sessions, the status state machine, settings, the CLI adapters (`claude`, `codex`, `gemini`, `opencode`, generic), own git worktrees and their dependency links, the read-only file view, and finished temps                                                                                                                                                                                                                                                                                                      | `agent.`, `project.`, `session.`, `settings.`                                                                        | 0001, 0010, 0011, 0016, 0018, 0019, 0020, 0021, 0024 |
+| `terminal`        | PTY processes, the server-side screen emulator, the capped output store, terminal-query answers, attach, input, resize, and the process inspection that the sweep reads                                                                                                                                                                                                                                                                                                                                                                               | `terminal.`                                                                                                          | 0001, 0017                                           |
+| `audit`           | Action record entries: actor, target, action, time, and result; the delete of a board card by an agent is one kind of entry (`board_card_delete`, the card's title in the detail)                                                                                                                                                                                                                                                                                                                                                                     | `agent.actions` (one request)                                                                                        | 0001, 0007, 0030                                     |
+| `hierarchy`       | Roles, teams, the parent tree, directives, upward reports, subtree reads, the hold switch, and the rate limits (the limit of board changes by one agent, `limit_board_changes_per_agent`, counts each change that the office keeps and gives its slot back when a request keeps nothing)                                                                                                                                                                                                                                                              | `team.`, `hierarchy.` (and the agent-side `lead` and `subtree` calls)                                                | 0002, 0007, 0012, 0014, 0015, 0030                   |
+| `notification`    | Notifications, their read state, and the Needs-you queue                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `notification.`, `needs_you.`                                                                                        | 0003, 0008                                           |
+| `schedule`        | The person's schedules: repeat and due-time rules, next due times, run history, and the schedule cap                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `schedule.`                                                                                                          | 0025                                                 |
+| `secret`          | Sealed secret values and their grants to agents; the store key lives in the OS keyring, with a key file as the fallback                                                                                                                                                                                                                                                                                                                                                                                                                               | `secret.`                                                                                                            | 0026                                                 |
+| `template`        | Saved agent and team definitions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `template.`                                                                                                          | 0009                                                 |
+| `board`           | The office's task board: cards with a title, a note, one of four statuses, a project and an assignee (ids that the host checks), who changed the card last, their order, version, and revision, the card cap, and the one lock that makes each change run alone. It never names the agent or project module: the host tells it which agents and projects exist, and clears the links to one that is gone. A CEO or team lead agent reaches it through the agent connection; the host checks the role, the hold, and the limit of board changes first. | `board.` (`list`, `get`, `create`, `update`, `move`, `delete`; events `board.card_changed` and `board.card_deleted`) | 0027, 0028, 0029, 0030                               |
+| (later) `machine` | Machines that join the office from another computer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |                                                                                                                      | parked, 0006                                         |
+| (later) `meeting` | Meetings with chosen agents and presets                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |                                                                                                                      | parked, 0004                                         |
 
-The office scene (0005) is a webview module that reads the same entities. It needs no server module of its own.
+The office building (0005, redrawn by 0032) is part of the webview shell (`shell/building/`) and reads the same entities. It needs no server module of its own.
 
 **Cross-module needs, resolved without a module dependency:**
+
 - **`agent` needs a running terminal.** `agent-application` declares a `TerminalHost` port (spawn, stop, and subscribe to exit and output activity). The host app implements it in `bridges/terminal_host.rs` by calling `terminal-application`. `agent` never names a `terminal` type.
 - **`agent` drives its status from terminal activity.** `terminal-application` emits plain events (first output, quiet period, exit code). The bridge turns them into `agent` status commands. For `claude` agents, the status hook reports drive the status instead (see Status Hook Route).
 - **Every module writes the action record.** Each writing module declares an `ActionRecorder` port in its own `application` crate. The host app implements it with `audit-application` (`bridges/action_recorder.rs`).
@@ -157,14 +160,14 @@ office-harness/
 
 **Rust to Clean Architecture mapping.**
 
-| Clean Architecture | This project |
-| --- | --- |
-| Solution | Cargo workspace (`Cargo.toml` at the root) |
-| Projects `X.Domain`, `X.Application`, `X.Infrastructure`, `X.Api` | Crates `<module>-domain`, `-application`, `-infrastructure`, `-presentation`, and the host `office-harnessd` |
-| `Common/Interfaces` (ports) | `common/interfaces/` in the application crate |
-| `Commands/<UseCase>` with command, handler, and validator | `commands/<use_case>/` with a handler and its tests. A use case with input rules may add a validator (`spawn_terminal/` has one). |
-| Controllers | `handlers/` in the presentation crate, plus the request gateways in `office-harnessd/src/server/` |
-| `Program.cs` | `main.rs`, `config/`, `bootstrap/` |
+| Clean Architecture                                                | This project                                                                                                                      |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Solution                                                          | Cargo workspace (`Cargo.toml` at the root)                                                                                        |
+| Projects `X.Domain`, `X.Application`, `X.Infrastructure`, `X.Api` | Crates `<module>-domain`, `-application`, `-infrastructure`, `-presentation`, and the host `office-harnessd`                      |
+| `Common/Interfaces` (ports)                                       | `common/interfaces/` in the application crate                                                                                     |
+| `Commands/<UseCase>` with command, handler, and validator         | `commands/<use_case>/` with a handler and its tests. A use case with input rules may add a validator (`spawn_terminal/` has one). |
+| Controllers                                                       | `handlers/` in the presentation crate, plus the request gateways in `office-harnessd/src/server/`                                 |
+| `Program.cs`                                                      | `main.rs`, `config/`, `bootstrap/`                                                                                                |
 
 ## File Organization Inside a Crate
 
@@ -220,16 +223,16 @@ flowchart LR
     domain --> kernel
 ```
 
-| Crate | May depend on | Must never depend on |
-| --- | --- | --- |
-| `kernel` | `serde`, `uuid`, `thiserror` | Any module, any app, `tokio`, `axum`, `rusqlite` |
-| `<module>-domain` | `kernel`, `serde`, `serde_json`, `thiserror`, `uuid`, `jiff`, `hex`, `zeroize`, `icu_normalizer` (pure value helpers) | Its own outer layers, I/O crates, any other module |
-| `<module>-application` | Its own `domain`, `kernel`, `thiserror`, `jiff`, `sha2`, `zeroize` | Its own `infrastructure` and `presentation`, `axum`, `rusqlite`, `portable-pty`, `vt100`, `tokio`, any other module |
-| `<module>-infrastructure` | Its own `application` and `domain`, `kernel`, `rusqlite`, `portable-pty`, `vt100`, `tokio`, `sysinfo`, `keyring`, `chacha20poly1305`, and `shared/*` | Its own `presentation`, `axum`, any other module |
-| `<module>-presentation` | Its own `application` and `domain`, `kernel`, `serde`, `serde_json`, `uuid`, `jiff`, `base64`, `shared/wire` | Its own `infrastructure`, `rusqlite`, `portable-pty`, any other module |
-| `shared/*` | Third-party technical crates | `kernel`, any module, any app |
-| `office-harnessd` | Every module's `presentation`, `infrastructure`, and `application` (for port types while wiring), `kernel`, `shared/*`, `axum`, and `tokio` | Nothing; it is the outermost crate |
-| `desktop` (`src-tauri`) | `shared/wire`, `tauri` and its plugins, `tokio` | Every module crate, `rusqlite`, `portable-pty` |
+| Crate                     | May depend on                                                                                                                                        | Must never depend on                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `kernel`                  | `serde`, `uuid`, `thiserror`                                                                                                                         | Any module, any app, `tokio`, `axum`, `rusqlite`                                                                    |
+| `<module>-domain`         | `kernel`, `serde`, `serde_json`, `thiserror`, `uuid`, `jiff`, `hex`, `zeroize`, `icu_normalizer` (pure value helpers)                                | Its own outer layers, I/O crates, any other module                                                                  |
+| `<module>-application`    | Its own `domain`, `kernel`, `thiserror`, `jiff`, `sha2`, `zeroize`                                                                                   | Its own `infrastructure` and `presentation`, `axum`, `rusqlite`, `portable-pty`, `vt100`, `tokio`, any other module |
+| `<module>-infrastructure` | Its own `application` and `domain`, `kernel`, `rusqlite`, `portable-pty`, `vt100`, `tokio`, `sysinfo`, `keyring`, `chacha20poly1305`, and `shared/*` | Its own `presentation`, `axum`, any other module                                                                    |
+| `<module>-presentation`   | Its own `application` and `domain`, `kernel`, `serde`, `serde_json`, `uuid`, `jiff`, `base64`, `shared/wire`                                         | Its own `infrastructure`, `rusqlite`, `portable-pty`, any other module                                              |
+| `shared/*`                | Third-party technical crates                                                                                                                         | `kernel`, any module, any app                                                                                       |
+| `office-harnessd`         | Every module's `presentation`, `infrastructure`, and `application` (for port types while wiring), `kernel`, `shared/*`, `axum`, and `tokio`          | Nothing; it is the outermost crate                                                                                  |
+| `desktop` (`src-tauri`)   | `shared/wire`, `tauri` and its plugins, `tokio`                                                                                                      | Every module crate, `rusqlite`, `portable-pty`                                                                      |
 
 The desktop app knows only the wire protocol. It never links server code, so a later remote client (R5) has the same view of the server.
 
@@ -238,6 +241,7 @@ The desktop app knows only the wire protocol. It never links server code, so a l
 `src/kernel` follows the Shared Kernel pattern: a small subset of the model that several modules agree to share. It holds `AgentId`, `ProjectId`, `ScheduleId`, `Actor` (the user, or an agent), `Timestamp`, `VisibleText`, and `TextRedactor`. A type moves in only when a second module needs it.
 
 **Admission rule.** A type enters only when all three hold:
+
 1. At least two modules need it.
 2. It is a domain concept, not a helper.
 3. It changes rarely.
@@ -252,11 +256,11 @@ The desktop app knows only the wire protocol. It never links server code, so a l
 2. It holds no business vocabulary.
 3. It depends on no module and no app.
 
-| Crate | Why it is shared | Users |
-| --- | --- | --- |
-| `wire` | The request, response, and event envelope, the binary terminal frame codec, the HMAC challenge-response proof, the protocol version, and the paths and limits of the socket and the hook route. Both ends of the socket must agree byte for byte. | `office-harnessd`, module `presentation` crates, `desktop` |
-| `private-fs` | Creates files and folders that only the owner can read: mode `0600`/`0700` on Unix, and a protected access list on Windows (0001/FR-009) | `access-infrastructure`, `terminal-infrastructure`, `office-harnessd` bootstrap |
-| `console-control` | The Windows console calls: turns Ctrl+C back on for the server so that a stop can reach its children, and the raw input mode of the terminal test fixture. Both are no-ops on other systems. | `office-harnessd`, `terminal-infrastructure` |
+| Crate             | Why it is shared                                                                                                                                                                                                                                  | Users                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `wire`            | The request, response, and event envelope, the binary terminal frame codec, the HMAC challenge-response proof, the protocol version, and the paths and limits of the socket and the hook route. Both ends of the socket must agree byte for byte. | `office-harnessd`, module `presentation` crates, `desktop`                      |
+| `private-fs`      | Creates files and folders that only the owner can read: mode `0600`/`0700` on Unix, and a protected access list on Windows (0001/FR-009)                                                                                                          | `access-infrastructure`, `terminal-infrastructure`, `office-harnessd` bootstrap |
+| `console-control` | The Windows console calls: turns Ctrl+C back on for the server so that a stop can reach its children, and the raw input mode of the terminal test fixture. Both are no-ops on other systems.                                                      | `office-harnessd`, `terminal-infrastructure`                                    |
 
 Message bodies (`contracts/`) stay in each module's `presentation` crate. For the webview, the desktop core generates the TypeScript types of its own error and connection-state types with `ts-rs` into `src/apps/desktop/src/core/api/generated/`. The request and response bodies of the modules reach the webview as typed wrappers in each webview module's `services/`, not as generated types.
 
@@ -274,6 +278,7 @@ async fn run() -> Result<(), StartupError> {
 ```
 
 **Startup order:**
+
 1. Load the configuration and the data folder.
 2. Take the single-instance lock. A second server exits with a clear message.
 3. Run each module's migrations, every module on its own ledger.
@@ -408,13 +413,16 @@ src/apps/desktop/src/
 ├── boundaries.spec.ts          # import rules
 ├── app.svelte                  # connection state, then the window
 ├── shell/                      # the window: regions, navigation, view tabs, status bar,
-│   │                           # window state, agent region, theme specs
-│   └── agent-region/           # header, line, banner, and the four agent tabs
+│   │                           # window state, layout modes, separator
+│   ├── agent-region/           # header, line, banner, and the four agent tabs
+│   ├── building/               # the office building: floors, desks, motion, floors list
+│   ├── focus/                  # region order, F6 and focus shortcut keys, focus return
+│   └── theme/                  # system theme follower, contrast pairs, raw colour check
 ├── main.ts
 ├── modules/
 │   ├── access/  audit/  agent/  terminal/  hierarchy/  notification/
 │   ├── panel/                  # the Agents view and the views that were panel dialogs
-│   ├── needs-you/  hold/  office-scene/  template/  schedule/  secrets/
+│   ├── needs-you/  hold/  template/  schedule/  secrets/
 │   ├── files/  worktree-dependencies/  temps/  sleep/  sweep/  resume/
 │   └── hook-status/            # each has index.ts and, as needed, views/, components/, services/, state/, models/
 ├── core/
@@ -429,6 +437,7 @@ src/apps/desktop/src/
 ```
 
 **Rules:**
+
 1. **Dependency direction:** `shell/`, like `app.svelte`, may import the `index.ts` of every module and `core/` and `shared/`; no module, `core/`, or `shared/` imports `shell/`. A module imports `core/`, `shared/`, its own files, and other modules' `index.ts`. `core/` may import `shared/`. `shared/` imports neither `core/` nor `modules/`.
 2. **No cycles:** imports between modules go in one direction only.
 3. **Types:** the types of the desktop core's own errors and connection state are generated into `core/api/generated`. Nobody copies those by hand.
@@ -444,6 +453,10 @@ The window has four regions: the navigation, the middle region, the agent region
 - **Middle views:** each view reuses the controller and service of its module. The two former dialogs, status from CLI hooks and worktree dependencies, are sections of the Settings view.
 - **Agent region:** `shell/agent-region/` shows the selected agent in four tabs (Terminal, Details, Settings, Files). The terminal fills the height of the region and refits by `ResizeObserver`.
 - **Last view:** the `last_view` setting stores `view` (`office` or `agents`), `agent`, `agent_tab`, and `terminal_open`. An older value `scene` reads as `office` and `panel` as `agents`.
+- **Layout modes:** `shell/layout-mode.ts` picks three regions at 1300 px and wider, icon navigation from 960 to 1299 px, and one region below 960 px. `shell/separator.svelte` sets the width of the agent region (0031).
+- **Office building:** `shell/building/` draws floors and desks from the agents, teams, and projects. Each desk has an accessible name with status, role, team, and project. Motion follows the reduce motion setting (0032).
+- **Focus model:** `shell/focus/` holds the region order, F6 and the focus shortcut, and returns focus to the opener on close (0033).
+- **Themes:** dark is the default. The light tokens sit under `:root[data-theme="light"]` in `styles/tokens.css`. `shell/theme/system-theme.ts` reads the window theme at launch, then follows the media query and the window theme event. The capability grants `core:event:allow-listen`, `core:event:allow-unlisten`, and `core:window:allow-theme`; Tauri 2 has no per-event scope (0033/A7).
 - **Attention rule:** an event for the agent whose Terminal tab shows in the focused window adds no Needs you item and sends no OS notification. The rule reads the window state.
 
 ## Desktop Core
@@ -468,26 +481,27 @@ The window has four regions: the navigation, the middle region, the agent region
 
 Changing a crate rebuilds that crate and the crates that depend on it. Modules never depend on one another, so a change stays inside one module plus the host app:
 
-| Change | Rebuilt | Fresh |
-| --- | --- | --- |
-| `agent-domain` | the `agent` crates and `office-harnessd` | `kernel`, the other modules, `desktop` |
-| `terminal-infrastructure` | `terminal-infrastructure` and `office-harnessd` | everything else |
-| `shared/wire` | `wire`, all `presentation` crates, `office-harnessd`, and `desktop` | domain, application, and infrastructure crates |
-| `kernel` | every crate that depends on it | third-party crates |
+| Change                    | Rebuilt                                                             | Fresh                                          |
+| ------------------------- | ------------------------------------------------------------------- | ---------------------------------------------- |
+| `agent-domain`            | the `agent` crates and `office-harnessd`                            | `kernel`, the other modules, `desktop`         |
+| `terminal-infrastructure` | `terminal-infrastructure` and `office-harnessd`                     | everything else                                |
+| `shared/wire`             | `wire`, all `presentation` crates, `office-harnessd`, and `desktop` | domain, application, and infrastructure crates |
+| `kernel`                  | every crate that depends on it                                      | third-party crates                             |
 
 ## Testing Strategy and Boundary Enforcement
 
-| Level | Location | What it covers |
-| --- | --- | --- |
-| Unit | `<name>.tests.rs` beside the code, in every layer | Domain rules and the status machine with no I/O; handlers with in-memory port fakes; message decoding, error codes, and mappings of the presentation crates; bridges and gateways of the host |
-| Infrastructure integration | `<module>-infrastructure/tests/` (six of the ten modules) | Migrations, repositories on a temporary SQLite file, the PTY host with a test CLI, screen snapshots, the CLI adapters with fake CLIs on `PATH`, and the CLI configuration folders staying unchanged |
-| Server end to end | `office-harnessd/tests/` | The real binary, a temporary data folder, and a `wire` test client: auth, routing, events, terminal frames, and the hook route |
-| Webview | `bun test` beside `.ts` files, plus Playwright with `@axe-core/playwright` against the Vite build with a mocked core | Logic, import boundaries, views, and accessibility |
-| Real surface | By hand, per change, in its QA report | The real CLIs, login start, and the success criteria of each spec |
+| Level                      | Location                                                                                                             | What it covers                                                                                                                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit                       | `<name>.tests.rs` beside the code, in every layer                                                                    | Domain rules and the status machine with no I/O; handlers with in-memory port fakes; message decoding, error codes, and mappings of the presentation crates; bridges and gateways of the host       |
+| Infrastructure integration | `<module>-infrastructure/tests/` (six of the ten modules)                                                            | Migrations, repositories on a temporary SQLite file, the PTY host with a test CLI, screen snapshots, the CLI adapters with fake CLIs on `PATH`, and the CLI configuration folders staying unchanged |
+| Server end to end          | `office-harnessd/tests/`                                                                                             | The real binary, a temporary data folder, and a `wire` test client: auth, routing, events, terminal frames, and the hook route                                                                      |
+| Webview                    | `bun test` beside `.ts` files, plus Playwright with `@axe-core/playwright` against the Vite build with a mocked core | Logic, import boundaries, views, and accessibility                                                                                                                                                  |
+| Real surface               | By hand, per change, in its QA report                                                                                | The real CLIs, login start, and the success criteria of each spec                                                                                                                                   |
 
 `cargo test --workspace` runs every Rust level. CI runs on Linux, macOS, and Windows: the Rust format and lint check, the Rust tests, the boundary check, the webview lint and tests, Playwright, and a Tauri build. The Playwright step runs on Linux only. A change that touches only `specs/`, `docs/`, or Markdown files starts no CI run. A pull request runs only the steps that its changed files can affect. The Rust format, lint, tests, and boundary check run when a file under `src/` outside `src/apps/desktop` changes (this includes the SQL migrations), when a Tauri crate or sidecar script changes, or when `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`, `rustfmt.toml`, `deny.toml`, `.cargo/`, or `scripts/` changes. The webview lint, tests, and Playwright run when a file under `src/apps/desktop`, `package.json`, or `bun.lock` changes. The sidecar, the JavaScript install, and the Tauri build run when either group changes. A change to the workflow file counts for both. When the list of changed files cannot be read or is empty, every step runs. A push to main runs every step.
 
 **Boundary enforcement:**
+
 - The Cargo graph is the primary check: a forbidden dependency is a manifest error.
 - `scripts/check-boundaries.sh` (with `--self-test`) runs `cargo metadata` in CI and reports a violation of any of these rules:
   1. No `*-domain` or `*-application` crate depends on `axum`, `rusqlite`, `portable-pty`, `vt100`, or `tokio`.
