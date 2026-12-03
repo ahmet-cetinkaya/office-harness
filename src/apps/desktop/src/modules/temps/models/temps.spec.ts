@@ -90,6 +90,16 @@ describe("reportLine and keptText", () => {
 });
 
 describe("readTempList", () => {
+  test("a finished temp keeps the label of its schedule", () => {
+    const entry = finished({
+      creator: "schedule:s1",
+      creator_label: "nightly",
+    });
+    expect(readTempList({ finished: [entry] }).finished[0].creator_label).toBe(
+      "nightly",
+    );
+  });
+
   test("a malformed answer is an empty list", () => {
     expect(readTempList(null)).toEqual({ temps: [], finished: [] });
     expect(readTempList({ temps: 3 })).toEqual({ temps: [], finished: [] });

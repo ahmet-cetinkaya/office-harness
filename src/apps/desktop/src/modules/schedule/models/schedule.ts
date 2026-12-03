@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { FieldFailure } from "../../../core/api";
+import type { HierarchyTree } from "../../hierarchy";
 
 export type RepeatKind = "once" | "daily" | "weekly" | "every_hours";
 export type WeekdayCode = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
@@ -16,14 +17,31 @@ export interface Repeat {
   hours?: number;
 }
 
-export type OffReason = "target_deleted" | "time_missed";
+export type OffReason = "target_deleted" | "time_missed" | "parent_removed";
+
+/** What a schedule runs: a directive to an agent, or a new temp (0034). */
+export type TargetKind = "agent" | "new_temp";
+
+/** The temp that a run made, by its id and name (0034). */
+export interface TempRef {
+  id: string;
+  name: string;
+}
 
 /** One schedule, as `schedule.list` and `schedule.changed` answer it. */
 export interface Schedule {
   id: string;
   name: string;
   text: string;
-  target_agent_id: string;
+  /** Absent in an answer of the 0025 shape, which reads as "agent". */
+  target_kind?: TargetKind;
+  /** Null for a new-temp schedule. */
+  target_agent_id: string | null;
+  /** The team lead a new temp is made under; new-temp schedules only. */
+  parent_agent_id?: string | null;
+  cli_command?: string | null;
+  working_folder?: string | null;
+  own_worktree?: boolean;
   repeat: Repeat;
   on: boolean;
   /** Unix milliseconds; null while the schedule is off or done. */
@@ -31,6 +49,8 @@ export interface Schedule {
   last_handled_due: number | null;
   last_missed: number | null;
   off_reason: OffReason | null;
+  /** The temp of the newest run that made one, or null. */
+  last_temp?: TempRef | null;
 }
 
 /** One row of a schedule's history, as `schedule.history` answers it. */
@@ -44,6 +64,8 @@ export interface RunRecord {
   /** Null while the run is open. */
   result: string | null;
   reason: string | null;
+  /** The temp this run made, or null. */
+  temp?: TempRef | null;
 }
 
 export interface ScheduleList {
@@ -82,6 +104,8 @@ const OFF_REASON_TEXT: Record<OffReason, string> = {
     "its target agent was deleted; edit it to name another target",
   time_missed:
     "its time was missed while the office was off; edit it to name a new time",
+  parent_removed:
+    "its parent was deleted or removed; edit it to name another parent",
 };
 
 const RESULT_TEXT: Record<string, string> = {
@@ -221,6 +245,39 @@ export function rowDescription(
   return `Sends "${schedule.text}" to ${targetName}, ${repeatWords(schedule.repeat)}. Last run: ${lastRunText(last, timeZone)}.`;
 }
 
+export const GONE_AGENT_TEXT = "an agent that is gone";
+
+/** Whom a schedule acts on: its target agent, or the parent of its new temp. */
+export function targetText(
+  schedule: Schedule,
+  agents: readonly { id: string; name: string }[],
+): string {
+  const nameOf = (id: string | null | undefined): string =>
+    agents.find((agent) => agent.id === id)?.name ?? GONE_AGENT_TEXT;
+  return schedule.target_kind === "new_temp"
+    ? `New temp under ${nameOf(schedule.parent_agent_id)}`
+    : nameOf(schedule.target_agent_id);
+}
+
+/** One team lead the parent select offers, with the name of its team. */
+export interface LeadOption {
+  value: string;
+  label: string;
+}
+
+/** The team leads of the tree, "Ana (Platform)", in the tree's order. */
+export function leadOptions(
+  tree: HierarchyTree,
+  agents: readonly { id: string; name: string }[],
+): LeadOption[] {
+  return tree.teams.flatMap((team) => {
+    const lead = agents.find((agent) => agent.id === team.lead.id);
+    return lead === undefined
+      ? []
+      : [{ value: lead.id, label: `${lead.name} (${team.name})` }];
+  });
+}
+
 /** The via of a history row as words. */
 export function viaText(via: RunRecord["via"]): string {
   return via === "now" ? "Run now" : "Due";
@@ -233,20 +290,44 @@ export const TEXT_MAX_CHARACTERS = 8192;
 export const MIN_HOURS = 1;
 export const MAX_HOURS = 168;
 
-export type FieldName = "name" | "text" | "repeat" | "target";
+export type FieldName =
+  | "name"
+  | "text"
+  | "repeat"
+  | "target"
+  | "target_kind"
+  | "parent_agent_id"
+  | "cli_command"
+  | "working_folder";
 
 export const FIELD_LABELS: Record<FieldName, string> = {
   name: "Name",
   text: "Text",
   repeat: "Repeat",
   target: "Target",
+  target_kind: "Target kind",
+  parent_agent_id: "Parent",
+  cli_command: "CLI command",
+  working_folder: "Working folder",
 };
+
+export const TARGET_KINDS: readonly { value: TargetKind; label: string }[] = [
+  { value: "agent", label: "Existing agent" },
+  { value: "new_temp", label: "New temp" },
+];
+
+export const NO_TEAM_LEAD_TEXT = "A new temp needs a team lead as its parent.";
 
 /** The values of the form, as the person typed them. */
 export interface ScheduleDraft {
   name: string;
   text: string;
   targetAgentId: string;
+  targetKind: TargetKind;
+  parentAgentId: string;
+  cliCommand: string;
+  workingFolder: string;
+  ownWorktree: boolean;
   kind: RepeatKind;
   date: string;
   time: string;
@@ -255,11 +336,19 @@ export interface ScheduleDraft {
   on: boolean;
 }
 
-export function emptyDraft(targetAgentId: string): ScheduleDraft {
+export function emptyDraft(
+  targetAgentId: string,
+  parentAgentId = "",
+): ScheduleDraft {
   return {
     name: "",
     text: "",
     targetAgentId,
+    targetKind: "agent",
+    parentAgentId,
+    cliCommand: "",
+    workingFolder: "",
+    ownWorktree: true,
     kind: "daily",
     date: "",
     time: "09:00",
@@ -274,7 +363,12 @@ export function draftOf(schedule: Schedule): ScheduleDraft {
   return {
     name: schedule.name,
     text: schedule.text,
-    targetAgentId: schedule.target_agent_id,
+    targetAgentId: schedule.target_agent_id ?? "",
+    targetKind: schedule.target_kind ?? "agent",
+    parentAgentId: schedule.parent_agent_id ?? "",
+    cliCommand: schedule.cli_command ?? "",
+    workingFolder: schedule.working_folder ?? "",
+    ownWorktree: schedule.own_worktree ?? true,
     kind: repeat.kind,
     date: repeat.date ?? "",
     time: repeat.time ?? "09:00",
@@ -297,6 +391,20 @@ function repeatOf(draft: ScheduleDraft): Repeat {
   }
 }
 
+/** The fields that say what a schedule runs; an agent target is the default. */
+function targetFields(draft: ScheduleDraft): Record<string, unknown> {
+  if (draft.targetKind === "agent") {
+    return { target_agent_id: draft.targetAgentId };
+  }
+  return {
+    target_kind: "new_temp",
+    parent_agent_id: draft.parentAgentId,
+    cli_command: draft.cliCommand.trim(),
+    working_folder: draft.workingFolder.trim(),
+    own_worktree: draft.ownWorktree,
+  };
+}
+
 /** The fields of `schedule.save`; an edit names its schedule. */
 export function saveFields(
   draft: ScheduleDraft,
@@ -306,7 +414,7 @@ export function saveFields(
     ...(scheduleId === null ? {} : { schedule_id: scheduleId }),
     name: draft.name.trim(),
     text: draft.text,
-    target_agent_id: draft.targetAgentId,
+    ...targetFields(draft),
     repeat: repeatOf(draft),
     on: draft.on,
   };
@@ -324,6 +432,7 @@ const RULE_MESSAGES = {
   bad_time: "a time must be hours and minutes, HH:MM",
   bad_date: "a date must be a real calendar date, YYYY-MM-DD",
   target_missing: "must name an agent that exists",
+  parent_missing: "must name a team lead",
 } as const;
 
 function problem(
@@ -395,6 +504,24 @@ function repeatProblem(draft: ScheduleDraft): FieldProblem | null {
   return null;
 }
 
+function targetProblems(draft: ScheduleDraft): FieldProblem[] {
+  if (draft.targetKind === "agent") {
+    return draft.targetAgentId === ""
+      ? [problem("target", "target_missing")]
+      : [];
+  }
+  const found = [
+    draft.parentAgentId === ""
+      ? problem("parent_agent_id", "parent_missing")
+      : null,
+    draft.cliCommand.trim() === "" ? problem("cli_command", "blank") : null,
+    draft.workingFolder.trim() === ""
+      ? problem("working_folder", "blank")
+      : null,
+  ];
+  return found.filter((item): item is FieldProblem => item !== null);
+}
+
 /**
  * The quick checks before a save. They mirror the server's rules for each
  * field; the server decides, and its answer replaces these (0025 D19). A
@@ -406,9 +533,8 @@ export function draftProblems(draft: ScheduleDraft): FieldProblem[] {
     textProblem("name", draft.name, NAME_MAX_CHARACTERS),
     textProblem("text", draft.text, TEXT_MAX_CHARACTERS),
     repeatProblem(draft),
-    draft.targetAgentId === "" ? problem("target", "target_missing") : null,
-  ];
-  return found.filter((item): item is FieldProblem => item !== null);
+  ].filter((item): item is FieldProblem => item !== null);
+  return [...found, ...targetProblems(draft)];
 }
 
 /** The failing fields of a refused save, from the server's `fields`. */

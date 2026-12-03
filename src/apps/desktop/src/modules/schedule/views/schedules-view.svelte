@@ -4,17 +4,20 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { ConfirmDialog, type Agent } from "../../agent";
+  import type { HierarchyTree } from "../../hierarchy";
   import {
     draftOf,
     dueText,
     emptyDraft,
     lastRunText,
+    leadOptions,
     NO_SCHEDULES_TEXT,
     offReasonText,
     repeatWords,
     rowDescription,
     rowName,
     switchText,
+    targetText,
     type Schedule,
     type ScheduleDraft,
   } from "../models/schedule";
@@ -30,13 +33,25 @@
   interface Props {
     controller: SchedulesController;
     agents: readonly Pick<Agent, "id" | "name">[];
+    /** The teams, whose leads a new temp can be made under. */
+    tree: HierarchyTree;
+    /** Opens a running temp in the agent region; the control is its origin. */
+    onopenagent: (agentId: string, control: HTMLElement) => void;
+    /** Opens the Temps view, where a temp that ended keeps its entry. */
+    onopentemps: () => void;
     /** A schedule to bring into view when the list opens, by name. */
     highlightName?: string | null;
   }
 
-  let { controller, agents, highlightName = null }: Props = $props();
+  let {
+    controller,
+    agents,
+    tree,
+    onopenagent,
+    onopentemps,
+    highlightName = null,
+  }: Props = $props();
 
-  const GONE_TARGET_TEXT = "an agent that is gone";
   const DELETE_BODY =
     "Its history goes. The action record of its past runs stays, and a directive that is already waiting for the target stays too.";
 
@@ -70,15 +85,15 @@
     }
   });
 
-  const targetName = (schedule: Schedule): string =>
-    agents.find((agent) => agent.id === schedule.target_agent_id)?.name ??
-    GONE_TARGET_TEXT;
+  const leads = $derived(leadOptions(tree, agents));
+  const isRunningTemp = (tempId: string): boolean =>
+    agents.some((agent) => agent.id === tempId);
 
   function openNew(): void {
     form = {
       title: "New schedule",
       scheduleId: null,
-      draft: emptyDraft(agents[0]?.id ?? ""),
+      draft: emptyDraft(agents[0]?.id ?? "", leads[0]?.value ?? ""),
     };
   }
 
@@ -157,11 +172,11 @@
               {schedule.name}
             </h4>
             <p id={`${rowId}-description`} class="sr-only">
-              {rowDescription(schedule, targetName(schedule), last)}
+              {rowDescription(schedule, targetText(schedule, agents), last)}
             </p>
             <dl class={FIELDS_CLASS}>
               <dt class="font-medium">Target</dt>
-              <dd class="break-words">{targetName(schedule)}</dd>
+              <dd class="break-words">{targetText(schedule, agents)}</dd>
               <dt class="font-medium">Action</dt>
               <dd class="break-words">{schedule.text}</dd>
               <dt class="font-medium">Repeat</dt>
@@ -172,6 +187,26 @@
               <dd>{dueText(schedule.next_due)}</dd>
               <dt class="font-medium">Last run</dt>
               <dd>{lastRunText(last)}</dd>
+              {#if schedule.last_temp}
+                {@const temp = schedule.last_temp}
+                <dt class="font-medium">Last temp</dt>
+                <dd class="flex flex-wrap items-center gap-2 break-words">
+                  <span>{temp.name}</span>
+                  {#if isRunningTemp(temp.id)}
+                    <Button
+                      variant="secondary"
+                      onclick={(event) =>
+                        onopenagent(temp.id, event.currentTarget)}
+                    >
+                      Open {temp.name}
+                    </Button>
+                  {:else}
+                    <Button variant="secondary" onclick={onopentemps}>
+                      Open finished entry of {temp.name}
+                    </Button>
+                  {/if}
+                </dd>
+              {/if}
               {#if schedule.last_missed !== null}
                 <dt class="font-medium">Last missed</dt>
                 <dd>{dueText(schedule.last_missed)}</dd>
@@ -223,6 +258,7 @@
     title={form.title}
     draft={form.draft}
     {agents}
+    {leads}
     onsave={save}
     onclose={() => (form = null)}
   />

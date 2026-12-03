@@ -49,6 +49,13 @@ describe("creatorText", () => {
       "schedule 0a1b2c3d",
     );
   });
+
+  test("a schedule with a label reads as the label and the person", () => {
+    expect(creatorText("schedule:0a1b2c3d-1111", agents, "nightly")).toBe(
+      "nightly (schedule, made by the person)",
+    );
+    expect(creatorText("user", agents, "nightly")).toBe("the person");
+  });
 });
 
 const EXACT: AgentHook = {

@@ -57,7 +57,11 @@
     statusDetail={office.statusDetails[agent.id] ?? null}
     projectName={projectNameOf(agent, office.projects)}
     creatorName={agent.temp
-      ? creatorText(agent.temp.creator, office.agents)
+      ? creatorText(
+          agent.temp.creator,
+          office.agents,
+          agent.temp.creator_label ?? null,
+        )
       : null}
     isBusy={office.isBusy}
     isStopping={office.stoppingAgentIds.has(agent.id)}
