@@ -28,6 +28,7 @@ fn wide_limits() -> RateLimits {
         report: 100,
         secret_read: 100,
         board_change: 100,
+        schedule_change: 100,
     }
 }
 
@@ -460,6 +461,90 @@ fn releasing_a_slot_that_is_not_there_changes_nothing() {
             AgentAction::BoardChange,
             &board_limits(1),
             at_seconds(5)
+        ),
+        Ok(())
+    );
+}
+
+fn schedule_limits(schedule_change: u32) -> RateLimits {
+    RateLimits {
+        schedule_change,
+        ..wide_limits()
+    }
+}
+
+#[test]
+fn schedule_changes_pass_up_to_the_limit_and_the_next_is_refused_with_its_value() {
+    assert_passes_limit_then_refuses(
+        AgentAction::ScheduleChange,
+        &schedule_limits(10),
+        LimitKind::ScheduleChange,
+        10,
+    );
+}
+
+#[test]
+fn the_schedule_window_is_apart_from_the_board_window_and_slides_after_sixty_seconds() {
+    let limits = RateLimits {
+        board_change: 1,
+        schedule_change: 1,
+        ..wide_limits()
+    };
+    let mut windows = RateWindows::default();
+    assert_eq!(
+        windows.try_take(id(SENDER), AgentAction::BoardChange, &limits, at_seconds(0)),
+        Ok(())
+    );
+    assert_eq!(
+        windows.try_take(
+            id(SENDER),
+            AgentAction::ScheduleChange,
+            &limits,
+            at_seconds(1)
+        ),
+        Ok(())
+    );
+    assert!(
+        windows
+            .try_take(
+                id(SENDER),
+                AgentAction::ScheduleChange,
+                &limits,
+                at_seconds(60)
+            )
+            .is_err()
+    );
+    assert_eq!(
+        windows.try_take(
+            id(SENDER),
+            AgentAction::ScheduleChange,
+            &limits,
+            at_seconds(61)
+        ),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_released_schedule_slot_is_free_again() {
+    let limits = schedule_limits(1);
+    let mut windows = RateWindows::default();
+    assert_eq!(
+        windows.try_take(
+            id(SENDER),
+            AgentAction::ScheduleChange,
+            &limits,
+            at_seconds(0)
+        ),
+        Ok(())
+    );
+    windows.release_schedule_change(id(SENDER), at_seconds(0));
+    assert_eq!(
+        windows.try_take(
+            id(SENDER),
+            AgentAction::ScheduleChange,
+            &limits,
+            at_seconds(1)
         ),
         Ok(())
     );

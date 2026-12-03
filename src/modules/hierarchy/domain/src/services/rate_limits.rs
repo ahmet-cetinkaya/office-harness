@@ -15,6 +15,9 @@ pub const DEFAULT_SECRET_READ_LIMIT: u32 = 20;
 /// A lead that sets up the cards of a plan for 5 members fits; a loop stops
 /// (0030/A7).
 pub const DEFAULT_BOARD_CHANGE_LIMIT: u32 = 20;
+/// A schedule is set up once and left alone, so a loop stops sooner than on
+/// the board (0035 D5).
+pub const DEFAULT_SCHEDULE_CHANGE_LIMIT: u32 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LimitKind {
@@ -25,6 +28,7 @@ pub enum LimitKind {
     Report,
     SecretRead,
     BoardChange,
+    ScheduleChange,
 }
 
 impl LimitKind {
@@ -39,6 +43,7 @@ impl LimitKind {
             Self::Report => "reports sent by one agent",
             Self::SecretRead => "reads of secrets by one agent",
             Self::BoardChange => "board changes by one agent",
+            Self::ScheduleChange => "schedule changes by one agent",
         }
     }
 }
@@ -53,6 +58,7 @@ pub struct RateLimits {
     pub report: u32,
     pub secret_read: u32,
     pub board_change: u32,
+    pub schedule_change: u32,
 }
 
 impl Default for RateLimits {
@@ -65,6 +71,7 @@ impl Default for RateLimits {
             report: DEFAULT_REPORT_LIMIT,
             secret_read: DEFAULT_SECRET_READ_LIMIT,
             board_change: DEFAULT_BOARD_CHANGE_LIMIT,
+            schedule_change: DEFAULT_SCHEDULE_CHANGE_LIMIT,
         }
     }
 }
@@ -80,6 +87,7 @@ impl RateLimits {
             LimitKind::Report => self.report,
             LimitKind::SecretRead => self.secret_read,
             LimitKind::BoardChange => self.board_change,
+            LimitKind::ScheduleChange => self.schedule_change,
         }
     }
 }

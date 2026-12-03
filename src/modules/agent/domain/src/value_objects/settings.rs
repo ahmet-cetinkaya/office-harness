@@ -17,6 +17,7 @@ const DEFAULT_LIMIT_LIFECYCLE_PER_AGENT: u32 = 10;
 const DEFAULT_LIMIT_REPORTS_PER_AGENT: u32 = 5;
 const DEFAULT_LIMIT_SECRET_READS_PER_AGENT: u32 = 20;
 const DEFAULT_LIMIT_BOARD_CHANGES_PER_AGENT: u32 = 20;
+const DEFAULT_LIMIT_SCHEDULE_CHANGES_PER_AGENT: u32 = 10;
 /// Idle sleep is off until the person turns it on (0018 D1).
 const DEFAULT_IDLE_SLEEP_MINUTES: u32 = 0;
 /// A new own worktree shares the installed packages unless the person turns
@@ -25,6 +26,9 @@ const DEFAULT_WORKTREE_DEPENDENCY_LINKS: bool = true;
 /// A `claude` session reports its status through hooks unless the person
 /// turns it off (0024/FR-024).
 const DEFAULT_HOOK_STATUS: bool = true;
+/// An agent may read and change schedules unless the person turns it off
+/// (0035 D5).
+const DEFAULT_AGENTS_MANAGE_SCHEDULES: bool = true;
 
 /// The stored texts of an on or off setting (0021 D10).
 const SWITCH_ON: &str = "on";
@@ -37,6 +41,9 @@ const DEFAULT_TEMP_IDLE_MINUTES: u32 = 30;
 
 /// The most schedules the office holds, on and off (0025 D8).
 const DEFAULT_SCHEDULE_CAP: u32 = 50;
+
+/// The most schedules one agent may hold at once (0035 D5).
+const DEFAULT_LIMIT_SCHEDULES_PER_AGENT: u32 = 10;
 
 /// The range of a rate limit (0007 D4). The upper bound keeps a typo from
 /// turning the limit off.
@@ -57,6 +64,10 @@ const TEMP_IDLE_MINUTES_MAX: u32 = 1_440;
 /// The range of the schedule cap (0025 D8).
 const SCHEDULE_CAP_MIN: u32 = 1;
 const SCHEDULE_CAP_MAX: u32 = 200;
+
+/// The range of the schedules one agent may hold (0035 D5).
+const SCHEDULES_PER_AGENT_MIN: u32 = 1;
+const SCHEDULES_PER_AGENT_MAX: u32 = 50;
 
 /// The longest stored text of one setting, in bytes (0003 data model).
 const LAST_VIEW_MAX_BYTES: usize = 1_024;
@@ -142,12 +153,15 @@ pub struct Settings {
     pub limit_reports_per_agent: u32,
     pub limit_secret_reads_per_agent: u32,
     pub limit_board_changes_per_agent: u32,
+    pub limit_schedule_changes_per_agent: u32,
     pub idle_sleep_minutes: u32,
     pub temp_cap: u32,
     pub temp_idle_minutes: u32,
     pub worktree_dependency_links: bool,
     pub hook_status: bool,
     pub schedule_cap: u32,
+    pub agents_manage_schedules: bool,
+    pub limit_schedules_per_agent: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,16 +178,19 @@ pub enum SettingKey {
     LimitReportsPerAgent,
     LimitSecretReadsPerAgent,
     LimitBoardChangesPerAgent,
+    LimitScheduleChangesPerAgent,
     IdleSleepMinutes,
     TempCap,
     TempIdleMinutes,
     WorktreeDependencyLinks,
     HookStatus,
     ScheduleCap,
+    AgentsManageSchedules,
+    LimitSchedulesPerAgent,
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 21] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -186,12 +203,15 @@ impl SettingKey {
         Self::LimitReportsPerAgent,
         Self::LimitSecretReadsPerAgent,
         Self::LimitBoardChangesPerAgent,
+        Self::LimitScheduleChangesPerAgent,
         Self::IdleSleepMinutes,
         Self::TempCap,
         Self::TempIdleMinutes,
         Self::WorktreeDependencyLinks,
         Self::HookStatus,
         Self::ScheduleCap,
+        Self::AgentsManageSchedules,
+        Self::LimitSchedulesPerAgent,
     ];
 
     #[must_use]
@@ -209,12 +229,15 @@ impl SettingKey {
             Self::LimitReportsPerAgent => "limit_reports_per_agent",
             Self::LimitSecretReadsPerAgent => "limit_secret_reads_per_agent",
             Self::LimitBoardChangesPerAgent => "limit_board_changes_per_agent",
+            Self::LimitScheduleChangesPerAgent => "limit_schedule_changes_per_agent",
             Self::IdleSleepMinutes => "idle_sleep_minutes",
             Self::TempCap => "temp_cap",
             Self::TempIdleMinutes => "temp_idle_minutes",
             Self::WorktreeDependencyLinks => "worktree_dependency_links",
             Self::HookStatus => "hook_status",
             Self::ScheduleCap => "schedule_cap",
+            Self::AgentsManageSchedules => "agents_manage_schedules",
+            Self::LimitSchedulesPerAgent => "limit_schedules_per_agent",
         }
     }
 
@@ -243,12 +266,15 @@ impl Default for Settings {
             limit_reports_per_agent: DEFAULT_LIMIT_REPORTS_PER_AGENT,
             limit_secret_reads_per_agent: DEFAULT_LIMIT_SECRET_READS_PER_AGENT,
             limit_board_changes_per_agent: DEFAULT_LIMIT_BOARD_CHANGES_PER_AGENT,
+            limit_schedule_changes_per_agent: DEFAULT_LIMIT_SCHEDULE_CHANGES_PER_AGENT,
             idle_sleep_minutes: DEFAULT_IDLE_SLEEP_MINUTES,
             temp_cap: DEFAULT_TEMP_CAP,
             temp_idle_minutes: DEFAULT_TEMP_IDLE_MINUTES,
             worktree_dependency_links: DEFAULT_WORKTREE_DEPENDENCY_LINKS,
             hook_status: DEFAULT_HOOK_STATUS,
             schedule_cap: DEFAULT_SCHEDULE_CAP,
+            agents_manage_schedules: DEFAULT_AGENTS_MANAGE_SCHEDULES,
+            limit_schedules_per_agent: DEFAULT_LIMIT_SCHEDULES_PER_AGENT,
         }
     }
 }
@@ -271,6 +297,9 @@ impl Settings {
             SettingKey::LimitReportsPerAgent => self.limit_reports_per_agent.to_string(),
             SettingKey::LimitSecretReadsPerAgent => self.limit_secret_reads_per_agent.to_string(),
             SettingKey::LimitBoardChangesPerAgent => self.limit_board_changes_per_agent.to_string(),
+            SettingKey::LimitScheduleChangesPerAgent => {
+                self.limit_schedule_changes_per_agent.to_string()
+            }
             SettingKey::IdleSleepMinutes => self.idle_sleep_minutes.to_string(),
             SettingKey::TempCap => self.temp_cap.to_string(),
             SettingKey::TempIdleMinutes => self.temp_idle_minutes.to_string(),
@@ -279,6 +308,10 @@ impl Settings {
             }
             SettingKey::HookStatus => switch_text(self.hook_status).to_owned(),
             SettingKey::ScheduleCap => self.schedule_cap.to_string(),
+            SettingKey::AgentsManageSchedules => {
+                switch_text(self.agents_manage_schedules).to_owned()
+            }
+            SettingKey::LimitSchedulesPerAgent => self.limit_schedules_per_agent.to_string(),
         }
     }
 
@@ -317,6 +350,9 @@ impl Settings {
             SettingKey::LimitBoardChangesPerAgent => {
                 self.limit_board_changes_per_agent = parse_limit(key, text)?;
             }
+            SettingKey::LimitScheduleChangesPerAgent => {
+                self.limit_schedule_changes_per_agent = parse_limit(key, text)?;
+            }
             SettingKey::LimitReportsPerAgent => {
                 self.limit_reports_per_agent = parse_limit(key, text)?;
             }
@@ -337,6 +373,17 @@ impl Settings {
             SettingKey::ScheduleCap => {
                 self.schedule_cap =
                     parse_whole_number(key, text, SCHEDULE_CAP_MIN, SCHEDULE_CAP_MAX)?;
+            }
+            SettingKey::AgentsManageSchedules => {
+                self.agents_manage_schedules = parse_switch(key, text)?;
+            }
+            SettingKey::LimitSchedulesPerAgent => {
+                self.limit_schedules_per_agent = parse_whole_number(
+                    key,
+                    text,
+                    SCHEDULES_PER_AGENT_MIN,
+                    SCHEDULES_PER_AGENT_MAX,
+                )?;
             }
         }
         Ok(())

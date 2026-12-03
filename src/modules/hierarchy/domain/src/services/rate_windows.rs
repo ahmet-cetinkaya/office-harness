@@ -24,6 +24,9 @@ pub enum AgentAction {
     /// One kept change of a board card by an agent (0030). A read of the
     /// board counts nothing.
     BoardChange,
+    /// One kept change of a schedule by an agent (0035). A read of the
+    /// schedules counts nothing.
+    ScheduleChange,
 }
 
 /// Timestamps of passed actions inside a rolling window, per key. Only
@@ -99,6 +102,7 @@ pub struct RateWindows {
     scheduled_directives: SlidingWindows<AgentId>,
     secret_reads: SlidingWindows<AgentId>,
     board_changes: SlidingWindows<AgentId>,
+    schedule_changes: SlidingWindows<AgentId>,
 }
 
 impl RateWindows {
@@ -172,6 +176,15 @@ impl RateWindows {
                 }
                 self.board_changes.record(caller, now_millis);
             }
+            AgentAction::ScheduleChange => {
+                if self
+                    .schedule_changes
+                    .is_full(caller, limits.schedule_change, now_millis)
+                {
+                    return Err(refusal(LimitKind::ScheduleChange, limits));
+                }
+                self.schedule_changes.record(caller, now_millis);
+            }
         }
         Ok(())
     }
@@ -181,6 +194,14 @@ impl RateWindows {
     /// It frees that request's own entry and no other.
     pub fn release_board_change(&mut self, caller: AgentId, taken_at: Timestamp) {
         self.board_changes
+            .release(caller, taken_at.as_unix_millis());
+    }
+
+    /// Gives back the schedule-change slot that `try_take` took at
+    /// `taken_at`, for a request that kept nothing, as `release_board_change`
+    /// does for the board.
+    pub fn release_schedule_change(&mut self, caller: AgentId, taken_at: Timestamp) {
+        self.schedule_changes
             .release(caller, taken_at.as_unix_millis());
     }
 
