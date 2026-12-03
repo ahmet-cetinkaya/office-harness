@@ -21,20 +21,22 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: the preserved statements below. 0030 changed them for board agents, and each entry carries a note.
+- Modified requirements: the preserved statements below. 0030 changed three of them for board agents and 0031 changed 0027/PB-7 for the new window, and each entry carries a note.
 
   | Requirement | Modified by |
   |---|---|
   | 0027/PB-4 | 0030 |
   | 0028/PB-3 | 0030 |
   | 0029/PB-3 | 0030 |
+  | 0027/PB-7 | 0031 |
 - The user stories, the user experience, and the Clarifications of each change are in its archived spec.
+- Since 0031, the terms "the panel", "the agent list", "the office scene", and "the agent whose terminal is open in the focused window" have new meanings, which the Terms of Change 0031 in [Agent panel](../agent-panel/SPEC.md) give. An older entry that keeps its text is to be read with them.
 
 Changes of other capabilities that this file names:
 
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
-- 0003, 0011: [Agent panel](../agent-panel/SPEC.md)
+- 0003, 0011, 0031: [Agent panel](../agent-panel/SPEC.md)
 - 0005: [Office scene](../office-scene/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0025: [Scheduled directives](../scheduled-directives/SPEC.md)
@@ -105,7 +107,7 @@ This is the first of four changes that ship in this order: 0027 the board, 0028 
 - **0027/PB-4:** The agent's connection to the office gets no board request, except from an agent whose role is CEO or team lead (0030/FR-001). Any other agent request to read or change the board is refused and recorded as every request outside the allowlist is (0002/FR-009, 0025/PB-5). (modified by 0030)
 - **0027/PB-5:** office-harness sends no office data, the board included, outside the user's machine (0001/FR-005).
 - **0027/PB-6:** Every desktop app action is available from the keyboard, the actions of this change included (0001/FR-028), and the column of a card shows as text, never color alone.
-- **0027/PB-7:** When the desktop app opens, it opens the panel or the office scene as the last view says (0003/FR-008). The board view is not a last view (A8).
+- **0027/PB-7:** When the desktop app opens, it opens the Office view or the Agents view as the last view says (0003/FR-008). The board view is not a last view (A8). (modified by 0031)
 
 ### Key entities
 
@@ -155,7 +157,7 @@ This is the first of four changes that ship in this order: 0027 the board, 0028 
 - **0027/A5:** The card shows its title; the note and the status show in the card details, so the board stays short to scan.
 - **0027/A6:** The card cap of 200 is four times the 50 cards per column that SC-004 measures, and keeps a mistake from filling the board without end. It is fixed, not a setting.
 - **0027/A7:** The title limit of 200 characters keeps a card readable; the note limit of 8,192 characters matches the directive and task text limit (0011/FR-003). Characters are counted as Unicode code points, so one emoji can count as more than one character. A title refuses invisible format characters, so an emoji joined with a zero-width joiner is refused in a title.
-- **0027/A8:** The board view is not part of the last view of 0003/FR-008; the desktop app still opens the panel or the scene. This keeps 0003 unchanged.
+- **0027/A8:** The board view is not part of the last view of 0003/FR-008; the desktop app still opens the panel or the scene. This keeps 0003 unchanged. Since 0031 the app opens the Office view or the Agents view, and the Tasks view is a middle view that is not a last view.
 - **0027/A9:** The board shows every card of the office. A card has no project in this change; 0029 adds the project and makes the project switcher of the panel (0003/FR-005) filter the board.
 - **0027/A10:** The look of the board stays the existing plain style of the desktop app until the owner picks a look from mockups.
 - **0027/A11:** The time of a card's last change is not shown. A fixed or relative time is an addition for a later change.

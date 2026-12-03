@@ -1,7 +1,7 @@
 ---
-status: approved
-spec: specs/changes/0031-window-regions/SPEC.md
-also_spec: specs/changes/0032-office-building/SPEC.md, specs/changes/0033-window-accessibility/SPEC.md
+status: completed
+spec: specs/changes/archive/0031-window-regions/SPEC.md
+also_spec: specs/changes/archive/0032-office-building/SPEC.md, specs/changes/archive/0033-window-accessibility/SPEC.md
 commits: per-task
 ---
 
@@ -34,7 +34,7 @@ Ship specs 0031, 0032, and 0033 as written, with the QA evidence that proves eac
 
 ## Context
 
-- Specs: `specs/changes/0031-window-regions/SPEC.md`, `0032-office-building/SPEC.md`, `0033-window-accessibility/SPEC.md` (all `approved`, PR #179). The plan is for all three; each change keeps its own ids.
+- Specs: `specs/changes/archive/0031-window-regions/SPEC.md`, `archive/0032-office-building/SPEC.md`, `archive/0033-window-accessibility/SPEC.md` (all `shipped`, PR #179). The plan is for all three; each change keeps its own ids.
 - Design input (reference only; the build follows the spec text and the 12 CSS px floor, 0033/FR-005): `index.html` (dark), `light.html` (light), `deck.css`, and `BRIEF.md` (sections 6.2 contrast and 6.3 breakpoints) of the owner-approved design, and the token table `THEMES` and the light palette `ANSI_LIGHT` in its generator. T1 copies the pages into the repository.
 - Desktop code today (read on `feat/0029-board-editing`, abbreviations: `D` = `src/apps/desktop`, `H` = `src/apps/office-harnessd/src`, `M` = `src/modules`):
   - `D/src/app.svelte` (315 lines) chooses between connection states, board, panel, and scene; the last-view writer is at lines 42 to 106.
