@@ -142,19 +142,24 @@ test("the Settings view holds the four sections, and showing it changes nothing"
 });
 
 test("showing every view makes no request outside the local preview (0031/PB-8)", async ({
-  page,
+  context,
+  baseURL,
 }) => {
-  const origin = new URL(page.url()).origin;
+  // The window the beforeEach opened has already loaded, so this test opens
+  // its own and listens before the first navigation.
+  const freshPage = await context.newPage();
+  const origin = new URL(baseURL ?? "").origin;
   const foreign: string[] = [];
-  page.on("request", (request) => {
+  freshPage.on("request", (request) => {
     const url = request.url();
     if (!url.startsWith(origin) && !/^(data|blob|about):/.test(url)) {
       foreign.push(url);
     }
   });
+  await openWindow(freshPage);
 
   for (const name of NAVIGATION_ORDER) {
-    await openView(page, name);
+    await openView(freshPage, name);
   }
 
   expect(foreign).toEqual([]);
