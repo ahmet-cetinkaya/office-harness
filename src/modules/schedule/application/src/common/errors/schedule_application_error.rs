@@ -34,7 +34,8 @@ impl From<OffReason> for SwitchRefusal {
             | OffReason::MakerGone
             | OffReason::MakerRole
             | OffReason::OutOfSubtree
-            | OffReason::ChangedByAgent => Self::OfficeOff,
+            | OffReason::ChangedByAgent
+            | OffReason::SwitchedOffByPerson => Self::OfficeOff,
         }
     }
 }

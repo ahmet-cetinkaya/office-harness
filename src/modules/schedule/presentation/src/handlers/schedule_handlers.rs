@@ -29,18 +29,21 @@ pub const REQUEST_PREFIX: &str = "schedule.";
 
 /// The answer to one request, the events that every client gets because of
 /// it, the `fields` array of an `invalid` answer (also inside `response`), and
-/// the disk failure text when the disk is at fault.
+/// the disk failure text when the disk is at fault. `kept` is true when the
+/// request kept a change, which the agent path needs to count its rate slot.
 #[derive(Debug)]
 pub struct Handled {
     pub response: Response,
     pub events: Vec<Event>,
     pub error_fields: Option<Value>,
     pub disk_failure: Option<String>,
+    pub kept: bool,
 }
 
 struct Success {
     result: Value,
     events: Vec<Event>,
+    kept: bool,
 }
 
 impl Success {
@@ -48,6 +51,7 @@ impl Success {
         Self {
             result,
             events: Vec::new(),
+            kept: false,
         }
     }
 
@@ -55,6 +59,7 @@ impl Success {
         Self {
             result,
             events: vec![event],
+            kept: true,
         }
     }
 }
@@ -90,6 +95,7 @@ impl ScheduleHandlers {
                 events: success.events,
                 error_fields: None,
                 disk_failure: None,
+                kept: success.kept,
             },
             Err(error) => Handled {
                 response: Response::failure_with_fields(
@@ -101,6 +107,7 @@ impl ScheduleHandlers {
                 events: Vec::new(),
                 error_fields: error.fields,
                 disk_failure: error.disk_failure,
+                kept: false,
             },
         }
     }
@@ -157,16 +164,17 @@ impl ScheduleHandlers {
     fn switch(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
         let fields = SwitchFields::read(&request.fields).map_err(HandlerError::invalid)?;
         require_version(requester, true, fields.expected_version)?;
-        let schedule = self.service.switch(
+        let switched = self.service.switch(
             requester,
             fields.expected_version,
             parse_schedule_id(&fields.schedule_id)?,
             fields.on,
         )?;
-        Ok(Success::with_event(
-            json!({"schedule": schedule_json(&schedule)}),
-            schedule_changed_event(&schedule),
-        ))
+        Ok(Success {
+            result: json!({"schedule": schedule_json(&switched.schedule)}),
+            events: vec![schedule_changed_event(&switched.schedule)],
+            kept: switched.kept,
+        })
     }
 
     /// Checks the schedule and hands the run to the host. A schedule whose

@@ -32,7 +32,7 @@ The person sets recurring directives in the schedules view of 0025 and 0034. Thi
 | Last changer | Who made the last change of a schedule: the person, a schedule agent by its id and the name it had at the change, or the office. A schedule that no agent changed shows the person. |
 | Schedule change | A make, an edit, a switch on or off, or a delete of a schedule by an agent. A read is not a schedule change. |
 | Schedule version | A number that the office keeps for each schedule. It rises by one with each kept change by a window, an agent, or the office (a switch off under FR-008 or FR-009), and a run does not raise it. A read gives the version of each schedule. |
-| Office-off | The state of an agent-made schedule that the office switched off under FR-008 or FR-009. Only the person switches it on. |
+| Office-off | The state of an agent-made schedule that the office switched off under FR-008 or FR-009, or that the person switched off. Only the person switches it on. |
 | Agent switch | The office setting "Agents may manage schedules". |
 
 ## Data flow and trust boundary
@@ -201,6 +201,7 @@ A lead is deleted, put on hold, or demoted. Its schedules do not keep sending di
 
 - Request: a spec for lead-agent read, make, edit, switch, and delete of schedules within the lead's own subtree, modelled on 0030, with a security section. It lifts the 0025 out-of-scope item.
 - Q: May a lead change schedules that the person made for its subtree? -> A: Yes (owner, 2026-12-03). Edits show the lead as last changer, are in the history and the action record, and are notified (A2, FR-006, FR-007).
+- Q: When the person switches off an agent-made schedule, may the lead switch it on again? -> A: No (decided in review on 2026-12-04, the owner may overturn). The person's switch-off is a control of A3, and an agent must not undo a human's off, so the schedule is office-off and only the person switches it on. A lead may still switch on its own agent-made schedule that it or another agent switched off.
 - Q: Does the first run of an agent-made schedule wait for the person's approval? -> A: No (owner, 2026-12-03; A3). This replaces the review decision that only the person switches agent-made schedules on; the person still switches on an office-off schedule and a schedule of the person that an agent edited by target or text.
 
 ## Out of scope

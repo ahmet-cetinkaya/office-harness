@@ -6,8 +6,8 @@ use jiff::tz::TimeZone;
 use kernel::{AgentId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{
-    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, SaveLimits, ScheduleCapSource,
-    ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, SaveLimits,
+    ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
 };
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, ScheduleRun};
 use schedule_application::services::ScheduleServicePorts;
@@ -146,6 +146,12 @@ impl AgentCapSource for AgentCap {
 struct NoReach;
 
 impl ScheduleReach for NoReach {
+    fn view(&self) -> Box<dyn ReachView + '_> {
+        Box::new(Self)
+    }
+}
+
+impl ReachView for NoReach {
     fn reaches(&self, _agent: AgentId, _target: &Target, _maker: &Actor) -> bool {
         false
     }

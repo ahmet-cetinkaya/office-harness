@@ -15,8 +15,8 @@ use schedule_domain::{
 use crate::common::errors::ConflictReason;
 use crate::common::errors::ScheduleApplicationError;
 use crate::common::interfaces::{
-    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, SaveLimits, ScheduleCapSource,
-    ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, SaveLimits,
+    ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
 };
 use crate::common::models::{HISTORY_LIMIT, NewRun, RunId, RunOutcome, RunResult, ScheduleRun};
 use crate::services::{ScheduleService, ScheduleServicePorts};
@@ -268,6 +268,12 @@ pub struct ReachSet {
 }
 
 impl ScheduleReach for ReachSet {
+    fn view(&self) -> Box<dyn ReachView + '_> {
+        Box::new(self)
+    }
+}
+
+impl ReachView for &ReachSet {
     fn reaches(&self, agent: AgentId, target: &Target, maker: &Actor) -> bool {
         let destination = match target {
             Target::Agent(id) => *id,

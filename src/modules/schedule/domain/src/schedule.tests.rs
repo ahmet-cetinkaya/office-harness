@@ -97,6 +97,10 @@ fn an_off_reason_round_trips_through_its_text() {
     }
     assert_eq!(OffReason::ParentRemoved.as_str(), "parent_removed");
     assert_eq!(OffReason::ChangedByAgent.as_str(), "changed_by_agent");
+    assert_eq!(
+        OffReason::SwitchedOffByPerson.as_str(),
+        "switched_off_by_person"
+    );
     assert_eq!(OffReason::parse("nothing"), None);
 }
 
@@ -113,7 +117,8 @@ fn the_policy_reasons_are_office_off_and_the_broken_field_reasons_are_not() {
             OffReason::MakerGone,
             OffReason::MakerRole,
             OffReason::OutOfSubtree,
-            OffReason::ChangedByAgent
+            OffReason::ChangedByAgent,
+            OffReason::SwitchedOffByPerson
         ]
     );
 }
@@ -197,7 +202,7 @@ fn a_new_temp_names_its_template_field_that_changed() {
 }
 
 #[test]
-fn the_directive_changes_with_the_text_the_target_or_the_parent_only() {
+fn the_directive_changes_with_the_text_or_any_part_of_the_target_only() {
     let old = schedule(Repeat::EveryHours { hours: 1 });
     let mut edited = old.clone();
     edited.name = "Other".to_owned();
@@ -213,12 +218,20 @@ fn the_directive_changes_with_the_text_the_target_or_the_parent_only() {
 
     let mut temp = old.clone();
     temp.target = new_temp(5);
-    let mut moved = temp.clone();
-    assert!(!temp.directive_changed(&moved));
-    if let Target::NewTemp(template) = &mut moved.target {
-        template.cli_command = "other".to_owned();
+    assert!(!temp.directive_changed(&temp.clone()));
+    let template_edits: [fn(&mut TempTemplate); 3] = [
+        |template| template.cli_command = "other".to_owned(),
+        |template| template.working_folder = "/elsewhere".to_owned(),
+        |template| template.own_worktree = !template.own_worktree,
+    ];
+    for edit in template_edits {
+        let mut moved = temp.clone();
+        if let Target::NewTemp(template) = &mut moved.target {
+            edit(template);
+        }
+        assert!(temp.directive_changed(&moved));
     }
-    assert!(!temp.directive_changed(&moved));
+    let mut moved = temp.clone();
     moved.target = new_temp(6);
     assert!(temp.directive_changed(&moved));
     assert!(temp.directive_changed(&old));

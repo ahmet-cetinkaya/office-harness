@@ -1077,6 +1077,7 @@ fn a_new_policy_off_reason_is_stored_and_loaded() {
         OffReason::MakerRole,
         OffReason::OutOfSubtree,
         OffReason::ChangedByAgent,
+        OffReason::SwitchedOffByPerson,
     ]
     .into_iter()
     .enumerate()
@@ -1225,4 +1226,46 @@ fn the_maker_and_change_checks_refuse_a_half_set_agent() {
     ] {
         assert!(connection.execute(update, []).is_err(), "{update}");
     }
+}
+
+#[test]
+fn the_person_off_reason_migration_keeps_schedules_runs_and_changes() {
+    let connection = Connection::open_in_memory().expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON")
+        .expect("pragma");
+    for script in &SCRIPTS[..4] {
+        connection.execute_batch(script).expect("old script");
+    }
+    let shared = Arc::new(Mutex::new(connection));
+    let repository = ScheduleRepository::new(Arc::clone(&shared));
+    let by_agent = made_by(1, "Agent made", &lead(7));
+    make(&repository, &by_agent);
+    let off_by_office = Schedule {
+        off_reason: Some(OffReason::ChangedByAgent),
+        switched_on: false,
+        ..hourly(2, "Office off")
+    };
+    repository.save(&off_by_office, cap(50)).expect("saved");
+    repository
+        .record_run(&run(1, 3_000, Some(outcome(RunResult::Submitted))))
+        .expect("run");
+    let before = repository.list().expect("list");
+
+    shared
+        .lock()
+        .expect("lock")
+        .execute_batch(SCRIPTS[4])
+        .expect("person off reason script");
+
+    assert_eq!(repository.list().expect("list"), before);
+    assert_eq!(repository.history(by_agent.id).expect("history").len(), 1);
+    assert_eq!(repository.changes(by_agent.id).expect("changes").len(), 1);
+    let switched_off = Schedule {
+        off_reason: Some(OffReason::SwitchedOffByPerson),
+        switched_on: false,
+        ..by_agent
+    };
+    repository.save(&switched_off, cap(50)).expect("saved");
+    assert_eq!(repository.get(switched_off.id), Ok(Some(switched_off)));
 }

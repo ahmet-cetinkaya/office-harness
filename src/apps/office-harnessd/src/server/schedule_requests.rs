@@ -41,6 +41,16 @@ pub struct ScheduleGateway {
     alerts: StorageAlerts,
 }
 
+/// A check that runs inside the schedule lock and answers the reason to
+/// refuse the request, or `None` to let it run.
+pub type Admission = Box<dyn FnOnce() -> Option<String> + Send>;
+
+/// The answer to a request and whether it kept a change.
+pub struct Answered {
+    pub response: Response,
+    pub kept: bool,
+}
+
 /// What the person did to which schedule, for the action record.
 struct PersonAction {
     schedule: Schedule,
@@ -77,31 +87,52 @@ impl ScheduleGateway {
     }
 
     pub async fn handle(&self, request: Request) -> Response {
-        self.handle_as(request, Requester::Person).await
+        self.handle_as(request, Requester::Person, None)
+            .await
+            .response
     }
 
     /// Runs the request for `requester` under the same lock and the same
-    /// event path, whoever asks. The action record of a change by an agent is
-    /// written elsewhere; this gateway records only the person's.
-    pub async fn handle_as(&self, request: Request, requester: Requester) -> Response {
+    /// event path, whoever asks, and says whether it kept a change. The
+    /// action record of a change by an agent is written elsewhere; this
+    /// gateway records only the person's. `admit` is the check that an agent
+    /// request passes inside the lock, so a sweep that takes the same lock
+    /// cannot run between the check and the change; a refusal answers the
+    /// request and runs nothing.
+    pub async fn handle_as(
+        &self,
+        request: Request,
+        requester: Requester,
+        admit: Option<Admission>,
+    ) -> Answered {
         let id = request.id;
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request, &requester))
+        spawn_blocking(move || gateway.run(&request, &requester, admit))
             .await
-            .unwrap_or_else(|error| {
-                Response::failure(
+            .unwrap_or_else(|error| Answered {
+                response: Response::failure(
                     id,
                     ErrorCode::Internal,
                     format!("the request task failed: {error}"),
-                )
+                ),
+                kept: false,
             })
     }
 
-    fn run(&self, request: &Request, requester: &Requester) -> Response {
+    fn run(&self, request: &Request, requester: &Requester, admit: Option<Admission>) -> Answered {
         if let Err(message) = refuse_unknown_fields(request) {
-            return Response::failure(request.id, ErrorCode::Invalid, message);
+            return Answered {
+                response: Response::failure(request.id, ErrorCode::Invalid, message),
+                kept: false,
+            };
         }
         let _locked = self.bridge.lock_schedules();
+        if let Some(reason) = admit.and_then(|admit| admit()) {
+            return Answered {
+                response: Response::failure(request.id, ErrorCode::Refused, reason),
+                kept: false,
+            };
+        }
         // Drop what an earlier request on this thread left behind.
         drop(take_recorded_events());
         let before = self.read_before(request);
@@ -117,7 +148,10 @@ impl ScheduleGateway {
         for event in handled.events.iter().chain(&take_recorded_events()) {
             self.events.publish(event);
         }
-        handled.response
+        Answered {
+            response: handled.response,
+            kept: handled.kept,
+        }
     }
 
     /// The schedule that a delete or a Run now names, read before the use

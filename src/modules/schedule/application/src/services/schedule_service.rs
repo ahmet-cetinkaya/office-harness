@@ -6,15 +6,16 @@ use std::path::Path;
 
 use kernel::{AgentId, ScheduleId};
 use schedule_domain::{
-    ChangeKind, FIRST_VERSION, FieldError, NAME_FIELD, OffReason, PARENT_FIELD, Repeat, Rule,
-    SWITCH_FIELD, Schedule, ScheduleChange, TARGET_FIELD, TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD,
-    Target, TempTemplate, ZoneSource, normalize_name, validate_fields, validate_template,
+    Actor, ChangeKind, FIRST_VERSION, FieldError, NAME_FIELD, OffReason, PARENT_FIELD, Repeat,
+    Rule, SWITCH_FIELD, Schedule, ScheduleChange, TARGET_FIELD, TEMP_COMMAND_FIELD,
+    TEMP_FOLDER_FIELD, Target, TempTemplate, ZoneSource, normalize_name, validate_fields,
+    validate_template,
 };
 
 use crate::common::errors::{ConflictReason, ScheduleApplicationError, SwitchRefusal};
 use crate::common::interfaces::{
-    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, SaveLimits, ScheduleCapSource,
-    ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, SaveLimits,
+    ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
 };
 use crate::common::models::{Requester, ScheduleRun};
 
@@ -28,6 +29,14 @@ pub struct SaveInput {
     pub target: Target,
     pub repeat: Repeat,
     pub switched_on: bool,
+}
+
+/// The answer to a switch: the schedule as it is now, and whether the switch
+/// kept a change (a switch to the state the schedule already has keeps none).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Switched {
+    pub schedule: Schedule,
+    pub kept: bool,
 }
 
 /// The ports that the host provides to the service.
@@ -92,10 +101,8 @@ impl ScheduleService {
         requester: &Requester,
     ) -> Result<Vec<Schedule>, ScheduleApplicationError> {
         let mut schedules = self.store.list()?;
-        if let Some(agent) = requester.agent_id() {
-            schedules
-                .retain(|schedule| self.reach.reaches(agent, &schedule.target, &schedule.maker));
-        }
+        let reach = self.reach_of(requester);
+        schedules.retain(|schedule| reach.allows(&schedule.target, &schedule.maker));
         Ok(schedules)
     }
 
@@ -121,8 +128,8 @@ impl ScheduleService {
     /// `expected_version` is the version the requester read; a version that
     /// differs from the stored one is a conflict, and the person may leave it
     /// out. An agent may not switch on a schedule of the person or an
-    /// office-off schedule through a save, and its edit of the target, the new
-    /// temp's parent, or the text of a schedule of the person that is on
+    /// office-off schedule through a save, and its edit of the target (the
+    /// new temp's template included) or the text of a schedule of the person
     /// switches the schedule off with `ChangedByAgent`.
     ///
     /// # Errors
@@ -145,9 +152,10 @@ impl ScheduleService {
         let maker = existing
             .as_ref()
             .map_or(requester, |existing| &existing.maker);
-        self.require_reach(requester, &input.target, maker)?;
+        let reach = self.reach_of(requester);
+        reach.require(&input.target, maker)?;
         if let Some(existing) = &existing {
-            self.require_reach(requester, &existing.target, maker)?;
+            reach.require(&existing.target, maker)?;
         }
 
         let mut errors = validate_fields(
@@ -199,18 +207,10 @@ impl ScheduleService {
     }
 
     /// An agent works only on what the host says is in its reach; the person
-    /// works on everything.
-    fn require_reach(
-        &self,
-        requester: &Requester,
-        target: &Target,
-        maker: &Requester,
-    ) -> Result<(), ScheduleApplicationError> {
-        match requester.agent_id() {
-            Some(agent) if !self.reach.reaches(agent, target, maker) => {
-                Err(ScheduleApplicationError::OutOfReach)
-            }
-            _ => Ok(()),
+    /// works on everything. The tree is read once for the whole request.
+    fn reach_of(&self, requester: &Requester) -> Reach<'_> {
+        Reach {
+            scope: requester.agent_id().map(|agent| (agent, self.reach.view())),
         }
     }
 
@@ -288,6 +288,9 @@ impl ScheduleService {
     /// moves the anchor and makes no run for the time it was off. The person
     /// alone switches on an office-off schedule, and that clears its reason;
     /// an agent never does, and never switches on a schedule of the person.
+    /// The person's switch off of an agent-made schedule is office-off, so
+    /// the agent cannot undo it; an agent's own switch off is not. A switch
+    /// to the state the schedule has keeps nothing.
     ///
     /// # Errors
     /// `NotFound`, `Conflict`, `OutOfReach`, `SwitchRefused`, `Storage`.
@@ -297,11 +300,15 @@ impl ScheduleService {
         expected_version: Option<u32>,
         id: ScheduleId,
         on: bool,
-    ) -> Result<Schedule, ScheduleApplicationError> {
+    ) -> Result<Switched, ScheduleApplicationError> {
         let mut schedule = self.current(id, expected_version)?;
-        self.require_reach(requester, &schedule.target, &schedule.maker)?;
+        self.reach_of(requester)
+            .require(&schedule.target, &schedule.maker)?;
         if schedule.switched_on == on {
-            return Ok(schedule);
+            return Ok(Switched {
+                schedule,
+                kept: false,
+            });
         }
         let now = self.clock.now();
         let zone = self.zone.current();
@@ -319,6 +326,9 @@ impl ScheduleService {
             }
         }
         schedule.switched_on = on;
+        if !on && requester.agent_id().is_none() && schedule.maker.agent_id().is_some() {
+            schedule.off_reason = Some(OffReason::SwitchedOffByPerson);
+        }
         schedule.last_changer = requester.as_changer();
         schedule.version += 1;
         schedule.recompute_next_due(now, &zone);
@@ -328,7 +338,10 @@ impl ScheduleService {
             ChangeKind::SwitchedOff
         };
         self.keep(&schedule, kind, &[SWITCH_FIELD], now)?;
-        Ok(schedule)
+        Ok(Switched {
+            schedule,
+            kept: true,
+        })
     }
 
     /// The changes of the schedule, newest first.
@@ -361,13 +374,36 @@ impl ScheduleService {
         id: ScheduleId,
     ) -> Result<(), ScheduleApplicationError> {
         let schedule = self.current(id, expected_version)?;
-        self.require_reach(requester, &schedule.target, &schedule.maker)?;
+        self.reach_of(requester)
+            .require(&schedule.target, &schedule.maker)?;
         // The stored version is checked again in the delete itself, so a
         // change between the read and the delete is a conflict.
         if self.store.delete(id, Some(schedule.version))? {
             Ok(())
         } else {
             Err(ScheduleApplicationError::Conflict(ConflictReason::Deleted))
+        }
+    }
+}
+
+/// What a requester reaches, from one view of the tree.
+struct Reach<'a> {
+    /// The agent and the view for it; `None` for the person, who reaches all.
+    scope: Option<(AgentId, Box<dyn ReachView + 'a>)>,
+}
+
+impl Reach<'_> {
+    fn allows(&self, target: &Target, maker: &Actor) -> bool {
+        self.scope
+            .as_ref()
+            .is_none_or(|(agent, view)| view.reaches(*agent, target, maker))
+    }
+
+    fn require(&self, target: &Target, maker: &Actor) -> Result<(), ScheduleApplicationError> {
+        if self.allows(target, maker) {
+            Ok(())
+        } else {
+            Err(ScheduleApplicationError::OutOfReach)
         }
     }
 }
@@ -405,8 +441,10 @@ fn refuse_agent_switch_on(schedule: &Schedule) -> Result<(), ScheduleApplication
 
 /// What an agent's edit may not do through a save. It does not switch a
 /// schedule on that it may not switch on, and it does not clear an office-off
-/// reason. An edit of the target, the parent, or the text of a schedule of
-/// the person that is on switches it off, for the person to confirm.
+/// reason. An edit of the target (the template of a new temp included) or the
+/// text of a schedule of the person switches it off, for the person to
+/// confirm; the reason is set also when the schedule is already off, unless
+/// the schedule already has an office-off reason.
 fn apply_agent_edit_rules(
     requester: &Requester,
     existing: &Schedule,
@@ -422,7 +460,7 @@ fn apply_agent_edit_rules(
         edited.off_reason = existing.off_reason;
     }
     let person_made = existing.maker.agent_id().is_none();
-    if person_made && existing.switched_on && existing.directive_changed(edited) {
+    if person_made && edited.off_reason.is_none() && existing.directive_changed(edited) {
         edited.switched_on = false;
         edited.off_reason = Some(OffReason::ChangedByAgent);
     }

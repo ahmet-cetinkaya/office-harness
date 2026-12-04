@@ -265,6 +265,7 @@ fn switch_off_clears_the_next_due() {
     let off = fixture
         .service
         .switch(&Actor::Person, None, saved.id, false)
+        .map(|switched| switched.schedule)
         .expect("off");
     assert!(!off.switched_on);
     assert_eq!(off.next_due, None);
@@ -280,11 +281,13 @@ fn switch_on_after_off_makes_no_run_for_the_off_time() {
     fixture
         .service
         .switch(&Actor::Person, None, saved.id, false)
+        .map(|switched| switched.schedule)
         .expect("off");
     fixture.clock.set(NOW + 10 * HOUR + 1_000);
     let on = fixture
         .service
         .switch(&Actor::Person, None, saved.id, true)
+        .map(|switched| switched.schedule)
         .expect("on");
     assert_eq!(on.anchor, at(NOW + 10 * HOUR + 1_000));
     assert_eq!(on.last_handled_due, Some(at(NOW + 10 * HOUR + 1_000)));
@@ -305,10 +308,14 @@ fn switch_on_is_refused_for_a_once_time_that_has_passed() {
     fixture
         .service
         .switch(&Actor::Person, None, saved.id, false)
+        .map(|switched| switched.schedule)
         .expect("off");
     fixture.clock.set(NOW + 2 * HOUR);
     assert_eq!(
-        fixture.service.switch(&Actor::Person, None, saved.id, true),
+        fixture
+            .service
+            .switch(&Actor::Person, None, saved.id, true)
+            .map(|switched| switched.schedule),
         Err(ScheduleApplicationError::SwitchRefused(
             SwitchRefusal::OnceTimePassed
         ))
@@ -331,7 +338,10 @@ fn switch_on_is_refused_for_an_off_reason_until_an_edit() {
         .save(&off, schedule_domain::ScheduleCap::default())
         .expect("store");
     assert_eq!(
-        fixture.service.switch(&Actor::Person, None, saved.id, true),
+        fixture
+            .service
+            .switch(&Actor::Person, None, saved.id, true)
+            .map(|switched| switched.schedule),
         Err(ScheduleApplicationError::SwitchRefused(
             SwitchRefusal::TargetDeleted
         ))
@@ -358,6 +368,7 @@ fn a_switch_to_the_same_state_changes_nothing() {
         fixture
             .service
             .switch(&Actor::Person, None, saved.id, true)
+            .map(|switched| switched.schedule)
             .expect("on"),
         saved
     );
@@ -617,7 +628,10 @@ fn a_schedule_switched_off_for_its_parent_is_refused_a_switch_on() {
         .save(&off, schedule_domain::ScheduleCap::default())
         .expect("store");
     assert_eq!(
-        fixture.service.switch(&Actor::Person, None, saved.id, true),
+        fixture
+            .service
+            .switch(&Actor::Person, None, saved.id, true)
+            .map(|switched| switched.schedule),
         Err(ScheduleApplicationError::SwitchRefused(
             SwitchRefusal::ParentRemoved
         ))
@@ -702,6 +716,7 @@ fn each_kept_change_raises_the_version_and_a_run_does_not() {
     let off = fixture
         .service
         .switch(&Actor::Person, None, made.id, false)
+        .map(|switched| switched.schedule)
         .expect("off");
     assert_eq!(off.version, 3);
     let mut after_run = off.clone();
@@ -712,7 +727,10 @@ fn each_kept_change_raises_the_version_and_a_run_does_not() {
         .expect("run write");
     assert_eq!(fixture.service.get(made.id).expect("get").version, 3);
     assert_eq!(
-        fixture.service.switch(&Actor::Person, None, made.id, false),
+        fixture
+            .service
+            .switch(&Actor::Person, None, made.id, false)
+            .map(|switched| switched.schedule),
         Ok(fixture.service.get(made.id).expect("get")),
         "a switch to the same state is no change"
     );
@@ -803,6 +821,7 @@ fn every_kept_change_joins_the_list_with_its_changer_kind_and_fields() {
     fixture
         .service
         .switch(&Actor::Person, Some(2), made.id, false)
+        .map(|switched| switched.schedule)
         .expect("off");
     let changes = fixture.service.changes(made.id).expect("changes");
     let seen: Vec<_> = changes
@@ -923,6 +942,7 @@ fn an_agent_switches_off_a_schedule_of_the_person() {
     let off = fixture
         .service
         .switch(&lead(), Some(1), made.id, false)
+        .map(|switched| switched.schedule)
         .expect("off");
     assert!(!off.switched_on);
     assert_eq!(off.last_changer, lead().as_changer());
@@ -936,10 +956,12 @@ fn an_agent_switches_on_its_own_schedule_that_it_switched_off() {
     fixture
         .service
         .switch(&lead(), Some(1), made.id, false)
+        .map(|switched| switched.schedule)
         .expect("off");
     let on = fixture
         .service
         .switch(&lead(), Some(2), made.id, true)
+        .map(|switched| switched.schedule)
         .expect("on");
     assert!(on.switched_on);
     assert_eq!(on.version, 3);
@@ -990,6 +1012,7 @@ fn an_agent_never_clears_an_office_off_reason_and_the_person_does() {
         let on = fixture
             .service
             .switch(&Actor::Person, Some(2), made.id, true)
+            .map(|switched| switched.schedule)
             .expect("the person switches on");
         assert!(on.switched_on);
         assert_eq!(on.off_reason, None);
@@ -1021,6 +1044,7 @@ fn an_agent_edit_of_the_text_of_a_schedule_of_the_person_that_is_on_switches_it_
     let on = fixture
         .service
         .switch(&Actor::Person, Some(2), made.id, true)
+        .map(|switched| switched.schedule)
         .expect("the person confirms");
     assert!(on.switched_on);
     assert_eq!(on.off_reason, None);
@@ -1056,42 +1080,140 @@ fn an_agent_edit_of_the_text_of_its_own_schedule_keeps_the_switch() {
     assert_eq!(edited.off_reason, None);
 }
 
+type TemplateEdit = fn(&mut TempTemplate);
+
 #[test]
-fn an_agent_edit_of_the_new_temp_parent_of_a_schedule_of_the_person_switches_it_off() {
+fn an_agent_edit_of_any_part_of_the_new_temp_target_of_a_schedule_of_the_person_switches_it_off() {
+    let edits: [(&str, TemplateEdit); 4] = [
+        ("command", |template| {
+            template.cli_command = "other".to_owned();
+        }),
+        ("folder", |template| {
+            template.working_folder = std::env::current_dir()
+                .expect("a current directory")
+                .to_string_lossy()
+                .into_owned();
+        }),
+        ("worktree", |template| {
+            template.own_worktree = !template.own_worktree;
+        }),
+        ("parent", |template| template.parent = other_team_lead()),
+    ];
+    for (part, edit) in edits {
+        let fixture = fixture();
+        let made = fixture
+            .service
+            .save(&Actor::Person, None, temp_input("Report", template()))
+            .expect("made");
+        let mut changed = template();
+        edit(&mut changed);
+        let resaved = fixture
+            .service
+            .save(
+                &lead(),
+                Some(1),
+                SaveInput {
+                    id: Some(made.id),
+                    ..temp_input("Report", changed)
+                },
+            )
+            .unwrap_or_else(|error| panic!("a {part} change: {error:?}"));
+        assert!(!resaved.switched_on, "a {part} change");
+        assert_eq!(
+            resaved.off_reason,
+            Some(OffReason::ChangedByAgent),
+            "a {part} change"
+        );
+    }
+}
+
+#[test]
+fn an_agent_edit_of_the_text_of_a_schedule_of_the_person_that_is_off_sets_the_reason() {
     let fixture = fixture();
-    let made = fixture
+    let made = made_by_person(&fixture, "One", false);
+    let edited = fixture
         .service
-        .save(&Actor::Person, None, temp_input("Report", template()))
-        .expect("made");
-    let resaved = |template: TempTemplate, version: u32| {
-        fixture.service.save(
+        .save(&lead(), Some(1), edit_text(&made, "another directive"))
+        .expect("edit");
+    assert_eq!(edited.off_reason, Some(OffReason::ChangedByAgent));
+    assert_eq!(edited.last_changer, lead().as_changer());
+}
+
+#[test]
+fn an_agent_edit_of_the_text_keeps_an_office_off_reason_of_the_schedule_of_the_person() {
+    let fixture = fixture();
+    let made = made_by_person(&fixture, "One", true);
+    switched_off_by_the_office(&fixture, &made, OffReason::AgentSwitchOff);
+    let edited = fixture
+        .service
+        .save(
             &lead(),
-            Some(version),
+            Some(1),
             SaveInput {
-                id: Some(made.id),
-                ..temp_input("Report", template)
+                switched_on: false,
+                ..edit_text(&made, "another directive")
             },
         )
-    };
-    let command_only = TempTemplate {
-        cli_command: "other".to_owned(),
-        ..template()
-    };
-    assert!(
-        resaved(command_only.clone(), 1)
-            .expect("a command change")
-            .switched_on
+        .expect("edit");
+    assert_eq!(edited.off_reason, Some(OffReason::AgentSwitchOff));
+}
+
+#[test]
+fn the_person_switching_off_a_schedule_of_an_agent_gives_an_office_off_reason() {
+    let fixture = fixture();
+    let made = made_by_lead(&fixture, "One", true);
+    let off = fixture
+        .service
+        .switch(&Actor::Person, Some(1), made.id, false)
+        .map(|switched| switched.schedule)
+        .expect("off");
+    assert_eq!(off.off_reason, Some(OffReason::SwitchedOffByPerson));
+    assert_eq!(
+        fixture
+            .service
+            .switch(&lead(), Some(2), made.id, true)
+            .map(|_| ()),
+        Err(ScheduleApplicationError::SwitchRefused(
+            SwitchRefusal::OfficeOff
+        ))
     );
-    let moved = resaved(
-        TempTemplate {
-            parent: other_team_lead(),
-            ..command_only
-        },
-        2,
-    )
-    .expect("a parent change");
-    assert!(!moved.switched_on);
-    assert_eq!(moved.off_reason, Some(OffReason::ChangedByAgent));
+    let on = fixture
+        .service
+        .switch(&Actor::Person, Some(2), made.id, true)
+        .map(|switched| switched.schedule)
+        .expect("the person switches on");
+    assert!(on.switched_on);
+    assert_eq!(on.off_reason, None);
+}
+
+#[test]
+fn the_person_switching_off_a_schedule_of_the_person_gives_no_reason() {
+    let fixture = fixture();
+    let made = made_by_person(&fixture, "One", true);
+    let off = fixture
+        .service
+        .switch(&Actor::Person, Some(1), made.id, false)
+        .map(|switched| switched.schedule)
+        .expect("off");
+    assert_eq!(off.off_reason, None);
+}
+
+#[test]
+fn a_switch_to_the_state_the_schedule_has_keeps_nothing() {
+    let fixture = fixture();
+    let made = made_by_lead(&fixture, "One", true);
+    let same = fixture
+        .service
+        .switch(&lead(), Some(1), made.id, true)
+        .expect("same");
+    assert!(!same.kept);
+    assert_eq!(same.schedule.version, 1);
+    let changed = fixture
+        .service
+        .switch(&lead(), Some(1), made.id, false)
+        .expect("off");
+    assert!(changed.kept);
+    assert_eq!(changed.schedule.version, 2);
 }
 
 #[test]

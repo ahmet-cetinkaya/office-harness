@@ -779,3 +779,235 @@ async fn a_lead_never_reaches_a_schedule_of_another_lead_whatever_the_names_are(
     assert_eq!(schedules_of_person(&mut fixture.client).await.len(), 2);
     fixture.office.serving.stop().await;
 }
+
+const SWITCH_REFUSAL: &str = "only the person switches it on";
+const OUT_OF_REACH_REFUSAL: &str = "outside what the agent may change";
+
+/// A save of the new-temp schedule `id` with the template given, from an
+/// agent that read `version`.
+fn template_edit(id: &Value, version: &Value, parent: &str, template: &Value) -> Value {
+    let mut fields = temp_fields("template", parent, "");
+    fields["schedule_id"] = id.clone();
+    fields["expected_version"] = version.clone();
+    for (field, value) in template.as_object().expect("template fields") {
+        fields[field.as_str()] = value.clone();
+    }
+    fields
+}
+
+async fn switched_by_person(client: &mut Client, id: &Value, on: bool) -> Value {
+    let answer = client
+        .ask("schedule.switch", json!({"schedule_id": id, "on": on}))
+        .await;
+    assert_eq!(answer["ok"], true, "{answer}");
+    answer["result"]["schedule"].clone()
+}
+
+#[tokio::test]
+async fn a_lead_edit_of_the_command_the_folder_or_the_worktree_of_a_schedule_of_the_person_switches_it_off()
+ {
+    let mut fixture = fixture().await;
+    let lead_id = fixture.lead_id.clone();
+    let folder = fixture.office.work_path().to_owned();
+    let other_folder = fixture.office.records_path().display().to_string();
+    let made = fixture
+        .client
+        .ask("schedule.save", temp_fields("template", &lead_id, &folder))
+        .await;
+    assert_eq!(made["ok"], true, "{made}");
+    let mut schedule = made["result"]["schedule"].clone();
+    let base = json!({"cli_command": "claude", "working_folder": folder, "own_worktree": true});
+    let edits = [
+        ("cli_command", json!("codex")),
+        ("working_folder", json!(other_folder)),
+        ("own_worktree", json!(false)),
+    ];
+
+    for (field, value) in edits {
+        if schedule["on"] == false {
+            schedule = switched_by_person(&mut fixture.client, &schedule["id"], true).await;
+        }
+        assert_eq!(schedule["on"], true, "{field}");
+        let mut template = base.clone();
+        template[field] = value;
+        let edited = call(
+            &fixture.lead,
+            "schedule.save",
+            &template_edit(&schedule["id"], &schedule["version"], &lead_id, &template),
+        )
+        .await;
+        assert_eq!(edited["ok"], true, "{field}: {edited}");
+        schedule = edited["result"]["schedule"].clone();
+        assert_eq!(schedule["on"], false, "{field}");
+        assert_eq!(schedule["off_reason"], "changed_by_agent", "{field}");
+        assert_eq!(schedule["maker"]["kind"], "person", "{field}");
+    }
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_lead_edit_of_the_text_of_a_schedule_of_the_person_that_is_off_sets_the_reason() {
+    let mut fixture = fixture().await;
+    let member_id = fixture.member_id.clone();
+    let mut fields = save_fields("quiet", &member_id);
+    fields["on"] = json!(false);
+    let made = fixture.client.ask("schedule.save", fields).await;
+    assert_eq!(made["ok"], true, "{made}");
+    let schedule = made["result"]["schedule"].clone();
+    assert_eq!(schedule["off_reason"], Value::Null);
+
+    let mut edit = save_fields("quiet", &member_id);
+    edit["on"] = json!(false);
+    edit["text"] = json!("another directive");
+    edit["schedule_id"] = schedule["id"].clone();
+    edit["expected_version"] = schedule["version"].clone();
+    let edited = call(&fixture.lead, "schedule.save", &edit).await;
+
+    assert_eq!(edited["ok"], true, "{edited}");
+    assert_eq!(
+        edited["result"]["schedule"]["off_reason"],
+        "changed_by_agent"
+    );
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_switch_that_changes_nothing_takes_no_rate_slot() {
+    let mut fixture = fixture().await;
+    let member_id = fixture.member_id.clone();
+    let made = made_by(&fixture.lead, "steady", &member_id).await;
+    let same = json!({"schedule_id": made["id"], "on": true, "expected_version": 1});
+
+    for number in 0..=DEFAULT_CHANGE_LIMIT {
+        let answer = call(&fixture.lead, "schedule.switch", &same).await;
+        assert_eq!(answer["ok"], true, "no-op switch {number}: {answer}");
+        assert_eq!(answer["result"]["schedule"]["version"], 1);
+    }
+    let off = call(
+        &fixture.lead,
+        "schedule.switch",
+        &json!({"schedule_id": made["id"], "on": false, "expected_version": 1}),
+    )
+    .await;
+
+    assert_eq!(off["ok"], true, "{off}");
+    assert_eq!(off["result"]["schedule"]["version"], 2);
+    let lead_id = fixture.lead_id.clone();
+    let refused = refusals_of(&mut fixture.client, &lead_id).await;
+    assert_eq!(refused, Vec::<Value>::new());
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_schedule_the_person_switched_off_stays_off_for_the_lead_and_the_leads_own_off_does_not()
+{
+    let mut fixture = fixture().await;
+    let member_id = fixture.member_id.clone();
+    let by_person = made_by(&fixture.lead, "person off", &member_id).await;
+    let by_lead = made_by(&fixture.lead, "lead off", &member_id).await;
+
+    let off = switched_by_person(&mut fixture.client, &by_person["id"], false).await;
+    let refused = call(
+        &fixture.lead,
+        "schedule.switch",
+        &json!({"schedule_id": by_person["id"], "on": true, "expected_version": off["version"]}),
+    )
+    .await;
+    let lead_off = call(
+        &fixture.lead,
+        "schedule.switch",
+        &json!({"schedule_id": by_lead["id"], "on": false, "expected_version": 1}),
+    )
+    .await;
+    let lead_on = call(
+        &fixture.lead,
+        "schedule.switch",
+        &json!({"schedule_id": by_lead["id"], "on": true,
+                "expected_version": lead_off["result"]["schedule"]["version"]}),
+    )
+    .await;
+    let on_again = switched_by_person(&mut fixture.client, &by_person["id"], true).await;
+
+    assert_eq!(off["off_reason"], "switched_off_by_person");
+    assert!(refusal_of(&refused).contains(SWITCH_REFUSAL), "{refused}");
+    assert_eq!(lead_off["result"]["schedule"]["off_reason"], Value::Null);
+    assert_eq!(lead_on["ok"], true, "{lead_on}");
+    assert_eq!(lead_on["result"]["schedule"]["on"], true);
+    assert_eq!(on_again["on"], true);
+    assert_eq!(on_again["off_reason"], Value::Null);
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedules() {
+    let mut fixture = fixture().await;
+    let other_member_id = fixture.other_member_id.clone();
+    let made = made_by(&fixture.other_lead, "theirs", &other_member_id).await;
+    assert_eq!(made["maker"]["name"], "Other Lead");
+    let other_lead_id = fixture.other_lead_id.clone();
+    let stopped = fixture
+        .client
+        .ask("agent.stop", json!({"agent_id": other_lead_id}))
+        .await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    fixture
+        .client
+        .wait_for_status(&other_lead_id, "stopped")
+        .await;
+    let deleted = fixture
+        .client
+        .ask(
+            "agent.delete",
+            json!({"agent_id": other_lead_id, "include_descendants": true, "descendant_count": 1}),
+        )
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+
+    let records = fixture.office.records_path().to_owned();
+    fixture
+        .office
+        .clis
+        .add("reborn", &env_cli(&records, "reborn"));
+    let reborn_id = fixture
+        .client
+        .create_agent(&fixture.office, "Other Lead", "reborn", None)
+        .await;
+    place_lead_with_team(&fixture.office, &reborn_id, "Reborn Team");
+    fixture.client.start(&reborn_id).await;
+    let reborn = sender_of(&records, "reborn").await;
+
+    let listed = listed_by(&reborn).await;
+    let edit = call(
+        &reborn,
+        "schedule.save",
+        &json!({"schedule_id": made["id"], "expected_version": 1, "name": "theirs",
+                "text": "taken over", "target_agent_id": other_member_id,
+                "repeat": {"kind": "every_hours", "hours": 4}, "on": true}),
+    )
+    .await;
+    let switch = call(
+        &reborn,
+        "schedule.switch",
+        &json!({"schedule_id": made["id"], "on": false, "expected_version": 1}),
+    )
+    .await;
+    let delete = call(
+        &reborn,
+        "schedule.delete",
+        &json!({"schedule_id": made["id"], "expected_version": 1}),
+    )
+    .await;
+
+    assert_eq!(listed, Vec::<Value>::new());
+    for answer in [&edit, &switch, &delete] {
+        assert!(
+            refusal_of(answer).contains(OUT_OF_REACH_REFUSAL),
+            "{answer}"
+        );
+    }
+    let kept = schedules_of_person(&mut fixture.client).await;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0]["text"], made["text"]);
+    assert_eq!(kept[0]["last_changer"], made["last_changer"]);
+    fixture.office.serving.stop().await;
+}

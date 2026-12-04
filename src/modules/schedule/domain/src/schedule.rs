@@ -30,9 +30,11 @@ pub enum OffReason {
     /// An agent changed the target, the parent, or the text of a schedule of
     /// the person.
     ChangedByAgent,
+    /// The person switched off a schedule that an agent made.
+    SwitchedOffByPerson,
 }
 
-const ALL_OFF_REASONS: [OffReason; 8] = [
+const ALL_OFF_REASONS: [OffReason; 9] = [
     OffReason::TargetDeleted,
     OffReason::TimeMissed,
     OffReason::ParentRemoved,
@@ -41,6 +43,7 @@ const ALL_OFF_REASONS: [OffReason; 8] = [
     OffReason::MakerRole,
     OffReason::OutOfSubtree,
     OffReason::ChangedByAgent,
+    OffReason::SwitchedOffByPerson,
 ];
 
 impl OffReason {
@@ -55,6 +58,7 @@ impl OffReason {
             Self::MakerRole => "maker_role",
             Self::OutOfSubtree => "out_of_subtree",
             Self::ChangedByAgent => "changed_by_agent",
+            Self::SwitchedOffByPerson => "switched_off_by_person",
         }
     }
 
@@ -77,6 +81,7 @@ impl OffReason {
                 | Self::MakerRole
                 | Self::OutOfSubtree
                 | Self::ChangedByAgent
+                | Self::SwitchedOffByPerson
         )
     }
 }
@@ -159,11 +164,12 @@ impl Schedule {
     }
 
     /// True when `edited` sends a different directive, or the same one to
-    /// another agent or under another parent: the changes that a person must
-    /// confirm when an agent makes them on a schedule of the person.
+    /// another agent or through another template (parent, command, folder, or
+    /// worktree choice): the changes that a person must confirm when an agent
+    /// makes them on a schedule of the person.
     #[must_use]
     pub fn directive_changed(&self, edited: &Self) -> bool {
-        self.text != edited.text || self.target_kind_changed(edited) || self.parent_changed(edited)
+        self.text != edited.text || self.target != edited.target
     }
 
     /// The agent, or the kind of target, differs.

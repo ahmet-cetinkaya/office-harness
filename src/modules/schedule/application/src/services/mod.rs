@@ -6,4 +6,4 @@ mod schedule_service;
 
 pub use round_planner::{DueRun, GRACE_MILLIS, MissedBatch, Plan, RoundPlanner};
 pub use run_book::{RunBook, SETTLED_AT_START_REASON, WAITING_REASON};
-pub use schedule_service::{SaveInput, ScheduleService, ScheduleServicePorts};
+pub use schedule_service::{SaveInput, ScheduleService, ScheduleServicePorts, Switched};
