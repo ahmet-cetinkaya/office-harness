@@ -304,6 +304,11 @@ impl ScheduleService {
         let mut schedule = self.current(id, expected_version)?;
         self.reach_of(requester)
             .require(&schedule.target, &schedule.maker)?;
+        if on && requester.agent_id().is_some() {
+            // Refused also when the schedule is already on: an agent never
+            // switches a schedule of the person on (FR-003).
+            refuse_agent_switch_on(&schedule)?;
+        }
         if schedule.switched_on == on {
             return Ok(Switched {
                 schedule,
@@ -313,7 +318,7 @@ impl ScheduleService {
         let now = self.clock.now();
         let zone = self.zone.current();
         if on {
-            refuse_switch_on(requester, &schedule)?;
+            refuse_broken_field(&schedule)?;
             schedule.off_reason = None;
             schedule.anchor = now;
             schedule.mark_handled_through(now);
@@ -408,15 +413,8 @@ impl Reach<'_> {
     }
 }
 
-/// An agent never switches on a schedule of the person or an office-off one;
-/// no requester switches on one whose off reason names a broken field.
-fn refuse_switch_on(
-    requester: &Requester,
-    schedule: &Schedule,
-) -> Result<(), ScheduleApplicationError> {
-    if requester.agent_id().is_some() {
-        refuse_agent_switch_on(schedule)?;
-    }
+/// No requester switches on a schedule whose off reason names a broken field.
+fn refuse_broken_field(schedule: &Schedule) -> Result<(), ScheduleApplicationError> {
     match schedule.off_reason {
         Some(reason) if !reason.is_office_off() => {
             Err(ScheduleApplicationError::SwitchRefused(reason.into()))
@@ -425,6 +423,7 @@ fn refuse_switch_on(
     }
 }
 
+/// An agent never switches on a schedule of the person or an office-off one.
 fn refuse_agent_switch_on(schedule: &Schedule) -> Result<(), ScheduleApplicationError> {
     if schedule.maker.agent_id().is_none() {
         return Err(ScheduleApplicationError::SwitchRefused(

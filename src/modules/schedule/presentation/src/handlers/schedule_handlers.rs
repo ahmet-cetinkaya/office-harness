@@ -20,8 +20,8 @@ use crate::contracts::{
     ScheduleIdFields, SwitchFields, read_repeat,
 };
 use crate::mappings::{
-    TARGET_KIND_AGENT, TARGET_KIND_NEW_TEMP, run_json, schedule_changed_event, schedule_json,
-    schedule_removed_event,
+    TARGET_KIND_AGENT, TARGET_KIND_NEW_TEMP, change_json, run_json, schedule_changed_event,
+    schedule_json, schedule_removed_event,
 };
 
 /// The request types of this module all start with this prefix.
@@ -219,9 +219,11 @@ impl ScheduleHandlers {
         let fields = ScheduleIdFields::read(&request.fields).map_err(HandlerError::invalid)?;
         let id = parse_schedule_id(&fields.schedule_id)?;
         let runs = self.service.history(id)?;
+        let changes = self.service.changes(id)?;
         Ok(Success::read(json!({
             "schedule_id": id.to_string(),
             "runs": runs.iter().map(run_json).collect::<Vec<_>>(),
+            "changes": changes.iter().map(change_json).collect::<Vec<_>>(),
         })))
     }
 }

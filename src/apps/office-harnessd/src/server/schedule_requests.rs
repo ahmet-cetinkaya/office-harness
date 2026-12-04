@@ -6,7 +6,7 @@ use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::AgentStore;
 use agent_application::common::models::AgentAction;
-use kernel::{Actor, ScheduleId};
+use kernel::{Actor, AgentId, ScheduleId};
 use schedule_application::common::interfaces::ScheduleStore;
 use schedule_application::common::models::Requester;
 use schedule_domain::Schedule;
@@ -17,7 +17,9 @@ use wire::{ErrorCode, Request, Response};
 
 use super::event_hub::EventHub;
 use crate::bootstrap::StorageAlerts;
-use crate::bridges::{ScheduleBridge, lasting_agent, take_recorded_events};
+use crate::bridges::{
+    AgentChange, DELETED, ScheduleBridge, kind_words, lasting_agent, take_recorded_events,
+};
 
 const SAVE: &str = "schedule.save";
 const SWITCH: &str = "schedule.switch";
@@ -140,10 +142,14 @@ impl ScheduleGateway {
         if let Some(message) = &handled.disk_failure {
             self.alerts.report_disk_failure(message);
         }
-        if let (Requester::Person, Response::Success { result, .. }) =
-            (requester, &handled.response)
-        {
-            self.record_person_action(request, result, before);
+        if let Response::Success { result, .. } = &handled.response {
+            match requester {
+                Requester::Person => self.record_person_action(request, result, before),
+                Requester::Agent { id, name } if handled.kept => {
+                    self.record_agent_change(*id, name, request, result, before);
+                }
+                Requester::Agent { .. } => {}
+            }
         }
         for event in handled.events.iter().chain(&take_recorded_events()) {
             self.events.publish(event);
@@ -152,6 +158,46 @@ impl ScheduleGateway {
             response: handled.response,
             kept: handled.kept,
         }
+    }
+
+    /// Records a change of an agent that the office kept and tells the
+    /// person, once for this change (0035 D7). The kind and the fields of a
+    /// save or a switch are the newest entry of the schedule's list of
+    /// changes, which the same lock wrote.
+    fn record_agent_change(
+        &self,
+        agent: AgentId,
+        agent_name: &str,
+        request: &Request,
+        result: &Value,
+        before: Option<Schedule>,
+    ) {
+        let Some((schedule_name, kind, fields)) = self.change_of(request, result, before) else {
+            return;
+        };
+        self.bridge.record_agent_change(&AgentChange {
+            agent,
+            agent_name,
+            schedule_name: &schedule_name,
+            kind: &kind,
+            fields: &fields,
+        });
+    }
+
+    /// The name of the changed schedule, the kind of the change in words, and
+    /// the names of the fields it changed.
+    fn change_of(
+        &self,
+        request: &Request,
+        result: &Value,
+        before: Option<Schedule>,
+    ) -> Option<(String, String, Vec<String>)> {
+        if request.kind == DELETE {
+            return Some((before?.name, DELETED.to_owned(), Vec::new()));
+        }
+        let schedule = self.schedule_of(result.get("schedule")?)?;
+        let latest = self.store.changes(schedule.id).ok()?.into_iter().next()?;
+        Some((schedule.name, kind_words(latest.kind), latest.fields))
     }
 
     /// The schedule that a delete or a Run now names, read before the use

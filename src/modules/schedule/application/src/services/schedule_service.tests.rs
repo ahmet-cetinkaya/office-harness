@@ -358,6 +358,21 @@ fn switch_on_is_refused_for_an_off_reason_until_an_edit() {
 }
 
 #[test]
+fn an_agent_is_refused_the_switch_on_of_a_schedule_of_the_person_that_is_already_on() {
+    let fixture = fixture();
+    let made = made_by_person(&fixture, "One", true);
+    assert_eq!(
+        fixture
+            .service
+            .switch(&lead(), Some(1), made.id, true)
+            .map(|_| ()),
+        Err(ScheduleApplicationError::SwitchRefused(
+            SwitchRefusal::MakerIsPerson
+        ))
+    );
+}
+
+#[test]
 fn a_switch_to_the_same_state_changes_nothing() {
     let fixture = fixture();
     let saved = fixture

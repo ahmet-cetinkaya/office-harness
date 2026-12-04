@@ -3,8 +3,8 @@
 use kernel::ScheduleId;
 use schedule_application::common::models::ScheduleRun;
 use schedule_domain::{
-    Actor, Changer, FieldError, LastTemp, PARENT_FIELD, Rule, Schedule, TEMP_COMMAND_FIELD,
-    TEMP_FOLDER_FIELD, Target,
+    Actor, Changer, FieldError, LastTemp, PARENT_FIELD, Rule, Schedule, ScheduleChange,
+    TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD, Target,
 };
 use serde_json::{Map, Value, json};
 use wire::Event;
@@ -66,6 +66,17 @@ fn changer_json(changer: &Changer) -> Value {
             json!({"kind": "agent", "agent_id": id.to_string(), "name": name})
         }
     }
+}
+
+/// The wire form of one kept change in the schedule's list of changes.
+#[must_use]
+pub fn change_json(change: &ScheduleChange) -> Value {
+    json!({
+        "at": change.at.as_unix_millis(),
+        "changer": changer_json(&change.changer),
+        "kind": change.kind.as_str(),
+        "fields": change.fields,
+    })
 }
 
 /// The wire form of one history row.

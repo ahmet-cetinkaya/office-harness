@@ -19,7 +19,7 @@ use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{
-    RunNow, ScheduleCapSource, ScheduleStore, TargetCheck,
+    AgentCapSource, RunNow, ScheduleCapSource, ScheduleStore, TargetCheck,
 };
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, RunResult, RunVia};
 use schedule_application::services::{
@@ -58,6 +58,7 @@ pub struct ScheduleParts {
     pub alerts: StorageAlerts,
     pub labels: ScheduleLabels,
     pub cap: Arc<dyn ScheduleCapSource>,
+    pub agent_cap: Arc<dyn AgentCapSource>,
     pub time: &'static dyn ScheduleTime,
     pub stopping: watch::Receiver<bool>,
     pub runtime: Handle,
@@ -262,7 +263,7 @@ impl ScheduleBridge {
         }
     }
 
-    fn target_is_gone(&self, target: AgentId) -> bool {
+    pub(super) fn target_is_gone(&self, target: AgentId) -> bool {
         matches!(self.parts.agents.find(target), Ok(None))
     }
 

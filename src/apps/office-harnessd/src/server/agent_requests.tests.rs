@@ -49,3 +49,28 @@ fn a_stop_or_a_delete_still_runs_while_the_server_stops() {
     assert!(!refused_while_stopping("agent.stop", true));
     assert!(!refused_while_stopping("agent.delete", true));
 }
+
+fn set_setting(key: &str, value: &str) -> (Request, Response) {
+    let request = Request {
+        id: 1,
+        kind: "settings.set".to_owned(),
+        fields: serde_json::Map::new(),
+    };
+    (
+        request,
+        Response::success(1, json!({"key": key, "value": value})),
+    )
+}
+
+#[test]
+fn only_the_agent_schedule_switch_going_off_triggers_the_sweep() {
+    let (request, off) = set_setting("agents_manage_schedules", "off");
+    let (_, on) = set_setting("agents_manage_schedules", "on");
+    let (_, other) = set_setting("schedule_cap", "off");
+    let refused = Response::failure(1, ErrorCode::Invalid, "bad value");
+
+    assert!(switched_agent_schedules_off(&request, &off));
+    assert!(!switched_agent_schedules_off(&request, &on));
+    assert!(!switched_agent_schedules_off(&request, &other));
+    assert!(!switched_agent_schedules_off(&request, &refused));
+}

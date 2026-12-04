@@ -169,6 +169,7 @@ fn schedule_gateway(
         alerts: services.storage_alerts.clone(),
         labels: services.hierarchy.schedule_labels.clone(),
         cap: Arc::clone(&services.schedule.cap),
+        agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
         time,
         stopping: stopping.clone(),
         runtime: tokio::runtime::Handle::current(),

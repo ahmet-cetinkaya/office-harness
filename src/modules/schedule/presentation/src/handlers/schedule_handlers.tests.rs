@@ -544,11 +544,12 @@ fn delete_answers_and_announces_the_removal() {
 }
 
 #[test]
-fn history_lists_the_runs() {
+fn history_lists_the_runs_and_the_changes() {
     let handlers = handlers();
     let id = saved_id(&handlers, "Nightly");
     let handled = handlers.handle(&request(HISTORY, &json!({"schedule_id": id})));
     assert_eq!(result_of(&handled)["runs"], json!([]));
+    assert_eq!(result_of(&handled)["changes"], json!([]));
 }
 
 #[test]
