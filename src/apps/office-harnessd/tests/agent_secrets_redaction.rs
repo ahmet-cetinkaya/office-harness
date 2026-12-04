@@ -208,6 +208,22 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "schedule_runs.temp_id",
     "schedule_runs.temp_name",
     "schedule_runs.via",
+    // The ids, the kinds, and the field names of a change are fixed words and
+    // identifiers. The names of a maker and a changer are copies of an agent's
+    // name read from the tree, which `agent_agents.name` already replaces at
+    // its own store (0035).
+    "schedule_changes.changer_agent_id",
+    "schedule_changes.changer_kind",
+    "schedule_changes.changer_name",
+    "schedule_changes.fields",
+    "schedule_changes.kind",
+    "schedule_changes.schedule_id",
+    "schedule_schedules.changer_agent_id",
+    "schedule_schedules.changer_kind",
+    "schedule_schedules.changer_name",
+    "schedule_schedules.maker_agent_id",
+    "schedule_schedules.maker_kind",
+    "schedule_schedules.maker_name",
     "schedule_schedules.id",
     "schedule_schedules.last_temp_id",
     "schedule_schedules.last_temp_name",

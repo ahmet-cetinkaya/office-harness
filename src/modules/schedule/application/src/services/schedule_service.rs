@@ -82,6 +82,23 @@ impl ScheduleService {
         self.store.list()
     }
 
+    /// The schedules that `requester` may see: all of them for the person,
+    /// and for an agent those that the host says are in its reach.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn list_for(
+        &self,
+        requester: &Requester,
+    ) -> Result<Vec<Schedule>, ScheduleApplicationError> {
+        let mut schedules = self.store.list()?;
+        if let Some(agent) = requester.agent_id() {
+            schedules
+                .retain(|schedule| self.reach.reaches(agent, &schedule.target, &schedule.maker));
+        }
+        Ok(schedules)
+    }
+
     /// The identifier of the machine's time zone now, for the view to format
     /// due times in; `None` for a zone that has none.
     #[must_use]

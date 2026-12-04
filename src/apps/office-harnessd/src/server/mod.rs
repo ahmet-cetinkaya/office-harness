@@ -3,6 +3,7 @@
 mod agent_board;
 mod agent_call;
 mod agent_requests;
+mod agent_schedules;
 mod board_requests;
 mod channel_subscriber;
 mod connection;
@@ -22,6 +23,7 @@ mod resume_requests;
 mod resume_run;
 mod router;
 mod running_server;
+mod schedule_reach;
 mod schedule_requests;
 mod schedule_run;
 mod secret_requests;

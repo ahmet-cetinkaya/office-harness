@@ -630,7 +630,12 @@ async fn a_delete_by_an_agent_is_in_its_record_with_the_title_and_each_window_ge
 async fn an_agent_still_cannot_use_other_requests_a_smuggled_actor_or_an_unknown_board_request() {
     let mut fixture = fixture().await;
     let lead_id = fixture.lead_id.clone();
-    let schedule = call(&fixture.lead, "schedule.list", &json!({})).await;
+    let schedule = call(
+        &fixture.lead,
+        "schedule.run_now",
+        &json!({"schedule_id": lead_id}),
+    )
+    .await;
     let actions = call(
         &fixture.lead,
         "agent.actions",

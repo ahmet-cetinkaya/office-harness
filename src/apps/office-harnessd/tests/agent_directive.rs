@@ -483,12 +483,18 @@ fn questioning_cli(records: &Path, question: &str) -> String {
 
 #[tokio::test]
 async fn a_directive_waits_while_a_question_shows_and_is_typed_after_it() {
-    directive_waits_for_the_question_and_is_typed_after_it(YES_NO_QUESTION).await;
+    Box::pin(directive_waits_for_the_question_and_is_typed_after_it(
+        YES_NO_QUESTION,
+    ))
+    .await;
 }
 
 #[tokio::test]
 async fn a_directive_waits_while_a_choice_list_without_numbers_shows_and_is_typed_after_it() {
-    directive_waits_for_the_question_and_is_typed_after_it(UNNUMBERED_CHOICES).await;
+    Box::pin(directive_waits_for_the_question_and_is_typed_after_it(
+        UNNUMBERED_CHOICES,
+    ))
+    .await;
 }
 
 async fn directive_waits_for_the_question_and_is_typed_after_it(question: &str) {

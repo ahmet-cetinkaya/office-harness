@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use kernel::ScheduleId;
+use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::RunNow;
+use schedule_application::common::models::Requester;
 use schedule_application::services::{SaveInput, ScheduleService};
 use schedule_domain::{
     DEFAULT_OWN_WORKTREE, FieldError, OffReason, PARENT_FIELD, Repeat, Rule, TARGET_FIELD, Target,
@@ -14,8 +16,8 @@ use wire::{Event, Request, Response};
 
 use super::handler_error::HandlerError;
 use crate::contracts::{
-    DELETE, HISTORY, LIST, RUN_NOW, ReadError, SAVE, SWITCH, SaveFields, ScheduleIdFields,
-    SwitchFields, read_repeat,
+    DELETE, DeleteFields, HISTORY, LIST, RUN_NOW, ReadError, SAVE, SWITCH, SaveFields,
+    ScheduleIdFields, SwitchFields, read_repeat,
 };
 use crate::mappings::{
     TARGET_KIND_AGENT, TARGET_KIND_NEW_TEMP, run_json, schedule_changed_event, schedule_json,
@@ -70,10 +72,19 @@ impl ScheduleHandlers {
         Self { service, run_now }
     }
 
+    /// Answers a request of the person.
     #[must_use]
     pub fn handle(&self, request: &Request) -> Handled {
+        self.handle_as(request, &Requester::Person)
+    }
+
+    /// Answers a request for `requester`. An agent sees only the schedules in
+    /// its reach and names the version it read for each change of a schedule
+    /// that exists; the person may leave the version out.
+    #[must_use]
+    pub fn handle_as(&self, request: &Request, requester: &Requester) -> Handled {
         let id = request.id;
-        match self.route(request) {
+        match self.route(request, requester) {
             Ok(success) => Handled {
                 response: Response::success(id, success.result),
                 events: success.events,
@@ -94,13 +105,13 @@ impl ScheduleHandlers {
         }
     }
 
-    fn route(&self, request: &Request) -> Result<Success, HandlerError> {
+    fn route(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
         match request.kind.as_str() {
-            LIST => self.list(),
-            SAVE => self.save(request),
-            SWITCH => self.switch(request),
+            LIST => self.list(requester),
+            SAVE => self.save(request, requester),
+            SWITCH => self.switch(request, requester),
             RUN_NOW => self.run_now(request),
-            DELETE => self.delete(request),
+            DELETE => self.delete(request, requester),
             HISTORY => self.history(request),
             other => Err(HandlerError::not_found(format!(
                 "no request of the type {other}"
@@ -108,41 +119,50 @@ impl ScheduleHandlers {
         }
     }
 
-    fn list(&self) -> Result<Success, HandlerError> {
-        let schedules = self.service.list()?;
+    fn list(&self, requester: &Requester) -> Result<Success, HandlerError> {
+        let schedules = self.service.list_for(requester)?;
         Ok(Success::read(json!({
             "schedules": schedules.iter().map(schedule_json).collect::<Vec<_>>(),
             "zone": self.service.zone_name(),
         })))
     }
 
-    fn save(&self, request: &Request) -> Result<Success, HandlerError> {
+    fn save(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
         let fields = SaveFields::read(&request.fields).map_err(HandlerError::invalid)?;
         let id = fields
             .schedule_id
             .as_deref()
             .map(parse_schedule_id)
             .transpose()?;
+        require_version(requester, id.is_some(), fields.expected_version)?;
         let (target, repeat) = read_target_and_repeat(&fields)?;
-        let schedule = self.service.save(SaveInput {
-            id,
-            name: fields.name,
-            text: fields.text,
-            target,
-            repeat,
-            switched_on: fields.on,
-        })?;
+        let schedule = self.service.save(
+            requester,
+            fields.expected_version,
+            SaveInput {
+                id,
+                name: fields.name,
+                text: fields.text,
+                target,
+                repeat,
+                switched_on: fields.on,
+            },
+        )?;
         Ok(Success::with_event(
             json!({"schedule": schedule_json(&schedule)}),
             schedule_changed_event(&schedule),
         ))
     }
 
-    fn switch(&self, request: &Request) -> Result<Success, HandlerError> {
+    fn switch(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
         let fields = SwitchFields::read(&request.fields).map_err(HandlerError::invalid)?;
-        let schedule = self
-            .service
-            .switch(parse_schedule_id(&fields.schedule_id)?, fields.on)?;
+        require_version(requester, true, fields.expected_version)?;
+        let schedule = self.service.switch(
+            requester,
+            fields.expected_version,
+            parse_schedule_id(&fields.schedule_id)?,
+            fields.on,
+        )?;
         Ok(Success::with_event(
             json!({"schedule": schedule_json(&schedule)}),
             schedule_changed_event(&schedule),
@@ -175,10 +195,12 @@ impl ScheduleHandlers {
         ))
     }
 
-    fn delete(&self, request: &Request) -> Result<Success, HandlerError> {
-        let fields = ScheduleIdFields::read(&request.fields).map_err(HandlerError::invalid)?;
+    fn delete(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
+        let fields = DeleteFields::read(&request.fields).map_err(HandlerError::invalid)?;
+        require_version(requester, true, fields.expected_version)?;
         let id = parse_schedule_id(&fields.schedule_id)?;
-        self.service.delete(id)?;
+        self.service
+            .delete(requester, fields.expected_version, id)?;
         Ok(Success::with_event(
             json!({"schedule_id": id.to_string()}),
             schedule_removed_event(id),
@@ -194,6 +216,21 @@ impl ScheduleHandlers {
             "runs": runs.iter().map(run_json).collect::<Vec<_>>(),
         })))
     }
+}
+
+/// An agent changes a schedule that exists only against the version it read,
+/// so a change from an old view never overwrites a newer one.
+fn require_version(
+    requester: &Requester,
+    names_existing_schedule: bool,
+    expected_version: Option<u32>,
+) -> Result<(), HandlerError> {
+    let missing =
+        requester.agent_id().is_some() && names_existing_schedule && expected_version.is_none();
+    if missing {
+        return Err(ScheduleApplicationError::VersionRequired.into());
+    }
+    Ok(())
 }
 
 fn parse_schedule_id(text: &str) -> Result<ScheduleId, HandlerError> {

@@ -45,6 +45,20 @@ impl Fields<'_> {
     }
 
     /// # Errors
+    /// The field is present but is not a whole number that fits 32 bits. A
+    /// `null` counts as absent.
+    pub fn optional_u32(&self, name: &str) -> Result<Option<u32>, String> {
+        match self.0.get(name) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value
+                .as_u64()
+                .and_then(|number| u32::try_from(number).ok())
+                .map(Some)
+                .ok_or_else(|| format!("{name} must be a whole number")),
+        }
+    }
+
+    /// # Errors
     /// The field is missing or is not an object.
     pub fn required_object(&self, name: &str) -> Result<&Map<String, Value>, String> {
         match self.0.get(name) {

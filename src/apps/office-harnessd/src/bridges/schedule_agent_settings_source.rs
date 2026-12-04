@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use agent_application::common::interfaces::SettingsStore;
 use agent_domain::value_objects::Settings;
+use schedule_application::common::interfaces::AgentCapSource;
 
 use crate::bootstrap::ServerLog;
 
@@ -50,6 +51,12 @@ impl ScheduleAgentSettings {
                 Settings::default().limit_schedules_per_agent
             }
         }
+    }
+}
+
+impl AgentCapSource for ScheduleAgentSettings {
+    fn per_agent_cap(&self) -> u32 {
+        self.schedules_per_agent()
     }
 }
 

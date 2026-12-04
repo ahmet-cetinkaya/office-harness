@@ -16,15 +16,17 @@ use schedule_application::services::RunBook;
 use schedule_infrastructure::persistence::ScheduleRepository;
 
 use super::ServerLog;
-use crate::bridges::SettingsScheduleCap;
+use crate::bridges::{ScheduleAgentSettings, SettingsScheduleCap};
 
 const BLANK_COMMAND: &str = "must not be blank";
 const UNREADABLE_COMMAND: &str = "must start with a program name and close every quote";
 
-/// The schedule module's store and the cap source over the office settings.
+/// The schedule module's store and the cap sources over the office settings.
 pub struct ScheduleServices {
     pub store: Arc<dyn ScheduleStore>,
     pub cap: Arc<dyn ScheduleCapSource>,
+    /// The agent switch and the cap per agent (0035), read at each request.
+    pub agent_settings: Arc<ScheduleAgentSettings>,
 }
 
 /// Builds the schedule services over the shared connection. A run that has no
@@ -44,7 +46,8 @@ pub fn build_schedule_services(
     }
     ScheduleServices {
         store,
-        cap: Arc::new(SettingsScheduleCap::new(settings, log.clone())),
+        cap: Arc::new(SettingsScheduleCap::new(Arc::clone(&settings), log.clone())),
+        agent_settings: Arc::new(ScheduleAgentSettings::new(settings, log.clone())),
     }
 }
 

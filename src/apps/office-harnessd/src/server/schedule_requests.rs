@@ -8,6 +8,7 @@ use agent_application::common::interfaces::AgentStore;
 use agent_application::common::models::AgentAction;
 use kernel::{Actor, ScheduleId};
 use schedule_application::common::interfaces::ScheduleStore;
+use schedule_application::common::models::Requester;
 use schedule_domain::Schedule;
 use schedule_presentation::{REQUEST_PREFIX, ScheduleHandlers, refuse_unknown_fields};
 use serde_json::Value;
@@ -27,7 +28,8 @@ const DELETE: &str = "schedule.delete";
 /// runs on a blocking thread, under the schedule lock so no round or settled
 /// run overwrites it. Each save, edit, switch, Run now, and delete of the
 /// person goes into the action record of the target while it exists
-/// (0025/FR-012). The agent connection never routes here (FR-014).
+/// (0025/FR-012). An agent's request reaches `handle_as` only through the
+/// agent schedule path, after its role, switch, hold, and limit checks (0035).
 #[derive(Clone)]
 pub struct ScheduleGateway {
     handlers: Arc<ScheduleHandlers>,
@@ -75,9 +77,16 @@ impl ScheduleGateway {
     }
 
     pub async fn handle(&self, request: Request) -> Response {
+        self.handle_as(request, Requester::Person).await
+    }
+
+    /// Runs the request for `requester` under the same lock and the same
+    /// event path, whoever asks. The action record of a change by an agent is
+    /// written elsewhere; this gateway records only the person's.
+    pub async fn handle_as(&self, request: Request, requester: Requester) -> Response {
         let id = request.id;
         let gateway = self.clone();
-        spawn_blocking(move || gateway.run(&request))
+        spawn_blocking(move || gateway.run(&request, &requester))
             .await
             .unwrap_or_else(|error| {
                 Response::failure(
@@ -88,7 +97,7 @@ impl ScheduleGateway {
             })
     }
 
-    fn run(&self, request: &Request) -> Response {
+    fn run(&self, request: &Request, requester: &Requester) -> Response {
         if let Err(message) = refuse_unknown_fields(request) {
             return Response::failure(request.id, ErrorCode::Invalid, message);
         }
@@ -96,11 +105,13 @@ impl ScheduleGateway {
         // Drop what an earlier request on this thread left behind.
         drop(take_recorded_events());
         let before = self.read_before(request);
-        let handled = self.handlers.handle(request);
+        let handled = self.handlers.handle_as(request, requester);
         if let Some(message) = &handled.disk_failure {
             self.alerts.report_disk_failure(message);
         }
-        if let Response::Success { result, .. } = &handled.response {
+        if let (Requester::Person, Response::Success { result, .. }) =
+            (requester, &handled.response)
+        {
             self.record_person_action(request, result, before);
         }
         for event in handled.events.iter().chain(&take_recorded_events()) {
