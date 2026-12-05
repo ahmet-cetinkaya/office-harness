@@ -18,6 +18,10 @@ pub enum SwitchRefusal {
         "the office switched it off because its parent was deleted or removed; edit it to name another parent"
     )]
     ParentRemoved,
+    #[error("the office switched it off by a policy; only the person switches it on")]
+    OfficeOff,
+    #[error("an agent does not switch on a schedule of the person")]
+    MakerIsPerson,
 }
 
 impl From<OffReason> for SwitchRefusal {
@@ -26,8 +30,23 @@ impl From<OffReason> for SwitchRefusal {
             OffReason::TargetDeleted => Self::TargetDeleted,
             OffReason::TimeMissed => Self::TimeMissed,
             OffReason::ParentRemoved => Self::ParentRemoved,
+            OffReason::AgentSwitchOff
+            | OffReason::MakerGone
+            | OffReason::MakerRole
+            | OffReason::OutOfSubtree
+            | OffReason::ChangedByAgent
+            | OffReason::SwitchedOffByPerson => Self::OfficeOff,
         }
     }
+}
+
+/// What changed for a change to be refused as a conflict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum ConflictReason {
+    #[error("the schedule changed since it was read")]
+    Changed,
+    #[error("the schedule was deleted")]
+    Deleted,
 }
 
 /// What a schedule use case can fail with, mapped to the wire error codes.
@@ -38,8 +57,24 @@ pub enum ScheduleApplicationError {
     Invalid(Vec<FieldError>),
     #[error("the office already has {cap} schedules, the schedule cap")]
     CapReached { cap: u32 },
+    #[error("the office already has {cap} schedules made by this agent, the cap per agent")]
+    PerAgentCapReached { cap: u32 },
+    #[error("{0}")]
+    Conflict(ConflictReason),
+    /// For the host to use when an agent names no version for a schedule that
+    /// exists.
+    #[error("a change of an existing schedule names the version that was read")]
+    VersionRequired,
+    /// The schedule, or the new target, is outside what the agent may change.
+    #[error("the schedule is outside what the agent may change")]
+    OutOfReach,
     #[error("a switch on is refused: {0}")]
     SwitchRefused(SwitchRefusal),
+    #[error(
+        "the schedule is switched off by a policy ({}); ask the person, who can delete it or switch it on",
+        reason.as_str()
+    )]
+    DeleteRefused { reason: OffReason },
     #[error("{0}")]
     NotFound(String),
     #[error("{0}")]

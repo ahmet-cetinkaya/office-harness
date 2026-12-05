@@ -34,6 +34,7 @@ impl RateLimitSource for SettingsRateLimits {
                 report: settings.limit_reports_per_agent,
                 secret_read: settings.limit_secret_reads_per_agent,
                 board_change: settings.limit_board_changes_per_agent,
+                schedule_change: settings.limit_schedule_changes_per_agent,
             },
             Err(error) => {
                 self.log.error(&format!(

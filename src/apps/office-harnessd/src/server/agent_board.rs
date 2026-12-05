@@ -25,12 +25,12 @@ const NO_ROLE_REFUSAL: &str = "the board is for CEO and team lead agents; this a
 
 /// Who an agent is at one board request, read from the tree at that request:
 /// the role decides the access, and the name goes onto the card as its changer.
-struct Caller {
-    name: String,
-    role: Option<Role>,
+pub(super) struct Caller {
+    pub(super) name: String,
+    pub(super) role: Option<Role>,
 }
 
-fn caller_of(rows: &[TreeRow], agent: AgentId) -> Option<Caller> {
+pub(super) fn caller_of(rows: &[TreeRow], agent: AgentId) -> Option<Caller> {
     rows.iter()
         .find(|row| row.agent_id == agent)
         .map(|row| Caller {
@@ -141,7 +141,12 @@ async fn run_change(
 
 /// Records the refusal with the caller as actor and answers `refused` with
 /// the reason, in the words of every other agent refusal.
-fn refuse(state: &ServerState, caller: AgentId, request: &Request, reason: String) -> Response {
+pub(super) fn refuse(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    reason: String,
+) -> Response {
     let recorded = format!(
         "{}: {reason}",
         truncated(&request.kind, MAX_REFUSAL_TEXT_CHARS)
@@ -150,7 +155,12 @@ fn refuse(state: &ServerState, caller: AgentId, request: &Request, reason: Strin
     Response::failure(request.id, ErrorCode::Refused, reason)
 }
 
-fn unreadable(state: &ServerState, caller: AgentId, request: &Request, error: &str) -> Response {
+pub(super) fn unreadable(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    error: &str,
+) -> Response {
     let message = format!("the request could not be checked: {error}");
     journal_refusal(state, caller, &truncated(&message, MAX_REFUSAL_TEXT_CHARS));
     Response::failure(request.id, ErrorCode::Internal, message)

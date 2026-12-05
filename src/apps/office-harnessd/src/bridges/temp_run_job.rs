@@ -158,8 +158,8 @@ impl ScheduleBridge {
 
     /// The create and the start as the schedule, through the gateway that
     /// the person's create uses, so the worktree, the cap, the placement under
-    /// the parent's team, and the start are the same code. The hold is
-    /// checked again right before the create. A temp whose CLI did not start
+    /// the parent's team, and the start are the same code. The maker and the
+    /// hold are checked again right before the create. A temp whose CLI did not start
     /// stays for the temp watcher to end, as it ends any temp that failed
     /// (0020/FR-005).
     fn create_and_start(
@@ -168,7 +168,10 @@ impl ScheduleBridge {
         template: &TempTemplate,
         run: RunId,
     ) -> Result<LastTemp, Ended> {
-        if let Some(ended) = self.held(template.parent) {
+        if let Some(ended) = self
+            .maker_ended(schedule)
+            .or_else(|| self.held(template.parent))
+        {
             return Err(ended);
         }
         let _scope = ActorScope::enter_labeled(Actor::Schedule(schedule.id), &*schedule.name);

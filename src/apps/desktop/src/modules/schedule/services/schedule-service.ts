@@ -5,7 +5,7 @@ import {
   readHistory,
   readSchedule,
   readScheduleList,
-  type RunRecord,
+  type ScheduleHistory,
   type Schedule,
   type ScheduleList,
 } from "../models/schedule";
@@ -23,6 +23,11 @@ function scheduleOf(answer: unknown): Schedule {
   return schedule;
 }
 
+/** The version the window read, when the schedule carries one (0035). */
+function versionField(version?: number): { expected_version?: number } {
+  return version === undefined ? {} : { expected_version: version };
+}
+
 /** The typed face of the `schedule.*` requests (0025). */
 export function createScheduleService(client: CoreClient) {
   return {
@@ -30,11 +35,16 @@ export function createScheduleService(client: CoreClient) {
       readScheduleList(await client.sendRequest("schedule.list")),
     save: async (fields: Record<string, unknown>): Promise<Schedule> =>
       scheduleOf(await client.sendRequest("schedule.save", fields)),
-    switchTo: async (scheduleId: string, on: boolean): Promise<Schedule> =>
+    switchTo: async (
+      scheduleId: string,
+      on: boolean,
+      version?: number,
+    ): Promise<Schedule> =>
       scheduleOf(
         await client.sendRequest("schedule.switch", {
           schedule_id: scheduleId,
           on,
+          ...versionField(version),
         }),
       ),
     runNow: async (scheduleId: string): Promise<void> => {
@@ -42,10 +52,13 @@ export function createScheduleService(client: CoreClient) {
         schedule_id: scheduleId,
       });
     },
-    remove: async (scheduleId: string): Promise<void> => {
-      await client.sendRequest("schedule.delete", { schedule_id: scheduleId });
+    remove: async (scheduleId: string, version?: number): Promise<void> => {
+      await client.sendRequest("schedule.delete", {
+        schedule_id: scheduleId,
+        ...versionField(version),
+      });
     },
-    history: async (scheduleId: string): Promise<RunRecord[]> =>
+    history: async (scheduleId: string): Promise<ScheduleHistory> =>
       readHistory(
         await client.sendRequest("schedule.history", {
           schedule_id: scheduleId,

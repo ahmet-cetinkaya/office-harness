@@ -2,7 +2,7 @@
 
 use jiff::civil::{date, time};
 use kernel::AgentId;
-use schedule_domain::Target;
+use schedule_domain::{Actor, Changer, FIRST_VERSION, Target};
 
 use super::*;
 use crate::test_support::{HOUR, NOW};
@@ -26,6 +26,9 @@ fn schedule(repeat: Repeat, handled_through: i64) -> Schedule {
         last_missed: None,
         off_reason: None,
         notified_since_success: false,
+        maker: Actor::Person,
+        last_changer: Changer::Person,
+        version: FIRST_VERSION,
     };
     schedule.recompute_next_due(at(handled_through), &TimeZone::UTC);
     schedule

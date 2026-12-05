@@ -9,7 +9,8 @@ use std::time::Duration;
 use access_application::common::interfaces::NonceSource;
 use access_infrastructure::services::RandomNonceSource;
 use axum::Router;
-use schedule_application::services::ScheduleService;
+use schedule_application::common::interfaces::AgentCapSource;
+use schedule_application::services::{ScheduleService, ScheduleServicePorts};
 use schedule_presentation::ScheduleHandlers;
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
@@ -29,6 +30,7 @@ use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
 use super::resume_run::ResumeContext;
 use super::router::build_router;
+use super::schedule_reach::TreeScheduleReach;
 use super::schedule_requests::ScheduleGateway;
 use super::schedule_run::{RunnerParts, ScheduleRunner};
 use super::secret_requests::SecretGateway;
@@ -143,6 +145,7 @@ fn resume_gateway(services: &Services, context: ResumeContext) -> ResumeGateway 
 fn schedule_gateway(
     services: &Services,
     agents: &AgentGateway,
+    hierarchy: &HierarchyGateway,
     context: ResumeContext,
     sweep_gate: &SweepGate,
     events: &EventHub,
@@ -167,6 +170,8 @@ fn schedule_gateway(
         alerts: services.storage_alerts.clone(),
         labels: services.hierarchy.schedule_labels.clone(),
         cap: Arc::clone(&services.schedule.cap),
+        agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
+        agent_settings: Arc::clone(&services.schedule.agent_settings),
         time,
         stopping: stopping.clone(),
         runtime: tokio::runtime::Handle::current(),
@@ -177,6 +182,9 @@ fn schedule_gateway(
         .scheduled_outcomes
         .connect(Arc::new(bridge.clone()));
     agents.connect_schedules(bridge.clone());
+    hierarchy.connect_schedules(bridge.clone());
+    // A delete or a move that the last run missed switches its schedules off now.
+    bridge.forget_removed_targets();
     ScheduleRunner::new(RunnerParts {
         bridge: bridge.clone(),
         store: Arc::clone(&store),
@@ -188,15 +196,17 @@ fn schedule_gateway(
         log: log.clone(),
     })
     .spawn(stopping.clone());
-    let service = ScheduleService::new(
-        Arc::clone(&store),
-        Arc::new(SharedScheduleTime(time)),
-        Arc::clone(&services.schedule.cap),
-        Arc::new(bridge.clone()),
-        Arc::new(TreeParentCheck::new(Arc::clone(&services.hierarchy.tree))),
-        Arc::new(AgentCommandCheck),
-        Arc::new(SharedScheduleTime(time)),
-    );
+    let service = ScheduleService::new(ScheduleServicePorts {
+        store: Arc::clone(&store),
+        clock: Arc::new(SharedScheduleTime(time)),
+        cap: Arc::clone(&services.schedule.cap),
+        agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
+        reach: Arc::new(TreeScheduleReach::new(Arc::clone(&services.hierarchy.tree))),
+        targets: Arc::new(bridge.clone()),
+        parents: Arc::new(TreeParentCheck::new(Arc::clone(&services.hierarchy.tree))),
+        commands: Arc::new(AgentCommandCheck),
+        zone: Arc::new(SharedScheduleTime(time)),
+    });
     ScheduleGateway::new(
         Arc::new(ScheduleHandlers::new(service, Arc::new(bridge.clone()))),
         bridge,
@@ -499,6 +509,7 @@ impl Server {
         let schedules = schedule_gateway(
             services,
             &agents,
+            &hierarchy,
             context,
             &sweep_gate,
             &events,
@@ -530,6 +541,7 @@ impl Server {
             resume,
             temps,
             schedules,
+            schedule_agent_settings: Arc::clone(&services.schedule.agent_settings),
             board,
             board_journal: board_journal(services),
             events,

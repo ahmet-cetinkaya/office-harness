@@ -20,6 +20,7 @@ use tokio::task::spawn_blocking;
 use wire::{CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 
 use super::agent_board::answer_board_request;
+use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
 use super::server_state::ServerState;
@@ -42,8 +43,9 @@ const ALLOWED_REQUESTS: [&str; 10] = [
     "secret.get",
 ];
 
-/// Every request of this family is the person's: an agent that sends one is
-/// told why, and the refusal is recorded (0025/FR-014, D15).
+/// The requests of this family that an agent may send go to the agent schedule
+/// path (0035). Run now and any other type stay the person's: an agent that
+/// sends one is told why, and the refusal is recorded (0025/FR-014, D15).
 const SCHEDULE_PREFIX: &str = "schedule.";
 
 /// The board requests go to their own gateway path: the role, the hold, and
@@ -144,6 +146,8 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         }
     } else if request.kind.starts_with(BOARD_PREFIX) {
         return answer_board_request(state, grant, request).await;
+    } else if is_agent_schedule_request(&request.kind) {
+        return answer_schedule_request(state, grant, request).await;
     } else if request.kind.starts_with(SCHEDULE_PREFIX) {
         Refusal::ScheduleRequest
     } else {

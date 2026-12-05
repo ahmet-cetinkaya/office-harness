@@ -9,7 +9,7 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::Clock;
 use agent_application::common::session_launcher::SessionLauncher;
 use agent_application::common::sign_in_scope::SignInScope;
-use agent_domain::value_objects::SessionId;
+use agent_domain::value_objects::{SessionId, SettingKey};
 use agent_presentation::{AgentHandlers, Handled, REQUEST_PREFIXES};
 use audit_presentation::{ACTIONS_REQUEST, AuditHandlers};
 use hierarchy_application::TreeQuery;
@@ -45,6 +45,8 @@ use crate::sweep::{ServerStopping, SweepGate};
 /// at a time, and apart from the status bridge, so that a delete never
 /// overtakes a slow start, and a stop never races an exit.
 const DELETE_REQUEST: &str = "agent.delete";
+const SET_SETTING_REQUEST: &str = "settings.set";
+const SWITCH_OFF_TEXT: &str = "off";
 const PROJECT_DELETE_REQUEST: &str = "project.delete";
 
 const CREATE_REQUEST: &str = "agent.create";
@@ -348,6 +350,14 @@ impl AgentGateway {
             // And the secret grants (0026/FR-009).
             if let Some(secrets) = &self.secrets {
                 secrets.forget_deleted_agents();
+            }
+        }
+        if switched_agent_schedules_off(request, &response) {
+            // Every agent-made schedule that is on goes off with the setting
+            // (0035/FR-008); the setting is already stored, so a request of an
+            // agent that follows is refused.
+            if let Some(schedules) = self.schedules.get() {
+                schedules.switch_off_agent_schedules();
             }
         }
         if request.kind == DELETE_REQUEST || request.kind == PROJECT_DELETE_REQUEST {
@@ -718,6 +728,18 @@ fn is_temp_create(request: &Request) -> bool {
 /// status lock is taken, which the interrupt holds while it sets the flag.
 fn refused_while_stopping(kind: &str, stopping: bool) -> bool {
     stopping && STARTING_REQUESTS.contains(&kind)
+}
+
+/// True for a kept `settings.set` that leaves the agent schedule switch off.
+/// The answer holds the stored value, so any spelling of off counts.
+fn switched_agent_schedules_off(request: &Request, response: &Response) -> bool {
+    let Response::Success { result, .. } = response else {
+        return false;
+    };
+    request.kind == SET_SETTING_REQUEST
+        && result.get("key").and_then(Value::as_str)
+            == Some(SettingKey::AgentsManageSchedules.as_str())
+        && result.get("value").and_then(Value::as_str) == Some(SWITCH_OFF_TEXT)
 }
 
 #[cfg(test)]

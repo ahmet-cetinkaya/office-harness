@@ -12,7 +12,7 @@ export const LIMIT_MAX = 1000;
 export const LIMIT_INVALID_MESSAGE =
   "a limit is a whole number of at least 1 and at most 1000";
 
-/** The seven limits, in the order the dialog lists them. */
+/** The eight limits, in the order the dialog lists them. */
 export const LIMIT_SETTINGS: readonly LimitSetting[] = [
   {
     key: "limit_directives_per_agent",
@@ -49,6 +49,11 @@ export const LIMIT_SETTINGS: readonly LimitSetting[] = [
     label: "Board changes by one agent",
     defaultValue: 20,
   },
+  {
+    key: "limit_schedule_changes_per_agent",
+    label: "Schedule changes by one agent",
+    defaultValue: 10,
+  },
 ];
 
 /** A temporary agent setting: a whole number in its own range (0020, D2). */
@@ -82,7 +87,10 @@ export const TEMP_SETTINGS: readonly TempSetting[] = [
   },
 ];
 
-/** The schedule cap: how many schedules the office keeps (0025). */
+/**
+ * The schedule cap: how many schedules the office keeps (0025), and how many
+ * schedules one agent keeps (0035).
+ */
 export const SCHEDULE_SETTINGS: readonly TempSetting[] = [
   {
     key: "schedule_cap",
@@ -92,7 +100,33 @@ export const SCHEDULE_SETTINGS: readonly TempSetting[] = [
     max: 200,
     invalidMessage: "schedule_cap is a whole number from 1 to 200",
   },
+  {
+    key: "limit_schedules_per_agent",
+    label: "Schedules kept by one agent",
+    defaultValue: 10,
+    min: 1,
+    max: 50,
+    invalidMessage: "limit_schedules_per_agent is a whole number from 1 to 50",
+  },
 ];
+
+/** The switch that lets CEO and team lead agents manage schedules (0035). */
+export const AGENTS_MANAGE_SCHEDULES_KEY = "agents_manage_schedules";
+export const AGENTS_MANAGE_SCHEDULES_HELP_TEXT =
+  "CEO and team lead agents may make, edit, switch, and delete schedules of their own subtree. Your own schedules stay yours: an agent that changes the target, parent, or text of one switches it off. Turning this off switches off every schedule that an agent made, and only the person can switch such a schedule on again.";
+export const AGENTS_MANAGE_SCHEDULES_ON_TEXT =
+  "On: agents may manage schedules.";
+export const AGENTS_MANAGE_SCHEDULES_OFF_TEXT =
+  "Off: agents cannot manage schedules.";
+
+/** A stored value that is not "off" reads as on, the default. */
+export function agentsManageSchedulesOf(stored: string): boolean {
+  return stored !== "off";
+}
+
+export function agentsManageSchedulesValue(isOn: boolean): string {
+  return isOn ? "on" : "off";
+}
 
 /** Every setting that the limits dialog stores, rate limits first. */
 export const ALL_LIMIT_SETTINGS: readonly {

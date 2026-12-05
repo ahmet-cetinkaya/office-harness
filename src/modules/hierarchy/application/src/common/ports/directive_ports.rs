@@ -119,6 +119,13 @@ pub enum ScheduledOutcome {
 /// once per entry, after the entry left the queue.
 pub trait ScheduledOutcomes: Send + Sync {
     fn settled(&self, run_id: i64, outcome: ScheduledOutcome);
+
+    /// Why the directive of a run may no longer be typed, asked before each
+    /// delivery: the schedule's maker lost standing while the directive
+    /// waited. `None` lets it go on.
+    fn refusal(&self, _run_id: i64) -> Option<String> {
+        None
+    }
 }
 
 /// Tells the office that a target received a directive: the text is in its

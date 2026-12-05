@@ -15,11 +15,12 @@ use hierarchy_application::common::ports::{ScheduledOutcome, ScheduledOutcomes};
 use hierarchy_application::{
     HoldService, TreeQuery, commands::send_directive::SendDirectiveHandler,
 };
+use hierarchy_domain::TreeRow;
 use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{
-    RunNow, ScheduleCapSource, ScheduleStore, TargetCheck,
+    AgentCapSource, RunNow, ScheduleCapSource, ScheduleStore, TargetCheck,
 };
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, RunResult, RunVia};
 use schedule_application::services::{
@@ -30,9 +31,10 @@ use schedule_presentation::schedule_changed_event;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+use super::schedule_maker::is_loss_notice;
 use super::{
-    NotificationBridge, ScheduleLabels, ScheduleTime, SleepingAgents, lasting_agent,
-    take_recorded_events,
+    NotificationBridge, ScheduleAgentSettings, ScheduleLabels, ScheduleTime, SleepingAgents,
+    lasting_agent, take_recorded_events,
 };
 use crate::bootstrap::{SERVER_STOPPED, ServerLog, StorageAlerts};
 use crate::server::{EventHub, ResumeContext};
@@ -58,10 +60,21 @@ pub struct ScheduleParts {
     pub alerts: StorageAlerts,
     pub labels: ScheduleLabels,
     pub cap: Arc<dyn ScheduleCapSource>,
+    pub agent_cap: Arc<dyn AgentCapSource>,
+    /// The agent switch, which each run of an agent-made schedule reads.
+    pub agent_settings: Arc<ScheduleAgentSettings>,
     pub time: &'static dyn ScheduleTime,
     pub stopping: watch::Receiver<bool>,
     pub runtime: Handle,
     pub log: ServerLog,
+}
+
+/// A run whose directive waits: the schedule as the run began, so the
+/// checks before delivery judge the run and not a later edit, and the target
+/// the directive goes to.
+struct WaitingRun {
+    schedule: Schedule,
+    target: AgentId,
 }
 
 #[derive(Default)]
@@ -74,9 +87,10 @@ struct BridgeState {
     /// two runs of one schedule never both pass the check (FR-008).
     starts: Mutex<()>,
     /// The runs whose directive waits in a queue, by run id, with the
-    /// schedule and the target: a run settles also after its schedule is
-    /// deleted, and its entries still name the schedule.
-    waiting: Mutex<HashMap<i64, (ScheduleId, AgentId)>>,
+    /// schedule as the run saw it and the target: a run settles also after
+    /// its schedule is deleted or changed, and its entries still name the
+    /// schedule.
+    waiting: Mutex<HashMap<i64, WaitingRun>>,
 }
 
 /// The schedule module's side of the office: starts the runs of due times and
@@ -214,36 +228,65 @@ impl ScheduleBridge {
 
     /// Switches off, with the off reason, every schedule whose target (for a
     /// new-temp schedule, its parent) no longer exists, and notifies once
-    /// (0025/FR-010, 0034/FR-006). It runs after each delete, a subtree delete
-    /// and the end of a temp included, and is idempotent. The end of a temp
-    /// that a new-temp schedule made is no loss: that schedule has no target.
+    /// (0025/FR-010, 0034/FR-006). An agent-made schedule that is on is also
+    /// switched off when its maker is gone, is no longer a CEO or team lead, or
+    /// no longer has the target or the parent in its subtree, and that reason
+    /// comes first (0035 D10). It runs after each delete, a subtree delete
+    /// and the end of a temp included, and after each delete of a team, and is
+    /// idempotent. The end of a temp that a new-temp schedule made is no loss:
+    /// that schedule has no target.
     pub fn forget_removed_targets(&self) {
         let _locked = self.lock_schedules();
         let schedules = match self.parts.store.list() {
             Ok(schedules) => schedules,
             Err(error) => return self.report_storage(&error),
         };
-        for schedule in schedules
-            .iter()
-            .filter(|schedule| self.has_lost_its_agent(schedule))
-        {
-            self.switch_off_for_removed_target(schedule);
+        let rows = self.rows_for_maker_scan();
+        for schedule in &schedules {
+            match self.loss_of_maker(schedule, rows.as_deref()) {
+                Some(loss) => {
+                    self.switch_off_by_office(schedule, loss.reason, loss.notice);
+                }
+                None if self.has_lost_its_agent(schedule) => {
+                    self.switch_off_for_removed_target(schedule);
+                }
+                None => {}
+            }
+        }
+    }
+
+    /// The tree for the maker scan, or `None` after a failed read: the scan
+    /// then leaves the makers to the check before each run.
+    fn rows_for_maker_scan(&self) -> Option<Vec<TreeRow>> {
+        match self.parts.tree.store_snapshot() {
+            Ok(rows) => Some(rows),
+            Err(error) => {
+                self.parts
+                    .log
+                    .error(&format!("the maker scan cannot read the tree: {error}"));
+                None
+            }
         }
     }
 
     /// True while the agent that the schedule follows is gone and the
-    /// schedule is not yet off for that reason.
+    /// schedule is not yet off for that reason. A reason of the office stays:
+    /// it comes first (0035 D6b, D10).
     fn has_lost_its_agent(&self, schedule: &Schedule) -> bool {
-        let (agent, own_reason) = match &schedule.target {
-            Target::Agent(target) => (*target, OffReason::TargetDeleted),
-            Target::NewTemp(template) => (template.parent, OffReason::ParentRemoved),
-        };
-        schedule.off_reason != Some(own_reason) && self.target_is_gone(agent)
+        let (agent, own_reason) = followed_agent(schedule);
+        let keeps_reason =
+            schedule.off_reason == Some(own_reason) || has_office_off_reason(schedule);
+        !keeps_reason && self.target_is_gone(agent)
     }
 
     /// Switches one schedule off because its target, or the parent of a
-    /// new-temp schedule, is gone. The caller holds the schedule lock.
+    /// new-temp schedule, is gone. A schedule that is off for a reason of the
+    /// office stays as it is, so that fixing the target later cannot let an
+    /// agent switch it on. The caller holds the schedule lock.
     pub(super) fn switch_off_for_removed_target(&self, schedule: &Schedule) {
+        if has_office_off_reason(schedule) {
+            return;
+        }
         let (reason, notice) = match schedule.target {
             Target::Agent(_) => (OffReason::TargetDeleted, TARGET_REMOVED_NOTICE),
             Target::NewTemp(_) => (OffReason::ParentRemoved, PARENT_REMOVED_NOTICE),
@@ -262,7 +305,7 @@ impl ScheduleBridge {
         }
     }
 
-    fn target_is_gone(&self, target: AgentId) -> bool {
+    pub(super) fn target_is_gone(&self, target: AgentId) -> bool {
         matches!(self.parts.agents.find(target), Ok(None))
     }
 
@@ -354,12 +397,16 @@ impl ScheduleBridge {
         }
     }
 
-    pub(super) fn register_waiting(&self, run: RunId, schedule: ScheduleId, target: AgentId) {
+    pub(super) fn register_waiting(&self, run: RunId, schedule: &Schedule, target: AgentId) {
+        let waiting = WaitingRun {
+            schedule: schedule.clone(),
+            target,
+        };
         self.state
             .waiting
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(run.0, (schedule, target));
+            .insert(run.0, waiting);
     }
 
     pub(super) fn forget_waiting(&self, run: RunId) {
@@ -370,7 +417,16 @@ impl ScheduleBridge {
             .remove(&run.0);
     }
 
-    fn take_waiting(&self, run: i64) -> Option<(ScheduleId, AgentId)> {
+    fn waiting_schedule(&self, run: i64) -> Option<Schedule> {
+        self.state
+            .waiting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&run)
+            .map(|waiting| waiting.schedule.clone())
+    }
+
+    fn take_waiting(&self, run: i64) -> Option<WaitingRun> {
         self.state
             .waiting
             .lock()
@@ -396,12 +452,18 @@ impl RunNow for ScheduleBridge {
 }
 
 impl ScheduledOutcomes for ScheduleBridge {
+    fn refusal(&self, run_id: i64) -> Option<String> {
+        let schedule = self.waiting_schedule(run_id)?;
+        self.waiting_refusal(&schedule)
+    }
+
     /// The queue's word on a scheduled directive that had waited. It runs on
     /// the delivery thread, inside the queue's own record-and-publish.
     fn settled(&self, run_id: i64, outcome: ScheduledOutcome) {
-        let Some((schedule_id, target)) = self.take_waiting(run_id) else {
+        let Some(WaitingRun { schedule, target }) = self.take_waiting(run_id) else {
             return;
         };
+        let schedule_id = schedule.id;
         let label = self.parts.labels.get(schedule_id);
         let name = label.as_deref().unwrap_or_default();
         let (result, reason) = match outcome {
@@ -489,13 +551,30 @@ fn new_temp_subject(parent: Option<&str>, temp: Option<&LastTemp>) -> String {
 
 /// True for the results that FR-011 tells the person about. A hold refusal is
 /// told apart before this call; a withdrawal or a failure at a server stop is
-/// not news, because the person stopped the server.
+/// not news, because the person stopped the server, and neither is one for a
+/// loss that the switch off told already.
 fn notifies(result: RunResult, reason: Option<&str>) -> bool {
     match result {
         RunResult::Skipped | RunResult::Refused | RunResult::Unsubmitted => true,
         RunResult::Failed => reason != Some(SETTLED_AT_START_REASON),
-        RunResult::Withdrawn => reason != Some(SERVER_STOPPED),
+        RunResult::Withdrawn => {
+            reason != Some(SERVER_STOPPED) && !reason.is_some_and(is_loss_notice)
+        }
         RunResult::Submitted | RunResult::Waiting | RunResult::Missed => false,
+    }
+}
+
+/// True while the schedule is off for a reason that only the person clears.
+fn has_office_off_reason(schedule: &Schedule) -> bool {
+    schedule.off_reason.is_some_and(OffReason::is_office_off)
+}
+
+/// The agent that a schedule follows, with the reason that its removal
+/// gives: the target, or the parent of a new-temp schedule.
+pub(super) fn followed_agent(schedule: &Schedule) -> (AgentId, OffReason) {
+    match &schedule.target {
+        Target::Agent(target) => (*target, OffReason::TargetDeleted),
+        Target::NewTemp(template) => (template.parent, OffReason::ParentRemoved),
     }
 }
 

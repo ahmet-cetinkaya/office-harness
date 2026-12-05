@@ -1,6 +1,6 @@
 ---
-status: draft
-spec: specs/changes/0035-agent-schedules/SPEC.md
+status: completed
+spec: specs/changes/archive/0035-agent-schedules/SPEC.md
 commits: per-task
 ---
 
@@ -26,7 +26,7 @@ A CEO or team lead agent gets a schedule request path on its own connection: rea
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0035-agent-schedules/SPEC.md`, proven by unit, wire, and e2e tests, with CI green on Linux, macOS, and Windows.
+Every FR, SC, and PB of `specs/changes/archive/0035-agent-schedules/SPEC.md`, proven by unit, wire, and e2e tests, with CI green on Linux, macOS, and Windows.
 
 ## Context
 
@@ -49,6 +49,7 @@ Abbreviations: `M/` = `src/modules`, `H/` = `src/apps/office-harnessd/src`, `D/`
 - **D4 Agent route.** `agent_call.rs` routes `schedule.` to a new `H/server/agent_schedules.rs`, written like `agent_board.rs`: kind allow list `schedule.list|save|switch|delete` (`run_now` and anything else is refused as today), smuggled actor refused, fresh tree snapshot, role check (member or no role refused), the agent switch (D5) before anything, `read_refusal` for a read, a reserved slot for a change that is given back when nothing was kept, refusal journaled through `journal_refusal`. The old fixed refusal stays only for `run_now` and unknown verbs.
 - **D5 Settings.** `agents_manage_schedules` (`on`/`off`, default on, parsed with `parse_switch`), `limit_schedule_changes_per_agent` (default 10, range 1 to 1000 like the other limits), `limit_schedules_per_agent` (default 10, range 1 to 50). A new `LimitKind::ScheduleChange` window in `rate_windows`, read through `rate_limit_source`. The cap per agent counts schedules whose maker id is the agent, checked in the repository write lock with the schedule cap so two requests cannot pass together.
 - **D6 Changes and switches.** The service gets a `Requester { Person | Agent{id,name} }` on `save`, `switch`, `delete`. Rules at the service, host verdict through the port: (a) a version older than the stored one, or a deleted schedule, gives `Conflict` (FR-005; the person's window sends the version it displayed, and an absent version from the person is accepted so old clients keep working, but an agent change of an existing schedule without a version is refused with that reason, as the board route does, and a new make names none); (b) an agent may not switch on a schedule of the person or a schedule with an office off reason; it may switch off, and may switch on its own agent-made schedule or one made below it that is not office-off; (c) FR-010: an agent edit of the target, the new-temp parent (a deliberate widening of the spec's wording, so an agent cannot move a person's new-temp schedule under another lead without the person), or the directive text of a schedule of the person that is on switches it off with the off reason `ChangedByAgent`; another field keeps the switch; (d) a make by an agent is validated like the person's, with target in the subtree (FR-003), and may be made on (owner answer 2); (e) every kept change sets `last_changer`, raises the version, and appends to `schedule_changes`.
+- **D6b Person switch-off sticks (decided 2026-12-04).** When the person switches off an agent-made schedule it gets the office-off reason `SwitchedOffByPerson`; an agent cannot switch it on, the person's switch-on clears it. A switch-off by a lead is not office-off. The person's save keeps this too: an edit that leaves a schedule off keeps its office-off reason, and an edit that switches a running agent-made schedule off sets `SwitchedOffByPerson`; a broken-field reason clears as before. An agent does not delete a schedule with any office-off reason: the service refuses with `DeleteRefused` (reason and "ask the person" in the text), and the person deletes it or switches it on (decided 2026-12-05).
 - **D6a Off reasons.** `OffReason` gains `AgentSwitchOff`, `MakerGone`, `MakerRole`, `OutOfSubtree`, `ChangedByAgent`. The first four on an agent-made schedule are office-off; `ChangedByAgent` is office-off for the person's schedule; the person alone switches these on.
 - **D7 Record and notice.** Each kept agent change writes one action record entry with the agent as actor (new `ActionKind::ScheduleChange`, detail `schedule "<name>" <kind> (<fields>)`), shown in the agent's details, and one schedule notification (via `notify_once`'s sibling that is not de-duplicated, because FR-007 wants one per change) naming the agent, the schedule, and the change, and no Needs you item. A refusal is recorded by `journal_refusal`.
 - **D8 Kill switch.** On the setting going off, the host switches off every agent-made schedule that is on with `AgentSwitchOff`, one notification each, bumps their versions, leaves the person's schedules as they are, and refuses every agent schedule request. Going on switches nothing on (FR-008). The setting is read per request, so it takes effect at once.
@@ -114,22 +115,22 @@ Done when: every SC has evidence and the link check passes.
 
 ## Traceability
 
-| Criterion | Tasks | Evidence |
-|---|---|---|
-| FR-001 | T3, T4 | SC-001 wire test |
-| FR-002 | T2, T3 | SC-002, SC-003 wire tests |
-| FR-003 (subtree-only privilege) | T3, T4 | SC-003, SC-004, SC-005 rename-reuse test |
-| FR-004 | T1, T2, T3 | SC-003 limit cases, T2 window tests |
-| FR-005 | T1, T3, T7 | SC-004 stale-version trials, e2e conflict |
-| FR-006 | T1, T7 | persistence tests, e2e text |
-| FR-007 (audit trail) | T6 | SC-007, notice counts in SC-001, SC-009 |
-| FR-008 | T4 | SC-005 |
-| FR-009 | T5 | SC-006 |
-| FR-010 (person-only switch-on) | T4 | SC-009 |
-| SC-001 to SC-009 | as named | named wire tests |
-| PB-1, PB-2, PB-3, SC-008 | T5 | 0025 and 0034 tests unchanged |
-| PB-4 | T3 | 0 terminal input assertions |
-| PB-5 | T4 | the person's own actions test |
+| Criterion                       | Tasks      | Evidence                                  |
+| ------------------------------- | ---------- | ----------------------------------------- |
+| FR-001                          | T3, T4     | SC-001 wire test                          |
+| FR-002                          | T2, T3     | SC-002, SC-003 wire tests                 |
+| FR-003 (subtree-only privilege) | T3, T4     | SC-003, SC-004, SC-005 rename-reuse test  |
+| FR-004                          | T1, T2, T3 | SC-003 limit cases, T2 window tests       |
+| FR-005                          | T1, T3, T7 | SC-004 stale-version trials, e2e conflict |
+| FR-006                          | T1, T7     | persistence tests, e2e text               |
+| FR-007 (audit trail)            | T6         | SC-007, notice counts in SC-001, SC-009   |
+| FR-008                          | T4         | SC-005                                    |
+| FR-009                          | T5         | SC-006                                    |
+| FR-010 (person-only switch-on)  | T4         | SC-009                                    |
+| SC-001 to SC-009                | as named   | named wire tests                          |
+| PB-1, PB-2, PB-3, SC-008        | T5         | 0025 and 0034 tests unchanged             |
+| PB-4                            | T3         | 0 terminal input assertions               |
+| PB-5                            | T4         | the person's own actions test             |
 
 ## Verification
 

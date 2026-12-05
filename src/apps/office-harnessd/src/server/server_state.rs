@@ -11,7 +11,7 @@ use hierarchy_application::queries::tree::TreeQuery;
 use kernel::TextRedactor;
 use tokio::sync::{Semaphore, watch};
 
-use crate::bridges::{BoardJournal, DirectiveJournalBridge};
+use crate::bridges::{BoardJournal, DirectiveJournalBridge, ScheduleAgentSettings};
 
 use super::agent_requests::AgentGateway;
 use super::board_requests::BoardGateway;
@@ -81,6 +81,9 @@ pub struct ServerState {
     /// The user's `schedule.*` requests (0025). The agent connection never
     /// routes requests to it; the agent-call gateway refuses them.
     pub schedules: ScheduleGateway,
+    /// The office settings that decide what an agent may do with schedules
+    /// (0035).
+    pub schedule_agent_settings: Arc<ScheduleAgentSettings>,
     /// The `board.*` requests (0027). The user's connection routes them here;
     /// the agent connection reaches it only through the agent board path
     /// (0030), after the role, hold, and limit checks.

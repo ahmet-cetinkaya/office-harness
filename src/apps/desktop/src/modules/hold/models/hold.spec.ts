@@ -10,6 +10,8 @@ import {
   type Hold,
 } from "./hold";
 import {
+  agentsManageSchedulesOf,
+  agentsManageSchedulesValue,
   firstLimitProblem,
   LIMIT_INVALID_MESSAGE,
   LIMIT_SETTINGS,
@@ -17,6 +19,7 @@ import {
   SCHEDULE_SETTINGS,
   TEMP_SETTINGS,
   tempProblem,
+  type TempSetting,
 } from "./limits";
 
 const ada: Hold = { agent_id: "ada", set_by: "user", since: 1 };
@@ -109,19 +112,45 @@ describe("limit rows", () => {
   });
 
   test("the secret reads limit is listed before the board limit, defaulting to 20 (0026)", () => {
-    expect(LIMIT_SETTINGS.at(-2)).toEqual({
+    expect(LIMIT_SETTINGS.at(-3)).toEqual({
       key: "limit_secret_reads_per_agent",
       label: "Reads of secrets by one agent",
       defaultValue: 20,
     });
   });
 
-  test("the board changes limit is listed last, defaulting to 20 (0030)", () => {
-    expect(LIMIT_SETTINGS.at(-1)).toEqual({
+  test("the board changes limit is listed before the schedule changes limit, defaulting to 20 (0030)", () => {
+    expect(LIMIT_SETTINGS.at(-2)).toEqual({
       key: "limit_board_changes_per_agent",
       label: "Board changes by one agent",
       defaultValue: 20,
     });
+  });
+
+  test("the schedule changes limit is listed last, defaulting to 10 per 60 seconds (0035)", () => {
+    expect(LIMIT_SETTINGS.at(-1)).toEqual({
+      key: "limit_schedule_changes_per_agent",
+      label: "Schedule changes by one agent",
+      defaultValue: 10,
+    });
+  });
+
+  test("the schedules per agent limit is a whole number from 1 to 50 (0035)", () => {
+    const setting = SCHEDULE_SETTINGS.find(
+      (item) => item.key === "limit_schedules_per_agent",
+    );
+    expect(setting?.defaultValue).toBe(10);
+    expect(tempProblem("50", setting as TempSetting)).toBeNull();
+    expect(tempProblem("51", setting as TempSetting)).not.toBeNull();
+    expect(tempProblem("0", setting as TempSetting)).not.toBeNull();
+  });
+
+  test("the agent switch reads on unless it is stored as off (0035)", () => {
+    expect(agentsManageSchedulesOf("")).toBe(true);
+    expect(agentsManageSchedulesOf("on")).toBe(true);
+    expect(agentsManageSchedulesOf("off")).toBe(false);
+    expect(agentsManageSchedulesValue(false)).toBe("off");
+    expect(agentsManageSchedulesValue(true)).toBe("on");
   });
 });
 

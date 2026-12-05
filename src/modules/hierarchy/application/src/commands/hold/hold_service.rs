@@ -52,6 +52,14 @@ pub struct BoardSlot {
     taken_at: Timestamp,
 }
 
+/// The schedule-change slot that `reserve_schedule_change` took. Handing it
+/// back frees that reservation's own entry, and no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScheduleSlot {
+    caller: AgentId,
+    taken_at: Timestamp,
+}
+
 /// Why `guard` refused an agent action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuardRefusal {
@@ -261,8 +269,35 @@ impl HoldService {
             .release_board_change(slot.caller, slot.taken_at);
     }
 
-    /// The reason a hold would refuse `caller` to read the board now, or
-    /// `None`. A read counts toward no limit and feeds no automatic hold.
+    /// Checks one schedule change by an agent like `reserve_board_change`
+    /// does, and returns the slot it took. The caller hands the slot to
+    /// `release_schedule_change` when the request kept nothing, so the limit
+    /// counts kept changes only (0035 D5).
+    ///
+    /// # Errors
+    /// A `GuardRefusal` with the hold reason, or the limit and its value.
+    pub fn reserve_schedule_change(
+        &self,
+        caller: AgentId,
+        rows: &[TreeRow],
+    ) -> Result<ScheduleSlot, GuardRefusal> {
+        match self.decide(caller, AgentAction::ScheduleChange, None, rows) {
+            Ok(taken_at) => Ok(ScheduleSlot { caller, taken_at }),
+            Err(refused) => Err(self.refuse(caller, refused)),
+        }
+    }
+
+    /// Gives back a slot of `reserve_schedule_change` for a request that kept
+    /// nothing.
+    pub fn release_schedule_change(&self, slot: ScheduleSlot) {
+        self.locked()
+            .windows
+            .release_schedule_change(slot.caller, slot.taken_at);
+    }
+
+    /// The reason a hold would refuse `caller` to read the board or the
+    /// schedules now, or `None`. A read counts toward no limit and feeds no
+    /// automatic hold.
     #[must_use]
     pub fn read_refusal(&self, caller: AgentId, rows: &[TreeRow]) -> Option<String> {
         hold_refusal(&self.locked().holds, rows, caller, None).map(|refusal| refusal.to_string())

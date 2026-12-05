@@ -2,4 +2,4 @@
 
 mod hold_service;
 
-pub use hold_service::{BoardSlot, GuardRefusal, HoldService, HoldsView};
+pub use hold_service::{BoardSlot, GuardRefusal, HoldService, HoldsView, ScheduleSlot};

@@ -50,9 +50,9 @@ describe("creatorText", () => {
     );
   });
 
-  test("a schedule with a label reads as the label and the person", () => {
+  test("a schedule with a label reads as the label and its kind", () => {
     expect(creatorText("schedule:0a1b2c3d-1111", agents, "nightly")).toBe(
-      "nightly (schedule, made by the person)",
+      "nightly (schedule)",
     );
     expect(creatorText("user", agents, "nightly")).toBe("the person");
   });

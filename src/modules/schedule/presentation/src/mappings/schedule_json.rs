@@ -3,8 +3,8 @@
 use kernel::ScheduleId;
 use schedule_application::common::models::ScheduleRun;
 use schedule_domain::{
-    FieldError, LastTemp, PARENT_FIELD, Rule, Schedule, TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD,
-    Target,
+    Actor, Changer, FieldError, LastTemp, PARENT_FIELD, Rule, Schedule, ScheduleChange,
+    TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD, Target,
 };
 use serde_json::{Map, Value, json};
 use wire::Event;
@@ -43,6 +43,39 @@ pub fn schedule_json(schedule: &Schedule) -> Value {
         "last_handled_due": millis(schedule.last_handled_due),
         "last_missed": millis(schedule.last_missed),
         "off_reason": schedule.off_reason.map(schedule_domain::OffReason::as_str),
+        "maker": maker_json(&schedule.maker),
+        "last_changer": changer_json(&schedule.last_changer),
+        "version": schedule.version,
+    })
+}
+
+fn maker_json(maker: &Actor) -> Value {
+    match maker {
+        Actor::Person => json!({"kind": "person"}),
+        Actor::Agent { id, name } => {
+            json!({"kind": "agent", "agent_id": id.to_string(), "name": name})
+        }
+    }
+}
+
+fn changer_json(changer: &Changer) -> Value {
+    match changer {
+        Changer::Person => json!({"kind": "person"}),
+        Changer::Office => json!({"kind": "office"}),
+        Changer::Agent { id, name } => {
+            json!({"kind": "agent", "agent_id": id.to_string(), "name": name})
+        }
+    }
+}
+
+/// The wire form of one kept change in the schedule's list of changes.
+#[must_use]
+pub fn change_json(change: &ScheduleChange) -> Value {
+    json!({
+        "at": change.at.as_unix_millis(),
+        "changer": changer_json(&change.changer),
+        "kind": change.kind.as_str(),
+        "fields": change.fields,
     })
 }
 

@@ -29,6 +29,8 @@ pub enum AgentAction {
     End,
     /// The person dismissed the finished entry of an ended temp (0020).
     Dismiss,
+    /// An agent changed a schedule of its subtree (0035).
+    ScheduleChange,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

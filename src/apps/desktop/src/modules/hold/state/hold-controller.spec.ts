@@ -181,9 +181,11 @@ describe("hold controller", () => {
       limit_reports_per_agent: "5",
       limit_secret_reads_per_agent: "20",
       limit_board_changes_per_agent: "20",
+      limit_schedule_changes_per_agent: "10",
       temp_cap: "8",
       temp_idle_minutes: "30",
       schedule_cap: "50",
+      limit_schedules_per_agent: "10",
     });
   });
 
@@ -199,9 +201,11 @@ describe("hold controller", () => {
       limit_reports_per_agent: "5",
       limit_secret_reads_per_agent: "20",
       limit_board_changes_per_agent: "20",
+      limit_schedule_changes_per_agent: "10",
       temp_cap: "8",
       temp_idle_minutes: "30",
       schedule_cap: "50",
+      limit_schedules_per_agent: "10",
     });
 
     expect(failure).toBe(
@@ -260,9 +264,11 @@ describe("hold controller", () => {
       limit_reports_per_agent: "5",
       limit_secret_reads_per_agent: "20",
       limit_board_changes_per_agent: "20",
+      limit_schedule_changes_per_agent: "10",
       temp_cap: "8",
       temp_idle_minutes: "30",
       schedule_cap: "50",
+      limit_schedules_per_agent: "10",
     });
 
     expect(failure).toBe(
@@ -272,5 +278,22 @@ describe("hold controller", () => {
       "limit_directives_per_agent=12",
       "limit_directives_per_target=4",
     ]);
+  });
+
+  test("the agent switch reads on by default and saves as on or off (0035)", async () => {
+    const stored: Record<string, string> = {};
+    const { client } = fakeClient((kind, fields) => {
+      if (kind === "settings.set") {
+        stored[String(fields?.key)] = String(fields?.value);
+        return undefined;
+      }
+      return { key: fields?.key, value: stored[String(fields?.key)] ?? "" };
+    });
+    const { controller } = observe(client);
+
+    expect(await controller.readAgentsManageSchedules()).toBe(true);
+    expect(await controller.saveAgentsManageSchedules(false)).toBeNull();
+    expect(stored).toEqual({ agents_manage_schedules: "off" });
+    expect(await controller.readAgentsManageSchedules()).toBe(false);
   });
 });

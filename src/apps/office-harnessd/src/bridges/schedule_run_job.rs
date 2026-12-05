@@ -37,8 +37,10 @@ pub(super) struct Ended {
     pub(super) result: RunResult,
     pub(super) reason: Option<String>,
     pub(super) queue_entry: Option<String>,
-    /// A hold refused the run: the person set the hold, so no notification.
-    pub(super) is_hold_refusal: bool,
+    /// The run needs no notification of its own: a hold refused it (the person
+    /// set the hold), or the office switched the schedule off and told the
+    /// person then.
+    pub(super) needs_no_notice: bool,
     /// The temp that a run of a new-temp schedule created, if it got so far.
     pub(super) temp: Option<LastTemp>,
 }
@@ -49,7 +51,7 @@ impl Ended {
             result,
             reason: Some(reason.into()),
             queue_entry: None,
-            is_hold_refusal: false,
+            needs_no_notice: false,
             temp: None,
         }
     }
@@ -64,8 +66,16 @@ impl Ended {
 
     pub(super) fn refused_by_hold(reason: String) -> Self {
         Self {
-            is_hold_refusal: true,
+            needs_no_notice: true,
             ..Self::with_reason(RunResult::Refused, reason)
+        }
+    }
+
+    /// The run was not made because the office switched the schedule off.
+    pub(super) fn switched_off(reason: &'static str) -> Self {
+        Self {
+            needs_no_notice: true,
+            ..Self::skipped(reason)
         }
     }
 
@@ -74,7 +84,7 @@ impl Ended {
             result: RunResult::Submitted,
             reason: None,
             queue_entry: None,
-            is_hold_refusal: false,
+            needs_no_notice: false,
             temp: None,
         }
     }
@@ -127,9 +137,13 @@ impl ScheduleBridge {
             .map_err(|error| format!("the run task failed: {error}"))
     }
 
-    /// The run of the schedule's kind: an agent schedule follows its target,
+    /// The check of the maker of an agent-made schedule, then the run of the
+    /// schedule's kind: an agent schedule follows its target,
     /// a new-temp schedule makes its temp (`temp_run_job.rs`).
     async fn walk(&self, schedule: &Schedule, run: RunId) -> Ended {
+        if let Some(ended) = self.recheck_maker(schedule).await {
+            return ended;
+        }
         match &schedule.target {
             Target::Agent(target) => self.walk_agent(schedule, run, *target).await,
             Target::NewTemp(template) => self.run_new_temp(schedule, template, run).await,
@@ -211,14 +225,13 @@ impl ScheduleBridge {
     /// An asleep target: the hold first, then the wake as the schedule, then
     /// the directive when the agent runs again (FR-010).
     async fn wake_then_queue(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
-        let held = self
-            .blocking(move |bridge| bridge.hold_refusal(target))
+        let owned = schedule.clone();
+        let stopped = self
+            .blocking(move |bridge| bridge.ended_before_side_effect(&owned, target))
             .await
-            .and_then(|checked| checked);
-        match held {
-            Ok(Some(reason)) => return Ended::refused_by_hold(reason),
-            Ok(None) => {}
-            Err(message) => return Ended::failed(message),
+            .unwrap_or_else(|message| Some(Ended::failed(message)));
+        if let Some(ended) = stopped {
+            return ended;
         }
         let woke = self
             .parts
@@ -280,13 +293,25 @@ impl ScheduleBridge {
         }
     }
 
+    /// What ends a run right before it wakes or queues anything: the maker
+    /// lost standing since the run began (FR-009), or a hold refuses the
+    /// target. `None` lets the run go on.
+    fn ended_before_side_effect(&self, schedule: &Schedule, target: AgentId) -> Option<Ended> {
+        if let Some(ended) = self.maker_ended(schedule) {
+            return Some(ended);
+        }
+        match self.hold_refusal(target) {
+            Ok(Some(reason)) => Some(Ended::refused_by_hold(reason)),
+            Ok(None) => None,
+            Err(message) => Some(Ended::failed(message)),
+        }
+    }
+
     /// The hold check at the start, then the queue, which checks again and
     /// takes the slot of the schedule window.
     fn queue_blocking(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
-        match self.hold_refusal(target) {
-            Ok(Some(reason)) => return Ended::refused_by_hold(reason),
-            Ok(None) => {}
-            Err(message) => return Ended::failed(message),
+        if let Some(ended) = self.ended_before_side_effect(schedule, target) {
+            return ended;
         }
         let directive = ScheduledDirective {
             schedule: schedule.id,
@@ -296,7 +321,7 @@ impl ScheduleBridge {
         };
         // Registered first: the delivery thread may settle the entry before
         // this call returns.
-        self.register_waiting(run, schedule.id, target);
+        self.register_waiting(run, schedule, target);
         let outcome = {
             let _actor = ActorScope::enter_labeled(Actor::Schedule(schedule.id), &*schedule.name);
             drop(take_recorded_events());
@@ -323,7 +348,7 @@ impl ScheduleBridge {
     fn ended_by(&self, error: &HierarchyApplicationError, target: AgentId) -> Ended {
         match error {
             HierarchyApplicationError::Refused(reason) => Ended {
-                is_hold_refusal: matches!(self.hold_refusal(target), Ok(Some(_))),
+                needs_no_notice: matches!(self.hold_refusal(target), Ok(Some(_))),
                 ..Ended::with_reason(RunResult::Refused, reason.clone())
             },
             HierarchyApplicationError::Invalid(_) => Ended::skipped(error.to_string()),
@@ -349,7 +374,7 @@ impl ScheduleBridge {
         }
         self.record_result(schedule, ended);
         let _locked = self.lock_schedules();
-        if ended.is_hold_refusal {
+        if ended.needs_no_notice {
             self.publish_changed(schedule.id);
         } else {
             self.after_result(

@@ -6,11 +6,12 @@ use jiff::tz::TimeZone;
 use kernel::{AgentId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{
-    CommandCheck, ParentCheck, ParentStanding, ScheduleCapSource, ScheduleClock, ScheduleStore,
-    TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, ParentStanding, ReachView, SaveLimits,
+    ScheduleCapSource, ScheduleClock, ScheduleReach, ScheduleStore, TargetCheck,
 };
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, ScheduleRun};
-use schedule_domain::{LastTemp, Schedule, ScheduleCap, ZoneSource};
+use schedule_application::services::ScheduleServicePorts;
+use schedule_domain::{Actor, LastTemp, Schedule, ScheduleCap, ScheduleChange, Target, ZoneSource};
 use serde_json::{Map, json};
 use wire::ErrorCode;
 
@@ -60,7 +61,24 @@ impl ScheduleStore for MemorySchedules {
         Ok(())
     }
 
-    fn delete(&self, id: ScheduleId) -> Result<bool, ScheduleApplicationError> {
+    fn save_change(
+        &self,
+        schedule: &Schedule,
+        _change: &ScheduleChange,
+        limits: SaveLimits,
+    ) -> Result<(), ScheduleApplicationError> {
+        self.save(schedule, limits.cap)
+    }
+
+    fn changes(&self, _id: ScheduleId) -> Result<Vec<ScheduleChange>, ScheduleApplicationError> {
+        Ok(Vec::new())
+    }
+
+    fn delete(
+        &self,
+        id: ScheduleId,
+        _expected_version: Option<u32>,
+    ) -> Result<bool, ScheduleApplicationError> {
         let mut rows = self.rows();
         let before = rows.len();
         rows.retain(|row| row.id != id);
@@ -113,6 +131,29 @@ struct Cap(u32);
 impl ScheduleCapSource for Cap {
     fn cap(&self) -> ScheduleCap {
         ScheduleCap::new(i64::from(self.0)).unwrap_or_default()
+    }
+}
+
+struct AgentCap;
+
+impl AgentCapSource for AgentCap {
+    fn per_agent_cap(&self) -> u32 {
+        10
+    }
+}
+
+/// These tests ask as the person, who needs no reach.
+struct NoReach;
+
+impl ScheduleReach for NoReach {
+    fn view(&self) -> Box<dyn ReachView + '_> {
+        Box::new(Self)
+    }
+}
+
+impl ReachView for NoReach {
+    fn reaches(&self, _agent: AgentId, _target: &Target, _maker: &Actor) -> bool {
+        false
     }
 }
 
@@ -192,15 +233,17 @@ fn handlers_over(
     run_now: Arc<dyn RunNow>,
 ) -> ScheduleHandlers {
     ScheduleHandlers::new(
-        ScheduleService::new(
+        ScheduleService::new(ScheduleServicePorts {
             store,
-            Arc::new(FixedClock),
-            Arc::new(Cap(cap)),
-            Arc::new(OnlyTarget),
-            Arc::new(Parents),
-            Arc::new(Commands),
-            Arc::new(Berlin),
-        ),
+            clock: Arc::new(FixedClock),
+            cap: Arc::new(Cap(cap)),
+            agent_cap: Arc::new(AgentCap),
+            reach: Arc::new(NoReach),
+            targets: Arc::new(OnlyTarget),
+            parents: Arc::new(Parents),
+            commands: Arc::new(Commands),
+            zone: Arc::new(Berlin),
+        }),
         run_now,
     )
 }
@@ -501,11 +544,12 @@ fn delete_answers_and_announces_the_removal() {
 }
 
 #[test]
-fn history_lists_the_runs() {
+fn history_lists_the_runs_and_the_changes() {
     let handlers = handlers();
     let id = saved_id(&handlers, "Nightly");
     let handled = handlers.handle(&request(HISTORY, &json!({"schedule_id": id})));
     assert_eq!(result_of(&handled)["runs"], json!([]));
+    assert_eq!(result_of(&handled)["changes"], json!([]));
 }
 
 #[test]

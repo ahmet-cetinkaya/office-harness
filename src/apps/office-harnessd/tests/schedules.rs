@@ -1435,28 +1435,16 @@ async fn agent_call(credential: &str, server_file: &str, kind: &str, fields: &Va
 }
 
 #[tokio::test]
-async fn an_agent_that_asks_for_any_schedule_request_is_refused_and_recorded_and_nothing_changes() {
+async fn an_agent_that_asks_for_run_now_or_an_unknown_schedule_request_is_refused_and_recorded() {
     let mut world = World::open().await;
     let (agent, credential, server_file) = calling_agent(&mut world, "Ana").await;
-    let target = agent.clone();
-    let mine = json!({
-        "name": "mine", "text": "x", "target_agent_id": target,
-        "repeat": every_hours(1), "on": true,
-    });
     let someone = "00000000-0000-4000-8000-000000000001";
+    // The agent route of 0035 answers list, save, switch, and delete; Run now
+    // and any other type stay the person's.
     let requests = [
-        ("schedule.save", mine.clone()),
-        (
-            "schedule.save",
-            json!({"schedule_id": someone, "name": "mine", "text": "x",
-            "target_agent_id": target, "repeat": every_hours(1), "on": true}),
-        ),
-        (
-            "schedule.switch",
-            json!({"schedule_id": someone, "on": false}),
-        ),
         ("schedule.run_now", json!({"schedule_id": someone})),
-        ("schedule.delete", json!({"schedule_id": someone})),
+        ("schedule.history", json!({"schedule_id": someone})),
+        ("schedule.unknown", json!({})),
     ];
 
     for (kind, fields) in &requests {
@@ -1474,7 +1462,7 @@ async fn an_agent_that_asks_for_any_schedule_request_is_refused_and_recorded_and
         .iter()
         .filter(|entry| entry["action"] == "refused" && entry["actor"] == format!("agent:{agent}"))
         .count();
-    assert_eq!(refused, 5, "{entries:?}");
+    assert_eq!(refused, requests.len(), "{entries:?}");
     let listed = world.client.ask("schedule.list", json!({})).await;
     assert_eq!(listed["result"]["schedules"], json!([]), "{listed}");
     world.stop().await;

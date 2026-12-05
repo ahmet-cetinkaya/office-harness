@@ -86,5 +86,6 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::Wake => ActionKind::Wake,
         AgentAction::End => ActionKind::End,
         AgentAction::Dismiss => ActionKind::Dismiss,
+        AgentAction::ScheduleChange => ActionKind::ScheduleChange,
     }
 }

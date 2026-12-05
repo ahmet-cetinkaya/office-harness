@@ -12,6 +12,10 @@ pub const RUN_NOW: &str = "schedule.run_now";
 pub const DELETE: &str = "schedule.delete";
 pub const HISTORY: &str = "schedule.history";
 
+/// The version of a schedule that the requester read. The person's window
+/// may leave it out; an agent must name it to change a schedule that exists.
+pub const EXPECTED_VERSION: &str = "expected_version";
+
 /// The fields each request takes, and no others. A schedule is named by
 /// `schedule_id`, because `id` is the request's own.
 fn known_fields(kind: &str) -> &'static [&'static str] {
@@ -28,9 +32,11 @@ fn known_fields(kind: &str) -> &'static [&'static str] {
             "own_worktree",
             "repeat",
             "on",
+            EXPECTED_VERSION,
         ],
-        SWITCH => &["schedule_id", "on"],
-        RUN_NOW | DELETE | HISTORY => &["schedule_id"],
+        SWITCH => &["schedule_id", "on", EXPECTED_VERSION],
+        DELETE => &["schedule_id", EXPECTED_VERSION],
+        RUN_NOW | HISTORY => &["schedule_id"],
         _ => &[],
     }
 }
@@ -52,7 +58,7 @@ pub fn refuse_unknown_fields(request: &Request) -> Result<(), String> {
     }
 }
 
-/// `schedule.run_now`, `schedule.delete`, and `schedule.history`.
+/// `schedule.run_now` and `schedule.history`.
 #[derive(Debug)]
 pub struct ScheduleIdFields {
     pub schedule_id: String,
@@ -68,11 +74,31 @@ impl ScheduleIdFields {
     }
 }
 
+/// `schedule.delete`.
+#[derive(Debug)]
+pub struct DeleteFields {
+    pub schedule_id: String,
+    pub expected_version: Option<u32>,
+}
+
+impl DeleteFields {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            schedule_id: fields.required_text("schedule_id")?,
+            expected_version: fields.optional_u32(EXPECTED_VERSION)?,
+        })
+    }
+}
+
 /// `schedule.switch`.
 #[derive(Debug)]
 pub struct SwitchFields {
     pub schedule_id: String,
     pub on: bool,
+    pub expected_version: Option<u32>,
 }
 
 impl SwitchFields {
@@ -83,6 +109,7 @@ impl SwitchFields {
         Ok(Self {
             schedule_id: fields.required_text("schedule_id")?,
             on: fields.required_bool("on")?,
+            expected_version: fields.optional_u32(EXPECTED_VERSION)?,
         })
     }
 }
@@ -103,6 +130,7 @@ pub struct SaveFields {
     pub own_worktree: Option<bool>,
     pub repeat: Map<String, Value>,
     pub on: bool,
+    pub expected_version: Option<u32>,
 }
 
 impl SaveFields {
@@ -122,6 +150,7 @@ impl SaveFields {
             own_worktree: fields.optional_bool("own_worktree")?,
             repeat: fields.required_object("repeat")?.clone(),
             on: fields.required_bool("on")?,
+            expected_version: fields.optional_u32(EXPECTED_VERSION)?,
         })
     }
 }

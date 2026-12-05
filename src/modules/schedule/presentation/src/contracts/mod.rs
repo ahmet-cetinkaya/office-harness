@@ -7,6 +7,6 @@ mod schedule_requests;
 pub use fields::Fields;
 pub use repeat_fields::{ReadError, read_repeat, repeat_json};
 pub use schedule_requests::{
-    DELETE, HISTORY, LIST, RUN_NOW, SAVE, SWITCH, SaveFields, ScheduleIdFields, SwitchFields,
-    refuse_unknown_fields,
+    DELETE, DeleteFields, EXPECTED_VERSION, HISTORY, LIST, RUN_NOW, SAVE, SWITCH, SaveFields,
+    ScheduleIdFields, SwitchFields, refuse_unknown_fields,
 };

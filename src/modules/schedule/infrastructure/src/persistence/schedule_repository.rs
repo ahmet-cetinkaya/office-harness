@@ -5,15 +5,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use jiff::civil::Date;
 use kernel::{AgentId, ScheduleId, Timestamp};
 use rusqlite::ffi::{ErrorCode, SQLITE_CONSTRAINT_UNIQUE};
-use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
-use schedule_application::common::errors::ScheduleApplicationError;
-use schedule_application::common::interfaces::ScheduleStore;
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use schedule_application::common::errors::{ConflictReason, ScheduleApplicationError};
+use schedule_application::common::interfaces::{SaveLimits, ScheduleStore};
 use schedule_application::common::models::{
     HISTORY_LIMIT, NewRun, RunId, RunOutcome, RunResult, RunVia, ScheduleRun,
 };
 use schedule_domain::{
-    LastTemp, OffReason, Repeat, Schedule, ScheduleCap, Target, TempTemplate, parse_time,
-    parse_weekday, time_text, weekday_code,
+    Actor, ChangeKind, Changer, LastTemp, OffReason, Repeat, Schedule, ScheduleCap, ScheduleChange,
+    Target, TempTemplate, parse_time, parse_weekday, time_text, weekday_code,
 };
 
 /// One shared SQLite connection, the way the host app hands the database to
@@ -23,23 +23,44 @@ pub type SharedHandle = Arc<Mutex<Connection>>;
 const SELECT_SCHEDULE: &str = "SELECT id, name, text, target_agent_id, repeat_kind, repeat_date, \
      repeat_time, repeat_days, repeat_hours, switched_on, anchor, next_due, last_handled_due, \
      last_missed, off_reason, notified_since_success, target_kind, temp_parent_id, \
-     temp_cli_command, temp_working_folder, temp_own_worktree, last_temp_id, last_temp_name \
-     FROM schedule_schedules";
+     temp_cli_command, temp_working_folder, temp_own_worktree, last_temp_id, last_temp_name, \
+     maker_kind, maker_agent_id, maker_name, changer_kind, changer_agent_id, changer_name, \
+     version FROM schedule_schedules";
 const SELECT_RUN: &str = "SELECT id, schedule_id, due, started, via, result, reason, queue_entry, \
      temp_id, temp_name FROM schedule_runs";
 const UPSERT_SCHEDULE: &str = "INSERT INTO schedule_schedules \
      (id, name, name_key, text, target_agent_id, repeat_kind, repeat_date, repeat_time, \
       repeat_days, repeat_hours, switched_on, anchor, next_due, last_handled_due, last_missed, \
       off_reason, notified_since_success, target_kind, temp_parent_id, temp_cli_command, \
-      temp_working_folder, temp_own_worktree, last_temp_id, last_temp_name) \
+      temp_working_folder, temp_own_worktree, last_temp_id, last_temp_name, maker_kind, \
+      maker_agent_id, maker_name, changer_kind, changer_agent_id, changer_name, version) \
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, \
-      ?19, ?20, ?21, ?22, ?23, ?24) \
+      ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31) \
      ON CONFLICT(id) DO UPDATE SET name = ?2, name_key = ?3, text = ?4, target_agent_id = ?5, \
       repeat_kind = ?6, repeat_date = ?7, repeat_time = ?8, repeat_days = ?9, repeat_hours = ?10, \
       switched_on = ?11, anchor = ?12, next_due = ?13, last_handled_due = ?14, last_missed = ?15, \
       off_reason = ?16, notified_since_success = ?17, target_kind = ?18, temp_parent_id = ?19, \
       temp_cli_command = ?20, temp_working_folder = ?21, temp_own_worktree = ?22, \
       last_temp_id = ?23, last_temp_name = ?24";
+// An upsert of the office's own write keeps the stored maker, last changer,
+// and version; only a kept change sets them, with this.
+const SET_REVISION: &str = "UPDATE schedule_schedules SET changer_kind = ?2, \
+     changer_agent_id = ?3, changer_name = ?4, version = ?5 WHERE id = ?1";
+const INSERT_CHANGE: &str = "INSERT INTO schedule_changes \
+     (schedule_id, changed_at, changer_kind, changer_agent_id, changer_name, kind, fields) \
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+const SELECT_CHANGES: &str = "SELECT schedule_id, changed_at, changer_kind, changer_agent_id, \
+     changer_name, kind, fields FROM schedule_changes WHERE schedule_id = ?1 \
+     ORDER BY id DESC LIMIT ?2";
+const TRIM_CHANGES: &str = "DELETE FROM schedule_changes WHERE schedule_id = ?1 AND id NOT IN \
+     (SELECT id FROM schedule_changes WHERE schedule_id = ?1 ORDER BY id DESC LIMIT ?2)";
+/// The newest changes that the office keeps for each schedule; the history
+/// shows no more, and an agent's rate limit makes the list grow without end
+/// otherwise.
+const CHANGES_LIMIT: usize = 50;
+const KIND_PERSON: &str = "person";
+const KIND_OFFICE: &str = "office";
+const FIELD_SEPARATOR: &str = ",";
 const KIND_AGENT: &str = "agent";
 const KIND_NEW_TEMP: &str = "new_temp";
 const DAY_SEPARATOR: &str = ",";
@@ -201,6 +222,85 @@ fn parse_agent_id(
         .map_err(|error| corrupt(field, &error.to_string()))
 }
 
+/// A maker or a changer as the columns that hold it.
+struct ActorColumns {
+    kind: &'static str,
+    agent_id: Option<String>,
+    name: Option<String>,
+}
+
+fn encode_changer(changer: &Changer) -> ActorColumns {
+    match changer {
+        Changer::Person => ActorColumns {
+            kind: KIND_PERSON,
+            agent_id: None,
+            name: None,
+        },
+        Changer::Office => ActorColumns {
+            kind: KIND_OFFICE,
+            agent_id: None,
+            name: None,
+        },
+        Changer::Agent { id, name } => agent_columns(*id, name),
+    }
+}
+
+fn encode_maker(maker: &Actor) -> ActorColumns {
+    match maker {
+        Actor::Person => encode_changer(&Changer::Person),
+        Actor::Agent { id, name } => agent_columns(*id, name),
+    }
+}
+
+fn agent_columns(id: AgentId, name: &str) -> ActorColumns {
+    ActorColumns {
+        kind: KIND_AGENT,
+        agent_id: Some(id.to_string()),
+        name: Some(name.to_owned()),
+    }
+}
+
+/// The agent of a stored actor: its id and the name it had.
+fn decode_agent(
+    field: &'static str,
+    agent_id: Option<&str>,
+    name: Option<&String>,
+) -> Result<(AgentId, String), ScheduleApplicationError> {
+    let name = name.ok_or_else(|| corrupt(field, "missing name"))?;
+    Ok((parse_agent_id(field, agent_id)?, name.clone()))
+}
+
+fn decode_maker(
+    kind: &str,
+    agent_id: Option<&str>,
+    name: Option<&String>,
+) -> Result<Actor, ScheduleApplicationError> {
+    match kind {
+        KIND_PERSON => Ok(Actor::Person),
+        KIND_AGENT => {
+            let (id, name) = decode_agent("maker", agent_id, name)?;
+            Ok(Actor::Agent { id, name })
+        }
+        other => Err(corrupt("maker kind", other)),
+    }
+}
+
+fn decode_changer(
+    kind: &str,
+    agent_id: Option<&str>,
+    name: Option<&String>,
+) -> Result<Changer, ScheduleApplicationError> {
+    match kind {
+        KIND_PERSON => Ok(Changer::Person),
+        KIND_OFFICE => Ok(Changer::Office),
+        KIND_AGENT => {
+            let (id, name) = decode_agent("changer", agent_id, name)?;
+            Ok(Changer::Agent { id, name })
+        }
+        other => Err(corrupt("changer kind", other)),
+    }
+}
+
 fn decode_target(columns: &TargetColumns) -> Result<Target, ScheduleApplicationError> {
     match columns.kind.as_str() {
         KIND_AGENT => Ok(Target::Agent(parse_agent_id(
@@ -253,6 +353,13 @@ struct ScheduleRow {
     last_missed: Option<i64>,
     off_reason: Option<String>,
     notified_since_success: bool,
+    maker_kind: String,
+    maker_agent_id: Option<String>,
+    maker_name: Option<String>,
+    changer_kind: String,
+    changer_agent_id: Option<String>,
+    changer_name: Option<String>,
+    version: i64,
 }
 
 impl ScheduleRow {
@@ -286,6 +393,13 @@ impl ScheduleRow {
             last_missed: row.get(13)?,
             off_reason: row.get(14)?,
             notified_since_success: row.get(15)?,
+            maker_kind: row.get(23)?,
+            maker_agent_id: row.get(24)?,
+            maker_name: row.get(25)?,
+            changer_kind: row.get(26)?,
+            changer_agent_id: row.get(27)?,
+            changer_name: row.get(28)?,
+            version: row.get(29)?,
         })
     }
 
@@ -316,6 +430,18 @@ impl ScheduleRow {
                 self.target.last_temp_id.as_deref(),
                 self.target.last_temp_name.as_ref(),
             )?,
+            maker: decode_maker(
+                &self.maker_kind,
+                self.maker_agent_id.as_deref(),
+                self.maker_name.as_ref(),
+            )?,
+            last_changer: decode_changer(
+                &self.changer_kind,
+                self.changer_agent_id.as_deref(),
+                self.changer_name.as_ref(),
+            )?,
+            version: u32::try_from(self.version)
+                .map_err(|_| corrupt("version", &self.version.to_string()))?,
         })
     }
 }
@@ -378,6 +504,53 @@ impl RunRow {
     }
 }
 
+struct ChangeRow {
+    schedule_id: String,
+    changed_at: i64,
+    changer_kind: String,
+    changer_agent_id: Option<String>,
+    changer_name: Option<String>,
+    kind: String,
+    fields: String,
+}
+
+impl ChangeRow {
+    fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            schedule_id: row.get(0)?,
+            changed_at: row.get(1)?,
+            changer_kind: row.get(2)?,
+            changer_agent_id: row.get(3)?,
+            changer_name: row.get(4)?,
+            kind: row.get(5)?,
+            fields: row.get(6)?,
+        })
+    }
+
+    fn into_change(self) -> Result<ScheduleChange, ScheduleApplicationError> {
+        Ok(ScheduleChange {
+            schedule_id: self
+                .schedule_id
+                .parse::<ScheduleId>()
+                .map_err(|error| corrupt("schedule id", &error.to_string()))?,
+            at: Timestamp::from_unix_millis(self.changed_at),
+            changer: decode_changer(
+                &self.changer_kind,
+                self.changer_agent_id.as_deref(),
+                self.changer_name.as_ref(),
+            )?,
+            kind: ChangeKind::parse(&self.kind)
+                .ok_or_else(|| corrupt("change kind", &self.kind))?,
+            fields: self
+                .fields
+                .split(FIELD_SEPARATOR)
+                .filter(|field| !field.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        })
+    }
+}
+
 /// The schedules and runs in the `schedule_schedules` and `schedule_runs`
 /// tables.
 #[derive(Clone)]
@@ -407,49 +580,49 @@ fn is_unique_violation(error: &rusqlite::Error) -> bool {
     )
 }
 
-fn save_schedule(
-    connection: &mut Connection,
-    schedule: &Schedule,
-    cap: ScheduleCap,
-) -> rusqlite::Result<Result<(), ScheduleApplicationError>> {
-    // The write lock is taken at the start, so two saves at the cap run one
-    // after the other and the second sees the first one's row.
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let id = schedule.id.to_string();
-    let name_key = schedule.name.to_lowercase();
-    let name_taken: bool = transaction.query_row(
+fn name_is_taken(transaction: &Transaction<'_>, schedule: &Schedule) -> rusqlite::Result<bool> {
+    transaction.query_row(
         "SELECT EXISTS (SELECT 1 FROM schedule_schedules WHERE name_key = ?1 AND id <> ?2)",
-        params![name_key, id],
+        params![schedule.name.to_lowercase(), schedule.id.to_string()],
         |row| row.get(0),
-    )?;
-    if name_taken {
-        return Ok(Err(ScheduleApplicationError::NameTaken {
-            name: schedule.name.clone(),
-        }));
+    )
+}
+
+fn stored_version(transaction: &Transaction<'_>, id: ScheduleId) -> rusqlite::Result<Option<u32>> {
+    transaction
+        .query_row(
+            "SELECT version FROM schedule_schedules WHERE id = ?1",
+            params![id.to_string()],
+            |row| row.get(0),
+        )
+        .optional()
+}
+
+fn count_schedules(transaction: &Transaction<'_>, made_by: Option<&str>) -> rusqlite::Result<i64> {
+    match made_by {
+        Some(agent_id) => transaction.query_row(
+            "SELECT COUNT(*) FROM schedule_schedules WHERE maker_kind = ?1 AND maker_agent_id = ?2",
+            params![KIND_AGENT, agent_id],
+            |row| row.get(0),
+        ),
+        None => transaction.query_row("SELECT COUNT(*) FROM schedule_schedules", [], |row| {
+            row.get(0)
+        }),
     }
-    let exists: bool = transaction.query_row(
-        "SELECT EXISTS (SELECT 1 FROM schedule_schedules WHERE id = ?1)",
-        params![id],
-        |row| row.get(0),
-    )?;
-    if !exists {
-        let count: i64 =
-            transaction.query_row("SELECT COUNT(*) FROM schedule_schedules", [], |row| {
-                row.get(0)
-            })?;
-        if count >= i64::from(cap.get()) {
-            return Ok(Err(ScheduleApplicationError::CapReached { cap: cap.get() }));
-        }
-    }
+}
+
+fn upsert_schedule(transaction: &Transaction<'_>, schedule: &Schedule) -> rusqlite::Result<()> {
     let repeat = encode_repeat(&schedule.repeat);
     let target = encode_target(&schedule.target, schedule.last_temp.as_ref());
+    let maker = encode_maker(&schedule.maker);
+    let changer = encode_changer(&schedule.last_changer);
     let millis = |value: Option<Timestamp>| value.map(Timestamp::as_unix_millis);
     transaction.execute(
         UPSERT_SCHEDULE,
         params![
-            id,
+            schedule.id.to_string(),
             schedule.name,
-            name_key,
+            schedule.name.to_lowercase(),
             schedule.text,
             target.agent_id,
             repeat.kind,
@@ -471,10 +644,150 @@ fn save_schedule(
             target.own_worktree,
             target.last_temp_id,
             target.last_temp_name,
+            maker.kind,
+            maker.agent_id,
+            maker.name,
+            changer.kind,
+            changer.agent_id,
+            changer.name,
+            schedule.version,
         ],
     )?;
+    Ok(())
+}
+
+/// A unique violation on the name is a taken name; any other SQLite error is a
+/// storage failure.
+fn keep_outcome(
+    outcome: rusqlite::Result<Result<(), ScheduleApplicationError>>,
+    schedule: &Schedule,
+) -> Result<(), ScheduleApplicationError> {
+    match outcome {
+        Ok(outcome) => outcome,
+        Err(error) if is_unique_violation(&error) => Err(name_taken(schedule)),
+        Err(error) => Err(storage_failure(&error)),
+    }
+}
+
+fn save_schedule(
+    connection: &mut Connection,
+    schedule: &Schedule,
+    cap: ScheduleCap,
+) -> rusqlite::Result<Result<(), ScheduleApplicationError>> {
+    // The write lock is taken at the start, so two saves at the cap run one
+    // after the other and the second sees the first one's row.
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if name_is_taken(&transaction, schedule)? {
+        return Ok(Err(name_taken(schedule)));
+    }
+    if stored_version(&transaction, schedule.id)?.is_none()
+        && count_schedules(&transaction, None)? >= i64::from(cap.get())
+    {
+        return Ok(Err(ScheduleApplicationError::CapReached { cap: cap.get() }));
+    }
+    upsert_schedule(&transaction, schedule)?;
     transaction.commit()?;
     Ok(Ok(()))
+}
+
+fn name_taken(schedule: &Schedule) -> ScheduleApplicationError {
+    ScheduleApplicationError::NameTaken {
+        name: schedule.name.clone(),
+    }
+}
+
+/// A make is within both caps and does not replace a row; any other change
+/// builds on the version stored now.
+fn check_change_allowed(
+    transaction: &Transaction<'_>,
+    schedule: &Schedule,
+    kind: ChangeKind,
+    limits: SaveLimits,
+) -> rusqlite::Result<Result<(), ScheduleApplicationError>> {
+    let stored = stored_version(transaction, schedule.id)?;
+    if kind != ChangeKind::Made {
+        return Ok(match stored {
+            None => Err(ScheduleApplicationError::Conflict(ConflictReason::Deleted)),
+            Some(version) if version + 1 != schedule.version => {
+                Err(ScheduleApplicationError::Conflict(ConflictReason::Changed))
+            }
+            Some(_) => Ok(()),
+        });
+    }
+    if stored.is_some() {
+        return Ok(Err(ScheduleApplicationError::Conflict(
+            ConflictReason::Changed,
+        )));
+    }
+    if count_schedules(transaction, None)? >= i64::from(limits.cap.get()) {
+        return Ok(Err(ScheduleApplicationError::CapReached {
+            cap: limits.cap.get(),
+        }));
+    }
+    let made_by_agent = schedule.maker.agent_id().map(|id| id.to_string());
+    if let Some(agent_id) = made_by_agent
+        && count_schedules(transaction, Some(&agent_id))? >= i64::from(limits.per_agent_cap)
+    {
+        return Ok(Err(ScheduleApplicationError::PerAgentCapReached {
+            cap: limits.per_agent_cap,
+        }));
+    }
+    Ok(Ok(()))
+}
+
+fn save_changed(
+    connection: &mut Connection,
+    schedule: &Schedule,
+    change: &ScheduleChange,
+    limits: SaveLimits,
+) -> rusqlite::Result<Result<(), ScheduleApplicationError>> {
+    // One write lock covers the name, both caps, the version, and the rows.
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if name_is_taken(&transaction, schedule)? {
+        return Ok(Err(name_taken(schedule)));
+    }
+    let allowed = check_change_allowed(&transaction, schedule, change.kind, limits)?;
+    if allowed.is_err() {
+        return Ok(allowed);
+    }
+    upsert_schedule(&transaction, schedule)?;
+    let id = schedule.id.to_string();
+    let changer = encode_changer(&schedule.last_changer);
+    transaction.execute(
+        SET_REVISION,
+        params![
+            id,
+            changer.kind,
+            changer.agent_id,
+            changer.name,
+            schedule.version
+        ],
+    )?;
+    insert_change(&transaction, change)?;
+    transaction.commit()?;
+    Ok(Ok(()))
+}
+
+fn insert_change(transaction: &Transaction<'_>, change: &ScheduleChange) -> rusqlite::Result<()> {
+    let id = change.schedule_id.to_string();
+    let changer = encode_changer(&change.changer);
+    transaction.execute(
+        INSERT_CHANGE,
+        params![
+            id,
+            change.at.as_unix_millis(),
+            changer.kind,
+            changer.agent_id,
+            changer.name,
+            change.kind.as_str(),
+            change.fields.join(FIELD_SEPARATOR),
+        ],
+    )?;
+    transaction.execute(
+        TRIM_CHANGES,
+        params![id, i64::try_from(CHANGES_LIMIT).unwrap_or(i64::MAX)],
+    )?;
+    Ok(())
 }
 
 fn insert_run(connection: &mut Connection, run: &NewRun) -> rusqlite::Result<RunId> {
@@ -509,17 +822,34 @@ fn insert_run(connection: &mut Connection, run: &NewRun) -> rusqlite::Result<Run
     Ok(RunId(id))
 }
 
-fn delete_schedule(connection: &mut Connection, id: ScheduleId) -> rusqlite::Result<bool> {
+fn delete_schedule(
+    connection: &mut Connection,
+    id: ScheduleId,
+    expected_version: Option<u32>,
+) -> rusqlite::Result<Result<bool, ScheduleApplicationError>> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if let Some(expected) = expected_version {
+        match stored_version(&transaction, id)? {
+            None => return Ok(Ok(false)),
+            Some(stored) if stored != expected => {
+                return Ok(Err(ScheduleApplicationError::Conflict(
+                    ConflictReason::Changed,
+                )));
+            }
+            Some(_) => {}
+        }
+    }
     let id = id.to_string();
-    transaction.execute(
-        "DELETE FROM schedule_runs WHERE schedule_id = ?1",
-        params![id],
-    )?;
+    for table in ["schedule_runs", "schedule_changes"] {
+        transaction.execute(
+            &format!("DELETE FROM {table} WHERE schedule_id = ?1"),
+            params![id],
+        )?;
+    }
     let removed =
         transaction.execute("DELETE FROM schedule_schedules WHERE id = ?1", params![id])?;
     transaction.commit()?;
-    Ok(removed > 0)
+    Ok(Ok(removed > 0))
 }
 
 impl ScheduleStore for ScheduleRepository {
@@ -550,17 +880,50 @@ impl ScheduleStore for ScheduleRepository {
     }
 
     fn save(&self, schedule: &Schedule, cap: ScheduleCap) -> Result<(), ScheduleApplicationError> {
-        match save_schedule(&mut self.connection(), schedule, cap) {
-            Ok(outcome) => outcome,
-            Err(error) if is_unique_violation(&error) => Err(ScheduleApplicationError::NameTaken {
-                name: schedule.name.clone(),
-            }),
-            Err(error) => Err(storage_failure(&error)),
-        }
+        keep_outcome(
+            save_schedule(&mut self.connection(), schedule, cap),
+            schedule,
+        )
     }
 
-    fn delete(&self, id: ScheduleId) -> Result<bool, ScheduleApplicationError> {
-        delete_schedule(&mut self.connection(), id).map_err(|error| storage_failure(&error))
+    fn save_change(
+        &self,
+        schedule: &Schedule,
+        change: &ScheduleChange,
+        limits: SaveLimits,
+    ) -> Result<(), ScheduleApplicationError> {
+        keep_outcome(
+            save_changed(&mut self.connection(), schedule, change, limits),
+            schedule,
+        )
+    }
+
+    fn changes(&self, id: ScheduleId) -> Result<Vec<ScheduleChange>, ScheduleApplicationError> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare(SELECT_CHANGES)
+            .map_err(|error| storage_failure(&error))?;
+        let rows = statement
+            .query_map(
+                params![
+                    id.to_string(),
+                    i64::try_from(CHANGES_LIMIT).unwrap_or(i64::MAX)
+                ],
+                ChangeRow::read,
+            )
+            .map_err(|error| storage_failure(&error))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| storage_failure(&error))?;
+        rows.into_iter().map(ChangeRow::into_change).collect()
+    }
+
+    fn delete(
+        &self,
+        id: ScheduleId,
+        expected_version: Option<u32>,
+    ) -> Result<bool, ScheduleApplicationError> {
+        delete_schedule(&mut self.connection(), id, expected_version)
+            .map_err(|error| storage_failure(&error))?
     }
 
     fn record_run(&self, run: &NewRun) -> Result<RunId, ScheduleApplicationError> {

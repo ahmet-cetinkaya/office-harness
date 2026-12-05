@@ -14,6 +14,8 @@ fn defaults_follow_the_data_model() {
     assert_eq!(settings.temp_cap, 8);
     assert_eq!(settings.temp_idle_minutes, 30);
     assert_eq!(settings.schedule_cap, 50);
+    assert_eq!(settings.limit_schedules_per_agent, 10);
+    assert!(settings.agents_manage_schedules);
     assert!(settings.worktree_dependency_links);
     assert_eq!(settings.value_of(SettingKey::WorktreeDependencyLinks), "on");
 }
@@ -309,7 +311,7 @@ fn rejects_an_unknown_setting_name() {
     );
 }
 
-const LIMIT_KEYS: [SettingKey; 7] = [
+const LIMIT_KEYS: [SettingKey; 8] = [
     SettingKey::LimitDirectivesPerAgent,
     SettingKey::LimitDirectivesPerTarget,
     SettingKey::LimitCreatesPerAgent,
@@ -317,6 +319,7 @@ const LIMIT_KEYS: [SettingKey; 7] = [
     SettingKey::LimitReportsPerAgent,
     SettingKey::LimitSecretReadsPerAgent,
     SettingKey::LimitBoardChangesPerAgent,
+    SettingKey::LimitScheduleChangesPerAgent,
 ];
 
 #[test]
@@ -329,6 +332,7 @@ fn the_limit_defaults_follow_the_plan() {
     assert_eq!(settings.limit_reports_per_agent, 5);
     assert_eq!(settings.limit_secret_reads_per_agent, 20);
     assert_eq!(settings.limit_board_changes_per_agent, 20);
+    assert_eq!(settings.limit_schedule_changes_per_agent, 10);
 }
 
 #[test]
@@ -428,7 +432,7 @@ struct TempSettingCase {
     message: &'static str,
 }
 
-const TEMP_SETTINGS: [TempSettingCase; 3] = [
+const TEMP_SETTINGS: [TempSettingCase; 4] = [
     TempSettingCase {
         key: SettingKey::TempCap,
         name: "temp_cap",
@@ -449,6 +453,13 @@ const TEMP_SETTINGS: [TempSettingCase; 3] = [
         accepted: ["1", "200"],
         refused: ["0", "201", "-1", "2.5", "abc", "", " 5"],
         message: "schedule_cap is a whole number from 1 to 200",
+    },
+    TempSettingCase {
+        key: SettingKey::LimitSchedulesPerAgent,
+        name: "limit_schedules_per_agent",
+        accepted: ["1", "50"],
+        refused: ["0", "51", "-1", "2.5", "abc", "", " 5"],
+        message: "limit_schedules_per_agent is a whole number from 1 to 50",
     },
 ];
 
@@ -551,4 +562,59 @@ fn hook_status_refuses_other_text_and_keeps_the_stored_value() {
         );
         assert!(!settings.hook_status, "{value}");
     }
+}
+
+#[test]
+fn agents_manage_schedules_is_on_by_default_and_takes_on_or_off() {
+    let mut settings = Settings::default();
+    assert_eq!(settings.value_of(SettingKey::AgentsManageSchedules), "on");
+    settings
+        .set_from_text(SettingKey::AgentsManageSchedules, "off")
+        .expect("valid");
+    assert!(!settings.agents_manage_schedules);
+    assert_eq!(settings.value_of(SettingKey::AgentsManageSchedules), "off");
+    settings
+        .set_from_text(SettingKey::AgentsManageSchedules, "on")
+        .expect("valid");
+    assert!(settings.agents_manage_schedules);
+}
+
+#[test]
+fn agents_manage_schedules_refuses_other_text_and_keeps_the_stored_value() {
+    for value in ["", "ON", "true", "1", "yes", " off"] {
+        let mut settings = Settings::default();
+        settings
+            .set_from_text(SettingKey::AgentsManageSchedules, "off")
+            .expect("valid");
+        assert!(
+            settings
+                .set_from_text(SettingKey::AgentsManageSchedules, value)
+                .is_err(),
+            "{value}"
+        );
+        assert!(!settings.agents_manage_schedules, "{value}");
+    }
+}
+
+#[test]
+fn the_schedule_agent_settings_round_trip_through_their_stored_text() {
+    let mut original = Settings::default();
+    original
+        .set_from_text(SettingKey::AgentsManageSchedules, "off")
+        .expect("valid");
+    original
+        .set_from_text(SettingKey::LimitScheduleChangesPerAgent, "7")
+        .expect("valid");
+    original
+        .set_from_text(SettingKey::LimitSchedulesPerAgent, "3")
+        .expect("valid");
+
+    let mut restored = Settings::default();
+    for key in SettingKey::ALL {
+        restored
+            .set_from_stored_text(key, &original.value_of(key))
+            .expect("valid");
+    }
+
+    assert_eq!(restored, original);
 }

@@ -79,9 +79,15 @@ impl From<ScheduleApplicationError> for HandlerError {
         let disk_failure = error.is_disk_failure().then(|| message.clone());
         let code = match error {
             ScheduleApplicationError::Invalid(_) => ErrorCode::Invalid,
-            ScheduleApplicationError::NameTaken { .. } => ErrorCode::Conflict,
+            ScheduleApplicationError::NameTaken { .. } | ScheduleApplicationError::Conflict(_) => {
+                ErrorCode::Conflict
+            }
             ScheduleApplicationError::CapReached { .. }
+            | ScheduleApplicationError::PerAgentCapReached { .. }
+            | ScheduleApplicationError::VersionRequired
+            | ScheduleApplicationError::OutOfReach
             | ScheduleApplicationError::SwitchRefused(_)
+            | ScheduleApplicationError::DeleteRefused { .. }
             | ScheduleApplicationError::RunSettled(_) => ErrorCode::Refused,
             ScheduleApplicationError::NotFound(_) => ErrorCode::NotFound,
             ScheduleApplicationError::Storage { .. } => ErrorCode::Internal,

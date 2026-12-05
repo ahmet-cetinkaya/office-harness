@@ -8,6 +8,7 @@ use jiff::civil::{Weekday, date, time};
 
 use super::*;
 use crate::persistence::SCRIPTS;
+use schedule_domain::FIRST_VERSION;
 
 fn open(path: &Path) -> Connection {
     let connection = Connection::open(path).expect("open");
@@ -60,6 +61,9 @@ fn schedule(number: u128, name: &str, repeat: Repeat) -> Schedule {
         off_reason: None,
         notified_since_success: true,
         last_temp: None,
+        maker: Actor::Person,
+        last_changer: Changer::Person,
+        version: FIRST_VERSION,
     }
 }
 
@@ -361,8 +365,8 @@ fn delete_removes_the_schedule_and_its_history() {
     let repository = memory_repository();
     repository.save(&hourly(1, "One"), cap(50)).expect("one");
     repository.record_run(&run(1, 1, None)).expect("run");
-    assert_eq!(repository.delete(ScheduleId::from_u128(1)), Ok(true));
-    assert_eq!(repository.delete(ScheduleId::from_u128(1)), Ok(false));
+    assert_eq!(repository.delete(ScheduleId::from_u128(1), None), Ok(true));
+    assert_eq!(repository.delete(ScheduleId::from_u128(1), None), Ok(false));
     assert_eq!(repository.list().expect("list"), []);
     assert_eq!(repository.history(ScheduleId::from_u128(1)), Ok(vec![]));
 }
@@ -615,6 +619,8 @@ fn rows_of_every_old_kind_and_result_load_as_agent_schedules_after_the_migration
     }
 
     connection.execute_batch(SCRIPTS[2]).expect("third script");
+    // The loader reads the columns of the newest script.
+    connection.execute_batch(SCRIPTS[3]).expect("maker script");
 
     let repository = ScheduleRepository::new(Arc::new(Mutex::new(connection)));
     let loaded = repository.list().expect("list");
@@ -753,4 +759,513 @@ fn the_history_keeps_the_temp_of_a_run_across_a_reopen() {
         .history(ScheduleId::from_u128(1))
         .expect("history");
     assert_eq!(history[1].temp, kept.temp);
+}
+
+fn lead(number: u128) -> Actor {
+    Actor::Agent {
+        id: AgentId::from_u128(number),
+        name: format!("Lead {number}"),
+    }
+}
+
+fn made_by(number: u128, name: &str, maker: &Actor) -> Schedule {
+    Schedule {
+        maker: maker.clone(),
+        last_changer: maker.as_changer(),
+        ..hourly(number, name)
+    }
+}
+
+fn limits(cap_value: i64, per_agent_cap: u32) -> SaveLimits {
+    SaveLimits {
+        cap: cap(cap_value),
+        per_agent_cap,
+    }
+}
+
+fn change_of(schedule: &Schedule, kind: ChangeKind, fields: &[&str]) -> ScheduleChange {
+    ScheduleChange {
+        schedule_id: schedule.id,
+        at: Timestamp::from_unix_millis(9_000),
+        changer: schedule.last_changer.clone(),
+        kind,
+        fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+    }
+}
+
+fn make(repository: &ScheduleRepository, schedule: &Schedule) {
+    repository
+        .save_change(
+            schedule,
+            &change_of(schedule, ChangeKind::Made, &[]),
+            limits(50, 10),
+        )
+        .expect("made");
+}
+
+fn edit(
+    repository: &ScheduleRepository,
+    schedule: &Schedule,
+) -> Result<(), ScheduleApplicationError> {
+    let change = change_of(schedule, ChangeKind::Edited, &["text"]);
+    repository.save_change(schedule, &change, limits(50, 10))
+}
+
+#[test]
+fn a_maker_a_last_changer_and_a_version_survive_a_reopen() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join("office.db");
+    let mut schedule = made_by(1, "One", &lead(7));
+    schedule.last_changer = Changer::Office;
+    schedule.version = 4;
+    repository_at(&path)
+        .save(&schedule, cap(50))
+        .expect("saved");
+    assert_eq!(repository_at(&path).get(schedule.id), Ok(Some(schedule)));
+}
+
+#[test]
+fn a_run_save_never_changes_the_maker_the_last_changer_or_the_version() {
+    let repository = memory_repository();
+    let made = made_by(1, "One", &lead(7));
+    make(&repository, &made);
+    let mut after_run = Schedule {
+        maker: Actor::Person,
+        last_changer: Changer::Person,
+        version: 1,
+        next_due: None,
+        ..made.clone()
+    };
+    after_run.notified_since_success = false;
+    repository.save(&after_run, cap(50)).expect("run save");
+    let stored = repository.get(made.id).expect("get").expect("there");
+    assert_eq!(stored.maker, made.maker);
+    assert_eq!(stored.last_changer, made.last_changer);
+    assert_eq!(stored.version, FIRST_VERSION);
+    assert_eq!(stored.next_due, None);
+}
+
+#[test]
+fn each_kept_change_raises_the_version_and_joins_the_list() {
+    let repository = memory_repository();
+    let made = made_by(1, "One", &lead(7));
+    make(&repository, &made);
+    let mut edited = Schedule {
+        version: 2,
+        last_changer: Changer::Person,
+        ..made.clone()
+    };
+    edit(&repository, &edited).expect("edit");
+    edited = Schedule {
+        version: 3,
+        last_changer: Changer::Office,
+        switched_on: false,
+        ..edited
+    };
+    repository
+        .save_change(
+            &edited,
+            &change_of(&edited, ChangeKind::SwitchedOff, &["switched_on"]),
+            limits(50, 10),
+        )
+        .expect("switch");
+    assert_eq!(repository.get(made.id), Ok(Some(edited.clone())));
+    let kinds: Vec<_> = repository
+        .changes(made.id)
+        .expect("changes")
+        .iter()
+        .map(|change| (change.kind, change.changer.clone(), change.fields.clone()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (
+                ChangeKind::SwitchedOff,
+                Changer::Office,
+                vec!["switched_on".to_owned()]
+            ),
+            (ChangeKind::Edited, Changer::Person, vec!["text".to_owned()]),
+            (ChangeKind::Made, made.last_changer.clone(), vec![]),
+        ]
+    );
+}
+
+#[test]
+fn a_change_that_builds_on_an_old_version_is_a_conflict_and_keeps_nothing() {
+    let repository = memory_repository();
+    let made = made_by(1, "One", &lead(7));
+    make(&repository, &made);
+    let first = Schedule {
+        version: 2,
+        ..made.clone()
+    };
+    edit(&repository, &first).expect("first");
+    let stale = Schedule {
+        version: 2,
+        text: "late".to_owned(),
+        ..made.clone()
+    };
+    assert_eq!(
+        edit(&repository, &stale),
+        Err(ScheduleApplicationError::Conflict(ConflictReason::Changed))
+    );
+    assert_eq!(repository.get(made.id), Ok(Some(first)));
+    assert_eq!(repository.changes(made.id).expect("changes").len(), 2);
+}
+
+#[test]
+fn a_change_of_a_deleted_schedule_is_a_conflict() {
+    let repository = memory_repository();
+    let made = made_by(1, "One", &lead(7));
+    make(&repository, &made);
+    assert_eq!(repository.delete(made.id, Some(1)), Ok(true));
+    let late = Schedule {
+        version: 2,
+        ..made.clone()
+    };
+    assert_eq!(
+        edit(&repository, &late),
+        Err(ScheduleApplicationError::Conflict(ConflictReason::Deleted))
+    );
+    assert_eq!(repository.list(), Ok(vec![]));
+}
+
+#[test]
+fn a_delete_names_the_version_it_saw() {
+    let repository = memory_repository();
+    let made = made_by(1, "One", &lead(7));
+    make(&repository, &made);
+    assert_eq!(
+        repository.delete(made.id, Some(5)),
+        Err(ScheduleApplicationError::Conflict(ConflictReason::Changed))
+    );
+    assert_eq!(
+        repository.delete(ScheduleId::from_u128(9), Some(1)),
+        Ok(false)
+    );
+    assert_eq!(repository.list().expect("list").len(), 1);
+    assert_eq!(repository.delete(made.id, Some(1)), Ok(true));
+}
+
+#[test]
+fn the_list_of_changes_dies_with_its_schedule() {
+    let repository = memory_repository();
+    let made = made_by(1, "One", &lead(7));
+    make(&repository, &made);
+    repository.delete(made.id, None).expect("delete");
+    assert_eq!(repository.changes(made.id), Ok(vec![]));
+    let left: i64 = repository
+        .connection()
+        .query_row("SELECT COUNT(*) FROM schedule_changes", [], |row| {
+            row.get(0)
+        })
+        .expect("count");
+    assert_eq!(left, 0);
+}
+
+#[test]
+fn the_list_keeps_the_newest_changes_only() {
+    let repository = memory_repository();
+    let mut schedule = made_by(1, "One", &lead(7));
+    make(&repository, &schedule);
+    for version in 2..=u32::try_from(CHANGES_LIMIT).expect("limit") + 5 {
+        schedule.version = version;
+        edit(&repository, &schedule).expect("edit");
+    }
+    let changes = repository.changes(schedule.id).expect("changes");
+    assert_eq!(changes.len(), CHANGES_LIMIT);
+    assert_eq!(changes[0].kind, ChangeKind::Edited);
+}
+
+#[test]
+fn the_cap_per_agent_counts_only_that_agents_schedules() {
+    let repository = memory_repository();
+    let one = lead(7);
+    for (number, name) in [(1, "A"), (2, "B")] {
+        make(&repository, &made_by(number, name, &one));
+    }
+    make(&repository, &made_by(3, "Person", &Actor::Person));
+    let third = made_by(4, "C", &one);
+    assert_eq!(
+        repository.save_change(
+            &third,
+            &change_of(&third, ChangeKind::Made, &[]),
+            limits(50, 2)
+        ),
+        Err(ScheduleApplicationError::PerAgentCapReached { cap: 2 })
+    );
+    let other = made_by(5, "D", &lead(8));
+    repository
+        .save_change(
+            &other,
+            &change_of(&other, ChangeKind::Made, &[]),
+            limits(50, 2),
+        )
+        .expect("another agent has its own count");
+    let person = made_by(6, "E", &Actor::Person);
+    repository
+        .save_change(
+            &person,
+            &change_of(&person, ChangeKind::Made, &[]),
+            limits(50, 2),
+        )
+        .expect("the person has no per agent cap");
+    assert_eq!(repository.list().expect("list").len(), 5);
+}
+
+#[test]
+fn the_schedule_cap_and_the_cap_per_agent_are_checked_in_one_lock() {
+    let folder = tempfile::tempdir().expect("folder");
+    let path = folder.path().join("office.db");
+    drop(open(&path));
+    let barrier = Arc::new(Barrier::new(4));
+    let handles: Vec<_> = (1..=4)
+        .map(|number| {
+            let barrier = barrier.clone();
+            let repository = repository_at(&path);
+            thread::spawn(move || {
+                let schedule = made_by(number, &format!("S{number}"), &lead(7));
+                barrier.wait();
+                repository.save_change(
+                    &schedule,
+                    &change_of(&schedule, ChangeKind::Made, &[]),
+                    limits(50, 2),
+                )
+            })
+        })
+        .collect();
+    let kept = handles
+        .into_iter()
+        .flat_map(|handle| handle.join().expect("thread"))
+        .count();
+    assert_eq!(kept, 2);
+    assert_eq!(repository_at(&path).list().expect("list").len(), 2);
+}
+
+#[test]
+fn the_schedule_cap_refuses_a_make_and_a_taken_name_is_refused() {
+    let repository = memory_repository();
+    make(&repository, &made_by(1, "One", &lead(7)));
+    let full = made_by(2, "Two", &lead(8));
+    assert_eq!(
+        repository.save_change(
+            &full,
+            &change_of(&full, ChangeKind::Made, &[]),
+            limits(1, 10)
+        ),
+        Err(ScheduleApplicationError::CapReached { cap: 1 })
+    );
+    let twin = made_by(3, "ONE", &lead(8));
+    assert_eq!(
+        repository.save_change(
+            &twin,
+            &change_of(&twin, ChangeKind::Made, &[]),
+            limits(50, 10)
+        ),
+        Err(ScheduleApplicationError::NameTaken {
+            name: "ONE".to_owned()
+        })
+    );
+}
+
+#[test]
+fn a_new_policy_off_reason_is_stored_and_loaded() {
+    let repository = memory_repository();
+    for (number, reason) in [
+        OffReason::AgentSwitchOff,
+        OffReason::MakerGone,
+        OffReason::MakerRole,
+        OffReason::OutOfSubtree,
+        OffReason::ChangedByAgent,
+        OffReason::SwitchedOffByPerson,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let number = u128::try_from(number).expect("index") + 1;
+        let schedule = Schedule {
+            off_reason: Some(reason),
+            switched_on: false,
+            ..hourly(number, &format!("S{number}"))
+        };
+        repository.save(&schedule, cap(50)).expect("saved");
+        assert_eq!(repository.get(schedule.id), Ok(Some(schedule)));
+    }
+}
+
+const OLD_RESULTS: [Option<&str>; 9] = [
+    None,
+    Some("submitted"),
+    Some("waiting"),
+    Some("unsubmitted"),
+    Some("withdrawn"),
+    Some("refused"),
+    Some("skipped"),
+    Some("failed"),
+    Some("missed"),
+];
+
+/// Three agent schedules (one with no off reason, two with one) and a new-temp
+/// schedule with a last temp and a run of every result, as 0003 left them.
+fn insert_rows_of_every_old_kind(connection: &Connection) {
+    let id = |number: u128| ScheduleId::from_u128(number).to_string();
+    let agent = |number: u128| AgentId::from_u128(number).to_string();
+    let reasons = [None, Some("target_deleted"), Some("time_missed")];
+    for (index, reason) in reasons.iter().enumerate() {
+        let number = u128::try_from(index).expect("index") + 1;
+        connection
+            .execute(
+                "INSERT INTO schedule_schedules (id, name, name_key, text, target_agent_id, \
+                 repeat_kind, repeat_time, switched_on, anchor, notified_since_success, \
+                 off_reason) VALUES (?1, ?2, ?2, 'go', ?3, 'daily', '08:00', 0, 0, 0, ?4)",
+                params![id(number), format!("s{number}"), agent(number), reason],
+            )
+            .expect("old agent schedule");
+    }
+    connection
+        .execute(
+            "INSERT INTO schedule_schedules (id, name, name_key, text, target_kind, \
+             temp_parent_id, temp_cli_command, temp_working_folder, temp_own_worktree, \
+             last_temp_id, last_temp_name, repeat_kind, repeat_hours, switched_on, anchor, \
+             off_reason, notified_since_success) VALUES (?1, 'temp', 'temp', 'go', 'new_temp', \
+             ?2, 'claude', '/work', 1, ?3, 'Temp', 'every_hours', 6, 1, 0, 'parent_removed', 0)",
+            params![id(4), agent(70), agent(90)],
+        )
+        .expect("old new-temp schedule");
+    for result in OLD_RESULTS {
+        connection
+            .execute(
+                "INSERT INTO schedule_runs (schedule_id, due, started, via, result, reason, \
+                 temp_id, temp_name) VALUES (?1, 1, 2, 'due', ?2, 'why', ?3, ?4)",
+                params![id(4), result, agent(90), "Temp"],
+            )
+            .expect("old run");
+    }
+}
+
+#[test]
+fn rows_of_every_old_kind_and_result_keep_through_the_maker_migration_as_the_persons() {
+    let connection = Connection::open_in_memory().expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON")
+        .expect("pragma");
+    for script in &SCRIPTS[..3] {
+        connection.execute_batch(script).expect("old script");
+    }
+    insert_rows_of_every_old_kind(&connection);
+
+    connection.execute_batch(SCRIPTS[3]).expect("maker script");
+
+    let repository = ScheduleRepository::new(Arc::new(Mutex::new(connection)));
+    let loaded = repository.list().expect("list");
+    assert_eq!(loaded.len(), 4);
+    for schedule in &loaded {
+        assert_eq!(schedule.maker, Actor::Person);
+        assert_eq!(schedule.last_changer, Changer::Person);
+        assert_eq!(schedule.version, FIRST_VERSION);
+    }
+    let by_name = |name: &str| {
+        loaded
+            .iter()
+            .find(|schedule| schedule.name == name)
+            .cloned()
+    };
+    assert_eq!(
+        by_name("s2").expect("s2").off_reason,
+        Some(OffReason::TargetDeleted)
+    );
+    assert_eq!(
+        by_name("s3").expect("s3").off_reason,
+        Some(OffReason::TimeMissed)
+    );
+    let temp = by_name("temp").expect("temp");
+    assert_eq!(temp.off_reason, Some(OffReason::ParentRemoved));
+    assert_eq!(
+        temp.last_temp,
+        Some(LastTemp {
+            id: AgentId::from_u128(90),
+            name: "Temp".to_owned()
+        })
+    );
+    let kept: Vec<Option<String>> = repository
+        .history(ScheduleId::from_u128(4))
+        .expect("history")
+        .iter()
+        .rev()
+        .map(|run| {
+            assert_eq!(
+                run.temp.as_ref().map(|temp| temp.name.as_str()),
+                Some("Temp")
+            );
+            run.outcome
+                .as_ref()
+                .map(|outcome| outcome.result.as_str().to_owned())
+        })
+        .collect();
+    let expected: Vec<Option<String>> = OLD_RESULTS
+        .iter()
+        .map(|result| result.map(str::to_owned))
+        .collect();
+    assert_eq!(kept, expected);
+    assert_eq!(repository.changes(ScheduleId::from_u128(4)), Ok(vec![]));
+}
+
+#[test]
+fn the_maker_and_change_checks_refuse_a_half_set_agent() {
+    let connection = Connection::open_in_memory().expect("open");
+    for script in SCRIPTS {
+        connection.execute_batch(script).expect("migrate");
+    }
+    connection.execute_batch(INSERT_DAILY).expect("a good row");
+    for update in [
+        "UPDATE schedule_schedules SET maker_kind = 'agent'",
+        "UPDATE schedule_schedules SET maker_kind = 'robot'",
+        "UPDATE schedule_schedules SET changer_kind = 'agent'",
+        "UPDATE schedule_schedules SET version = 0",
+        "UPDATE schedule_schedules SET off_reason = 'invented'",
+    ] {
+        assert!(connection.execute(update, []).is_err(), "{update}");
+    }
+}
+
+#[test]
+fn the_person_off_reason_migration_keeps_schedules_runs_and_changes() {
+    let connection = Connection::open_in_memory().expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON")
+        .expect("pragma");
+    for script in &SCRIPTS[..4] {
+        connection.execute_batch(script).expect("old script");
+    }
+    let shared = Arc::new(Mutex::new(connection));
+    let repository = ScheduleRepository::new(Arc::clone(&shared));
+    let by_agent = made_by(1, "Agent made", &lead(7));
+    make(&repository, &by_agent);
+    let off_by_office = Schedule {
+        off_reason: Some(OffReason::ChangedByAgent),
+        switched_on: false,
+        ..hourly(2, "Office off")
+    };
+    repository.save(&off_by_office, cap(50)).expect("saved");
+    repository
+        .record_run(&run(1, 3_000, Some(outcome(RunResult::Submitted))))
+        .expect("run");
+    let before = repository.list().expect("list");
+
+    shared
+        .lock()
+        .expect("lock")
+        .execute_batch(SCRIPTS[4])
+        .expect("person off reason script");
+
+    assert_eq!(repository.list().expect("list"), before);
+    assert_eq!(repository.history(by_agent.id).expect("history").len(), 1);
+    assert_eq!(repository.changes(by_agent.id).expect("changes").len(), 1);
+    let switched_off = Schedule {
+        off_reason: Some(OffReason::SwitchedOffByPerson),
+        switched_on: false,
+        ..by_agent
+    };
+    repository.save(&switched_off, cap(50)).expect("saved");
+    assert_eq!(repository.get(switched_off.id), Ok(Some(switched_off)));
 }
