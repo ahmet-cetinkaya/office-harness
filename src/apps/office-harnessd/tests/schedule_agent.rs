@@ -16,6 +16,8 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use agent_infrastructure::persistence::SharedConnection;
@@ -23,7 +25,12 @@ use hierarchy_application::common::interfaces::HierarchyStore;
 use hierarchy_domain::Role;
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
+use jiff::tz::TimeZone;
+use kernel::Timestamp;
+use office_harnessd::bridges::ScheduleTime;
+use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
+use support::fake_cli::FakeClis;
 use support::office_client::{Client, Office, error_text, wait_for};
 use tokio::time::timeout;
 
@@ -141,7 +148,10 @@ struct Fixture {
 /// with its own member, and an agent `Loner` with no role. Every one
 /// but the other member is started.
 async fn fixture() -> Fixture {
-    let office = Office::open().await;
+    fixture_on(Office::open().await).await
+}
+
+async fn fixture_on(office: Office) -> Fixture {
     for name in ["lead", "member", "loner", "other"] {
         office.clis.add(name, &env_cli(office.records_path(), name));
     }
@@ -943,6 +953,7 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
     let mut fixture = fixture().await;
     let other_member_id = fixture.other_member_id.clone();
     let made = made_by(&fixture.other_lead, "theirs", &other_member_id).await;
+    // The delete of the maker switches the schedule off, which is version 2.
     assert_eq!(made["maker"]["name"], "Other Lead");
     let other_lead_id = fixture.other_lead_id.clone();
     let stopped = fixture
@@ -980,7 +991,7 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
     let edit = call(
         &reborn,
         "schedule.save",
-        &json!({"schedule_id": made["id"], "expected_version": 1, "name": "theirs",
+        &json!({"schedule_id": made["id"], "expected_version": 2, "name": "theirs",
                 "text": "taken over", "target_agent_id": other_member_id,
                 "repeat": {"kind": "every_hours", "hours": 4}, "on": true}),
     )
@@ -988,13 +999,13 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
     let switch = call(
         &reborn,
         "schedule.switch",
-        &json!({"schedule_id": made["id"], "on": false, "expected_version": 1}),
+        &json!({"schedule_id": made["id"], "on": false, "expected_version": 2}),
     )
     .await;
     let delete = call(
         &reborn,
         "schedule.delete",
-        &json!({"schedule_id": made["id"], "expected_version": 1}),
+        &json!({"schedule_id": made["id"], "expected_version": 2}),
     )
     .await;
 
@@ -1008,7 +1019,8 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
     let kept = schedules_of_person(&mut fixture.client).await;
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0]["text"], made["text"]);
-    assert_eq!(kept[0]["last_changer"], made["last_changer"]);
+    assert_eq!(kept[0]["off_reason"], "maker_gone");
+    assert_eq!(kept[0]["last_changer"], json!({"kind": "office"}));
     fixture.office.serving.stop().await;
 }
 
@@ -1533,5 +1545,374 @@ async fn the_person_edits_switches_runs_and_deletes_every_schedule_whoever_chang
         schedules_of_person(&mut fixture.client).await,
         Vec::<Value>::new()
     );
+    fixture.office.serving.stop().await;
+}
+
+const HOUR_MILLIS: i64 = 3_600_000;
+const SECOND_MILLIS: i64 = 1_000;
+const ROUND_TICK: Duration = Duration::from_millis(50);
+const RESULT_LIMIT: Duration = Duration::from_secs(60);
+const RESULT_POLL: Duration = Duration::from_millis(50);
+const SCHEDULES_PER_CASE: usize = 5;
+const AGENT_MADE_SCHEDULES: usize = 3;
+const MAKER_GONE_NOTICE: &str = "its maker was deleted, so the schedule is off";
+const MAKER_ROLE_NOTICE: &str = "its maker is no longer a CEO or team lead, so the schedule is off";
+const OUT_OF_SUBTREE_NOTICE: &str =
+    "its target or parent is no longer in the subtree of its maker, so the schedule is off";
+
+/// A clock that the test sets; the server keeps a reference for as long as it
+/// runs, so the fake lives for the process.
+#[derive(Debug)]
+struct FakeTime(AtomicI64, Mutex<TimeZone>);
+
+impl FakeTime {
+    fn leak() -> &'static Self {
+        let start = "2026-03-02T10:00:00Z"
+            .parse::<jiff::Timestamp>()
+            .expect("a timestamp")
+            .as_millisecond();
+        Box::leak(Box::new(Self(
+            AtomicI64::new(start),
+            Mutex::new(TimeZone::UTC),
+        )))
+    }
+
+    /// Past the next due time of an every-4-hours schedule.
+    fn pass_one_due_time(&self) {
+        let passed = 4 * HOUR_MILLIS + SECOND_MILLIS;
+        self.0.fetch_add(passed, Ordering::SeqCst);
+    }
+}
+
+impl ScheduleTime for FakeTime {
+    fn now(&self) -> Timestamp {
+        Timestamp::from_unix_millis(self.0.load(Ordering::SeqCst))
+    }
+
+    fn zone(&self) -> TimeZone {
+        self.1.lock().expect("zone").clone()
+    }
+}
+
+async fn timed_office() -> (Office, &'static FakeTime) {
+    let time = FakeTime::leak();
+    let options = ServerOptions {
+        schedule_tick: ROUND_TICK,
+        schedule_time: Some(time),
+        ..ServerOptions::default()
+    };
+    (
+        Office::open_with_options(FakeClis::new(), options).await,
+        time,
+    )
+}
+
+/// Three schedules of `maker` for `target` and two new-temp schedules under
+/// `parent`, all on, as the names say.
+async fn five_schedules_of(maker: &Sender, target: &str, parent: &str, folder: &str) -> Vec<Value> {
+    let mut made = Vec::new();
+    for number in 0..SCHEDULES_PER_CASE {
+        let name = format!("case {number}");
+        let fields = if number < AGENT_MADE_SCHEDULES {
+            save_fields(&name, target)
+        } else {
+            temp_fields(&name, parent, folder)
+        };
+        let answer = call(maker, "schedule.save", &fields).await;
+        assert_eq!(answer["ok"], true, "{name}: {answer}");
+        made.push(answer["result"]["schedule"].clone());
+    }
+    made
+}
+
+fn team_named(tree: &Value, name: &str) -> String {
+    tree["result"]["teams"]
+        .as_array()
+        .expect("teams")
+        .iter()
+        .find(|team| team["name"] == name)
+        .unwrap_or_else(|| panic!("no team {name}: {tree}"))["id"]
+        .as_str()
+        .expect("team id")
+        .to_owned()
+}
+
+async fn delete_team(client: &mut Client, name: &str) {
+    let tree = client.ask("hierarchy.tree", json!({})).await;
+    let deleted = client
+        .ask(
+            "team.delete",
+            json!({"team_id": team_named(&tree, name), "confirm": true}),
+        )
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+}
+
+/// Every schedule of `made` is off with `reason`, changed by the office,
+/// with no run, and the person got one notification with `notice` for each.
+async fn assert_all_switched_off(
+    client: &mut Client,
+    made: &[Value],
+    reason: &str,
+    notice: &str,
+    notices_before: usize,
+) {
+    let listed = schedules_of_person(client).await;
+    for schedule in made {
+        let name = schedule["name"].as_str().expect("name");
+        let stored = listed_named(&listed, name);
+        assert_eq!(stored["on"], false, "{name}");
+        assert_eq!(stored["off_reason"], reason, "{name}");
+        assert_eq!(stored["last_changer"], json!({"kind": "office"}), "{name}");
+        assert_eq!(stored["version"], 2, "{name}");
+        let (runs, changes) = runs_and_changes(client, &stored["id"]).await;
+        assert_eq!(runs, Vec::<Value>::new(), "{name} made no run");
+        assert_eq!(changes[0]["kind"], "switched_off", "{name}");
+    }
+    let notices = schedule_notices(client).await;
+    assert_eq!(notices.len() - notices_before, made.len());
+    let told = notice_texts(&notices)
+        .iter()
+        .filter(|text| *text == notice)
+        .count();
+    assert_eq!(told, made.len(), "one notice with the reason for each");
+}
+
+/// The first result of the schedule's history, within the time a run takes.
+async fn first_run_result(client: &mut Client, id: &Value) -> Value {
+    timeout(RESULT_LIMIT, async {
+        loop {
+            let (runs, _) = runs_and_changes(client, id).await;
+            if let Some(run) = runs.into_iter().find(|run| !run["result"].is_null()) {
+                return run;
+            }
+            tokio::time::sleep(RESULT_POLL).await;
+        }
+    })
+    .await
+    .expect("a run result")
+}
+
+#[tokio::test]
+async fn a_hold_on_the_maker_refuses_five_of_five_runs_with_the_hold_as_reason() {
+    let (office, time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let folder = fixture.office.work_path().to_owned();
+    let made =
+        five_schedules_of(&fixture.lead, &fixture.member_id, &fixture.lead_id, &folder).await;
+    let held = fixture
+        .client
+        .ask("hold.set", json!({"agent_id": fixture.lead_id}))
+        .await;
+    assert_eq!(held["ok"], true, "{held}");
+    let notices_before = schedule_notices(&mut fixture.client).await.len();
+
+    time.pass_one_due_time();
+
+    for schedule in &made {
+        let run = first_run_result(&mut fixture.client, &schedule["id"]).await;
+        assert_eq!(run["result"], "refused", "{run}");
+        assert!(
+            run["reason"].as_str().expect("reason").contains("hold"),
+            "{run}"
+        );
+    }
+    let listed = schedules_of_person(&mut fixture.client).await;
+    assert!(listed.iter().all(|schedule| schedule["on"] == true));
+    assert_eq!(
+        schedule_notices(&mut fixture.client).await.len(),
+        notices_before,
+        "the person set the hold, so no notice"
+    );
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn deleting_the_maker_switches_five_schedules_off_with_one_notice_each_and_no_run() {
+    let (office, _time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let folder = fixture.office.work_path().to_owned();
+    let made =
+        five_schedules_of(&fixture.lead, &fixture.member_id, &fixture.lead_id, &folder).await;
+    let notices_before = schedule_notices(&mut fixture.client).await.len();
+    let stopped = fixture
+        .client
+        .ask(
+            "agent.stop",
+            json!({"agent_id": fixture.lead_id, "include_descendants": true}),
+        )
+        .await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+
+    let started = std::time::Instant::now();
+    let deleted = fixture
+        .client
+        .ask(
+            "agent.delete",
+            json!({"agent_id": fixture.lead_id, "include_descendants": true, "descendant_count": 1}),
+        )
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    let listed = schedules_of_person(&mut fixture.client).await;
+
+    assert!(
+        started.elapsed() < LIVE_UPDATE_LIMIT,
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(listed.len(), SCHEDULES_PER_CASE);
+    assert_all_switched_off(
+        &mut fixture.client,
+        &made,
+        "maker_gone",
+        MAKER_GONE_NOTICE,
+        notices_before,
+    )
+    .await;
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_change_of_the_makers_role_switches_five_schedules_off_and_leaves_the_persons_alone() {
+    let (office, _time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let folder = fixture.office.work_path().to_owned();
+    let made =
+        five_schedules_of(&fixture.lead, &fixture.member_id, &fixture.lead_id, &folder).await;
+    let persons = made_by_person(&mut fixture.client, "the person's", &fixture.member_id).await;
+    let notices_before = schedule_notices(&mut fixture.client).await.len();
+
+    let started = std::time::Instant::now();
+    delete_team(&mut fixture.client, "The Team").await;
+    let listed = schedules_of_person(&mut fixture.client).await;
+
+    assert!(
+        started.elapsed() < LIVE_UPDATE_LIMIT,
+        "{:?}",
+        started.elapsed()
+    );
+    let untouched = listed_named(&listed, "the person's");
+    assert_eq!(untouched["on"], true);
+    assert_eq!(untouched["version"], persons["version"]);
+    assert_all_switched_off(
+        &mut fixture.client,
+        &made,
+        "maker_role",
+        MAKER_ROLE_NOTICE,
+        notices_before,
+    )
+    .await;
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_move_of_the_target_out_of_the_makers_subtree_switches_five_schedules_off() {
+    let (office, _time) = timed_office().await;
+    for name in ["boss", "below"] {
+        office.clis.add(name, &env_cli(office.records_path(), name));
+    }
+    let mut client = office.client().await;
+    let ceo_id = client.create_agent(&office, "Boss", "boss", None).await;
+    hierarchy_application::PlaceAgentHandler::new(store_of(&office))
+        .handle(
+            hierarchy_application::commands::place_agent::PlaceAgentRequest {
+                agent_id: ceo_id.parse().expect("agent id"),
+                role: Role::Ceo,
+                parent_agent_id: None,
+                team_id: None,
+            },
+        )
+        .expect("the CEO");
+    let lead_id = client
+        .create_agent(&office, "Below Lead", "below", None)
+        .await;
+    place_lead_with_team(&office, &lead_id, "Below Team");
+    let member_id = client
+        .create_agent(&office, "Below Member", "below", None)
+        .await;
+    place_member(&office, &member_id, &lead_id);
+    client.start(&ceo_id).await;
+    let boss = sender_of(office.records_path(), "boss").await;
+    let folder = office.work_path().to_owned();
+    let made = five_schedules_of(&boss, &member_id, &lead_id, &folder).await;
+    let notices_before = schedule_notices(&mut client).await.len();
+
+    let started = std::time::Instant::now();
+    delete_team(&mut client, "Below Team").await;
+    let listed = schedules_of_person(&mut client).await;
+
+    assert!(
+        started.elapsed() < LIVE_UPDATE_LIMIT,
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(listed.len(), SCHEDULES_PER_CASE);
+    assert_all_switched_off(
+        &mut client,
+        &made,
+        "out_of_subtree",
+        OUT_OF_SUBTREE_NOTICE,
+        notices_before,
+    )
+    .await;
+    office.serving.stop().await;
+}
+
+fn unplace_the_team_behind_the_hooks(office: &Office) {
+    let store = store_of(office);
+    let snapshot = store.snapshot().expect("the tree");
+    let team = snapshot.teams.first().expect("a team").id();
+    store.delete_team_and_unplace(team).expect("the unplace");
+}
+
+#[tokio::test]
+async fn a_run_recheck_switches_off_what_no_hook_saw_with_one_notice_and_no_run() {
+    let (office, time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let folder = fixture.office.work_path().to_owned();
+    let made =
+        five_schedules_of(&fixture.lead, &fixture.member_id, &fixture.lead_id, &folder).await;
+    let notices_before = schedule_notices(&mut fixture.client).await.len();
+    unplace_the_team_behind_the_hooks(&fixture.office);
+
+    time.pass_one_due_time();
+
+    for schedule in &made {
+        let run = first_run_result(&mut fixture.client, &schedule["id"]).await;
+        assert_eq!(run["result"], "skipped", "{run}");
+        assert_eq!(run["reason"], MAKER_ROLE_NOTICE, "{run}");
+    }
+    let listed = schedules_of_person(&mut fixture.client).await;
+    for schedule in &made {
+        let stored = listed_named(&listed, schedule["name"].as_str().expect("name"));
+        assert_eq!(stored["on"], false);
+        assert_eq!(stored["off_reason"], "maker_role");
+        assert_eq!(stored["version"], 2);
+    }
+    let notices = schedule_notices(&mut fixture.client).await;
+    assert_eq!(
+        notices.len() - notices_before,
+        made.len(),
+        "one notice each"
+    );
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_schedule_of_the_person_is_never_rechecked_by_a_maker() {
+    let (office, time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let persons = made_by_person(&mut fixture.client, "the person's", &fixture.member_id).await;
+    unplace_the_team_behind_the_hooks(&fixture.office);
+
+    time.pass_one_due_time();
+
+    let run = first_run_result(&mut fixture.client, &persons["id"]).await;
+    assert_ne!(run["result"], "skipped", "{run}");
+    let listed = schedules_of_person(&mut fixture.client).await;
+    let stored = listed_named(&listed, "the person's");
+    assert_eq!(stored["on"], true);
+    assert_eq!(stored["off_reason"], Value::Null);
+    assert_eq!(stored["version"], persons["version"]);
     fixture.office.serving.stop().await;
 }

@@ -28,6 +28,7 @@ mod schedule_agent_settings_source;
 mod schedule_bridge;
 mod schedule_cap_source;
 mod schedule_links;
+mod schedule_maker;
 mod schedule_run_job;
 mod schedule_time;
 mod secret_bridges;

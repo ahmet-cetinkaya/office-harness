@@ -15,6 +15,7 @@ use hierarchy_application::common::ports::{ScheduledOutcome, ScheduledOutcomes};
 use hierarchy_application::{
     HoldService, TreeQuery, commands::send_directive::SendDirectiveHandler,
 };
+use hierarchy_domain::TreeRow;
 use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
@@ -31,8 +32,8 @@ use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 use super::{
-    NotificationBridge, ScheduleLabels, ScheduleTime, SleepingAgents, lasting_agent,
-    take_recorded_events,
+    NotificationBridge, ScheduleAgentSettings, ScheduleLabels, ScheduleTime, SleepingAgents,
+    lasting_agent, take_recorded_events,
 };
 use crate::bootstrap::{SERVER_STOPPED, ServerLog, StorageAlerts};
 use crate::server::{EventHub, ResumeContext};
@@ -59,6 +60,8 @@ pub struct ScheduleParts {
     pub labels: ScheduleLabels,
     pub cap: Arc<dyn ScheduleCapSource>,
     pub agent_cap: Arc<dyn AgentCapSource>,
+    /// The agent switch, which each run of an agent-made schedule reads.
+    pub agent_settings: Arc<ScheduleAgentSettings>,
     pub time: &'static dyn ScheduleTime,
     pub stopping: watch::Receiver<bool>,
     pub runtime: Handle,
@@ -215,30 +218,49 @@ impl ScheduleBridge {
 
     /// Switches off, with the off reason, every schedule whose target (for a
     /// new-temp schedule, its parent) no longer exists, and notifies once
-    /// (0025/FR-010, 0034/FR-006). It runs after each delete, a subtree delete
-    /// and the end of a temp included, and is idempotent. The end of a temp
-    /// that a new-temp schedule made is no loss: that schedule has no target.
+    /// (0025/FR-010, 0034/FR-006). An agent-made schedule that is on is also
+    /// switched off when its maker is gone, is no longer a CEO or team lead, or
+    /// no longer has the target or the parent in its subtree, and that reason
+    /// comes first (0035 D10). It runs after each delete, a subtree delete
+    /// and the end of a temp included, and after each delete of a team, and is
+    /// idempotent. The end of a temp that a new-temp schedule made is no loss:
+    /// that schedule has no target.
     pub fn forget_removed_targets(&self) {
         let _locked = self.lock_schedules();
         let schedules = match self.parts.store.list() {
             Ok(schedules) => schedules,
             Err(error) => return self.report_storage(&error),
         };
-        for schedule in schedules
-            .iter()
-            .filter(|schedule| self.has_lost_its_agent(schedule))
-        {
-            self.switch_off_for_removed_target(schedule);
+        let rows = self.rows_for_maker_scan();
+        for schedule in &schedules {
+            match self.loss_of_maker(schedule, rows.as_deref()) {
+                Some(loss) => self.switch_off_by_office(schedule, loss.reason, loss.notice),
+                None if self.has_lost_its_agent(schedule) => {
+                    self.switch_off_for_removed_target(schedule);
+                }
+                None => {}
+            }
+        }
+    }
+
+    /// The tree for the maker scan, or `None` after a failed read: the scan
+    /// then leaves the makers to the check before each run.
+    fn rows_for_maker_scan(&self) -> Option<Vec<TreeRow>> {
+        match self.parts.tree.store_snapshot() {
+            Ok(rows) => Some(rows),
+            Err(error) => {
+                self.parts
+                    .log
+                    .error(&format!("the maker scan cannot read the tree: {error}"));
+                None
+            }
         }
     }
 
     /// True while the agent that the schedule follows is gone and the
     /// schedule is not yet off for that reason.
     fn has_lost_its_agent(&self, schedule: &Schedule) -> bool {
-        let (agent, own_reason) = match &schedule.target {
-            Target::Agent(target) => (*target, OffReason::TargetDeleted),
-            Target::NewTemp(template) => (template.parent, OffReason::ParentRemoved),
-        };
+        let (agent, own_reason) = followed_agent(schedule);
         schedule.off_reason != Some(own_reason) && self.target_is_gone(agent)
     }
 
@@ -497,6 +519,15 @@ fn notifies(result: RunResult, reason: Option<&str>) -> bool {
         RunResult::Failed => reason != Some(SETTLED_AT_START_REASON),
         RunResult::Withdrawn => reason != Some(SERVER_STOPPED),
         RunResult::Submitted | RunResult::Waiting | RunResult::Missed => false,
+    }
+}
+
+/// The agent that a schedule follows, with the reason that its removal
+/// gives: the target, or the parent of a new-temp schedule.
+pub(super) fn followed_agent(schedule: &Schedule) -> (AgentId, OffReason) {
+    match &schedule.target {
+        Target::Agent(target) => (*target, OffReason::TargetDeleted),
+        Target::NewTemp(template) => (template.parent, OffReason::ParentRemoved),
     }
 }
 

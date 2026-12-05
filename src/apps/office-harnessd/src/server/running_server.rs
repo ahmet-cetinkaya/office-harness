@@ -145,6 +145,7 @@ fn resume_gateway(services: &Services, context: ResumeContext) -> ResumeGateway 
 fn schedule_gateway(
     services: &Services,
     agents: &AgentGateway,
+    hierarchy: &HierarchyGateway,
     context: ResumeContext,
     sweep_gate: &SweepGate,
     events: &EventHub,
@@ -170,6 +171,7 @@ fn schedule_gateway(
         labels: services.hierarchy.schedule_labels.clone(),
         cap: Arc::clone(&services.schedule.cap),
         agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
+        agent_settings: Arc::clone(&services.schedule.agent_settings),
         time,
         stopping: stopping.clone(),
         runtime: tokio::runtime::Handle::current(),
@@ -180,6 +182,7 @@ fn schedule_gateway(
         .scheduled_outcomes
         .connect(Arc::new(bridge.clone()));
     agents.connect_schedules(bridge.clone());
+    hierarchy.connect_schedules(bridge.clone());
     ScheduleRunner::new(RunnerParts {
         bridge: bridge.clone(),
         store: Arc::clone(&store),
@@ -504,6 +507,7 @@ impl Server {
         let schedules = schedule_gateway(
             services,
             &agents,
+            &hierarchy,
             context,
             &sweep_gate,
             &events,

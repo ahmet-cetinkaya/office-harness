@@ -15,7 +15,7 @@ use super::{ScheduleBridge, lasting_agent};
 /// The kind word of a delete, which the list of changes does not hold.
 pub const DELETED: &str = "deleted";
 
-const AGENT_SWITCH_OFF_NOTICE: &str =
+pub(super) const AGENT_SWITCH_OFF_NOTICE: &str =
     "switched off because the person switched off agent schedules in the office settings";
 
 /// One kept change of a schedule by an agent, as the record and the

@@ -52,6 +52,7 @@ pub use notification_requests::NotificationGateway;
 pub use restart_signal::{RESTART_REQUEST, RestartSignal};
 pub use resume_run::{ResumeContext, WakeResult};
 pub use running_server::Server;
+pub(crate) use schedule_reach::subtree_schedule;
 pub use schedule_requests::ScheduleGateway;
 pub use schedule_run::ScheduleRunner;
 pub use secret_requests::SecretGateway;
