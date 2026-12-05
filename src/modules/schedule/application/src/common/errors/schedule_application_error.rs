@@ -70,6 +70,11 @@ pub enum ScheduleApplicationError {
     OutOfReach,
     #[error("a switch on is refused: {0}")]
     SwitchRefused(SwitchRefusal),
+    #[error(
+        "the schedule is switched off by a policy ({}); ask the person, who can delete it or switch it on",
+        reason.as_str()
+    )]
+    DeleteRefused { reason: OffReason },
     #[error("{0}")]
     NotFound(String),
     #[error("{0}")]

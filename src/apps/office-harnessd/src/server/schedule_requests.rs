@@ -172,32 +172,40 @@ impl ScheduleGateway {
         result: &Value,
         before: Option<Schedule>,
     ) {
-        let Some((schedule_name, kind, fields)) = self.change_of(request, result, before) else {
+        let Some((schedule, kind, fields)) = self.change_of(request, result, before) else {
             return;
         };
         self.bridge.record_agent_change(&AgentChange {
             agent,
             agent_name,
-            schedule_name: &schedule_name,
+            schedule_id: schedule.id,
+            schedule_name: &schedule.name,
             kind: &kind,
             fields: &fields,
         });
     }
 
-    /// The name of the changed schedule, the kind of the change in words, and
-    /// the names of the fields it changed.
+    /// The changed schedule, the kind of the change in words, and the names
+    /// of the fields it changed.
     fn change_of(
         &self,
         request: &Request,
         result: &Value,
         before: Option<Schedule>,
-    ) -> Option<(String, String, Vec<String>)> {
+    ) -> Option<(Schedule, String, Vec<String>)> {
         if request.kind == DELETE {
-            return Some((before?.name, DELETED.to_owned(), Vec::new()));
+            return Some((before?, DELETED.to_owned(), Vec::new()));
         }
         let schedule = self.schedule_of(result.get("schedule")?)?;
-        let latest = self.store.changes(schedule.id).ok()?.into_iter().next()?;
-        Some((schedule.name, kind_words(latest.kind), latest.fields))
+        let changes = match self.store.changes(schedule.id) {
+            Ok(changes) => changes,
+            Err(error) => {
+                self.bridge.report_storage(&error);
+                return None;
+            }
+        };
+        let latest = changes.into_iter().next()?;
+        Some((schedule, kind_words(latest.kind), latest.fields))
     }
 
     /// The schedule that a delete or a Run now names, read before the use
@@ -207,7 +215,7 @@ impl ScheduleGateway {
             return None;
         }
         let id = schedule_id_of(request.fields.get("schedule_id")?)?;
-        self.store.get(id).ok().flatten()
+        self.stored(id)
     }
 
     fn record_person_action(&self, request: &Request, result: &Value, before: Option<Schedule>) {
@@ -265,7 +273,19 @@ impl ScheduleGateway {
 
     fn schedule_of(&self, json: &Value) -> Option<Schedule> {
         let id = schedule_id_of(json.get("id")?)?;
-        self.store.get(id).ok().flatten()
+        self.stored(id)
+    }
+
+    /// The stored schedule; a failed read is reported, not taken for a
+    /// missing schedule.
+    fn stored(&self, id: ScheduleId) -> Option<Schedule> {
+        match self.store.get(id) {
+            Ok(schedule) => schedule,
+            Err(error) => {
+                self.bridge.report_storage(&error);
+                None
+            }
+        }
     }
 }
 

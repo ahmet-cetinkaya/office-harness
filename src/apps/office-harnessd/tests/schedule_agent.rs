@@ -1150,14 +1150,15 @@ async fn five_kept_agent_changes_are_recorded_listed_and_notified_once_each_and_
         .iter()
         .map(|entry| entry["detail"].as_str().expect("detail"))
         .collect();
+    let schedule_id = id.as_str().expect("schedule id");
     assert_eq!(
         details,
         [
-            "schedule \"nightly\" made",
-            "schedule \"nightly\" edited (text, repeat)",
-            "schedule \"nightly\" switched off (switched_on)",
-            "schedule \"nightly\" switched on (switched_on)",
-            "schedule \"nightly\" deleted",
+            format!("schedule \"nightly\" ({schedule_id}) made"),
+            format!("schedule \"nightly\" ({schedule_id}) edited (text, repeat)"),
+            format!("schedule \"nightly\" ({schedule_id}) switched off (switched_on)"),
+            format!("schedule \"nightly\" ({schedule_id}) switched on (switched_on)"),
+            format!("schedule \"nightly\" ({schedule_id}) deleted"),
         ]
     );
     for entry in &entries {
@@ -1215,9 +1216,95 @@ async fn a_refused_request_adds_no_record_and_no_notification() {
     fixture.office.serving.stop().await;
 }
 
+/// The form of the person's save of a schedule, as the window sends it.
+fn person_form(schedule: &Value, on: bool) -> Value {
+    json!({"schedule_id": schedule["id"], "expected_version": schedule["version"],
+           "name": format!("{} by the person", schedule["name"].as_str().expect("name")), "text": schedule["text"],
+           "target_agent_id": schedule["target_agent_id"],
+           "repeat": {"kind": "every_hours", "hours": 4}, "on": on})
+}
+
+#[tokio::test]
+async fn a_person_edit_while_the_schedule_is_off_or_that_switches_it_off_keeps_the_lead_from_switching_on()
+ {
+    let mut fixture = fixture().await;
+    let member_id = fixture.member_id.clone();
+    made_by(&fixture.lead, "kill switch", &member_id).await;
+    let running = made_by(&fixture.lead, "form off", &member_id).await;
+    fixture
+        .client
+        .set_setting("agents_manage_schedules", "off")
+        .await;
+    fixture
+        .client
+        .set_setting("agents_manage_schedules", "on")
+        .await;
+    let listed = schedules_of_person(&mut fixture.client).await;
+    let swept_now = listed_named(&listed, "kill switch").clone();
+    let running_now = listed_named(&listed, "form off").clone();
+    assert_eq!(swept_now["off_reason"], "agent_switch_off");
+    assert_eq!(running_now["off_reason"], "agent_switch_off");
+    let switched_on = switched_by_person(&mut fixture.client, &running["id"], true).await;
+
+    let renamed = fixture
+        .client
+        .ask("schedule.save", person_form(&swept_now, false))
+        .await;
+    let off_by_form = fixture
+        .client
+        .ask("schedule.save", person_form(&switched_on, false))
+        .await;
+
+    assert_eq!(renamed["ok"], true, "{renamed}");
+    assert_eq!(off_by_form["ok"], true, "{off_by_form}");
+    let renamed = &renamed["result"]["schedule"];
+    let off_by_form = &off_by_form["result"]["schedule"];
+    assert_eq!(renamed["off_reason"], "agent_switch_off");
+    assert_eq!(off_by_form["off_reason"], "switched_off_by_person");
+    for schedule in [renamed, off_by_form] {
+        let refused = call(
+            &fixture.lead,
+            "schedule.switch",
+            &json!({"schedule_id": schedule["id"], "on": true,
+                    "expected_version": schedule["version"]}),
+        )
+        .await;
+        assert!(refusal_of(&refused).contains(SWITCH_REFUSAL), "{refused}");
+    }
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_lead_cannot_delete_an_office_off_schedule_and_the_person_can() {
+    let mut fixture = fixture().await;
+    let member_id = fixture.member_id.clone();
+    let made = made_by(&fixture.lead, "kept for the person", &member_id).await;
+    let off = switched_by_person(&mut fixture.client, &made["id"], false).await;
+
+    let refused = call(
+        &fixture.lead,
+        "schedule.delete",
+        &json!({"schedule_id": made["id"], "expected_version": off["version"]}),
+    )
+    .await;
+
+    let message = refusal_of(&refused);
+    assert!(message.contains("switched_off_by_person"), "{refused}");
+    assert!(message.contains("ask the person"), "{refused}");
+    let listed = schedules_of_person(&mut fixture.client).await;
+    assert_eq!(listed.len(), 1, "the schedule and its cap slot stay");
+    let deleted = fixture
+        .client
+        .ask("schedule.delete", json!({"schedule_id": made["id"]}))
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    fixture.office.serving.stop().await;
+}
+
 #[tokio::test]
 async fn switching_agent_schedules_off_switches_off_every_agent_schedule_that_is_on() {
-    let mut fixture = fixture().await;
+    let (office, time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
     let (lead_id, member_id) = (fixture.lead_id.clone(), fixture.member_id.clone());
     let names = ["one", "two", "three"];
     for name in names {
@@ -1244,6 +1331,8 @@ async fn switching_agent_schedules_off_switches_off_every_agent_schedule_that_is
         started.elapsed() < LIVE_UPDATE_LIMIT,
         "the sweep took too long"
     );
+    time.pass_one_due_time();
+    tokio::time::sleep(ROUND_TICK * ROUNDS_AFTER_DUE).await;
 
     for name in names {
         let schedule = listed_named(&listed, name);
@@ -1256,7 +1345,7 @@ async fn switching_agent_schedules_off_switches_off_every_agent_schedule_that_is
         );
         assert_eq!(schedule["version"], 2, "{name}");
         let (runs, changes) = runs_and_changes(&mut fixture.client, &schedule["id"]).await;
-        assert_eq!(runs, Vec::<Value>::new(), "{name} made no run");
+        assert_eq!(runs, Vec::<Value>::new(), "{name} made no run past due");
         assert_eq!(changes[0]["kind"], "switched_off", "{name}");
         assert_eq!(changes[0]["changer"], json!({"kind": "office"}), "{name}");
     }
@@ -1551,6 +1640,7 @@ async fn the_person_edits_switches_runs_and_deletes_every_schedule_whoever_chang
 const HOUR_MILLIS: i64 = 3_600_000;
 const SECOND_MILLIS: i64 = 1_000;
 const ROUND_TICK: Duration = Duration::from_millis(50);
+const ROUNDS_AFTER_DUE: u32 = 6;
 const RESULT_LIMIT: Duration = Duration::from_secs(60);
 const RESULT_POLL: Duration = Duration::from_millis(50);
 const SCHEDULES_PER_CASE: usize = 5;

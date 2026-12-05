@@ -87,6 +87,7 @@ impl From<ScheduleApplicationError> for HandlerError {
             | ScheduleApplicationError::VersionRequired
             | ScheduleApplicationError::OutOfReach
             | ScheduleApplicationError::SwitchRefused(_)
+            | ScheduleApplicationError::DeleteRefused { .. }
             | ScheduleApplicationError::RunSettled(_) => ErrorCode::Refused,
             ScheduleApplicationError::NotFound(_) => ErrorCode::NotFound,
             ScheduleApplicationError::Storage { .. } => ErrorCode::Internal,

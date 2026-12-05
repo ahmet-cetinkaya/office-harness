@@ -1242,3 +1242,139 @@ fn an_agent_delete_of_a_schedule_in_reach_removes_it_with_its_changes() {
     assert_eq!(fixture.service.list().expect("list"), []);
     assert_eq!(fixture.store.changes(made.id), Ok(vec![]));
 }
+
+fn person_rename_while_off(schedule: &Schedule, name: &str) -> SaveInput {
+    SaveInput {
+        id: Some(schedule.id),
+        ..input(name, schedule.repeat.clone(), false)
+    }
+}
+
+fn office_off_refusal() -> Result<(), ScheduleApplicationError> {
+    Err(ScheduleApplicationError::SwitchRefused(
+        SwitchRefusal::OfficeOff,
+    ))
+}
+
+#[test]
+fn a_person_edit_that_leaves_an_office_off_schedule_off_keeps_the_reason() {
+    let fixture = fixture();
+    let made = made_by_lead(&fixture, "One", true);
+    switched_off_by_the_office(&fixture, &made, OffReason::AgentSwitchOff);
+
+    let renamed = fixture
+        .service
+        .save(
+            &Actor::Person,
+            Some(1),
+            person_rename_while_off(&made, "Renamed"),
+        )
+        .expect("the person renames it");
+
+    assert_eq!(renamed.off_reason, Some(OffReason::AgentSwitchOff));
+    assert_eq!(
+        fixture
+            .service
+            .switch(&lead(), Some(renamed.version), made.id, true)
+            .map(|_| ()),
+        office_off_refusal()
+    );
+}
+
+#[test]
+fn a_person_edit_that_switches_a_running_agent_schedule_off_gives_the_person_off_reason() {
+    let fixture = fixture();
+    let made = made_by_lead(&fixture, "One", true);
+
+    let off = fixture
+        .service
+        .save(
+            &Actor::Person,
+            Some(1),
+            person_rename_while_off(&made, "One"),
+        )
+        .expect("the person switches it off by the form");
+
+    assert_eq!(off.off_reason, Some(OffReason::SwitchedOffByPerson));
+    assert_eq!(
+        fixture
+            .service
+            .switch(&lead(), Some(off.version), made.id, true)
+            .map(|_| ()),
+        office_off_refusal()
+    );
+}
+
+#[test]
+fn a_person_edit_that_leaves_a_schedule_of_the_person_off_gives_no_reason() {
+    let fixture = fixture();
+    let made = made_by_person(&fixture, "One", true);
+
+    let off = fixture
+        .service
+        .save(
+            &Actor::Person,
+            Some(1),
+            person_rename_while_off(&made, "One"),
+        )
+        .expect("off by the form");
+
+    assert_eq!(off.off_reason, None);
+}
+
+#[test]
+fn an_agent_delete_of_an_office_off_schedule_is_refused_and_names_the_reason() {
+    for reason in [
+        OffReason::AgentSwitchOff,
+        OffReason::MakerGone,
+        OffReason::MakerRole,
+        OffReason::OutOfSubtree,
+        OffReason::ChangedByAgent,
+        OffReason::SwitchedOffByPerson,
+    ] {
+        let fixture = fixture();
+        let made = made_by_lead(&fixture, "One", true);
+        switched_off_by_the_office(&fixture, &made, reason);
+
+        let refused = fixture.service.delete(&lead(), Some(1), made.id);
+
+        assert_eq!(
+            refused,
+            Err(ScheduleApplicationError::DeleteRefused { reason })
+        );
+        let message = refused.expect_err("refused").to_string();
+        assert!(message.contains(reason.as_str()), "{message}");
+        assert!(message.contains("ask the person"), "{message}");
+        assert_eq!(fixture.service.list().expect("list").len(), 1);
+        fixture
+            .service
+            .delete(&Actor::Person, Some(1), made.id)
+            .expect("the person deletes it");
+    }
+}
+
+#[test]
+fn an_agent_deletes_a_schedule_that_is_off_for_a_broken_field() {
+    let fixture = fixture();
+    let made = made_by_lead(&fixture, "One", true);
+    switched_off_by_the_office(&fixture, &made, OffReason::TimeMissed);
+
+    fixture
+        .service
+        .delete(&lead(), Some(1), made.id)
+        .expect("delete");
+}
+
+#[test]
+fn an_agent_edit_that_changes_no_field_keeps_nothing() {
+    let fixture = fixture();
+    let made = made_by_lead(&fixture, "One", true);
+
+    let same = fixture
+        .service
+        .save(&lead(), Some(1), edit_text(&made, &made.text))
+        .expect("no change");
+
+    assert_eq!(same, made);
+    assert_eq!(fixture.service.changes(made.id).expect("changes").len(), 1);
+}

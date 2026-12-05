@@ -130,7 +130,8 @@ impl ScheduleService {
     /// out. An agent may not switch on a schedule of the person or an
     /// office-off schedule through a save, and its edit of the target (the
     /// new temp's template included) or the text of a schedule of the person
-    /// switches the schedule off with `ChangedByAgent`.
+    /// switches the schedule off with `ChangedByAgent`. An agent edit that
+    /// changes no field returns the stored schedule, with its version.
     ///
     /// # Errors
     /// `Invalid` with every failing field, `CapReached`, `PerAgentCapReached`,
@@ -174,8 +175,12 @@ impl ScheduleService {
         let (mut schedule, kind, fields) = match &existing {
             Some(existing) => {
                 let mut schedule = edited(existing, input, requester, now);
-                apply_agent_edit_rules(requester, existing, &mut schedule)?;
+                apply_edit_rules(requester, existing, &mut schedule)?;
                 let fields = existing.changed_fields(&schedule);
+                if requester.agent_id().is_some() && fields.is_empty() {
+                    // An agent edit that changes nothing keeps nothing.
+                    return Ok(existing.clone());
+                }
                 (schedule, ChangeKind::Edited, fields)
             }
             None => (created(input, requester, now), ChangeKind::Made, Vec::new()),
@@ -368,10 +373,11 @@ impl ScheduleService {
     }
 
     /// Removes the schedule, its history, and its changes. The action record,
-    /// a waiting directive, and a run in progress are not touched.
+    /// a waiting directive, and a run in progress are not touched. An agent
+    /// does not delete an office-off schedule: the person decides on it.
     ///
     /// # Errors
-    /// `NotFound`, `Conflict`, `OutOfReach`, `Storage`.
+    /// `NotFound`, `Conflict`, `OutOfReach`, `DeleteRefused`, `Storage`.
     pub fn delete(
         &self,
         requester: &Requester,
@@ -381,6 +387,7 @@ impl ScheduleService {
         let schedule = self.current(id, expected_version)?;
         self.reach_of(requester)
             .require(&schedule.target, &schedule.maker)?;
+        refuse_agent_delete_of_office_off(requester, &schedule)?;
         // The stored version is checked again in the delete itself, so a
         // change between the read and the delete is a conflict.
         if self.store.delete(id, Some(schedule.version))? {
@@ -438,6 +445,20 @@ fn refuse_agent_switch_on(schedule: &Schedule) -> Result<(), ScheduleApplication
     }
 }
 
+/// The rules of an edit through a save, by who edits.
+fn apply_edit_rules(
+    requester: &Requester,
+    existing: &Schedule,
+    edited: &mut Schedule,
+) -> Result<(), ScheduleApplicationError> {
+    if requester.agent_id().is_some() {
+        apply_agent_edit_rules(existing, edited)
+    } else {
+        keep_person_switch_off(existing, edited);
+        Ok(())
+    }
+}
+
 /// What an agent's edit may not do through a save. It does not switch a
 /// schedule on that it may not switch on, and it does not clear an office-off
 /// reason. An edit of the target (the template of a new temp included) or the
@@ -445,13 +466,9 @@ fn refuse_agent_switch_on(schedule: &Schedule) -> Result<(), ScheduleApplication
 /// confirm; the reason is set also when the schedule is already off, unless
 /// the schedule already has an office-off reason.
 fn apply_agent_edit_rules(
-    requester: &Requester,
     existing: &Schedule,
     edited: &mut Schedule,
 ) -> Result<(), ScheduleApplicationError> {
-    if requester.agent_id().is_none() {
-        return Ok(());
-    }
     if edited.switched_on && !existing.switched_on {
         refuse_agent_switch_on(existing)?;
     }
@@ -464,6 +481,35 @@ fn apply_agent_edit_rules(
         edited.off_reason = Some(OffReason::ChangedByAgent);
     }
     Ok(())
+}
+
+/// The person's edit that leaves a schedule off keeps its office-off reason,
+/// and an edit that switches a running agent-made schedule off gives the
+/// reason a switch off by the person gives, so an agent cannot switch it on.
+/// A broken-field reason clears, as the edit is the fix.
+fn keep_person_switch_off(existing: &Schedule, edited: &mut Schedule) {
+    if edited.switched_on {
+        return;
+    }
+    if existing.off_reason.is_some_and(OffReason::is_office_off) {
+        edited.off_reason = existing.off_reason;
+    } else if existing.switched_on && existing.maker.agent_id().is_some() {
+        edited.off_reason = Some(OffReason::SwitchedOffByPerson);
+    }
+}
+
+/// An agent does not delete a schedule that the office switched off by a
+/// policy, because the person has not looked at it yet.
+fn refuse_agent_delete_of_office_off(
+    requester: &Requester,
+    schedule: &Schedule,
+) -> Result<(), ScheduleApplicationError> {
+    match schedule.off_reason {
+        Some(reason) if requester.agent_id().is_some() && reason.is_office_off() => {
+            Err(ScheduleApplicationError::DeleteRefused { reason })
+        }
+        _ => Ok(()),
+    }
 }
 
 fn folder_error(folder: &str) -> Option<FieldError> {

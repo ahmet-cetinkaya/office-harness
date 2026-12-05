@@ -6,7 +6,7 @@
 
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::models::AgentAction;
-use kernel::{Actor, AgentId};
+use kernel::{Actor, AgentId, ScheduleId};
 use schedule_application::common::interfaces::SaveLimits;
 use schedule_domain::{ChangeKind, Changer, OffReason, SWITCH_FIELD, Schedule, ScheduleChange};
 
@@ -23,6 +23,7 @@ pub(super) const AGENT_SWITCH_OFF_NOTICE: &str =
 pub struct AgentChange<'a> {
     pub agent: AgentId,
     pub agent_name: &'a str,
+    pub schedule_id: ScheduleId,
     pub schedule_name: &'a str,
     /// The kind in words, such as `edited` or `switched off`.
     pub kind: &'a str,
@@ -33,8 +34,9 @@ impl AgentChange<'_> {
     /// The detail of the action record entry.
     fn detail(&self) -> String {
         format!(
-            "schedule \"{}\" {}{}",
+            "schedule {:?} ({}) {}{}",
             self.schedule_name,
+            self.schedule_id,
             self.kind,
             self.field_list()
         )
@@ -43,7 +45,7 @@ impl AgentChange<'_> {
     /// The text of the notification: the agent, the change, and its fields.
     fn notice(&self) -> String {
         format!(
-            "{} {} schedule \"{}\"{}",
+            "{} {} schedule {:?}{}",
             self.agent_name,
             self.kind,
             self.schedule_name,

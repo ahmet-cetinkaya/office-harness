@@ -155,10 +155,18 @@ impl ScheduleHandlers {
                 switched_on: fields.on,
             },
         )?;
-        Ok(Success::with_event(
-            json!({"schedule": schedule_json(&schedule)}),
-            schedule_changed_event(&schedule),
-        ))
+        // A kept change raises the version; an edit that changed nothing
+        // answers with the version the requester read.
+        let kept = fields.expected_version != Some(schedule.version);
+        Ok(Success {
+            result: json!({"schedule": schedule_json(&schedule)}),
+            events: if kept {
+                vec![schedule_changed_event(&schedule)]
+            } else {
+                Vec::new()
+            },
+            kept,
+        })
     }
 
     fn switch(&self, request: &Request, requester: &Requester) -> Result<Success, HandlerError> {
