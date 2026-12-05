@@ -321,7 +321,7 @@ impl ScheduleBridge {
         };
         // Registered first: the delivery thread may settle the entry before
         // this call returns.
-        self.register_waiting(run, schedule.id, target);
+        self.register_waiting(run, schedule, target);
         let outcome = {
             let _actor = ActorScope::enter_labeled(Actor::Schedule(schedule.id), &*schedule.name);
             drop(take_recorded_events());

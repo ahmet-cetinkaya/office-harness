@@ -200,8 +200,10 @@ impl ScheduleGateway {
         let changes = match self.store.changes(schedule.id) {
             Ok(changes) => changes,
             Err(error) => {
+                // The change is kept: the record and the notice still go out,
+                // with the request's own kind and no field list.
                 self.bridge.report_storage(&error);
-                return None;
+                return Some((schedule, request.kind.clone(), Vec::new()));
             }
         };
         let latest = changes.into_iter().next()?;
@@ -267,7 +269,10 @@ impl ScheduleGateway {
             DELETE => (before?, "deleted".to_owned()),
             _ => return None,
         };
-        let detail = format!("schedule \"{}\" {verb} by the person", schedule.name);
+        let detail = format!(
+            "schedule {:?} ({}) {verb} by the person",
+            schedule.name, schedule.id
+        );
         Some(PersonAction { schedule, detail })
     }
 

@@ -2125,3 +2125,231 @@ async fn a_schedule_that_lost_its_maker_keeps_that_reason_when_its_target_is_del
     assert_eq!(stored["off_reason"], "maker_role");
     fixture.office.serving.stop().await;
 }
+
+#[tokio::test]
+async fn the_record_of_a_person_action_quotes_the_name_and_names_the_schedule() {
+    let mut fixture = fixture().await;
+    let member_id = fixture.member_id.clone();
+
+    let made = made_by_person(&mut fixture.client, "say \"hi\"", &member_id).await;
+
+    let actions = fixture
+        .client
+        .ask("agent.actions", json!({"agent_id": member_id}))
+        .await;
+    let schedule_id = made["id"].as_str().expect("schedule id");
+    let wanted = format!("schedule \"say \\\"hi\\\"\" ({schedule_id}) created by the person");
+    let details: Vec<&str> = actions["result"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter_map(|entry| entry["detail"].as_str())
+        .collect();
+    assert!(details.contains(&wanted.as_str()), "{details:?}");
+    fixture.office.serving.stop().await;
+}
+
+/// Deletes the member that the schedules of the fixture target.
+async fn delete_member(fixture: &mut Fixture) {
+    let member_id = fixture.member_id.clone();
+    let stopped = fixture
+        .client
+        .ask("agent.stop", json!({"agent_id": member_id}))
+        .await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    let deleted = fixture
+        .client
+        .ask("agent.delete", json!({"agent_id": member_id}))
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+}
+
+/// The schedule named `name` is off for the office reason `reason`. The
+/// target is deleted, the person retargets it to a new member and leaves it
+/// off, and the lead may still not switch it on.
+async fn assert_reason_outlives_the_target(fixture: &mut Fixture, name: &str, reason: &str) {
+    delete_member(fixture).await;
+    let listed = schedules_of_person(&mut fixture.client).await;
+    let stored = listed_named(&listed, name).clone();
+    assert_eq!(stored["off_reason"], reason, "the delete keeps the reason");
+
+    let new_member = fixture
+        .client
+        .create_agent(&fixture.office, "New Member", "member", None)
+        .await;
+    place_member(&fixture.office, &new_member, &fixture.lead_id);
+    let mut form = person_form(&stored, false);
+    form["target_agent_id"] = json!(new_member);
+    let retargeted = fixture.client.ask("schedule.save", form).await;
+    assert_eq!(retargeted["ok"], true, "{retargeted}");
+    let retargeted = &retargeted["result"]["schedule"];
+    assert_eq!(retargeted["off_reason"], reason);
+    let refused = call(
+        &fixture.lead,
+        "schedule.switch",
+        &json!({"schedule_id": retargeted["id"], "on": true,
+                "expected_version": retargeted["version"]}),
+    )
+    .await;
+    assert!(refusal_of(&refused).contains(SWITCH_REFUSAL), "{refused}");
+}
+
+#[tokio::test]
+async fn a_person_switch_off_outlives_a_deleted_target_and_a_fixed_one_left_off() {
+    let mut fixture = fixture().await;
+    let member_id = fixture.member_id.clone();
+    let made = made_by(&fixture.lead, "person off", &member_id).await;
+    switched_by_person(&mut fixture.client, &made["id"], false).await;
+
+    assert_reason_outlives_the_target(&mut fixture, "person off", "switched_off_by_person").await;
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn an_agent_switch_off_outlives_a_deleted_target_and_a_fixed_one_left_off() {
+    let mut fixture = fixture().await;
+    let member_id = fixture.member_id.clone();
+    made_by(&fixture.lead, "kill switch", &member_id).await;
+    fixture
+        .client
+        .set_setting("agents_manage_schedules", "off")
+        .await;
+    fixture
+        .client
+        .set_setting("agents_manage_schedules", "on")
+        .await;
+
+    assert_reason_outlives_the_target(&mut fixture, "kill switch", "agent_switch_off").await;
+    fixture.office.serving.stop().await;
+}
+
+const DELIVERY_GRACE: Duration = Duration::from_secs(2);
+
+/// An office whose member shows no input line until the `go` file exists, so
+/// a directive for it waits in the queue, and notes what reaches it in
+/// `typed`.
+struct BusyMember {
+    office: Office,
+    client: Client,
+    lead: Sender,
+    member_id: String,
+    flag: std::path::PathBuf,
+    typed: std::path::PathBuf,
+}
+
+async fn busy_member() -> BusyMember {
+    let (office, _time) = timed_office().await;
+    let records = office.records_path().to_owned();
+    let flag = records.join("go");
+    let typed = records.join("typed");
+    office.clis.add("lead", &env_cli(&records, "lead"));
+    office.clis.add(
+        "busy",
+        &format!(
+            "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {typed}",
+            flag = flag.display(),
+            typed = typed.display()
+        ),
+    );
+    let mut client = office.client().await;
+    let lead_id = client.create_agent(&office, "Lead", "lead", None).await;
+    place_lead_with_team(&office, &lead_id, "The Team");
+    let member_id = client.create_agent(&office, "Member", "busy", None).await;
+    place_member(&office, &member_id, &lead_id);
+    client.start(&lead_id).await;
+    client.start(&member_id).await;
+    client.wait_for_status(&member_id, "working").await;
+    let lead = sender_of(&records, "lead").await;
+    BusyMember {
+        office,
+        client,
+        lead,
+        member_id,
+        flag,
+        typed,
+    }
+}
+
+impl BusyMember {
+    /// Runs the schedule now and waits until its directive waits.
+    async fn run_until_waiting(&mut self, schedule: &Value) {
+        self.client
+            .ask("schedule.run_now", json!({"schedule_id": schedule["id"]}))
+            .await;
+        run_with_result(&mut self.client, &schedule["id"], "waiting").await;
+    }
+
+    /// Lets the member show its input line and gives the queue time to type.
+    async fn let_the_queue_deliver(&mut self) {
+        fs::write(&self.flag, "").expect("flag");
+        self.client
+            .wait_for_status(&self.member_id, "waiting_for_input")
+            .await;
+        tokio::time::sleep(DELIVERY_GRACE).await;
+    }
+
+    fn typed(&self) -> String {
+        fs::read_to_string(&self.typed).unwrap_or_default()
+    }
+}
+
+#[tokio::test]
+async fn a_waiting_directive_of_a_schedule_the_person_deleted_is_still_judged_by_its_maker() {
+    let mut busy = busy_member().await;
+    let made = made_by(&busy.lead, "waits", &busy.member_id).await;
+    busy.run_until_waiting(&made).await;
+    busy.client
+        .set_setting("agents_manage_schedules", "off")
+        .await;
+    let deleted = busy
+        .client
+        .ask("schedule.delete", json!({"schedule_id": made["id"]}))
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+
+    busy.let_the_queue_deliver().await;
+
+    assert_eq!(busy.typed(), "");
+    busy.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_waiting_directive_is_judged_by_the_target_of_its_run_not_a_later_retarget() {
+    let mut busy = busy_member().await;
+    busy.office
+        .clis
+        .add("loner", &env_cli(busy.office.records_path(), "loner"));
+    let outside = busy
+        .client
+        .create_agent(&busy.office, "Outside", "loner", None)
+        .await;
+    let made = made_by(&busy.lead, "waits", &busy.member_id).await;
+    busy.run_until_waiting(&made).await;
+    let listed = schedules_of_person(&mut busy.client).await;
+    let mut form = person_form(listed_named(&listed, "waits"), true);
+    form["target_agent_id"] = json!(outside);
+    let retargeted = busy.client.ask("schedule.save", form).await;
+    assert_eq!(retargeted["ok"], true, "{retargeted}");
+
+    busy.let_the_queue_deliver().await;
+
+    let run = run_with_result(&mut busy.client, &made["id"], "submitted").await;
+    assert_eq!(run["reason"], Value::Null, "{run}");
+    assert_ne!(busy.typed(), "");
+    busy.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_waiting_directive_of_a_manual_run_of_an_off_schedule_is_not_withdrawn_by_the_maker() {
+    let mut busy = busy_member().await;
+    let made = made_by(&busy.lead, "off but run", &busy.member_id).await;
+    switched_by_person(&mut busy.client, &made["id"], false).await;
+    busy.run_until_waiting(&made).await;
+    delete_team(&mut busy.client, "The Team").await;
+
+    busy.let_the_queue_deliver().await;
+
+    run_with_result(&mut busy.client, &made["id"], "submitted").await;
+    assert_ne!(busy.typed(), "");
+    busy.office.serving.stop().await;
+}

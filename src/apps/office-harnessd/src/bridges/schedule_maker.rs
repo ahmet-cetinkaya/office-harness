@@ -5,7 +5,7 @@
 //! run. A schedule of the person has no maker, so none of this touches it.
 
 use hierarchy_domain::{Role, TreeRow};
-use kernel::{AgentId, ScheduleId};
+use kernel::AgentId;
 use schedule_domain::{OffReason, Schedule};
 
 use super::ScheduleBridge;
@@ -127,17 +127,13 @@ impl ScheduleBridge {
     /// once.
     pub(super) fn maker_ended(&self, schedule: &Schedule) -> Option<Ended> {
         let maker = schedule.maker.agent_id().filter(|_| schedule.switched_on)?;
-        let rows = match self.parts.tree.store_snapshot() {
+        let rows = match self.tree_for_maker_check() {
             Ok(rows) => rows,
-            Err(error) => {
-                return Some(Ended::failed(format!(
-                    "the maker check cannot read the tree: {error}"
-                )));
-            }
+            Err(message) => return Some(Ended::failed(message)),
         };
         match self.current_loss(schedule, &rows) {
             Err(message) => return Some(Ended::failed(message)),
-            Ok(Some(loss)) => return Some(self.end_for_loss(schedule, &rows, loss)),
+            Ok(Some(_)) => return Some(self.end_for_loss(schedule)),
             Ok(None) => {}
         }
         self.parts
@@ -147,24 +143,33 @@ impl ScheduleBridge {
     }
 
     /// Why a directive of a run that waits in a queue may not be typed now:
-    /// the maker of its schedule lost standing, or the check could not tell.
-    /// `None` for a schedule of the person, a schedule that is deleted, and a
-    /// maker that stands.
-    pub(super) fn waiting_refusal(&self, schedule_id: ScheduleId) -> Option<String> {
-        let schedule = match self.parts.store.get(schedule_id) {
-            Ok(Some(schedule)) => schedule,
-            Ok(None) => return None,
-            Err(error) => return Some(error.to_string()),
-        };
-        schedule.maker.agent_id()?;
-        let rows = match self.parts.tree.store_snapshot() {
+    /// the maker of the schedule as the run saw it lost standing, or the
+    /// check could not tell. `None` for a schedule of the person, which needs
+    /// no read at all, for a maker that stands, and for a run of a schedule
+    /// that was off when it began: a Run now of an off schedule is the
+    /// person's own act, and `maker_ended` leaves an off schedule alone too.
+    /// The schedule may be deleted or changed since, and the run stays judged
+    /// by what it began with.
+    pub(super) fn waiting_refusal(&self, run_schedule: &Schedule) -> Option<String> {
+        let is_agents_run = run_schedule.maker.agent_id().is_some();
+        if !is_agents_run || !run_schedule.switched_on {
+            return None;
+        }
+        let rows = match self.tree_for_maker_check() {
             Ok(rows) => rows,
-            Err(error) => return Some(format!("the maker check cannot read the tree: {error}")),
+            Err(message) => return Some(message),
         };
-        match self.current_loss(&schedule, &rows) {
+        match self.current_loss(run_schedule, &rows) {
             Ok(loss) => loss.map(|loss| loss.notice.to_owned()),
             Err(message) => Some(message),
         }
+    }
+
+    fn tree_for_maker_check(&self) -> Result<Vec<TreeRow>, String> {
+        self.parts
+            .tree
+            .store_snapshot()
+            .map_err(|error| format!("the maker check cannot read the tree: {error}"))
     }
 
     /// The loss of standing by the tree or by the agent switch. An unreadable
@@ -193,18 +198,25 @@ impl ScheduleBridge {
         Ok((!allowed).then_some(AGENT_SWITCH_OFF))
     }
 
-    /// Ends the run for a loss of standing. The schedule goes off on the
-    /// loss that the stored schedule shows now, so an edit of the person that
+    /// Ends the run for a loss of standing. The tree and the schedule are
+    /// read again inside the lock, and the schedule goes off on the loss that
+    /// they show now, so an edit of the person or a move of the tree that
     /// came between the round and the run is not switched off by a stale
-    /// view. Only a failed save of the switch off needs a notice of its own.
-    fn end_for_loss(&self, schedule: &Schedule, rows: &[TreeRow], loss: Loss) -> Ended {
+    /// view. A schedule that is off or deleted by now was told already: the
+    /// run ends as skipped, not with the words of a notice that nobody gets.
+    /// Only a failed save of the switch off needs a notice of its own.
+    fn end_for_loss(&self, schedule: &Schedule) -> Ended {
         let _locked = self.lock_schedules();
         let current = match self.parts.store.get(schedule.id) {
             Ok(Some(current)) if current.switched_on => current,
-            Ok(_) => return Ended::switched_off(loss.notice),
+            Ok(_) => return Ended::skipped(CHANGED_MEANWHILE),
             Err(error) => return Ended::failed(error.to_string()),
         };
-        match self.current_loss(&current, rows) {
+        let rows = match self.tree_for_maker_check() {
+            Ok(rows) => rows,
+            Err(message) => return Ended::failed(message),
+        };
+        match self.current_loss(&current, &rows) {
             Err(message) => Ended::failed(message),
             Ok(None) => Ended::skipped(CHANGED_MEANWHILE),
             Ok(Some(now)) if self.switch_off_by_office(&current, now.reason, now.notice) => {
