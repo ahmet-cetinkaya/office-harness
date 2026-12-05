@@ -37,6 +37,7 @@ const ACTION_TEXT: Record<string, string> = {
   secret_read: "Read a secret",
   secret_change: "Changed a secret",
   board_card_delete: "Deleted a board card",
+  schedule_change: "Changed a schedule",
 };
 
 /**
@@ -49,6 +50,7 @@ const DETAIL_ACTIONS: readonly string[] = [
   "secret_read",
   "secret_change",
   "board_card_delete",
+  "schedule_change",
 ];
 
 /**
@@ -87,12 +89,13 @@ export function detailText(entry: ActionEntry): string | null {
 
 /**
  * The actor as text. The actor is read by its kind, the text before the
- * colon: the id after "schedule:" names a schedule, never an agent.
+ * colon: the id after "schedule:" names a schedule, never an agent. The entry
+ * does not say who made the schedule, so the text does not either.
  */
 export function actorText(actor: string, label?: string | null): string {
   if (actor === OFFICE_ACTOR) return "the office";
   if (!actor.startsWith(SCHEDULE_ACTOR_PREFIX)) return actor;
-  if (label) return `${label} (schedule, made by the person)`;
+  if (label) return `${label} (schedule)`;
   const id = actor.slice(SCHEDULE_ACTOR_PREFIX.length);
   return `schedule ${id.slice(0, SCHEDULE_ID_SHORT_LENGTH)}`;
 }

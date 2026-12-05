@@ -157,9 +157,7 @@ export function creatorText(
   if (creator === "user") return "the person";
   if (creator === "office") return "the office";
   if (creator.startsWith(SCHEDULE_CREATOR_PREFIX)) {
-    if (creatorLabel !== null) {
-      return `${creatorLabel} (schedule, made by the person)`;
-    }
+    if (creatorLabel !== null) return `${creatorLabel} (schedule)`;
     const id = creator.slice(SCHEDULE_CREATOR_PREFIX.length);
     return `schedule ${id.slice(0, SCHEDULE_ID_SHORT_LENGTH)}`;
   }

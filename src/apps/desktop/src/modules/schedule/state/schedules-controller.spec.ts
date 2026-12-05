@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { CoreClient, ServerEvent } from "../../../core/api";
-import { emptyDraft, type Schedule } from "../models/schedule";
+import { emptyDraft, STALE_SAVE_TEXT, type Schedule } from "../models/schedule";
 import { createSchedulesController } from "./schedules-controller";
 
 type Handler = (kind: string, fields?: Record<string, unknown>) => unknown;
@@ -56,9 +56,18 @@ const RUN = {
   reason: null,
 };
 
+const CHANGE = {
+  at: 7,
+  changer: { kind: "office" },
+  kind: "switched_off",
+  fields: ["switched_on"],
+};
+
 function standard(kind: string): unknown {
   if (kind === "schedule.list") return { schedules: [schedule()], zone: "UTC" };
-  if (kind === "schedule.history") return { schedule_id: "s1", runs: [RUN] };
+  if (kind === "schedule.history") {
+    return { schedule_id: "s1", runs: [RUN], changes: [CHANGE] };
+  }
   return {};
 }
 
@@ -228,8 +237,71 @@ describe("schedules controller actions", () => {
 
     await controller.openHistory("s1");
     expect((seen as { runs: unknown[] }).runs).toHaveLength(1);
+    expect((seen as { changes: unknown[] }).changes).toEqual([CHANGE]);
 
     controller.closeHistory();
     expect(seen).toBeNull();
+  });
+});
+
+describe("schedules controller versions (0035)", () => {
+  const withVersion = (kind: string) =>
+    kind === "schedule.list"
+      ? { schedules: [schedule({ version: 3 })], zone: "UTC" }
+      : standard(kind);
+  const STALE = {
+    code: "conflict",
+    message: "the schedule changed since it was read",
+  };
+
+  test("a switch and a delete send the version that the row shows", async () => {
+    const { controller, requests } = await opened((kind) =>
+      kind === "schedule.switch"
+        ? { schedule: schedule({ on: false, version: 4 }) }
+        : withVersion(kind),
+    );
+
+    await controller.switchTo("s1", false);
+    await controller.remove("s1");
+
+    const sent = requests.filter((request) =>
+      ["schedule.switch", "schedule.delete"].includes(request.kind),
+    );
+    expect(sent.map((request) => request.fields?.expected_version)).toEqual([
+      3, 4,
+    ]);
+  });
+
+  test("a save of an edit sends the version of its form", async () => {
+    const { controller, requests } = await opened((kind) =>
+      kind === "schedule.save" ? { schedule: schedule() } : withVersion(kind),
+    );
+
+    await controller.save(
+      { ...emptyDraft("a1"), name: "n", text: "t" },
+      "s1",
+      3,
+    );
+
+    const sent = requests.find((request) => request.kind === "schedule.save");
+    expect(sent?.fields?.expected_version).toBe(3);
+  });
+
+  test("a save on an old version says so and reads the list again", async () => {
+    const { controller, requests } = await opened((kind) => {
+      if (kind === "schedule.save") throw STALE;
+      return withVersion(kind);
+    });
+
+    const outcome = await controller.save(emptyDraft("a1"), "s1", 2);
+
+    expect(outcome).toEqual({
+      saved: false,
+      problems: [],
+      message: STALE_SAVE_TEXT,
+    });
+    expect(
+      requests.filter((request) => request.kind === "schedule.list"),
+    ).toHaveLength(2);
   });
 });

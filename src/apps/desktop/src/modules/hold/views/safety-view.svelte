@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import AgentSchedulesSection from "../components/agent-schedules-section.svelte";
   import LimitsSection from "../components/limits-section.svelte";
   import OfficeHoldBar from "../components/office-hold-bar.svelte";
   import {
@@ -40,5 +41,6 @@
     isPending={snapshot.isOfficeRequestPending}
     ontoggle={() => void toggleOfficeHold()}
   />
+  <AgentSchedulesSection {controller} />
   <LimitsSection {controller} />
 </section>

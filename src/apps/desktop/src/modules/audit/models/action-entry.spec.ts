@@ -47,6 +47,18 @@ describe("action entries", () => {
   });
 });
 
+describe("schedule change entries (0035)", () => {
+  test("a schedule change reads as text with a Detail line", () => {
+    expect(actionText("schedule_change")).toBe("Changed a schedule");
+    const changed = {
+      ...entry(1),
+      action: "schedule_change",
+      detail: "nightly: edited by Ana",
+    };
+    expect(detailText(changed)).toBe("Detail: nightly: edited by Ana");
+  });
+});
+
 describe("sweep entries", () => {
   const LEFTOVER_DETAIL =
     "identity 12: ended by force: pid 4242, session s1, node server.js";
@@ -92,9 +104,9 @@ describe("actorText", () => {
     expect(actorText(`schedule:${scheduleId}`)).toBe("schedule 0a1b2c3d");
   });
 
-  test("a schedule with a label shows the label and who made it", () => {
+  test("a schedule with a label shows the label, never a maker it cannot know", () => {
     expect(actorText(`schedule:${scheduleId}`, "Morning sweep")).toBe(
-      "Morning sweep (schedule, made by the person)",
+      "Morning sweep (schedule)",
     );
   });
 

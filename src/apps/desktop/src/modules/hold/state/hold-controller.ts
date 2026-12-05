@@ -12,7 +12,13 @@ import {
   readHoldState,
   type HoldState,
 } from "../models/hold";
-import { ALL_LIMIT_SETTINGS, firstLimitProblem } from "../models/limits";
+import {
+  AGENTS_MANAGE_SCHEDULES_KEY,
+  agentsManageSchedulesOf,
+  agentsManageSchedulesValue,
+  ALL_LIMIT_SETTINGS,
+  firstLimitProblem,
+} from "../models/limits";
 import { createHoldService } from "../services/hold-service";
 
 export interface HoldSnapshot {
@@ -183,6 +189,21 @@ export function createHoldController(
         }
       });
     },
+
+    /** Whether agents may manage schedules; on when nothing is stored. */
+    readAgentsManageSchedules: async (): Promise<boolean> =>
+      agentsManageSchedulesOf(
+        await service.readSetting(AGENTS_MANAGE_SCHEDULES_KEY),
+      ),
+
+    /** Stores the switch; resolves to the refusal text, or null when saved. */
+    saveAgentsManageSchedules: (isOn: boolean): Promise<FailureText> =>
+      submit(() =>
+        service.writeSetting(
+          AGENTS_MANAGE_SCHEDULES_KEY,
+          agentsManageSchedulesValue(isOn),
+        ),
+      ),
 
     /** The refusal text of a rejected read, for a dialog to show. */
     describeFailure: describe,

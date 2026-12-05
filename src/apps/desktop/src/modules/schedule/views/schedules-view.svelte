@@ -7,10 +7,12 @@
   import type { HierarchyTree } from "../../hierarchy";
   import {
     draftOf,
+    changerText,
     dueText,
     emptyDraft,
     lastRunText,
     leadOptions,
+    makerText,
     NO_SCHEDULES_TEXT,
     offReasonText,
     repeatWords,
@@ -63,6 +65,8 @@
   let form = $state<{
     title: string;
     scheduleId: string | null;
+    /** The version that the form was opened on; null for a new schedule. */
+    version: number | undefined;
     draft: ScheduleDraft;
   } | null>(null);
   let deleteTarget = $state<Schedule | null>(null);
@@ -93,6 +97,7 @@
     form = {
       title: "New schedule",
       scheduleId: null,
+      version: undefined,
       draft: emptyDraft(agents[0]?.id ?? "", leads[0]?.value ?? ""),
     };
   }
@@ -101,12 +106,17 @@
     form = {
       title: `Edit ${schedule.name}`,
       scheduleId: schedule.id,
+      version: schedule.version,
       draft: draftOf(schedule),
     };
   }
 
   async function save(draft: ScheduleDraft): Promise<SaveOutcome> {
-    const outcome = await controller.save(draft, form?.scheduleId ?? null);
+    const outcome = await controller.save(
+      draft,
+      form?.scheduleId ?? null,
+      form?.version,
+    );
     if (outcome.saved) form = null;
     return outcome;
   }
@@ -181,6 +191,10 @@
               <dd class="break-words">{schedule.text}</dd>
               <dt class="font-medium">Repeat</dt>
               <dd>{repeatWords(schedule.repeat)}</dd>
+              <dt class="font-medium">Made by</dt>
+              <dd class="break-words">{makerText(schedule.maker)}</dd>
+              <dt class="font-medium">Last changed by</dt>
+              <dd class="break-words">{changerText(schedule.last_changer)}</dd>
               <dt class="font-medium">Switch</dt>
               <dd>{switchText(schedule)}</dd>
               <dt class="font-medium">Next run</dt>

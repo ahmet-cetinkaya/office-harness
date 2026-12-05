@@ -8,7 +8,15 @@ import {
   dueText,
   emptyDraft,
   leadOptions,
+  authorshipText,
+  changeText,
+  changerText,
+  makerText,
+  OFF_REASON_TEXT,
   offReasonText,
+  staleText,
+  STALE_SAVE_TEXT,
+  GONE_SCHEDULE_TEXT,
   problemText,
   readHistory,
   readScheduleList,
@@ -18,6 +26,7 @@ import {
   saveFields,
   switchText,
   targetText,
+  type ChangeRecord,
   type RunRecord,
   type Schedule,
 } from "./schedule";
@@ -132,8 +141,8 @@ describe("answers", () => {
 
   test("the history keeps the newest 20", () => {
     const runs = Array.from({ length: 30 }, (_, id) => ({ id }));
-    expect(readHistory({ runs })).toHaveLength(20);
-    expect(readHistory({})).toEqual([]);
+    expect(readHistory({ runs }).runs).toHaveLength(20);
+    expect(readHistory({})).toEqual({ runs: [], changes: [] });
   });
 });
 
@@ -372,5 +381,103 @@ describe("new temp target", () => {
         .target_kind,
     ).toBeUndefined();
     expect(draftOf(schedule()).targetKind).toBe("agent");
+  });
+});
+
+describe("maker, last changer, and changes (0035)", () => {
+  const ana = { kind: "agent", agent_id: "a1", name: "Ana" } as const;
+
+  test("an answer without a maker reads as the person", () => {
+    expect(makerText(undefined)).toBe("the person");
+    expect(changerText(undefined)).toBe("the person");
+    expect(authorshipText(schedule())).toBe(
+      "Made by the person. Last changed by the person.",
+    );
+  });
+
+  test("an agent reads by its name and the office by its word", () => {
+    expect(makerText(ana)).toBe("Ana");
+    expect(changerText({ kind: "office" })).toBe("the office");
+    expect(
+      authorshipText(
+        schedule({ maker: ana, last_changer: { kind: "office" } }),
+      ),
+    ).toBe("Made by Ana. Last changed by the office.");
+  });
+
+  test("the row description names the maker and the off reason", () => {
+    const description = rowDescription(
+      schedule({ maker: ana, on: false, off_reason: "maker_gone" }),
+      "Bo",
+      null,
+      ZONE,
+    );
+    expect(description).toContain("Made by Ana.");
+    expect(description).toContain("the agent that made it is gone");
+  });
+
+  test("every off reason has plain text, and an office one says only the person switches it on", () => {
+    const officeReasons = [
+      "agent_switch_off",
+      "maker_gone",
+      "maker_role",
+      "out_of_subtree",
+      "changed_by_agent",
+      "switched_off_by_person",
+    ] as const;
+    for (const reason of officeReasons) {
+      expect(OFF_REASON_TEXT[reason]).toContain("only you can switch it on");
+    }
+    expect(Object.keys(OFF_REASON_TEXT)).toHaveLength(9);
+    expect(
+      offReasonText(schedule({ off_reason: "switched_off_by_person" })),
+    ).toStartWith("Switched off by you:");
+  });
+
+  test("a change reads as who, what, and which fields", () => {
+    const edited: ChangeRecord = {
+      at: 1,
+      changer: ana,
+      kind: "edited",
+      fields: ["name", "temp_parent"],
+    };
+    expect(changeText(edited)).toBe("Edited by Ana: name, parent");
+    expect(
+      changeText({
+        at: 1,
+        changer: { kind: "person" },
+        kind: "made",
+        fields: [],
+      }),
+    ).toBe("Made by the person");
+  });
+
+  test("the history answer carries the changes", () => {
+    const changes: ChangeRecord[] = [
+      { at: 1, changer: ana, kind: "made", fields: [] },
+    ];
+    expect(readHistory({ runs: [], changes }).changes).toEqual(changes);
+  });
+
+  test("a save names its version on an edit only", () => {
+    const draft = { ...emptyDraft("a1"), name: "n", text: "t" };
+    expect(saveFields(draft, "s1", 4).expected_version).toBe(4);
+    expect(saveFields(draft, "s1")).not.toHaveProperty("expected_version");
+    expect(saveFields(draft, null, 4)).not.toHaveProperty("expected_version");
+  });
+
+  test("a conflict of the server reads as a stale or a deleted schedule", () => {
+    expect(
+      staleText("conflict", "the schedule changed since it was read"),
+    ).toBe(STALE_SAVE_TEXT);
+    expect(staleText("conflict", "the schedule was deleted")).toBe(
+      GONE_SCHEDULE_TEXT,
+    );
+    expect(
+      staleText("conflict", 'schedule name "x" is already used'),
+    ).toBeNull();
+    expect(
+      staleText("refused", "the schedule changed since it was read"),
+    ).toBeNull();
   });
 });

@@ -10,6 +10,8 @@ import {
   EMPTY_SCHEDULE_LIST,
   readSchedule,
   saveFields,
+  staleText,
+  type ChangeRecord,
   type FieldProblem,
   type RunRecord,
   type Schedule,
@@ -36,6 +38,8 @@ export type SaveOutcome =
 export interface HistorySnapshot {
   scheduleId: string;
   runs: RunRecord[];
+  /** The kept changes of the schedule, newest first (0035). */
+  changes: ChangeRecord[];
   failure: string | null;
   isLoading: boolean;
 }
@@ -87,15 +91,22 @@ export function createSchedulesController(client: CoreClient) {
     for (const listener of historyListeners) listener(history);
   }
 
+  /** The refusal as text; a request on an old version reads the list again. */
   function describe(rejection: unknown): string {
-    return toCoreRequestError(rejection).message || REQUEST_FAILED;
+    const error = toCoreRequestError(rejection);
+    const stale = staleText(error.code, error.message);
+    if (stale !== null) void refresh();
+    return stale ?? (error.message || REQUEST_FAILED);
   }
+
+  const versionOf = (scheduleId: string): number | undefined =>
+    snapshot.schedules.find((item) => item.id === scheduleId)?.version;
 
   const isClosed = (): boolean => snapshot.phase === "closed";
 
   async function readLastRun(scheduleId: string): Promise<void> {
     try {
-      const [newest] = await service.history(scheduleId);
+      const [newest] = (await service.history(scheduleId)).runs;
       if (isClosed() || newest === undefined) return;
       update({ lastRuns: { ...snapshot.lastRuns, [scheduleId]: newest } });
     } catch {
@@ -158,16 +169,29 @@ export function createSchedulesController(client: CoreClient) {
   }
 
   async function loadHistory(scheduleId: string): Promise<void> {
-    setHistory({ scheduleId, runs: [], failure: null, isLoading: true });
+    setHistory({
+      scheduleId,
+      runs: [],
+      changes: [],
+      failure: null,
+      isLoading: true,
+    });
     try {
-      const runs = await service.history(scheduleId);
+      const { runs, changes } = await service.history(scheduleId);
       if (history?.scheduleId !== scheduleId) return;
-      setHistory({ scheduleId, runs, failure: null, isLoading: false });
+      setHistory({
+        scheduleId,
+        runs,
+        changes,
+        failure: null,
+        isLoading: false,
+      });
     } catch (rejection) {
       if (history?.scheduleId !== scheduleId) return;
       setHistory({
         scheduleId,
         runs: [],
+        changes: [],
         failure: describe(rejection),
         isLoading: false,
       });
@@ -217,33 +241,43 @@ export function createSchedulesController(client: CoreClient) {
 
     refresh,
 
-    /** Saves a new schedule, or an edit when the id is given. */
+    /**
+     * Saves a new schedule, or an edit when the id is given. An edit names
+     * the version that its form was opened on.
+     */
     async save(
       draft: ScheduleDraft,
       scheduleId: string | null,
+      version?: number,
     ): Promise<SaveOutcome> {
       try {
-        applyChanged(await service.save(saveFields(draft, scheduleId)));
+        applyChanged(
+          await service.save(saveFields(draft, scheduleId, version)),
+        );
         return { saved: true };
       } catch (rejection) {
         const error = toCoreRequestError(rejection);
         return {
           saved: false,
           problems: fieldFailures(error),
-          message: error.message || REQUEST_FAILED,
+          message: describe(error),
         };
       }
     },
 
     switchTo: (scheduleId: string, on: boolean): Promise<string | null> =>
-      act(async () => applyChanged(await service.switchTo(scheduleId, on))),
+      act(async () =>
+        applyChanged(
+          await service.switchTo(scheduleId, on, versionOf(scheduleId)),
+        ),
+      ),
 
     runNow: (scheduleId: string): Promise<string | null> =>
       act(() => service.runNow(scheduleId)),
 
     remove: (scheduleId: string): Promise<string | null> =>
       act(async () => {
-        await service.remove(scheduleId);
+        await service.remove(scheduleId, versionOf(scheduleId));
         applyRemoved(scheduleId);
       }),
 

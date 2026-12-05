@@ -17,7 +17,23 @@ export interface Repeat {
   hours?: number;
 }
 
-export type OffReason = "target_deleted" | "time_missed" | "parent_removed";
+export type OffReason =
+  | "target_deleted"
+  | "time_missed"
+  | "parent_removed"
+  | "agent_switch_off"
+  | "maker_gone"
+  | "maker_role"
+  | "out_of_subtree"
+  | "changed_by_agent"
+  | "switched_off_by_person";
+
+/** Who made a schedule: the person, or an agent by id, shown by its name. */
+export type Maker =
+  { kind: "person" } | { kind: "agent"; agent_id: string; name: string };
+
+/** Who last changed a schedule: a maker, or the office itself. */
+export type Changer = Maker | { kind: "office" };
 
 /** What a schedule runs: a directive to an agent, or a new temp (0034). */
 export type TargetKind = "agent" | "new_temp";
@@ -51,6 +67,29 @@ export interface Schedule {
   off_reason: OffReason | null;
   /** The temp of the newest run that made one, or null. */
   last_temp?: TempRef | null;
+  /** Absent in an answer of the older shape, which reads as the person (0035). */
+  maker?: Maker;
+  last_changer?: Changer;
+  /** The count of kept changes; the person's save names the one it read. */
+  version?: number;
+}
+
+export type ChangeKind = "made" | "edited" | "switched_on" | "switched_off";
+
+/** One kept change of a schedule, as `schedule.history` lists it (0035). */
+export interface ChangeRecord {
+  /** Unix milliseconds. */
+  at: number;
+  changer: Changer;
+  kind: ChangeKind;
+  /** The names of the fields that the change changed; empty for a make. */
+  fields: string[];
+}
+
+/** What `schedule.history` answers: the runs and the changes, newest first. */
+export interface ScheduleHistory {
+  runs: RunRecord[];
+  changes: ChangeRecord[];
 }
 
 /** One row of a schedule's history, as `schedule.history` answers it. */
@@ -81,6 +120,7 @@ export const NO_HISTORY_TEXT = "This schedule has not run yet.";
 export const NEVER_RAN_TEXT = "never ran";
 export const NOT_SCHEDULED_TEXT = "none";
 export const HISTORY_SHOWN = 20;
+export const NO_CHANGES_TEXT = "No change is recorded.";
 
 export const WEEKDAYS: readonly { code: WeekdayCode; label: string }[] = [
   { code: "mon", label: "Monday" },
@@ -99,13 +139,21 @@ export const REPEAT_KINDS: readonly { value: RepeatKind; label: string }[] = [
   { value: "every_hours", label: "Every N hours" },
 ];
 
-const OFF_REASON_TEXT: Record<OffReason, string> = {
+const ONLY_PERSON_SWITCHES_ON = "only you can switch it on again";
+
+export const OFF_REASON_TEXT: Record<OffReason, string> = {
   target_deleted:
     "its target agent was deleted; edit it to name another target",
   time_missed:
     "its time was missed while the office was off; edit it to name a new time",
   parent_removed:
     "its parent was deleted or removed; edit it to name another parent",
+  agent_switch_off: `agents may no longer manage schedules; ${ONLY_PERSON_SWITCHES_ON}`,
+  maker_gone: `the agent that made it is gone; ${ONLY_PERSON_SWITCHES_ON}`,
+  maker_role: `the agent that made it is no longer a CEO or team lead; ${ONLY_PERSON_SWITCHES_ON}`,
+  out_of_subtree: `its target or parent is no longer under the agent that made it; ${ONLY_PERSON_SWITCHES_ON}`,
+  changed_by_agent: `an agent changed its target, parent, or text; ${ONLY_PERSON_SWITCHES_ON}`,
+  switched_off_by_person: `it was made by an agent and you switched it off; ${ONLY_PERSON_SWITCHES_ON}`,
 };
 
 const RESULT_TEXT: Record<string, string> = {
@@ -141,9 +189,72 @@ export function readSchedule(value: unknown): Schedule | null {
 }
 
 /** The `schedule.history` answer, newest first, at most the shown count. */
-export function readHistory(result: unknown): RunRecord[] {
-  if (!isRecord(result) || !Array.isArray(result.runs)) return [];
-  return (result.runs as RunRecord[]).slice(0, HISTORY_SHOWN);
+export function readHistory(result: unknown): ScheduleHistory {
+  if (!isRecord(result)) return { runs: [], changes: [] };
+  const list = <Item>(value: unknown): Item[] =>
+    Array.isArray(value) ? (value as Item[]).slice(0, HISTORY_SHOWN) : [];
+  return {
+    runs: list<RunRecord>(result.runs),
+    changes: list<ChangeRecord>(result.changes),
+  };
+}
+
+/** "the person", "Ana", or "the office". */
+export function changerText(changer: Changer | undefined): string {
+  if (changer === undefined || changer.kind === "person") return "the person";
+  return changer.kind === "office" ? "the office" : changer.name;
+}
+
+/** "the person" or the name an agent had when it made the schedule. */
+export function makerText(maker: Maker | undefined): string {
+  return changerText(maker);
+}
+
+const CHANGE_KIND_TEXT: Record<ChangeKind, string> = {
+  made: "Made",
+  edited: "Edited",
+  switched_on: "Switched on",
+  switched_off: "Switched off",
+};
+
+/** The wire names of the fields a change lists, in words. */
+const CHANGED_FIELD_TEXT: Record<string, string> = {
+  name: "name",
+  text: "text",
+  repeat: "repeat",
+  target: "target",
+  temp_parent: "parent",
+  temp_cli_command: "CLI command",
+  temp_working_folder: "working folder",
+  temp_own_worktree: "own worktree",
+  switched_on: "switch",
+};
+
+/** One change as a line: "Edited by Ana: name, repeat". */
+export function changeText(change: ChangeRecord): string {
+  const head = `${CHANGE_KIND_TEXT[change.kind] ?? change.kind} by ${changerText(change.changer)}`;
+  if (change.fields.length === 0) return head;
+  const names = change.fields.map(
+    (field) => CHANGED_FIELD_TEXT[field] ?? field.replaceAll("_", " "),
+  );
+  return `${head}: ${names.join(", ")}`;
+}
+
+export const STALE_SAVE_TEXT =
+  "This schedule changed since this window read it. Nothing was saved. Close this form to see the new version, then make your change again.";
+export const GONE_SCHEDULE_TEXT =
+  "This schedule was deleted since this window read it. Nothing was saved.";
+
+// The server's words for a request that names an old version.
+const STALE_MESSAGE = "the schedule changed since it was read";
+const DELETED_MESSAGE = "the schedule was deleted";
+
+/** The refused-stale text for a conflict of the server, or null for another. */
+export function staleText(code: string, message: string): string | null {
+  if (code !== "conflict") return null;
+  if (message.includes(STALE_MESSAGE)) return STALE_SAVE_TEXT;
+  if (message.includes(DELETED_MESSAGE)) return GONE_SCHEDULE_TEXT;
+  return null;
 }
 
 /** A time of the day for a locale-neutral reading, "09:00". */
@@ -216,7 +327,9 @@ export function switchText(schedule: Schedule): "on" | "off" {
 /** Why the office switched a schedule off, as a sentence, or null. */
 export function offReasonText(schedule: Schedule): string | null {
   if (schedule.off_reason === null) return null;
-  return `Switched off by the office: ${OFF_REASON_TEXT[schedule.off_reason]}.`;
+  const by =
+    schedule.off_reason === "switched_off_by_person" ? "you" : "the office";
+  return `Switched off by ${by}: ${OFF_REASON_TEXT[schedule.off_reason]}.`;
 }
 
 export function resultText(result: string | null): string {
@@ -228,6 +341,11 @@ export function resultText(result: string | null): string {
 export function lastRunText(last: RunRecord | null, timeZone?: string): string {
   if (last === null) return NEVER_RAN_TEXT;
   return `${resultText(last.result)}, due ${dueText(last.due, timeZone)}`;
+}
+
+/** "Made by Ana. Last changed by the person." for a row and its description. */
+export function authorshipText(schedule: Schedule): string {
+  return `Made by ${makerText(schedule.maker)}. Last changed by ${changerText(schedule.last_changer)}.`;
 }
 
 /** The accessible name of a row: name, switch, and next run (0025 D19). */
@@ -242,7 +360,9 @@ export function rowDescription(
   last: RunRecord | null,
   timeZone?: string,
 ): string {
-  return `Sends "${schedule.text}" to ${targetName}, ${repeatWords(schedule.repeat)}. Last run: ${lastRunText(last, timeZone)}.`;
+  const reason = offReasonText(schedule);
+  const why = reason === null ? "" : ` ${reason}`;
+  return `Sends "${schedule.text}" to ${targetName}, ${repeatWords(schedule.repeat)}. Last run: ${lastRunText(last, timeZone)}. ${authorshipText(schedule)}${why}`;
 }
 
 export const GONE_AGENT_TEXT = "an agent that is gone";
@@ -405,13 +525,20 @@ function targetFields(draft: ScheduleDraft): Record<string, unknown> {
   };
 }
 
-/** The fields of `schedule.save`; an edit names its schedule. */
+/**
+ * The fields of `schedule.save`; an edit names its schedule and the version
+ * the form was opened on, so a change made since then is refused (0035).
+ */
 export function saveFields(
   draft: ScheduleDraft,
   scheduleId: string | null,
+  version?: number,
 ): Record<string, unknown> {
   return {
     ...(scheduleId === null ? {} : { schedule_id: scheduleId }),
+    ...(scheduleId === null || version === undefined
+      ? {}
+      : { expected_version: version }),
     name: draft.name.trim(),
     text: draft.text,
     ...targetFields(draft),

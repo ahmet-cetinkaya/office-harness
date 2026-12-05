@@ -13,6 +13,7 @@ import type {
   TempRow,
 } from "../../src/modules/temps/models/temps";
 import type {
+  ChangeRecord,
   RunRecord,
   Schedule,
 } from "../../src/modules/schedule/models/schedule";
@@ -212,6 +213,8 @@ export interface OfficeSeed {
   schedules?: Schedule[];
   /** The history of each seeded schedule, newest first, by schedule id. */
   scheduleRuns?: Record<string, RunRecord[]>;
+  /** The kept changes of each seeded schedule, newest first, by schedule id. */
+  scheduleChanges?: Record<string, ChangeRecord[]>;
   /** A refusal to answer with, by request type. The tree reads it too. */
   refusals?: Record<string, { code: string; message: string }>;
 }
@@ -303,6 +306,8 @@ declare global {
       pushEvent(event: ServerEvent): void;
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
+      /** Another window edits the schedule's text: its version rises and its event is sent. */
+      changeScheduleElsewhere(scheduleId: string): void;
       /** The faked board: what a person's other window does, and the next outcomes. */
       board: {
         /** The cards now held, in board order, with their notes. */
@@ -443,6 +448,7 @@ export async function installMockCore(
       limit_reports_per_agent: "5",
       limit_secret_reads_per_agent: "20",
       limit_board_changes_per_agent: "20",
+      limit_schedule_changes_per_agent: "10",
     };
     const LIMIT_INVALID =
       "invalid: a limit is a whole number of at least 1 and at most 1000";
@@ -452,11 +458,15 @@ export async function installMockCore(
     const DEPENDENCY_LINKS_INVALID = "worktree_dependency_links is on or off";
     const HOOK_STATUS_KEY = "hook_status";
     const HOOK_STATUS_INVALID = "hook_status is on or off";
+    const AGENTS_MANAGE_SCHEDULES_KEY = "agents_manage_schedules";
+    const AGENTS_MANAGE_SCHEDULES_INVALID =
+      "agents_manage_schedules is on or off";
     /** What `settings.get` answers for a key nobody stored. */
     const SETTING_DEFAULTS: Record<string, string> = {
       [IDLE_SLEEP_KEY]: "0",
       [DEPENDENCY_LINKS_KEY]: "on",
       [HOOK_STATUS_KEY]: "on",
+      [AGENTS_MANAGE_SCHEDULES_KEY]: "on",
     };
     const IDLE_SLEEP_INVALID =
       "idle_sleep_minutes is 0 (off) or a whole number of minutes from 5 to 1440";
@@ -476,6 +486,12 @@ export async function installMockCore(
         min: 1,
         max: 200,
         refusal: "schedule_cap is a whole number from 1 to 200",
+      },
+      limit_schedules_per_agent: {
+        fallback: "10",
+        min: 1,
+        max: 50,
+        refusal: "limit_schedules_per_agent is a whole number from 1 to 50",
       },
       temp_idle_minutes: {
         fallback: "30",
@@ -541,6 +557,7 @@ export async function installMockCore(
       finishedTemps: structuredClone(mock.office?.finishedTemps ?? []),
       schedules: structuredClone(mock.office?.schedules ?? []),
       scheduleRuns: structuredClone(mock.office?.scheduleRuns ?? {}),
+      scheduleChanges: structuredClone(mock.office?.scheduleChanges ?? {}),
       sweep: mock.office?.sweep ?? "done",
       nextId: 1,
       board: (mock.office?.board ?? []).map((seed, index) => ({
@@ -2323,8 +2340,12 @@ export async function installMockCore(
         case "schedule.switch": {
           const schedule = findSchedule(fields.schedule_id);
           const on = fields.on === true;
+          requireScheduleVersion(schedule, fields);
           if (on && !schedule.on) {
-            if (schedule.off_reason !== null) {
+            if (
+              schedule.off_reason !== null &&
+              schedule.off_reason in SWITCH_REFUSALS
+            ) {
               refuse(
                 "refused",
                 `a switch on is refused: ${SWITCH_REFUSALS[schedule.off_reason]}`,
@@ -2336,6 +2357,14 @@ export async function installMockCore(
           }
           schedule.on = on;
           schedule.next_due = on ? nextDue(schedule.repeat, Date.now()) : null;
+          // The person switching an agent-made schedule off keeps it off.
+          schedule.off_reason =
+            !on && schedule.maker?.kind === "agent"
+              ? "switched_off_by_person"
+              : null;
+          recordScheduleChange(schedule, on ? "switched_on" : "switched_off", [
+            "switched_on",
+          ]);
           pushEvent({ type: "schedule.changed", schedule });
           return { schedule: structuredClone(schedule) };
         }
@@ -2345,7 +2374,11 @@ export async function installMockCore(
             schedule.off_reason !== null &&
             schedule.off_reason !== "time_missed"
           ) {
-            refuse("refused", SWITCH_REFUSALS[schedule.off_reason]);
+            refuse(
+              "refused",
+              SWITCH_REFUSALS[schedule.off_reason] ??
+                "the schedule is switched off by a policy",
+            );
           }
           const runs = (office.scheduleRuns[schedule.id] ??= []);
           const now = Date.now();
@@ -2366,6 +2399,7 @@ export async function installMockCore(
         }
         case "schedule.delete": {
           const schedule = findSchedule(fields.schedule_id);
+          requireScheduleVersion(schedule, fields);
           office.schedules = office.schedules.filter(
             (known) => known.id !== schedule.id,
           );
@@ -2379,6 +2413,9 @@ export async function installMockCore(
             schedule_id: schedule.id,
             runs: structuredClone(
               (office.scheduleRuns[schedule.id] ?? []).slice(0, 20),
+            ),
+            changes: structuredClone(
+              (office.scheduleChanges[schedule.id] ?? []).slice(0, 20),
             ),
           };
         }
@@ -2432,6 +2469,12 @@ export async function installMockCore(
           }
           if (key === HOOK_STATUS_KEY && !["on", "off"].includes(value)) {
             refuse("invalid", HOOK_STATUS_INVALID);
+          }
+          if (
+            key === AGENTS_MANAGE_SCHEDULES_KEY &&
+            !["on", "off"].includes(value)
+          ) {
+            refuse("invalid", AGENTS_MANAGE_SCHEDULES_INVALID);
           }
           office.settings[key] = value;
           settings.push({ key, value: fields.value });
@@ -3079,6 +3122,33 @@ export async function installMockCore(
             target_kind: "agent" as const,
             target_agent_id: String(fields.target_agent_id),
           };
+    // A request that names a version meets a newer schedule as a conflict.
+    const requireScheduleVersion = (
+      schedule: Schedule,
+      fields: Record<string, unknown>,
+    ) => {
+      if (
+        fields.expected_version !== undefined &&
+        fields.expected_version !== (schedule.version ?? 1)
+      ) {
+        refuse("conflict", "the schedule changed since it was read");
+      }
+    };
+    // A kept change by the person: the version rises, the list gains a line.
+    const recordScheduleChange = (
+      schedule: Schedule,
+      kind: ChangeRecord["kind"],
+      fields: string[],
+    ) => {
+      schedule.version = (schedule.version ?? 1) + 1;
+      schedule.last_changer = { kind: "person" };
+      (office.scheduleChanges[schedule.id] ??= []).unshift({
+        at: Date.now(),
+        changer: { kind: "person" },
+        kind,
+        fields,
+      });
+    };
     const saveSchedule = (fields: Record<string, unknown>) => {
       const repeat = fields.repeat as ScheduleRepeat;
       const isOn = fields.on === true;
@@ -3098,6 +3168,7 @@ export async function installMockCore(
       const existing = office.schedules.find(
         (known) => known.id === fields.schedule_id,
       );
+      if (existing !== undefined) requireScheduleVersion(existing, fields);
       const name = String(fields.name).trim();
       if (
         office.schedules.some(
@@ -3128,7 +3199,27 @@ export async function installMockCore(
         last_missed: existing?.last_missed ?? null,
         off_reason: null,
         last_temp: existing?.last_temp ?? null,
+        maker: existing?.maker ?? { kind: "person" },
+        last_changer: { kind: "person" },
+        version: existing?.version ?? 1,
       };
+      if (existing === undefined) {
+        office.scheduleChanges[schedule.id] = [
+          {
+            at: Date.now(),
+            changer: { kind: "person" },
+            kind: "made",
+            fields: [],
+          },
+        ];
+      } else {
+        const names = ["name", "text", "repeat"] as const;
+        const changed = names.filter(
+          (field) =>
+            JSON.stringify(existing[field]) !== JSON.stringify(schedule[field]),
+        );
+        recordScheduleChange(schedule, "edited", [...changed]);
+      }
       office.schedules = [
         ...office.schedules.filter((known) => known.id !== schedule.id),
         schedule,
@@ -3244,6 +3335,12 @@ export async function installMockCore(
         push,
         pushEvent,
         pushTerminalFrame,
+        changeScheduleElsewhere: (scheduleId: string) => {
+          const schedule = findSchedule(scheduleId);
+          schedule.text = "edited in another window";
+          recordScheduleChange(schedule, "edited", ["text"]);
+          pushEvent({ type: "schedule.changed", schedule });
+        },
         pushAgentLine,
         pushNotificationCreated,
         pushThemeChanged: (theme: "light" | "dark") =>

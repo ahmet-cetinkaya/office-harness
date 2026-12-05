@@ -396,7 +396,7 @@ test.describe("limits", () => {
     return dialog;
   }
 
-  test("the view shows the seven limits with their defaults and saves new values", async ({
+  test("the view shows the eight limits with their defaults and saves new values", async ({
     page,
   }) => {
     await openPanel(page);
@@ -423,6 +423,9 @@ test.describe("limits", () => {
     await expect(dialog.getByLabel("Board changes by one agent")).toHaveValue(
       "20",
     );
+    await expect(
+      dialog.getByLabel("Schedule changes by one agent"),
+    ).toHaveValue("10");
     // Focus lands on the view's heading.
     await expect(page.getByRole("heading", { name: "Safety" })).toBeFocused();
     await expectNoSeriousViolations(page);
