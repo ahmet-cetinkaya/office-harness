@@ -117,13 +117,14 @@ impl ScheduleBridge {
 
     /// Switches one schedule off with `reason` as a change of the office:
     /// last changer, version, and list of changes included, and one
-    /// notification. The caller holds the schedule lock.
+    /// notification. The caller holds the schedule lock. False when the save
+    /// failed: the schedule is still on, and the failure is reported.
     pub(super) fn switch_off_by_office(
         &self,
         schedule: &Schedule,
         reason: OffReason,
         notice: &str,
-    ) {
+    ) -> bool {
         let mut off = schedule.clone();
         off.switched_on = false;
         off.next_due = None;
@@ -142,12 +143,14 @@ impl ScheduleBridge {
             per_agent_cap: self.parts.agent_cap.per_agent_cap(),
         };
         if let Err(error) = self.parts.store.save_change(&off, &change, limits) {
-            return self.report_storage(&error);
+            self.report_storage(&error);
+            return false;
         }
         self.publish_changed(off.id);
         let target = lasting_agent(&off);
         let about = (!self.target_is_gone(target)).then_some(target);
         self.notify_each(&off.name, about, notice.to_owned());
+        true
     }
 }
 

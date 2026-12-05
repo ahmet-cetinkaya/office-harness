@@ -27,15 +27,25 @@ impl ScheduleAgentSettings {
     /// let them in.
     #[must_use]
     pub fn agents_manage_schedules(&self) -> bool {
-        match self.settings.load() {
-            Ok(settings) => settings.agents_manage_schedules,
-            Err(error) => {
-                self.log.error(&format!(
-                    "the agent schedule switch cannot be read, agents are kept out: {error}"
-                ));
-                false
-            }
-        }
+        self.read_agents_manage_schedules().unwrap_or_else(|error| {
+            self.log.error(&format!(
+                "the agent schedule switch cannot be read, agents are kept out: {error}"
+            ));
+            false
+        })
+    }
+
+    /// The switch as the setting holds it, or the failure of the read, for a
+    /// caller that must not read a failure as a choice of the person.
+    ///
+    /// # Errors
+    ///
+    /// The text of the failed read of the settings.
+    pub fn read_agents_manage_schedules(&self) -> Result<bool, String> {
+        self.settings
+            .load()
+            .map(|settings| settings.agents_manage_schedules)
+            .map_err(|error| error.to_string())
     }
 
     /// The most schedules one agent may hold. A failed read gives the

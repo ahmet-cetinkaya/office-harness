@@ -225,14 +225,13 @@ impl ScheduleBridge {
     /// An asleep target: the hold first, then the wake as the schedule, then
     /// the directive when the agent runs again (FR-010).
     async fn wake_then_queue(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
-        let held = self
-            .blocking(move |bridge| bridge.hold_refusal(target))
+        let owned = schedule.clone();
+        let stopped = self
+            .blocking(move |bridge| bridge.ended_before_side_effect(&owned, target))
             .await
-            .and_then(|checked| checked);
-        match held {
-            Ok(Some(reason)) => return Ended::refused_by_hold(reason),
-            Ok(None) => {}
-            Err(message) => return Ended::failed(message),
+            .unwrap_or_else(|message| Some(Ended::failed(message)));
+        if let Some(ended) = stopped {
+            return ended;
         }
         let woke = self
             .parts
@@ -294,13 +293,25 @@ impl ScheduleBridge {
         }
     }
 
+    /// What ends a run right before it wakes or queues anything: the maker
+    /// lost standing since the run began (FR-009), or a hold refuses the
+    /// target. `None` lets the run go on.
+    fn ended_before_side_effect(&self, schedule: &Schedule, target: AgentId) -> Option<Ended> {
+        if let Some(ended) = self.maker_ended(schedule) {
+            return Some(ended);
+        }
+        match self.hold_refusal(target) {
+            Ok(Some(reason)) => Some(Ended::refused_by_hold(reason)),
+            Ok(None) => None,
+            Err(message) => Some(Ended::failed(message)),
+        }
+    }
+
     /// The hold check at the start, then the queue, which checks again and
     /// takes the slot of the schedule window.
     fn queue_blocking(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
-        match self.hold_refusal(target) {
-            Ok(Some(reason)) => return Ended::refused_by_hold(reason),
-            Ok(None) => {}
-            Err(message) => return Ended::failed(message),
+        if let Some(ended) = self.ended_before_side_effect(schedule, target) {
+            return ended;
         }
         let directive = ScheduledDirective {
             schedule: schedule.id,

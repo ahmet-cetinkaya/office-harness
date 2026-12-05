@@ -82,3 +82,13 @@ fn a_failed_read_keeps_agents_out_and_gives_the_default_count() {
     assert!(!source.agents_manage_schedules());
     assert_eq!(source.schedules_per_agent(), 10);
 }
+
+#[test]
+fn a_failed_read_is_an_error_for_the_caller_that_must_not_take_it_as_a_choice() {
+    let store = Arc::new(SwitchableSettings::default());
+    let source = source_over(&store);
+    assert_eq!(source.read_agents_manage_schedules(), Ok(true));
+    *store.failing.lock().expect("lock") = true;
+
+    assert!(source.read_agents_manage_schedules().is_err());
+}

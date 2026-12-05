@@ -5,7 +5,7 @@
 //! run. A schedule of the person has no maker, so none of this touches it.
 
 use hierarchy_domain::{Role, TreeRow};
-use kernel::AgentId;
+use kernel::{AgentId, ScheduleId};
 use schedule_domain::{OffReason, Schedule};
 
 use super::ScheduleBridge;
@@ -16,6 +16,8 @@ use crate::server::subtree_schedule;
 
 const MAKER_GONE_NOTICE: &str = "its maker was deleted, so the schedule is off";
 const MAKER_ROLE_NOTICE: &str = "its maker is no longer a CEO or team lead, so the schedule is off";
+const CHANGED_MEANWHILE: &str = "the schedule changed while the run started";
+const SWITCH_OFF_FAILED: &str = "the schedule could not be switched off";
 const OUT_OF_SUBTREE_NOTICE: &str =
     "its target or parent is no longer in the subtree of its maker, so the schedule is off";
 
@@ -71,6 +73,14 @@ pub(super) fn loss_of_standing(
     (present.followed && !in_subtree).then_some(OUT_OF_SUBTREE)
 }
 
+/// True for the words of a switch off that the person was told already, so
+/// the withdrawal of a waiting directive for that loss tells nothing more.
+pub(super) fn is_loss_notice(reason: &str) -> bool {
+    [MAKER_GONE, MAKER_ROLE, OUT_OF_SUBTREE, AGENT_SWITCH_OFF]
+        .iter()
+        .any(|loss| loss.notice == reason)
+}
+
 fn is_ceo_or_lead(rows: &[TreeRow], agent: AgentId) -> bool {
     rows.iter()
         .any(|row| row.agent_id == agent && matches!(row.role, Some(Role::Ceo | Role::Lead)))
@@ -111,7 +121,11 @@ impl ScheduleBridge {
             .unwrap_or_else(|message| Some(Ended::failed(message)))
     }
 
-    fn maker_ended(&self, schedule: &Schedule) -> Option<Ended> {
+    /// The check of the maker, for the start of a run and again right before
+    /// each side effect of it, because a delete or a move of the tree may
+    /// come between. It is idempotent: the switch off and its notice happen
+    /// once.
+    pub(super) fn maker_ended(&self, schedule: &Schedule) -> Option<Ended> {
         let maker = schedule.maker.agent_id().filter(|_| schedule.switched_on)?;
         let rows = match self.parts.tree.store_snapshot() {
             Ok(rows) => rows,
@@ -121,12 +135,10 @@ impl ScheduleBridge {
                 )));
             }
         };
-        let loss = self
-            .standing_loss(schedule, &rows)
-            .or_else(|| self.switch_loss(schedule));
-        if let Some(loss) = loss {
-            self.switch_off_if_still_on(schedule, loss);
-            return Some(Ended::switched_off(loss.notice));
+        match self.current_loss(schedule, &rows) {
+            Err(message) => return Some(Ended::failed(message)),
+            Ok(Some(loss)) => return Some(self.end_for_loss(schedule, &rows, loss)),
+            Ok(None) => {}
         }
         self.parts
             .holds
@@ -134,21 +146,71 @@ impl ScheduleBridge {
             .map(Ended::refused_by_hold)
     }
 
-    fn switch_loss(&self, schedule: &Schedule) -> Option<Loss> {
-        let is_agent_made = schedule.maker.agent_id().is_some();
-        (is_agent_made && !self.parts.agent_settings.agents_manage_schedules())
-            .then_some(AGENT_SWITCH_OFF)
+    /// Why a directive of a run that waits in a queue may not be typed now:
+    /// the maker of its schedule lost standing, or the check could not tell.
+    /// `None` for a schedule of the person, a schedule that is deleted, and a
+    /// maker that stands.
+    pub(super) fn waiting_refusal(&self, schedule_id: ScheduleId) -> Option<String> {
+        let schedule = match self.parts.store.get(schedule_id) {
+            Ok(Some(schedule)) => schedule,
+            Ok(None) => return None,
+            Err(error) => return Some(error.to_string()),
+        };
+        schedule.maker.agent_id()?;
+        let rows = match self.parts.tree.store_snapshot() {
+            Ok(rows) => rows,
+            Err(error) => return Some(format!("the maker check cannot read the tree: {error}")),
+        };
+        match self.current_loss(&schedule, &rows) {
+            Ok(loss) => loss.map(|loss| loss.notice.to_owned()),
+            Err(message) => Some(message),
+        }
     }
 
-    /// Switches the schedule off unless an edit or a switch of the person
-    /// came between the round and the run.
-    fn switch_off_if_still_on(&self, schedule: &Schedule, loss: Loss) {
+    /// The loss of standing by the tree or by the agent switch. An unreadable
+    /// switch is no choice of the person: it gives an error, and nothing is
+    /// switched off.
+    fn current_loss(&self, schedule: &Schedule, rows: &[TreeRow]) -> Result<Option<Loss>, String> {
+        match self.standing_loss(schedule, rows) {
+            Some(loss) => Ok(Some(loss)),
+            None => self.switch_loss(schedule),
+        }
+    }
+
+    fn switch_loss(&self, schedule: &Schedule) -> Result<Option<Loss>, String> {
+        if schedule.maker.agent_id().is_none() {
+            return Ok(None);
+        }
+        let allowed = self
+            .parts
+            .agent_settings
+            .read_agents_manage_schedules()
+            .map_err(|error| {
+                let message = format!("the maker check cannot read the agent switch: {error}");
+                self.parts.log.error(&message);
+                message
+            })?;
+        Ok((!allowed).then_some(AGENT_SWITCH_OFF))
+    }
+
+    /// Ends the run for a loss of standing. The schedule goes off on the
+    /// loss that the stored schedule shows now, so an edit of the person that
+    /// came between the round and the run is not switched off by a stale
+    /// view. Only a failed save of the switch off needs a notice of its own.
+    fn end_for_loss(&self, schedule: &Schedule, rows: &[TreeRow], loss: Loss) -> Ended {
         let _locked = self.lock_schedules();
-        let Ok(Some(current)) = self.parts.store.get(schedule.id) else {
-            return;
+        let current = match self.parts.store.get(schedule.id) {
+            Ok(Some(current)) if current.switched_on => current,
+            Ok(_) => return Ended::switched_off(loss.notice),
+            Err(error) => return Ended::failed(error.to_string()),
         };
-        if current.switched_on {
-            self.switch_off_by_office(&current, loss.reason, loss.notice);
+        match self.current_loss(&current, rows) {
+            Err(message) => Ended::failed(message),
+            Ok(None) => Ended::skipped(CHANGED_MEANWHILE),
+            Ok(Some(now)) if self.switch_off_by_office(&current, now.reason, now.notice) => {
+                Ended::switched_off(now.notice)
+            }
+            Ok(Some(_)) => Ended::failed(SWITCH_OFF_FAILED),
         }
     }
 }

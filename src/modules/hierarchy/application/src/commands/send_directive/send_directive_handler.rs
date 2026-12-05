@@ -686,7 +686,10 @@ impl SendDirectiveHandler {
         let Ok(snapshot) = self.store.snapshot() else {
             return Recheck::Unreadable;
         };
-        if let Some(reason) = self.tree_refusal(head, &snapshot.rows) {
+        if let Some(reason) = self
+            .tree_refusal(head, &snapshot.rows)
+            .or_else(|| self.owner_refusal(head))
+        {
             return Recheck::Refused(reason);
         }
         if matches!(head.origin, Origin::Objective { by: Actor::User }) {
@@ -700,6 +703,15 @@ impl SendDirectiveHandler {
                 Sender::Schedule(_) => guard.scheduled_refusal(head.target, &snapshot.rows),
             });
         hold_reason.map_or(Recheck::Allowed, Recheck::Refused)
+    }
+
+    /// Why the schedule that made a waiting directive no longer allows it, or
+    /// `None` (0035/FR-009).
+    fn owner_refusal(&self, head: &WaitingDirective) -> Option<String> {
+        let Origin::Scheduled { run_id } = head.origin else {
+            return None;
+        };
+        self.scheduled_outcomes.as_ref()?.refusal(run_id)
     }
 
     /// Why the tree no longer allows an entry, or `None`. An objective has

@@ -65,4 +65,8 @@ impl ScheduledOutcomes for ScheduledOutcomeRelay {
             target.settled(run_id, outcome);
         }
     }
+
+    fn refusal(&self, run_id: i64) -> Option<String> {
+        self.target.get()?.refusal(run_id)
+    }
 }

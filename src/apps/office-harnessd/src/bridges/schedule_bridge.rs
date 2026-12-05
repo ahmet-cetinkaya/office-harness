@@ -31,6 +31,7 @@ use schedule_presentation::schedule_changed_event;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+use super::schedule_maker::is_loss_notice;
 use super::{
     NotificationBridge, ScheduleAgentSettings, ScheduleLabels, ScheduleTime, SleepingAgents,
     lasting_agent, take_recorded_events,
@@ -234,7 +235,9 @@ impl ScheduleBridge {
         let rows = self.rows_for_maker_scan();
         for schedule in &schedules {
             match self.loss_of_maker(schedule, rows.as_deref()) {
-                Some(loss) => self.switch_off_by_office(schedule, loss.reason, loss.notice),
+                Some(loss) => {
+                    self.switch_off_by_office(schedule, loss.reason, loss.notice);
+                }
                 None if self.has_lost_its_agent(schedule) => {
                     self.switch_off_for_removed_target(schedule);
                 }
@@ -258,10 +261,16 @@ impl ScheduleBridge {
     }
 
     /// True while the agent that the schedule follows is gone and the
-    /// schedule is not yet off for that reason.
+    /// schedule is not yet off for that reason. The reason of a lost maker
+    /// stays: it comes first (0035 D10).
     fn has_lost_its_agent(&self, schedule: &Schedule) -> bool {
         let (agent, own_reason) = followed_agent(schedule);
-        schedule.off_reason != Some(own_reason) && self.target_is_gone(agent)
+        let keeps_reason = schedule.off_reason == Some(own_reason)
+            || matches!(
+                schedule.off_reason,
+                Some(OffReason::MakerGone | OffReason::MakerRole | OffReason::OutOfSubtree)
+            );
+        !keeps_reason && self.target_is_gone(agent)
     }
 
     /// Switches one schedule off because its target, or the parent of a
@@ -393,6 +402,15 @@ impl ScheduleBridge {
             .remove(&run.0);
     }
 
+    fn waiting_schedule(&self, run: i64) -> Option<ScheduleId> {
+        self.state
+            .waiting
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&run)
+            .map(|(schedule, _)| *schedule)
+    }
+
     fn take_waiting(&self, run: i64) -> Option<(ScheduleId, AgentId)> {
         self.state
             .waiting
@@ -419,6 +437,11 @@ impl RunNow for ScheduleBridge {
 }
 
 impl ScheduledOutcomes for ScheduleBridge {
+    fn refusal(&self, run_id: i64) -> Option<String> {
+        let schedule_id = self.waiting_schedule(run_id)?;
+        self.waiting_refusal(schedule_id)
+    }
+
     /// The queue's word on a scheduled directive that had waited. It runs on
     /// the delivery thread, inside the queue's own record-and-publish.
     fn settled(&self, run_id: i64, outcome: ScheduledOutcome) {
@@ -512,12 +535,15 @@ fn new_temp_subject(parent: Option<&str>, temp: Option<&LastTemp>) -> String {
 
 /// True for the results that FR-011 tells the person about. A hold refusal is
 /// told apart before this call; a withdrawal or a failure at a server stop is
-/// not news, because the person stopped the server.
+/// not news, because the person stopped the server, and neither is one for a
+/// loss that the switch off told already.
 fn notifies(result: RunResult, reason: Option<&str>) -> bool {
     match result {
         RunResult::Skipped | RunResult::Refused | RunResult::Unsubmitted => true,
         RunResult::Failed => reason != Some(SETTLED_AT_START_REASON),
-        RunResult::Withdrawn => reason != Some(SERVER_STOPPED),
+        RunResult::Withdrawn => {
+            reason != Some(SERVER_STOPPED) && !reason.is_some_and(is_loss_notice)
+        }
         RunResult::Submitted | RunResult::Waiting | RunResult::Missed => false,
     }
 }

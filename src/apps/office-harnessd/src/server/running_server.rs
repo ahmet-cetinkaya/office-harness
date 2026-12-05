@@ -183,6 +183,8 @@ fn schedule_gateway(
         .connect(Arc::new(bridge.clone()));
     agents.connect_schedules(bridge.clone());
     hierarchy.connect_schedules(bridge.clone());
+    // A delete or a move that the last run missed switches its schedules off now.
+    bridge.forget_removed_targets();
     ScheduleRunner::new(RunnerParts {
         bridge: bridge.clone(),
         store: Arc::clone(&store),

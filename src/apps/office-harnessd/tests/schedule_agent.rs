@@ -2006,3 +2006,122 @@ async fn a_schedule_of_the_person_is_never_rechecked_by_a_maker() {
     assert_eq!(stored["version"], persons["version"]);
     fixture.office.serving.stop().await;
 }
+
+#[tokio::test]
+async fn a_team_made_around_a_placed_member_switches_off_the_schedule_that_reached_it() {
+    let (office, _time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let made = made_by(&fixture.lead, "reaches", &fixture.member_id).await;
+    let notices_before = schedule_notices(&mut fixture.client).await.len();
+
+    let started = std::time::Instant::now();
+    let created = fixture
+        .client
+        .ask(
+            "team.create",
+            json!({"name": "Member Team", "lead_agent_id": fixture.member_id}),
+        )
+        .await;
+    assert_eq!(created["ok"], true, "{created}");
+    let listed = schedules_of_person(&mut fixture.client).await;
+
+    assert!(
+        started.elapsed() < LIVE_UPDATE_LIMIT,
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(listed.len(), 1);
+    assert_all_switched_off(
+        &mut fixture.client,
+        &[made],
+        "out_of_subtree",
+        OUT_OF_SUBTREE_NOTICE,
+        notices_before,
+    )
+    .await;
+    fixture.office.serving.stop().await;
+}
+
+/// The result of the schedule's first run once it is `wanted`.
+async fn run_with_result(client: &mut Client, id: &Value, wanted: &str) -> Value {
+    timeout(RESULT_LIMIT, async {
+        loop {
+            let (runs, _) = runs_and_changes(client, id).await;
+            if let Some(run) = runs.into_iter().find(|run| run["result"] == wanted) {
+                return run;
+            }
+            tokio::time::sleep(RESULT_POLL).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("a run with the result {wanted}"))
+}
+
+#[tokio::test]
+async fn a_waiting_directive_of_a_schedule_whose_maker_lost_its_role_is_withdrawn_and_never_typed()
+{
+    let (office, _time) = timed_office().await;
+    let records = office.records_path().to_owned();
+    let flag = records.join("go");
+    office.clis.add("lead", &env_cli(&records, "lead"));
+    office.clis.add(
+        "busy",
+        &format!(
+            "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\necho ready\nstty raw echo\ncat >> {records}/typed",
+            flag = flag.display(),
+            records = records.display()
+        ),
+    );
+    let mut client = office.client().await;
+    let lead_id = client.create_agent(&office, "Lead", "lead", None).await;
+    place_lead_with_team(&office, &lead_id, "The Team");
+    let member_id = client.create_agent(&office, "Member", "busy", None).await;
+    place_member(&office, &member_id, &lead_id);
+    client.start(&lead_id).await;
+    client.start(&member_id).await;
+    client.wait_for_status(&member_id, "working").await;
+    let lead = sender_of(&records, "lead").await;
+    let made = made_by(&lead, "waits", &member_id).await;
+    client
+        .ask("schedule.run_now", json!({"schedule_id": made["id"]}))
+        .await;
+    run_with_result(&mut client, &made["id"], "waiting").await;
+    let notices_before = schedule_notices(&mut client).await.len();
+
+    delete_team(&mut client, "The Team").await;
+    fs::write(&flag, "").expect("flag");
+
+    let run = run_with_result(&mut client, &made["id"], "withdrawn").await;
+    assert_eq!(run["reason"], MAKER_ROLE_NOTICE, "{run}");
+    assert_eq!(
+        fs::read_to_string(records.join("typed")).unwrap_or_default(),
+        ""
+    );
+    let notices = schedule_notices(&mut client).await;
+    assert_eq!(notices.len() - notices_before, 1, "{notices:?}");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_schedule_that_lost_its_maker_keeps_that_reason_when_its_target_is_deleted_later() {
+    let (office, _time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let made = made_by(&fixture.lead, "keeps", &fixture.member_id).await;
+    delete_team(&mut fixture.client, "The Team").await;
+    let stopped = fixture
+        .client
+        .ask("agent.stop", json!({"agent_id": fixture.member_id}))
+        .await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+
+    let deleted = fixture
+        .client
+        .ask("agent.delete", json!({"agent_id": fixture.member_id}))
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+
+    let listed = schedules_of_person(&mut fixture.client).await;
+    let stored = listed_named(&listed, made["name"].as_str().expect("name"));
+    assert_eq!(stored["off_reason"], "maker_role");
+    fixture.office.serving.stop().await;
+}

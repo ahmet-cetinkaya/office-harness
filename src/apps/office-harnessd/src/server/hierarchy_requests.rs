@@ -17,7 +17,8 @@ use crate::bridges::{ScheduleBridge, take_recorded_events};
 /// The request whose `lead` object creates an agent (0002 contract).
 const TEAM_CREATE_REQUEST: &str = "team.create";
 /// The request that unplaces a team's agents, so they lose their role and
-/// leave the subtrees above them.
+/// leave the subtrees above them. A request that changes the tree in any
+/// other way, a new lead of a placed member included, shows in its events.
 const TEAM_DELETE_REQUEST: &str = "team.delete";
 
 /// Runs the `team.*` and `hierarchy.*` requests. The use cases block, so
@@ -93,7 +94,7 @@ impl HierarchyGateway {
         // Drop what an earlier request on this thread left behind.
         drop(take_recorded_events());
         let handled = self.handlers.handle(request);
-        if request.kind == TEAM_DELETE_REQUEST {
+        if request.kind == TEAM_DELETE_REQUEST || !handled.events.is_empty() {
             self.forget_unplaced_makers();
         }
         let new_lead = self.new_lead_event(request, &handled.response);
