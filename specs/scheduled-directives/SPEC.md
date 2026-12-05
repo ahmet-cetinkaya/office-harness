@@ -10,6 +10,7 @@ Archived change specs merged here:
 
 - [0025-scheduled-directives](../changes/archive/0025-scheduled-directives/SPEC.md)
 - [0034-scheduled-temp](../changes/archive/0034-scheduled-temp/SPEC.md)
+- [0035-agent-schedules](../changes/archive/0035-agent-schedules/SPEC.md)
 
 ## How to read this file
 
@@ -17,6 +18,13 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
+
+Modified requirements:
+
+| Requirement | Modified by | Final text is under |
+|---|---|---|
+| 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1 | 0034 | Change 0025, Requirements |
+| 0025/FR-014 | 0035 | Change 0025, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -52,7 +60,7 @@ The person gives some directives again and again at the same time: a nightly "ru
 - **0025/FR-011** (US3): WHEN a run ends `skipped` because its target does not run, `failed`, `refused` for a reason other than a hold, `unsubmitted`, or `withdrawn` for a reason other than a stop of the background server, or WHEN the system switches a schedule off under FR-010, THE SYSTEM SHALL notify the person with the schedule's name, its target, the run result, and the reason, and SHALL add no further such notification for that schedule until a run of it succeeds; THE SYSTEM SHALL add no Needs you item for a schedule notification; and WHEN the person opens a schedule notification, THE SYSTEM SHALL show that schedule in the schedules view, or the schedules view itself for a notification of missed runs (FR-006), and SHALL open no terminal.
 - **0025/FR-012** (US1, US2, US3): THE SYSTEM SHALL add each run result and each schedule-made action, refusal, unsubmitted directive, and withdrawal to the action record once, with the schedule as the actor, named by its name and its id with the note that the person made it, in the target's details, where for a run of a new-temp schedule (0034) the target is the temp that the run created, or the schedule's parent when the run created no temp; SHALL add each save, edit, switch, Run now, and delete of a schedule with the person as the actor, in the details of its target while the target exists, or of its parent for a new-temp schedule; and SHALL keep the last 20 run results of each schedule in its history, newest first, each with its due time, the time the run started, whether it was due or Run now, the result, the reason, and, for a run that created a temp, the temp's name and id. *(Modified by change 0034.)*
 - **0025/FR-013** (US1, US4): THE SYSTEM SHALL show the person, in one schedules view of the desktop app, every schedule with its name, its target, its repeat in words, its switch as text, its next due time, its last run result with its time, its last missed time, and its off reason; SHALL let the person, with the keyboard alone, make, edit, switch off and on, run now, open the history of, and delete each schedule, a delete only after one confirmation that says that the history goes, that the action record stays, and that a waiting directive stays; SHALL apply an edit and a switch at once under FR-003, where a switch on makes no run for a time the schedule was off and is refused for a once schedule whose time has passed or a schedule with an off reason until the person edits it; and SHALL make a Run now a run under FR-007 to FR-012 that changes neither the next due time nor the switch.
-- **0025/FR-014** (US4): THE SYSTEM SHALL let only the person, through the desktop app, make, edit, switch, run, or delete a schedule or change the schedule cap; and IF an agent asks the office for any of these actions, THEN THE SYSTEM SHALL refuse the request, tell the agent the reason, and record the refusal as 0002/FR-009 requires.
+- **0025/FR-014** (US4): THE SYSTEM SHALL let the person, through the desktop app, make, edit, switch, run, or delete any schedule and change the schedule cap; and a CEO or team lead agent may read schedules and make, edit, switch, and delete subtree schedules, within the rules of 0035; only the person switches on a schedule of the person or an office-off schedule; Run now stays for the person only; and IF any other agent asks for any of these actions, THEN THE SYSTEM SHALL refuse the request, tell the agent the reason, and record the refusal as 0002/FR-009 requires. (modified by 0035)
 
 This change modified: 0003 Key entities (Notification), 0007/FR-010, 0012/FR-003, 0012/FR-005, 0018/FR-004. The final text is under the change that owns each id.
 
@@ -64,7 +72,7 @@ A later change, 0034, modified 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1,
 - **0025/PB-2:** The person's own direct actions from the desktop app (create, start, stop, delete, new task, wake, and typing into a terminal) are never held or rate-limited (0007/PB-1, 0018/FR-006). Holds and the per-target limit apply to runs, Run now included.
 - **0025/PB-3:** A scheduled directive keeps every 0012 behavior: one queue per target, the readiness and question checks, the input-line check before Enter, the 20-entry queue, the 10-minute limit, and the withdrawals other than the subtree one. Person input reaches the terminal at once and unchanged (0012/PB-5).
 - **0025/PB-4:** The rate limits of agents count as before (0007 A3): a scheduled directive adds nothing to any count of directives that agents send, and an agent is refused or put on automatic hold only for its own actions (0007/FR-007, 0007/FR-008).
-- **0025/PB-5:** The agent's connection to the office gets no new request, and the 0002 tree rules stay as they are: directives from agents go down to descendants only, and every other agent request is refused and recorded (0002/FR-008, 0002/FR-009).
+- **0025/PB-5:** The agent's connection to the office gets no new request, except from an agent whose role is CEO or team lead (0035/FR-001), and the 0002 tree rules stay as they are: directives from agents go down to descendants only, and every other agent request is refused and recorded (0002/FR-008, 0002/FR-009).
 - **0025/PB-6:** Idle sleep stays as before: a scheduled directive that waits in a queue keeps its target awake as any waiting directive does (0018/FR-002 d), and a directive or report from an agent to an asleep agent is still refused (0018/FR-005).
 - **0025/PB-7:** Every desktop app action is available from the keyboard, the actions of this change included, and every status shows as text (0001/FR-014, 0001/FR-028).
 - **0025/PB-8:** office-harness creates, changes, or deletes nothing in a CLI's configuration (0001/FR-021).
@@ -117,7 +125,7 @@ Terms that this change defines. The other terms are as in 0001, 0002, 0003, 0007
 
   | Threat | Control |
   |---|---|
-  | An agent makes or changes a schedule, so that it acts later outside the tree rules or outside a hold. | The agent's connection has no schedule request; any such request is refused and recorded (FR-014, PB-5). |
+  | An agent makes or changes a schedule, so that it acts later outside the tree rules or outside a hold. | The agent's connection has no schedule request; any such request is refused and recorded (FR-014, PB-5). (0035 lets a CEO or team lead agent send one, within its subtree.) |
   | A schedule floods a terminal. | The shortest repeat is 1 hour (FR-001); one schedule never has two runs at once (FR-008); the per-target limit in the schedule window and the 0012 queue limit apply (FR-007, FR-009); the schedule cap bounds the count (FR-002). |
   | Schedules use up an agent's rate limit, so a parent's directive is refused or the agent is put on automatic hold. | Scheduled directives count only in the schedule window, never in the window of agents' directives, and a refused run counts toward no automatic hold (FR-007, PB-4). |
   | A schedule acts while the person has held the office or an agent. | A hold refuses each run that it covers, and the office does not make the run later (FR-007). |
@@ -184,7 +192,7 @@ The bare `A1` to `A15` in the text above and in the data flow name these assumpt
 
 ### Out of scope
 
-- Schedules made, changed, or run by an agent, and any agent request about schedules (FR-014).
+- Schedules made, changed, or run by an agent, and any agent request about schedules (FR-014). (0035 adds agent access for CEO and team lead agents.)
 - A schedule that starts a temp (0020). Change 0034 adds it, with the new-temp target; it reuses the schedule, the repeat and missed-run rules, the schedule as actor, and the schedule notifications of this change.
 - Catch-up runs, late runs, and retries of a refused, skipped, or failed run (A1, A4).
 - Waking the machine, or running a schedule while the background server is off.
@@ -229,7 +237,7 @@ This change modified: 0025/FR-001, 0025/FR-010, 0025/FR-012, 0025/PB-1, and A14 
 - **0034/PB-2:** The repeat, due time, grace, missed-run, sweep wait, Run now, schedule cap, edit, switch, delete, and history rules of 0025 stay as they are and apply to both target kinds (0025/FR-002 to 0025/FR-006, 0025/FR-013).
 - **0034/PB-3:** The office starts no agent by itself after a restart (0001/FR-004, 0020/PB-6): a due time that passed while the server did not run, or more than 2 minutes before the office could start the run, creates no temp and is a missed entry (0025/FR-005, 0025/FR-006); an `interrupted` temp waits until the person resumes, ends, or deletes it.
 - **0034/PB-4:** A temp that a run creates follows every 0020 rule: the temp cap and the idle limit with their values and ranges, the end reasons, the keep rule, the end notice, the finished temp entry, the temps view, and the person's end and delete. Its objective and reports are typed under the 0012 and 0015 rules.
-- **0034/PB-5:** Only the person makes, edits, switches, runs, and deletes a schedule; the agent's connection to the office gets no new request (0025/FR-014, 0025/PB-5). The 0002 tree rules stay as they are; the temp of a run is a member under a team lead, the place where the person's own create puts a member temp.
+- **0034/PB-5:** Only the person makes, edits, switches, runs, and deletes a schedule; the agent's connection to the office gets no new request, except from an agent whose role is CEO or team lead (0035/FR-001; 0025/FR-014, 0025/PB-5). The 0002 tree rules stay as they are; the temp of a run is a member under a team lead, the place where the person's own create puts a member temp.
 - **0034/PB-6:** Holds, idle sleep, and the sign-in check stay as they are: a hold refuses runs and never the person's own actions (0007/PB-1, 0025/PB-2), an asleep target of an agent schedule is woken under 0025/FR-010, and each start of a temp runs the sign-in check as any start does (0019/FR-001).
 - **0034/PB-7:** The person's own creates of temps and the agent-made creates of temps keep their 0020 behavior, with the person or the agent as the creator, and the rate limit "agents created by one agent" counts agent-made creates as before (0007, 0020/PB-3).
 - **0034/PB-8:** Every desktop app action is available from the keyboard, the actions of this change included, and every status and result shows as text (0001/FR-014, 0001/FR-028, 0025/PB-7). office-harness creates, changes, or deletes nothing in a CLI's configuration (0001/FR-021).
@@ -252,7 +260,7 @@ Terms that this change defines. The other terms are as in 0025 and in the change
 
 ### Data flow and trust boundary
 
-- **Boundaries:** as in 0025: the person's desktop app connection and the agent's connection to the office. Only the first can make, change, or run a schedule (0025/FR-014).
+- **Boundaries:** as in 0025: the person's desktop app connection and the agent's connection to the office. Only the first can make, change, or run a schedule (0025/FR-014; from 0035, a CEO or team lead agent can also make and change subtree schedules, but not run one).
 - **Into the office:** from the person, the target kind and the temp fields of a schedule, checked at save (0034/FR-001).
 - **Out of the office, to a new temp's terminal:** the objective, typed under the rules of 0012 as 0020/FR-001 types it.
 - **Out of the office, into a git repository:** a branch and a worktree record for each new temp with own worktree on, as 0010/FR-002 makes them.
@@ -262,7 +270,7 @@ Terms that this change defines. The other terms are as in 0025 and in the change
 
   | Threat | Control |
   |---|---|
-  | An agent makes a new-temp schedule and so creates temps outside the tree rules or a hold. | The agent's connection gets no schedule request (0025/FR-014, 0034/PB-5). |
+  | An agent makes a new-temp schedule and so creates temps outside the tree rules or a hold. | The agent's connection gets no schedule request (0025/FR-014, 0034/PB-5). (0035 adds access for CEO and team lead agents, with the target a team lead or the agent's subtree.) |
   | A schedule fills the machine with temps. | One temp per schedule at a time (0034/FR-003); the temp cap counts every temp (0034/FR-004, 0020/FR-003); the shortest repeat is 1 hour and the schedule cap bounds the count (0025/FR-001, 0025/FR-002). |
   | A schedule acts while the person has held the office or the parent. | A hold refuses the run, at its start and again just before the create; the run is not made later (0034/FR-004). |
   | Refused or failed runs put an agent on automatic hold. | A run counts toward no rate limit and no automatic hold (0034/FR-004). |
@@ -317,7 +325,7 @@ The bare `A1` to `A11` in the 0034 text above and in this section name these ass
 
 ### Out of scope
 
-- Schedules made, changed, or run by any agent, a team lead or the CEO included (0025/FR-014).
+- Schedules made, changed, or run by any agent, a team lead or the CEO included (0025/FR-014). (Lifted for CEO and team lead agents by 0035.)
 - More than one temp per run, or a second temp while the last one has not ended (stacking).
 - An objective that changes per run, such as variables, dates, or the result of the last run in the text.
 - Any change of the temp cap, the idle limit, their defaults, or their ranges.
@@ -337,10 +345,112 @@ The bare `A1` to `A11` in the 0034 text above and in this section name these ass
 - **Missing temp field in a save.** A required new-temp field that is missing from a save is a plain invalid answer, without a list of fields. A field that is present and breaks a rule is named with its rule (0034/FR-001).
 - **Proof limits.** The QA report of change 0034 lists what is not proven: no run with a real CLI, 5 days of runs on a fake clock, 10 schedules due together with own worktree off, the desktop checked against the mock core only, and the persistence of 5 restarts proved by reopen tests.
 
+## Change 0035: Agent access to schedules
+
+### Intent
+
+The person sets recurring directives in the schedules view of 0025 and 0034. This change lets the agents that run the work, the CEO and the team leads, read, make, edit, switch, and delete schedules for their own subtree, so that a lead can set up its own nightly check without the person opening the view. The person can tell an agent's schedule from their own, learns of each agent change, and can stop all agent schedules with one setting. It lifts the rule of 0025/FR-014 that only the person changes schedules, for CEO and team lead agents only.
+
+### Requirements
+
+- **0035/FR-001** (US1): THE SYSTEM SHALL let an agent whose role is CEO or team lead read the schedules of its own subtree with the version of each, and make, edit, switch off, and delete subtree schedules, and switch on an agent-made subtree schedule that is not office-off, on its own connection, under the rules of 0025 and 0034 and the limits of FR-003 and FR-004, without the confirmation of a delete that the person gets.
+- **0035/FR-002** (US1, US2): IF an agent whose role is member, or that has no role, asks to read or change schedules, or IF any agent asks while the agent switch is off, or IF a schedule agent asks while it or the office is on hold, or beyond the rate limit of FR-004, THEN THE SYSTEM SHALL refuse the request, tell the agent the reason in its answer, record the refusal (0002/FR-009), and change no schedule.
+- **0035/FR-003** (US1): IF a schedule agent makes or edits a schedule whose target is not a descendant of the agent, or is the agent itself, or whose new-temp parent is neither the agent nor a team lead in its subtree, THEN THE SYSTEM SHALL keep nothing and name the rule; AND IF a schedule agent asks to edit, switch, or delete a schedule that is not a subtree schedule, or asks to switch on a schedule of the person or an office-off schedule, THEN THE SYSTEM SHALL refuse the request with that reason and record the refusal; a name never decides ownership.
+- **0035/FR-004** (US1): IF a schedule change by an agent would give the agent more agent-made schedules than the cap per agent, or would exceed the rate limit for schedule changes, or would break the schedule cap of 0025/FR-002, THEN THE SYSTEM SHALL keep nothing and refuse with a reason that names the limit and its value; the cap per agent is 10 and the rate limit 10 schedule changes per rolling 60 seconds by default, and the person may change both in the office settings (0007/FR-009), 1 to 50 for the cap.
+- **0035/FR-005** (US1): IF a schedule change by an agent names a schedule version older than the current version, or names a schedule that was deleted, THEN THE SYSTEM SHALL refuse it with the reason that the schedule changed or was deleted, and tell the agent in its answer.
+- **0035/FR-006** (US1, US2): THE SYSTEM SHALL record the maker and the last changer on each schedule and show both as text in the schedules view and the history, and SHALL show each agent change in every open window within 2 seconds.
+- **0035/FR-007** (US1, US2): WHEN the office keeps a schedule change by an agent, THE SYSTEM SHALL record it in the action record with the agent as actor, the schedule's name and id, the kind of change, the names of the fields that changed, and the time, show it in the agent's details and in the history of the schedule, and add one notification for the person that names the agent, the schedule, and the change, and no Needs you item.
+- **0035/FR-008** (US2): THE SYSTEM SHALL give the person an office setting "Agents may manage schedules", on by default; WHEN the person switches it off, THE SYSTEM SHALL refuse every agent request about schedules with that reason, switch off every agent-made schedule that is on with the off reason, and notify once per schedule, and leave every schedule of the person as it is; WHEN the person switches it on, THE SYSTEM SHALL switch no schedule on, and the schedules stay off until the person switches each on.
+- **0035/FR-009** (US3): WHEN a run of an agent-made schedule is due, THE SYSTEM SHALL check again that its maker exists, is a CEO or team lead, and is not on hold, that the agent switch is on, and that the target, or the new-temp parent, is still in the maker's own subtree; IF the maker is on hold THEN THE SYSTEM SHALL refuse the run with the hold as reason; IF any other check fails THEN THE SYSTEM SHALL make no run, switch the schedule off with that reason (the schedule is then office-off), and notify the person once; for a new-temp schedule the check covers the parent and the template (the command, the folder, and the worktree choice), each judged by the rules of the make; a schedule of the person has no such check, because the person is its maker and an edit by an agent is checked at the edit (FR-010).
+- **0035/FR-010** (US2): WHEN a schedule agent edits the target or the directive text of a schedule of the person that is on, THE SYSTEM SHALL switch it off with the reason that an agent changed it, notify the person once, and keep it off until the person switches it on; an edit of any other field SHALL leave the switch as it was.
+
+This change modified: 0025/FR-014 (final text above under Change 0025), 0002/FR-008, 0007/FR-007, 0007/FR-009, and 0001/FR-011. The final text of each is under the change that owns the id, in the file of its capability. In short:
+
+- **0025/FR-014** (as modified by 0034) (US1): THE SYSTEM SHALL let the person, through the desktop app, make, edit, switch, run, or delete any schedule and change the schedule cap; and a CEO or team lead agent may read schedules and make, edit, switch, and delete subtree schedules, within the rules of 0035; only the person switches on a schedule of the person or an office-off schedule; Run now stays for the person only; and IF any other agent asks for any of these actions, THEN THE SYSTEM SHALL refuse the request, tell the agent the reason, and record the refusal as 0002/FR-009 requires.
+- **0002/FR-008** (as modified by 0014, 0015, 0026, and 0030) (US1): adds that a CEO or team lead agent reads schedules and makes, edits, switches, and deletes schedules of its own subtree (0035/FR-001).
+- **0007/FR-007** and **0007/FR-009** (as modified by 0026 and 0030) (US1): the rate-limit table gains a row, schedule changes by one agent (`limit_schedule_changes_per_agent`, 10 per rolling 60 seconds), and a setting for the cap of agent-made schedules per agent (`limit_schedules_per_agent`); each kept schedule change counts as one agent-made action, a read as none.
+- **0001/FR-011** (US1) adds each schedule change by an agent to the action record, shown in the agent's details.
+
+### Preserved behaviors
+
+- **0035/PB-1:** Schedules of the person work as before in every part: the repeats, the missed-run rule, the holds, the overlap skip, the notifications, the history, and the new-temp target (0025/FR-001 to FR-013, 0034).
+- **0035/PB-2:** A run of an agent-made schedule is a run as 0025 and 0034 define it: the schedule is the sender, a directive reaches the target's queue under 0012, and the limit "directives sent to one target agent" applies as before.
+- **0035/PB-3:** The tree rules, holds, and rate limits of 0002 and 0007 stay as before for every other action; the agent panel, the Needs-you queue, and the board stay as before.
+- **0035/PB-5:** A schedule that no agent changed stays exactly as before, and the person's own edit, switch, delete, and Run now work on every schedule whoever changed it last.
+- **0035/PB-4:** An agent schedule request types nothing into any terminal and sets no task text; the office sends no office data outside the machine (0001/FR-005).
+
+### Terms
+
+Terms that this change defines. The other terms are as in 0025 and 0034.
+
+| Term | Meaning |
+|---|---|
+| Schedule, run, target, repeat, history, schedule cap | As defined in 0025 and 0034. |
+| Role, CEO, team lead, member, descendant | As defined in 0002/FR-001. |
+| Schedule agent | An agent whose role is CEO or team lead. Only a schedule agent may read or change schedules. |
+| Own subtree | The descendants of a schedule agent in the tree of 0002; for the CEO, every agent except itself. A schedule agent is not in its own subtree. |
+| Maker | Who made a schedule: the person, or a schedule agent. The office keeps the agent's id, which decides every check of ownership, and the name it had at the make, which is shown as text. A later rename of the agent changes neither the id nor the shown name; a name that another agent takes later never gives that agent the schedule. A schedule made before this change has the person as maker. |
+| Agent-made schedule | A schedule whose maker is a schedule agent. |
+| Subtree schedule | A schedule whose target is in the agent's own subtree, or whose new-temp parent is the agent itself or in its own subtree, and whose maker is the person, the agent itself, or an agent in its own subtree. A schedule made by an agent above or beside the asking agent is not a subtree schedule, even when its target is in the subtree. |
+| Last changer | Who made the last change of a schedule: the person, a schedule agent by its id and the name it had at the change, or the office. A schedule that no agent changed shows the person. |
+| Schedule change | A make, an edit, a switch on or off, or a delete of a schedule by an agent. A read is not a schedule change. |
+| Schedule version | A number that the office keeps for each schedule. It rises by one with each kept change by a window, an agent, or the office (a switch off under FR-008 or FR-009), and a run does not raise it. A read gives the version of each schedule. |
+| Office-off | The state of an agent-made schedule that the office switched off under FR-008 or FR-009, or that the person switched off. Only the person switches it on. |
+| Agent switch | The office setting "Agents may manage schedules". |
+
+### Key entities
+
+| Entity | Represents | Key attributes | Identity and relationships |
+|---|---|---|---|
+| Schedule (extends 0025 and 0034) | One recurring job. | adds: maker, last changer, version | The maker and the last changer are the person, an agent by id (shown by the name it had), or the office. |
+| Office settings (extends 0007 and 0025) | The person's limits. | adds: Agents may manage schedules; cap per agent; schedule changes per 60 seconds | One value each per office. |
+
+### Success criteria
+
+- **0035/SC-001:** A schedule agent reads schedules and makes an on schedule, edits, switches off, and deletes 1 schedule each: 4 of 4 changes are kept under the rules of the person, show in an open window within 2 seconds with the agent as maker, add 4 notifications and 0 Needs you items, and type 0 inputs in any terminal.
+- **0035/SC-002:** 5 of 5 requests of a member agent and 2 of 2 of an agent without a role are refused with the reason and recorded; 0 schedules change.
+- **0035/SC-003:** 6 of 6 invalid makes by a lead are refused with the rule named and 0 schedules kept: a target outside the subtree, the agent itself, a new-temp parent outside the subtree, the 11th agent-made schedule, a schedule beyond the schedule cap, and the 11th change within 60 seconds.
+- **0035/SC-004:** 5 of 5 requests to change a schedule that is not a subtree schedule (a target outside the subtree, or a maker above or beside the asking agent) are refused with the reason and recorded; in 20 trials with an older version, 20 of 20 are refused and 0 schedules are lost or doubled.
+- **0035/SC-005:** With the agent switch off, 5 of 5 agent requests are refused with the reason, every agent-made schedule that was on is off within 2 seconds with 1 notification each, and 0 runs are made; switching it on switches 0 schedules on; 5 of 5 requests of an agent to switch on an office-off schedule or a schedule of the person are refused, and a rename of an agent that takes another agent's old name gives it 0 of the old agent's schedules.
+- **0035/SC-006:** For 5 agent-made schedules, a hold on the maker gives 5 of 5 refused runs with the hold as reason, and a delete of the maker, or a change of its role, or a move of the target out of its subtree switches the schedule off within 2 seconds with 1 notification, 0 runs made.
+- **0035/SC-009:** A lead edits 5 schedules of the person in its subtree, 3 by the target or the text and 2 by another field: within 2 seconds each shows the person as maker and the lead as last changer, 5 history entries and 5 notifications are added, the 3 are off with the reason that an agent changed them and the 2 keep their switch, 0 Needs you items are added, and 5 of 5 requests of the lead to switch a schedule of the person on are refused.
+- **0035/SC-007:** Each of the 5 agent changes is in the action record with the agent, the schedule, the kind, and the time, and shows in the agent's details.
+- **0035/SC-008:** The tests of 0025, 0034, 0002, and 0007 pass unchanged except for the modified requirements (PB-1 to PB-3).
+
+### Assumptions
+
+- **0035/A1:** Scope is the own subtree, so a schedule gives a lead no reach beyond what 0002/FR-008 already lets it do by a directive now. A lead cannot target itself, as it cannot send itself a directive.
+- **0035/A2:** An agent changes only subtree schedules. The owner decided on 2026-12-03 that a lead may change schedules that the person made for its subtree, so a lead can keep a recurring job up to date; the controls are the last changer shown, the history, the notification, and FR-010. A schedule that an agent above or beside the lead made stays out of reach, so a lead cannot undo the work of a lead above it.
+- **0035/A3:** The first run of an agent-made schedule does not wait for the person (owner decision of 2026-12-03). The controls are the notification at the make, the cap and rate limit, the agent switch, and the person's own switch off. Only the person switches on an office-off schedule, because the office switched it off for a reason the person should read. Only the person switches on a schedule of the person, so an edit by a lead of the target or text of a schedule that is on (FR-010) needs the person to switch it on again; an agent-made schedule needs no such step.
+- **0035/A4:** Agent makes use the same repeats as the person; the shortest repeat is every hour (0025/FR-001), so a lead cannot make a fast loop. The 10 schedules per agent is enough for a lead's nightly, weekly, and hourly checks.
+- **0035/A5:** The agent switch is on by default, as 0030 gives the board; the person can switch it off at any time.
+- **0035/A6:** The notification for each agent change is bounded by the rate limit of 10 per 60 seconds; the person accepts it as the price of seeing every change.
+- **0035/A7:** A run of an agent-made schedule uses the schedule as sender, not the maker, so the directive limits of 0007 count the target as before (0025 A4, A11) and a lead does not need to be running when the run happens.
+- **0035/A9:** An edit of the repeat, the name, or the switch of a schedule of the person by a lead leaves the schedule on, because the job and its directive are the person's; the person sees each edit in the history and the notification.
+- **0035/A8:** The role and the subtree are judged at each request and at each run, so a later change of the tree takes effect without the person editing the schedule.
+
+### Out of scope
+
+- Schedule access for a member agent or an agent without a role.
+- An agent that changes a schedule that is not a subtree schedule, for example one made by an agent above or beside it (A2).
+- An agent that uses Run now, or changes the schedule cap or the limits.
+- Catch-up and retry of missed runs, new repeats, conditions on a run, and one schedule for many targets (0025 Out of scope stays).
+- A history of changes per schedule beyond the action record.
+
+### Notes from Deviations
+
+- **Wider than the wording.** An agent edit of the parent or the template of a new-temp schedule of the person switches it off like an edit of the target (0035/FR-010).
+- **The person's switch-off is its own reason.** It is office-off, and an edit by the person that leaves the schedule off keeps it.
+- **No agent delete of an office-off schedule.** The request is refused with the reason and the advice to ask the person.
+- **A change without a version.** An agent change of an existing schedule without a version is refused; the person's window sends its version, and an absent version from the person is accepted.
+- **Success criteria that the QA report marks PARTIAL or GAP.** See [qa-report.md](../changes/archive/0035-agent-schedules/qa-report.md): the real desktop is not run, and several failure paths have no test.
+- **User stories, edge cases, the user experience, and the Clarifications** are in the archived spec.
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0025-scheduled-directives - 2026-11-26
 - 0034-scheduled-temp - 2026-12-03
+- 0035-agent-schedules - 2026-12-05
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

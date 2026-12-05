@@ -1,8 +1,9 @@
 ---
-status: in_progress
+status: shipped
 shape: full
 capability: scheduled-directives
-supersedes: 0025/FR-014 (as modified by 0034)
+plan: specs/changes/archive/0035-agent-schedules/PLAN.md
+supersedes: 0025/FR-014 (as modified by 0034), 0002/FR-008 (as modified by 0014, 0015, 0026, and 0030), 0007/FR-007 and 0007/FR-009 (as modified by 0026 and 0030), 0001/FR-011 (as modified by 0030)
 ---
 
 # 0035: Agent access to schedules
@@ -20,20 +21,20 @@ The person sets recurring directives in the schedules view of 0025 and 0034. Thi
 
 ## Terms
 
-| Term | Meaning |
-|---|---|
-| Schedule, run, target, repeat, history, schedule cap | As defined in 0025 and 0034. |
-| Role, CEO, team lead, member, descendant | As defined in 0002/FR-001. |
-| Schedule agent | An agent whose role is CEO or team lead. Only a schedule agent may read or change schedules. |
-| Own subtree | The descendants of a schedule agent in the tree of 0002; for the CEO, every agent except itself. A schedule agent is not in its own subtree. |
-| Maker | Who made a schedule: the person, or a schedule agent. The office keeps the agent's id, which decides every check of ownership, and the name it had at the make, which is shown as text. A later rename of the agent changes neither the id nor the shown name; a name that another agent takes later never gives that agent the schedule. A schedule made before this change has the person as maker. |
-| Agent-made schedule | A schedule whose maker is a schedule agent. |
-| Subtree schedule | A schedule whose target is in the agent's own subtree, or whose new-temp parent is the agent itself or in its own subtree, and whose maker is the person, the agent itself, or an agent in its own subtree. A schedule made by an agent above or beside the asking agent is not a subtree schedule, even when its target is in the subtree. |
-| Last changer | Who made the last change of a schedule: the person, a schedule agent by its id and the name it had at the change, or the office. A schedule that no agent changed shows the person. |
-| Schedule change | A make, an edit, a switch on or off, or a delete of a schedule by an agent. A read is not a schedule change. |
-| Schedule version | A number that the office keeps for each schedule. It rises by one with each kept change by a window, an agent, or the office (a switch off under FR-008 or FR-009), and a run does not raise it. A read gives the version of each schedule. |
-| Office-off | The state of an agent-made schedule that the office switched off under FR-008 or FR-009, or that the person switched off. Only the person switches it on. |
-| Agent switch | The office setting "Agents may manage schedules". |
+| Term                                                 | Meaning                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schedule, run, target, repeat, history, schedule cap | As defined in 0025 and 0034.                                                                                                                                                                                                                                                                                                                                                                          |
+| Role, CEO, team lead, member, descendant             | As defined in 0002/FR-001.                                                                                                                                                                                                                                                                                                                                                                            |
+| Schedule agent                                       | An agent whose role is CEO or team lead. Only a schedule agent may read or change schedules.                                                                                                                                                                                                                                                                                                          |
+| Own subtree                                          | The descendants of a schedule agent in the tree of 0002; for the CEO, every agent except itself. A schedule agent is not in its own subtree.                                                                                                                                                                                                                                                          |
+| Maker                                                | Who made a schedule: the person, or a schedule agent. The office keeps the agent's id, which decides every check of ownership, and the name it had at the make, which is shown as text. A later rename of the agent changes neither the id nor the shown name; a name that another agent takes later never gives that agent the schedule. A schedule made before this change has the person as maker. |
+| Agent-made schedule                                  | A schedule whose maker is a schedule agent.                                                                                                                                                                                                                                                                                                                                                           |
+| Subtree schedule                                     | A schedule whose target is in the agent's own subtree, or whose new-temp parent is the agent itself or in its own subtree, and whose maker is the person, the agent itself, or an agent in its own subtree. A schedule made by an agent above or beside the asking agent is not a subtree schedule, even when its target is in the subtree.                                                           |
+| Last changer                                         | Who made the last change of a schedule: the person, a schedule agent by its id and the name it had at the change, or the office. A schedule that no agent changed shows the person.                                                                                                                                                                                                                   |
+| Schedule change                                      | A make, an edit, a switch on or off, or a delete of a schedule by an agent. A read is not a schedule change.                                                                                                                                                                                                                                                                                          |
+| Schedule version                                     | A number that the office keeps for each schedule. It rises by one with each kept change by a window, an agent, or the office (a switch off under FR-008 or FR-009), and a run does not raise it. A read gives the version of each schedule.                                                                                                                                                           |
+| Office-off                                           | The state of an agent-made schedule that the office switched off under FR-008 or FR-009, or that the person switched off. Only the person switches it on.                                                                                                                                                                                                                                             |
+| Agent switch                                         | The office setting "Agents may manage schedules".                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Data flow and trust boundary
 
@@ -42,17 +43,17 @@ The person sets recurring directives in the schedules view of 0025 and 0034. Thi
 - **Out of the office:** to a schedule agent, the schedules of its subtree with their versions; to the person, each agent change in the schedules view, in a notification, and in the action record.
 - **Threats and controls:**
 
-  | Threat | Control |
-  |---|---|
-  | A member agent, or an agent without a role, makes a schedule. | Refused with the reason and recorded (FR-002). |
-  | A lead schedules work for an agent outside its subtree, or for itself, and so gains reach it does not have (0002/FR-008). | The target of an agent-made schedule is a descendant, checked at the make, at each edit, and at each run (FR-003, FR-009). |
-  | A lead floods the office with schedules, or loops over changes. | A cap of schedules per agent and a rate limit for schedule changes (FR-004). |
-  | An agent changes or deletes a schedule outside its reach, to hide or take over a job. | An agent changes only subtree schedules (FR-003). |
-  | A lead edits a schedule of the person so that it sends something the person did not choose. | The person is told and sees the lead as last changer (FR-006, FR-007); an edit of the target or the text takes the schedule off until the person switches it on (FR-010); an agent never switches a schedule of the person on (FR-003). |
-  | A schedule keeps running after its maker is held, deleted, or no longer a schedule agent. | The schedule is refused or switched off as FR-009 states. |
-  | The person cannot tell an agent's schedule from their own, or misses an agent change. | The maker shows on each schedule; each agent change is recorded and notified (FR-006, FR-007). |
-  | The person wants all agent schedules to stop at once. | The agent switch (FR-008). |
-  | An agent changes a schedule from an old view and overwrites a newer change. | A change that names an older version is refused (FR-005). |
+  | Threat                                                                                                                    | Control                                                                                                                                                                                                                                 |
+  | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | A member agent, or an agent without a role, makes a schedule.                                                             | Refused with the reason and recorded (FR-002).                                                                                                                                                                                          |
+  | A lead schedules work for an agent outside its subtree, or for itself, and so gains reach it does not have (0002/FR-008). | The target of an agent-made schedule is a descendant, checked at the make, at each edit, and at each run (FR-003, FR-009).                                                                                                              |
+  | A lead floods the office with schedules, or loops over changes.                                                           | A cap of schedules per agent and a rate limit for schedule changes (FR-004).                                                                                                                                                            |
+  | An agent changes or deletes a schedule outside its reach, to hide or take over a job.                                     | An agent changes only subtree schedules (FR-003).                                                                                                                                                                                       |
+  | A lead edits a schedule of the person so that it sends something the person did not choose.                               | The person is told and sees the lead as last changer (FR-006, FR-007); an edit of the target or the text takes the schedule off until the person switches it on (FR-010); an agent never switches a schedule of the person on (FR-003). |
+  | A schedule keeps running after its maker is held, deleted, or no longer a schedule agent.                                 | The schedule is refused or switched off as FR-009 states.                                                                                                                                                                               |
+  | The person cannot tell an agent's schedule from their own, or misses an agent change.                                     | The maker shows on each schedule; each agent change is recorded and notified (FR-006, FR-007).                                                                                                                                          |
+  | The person wants all agent schedules to stop at once.                                                                     | The agent switch (FR-008).                                                                                                                                                                                                              |
+  | An agent changes a schedule from an old view and overwrites a newer change.                                               | A change that names an older version is refused (FR-005).                                                                                                                                                                               |
 
 ## User stories
 
@@ -139,20 +140,20 @@ A lead is deleted, put on hold, or demoted. Its schedules do not keep sending di
 
 **Visible states:**
 
-| State | What the person sees | Covered by |
-|---|---|---|
-| Made by an agent | The maker's name as text on the schedule and in the history. | FR-006 |
-| Switched off by the agent switch or a failed check | The off reason as text, one notification. | FR-008, FR-009 |
-| Agent switch off | The setting shows off with a line that says agents cannot manage schedules. | FR-008 |
+| State                                              | What the person sees                                                        | Covered by     |
+| -------------------------------------------------- | --------------------------------------------------------------------------- | -------------- |
+| Made by an agent                                   | The maker's name as text on the schedule and in the history.                | FR-006         |
+| Switched off by the agent switch or a failed check | The off reason as text, one notification.                                   | FR-008, FR-009 |
+| Agent switch off                                   | The setting shows off with a line that says agents cannot manage schedules. | FR-008         |
 
 **Design:** plain text, no new visual style. **Accessibility:** the maker and the reason are text in each schedule's accessible description, never color or an icon alone; the setting is reachable by keyboard.
 
 ## Key entities
 
-| Entity | Represents | Key attributes | Identity and relationships |
-|---|---|---|---|
-| Schedule (extends 0025 and 0034) | One recurring job. | adds: maker, last changer, version | The maker and the last changer are the person, an agent by id (shown by the name it had), or the office. |
-| Office settings (extends 0007 and 0025) | The person's limits. | adds: Agents may manage schedules; cap per agent; schedule changes per 60 seconds | One value each per office. |
+| Entity                                  | Represents           | Key attributes                                                                    | Identity and relationships                                                                               |
+| --------------------------------------- | -------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Schedule (extends 0025 and 0034)        | One recurring job.   | adds: maker, last changer, version                                                | The maker and the last changer are the person, an agent by id (shown by the name it had), or the office. |
+| Office settings (extends 0007 and 0025) | The person's limits. | adds: Agents may manage schedules; cap per agent; schedule changes per 60 seconds | One value each per office.                                                                               |
 
 ## Success criteria
 
@@ -168,20 +169,20 @@ A lead is deleted, put on hold, or demoted. Its schedules do not keep sending di
 
 ## Edge cases
 
-| Case | Kind | Required behavior |
-|---|---|---|
-| A lead is demoted to member, then asks. | Unauthorized | Refused as FR-002; its schedules switch off (FR-009). |
-| A lead moves a target out of its own subtree by a tree change. | Boundary | The next run makes no run and the schedule switches off with the reason (FR-009). |
-| A lead and the person edit the same schedule at once. | Concurrent | The first change kept wins; the other gets the version refusal (FR-005). |
-| The person edits an agent-made schedule. | Boundary | Kept; the maker stays; the agent's later change names the new version. |
-| A lead edits the target of a schedule of the person to an agent outside its subtree. | Unauthorized | Nothing kept; the rule is named (FR-003). |
-| A lead and the person edit a schedule of the person at once. | Concurrent | The first change kept wins; the other gets the version refusal (FR-005); the person's own window shows what it displayed. |
-| The lead that changed a schedule of the person is deleted. | Boundary | The schedule stays as it is, with the person as maker and the name the lead had as last changer; nothing switches off. |
-| A lead switches off a schedule of the person. | Boundary | Kept; the person switches it on again; the lead cannot. |
-| The maker is renamed or deleted. | Boundary | The schedule keeps the name it had at the make; a delete switches it off (FR-009). |
-| A lead reads schedules many times. | Boundary | Reads are not counted (FR-004). |
-| A schedule agent makes a schedule whose target is on hold. | Failure | Kept; each run is refused with the hold as 0025/FR-007 says. |
-| Agent scheduling is off, then on. | Boundary | Schedules stay off until the person switches them on (FR-008). |
+| Case                                                                                 | Kind         | Required behavior                                                                                                         |
+| ------------------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| A lead is demoted to member, then asks.                                              | Unauthorized | Refused as FR-002; its schedules switch off (FR-009).                                                                     |
+| A lead moves a target out of its own subtree by a tree change.                       | Boundary     | The next run makes no run and the schedule switches off with the reason (FR-009).                                         |
+| A lead and the person edit the same schedule at once.                                | Concurrent   | The first change kept wins; the other gets the version refusal (FR-005).                                                  |
+| The person edits an agent-made schedule.                                             | Boundary     | Kept; the maker stays; the agent's later change names the new version.                                                    |
+| A lead edits the target of a schedule of the person to an agent outside its subtree. | Unauthorized | Nothing kept; the rule is named (FR-003).                                                                                 |
+| A lead and the person edit a schedule of the person at once.                         | Concurrent   | The first change kept wins; the other gets the version refusal (FR-005); the person's own window shows what it displayed. |
+| The lead that changed a schedule of the person is deleted.                           | Boundary     | The schedule stays as it is, with the person as maker and the name the lead had as last changer; nothing switches off.    |
+| A lead switches off a schedule of the person.                                        | Boundary     | Kept; the person switches it on again; the lead cannot.                                                                   |
+| The maker is renamed or deleted.                                                     | Boundary     | The schedule keeps the name it had at the make; a delete switches it off (FR-009).                                        |
+| A lead reads schedules many times.                                                   | Boundary     | Reads are not counted (FR-004).                                                                                           |
+| A schedule agent makes a schedule whose target is on hold.                           | Failure      | Kept; each run is refused with the hold as 0025/FR-007 says.                                                              |
+| Agent scheduling is off, then on.                                                    | Boundary     | Schedules stay off until the person switches them on (FR-008).                                                            |
 
 ## Assumptions
 
@@ -215,4 +216,10 @@ A lead is deleted, put on hold, or demoted. Its schedules do not keep sending di
 
 ## Deviations
 
-None yet.
+The build matches the requirements above, except in these places. The first four widen a control and none removes one. The QA report lists what is not proven.
+
+- **New-temp parent counts for FR-010.** An agent edit of the parent of a new-temp schedule of the person, and of its command, folder, or worktree choice, also switches the schedule off with the reason that an agent changed it, as an edit of the target does. This stops an agent from moving a schedule of the person to a new place without the person's switch-on (FR-010).
+- **Switch-off by the person is its own reason.** The person's switch-off of an agent-made schedule stores the office-off reason "switched off by the person" (migration 0005), and an edit by the person that leaves it off keeps that reason (Clarifications, 2026-12-04).
+- **An agent does not delete an office-off schedule.** The request is refused with the reason and the advice to ask the person (Clarifications, 2026-12-05).
+- **A change without a version.** An edit, switch, or delete by an agent without a version is refused with that reason. The person's window sends the version it displayed, and an absent version from the person is accepted so that older clients keep working.
+- **Settings ranges.** The rate limit for schedule changes takes 1 to 1000 like the other limits, and the cap per agent takes 1 to 50 (FR-004).

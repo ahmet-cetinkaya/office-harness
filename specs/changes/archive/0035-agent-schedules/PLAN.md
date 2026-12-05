@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/0035-agent-schedules/SPEC.md
+status: completed
+spec: specs/changes/archive/0035-agent-schedules/SPEC.md
 commits: per-task
 ---
 
@@ -26,7 +26,7 @@ A CEO or team lead agent gets a schedule request path on its own connection: rea
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0035-agent-schedules/SPEC.md`, proven by unit, wire, and e2e tests, with CI green on Linux, macOS, and Windows.
+Every FR, SC, and PB of `specs/changes/archive/0035-agent-schedules/SPEC.md`, proven by unit, wire, and e2e tests, with CI green on Linux, macOS, and Windows.
 
 ## Context
 
@@ -115,22 +115,22 @@ Done when: every SC has evidence and the link check passes.
 
 ## Traceability
 
-| Criterion | Tasks | Evidence |
-|---|---|---|
-| FR-001 | T3, T4 | SC-001 wire test |
-| FR-002 | T2, T3 | SC-002, SC-003 wire tests |
-| FR-003 (subtree-only privilege) | T3, T4 | SC-003, SC-004, SC-005 rename-reuse test |
-| FR-004 | T1, T2, T3 | SC-003 limit cases, T2 window tests |
-| FR-005 | T1, T3, T7 | SC-004 stale-version trials, e2e conflict |
-| FR-006 | T1, T7 | persistence tests, e2e text |
-| FR-007 (audit trail) | T6 | SC-007, notice counts in SC-001, SC-009 |
-| FR-008 | T4 | SC-005 |
-| FR-009 | T5 | SC-006 |
-| FR-010 (person-only switch-on) | T4 | SC-009 |
-| SC-001 to SC-009 | as named | named wire tests |
-| PB-1, PB-2, PB-3, SC-008 | T5 | 0025 and 0034 tests unchanged |
-| PB-4 | T3 | 0 terminal input assertions |
-| PB-5 | T4 | the person's own actions test |
+| Criterion                       | Tasks      | Evidence                                  |
+| ------------------------------- | ---------- | ----------------------------------------- |
+| FR-001                          | T3, T4     | SC-001 wire test                          |
+| FR-002                          | T2, T3     | SC-002, SC-003 wire tests                 |
+| FR-003 (subtree-only privilege) | T3, T4     | SC-003, SC-004, SC-005 rename-reuse test  |
+| FR-004                          | T1, T2, T3 | SC-003 limit cases, T2 window tests       |
+| FR-005                          | T1, T3, T7 | SC-004 stale-version trials, e2e conflict |
+| FR-006                          | T1, T7     | persistence tests, e2e text               |
+| FR-007 (audit trail)            | T6         | SC-007, notice counts in SC-001, SC-009   |
+| FR-008                          | T4         | SC-005                                    |
+| FR-009                          | T5         | SC-006                                    |
+| FR-010 (person-only switch-on)  | T4         | SC-009                                    |
+| SC-001 to SC-009                | as named   | named wire tests                          |
+| PB-1, PB-2, PB-3, SC-008        | T5         | 0025 and 0034 tests unchanged             |
+| PB-4                            | T3         | 0 terminal input assertions               |
+| PB-5                            | T4         | the person's own actions test             |
 
 ## Verification
 

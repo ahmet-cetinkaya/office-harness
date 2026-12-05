@@ -2353,3 +2353,54 @@ async fn a_waiting_directive_of_a_manual_run_of_an_off_schedule_is_not_withdrawn
     assert_ne!(busy.typed(), "");
     busy.office.serving.stop().await;
 }
+
+/// A CLI that records its environment like `env_cli`, then records every byte
+/// typed into its terminal to `<records>/<name>.typed`.
+fn typed_recording_cli(records: &Path, name: &str) -> String {
+    let folder = records.display();
+    format!(
+        "env > {folder}/{name}.part\nmv {folder}/{name}.part {folder}/{name}.env\nstty raw echo\ncat >> {folder}/{name}.typed\n"
+    )
+}
+
+#[tokio::test]
+async fn the_four_agent_schedule_requests_type_nothing_into_any_terminal() {
+    let office = Office::open().await;
+    let records = office.records_path().to_owned();
+    for name in ["lead", "member"] {
+        office.clis.add(name, &typed_recording_cli(&records, name));
+    }
+    let mut client = office.client().await;
+    let lead_id = client.create_agent(&office, "Lead", "lead", None).await;
+    place_lead_with_team(&office, &lead_id, "The Team");
+    let member_id = client.create_agent(&office, "Member", "member", None).await;
+    place_member(&office, &member_id, &lead_id);
+    client.start(&lead_id).await;
+    client.start(&member_id).await;
+    let lead = sender_of(&records, "lead").await;
+
+    let listed = listed_by(&lead).await;
+    let made = made_by(&lead, "quiet", &member_id).await;
+    let switched = call(
+        &lead,
+        "schedule.switch",
+        &json!({"schedule_id": made["id"], "on": false, "expected_version": made["version"]}),
+    )
+    .await;
+    assert_eq!(switched["ok"], true, "{switched}");
+    let deleted = call(
+        &lead,
+        "schedule.delete",
+        &json!({"schedule_id": made["id"],
+                "expected_version": switched["result"]["schedule"]["version"]}),
+    )
+    .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+
+    assert!(listed.is_empty(), "{listed:?}");
+    for name in ["lead", "member"] {
+        let typed = fs::read_to_string(records.join(format!("{name}.typed"))).unwrap_or_default();
+        assert_eq!(typed, "", "{name} terminal got input");
+    }
+    office.serving.stop().await;
+}
