@@ -4,8 +4,9 @@
 
 //! 0001 FR-005: the server sends no office data to another machine. Its one
 //! listener is the loopback socket that `access_gate.rs` checks, so the guard
-//! here is the other half: nothing the server links is an HTTP client, so the
-//! server holds no way to open a connection to a host of its own accord.
+//! here is a tripwire for the other half: the server links none of the common
+//! HTTP client crates. It is not a proof, since a plain TCP stream could still
+//! connect out.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
