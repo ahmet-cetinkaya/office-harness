@@ -114,7 +114,7 @@ There is no small agent cap (12 or more must work). Anything not in this table i
 
 ### 4.3 Capabilities added after the first MVP specs
 
-These changes are shipped and archived under [`specs/changes/archive/`](../specs/changes/archive/). They add to R1 to R9 and change none of them.
+These changes are shipped and archived under [`specs/changes/archive/`](../specs/changes/archive/). They add to R1 to R9. Changes 0031 to 0033 also reshape the window of R7 and some success criteria of 0005.
 
 | Spec | Capability |
 | --- | --- |
@@ -123,6 +123,7 @@ These changes are shipped and archived under [`specs/changes/archive/`](../specs
 | 0010, 0021 | An own git worktree for an agent, and shared installed Node.js packages in it |
 | 0011, 0012, 0014, 0015 | The task line, safe directive delivery, subtree status, and upward reports |
 | 0013, 0017, 0018, 0019 | Resume of interrupted agents, the sweep of leftover processes, idle sleep, and the CLI sign-in check |
+| 0022, 0023 | Idle sleep past a waiting item with one item for each wait, and no stored command lines of ended sessions |
 | 0016 | A read-only file view of an agent's folder |
 | 0020, 0034 | Temporary agents, and a scheduled new temp |
 | 0024 | Exact agent status from `claude` hooks |
