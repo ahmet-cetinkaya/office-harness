@@ -6,13 +6,14 @@
 | Code state | `main` at `d57a6e1` |
 | Checks | [PRD](PRD.md) section 4 (R1 to R4, R6, R7, R9) and section 9 (AC-01 to AC-07) |
 | Specs | 0001, 0002, 0003, and 0005, all archived under [`specs/changes/archive/`](../specs/changes/archive/) |
+| New evidence | Two PASS rows (0002 SC-002 and SC-003) rest on tests added with this report, in commit `13991af` |
 
 ## 1. Verdict
 
 **The MVP is shipped. The PRD section 9 acceptance is not met yet.** Section 9 asks for the success criteria of 0001, 0002, 0003, and 0005 to pass on Linux, macOS, and Windows. The evidence is:
 
 - **Linux:** 24 of the 29 success criteria are PASS, 5 are NO-EVIDENCE, 0 are FAIL.
-- **macOS and Windows:** no hands-on run exists. The owner waived those runs (0001 on 2026-11-16, 0003 and 0005 on 2026-11-20, 0031 to 0033 on 2026-11-28) and accepted CI instead. CI runs only the Rust tests on these two systems (section 4). So the webview criteria (0003, 0005, the hierarchy view) have no run on macOS or Windows, and at most 6 Rust-tested criteria have a run there.
+- **macOS and Windows:** no hands-on run exists. The owner waived those runs (0001 on 2026-11-16, 0003 and 0005 on 2026-11-20, 0031 to 0033 on 2026-11-28) and accepted CI instead. CI runs only the Rust tests on these two systems (section 4). So the webview criteria (0003, 0005, the hierarchy view) have no run on macOS or Windows, and 8 Rust-tested criteria have a run on macOS and 4 on Windows.
 
 How to read the evidence:
 
@@ -157,15 +158,15 @@ Run 47141800555 on `4e1e659` failed on `check (macos-latest)` in the Rust tests 
 
 ## 6. Closing the NO-EVIDENCE rows
 
-A "small headless test" here means a test of at most one file that runs in the existing CI job without a display, a real CLI, or a person. The two tests of 0002 SC-002 and SC-003 now exist; the others are not written.
+A "small headless test" here means a test of at most one file that runs in the existing CI job without a display, a real CLI, or a person. The rows of 0002 SC-002 and SC-003 are closed by tests added with this report; the other rows are proposals, not written yet.
 
 | Item | Can a headless test close it? | Where it would go |
 | --- | --- | --- |
 | 0001 SC-002 (AC-01), `codex`, `gemini`, `opencode` approval | No. It needs real signed-in CLIs. It is an owner or hands-on run. | None |
 | 0001 SC-004 (AC-03), restart and login in 60 s | In part. A test can start `office-harnessd` on a filled data folder and assert that it answers within 60 s with every record present. It cannot prove the login-start registration or a machine restart. | `H/tests/startup.rs` |
 | 0001 SC-008, first use in 2 minutes | No. It needs a person. | None |
-| 0002 SC-002, 30 live agents under correct parents | Yes. Create 1 CEO, 3 leads, and 26 members with fake CLIs, start them, read `hierarchy.tree`, and compare every parent. A twin on the mock core can assert 30 rows in the view. | `H/tests/agent_subtree.rs` (Linux and macOS only), and `D/e2e/hierarchy.spec.ts` |
-| 0002 SC-003, 20 disallowed requests in one test | Yes. Loop 20 requests of the known refusal classes through the helper and assert 20 refusals and 20 records. | `H/tests/agent_call.rs` |
+| 0002 SC-002, 30 live agents under correct parents | Done. `thirty_live_agents_in_three_levels_all_show_under_their_correct_parents` creates 1 CEO, 3 leads, and 26 members with fake CLIs, starts them, reads `hierarchy.tree`, and compares every parent. | `H/tests/agent_subtree.rs:408` (Linux and macOS only) |
+| 0002 SC-003, 20 disallowed requests in one test | Done. `twenty_disallowed_agent_requests_are_all_refused_recorded_and_change_nothing` sends 20 requests of the known refusal classes and asserts 20 refusals and 20 records. | `H/tests/agent_call.rs:1252` (Linux and macOS only) |
 | 0002 SC-004, 100 directives while the user types | Mostly. Send 100 directives to a target with person input held and assert 100 unbroken inputs with Enter. The 30-second typing pause needs a short pause setting in the test office, and 0012 changed the criterion to waiting, not interleaving. | `H/tests/agent_directive.rs` |
 | 0003 SC-007, find the waiting agent and type in 10 s | No for the person. The keyboard path exists on a mock core. | `D/e2e/panel-scale.spec.ts:103` (already there) |
 | macOS and Windows, all webview criteria | Yes, by CI configuration, not by a test: run `bun test src` and Playwright on the two systems. The owner chose Linux only in #57. | `.github/workflows/ci.yml` |
