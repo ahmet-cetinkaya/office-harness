@@ -583,7 +583,7 @@ test("a template is edited and deleted by keyboard and the agents stay", async (
 
   await expect(confirm).toBeHidden();
   await expect(page.getByText("No template exists yet.")).toBeVisible();
-  await activateButton(page, "Back to the panel");
+  await openView(page, "Agents");
   await expect(page.getByRole("button", { name: /^Ada,/ })).toBeVisible();
 });
 

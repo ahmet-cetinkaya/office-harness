@@ -16,7 +16,7 @@ import {
   recordAnnouncements,
   titleButton,
 } from "./support/board-page";
-import { openAgentTab } from "./support/navigation";
+import { openAgentTab, openView } from "./support/navigation";
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
@@ -181,7 +181,7 @@ test("a board card that an agent deleted shows in the details of that agent as a
     (id) => window.__mockCore.board.deleteAsAgent(id, "Ada"),
     shipId,
   );
-  await page.getByRole("button", { name: "Back to the panel" }).click();
+  await openView(page, "Agents");
   await page
     .getByRole("button", { name: new RegExp(`^${ADA.name}, `) })
     .click();

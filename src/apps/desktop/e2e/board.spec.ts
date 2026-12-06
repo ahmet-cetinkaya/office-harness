@@ -259,7 +259,7 @@ test("the board opens from the panel and from the scene with four empty columns 
   await expect(column(page, "todo")).toContainText("First card");
   await expect(page.getByText(EMPTY_BOARD_TEXT)).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Back to the panel" }).click();
+  await openView(page, "Agents");
   await expect(
     page.getByRole("heading", { name: "office-harness" }),
   ).toBeVisible();
@@ -306,7 +306,6 @@ test("the keyboard alone makes a card, opens and closes its details, and moves i
   const cardTitle = titleButton(page, "Write the guide");
   await expect(column(page, "todo")).toContainText("Write the guide");
 
-  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(cardTitle).toBeFocused();
   await page.keyboard.press("Enter");
@@ -699,7 +698,6 @@ test("a dialog that opens after a result starts with an empty live region (0028/
   await expect.poll(() => liveRegionsInTree(page)).toEqual([""]);
 });
 
-const BACK_BUTTON = "Back to the panel";
 /** The panel's own region (always empty here) and the app's board region. */
 const PANEL_REGION_AND_BOARD_REGION = ["", ""];
 
@@ -709,7 +707,7 @@ test("a result that arrives after the board view closed is spoken by one live re
   await openBoard(page, [card("Write")]);
   await page.evaluate(() => window.__mockCore.board.hangNext());
   await moveWithActions(page, "Write", "doing");
-  await page.getByRole("button", { name: BACK_BUTTON }).click();
+  await openView(page, "Agents");
   await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
 
   await expect
@@ -731,7 +729,7 @@ test("a result spoken by the board is not spoken again when the board view close
   await moveWithActions(page, "Write", "doing");
   await expectOneLiveRegionInTree(page, "Write was not moved");
 
-  await page.getByRole("button", { name: BACK_BUTTON }).click();
+  await openView(page, "Agents");
   await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
   await expect(keptNotice(page)).toBeVisible();
   await expect

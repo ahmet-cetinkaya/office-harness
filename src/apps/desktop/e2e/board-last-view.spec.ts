@@ -59,7 +59,7 @@ test("the Agents view shows again after the board, and the board is never stored
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
-  await page.getByRole("button", { name: "Back to the panel" }).click();
+  await openView(page, "Agents");
   await expect(
     page.getByRole("heading", { name: "office-harness" }),
   ).toBeVisible();
@@ -86,7 +86,7 @@ test("the Office view shows again after the board, and the board is never stored
   await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
-  await page.getByRole("button", { name: "Back to the panel" }).click();
+  await openView(page, "Agents");
   await openView(page, "Office");
   await expect(
     page.getByRole("heading", { name: "Office building" }),
