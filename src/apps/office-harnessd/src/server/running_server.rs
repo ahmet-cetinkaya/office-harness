@@ -460,6 +460,10 @@ impl Server {
             .person_input
             .wait_tracker()
             .set_work_bound_extra(options.work_bound_extra);
+        services
+            .terminal
+            .person_input
+            .set_typing_pause(options.person_typing_pause);
         let events = services.events.clone();
         events.forward_storage_alerts(services.storage_alerts.subscribe(), log.clone());
         let hook_sink = spawn_terminal_bridges(services, &events, log);

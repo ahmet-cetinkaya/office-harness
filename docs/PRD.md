@@ -4,7 +4,7 @@
 | --- | --- |
 | Version | 0.7 |
 | Date | 2026-12-06 |
-| Status | The MVP specs 0001, 0002, 0003, and 0005 are shipped and archived. The section 9 acceptance is not met yet: on Linux 24 of 29 success criteria pass and 5 have no evidence, and no macOS or Windows hands-on run exists. See [mvp-readiness.md](mvp-readiness.md). |
+| Status | The MVP specs 0001, 0002, 0003, and 0005 are shipped and archived. The section 9 acceptance is not met yet: on Linux 25 of 29 success criteria pass and 4 have no evidence, and no macOS or Windows hands-on run exists. See [mvp-readiness.md](mvp-readiness.md). |
 | First user | The owner, a developer who runs many AI agent CLIs |
 | First goal | Run, watch, and steer every agent of the owner from one window, on his own machines |
 | Long-term possibility | An open-source tool for other developers who run many agents |

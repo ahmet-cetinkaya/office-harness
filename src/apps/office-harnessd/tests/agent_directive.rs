@@ -34,11 +34,17 @@ const HELPER: &str = env!("CARGO_BIN_EXE_office-harnessd");
 const DIRECTIVE: &str = "hello member";
 const DIRECTIVE_BYTES: usize = DIRECTIVE.len() + 1;
 
+/// How long a fake CLI of a sender stays alive: past the longest test, so
+/// the credential of its session stays valid.
+const SENDER_LIFETIME_SECONDS: u32 = 600;
+
 /// A fake CLI that hands its environment to the records folder and stays
 /// alive: the test then holds the credential of its live session.
 fn env_cli(records: &Path) -> String {
     let folder = records.display();
-    format!("env > {folder}/env.part\nmv {folder}/env.part {folder}/env\nsleep 30\n")
+    format!(
+        "env > {folder}/env.part\nmv {folder}/env.part {folder}/env\nsleep {SENDER_LIFETIME_SECONDS}\n"
+    )
 }
 
 /// A fake CLI that hands its environment to the records folder, calls the
@@ -641,6 +647,101 @@ async fn a_half_typed_line_of_a_person_holds_a_directive_and_nothing_is_typed() 
     tokio::time::sleep(NOTHING_MORE_WAIT).await;
     let received = fs::read_to_string(&typed).expect("typed");
     assert_eq!(received, "hi");
+    office.serving.stop().await;
+}
+
+/// The person's typing as the terminal gets it: "hi" first, then " there"
+/// and Enter, each in base64 as `terminal.input` takes it.
+const PERSON_FIRST_PART: (&str, &str) = ("aGk=", "hi");
+const PERSON_SECOND_PART: (&str, &str) = ("IHRoZXJl", " there");
+const PERSON_ENTER: (&str, &str) = ("DQ==", "\r");
+/// A short typing pause for the test office, so a wave ends in seconds.
+const SHORT_TYPING_PAUSE: std::time::Duration = std::time::Duration::from_secs(1);
+/// 0002 SC-004 sends 100 directives. A target's queue holds 20 at most
+/// (0012/FR-004), so they go in waves that the queue holds, each wave sent
+/// while a person types.
+const WAVES: usize = 10;
+const DIRECTIVES_PER_WAVE: usize = 10;
+/// The rate limits (0007) are not what this test is about: wide enough for
+/// every directive of the run.
+const WIDE_LIMIT: &str = "1000";
+
+fn directive_text(index: usize) -> String {
+    format!("directive-{index:03}")
+}
+
+async fn type_as_person(client: &mut Client, agent_id: &str, part: (&str, &str)) {
+    let answer = client
+        .ask(
+            "terminal.input",
+            json!({"agent_id": agent_id, "data": part.0}),
+        )
+        .await;
+    assert_eq!(answer["ok"], true, "{answer}");
+}
+
+#[tokio::test]
+async fn a_hundred_directives_sent_while_a_person_types_wait_and_arrive_whole_after_the_input() {
+    let office = Office::open_with_options(
+        FakeClis::new(),
+        ServerOptions {
+            person_typing_pause: SHORT_TYPING_PAUSE,
+            ..ServerOptions::default()
+        },
+    )
+    .await;
+    let typed = office.records_path().join("typed");
+    let cli = format!("echo ready\nstty raw echo\ncat >> {}\n", typed.display());
+    let (_lead, member, token, server_file) =
+        office_with_member_cli(&office, Some(Role::Lead), &cli).await;
+    let mut client = office.client().await;
+    client.wait_for_status(&member, "waiting_for_input").await;
+    client
+        .set_setting("limit_directives_per_agent", WIDE_LIMIT)
+        .await;
+    client
+        .set_setting("limit_directives_per_target", WIDE_LIMIT)
+        .await;
+    let mut expected = String::new();
+
+    for wave in 0..WAVES {
+        type_as_person(&mut client, &member, PERSON_FIRST_PART).await;
+        expected.push_str(PERSON_FIRST_PART.1);
+        for number in 0..DIRECTIVES_PER_WAVE {
+            let text = directive_text(wave * DIRECTIVES_PER_WAVE + number);
+            let request = json!({"target_agent_id": member, "text": text});
+            let outcome = send_directive(&token, &server_file, &request).await;
+            assert!(outcome.status.success(), "{text}: {outcome:?}");
+            let answer = answer_of(&outcome);
+            assert_eq!(answer["result"]["delivery"], "waiting", "{answer}");
+        }
+        // Past the typing pause, the half-typed line still holds them.
+        tokio::time::sleep(NOTHING_MORE_WAIT).await;
+        let received = fs::read_to_string(&typed).expect("typed");
+        assert_eq!(
+            received, expected,
+            "nothing is typed into the person's line"
+        );
+
+        type_as_person(&mut client, &member, PERSON_SECOND_PART).await;
+        type_as_person(&mut client, &member, PERSON_ENTER).await;
+        expected.push_str(PERSON_SECOND_PART.1);
+        expected.push_str(PERSON_ENTER.1);
+        for number in 0..DIRECTIVES_PER_WAVE {
+            let index = wave * DIRECTIVES_PER_WAVE + number;
+            expected.push_str(&directive_text(index));
+            expected.push('\r');
+        }
+        wait_for("the wave of directives", || {
+            fs::read_to_string(&typed)
+                .ok()
+                .filter(|received| received.len() >= expected.len())
+        })
+        .await;
+    }
+
+    let received = fs::read_to_string(&typed).expect("typed");
+    assert_eq!(received, expected);
     office.serving.stop().await;
 }
 

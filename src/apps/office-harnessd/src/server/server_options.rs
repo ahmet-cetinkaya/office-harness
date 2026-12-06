@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::bridges::{ScheduleTime, WORK_BOUND_EXTRA};
+use crate::bridges::{PERSON_TYPING_PAUSE, ScheduleTime, WORK_BOUND_EXTRA};
 
 /// How many connections may be in the handshake at once. Each can buffer up
 /// to one maximum frame before it proves anything, so this bounds that memory.
@@ -50,6 +50,9 @@ pub struct ServerOptions {
     /// The time added to the quiet period to make the work bound (0022 D3);
     /// tests shorten it.
     pub work_bound_extra: Duration,
+    /// How long after a person's input directives stay out of that terminal;
+    /// tests shorten it.
+    pub person_typing_pause: Duration,
     /// How often the scheduler looks at the schedules; tests shorten it.
     pub schedule_tick: Duration,
     /// The wall clock and the time zone that schedules use; `None` is the
@@ -68,6 +71,7 @@ impl Default for ServerOptions {
             temp_tick: TEMP_TICK,
             temp_minute: TEMP_MINUTE,
             work_bound_extra: WORK_BOUND_EXTRA,
+            person_typing_pause: PERSON_TYPING_PAUSE,
             schedule_tick: SCHEDULE_TICK,
             schedule_time: None,
         }
