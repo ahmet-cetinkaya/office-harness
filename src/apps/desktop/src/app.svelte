@@ -2,7 +2,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { createTauriCoreClient, setWindowTitleCount } from "./core/api";
-  import { sharedFocusShortcut } from "./core/shortcuts";
+  import { loadShortcuts } from "./core/shortcuts";
   import {
     createConnectionStore,
     BusyView,
@@ -190,9 +190,9 @@
       void hierarchy.load();
       void panel.templates.load();
       void panel.board.load();
-      // The jump key is unbound while the focus shortcut holds it, in the
-      // scene too, so the shared copy loads before any view needs it.
-      void sharedFocusShortcut(client);
+      // The person's shortcuts apply in the scene too, so the one shared
+      // copy loads before any view needs it.
+      void loadShortcuts(client);
     }
   });
 

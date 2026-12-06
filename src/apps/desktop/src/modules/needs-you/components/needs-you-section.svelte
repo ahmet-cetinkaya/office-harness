@@ -9,16 +9,14 @@
     rows: NeedsYouRow[];
     /** The number of items, as text beside the heading (FR-009). */
     count: number;
-    /** True while the focus shortcut holds the jump key (0008 D6). */
-    isJumpUnbound: boolean;
+    /** Why the jump has no keys, while another shortcut holds them. */
+    jumpOffText: string | null;
     ondismiss: (agentId: string) => Promise<DismissFailure>;
   }
 
-  let { rows, count, isJumpUnbound, ondismiss }: Props = $props();
+  let { rows, count, jumpOffText, ondismiss }: Props = $props();
 
   const HEADING_ID = "needs-you-heading";
-  const COLLISION_TEXT =
-    "The jump shortcut is off because the focus shortcut uses Ctrl+Shift+F11. Change the focus_shortcut setting (see the README) and reopen the app to turn the jump on.";
 
   const WHOLE_REPORT_TEXT = "Show the whole report";
   const LESS_REPORT_TEXT = "Show less";
@@ -56,8 +54,8 @@
       <span class="font-normal text-mut">({count})</span>
     {/if}
   </h2>
-  {#if isJumpUnbound}
-    <p class="text-sm text-fg">{COLLISION_TEXT}</p>
+  {#if jumpOffText !== null}
+    <p class="text-sm text-fg">{jumpOffText}</p>
   {/if}
   {#if failure !== null}
     <FailureMessage lead="The item did not leave." message={failure} />

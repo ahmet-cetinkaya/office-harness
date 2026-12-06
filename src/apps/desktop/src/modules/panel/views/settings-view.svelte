@@ -2,6 +2,7 @@
 <script lang="ts">
   import { HookStatusSection } from "../../hook-status";
   import { SecretsSection } from "../../secrets";
+  import { ShortcutsSection } from "../../shortcuts";
   import { IdleSleepSection } from "../../sleep";
   import { WorktreeDependenciesSection } from "../../worktree-dependencies";
   import type { PanelStore } from "../state/panel-store.svelte";
@@ -26,6 +27,7 @@
   <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
     Settings
   </h2>
+  <ShortcutsSection client={store.office.client} />
   <IdleSleepSection controller={store.sleep} />
   <SecretsSection controller={store.secrets} {agents} />
   <HookStatusSection controller={store.hookStatus} />

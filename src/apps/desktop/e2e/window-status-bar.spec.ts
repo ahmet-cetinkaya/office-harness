@@ -19,12 +19,7 @@ const HOLD_KEY = "Control+Shift+H";
 const HOLD_EVERY_SAMPLES = 5;
 const ITEM_KINDS = ["waiting_for_input", "bell", "failed"] as const;
 const STATUSES = ["waiting_for_input", "stopped", "working", "exited"];
-const SHORTCUT_HINT_KEYS = [
-  "Ctrl+Shift+F1 to Ctrl+Shift+F9",
-  "Ctrl+Shift+F10",
-  "Ctrl+Shift+F11",
-  "Ctrl+Shift+H",
-];
+const SHORTCUT_HINT_KEYS = ["Ctrl+Shift+J", "Ctrl+Shift+K"];
 
 const AGENTS = Array.from({ length: AGENT_COUNT }, (_, index) =>
   agent(`agent-${index}`, `Agent ${String(index).padStart(2, "0")}`),

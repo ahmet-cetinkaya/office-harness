@@ -319,7 +319,7 @@ test("with a search active, the focus shortcut after opening an agent lands on i
   await expect(
     page.getByLabel("Terminal of Cy", { exact: true }),
   ).toBeFocused();
-  await page.keyboard.press("Control+Shift+F12");
+  await page.keyboard.press("Alt+0");
   await expect(cy).toBeFocused();
 });
 
@@ -737,7 +737,7 @@ test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => 
       page.getByLabel("Terminal of Cy", { exact: true }),
     ).toBeFocused();
 
-    await page.keyboard.press("Control+Shift+F12");
+    await page.keyboard.press("Alt+0");
     await expect(desks(page).filter({ hasText: "Cy" })).toBeFocused();
   });
 

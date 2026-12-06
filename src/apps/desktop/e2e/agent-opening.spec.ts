@@ -299,10 +299,8 @@ test.describe("the status bar hints and the terminal line", () => {
     const status = page.getByRole("contentinfo");
 
     await expect(status.locator("kbd")).toHaveText([
-      "Ctrl+Shift+F1 to Ctrl+Shift+F9",
-      "Ctrl+Shift+F10",
-      "Ctrl+Shift+F11",
-      "Ctrl+Shift+H",
+      "Ctrl+Shift+J",
+      "Ctrl+Shift+K",
     ]);
     await expect(status).toContainText("Next that needs you");
   });
@@ -310,10 +308,10 @@ test.describe("the status bar hints and the terminal line", () => {
   test("the status bar has no hint for the jump while the focus shortcut holds its key", async ({
     page,
   }) => {
-    await openWindow(page, { focusShortcut: "Ctrl+Shift+F11" });
+    await openWindow(page, { focusShortcut: "Ctrl+Shift+J" });
     const status = page.getByRole("contentinfo");
 
-    await expect(status.locator("kbd")).toHaveCount(3);
+    await expect(status.locator("kbd")).toHaveCount(1);
     await expect(status).not.toContainText("Next that needs you");
   });
 
@@ -335,7 +333,7 @@ test("the jump from the Templates view opens the top agent and keeps the view", 
   await openWindow(page, { needsYou: fiveItems() });
   await openView(page, "Templates");
 
-  await page.keyboard.press("Control+Shift+F11");
+  await page.keyboard.press("Control+Shift+J");
 
   await expect(terminalInput(page, "Cy")).toBeFocused();
   await expect(shownView(page, "Templates")).toBeVisible();

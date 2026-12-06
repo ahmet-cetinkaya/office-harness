@@ -184,7 +184,7 @@ None of these is a PASS today. Rows 1 to 7 follow the "Owner hands-on rows" of t
 5. **Reduce motion toggle.** Turn the system setting on and off while the office view shows (0031 finding 4).
 6. **Light terminal and look.** Read a light-theme terminal with the 16 ANSI colors, judge the building against the design, and check the character art for any vendor likeness (0032 SC-007).
 7. **A real `claude` permission prompt and `/compact`.** Check that the row and the desk show "asks permission" and "compacting" (0032 PB-2).
-8. **Real key presses.** Press Ctrl+Shift+F1 to F10 on the physical keyboard on KDE, and on macOS with and without the Fn setting. The runs sent keys through WebDriver, which skips the compositor.
+8. **Real key presses.** Press the default app shortcuts (Alt+0 to Alt+9, Ctrl+Shift+K, Ctrl+Shift+J, Ctrl+Shift+H; Cmd on macOS) on the physical keyboard on KDE, GNOME, Windows, and macOS, with a screen reader on. The runs sent keys through WebDriver, which skips the compositor.
 9. **AC-01.** Run a full task (start, prompt, keyboard approval, Ctrl+C, continue) in `codex`, `gemini`, and `opencode` while signed in, and repeat `claude` on macOS and Windows.
 10. **AC-02 with real CLIs.** Keep the app closed for 60 minutes with real agents running, then reopen and compare the output. The 2 h 53 min run used fake CLIs.
 11. **AC-03.** Restart the machine, log in without opening the app, and time the server start (limit 60 seconds). Then list the office and compare the data.

@@ -32,13 +32,38 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 2. The app connects to the server. A new office shows "The office is empty". Choose "Create the first agent".
 3. Enter a name, a command (the CLI to run, for example `claude`), and a working folder. You can also choose a project.
 4. Select the agent and choose "Start agent".
-5. The terminal of the agent opens in the Terminal tab of the agent region, on the right of the window. Type into it as in a normal terminal. Every key goes to the CLI, except the focus shortcut and the app shortcuts (`Ctrl+Shift+F1` to `Ctrl+Shift+F11` and `Ctrl+Shift+H`, described below), which leave the terminal for the app.
-6. To move focus from the terminal back to the rest of the app, press `Ctrl+Shift+F12`.
+5. The terminal of the agent opens in the Terminal tab of the agent region, on the right of the window. Type into it as in a normal terminal. Every key goes to the CLI, except the app shortcuts (described below), which leave the terminal for the app.
+6. To move focus from the terminal back to the rest of the app, press `Alt+0` (`Cmd+0` on macOS).
 7. Close the app when you want. The agents keep running and the server keeps recording their output.
 
-The app has no screen to change the focus shortcut. The server stores it as the setting `focus_shortcut`. The default value is `Ctrl+Shift+F12`. A value is modifiers joined with `+`, then one key, for example `Ctrl+Alt+F11`. A client can change it with the `settings.set` request (see [the client protocol](specs/changes/archive/0001-office-server-and-terminal/contracts/client-protocol.md)). The app loads the setting once, when it starts, so a change applies at the next app start.
+## Keyboard shortcuts
 
-The agent and switcher shortcuts are fixed: `Ctrl+Shift+F1` to `Ctrl+Shift+F9` open the first nine agents of the list, `Ctrl+Shift+F10` opens the agent switcher, and `Ctrl+Shift+F11` jumps to the agent at the top of Needs you (see below). On most macOS keyboards the F-keys send media commands by default, so the shortcuts work there only while you hold `Fn` (or after you turn on "Use F1, F2, etc. keys as standard function keys"). If you cannot change that setting, a macOS build of a later release can move the shortcuts to the fallback family `Cmd+Alt+1` to `Cmd+Alt+9` (agents) and `Cmd+Alt+0` (switcher), which no webview or macOS default takes; that fallback is not shipped yet, and the jump key has no entry in it yet, so on macOS it also works only while you hold `Fn`. On KDE Plasma the default family is not verified until a hands-on QA pass; if a distribution binds it globally, the same `Cmd`/`Ctrl+Alt` fallback applies. The full fallback table is in [the panel-practicality spec](specs/changes/archive/0003-panel-practicality/SPEC.md).
+Every shortcut can be changed in Settings, under Shortcuts. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys.
+
+| Action | Linux and Windows | macOS |
+| --- | --- | --- |
+| Leave the terminal (focus the app) | `Alt+0` | `Cmd+0` |
+| Next region / previous region | `F6` / `Shift+F6` | `F6` / `Shift+F6` |
+| Open agent 1 to 9 of the list | `Alt+1` to `Alt+9` | `Cmd+1` to `Cmd+9` |
+| Switch agent (find an agent by name) | `Ctrl+Shift+K` | `Cmd+K` |
+| Next that needs you (see below) | `Ctrl+Shift+J` | `Cmd+J` |
+| Hold the office | `Ctrl+Shift+H` | `Cmd+Shift+H` |
+
+Every shortcut except the region keys also works while a terminal has focus, and the CLI does not get its keys. The region keys go to the CLI while a terminal has focus.
+
+The defaults avoid keys that CLIs read, keys that the system takes, and screen reader keys. The app refuses such keys when you change a shortcut, and tells you why:
+
+- a key without `Ctrl`, `Alt`, or `Cmd` that types or edits text (an F-key alone is allowed),
+- `Ctrl` with one character, such as `Ctrl+C` or `Ctrl+R`, which a terminal sends to the CLI, and `Ctrl+Shift+C`, `Ctrl+Shift+V` (copy and paste in terminals) and `Ctrl+Shift+U` (Unicode input on Linux),
+- `Alt` with a letter, which CLIs read as a word command (on macOS it types a character),
+- `Ctrl+Alt` with a character on Linux and Windows, which is how `AltGr` types characters on many keyboards, and `Ctrl+Alt` with an F-key, which switches the console on Linux,
+- the `Meta` (Windows or Super) key on Linux and Windows, which belongs to the desktop,
+- keys that the system takes first, such as `Alt+Tab`, `Alt+F4`, `Cmd+Q`, `Cmd+H`, `Cmd+Space`, and `Cmd+Tab`,
+- `Insert` and `Caps Lock`, which screen readers use as their own key.
+
+The app also refuses keys that another shortcut has: free them there first. The digit shortcuts follow the key, not the character it types, so `Alt+1` works on AZERTY keyboards too, and the number pad does not press them.
+
+The server stores the changes as the setting `app_shortcuts`: a JSON object from an action to its keys, for example `{"switcher": "Ctrl+Shift+P", "jump": ""}`. An empty text turns the action off; the focus shortcut always keeps keys. The action names are `focus`, `region_next`, `region_previous`, `agent_1` to `agent_9`, `switcher`, `jump`, and `office_hold`. A client can change it with the `settings.set` request (see [the client protocol](specs/changes/archive/0001-office-server-and-terminal/contracts/client-protocol.md)). The older setting `focus_shortcut` is still accepted for older clients. The app uses it as the focus keys only while `app_shortcuts` holds no focus change and `focus_shortcut` is not its old default `Ctrl+Shift+F12`, so a focus shortcut chosen before keeps working.
 
 ## Needs you
 
@@ -46,9 +71,9 @@ The "Needs you" view lists the agents that wait for you. The navigation also sho
 
 The items are in groups: failed agents first, then agents that wait for input, ring the bell, or were held by the office, then exited agents. Inside a group the longest wait comes first. The number of items shows next to "Needs you" in the navigation, in the status bar, and in the office building. The server keeps the items, so events that happened while the app was closed show when it opens.
 
-Press `Ctrl+Shift+F11` to open the terminal of the agent at the top of the list, with keyboard focus, from the panel, from a focused terminal, or from the office scene (there it opens the top agent's desk). The item leaves the list. Press the key again for the next agent. When the list is empty the view stays and the app says "No agent needs you". An exited agent that you will not restart can leave the list with its "Dismiss" button, which changes nothing else. Opening an agent's terminal by any route also removes its item.
+Press `Ctrl+Shift+J` (`Cmd+J` on macOS) to open the terminal of the agent at the top of the list, with keyboard focus, from any view of the window, from a focused terminal, or from the Office building view (there it opens the top agent's desk). The item leaves the list. Press the key again for the next agent. When the list is empty the view stays and the app says "No agent needs you". An exited agent that you will not restart can leave the list with its "Dismiss" button, which changes nothing else. Opening an agent's terminal by any route also removes its item.
 
-If the stored `focus_shortcut` is `Ctrl+Shift+F11`, the focus shortcut keeps the key and the jump has no key. The Needs you section then says: "The jump shortcut is off because the focus shortcut uses Ctrl+Shift+F11. Change the focus_shortcut setting (see the README) and reopen the app to turn the jump on." Change the setting, as described above, and restart the app.
+If two shortcuts have the same keys (a stored setting can hold that), the shortcut higher in the table keeps them and the other has none. When the jump loses its keys this way, the Needs you section says which shortcut has them. Change one of them in Settings, under Shortcuts.
 
 A report from an agent shows its kind and text on the item; a long text shows its first three lines and a "Show the whole report" button. The item stays when the agent works again, and leaves when you open its terminal or dismiss it. Answer the agent in its terminal.
 
@@ -100,7 +125,7 @@ A template holds only definitions of office-harness. The office never writes the
 
 An agent can create agents, start and stop them, start new tasks, and send directives without you. If one agent loops, it can flood a terminal or churn agents faster than you can read. A hold stops these agent-made actions. The limits slow an agent that acts too fast.
 
-**Hold the office.** Open the "Safety" view and choose "Hold office". The view then says "Office on hold" as text and offers "Release office". The shortcut is `Ctrl+Shift+H` while the keyboard focus is in the panel. It also works inside a focused terminal: every key of the shortcut table leaves a terminal and is not sent to the CLI.
+**Hold the office.** Open the "Safety" view and choose "Hold office". The view then says "Office on hold" as text and offers "Release office". The shortcut is `Ctrl+Shift+H` (`Cmd+Shift+H` on macOS) while the keyboard focus is anywhere in the window. It also works inside a focused terminal: every key of the shortcut table leaves a terminal and is not sent to the CLI.
 
 **Hold one agent.** Select the agent and choose "Hold agent" in the header of the agent region. The agent and every agent under it are held. The agent's row says "on hold" as text. Choose "Release agent" in the same place to end it. Releasing the office does not release agent holds.
 

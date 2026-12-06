@@ -108,9 +108,9 @@ test("the focus shortcut leaves the terminal and is the only key held back", asy
   await openTerminal(page);
   const input = page.getByLabel("Terminal of Ada", { exact: true });
   await expect(input).toBeFocused();
-  await expect(page.getByText("Ctrl+Shift+F12")).toBeVisible();
+  await expect(page.getByText("Alt+0")).toBeVisible();
 
-  await page.keyboard.press("Control+Shift+F12");
+  await page.keyboard.press("Alt+0");
 
   await expect(input).not.toBeFocused();
   await expect(

@@ -1,11 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { tick, untrack, type Snippet } from "svelte";
-  import {
-    APP_SHORTCUT_TABLE,
-    isJumpUnbound,
-    sharedFocusShortcut,
-  } from "../core/shortcuts";
+  import { shortcutState } from "../core/shortcuts";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
   import {
@@ -96,13 +92,6 @@
   $effect(() => store.needsYou.subscribe((next) => (needsYouSnapshot = next)));
   // The wait times of the short list and of the banner move with this clock.
   $effect(() => store.needsYou.startTicking());
-  // The jump key has no hint while the focus shortcut holds it (0008 D6).
-  let isJumpOff = $state(false);
-  $effect(() => {
-    void sharedFocusShortcut(store.office.client).then(
-      () => (isJumpOff = isJumpUnbound()),
-    );
-  });
 
   const office = $derived(store.office.snapshot);
   const choice = $derived(
@@ -166,7 +155,7 @@
   });
   const DRAWER_ID = "navigation-drawer";
 
-  const hints = $derived(statusHints(APP_SHORTCUT_TABLE, isJumpOff));
+  const hints = $derived(statusHints($shortcutState.bindings));
   const shownView = $derived(windowStore.state.middleView);
 
   // Office and Agents keep the focus where it is; every other view takes it

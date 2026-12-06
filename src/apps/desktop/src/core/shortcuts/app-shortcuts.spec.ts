@@ -1,185 +1,201 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
-  APP_SHORTCUT_TABLE,
-  DEFAULT_FOCUS_SHORTCUT,
+  bindingOf,
+  defaultKeysOf,
   parseShortcut,
-  isJumpUnbound,
   pressedAppShortcut,
-  setCurrentFocusShortcut,
+  resolveBindings,
+  SHORTCUT_ACTIONS,
+  shortcutProblem,
   type ShortcutEvent,
 } from "./index";
-import { appShortcutNamed } from "./app-shortcuts";
+import { readOverrides, withLegacyFocus } from "./shortcut-store";
 
-const isAppShortcut = (text: string) => appShortcutNamed(text) !== null;
-
-function keyEvent(overrides: Partial<ShortcutEvent>): ShortcutEvent {
-  return {
-    key: "a",
-    ctrlKey: false,
-    altKey: false,
-    shiftKey: false,
-    metaKey: false,
-    ...overrides,
-  };
-}
+const PLATFORMS = [
+  { name: "macOS", isMac: true },
+  { name: "Linux and Windows", isMac: false },
+];
 
 function pressed(text: string): ShortcutEvent {
   const shortcut = parseShortcut(text);
   if (shortcut === null) throw new Error(`must parse: ${text}`);
-  return keyEvent({
+  return {
     key: shortcut.key.toUpperCase(),
     ctrlKey: shortcut.ctrl,
     altKey: shortcut.alt,
     shiftKey: shortcut.shift,
     metaKey: shortcut.meta,
-  });
+  };
 }
 
-describe("app shortcut table", () => {
-  test("holds twelve entries: agents 1 to 9, the switcher, the jump, the office hold", () => {
-    expect(APP_SHORTCUT_TABLE).toHaveLength(12);
-    expect(APP_SHORTCUT_TABLE.map((entry) => entry.position)).toEqual([
-      1,
-      2,
-      3,
-      4,
-      5,
-      6,
-      7,
-      8,
-      9,
-      null,
-      null,
-      null,
+describe("the default keys", () => {
+  test.each(PLATFORMS)(
+    "on $name each action has its own keys, and every key is allowed",
+    ({ isMac }) => {
+      const bindings = resolveBindings({}, isMac);
+      expect(bindings.every((binding) => binding.lostTo === null)).toBe(true);
+      for (const action of SHORTCUT_ACTIONS) {
+        const shortcut = parseShortcut(defaultKeysOf(action, isMac));
+        if (shortcut === null) throw new Error(action.id);
+        expect(shortcutProblem(shortcut, isMac)).toBeNull();
+      }
+    },
+  );
+
+  test("Linux and Windows use Alt with a digit for the agents and Ctrl+Shift for the rest", () => {
+    const labels = resolveBindings({}, false).map((binding) => binding.label);
+    expect(labels).toEqual([
+      "Alt+0",
+      "F6",
+      "Shift+F6",
+      "Alt+1",
+      "Alt+2",
+      "Alt+3",
+      "Alt+4",
+      "Alt+5",
+      "Alt+6",
+      "Alt+7",
+      "Alt+8",
+      "Alt+9",
+      "Ctrl+Shift+K",
+      "Ctrl+Shift+J",
+      "Ctrl+Shift+H",
     ]);
-    expect(APP_SHORTCUT_TABLE[9].label).toBe("Ctrl+Shift+F10");
-    expect(APP_SHORTCUT_TABLE[10].label).toBe("Ctrl+Shift+F11");
-    expect(APP_SHORTCUT_TABLE[10].kind).toBe("jump");
-    expect(APP_SHORTCUT_TABLE[11].label).toBe("Ctrl+Shift+H");
   });
 
-  test("holds twelve distinct combinations", () => {
-    const keys = APP_SHORTCUT_TABLE.map((entry) =>
-      JSON.stringify(entry.shortcut),
+  test("macOS uses Cmd, which never reaches a terminal", () => {
+    const labels = resolveBindings({}, true).map((binding) => binding.label);
+    expect(labels).toContain("Cmd+0");
+    expect(labels).toContain("Cmd+9");
+    expect(labels).toContain("Cmd+K");
+    expect(labels).toContain("Cmd+J");
+    expect(labels).toContain("Cmd+Shift+H");
+  });
+});
+
+describe("pressedAppShortcut", () => {
+  const bindings = resolveBindings({}, false);
+
+  test("finds the agent, switcher, jump, and hold keys", () => {
+    expect(pressedAppShortcut(pressed("Alt+3"), bindings)?.position).toBe(3);
+    expect(pressedAppShortcut(pressed("Ctrl+Shift+K"), bindings)?.kind).toBe(
+      "switcher",
     );
-    expect(new Set(keys).size).toBe(12);
+    expect(pressedAppShortcut(pressed("Ctrl+Shift+J"), bindings)?.kind).toBe(
+      "jump",
+    );
+    expect(pressedAppShortcut(pressed("Ctrl+Shift+H"), bindings)?.kind).toBe(
+      "office_hold",
+    );
   });
 
-  test("no entry equals the focus shortcut", () => {
-    const focus = parseShortcut(DEFAULT_FOCUS_SHORTCUT);
-    expect(focus).not.toBeNull();
-    const pressedFocus = keyEvent({
-      key: "F12",
-      ctrlKey: true,
-      shiftKey: true,
-    });
-    for (const entry of APP_SHORTCUT_TABLE) {
-      expect(entry.label).not.toBe(DEFAULT_FOCUS_SHORTCUT);
-      // The comparison that matters is on key events, not on text.
-      expect(pressedAppShortcut(pressedFocus)).toBeNull();
-      expect(JSON.stringify(entry.shortcut)).not.toBe(JSON.stringify(focus));
+  test("leaves the focus and region keys and other keys alone", () => {
+    for (const text of ["Alt+0", "F6", "Shift+F6", "Ctrl+C", "Ctrl+Shift+F1"]) {
+      expect(pressedAppShortcut(pressed(text), bindings)).toBeNull();
     }
   });
 
-  test("position 10 and above have no direct shortcut (A1)", () => {
-    const positions = APP_SHORTCUT_TABLE.map((entry) => entry.position);
-    expect(positions).not.toContain(10);
-    expect(pressedAppShortcut(pressed("Ctrl+Shift+F10"))?.position).toBeNull();
-    expect(pressedAppShortcut(pressed("Ctrl+Shift+F12"))).toBeNull();
-    expect(pressedAppShortcut(pressed("Ctrl+Shift+F13"))).toBeNull();
-  });
-
-  test("each agent combination maps to its own position", () => {
-    const positions = APP_SHORTCUT_TABLE.filter(
-      (entry) => entry.position !== null,
-    ).map((entry) => pressedAppShortcut(pressed(entry.label))?.position);
-    expect(positions).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  });
-
-  // The terminal lets out exactly the keys that pressedAppShortcut matches
-  // (0008 modifies 0001/FR-017), so each kind must match from a terminal.
-  test("every kind of entry leaves a focused terminal, the jump too", () => {
-    expect(pressedAppShortcut(pressed("Ctrl+Shift+H"))?.kind).toBe(
-      "office_hold",
-    );
-    expect(pressedAppShortcut(pressed("Ctrl+Shift+F1"))?.position).toBe(1);
-    expect(pressedAppShortcut(pressed("Ctrl+Shift+F10"))?.kind).toBe(
+  test("follows changed keys, and the old keys do nothing", () => {
+    const changed = resolveBindings({ switcher: "Ctrl+Shift+P" }, false);
+    expect(pressedAppShortcut(pressed("Ctrl+Shift+P"), changed)?.kind).toBe(
       "switcher",
     );
-    expect(pressedAppShortcut(pressed("Ctrl+Shift+F11"))?.kind).toBe("jump");
+    expect(pressedAppShortcut(pressed("Ctrl+Shift+K"), changed)).toBeNull();
+  });
+});
+
+describe("changed keys", () => {
+  test("an empty text turns an action off, but never the focus shortcut", () => {
+    const bindings = resolveBindings({ jump: "", focus: "" }, false);
+    expect(bindingOf("jump", bindings)?.shortcut).toBeNull();
+    expect(bindingOf("focus", bindings)?.label).toBe("Alt+0");
   });
 
-  describe("when the focus shortcut holds the jump key (0008 D6)", () => {
-    afterEach(() => setCurrentFocusShortcut(null));
+  test("an unreadable text gives the default", () => {
+    const bindings = resolveBindings({ switcher: "Ctrl+" }, false);
+    expect(bindingOf("switcher", bindings)?.label).toBe("Ctrl+Shift+K");
+  });
 
-    test("the jump entry is unbound and the other entries stay bound", () => {
-      setCurrentFocusShortcut(parseShortcut("Shift+Ctrl+F11"));
+  test("when two actions share keys the earlier keeps them and the later names it", () => {
+    const bindings = resolveBindings({ focus: "Ctrl+Shift+J" }, false);
+    const jump = bindingOf("jump", bindings);
+    expect(bindingOf("focus", bindings)?.label).toBe("Ctrl+Shift+J");
+    expect(jump?.shortcut).toBeNull();
+    expect(jump?.lostTo?.id).toBe("focus");
+  });
 
-      expect(isJumpUnbound()).toBe(true);
-      expect(pressedAppShortcut(pressed("Ctrl+Shift+F11"))).toBeNull();
-      expect(pressedAppShortcut(pressed("Ctrl+Shift+F10"))?.kind).toBe(
-        "switcher",
-      );
+  test("marks the actions the person changed", () => {
+    const bindings = resolveBindings({ agent_1: "Ctrl+Shift+1" }, false);
+    expect(bindingOf("agent_1", bindings)?.isDefault).toBe(false);
+    expect(bindingOf("agent_2", bindings)?.isDefault).toBe(true);
+  });
+});
+
+describe("stored settings", () => {
+  test("a broken app_shortcuts text holds no changes", () => {
+    for (const text of ["", "not json", "[]", "null", "3"]) {
+      expect(readOverrides(text)).toEqual({});
+    }
+  });
+
+  test("keeps the text values and drops the rest", () => {
+    expect(readOverrides('{"jump":"Ctrl+Shift+N","agent_1":5}')).toEqual({
+      jump: "Ctrl+Shift+N",
     });
+  });
 
-    test("the jump is bound for the default focus shortcut", () => {
-      setCurrentFocusShortcut(parseShortcut(DEFAULT_FOCUS_SHORTCUT));
-
-      expect(isJumpUnbound()).toBe(false);
-      expect(pressedAppShortcut(pressed("Ctrl+Shift+F11"))?.kind).toBe("jump");
+  test("carries a focus_shortcut that the person chose over", () => {
+    expect(withLegacyFocus({}, "Ctrl+Alt+F11")).toEqual({
+      focus: "Ctrl+Alt+F11",
     });
   });
 
-  test("a key with the wrong modifiers matches nothing", () => {
-    expect(pressedAppShortcut(keyEvent({ key: "F1" }))).toBeNull();
-    expect(
-      pressedAppShortcut(keyEvent({ key: "F1", ctrlKey: true })),
-    ).toBeNull();
-    expect(
-      pressedAppShortcut(keyEvent({ key: "F1", shiftKey: true })),
-    ).toBeNull();
-    expect(pressedAppShortcut(keyEvent({ key: "F10" }))).toBeNull();
+  test("ignores the old focus_shortcut default in any spelling", () => {
+    expect(withLegacyFocus({}, "Ctrl+Shift+F12")).toEqual({});
+    expect(withLegacyFocus({}, "shift+ctrl+f12")).toEqual({});
   });
 
-  // SERVER_RESERVED mirrors settings.rs RESERVED_SHORTCUTS by hand ("agent 1"
-  // to "agent 9", "the agent switcher", the jump, and "the office hold"); nothing checks the server side
-  // automatically. This test pins the desktop table to that copy: a
-  // desktop-side drift fails here, and a server-side change to
-  // RESERVED_SHORTCUTS must be mirrored here in the same change, reviewed as
-  // such.
-  test("the table matches the combinations the server reserves", () => {
-    const SERVER_RESERVED = [
-      "Ctrl+Shift+F1",
-      "Ctrl+Shift+F2",
-      "Ctrl+Shift+F3",
-      "Ctrl+Shift+F4",
-      "Ctrl+Shift+F5",
-      "Ctrl+Shift+F6",
-      "Ctrl+Shift+F7",
-      "Ctrl+Shift+F8",
-      "Ctrl+Shift+F9",
-      "Ctrl+Shift+F10",
-      "Ctrl+Shift+F11",
-      "Ctrl+Shift+H",
-    ];
-    for (const label of SERVER_RESERVED)
-      expect(isAppShortcut(label)).toBe(true);
-    expect(APP_SHORTCUT_TABLE.map((entry) => entry.label)).toEqual(
-      SERVER_RESERVED,
-    );
-    expect(isAppShortcut(DEFAULT_FOCUS_SHORTCUT)).toBe(false);
+  test("a focus change in app_shortcuts wins over focus_shortcut", () => {
+    expect(withLegacyFocus({ focus: "Alt+9" }, "Ctrl+Alt+F11")).toEqual({
+      focus: "Alt+9",
+    });
+  });
+});
+
+describe("refused keys", () => {
+  test.each([
+    ["K", false],
+    ["Shift+K", false],
+    ["Ctrl+C", false],
+    ["Ctrl+K", true],
+    ["Ctrl+Shift+V", false],
+    ["Ctrl+Shift+U", false],
+    ["Alt+B", false],
+    ["Alt+F4", false],
+    ["Ctrl+Alt+F2", false],
+    ["Ctrl+Alt+E", false],
+    ["Meta+K", false],
+    ["Cmd+Q", true],
+    ["Cmd+Space", true],
+    ["Ctrl+Insert", false],
+    ["Tab", false],
+  ] as const)("%s (macOS %p)", (text, isMac) => {
+    const shortcut = parseShortcut(text);
+    if (shortcut === null) throw new Error(text);
+    expect(shortcutProblem(shortcut, isMac)).not.toBeNull();
   });
 
-  test("appShortcutNamed compares combinations, not spellings", () => {
-    expect(isAppShortcut("ctrl + shift + f1")).toBe(true);
-    expect(isAppShortcut("Shift+Ctrl+F1")).toBe(true);
-    expect(isAppShortcut("Ctrl+Shift+F12")).toBe(false);
-    expect(isAppShortcut("Ctrl+Shift+F11")).toBe(true);
-    expect(isAppShortcut("Ctrl+Shift+F13")).toBe(false);
-    expect(isAppShortcut("Ctrl+F1")).toBe(false);
-    expect(isAppShortcut("Ctrl+Shift")).toBe(false);
-    expect(isAppShortcut("")).toBe(false);
+  test.each([
+    ["Ctrl+Shift+N", false],
+    ["Alt+5", false],
+    ["F8", false],
+    ["Ctrl+F5", false],
+    ["Cmd+Shift+N", true],
+  ] as const)("%s is allowed (macOS %p)", (text, isMac) => {
+    const shortcut = parseShortcut(text);
+    if (shortcut === null) throw new Error(text);
+    expect(shortcutProblem(shortcut, isMac)).toBeNull();
   });
 });

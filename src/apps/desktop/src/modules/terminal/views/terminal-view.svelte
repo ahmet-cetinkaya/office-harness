@@ -8,10 +8,11 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { toCoreRequestError, type CoreClient } from "../../../core/api";
   import {
-    matchesShortcut,
+    bindingOf,
+    loadShortcuts,
     pressedAppShortcut,
-    sharedFocusShortcut,
-    type FocusShortcut,
+    pressesKind,
+    shortcutState,
   } from "../../../core/shortcuts";
   import { ASLEEP_STATUS, WakePanel, type SleepController } from "../../sleep";
   import { createInputQueue } from "../services/input-queue";
@@ -58,7 +59,10 @@
   const FUNCTION_KEY = /^F\d{1,2}$/;
 
   let host: HTMLDivElement;
-  let focusShortcut = $state<FocusShortcut | null>(null);
+  let hasShortcuts = $state(false);
+  const focusLabel = $derived(
+    bindingOf("focus", $shortcutState.bindings)?.label ?? "",
+  );
   let hasDroppedOutput = $state(false);
   let problem = $state<string | null>(null);
   const isAsleep = $derived(status === ASLEEP_STATUS && sleep !== undefined);
@@ -153,10 +157,7 @@
     // The keys that do not reach the agent (0003, 0001/FR-017 modified):
     // the focus shortcut, and the app shortcut table the panel listens on.
     function handleKey(event: KeyboardEvent): boolean {
-      if (
-        focusShortcut !== null &&
-        matchesShortcut(focusShortcut.shortcut, event)
-      ) {
+      if (pressesKind(event, "focus")) {
         if (event.type === "keydown") {
           // The webview would otherwise run its own action for the key,
           // such as the developer tools on F12. The window moves the focus.
@@ -221,7 +222,8 @@
     }
 
     async function attach(): Promise<void> {
-      focusShortcut = await sharedFocusShortcut(client);
+      await loadShortcuts(client);
+      hasShortcuts = true;
       const release = await terminalFeedFor(client).subscribe(
         agentId,
         showFrame,
@@ -282,31 +284,32 @@
 </script>
 
 <section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col gap-2">
-  <h3
-    id="terminal-heading"
-    tabindex="-1"
-    aria-label="Terminal, {agentName}"
-    class="text-lg font-semibold text-fg"
-  >
-    Terminal
-  </h3>
-  <p class="text-sm text-fg">
-    {#if isAsleep}
-      The agent is asleep. The terminal shows the output of its last session.
-    {:else if !isRunning}
-      The agent is stopped. The terminal shows the output of its last session.
-    {:else if focusShortcut !== null}
-      Typing goes to <strong>{agentName}</strong>. Every key goes to the agent,
-      except
-      <kbd class="font-mono font-medium">{focusShortcut.label}</kbd>, which
-      moves focus out of the terminal back to the app, and the app shortcuts
-      <kbd class="font-mono font-medium">Ctrl+Shift+F1</kbd> to
-      <kbd class="font-mono font-medium">Ctrl+Shift+F11</kbd> and
-      <kbd class="font-mono font-medium">Ctrl+Shift+H</kbd>.
-    {:else}
-      Opening the terminal.
-    {/if}
-  </p>
+  <!-- One compact line, so the terminal gets the height: the heading keeps
+       its id and full name as the focus target, the note follows it. -->
+  <div class="flex flex-wrap items-baseline gap-x-3 text-sm">
+    <h3
+      id="terminal-heading"
+      tabindex="-1"
+      aria-label="Terminal, {agentName}"
+      class="font-semibold text-fg"
+    >
+      Terminal
+    </h3>
+    <p class="text-mut">
+      {#if isAsleep}
+        Asleep. The terminal shows the output of the last session.
+      {:else if !isRunning}
+        Stopped. The terminal shows the output of the last session.
+      {:else if hasShortcuts}
+        Typing goes to <strong class="text-fg">{agentName}</strong>. Every key
+        goes to the agent except the app shortcuts;
+        <kbd class="font-mono font-medium text-fg">{focusLabel}</kbd> returns to the
+        app.
+      {:else}
+        Opening the terminal.
+      {/if}
+    </p>
+  </div>
   {#if sleep !== undefined}
     <WakePanel controller={sleep} {agentId} {isAsleep} />
   {/if}
