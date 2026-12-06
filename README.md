@@ -2,7 +2,7 @@
 
 office-harness is a self-hosted control room for AI agent CLIs. A background server, `office-harnessd`, runs your agents in pseudo-terminals and keeps them running while the desktop app is closed. The desktop app shows every agent with its status and attaches to the live terminal of any agent. The server runs only on your machine, accepts only local clients that have the office token, and sends no office data to any outside service. It never writes the configuration files of the CLIs that it runs.
 
-For the product goals, see [docs/PRD.md](docs/PRD.md). For the design, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For the behavior that this release gives, see [specs/changes/archive/0001-office-server-and-terminal/SPEC.md](specs/changes/archive/0001-office-server-and-terminal/SPEC.md) and, for the agent hierarchy, [specs/changes/archive/0002-agent-hierarchy/SPEC.md](specs/changes/archive/0002-agent-hierarchy/SPEC.md).
+For the product goals, see [docs/PRD.md](docs/PRD.md). For the design, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For the behavior, see the living specs in [specs/](specs/), one folder for each capability. The first two changes are [the server and terminal spec](specs/changes/archive/0001-office-server-and-terminal/SPEC.md) and [the agent hierarchy spec](specs/changes/archive/0002-agent-hierarchy/SPEC.md). For the evidence of the MVP, see [docs/mvp-readiness.md](docs/mvp-readiness.md).
 
 ## Install
 
@@ -42,9 +42,9 @@ The agent and switcher shortcuts are fixed: `Ctrl+Shift+F1` to `Ctrl+Shift+F9` o
 
 ## Needs you
 
-The panel has a "Needs you" section with the agents that wait for you. An agent gets one item when it asks for input (it was quiet for the quiet period), rings the terminal bell, fails, exits, is put on hold by the office after it hit a limit, or sends you a report. Each item shows the agent's name, its project, what the office saw, and how long the agent has waited, as text. A deleted agent, an agent that starts working again, and an agent that you stop have no item.
+The "Needs you" view lists the agents that wait for you. The navigation also shows a short list of them. An agent gets one item when it asks for input (it was quiet for the quiet period), rings the terminal bell, fails, exits, is put on hold by the office after it hit a limit, or sends you a report. Each item shows the agent's name, its project, what the office saw, and how long the agent has waited, as text. A deleted agent, an agent that starts working again, and an agent that you stop have no item.
 
-The items are in groups: failed agents first, then agents that wait for input, ring the bell, or were held by the office, then exited agents. Inside a group the longest wait comes first. The number of items shows next to "Needs you" and in the window title, in the panel and in the office scene. The server keeps the items, so events that happened while the app was closed show when it opens.
+The items are in groups: failed agents first, then agents that wait for input, ring the bell, or were held by the office, then exited agents. Inside a group the longest wait comes first. The number of items shows next to "Needs you" in the navigation, in the status bar, and in the office building. The server keeps the items, so events that happened while the app was closed show when it opens.
 
 Press `Ctrl+Shift+F11` to open the terminal of the agent at the top of the list, with keyboard focus, from the panel, from a focused terminal, or from the office scene (there it opens the top agent's desk). The item leaves the list. Press the key again for the next agent. When the list is empty the view stays and the app says "No agent needs you". An exited agent that you will not restart can leave the list with its "Dismiss" button, which changes nothing else. Opening an agent's terminal by any route also removes its item.
 
@@ -58,9 +58,9 @@ A client reaches the list with the `needs_you.list` and `needs_you.dismiss` requ
 
 office-harness can organize the agents of an office as a company. The office has one CEO at the top. Under the CEO are teams, and each team has one team lead with its members under the lead. An agent without a role stays outside the hierarchy and keeps the behavior described so far.
 
-The hierarchy view shows the office as a read-only tree: the CEO, every team with its project, its lead, and its members, and the agents without a role in their own group. Each agent shows its name, its role, and its status as text. You can move in the tree with the keyboard, as in the rest of the app. When the office has no CEO and no team, the view says so in text, and when the tree cannot load, it says so and offers to try again. A team without members shows its lead and says that it has no members.
+The "Team" view shows the office as a tree: the CEO, every team with its project, its lead, and its members, and the agents without a role in their own group. Each agent shows its name, its role, and its status as text. You can move in the tree with the keyboard, as in the rest of the app. When the office has no CEO and no team, the view says so in text, and when the tree cannot load, it says so and offers to try again. A team without members shows its lead and says that it has no members.
 
-The app has no hierarchy actions yet. Creating a CEO, a team with its team lead, or a member under a lead, the role choice that offers only the roles that the chosen place allows, and the stop and delete confirmations that show how many agents the action affects, come later in this change with task T7, "Create flows and confirmations". The server already applies the rules behind them: it refuses a second CEO and names the existing one, it refuses a team whose name another team already has, and it refuses a role that a place does not allow, naming the roles that are allowed there.
+In the "Team" view you create a CEO, a team with its team lead, and a member under a lead with the "Create" buttons. The role choice offers only the roles that the chosen place allows. "Stop" and "Delete" ask for confirmation and show how many agents the action affects. The server applies the same rules: it refuses a second CEO and names the existing one, it refuses a team whose name another team already has, and it refuses a role that a place does not allow, naming the roles that are allowed there.
 
 Stopping or deleting an agent that has agents under it affects them too. A confirmed delete removes the agent and every agent under it. A stop can stop the agent alone, or the agent together with the agents under it in one action. The server counts the agents under the deleted one again and refuses the delete when the number has changed since your confirmation.
 
@@ -72,7 +72,7 @@ A client reaches the hierarchy over the protocol: the `team.create`, `team.delet
 
 A template is a saved definition that you reuse. An agent template holds a name pattern, a CLI command, an optional working folder, the office additions (flags, environment variables, startup prompt), an optional role, and the [own worktree](#own-worktree-per-agent) choice, which is off by default. A team template holds one lead entry and one or more member entries. Each member entry has a count, and a team can have at most 50 agents. Templates are copies. Editing or deleting a template changes no agent or team that was made from it, and a team template keeps its own copy of each entry. The server keeps the templates in the office, so they survive a restart. Only you use templates: agents cannot.
 
-Choose "Templates" in the panel to see them. The view says "No template exists yet." when there is none. It has the buttons "New template", "Import templates", and "Export templates". Every part of the flow works from the keyboard.
+Open the "Templates" view to see them. The view says "No template exists yet." when there is none. It has the buttons "New template", "Import templates", and "Export templates". Every part of the flow works from the keyboard.
 
 **Name patterns.** A pattern is the text that the office makes an agent name from. `{team}` becomes the name of the team, and `{n}` becomes the lowest number that makes the name unique. A pattern without `{n}` gets `-<number>` added only when the name is taken. An agent that you save as a template gets the pattern `<agent name>-{n}`. In a team template, the lead entry creates a team lead and each member entry creates members, whatever role the entry holds. A pattern with `{team}` needs a team: used for a direct creation without one, it is refused and names the pattern.
 
@@ -82,7 +82,7 @@ Choose "Templates" in the panel to see them. The view says "No template exists y
 
 **Build a team template.** In the templates view, choose "New template" and pick the team kind. Fill in the lead entry and each member entry with its count. The office refuses a team template that would create more than 50 agents and names the limit.
 
-**Create from a template.** Choose "Create from template" beside the create buttons of the hierarchy view, then pick a template.
+**Create from a template.** Choose "Create from template" beside the create buttons of the "Team" view, then pick a template.
 - For an agent template, pick the place (a team, when the template has a role) and an optional project. The office creates one agent and does not start it. When the template has no working folder, the folder of the project is the working folder.
 - For a team template, type the team name and pick an optional project. The office creates the team, its lead under the CEO, and each member under the lead in one action. A CEO and two teams of one lead and six members take three create actions.
 
@@ -100,7 +100,7 @@ A template holds only definitions of office-harness. The office never writes the
 
 An agent can create agents, start and stop them, start new tasks, and send directives without you. If one agent loops, it can flood a terminal or churn agents faster than you can read. A hold stops these agent-made actions. The limits slow an agent that acts too fast.
 
-**Hold the office.** Choose "Hold office" in the panel header. The header then says "Office on hold" as text and offers "Release office". The shortcut is `Ctrl+Shift+H` while the keyboard focus is in the panel. It also works inside a focused terminal: every key of the shortcut table leaves a terminal and is not sent to the CLI.
+**Hold the office.** Open the "Safety" view and choose "Hold office". The view then says "Office on hold" as text and offers "Release office". The shortcut is `Ctrl+Shift+H` while the keyboard focus is in the panel. It also works inside a focused terminal: every key of the shortcut table leaves a terminal and is not sent to the CLI.
 
 **Hold one agent.** Open the agent details and choose the hold action. The agent and every agent under it are held. The agent's row says "on hold" as text. Choose the release action in the details to end it. Releasing the office does not release agent holds.
 
@@ -121,12 +121,13 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 | Reports sent by one agent | 5 |
 | Reads of secrets by one agent | 20 |
 | Board changes by one agent | 20 |
+| Schedule changes by one agent | 10 |
 
-A limit is a whole number from 1 to 1000. Choose "Limits" in the panel header to see each limit with its default and to change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, `limit_reports_per_agent`, `limit_secret_reads_per_agent`, and `limit_board_changes_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
+A limit is a whole number from 1 to 1000. The "Limits" section of the "Safety" view shows each limit with its default and lets you change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, `limit_reports_per_agent`, `limit_secret_reads_per_agent`, `limit_board_changes_per_agent`, and `limit_schedule_changes_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
 
 **Automatic hold.** When an agent is refused by a limit 3 times within 60 seconds, the office puts that agent on hold and sends you one notification. The notification names the agent and the limit. Refusals that come from a hold do not count. You release an automatic hold the same way as any other hold.
 
-**Office record.** The "Office record" list in the panel header, beside the office hold control, shows the entries that have no agent: each office hold and release. A hold or release of one agent shows in that agent's details. The user is the actor of a hold or release that you take. The office is the actor of an automatic hold.
+**Office record.** The "Office record" list in the "Safety" view, beside the office hold control, shows the entries that have no agent: each office hold and release. A hold or release of one agent shows in that agent's details. The user is the actor of a hold or release that you take. The office is the actor of an automatic hold.
 
 The holds and the limits are a brake against mistakes and loops. They are not a security boundary: an agent CLI runs as your OS user and can act outside the office. The shapes of the requests are in [the hold protocol](specs/changes/archive/0007-hold-and-limits/contracts/hold-protocol.md).
 
@@ -178,7 +179,7 @@ The shapes of the requests are in [the worktree protocol](specs/changes/archive/
 - The packages are shared, not copied. An install, update, or removal of packages in the worktree changes your checkout's packages too. Packages that you install later in your checkout can be missing in older worktrees, and workspace packages resolve to your checkout's copy.
 - Only Node.js packages are shared. Other languages keep their dependencies in a per-user cache or in a folder that does not work from another place, so the office leaves them alone.
 - On Windows the office makes no links, because a link to a folder needs Developer Mode or administrator rights there.
-- To turn this off, open "Worktree dependencies" in the panel and switch it off. A change applies to the next creates; existing worktrees keep their links. The create form says whether the packages are shared.
+- To turn this off, open "Worktree dependencies" in the "Settings" view and switch it off. A change applies to the next creates; existing worktrees keep their links. The create form says whether the packages are shared.
 
 ## Browse an agent's files
 
@@ -199,7 +200,7 @@ Agents cannot use this view. The shapes of the requests are in [the file view pr
 
 ## Resume interrupted agents
 
-When the background server stops while agents run (a crash, a logout, a restart of the machine), those agents show `interrupted` at the next start, and none starts by itself. The panel header then offers **Resume interrupted (N)**.
+When the background server stops while agents run (a crash, a logout, a restart of the machine), those agents show `interrupted` at the next start, and none starts by itself. The "Agents" view then offers **Resume interrupted (N)** beside "New agent".
 
 - The dialog lists the interrupted agents in start order: members first, then leads, then the CEO, so a resumed lead finds its members running. Each row says what will happen: continue the session that started at a given time, or start a new session, with the reason (for example, the CLI cannot continue a session). Agents on hold are listed unchecked.
 - After an unclean stop (for example a SIGKILL of the server, a crash, or a power loss), the agents whose last session was still open are marked. A warning says that their CLI processes from before may still run, and Confirm waits until you tick that you understand that a second copy may start. The session list shows such a session as `lost`. Before this warning, the server ends the leftover processes that it can prove are its own (see below).
@@ -224,7 +225,7 @@ The shapes are in [the sweep protocol](specs/changes/archive/0017-orphan-sweep/c
 
 Idle sleep is off by default. When you turn it on, the office puts an agent to sleep after it stays idle for a set time. A sleeping agent uses no memory for its CLI or for the helper servers that the CLI started.
 
-Press **Idle sleep** in the panel header to open the setting. Turn the switch on and set the idle time in minutes, a whole number from 5 to 1440. The field shows 30 when you first turn it on. A change applies at once, and the count starts again from that moment, so no agent that was idle for hours sleeps before the idle time has passed. The background server keeps the setting and applies it while the desktop app is closed.
+Open the "Idle sleep" section of the "Settings" view. Turn the switch on and set the idle time in minutes, a whole number from 5 to 1440. The field shows 30 when you first turn it on. A change applies at once, and the count starts again from that moment, so no agent that was idle for hours sleeps before the idle time has passed. The background server keeps the setting and applies it while the desktop app is closed.
 
 - An agent is idle when its status is `waiting for input` without a break. The idle time counts from the latest of three moments: the agent changed to `waiting for input`, your last key reached its terminal, and you last turned idle sleep on or changed the idle time.
 - An idle agent stays awake when it has an item in Needs you, when a hold covers it, when a directive or a report waits in its queue, when pending office text or unsent text of yours waits at its input line, or when one of its children runs. The office checks these again right before it ends the CLI.
@@ -249,18 +250,30 @@ The office ends a temp when:
 - it sends a `done` report that the office accepts;
 - it produced no output for the idle limit (30 minutes by default) while no hold covers it, none of its children runs, and it has no item in Needs you;
 - its CLI exits or fails by itself;
-- you or an agent stop it, alone or with an ancestor, or you end it in the **Temps** dialog;
+- you or an agent stop it, alone or with an ancestor, or you end it in the **Temps** view;
 - you delete it or one of its ancestors, or its parent temp ends.
 
 A new task or a continued session on a temp does not end it. A temp that is `interrupted` after a restart is not ended; resume it, end it, or delete it.
 
 To end a temp, the office ends its child temps first, stops its CLI, and removes the agent. Its worktree and branch stay when the worktree has uncommitted changes or the branch has commits that its base lacks; otherwise the office removes both. Files that git ignores are not uncommitted changes, so they are removed with a removed worktree. A delete that you start still asks whether to keep or remove worktrees. The office never merges or pushes anything.
 
-Press **Temps** in the panel header to see every temp with its creator, parent, objective, status, run time, and quiet time, and every finished temp with its end reason, its `done` report, and the worktree folder and branch that stayed. **End** asks once and then ends the temp. **Dismiss** removes a finished entry only, never a folder or a branch. Finished entries stay across restarts until you dismiss them.
+Open the **Temps** view to see every temp with its creator, parent, objective, status, run time, and quiet time, and every finished temp with its end reason, its `done` report, and the worktree folder and branch that stayed. **End** asks once and then ends the temp. **Dismiss** removes a finished entry only, never a folder or a branch. Finished entries stay across restarts until you dismiss them.
 
-At most 8 temps exist at once by default. A create over the cap is refused with the cap in the reason; the refusal counts toward no rate limit and no automatic hold. Set the **Temp cap** (1 to 100) and the **Temp idle limit** in minutes (5 to 1440) in the **Limits** dialog. When the office ends a temp for the idle limit, or because its CLI exited or failed, its running parent gets one line `[temp ended: <name> (<agent id>): <reason>]`; when no parent hears of an idle end, you get one notification.
+At most 8 temps exist at once by default. A create over the cap is refused with the cap in the reason; the refusal counts toward no rate limit and no automatic hold. Set the **Temp cap** (1 to 100) and the **Temp idle limit** in minutes (5 to 1440) in the **Limits** section of the **Safety** view. When the office ends a temp for the idle limit, or because its CLI exited or failed, its running parent gets one line `[temp ended: <name> (<agent id>): <reason>]`; when no parent hears of an idle end, you get one notification.
 
 The shapes of the requests are in [the temp protocol](specs/changes/archive/0020-temporary-agents/contracts/temp-protocol.md).
+
+## Schedules
+
+A schedule sends a text to an agent later or on a repeat, or makes a new temp on a repeat. Open the "Schedules" view to see every schedule with its name, target, repeat in words, switch, next due time, last run result, last missed time, and off reason. Every action works from the keyboard.
+
+- **Make or edit.** Choose "New schedule". Give it a name (at most 100 characters, unique without regard to case), the text (at most 8,192 characters, with the rules of a directive), a target, and a repeat. The target is an "Existing agent", or a "New temp" with its parent (a team lead), CLI command, working folder, and the own worktree choice (on by default). A new temp is made under the parent's team with the text as its objective, and a name made from the schedule's name and a number. A run makes no new temp while the last one it made still runs.
+- **Repeat.** Once, every day, on chosen weekdays, or every N hours (1 to 168). Times of day are in the time zone of the machine.
+- **Runs.** A run starts within 60 seconds after its due time. The text enters the queue of the target as a directive that the schedule sends. It follows the same checks as any directive, and an asleep target wakes first. A run that the office can start only more than 2 minutes late, or that falls while the server is stopped, is not made: the history and the action record show it as missed, and a once schedule switches off. The history keeps the last 20 results. A hold refuses a run. A run is skipped while the previous run still waits.
+- **Actions.** "Run now" makes one run and changes neither the next due time nor the switch. You can switch a schedule off and on, and open its history. A delete asks first. A schedule with an off reason, or a once schedule whose time has passed, switches on only after you edit it.
+- **Limits.** The office keeps at most 50 schedules by default. Change the schedule cap (1 to 200) with the setting `schedule_cap`. A failed run notifies you once, until a run of that schedule works again.
+
+The schedule requests are `schedule.list`, `schedule.save`, `schedule.switch`, `schedule.delete`, `schedule.run_now`, and `schedule.history`. The behavior is in [the schedules spec](specs/scheduled-directives/SPEC.md).
 
 ## Start at login
 
@@ -292,7 +305,7 @@ Exit codes:
 | ---- | ----------------------------------------------------------------- |
 | 0    | The command worked. For `status`, the server is registered.       |
 | 1    | The command failed, for example a file or the OS refused it.      |
-| 2    | An argument is wrong. The subcommands take no arguments.          |
+| 2    | An argument is wrong. The subcommands take no arguments, except that `register` accepts `--at-app-start`, which the app uses. |
 | 3    | `status` only: the server is not registered.                      |
 
 The program is in the folder where the installer put the app (the app calls it the sidecar), and a registered copy is in the data folder.
@@ -307,7 +320,7 @@ The server keeps its state in your local application data folder:
 | macOS   | `~/Library/Application Support/dev.office-harness.office-harness` |
 | Windows | `%LOCALAPPDATA%\office-harness\office-harness\data`             |
 
-The folder holds `office.db` (the office), `token` (the office token), `server.json` (the port of the running server), `server.lock`, `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](#secrets-for-agents)), `worktrees/` (the agents' own git worktrees, see [Own worktree per agent](#own-worktree-per-agent)), and `bin/` (the login copies). The token file, the stored output, and the key file are readable only by your OS user.
+The folder holds `office.db` (the office), `token` (the office token), `server.json` (the port of the running server), `server.lock`, `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](#secrets-for-agents)), `secret-office-id` (the name of this office in the keyring), `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Own worktree per agent](#own-worktree-per-agent)), and `bin/` (the login copies). The token file, the stored output, and the key file are readable only by your OS user.
 
 The server accepts `--data-folder <path>` to use another folder. A server started at login always uses the default folder.
 
@@ -358,9 +371,15 @@ Before a session of `claude` or `codex` starts, the office asks the CLI whether 
 
 The office shows at most one line of what the CLI printed, at most 200 characters, with control characters made visible. It never shows or keeps the output of a signed-in answer.
 
+### Status from CLI hooks
+
+For an agent whose CLI is `claude`, the office takes the status from the hooks of the CLI, not from a guess on the output. The office starts the session with its own settings file, which holds report-only hooks. It keeps the file in the `hooks/` folder of the data folder, never in the configuration of the CLI, and your own hooks and settings stay in effect. The status shows within about a second when a turn ends, and a request for permission shows as "asks permission". The details of the agent show the status source, `exact`, `estimated`, or `late`. The other CLIs use the quiet period.
+
+The setting is on by default. To turn it off, open "Status from CLI hooks" in the "Settings" view. A client can use `settings.set` and the key `hook_status` (`on` or `off`). A change applies from the next session start of each agent. When an agent's command or additions already pass a settings option to `claude`, the office adds no file and the session stays estimated.
+
 ## Calling the office from an agent
 
-While an agent's session runs, office-harness gives that session three environment variables. They are additions to the session environment only; office-harness writes nothing to the configuration of the CLI.
+While an agent's session runs, office-harness gives that session three environment variables. A `claude` session with the status hooks on gets a fourth, `OFFICE_HARNESS_HOOK_SECRET`, which only authorizes its own status reports. They are additions to the session environment only; office-harness writes nothing to the configuration of the CLI.
 
 | Variable | Value |
 | -------- | ----- |
@@ -412,7 +431,7 @@ An agent creates a temp below it with `agent.create` and the fields `"temp": tru
 office-harnessd agent-call agent.create '{"name":"docs","command":"claude","role":{"kind":"member"},"temp":true,"objective":"update the changelog and report done"}'
 ```
 
-An agent also creates, starts, and stops agents below it, starts new tasks on them, and sends them directives; the protocol contract lists the request shapes. Every other request type is refused, and the refusal names the rule: an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that you granted to it. A CEO or a team lead agent may also read and change the board (see [The board for agents](#the-board-for-agents)).
+An agent also creates, starts, and stops agents below it, starts new tasks on them, and sends them directives; the protocol contract lists the request shapes. Every other request type is refused, and the refusal names the rule: an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that you granted to it. A CEO or a team lead agent may also read and change the board (see [The board for agents](#the-board-for-agents)) and the schedules of its own subtree (see [Schedules made by agents](#schedules-made-by-agents)).
 
 A hold or a limit can refuse these requests as well. The answer is `refused`, and its message is one of these, checked after the rules above in this order:
 
@@ -428,7 +447,7 @@ An agent acts only within its own descendants: the agents under it in the tree. 
 
 ## Secrets for agents
 
-Open **Secrets** next to **Limits** to save an API key once and let running agents read it without a restart. You give a secret a name such as `OPENAI_API_KEY` and a value of at least 8 bytes, and grant it to each agent that may read it. A grant belongs to one agent: it passes to no parent, child, or later agent. The value is write-only. The dialog never shows it again; to change it, save a new value under the same name, and every agent reads the new value at its next read. For each grant the dialog shows the version the agent read last, so you see which agents are behind after a rotation. Deleting a secret removes it and its grants at once; revoking a grant applies at the agent's next read.
+Open the **Secrets** section of the **Settings** view to save an API key once and let running agents read it without a restart. You give a secret a name such as `OPENAI_API_KEY` and a value of at least 8 bytes, and grant it to each agent that may read it. A grant belongs to one agent: it passes to no parent, child, or later agent. The value is write-only. The section never shows it again; to change it, save a new value under the same name, and every agent reads the new value at its next read. For each grant the section shows the version the agent read last, so you see which agents are behind after a rotation. Deleting a secret removes it and its grants at once; revoking a grant applies at the agent's next read.
 
 The office keeps every value sealed (an authenticated cipher, a fresh nonce for each save, bound to the secret's name and version). The key that seals them is kept outside `office.db`:
 
@@ -439,7 +458,7 @@ The office keeps every value sealed (an authenticated cipher, a fresh nonce for 
 | Linux   | The Secret Service of your login session (GNOME Keyring, KWallet), when one answers. |
 | Any     | `secrets.key` in the data folder, readable only by your OS user, when no keyring takes the key (for example a headless Linux machine). |
 
-The choice is made once, when you save the first secret, and the dialog says which one it is (`Stored with: OS keyring` or `Stored with: key file`). If a keyring is locked or its entry is gone, the dialog says `Locked` with the reason, reads and saves are refused, and nothing is overwritten; it works again when the keyring returns. **Reset** removes every secret and the key, after a confirmation, for a key that is lost for good.
+The choice is made once, when you save the first secret, and the section says which one it is (`Stored with: OS keyring` or `Stored with: key file`). If a keyring is locked or its entry is gone, the section says `Locked` with the reason, reads and saves are refused, and nothing is overwritten; it works again when the keyring returns. **Reset** removes every secret and the key, after a confirmation, for a key that is lost for good.
 
 An agent asks for what it may read with `secret.available` and reads one value with `secret.get`:
 
@@ -451,6 +470,16 @@ office-harnessd agent-call secret.get '{"name":"OPENAI_API_KEY"}' --value-only |
 `--value-only` prints the value alone, with no line break, and prints nothing to standard output on an error. Hand the value to a tool through standard input or a file descriptor, never as an argument: a command line is stored for the sweep of leftover processes and shown in the CLI's own transcript. Every read, and every refusal, is in the agent's action record with the name and the version, never the value. A hold refuses a read, and the limit `reads of secrets by one agent` (default 20 per 60 seconds) applies.
 
 What the office does with a value besides sealing it: it replaces each exact occurrence of a saved value by `[secret NAME]` in the output it stores and replays, in the stored command lines of processes, in the action record, in notifications and Needs you items, and in the text agents send in directives, reports, task texts, and the names and objectives of new agents; template exports never hold a secret. It does not change the live terminal you watch, a value that an agent changed (for example base64), or what a CLI keeps in its own transcript. A value that an agent has read is in the agent's hands: revoke the grant and save a new value. The server asks the OS not to write a memory dump of itself (Linux and macOS); Windows has no per-process switch for that. A program that runs as you can read the keyring and the key file, as it can read the office token. The full threat model is in `specs/changes/archive/0026-agent-secrets/SPEC.md`.
+
+## The task board
+
+Open the "Tasks" view for the board of the office. It has four columns in a fixed order: To do, Doing, Blocked, and Done. A card has a title (at most 200 characters), a note (at most 8,192 characters), a status, and an optional project and assignee. The office keeps at most 200 cards.
+
+- Choose "New card" in a column to add a card. Open a card to read or edit it. Move a card by pointer drop, or with the keyboard to the previous column, the next column, or any column from the card's action list. Delete asks first.
+- The project choice of the panel also filters the board. A card with no project shows under "All projects".
+- Every card shows who changed it last, as text: you, an agent, or the office. A change shows in every open window within 2 seconds. A change that is based on an older version of a card is refused, and your typed text stays in the form.
+- Titles and notes show as plain text. Control characters show as visible symbols.
+- Deleting a project or an agent clears that link on its cards. The cards stay.
 
 ## The board for agents
 
@@ -469,11 +498,26 @@ office-harnessd agent-call board.delete '{"card_id":"<card id>","expected_versio
 
 A hold on the agent or on the office refuses every board request. The limit `board changes by one agent` (default 20 per 60 seconds) counts each change that the office keeps; a read, a refused change, and a change that keeps nothing count none. Each card shows its last changer to you as text: you, the agent by the name it had at the change, or the office when it cleared a link to an agent or a project that was deleted. A delete by an agent is in that agent's action record with the card's title, and every open window says once that the agent deleted the card. An agent change types nothing into any terminal.
 
+## Schedules made by agents
+
+An agent whose role is CEO or team lead reads schedules and makes, edits, switches, and deletes schedules of its own subtree with the helper. A member agent, an agent with no role, `schedule.run_now`, and `schedule.history` stay refused, and the action record keeps the refusal.
+
+```sh
+office-harnessd agent-call schedule.list
+office-harnessd agent-call schedule.save '{"name":"nightly","text":"run the tests","target_agent_id":"<agent id>","repeat":{"kind":"daily","time":"09:00"},"on":true}'
+office-harnessd agent-call schedule.switch '{"schedule_id":"<schedule id>","on":false,"expected_version":2}'
+office-harnessd agent-call schedule.delete '{"schedule_id":"<schedule id>","expected_version":2}'
+```
+
+The target of such a schedule, or the parent of its new temp, must be the agent or one of its descendants. A change that names an older version than the stored one is refused. An agent switches on only a schedule that an agent made. If an agent changes the target, parent, or text of one of your schedules, the schedule switches off. Before each run the office checks the maker again: when the maker is gone, is no longer a CEO or team lead, or the target left its subtree, the office switches the schedule off, says why, and notifies you. Each change adds one action record entry and one notification, and no Needs you item.
+
+Turn the "Schedules made by agents" switch of the "Safety" view off, or set `agents_manage_schedules` to `off`, to refuse all of this. The office then switches off every schedule that an agent made, and only you switch them on again. Two more settings limit it: `limit_schedule_changes_per_agent` (10 per 60 seconds by default) and `limit_schedules_per_agent` (10 by default, 1 to 50). A hold refuses these requests like any agent-made action.
+
 ## Known limits
 
 - A server that the OS starts at login has no `DISPLAY` or `WAYLAND_DISPLAY` variable, so the agents that it runs get none. A CLI can then lose clipboard and browser-open features.
 - The installers are not signed (see [Install](#install)).
-- The hands-on checks on macOS and Windows are still open. CI runs the automated tests on all three OSes, but nobody has used the installers by hand on macOS or Windows yet. The QA status is in [the QA report](specs/changes/archive/0001-office-server-and-terminal/qa-report.md).
+- The hands-on checks on macOS and Windows are still open. CI runs the Rust tests on all three OSes and the webview tests on Linux, but nobody has used the installers by hand on macOS or Windows yet. The QA status is in [the QA report](specs/changes/archive/0001-office-server-and-terminal/qa-report.md).
 - Windows stops an agent with `taskkill /T /F`. It can miss a child process whose parent already ended.
 - The quiet period and the output limit apply after a server restart.
 - After an unclean stop of the server, a CLI that ignores the terminal hang-up can keep running until the next server start. The `opencode` background service does. The next start ends it (see [Resume interrupted agents](#resume-interrupted-agents)). On macOS and on a Linux kernel before 5.3, no process handle exists, so a process that exits and whose id is reused in the short time before the end could be ended by mistake.
@@ -497,13 +541,14 @@ The `justfile` in the repository root runs every project command. Install [just]
 | Command | What it runs |
 |---|---|
 | `just setup` | `bun install --frozen-lockfile` |
+| `just sidecar` | builds the server program that the desktop app needs |
 | `just dev` | builds the sidecar, then `bun run tauri dev` |
 | `just build` | `bun run tauri build --no-bundle` |
-| `just test` | the Rust tests and the webview unit tests |
+| `just test` | the Rust tests and the webview unit tests (`just test-rust`, `just test-web`) |
 | `just e2e-install` | installs Chromium and its system packages for Playwright (it calls `sudo`, so it does not work on NixOS) |
 | `just e2e` | Playwright |
-| `just lint` | the Rust format and clippy checks, the boundary check, and the webview checks |
-| `just fmt` | `cargo fmt --all` and Prettier on the webview |
+| `just lint` | the Rust format and clippy checks, the boundary check, and the webview checks (`just lint-rust`, `just boundaries`, `just lint-web`) |
+| `just fmt` | `cargo fmt --all` and Prettier on the webview (`just fmt-web`) |
 | `just check` | every step of the Linux CI job, in its order |
 | `just clean` | removes the build output |
 
