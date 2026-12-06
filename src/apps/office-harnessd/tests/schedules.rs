@@ -305,6 +305,23 @@ impl World {
             .collect()
     }
 
+    /// Waits until `count` notifications of the schedule event exist: the
+    /// history row of a run is settled before its notification is made.
+    async fn wait_for_schedule_notifications(&mut self, count: usize) -> Vec<Value> {
+        let deadline = Instant::now() + RESULT_LIMIT;
+        loop {
+            let notifications = self.schedule_notifications().await;
+            if notifications.len() >= count {
+                return notifications;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{count} notifications: {notifications:?}"
+            );
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
     /// Boxed, because the world is large and the lint for large futures
     /// would otherwise ask for a box at each call.
     fn stop(self) -> Later<()> {
@@ -747,7 +764,7 @@ async fn a_stopped_target_gives_skipped_runs_one_notice_and_a_new_one_after_a_su
     world.time.advance(HOUR + SECOND);
     world.wait_for_runs(&id, 7).await;
 
-    assert_eq!(world.schedule_notifications().await.len(), 2);
+    assert_eq!(world.wait_for_schedule_notifications(2).await.len(), 2);
     world.stop().await;
 }
 
