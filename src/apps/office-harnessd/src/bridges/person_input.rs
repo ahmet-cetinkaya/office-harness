@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use kernel::AgentId;
@@ -36,6 +36,7 @@ struct TerminalInput {
 pub struct PersonInput {
     terminals: Arc<Mutex<HashMap<AgentId, TerminalInput>>>,
     waits: WaitTracker,
+    typing_pause: Arc<OnceLock<Duration>>,
 }
 
 impl PersonInput {
@@ -51,6 +52,19 @@ impl PersonInput {
     #[must_use]
     pub fn wait_tracker(&self) -> &WaitTracker {
         &self.waits
+    }
+
+    /// Replaces the typing pause for every clone; tests shorten it. The
+    /// first call stays.
+    pub fn set_typing_pause(&self, typing_pause: Duration) {
+        let _ = self.typing_pause.set(typing_pause);
+    }
+
+    fn typing_pause(&self) -> Duration {
+        self.typing_pause
+            .get()
+            .copied()
+            .unwrap_or(PERSON_TYPING_PAUSE)
     }
 
     fn locked(&self) -> MutexGuard<'_, HashMap<AgentId, TerminalInput>> {
@@ -137,7 +151,7 @@ impl PersonInput {
         };
         let typed_recently = terminal
             .last_input
-            .is_some_and(|at| now.duration_since(at) < PERSON_TYPING_PAUSE);
+            .is_some_and(|at| now.duration_since(at) < self.typing_pause());
         typed_recently || terminal.has_waiting_text(current_run)
     }
 

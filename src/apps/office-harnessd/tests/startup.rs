@@ -9,6 +9,13 @@ use agent_domain::value_objects::{SettingKey, Settings};
 use office_harnessd::bootstrap::{self, Services};
 use office_harnessd::config::Config;
 use support::{agent_named, config_in};
+#[cfg(unix)]
+use {
+    serde_json::json,
+    std::time::{Duration, Instant},
+    support::fake_cli::FakeClis,
+    support::server_process::{connect, spawn_server, wait_until_started},
+};
 
 fn start_server_state(config: &Config) -> Services {
     let log = bootstrap::open_log(config).expect("log");
@@ -164,4 +171,80 @@ fn the_office_connection_zeroes_freed_content() {
         .query_row("PRAGMA secure_delete", [], |row| row.get(0))
         .expect("pragma");
     assert_eq!(secure_delete, 1);
+}
+
+/// 0001 SC-004 up to the server: the start after a machine restart and login
+/// is a start on the old data folder. Whether the login starts the server at
+/// all stays a check on a real machine.
+#[cfg(unix)]
+const READY_LIMIT: Duration = Duration::from_secs(60);
+#[cfg(unix)]
+const SAVED_OUTPUT: &str = "saved-output-marker";
+#[cfg(unix)]
+const SNAPSHOT_HEADER_BYTES: usize = 17;
+#[cfg(unix)]
+const SETTING_KEY: &str = "stop_grace_ms";
+#[cfg(unix)]
+const SETTING_VALUE: &str = "2500";
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_server_started_on_an_office_folder_answers_an_authenticated_client_within_a_minute_with_all_data()
+ {
+    let folder = tempfile::tempdir().expect("folder");
+    let work_folder = tempfile::tempdir().expect("work folder");
+    let config = config_in(&folder);
+    let clis = FakeClis::new();
+    let _ = clis.login_setup();
+    clis.add("member-cli", &format!("echo {SAVED_OUTPUT}"));
+    let first_server = spawn_server(&config, &clis);
+    wait_until_started(&config, 1).await;
+    let mut first_client = connect(&config).await;
+    let created = first_client
+        .ask(
+            "agent.create",
+            json!({"name": "Ana", "command": "member-cli", "working_folder": work_folder.path()}),
+        )
+        .await;
+    let agent = created["result"]["id"].as_str().expect("id").to_owned();
+    first_client.start(&agent).await;
+    first_client.wait_for_status(&agent, "exited").await;
+    first_client.set_setting(SETTING_KEY, SETTING_VALUE).await;
+    // A kill leaves the old `server.json` behind, as a machine restart does.
+    drop(first_client);
+    drop(first_server);
+
+    let started_at = Instant::now();
+    let _second_server = spawn_server(&config, &clis);
+    wait_until_started(&config, 2).await;
+    let mut client = connect(&config).await;
+    let listed = client.ask("agent.list", json!({})).await;
+    let ready_after = started_at.elapsed();
+
+    assert_eq!(listed["ok"], true, "{listed}");
+    assert!(
+        ready_after < READY_LIMIT,
+        "ready after {ready_after:?}, the limit is {READY_LIMIT:?}"
+    );
+    let names: Vec<&str> = listed["result"]
+        .as_array()
+        .expect("agents")
+        .iter()
+        .filter_map(|listed_agent| listed_agent["name"].as_str())
+        .collect();
+    assert_eq!(names, ["Ana"]);
+    let stored = client
+        .ask("settings.get", json!({"key": SETTING_KEY}))
+        .await;
+    assert_eq!(stored["result"]["value"], SETTING_VALUE, "{stored}");
+    let attached = client
+        .ask(
+            "terminal.attach",
+            json!({"agent_id": agent, "cols": 80, "rows": 24}),
+        )
+        .await;
+    assert_eq!(attached["ok"], true, "{attached}");
+    let frame = client.wire.receive_binary().await;
+    let output = String::from_utf8_lossy(&frame[SNAPSHOT_HEADER_BYTES..]).into_owned();
+    assert!(output.contains(SAVED_OUTPUT), "{output}");
 }
