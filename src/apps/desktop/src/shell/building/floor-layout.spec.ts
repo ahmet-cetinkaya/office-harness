@@ -57,13 +57,13 @@ describe("floorLayout", () => {
     expect(layout.officeColumns).toBe(1);
   });
 
-  test("the CEO floor is pinned at a floor area of 508 px and not at 507 px", () => {
-    expect(CEO_PIN_MIN_HEIGHT).toBe(508);
+  test("the CEO floor is pinned at a floor area of 514 px and not at 513 px", () => {
+    expect(CEO_PIN_MIN_HEIGHT).toBe(514);
     expect(
-      floorLayout({ regionWidth: 689, floorAreaHeight: 508 }).isCeoPinned,
+      floorLayout({ regionWidth: 689, floorAreaHeight: 514 }).isCeoPinned,
     ).toBe(true);
     expect(
-      floorLayout({ regionWidth: 689, floorAreaHeight: 507 }).isCeoPinned,
+      floorLayout({ regionWidth: 689, floorAreaHeight: 513 }).isCeoPinned,
     ).toBe(false);
   });
 });

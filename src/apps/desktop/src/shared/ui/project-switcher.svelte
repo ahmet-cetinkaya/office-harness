@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import SelectField from "./select-field.svelte";
+  import { COMPACT_FIELD_CLASS } from "./field-class";
 
   interface Props {
     projects: { id: string; name: string }[];
@@ -20,14 +20,24 @@
     })),
   ]);
 
-  function choose(next: string): void {
+  const id = $props.id();
+
+  function choose(event: Event & { currentTarget: HTMLSelectElement }): void {
+    const next = event.currentTarget.value;
     onchange(next === ALL_VALUE ? null : next);
   }
 </script>
 
-<SelectField
-  label="Project"
-  value={value ?? ALL_VALUE}
-  {options}
-  onchange={choose}
-/>
+<div>
+  <label for={id} class="sr-only">Project</label>
+  <select
+    {id}
+    value={value ?? ALL_VALUE}
+    class="{COMPACT_FIELD_CLASS} pr-8"
+    onchange={choose}
+  >
+    {#each options as option (option.value)}
+      <option value={option.value}>{option.label}</option>
+    {/each}
+  </select>
+</div>

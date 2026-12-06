@@ -7,11 +7,11 @@
     <path d="M32 12c-2-5 0-8 4-8" fill="none"/>
   </g>
   <g class="laptop-closed" stroke="#1d1d22" stroke-width="1.5" stroke-linejoin="round">
-    <rect x="19" y="52" width="26" height="5" rx="2" fill="#3b3f48"/>
+    <rect x="19" y="52" width="26" height="5" rx="2" style="fill: var(--lap-k)"/>
   </g>
   <g class="laptop-lit" stroke="#1d1d22" stroke-width="1.5" stroke-linejoin="round">
-    <rect x="21" y="40" width="22" height="13" rx="2" fill="#2b3038"/>
+    <rect x="21" y="40" width="22" height="13" rx="2" style="fill: var(--lap-b)"/>
     <rect class="screen" x="23.5" y="42.5" width="17" height="8" rx="1" fill="#f4e9a8" stroke="none"/>
-    <rect x="17" y="53" width="30" height="4" rx="2" fill="#3b3f48"/>
+    <rect x="17" y="53" width="30" height="4" rx="2" style="fill: var(--lap-k)"/>
   </g>
 </svg>
