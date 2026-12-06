@@ -10,6 +10,9 @@ const SERIOUS_IMPACTS = ["serious", "critical"];
 // Terminal frames carry the agent id as a UUID.
 const FRAME_AGENT_ID = "11111111-2222-4333-8444-555555555555";
 const CUT_SIGN = "…";
+// Header, Needs you banner, and tab list together leave the terminal at least
+// this share of the agent region's height at the 900 px test viewport.
+const MIN_TERMINAL_SHARE = 0.7;
 
 function agent(overrides: Partial<Agent> = {}): Agent {
   return {
@@ -72,7 +75,7 @@ test("with no agent selected the region asks for a selection", async ({
   await expectNoSeriousViolations(page);
 });
 
-test("a selected agent shows its header, line, tabs, and terminal", async ({
+test("a selected agent shows its header, tabs, and terminal", async ({
   page,
 }) => {
   await openOffice(page, {
@@ -94,9 +97,9 @@ test("a selected agent shows its header, line, tabs, and terminal", async ({
   await expect(
     region(page).getByRole("button", { name: "Hold agent" }),
   ).toBeVisible();
-  const line = region(page).getByRole("list", { name: "Agent summary" });
-  await expect(line).toContainText("Program claude");
-  await expect(line).toContainText("Working folder /work/ada");
+  await expect(
+    region(page).getByRole("list", { name: "Agent summary" }),
+  ).toHaveCount(0);
   await expect(region(page).getByRole("tab")).toHaveText([
     "Terminal",
     "Details",
@@ -110,6 +113,52 @@ test("a selected agent shows its header, line, tabs, and terminal", async ({
     region(page).getByRole("group", { name: "Live terminal of Ada" }),
   ).toBeVisible();
   await expectNoSeriousViolations(page);
+});
+
+test("the Details tab shows the agent summary line", async ({ page }) => {
+  await openOffice(page, {
+    agents: [agent()],
+    projects: [{ id: "p1", name: "Site", folder: "/work/site" }],
+  });
+  await page.getByRole("link", { name: "Agents" }).first().click();
+  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await region(page).getByRole("tab", { name: "Details" }).click();
+
+  const line = region(page).getByRole("list", { name: "Agent summary" });
+  await expect(line).toContainText("Program claude");
+  await expect(line).toContainText("Working folder /work/ada");
+});
+
+test("the header is one row and the terminal tab takes most of the region", async ({
+  page,
+}) => {
+  await openOffice(page, {
+    agents: [agent()],
+    needsYou: [waitingItem("agent-ada")],
+    readAgentDelayMs: 4_000,
+  });
+  await page.getByRole("link", { name: "Agents" }).first().click();
+  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await expect(
+    region(page).getByRole("region", { name: "Needs you" }),
+  ).toBeVisible();
+
+  const heading = await region(page)
+    .getByRole("heading", { name: "Ada", level: 2 })
+    .boundingBox();
+  const hold = await region(page)
+    .getByRole("button", { name: "Hold agent" })
+    .boundingBox();
+  const regionBox = await region(page).boundingBox();
+  const panelBox = await region(page).getByRole("tabpanel").boundingBox();
+  if (!heading || !hold || !regionBox || !panelBox) {
+    throw new Error("The agent region did not lay out.");
+  }
+  const centre = (box: { y: number; height: number }) => box.y + box.height / 2;
+  expect(Math.abs(centre(hold) - centre(heading))).toBeLessThan(heading.height);
+  expect(panelBox.height / regionBox.height).toBeGreaterThan(
+    MIN_TERMINAL_SHARE,
+  );
 });
 
 test("the tab list moves with the arrow keys and shows each body", async ({
@@ -144,6 +193,7 @@ test("a long working folder is cut with a sign and read in full", async ({
   await openOffice(page, { agents: [agent({ working_folder: folder })] });
   await page.getByRole("link", { name: "Agents" }).first().click();
   await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await region(page).getByRole("tab", { name: "Details" }).click();
 
   const line = region(page).getByRole("list", { name: "Agent summary" });
   await expect(line.getByText(CUT_SIGN)).toBeVisible();

@@ -32,7 +32,7 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 2. The app connects to the server. A new office shows "The office is empty". Choose "Create the first agent".
 3. Enter a name, a command (the CLI to run, for example `claude`), and a working folder. You can also choose a project.
 4. Select the agent and choose "Start agent".
-5. The terminal of the agent opens in the agent details. Type into it as in a normal terminal. Every key goes to the CLI, except the focus shortcut and the app shortcuts (`Ctrl+Shift+F1` to `Ctrl+Shift+F11` and `Ctrl+Shift+H`, described below), which leave the terminal for the app.
+5. The terminal of the agent opens in the Terminal tab of the agent region, on the right of the window. Type into it as in a normal terminal. Every key goes to the CLI, except the focus shortcut and the app shortcuts (`Ctrl+Shift+F1` to `Ctrl+Shift+F11` and `Ctrl+Shift+H`, described below), which leave the terminal for the app.
 6. To move focus from the terminal back to the rest of the app, press `Ctrl+Shift+F12`.
 7. Close the app when you want. The agents keep running and the server keeps recording their output.
 
@@ -76,7 +76,7 @@ Open the "Templates" view to see them. The view says "No template exists yet." w
 
 **Name patterns.** A pattern is the text that the office makes an agent name from. `{team}` becomes the name of the team, and `{n}` becomes the lowest number that makes the name unique. A pattern without `{n}` gets `-<number>` added only when the name is taken. An agent that you save as a template gets the pattern `<agent name>-{n}`. In a team template, the lead entry creates a team lead and each member entry creates members, whatever role the entry holds. A pattern with `{team}` needs a team: used for a direct creation without one, it is refused and names the pattern.
 
-**Save an agent as a template.** Open the agent details and choose "Save as template". The dialog copies the command, working folder, office additions, and role of the agent. Give the template a name and a pattern, then save. The agent does not change. You can also build an agent template from nothing with "New template" in the templates view.
+**Save an agent as a template.** Open the agent's Details tab in the agent region and choose "Save as template". The dialog copies the command, working folder, office additions, and role of the agent. Give the template a name and a pattern, then save. The agent does not change. You can also build an agent template from nothing with "New template" in the templates view.
 
 **Own worktree in a template.** The agent editor and each entry of a team template have an "own worktree" checkbox, off by default. A template file without the field imports with the choice off. "Save as template" copies the choice from an agent that has its own worktree, and writes the repository folder (with its subfolder) as the working folder, not the worktree folder. A template never stores the base or a branch name: each creation reads the base from the working folder and takes the next free branch name (`office-harness/<agent name>`, then `-2`, `-3`). Each agent that is made from an entry with the choice on gets its own branch and worktree. If the folder of such an entry is not inside a git repository, the office refuses the whole creation with "own worktree needs a git repository" beside the other reasons and creates nothing. If a late step fails, the office removes every agent, worktree, and branch that the creation made, without asking. The create dialog and the import preview show the choice as "Own worktree: yes" or "no".
 
@@ -102,7 +102,7 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 
 **Hold the office.** Open the "Safety" view and choose "Hold office". The view then says "Office on hold" as text and offers "Release office". The shortcut is `Ctrl+Shift+H` while the keyboard focus is in the panel. It also works inside a focused terminal: every key of the shortcut table leaves a terminal and is not sent to the CLI.
 
-**Hold one agent.** Open the agent details and choose the hold action. The agent and every agent under it are held. The agent's row says "on hold" as text. Choose the release action in the details to end it. Releasing the office does not release agent holds.
+**Hold one agent.** Select the agent and choose "Hold agent" in the header of the agent region. The agent and every agent under it are held. The agent's row says "on hold" as text. Choose "Release agent" in the same place to end it. Releasing the office does not release agent holds.
 
 **What a hold refuses.** While the office is on hold, the office refuses every agent-made `directive.send`, `agent.create`, `agent.start`, `agent.stop`, and `agent.new_task`. While one agent is on hold, the office refuses these actions when the held agent or an agent under it asks for them, and when the held agent or an agent under it is the target. The parent and the CEO of a held agent are refused too when they act on it. Each refusal reaches the asking agent as the answer to its request, and the action record keeps it.
 
@@ -137,7 +137,7 @@ Each agent row can show one more line under the last output line: the last task 
 
 **Where the text comes from.**
 - A directive that the office entered into the agent's terminal sets the text, from the time it arrived. A directive that the office refused sets nothing.
-- You can set, edit, or clear the text in the agent's details, in the "Task" section: choose "Set task" or "Edit task", type, and choose "Save task"; choose "Clear task" to remove it. The text can have at most 8,192 characters. Empty text clears it. This writes nothing to the terminal.
+- You can set, edit, or clear the text in the agent's Details tab, in the "Task" section: choose "Set task" or "Edit task", type, and choose "Save task"; choose "Clear task" to remove it. The text can have at most 8,192 characters. Empty text clears it. This writes nothing to the terminal.
 - A new task (the "Start new task" action) clears the text. Starting an agent, continuing a session, and a restart of the server keep it.
 - The office never reads the text from terminal output, prompts, or window titles.
 
@@ -159,7 +159,7 @@ Two agents that work in one git repository folder change the same files. To keep
 - The office runs git without hooks and without asking for credentials, and it writes no git configuration. Checkout filters that your repository configures, such as Git LFS, still run during the checkout, as in your own checkout, and can download files. Later reads, such as the change count before a delete, run no filter; a file that only a filter changes, such as a Git LFS file, can then count as changed.
 - Only you can turn the choice on for an agent. An agent that another agent creates gets no own worktree, except a temp (an agent for one job), which gets one by default when its folder is in a git repository.
 
-**In the details.** The agent's details show its branch, its base, and the worktree folder. If the worktree folder is gone or no longer linked to its repository (for example after you moved the repository), the agent does not start and says why.
+**In the details.** The agent's Details tab shows its branch, its base, and the worktree folder. If the worktree folder is gone or no longer linked to its repository (for example after you moved the repository), the agent does not start and says why.
 
 **At delete.** Deleting an agent with an own worktree asks once, for the agent and every descendant that the delete covers, whether to keep or remove the worktrees. Keep is the default.
 - **Keep:** the folder and the branch stay, and the office shows where they are. From then on they are yours; the office does not manage them.
@@ -183,7 +183,7 @@ The shapes of the requests are in [the worktree protocol](specs/changes/archive/
 
 ## Browse an agent's files
 
-To review what an agent did, choose "Browse files" in its details. A read-only view of the folder the agent starts in (its working folder, its own worktree, or its project's folder) opens with three tabs:
+To review what an agent did, open the Files tab of the agent region. A read-only view of the folder the agent starts in (its working folder, its own worktree, or its project's folder) opens with three tabs:
 
 - **Files:** the folder as a tree, folders first. Open a file to read it with line numbers.
 - **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed.
@@ -233,7 +233,7 @@ Open the "Idle sleep" section of the "Settings" view. Turn the switch on and set
 - **Warning:** a sleep also ends every program that the CLI started and that still runs, such as a background task or a development server. The office does not detect these programs, and their work is lost.
 - An asleep agent stays asleep when the server restarts and when you turn idle sleep off. It is not listed in **Resume interrupted**. Nothing starts it except your action.
 
-To wake an agent, give its terminal view keyboard focus and press Enter, or press **Wake** in the terminal view or in the agent's details. No other key reaches the CLI while the agent is asleep. The office continues the last session. When the CLI cannot continue it, the office starts one new session with the reason. When a continued session ends within 20 seconds, the office starts one new session. When that session also ends within 20 seconds, the office puts the agent on hold with the reason and notifies you once, as it does for a resume. The result shows as text in the details and in the terminal view. A hold does not stop a wake, and the hold stays. The wake is in the action record with you as actor.
+To wake an agent, give its terminal view keyboard focus and press Enter, or press **Wake** in the terminal view or in the agent's Details tab. No other key reaches the CLI while the agent is asleep. The office continues the last session. When the CLI cannot continue it, the office starts one new session with the reason. When a continued session ends within 20 seconds, the office starts one new session. When that session also ends within 20 seconds, the office puts the agent on hold with the reason and notifies you once, as it does for a resume. The result shows as text in the details and in the terminal view. A hold does not stop a wake, and the hold stays. The wake is in the action record with you as actor.
 
 A directive or a report to an agent that is asleep, or is going to sleep, is refused. The answer says that the agent is not running because it is asleep. The refusal is in the action records.
 

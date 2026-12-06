@@ -47,33 +47,38 @@
   }
 </script>
 
+<!-- One row keeps the terminal below as tall as it can be; it wraps when the
+     region is narrow. -->
 <header class="flex flex-col gap-2">
-  <h2
-    id="agent-heading"
-    tabindex="-1"
-    class="text-xl font-semibold break-words text-fg"
-  >
-    {agent.name}
-  </h2>
-  <p class="flex flex-wrap gap-x-2 text-sm text-fg">
-    <!-- A live region, so a screen reader hears "Stopping" at once. -->
-    <span role="status">{shownStatusText(agent, isStopping)}</span>
-    {#if isOnHold}
-      <span class="text-mut">{AGENT_ON_HOLD_TEXT}</span>
-    {/if}
-  </p>
-  <div class="flex flex-wrap gap-3">
-    {#if isRunning}
-      <Button
-        disabled={isBusy || isStopping}
-        onclick={() => (isConfirmingStop = true)}
-      >
-        Stop agent
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <h2
+      id="agent-heading"
+      tabindex="-1"
+      class="min-w-0 text-xl font-semibold break-words text-fg"
+    >
+      {agent.name}
+    </h2>
+    <p class="flex min-w-0 flex-1 flex-wrap gap-x-2 text-sm text-fg">
+      <!-- A live region, so a screen reader hears "Stopping" at once. -->
+      <span role="status">{shownStatusText(agent, isStopping)}</span>
+      {#if isOnHold}
+        <span class="text-mut">{AGENT_ON_HOLD_TEXT}</span>
+      {/if}
+    </p>
+    <div class="flex flex-wrap gap-2">
+      {#if isRunning}
+        <Button
+          variant="secondary"
+          disabled={isBusy || isStopping}
+          onclick={() => (isConfirmingStop = true)}
+        >
+          Stop agent
+        </Button>
+      {/if}
+      <Button variant="secondary" onclick={isOnHold ? onrelease : onhold}>
+        {isOnHold ? "Release agent" : "Hold agent"}
       </Button>
-    {/if}
-    <Button variant="secondary" onclick={isOnHold ? onrelease : onhold}>
-      {isOnHold ? "Release agent" : "Hold agent"}
-    </Button>
+    </div>
   </div>
   {#if holdFailure !== null}
     <FailureMessage lead="The hold did not change." message={holdFailure} />

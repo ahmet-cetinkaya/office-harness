@@ -18,22 +18,23 @@
   }
 </script>
 
+<!-- One line with Dismiss at its end, so the terminal below keeps its height. -->
 <section
   aria-label="Needs you"
-  class="flex flex-col gap-2 rounded-md border border-line bg-card p-3 text-sm text-fg"
+  class="flex flex-col gap-2 rounded-md border border-line bg-card px-3 py-1 text-sm text-fg"
 >
-  <p>
-    <strong>Needs you</strong>
-    <span class="text-mut">{row.wait}</span>
-  </p>
-  <p>{row.event}</p>
-  {#if failure !== null}
-    <FailureMessage lead="The item did not leave." message={failure} />
-  {/if}
-  <div>
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <p class="min-w-0 flex-1 break-words">
+      <strong>Needs you</strong>
+      <span class="text-mut">{row.wait}</span>
+      <span>{row.event}</span>
+    </p>
     <Button variant="secondary" onclick={() => void dismiss()}>
       <span aria-hidden="true">Dismiss</span>
       <span class="sr-only">Dismiss the item of {row.agentName}</span>
     </Button>
   </div>
+  {#if failure !== null}
+    <FailureMessage lead="The item did not leave." message={failure} />
+  {/if}
 </section>

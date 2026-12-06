@@ -14,7 +14,6 @@
   import { TerminalView } from "../../modules/terminal";
   import { programOf, TAB_LABELS, tabAfterKey } from "./agent-region-model";
   import AgentHeader from "./agent-header.svelte";
-  import AgentLine from "./agent-line.svelte";
   import DetailsTab from "./details-tab.svelte";
   import NeedsYouBanner from "./needs-you-banner.svelte";
   import SettingsTab from "./settings-tab.svelte";
@@ -117,7 +116,6 @@
     onrelease={() => void showHoldResult(store.hold.releaseAgent(agent.id))}
     onstop={() => void store.office.controller.stopAgent(agent.id)}
   />
-  <AgentLine items={lineItems} />
   {#if needsYouRow !== null}
     <NeedsYouBanner row={needsYouRow} ondismiss={store.needsYou.dismiss} />
   {/if}
@@ -164,7 +162,7 @@
         />
       {/key}
     {:else if tab === "details"}
-      <DetailsTab {store} {agent} {hold} />
+      <DetailsTab {store} {agent} {hold} summary={lineItems} />
     {:else if tab === "settings"}
       <SettingsTab {store} {agent} bind:isDirty={isSettingsDirty} />
     {:else}
