@@ -1196,6 +1196,120 @@ async fn an_agent_stop_with_an_extra_field_is_refused_and_recorded() {
     office.serving.stop().await;
 }
 
+/// How many requests the criterion names (0002 SC-003).
+const DISALLOWED_REQUEST_COUNT: usize = 20;
+
+/// Requests that FR-008 does not allow a lead: acts on a stranger outside its
+/// subtree, acts on itself, types that are the person's, a type nobody knows,
+/// fields a type does not take, a smuggled actor, and roles its place cannot
+/// raise.
+fn disallowed_requests(lead: &str, stranger: &str, work_path: &str) -> Vec<(&'static str, Value)> {
+    let on = |agent: &str| json!({"agent_id": agent});
+    let create_with = |role: Value| json!({"name": "Cy", "command": "echo hi", "working_folder": work_path, "role": role});
+    vec![
+        ("agent.start", on(stranger)),
+        ("agent.stop", on(stranger)),
+        ("agent.new_task", on(stranger)),
+        (
+            "agent.create",
+            create_with(json!({"kind": "member", "parent_agent_id": stranger})),
+        ),
+        ("agent.start", on(lead)),
+        ("agent.new_task", on(lead)),
+        ("agent.stop", on(lead)),
+        ("agent.delete", on(stranger)),
+        (
+            "team.create",
+            json!({"name": "Rogue", "lead_agent_id": stranger}),
+        ),
+        ("hierarchy.tree", json!({})),
+        ("agent.list", json!({})),
+        (
+            "settings.set",
+            json!({"key": "agent_schedules", "value": "on"}),
+        ),
+        ("project.create", json!({"name": "Rogue"})),
+        ("template.list", json!({})),
+        ("server.stop", json!({})),
+        ("schedule.run_now", json!({"schedule_id": stranger})),
+        ("agent.frobnicate", on(stranger)),
+        (
+            "agent.stop",
+            json!({"agent_id": stranger, "include_descendants": true}),
+        ),
+        (
+            "agent.start",
+            json!({"agent_id": stranger, "actor": "person"}),
+        ),
+        ("agent.create", create_with(json!({"kind": "lead"}))),
+    ]
+}
+
+/// SC-003: 20 requests that FR-008 does not allow are all refused, all show
+/// in the action record with the lead as actor and a reason, and change
+/// nothing.
+#[tokio::test]
+async fn twenty_disallowed_agent_requests_are_all_refused_recorded_and_change_nothing() {
+    let office = Office::open().await;
+    office
+        .clis
+        .add("lead-cli", &call_script(office.records_path(), &[]));
+    let mut client = office.client().await;
+    let lead = client.create_agent(&office, "Lead", "lead-cli", None).await;
+    let stranger = client
+        .create_agent(&office, "Stranger", "lead-cli", None)
+        .await;
+    place_lead_with_team(&office, &lead, "The Team");
+    client.start(&lead).await;
+    let (credential, server_file) = session_environment(office.records_path()).await;
+    let rows_before = list_rows(&mut client).await;
+    let tree_before = client.ask("hierarchy.tree", json!({})).await["result"].clone();
+
+    let requests = disallowed_requests(&lead, &stranger, office.work_path());
+    assert_eq!(requests.len(), DISALLOWED_REQUEST_COUNT);
+    let mut reasons = Vec::new();
+    for (kind, body) in &requests {
+        let outcome = call_as_session(&credential, &server_file, kind, &body.to_string()).await;
+        let answer = refusal_of(&outcome);
+        assert_eq!(answer["ok"], false, "{kind}: {answer}");
+        let code = answer["error"]["code"].as_str().expect("code");
+        assert!(["refused", "invalid"].contains(&code), "{kind}: {answer}");
+        reasons.push(
+            answer["error"]["message"]
+                .as_str()
+                .expect("message")
+                .to_owned(),
+        );
+    }
+
+    let entries = actions_of(&mut client, &lead).await;
+    let refusals: Vec<&Value> = entries
+        .iter()
+        .filter(|entry| entry["action"] == "refused")
+        .collect();
+    assert_eq!(refusals.len(), DISALLOWED_REQUEST_COUNT, "{entries:?}");
+    for refusal in &refusals {
+        assert_eq!(
+            refusal["actor"],
+            json!(format!("agent:{lead}")),
+            "{refusal}"
+        );
+    }
+    for reason in &reasons {
+        assert!(
+            refusals
+                .iter()
+                .any(|refusal| refusal["result"].as_str() == Some(reason.as_str())),
+            "no record carries the reason {reason:?}: {refusals:?}"
+        );
+    }
+    assert_eq!(list_rows(&mut client).await, rows_before);
+    let tree_after = client.ask("hierarchy.tree", json!({})).await;
+    assert_eq!(tree_after["result"], tree_before);
+
+    office.serving.stop().await;
+}
+
 /// A lead starts its member over agent-call (FR-008): the answer is the
 /// session the start made, the member runs, and the record keeps the start
 /// with the lead as the actor.

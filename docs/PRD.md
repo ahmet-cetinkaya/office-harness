@@ -2,15 +2,15 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.3 |
-| Date | 2026-11-15 |
-| Status | Draft for the owner's approval. The MVP scope, stack, and architecture are chosen. Spec 0001 is approved. The 0001 plan is reviewed and waits for approval. No product code exists yet. |
+| Version | 0.6 |
+| Date | 2026-12-06 |
+| Status | The MVP specs 0001, 0002, 0003, and 0005 are shipped and archived. The section 9 acceptance is not met yet: on Linux 24 of 29 success criteria pass and 5 have no evidence, and no macOS or Windows hands-on run exists. See [mvp-readiness.md](mvp-readiness.md). |
 | First user | The owner, a developer who runs many AI agent CLIs |
 | First goal | Run, watch, and steer every agent of the owner from one window, on his own machines |
 | Long-term possibility | An open-source tool for other developers who run many agents |
 | License | AGPL-3.0-or-later (D-06) |
 | Architecture | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Behavior specs | [`specs/changes/`](../specs/changes/): 0001 office server and terminal (approved), 0002 agent hierarchy (draft), 0003 panel practicality (draft) |
+| Behavior specs | [`specs/`](../specs/) holds the living specs, and [`specs/changes/archive/`](../specs/changes/archive/) holds the archived changes: 0001 office server and terminal, 0002 agent hierarchy, 0003 panel practicality, and 0005 office scene (shipped) |
 
 ## 1. Product summary
 
@@ -238,3 +238,4 @@ Approving this PRD does not start development. Each change starts when its spec 
 | 0.3 | 2026-11-15 | Restructured: confirmed facts and assumptions, prior art, user stories, scope by release with spec links, screens and flow, agent states and rules, data concepts, quality targets, MVP acceptance, success measures, phases, and a decision log. Architecture and license recorded. |
 | 0.4 | 2026-11-17 | Specs 0004 and 0005 approved; 0005 moved into the MVP (built after 0003), 0004 post-MVP, R5 machines (0006) deferred. D-11 settled by 0004's approved Clarifications. |
 | 0.5 | 2026-11-30 | Section 4.1: the window is the main interface, and a later view opens in the window as a middle view (spec 0031, draft). |
+| 0.6 | 2026-12-06 | Status: specs 0001, 0002, 0003, and 0005 are shipped and archived. The MVP readiness report, [mvp-readiness.md](mvp-readiness.md), records the evidence for section 9. |
