@@ -39,6 +39,10 @@ impl SettingsRepository {
                     // and is kept (0008 D6).
                     Err(AgentError::ReservedShortcut { .. })
                         if key == SettingKey::FocusShortcut => {}
+                    // Shortcut changes that this version cannot read (an
+                    // action it does not know) fall back to the defaults.
+                    Err(AgentError::InvalidShortcuts { .. } | AgentError::TooLarge { .. })
+                        if key == SettingKey::AppShortcuts => {}
                     stored => stored?,
                 }
             }

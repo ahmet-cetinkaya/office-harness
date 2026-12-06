@@ -72,6 +72,31 @@ const SCHEDULES_PER_AGENT_MAX: u32 = 50;
 /// The longest stored text of one setting, in bytes (0003 data model).
 const LAST_VIEW_MAX_BYTES: usize = 1_024;
 
+/// The largest `app_shortcuts` text; every action with long keys fits.
+const APP_SHORTCUTS_MAX_BYTES: usize = 4_096;
+
+/// The actions of the desktop's shortcut table that `app_shortcuts` may change.
+const SHORTCUT_ACTION_IDS: [&str; 15] = [
+    "focus",
+    "region_next",
+    "region_previous",
+    "agent_1",
+    "agent_2",
+    "agent_3",
+    "agent_4",
+    "agent_5",
+    "agent_6",
+    "agent_7",
+    "agent_8",
+    "agent_9",
+    "switcher",
+    "jump",
+    "office_hold",
+];
+
+/// The action whose keys lead out of a terminal, which never goes without keys.
+const FOCUS_ACTION_ID: &str = "focus";
+
 /// The jump key of the Needs you queue (0008 D5), the one reserved key that a
 /// focus shortcut stored before 0008 may still hold.
 const JUMP_SHORTCUT: &str = "Ctrl+Shift+F11";
@@ -105,7 +130,7 @@ static RESERVED_SHORTCUTS_PARSED: LazyLock<Vec<(&'static str, &'static str, Stri
     });
 
 const KEY_SEPARATOR: char = '+';
-const MODIFIER_NAMES: [&str; 5] = ["ctrl", "control", "alt", "shift", "meta"];
+const MODIFIER_NAMES: [&str; 6] = ["ctrl", "control", "alt", "shift", "meta", "cmd"];
 
 /// One key combination in the canonical form `ctrl+shift+f1`, the form the
 /// desktop's `parseShortcut` reads: modifiers first, lowercase, trimmed, with
@@ -123,14 +148,21 @@ fn normalized_shortcut(text: &str) -> Option<String> {
     }
     // The desktop reads only these exact tokens as flags; "control" is a
     // modifier name for key rejection, but it does not set the ctrl flag.
+    // "cmd" is the desktop's other name for "meta".
+    let has = |name: &str| {
+        parts
+            .iter()
+            .any(|part| part == name || (name == "meta" && part == "cmd"))
+    };
     let mut normalized: Vec<String> = ["ctrl", "alt", "shift", "meta"]
-        .iter()
-        .filter(|name| parts.iter().any(|part| part == **name))
-        .map(|name| (*name).to_owned())
+        .into_iter()
+        .filter(|name| has(name))
+        .map(str::to_owned)
         .collect();
     normalized.push(match key.as_str() {
         "esc" => "escape".to_owned(),
         "space" => " ".to_owned(),
+        "up" | "down" | "left" | "right" => format!("arrow{key}"),
         _ => key,
     });
     Some(normalized.join(&KEY_SEPARATOR.to_string()))
@@ -162,6 +194,8 @@ pub struct Settings {
     pub schedule_cap: u32,
     pub agents_manage_schedules: bool,
     pub limit_schedules_per_agent: u32,
+    /// The person's shortcut changes as JSON, action id to keys; "" holds none.
+    pub app_shortcuts: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,10 +221,11 @@ pub enum SettingKey {
     ScheduleCap,
     AgentsManageSchedules,
     LimitSchedulesPerAgent,
+    AppShortcuts,
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -212,6 +247,7 @@ impl SettingKey {
         Self::ScheduleCap,
         Self::AgentsManageSchedules,
         Self::LimitSchedulesPerAgent,
+        Self::AppShortcuts,
     ];
 
     #[must_use]
@@ -238,6 +274,7 @@ impl SettingKey {
             Self::ScheduleCap => "schedule_cap",
             Self::AgentsManageSchedules => "agents_manage_schedules",
             Self::LimitSchedulesPerAgent => "limit_schedules_per_agent",
+            Self::AppShortcuts => "app_shortcuts",
         }
     }
 
@@ -275,6 +312,7 @@ impl Default for Settings {
             schedule_cap: DEFAULT_SCHEDULE_CAP,
             agents_manage_schedules: DEFAULT_AGENTS_MANAGE_SCHEDULES,
             limit_schedules_per_agent: DEFAULT_LIMIT_SCHEDULES_PER_AGENT,
+            app_shortcuts: String::new(),
         }
     }
 }
@@ -312,6 +350,7 @@ impl Settings {
                 switch_text(self.agents_manage_schedules).to_owned()
             }
             SettingKey::LimitSchedulesPerAgent => self.limit_schedules_per_agent.to_string(),
+            SettingKey::AppShortcuts => self.app_shortcuts.clone(),
         }
     }
 
@@ -320,7 +359,8 @@ impl Settings {
     /// # Errors
     /// `InvalidNumber`, `NotPositive`, `InvalidLimit`, `InvalidIdleSleep`, `InvalidWholeNumber`,
     /// `InvalidSwitch`, or `Empty`, naming the setting;
-    /// `InvalidLastView`, `TooLarge`, or `ReservedShortcut` for the 0003 keys.
+    /// `InvalidLastView`, `TooLarge`, or `ReservedShortcut` for the 0003 keys;
+    /// `InvalidShortcuts` or `TooLarge` for `app_shortcuts`.
     pub fn set_from_text(&mut self, key: SettingKey, text: &str) -> Result<(), AgentError> {
         match key {
             SettingKey::QuietPeriodMs => self.quiet_period_ms = parse_positive(key, text)?,
@@ -331,6 +371,9 @@ impl Settings {
             }
             SettingKey::LastView => {
                 self.last_view = parse_last_view(key, text)?;
+            }
+            SettingKey::AppShortcuts => {
+                self.app_shortcuts = parse_app_shortcuts(key, text)?;
             }
             SettingKey::LimitDirectivesPerAgent => {
                 self.limit_directives_per_agent = parse_limit(key, text)?;
@@ -488,6 +531,49 @@ fn parse_shortcut(key: SettingKey, text: &str) -> Result<String, AgentError> {
             shortcut: reserved,
             reserved_for,
         });
+    }
+    Ok(text.to_owned())
+}
+
+/// The person's shortcut changes: a JSON object from action id to keys text.
+/// An empty text turns the action off, except the focus action, and two
+/// actions never share keys. The empty setting holds no changes.
+fn parse_app_shortcuts(key: SettingKey, text: &str) -> Result<String, AgentError> {
+    let field = key.as_str();
+    if text.is_empty() {
+        return Ok(String::new());
+    }
+    if text.len() > APP_SHORTCUTS_MAX_BYTES {
+        return Err(AgentError::TooLarge {
+            field,
+            max: APP_SHORTCUTS_MAX_BYTES,
+        });
+    }
+    let invalid = |problem: String| AgentError::InvalidShortcuts { field, problem };
+    let changes: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(text).map_err(|error| invalid(error.to_string()))?;
+    let mut taken: Vec<(String, &str)> = Vec::new();
+    for (action, value) in &changes {
+        if !SHORTCUT_ACTION_IDS.contains(&action.as_str()) {
+            return Err(invalid(format!("{action:?} is not a shortcut action")));
+        }
+        let keys = value
+            .as_str()
+            .ok_or_else(|| invalid(format!("the keys of {action:?} must be text")))?;
+        if keys.is_empty() {
+            if action == FOCUS_ACTION_ID {
+                return Err(invalid(format!("{action:?} must keep its keys")));
+            }
+            continue;
+        }
+        let combination = normalized_shortcut(keys)
+            .ok_or_else(|| invalid(format!("{keys:?} of {action:?} names no key")))?;
+        if let Some((_, holder)) = taken.iter().find(|(held, _)| *held == combination) {
+            return Err(invalid(format!(
+                "{action:?} and {holder:?} use the same keys {keys:?}"
+            )));
+        }
+        taken.push((combination, action.as_str()));
     }
     Ok(text.to_owned())
 }
