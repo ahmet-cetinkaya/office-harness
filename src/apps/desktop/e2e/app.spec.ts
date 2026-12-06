@@ -46,7 +46,7 @@ test("the connected state shows the office shell", async ({ page }) => {
   await openView(page, "Agents");
 
   await expect(
-    page.getByRole("heading", { name: "office-harness" }),
+    page.getByRole("heading", { name: "Agents", level: 1 }),
   ).toBeVisible();
   await expectNoAccessibilityViolations(page);
 });
@@ -71,7 +71,7 @@ test.describe("not reachable", () => {
     await openView(page, "Agents");
 
     await expect(
-      page.getByRole("heading", { name: "office-harness" }),
+      page.getByRole("heading", { name: "Agents", level: 1 }),
     ).toBeVisible();
   });
 

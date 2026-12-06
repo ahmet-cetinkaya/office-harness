@@ -159,7 +159,7 @@ test.describe("office hold", () => {
     page,
   }) => {
     await openPanel(page);
-    await page.getByRole("heading", { name: "office-harness" }).click();
+    await page.getByRole("heading", { name: "Agents", level: 1 }).click();
 
     const status = page.getByRole("contentinfo");
     await page.keyboard.press("Control+Shift+H");

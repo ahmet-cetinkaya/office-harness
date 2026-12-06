@@ -3,6 +3,8 @@
   import { listStatusText, taskRowText, type Agent } from "../../agent";
   import { AGENT_ON_HOLD_TEXT } from "../../hold";
   import { spaceSelect } from "$shared/ui/space-select";
+  import { MEDIUM_COLUMN, WIDE_COLUMN } from "./agent-columns";
+  import { roleText } from "../../hierarchy";
   import { hierarchyText, type AgentHierarchy } from "../models/panel";
 
   interface Props {
@@ -30,6 +32,21 @@
     onopen,
     onselect,
   }: Props = $props();
+
+  interface StatusMark {
+    glyph: string;
+    /** The text colour class: a token, and never the only sign (the word follows). */
+    tone: string;
+  }
+
+  const STATUS_MARKS: Record<string, StatusMark> = {
+    starting: { glyph: "◌", tone: "text-mut" },
+    working: { glyph: "●", tone: "text-ok" },
+    waiting_for_input: { glyph: "◆", tone: "text-acc" },
+    failed: { glyph: "✕", tone: "text-bad" },
+    interrupted: { glyph: "▲", tone: "text-bad" },
+  };
+  const IDLE_MARK: StatusMark = { glyph: "○", tone: "text-mut" };
 
   const space = spaceSelect(() => onselect(agent.id));
 
@@ -67,38 +84,48 @@
     ].join(", "),
   );
 
-  const base =
-    "flex min-h-11 w-full flex-col items-start rounded-md border border-line px-3 py-2 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-s2 aria-[current=true]:ring-2 aria-[current=true]:ring-pri";
+  const mark = $derived(STATUS_MARKS[agent.status] ?? IDLE_MARK);
+
+  const cell = "px-3 py-1.5 align-middle";
+  const mediumCell = `${cell} ${MEDIUM_COLUMN}`;
+  const wideCell = `${cell} ${WIDE_COLUMN} whitespace-nowrap`;
 </script>
 
-<li>
-  <button
-    type="button"
-    data-agent-id={agent.id}
-    aria-label={entryName}
-    aria-current={isSelected ? "true" : undefined}
-    class={base}
-    onclick={(event) => onopen(agent.id, event.currentTarget)}
-    {...space}
-  >
-    <span class="flex w-full flex-wrap items-center gap-x-2">
-      <span class="font-medium">{agent.name}</span>
-      {#if projectName !== null}
-        <span class="text-mut">project {projectName}</span>
-      {/if}
-      <span class="text-mut">{listStatusText(agent, isStopping)}</span>
+<tr
+  class="relative border-b border-rowline last:border-b-0 hover:bg-s2 has-[[aria-current=true]]:bg-s2"
+>
+  <td class={cell}>
+    <!-- The button covers the whole row, so a click anywhere opens the agent. -->
+    <button
+      type="button"
+      data-agent-id={agent.id}
+      aria-label={entryName}
+      aria-current={isSelected ? "true" : undefined}
+      class="font-mono font-medium text-fg after:absolute after:inset-0"
+      onclick={(event) => onopen(agent.id, event.currentTarget)}
+      {...space}
+    >
+      {agent.name}
+    </button>
+  </td>
+  <td class={cell}>
+    <span class="whitespace-nowrap">
+      <span aria-hidden="true" class={mark.tone}>{mark.glyph}</span>
+      {listStatusText(agent, isStopping)}
       {#if isOnHold}
-        <span class="font-medium text-fg">{AGENT_ON_HOLD_TEXT}</span>
-      {/if}
-      {#if hierarchyLine !== ""}
-        <span class="text-mut">{hierarchyLine}</span>
+        <span class="font-medium">{AGENT_ON_HOLD_TEXT}</span>
       {/if}
     </span>
-    {#if agent.last_line !== null}
-      <span class="line-clamp-1 text-mut">{agent.last_line}</span>
-    {/if}
+  </td>
+  <td class="{wideCell} text-mut">
+    {hierarchy.role === null ? "" : roleText(hierarchy.role)}
+  </td>
+  <td class="{wideCell} text-mut">{hierarchy.teamName ?? ""}</td>
+  <td class="{mediumCell} text-mut">{projectName ?? ""}</td>
+  <td class="{mediumCell} w-full max-w-0 truncate text-mut">
+    {agent.last_line ?? ""}
     {#if taskRow !== null}
-      <span class="line-clamp-1 text-mut">{taskRow}</span>
+      <span class="block truncate">{taskRow}</span>
     {/if}
-  </button>
-</li>
+  </td>
+</tr>

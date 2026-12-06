@@ -261,7 +261,7 @@ test("the board opens from the panel and from the scene with four empty columns 
 
   await openView(page, "Agents");
   await expect(
-    page.getByRole("heading", { name: "office-harness" }),
+    page.getByRole("heading", { name: "Agents", level: 1 }),
   ).toBeVisible();
   await openView(page, "Office");
   await openView(page, "Tasks");

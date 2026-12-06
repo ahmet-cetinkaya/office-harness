@@ -813,7 +813,7 @@ test.describe("T4: return and restore", () => {
 
       await openView(page, "Agents");
       await expect(
-        page.getByRole("region", { name: "Agents" }).getByRole("list"),
+        page.getByRole("region", { name: "Agents" }).getByRole("table"),
       ).toBeVisible();
 
       // The panel's choice and selection are exactly the scene-open ones.

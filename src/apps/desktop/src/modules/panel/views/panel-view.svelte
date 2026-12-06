@@ -20,6 +20,7 @@
   import { SweepStatus } from "../../sweep";
   import type { PanelStore } from "../state/panel-store.svelte";
   import AgentRow from "../components/agent-row.svelte";
+  import AgentTable from "../components/agent-table.svelte";
   import { matchesAgentName } from "../models/name-matcher";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
   import {
@@ -115,9 +116,16 @@
   }
 </script>
 
-<div class="mx-auto flex max-w-6xl flex-col gap-6 p-6">
+<div class="mx-auto flex max-w-6xl flex-col gap-4 p-4">
   <header class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="text-2xl font-semibold text-fg">office-harness</h1>
+    <h1
+      id={AGENTS_HEADING_ID}
+      data-view-heading
+      tabindex="-1"
+      class="text-xl font-semibold text-fg"
+    >
+      Agents
+    </h1>
     {#if office.phase === "ready"}
       <div class="flex flex-wrap gap-3">
         <Button variant="secondary" onclick={() => (isCreatingProject = true)}>
@@ -152,26 +160,23 @@
       </Button>
     </div>
   {:else}
-    <ProjectSwitcher
-      projects={office.projects}
-      value={choice}
-      onchange={store.setProjectChoice}
-    />
-    {#if office.agents.length > 0}
-      <AgentSearch bind:value={searchText} />
-    {/if}
+    <div class="flex flex-wrap items-end gap-3">
+      <ProjectSwitcher
+        projects={office.projects}
+        value={choice}
+        onchange={store.setProjectChoice}
+      />
+      {#if office.agents.length > 0}
+        <AgentSearch bind:value={searchText} />
+      {/if}
+    </div>
 
     {#if office.agents.length === 0}
       <section
         aria-labelledby={EMPTY_HEADING_ID}
         class="flex flex-col items-start gap-3"
       >
-        <h2
-          id={EMPTY_HEADING_ID}
-          data-view-heading
-          tabindex="-1"
-          class="text-xl font-semibold text-fg"
-        >
+        <h2 id={EMPTY_HEADING_ID} class="text-xl font-semibold text-fg">
           The office is empty
         </h2>
         <p class="text-mut">
@@ -189,8 +194,6 @@
       >
         <h2
           id="panel-empty-project-heading"
-          data-view-heading
-          tabindex="-1"
           class="text-xl font-semibold text-fg"
         >
           This project has no agents
@@ -201,23 +204,11 @@
         </Button>
       </section>
     {:else}
-      <div class="flex flex-col gap-6">
-        <section
-          aria-labelledby={AGENTS_HEADING_ID}
-          class="flex flex-col gap-2"
-        >
-          <h2
-            id={AGENTS_HEADING_ID}
-            data-view-heading
-            tabindex="-1"
-            class="text-lg font-semibold text-fg"
-          >
-            Agents
-          </h2>
-          {#if shown.length === 0}
-            <p class="text-mut">No agent matches the search.</p>
-          {/if}
-          <ul class="flex flex-col gap-2">
+      <section aria-labelledby={AGENTS_HEADING_ID} class="flex flex-col gap-2">
+        {#if shown.length === 0}
+          <p class="text-mut">No agent matches the search.</p>
+        {:else}
+          <AgentTable>
             {#each shown as agent (agent.id)}
               {@const isStopping = office.stoppingAgentIds.has(agent.id)}
               <AgentRow
@@ -231,9 +222,9 @@
                 {onselect}
               />
             {/each}
-          </ul>
-        </section>
-      </div>
+          </AgentTable>
+        {/if}
+      </section>
     {/if}
     <ProjectList
       projects={office.projects}
