@@ -118,9 +118,11 @@ test.describe("the short Needs you list (0031/FR-002)", () => {
         buttons.map((button) => button.getAttribute("aria-label")),
       );
     expect(names).toHaveLength(5);
-    expect(names[0]).toMatch(/^Cy, \d+s, failed$/);
-    expect(names[1]).toMatch(/^Ada, \d+s, waits for your input$/);
-    expect(names[4]).toMatch(/^Ed, \d+s, exited$/);
+    expect(names[0]).toMatch(/^Cy, \d+s, waiting \d+ seconds?, failed$/);
+    expect(names[1]).toMatch(
+      /^Ada, \d+s, waiting \d+ seconds?, waits for your input$/,
+    );
+    expect(names[4]).toMatch(/^Ed, \d+s, waiting \d+ seconds?, exited$/);
     await expect(list.getByText(/^\d+s$/)).toHaveCount(5);
     const report = await new AxeBuilder({ page }).analyze();
     expect(

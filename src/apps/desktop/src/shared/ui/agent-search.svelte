@@ -17,7 +17,7 @@
     bind:value
     type="search"
     autocomplete="off"
-    placeholder="Find agent"
+    placeholder="Search agents"
     class="{COMPACT_FIELD_CLASS} w-56 placeholder:text-mut"
   />
 </div>

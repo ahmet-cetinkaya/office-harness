@@ -116,7 +116,7 @@ describe("SC-001: the building from the top", () => {
 
   test("shows the CEO floor, the newest team on top, and the No team floor", () => {
     expect(labels(building)).toEqual([
-      "CEO",
+      "4 · CEO office",
       "3 · billing",
       "2 · mobile",
       "1 · docs",
@@ -151,7 +151,7 @@ describe("SC-001: the building from the top", () => {
       tree: treeOf("ceo", [...SC001_TEAMS, team("api", 400, "api-lead", [])]),
     });
     expect(labels(withFourth).slice(0, 5)).toEqual([
-      "CEO",
+      "5 · CEO office",
       "4 · api",
       "3 · billing",
       "2 · mobile",
@@ -212,12 +212,12 @@ describe("the project choice and the search", () => {
     const building = build({ agents, tree, projectChoice: "p2" });
     expect(building.floors[0].lead).toBeNull();
     expect(building.floors[0].note).toBe("ceo-outside-choice");
-    expect(labels(building)).toEqual(["CEO", "2 · t2"]);
+    expect(labels(building)).toEqual(["3 · CEO office", "2 · t2"]);
   });
 
   test("a floor shows only while a desk matches the search", () => {
     const building = build({ agents, tree, search: "cle" });
-    expect(labels(building)).toEqual(["CEO", "2 · t2"]);
+    expect(labels(building)).toEqual(["3 · CEO office", "2 · t2"]);
     expect(building.floors[0].note).toBe("ceo-outside-choice");
     expect(building.floors[1].lead).toBeNull();
     expect(names(building.floors[1])).toEqual(["cleo"]);
@@ -226,28 +226,28 @@ describe("the project choice and the search", () => {
 
   test("a search of only spaces is no search", () => {
     const building = build({ agents, tree, search: "   " });
-    expect(labels(building)).toEqual(["CEO", "2 · t2", "1 · t1"]);
+    expect(labels(building)).toEqual(["3 · CEO office", "2 · t2", "1 · t1"]);
     expect(building.hasNoSearchMatch).toBe(false);
   });
 
   test("no desk matches: only the CEO floor shows and the search is said to match nothing", () => {
     const building = build({ agents, tree, search: "zzz" });
-    expect(labels(building)).toEqual(["CEO"]);
+    expect(labels(building)).toEqual(["3 · CEO office"]);
     expect(building.hasNoSearchMatch).toBe(true);
   });
 
   test("a team keeps its number while its floor is hidden", () => {
     const building = build({ agents, tree, search: "ada" });
-    expect(labels(building)).toEqual(["CEO", "1 · t1"]);
+    expect(labels(building)).toEqual(["3 · CEO office", "1 · t1"]);
     const other = build({ agents, tree, search: "cleo" });
-    expect(labels(other)).toEqual(["CEO", "2 · t2"]);
+    expect(labels(other)).toEqual(["3 · CEO office", "2 · t2"]);
   });
 });
 
 describe("edge cases of 0032", () => {
   test("no agents: the CEO floor says so and no other floor shows", () => {
     const building = build({ agents: [], tree: treeOf(null, []) });
-    expect(labels(building)).toEqual(["CEO"]);
+    expect(labels(building)).toEqual(["1 · CEO office"]);
     expect(building.floors[0].note).toBe("no-agents");
   });
 
@@ -306,7 +306,7 @@ describe("edge cases of 0032", () => {
       team("C", 3, "c", []),
     ];
     expect(labels(build({ agents, tree: treeOf(null, teams) }))).toEqual([
-      "CEO",
+      "4 · CEO office",
       "3 · C",
       "2 · B",
       "1 · A",
@@ -316,7 +316,7 @@ describe("edge cases of 0032", () => {
         0,
         3,
       ),
-    ).toEqual(["CEO", "2 · C", "1 · A"]);
+    ).toEqual(["3 · CEO office", "2 · C", "1 · A"]);
   });
 
   test("a role change moves the desk to its new floor", () => {
@@ -337,7 +337,7 @@ describe("edge cases of 0032", () => {
 
   test("a temp whose parent has no role sits on the No team floor", () => {
     const building = build({ agents: [agent("p"), temp("t", "p")] });
-    expect(labels(building)).toEqual(["CEO", NO_TEAM_FLOOR_LABEL]);
+    expect(labels(building)).toEqual(["1 · CEO office", NO_TEAM_FLOOR_LABEL]);
     expect(names(building.floors[1])).toEqual(["p", "t"]);
   });
 
@@ -355,7 +355,7 @@ describe("edge cases of 0032", () => {
     });
     expect(building.floors[0].lead?.name).toBe("ceo");
     expect(building.floors[0].others.map((desk) => desk.name)).toEqual(["t"]);
-    expect(labels(building)).toEqual(["CEO"]);
+    expect(labels(building)).toEqual(["1 · CEO office"]);
   });
 
   test("a temp of a temp follows the chain, and a loop of temps ends on the No team floor", () => {

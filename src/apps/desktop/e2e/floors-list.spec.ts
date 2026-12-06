@@ -88,7 +88,7 @@ test("the Floors list names each floor from the top with its Needs you count", a
 
   const rows = floorsList(page).getByRole("listitem");
   await expect(rows).toHaveText([
-    /^CEO\s*0/,
+    /^3 · CEO office\s*0/,
     /^2 · Web\s*1/,
     /^1 · Backend\s*2/,
   ]);
@@ -133,7 +133,7 @@ test("a floor with no desk sends focus to the first desk below it", async ({
     projects: [],
   });
 
-  await floorRow(page, /^CEO/).click();
+  await floorRow(page, /^1 · CEO office/).click();
 
   await expect(
     officeScene(page).getByRole("button", { name: /^Dee/ }),
@@ -145,7 +145,7 @@ test("a floor with no desk and none below leaves focus on the row", async ({
 }) => {
   await openWindow(page, { agents: [], projects: [] });
 
-  const row = floorRow(page, /^CEO/);
+  const row = floorRow(page, /^1 · CEO office/);
   await row.click();
 
   await expect(row).toBeFocused();

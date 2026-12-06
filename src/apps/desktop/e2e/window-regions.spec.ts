@@ -295,7 +295,7 @@ test.describe("edge cases", () => {
   }) => {
     await expect(
       page
-        .getByRole("group", { name: "Floor CEO" })
+        .getByRole("group", { name: "Floor 1 · CEO office" })
         .getByText("The office has no agents yet."),
     ).toBeVisible();
     await expect(navigationRow(page, "Agents 0")).toBeVisible();

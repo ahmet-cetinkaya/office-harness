@@ -5,8 +5,12 @@ import type { HierarchyTree, HierarchyTreeTeam } from "../../modules/hierarchy";
 import type { NeedsYouItem } from "../../modules/needs-you";
 import { matchesAgentName, visibleAgents } from "../../modules/panel";
 
-export const CEO_FLOOR_LABEL = "CEO";
 export const NO_TEAM_FLOOR_LABEL = "0 · No team";
+/** The CEO floor tops the building, one number above the highest team floor. */
+export function ceoFloorLabel(teamCount: number): string {
+  return `${teamCount + 1} · CEO office`;
+}
+
 const NO_TEAM_FLOOR_ID = "no-team";
 const CEO_FLOOR_ID = "ceo";
 const USER_CREATOR = "user";
@@ -218,7 +222,7 @@ export function buildBuilding(input: BuildingInput): Building {
       id: CEO_FLOOR_ID,
       kind: "ceo",
       number: null,
-      label: CEO_FLOOR_LABEL,
+      label: ceoFloorLabel(tree.teams.length),
       teamName: null,
       note: ceoNote(agents.length, ceoId, ceoDesk),
     },
