@@ -9,7 +9,7 @@
   import AgentSearch from "$shared/ui/agent-search.svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import type { OfficeStore } from "../../modules/agent";
+  import { AgentFormDialog, type OfficeStore } from "../../modules/agent";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
   import {
     effectiveChoice,
@@ -53,6 +53,8 @@
   }: Props = $props();
 
   const HEADING_ID = "building-heading";
+
+  let isCreatingAgent = $state(false);
 
   const office = $derived(store.snapshot);
   const controller = $derived(store.controller);
@@ -167,16 +169,26 @@
   data-building-view
   role="region"
   aria-labelledby={HEADING_ID}
-  class="mx-auto flex max-w-6xl flex-col gap-6 p-6"
+  class="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-3"
 >
-  <h1
-    id={HEADING_ID}
-    data-view-heading
-    tabindex="-1"
-    class="text-2xl font-semibold text-fg"
-  >
-    Office building
-  </h1>
+  <div class="flex flex-wrap items-center gap-3">
+    <h1
+      id={HEADING_ID}
+      data-view-heading
+      tabindex="-1"
+      class="text-base font-semibold text-fg"
+    >
+      Office<span class="sr-only"> building</span>
+    </h1>
+    {#if office.phase === "ready" && office.agents.length > 0}
+      <ProjectSwitcher
+        projects={office.projects}
+        value={choice}
+        onchange={onProjectChoice}
+      />
+      <AgentSearch bind:value={searchText} />
+    {/if}
+  </div>
 
   {#if office.notice !== null}
     <FailureMessage lead={office.notice.lead} message={office.notice.message} />
@@ -195,16 +207,6 @@
       </Button>
     </div>
   {:else}
-    {#if office.agents.length > 0}
-      <div class="flex flex-wrap items-end gap-3">
-        <ProjectSwitcher
-          projects={office.projects}
-          value={choice}
-          onchange={onProjectChoice}
-        />
-        <AgentSearch bind:value={searchText} />
-      </div>
-    {/if}
     {#if building.hasNoSearchMatch}
       <div class="flex flex-wrap items-center gap-3">
         <p class="text-mut">
@@ -227,8 +229,19 @@
           onkey={ondeskkey}
           {onopen}
           onfocusdesk={ondeskfocus}
+          oncreateagent={() => (isCreatingAgent = true)}
         />
       {/each}
     </div>
   {/if}
 </div>
+
+{#if isCreatingAgent}
+  <AgentFormDialog
+    projects={office.projects}
+    isBusy={office.isBusy}
+    onsubmit={controller.createAgent}
+    onworktreeinfo={controller.worktreeInfo}
+    onclose={() => (isCreatingAgent = false)}
+  />
+{/if}

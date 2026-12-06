@@ -3,8 +3,10 @@
   import Character from "../assets/characters/character.svelte";
   import type { Desk } from "./building";
   import { CARD_WIDTH, placeCard, type CardPlacement } from "./card-placement";
+  import DeskArt from "./desk-art.svelte";
   import { accessibleName, type DeskFacts } from "./desk-text";
   import { motionTimingOf } from "./motion";
+  import { GLYPH_SIZE, statusGlyphPath } from "./status-glyph";
 
   interface Props {
     desk: Desk;
@@ -39,6 +41,11 @@
   let isPointerOver = $state(false);
   let isDismissed = $state(false);
   const timing = $derived(motionTimingOf(desk.agentId));
+  const plateTone = $derived(isSelected ? "bg-pri text-pri-ink" : "bg-plate");
+  const ringTone = $derived(
+    desk.hasNeedsYou ? "border-dashed border-acc" : "border-transparent",
+  );
+  const mutedTone = $derived(isSelected ? "" : "text-mut");
   const isCardShown = $derived((isFocused || isPointerOver) && !isDismissed);
 
   // The card stays inside the building view, so its place is measured once it
@@ -93,7 +100,7 @@
     tabindex={isTabStop ? 0 : -1}
     aria-label={accessibleName(facts)}
     aria-current={isSelected ? "true" : undefined}
-    class="flex w-32 scroll-mt-(--pinned-height,0px) flex-col items-center gap-1 rounded-md border border-line bg-card p-2 text-sm text-fg hover:bg-s2"
+    class="flex w-32 scroll-mt-(--pinned-height,0px) flex-col items-center gap-0.5 rounded-md p-1 text-xs text-fg hover:bg-glass"
     onfocus={() => {
       isFocused = true;
       onfocusdesk(desk.agentId);
@@ -107,37 +114,36 @@
     onclick={(event) => onopen(desk.agentId, event.currentTarget)}
   >
     <span
-      class="relative block w-16"
+      class="relative block h-25 w-full"
       style:--motion-delay="-{timing.delaySeconds}s"
       style:--bob-period="{timing.bobSeconds}s"
     >
-      <Character command={desk.agent.command} status={desk.agent.status} />
-      {#if desk.hasNeedsYou}
-        <svg
-          class="absolute -top-1 -right-3 h-6 w-6 text-acc"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          aria-hidden="true"
-          data-sign="bell"
-        >
-          <path
-            d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm0 18a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z"
-          />
-        </svg>
-      {/if}
+      <DeskArt />
+      <span class="absolute top-0 left-1/2 block w-24 -translate-x-1/2">
+        <Character command={desk.agent.command} status={desk.agent.status} />
+        {#if desk.hasNeedsYou}
+          <svg
+            class="absolute -top-1 -right-4 h-6 w-6 text-acc"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+            data-sign="bell"
+          >
+            <path
+              d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm0 18a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z"
+            />
+          </svg>
+        {/if}
+      </span>
     </span>
     <span
-      class="flex w-full flex-col rounded-md border-2 bg-plate px-2 py-1 text-left {desk.hasNeedsYou
-        ? 'border-dashed border-acc'
-        : 'border-transparent'} {isSelected
-        ? 'outline-2 outline-offset-2 outline-pri'
-        : ''}"
+      class="flex w-full flex-col rounded-md border-2 px-1.5 py-0.5 text-left {plateTone} {ringTone}"
       data-sign={desk.hasNeedsYou ? "ring" : undefined}
     >
-      <span class="flex min-w-0 items-center gap-1 font-medium">
+      <span class="flex min-w-0 items-center gap-1 font-mono font-semibold">
         {#if isSelected}
           <svg
-            class="h-3 w-3 shrink-0 text-pri"
+            class="h-3 w-3 shrink-0"
             viewBox="0 0 12 12"
             fill="currentColor"
             aria-hidden="true"
@@ -148,10 +154,26 @@
         {/if}
         <span class="min-w-0 truncate" data-plate-name>{desk.name}</span>
         {#if desk.tag !== null}
-          <span class="shrink-0 font-normal text-mut">{desk.tag}</span>
+          <span class="shrink-0 font-normal {mutedTone}">
+            {desk.tag}
+          </span>
         {/if}
       </span>
-      <span class="text-mut" data-plate-status>{desk.status}</span>
+      <span class="flex items-start gap-1 {mutedTone}">
+        <svg
+          class="mt-0.5 shrink-0"
+          width={GLYPH_SIZE}
+          height={GLYPH_SIZE}
+          viewBox="0 0 {GLYPH_SIZE} {GLYPH_SIZE}"
+          fill="currentColor"
+          fill-rule="evenodd"
+          aria-hidden="true"
+          data-glyph
+        >
+          <path d={statusGlyphPath(desk.agent.status)} />
+        </svg>
+        <span data-plate-status>{desk.status}</span>
+      </span>
     </span>
   </button>
   {#if isCardShown}
