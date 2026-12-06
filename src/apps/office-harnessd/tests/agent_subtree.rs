@@ -349,6 +349,170 @@ async fn an_agent_create_with_a_role_places_the_agent_in_one_step() {
     office.serving.stop().await;
 }
 
+const LEAD_COUNT: usize = 3;
+const MEMBER_COUNT: usize = 26;
+const LIVE_AGENT_COUNT: usize = 1 + LEAD_COUNT + MEMBER_COUNT;
+
+/// Creates a lead with its team through `team.create`, as the team form does.
+async fn create_lead(office: &Office, client: &mut WireClient, id: u32, name: &str) -> String {
+    let lead = json!({
+        "name": name,
+        "command": "fake-cli",
+        "working_folder": office.work_path(),
+    });
+    let team = call(
+        client,
+        id,
+        "team.create",
+        json!({"name": format!("Team {name}"), "lead": lead}),
+    )
+    .await;
+    assert_eq!(team["ok"], true, "{team}");
+    let tree = call(client, id + 1, "hierarchy.tree", json!({})).await;
+    tree["result"]["teams"]
+        .as_array()
+        .expect("teams")
+        .iter()
+        .find(|row| row["id"] == team["result"]["id"])
+        .map(|row| row["lead"]["id"].as_str().expect("lead id").to_owned())
+        .expect("the team is in the tree")
+}
+
+/// Creates a member under a lead in one step.
+async fn create_member(
+    office: &Office,
+    client: &mut WireClient,
+    id: u32,
+    name: &str,
+    lead: &str,
+) -> String {
+    let member = call(
+        client,
+        id,
+        "agent.create",
+        json!({
+            "name": name,
+            "command": "fake-cli",
+            "working_folder": office.work_path(),
+            "role": {"kind": "member", "parent_agent_id": lead},
+        }),
+    )
+    .await;
+    assert_eq!(member["ok"], true, "{member}");
+    member["result"]["id"].as_str().expect("id").to_owned()
+}
+
+/// SC-002: 30 agents in 3 levels run at the same time, and the tree the wire
+/// reads shows every one of them under its own parent.
+#[tokio::test]
+async fn thirty_live_agents_in_three_levels_all_show_under_their_correct_parents() {
+    let office = Office::open().await;
+    // The agent keeps printing, so the quiet period never turns it to waiting
+    // before the test reads the statuses.
+    office
+        .clis
+        .add("fake-cli", "while true; do echo up; sleep 0.2; done");
+    let mut client = office.client().await;
+    let mut observer = office.client().await;
+    let mut next_id = 1_u32;
+    let mut request_id = || {
+        next_id += 2;
+        next_id
+    };
+    let chief = call(
+        &mut client,
+        request_id(),
+        "agent.create",
+        json!({
+            "name": "Chief",
+            "command": "fake-cli",
+            "working_folder": office.work_path(),
+            "role": {"kind": "ceo"},
+        }),
+    )
+    .await;
+    assert_eq!(chief["ok"], true, "{chief}");
+    let ceo = chief["result"]["id"].as_str().expect("id").to_owned();
+    let mut members_of: Vec<(String, Vec<String>)> = Vec::new();
+    for lead_number in 0..LEAD_COUNT {
+        let lead = create_lead(
+            &office,
+            &mut client,
+            request_id(),
+            &format!("Lead{lead_number}"),
+        )
+        .await;
+        members_of.push((lead, Vec::new()));
+    }
+    for member_number in 0..MEMBER_COUNT {
+        let (lead, members) = &mut members_of[member_number % LEAD_COUNT];
+        let name = format!("Member{member_number}");
+        members.push(create_member(&office, &mut client, request_id(), &name, lead).await);
+    }
+
+    let everyone: Vec<&String> = std::iter::once(&ceo)
+        .chain(
+            members_of
+                .iter()
+                .flat_map(|(lead, members)| std::iter::once(lead).chain(members)),
+        )
+        .collect();
+    assert_eq!(everyone.len(), LIVE_AGENT_COUNT);
+    for agent in &everyone {
+        let started = call(
+            &mut client,
+            request_id(),
+            "agent.start",
+            json!({"agent_id": agent}),
+        )
+        .await;
+        assert_eq!(started["ok"], true, "{started}");
+    }
+    let finals: Vec<(&str, &str)> = everyone
+        .iter()
+        .map(|agent| (agent.as_str(), "working"))
+        .collect();
+    statuses_until(&mut observer, &finals).await;
+
+    let tree = call(&mut client, request_id(), "hierarchy.tree", json!({})).await;
+    assert_eq!(tree["result"]["ceo"]["id"], json!(ceo), "{tree}");
+    let teams = tree["result"]["teams"].as_array().expect("teams");
+    assert_eq!(teams.len(), LEAD_COUNT, "{tree}");
+    for (lead, members) in &members_of {
+        let team = teams
+            .iter()
+            .find(|team| team["lead"]["id"] == json!(lead))
+            .unwrap_or_else(|| panic!("no team led by {lead}: {tree}"));
+        let shown: Vec<&str> = team["members"]
+            .as_array()
+            .expect("members")
+            .iter()
+            .map(|member| member["id"].as_str().expect("member id"))
+            .collect();
+        let mut expected: Vec<&str> = members.iter().map(String::as_str).collect();
+        expected.sort_unstable();
+        let mut shown_sorted = shown.clone();
+        shown_sorted.sort_unstable();
+        assert_eq!(shown_sorted, expected, "{tree}");
+        assert_eq!(
+            descendant_count(&mut client, lead).await,
+            members.len() as u64
+        );
+    }
+    assert_eq!(
+        descendant_count(&mut client, &ceo).await,
+        (LIVE_AGENT_COUNT - 1) as u64
+    );
+
+    let listed = call(&mut client, request_id(), "agent.list", json!({})).await;
+    let rows = listed["result"].as_array().expect("agents");
+    assert_eq!(rows.len(), LIVE_AGENT_COUNT);
+    for row in rows {
+        assert_eq!(row["status"], "working", "{row}");
+    }
+    office.serving.stop().await;
+}
+
 /// The contract's `lead` object over the real server, as the desktop's team
 /// form sends it (0002 hierarchy-protocol, `team.create`): the lead is
 /// created and leads the new team in one request. A taken team name creates
