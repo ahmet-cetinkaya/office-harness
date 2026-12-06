@@ -6,14 +6,14 @@
 | Code state | `main` at `d57a6e1` |
 | Checks | [PRD](PRD.md) section 4 (R1 to R4, R6, R7, R9) and section 9 (AC-01 to AC-07) |
 | Specs | 0001, 0002, 0003, and 0005, all archived under [`specs/changes/archive/`](../specs/changes/archive/) |
-| New evidence | Two PASS rows (0002 SC-002 and SC-003) rest on tests added with this report, in commit `13991af` |
+| New evidence | Three PASS rows rest on tests added after the specs shipped: 0002 SC-002 and SC-003 (#201), and 0002 SC-004 |
 
 ## 1. Verdict
 
 **The MVP is shipped. The PRD section 9 acceptance is not met yet.** Section 9 asks for the success criteria of 0001, 0002, 0003, and 0005 to pass on Linux, macOS, and Windows. The evidence is:
 
-- **Linux:** 24 of the 29 success criteria are PASS, 5 are NO-EVIDENCE, 0 are FAIL.
-- **macOS and Windows:** no hands-on run exists. The owner waived those runs (0001 on 2026-11-16, 0003 and 0005 on 2026-11-20, 0031 to 0033 on 2026-11-28) and accepted CI instead. CI runs only the Rust tests on these two systems (section 4). So the webview criteria (0003, 0005, the hierarchy view) have no run on macOS or Windows, and 8 Rust-tested criteria have a run on macOS and 4 on Windows.
+- **Linux:** 25 of the 29 success criteria are PASS, 4 are NO-EVIDENCE, 0 are FAIL.
+- **macOS and Windows:** no hands-on run exists. The owner waived those runs (0001 on 2026-11-16, 0003 and 0005 on 2026-11-20, 0031 to 0033 on 2026-11-28) and accepted CI instead. CI runs only the Rust tests on these two systems (section 4). So the webview criteria (0003, 0005, the hierarchy view) have no run on macOS or Windows, and 9 Rust-tested criteria have a run on macOS and 4 on Windows.
 
 How to read the evidence:
 
@@ -49,7 +49,7 @@ The "macOS and Windows" column says what CI proves on those systems. "None" mean
 | SC-001 | 95% of typed characters shown within 100 ms | PASS | None | Real run, debug build, keys sent through WebDriver: p95 58 ms, 1000 of 1000 matched. OS input latency is not in the number. |
 | SC-002 | A full task in each of the four CLIs | NO-EVIDENCE | None | Only `claude` passed all five steps. `codex` and `gemini` were not signed in, so they did not run. `opencode` passed 4 of 5 steps; it asked no approval question. The owner accepted this under a waiver. |
 | SC-003 | 100% of agents still run after 60 minutes with the app closed | PASS | None | 2 h 53 min, 5 of 5 agents, fake CLIs. Not run with real CLIs. |
-| SC-004 | Server runs within 60 s after restart and login, with all data | NO-EVIDENCE | None | Needs a machine restart. Only the stored data and the `interrupted` status are tested: `H/tests/startup.rs:19`, `:39`. Waived by the owner on 2026-11-22. |
+| SC-004 | Server runs within 60 s after restart and login, with all data | NO-EVIDENCE | None | The headless part passes: a server started on an existing data folder answers an authenticated request within 60 s of the process start, with the agent, a setting, and the saved output of its last session all present (`H/tests/startup.rs:192`, `a_server_started_on_an_office_folder_answers_an_authenticated_client_within_a_minute_with_all_data`). Not proven: the start at login and a real machine restart. Waived by the owner on 2026-11-22. |
 | SC-005 | 0 files changed in CLI configuration | PASS | Rust CI on both | `H/tests/sessions_portable.rs:197`, fake CLIs that write nothing. |
 | SC-006 | 100% of connections without a valid token refused, 0 from another machine | PASS | Rust CI on both, except `access_gate.rs:260` (unix only) | `H/tests/access_gate.rs:61`, `:73`, `:81`, `:131`, `:180`, `:190`, `:280`. Loopback bind and peer check are proven. No connection from a second machine was tried. |
 | SC-007 | 0 outside connections in 1 hour | PASS | None | `strace` of the app, the server, and fake CLIs for 2 h 56 min. Real CLIs are outside the criterion. |
@@ -63,7 +63,7 @@ The "macOS and Windows" column says what CI proves on those systems. "None" mean
 | SC-001 | 15-agent, 3-level hierarchy built from the app in under 10 minutes | PASS (agent-run) | None | Real app, keyboard events only, 15 agents in 6.19 s. A person did not time it (waived by the owner on 2026-11-22). Mock-core flow: `D/e2e/hierarchy.spec.ts:591`. |
 | SC-002 | 30 running agents all under the correct parents | PASS (Linux) | Rust CI on macOS only (`cfg(unix)`) | `H/tests/agent_subtree.rs:408`, `thirty_live_agents_in_three_levels_all_show_under_their_correct_parents`: 1 CEO, 3 leads, 26 members with fake CLIs, all 30 `working` at once, every parent read from `hierarchy.tree` and the descendant counts. The view twin on a mock core is `D/e2e/hierarchy.spec.ts:93`. |
 | SC-003 | 20 disallowed requests, all refused and recorded | PASS (Linux) | Rust CI on macOS only (`cfg(unix)`) | `H/tests/agent_call.rs:1252`, `twenty_disallowed_agent_requests_are_all_refused_recorded_and_change_nothing`: 20 requests from a live lead (outside its subtree, on itself, person-only types, an unknown type, extra fields, a named actor, a lead child role). All 20 answer refused or invalid, 20 `refused` entries name the lead as actor with the reason, and the agent list and tree are unchanged. |
-| SC-004 | 100 directives while the user types, all unbroken | NO-EVIDENCE | None | Amended by 0012. One directive per case is proven (`H/tests/agent_directive.rs:180`, `:620`); `src/modules/hierarchy/application/src/commands/send_directive/send_directive_handler.tests.rs:745` sends 10. The 0012 QA report marks its 20 and 100 count criteria PARTIAL. |
+| SC-004 | 100 directives while the user types, all unbroken | PASS (Linux) | Rust CI on macOS only (`cfg(unix)`) | Amended by 0012 (directives wait while the person types). `H/tests/agent_directive.rs:684`, `a_hundred_directives_sent_while_a_person_types_wait_and_arrive_whole_after_the_input`: 100 directives in 10 waves of 10 (a target queue holds 20, 0012 FR-004) all wait while a person types; the person's text stays intact past the typing pause; after Enter all 100 arrive exactly once, in order, each as one unbroken input followed by Enter. Fake CLI, typing pause shortened to 1 s through a server option (default 30 s). |
 | SC-005 | Delete of a lead removes N + 1; a cancel removes 0 | PASS | Rust CI on macOS only (`cfg(unix)`) | `H/tests/agent_subtree.rs:178`, `:234`. Screen half: `D/e2e/hierarchy.spec.ts:731`, `:766`. |
 | SC-006 | A lead creates a member and sends a directive with 0 user actions | PASS | Rust CI on macOS only (`cfg(unix)`) | `H/tests/agent_call.rs:272`, `H/tests/agent_directive.rs:180`. |
 
@@ -98,10 +98,10 @@ All seven rows ran in the real app on Linux at `2dbfabd`, `3e84626`, or `0171bf2
 | Spec | SC | PASS (Linux) | NO-EVIDENCE (Linux) | FAIL |
 | --- | --- | --- | --- | --- |
 | 0001 | 9 | 6 | 3 | 0 |
-| 0002 | 6 | 5 | 1 | 0 |
+| 0002 | 6 | 6 | 0 | 0 |
 | 0003 | 7 | 6 | 1 | 0 |
 | 0005 | 7 | 7 | 0 | 0 |
-| Total | 29 | 24 | 5 | 0 |
+| Total | 29 | 25 | 4 | 0 |
 
 ## 4. MVP acceptance rows (PRD section 9)
 
@@ -109,7 +109,7 @@ All seven rows ran in the real app on Linux at `2dbfabd`, `3e84626`, or `0171bf2
 | --- | --- | --- | --- |
 | AC-01 | NO-EVIDENCE | NO-EVIDENCE | Only `claude` ran the full task (0001 SC-002). |
 | AC-02 | PASS (fake CLIs) | NO-EVIDENCE | 2 h 53 min with the app closed (0001 SC-003). |
-| AC-03 | NO-EVIDENCE | NO-EVIDENCE | No restart and login run (0001 SC-004). |
+| AC-03 | NO-EVIDENCE | NO-EVIDENCE | No restart and login run (0001 SC-004). The headless start in under 60 s with all data passes (`H/tests/startup.rs:192`). |
 | AC-04 | PASS | PASS (Rust CI) | `H/tests/sessions_portable.rs:197`. |
 | AC-05 | PASS | PASS (Rust CI, one unix-only test) | `H/tests/access_gate.rs`. |
 | AC-06 | PASS (agent-run) | NO-EVIDENCE | 0002 SC-001. |
@@ -163,11 +163,11 @@ A "small headless test" here means a test of at most one file that runs in the e
 | Item | Can a headless test close it? | Where it would go |
 | --- | --- | --- |
 | 0001 SC-002 (AC-01), `codex`, `gemini`, `opencode` approval | No. It needs real signed-in CLIs. It is an owner or hands-on run. | None |
-| 0001 SC-004 (AC-03), restart and login in 60 s | In part. A test can start `office-harnessd` on a filled data folder and assert that it answers within 60 s with every record present. It cannot prove the login-start registration or a machine restart. | `H/tests/startup.rs` |
+| 0001 SC-004 (AC-03), restart and login in 60 s | Done in part. `a_server_started_on_an_office_folder_answers_an_authenticated_client_within_a_minute_with_all_data` starts `office-harnessd` on a filled data folder and asserts an answer within 60 s with every record present. The login-start registration and a machine restart stay owner-only. | `H/tests/startup.rs:192` |
 | 0001 SC-008, first use in 2 minutes | No. It needs a person. | None |
 | 0002 SC-002, 30 live agents under correct parents | Done. `thirty_live_agents_in_three_levels_all_show_under_their_correct_parents` creates 1 CEO, 3 leads, and 26 members with fake CLIs, starts them, reads `hierarchy.tree`, and compares every parent. | `H/tests/agent_subtree.rs:408` (Linux and macOS only) |
 | 0002 SC-003, 20 disallowed requests in one test | Done. `twenty_disallowed_agent_requests_are_all_refused_recorded_and_change_nothing` sends 20 requests of the known refusal classes and asserts 20 refusals and 20 records. | `H/tests/agent_call.rs:1252` (Linux and macOS only) |
-| 0002 SC-004, 100 directives while the user types | Mostly. Send 100 directives to a target with person input held and assert 100 unbroken inputs with Enter. The 30-second typing pause needs a short pause setting in the test office, and 0012 changed the criterion to waiting, not interleaving. | `H/tests/agent_directive.rs` |
+| 0002 SC-004, 100 directives while the user types | Done. `a_hundred_directives_sent_while_a_person_types_wait_and_arrive_whole_after_the_input`, with the typing pause shortened through a server option in the test office. | `H/tests/agent_directive.rs:684` (Linux and macOS only) |
 | 0003 SC-007, find the waiting agent and type in 10 s | No for the person. The keyboard path exists on a mock core. | `D/e2e/panel-scale.spec.ts:103` (already there) |
 | macOS and Windows, all webview criteria | Yes, by CI configuration, not by a test: run `bun test src` and Playwright on the two systems. The owner chose Linux only in #57. | `.github/workflows/ci.yml` |
 | Windows, the `cfg(unix)` flows (0002 SC-005, SC-006, directives) | Not small. The fake CLIs of those files are shell scripts. | `H/tests/agent_call.rs`, `agent_subtree.rs`, `agent_directive.rs` |
