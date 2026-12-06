@@ -297,7 +297,6 @@
             panel.projectChoice,
           )}
           onprojectchoice={panel.setProjectChoice}
-          onback={() => windowStore.openView("agents")}
         />
       {:else if shownView === "needs-you"}
         <NeedsYouView store={panel} />
@@ -311,10 +310,7 @@
           oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
         />
       {:else if shownView === "templates"}
-        <TemplatesView
-          controller={panel.templates}
-          onback={() => windowStore.openView("agents")}
-        />
+        <TemplatesView controller={panel.templates} />
       {:else if shownView === "temps"}
         <TempsView controller={panel.temps} />
       {:else if shownView === "schedules"}

@@ -47,18 +47,10 @@
      * All projects (0029/FR-007). */
     projectChoice: string | null;
     onprojectchoice: (choice: string | null) => void;
-    /** Leaves the view for the panel. */
-    onback: () => void;
   }
 
-  let {
-    controller,
-    projects,
-    agents,
-    projectChoice,
-    onprojectchoice,
-    onback,
-  }: Props = $props();
+  let { controller, projects, agents, projectChoice, onprojectchoice }: Props =
+    $props();
 
   const HEADING_ID = "board-heading";
   const DEFAULT_NEW_CARD_STATUS: CardStatus = "todo";
@@ -277,7 +269,6 @@
       <Button onclick={() => (formStatus = DEFAULT_NEW_CARD_STATUS)}
         >New card</Button
       >
-      <Button variant="secondary" onclick={onback}>Back to the panel</Button>
     </div>
   </div>
 

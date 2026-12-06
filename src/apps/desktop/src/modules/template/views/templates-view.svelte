@@ -17,11 +17,9 @@
 
   interface Props {
     controller: TemplateController;
-    /** Leaves the view for the panel. */
-    onback: () => void;
   }
 
-  let { controller, onback }: Props = $props();
+  let { controller }: Props = $props();
 
   // The controller's snapshot is a plain value, so the view subscribes and
   // keeps the last seen one in runes state; the effect's cleanup stops the
@@ -59,7 +57,6 @@
     <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
       Templates
     </h2>
-    <Button variant="secondary" onclick={onback}>Back to the panel</Button>
   </div>
   <p class="text-mut">
     A template is a copy of an agent or team definition. Editing or deleting one

@@ -762,7 +762,7 @@ test("a pick in the board is the pick of the panel's switcher and the other way 
   );
 
   await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
-  await page.getByRole("button", { name: "Back to the panel" }).click();
+  await openView(page, "Agents");
   await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
     DOCS.id,
   );
