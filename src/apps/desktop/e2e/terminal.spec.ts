@@ -285,11 +285,11 @@ test("a shorter window with a terminal open refits the terminal and does not scr
       ),
     )
     .toBe(true);
-  const folder = page.getByText("/work/ada", { exact: true });
-  const folderRight = await folder.evaluate(
-    (element) => element.getBoundingClientRect().right,
-  );
-  expect(folderRight).toBeLessThanOrEqual(MEDIUM_WINDOW.width);
+  // The last control of the one-row agent header must not be clipped.
+  const holdRight = await page
+    .getByRole("button", { name: "Hold agent" })
+    .evaluate((element) => element.getBoundingClientRect().right);
+  expect(holdRight).toBeLessThanOrEqual(MEDIUM_WINDOW.width);
   const hostRight = await page
     .getByRole("group", { name: "Live terminal of Ada" })
     .evaluate((element) => element.getBoundingClientRect().right);
