@@ -182,7 +182,7 @@
         Save as template
       </Button>
       <Button
-        variant="secondary"
+        variant="danger"
         disabled={isBusy}
         onclick={() => ask({ kind: "delete" })}
       >

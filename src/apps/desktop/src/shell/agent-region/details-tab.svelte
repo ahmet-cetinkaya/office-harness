@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { ComponentProps } from "svelte";
   import {
     AgentDetails,
     creatorText,
@@ -11,15 +12,18 @@
   import { automaticHoldText, type Hold } from "../../modules/hold";
   import { projectNameOf, type PanelStore } from "../../modules/panel";
   import { SaveAsTemplateDialog } from "../../modules/template";
+  import AgentLine from "./agent-line.svelte";
 
   interface Props {
     store: PanelStore;
     agent: Agent;
     /** The hold on this agent, or null. */
     hold: Hold | null;
+    /** The agent summary, kept here so the terminal tab has the height. */
+    summary: ComponentProps<typeof AgentLine>["items"];
   }
 
-  let { store, agent, hold }: Props = $props();
+  let { store, agent, hold, summary }: Props = $props();
 
   const office = $derived(store.office.snapshot);
   const controller = $derived(store.office.controller);
@@ -49,6 +53,7 @@
   }
 </script>
 
+<AgentLine items={summary} />
 {#if office.details !== null}
   <AgentDetails
     sleep={store.sleep}
