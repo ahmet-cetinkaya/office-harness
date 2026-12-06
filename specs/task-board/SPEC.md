@@ -21,7 +21,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: the preserved statements below. 0030 changed three of them for board agents and 0031 changed 0027/PB-7 for the new window, and each entry carries a note.
+- Modified requirements: the preserved statements below. 0030 changed three of them for board agents and 0031 changed 0027/FR-001 and 0027/PB-7 for the new window, and each entry carries a note.
 
   | Requirement | Modified by |
   |---|---|
@@ -29,6 +29,7 @@ Archived change specs merged here:
   | 0028/PB-3 | 0030 |
   | 0029/PB-3 | 0030 |
   | 0027/PB-7 | 0031 |
+  | 0027/FR-001 | 0031 |
 - The user stories, the user experience, and the Clarifications of each change are in its archived spec.
 - Since 0031, the terms "the panel", "the agent list", "the office scene", and "the agent whose terminal is open in the focused window" have new meanings, which the Terms of Change 0031 in [Agent panel](../agent-panel/SPEC.md) give. An older entry that keeps its text is to be read with them.
 
@@ -88,7 +89,7 @@ This is the first of four changes that ship in this order: 0027 the board, 0028 
 
 ### Requirements
 
-- **0027/FR-001** (US1): THE SYSTEM SHALL keep one board per office with the four columns To do, Doing, Blocked, and Done in this fixed order, and SHALL show it in one board view of the desktop app that the person opens from the panel and from the office scene, and leaves for the panel, with one action each, keyboard included.
+- **0027/FR-001** (US1): THE SYSTEM SHALL keep one board per office with the four columns To do, Doing, Blocked, and Done in this fixed order, and SHALL show it in one board view of the desktop app that the person opens from the Tasks row of the navigation region or the Tasks view tab, and leaves for any other middle view, with one action each, keyboard included. (modified by 0031)
 - **0027/FR-002** (US1): WHILE the board view waits for the board, THE SYSTEM SHALL say that it loads the board and show no column count; WHEN it has the board, THE SYSTEM SHALL show each column with its name and its number of cards, a column with no cards with the text that it has no cards, and, when the board has no cards, the text that the board has no cards and the offer New card.
 - **0027/FR-003** (US1): THE SYSTEM SHALL show every title and note exactly as kept, as plain text, without applying any control character, terminal escape code, or markup in it, and SHALL keep the direction characters of one text from changing the order of any other text on the screen.
 - **0027/FR-004** (US1): THE SYSTEM SHALL show each card in the column of its status, in the order of its place, with its title, and SHALL wrap a long title and a long word with no space inside the card so that the board view does not scroll sideways at 360 px width or at 200% zoom.
@@ -469,7 +470,7 @@ Out of scope of 0030:
 ## Notes from Deviations
 
 - **0027 and 0028: no requirement is deferred or changed.** The QA report lists eight findings fixed or accepted and eight defects (D-1 to D-8) fixed with tests.
-- **Scene button (0027/FR-001).** The button that opens the board from the office scene sits in the top row of the app, beside "To the panel", because the scene region holds every desk as a button. Both buttons are named "Task board".
+- **Tasks view (0027/FR-001, modified by 0031).** The board opens from the Tasks row or the Tasks view tab of the window. The panel button and the scene button of 0027 no longer exist.
 - **Conflict card and cap entry (0028/FR-001, 0028/FR-002, 0027/FR-006).** The desktop core does not pass the stored card of a `Conflict` answer or the cap entry to the webview. The board reloads the list and shows the stored card, and the cap value 200 is in the message text.
 - **Real-window residuals.** The cold machine start with 200 cards (0027/SC-005) was not run; the owner waived it on 2026-11-29 and accepted the 5 real restarts of 200 cards as the evidence (a recorded waiver, not a pass). The pointer drop and the 360 px width are proven by the browser e2e only, and the owner accepted that evidence on 2026-11-29. The Linux screen reader check is a residual (0027/A13), and the macOS and Windows hand rows are waived by the owner.
 - **0029/SC-007: count correction.** The criterion read "30 cards (10 each, 5 with no project)" and "30 of 30", which do not add up (10 x 3 + 5 = 35). The text now reads 35 cards and 35 of 35, as the test checks. This corrects a count error and changes no behavior.
