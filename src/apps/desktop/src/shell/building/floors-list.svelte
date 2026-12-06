@@ -14,19 +14,27 @@
   let { floors, onshow }: Props = $props();
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-1">
-  <p id={HEADING_ID} class="px-3 text-sm font-medium text-mut">Floors</p>
-  <ul class="flex max-h-60 flex-col gap-1 overflow-y-auto">
+<section aria-labelledby={HEADING_ID} class="flex flex-col">
+  <p id={HEADING_ID} class="px-2 pt-1.5 pb-0.5 text-xs text-mut">Floors</p>
+  <ul class="flex max-h-60 flex-col overflow-y-auto">
     {#each floors as floor (floor.id)}
       <li>
         <button
           type="button"
           data-floor-row={floor.id}
           onclick={() => onshow(floor.id)}
-          class="flex min-h-11 w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm text-fg hover:bg-s2"
+          class="flex min-h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-fg hover:bg-s2"
         >
-          <span class="min-w-0 break-words">{floor.label}</span>
-          <span class="text-mut">
+          <span
+            class="flex min-w-0 flex-1 items-center gap-2 break-words before:h-2 before:w-2 before:shrink-0 before:rounded-full before:border-[1.5px] before:border-mut before:content-['']"
+          >
+            {floor.label}
+          </span>
+          <span
+            class={floor.needsYouCount > 0
+              ? "font-semibold text-acc"
+              : "text-mut"}
+          >
             {floor.needsYouCount}
             <span class="sr-only">need you</span>
           </span>

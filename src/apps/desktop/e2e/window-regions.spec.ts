@@ -225,7 +225,7 @@ test.describe("with agents", () => {
       .getByRole("link");
 
     await expect(rows).toHaveText(
-      NAVIGATION_ORDER.map((name) => new RegExp(`^${name}\\s*\\d*\\s*$`)),
+      NAVIGATION_ORDER.map((name) => new RegExp(`^\\s*${name}\\s*\\d*\\s*$`)),
     );
     await expect(shownView(page, "Office")).toBeVisible();
     await expect(agentRegion(page).getByText("Select an agent")).toBeVisible();

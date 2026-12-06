@@ -108,9 +108,9 @@ test.describe("the short Needs you list (0031/FR-002)", () => {
     const list = shortList(page);
 
     await expect(list.getByRole("heading")).toHaveText([
-      "Failed (1)",
-      "Waiting (3)",
-      "Exited (1)",
+      "Failed 1",
+      "Waiting 3",
+      "Exited 1",
     ]);
     const names = await list
       .getByRole("button")
@@ -118,10 +118,10 @@ test.describe("the short Needs you list (0031/FR-002)", () => {
         buttons.map((button) => button.getAttribute("aria-label")),
       );
     expect(names).toHaveLength(5);
-    expect(names[0]).toMatch(/^Cy, waiting \d+ s, failed$/);
-    expect(names[1]).toMatch(/^Ada, waiting \d+ s, waits for your input$/);
-    expect(names[4]).toMatch(/^Ed, waiting \d+ s, exited$/);
-    await expect(list.getByText(/^waiting \d+ s$/)).toHaveCount(5);
+    expect(names[0]).toMatch(/^Cy, \d+s, failed$/);
+    expect(names[1]).toMatch(/^Ada, \d+s, waits for your input$/);
+    expect(names[4]).toMatch(/^Ed, \d+s, exited$/);
+    await expect(list.getByText(/^\d+s$/)).toHaveCount(5);
     const report = await new AxeBuilder({ page }).analyze();
     expect(
       report.violations.filter((found) =>
