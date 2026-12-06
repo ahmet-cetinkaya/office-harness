@@ -53,7 +53,7 @@
 </script>
 
 {#snippet rows(views: readonly MiddleView[])}
-  <ul class="flex flex-col gap-1">
+  <ul class="flex flex-col">
     {#each views as view (view)}
       <li>
         <a
@@ -68,26 +68,28 @@
           onmouseleave={() => (label = null)}
           onblur={() => (label = null)}
           onkeydown={hideOnEscape}
-          class="flex min-h-11 w-full items-center rounded-md text-fg hover:bg-s2 aria-[current=page]:bg-s2 aria-[current=page]:font-medium {isCompact
-            ? 'flex-col justify-center py-1 text-xs'
-            : 'justify-between gap-2 px-3 text-left text-sm'}"
+          class="flex w-full items-center rounded-md text-fg hover:bg-s2 aria-[current=page]:bg-s2 aria-[current=page]:font-medium {isCompact
+            ? 'min-h-11 flex-col justify-center py-1 text-xs'
+            : 'min-h-7 gap-2 px-2 text-left text-sm'}"
         >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            class="shrink-0 fill-none stroke-current stroke-[1.75] {isCompact
+              ? 'h-6 w-6'
+              : 'h-4 w-4 text-mut'}"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d={VIEW_ICON_PATHS[view]} />
+          </svg>
           {#if isCompact}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              class="h-6 w-6 shrink-0 fill-none stroke-current stroke-[1.75]"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d={VIEW_ICON_PATHS[view]} />
-            </svg>
             <span class="sr-only">{VIEW_NAMES[view]}</span>
           {:else}
-            <span>{VIEW_NAMES[view]}</span>
+            <span class="min-w-0 flex-1 truncate">{VIEW_NAMES[view]}</span>
           {/if}
           {#if counts[view] !== undefined}
-            <span class="text-mut">{counts[view]}</span>
+            <span class="text-xs text-mut">{counts[view]}</span>
           {/if}
           {#if isCompact && label?.view === view}
             <span
@@ -113,9 +115,12 @@
   data-region="navigation"
   tabindex="-1"
   aria-label="Navigation"
-  class="flex flex-col justify-between gap-6 overflow-y-auto border-r border-hair bg-s1 p-3"
+  class="flex flex-col justify-between gap-3 overflow-y-auto border-r border-hair bg-s1 px-2 py-2"
 >
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-1">
+    {#if !isCompact}
+      <p class="px-2 pt-1.5 pb-0.5 text-xs text-mut">Views</p>
+    {/if}
     {@render rows(topViews)}
     {#if !isCompact}
       <FloorsList {floors} onshow={onshowfloor} />
