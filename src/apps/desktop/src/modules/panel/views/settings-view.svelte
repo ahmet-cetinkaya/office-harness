@@ -27,9 +27,9 @@
   <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
     Settings
   </h2>
-  <ShortcutsSection client={store.office.client} />
   <IdleSleepSection controller={store.sleep} />
   <SecretsSection controller={store.secrets} {agents} />
   <HookStatusSection controller={store.hookStatus} />
   <WorktreeDependenciesSection controller={store.worktreeDependencies} />
+  <ShortcutsSection client={store.office.client} />
 </section>

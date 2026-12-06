@@ -297,9 +297,9 @@
     </h3>
     <p class="text-mut">
       {#if isAsleep}
-        Asleep. The terminal shows the output of the last session.
+        The agent is asleep. The terminal shows the output of its last session.
       {:else if !isRunning}
-        Stopped. The terminal shows the output of the last session.
+        The agent is stopped. The terminal shows the output of its last session.
       {:else if hasShortcuts}
         Typing goes to <strong class="text-fg">{agentName}</strong>. Every key
         goes to the agent except the app shortcuts;
