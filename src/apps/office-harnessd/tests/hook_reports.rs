@@ -105,6 +105,15 @@ async fn post(port: u16, path: &str, headers: &[(&str, String)], body: &[u8]) ->
 /// its answer arrived (Windows resets a connection that closes with unread
 /// data and drops the answer).
 async fn try_post(port: u16, path: &str, headers: &[(&str, String)], body: &[u8]) -> Option<u16> {
+    let answer = raw_post(port, path, headers, body).await;
+    answer
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+}
+
+/// The whole answer of one raw HTTP request, head and body, as text.
+async fn raw_post(port: u16, path: &str, headers: &[(&str, String)], body: &[u8]) -> String {
     let header_lines = headers
         .iter()
         .map(|(name, value)| format!("{name}: {value}"))
@@ -121,10 +130,12 @@ async fn try_post(port: u16, path: &str, headers: &[(&str, String)], body: &[u8]
     let _ = stream.write_all(body).await;
     let mut answer = Vec::new();
     let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut answer)).await;
-    let text = String::from_utf8_lossy(&answer);
-    text.split_whitespace()
-        .nth(1)
-        .and_then(|code| code.parse().ok())
+    String::from_utf8_lossy(&answer).into_owned()
+}
+
+/// What follows the blank line that ends the head of an HTTP answer.
+fn answer_body(answer: &str) -> &str {
+    answer.split_once("\r\n\r\n").map_or("", |(_, body)| body)
 }
 
 fn good_headers(fixture: &Fixture) -> Vec<(&'static str, String)> {
@@ -289,5 +300,30 @@ async fn reports_over_fifty_a_second_of_one_session_are_dropped() {
     assert!(refused >= 1, "no report was dropped");
     assert!(taken >= 50);
     assert_eq!(fixture.recorder.reports().len(), taken);
+    let _ = fixture.stop.send(());
+}
+
+#[tokio::test]
+async fn a_report_and_every_refusal_answer_with_an_empty_body_and_no_decision() {
+    let fixture = serve().await;
+    let wrong_secret = {
+        let mut headers = good_headers(&fixture);
+        headers[2].1 = format!("Bearer {}", "0".repeat(64));
+        headers
+    };
+    let taken = raw_post(
+        fixture.port,
+        &path(SESSION),
+        &good_headers(&fixture),
+        STOP_BODY,
+    )
+    .await;
+    let refused = raw_post(fixture.port, &path(SESSION), &wrong_secret, STOP_BODY).await;
+    let taken_without_body =
+        raw_post(fixture.port, &path(SESSION), &good_headers(&fixture), b"").await;
+    for answer in [&taken, &refused, &taken_without_body] {
+        assert_eq!(answer_body(answer), "", "{answer}");
+        assert!(!answer.to_lowercase().contains("decision"), "{answer}");
+    }
     let _ = fixture.stop.send(());
 }

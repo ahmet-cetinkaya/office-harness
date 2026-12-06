@@ -181,6 +181,31 @@ async fn the_cli_folders_are_not_touched() {
 }
 
 #[tokio::test]
+async fn the_hooks_and_settings_of_the_person_stay_byte_for_byte_through_a_session() {
+    let (office, mut client, agent) = open_with("claude", claude_script).await;
+    let person_folder = office.clis.home_folder().join(".claude");
+    std::fs::create_dir_all(&person_folder).expect("the person's folder");
+    let person_settings = person_folder.join("settings.json");
+    std::fs::write(
+        &person_settings,
+        br#"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]},"model":"own"}"#,
+    )
+    .expect("the person's settings");
+    let before = support::entries_under(&[person_folder.as_path()]);
+    client.start(&agent).await;
+    let arguments = recorded_arguments(&office).await;
+    let office_file = settings_path(&arguments).expect("the settings option");
+    assert_ne!(
+        office_file, person_settings,
+        "the office writes its own file"
+    );
+    assert!(office_file.starts_with(office.serving.office.config.hooks_folder_path()));
+    assert_eq!(support::entries_under(&[person_folder.as_path()]), before);
+    office.serving.stop().await;
+    assert_eq!(support::entries_under(&[person_folder.as_path()]), before);
+}
+
+#[tokio::test]
 async fn a_session_that_exits_or_fails_or_stops_with_the_server_leaves_no_file() {
     for (name, ending) in [("exit", "exit 0"), ("failure", "exit 3")] {
         let (office, mut client, agent) = open_with("claude", |records| {
