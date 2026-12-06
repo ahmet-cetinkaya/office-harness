@@ -479,11 +479,13 @@ const UNNUMBERED_CHOICES: &str =
 
 /// A member that shows the question for a while, notes whatever reached it
 /// meanwhile, then clears the question, shows an input line with echo, and
-/// reads one directive.
+/// reads one directive. The terminal takes echo before the question is
+/// cleared: the office may type as soon as the screen is clear, and a text
+/// typed before the echo is on would not show.
 fn questioning_cli(records: &Path, question: &str) -> String {
     let folder = records.display();
     format!(
-        "printf '{question}'\nsleep 4\nstty raw -echo min 0 time 1\ndd bs=64 count=1 of={folder}/early 2>/dev/null\nprintf '\\033[2J\\033[H> '\nstty raw echo min 1 time 0\ndd bs=1 count={DIRECTIVE_BYTES} of={folder}/typed 2>/dev/null\nsleep 30\n"
+        "printf '{question}'\nsleep 4\nstty raw -echo min 0 time 1\ndd bs=64 count=1 of={folder}/early 2>/dev/null\nstty raw echo min 1 time 0\nprintf '\\033[2J\\033[H> '\ndd bs=1 count={DIRECTIVE_BYTES} of={folder}/typed 2>/dev/null\nsleep 30\n"
     )
 }
 
