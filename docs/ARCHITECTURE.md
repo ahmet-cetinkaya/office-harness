@@ -1,6 +1,6 @@
 # Architecture Specification
 
-Status: current with `main` · Date: 2026-12-05. Product scope is in [PRD.md](PRD.md). The behavior contracts are the living specs, one file for each capability under [`specs/`](../specs/), and the change specs under [`specs/changes/`](../specs/changes/). The first design of the server and the terminal is beside change 0001: [research.md](../specs/changes/archive/0001-office-server-and-terminal/research.md), [data-model.md](../specs/changes/archive/0001-office-server-and-terminal/data-model.md), and [contracts/client-protocol.md](../specs/changes/archive/0001-office-server-and-terminal/contracts/client-protocol.md). Each later change keeps its own design files beside its spec.
+Status: current with `main` · Date: 2026-12-06. Product scope is in [PRD.md](PRD.md). The behavior contracts are the living specs, one file for each capability under [`specs/`](../specs/), and the change specs under [`specs/changes/`](../specs/changes/). The first design of the server and the terminal is beside change 0001: [research.md](../specs/changes/archive/0001-office-server-and-terminal/research.md), [data-model.md](../specs/changes/archive/0001-office-server-and-terminal/data-model.md), and [contracts/client-protocol.md](../specs/changes/archive/0001-office-server-and-terminal/contracts/client-protocol.md). Each later change keeps its own design files beside its spec.
 
 This file describes the code as it is on `main`. When the code and this file differ, the code is right: fix this file.
 
@@ -117,8 +117,9 @@ The office building (0005, redrawn by 0032) is part of the webview shell (`shell
 office-harness/
 ├── Cargo.toml                                  # workspace root
 ├── package.json, bun.lock                      # JavaScript workspace (desktop webview)
-├── docs/                                       # PRD.md, ARCHITECTURE.md
-├── scripts/                                    # check-boundaries.sh, lint-rust.sh, and others
+├── docs/                                       # PRD.md, ARCHITECTURE.md, mvp-readiness.md, design/
+├── justfile                                    # one entry point for the project commands
+├── scripts/                                    # check-boundaries.sh, lint-rust.sh
 ├── specs/                                      # living specs, one folder for each capability
 │   └── changes/                                # change specs: draft and approved, archive/, parked/
 └── src/
@@ -428,7 +429,7 @@ src/apps/desktop/src/
 │   └── theme/                  # system theme follower, contrast pairs, raw colour check
 ├── main.ts
 ├── modules/
-│   ├── access/  audit/  agent/  terminal/  hierarchy/  notification/
+│   ├── access/  audit/  agent/  terminal/  hierarchy/  notification/  board/
 │   ├── panel/                  # the Agents view and the views that were panel dialogs
 │   ├── needs-you/  hold/  template/  schedule/  secrets/
 │   ├── files/  worktree-dependencies/  temps/  sleep/  sweep/  resume/
@@ -508,7 +509,7 @@ Changing a crate rebuilds that crate and the crates that depend on it. Modules n
 | Webview                    | `bun test` beside `.ts` files, plus Playwright with `@axe-core/playwright` against the Vite build with a mocked core | Logic, import boundaries, views, and accessibility                                                                                                                                                  |
 | Real surface               | By hand, per change, in its QA report                                                                                | The real CLIs, login start, and the success criteria of each spec                                                                                                                                   |
 
-`cargo test --workspace` runs every Rust level. CI runs on Linux, macOS, and Windows: the Rust format and lint check, the Rust tests, the boundary check, the webview lint and tests, Playwright, and a Tauri build. The Playwright step runs on Linux only. A change that touches only `specs/`, `docs/`, or Markdown files starts no CI run. A pull request runs only the steps that its changed files can affect. The Rust format, lint, tests, and boundary check run when a file under `src/` outside `src/apps/desktop` changes (this includes the SQL migrations), when a Tauri crate or sidecar script changes, or when `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`, `rustfmt.toml`, `deny.toml`, `.cargo/`, or `scripts/` changes. The webview lint, tests, and Playwright run when a file under `src/apps/desktop`, `package.json`, or `bun.lock` changes. The sidecar, the JavaScript install, and the Tauri build run when either group changes. A change to the workflow file counts for both. When the list of changed files cannot be read or is empty, every step runs. A push to main runs every step.
+`cargo test --workspace` runs every Rust level. CI runs the Rust tests on Linux, macOS, and Windows. The Rust format and lint check, the boundary check, the webview lint and tests, Playwright, and the Tauri build run on Linux only. A change that touches only `specs/`, `docs/`, or Markdown files starts no CI run. A pull request runs only the steps that its changed files can affect. The Rust format, lint, tests, and boundary check run when a file under `src/` outside `src/apps/desktop` changes (this includes the SQL migrations), when a Tauri crate or sidecar script changes, or when `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`, `rustfmt.toml`, `deny.toml`, `.cargo/`, or `scripts/` changes. The webview lint, tests, and Playwright run when a file under `src/apps/desktop`, `package.json`, or `bun.lock` changes. The sidecar, the JavaScript install, and the Tauri build run when either group changes. A change to the workflow file counts for both. When the list of changed files cannot be read or is empty, every step runs. A push to main runs every step.
 
 **Boundary enforcement:**
 

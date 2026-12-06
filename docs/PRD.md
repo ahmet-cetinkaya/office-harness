@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Version | 0.6 |
+| Version | 0.7 |
 | Date | 2026-12-06 |
 | Status | The MVP specs 0001, 0002, 0003, and 0005 are shipped and archived. The section 9 acceptance is not met yet: on Linux 24 of 29 success criteria pass and 5 have no evidence, and no macOS or Windows hands-on run exists. See [mvp-readiness.md](mvp-readiness.md). |
 | First user | The owner, a developer who runs many AI agent CLIs |
@@ -91,7 +91,7 @@ office-harness is not a new coding agent. It runs the CLIs that the user already
 | R4 | **Self-host.** Everything runs on the user's own hardware and sends no data out. | MVP | 0001 |
 | R6 | **Real terminal.** The user attaches to a live agent CLI and types into it, at pseudo-terminal (PTY) level. | MVP | 0001 |
 | R9 | **Practicality.** Agents and results are reachable fast, without walking or searching (criteria in 4.2). | MVP | 0003 |
-| R7 | **Office scene.** An optional view shows agents as desks, floors, and departments. It is a second view, not the main interface. | MVP, after 0003 | 0005 |
+| R7 | **Office scene.** The office view shows agents as desks, floors, and departments. It is one of the views of the window, beside the Agents view. | MVP, after 0003 | 0005 |
 | R5 | **Distributed machines.** Agents run on Linux, macOS, and Windows machines that join one office. | Deferred (post-MVP) | 0006 |
 | R8 | **Meeting room.** The user holds a meeting on a topic with chosen agents and a preset. The result is a decision and a summary. | Post-MVP | 0004 |
 
@@ -112,11 +112,31 @@ There is no small agent cap (12 or more must work). Anything not in this table i
 3. The user switches projects in one step.
 4. The user gets a notification when an agent finishes or needs the user.
 
+### 4.3 Capabilities added after the first MVP specs
+
+These changes are shipped and archived under [`specs/changes/archive/`](../specs/changes/archive/). They add to R1 to R9 and change none of them.
+
+| Spec | Capability |
+| --- | --- |
+| 0007, 0008 | Hold switch and rate limits for agent-made actions, and the Needs you queue |
+| 0009 | Agent and team templates, with export and import |
+| 0010, 0021 | An own git worktree for an agent, and shared installed Node.js packages in it |
+| 0011, 0012, 0014, 0015 | The task line, safe directive delivery, subtree status, and upward reports |
+| 0013, 0017, 0018, 0019 | Resume of interrupted agents, the sweep of leftover processes, idle sleep, and the CLI sign-in check |
+| 0016 | A read-only file view of an agent's folder |
+| 0020, 0034 | Temporary agents, and a scheduled new temp |
+| 0024 | Exact agent status from `claude` hooks |
+| 0025, 0035 | Scheduled directives, and schedules that CEO and team lead agents manage |
+| 0026 | Secrets for agents |
+| 0027 to 0030 | The task board, safe changes, card editing, and board access for CEO and team lead agents |
+| 0031 to 0033 | Window regions, the office building, and window accessibility |
+
 ## 5. Screens and main flow
 
-- **Panel (main view):** one list of every agent with name, role, team, project, status, and last output line. It has a project switcher with "All projects" and the hierarchy tree (0002, 0003).
-- **Terminal:** the agent's live terminal. Keys go to the CLI, except one documented shortcut that returns focus to the panel (0001).
-- **Agent details:** office additions, session list with "continue", "new task", and the action record (0001).
+- **Window (0031):** a navigation region, a middle region, an agent region, and a status bar. The middle region shows one view at a time: Office, Agents, Needs you, Tasks, Team, Templates, Temps, Schedules, Notifications, Safety, or Settings. The window shows fewer regions at a narrow width.
+- **Agents view:** one list of every agent with name, role, team, project, status, and last output line. It has a project switcher with "All projects" (0003).
+- **Team view:** the hierarchy tree, with the create, stop, and delete actions (0002).
+- **Agent region:** the selected agent, in four tabs: Terminal, Details, Settings, and Files. The terminal is the live terminal of the agent. Keys go to the CLI, except the documented shortcuts that leave the terminal (0001). Details show the session list with "continue", "new task", and the action record.
 - **Connection states:** loading, server not reachable (with "start server"), not authorized, and version mismatch (0001).
 
 **Example flow:**
@@ -128,7 +148,7 @@ There is no small agent cap (12 or more must work). Anything not in this table i
 
 ## 6. Agent states and office rules
 
-**Statuses:** `starting`, `working`, `waiting for input`, `exited`, `failed`, `stopped`, and `interrupted`. "Waiting for input" means that the CLI produced no output for a quiet period (5 seconds by default). The MVP does not tell "finished" apart from "asks a question" (spec 0001 A1).
+**Statuses:** `starting`, `working`, `waiting for input`, `exited`, `failed`, `stopped`, `interrupted`, and `asleep`. "Waiting for input" means that the CLI produced no output for a quiet period (5 seconds by default). The MVP does not tell "finished" apart from "asks a question" (spec 0001 A1).
 
 **Rules:**
 - A server restart never restarts agents by itself. Running agents show `interrupted` until the user acts.
@@ -151,6 +171,11 @@ There is no small agent cap (12 or more must work). Anything not in this table i
 | Directive | Text that a parent agent sends to a descendant (0002) |
 | Action record entry | One recorded action with its actor, target, and time |
 | Notification | A status event that the user must see, read or unread (0003) |
+| Template | A saved agent or team definition that the user reuses (0009) |
+| Schedule | A text sent to an agent, or a new temp made, later or on a repeat (0025, 0034, 0035) |
+| Board card | A task with a status, a project, and an assignee on the office board (0027) |
+| Secret | A sealed value that the user grants to chosen agents (0026) |
+| Hold | A stop of agent-made actions, for the office or for one agent and its subtree (0007) |
 
 The detailed model for 0001 is in [data-model.md](../specs/changes/archive/0001-office-server-and-terminal/data-model.md).
 
@@ -239,3 +264,4 @@ Approving this PRD does not start development. Each change starts when its spec 
 | 0.4 | 2026-11-17 | Specs 0004 and 0005 approved; 0005 moved into the MVP (built after 0003), 0004 post-MVP, R5 machines (0006) deferred. D-11 settled by 0004's approved Clarifications. |
 | 0.5 | 2026-11-30 | Section 4.1: the window is the main interface, and a later view opens in the window as a middle view (spec 0031, draft). |
 | 0.6 | 2026-12-06 | Status: specs 0001, 0002, 0003, and 0005 are shipped and archived. The MVP readiness report, [mvp-readiness.md](mvp-readiness.md), records the evidence for section 9. |
+| 0.7 | 2026-12-06 | Statuses: `asleep` added. Section 4.3 lists the capabilities shipped after the first specs. Section 5 and the data concepts describe the window of 0031 and the later features. |
