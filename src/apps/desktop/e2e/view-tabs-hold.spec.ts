@@ -6,7 +6,7 @@ import { navigationRow, openView } from "./support/navigation";
 
 const HELD_OFFICE = {
   agents: [agent("agent-ada", "Ada")],
-  holds: { office: { set_by: "user", since: 1_700_000_000_000 } },
+  holds: { office: { set_by: "user" as const, since: 1_700_000_000_000 } },
 };
 const ALL_VIEWS = [
   "Agents",
