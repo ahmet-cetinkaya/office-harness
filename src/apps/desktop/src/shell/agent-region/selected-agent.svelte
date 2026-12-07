@@ -124,7 +124,7 @@
     bind:this={tabList}
     role="tablist"
     aria-label="Agent parts"
-    class="flex gap-1 border-b border-line"
+    class="flex gap-0.5 self-start rounded-lg border border-hair bg-s1 p-0.5"
   >
     {#each AGENT_TABS as name (name)}
       <button
@@ -134,7 +134,7 @@
         aria-selected={tab === name}
         aria-controls={PANEL_ID}
         tabindex={tab === name ? 0 : -1}
-        class="min-h-11 rounded-t-md px-4 text-sm font-medium text-fg hover:bg-s2 aria-selected:border-b-2 aria-selected:border-pri aria-selected:text-pri"
+        class="min-h-11 rounded-md px-4 text-sm font-medium text-mut hover:text-fg aria-selected:bg-s2 aria-selected:text-fg"
         onclick={() => showTab(name)}
         {onkeydown}
       >

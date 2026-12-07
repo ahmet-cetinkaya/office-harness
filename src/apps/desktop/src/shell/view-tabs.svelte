@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { tabIndexAfterKey } from "./focus/tab-keys";
+  import { VIEW_ICON_PATHS } from "./view-icons";
   import { VIEW_NAMES } from "./view-names";
   import type { MiddleView } from "./window-state";
 
@@ -31,11 +32,11 @@
 <ul
   bind:this={list}
   aria-label="Open views"
-  class="flex flex-wrap gap-1 border-b border-hair bg-s1 px-3 pt-2"
+  class="flex flex-wrap gap-1 border-b border-hair px-3 py-2"
 >
   {#each openTabs as view, index (view)}
     <li
-      class="flex items-center rounded-t-md border border-b-0 border-hair data-[shown=true]:bg-bg"
+      class="flex items-center rounded-full border border-hair data-[shown=true]:bg-s2"
       data-shown={view === shownView}
     >
       <button
@@ -44,16 +45,24 @@
         aria-current={view === shownView ? "page" : undefined}
         onclick={() => onshow(view)}
         onkeydown={(event) => moveBetweenTabs(event, index)}
-        class="min-h-11 px-3 text-sm text-fg aria-[current=page]:font-medium"
+        class="flex min-h-11 items-center gap-2 rounded-full pr-3 pl-4 text-sm text-fg aria-[current=page]:font-medium"
       >
-        {VIEW_NAMES[view]}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          class="h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.75] text-mut"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d={VIEW_ICON_PATHS[view]} />
+        </svg>{VIEW_NAMES[view]}
       </button>
       {#if view !== "office"}
         <button
           type="button"
           aria-label={`Close ${VIEW_NAMES[view]}`}
           onclick={() => onclose(view)}
-          class="min-h-11 min-w-11 text-mut hover:text-fg"
+          class="min-h-11 min-w-11 rounded-full text-mut hover:text-fg"
         >
           <span aria-hidden="true">×</span>
         </button>

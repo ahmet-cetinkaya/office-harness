@@ -60,10 +60,10 @@
   {onpointermove}
   onpointerup={() => (isDragging = false)}
   onpointercancel={() => (isDragging = false)}
-  class="group absolute inset-y-0 left-0 z-10 -ml-2 w-4 cursor-col-resize touch-none"
+  class="group absolute inset-y-0 left-0 z-10 -ml-1 w-4 cursor-col-resize touch-none"
 >
   <span
     aria-hidden="true"
-    class="absolute inset-y-0 left-1/2 w-px bg-line group-hover:w-0.5 group-hover:bg-fg"
+    class="absolute top-1/2 left-1/2 h-10 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-line group-hover:w-1 group-hover:bg-fg"
   ></span>
 </div>
