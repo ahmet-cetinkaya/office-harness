@@ -54,7 +54,7 @@
 </script>
 
 <section aria-label="Files" class="flex min-h-0 flex-1 flex-col gap-3">
-  <div class="flex items-center gap-x-4 text-sm text-fg">
+  <div class="flex items-center gap-x-4 text-ui text-fg">
     {#if view.root !== null}
       <p class="min-w-0 flex-1 break-all">
         <span class="font-medium">Folder</span>
@@ -64,14 +64,16 @@
     {#if readAt !== null}
       <p class="shrink-0 text-mut">Loaded at {formatLoadedAt(readAt)}</p>
     {/if}
-    <Button variant="secondary" onclick={fileView.refresh}>Refresh</Button>
+    <Button size="compact" variant="secondary" onclick={fileView.refresh}
+      >Refresh</Button
+    >
   </div>
 
   <div
     bind:this={tabList}
     role="tablist"
     aria-label="File view parts"
-    class="flex gap-1 border-b border-line"
+    class="flex gap-1 border-b border-hair"
   >
     {#each TABS as tab, index (tab.id)}
       <button
@@ -81,7 +83,7 @@
         aria-selected={view.tab === tab.id}
         aria-controls={`${uid}-panel`}
         tabindex={view.tab === tab.id ? 0 : -1}
-        class="min-h-11 rounded-t-md px-4 text-sm font-medium text-fg hover:bg-s2 aria-selected:border-b-2 aria-selected:border-pri aria-selected:text-pri"
+        class="min-h-[26px] rounded-t-md px-3 text-ui font-medium text-fg hover:bg-s2 aria-selected:border-b-2 aria-selected:border-pri aria-selected:text-pri"
         onclick={() => fileView.showTab(tab.id)}
         onkeydown={(event) => moveTab(event, index)}
       >

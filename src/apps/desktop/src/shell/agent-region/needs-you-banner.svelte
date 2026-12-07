@@ -21,15 +21,15 @@
 <!-- One line with Dismiss at its end, so the terminal below keeps its height. -->
 <section
   aria-label="Needs you"
-  class="flex flex-col gap-2 rounded-md border border-line bg-card px-3 py-1 text-sm text-fg"
+  class="flex flex-col gap-2 border-b border-hair px-3 py-1.5 text-ui text-fg shadow-[inset_3px_0_0_var(--acc)]"
 >
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
     <p class="min-w-0 flex-1 break-words">
-      <strong>Needs you</strong>
-      <span class="text-mut">{row.wait}</span>
-      <span>{row.event}</span>
+      <strong class="font-bold">Needs you</strong>
+      <span>{row.wait}</span>
+      <span class="text-mut">{row.event}</span>
     </p>
-    <Button variant="secondary" onclick={() => void dismiss()}>
+    <Button size="compact" variant="secondary" onclick={() => void dismiss()}>
       <span aria-hidden="true">Dismiss</span>
       <span class="sr-only">Dismiss the item of {row.agentName}</span>
     </Button>

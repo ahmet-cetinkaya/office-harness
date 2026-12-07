@@ -27,7 +27,7 @@
 </script>
 
 <Dialog title="New project" {onclose}>
-  <form class="flex flex-col gap-4" onsubmit={submit}>
+  <form class="flex flex-col gap-3" onsubmit={submit}>
     <TextField label="Name" bind:value={name} />
     <TextField
       label="Folder"

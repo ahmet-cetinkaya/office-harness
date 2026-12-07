@@ -32,14 +32,14 @@
     <div class="flex min-h-0 flex-col gap-2">
       <ul
         aria-label="Commits"
-        class="min-h-0 flex-1 overflow-auto rounded-md border border-line bg-card"
+        class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card"
       >
         {#each history.commits as commit (commit.id)}
           <li>
             <button
               type="button"
               aria-current={opened?.id === commit.id}
-              class="flex min-h-11 w-full flex-col items-start justify-center px-3 py-1 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
+              class="flex min-h-7 w-full flex-col items-start justify-center px-3 py-1 text-left text-ui text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
               onclick={() => void fileView.openCommit(commit.id)}
             >
               <span class="break-words">
@@ -88,10 +88,10 @@
           role="region"
           aria-label="Commit details"
           tabindex="0"
-          class="max-h-[45%] min-h-24 overflow-auto rounded-md border border-line bg-card p-3"
+          class="max-h-[45%] min-h-24 overflow-auto rounded-md border border-hair bg-card p-3"
         >
           <dl
-            class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm text-fg"
+            class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-ui text-fg"
           >
             <dt class="font-medium">Commit</dt>
             <dd class="font-mono break-all">{detail.id}</dd>
@@ -103,7 +103,7 @@
             <dd>{formatCommitTime(detail.time)}</dd>
           </dl>
           <pre
-            class="mt-3 font-sans text-sm break-words whitespace-pre-wrap text-fg">{visibleBlock(
+            class="mt-3 font-sans text-ui break-words whitespace-pre-wrap text-fg">{visibleBlock(
               detail.message,
             )}</pre>
           <ul aria-label="Files of the commit" class="mt-3 flex flex-col">
@@ -112,7 +112,7 @@
                 <button
                   type="button"
                   aria-current={opened.selectedPath === file.path}
-                  class="flex min-h-11 w-full items-center gap-2 px-2 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
+                  class="flex min-h-7 w-full items-center gap-2 px-2 text-left text-ui text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
                   onclick={() => fileView.openCommitFile(file)}
                 >
                   <span class="font-medium">{changeKindText(file.kind)}</span>
@@ -127,7 +127,7 @@
             {/each}
           </ul>
           {#if detail.more > 0}
-            <p class="text-sm text-mut">{detail.more} more not shown</p>
+            <p class="text-ui text-mut">{detail.more} more not shown</p>
           {/if}
         </div>
         <DiffView

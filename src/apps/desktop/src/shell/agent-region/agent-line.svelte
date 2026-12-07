@@ -17,7 +17,7 @@
 
 <!-- A long text is cut with a visible sign; the full text is read aloud. -->
 <ul
-  class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg"
+  class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg"
   aria-label="Agent summary"
 >
   {#each items as item (item.label)}

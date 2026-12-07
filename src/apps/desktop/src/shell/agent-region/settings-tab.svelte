@@ -40,26 +40,32 @@
 </script>
 
 <section aria-labelledby="definition-heading" class="flex flex-col gap-2">
-  <h3 id="definition-heading" class="text-lg font-semibold text-fg">
+  <h3 id="definition-heading" class="text-[13px] font-semibold text-fg">
     Agent definition
   </h3>
-  <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg">
+  <dl class="text-ui text-fg">
     {#each definition as item (item.label)}
-      <dt class="font-medium">{item.label}</dt>
-      <dd class="break-all">{item.text}</dd>
+      <div class="flex flex-col gap-0.5 border-b border-hair py-1.5">
+        <dt class="font-semibold">{item.label}</dt>
+        <dd class="font-mono text-xs break-all">{item.text}</dd>
+      </div>
     {/each}
   </dl>
 </section>
 
 {#if details === null || details.phase === "loading"}
-  <p role="status" class="text-mut">Loading the agent's settings.</p>
+  <p role="status" class="text-ui text-mut">Loading the agent's settings.</p>
 {:else if details.phase === "failed"}
   <FailureMessage
     lead="The settings did not load."
     message={details.failure ?? ""}
   />
   <div>
-    <Button variant="secondary" onclick={controller.retryDetails}>
+    <Button
+      size="compact"
+      variant="secondary"
+      onclick={controller.retryDetails}
+    >
       Try again
     </Button>
   </div>

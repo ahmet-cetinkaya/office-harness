@@ -76,7 +76,7 @@
 </script>
 
 <section aria-labelledby="task-heading" class="flex flex-col gap-2">
-  <h3 id="task-heading" class="text-lg font-semibold text-fg">Task</h3>
+  <h3 id="task-heading" class="text-[13px] font-semibold text-fg">Task</h3>
   {#if isEditing}
     <form bind:this={editor} class="flex flex-col gap-3" onsubmit={save}>
       <TextField
@@ -85,24 +85,28 @@
         isMultiline
         bind:value={draft}
       />
-      <p role="status" class="text-sm text-fg">
+      <p role="status" class="text-ui text-fg">
         {#if changedWhileEditing}{TASK_CHANGED_NOTICE}{/if}
       </p>
       <div class="flex flex-wrap gap-3">
-        <Button type="submit" disabled={isBusy}>Save task</Button>
-        <Button variant="secondary" onclick={stopEditing}>Cancel</Button>
+        <Button size="compact" type="submit" disabled={isBusy}>Save task</Button
+        >
+        <Button size="compact" variant="secondary" onclick={stopEditing}
+          >Cancel</Button
+        >
       </div>
     </form>
   {:else}
     {#if task === null}
-      <p class="text-sm text-mut">No task text.</p>
+      <p class="text-ui text-mut">No task text.</p>
     {:else}
-      <p class="text-sm break-words whitespace-pre-wrap text-fg">
+      <p class="text-ui break-words whitespace-pre-wrap text-fg">
         {visibleText(task.text)}
       </p>
     {/if}
     <div class="flex flex-wrap gap-3">
       <Button
+        size="compact"
         variant="secondary"
         bind:element={editButton}
         onclick={startEditing}
@@ -110,7 +114,12 @@
         {task === null ? "Set task" : "Edit task"}
       </Button>
       {#if task !== null}
-        <Button variant="secondary" disabled={isBusy} onclick={clear}>
+        <Button
+          size="compact"
+          variant="secondary"
+          disabled={isBusy}
+          onclick={clear}
+        >
           Clear task
         </Button>
       {/if}

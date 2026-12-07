@@ -27,7 +27,7 @@
 
 <div class="flex min-h-0 min-w-0 flex-col gap-3">
   {#if viewed !== null}
-    <h3 class="font-mono text-sm break-all text-fg">
+    <h3 class="font-mono text-ui break-all text-fg">
       {visibleLine(viewed.path)}
     </h3>
     {#if viewed.phase === "loading"}
@@ -60,9 +60,9 @@
         role="region"
         aria-label="File content"
         tabindex="0"
-        class="min-h-0 flex-1 overflow-auto rounded-md border border-line bg-card"
+        class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card"
       >
-        <table class="border-collapse font-mono text-sm text-fg">
+        <table class="border-collapse font-mono text-ui text-fg">
           <tbody>
             {#each viewed.lines as line, index (index)}
               <tr>
