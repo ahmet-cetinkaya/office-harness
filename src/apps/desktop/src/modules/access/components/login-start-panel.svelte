@@ -16,6 +16,7 @@
   let isRegistering = $state(false);
   let failure = $state<string | null>(null);
   let statusFailure = $state<string | null>(null);
+  let isDismissed = $state(false);
 
   const statusText = $derived(
     isRegistered === null
@@ -51,28 +52,45 @@
   onMount(() => void refreshStatus());
 </script>
 
-<section
-  aria-labelledby="login-start-heading"
-  class="mx-auto flex max-w-5xl flex-col items-start gap-3 px-6 pb-6"
->
-  <h2 id="login-start-heading" class="text-xl font-semibold text-fg">
-    Server at login
-  </h2>
-  <p class="text-mut">
-    Agents run only while the office server runs. Registering the server keeps
-    it running without this app, from your next login on.
-  </p>
-  <p aria-live="polite" class="text-sm text-mut">{statusText}</p>
-  {#if statusFailure !== null && isRegistered === null}
-    <FailureMessage
-      lead="The login start status could not be read."
-      message={statusFailure}
-    />
-  {/if}
-  {#if failure !== null}
-    <FailureMessage lead="The server was not registered." message={failure} />
-  {/if}
-  <Button onclick={() => void register()} disabled={isRegistering}>
-    {isRegistering ? "Registering the server" : "Start the server at login"}
-  </Button>
-</section>
+<!-- A banner at the top of the middle card, in the main region, so that it
+  covers no control; "Not now" hides it until the next start. -->
+{#if !isDismissed}
+  <section
+    aria-labelledby="login-start-heading"
+    class="flex flex-col items-start gap-2 border-b border-hair bg-s1 px-3 py-2.5"
+  >
+    <h2 id="login-start-heading" class="text-[12.5px] font-semibold text-fg">
+      Server at login
+    </h2>
+    <p class="text-xs text-mut">
+      Agents run only while the office server runs. Registering the server keeps
+      it running without this app, from your next login on.
+    </p>
+    <p aria-live="polite" class="text-xs text-mut">{statusText}</p>
+    {#if statusFailure !== null && isRegistered === null}
+      <FailureMessage
+        lead="The login start status could not be read."
+        message={statusFailure}
+      />
+    {/if}
+    {#if failure !== null}
+      <FailureMessage lead="The server was not registered." message={failure} />
+    {/if}
+    <div class="flex gap-2">
+      <Button
+        size="compact"
+        onclick={() => void register()}
+        disabled={isRegistering}
+      >
+        {isRegistering ? "Registering the server" : "Start the server at login"}
+      </Button>
+      <Button
+        size="compact"
+        variant="secondary"
+        onclick={() => (isDismissed = true)}
+      >
+        Not now
+      </Button>
+    </div>
+  </section>
+{/if}

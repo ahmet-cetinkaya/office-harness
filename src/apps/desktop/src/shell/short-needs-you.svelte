@@ -41,7 +41,7 @@
 <section aria-label="Waiting on you" class="flex min-h-0 flex-col gap-1">
   {#if groups.length === 0}
     <p
-      class="mx-1 flex items-center gap-2 rounded-md border border-dashed border-hair px-2 py-1.5 text-sm text-mut"
+      class="mx-1 flex items-center gap-2 rounded-md border border-dashed border-hair px-2 py-1.5 text-ui text-mut"
     >
       <svg
         aria-hidden="true"
@@ -57,27 +57,29 @@
   {/if}
   {#each groups as group (group.id)}
     <div class="flex flex-col">
-      <h3 class="flex gap-1 px-2 pt-1.5 pb-0.5 text-xs text-mut">
+      <h3 class="flex gap-1 px-2 pt-3 pb-1 text-xs text-mut">
         {group.name}
         <span>{group.rows.length}</span>
       </h3>
-      <ul class="flex flex-col">
+      <ul class="flex flex-col gap-px">
         {#each group.rows as row (row.agentId)}
           {@const agent = agentById.get(row.agentId)}
           <li>
             <button
               type="button"
               aria-label={itemName(row)}
-              class="flex h-7 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-sm text-fg hover:bg-s2"
+              class="flex h-7 w-full items-center justify-between gap-2 rounded-md px-2 text-left text-ui text-fg hover:bg-s2"
               onclick={(event) => onopen(row.agentId, event.currentTarget)}
             >
               <span class="flex min-w-0 items-center gap-1.5">
                 {#if agent !== undefined}
-                  <span class="block w-5 shrink-0">
+                  <span class="block w-[18px] shrink-0">
                     <Character command={agent.command} status={agent.status} />
                   </span>
                 {/if}
-                <span class="min-w-0 truncate font-mono">{row.agentName}</span>
+                <span class="min-w-0 truncate font-mono text-xs"
+                  >{row.agentName}</span
+                >
               </span>
               <span class="shrink-0 text-xs text-mut"
                 >{shortWait(row.wait)}</span

@@ -8,11 +8,11 @@ export const NARROW = 960;
 export const MIN_REGION = 360;
 /**
  * Below this floor area height the CEO floor scrolls with the others: twice
- * the CEO floor's height of 257 px with the drawn walls and windows, measured
+ * the CEO floor's height of 282 px with the 54 px wall of the mockup, measured
  * by layout-measure.spec.ts. The design brief gave 249 px and 500, and the
  * flat floors gave 254 px and 508 (0032/A12).
  */
-export const CEO_PIN_MIN_HEIGHT = 514;
+export const CEO_PIN_MIN_HEIGHT = 564;
 
 /** The window's layout: three regions, icons for the navigation, or one region. */
 export type LayoutMode = "three" | "icons" | "one";

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick, untrack, type Snippet } from "svelte";
+  import { setContext, tick, untrack, type Snippet } from "svelte";
   import { shortcutState } from "../core/shortcuts";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
@@ -27,6 +27,12 @@
     maxAgentWidth,
     NAVIGATION_WIDTH,
   } from "./agent-width";
+  import {
+    AGENT_TABS_HOST,
+    type AgentTabsControl,
+    type AgentTabsHost,
+  } from "./agent-region/agent-tabs-host";
+  import AgentTabs from "./agent-region/agent-tabs.svelte";
   import AgentRegion from "./agent-region/agent-region.svelte";
   import AgentShortcuts from "./agent-shortcuts.svelte";
   import FocusKeys from "./focus/focus-keys.svelte";
@@ -60,6 +66,8 @@
     needsYouCount: number;
     /** The screen of the shown middle view, given the building it shows. */
     middle: Snippet<[Building]>;
+    /** A notice above every middle view, inside the main region. */
+    banner?: Snippet;
     /** The agent region's element, for the views that open an agent in it. */
     agentRegion?: HTMLElement | null;
   }
@@ -77,6 +85,7 @@
     actions,
     needsYouCount,
     middle,
+    banner,
     agentRegion = $bindable(null),
   }: Props = $props();
 
@@ -145,8 +154,24 @@
     clampAgentWidth(requestedAgentWidth, windowWidth, sideBySideMode),
   );
   const columns = $derived(
-    `${NAVIGATION_WIDTH[sideBySideMode]}px minmax(0, 1fr) ${agentWidth}px`,
+    `${NAVIGATION_WIDTH[sideBySideMode]}px minmax(0, 1fr)`,
   );
+  const cardColumns = $derived(`minmax(0, 1fr) ${agentWidth}px`);
+
+  // The selected agent's part switch shows in the top bar, above the agent
+  // region; the agent region, which has the agent, hands over its control.
+  let agentTabs = $state<AgentTabsControl | null>(null);
+  setContext<AgentTabsHost>(AGENT_TABS_HOST, {
+    get isInTopBar() {
+      return !isOneRegion;
+    },
+    show(control) {
+      agentTabs = control;
+    },
+    hide(control) {
+      if (agentTabs === control) agentTabs = null;
+    },
+  });
 
   // In the one-region layout the navigation is a drawer, closed at the start.
   let isDrawerOpen = $state(false);
@@ -163,6 +188,7 @@
   const VIEWS_WITH_OWN_FOCUS: readonly MiddleView[] = ["office", "agents"];
   const VIEW_HEADING = "h2[tabindex='-1']";
   let main = $state<HTMLElement | null>(null);
+  let topBar = $state<HTMLElement | null>(null);
 
   // A view chosen in the drawer closes it, and focus goes to the view's
   // heading, because the link that had focus is gone.
@@ -199,7 +225,7 @@
   async function closeView(view: MiddleView): Promise<void> {
     windowStore.closeView(view);
     await tick();
-    main?.querySelector<HTMLElement>("[aria-current='page']")?.focus();
+    topBar?.querySelector<HTMLElement>("[aria-current='page']")?.focus();
   }
 </script>
 
@@ -222,15 +248,28 @@
   </Navigation>
 {/snippet}
 
+{#snippet viewTabs()}
+  <ViewTabs
+    openTabs={windowStore.state.openTabs}
+    {shownView}
+    onshow={showView}
+    onclose={closeView}
+  />
+{/snippet}
+
+<!-- The window never scrolls: the regions do, and the live announcer is
+  positioned inside it so that its hidden text adds no page height. -->
 <div
   bind:clientWidth={windowWidth}
   style:grid-template-columns={isOneRegion ? undefined : columns}
-  class="grid bg-bg {isOneRegion
-    ? 'min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]'
-    : 'h-dvh grid-rows-[minmax(0,1fr)_auto]'}"
+  class="relative grid h-dvh overflow-hidden bg-bg {isOneRegion
+    ? 'grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]'
+    : 'grid-rows-[38px_minmax(0,1fr)_auto]'}"
 >
   {#if !isOneRegion}
-    {@render navigation(layoutMode === "icons")}
+    <div class="col-start-1 row-span-2 row-start-1 min-h-0 *:h-full">
+      {@render navigation(layoutMode === "icons")}
+    </div>
   {:else if isDrawerOpen}
     <div
       role="presentation"
@@ -245,85 +284,110 @@
       {@render navigation(false)}
     </div>
   {/if}
-  <div
-    data-scroll-area
-    class="min-w-0 flex-col {isOneRegion
-      ? shownRegion === 'agent'
-        ? 'hidden'
-        : 'flex'
-      : 'col-start-2 row-start-1 my-2 flex overflow-y-auto rounded-lg bg-s1 ring-1 ring-hair'}"
-  >
-    <main
-      bind:this={main}
-      data-region="middle"
-      tabindex="-1"
-      aria-label={VIEW_NAMES[shownView]}
-      class="min-w-0 flex-1"
+  {#if isOneRegion && shownRegion === "middle"}
+    <section
+      bind:this={topBar}
+      aria-label="View tabs"
+      class="row-start-1 flex min-w-0 items-center gap-1.5 bg-bg px-2 py-1"
     >
-      {#if isOneRegion}
-        <div class="border-b border-hair bg-s1 px-3 py-2">
-          <button
-            type="button"
-            aria-expanded={isDrawerOpen}
-            aria-controls={DRAWER_ID}
-            onclick={openDrawer}
-            class="min-h-11 rounded-md border border-line px-3 text-sm text-fg hover:bg-s2"
-          >
-            Navigation
-          </button>
-        </div>
-      {/if}
-      <ViewTabs
-        openTabs={windowStore.state.openTabs}
-        {shownView}
-        onshow={showView}
-        onclose={closeView}
-      />
-      {@render middle(building)}
-    </main>
-  </div>
-  <aside
-    bind:this={agentRegion}
-    data-region="agent"
-    tabindex="-1"
-    aria-label="Agent"
+      <button
+        type="button"
+        aria-expanded={isDrawerOpen}
+        aria-controls={DRAWER_ID}
+        onclick={openDrawer}
+        class="min-h-6 shrink-0 rounded-md border border-line px-2.5 text-[12.5px] text-fg hover:bg-s2"
+      >
+        Navigation
+      </button>
+      {@render viewTabs()}
+    </section>
+  {/if}
+  <div
     class={isOneRegion
-      ? shownRegion === "middle"
-        ? "hidden bg-s1"
-        : "bg-s1"
-      : "relative col-start-3 row-start-1 p-2"}
+      ? "row-start-2 flex min-h-0 flex-col"
+      : "col-start-2 row-span-2 row-start-1 grid min-h-0 grid-rows-[38px_minmax(0,1fr)] gap-x-1.5 px-1.5 pb-1.5"}
+    style:grid-template-columns={isOneRegion ? undefined : cardColumns}
   >
     {#if !isOneRegion}
-      <Separator
-        value={agentWidth}
-        max={maxAgentWidth(windowWidth, sideBySideMode)}
-        onchange={(width) => (requestedAgentWidth = width)}
-      />
+      <!-- The top bar is split at the agent region's edge: the view tabs
+        above the middle card, and the part switch inside the Agent region. -->
+      <section
+        bind:this={topBar}
+        aria-label="View tabs"
+        class="row-start-1 flex min-w-0 items-center gap-1.5 bg-bg px-0.5"
+      >
+        {@render viewTabs()}
+      </section>
     {/if}
     <div
-      class="p-4 {isOneRegion
-        ? ''
-        : 'h-full overflow-y-auto rounded-lg bg-s1 ring-1 ring-hair'}"
+      data-scroll-area
+      class="row-start-2 min-w-0 flex-col {isOneRegion
+        ? shownRegion === 'agent'
+          ? 'hidden'
+          : 'flex overflow-y-auto bg-s1'
+        : 'flex overflow-y-auto rounded-[10px] border border-hair bg-card'}"
     >
-      {#if isOneRegion}
-        <button
-          type="button"
-          onclick={() => void returnToMiddleRegion(windowStore)}
-          class="mb-3 min-h-11 rounded-md border border-line px-3 text-sm text-fg hover:bg-s2"
-        >
-          Back
-        </button>
-      {/if}
-      <AgentRegion
-        {store}
-        {hierarchy}
-        {windowStore}
-        {actions}
-        {focusMiddleHeading}
-      />
+      {@render banner?.()}
+      <main
+        bind:this={main}
+        data-region="middle"
+        tabindex="-1"
+        aria-label={VIEW_NAMES[shownView]}
+        class="min-w-0 flex-1"
+      >
+        {@render middle(building)}
+      </main>
     </div>
-  </aside>
-  <div class={isOneRegion ? "" : "col-span-3"}>
+    <aside
+      bind:this={agentRegion}
+      data-region="agent"
+      tabindex="-1"
+      aria-label="Agent"
+      class={isOneRegion
+        ? shownRegion === "middle"
+          ? "hidden min-h-0 flex-1 overflow-y-auto bg-s1"
+          : "min-h-0 flex-1 overflow-y-auto bg-s1"
+        : "relative row-span-2 row-start-1 flex min-h-0 flex-col"}
+    >
+      {#if !isOneRegion}
+        <div class="flex h-[38px] shrink-0 items-center justify-end">
+          {#if agentTabs !== null}
+            <AgentTabs tab={agentTabs.tab} onshow={agentTabs.onshow} />
+          {/if}
+        </div>
+      {/if}
+      {#if !isOneRegion}
+        <Separator
+          value={agentWidth}
+          max={maxAgentWidth(windowWidth, sideBySideMode)}
+          onchange={(width) => (requestedAgentWidth = width)}
+        />
+      {/if}
+      <div
+        class={isOneRegion
+          ? "p-4"
+          : "min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-hair bg-card"}
+      >
+        {#if isOneRegion}
+          <button
+            type="button"
+            onclick={() => void returnToMiddleRegion(windowStore)}
+            class="mb-3 min-h-6 rounded-md border border-line px-2.5 text-[12.5px] text-fg hover:bg-s2"
+          >
+            Back
+          </button>
+        {/if}
+        <AgentRegion
+          {store}
+          {hierarchy}
+          {windowStore}
+          {actions}
+          {focusMiddleHeading}
+        />
+      </div>
+    </aside>
+  </div>
+  <div class={isOneRegion ? "row-start-3" : "col-span-2 row-start-3"}>
     <AgentShortcuts {store} {actions} />
     <FocusKeys client={store.office.client} {windowStore} />
     <StatusBar
@@ -336,5 +400,5 @@
       {hints}
     />
   </div>
+  <LiveAnnouncer {store} />
 </div>
-<LiveAnnouncer {store} />

@@ -2,17 +2,24 @@
 
 import type { MiddleView } from "./window-state";
 
-/** The outline of each view's icon, drawn on a 24 by 24 grid. */
+/**
+ * The outline of each view's icon, drawn on a 20 by 20 grid like the mockup's
+ * icon set. Rectangles are written as paths so one `<path>` draws each icon.
+ */
 export const VIEW_ICON_PATHS: Record<MiddleView, string> = {
-  office: "M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2",
-  agents: "M4 6h16M4 12h16M4 18h16",
-  "needs-you": "M6 17v-6a6 6 0 0 1 12 0v6l2 2H4zM10 21h4",
-  tasks: "M4 4h16v16H4zM9 4v16M15 4v16",
-  team: "M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20a6 6 0 0 1 12 0M17 11a3 3 0 1 0 0-6M18 14a5 5 0 0 1 4 6",
-  templates: "M8 8h12v12H8zM4 16V4h12",
-  temps: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
-  schedules: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
-  notifications: "M4 5h16v12H8l-4 4z",
-  safety: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
-  settings: "M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6",
+  office:
+    "M4 18V3h8v15M12 8h4v10M2 18h16M6.5 6h1M9 6h1M6.5 9h1M9 9h1M6.5 12h1M9 12h1M14 11h.5M14 14h.5",
+  agents: "M7 5h10M7 10h10M7 15h10M3 5h.5M3 10h.5M3 15h.5",
+  "needs-you": "M5 14v-4.5a5 5 0 0 1 10 0V14l1.5 2h-13zM8.5 18h3",
+  tasks:
+    "M3.5 3h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 3h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14.5 3h2a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+  team: "M8.5 2h3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM3 14h3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1zM14 14h3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1zM10 6v4M4.5 14v-4h11v4",
+  templates:
+    "M4.5 3h6A1.5 1.5 0 0 1 12 4.5v8a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 3 12.5v-8A1.5 1.5 0 0 1 4.5 3zM8 17h8V7",
+  temps: "M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 6v4.2l2.5 1.6",
+  schedules: "M3.5 5h13v12h-13zM3.5 8.5h13M7 2.5v3M13 2.5v3",
+  notifications: "M3.5 4.5h13v10H7l-3.5 3z",
+  safety: "M10 2l6 2.5v5c0 4-2.7 6.8-6 8.5-3.3-1.7-6-4.5-6-8.5v-5z",
+  settings:
+    "M10 7.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18M4.3 4.3l1.8 1.8M13.9 13.9l1.8 1.8M4.3 15.7l1.8-1.8M13.9 6.1l1.8-1.8",
 };

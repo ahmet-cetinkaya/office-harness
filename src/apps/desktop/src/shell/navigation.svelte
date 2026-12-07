@@ -54,12 +54,13 @@
 
   const PRODUCT_NAME = "office-harness";
   const HOLD_VIEW: MiddleView = "safety";
+  const ATTENTION_VIEW: MiddleView = "needs-you";
 
   const topViews = MIDDLE_VIEWS.filter((view) => !BOTTOM_VIEWS.includes(view));
 </script>
 
 {#snippet rows(views: readonly MiddleView[])}
-  <ul class="flex flex-col">
+  <ul class="flex flex-col gap-px">
     {#each views as view (view)}
       {@const isHeld = isOfficeHeld && view === HOLD_VIEW}
       <li>
@@ -77,18 +78,18 @@
           onkeydown={hideOnEscape}
           class="flex w-full items-center rounded-md hover:bg-s2 {isHeld
             ? 'text-acc'
-            : 'text-fg'} aria-[current=page]:bg-s2 aria-[current=page]:font-medium {isCompact
+            : 'text-fg'} aria-[current=page]:bg-s2 {isCompact
             ? 'min-h-11 flex-col justify-center py-1 text-xs'
-            : 'min-h-7 gap-2 px-2 text-left text-sm'}"
+            : 'min-h-7 gap-2 px-2 text-left text-ui'}"
         >
           <svg
             aria-hidden="true"
-            viewBox="0 0 24 24"
-            class="shrink-0 fill-none stroke-current stroke-[1.75] {isCompact
+            viewBox="0 0 20 20"
+            class="shrink-0 fill-none stroke-current stroke-[1.6] {isCompact
               ? 'h-6 w-6'
               : isHeld
-                ? 'h-4 w-4'
-                : 'h-4 w-4 text-mut'}"
+                ? 'h-[15px] w-[15px]'
+                : 'h-[15px] w-[15px] text-mut'}"
             stroke-linecap="round"
             stroke-linejoin="round"
           >
@@ -105,7 +106,11 @@
             >
           {/if}
           {#if counts[view] !== undefined}
-            <span class="text-xs text-mut">{counts[view]}</span>
+            <span
+              class="text-xs {view === ATTENTION_VIEW && counts[view] > 0
+                ? 'font-semibold text-acc'
+                : 'text-mut'}">{counts[view]}</span
+            >
           {/if}
           {#if isCompact && label?.view === view}
             <span
@@ -115,7 +120,7 @@
               class="fixed z-40 -translate-y-1/2 pl-2"
             >
               <span
-                class="block rounded-md border border-line bg-s2 px-2 py-1 text-sm whitespace-nowrap text-fg"
+                class="block rounded-md border border-line bg-s2 px-2 py-1 text-ui whitespace-nowrap text-fg"
               >
                 {VIEW_NAMES[view]}
               </span>
@@ -131,26 +136,28 @@
   data-region="navigation"
   tabindex="-1"
   aria-label="Navigation"
-  class="flex min-h-0 flex-col p-2"
+  class="flex min-h-0 flex-col border-r border-hair bg-s1 px-1.5 py-2"
 >
   <div
-    class="flex min-h-0 flex-1 flex-col justify-between gap-3 overflow-y-auto rounded-lg bg-s1 px-2 py-2 ring-1 ring-hair"
+    class="flex min-h-0 flex-1 flex-col justify-between gap-px overflow-y-auto"
   >
-    <div class="flex flex-col gap-1">
-      <div class="flex items-center gap-2 px-1 pt-0.5 pb-1.5">
+    <div class="flex flex-col gap-px">
+      <div class="flex items-center gap-2 px-1.5 pt-1 pb-2.5">
+        <!-- A token colour, not the mockup's orange: 0032/FR-001 allows no
+             vendor brand colour in the app's own art. -->
         <span
           aria-hidden="true"
-          class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-acc text-xs font-bold text-acc-ink"
-          >O</span
+          class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[5px] bg-acc text-xs font-bold text-acc-ink"
+          >oh</span
         >
         {#if !isCompact}
-          <span class="min-w-0 truncate text-sm font-semibold text-fg"
+          <span class="min-w-0 truncate text-ui font-semibold text-fg"
             >{PRODUCT_NAME}</span
           >
         {/if}
       </div>
       {#if !isCompact}
-        <p class="px-2 pt-1.5 pb-0.5 text-xs text-mut">Views</p>
+        <p class="px-2 pt-3 pb-1 text-xs text-mut">Views</p>
       {/if}
       {@render rows(topViews)}
       {#if !isCompact}

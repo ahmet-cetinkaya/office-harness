@@ -4,7 +4,7 @@
   import { FileBrowser } from "../../modules/files";
   import type { FailureText, Hold } from "../../modules/hold";
   import type { NeedsYouRow } from "../../modules/needs-you";
-  import { AGENT_TABS, type AgentTab } from "../../modules/notification";
+  import type { AgentTab } from "../../modules/notification";
   import {
     hierarchyText,
     projectNameOf,
@@ -12,8 +12,18 @@
     type PanelStore,
   } from "../../modules/panel";
   import { TerminalView } from "../../modules/terminal";
-  import { programOf, TAB_LABELS, tabAfterKey } from "./agent-region-model";
+  import { getContext } from "svelte";
+  import { programOf } from "./agent-region-model";
   import AgentHeader from "./agent-header.svelte";
+  import AgentTabs, {
+    agentTabId,
+    AGENT_TABPANEL_ID,
+  } from "./agent-tabs.svelte";
+  import {
+    AGENT_TABS_HOST,
+    type AgentTabsControl,
+    type AgentTabsHost,
+  } from "./agent-tabs-host";
   import DetailsTab from "./details-tab.svelte";
   import NeedsYouBanner from "./needs-you-banner.svelte";
   import SettingsTab from "./settings-tab.svelte";
@@ -46,8 +56,6 @@
   const NO_PROJECT_TEXT = "none";
   const NO_ROLE_TEXT = "no role";
   const PROJECT_FOLDER_TEXT = "the project folder";
-  /** Program, project, and role and parent: the line items before the folder. */
-  const SUBLINE_ITEMS = 3;
 
   const office = $derived(store.office.snapshot);
   const isRunning = $derived(isActive(agent.status));
@@ -67,22 +75,12 @@
     },
   ]);
 
-  const subline = $derived(
-    lineItems
-      .slice(0, SUBLINE_ITEMS)
-      .map((item) => item.text)
-      .join(" · "),
-  );
-
-  let tabList = $state<HTMLElement | null>(null);
+  const tabsHost = getContext<AgentTabsHost | undefined>(AGENT_TABS_HOST);
   let isSettingsDirty = $state(false);
   /** The tab the user asked for while the Settings changes wait on a answer. */
   let pendingTab = $state<AgentTab | null>(null);
   /** The server's refusal of the last hold or release, for this agent. */
   let holdFailure = $state<FailureText>(null);
-
-  const tabId = (name: AgentTab) => `agent-tab-${name}`;
-  const PANEL_ID = "agent-tabpanel";
 
   function showTab(next: AgentTab): void {
     if (next === tab) return;
@@ -101,27 +99,33 @@
     onshowtab(next);
   }
 
-  function onkeydown(event: KeyboardEvent): void {
-    const next = tabAfterKey(tab, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    showTab(next);
-    tabList?.querySelector<HTMLElement>(`#${tabId(next)}`)?.focus();
-  }
+  // The getter keeps the top bar's switch on the tab that shows here.
+  const tabsControl: AgentTabsControl = {
+    get tab() {
+      return tab;
+    },
+    onshow: showTab,
+  };
+  $effect(() => {
+    if (tabsHost?.isInTopBar !== true) return;
+    tabsHost.show(tabsControl);
+    return () => tabsHost.hide(tabsControl);
+  });
 
   async function showHoldResult(request: Promise<FailureText>): Promise<void> {
     holdFailure = await request;
   }
 </script>
 
-<div class="flex h-full min-h-0 flex-col gap-3">
+<!-- The header and the terminal sit flush with the card's edges, as in the
+  mockup; the other tabs keep a padding of their own. -->
+<div class="flex h-full min-h-0 flex-col">
   <AgentHeader
     {agent}
     isStopping={office.stoppingAgentIds.has(agent.id)}
     isBusy={office.isBusy}
     isOnHold={hold !== null}
     {holdFailure}
-    {subline}
     onhold={() => void showHoldResult(store.hold.holdAgent(agent.id))}
     onrelease={() => void showHoldResult(store.hold.releaseAgent(agent.id))}
     onstop={() => void store.office.controller.stopAgent(agent.id)}
@@ -130,34 +134,20 @@
     <NeedsYouBanner row={needsYouRow} ondismiss={store.needsYou.dismiss} />
   {/if}
 
-  <div
-    bind:this={tabList}
-    role="tablist"
-    aria-label="Agent parts"
-    class="flex max-w-full flex-wrap gap-0.5 self-start rounded-lg border border-hair bg-s1 p-0.5"
-  >
-    {#each AGENT_TABS as name (name)}
-      <button
-        type="button"
-        role="tab"
-        id={tabId(name)}
-        aria-selected={tab === name}
-        aria-controls={PANEL_ID}
-        tabindex={tab === name ? 0 : -1}
-        class="min-h-11 rounded-md px-4 text-sm font-medium text-mut hover:text-fg aria-selected:bg-s2 aria-selected:font-semibold aria-selected:text-fg aria-selected:ring-1 aria-selected:ring-line"
-        onclick={() => showTab(name)}
-        {onkeydown}
-      >
-        {TAB_LABELS[name]}
-      </button>
-    {/each}
-  </div>
+  {#if tabsHost?.isInTopBar !== true}
+    <div class="self-start px-3 pt-3">
+      <AgentTabs {tab} onshow={showTab} />
+    </div>
+  {/if}
 
   <div
     role="tabpanel"
-    id={PANEL_ID}
-    aria-labelledby={tabId(tab)}
-    class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
+    id={AGENT_TABPANEL_ID}
+    aria-labelledby={agentTabId(tab)}
+    class={[
+      "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto",
+      tab !== "terminal" && "p-3",
+    ]}
   >
     {#if tab === "terminal"}
       {#key isRunning}

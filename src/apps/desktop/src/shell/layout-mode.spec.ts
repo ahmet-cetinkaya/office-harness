@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  CARDS_FRAME,
   clampAgentWidth,
   DEFAULT_AGENT_WIDTH,
   maxAgentWidth,
@@ -33,7 +34,9 @@ describe("the agent region width", () => {
 
   test("each region keeps at least 360", () => {
     expect(clampAgentWidth(100, 1440, "three")).toBe(360);
-    expect(clampAgentWidth(5000, 1440, "three")).toBe(1440 - 248 - 360);
-    expect(maxAgentWidth(960, "icons")).toBe(960 - 80 - 360);
+    expect(clampAgentWidth(5000, 1440, "three")).toBe(
+      1440 - 224 - CARDS_FRAME - 360,
+    );
+    expect(maxAgentWidth(960, "icons")).toBe(960 - 80 - CARDS_FRAME - 360);
   });
 });
