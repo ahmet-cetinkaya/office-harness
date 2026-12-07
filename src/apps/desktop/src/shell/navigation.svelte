@@ -19,6 +19,8 @@
     children: Snippet;
     /** True while the region shows icons: no floors and no short list. */
     isCompact: boolean;
+    /** True while the office hold is on; the Safety row then says so. */
+    isOfficeHeld: boolean;
   }
 
   let {
@@ -29,6 +31,7 @@
     onshowfloor,
     children,
     isCompact,
+    isOfficeHeld,
   }: Props = $props();
 
   // The label of an icon shows beside it on hover and on focus. The region
@@ -49,12 +52,16 @@
     }
   }
 
+  const PRODUCT_NAME = "office-harness";
+  const HOLD_VIEW: MiddleView = "safety";
+
   const topViews = MIDDLE_VIEWS.filter((view) => !BOTTOM_VIEWS.includes(view));
 </script>
 
 {#snippet rows(views: readonly MiddleView[])}
   <ul class="flex flex-col">
     {#each views as view (view)}
+      {@const isHeld = isOfficeHeld && view === HOLD_VIEW}
       <li>
         <a
           href={`#${view}`}
@@ -68,7 +75,9 @@
           onmouseleave={() => (label = null)}
           onblur={() => (label = null)}
           onkeydown={hideOnEscape}
-          class="flex w-full items-center rounded-md text-fg hover:bg-s2 aria-[current=page]:bg-s2 aria-[current=page]:font-medium {isCompact
+          class="flex w-full items-center rounded-md hover:bg-s2 {isHeld
+            ? 'text-acc'
+            : 'text-fg'} aria-[current=page]:bg-s2 aria-[current=page]:font-medium {isCompact
             ? 'min-h-11 flex-col justify-center py-1 text-xs'
             : 'min-h-7 gap-2 px-2 text-left text-sm'}"
         >
@@ -77,7 +86,9 @@
             viewBox="0 0 24 24"
             class="shrink-0 fill-none stroke-current stroke-[1.75] {isCompact
               ? 'h-6 w-6'
-              : 'h-4 w-4 text-mut'}"
+              : isHeld
+                ? 'h-4 w-4'
+                : 'h-4 w-4 text-mut'}"
             stroke-linecap="round"
             stroke-linejoin="round"
           >
@@ -87,6 +98,11 @@
             <span class="sr-only">{VIEW_NAMES[view]}</span>
           {:else}
             <span class="min-w-0 flex-1 truncate">{VIEW_NAMES[view]}</span>
+          {/if}
+          {#if isHeld}
+            <span class={isCompact ? "sr-only" : "text-xs font-medium"}
+              >On hold</span
+            >
           {/if}
           {#if counts[view] !== undefined}
             <span class="text-xs text-mut">{counts[view]}</span>
@@ -121,6 +137,18 @@
     class="flex min-h-0 flex-1 flex-col justify-between gap-3 overflow-y-auto rounded-lg bg-s1 px-2 py-2 ring-1 ring-hair"
   >
     <div class="flex flex-col gap-1">
+      <div class="flex items-center gap-2 px-1 pt-0.5 pb-1.5">
+        <span
+          aria-hidden="true"
+          class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-acc text-xs font-bold text-acc-ink"
+          >O</span
+        >
+        {#if !isCompact}
+          <span class="min-w-0 truncate text-sm font-semibold text-fg"
+            >{PRODUCT_NAME}</span
+          >
+        {/if}
+      </div>
       {#if !isCompact}
         <p class="px-2 pt-1.5 pb-0.5 text-xs text-mut">Views</p>
       {/if}

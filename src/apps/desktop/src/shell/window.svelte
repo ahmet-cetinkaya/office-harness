@@ -211,6 +211,7 @@
     floors={building.floors}
     onshowfloor={showOfficeFloor}
     {isCompact}
+    isOfficeHeld={hold.state.office !== null}
   >
     <ShortNeedsYou
       rows={needsYouRows}
