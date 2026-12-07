@@ -32,6 +32,9 @@ const TOLERANCE = 4;
 const MIN_TEXT_PX = 12;
 const BRIEF = {
   memberColumn: 141,
+  // The widest seeded desk at the design sizes: an 84 px desk under a plate
+  // of 12 px mono and 12.5 px status text. A smaller desk means a size broke.
+  deskNeed: 122.5,
   // Mockup: lead office 207 plus the 24 view padding, and 141 per column.
   fixedPart: 231,
   twoColumns: 513,
@@ -117,8 +120,13 @@ test.describe("the design brief numbers", () => {
       ),
     );
     record(info, "member column need", columnNeed);
-    // The mockup column pitch is 141; a desk needs no more than that.
     expect(columnNeed).toBeLessThanOrEqual(BRIEF.memberColumn);
+    expectNear(columnNeed, BRIEF.deskNeed);
+
+    // The member column the grid gives each desk, as laid out.
+    const memberTrack = Number.parseFloat(columnTracks.split(" ")[0] ?? "0");
+    record(info, "member column track", memberTrack);
+    expectNear(memberTrack, BRIEF.memberColumn);
 
     // The fixed part: what a lead office beside the member rows takes.
     const insets = await floor.evaluate((node) => {
@@ -142,7 +150,7 @@ test.describe("the design brief numbers", () => {
     record(info, "fixed part", insets.fixedPart);
     expectNear(insets.fixedPart, BRIEF.fixedPart);
 
-    const twoColumns = insets.fixedPart + 2 * BRIEF.memberColumn;
+    const twoColumns = insets.fixedPart + 2 * memberTrack;
     record(info, "two member columns beside the lead office need", twoColumns);
     expectNear(twoColumns, BRIEF.twoColumns);
 
