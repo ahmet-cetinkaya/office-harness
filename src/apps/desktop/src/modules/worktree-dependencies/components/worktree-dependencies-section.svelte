@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import SettingsCard from "$shared/ui/settings-card.svelte";
+  import SwitchField from "$shared/ui/switch-field.svelte";
   import {
     SWITCH_OFF_TEXT,
     SWITCH_ON_TEXT,
@@ -17,6 +19,8 @@
   let { controller }: Props = $props();
 
   const HEADING_ID = "worktree-dependencies-heading";
+  const SUMMARY =
+    "New own worktrees share the installed packages of the checkout.";
   const SAVED_TEXT = "Worktree dependencies was saved.";
   const HELP_ID = "worktree-dependencies-help";
   const ERROR_ID = "worktree-dependencies-error";
@@ -44,10 +48,14 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">
-    Worktree dependencies
-  </h3>
+<SettingsCard
+  title="Worktree dependencies"
+  headingId={HEADING_ID}
+  summary={SUMMARY}
+>
+  {#snippet details()}
+    <p id={HELP_ID}>{WORKTREE_DEPENDENCIES_HELP_TEXT}</p>
+  {/snippet}
   {#if isOn === null && failure === null}
     <p role="status" class="text-mut">
       Loading the worktree dependencies setting.
@@ -63,22 +71,12 @@
       oninput={() => (isSaved = false)}
       onsubmit={save}
     >
-      <p id={HELP_ID} class="text-sm text-mut">
-        {WORKTREE_DEPENDENCIES_HELP_TEXT}
-      </p>
-      <label class="flex items-start gap-3 text-sm text-fg">
-        <input
-          type="checkbox"
-          role="switch"
-          aria-describedby={failure === null
-            ? HELP_ID
-            : `${HELP_ID} ${ERROR_ID}`}
-          class="mt-0.5 size-5 shrink-0 accent-pri"
-          bind:checked={isOn}
-        />
-        Worktree dependencies
-      </label>
-      <p class="text-sm text-fg">
+      <SwitchField
+        label="Worktree dependencies"
+        describedby={failure === null ? HELP_ID : `${HELP_ID} ${ERROR_ID}`}
+        bind:checked={isOn}
+      />
+      <p class="text-sm text-mut">
         {isOn ? SWITCH_ON_TEXT : SWITCH_OFF_TEXT}
       </p>
       {#if failure !== null}
@@ -91,9 +89,9 @@
       {#if isSaved}
         <p role="status" class="text-sm text-fg">{SAVED_TEXT}</p>
       {/if}
-      <div>
+      <div class="flex justify-end">
         <Button type="submit" disabled={isSaving}>Save</Button>
       </div>
     </form>
   {/if}
-</section>
+</SettingsCard>

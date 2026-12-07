@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import SettingsCard from "$shared/ui/settings-card.svelte";
+  import SwitchField from "$shared/ui/switch-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import {
     IDLE_MINUTES_MAX,
@@ -20,6 +22,8 @@
 
   const HEADING_ID = "idle-sleep-heading";
   const ERROR_ID = "idle-sleep-error";
+  const SUMMARY =
+    "Put an agent to sleep when it stays idle; Wake continues its session.";
   const SAVED_TEXT = "Idle sleep was saved.";
 
   let form = $state<IdleSleepForm | null>(null);
@@ -45,8 +49,10 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">Idle sleep</h3>
+<SettingsCard title="Idle sleep" headingId={HEADING_ID} summary={SUMMARY}>
+  {#snippet details()}
+    <p>{IDLE_SLEEP_HELP_TEXT}</p>
+  {/snippet}
   {#if form === null && failure === null}
     <p role="status" class="text-mut">Loading the idle sleep setting.</p>
   {:else if form === null}
@@ -60,16 +66,7 @@
       oninput={() => (isSaved = false)}
       onsubmit={save}
     >
-      <p class="text-sm text-mut">{IDLE_SLEEP_HELP_TEXT}</p>
-      <label class="flex items-start gap-3 text-sm text-fg">
-        <input
-          type="checkbox"
-          role="switch"
-          class="mt-0.5 size-5 shrink-0 accent-pri"
-          bind:checked={form.isOn}
-        />
-        Put idle agents to sleep
-      </label>
+      <SwitchField label="Put idle agents to sleep" bind:checked={form.isOn} />
       {#if form.isOn}
         <TextField
           label="Idle time in minutes"
@@ -88,9 +85,9 @@
       {#if isSaved}
         <p role="status" class="text-sm text-fg">{SAVED_TEXT}</p>
       {/if}
-      <div>
+      <div class="flex justify-end">
         <Button type="submit" disabled={isSaving}>Save</Button>
       </div>
     </form>
   {/if}
-</section>
+</SettingsCard>

@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import SettingsCard from "$shared/ui/settings-card.svelte";
+  import SwitchField from "$shared/ui/switch-field.svelte";
   import {
     SWITCH_OFF_TEXT,
     SWITCH_ON_TEXT,
@@ -17,6 +19,8 @@
   let { controller }: Props = $props();
 
   const HEADING_ID = "hook-status-heading";
+  const SUMMARY =
+    "Claude agents report their status to the office through hooks.";
   const SAVED_TEXT = "Status from CLI hooks was saved.";
   const HELP_ID = "hook-status-help";
   const ERROR_ID = "hook-status-error";
@@ -44,10 +48,14 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">
-    Status from CLI hooks
-  </h3>
+<SettingsCard
+  title="Status from CLI hooks"
+  headingId={HEADING_ID}
+  summary={SUMMARY}
+>
+  {#snippet details()}
+    <p id={HELP_ID}>{HOOK_STATUS_HELP_TEXT}</p>
+  {/snippet}
   {#if isOn === null && failure === null}
     <p role="status" class="text-mut">Loading the status setting.</p>
   {:else if isOn === null}
@@ -61,22 +69,12 @@
       oninput={() => (isSaved = false)}
       onsubmit={save}
     >
-      <p id={HELP_ID} class="text-sm text-mut">
-        {HOOK_STATUS_HELP_TEXT}
-      </p>
-      <label class="flex items-start gap-3 text-sm text-fg">
-        <input
-          type="checkbox"
-          role="switch"
-          aria-describedby={failure === null
-            ? HELP_ID
-            : `${HELP_ID} ${ERROR_ID}`}
-          class="mt-0.5 size-5 shrink-0 accent-pri"
-          bind:checked={isOn}
-        />
-        Status from CLI hooks
-      </label>
-      <p class="text-sm text-fg">
+      <SwitchField
+        label="Status from CLI hooks"
+        describedby={failure === null ? HELP_ID : `${HELP_ID} ${ERROR_ID}`}
+        bind:checked={isOn}
+      />
+      <p class="text-sm text-mut">
         {isOn ? SWITCH_ON_TEXT : SWITCH_OFF_TEXT}
       </p>
       {#if failure !== null}
@@ -89,9 +87,9 @@
       {#if isSaved}
         <p role="status" class="text-sm text-fg">{SAVED_TEXT}</p>
       {/if}
-      <div>
+      <div class="flex justify-end">
         <Button type="submit" disabled={isSaving}>Save</Button>
       </div>
     </form>
   {/if}
-</section>
+</SettingsCard>

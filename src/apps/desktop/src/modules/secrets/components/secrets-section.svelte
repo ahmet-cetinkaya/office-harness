@@ -3,6 +3,7 @@
   import { onDestroy, onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import SettingsCard from "$shared/ui/settings-card.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
   import {
@@ -28,6 +29,8 @@
 
   const HEADING_ID = "secrets-heading";
   const ERROR_ID = "secrets-error";
+  const SUMMARY =
+    "Keys that an agent reads through a grant. A saved value is never shown again.";
 
   let snapshot = $state<SecretsSnapshot>(INITIAL_SECRETS);
   let failure = $state<string | null>(null);
@@ -128,8 +131,18 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">Secrets</h3>
+<SettingsCard title="Secrets" headingId={HEADING_ID} summary={SUMMARY}>
+  {#snippet details()}
+    <p>
+      A saved value is never shown again; replace it to change it. An agent
+      reads a secret it holds a grant for, with
+      <code>office-harnessd agent-call secret.get</code>, and must hand it to a
+      tool through standard input or a file descriptor, for example
+      <code>... --value-only | tool --password-stdin</code>. Never put it in an
+      argument: a command line is stored and shown in the CLI's own transcript.
+      The office replaces a stored value as a second line of defense.
+    </p>
+  {/snippet}
   <p role="status" class="text-sm font-medium text-fg">
     {#if !snapshot.isLoaded && snapshot.loadFailure === null}
       Loading the secrets.
@@ -143,16 +156,6 @@
       message={snapshot.loadFailure}
     />
   {/if}
-  <p class="text-sm text-mut">
-    A saved value is never shown again; replace it to change it. An agent reads
-    a secret it holds a grant for, with
-    <code>office-harnessd agent-call secret.get</code>, and must hand it to a
-    tool through standard input or a file descriptor, for example
-    <code>... --value-only | tool --password-stdin</code>. Never put it in an
-    argument: a command line is stored and shown in the CLI's own transcript.
-    The office replaces a stored value as a second line of defense.
-  </p>
-
   {#if isLocked}
     <section aria-label="Reset the store" class="flex flex-col gap-2">
       <p class="text-sm text-fg">
@@ -328,7 +331,7 @@
       errorId={failure === null ? undefined : ERROR_ID}
       bind:value={newValue}
     />
-    <div>
+    <div class="flex justify-end">
       <Button type="submit" disabled={isBusy || isLocked}>Save secret</Button>
     </div>
   </form>
@@ -340,4 +343,4 @@
       message={failure}
     />
   {/if}
-</section>
+</SettingsCard>
