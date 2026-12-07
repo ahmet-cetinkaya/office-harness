@@ -170,6 +170,8 @@ test.describe("idle sleep setting", () => {
     await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused();
 
     await page.keyboard.press("Tab");
+    await expect(section.getByText("Read more")).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveCSS("outline-style", "solid");
 

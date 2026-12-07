@@ -3,6 +3,7 @@
   import { tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import SettingsCard from "$shared/ui/settings-card.svelte";
   import { toCoreRequestError, type CoreClient } from "../../../core/api";
   import {
     isMacPlatform,
@@ -28,6 +29,7 @@
 
   const HEADING_ID = "shortcuts-heading";
   const HELP_ID = "shortcuts-help";
+  const SUMMARY = "Change the keys of an action. Changes apply at once.";
   const REQUEST_FAILED = "The request failed.";
   const isMac = isMacPlatform();
 
@@ -133,13 +135,14 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">Shortcuts</h3>
-  <p id={HELP_ID} class="text-sm text-mut">
-    Every shortcut except the region keys also works in a focused terminal, and
-    the agent does not get its keys. Changes apply at once. Keys that a CLI, the
-    system, or a screen reader needs cannot be chosen.
-  </p>
+<SettingsCard title="Shortcuts" headingId={HEADING_ID} summary={SUMMARY}>
+  {#snippet details()}
+    <p id={HELP_ID}>
+      Every shortcut except the region keys also works in a focused terminal,
+      and the agent does not get its keys. Changes apply at once. Keys that a
+      CLI, the system, or a screen reader needs cannot be chosen.
+    </p>
+  {/snippet}
   {#if problem !== null}
     <FailureMessage lead="The shortcut did not change." message={problem} />
   {/if}
@@ -216,7 +219,7 @@
       {/each}
     </tbody>
   </table>
-  <div>
+  <div class="flex justify-end">
     <Button
       variant="secondary"
       disabled={isSaving || Object.keys(overrides).length === 0}
@@ -225,4 +228,4 @@
       Reset all shortcuts
     </Button>
   </div>
-</section>
+</SettingsCard>
