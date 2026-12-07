@@ -135,13 +135,19 @@
   );
 
   const VIEW_HEADING_CLASS = "text-xl font-semibold text-fg";
-  const HEADING_CLASS = "text-lg font-semibold text-fg";
+  // The destructive action is outlined, so that the solid fill stays with the
+  // confirmation of the dialog that follows.
+  const DANGER_QUIET_CLASS =
+    "min-h-11 rounded-md border border-bad bg-card px-4 text-sm font-medium text-bad hover:bg-bad-bg";
   const FIELDS_CLASS =
     "grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg";
 </script>
 
 <div bind:this={body} class="flex flex-col gap-4">
-  <h2 tabindex="-1" class={VIEW_HEADING_CLASS}>Schedules</h2>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id={HEADING_ID} tabindex="-1" class={VIEW_HEADING_CLASS}>Schedules</h2>
+    <Button onclick={openNew}>New schedule</Button>
+  </div>
   {#if snapshot.phase === "loading"}
     <p role="status" class="text-mut">Loading the schedules.</p>
   {/if}
@@ -159,10 +165,6 @@
   {/if}
 
   <section aria-labelledby={HEADING_ID} class="flex flex-col gap-2">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h3 id={HEADING_ID} tabindex="-1" class={HEADING_CLASS}>Schedules</h3>
-      <Button onclick={openNew}>New schedule</Button>
-    </div>
     {#if snapshot.phase === "ready" && snapshot.schedules.length === 0}
       <p class="text-sm text-mut">{NO_SCHEDULES_TEXT}</p>
     {/if}
@@ -231,34 +233,36 @@
             {/if}
             <div class="mt-2 flex flex-wrap gap-2">
               <Button variant="secondary" onclick={() => openEdit(schedule)}>
-                Edit {schedule.name}
+                Edit<span class="sr-only"> {schedule.name}</span>
               </Button>
               <Button
                 variant="secondary"
                 onclick={() =>
                   void controller.switchTo(schedule.id, !schedule.on)}
               >
-                Switch {schedule.on ? "off" : "on"}
-                {schedule.name}
+                Switch {schedule.on ? "off" : "on"}<span class="sr-only">
+                  {schedule.name}</span
+                >
               </Button>
               <Button
                 variant="secondary"
                 onclick={() => void controller.runNow(schedule.id)}
               >
-                Run now {schedule.name}
+                Run now<span class="sr-only"> {schedule.name}</span>
               </Button>
               <Button
                 variant="secondary"
                 onclick={() => void controller.openHistory(schedule.id)}
               >
-                History of {schedule.name}
+                History<span class="sr-only"> of {schedule.name}</span>
               </Button>
-              <Button
-                variant="danger"
+              <button
+                type="button"
+                class={DANGER_QUIET_CLASS}
                 onclick={() => (deleteTarget = schedule)}
               >
-                Delete {schedule.name}
-              </Button>
+                Delete<span class="sr-only"> {schedule.name}</span>
+              </button>
             </div>
           </article>
         </li>

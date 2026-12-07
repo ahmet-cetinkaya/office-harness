@@ -63,7 +63,7 @@
     <FailureMessage lead="The limits did not load." message={failure ?? ""} />
   {:else}
     <form
-      class="flex flex-col gap-4"
+      class="flex max-w-xl flex-col gap-4 [&_input]:w-28"
       oninput={() => (isSaved = false)}
       onsubmit={save}
     >
