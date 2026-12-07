@@ -18,6 +18,14 @@
 
   let list = $state<HTMLElement | null>(null);
 
+  // With many tabs open the strip scrolls, so the shown tab is brought in.
+  $effect(() => {
+    void shownView;
+    list
+      ?.querySelector("[aria-current='page']")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+
   // Left and Right move focus between the tabs; Enter or Space shows one.
   function moveBetweenTabs(event: KeyboardEvent, index: number): void {
     const next = tabIndexAfterKey(event.key, index, openTabs.length);
@@ -32,11 +40,11 @@
 <ul
   bind:this={list}
   aria-label="Open views"
-  class="flex flex-wrap gap-1 border-b border-hair px-3 py-2"
+  class="flex gap-1 overflow-x-auto border-b border-hair px-3 py-2"
 >
   {#each openTabs as view, index (view)}
     <li
-      class="flex items-center rounded-full border border-hair data-[shown=true]:border-line data-[shown=true]:bg-s2"
+      class="flex shrink-0 items-center rounded-full border border-hair data-[shown=true]:border-line data-[shown=true]:bg-s2"
       data-shown={view === shownView}
     >
       <button

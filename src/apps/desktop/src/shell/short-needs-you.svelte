@@ -40,7 +40,20 @@
 
 <section aria-label="Waiting on you" class="flex min-h-0 flex-col gap-1">
   {#if groups.length === 0}
-    <p class="px-2 text-sm text-mut">{EMPTY_TEXT}</p>
+    <p
+      class="mx-1 flex items-center gap-2 rounded-md border border-dashed border-hair px-2 py-1.5 text-sm text-mut"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        class="h-4 w-4 shrink-0 fill-none stroke-current stroke-[1.75]"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M5 12.5l4.5 4.5L19 7.5" />
+      </svg>
+      {EMPTY_TEXT}
+    </p>
   {/if}
   {#each groups as group (group.id)}
     <div class="flex flex-col">
