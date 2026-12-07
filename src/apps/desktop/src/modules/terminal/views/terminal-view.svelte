@@ -286,6 +286,7 @@
 </script>
 
 <section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col gap-2">
+  <h3 class="sr-only">Terminal</h3>
   {#if sleep !== undefined}
     <WakePanel controller={sleep} {agentId} {isAsleep} />
   {/if}

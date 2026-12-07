@@ -167,14 +167,13 @@
     </div>
     <!-- Apart from the harmless actions, so a slip does not land on it. -->
     <div class="flex flex-wrap gap-3 border-t border-hair pt-3">
-      <button
-        type="button"
-        class="min-h-11 rounded-md border border-bad bg-card px-4 text-sm font-medium text-bad hover:bg-bad-bg disabled:opacity-60"
+      <Button
+        variant="outline-danger"
         disabled={isBusy}
         onclick={() => ask({ kind: "delete" })}
       >
         Delete agent
-      </button>
+      </Button>
     </div>
   </header>
 

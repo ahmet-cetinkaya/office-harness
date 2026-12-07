@@ -93,6 +93,7 @@
     <TextField label="Name" bind:value={name} />
     <TextField
       label="Command"
+      isMono
       hint="The CLI program and its fixed arguments, for example claude."
       bind:value={command}
     />

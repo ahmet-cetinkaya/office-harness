@@ -135,10 +135,6 @@
   );
 
   const VIEW_HEADING_CLASS = "text-xl font-semibold text-fg";
-  // The destructive action is outlined, so that the solid fill stays with the
-  // confirmation of the dialog that follows.
-  const DANGER_QUIET_CLASS =
-    "min-h-11 rounded-md border border-bad bg-card px-4 text-sm font-medium text-bad hover:bg-bad-bg";
   const FIELDS_CLASS =
     "grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg";
 </script>
@@ -256,13 +252,12 @@
               >
                 History<span class="sr-only"> of {schedule.name}</span>
               </Button>
-              <button
-                type="button"
-                class={DANGER_QUIET_CLASS}
+              <Button
+                variant="outline-danger"
                 onclick={() => (deleteTarget = schedule)}
               >
                 Delete<span class="sr-only"> {schedule.name}</span>
-              </button>
+              </Button>
             </div>
           </article>
         </li>

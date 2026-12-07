@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { GLYPH_SIZE, statusGlyphPath } from "$shared/ui/status-glyph";
   import {
@@ -38,11 +39,6 @@
     onrelease,
     onstop,
   }: Props = $props();
-
-  // Smaller than the 44px default of the shared button: the header shares its
-  // row with the name, and 2rem stays above the 24px minimum target.
-  const COMPACT_BUTTON =
-    "min-h-8 rounded-md border border-line bg-card px-3 text-xs font-medium text-fg hover:bg-s2 disabled:opacity-60";
 
   let isConfirmingStop = $state(false);
   const isRunning = $derived(isActive(agent.status));
@@ -96,22 +92,17 @@
     </div>
     <div class="flex flex-wrap gap-2">
       {#if isRunning}
-        <button
-          type="button"
-          class={COMPACT_BUTTON}
+        <Button
+          variant="secondary"
           disabled={isBusy || isStopping}
           onclick={() => (isConfirmingStop = true)}
         >
           Stop agent
-        </button>
+        </Button>
       {/if}
-      <button
-        type="button"
-        class={COMPACT_BUTTON}
-        onclick={isOnHold ? onrelease : onhold}
-      >
+      <Button variant="secondary" onclick={isOnHold ? onrelease : onhold}>
         {isOnHold ? "Release agent" : "Hold agent"}
-      </button>
+      </Button>
     </div>
   </div>
   {#if holdFailure !== null}
