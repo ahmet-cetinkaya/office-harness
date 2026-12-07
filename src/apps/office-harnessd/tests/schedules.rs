@@ -314,7 +314,10 @@ impl World {
         loop {
             let notifications = self.schedule_notifications().await;
             if notifications.len() >= count {
-                return notifications;
+                // One more look, so that a late extra notice fails the exact
+                // count of the caller.
+                tokio::time::sleep(POLL).await;
+                return self.schedule_notifications().await;
             }
             assert!(
                 Instant::now() < deadline,

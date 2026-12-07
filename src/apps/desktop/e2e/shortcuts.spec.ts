@@ -2,8 +2,17 @@
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectNoSeriousViolations } from "./support/board-page";
+import { sentTerminalInputs } from "./support/mock-core";
 import { openView } from "./support/navigation";
-import { agent, openWindow, statusBar } from "./support/window-fixtures";
+import {
+  agent,
+  item,
+  JUMP_KEY,
+  officeScene,
+  openWindow,
+  statusBar,
+  terminalInput,
+} from "./support/window-fixtures";
 
 const SWITCHER_DIALOG = "Find an agent";
 
@@ -170,3 +179,76 @@ test("stored changes load, and Reset and Turn off store the new set", async ({
     },
   ]);
 });
+
+const LISTED_AGENT_COUNT = 9;
+const JUMP_TARGET_NUMBER = 4;
+const WAITED_MS = 1_000;
+const STARTING_AGENT = "Start";
+
+const listedNames = Array.from(
+  { length: LISTED_AGENT_COUNT },
+  (_, index) => `Agent ${index + 1}`,
+);
+
+/** The ten agents: nine that Alt+1 to Alt+9 open, and a last one to start in. */
+const TEN_AGENTS = [...listedNames, STARTING_AGENT].map((name, index) =>
+  agent(`agent-${index + 1}`, name, "working", {
+    created_at: 1_700_000_000_000 + index,
+  }),
+);
+
+interface TerminalShortcut {
+  keys: string;
+  expectRan: (page: Page) => Promise<void>;
+}
+
+const openedAgent =
+  (name: string) =>
+  (page: Page): Promise<void> =>
+    expect(terminalInput(page, name)).toBeFocused();
+
+const TERMINAL_SHORTCUTS: TerminalShortcut[] = [
+  {
+    keys: "Alt+0",
+    expectRan: (page) =>
+      expect(terminalInput(page, STARTING_AGENT)).not.toBeFocused(),
+  },
+  ...listedNames.map((name, index) => ({
+    keys: `Alt+${index + 1}`,
+    expectRan: openedAgent(name),
+  })),
+  {
+    keys: "Control+Shift+K",
+    expectRan: (page) =>
+      expect(page.getByRole("dialog", { name: SWITCHER_DIALOG })).toBeVisible(),
+  },
+  {
+    keys: JUMP_KEY,
+    expectRan: openedAgent(`Agent ${JUMP_TARGET_NUMBER}`),
+  },
+  {
+    keys: "Control+Shift+H",
+    expectRan: (page) =>
+      expect(statusBar(page)).toContainText("Office hold: on"),
+  },
+];
+
+for (const { keys, expectRan } of TERMINAL_SHORTCUTS) {
+  test(`0036/SC-001: ${keys} runs its action from a focused terminal and the CLI gets no input`, async ({
+    page,
+  }) => {
+    await openWindow(page, {
+      agents: TEN_AGENTS,
+      needsYou: [item(`agent-${JUMP_TARGET_NUMBER}`, "bell", WAITED_MS)],
+    });
+    await officeScene(page)
+      .getByRole("button", { name: new RegExp(`^${STARTING_AGENT},`) })
+      .click();
+    await expect(terminalInput(page, STARTING_AGENT)).toBeFocused();
+
+    await page.keyboard.press(keys);
+
+    await expectRan(page);
+    expect(await sentTerminalInputs(page)).toEqual([]);
+  });
+}
