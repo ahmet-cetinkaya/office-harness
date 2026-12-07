@@ -283,6 +283,7 @@ test("the Settings prompt keeps the agent, the tab, and the changes on Cancel", 
   await page.getByRole("link", { name: "Agents" }).first().click();
   await page.getByRole("button", { name: /^Ada, working/ }).click();
   await region(page).getByRole("tab", { name: "Settings" }).click();
+  await region(page).getByRole("heading", { name: "Office additions" }).click();
   await region(page).getByLabel("Flags").fill("--verbose");
 
   await region(page).getByRole("tab", { name: "Files" }).click();
