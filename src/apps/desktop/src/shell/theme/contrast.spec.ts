@@ -73,6 +73,7 @@ const PAIRS: Pair[] = [
   text("selected plate on primary", "pri-ink", "pri", 9.02),
   text("primary button on primary", "pri-ink", "pri", 9.02),
   text("floor label on slab", "mut", "slab", 6.86),
+  text("floor need-you count on slab", "fg", "slab"),
   text("lead office on carpet", "mut", "carpet", 5.52),
   text("sleep z on floor", "mut", "floor", 5.86),
   text("sign on sign ground", "fg", "plate", 11.5),

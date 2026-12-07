@@ -224,7 +224,9 @@
       {caption.summary}
       {#if caption.needsYou !== null}
         <span aria-hidden="true">·</span>
-        <span class="text-acc" data-floor-needs-you>{caption.needsYou}</span>
+        <!-- Main text, not the accent: the accent on the light slab is 4.44:1,
+          under the 4.5:1 text minimum (0033). -->
+        <span class="text-fg" data-floor-needs-you>{caption.needsYou}</span>
       {/if}
     </p>
   </div>
