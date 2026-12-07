@@ -287,10 +287,35 @@ test("a click on any cell of the first row opens that agent, and a click on the 
   await openView(page, "Office");
   await openView(page, "Agents");
   await page.getByLabel("Search agents").click();
-  await expect(page.locator("[aria-current=true][data-agent-id]")).toHaveCount(
-    1,
+  await expect(firstRow.getByRole("button")).toHaveAttribute(
+    "aria-current",
+    "true",
   );
   await expect(page.getByLabel("Search agents")).toBeFocused();
+});
+
+test("a drag that selects text in a row does not open the agent", async ({
+  page,
+}) => {
+  await openPanel(page);
+
+  const firstRow = page.getByRole("row").nth(1);
+  const cell = firstRow.getByRole("cell").nth(1);
+  const box = await cell.boundingBox();
+  if (box === null) throw new Error("the status cell has no box");
+  const middle = box.y + box.height / 2;
+  await page.mouse.move(box.x + 2, middle);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 2, middle, { steps: 5 });
+  await page.mouse.up();
+
+  expect(await page.evaluate(() => window.getSelection()?.toString())).not.toBe(
+    "",
+  );
+  await expect(firstRow.getByRole("button")).not.toHaveAttribute(
+    "aria-current",
+    "true",
+  );
 });
 
 test("below 768 px the project and the last line stack under the name", async ({

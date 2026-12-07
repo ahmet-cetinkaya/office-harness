@@ -85,14 +85,27 @@
   const OWN_CONTROLS = "button, a, input, select, textarea, label";
   let nameButton = $state<HTMLButtonElement>();
 
+  // A drag that selects text ends in a click; it must not open the agent.
+  function hasTextSelectedIn(row: HTMLElement): boolean {
+    const selection = window.getSelection();
+    return (
+      selection !== null &&
+      !selection.isCollapsed &&
+      row.contains(selection.anchorNode)
+    );
+  }
+
   // The whole row opens the agent. The click is handled here, not by an
   // overlay on the name button, because WebKit did not apply position:relative
   // to table rows until 2026, so an overlay spanned the whole table there.
-  function openFromRow(event: MouseEvent): void {
+  function openFromRow(
+    event: MouseEvent & { currentTarget: HTMLElement },
+  ): void {
     const target = event.target;
     const isOnOwnControl =
       target instanceof Element && target.closest(OWN_CONTROLS) !== null;
     if (isOnOwnControl || nameButton === undefined) return;
+    if (hasTextSelectedIn(event.currentTarget)) return;
     onopen(agent.id, nameButton);
   }
 

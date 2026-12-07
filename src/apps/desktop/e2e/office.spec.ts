@@ -151,7 +151,7 @@ test("a running agent's additions edit applies to the next session, and another 
 
   await page.getByRole("button", { name: "Ada, working" }).click();
   await openAgentTab(page, "Settings");
-  await page.getByRole("heading", { name: "Office additions" }).click();
+  await page.getByText("Edit additions").click();
   await expect(page.getByText("Applies to the next session.")).toBeVisible();
   await page.getByLabel("Flags", { exact: true }).fill("--model\nopus");
   await page.getByRole("button", { name: "Save additions" }).click();
@@ -188,7 +188,7 @@ test("a malformed environment line is named and not sent", async ({ page }) => {
 
   await page.getByRole("button", { name: "Ada, stopped" }).click();
   await openAgentTab(page, "Settings");
-  await page.getByRole("heading", { name: "Office additions" }).click();
+  await page.getByText("Edit additions").click();
   await page
     .getByLabel("Environment variables", { exact: true })
     .fill("=BROKEN");
