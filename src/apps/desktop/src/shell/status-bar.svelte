@@ -31,12 +31,17 @@
   class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-hair bg-s1 px-4 py-2 text-sm text-mut"
 >
   <span>{machineName}</span>
-  <span>{serverText}</span>
+  <span class="flex items-center gap-1.5">
+    <span aria-hidden="true" class="h-2 w-2 rounded-full bg-ok"></span>
+    {serverText}
+  </span>
   {#if sweepText !== null}
     <span class="text-acc">{sweepText}</span>
   {/if}
   <span>{agentCount} {agentCount === 1 ? "agent" : "agents"}</span>
-  <span>Needs you: {needsYouCount}</span>
+  <span class={needsYouCount > 0 ? "text-acc" : undefined}
+    >Needs you: {needsYouCount}</span
+  >
   <span>Office hold: {isOfficeHeld ? "on" : "off"}</span>
   {#each hints as hint, index (hint.action)}
     <span class={index === 0 ? "ml-auto" : undefined}>

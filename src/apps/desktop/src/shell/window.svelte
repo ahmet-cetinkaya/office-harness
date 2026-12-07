@@ -214,6 +214,7 @@
   >
     <ShortNeedsYou
       rows={needsYouRows}
+      agents={office.agents}
       onopen={(agentId, control) =>
         actions.open(agentId, originOf(NEEDS_YOU_ITEM, agentId, control))}
     />
@@ -249,7 +250,7 @@
       ? shownRegion === 'agent'
         ? 'hidden'
         : 'flex'
-      : 'col-start-2 row-start-1 flex overflow-y-auto'}"
+      : 'col-start-2 row-start-1 my-2 flex overflow-y-auto rounded-lg bg-s1 ring-1 ring-hair'}"
   >
     <main
       bind:this={main}
@@ -285,11 +286,11 @@
     data-region="agent"
     tabindex="-1"
     aria-label="Agent"
-    class="bg-s1 {isOneRegion
-      ? shownRegion === 'middle'
-        ? 'hidden'
-        : ''
-      : 'relative col-start-3 row-start-1 border-l border-hair'}"
+    class={isOneRegion
+      ? shownRegion === "middle"
+        ? "hidden bg-s1"
+        : "bg-s1"
+      : "relative col-start-3 row-start-1 p-2"}
   >
     {#if !isOneRegion}
       <Separator
@@ -298,7 +299,11 @@
         onchange={(width) => (requestedAgentWidth = width)}
       />
     {/if}
-    <div class="p-4 {isOneRegion ? '' : 'h-full overflow-y-auto'}">
+    <div
+      class="p-4 {isOneRegion
+        ? ''
+        : 'h-full overflow-y-auto rounded-lg bg-s1 ring-1 ring-hair'}"
+    >
       {#if isOneRegion}
         <button
           type="button"

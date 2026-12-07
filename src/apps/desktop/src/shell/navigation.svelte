@@ -115,19 +115,23 @@
   data-region="navigation"
   tabindex="-1"
   aria-label="Navigation"
-  class="flex flex-col justify-between gap-3 overflow-y-auto border-r border-hair bg-s1 px-2 py-2"
+  class="flex min-h-0 flex-col p-2"
 >
-  <div class="flex flex-col gap-1">
+  <div
+    class="flex min-h-0 flex-1 flex-col justify-between gap-3 overflow-y-auto rounded-lg bg-s1 px-2 py-2 ring-1 ring-hair"
+  >
+    <div class="flex flex-col gap-1">
+      {#if !isCompact}
+        <p class="px-2 pt-1.5 pb-0.5 text-xs text-mut">Views</p>
+      {/if}
+      {@render rows(topViews)}
+      {#if !isCompact}
+        <FloorsList {floors} onshow={onshowfloor} />
+      {/if}
+    </div>
     {#if !isCompact}
-      <p class="px-2 pt-1.5 pb-0.5 text-xs text-mut">Views</p>
+      <div class="min-h-32 flex-1 overflow-y-auto">{@render children()}</div>
     {/if}
-    {@render rows(topViews)}
-    {#if !isCompact}
-      <FloorsList {floors} onshow={onshowfloor} />
-    {/if}
+    {@render rows(BOTTOM_VIEWS)}
   </div>
-  {#if !isCompact}
-    <div class="min-h-32 flex-1 overflow-y-auto">{@render children()}</div>
-  {/if}
-  {@render rows(BOTTOM_VIEWS)}
 </nav>
