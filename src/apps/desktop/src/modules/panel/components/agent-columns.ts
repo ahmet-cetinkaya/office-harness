@@ -3,6 +3,6 @@
 /**
  * The classes of the columns that give way as the view gets narrower; the
  * header cells and the row cells share them so that the two never drift apart.
+ * The last line and the project never leave: the row stacks them instead.
  */
-export const MEDIUM_COLUMN = "hidden md:table-cell";
 export const WIDE_COLUMN = "hidden lg:table-cell";

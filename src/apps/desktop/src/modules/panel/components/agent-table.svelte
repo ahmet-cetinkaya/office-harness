@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { MEDIUM_COLUMN, WIDE_COLUMN } from "./agent-columns";
+  import { WIDE_COLUMN } from "./agent-columns";
 
   interface Props {
     /** The rows, one `AgentRow` for each agent. */
@@ -15,14 +15,15 @@
 
 <div class="rounded-md border border-line bg-card">
   <table class="w-full border-collapse text-sm text-fg">
-    <thead>
+    <!-- The stacked rows of a narrow view have no columns, so no heads. -->
+    <thead class="max-md:hidden">
       <tr class="border-b border-line">
         <th scope="col" class={header}>Agent</th>
         <th scope="col" class={header}>Status</th>
         <th scope="col" class="{header} {WIDE_COLUMN}">Role</th>
         <th scope="col" class="{header} {WIDE_COLUMN}">Team</th>
-        <th scope="col" class="{header} {MEDIUM_COLUMN}">Project</th>
-        <th scope="col" class="{header} {MEDIUM_COLUMN}">Last line</th>
+        <th scope="col" class={header}>Project</th>
+        <th scope="col" class={header}>Last line</th>
       </tr>
     </thead>
     <tbody>
