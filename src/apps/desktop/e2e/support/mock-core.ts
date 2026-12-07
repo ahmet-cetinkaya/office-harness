@@ -133,6 +133,8 @@ export interface OfficeSeed {
   snapshots?: Record<string, string>;
   /** The `focus_shortcut` setting. The server's default when left out. */
   focusShortcut?: string;
+  /** The `app_shortcuts` setting: the person's shortcut changes as JSON. */
+  appShortcuts?: string;
   /** The templates the faked server keeps. None when left out. */
   templates?: TemplateSeed[];
   /** The notifications the faked server keeps. None when left out. */
@@ -552,6 +554,7 @@ export async function installMockCore(
         schedule_cap: TEMP_SETTING_RULES.schedule_cap.fallback,
         ...mock.office?.limits,
         focus_shortcut: mock.office?.focusShortcut ?? "Ctrl+Shift+F12",
+        app_shortcuts: mock.office?.appShortcuts ?? "",
         last_view: mock.office?.lastView ?? null,
       } as Record<string, string | null>,
       finishedTemps: structuredClone(mock.office?.finishedTemps ?? []),

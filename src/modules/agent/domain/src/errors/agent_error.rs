@@ -70,6 +70,11 @@ pub enum AgentError {
         field: &'static str,
         problem: String,
     },
+    #[error("{field} must be a JSON object from a shortcut action to its keys text: {problem}")]
+    InvalidShortcuts {
+        field: &'static str,
+        problem: String,
+    },
     #[error("{field} must be at most {max} bytes")]
     TooLarge { field: &'static str, max: usize },
     #[error("{field} {shortcut} is reserved for {reserved_for}")]

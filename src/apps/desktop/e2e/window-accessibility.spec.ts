@@ -23,7 +23,7 @@ import {
 } from "./support/window-fixtures";
 import type { NeedsYouKind } from "../src/modules/needs-you/models/needs-you";
 
-const FOCUS_SHORTCUT = "Control+Shift+F12";
+const FOCUS_SHORTCUT = "Alt+0";
 const REGIONS_IN_ORDER = ["navigation", "middle", "agent", "status"];
 const SCHEMES = ["dark", "light"] as const;
 const DARK_GROUND = "rgb(20, 20, 20)";

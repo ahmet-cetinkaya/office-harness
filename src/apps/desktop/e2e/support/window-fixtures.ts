@@ -18,7 +18,7 @@ export const SECOND_MS = 1_000;
 export const LAST_VIEW_WRITE_MS = 1_200;
 /** The budget of 0031/SC-004 and SC-009 for an item to change. */
 export const ITEM_UPDATE_BUDGET_MS = 2_000;
-export const JUMP_KEY = "Control+Shift+F11";
+export const JUMP_KEY = "Control+Shift+J";
 
 export function agent(
   id: string,

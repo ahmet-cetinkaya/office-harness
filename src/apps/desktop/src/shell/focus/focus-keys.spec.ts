@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import { parseShortcut } from "../../core/shortcuts";
+import { resolveBindings } from "../../core/shortcuts";
 import { focusKeyAction } from "./focus-keys";
 
-const FOCUS_SHORTCUT = parseShortcut("Ctrl+Shift+F12");
+const BINDINGS = resolveBindings({ focus: "Ctrl+Shift+F12" }, false);
 
 const press = (
   key: string,
@@ -18,8 +18,8 @@ const press = (
   ...modifiers,
 });
 
-const outside = { isInTerminal: false, focusShortcut: FOCUS_SHORTCUT };
-const inTerminal = { isInTerminal: true, focusShortcut: FOCUS_SHORTCUT };
+const outside = { isInTerminal: false, bindings: BINDINGS };
+const inTerminal = { isInTerminal: true, bindings: BINDINGS };
 
 describe("outside a terminal", () => {
   test("F6 moves forward and Shift+F6 backward", () => {
@@ -64,9 +64,26 @@ describe("in a terminal", () => {
     ).toBeNull();
   });
 
-  test("without a loaded focus shortcut no key leaves the terminal", () => {
-    const key = press("F12", { ctrlKey: true, shiftKey: true });
-    const context = { isInTerminal: true, focusShortcut: null };
-    expect(focusKeyAction(key, context)).toBeNull();
+  test("with the default keys Alt+0 goes to the origin", () => {
+    const context = {
+      isInTerminal: true,
+      bindings: resolveBindings({}, false),
+    };
+    const key = press("0", { altKey: true });
+    expect(focusKeyAction(key, context)).toEqual({ kind: "origin" });
+  });
+});
+
+describe("changed region keys", () => {
+  const bindings = resolveBindings({ region_next: "Ctrl+Shift+N" }, false);
+  const context = { isInTerminal: false, bindings };
+
+  test("the new keys move forward and F6 does nothing", () => {
+    const key = press("N", { ctrlKey: true, shiftKey: true });
+    expect(focusKeyAction(key, context)).toEqual({
+      kind: "region",
+      direction: 1,
+    });
+    expect(focusKeyAction(press("F6"), context)).toBeNull();
   });
 });

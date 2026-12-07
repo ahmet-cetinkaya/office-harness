@@ -229,7 +229,7 @@ const AGENTS_ONLY_FUNCTIONS: Record<string, (page: Page) => Promise<void>> = {
       );
     },
   "open an agent by its agent shortcut": async (page) => {
-    await page.keyboard.press("Control+Shift+F1");
+    await page.keyboard.press("Alt+1");
     await expect(terminalInput(page, "Ada")).toBeFocused();
   },
   "create an agent": async (page) => {

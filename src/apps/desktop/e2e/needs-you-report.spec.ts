@@ -7,7 +7,7 @@ import { installMockCore } from "./support/mock-core";
 import { openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
-const JUMP_KEY = "Control+Shift+F11";
+const JUMP_KEY = "Control+Shift+J";
 const SHORT_TEXT = "The migration is done and the tests pass.";
 const LONG_TEXT = `${"The nightly run found a slow query in the report page. ".repeat(6)}End of report.`;
 const SHOW_WHOLE_NAME = "Show the whole report";

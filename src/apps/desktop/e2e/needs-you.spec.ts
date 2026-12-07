@@ -15,8 +15,8 @@ import {
 import { openView, shownView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
-const JUMP_KEY = "Control+Shift+F11";
-const JUMP_KEY_LABEL = "Ctrl+Shift+F11";
+const JUMP_KEY = "Control+Shift+J";
+const JUMP_KEY_LABEL = "Ctrl+Shift+J";
 const EMPTY_TEXT = "No agent needs you";
 const FAILED_DETAIL = "the command ended with exit code 2";
 const SECOND_MS = 1_000;
@@ -389,9 +389,9 @@ test.describe("the jump shortcut", () => {
     });
     await openNeedsYouView(page);
     await expect(
-      needsYouSection(page).getByText(/The jump shortcut is off because/),
+      needsYouSection(page).getByText(/shortcut is off because/),
     ).toContainText(
-      "focus shortcut uses Ctrl+Shift+F11. Change the focus_shortcut setting (see the README)",
+      'The "Next that needs you" shortcut is off because "Leave the terminal" uses the same keys. Change one of them in Settings, under Shortcuts.',
     );
     await expectNoSeriousViolations(page);
 
@@ -414,11 +414,11 @@ test.describe("the jump shortcut", () => {
     await openPanel(page, { needsYou: [item("agent-ada", "bell", SECOND_MS)] });
     // The shared load has settled once a terminal shows its focus key.
     await openTerminalOf(page, "Zed");
-    await expect(page.getByText("Ctrl+Shift+F12").first()).toBeVisible();
+    await expect(page.getByText("Alt+0").first()).toBeVisible();
     await openNeedsYouView(page);
 
     await expect(
-      needsYouSection(page).getByText(/The jump shortcut is off/),
+      needsYouSection(page).getByText(/shortcut is off because/),
     ).toHaveCount(0);
   });
 

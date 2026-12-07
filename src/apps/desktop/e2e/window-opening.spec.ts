@@ -100,7 +100,7 @@ test("0031/SC-002: with 30 agents, 1 click or 1 key press opens an agent, its te
     } else if (trial < POINTER_TRIALS + SHORTCUT_TRIALS) {
       openedNumber = trial - POINTER_TRIALS + 1;
       startedAt = Date.now();
-      await page.keyboard.press(`Control+Shift+F${openedNumber}`);
+      await page.keyboard.press(`Alt+${openedNumber}`);
     } else {
       openedNumber = AGENT_COUNT;
       startedAt = Date.now();

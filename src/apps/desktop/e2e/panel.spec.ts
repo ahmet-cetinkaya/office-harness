@@ -358,7 +358,7 @@ test.describe("agent shortcuts", () => {
     const input = terminalInput(page, "Cy");
     await expect(input).toBeFocused();
 
-    await page.keyboard.press("Control+Shift+F1");
+    await page.keyboard.press("Alt+1");
 
     await expect(terminalInput(page, "Ada")).toBeFocused();
   });
@@ -373,7 +373,7 @@ test.describe("agent shortcuts", () => {
         .click();
       await expect(terminalInput(page, "Ada")).toBeFocused();
 
-      await page.keyboard.press(`Control+Shift+F${position}`);
+      await page.keyboard.press(`Alt+${position}`);
 
       await expect(
         terminalInput(page, TWELVE_NAMES[position - 1]),
@@ -391,13 +391,13 @@ test.describe("agent shortcuts", () => {
     const ada = terminalInput(page, "Ada");
     await expect(ada).toBeFocused();
 
-    // No combination moves straight to agent 10; F10 opens the switcher,
+    // No combination moves straight to agent 10; the switcher opens instead,
     // and its filter finds the agent behind the table's reach (A1).
     for (const [index, name] of TWELVE_NAMES.slice(0, 9).entries()) {
-      await page.keyboard.press(`Control+Shift+F${index + 1}`);
+      await page.keyboard.press(`Alt+${index + 1}`);
       await expect(terminalInput(page, name)).toBeFocused();
     }
-    await page.keyboard.press("Control+Shift+F10");
+    await page.keyboard.press("Control+Shift+K");
     const dialog = page.getByRole("dialog", { name: "Find an agent" });
     await expect(dialog).toBeVisible();
     await dialog
@@ -416,8 +416,8 @@ test.describe("agent shortcuts", () => {
     await expect(input).toBeFocused();
 
     await page.keyboard.type("hi");
-    // Ctrl+Alt+F11 is outside the table, and not the test default focus
-    // shortcut (Ctrl+Shift+F12), so its sequence goes to the agent too.
+    // Ctrl+Alt+F11 is outside the table, and not the default focus
+    // shortcut (Alt+0), so its sequence goes to the agent too.
     await page.keyboard.press("Control+Alt+F11");
     await page.keyboard.press("Enter");
 
@@ -439,7 +439,7 @@ test.describe("the agent switcher", () => {
       .click();
     await expect(terminalInput(page, "Ada")).toBeFocused();
 
-    await page.keyboard.press("Control+Shift+F10");
+    await page.keyboard.press("Control+Shift+K");
 
     const dialog = page.getByRole("dialog", { name: "Find an agent" });
     await expect(dialog).toBeVisible();
@@ -454,7 +454,7 @@ test.describe("the agent switcher", () => {
   }) => {
     await openPanel(page, { agents: TWELVE_AGENTS });
 
-    await page.keyboard.press("Control+Shift+F10");
+    await page.keyboard.press("Control+Shift+K");
     const dialog = page.getByRole("dialog", { name: "Find an agent" });
     await dialog
       .getByRole("textbox", { name: "Filter by name" })
@@ -478,7 +478,7 @@ test.describe("the agent switcher", () => {
     await row.click();
     await expect(terminalInput(page, "Ada")).toBeFocused();
 
-    await page.keyboard.press("Control+Shift+F10");
+    await page.keyboard.press("Control+Shift+K");
     const dialog = page.getByRole("dialog", { name: "Find an agent" });
     await expect(dialog).toBeVisible();
     const filter = dialog.getByRole("textbox", { name: "Filter by name" });
@@ -497,7 +497,7 @@ test.describe("the agent switcher", () => {
 
   test("an empty match says so and Enter opens nothing", async ({ page }) => {
     await openPanel(page);
-    await page.keyboard.press("Control+Shift+F10");
+    await page.keyboard.press("Control+Shift+K");
     const dialog = page.getByRole("dialog", { name: "Find an agent" });
     await expect(dialog).toBeVisible();
     await dialog
@@ -534,7 +534,7 @@ test.describe("the agent switcher", () => {
       .getByRole("button", { name: "Stop agent" })
       .click();
 
-    await page.keyboard.press("Control+Shift+F10");
+    await page.keyboard.press("Control+Shift+K");
     const dialog = page.getByRole("dialog", { name: "Find an agent" });
     // The option reads as the row does while the stop is open, not as the
     // status the server still holds.
@@ -572,7 +572,7 @@ test("a shortcut reaches a live terminal with output within one second (SC-002)"
   await expect(terminalInput(page, "Cy")).toBeFocused();
 
   const started = Date.now();
-  await page.keyboard.press("Control+Shift+F1");
+  await page.keyboard.press("Alt+1");
   await expect(terminalInput(page, "Ada")).toBeFocused();
   // The details have one more action button (0016), which can put the
   // terminal below the fold, where xterm pauses its rendering.

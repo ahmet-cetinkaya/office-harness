@@ -153,6 +153,28 @@ fn a_stored_focus_shortcut_that_became_reserved_falls_back_to_the_default() {
 }
 
 #[test]
+fn stored_shortcut_changes_this_version_cannot_read_fall_back_to_none() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    drop(open_office(&database));
+    // A later version may know an action that this one does not.
+    Connection::open(&database)
+        .expect("open database")
+        .execute(
+            "INSERT INTO agent_settings (key, value) VALUES ('app_shortcuts', '{\"later\": \"F8\"}')",
+            [],
+        )
+        .expect("store the changes");
+
+    let loaded = open_office(&database)
+        .settings
+        .load()
+        .expect("settings load");
+
+    assert_eq!(loaded.app_shortcuts, "");
+}
+
+#[test]
 fn a_stored_focus_shortcut_loads_kept_or_falls_back_by_the_reserved_table() {
     let jump_key_spellings = ["Ctrl+Shift+F11", "Shift+Ctrl+F11"];
     let reserved_keys = ["Ctrl+Shift+F1", "Ctrl+Shift+F10", "Ctrl+Shift+H"];

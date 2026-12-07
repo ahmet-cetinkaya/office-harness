@@ -26,6 +26,7 @@ fn every_setting_round_trips_through_its_stored_text() {
         quiet_period_ms: 1,
         focus_shortcut: "Ctrl+Shift+K".to_owned(),
         last_view: Some(r#"{"project": "p1", "agent": "a1", "terminal_open": true}"#.to_owned()),
+        app_shortcuts: r#"{"jump": "", "switcher": "Ctrl+Shift+P"}"#.to_owned(),
         ..Settings::default()
     };
 
@@ -617,4 +618,75 @@ fn the_schedule_agent_settings_round_trip_through_their_stored_text() {
     }
 
     assert_eq!(restored, original);
+}
+
+#[test]
+fn app_shortcuts_is_empty_by_default_and_reads_back_what_was_stored() {
+    let mut settings = Settings::default();
+    assert_eq!(settings.value_of(SettingKey::AppShortcuts), "");
+    let value = r#"{"switcher": "Ctrl+Shift+P", "jump": "", "focus": "Cmd+0"}"#;
+    settings
+        .set_from_text(SettingKey::AppShortcuts, value)
+        .expect("valid");
+    assert_eq!(settings.value_of(SettingKey::AppShortcuts), value);
+    settings
+        .set_from_text(SettingKey::AppShortcuts, "")
+        .expect("empty holds no changes");
+    assert_eq!(settings.app_shortcuts, "");
+}
+
+#[test]
+fn app_shortcuts_refuses_a_malformed_value_and_keeps_the_stored_one() {
+    let mut settings = Settings::default();
+    let stored = r#"{"switcher": "Ctrl+Shift+P"}"#;
+    settings
+        .set_from_text(SettingKey::AppShortcuts, stored)
+        .expect("valid");
+    for value in [
+        "not json",
+        "[]",
+        r#"{"unknown_action": "Ctrl+Shift+P"}"#,
+        r#"{"switcher": 5}"#,
+        r#"{"switcher": "Ctrl+"}"#,
+        r#"{"focus": ""}"#,
+        r#"{"switcher": "Ctrl+Shift+P", "jump": "shift+ctrl+p"}"#,
+        r#"{"agent_1": "Cmd+1", "agent_2": "Meta+1"}"#,
+    ] {
+        assert!(
+            matches!(
+                settings.set_from_text(SettingKey::AppShortcuts, value),
+                Err(AgentError::InvalidShortcuts {
+                    field: "app_shortcuts",
+                    ..
+                })
+            ),
+            "{value}"
+        );
+        assert_eq!(settings.app_shortcuts, stored, "{value}");
+    }
+}
+
+#[test]
+fn app_shortcuts_refuses_a_value_over_the_size_limit() {
+    let mut settings = Settings::default();
+    let value = format!(
+        r#"{{"switcher": "{}"}}"#,
+        "a".repeat(APP_SHORTCUTS_MAX_BYTES)
+    );
+    assert!(matches!(
+        settings.set_from_text(SettingKey::AppShortcuts, &value),
+        Err(AgentError::TooLarge {
+            field: "app_shortcuts",
+            max: APP_SHORTCUTS_MAX_BYTES,
+        })
+    ));
+}
+
+#[test]
+fn shortcut_spellings_that_the_desktop_reads_alike_normalize_alike() {
+    assert_eq!(normalized_shortcut("Cmd+K"), normalized_shortcut("meta+k"));
+    assert_eq!(
+        normalized_shortcut("Ctrl+Alt+Up"),
+        normalized_shortcut("alt+ctrl+arrowup")
+    );
 }

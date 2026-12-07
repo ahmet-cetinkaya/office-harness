@@ -117,7 +117,7 @@ test.describe("the Secrets section", () => {
     const section = await openSecrets(page);
 
     await section.getByLabel("Name", { exact: true }).fill("api key");
-    await section.getByLabel("Value", { exact: true }).fill("short");
+    await section.getByLabel("Value", { exact: true }).fill("zq7xv");
     await section.getByRole("button", { name: "Save secret" }).click();
 
     await expect(section.getByRole("alert")).toContainText("The name is");
@@ -126,7 +126,7 @@ test.describe("the Secrets section", () => {
       "true",
     );
     expect(await requestFields(page, "secret.set")).toEqual([]);
-    expect(await page.content()).not.toContain("short");
+    expect(await page.content()).not.toContain("zq7xv");
   });
 
   test("a grant, a replace, and a revoke show in words", async ({ page }) => {

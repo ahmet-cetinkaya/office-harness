@@ -5,7 +5,11 @@
     NeedsYouSection,
     type NeedsYouSnapshot,
   } from "../../needs-you";
-  import { isJumpUnbound, sharedFocusShortcut } from "../../../core/shortcuts";
+  import {
+    bindingOf,
+    lostKeysText,
+    shortcutState,
+  } from "../../../core/shortcuts";
   import { needsYouRowsOf } from "../models/panel";
   import type { PanelStore } from "../state/panel-store.svelte";
 
@@ -24,11 +28,9 @@
   $effect(() => store.needsYou.subscribe((next) => (snapshot = next)));
   $effect(() => store.needsYou.startTicking());
 
-  let isJumpOff = $state(false);
-  $effect(() => {
-    void sharedFocusShortcut(store.office.client).then(
-      () => (isJumpOff = isJumpUnbound()),
-    );
+  const jumpOffText = $derived.by(() => {
+    const jump = bindingOf("jump", $shortcutState.bindings);
+    return jump === undefined ? null : lostKeysText(jump);
   });
 
   const rows = $derived(
@@ -44,6 +46,6 @@
 <NeedsYouSection
   {rows}
   count={rows.length}
-  isJumpUnbound={isJumpOff}
+  {jumpOffText}
   ondismiss={store.needsYou.dismiss}
 />

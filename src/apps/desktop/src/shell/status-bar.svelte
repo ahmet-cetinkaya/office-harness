@@ -38,9 +38,12 @@
   <span>{agentCount} {agentCount === 1 ? "agent" : "agents"}</span>
   <span>Needs you: {needsYouCount}</span>
   <span>Office hold: {isOfficeHeld ? "on" : "off"}</span>
-  {#each hints as hint (hint.action)}
-    <span>
-      <kbd class="font-mono font-medium text-fg">{hint.keys}</kbd>
+  {#each hints as hint, index (hint.action)}
+    <span class={index === 0 ? "ml-auto" : undefined}>
+      <kbd
+        class="rounded border border-line px-1 font-mono text-xs font-medium text-fg"
+        >{hint.keys}</kbd
+      >
       {hint.action}
     </span>
   {/each}

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { CoreClient } from "../../core/api";
-  import { sharedFocusShortcut, type Shortcut } from "../../core/shortcuts";
+  import { currentBindings, loadShortcuts } from "../../core/shortcuts";
   import type { WindowStore } from "../window-store.svelte";
   import { focusKeyAction } from "./focus-keys";
   import { focusNextRegion, isInTerminal } from "./focus-targets";
@@ -14,11 +14,8 @@
 
   let { client, windowStore }: Props = $props();
 
-  let focusShortcut = $state<Shortcut | null>(null);
   $effect(() => {
-    void sharedFocusShortcut(client).then(
-      (focus) => (focusShortcut = focus.shortcut),
-    );
+    void loadShortcuts(client);
   });
 
   // A dialog holds the user's attention, so its keys stay its own.
@@ -26,7 +23,7 @@
     if (document.querySelector("dialog[open]") !== null) return;
     const action = focusKeyAction(event, {
       isInTerminal: isInTerminal(document.activeElement),
-      focusShortcut,
+      bindings: currentBindings(),
     });
     if (action === null) return;
     event.preventDefault();
