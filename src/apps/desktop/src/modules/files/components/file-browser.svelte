@@ -53,16 +53,16 @@
   }
 </script>
 
-<section aria-label="Files" class="flex min-h-0 flex-1 flex-col gap-4">
-  <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-fg">
+<section aria-label="Files" class="flex min-h-0 flex-1 flex-col gap-3">
+  <div class="flex items-center gap-x-4 text-sm text-fg">
     {#if view.root !== null}
-      <p class="break-all">
+      <p class="min-w-0 flex-1 break-all">
         <span class="font-medium">Folder</span>
         {visibleLine(view.root)}
       </p>
     {/if}
     {#if readAt !== null}
-      <p>Loaded at {formatLoadedAt(readAt)}</p>
+      <p class="shrink-0 text-mut">Loaded at {formatLoadedAt(readAt)}</p>
     {/if}
     <Button variant="secondary" onclick={fileView.refresh}>Refresh</Button>
   </div>
@@ -97,8 +97,9 @@
     class="flex min-h-0 flex-1 flex-col"
   >
     {#if view.tab === "files"}
+      <!-- Stacked at every width: the 500 px agent card has no room for two columns. -->
       <div
-        class="grid min-h-0 flex-1 grid-rows-[minmax(8rem,40%)_minmax(0,1fr)] gap-4 md:grid-cols-[minmax(14rem,22rem)_minmax(0,1fr)] md:grid-rows-1"
+        class="grid min-h-0 flex-1 grid-rows-[minmax(6rem,35%)_minmax(0,1fr)] gap-3"
       >
         <FileTree {fileView} />
         <FileContent {fileView} />

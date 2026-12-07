@@ -70,68 +70,74 @@
   }
 </script>
 
-<form
-  aria-labelledby="additions-heading"
-  class="flex flex-col gap-4"
-  onsubmit={save}
->
-  <h3 id="additions-heading" class="text-lg font-semibold text-fg">
-    Office additions
-  </h3>
-  <p class="text-sm text-mut">
-    office-harness adds these when it starts this agent. It never writes the
-    CLI's own configuration files.
-  </p>
-  {#if isRunning}
-    <p
-      role="status"
-      class="rounded-md border border-line bg-s1 p-3 text-sm text-fg"
-    >
-      <strong>Applies to the next session.</strong>
-      The running session keeps the values it started with. A change that you save
-      takes effect when the next session starts.
-    </p>
-  {/if}
-  <TextField
-    label="Flags"
-    hint="One argument for each line. A flag and its value are two lines."
-    isMultiline
-    bind:value={flagsText}
-  />
-  {#if additions.env.length > 0}
-    <section aria-labelledby="saved-environment-heading">
-      <h4 id="saved-environment-heading" class="text-sm font-medium text-fg">
-        Saved environment variables
-      </h4>
-      <ul class="text-sm text-fg">
-        <!-- Keyed by position: the office keeps two variables with one name. -->
-        {#each additions.env as entry, position (position)}
-          <li class="break-all whitespace-pre-wrap">
-            {environmentLineText(entry)}
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-  <TextField
-    label="Environment variables"
-    hint="One NAME=value for each line. A bare NAME has no value: the CLI does not get it, so the login environment's value stays."
-    isMultiline
-    bind:value={environmentText}
-  />
-  <TextField
-    label="Startup prompt"
-    hint="Pasted into the terminal after the first output of a new session. It is never submitted for you."
-    isMultiline
-    bind:value={promptText}
-  />
-  {#if failure !== null}
-    <FailureMessage lead="The additions were not saved." message={failure} />
-  {/if}
-  <div class="flex flex-wrap items-center gap-3">
-    <Button type="submit" disabled={isBusy}>Save additions</Button>
-    {#if isSaved}
-      <p role="status" class="text-sm text-fg">Additions saved.</p>
-    {/if}
-  </div>
+<form aria-label="Office additions" onsubmit={save}>
+  <details class="rounded-md border border-line">
+    <summary class="min-h-11 cursor-pointer px-3 py-2">
+      <h3 class="inline text-lg font-semibold text-fg">Office additions</h3>
+    </summary>
+    <div class="flex flex-col gap-4 border-t border-line p-3">
+      <p class="text-sm text-mut">
+        office-harness adds these when it starts this agent. It never writes the
+        CLI's own configuration files.
+      </p>
+      {#if isRunning}
+        <p
+          role="status"
+          class="rounded-md border border-line bg-s1 p-3 text-sm text-fg"
+        >
+          <strong>Applies to the next session.</strong>
+          The running session keeps the values it started with. A change that you
+          save takes effect when the next session starts.
+        </p>
+      {/if}
+      <TextField
+        label="Flags"
+        hint="One argument for each line. A flag and its value are two lines."
+        isMultiline
+        bind:value={flagsText}
+      />
+      {#if additions.env.length > 0}
+        <section aria-labelledby="saved-environment-heading">
+          <h4
+            id="saved-environment-heading"
+            class="text-sm font-medium text-fg"
+          >
+            Saved environment variables
+          </h4>
+          <ul class="text-sm text-fg">
+            <!-- Keyed by position: the office keeps two variables with one name. -->
+            {#each additions.env as entry, position (position)}
+              <li class="break-all whitespace-pre-wrap">
+                {environmentLineText(entry)}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+      <TextField
+        label="Environment variables"
+        hint="One NAME=value for each line. A bare NAME has no value: the CLI does not get it, so the login environment's value stays."
+        isMultiline
+        bind:value={environmentText}
+      />
+      <TextField
+        label="Startup prompt"
+        hint="Pasted into the terminal after the first output of a new session. It is never submitted for you."
+        isMultiline
+        bind:value={promptText}
+      />
+      {#if failure !== null}
+        <FailureMessage
+          lead="The additions were not saved."
+          message={failure}
+        />
+      {/if}
+      <div class="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={isBusy}>Save additions</Button>
+        {#if isSaved}
+          <p role="status" class="text-sm text-fg">Additions saved.</p>
+        {/if}
+      </div>
+    </div>
+  </details>
 </form>
