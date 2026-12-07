@@ -58,6 +58,9 @@
   const LIGHT_THEME = "light";
   const HELP_ID = "terminal-help";
   const FUNCTION_KEY = /^F\d{1,2}$/;
+  // The mockup's terminal: 12px text on an 18px line.
+  const FONT_SIZE_PX = 12;
+  const LINE_HEIGHT = 1.5;
 
   let host: HTMLDivElement;
   let hasShortcuts = $state(false);
@@ -81,6 +84,10 @@
       theme: terminalThemeFor(isLightTheme()),
       minimumContrastRatio: MINIMUM_CONTRAST_RATIO,
       scrollback: SCROLLBACK_LINES,
+      fontSize: FONT_SIZE_PX,
+      lineHeight: LINE_HEIGHT,
+      // xterm cannot read a CSS variable, so it gets the resolved stack.
+      fontFamily: getComputedStyle(root).getPropertyValue("--font-mono"),
       // Puts the screen text in the page for screen readers.
       screenReaderMode: true,
       disableStdin: !isRunning,
@@ -285,7 +292,8 @@
   });
 </script>
 
-<section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col gap-2">
+<section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col">
+  <h3 class="sr-only">Terminal</h3>
   {#if sleep !== undefined}
     <WakePanel controller={sleep} {agentId} {isAsleep} />
   {/if}
@@ -305,10 +313,13 @@
     bind:this={host}
     role="group"
     aria-label={`Live terminal of ${agentName}`}
-    class="min-h-96 flex-1 overflow-hidden rounded-md bg-term p-2"
+    class="min-h-96 flex-1 overflow-hidden bg-term px-3 py-2.5"
   ></div>
   <!-- One muted line under the terminal, so the terminal gets the height. -->
-  <p id={HELP_ID} class="text-xs text-mut">
+  <p
+    id={HELP_ID}
+    class="border-t border-hair px-3 py-1.5 text-xs wrap-break-word text-mut"
+  >
     {#if isAsleep}
       The agent is asleep. The terminal shows the output of its last session.
     {:else if !isRunning}
@@ -316,8 +327,10 @@
     {:else if hasShortcuts}
       Typing goes to <strong class="text-fg">{agentName}</strong>. Every key
       goes to the agent except the app shortcuts;
-      <kbd class="font-mono font-medium text-fg">{focusLabel}</kbd> returns to the
-      app.
+      <kbd
+        class="rounded-[3px] border border-line px-1 font-mono font-medium text-fg"
+        >{focusLabel}</kbd
+      > returns to the app.
     {:else}
       Opening the terminal.
     {/if}

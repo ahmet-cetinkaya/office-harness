@@ -100,26 +100,28 @@
   }
 </script>
 
-<section aria-labelledby="details-heading" class="flex flex-col gap-6">
+<section aria-labelledby="details-heading" class="flex flex-col gap-4">
   <header class="flex flex-col gap-2">
-    <h3 id="details-heading" class="text-lg font-semibold text-fg">Details</h3>
+    <h3 id="details-heading" class="text-[13px] font-semibold text-fg">
+      Details
+    </h3>
     <dl
-      class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg"
+      class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui text-fg"
     >
       {#if sourceText !== null}
-        <dt class="font-medium">Status source</dt>
+        <dt class="font-semibold">Status source</dt>
         <dd>{sourceText}</dd>
       {/if}
       {#if isOnHold}
-        <dt class="font-medium">Hold</dt>
+        <dt class="font-semibold">Hold</dt>
         <dd>{AGENT_ON_HOLD_TEXT}{holdNote === null ? "" : `. ${holdNote}`}</dd>
       {/if}
       {#if projectName !== null}
-        <dt class="font-medium">Project</dt>
+        <dt class="font-semibold">Project</dt>
         <dd>{projectName}</dd>
       {/if}
       {#if agent.temp}
-        <dt class="font-medium">Temp</dt>
+        <dt class="font-semibold">Temp</dt>
         <dd class="break-words">
           {agent.temp.objective}
           <span class="block text-mut">
@@ -128,17 +130,17 @@
         </dd>
       {/if}
       {#if agent.worktree}
-        <dt class="font-medium">Branch</dt>
+        <dt class="font-semibold">Branch</dt>
         <dd class="break-all">{agent.worktree.branch}</dd>
-        <dt class="font-medium">Base</dt>
+        <dt class="font-semibold">Base</dt>
         <dd class="break-all">{agent.worktree.base}</dd>
-        <dt class="font-medium">Worktree folder</dt>
+        <dt class="font-semibold">Worktree folder</dt>
         <dd class="break-all">{agent.worktree.folder}</dd>
       {/if}
     </dl>
     <TaskEditor task={agent.task ?? null} {isBusy} onsave={onsavetask} />
     {#if statusDetail !== null}
-      <p class="rounded-md border border-line bg-s1 p-3 text-sm text-fg">
+      <p class="rounded-md border border-hair bg-s1 p-3 text-ui text-fg">
         <strong>Last message:</strong>
         {statusDetail}
       </p>
@@ -146,46 +148,54 @@
     <div class="flex flex-wrap gap-3">
       {#if isAsleep}
         <Button
+          size="compact"
           disabled={isWakeBusy(sleepSnapshot.wakes[agent.id])}
           onclick={() => void sleep.wake(agent.id)}
         >
           Wake
         </Button>
       {:else if !isRunning}
-        <Button disabled={isBusy} onclick={onstart}>Start agent</Button>
+        <Button size="compact" disabled={isBusy} onclick={onstart}
+          >Start agent</Button
+        >
       {/if}
       <Button
+        size="compact"
         variant="secondary"
         disabled={isBusy}
         onclick={() => ask({ kind: "new_task", isRunning })}
       >
         Start new task
       </Button>
-      <Button variant="secondary" onclick={onsaveastemplate}>
+      <Button size="compact" variant="secondary" onclick={onsaveastemplate}>
         Save as template
       </Button>
     </div>
     <!-- Apart from the harmless actions, so a slip does not land on it. -->
     <div class="flex flex-wrap gap-3 border-t border-hair pt-3">
-      <button
-        type="button"
-        class="min-h-11 rounded-md border border-bad bg-card px-4 text-sm font-medium text-bad hover:bg-bad-bg disabled:opacity-60"
+      <Button
+        size="compact"
+        variant="outline-danger"
         disabled={isBusy}
         onclick={() => ask({ kind: "delete" })}
       >
         Delete agent
-      </button>
+      </Button>
     </div>
   </header>
 
   {#if details.phase === "loading"}
-    <p role="status" class="text-mut">Loading the agent's details.</p>
+    <p role="status" class="text-ui text-mut">Loading the agent's details.</p>
   {:else if details.phase === "failed"}
     <FailureMessage
       lead="The details did not load."
       message={details.failure ?? ""}
     />
-    <div><Button variant="secondary" onclick={onretry}>Try again</Button></div>
+    <div>
+      <Button size="compact" variant="secondary" onclick={onretry}
+        >Try again</Button
+      >
+    </div>
   {:else}
     <SessionList
       sessions={details.sessions}

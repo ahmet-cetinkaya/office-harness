@@ -354,7 +354,11 @@
     {needsYouCount}
     {middle}
     bind:agentRegion
-  />
+  >
+    {#snippet banner()}
+      <LoginStartPanel {client} />
+    {/snippet}
+  </Window>
   {#if isCreatingFromTemplate}
     <CreateFromTemplateDialog
       controller={panel.templates}
@@ -365,7 +369,6 @@
       onclose={() => (isCreatingFromTemplate = false)}
     />
   {/if}
-  <LoginStartPanel {client} />
 {:else}
   <main>
     {#if snapshot.coreError !== null}

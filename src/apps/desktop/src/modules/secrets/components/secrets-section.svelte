@@ -143,7 +143,7 @@
       The office replaces a stored value as a second line of defense.
     </p>
   {/snippet}
-  <p role="status" class="text-sm font-medium text-fg">
+  <p role="status" class="text-ui font-medium text-fg">
     {#if !snapshot.isLoaded && snapshot.loadFailure === null}
       Loading the secrets.
     {:else}
@@ -158,12 +158,12 @@
   {/if}
   {#if isLocked}
     <section aria-label="Reset the store" class="flex flex-col gap-2">
-      <p class="text-sm text-fg">
+      <p class="text-ui text-fg">
         Reads and saves are refused while the store is locked. If the key is
         gone, reset the store and save the secrets again.
       </p>
       {#if isResetting}
-        <p class="text-sm font-medium text-fg">
+        <p class="text-ui font-medium text-fg">
           {resetQuestion(view.secrets.length)}
         </p>
         <div class="flex flex-wrap gap-3">
@@ -190,35 +190,35 @@
   {/if}
 
   {#if snapshot.isLoaded && view.secrets.length === 0}
-    <p class="text-sm text-mut">
+    <p class="text-ui text-mut">
       No secret is saved. Add one below to give an agent a key.
     </p>
   {/if}
 
-  <ul class="flex flex-col gap-4">
+  <ul class="flex flex-col gap-3">
     {#each view.secrets as secret (secret.name)}
       <li>
         <section
           aria-label={secret.name}
-          class="flex flex-col gap-2 rounded-md border border-line p-3"
+          class="flex flex-col gap-2 rounded-md border border-hair p-3"
         >
-          <h4 class="text-base font-semibold text-fg">
+          <h4 class="text-[13px] font-semibold text-fg">
             {secret.name}
-            <span class="text-sm font-normal text-mut">
+            <span class="text-ui font-normal text-mut">
               version {secret.version}
             </span>
           </h4>
           {#if secret.isUnreadable}
-            <p class="text-sm font-medium text-bad">
+            <p class="text-ui font-medium text-bad">
               This secret cannot be read. Replace its value.
             </p>
           {/if}
           {#if secret.grants.length === 0}
-            <p class="text-sm text-mut">No agent holds a grant.</p>
+            <p class="text-ui text-mut">No agent holds a grant.</p>
           {:else}
             <ul class="flex flex-col gap-1">
               {#each secret.grants as held (held.agentId)}
-                <li class="flex flex-wrap items-center gap-2 text-sm">
+                <li class="flex flex-wrap items-center gap-2 text-ui">
                   <span class="font-medium text-fg">
                     {nameOfAgent(held.agentId)}
                   </span>
@@ -279,7 +279,7 @@
               </div>
             </form>
           {:else if deleting === secret.name}
-            <p class="text-sm font-medium text-fg">
+            <p class="text-ui font-medium text-fg">
               Delete {secret.name} and its {secret.grants.length} grants?
             </p>
             <div class="flex flex-wrap gap-3">
@@ -318,7 +318,7 @@
   </ul>
 
   <form class="flex flex-col gap-3" onsubmit={add}>
-    <h4 class="text-base font-semibold text-fg">Add a secret</h4>
+    <h4 class="text-[13px] font-semibold text-fg">Add a secret</h4>
     <TextField
       label="Name"
       hint="Letters A to Z, digits, and underscore, for example OPENAI_API_KEY."
@@ -332,7 +332,9 @@
       bind:value={newValue}
     />
     <div class="flex justify-end">
-      <Button type="submit" disabled={isBusy || isLocked}>Save secret</Button>
+      <Button type="submit" size="compact" disabled={isBusy || isLocked}
+        >Save secret</Button
+      >
     </div>
   </form>
 

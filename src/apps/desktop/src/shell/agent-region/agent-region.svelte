@@ -27,6 +27,10 @@
     focusMiddleHeading: () => void;
   }
 
+  const EMPTY_STATE_CLASS =
+    "flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-ui";
+  const EMPTY_HEADING_CLASS = "text-[13px] font-semibold text-fg";
+
   let { store, hierarchy, windowStore, actions, focusMiddleHeading }: Props =
     $props();
 
@@ -92,30 +96,26 @@
       />
     {/key}
   {:else if view.kind === "deleted"}
-    <section class="flex flex-col gap-2">
-      <h2
-        id="agent-heading"
-        tabindex="-1"
-        class="text-xl font-semibold text-fg"
-      >
+    <section class={EMPTY_STATE_CLASS}>
+      <h2 id="agent-heading" tabindex="-1" class={EMPTY_HEADING_CLASS}>
         Agent deleted
       </h2>
       <p class="text-mut">{view.name} was deleted.</p>
     </section>
   {:else}
-    <section class="flex flex-col items-start gap-2">
-      <h2
-        id="agent-heading"
-        tabindex="-1"
-        class="text-xl font-semibold text-fg"
-      >
+    <section class={EMPTY_STATE_CLASS}>
+      <h2 id="agent-heading" tabindex="-1" class={EMPTY_HEADING_CLASS}>
         No agent selected
       </h2>
       <p class="text-mut">
         Select an agent to see its terminal, details, settings, and files.
       </p>
       {#if needsYouRows.length > 0}
-        <Button variant="secondary" onclick={actions.openNextThatNeedsYou}>
+        <Button
+          size="compact"
+          variant="secondary"
+          onclick={actions.openNextThatNeedsYou}
+        >
           Next that needs you
         </Button>
       {/if}

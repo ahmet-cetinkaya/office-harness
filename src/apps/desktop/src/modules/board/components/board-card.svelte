@@ -22,6 +22,8 @@
     /** The current names of the card's project and assignee, as text. */
     projectName: string | null;
     assigneeName: string | null;
+    /** True under All projects, where the muted line names the project. */
+    showProject: boolean;
     onopen: () => void;
     onedit: () => void;
     ondelete: () => void;
@@ -35,6 +37,7 @@
     description,
     projectName,
     assigneeName,
+    showProject,
     onopen,
     onedit,
     ondelete,
@@ -50,13 +53,6 @@
   let isMenuOpen = $state(false);
   let titleButton = $state<HTMLButtonElement | null>(null);
   let actionsButton = $state<HTMLButtonElement | null>(null);
-
-  // The shared Button has no expanded state; the disclosure sets it here so
-  // that no shared element changes.
-  $effect(() => {
-    actionsButton?.setAttribute("aria-expanded", String(isMenuOpen));
-    actionsButton?.setAttribute("aria-controls", menuId);
-  });
 
   const previous = $derived(neighbourStatus(card.status, -1));
   const next = $derived(neighbourStatus(card.status, 1));
@@ -131,7 +127,7 @@
   draggable="true"
   ondragstart={startDrag}
   onkeydown={handleKeydown}
-  class="flex flex-col gap-2 rounded-md border border-line bg-card p-3"
+  class="flex flex-col gap-1 rounded-[10px] border border-hair bg-card p-2"
 >
   <div class="flex items-start gap-1">
     <button
@@ -141,15 +137,17 @@
       aria-describedby={descriptionId}
       onclick={open}
       dir="auto"
-      class="min-h-11 min-w-0 flex-1 rounded-md text-left text-sm font-medium [overflow-wrap:anywhere] text-fg hover:underline"
+      class="min-h-6 min-w-0 flex-1 rounded-md text-left text-ui font-medium [overflow-wrap:break-word] text-fg hover:underline"
     >
       {card.title}
     </button>
     <button
       type="button"
       bind:this={actionsButton}
+      aria-expanded={isMenuOpen}
+      aria-controls={menuId}
       onclick={() => (isMenuOpen = !isMenuOpen)}
-      class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-mut hover:bg-s2 hover:text-fg"
+      class="inline-flex min-h-6 min-w-6 items-center justify-center rounded-md text-mut hover:bg-s2 hover:text-fg"
     >
       <svg
         aria-hidden="true"
@@ -176,40 +174,64 @@
   <p
     aria-hidden="true"
     dir="auto"
-    class="flex flex-wrap gap-x-1 text-xs text-mut"
+    class="flex flex-wrap items-center gap-x-1 text-xs text-mut"
   >
     {#if assigneeName !== null}
       <span class="font-medium text-fg">{assigneeName}</span>
       <span>&middot;</span>
     {/if}
+    {#if showProject && projectName !== null}
+      <span class="inline-flex h-[19px] items-center rounded-[10px] bg-s2 px-2"
+        >{projectName}</span
+      >
+      <span>&middot;</span>
+    {/if}
     <span>{shortChangerText(card.changer)}</span>
   </p>
   {#if isMenuOpen}
-    <ul id={menuId} class="flex flex-col gap-2">
-      <li><Button variant="secondary" onclick={open}>Open</Button></li>
-      <li><Button variant="secondary" onclick={edit}>Edit</Button></li>
+    <ul id={menuId} class="flex flex-col gap-1">
+      <li>
+        <Button variant="secondary" size="compact" onclick={open}>Open</Button>
+      </li>
+      <li>
+        <Button variant="secondary" size="compact" onclick={edit}>Edit</Button>
+      </li>
       {#if previous !== null}
         <li>
-          <Button variant="secondary" onclick={() => moveTo(previous)}>
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => moveTo(previous)}
+          >
             Move to previous column ({columnLabel(previous)})
           </Button>
         </li>
       {/if}
       {#if next !== null}
         <li>
-          <Button variant="secondary" onclick={() => moveTo(next)}>
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => moveTo(next)}
+          >
             Move to next column ({columnLabel(next)})
           </Button>
         </li>
       {/if}
       {#each otherTargets as column (column.status)}
         <li>
-          <Button variant="secondary" onclick={() => moveTo(column.status)}>
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => moveTo(column.status)}
+          >
             Move to {column.label}
           </Button>
         </li>
       {/each}
-      <li><Button variant="danger" onclick={remove}>Delete</Button></li>
+      <li>
+        <Button variant="danger" size="compact" onclick={remove}>Delete</Button>
+      </li>
     </ul>
   {/if}
 </li>

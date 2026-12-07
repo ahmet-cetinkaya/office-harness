@@ -13,11 +13,11 @@
 
 {#each groups as group (group.title)}
   <section class="flex flex-col gap-1">
-    <svelte:element this={level} class="text-sm font-semibold text-fg">
+    <svelte:element this={level} class="text-ui font-semibold text-fg">
       {group.title}
     </svelte:element>
     <dl
-      class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg"
+      class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui text-fg"
     >
       {#each group.rows as row (row.label)}
         <dt class="font-medium">{row.label}</dt>

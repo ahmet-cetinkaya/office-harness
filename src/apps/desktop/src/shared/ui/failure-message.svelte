@@ -19,7 +19,7 @@
 <p
   {id}
   role={isAnnounced ? "alert" : undefined}
-  class="rounded-md border border-bad bg-bad-bg p-3 text-sm whitespace-pre-line text-bad"
+  class="rounded-md border border-bad bg-bad-bg px-3 py-2 text-ui whitespace-pre-line text-bad"
 >
   <strong>{lead}</strong>
   {message}

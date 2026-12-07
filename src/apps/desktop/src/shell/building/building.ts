@@ -177,6 +177,27 @@ function floorOf(
   };
 }
 
+const FLOOR_NUMBER_PATTERN = /^\d+/;
+
+/** The text on the slab of a floor: its number, its agents, and who needs you. */
+export interface FloorCaption {
+  /** "Floor 3 · 10 agents". */
+  summary: string;
+  /** "2 need you", or null while nobody on the floor needs you. */
+  needsYou: string | null;
+}
+
+export function floorCaption(floor: Floor): FloorCaption {
+  const agentCount = (floor.lead === null ? 0 : 1) + floor.others.length;
+  const number = FLOOR_NUMBER_PATTERN.exec(floor.label)?.[0] ?? "";
+  const agents = `${agentCount} ${agentCount === 1 ? "agent" : "agents"}`;
+  return {
+    summary: `Floor ${number} · ${agents}`,
+    needsYou:
+      floor.needsYouCount > 0 ? `${floor.needsYouCount} need you` : null,
+  };
+}
+
 /**
  * The building of 0032: the CEO floor, the team floors numbered by the
  * creation time of their team (oldest is 1, newest on top, D14), and the No

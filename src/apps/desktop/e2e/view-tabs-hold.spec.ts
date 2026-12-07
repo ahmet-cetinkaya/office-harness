@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { expect, test } from "@playwright/test";
+import { agent, openWindow } from "./support/window-fixtures";
+import { navigationRow, openView } from "./support/navigation";
+
+const HELD_OFFICE = {
+  agents: [agent("agent-ada", "Ada")],
+  holds: { office: { set_by: "user" as const, since: 1_700_000_000_000 } },
+};
+const SUBPIXEL_SLACK = 1;
+const ALL_VIEWS = [
+  "Agents",
+  "Needs you",
+  "Tasks",
+  "Team",
+  "Templates",
+  "Temps",
+  "Schedules",
+  "Notifications",
+  "Safety",
+  "Settings",
+];
+
+test("the Safety row reads On hold while the office is on hold", async ({
+  page,
+}) => {
+  await openWindow(page, HELD_OFFICE);
+
+  await expect(navigationRow(page, /^Safety/)).toContainText("On hold");
+});
+
+test("the Safety row says nothing about a hold while the office is not on hold", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+
+  await expect(navigationRow(page, /^Safety/)).toBeVisible();
+  await expect(navigationRow(page, /^Safety/)).not.toContainText("On hold");
+});
+
+test("with many views open the shown tab scrolls into view in the strip", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+  for (const name of ALL_VIEWS) await openView(page, new RegExp(`^${name}`));
+
+  const strip = page.getByRole("list", { name: "Open views" });
+  const isScrollable = await strip.evaluate(
+    (element) => element.scrollWidth > element.clientWidth,
+  );
+  expect(isScrollable).toBe(true);
+  const shownTab = strip.getByRole("button", { name: "Settings" }).first();
+  await expect(shownTab).toHaveAttribute("aria-current", "page");
+  const [stripBox, tabBox] = await Promise.all([
+    strip.boundingBox(),
+    shownTab.boundingBox(),
+  ]);
+  // Layout rounds to fractions of a pixel, so allow one pixel either side.
+  expect(tabBox!.x).toBeGreaterThanOrEqual(stripBox!.x - SUBPIXEL_SLACK);
+  expect(tabBox!.x + tabBox!.width).toBeLessThanOrEqual(
+    stripBox!.x + stripBox!.width + SUBPIXEL_SLACK,
+  );
+});

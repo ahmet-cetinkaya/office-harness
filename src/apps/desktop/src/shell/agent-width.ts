@@ -9,9 +9,16 @@ export const SEPARATOR_STEP = 20;
 
 /** The width of the navigation region, labelled or as icons, in CSS px. */
 export const NAVIGATION_WIDTH: Record<Exclude<LayoutMode, "one">, number> = {
-  three: 248,
+  three: 224,
   icons: 80,
 };
+
+/** The space outside the cards and between them, in CSS px. */
+export const CARD_GAP = 6;
+/** The 1 px border on each side of the middle card. */
+const CARD_BORDERS = 2;
+/** What the cards' frame takes from the middle region: both sides, the gap, and the card border. */
+export const CARDS_FRAME = 3 * CARD_GAP + CARD_BORDERS;
 
 /** The most the agent region may take: the middle region keeps its minimum. */
 export function maxAgentWidth(
@@ -20,7 +27,7 @@ export function maxAgentWidth(
 ): number {
   return Math.max(
     MIN_REGION,
-    windowWidth - NAVIGATION_WIDTH[mode] - MIN_REGION,
+    windowWidth - NAVIGATION_WIDTH[mode] - CARDS_FRAME - MIN_REGION,
   );
 }
 

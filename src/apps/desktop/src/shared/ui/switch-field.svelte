@@ -11,12 +11,13 @@
 
   // The track is the input itself, so the window's focus mark lands on it. The
   // line token against the card is above the 3:1 that a control needs; the
-  // row is 2.75rem tall, so the whole label is a target above 44px.
+  // track is 28x16, and the row is 1.5rem tall, so the whole label is a target
+  // of the 24px that WCAG 2.5.8 asks for.
   const trackClass =
-    "relative h-6 w-11 shrink-0 appearance-none rounded-full border border-line bg-s2 before:absolute before:left-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-fg before:transition-transform checked:border-pri checked:bg-pri checked:before:translate-x-5 checked:before:bg-pri-ink motion-reduce:before:transition-none";
+    "relative h-4 w-7 shrink-0 appearance-none rounded-full border border-line bg-s2 before:absolute before:left-0.5 before:top-0.5 before:size-3 before:rounded-full before:bg-fg before:transition-transform checked:border-pri checked:bg-pri checked:before:translate-x-3 checked:before:bg-pri-ink motion-reduce:before:transition-none";
 </script>
 
-<label class="flex min-h-11 items-center justify-between gap-4 text-sm text-fg">
+<label class="flex min-h-6 items-center justify-between gap-4 text-ui text-fg">
   {label}
   <input
     type="checkbox"

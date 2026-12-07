@@ -255,55 +255,62 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
+<section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
+  <div
+    class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
+  >
+    <h2 id={HEADING_ID} tabindex="-1" class="text-ui font-bold text-fg">
       Board
     </h2>
-    <div class="flex flex-wrap items-end gap-3">
+    <div class="flex flex-wrap items-center gap-2">
       <ProjectSwitcher
         {projects}
         value={projectChoice}
         onchange={onprojectchoice}
       />
-      <Button onclick={() => (formStatus = DEFAULT_NEW_CARD_STATUS)}
-        >New card</Button
+      <Button
+        size="compact"
+        onclick={() => (formStatus = DEFAULT_NEW_CARD_STATUS)}>New card</Button
       >
     </div>
   </div>
 
   {#if snapshot.alreadyThere !== null}
-    <p class="text-fg">{snapshot.alreadyThere}</p>
+    <p class="text-ui text-fg">{snapshot.alreadyThere}</p>
   {/if}
   {#if snapshot.hiddenText !== null}
-    <p class="text-fg">{snapshot.hiddenText}</p>
+    <p class="text-ui text-fg">{snapshot.hiddenText}</p>
   {/if}
 
   {#if snapshot.phase === "loading"}
-    <p role="status" class="text-mut">Loading the board.</p>
+    <p role="status" class="text-ui text-mut">Loading the board.</p>
   {:else if snapshot.phase === "failed"}
     <FailureMessage
       lead="The board did not load."
       message={snapshot.failure ?? ""}
     />
     <div>
-      <Button variant="secondary" onclick={() => void controller.load()}>
+      <Button
+        variant="secondary"
+        size="compact"
+        onclick={() => void controller.load()}
+      >
         Try again
       </Button>
     </div>
   {:else if isBoardEmpty(snapshot.cards, snapshot.phase === "ready")}
-    <p class="text-mut">
+    <p class="text-ui text-mut">
       The board has no cards yet. Use New card to add the first one.
     </p>
   {:else if hasNoCardsHere}
-    <p class="text-mut">This project has no cards.</p>
+    <p class="text-ui text-mut">This project has no cards.</p>
   {/if}
 
   <!-- A focus change anywhere in the board ends or keeps the focus rule. -->
   <div
     role="presentation"
     onfocusin={trackFocus}
-    class="grid grid-cols-1 gap-4 md:grid-cols-4"
+    class="grid grid-cols-1 gap-2 md:grid-cols-4"
   >
     {#each COLUMNS as column (column.status)}
       <BoardColumn
@@ -312,6 +319,7 @@
         isLoaded={snapshot.phase === "ready"}
         {projectNameOf}
         {assigneeNameOf}
+        showProject={projectChoice === null}
         onopen={(cardId) => (detailsCardId = cardId)}
         onedit={edit}
         ondelete={(cardId) => (cardToDeleteId = cardId)}

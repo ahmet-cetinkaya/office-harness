@@ -29,16 +29,17 @@
 
 <div class="flex flex-col gap-2">
   {#if isAsleep}
-    <p class="text-sm text-fg">{ASLEEP_TEXT}</p>
+    <p class="text-ui text-fg">{ASLEEP_TEXT}</p>
     <div>
       <Button
+        size="compact"
         disabled={isWakeBusy(entry)}
         onclick={() => void controller.wake(agentId)}>Wake</Button
       >
     </div>
   {/if}
   <!-- Always in the page, so that a screen reader hears the first result. -->
-  <p role="status" aria-label="Wake result" class="text-sm text-fg">
+  <p role="status" aria-label="Wake result" class="text-ui text-fg">
     {entry === undefined ? "" : wakeText(entry)}
   </p>
 </div>

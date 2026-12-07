@@ -67,7 +67,7 @@
 {:else}
   <Dialog {title} onclose={oncancel} initialFocus={keepButton}>
     <p class="text-mut">{body} Press Escape to cancel.</p>
-    <ul class="list-disc pl-5 text-sm text-fg">
+    <ul class="list-disc pl-5 text-ui text-fg">
       {#each statuses as status (status.agent_id)}
         <li>
           <strong>{status.name}</strong>, branch {status.branch}:
@@ -75,7 +75,7 @@
         </li>
       {/each}
     </ul>
-    <p class="text-sm text-mut">
+    <p class="text-ui text-mut">
       Files that git ignores are removed with the worktree.
     </p>
     <div class="flex flex-wrap gap-3">

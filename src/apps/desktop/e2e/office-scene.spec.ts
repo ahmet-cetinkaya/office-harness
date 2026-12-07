@@ -684,10 +684,12 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
     .first()
     .evaluate((element) => element.getBoundingClientRect().height);
   expect(deskHeight).toBeGreaterThanOrEqual(44);
+  // The floors scroll in the middle card's scroll area (mockup), not the page.
   expect(
-    await page.evaluate(
-      () => (document.scrollingElement?.scrollHeight ?? 0) > window.innerHeight,
-    ),
+    await page.evaluate(() => {
+      const area = document.querySelector("[data-scroll-area]");
+      return (area?.scrollHeight ?? 0) > (area?.clientHeight ?? 0);
+    }),
   ).toBe(true);
 });
 

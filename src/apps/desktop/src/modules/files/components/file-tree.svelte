@@ -101,7 +101,7 @@
       bind:this={tree}
       role="tree"
       aria-label="Files"
-      class="min-h-0 flex-1 overflow-auto rounded-md border border-line bg-card py-1"
+      class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card py-1"
     >
       {#each rows as row, index (row.path)}
         <div
@@ -112,7 +112,7 @@
           aria-expanded={row.isFolder ? row.isExpanded : undefined}
           data-path={row.path}
           style:padding-left={`${row.depth * 0.75}rem`}
-          class="flex min-h-11 cursor-pointer items-center gap-2 pr-3 text-sm text-fg hover:bg-s2 aria-selected:bg-pri/15"
+          class="flex min-h-7 cursor-pointer items-center gap-2 pr-3 font-mono text-xs text-fg hover:bg-s2 aria-selected:bg-pri/15"
           onclick={() => open(index)}
           onkeydown={(event) => onkeydown(event, index)}
         >
@@ -138,7 +138,7 @@
       {/each}
     </div>
     {#if rootMore > 0}
-      <p class="text-sm text-mut">{rootMore} more not shown</p>
+      <p class="text-ui text-mut">{rootMore} more not shown</p>
     {/if}
   </div>
 {/if}

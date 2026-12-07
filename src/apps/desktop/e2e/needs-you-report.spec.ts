@@ -100,7 +100,8 @@ test.describe("a report in the Needs you section", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     const clampedHeight = (await text.boundingBox())?.height ?? 0;
     const box = await toggle.boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // Mockup controls are 24px (compact); WCAG 2.5.8 minimum target.
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(24);
 
     await toggle.focus();
     await page.keyboard.press("Enter");

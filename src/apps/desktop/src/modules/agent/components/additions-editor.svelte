@@ -79,21 +79,23 @@
   }
 </script>
 
-<h3 class="text-lg font-semibold text-fg">Office additions</h3>
+<h3 class="text-[13px] font-semibold text-fg">Office additions</h3>
 <form aria-label="Office additions" onsubmit={save}>
-  <details bind:open={isOpen} class="rounded-md border border-line">
-    <summary class="min-h-11 cursor-pointer px-3 py-2 text-fg">
+  <details bind:open={isOpen} class="rounded-md border border-hair">
+    <summary
+      class="min-h-7 cursor-pointer px-3 py-1 text-ui font-medium text-fg"
+    >
       Edit additions
     </summary>
-    <div class="flex flex-col gap-4 border-t border-line p-3">
-      <p class="text-sm text-mut">
+    <div class="flex flex-col gap-4 border-t border-hair p-3">
+      <p class="text-ui text-mut">
         office-harness adds these when it starts this agent. It never writes the
         CLI's own configuration files.
       </p>
       {#if isRunning}
         <p
           role="status"
-          class="rounded-md border border-line bg-s1 p-3 text-sm text-fg"
+          class="rounded-md border border-hair bg-s1 p-3 text-ui text-fg"
         >
           <strong>Applies to the next session.</strong>
           The running session keeps the values it started with. A change that you
@@ -110,11 +112,11 @@
         <section aria-labelledby="saved-environment-heading">
           <h4
             id="saved-environment-heading"
-            class="text-sm font-medium text-fg"
+            class="text-ui font-medium text-fg"
           >
             Saved environment variables
           </h4>
-          <ul class="text-sm text-fg">
+          <ul class="text-ui text-fg">
             <!-- Keyed by position: the office keeps two variables with one name. -->
             {#each additions.env as entry, position (position)}
               <li class="break-all whitespace-pre-wrap">
@@ -143,9 +145,11 @@
         />
       {/if}
       <div class="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={isBusy}>Save additions</Button>
+        <Button size="compact" type="submit" disabled={isBusy}
+          >Save additions</Button
+        >
         {#if isSaved}
-          <p role="status" class="text-sm text-fg">Additions saved.</p>
+          <p role="status" class="text-ui text-fg">Additions saved.</p>
         {/if}
       </div>
     </div>

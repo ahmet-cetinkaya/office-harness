@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { GLYPH_SIZE, statusGlyphPath } from "$shared/ui/status-glyph";
   import {
@@ -20,8 +21,6 @@
     isOnHold: boolean;
     /** The server's refusal of the last hold or release, or null. */
     holdFailure: string | null;
-    /** One muted line under the name: program, project, and role. */
-    subline: string;
     onhold: () => void;
     onrelease: () => void;
     onstop: () => void;
@@ -33,16 +32,12 @@
     isBusy,
     isOnHold,
     holdFailure,
-    subline,
     onhold,
     onrelease,
     onstop,
   }: Props = $props();
 
-  // Smaller than the 44px default of the shared button: the header shares its
-  // row with the name, and 2rem stays above the 24px minimum target.
-  const COMPACT_BUTTON =
-    "min-h-8 rounded-md border border-line bg-card px-3 text-xs font-medium text-fg hover:bg-s2 disabled:opacity-60";
+  const WAITING_STATUS = "waiting_for_input";
 
   let isConfirmingStop = $state(false);
   const isRunning = $derived(isActive(agent.status));
@@ -56,66 +51,66 @@
   }
 </script>
 
-<!-- One row keeps the terminal below as tall as it can be; it wraps when the
-     region is narrow. -->
-<header class="flex flex-col gap-2">
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-    <span class="block w-10 shrink-0">
+<!-- One 40px row keeps the terminal below as tall as it can be; a name too
+     long for it wraps and stays whole (0031/FR-005). -->
+<header class="flex flex-col border-b border-hair">
+  <div class="flex min-h-10 items-center gap-2 px-3">
+    <span class="block w-[18px] shrink-0">
       <Character command={agent.command} status={agent.status} />
     </span>
-    <div class="flex min-w-0 flex-1 flex-col">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2
-          id="agent-heading"
-          tabindex="-1"
-          class="min-w-0 font-mono text-base font-bold break-words text-fg"
-        >
-          {agent.name}
-        </h2>
-        <!-- A live region, so a screen reader hears "Stopping" at once. -->
-        <p
-          class="flex items-center gap-1.5 rounded-full border border-line bg-s1 px-2.5 py-0.5 text-xs text-fg"
-        >
-          <svg
-            width={GLYPH_SIZE}
-            height={GLYPH_SIZE}
-            viewBox="0 0 {GLYPH_SIZE} {GLYPH_SIZE}"
-            fill="currentColor"
-            fill-rule="evenodd"
-            aria-hidden="true"
-          >
-            <path d={statusGlyphPath(agent.status)} />
-          </svg>
-          <span role="status">{shownStatusText(agent, isStopping)}</span>
-          {#if isOnHold}
-            <span class="text-mut">{AGENT_ON_HOLD_TEXT}</span>
-          {/if}
-        </p>
-      </div>
-      <p class="min-w-0 truncate text-xs text-mut">{subline}</p>
-    </div>
-    <div class="flex flex-wrap gap-2">
+    <h2
+      id="agent-heading"
+      tabindex="-1"
+      class="min-w-0 font-mono text-xs font-bold break-all text-fg"
+    >
+      {agent.name}
+    </h2>
+    <!-- A live region, so a screen reader hears "Stopping" at once. -->
+    <p
+      class={[
+        "flex shrink-0 items-center gap-1.5 rounded-full bg-s2 px-2 py-px text-xs",
+        agent.status === WAITING_STATUS ? "text-acc" : "text-fg",
+      ]}
+    >
+      <svg
+        width={GLYPH_SIZE}
+        height={GLYPH_SIZE}
+        viewBox="0 0 {GLYPH_SIZE} {GLYPH_SIZE}"
+        fill="currentColor"
+        fill-rule="evenodd"
+        aria-hidden="true"
+      >
+        <path d={statusGlyphPath(agent.status)} />
+      </svg>
+      <span role="status">{shownStatusText(agent, isStopping)}</span>
+      {#if isOnHold}
+        <span class="text-mut">{AGENT_ON_HOLD_TEXT}</span>
+      {/if}
+    </p>
+    <div class="ml-auto flex shrink-0 gap-2">
       {#if isRunning}
-        <button
-          type="button"
-          class={COMPACT_BUTTON}
+        <Button
+          size="compact"
+          variant="secondary"
           disabled={isBusy || isStopping}
           onclick={() => (isConfirmingStop = true)}
         >
-          Stop agent
-        </button>
+          Stop<span class="sr-only"> agent</span>
+        </Button>
       {/if}
-      <button
-        type="button"
-        class={COMPACT_BUTTON}
+      <Button
+        size="compact"
+        variant="secondary"
         onclick={isOnHold ? onrelease : onhold}
       >
-        {isOnHold ? "Release agent" : "Hold agent"}
-      </button>
+        {isOnHold ? "Release" : "Hold"}<span class="sr-only"> agent</span>
+      </Button>
     </div>
   </div>
   {#if holdFailure !== null}
-    <FailureMessage lead="The hold did not change." message={holdFailure} />
+    <div class="px-3 pb-2">
+      <FailureMessage lead="The hold did not change." message={holdFailure} />
+    </div>
   {/if}
 </header>
 

@@ -66,7 +66,10 @@ test("the CEO floor stays at the top of the scroll area while the other floors s
     SCROLL_DISTANCE,
   );
 
-  const areaTop = (await area.boundingBox())?.y ?? 0;
+  // The CEO floor pins under the sticky card header (mockup).
+  const header = page.locator("[data-building-view] h1").locator("..");
+  const headerBox = await header.boundingBox();
+  const areaTop = (headerBox?.y ?? 0) + (headerBox?.height ?? 0);
   const ceoTop = (await ceoFloor.boundingBox())?.y ?? Number.NaN;
   expect(Math.abs(ceoTop - areaTop)).toBeLessThanOrEqual(PIN_TOLERANCE);
 });

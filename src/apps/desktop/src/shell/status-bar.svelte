@@ -28,25 +28,25 @@
 <footer
   data-region="status"
   tabindex="-1"
-  class="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-hair bg-s1 px-4 py-2 text-sm text-mut"
+  class="flex min-h-6 flex-wrap items-center gap-x-3.5 border-t border-hair bg-bg px-3 text-xs text-mut"
 >
   <span>{machineName}</span>
   <span class="flex items-center gap-1.5">
-    <span aria-hidden="true" class="h-2 w-2 rounded-full bg-ok"></span>
+    <span aria-hidden="true" class="h-[7px] w-[7px] rounded-full bg-ok"></span>
     {serverText}
   </span>
   {#if sweepText !== null}
     <span class="text-acc">{sweepText}</span>
   {/if}
   <span>{agentCount} {agentCount === 1 ? "agent" : "agents"}</span>
-  <span class={needsYouCount > 0 ? "text-acc" : undefined}
+  <span class={needsYouCount > 0 ? "font-semibold text-acc" : undefined}
     >Needs you: {needsYouCount}</span
   >
   <span>Office hold: {isOfficeHeld ? "on" : "off"}</span>
   {#each hints as hint, index (hint.action)}
     <span class={index === 0 ? "ml-auto" : undefined}>
       <kbd
-        class="rounded border border-line px-1 font-mono text-xs font-medium text-fg"
+        class="rounded-[3px] border border-line px-1 font-mono text-xs text-mut"
         >{hint.keys}</kbd
       >
       {hint.action}

@@ -62,6 +62,9 @@
   --pot-t: #6e5644;
   --pot-f: #54412f;
   --leaf: #5a8f65;
+
+  /* The dialog backdrop dims the window the same way in both themes. */
+  --scrim: rgba(0, 0, 0, 0.6);
 }
 
 /* Both colour-scheme rules keep the native controls with the theme. */

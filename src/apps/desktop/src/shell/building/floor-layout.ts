@@ -2,16 +2,14 @@
 
 import { CEO_PIN_MIN_HEIGHT } from "../layout-mode";
 
-/** The width one member column takes, gap included. */
+/** The width one member column takes. */
 export const MEMBER_COLUMN_WIDTH = 141;
-/** The lead office and the gap that separates it from the member columns. */
-export const LEAD_OFFICE_WIDTH = 168;
-export const LEAD_OFFICE_GAP = 16;
-/** The padding of the view and the border and padding of a floor, both sides. */
-export const FLOOR_INSET = 82;
+/** The carpet of the lead office, which ends at its glass partition. */
+export const LEAD_OFFICE_WIDTH = 207;
+/** The padding of the view, both sides. */
+export const FLOOR_INSET = 24;
 /** What a lead office beside the member rows takes before any member column. */
-export const LEAD_OFFICE_FIXED_PART =
-  FLOOR_INSET + LEAD_OFFICE_WIDTH + LEAD_OFFICE_GAP;
+export const LEAD_OFFICE_FIXED_PART = FLOOR_INSET + LEAD_OFFICE_WIDTH;
 
 import type { FloorKind } from "./building";
 

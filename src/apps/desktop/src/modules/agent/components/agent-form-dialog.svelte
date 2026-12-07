@@ -89,10 +89,11 @@
 </script>
 
 <Dialog title="New agent" {onclose}>
-  <form class="flex flex-col gap-4" onsubmit={submit}>
+  <form class="flex flex-col gap-3" onsubmit={submit}>
     <TextField label="Name" bind:value={name} />
     <TextField
       label="Command"
+      isMono
       hint="The CLI program and its fixed arguments, for example claude."
       bind:value={command}
     />
@@ -106,7 +107,7 @@
       options={projectOptions}
       bind:value={projectId}
     />
-    <label class="flex items-center gap-2 text-sm font-medium text-fg">
+    <label class="flex items-center gap-2 text-ui font-medium text-fg">
       <input type="checkbox" bind:checked={isTemp} />
       Temporary agent (one job)
     </label>

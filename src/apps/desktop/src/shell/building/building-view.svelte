@@ -73,6 +73,9 @@
   let regionWidth = $state(0);
   let floorAreaHeight = $state(0);
   let pinnedHeight = $state(0);
+  // The header stays on top of the card, so what sticks or scrolls to
+  // it starts below it.
+  let headerHeight = $state(0);
   const layout = $derived(floorLayout({ regionWidth, floorAreaHeight }));
   $effect(() => {
     const area = buildingRoot?.closest<HTMLElement>(SCROLL_AREA_SELECTOR);
@@ -169,71 +172,83 @@
   data-building-view
   role="region"
   aria-labelledby={HEADING_ID}
-  class="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-3"
+  style:--header-height="{headerHeight}px"
+  class="mx-auto flex max-w-6xl flex-col"
 >
-  <div class="flex flex-wrap items-center gap-3">
+  <div
+    bind:offsetHeight={headerHeight}
+    class="sticky top-0 z-20 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-b border-hair bg-card px-3 py-2"
+  >
     <h1
       id={HEADING_ID}
       data-view-heading
       tabindex="-1"
-      class="text-base font-semibold text-fg"
+      class="text-ui font-bold text-fg"
     >
       Office<span class="sr-only"> building</span>
     </h1>
     {#if office.phase === "ready" && office.agents.length > 0}
+      <span aria-hidden="true" class="text-mut">/</span>
       <ProjectSwitcher
         projects={office.projects}
         value={choice}
         onchange={onProjectChoice}
       />
-      <AgentSearch bind:value={searchText} />
-    {/if}
-  </div>
-
-  {#if office.notice !== null}
-    <FailureMessage lead={office.notice.lead} message={office.notice.message} />
-  {/if}
-
-  {#if office.phase === "loading"}
-    <p class="text-mut">Loading the office.</p>
-  {:else if office.phase === "failed"}
-    <FailureMessage
-      lead="The office did not load."
-      message={office.failure ?? ""}
-    />
-    <div>
-      <Button variant="secondary" onclick={() => void controller.load()}>
-        Try again
-      </Button>
-    </div>
-  {:else}
-    {#if building.hasNoSearchMatch}
-      <div class="flex flex-wrap items-center gap-3">
-        <p class="text-mut">
-          <span role="status">No agent matches the search.</span>
-        </p>
-        <Button variant="secondary" onclick={() => (searchText = "")}>
-          Clear search
-        </Button>
+      <div class="ml-auto">
+        <AgentSearch bind:value={searchText} />
       </div>
     {/if}
-    <div class="flex flex-col gap-4" {onfocusout}>
-      {#each building.floors as floor (floor.id)}
-        <FloorView
-          {floor}
-          {layout}
-          bind:pinnedHeight
-          {factsOf}
-          {selectedAgentId}
-          {tabStopAgentId}
-          onkey={ondeskkey}
-          {onopen}
-          onfocusdesk={ondeskfocus}
-          oncreateagent={() => (isCreatingAgent = true)}
-        />
-      {/each}
-    </div>
-  {/if}
+  </div>
+  <div class="flex flex-col gap-3 px-3 py-3">
+    {#if office.notice !== null}
+      <FailureMessage
+        lead={office.notice.lead}
+        message={office.notice.message}
+      />
+    {/if}
+
+    {#if office.phase === "loading"}
+      <p class="text-mut">Loading the office.</p>
+    {:else if office.phase === "failed"}
+      <FailureMessage
+        lead="The office did not load."
+        message={office.failure ?? ""}
+      />
+      <div>
+        <Button variant="secondary" onclick={() => void controller.load()}>
+          Try again
+        </Button>
+      </div>
+    {:else}
+      {#if building.hasNoSearchMatch}
+        <div class="flex flex-wrap items-center gap-3">
+          <p class="text-mut">
+            <span role="status">No agent matches the search.</span>
+          </p>
+          <Button variant="secondary" onclick={() => (searchText = "")}>
+            Clear search
+          </Button>
+        </div>
+      {/if}
+      <div class="flex flex-col gap-5" {onfocusout}>
+        {#each building.floors as floor (floor.id)}
+          <FloorView
+            {floor}
+            {layout}
+            bind:pinnedHeight
+            {headerHeight}
+            {factsOf}
+            {selectedAgentId}
+            {tabStopAgentId}
+            onkey={ondeskkey}
+            {onopen}
+            onfocusdesk={ondeskfocus}
+            oncreateagent={() => (isCreatingAgent = true)}
+          />
+        {/each}
+      </div>
+    {/if}
+  </div>
 </div>
 
 {#if isCreatingAgent}

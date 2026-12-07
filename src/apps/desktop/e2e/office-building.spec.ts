@@ -320,7 +320,13 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
       const area = document.querySelector("[data-scroll-area]")!;
       area.scrollTop = area.scrollHeight;
       const ceo = document.querySelector("[data-floor='ceo']")!;
-      return ceo.getBoundingClientRect().top - area.getBoundingClientRect().top;
+      // The CEO floor pins under the sticky card header (mockup).
+      const header = document.querySelector(
+        "[data-building-view] h1",
+      )!.parentElement!;
+      return (
+        ceo.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+      );
     });
   }
 

@@ -12,24 +12,24 @@ import { CEO_PIN_MIN_HEIGHT } from "../layout-mode";
 const TALL = 900;
 
 describe("floorLayout", () => {
-  test("the fixed part of a lead office beside the rows is 266 px", () => {
-    expect(LEAD_OFFICE_FIXED_PART).toBe(266);
+  test("the fixed part of a lead office beside the rows is 231 px", () => {
+    expect(LEAD_OFFICE_FIXED_PART).toBe(231);
   });
 
-  test("at 360 px the lead office stands above and one desk fits per row", () => {
+  test("at 360 px the lead office stands above and two desks fit per row", () => {
     const layout = floorLayout({ regionWidth: 360, floorAreaHeight: TALL });
     expect(layout.isLeadBeside).toBe(false);
-    expect(layout.officeColumns).toBe(1);
-    expect(layout.openColumns).toBe(1);
+    expect(layout.officeColumns).toBe(2);
+    expect(layout.openColumns).toBe(2);
   });
 
-  test("at 406 px one member column still does not fit beside the lead office", () => {
-    const layout = floorLayout({ regionWidth: 406, floorAreaHeight: TALL });
+  test("at 371 px one member column still does not fit beside the lead office", () => {
+    const layout = floorLayout({ regionWidth: 371, floorAreaHeight: TALL });
     expect(layout.isLeadBeside).toBe(false);
   });
 
-  test("at 407 px the lead office stands beside one member column", () => {
-    const layout = floorLayout({ regionWidth: 407, floorAreaHeight: TALL });
+  test("at 372 px the lead office stands beside one member column", () => {
+    const layout = floorLayout({ regionWidth: 372, floorAreaHeight: TALL });
     expect(layout.isLeadBeside).toBe(true);
     expect(layout.officeColumns).toBe(1);
   });
@@ -57,13 +57,13 @@ describe("floorLayout", () => {
     expect(layout.officeColumns).toBe(1);
   });
 
-  test("the CEO floor is pinned at a floor area of 514 px and not at 513 px", () => {
-    expect(CEO_PIN_MIN_HEIGHT).toBe(514);
+  test("the CEO floor is pinned at a floor area of 564 px and not at 563 px", () => {
+    expect(CEO_PIN_MIN_HEIGHT).toBe(564);
     expect(
-      floorLayout({ regionWidth: 689, floorAreaHeight: 514 }).isCeoPinned,
+      floorLayout({ regionWidth: 689, floorAreaHeight: 564 }).isCeoPinned,
     ).toBe(true);
     expect(
-      floorLayout({ regionWidth: 689, floorAreaHeight: 513 }).isCeoPinned,
+      floorLayout({ regionWidth: 689, floorAreaHeight: 563 }).isCeoPinned,
     ).toBe(false);
   });
 });

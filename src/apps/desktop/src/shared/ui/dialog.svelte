@@ -58,10 +58,10 @@
   bind:this={dialog}
   aria-labelledby={titleId}
   oncancel={closeOnEscape}
-  class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-md border border-line bg-card p-6 text-fg backdrop:bg-slab/80`}
+  class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-lg border border-line bg-s1 p-[18px] text-fg backdrop:bg-scrim`}
 >
-  <div class={`flex flex-col gap-4 ${size === "wide" ? "h-full" : ""}`}>
-    <h2 id={titleId} class="text-xl font-semibold [overflow-wrap:anywhere]">
+  <div class={`flex flex-col gap-3 ${size === "wide" ? "h-full" : ""}`}>
+    <h2 id={titleId} class="text-[17px] font-[650] [overflow-wrap:anywhere]">
       {title}
     </h2>
     {@render children()}

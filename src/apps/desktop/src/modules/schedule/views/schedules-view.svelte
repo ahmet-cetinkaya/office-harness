@@ -134,22 +134,20 @@
     snapshot.schedules.find((item) => item.id === history?.scheduleId) ?? null,
   );
 
-  const VIEW_HEADING_CLASS = "text-xl font-semibold text-fg";
-  // The destructive action is outlined, so that the solid fill stays with the
-  // confirmation of the dialog that follows.
-  const DANGER_QUIET_CLASS =
-    "min-h-11 rounded-md border border-bad bg-card px-4 text-sm font-medium text-bad hover:bg-bad-bg";
+  const VIEW_HEADING_CLASS = "text-ui font-bold text-fg";
   const FIELDS_CLASS =
-    "grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg";
+    "grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-ui text-fg";
 </script>
 
-<div bind:this={body} class="flex flex-col gap-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
+<div bind:this={body} class="flex flex-col gap-3">
+  <div
+    class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
+  >
     <h2 id={HEADING_ID} tabindex="-1" class={VIEW_HEADING_CLASS}>Schedules</h2>
-    <Button onclick={openNew}>New schedule</Button>
+    <Button size="compact" onclick={openNew}>New schedule</Button>
   </div>
   {#if snapshot.phase === "loading"}
-    <p role="status" class="text-mut">Loading the schedules.</p>
+    <p role="status" class="text-ui text-mut">Loading the schedules.</p>
   {/if}
   {#if snapshot.failure !== null}
     <FailureMessage
@@ -166,7 +164,7 @@
 
   <section aria-labelledby={HEADING_ID} class="flex flex-col gap-2">
     {#if snapshot.phase === "ready" && snapshot.schedules.length === 0}
-      <p class="text-sm text-mut">{NO_SCHEDULES_TEXT}</p>
+      <p class="text-ui text-mut">{NO_SCHEDULES_TEXT}</p>
     {/if}
     <ul class="flex flex-col gap-2">
       {#each snapshot.schedules as schedule (schedule.id)}
@@ -175,12 +173,12 @@
         {@const reason = offReasonText(schedule)}
         <li>
           <article
-            class="rounded-md border border-line p-3"
+            class="rounded-[10px] border border-hair p-3"
             data-name={schedule.name}
             aria-label={rowName(schedule)}
             aria-describedby={`${rowId}-description`}
           >
-            <h4 class="font-semibold break-words text-fg">
+            <h4 class="text-ui font-semibold break-words text-fg">
               {schedule.name}
             </h4>
             <p id={`${rowId}-description`} class="sr-only">
@@ -210,6 +208,7 @@
                   <span>{temp.name}</span>
                   {#if isRunningTemp(temp.id)}
                     <Button
+                      size="compact"
                       variant="secondary"
                       onclick={(event) =>
                         onopenagent(temp.id, event.currentTarget)}
@@ -217,7 +216,11 @@
                       Open {temp.name}
                     </Button>
                   {:else}
-                    <Button variant="secondary" onclick={onopentemps}>
+                    <Button
+                      variant="secondary"
+                      size="compact"
+                      onclick={onopentemps}
+                    >
                       Open finished entry of {temp.name}
                     </Button>
                   {/if}
@@ -229,13 +232,18 @@
               {/if}
             </dl>
             {#if reason !== null}
-              <p class="mt-1 text-sm font-medium text-bad">{reason}</p>
+              <p class="mt-1 text-ui font-medium text-bad">{reason}</p>
             {/if}
-            <div class="mt-2 flex flex-wrap gap-2">
-              <Button variant="secondary" onclick={() => openEdit(schedule)}>
+            <div class="mt-2 flex flex-wrap gap-1">
+              <Button
+                variant="secondary"
+                size="compact"
+                onclick={() => openEdit(schedule)}
+              >
                 Edit<span class="sr-only"> {schedule.name}</span>
               </Button>
               <Button
+                size="compact"
                 variant="secondary"
                 onclick={() =>
                   void controller.switchTo(schedule.id, !schedule.on)}
@@ -245,24 +253,26 @@
                 >
               </Button>
               <Button
+                size="compact"
                 variant="secondary"
                 onclick={() => void controller.runNow(schedule.id)}
               >
                 Run now<span class="sr-only"> {schedule.name}</span>
               </Button>
               <Button
+                size="compact"
                 variant="secondary"
                 onclick={() => void controller.openHistory(schedule.id)}
               >
                 History<span class="sr-only"> of {schedule.name}</span>
               </Button>
-              <button
-                type="button"
-                class={DANGER_QUIET_CLASS}
+              <Button
+                size="compact"
+                variant="outline-danger"
                 onclick={() => (deleteTarget = schedule)}
               >
                 Delete<span class="sr-only"> {schedule.name}</span>
-              </button>
+              </Button>
             </div>
           </article>
         </li>

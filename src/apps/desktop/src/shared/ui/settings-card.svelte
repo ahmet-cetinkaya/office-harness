@@ -18,13 +18,13 @@
 
 <section
   aria-labelledby={headingId}
-  class="flex flex-col gap-4 rounded-lg border border-line bg-card p-4"
+  class="flex flex-col gap-4 rounded-[10px] border border-hair bg-card p-4"
 >
   <header class="flex flex-col gap-1">
-    <h3 id={headingId} class="text-base font-semibold text-fg">{title}</h3>
-    <p class="text-sm text-mut">{summary}</p>
+    <h3 id={headingId} class="text-[13px] font-semibold text-fg">{title}</h3>
+    <p class="text-xs text-mut">{summary}</p>
     {#if details !== undefined}
-      <details class="text-sm text-mut">
+      <details class="text-xs text-mut">
         <summary class="w-fit cursor-pointer text-fg underline">
           Read more<span class="sr-only"> about {title}</span>
         </summary>

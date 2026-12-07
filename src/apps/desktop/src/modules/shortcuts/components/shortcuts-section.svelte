@@ -146,8 +146,8 @@
   {#if problem !== null}
     <FailureMessage lead="The shortcut did not change." message={problem} />
   {/if}
-  <p role="status" class="text-sm text-fg">{savedText ?? ""}</p>
-  <table class="w-full text-left text-sm text-fg">
+  <p role="status" class="text-ui text-fg">{savedText ?? ""}</p>
+  <table class="w-full text-left text-ui text-fg">
     <thead>
       <tr>
         <th scope="col" class="py-1 pr-4 font-semibold">Action</th>
@@ -159,7 +159,7 @@
       {#each bindings as binding (binding.action.id)}
         {@const action = binding.action}
         {@const lostText = lostKeysText(binding)}
-        <tr class="border-t border-line align-top">
+        <tr class="border-t border-hair align-top">
           <th scope="row" class="py-2 pr-4 font-normal">{action.title}</th>
           <td class="py-2 pr-4">
             {#if binding.shortcut === null}

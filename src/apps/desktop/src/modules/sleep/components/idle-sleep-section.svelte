@@ -62,7 +62,7 @@
     />
   {:else}
     <form
-      class="flex flex-col gap-4"
+      class="flex flex-col gap-3"
       oninput={() => (isSaved = false)}
       onsubmit={save}
     >
@@ -83,10 +83,10 @@
         />
       {/if}
       {#if isSaved}
-        <p role="status" class="text-sm text-fg">{SAVED_TEXT}</p>
+        <p role="status" class="text-ui text-fg">{SAVED_TEXT}</p>
       {/if}
       <div class="flex justify-end">
-        <Button type="submit" disabled={isSaving}>Save</Button>
+        <Button type="submit" size="compact" disabled={isSaving}>Save</Button>
       </div>
     </form>
   {/if}

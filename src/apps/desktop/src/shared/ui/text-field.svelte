@@ -12,6 +12,8 @@
     isMultiline?: boolean;
     /** Shows dots for the text, for a secret that is typed in (0026/FR-018). */
     isSecret?: boolean;
+    /** Monospace text, for a CLI command or another literal. */
+    isMono?: boolean;
   }
 
   let {
@@ -21,8 +23,12 @@
     errorId,
     isMultiline = false,
     isSecret = false,
+    isMono = false,
   }: Props = $props();
 
+  const fieldClass = $derived(
+    isMono ? `${FIELD_CLASS} font-mono` : FIELD_CLASS,
+  );
   const id = $props.id();
   const hintId = `${id}-hint`;
   const describedBy = $derived(
@@ -33,7 +39,7 @@
 </script>
 
 <div class="flex flex-col gap-1">
-  <label for={id} class="text-sm font-medium text-fg">{label}</label>
+  <label for={id} class="text-ui font-semibold text-fg">{label}</label>
   {#if isMultiline}
     <textarea
       {id}
@@ -41,7 +47,7 @@
       rows="4"
       aria-describedby={describedBy}
       aria-invalid={errorId === undefined ? undefined : "true"}
-      class={FIELD_CLASS}></textarea>
+      class={fieldClass}></textarea>
   {:else}
     <input
       {id}
@@ -51,10 +57,10 @@
       spellcheck="false"
       aria-describedby={describedBy}
       aria-invalid={errorId === undefined ? undefined : "true"}
-      class={FIELD_CLASS}
+      class={fieldClass}
     />
   {/if}
   {#if hint !== ""}
-    <p id={hintId} class="text-sm text-mut">{hint}</p>
+    <p id={hintId} class="text-xs text-mut">{hint}</p>
   {/if}
 </div>

@@ -52,21 +52,25 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
+<section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
+  <div
+    class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
+  >
+    <h2 id={HEADING_ID} tabindex="-1" class="text-ui font-bold text-fg">
       Templates
     </h2>
   </div>
-  <p class="text-mut">
+  <p class="text-ui text-mut">
     A template is a copy of an agent or team definition. Editing or deleting one
     changes no agent that was created from it.
   </p>
 
-  <div class="flex flex-wrap gap-3">
-    <Button onclick={() => openEditor(null)}>New template</Button>
+  <div class="flex flex-wrap gap-2">
+    <Button size="compact" onclick={() => openEditor(null)}>New template</Button
+    >
     <Button
       variant="secondary"
+      size="compact"
       disabled={snapshot.isBusy}
       onclick={() => void controller.beginImport()}
     >
@@ -74,6 +78,7 @@
     </Button>
     <Button
       variant="secondary"
+      size="compact"
       disabled={snapshot.isBusy || snapshot.templates.length === 0}
       onclick={() => (isExportNoticeOpen = true)}
     >
@@ -82,7 +87,7 @@
   </div>
 
   {#if snapshot.exportResult !== null}
-    <p role="status" class="text-sm text-fg">
+    <p role="status" class="text-ui text-fg">
       {snapshot.exportResult}
     </p>
   {/if}
@@ -106,42 +111,51 @@
   {/if}
 
   {#if snapshot.phase === "loading"}
-    <p role="status" class="text-mut">Loading the templates.</p>
+    <p role="status" class="text-ui text-mut">Loading the templates.</p>
   {:else if snapshot.phase === "failed"}
     <FailureMessage
       lead="The templates did not load."
       message={snapshot.failure ?? ""}
     />
     <div>
-      <Button variant="secondary" onclick={() => void controller.load()}>
+      <Button
+        variant="secondary"
+        size="compact"
+        onclick={() => void controller.load()}
+      >
         Try again
       </Button>
     </div>
   {:else if snapshot.templates.length === 0}
-    <p class="text-mut">
+    <p class="text-ui text-mut">
       No template exists yet. Choose New template to build one, or Import
       templates to read a file.
     </p>
   {:else}
-    <ul class="flex flex-col gap-3">
+    <ul class="flex flex-col gap-1">
       {#each snapshot.templates as template (template.id)}
         <li
-          class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line p-3"
+          class="flex min-h-7 flex-wrap items-center justify-between gap-2 rounded-md border border-hair px-2 py-0.5"
         >
-          <div class="flex flex-col gap-1">
-            <h3 class="text-base font-semibold text-fg">
+          <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <h3 class="text-ui font-semibold break-words text-fg">
               {template.name}
             </h3>
-            <p class="text-sm text-mut">
+            <p class="text-xs break-words text-mut">
               {kindText(template.kind)}: {templateSummaryText(template)}
             </p>
           </div>
-          <div class="flex flex-wrap gap-3">
-            <Button variant="secondary" onclick={() => openEditor(template)}>
+          <div class="flex flex-wrap gap-1">
+            <Button
+              variant="secondary"
+              size="compact"
+              onclick={() => openEditor(template)}
+            >
               Edit {template.name}
             </Button>
             <Button
               variant="secondary"
+              size="compact"
               onclick={() => (templateToDelete = template)}
             >
               Delete {template.name}
