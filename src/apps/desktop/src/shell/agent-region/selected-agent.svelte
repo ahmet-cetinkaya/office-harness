@@ -134,7 +134,7 @@
     bind:this={tabList}
     role="tablist"
     aria-label="Agent parts"
-    class="flex gap-0.5 self-start rounded-lg border border-hair bg-s1 p-0.5"
+    class="flex max-w-full flex-wrap gap-0.5 self-start rounded-lg border border-hair bg-s1 p-0.5"
   >
     {#each AGENT_TABS as name (name)}
       <button

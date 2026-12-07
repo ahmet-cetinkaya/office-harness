@@ -8,6 +8,7 @@ const HELD_OFFICE = {
   agents: [agent("agent-ada", "Ada")],
   holds: { office: { set_by: "user" as const, since: 1_700_000_000_000 } },
 };
+const SUBPIXEL_SLACK = 1;
 const ALL_VIEWS = [
   "Agents",
   "Needs you",
@@ -55,8 +56,9 @@ test("with many views open the shown tab scrolls into view in the strip", async 
     strip.boundingBox(),
     shownTab.boundingBox(),
   ]);
-  expect(tabBox!.x).toBeGreaterThanOrEqual(stripBox!.x);
+  // Layout rounds to fractions of a pixel, so allow one pixel either side.
+  expect(tabBox!.x).toBeGreaterThanOrEqual(stripBox!.x - SUBPIXEL_SLACK);
   expect(tabBox!.x + tabBox!.width).toBeLessThanOrEqual(
-    stripBox!.x + stripBox!.width,
+    stripBox!.x + stripBox!.width + SUBPIXEL_SLACK,
   );
 });
