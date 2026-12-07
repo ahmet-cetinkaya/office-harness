@@ -36,7 +36,7 @@
 >
   {#each openTabs as view, index (view)}
     <li
-      class="flex items-center rounded-full border border-hair data-[shown=true]:bg-s2"
+      class="flex items-center rounded-full border border-hair data-[shown=true]:border-line data-[shown=true]:bg-s2"
       data-shown={view === shownView}
     >
       <button
