@@ -30,7 +30,7 @@
   const HEADING_ID = "secrets-heading";
   const ERROR_ID = "secrets-error";
   const SUMMARY =
-    "Keys that an agent reads through a grant. A saved value is never shown again.";
+    "Keys that an agent reads through a grant. A saved value is never shown again. Never put a secret in a command-line argument.";
 
   let snapshot = $state<SecretsSnapshot>(INITIAL_SECRETS);
   let failure = $state<string | null>(null);
