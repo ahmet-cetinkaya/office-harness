@@ -5,7 +5,7 @@
     groupRows,
     type NeedsYouRow,
   } from "../modules/needs-you";
-  import { shortWait } from "./short-wait";
+  import { shortWait, spokenWait } from "./short-wait";
 
   interface Props {
     rows: NeedsYouRow[];
@@ -18,13 +18,18 @@
   const groups = $derived(groupRows(rows));
 
   // The visible name and short wait time come first and in order, so the
-  // name holds the visible text; the project and the event follow.
+  // name holds the visible text; the spoken wait time follows because "50s"
+  // reads as "fifties"; the project and the event come last.
   function itemName(row: NeedsYouRow): string {
     const project =
       row.projectName === null ? [] : [`project ${row.projectName}`];
-    return [row.agentName, shortWait(row.wait), ...project, row.event].join(
-      ", ",
-    );
+    return [
+      row.agentName,
+      shortWait(row.wait),
+      spokenWait(row.wait),
+      ...project,
+      row.event,
+    ].join(", ");
   }
 </script>
 

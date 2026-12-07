@@ -93,7 +93,7 @@ test("SC-001: the building shows the floors, the lead offices, the members, and 
     await page.reload();
     await expect(allDesks(page)).toHaveCount(agents.length);
     expect(await floorLabels(page)).toEqual([
-      "Floor CEO",
+      "Floor 4 · CEO office",
       "Floor 3 · billing",
       "Floor 2 · mobile",
       "Floor 1 · docs",
@@ -154,7 +154,7 @@ test("SC-001: the building shows the floors, the lead offices, the members, and 
   await expect
     .poll(() => floorLabels(page))
     .toEqual([
-      "Floor CEO",
+      "Floor 5 · CEO office",
       "Floor 4 · support",
       "Floor 3 · billing",
       "Floor 2 · mobile",
@@ -258,7 +258,7 @@ test("SC-003: 5 desks on 3 floors show the signs, the text, and the counts of th
       .getByRole("region", { name: "Floors" })
       .getByRole("button");
     await expect(rows).toHaveText([
-      /^CEO\s*1/,
+      /^3 · CEO office\s*1/,
       /^2 · Team 2\s*2/,
       /^1 · Team 1\s*2/,
     ]);
@@ -332,7 +332,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
 
     for (let sample = 0; sample < SAMPLES; sample += 1) {
       await page.reload();
-      const ceoFloor = floorOf(page, "CEO");
+      const ceoFloor = floorOf(page, "4 · CEO office");
       const ceoOffice = ceoFloor
         .getByText("CEO office", { exact: true })
         .locator("..");

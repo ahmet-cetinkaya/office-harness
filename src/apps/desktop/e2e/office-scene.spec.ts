@@ -435,7 +435,7 @@ test("the empty office says so and the shell returns to the panel", async ({
 
   await expect(
     scene(page)
-      .getByRole("group", { name: "Floor CEO" })
+      .getByRole("group", { name: "Floor 1 · CEO office" })
       .getByText("The office has no agents yet."),
   ).toBeVisible();
   // The create action lives in the panel; the scene offers only the way back.
