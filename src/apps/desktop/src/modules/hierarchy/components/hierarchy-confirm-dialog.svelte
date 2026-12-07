@@ -45,7 +45,7 @@
         question is the dialog text above. -->
       <legend class="sr-only">{title}</legend>
       {#each choices as choice, index (choice.label)}
-        <label class="flex items-start gap-2 text-sm text-fg">
+        <label class="flex items-start gap-2 text-ui text-fg">
           <input
             type="radio"
             name="stop-choice"

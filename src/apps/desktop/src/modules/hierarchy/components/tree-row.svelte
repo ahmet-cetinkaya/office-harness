@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import TreeRow from "./tree-row.svelte";
   import { GLYPH_SIZE, statusGlyphPath } from "$shared/ui/status-glyph";
+  import { statusToneClass } from "$shared/ui/status-tone";
   import type { Agent } from "../../agent";
   import type { HierarchyNode } from "../models/hierarchy";
 
@@ -37,7 +38,7 @@
   }: Props = $props();
 
   const base =
-    "flex min-h-8 w-full items-stretch gap-1.5 rounded-md pr-2 text-left text-sm text-fg hover:bg-s2";
+    "flex min-h-7 w-full items-stretch gap-1.5 rounded-md pr-2 text-left text-ui text-fg hover:bg-s2";
   const isBranch = $derived(node.children.length > 0);
   const agent = $derived(
     node.agentId === null ? undefined : agentById.get(node.agentId),
@@ -72,10 +73,10 @@
   {onkeydown}
 >
   {#each { length: guideCount }, guide (guide)}
-    <span aria-hidden="true" class="ml-2 w-2 shrink-0 border-l border-line"
+    <span aria-hidden="true" class="ml-2 w-2 shrink-0 border-l border-hair"
     ></span>
   {/each}
-  <span class="flex min-w-0 items-center gap-1.5 py-1">
+  <span class="flex min-w-0 items-center gap-1.5 py-0.5">
     <span aria-hidden="true" class="w-3 shrink-0 text-mut">
       {isBranch ? (node.expanded ? "▾" : "▸") : ""}
     </span>
@@ -83,8 +84,10 @@
       <span class="block w-5 shrink-0">
         {@render character(agent)}
       </span>
+      <!-- A block box of the glyph's own size: an inline svg sat on the text
+        baseline, which put the play triangle off the caret's line. -->
       <svg
-        class="shrink-0 text-mut"
+        class="block shrink-0 {statusToneClass(agent.status)}"
         width={GLYPH_SIZE}
         height={GLYPH_SIZE}
         viewBox="0 0 {GLYPH_SIZE} {GLYPH_SIZE}"

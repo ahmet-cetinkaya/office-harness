@@ -63,40 +63,42 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-2">
-  <h2
-    id={HEADING_ID}
-    bind:this={heading}
-    tabindex="-1"
-    class="text-lg font-semibold text-fg"
-  >
-    Needs you
-    {#if count > 0}
-      <span class="font-normal text-mut">({count})</span>
-    {/if}
-  </h2>
+<section aria-labelledby={HEADING_ID} class="flex flex-col">
+  <header class="flex h-10 items-center border-b border-hair px-3">
+    <h2
+      id={HEADING_ID}
+      bind:this={heading}
+      tabindex="-1"
+      class="text-ui font-bold text-fg"
+    >
+      Needs you
+      {#if count > 0}
+        <span class="font-normal text-mut">({count})</span>
+      {/if}
+    </h2>
+  </header>
   {#if jumpOffText !== null}
-    <p class="text-sm text-fg">{jumpOffText}</p>
+    <p class="px-3 pt-2 text-ui text-fg">{jumpOffText}</p>
   {/if}
   {#if failure !== null}
     <FailureMessage lead="The item did not leave." message={failure} />
   {/if}
   {#if rows.length === 0}
-    <p class="text-mut">{EMPTY_TEXT}</p>
+    <p class="px-3 pt-2 text-ui text-mut">{EMPTY_TEXT}</p>
   {:else}
     <ul class="flex max-h-72 flex-col overflow-y-auto">
       {#each rows as row (row.agentId)}
         {@const agent = agentById.get(row.agentId)}
-        <li class="border-b border-line last:border-b-0">
+        <li class="border-b border-hair last:border-b-0">
           <div
             role="group"
             aria-label={row.label}
             aria-describedby={row.reportText === null
               ? undefined
               : reportId(row.agentId)}
-            class="flex flex-col px-2 py-1 text-sm text-fg hover:bg-s2"
+            class="flex min-h-8 flex-col justify-center px-3 py-0.5 text-ui text-fg hover:bg-s2"
           >
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               {#if agent !== undefined}
                 <span class="block w-5 shrink-0">
                   {@render character(agent)}
@@ -113,6 +115,7 @@
               {#if agent !== undefined}
                 <Button
                   variant="secondary"
+                  size="compact"
                   onclick={(event) => onopen(row.agentId, event.currentTarget)}
                 >
                   <span aria-hidden="true">Open</span>
@@ -121,6 +124,7 @@
               {/if}
               <Button
                 variant="secondary"
+                size="compact"
                 onclick={() => void dismiss(row.agentId)}
               >
                 <span aria-hidden="true">Dismiss</span>
@@ -141,7 +145,7 @@
                   aria-expanded={isExpanded(row.agentId)}
                   aria-controls={reportId(row.agentId)}
                   onclick={() => toggleReport(row.agentId)}
-                  class="min-h-11 self-start rounded-md px-2 text-sm font-medium text-pri underline"
+                  class="min-h-6 self-start rounded-md px-2 text-xs font-medium text-pri underline"
                 >
                   {isExpanded(row.agentId)
                     ? LESS_REPORT_TEXT

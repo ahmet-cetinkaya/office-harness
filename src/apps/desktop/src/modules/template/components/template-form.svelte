@@ -76,7 +76,7 @@
   {:else}
     <AgentFields title="Lead" hasRole={false} bind:draft={teamDraft.lead} />
     {#each teamDraft.members as member, index (index)}
-      <div class="flex flex-col gap-3 border-t border-line pt-4">
+      <div class="flex flex-col gap-3 border-t border-hair pt-4">
         <AgentFields
           title={`Member entry ${index + 1}`}
           hasRole={false}

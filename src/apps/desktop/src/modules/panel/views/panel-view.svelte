@@ -85,6 +85,7 @@
     return { name: agent?.name ?? agentId, role: roleText(role) };
   }
 
+  const HEADING_CLASS = "text-ui font-bold text-fg";
   const AGENTS_HEADING_ID = "panel-agents-heading";
   const EMPTY_HEADING_ID = "panel-empty-heading";
 
@@ -116,19 +117,25 @@
   }
 </script>
 
-<div class="mx-auto flex max-w-6xl flex-col gap-4 p-4">
-  <header class="flex flex-wrap items-center justify-between gap-3">
+<div class="flex flex-col">
+  <header
+    class="flex h-10 flex-wrap items-center justify-between gap-2 border-b border-hair px-3"
+  >
     <h1
       id={AGENTS_HEADING_ID}
       data-view-heading
       tabindex="-1"
-      class="text-xl font-semibold text-fg"
+      class={HEADING_CLASS}
     >
       Agents
     </h1>
     {#if office.phase === "ready"}
-      <div class="flex flex-wrap gap-3">
-        <Button variant="secondary" onclick={() => (isCreatingProject = true)}>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() => (isCreatingProject = true)}
+        >
           New project
         </Button>
         <ResumeAction
@@ -136,102 +143,115 @@
           count={interrupted}
           identify={identifyForResume}
         />
-        <Button onclick={() => offerAgentForm(null)}>New agent</Button>
+        <Button size="compact" onclick={() => offerAgentForm(null)}>
+          New agent
+        </Button>
       </div>
     {/if}
   </header>
 
-  <SweepStatus controller={store.sweep} />
+  <div class="flex flex-col gap-3 p-3">
+    <SweepStatus controller={store.sweep} />
 
-  {#if office.notice !== null}
-    <FailureMessage lead={office.notice.lead} message={office.notice.message} />
-  {/if}
-
-  {#if office.phase === "loading"}
-    <p role="status" class="text-mut">Loading the office.</p>
-  {:else if office.phase === "failed"}
-    <FailureMessage
-      lead="The office did not load."
-      message={office.failure ?? ""}
-    />
-    <div>
-      <Button variant="secondary" onclick={() => void controller.load()}>
-        Try again
-      </Button>
-    </div>
-  {:else}
-    <div class="flex flex-wrap items-end gap-3">
-      <ProjectSwitcher
-        projects={office.projects}
-        value={choice}
-        onchange={store.setProjectChoice}
+    {#if office.notice !== null}
+      <FailureMessage
+        lead={office.notice.lead}
+        message={office.notice.message}
       />
-      {#if office.agents.length > 0}
-        <AgentSearch bind:value={searchText} />
-      {/if}
-    </div>
-
-    {#if office.agents.length === 0}
-      <section
-        aria-labelledby={EMPTY_HEADING_ID}
-        class="flex flex-col items-start gap-3"
-      >
-        <h2 id={EMPTY_HEADING_ID} class="text-xl font-semibold text-fg">
-          The office is empty
-        </h2>
-        <p class="text-mut">
-          No agent exists yet. An agent runs one CLI, such as claude or codex,
-          in a folder that you choose.
-        </p>
-        <Button onclick={() => offerAgentForm(null)}>
-          Create the first agent
-        </Button>
-      </section>
-    {:else if emptyProject}
-      <section
-        aria-labelledby="panel-empty-project-heading"
-        class="flex flex-col items-start gap-3"
-      >
-        <h2
-          id="panel-empty-project-heading"
-          class="text-xl font-semibold text-fg"
-        >
-          This project has no agents
-        </h2>
-        <p class="text-mut">The project exists, but no agent runs in it yet.</p>
-        <Button onclick={() => offerAgentForm(choice)}>
-          Create an agent in this project
-        </Button>
-      </section>
-    {:else}
-      <section aria-labelledby={AGENTS_HEADING_ID} class="flex flex-col gap-2">
-        {#if shown.length === 0}
-          <p class="text-mut">No agent matches the search.</p>
-        {:else}
-          <AgentTable>
-            {#each shown as agent (agent.id)}
-              {@const isStopping = office.stoppingAgentIds.has(agent.id)}
-              <AgentRow
-                {agent}
-                projectName={projectNameOf(agent, office.projects)}
-                hierarchy={agentHierarchy(treeSnapshot.tree, agent.id)}
-                {isStopping}
-                isSelected={agent.id === office.selectedAgentId}
-                isOnHold={holdOfAgent(holds, agent.id) !== null}
-                {onopen}
-                {onselect}
-              />
-            {/each}
-          </AgentTable>
-        {/if}
-      </section>
     {/if}
-    <ProjectList
-      projects={office.projects}
-      isBusy={office.isBusy}
-      ondelete={(project) => (projectToDelete = project)}
-    />
-  {/if}
+
+    {#if office.phase === "loading"}
+      <p role="status" class="text-mut">Loading the office.</p>
+    {:else if office.phase === "failed"}
+      <FailureMessage
+        lead="The office did not load."
+        message={office.failure ?? ""}
+      />
+      <div>
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() => void controller.load()}
+        >
+          Try again
+        </Button>
+      </div>
+    {:else}
+      <div class="flex flex-wrap items-end gap-3">
+        <ProjectSwitcher
+          projects={office.projects}
+          value={choice}
+          onchange={store.setProjectChoice}
+        />
+        {#if office.agents.length > 0}
+          <AgentSearch bind:value={searchText} />
+        {/if}
+      </div>
+
+      {#if office.agents.length === 0}
+        <section
+          aria-labelledby={EMPTY_HEADING_ID}
+          class="flex flex-col items-start gap-3"
+        >
+          <h2 id={EMPTY_HEADING_ID} class={HEADING_CLASS}>
+            The office is empty
+          </h2>
+          <p class="text-mut">
+            No agent exists yet. An agent runs one CLI, such as claude or codex,
+            in a folder that you choose.
+          </p>
+          <Button size="compact" onclick={() => offerAgentForm(null)}>
+            Create the first agent
+          </Button>
+        </section>
+      {:else if emptyProject}
+        <section
+          aria-labelledby="panel-empty-project-heading"
+          class="flex flex-col items-start gap-3"
+        >
+          <h2 id="panel-empty-project-heading" class={HEADING_CLASS}>
+            This project has no agents
+          </h2>
+          <p class="text-mut">
+            The project exists, but no agent runs in it yet.
+          </p>
+          <Button size="compact" onclick={() => offerAgentForm(choice)}>
+            Create an agent in this project
+          </Button>
+        </section>
+      {:else}
+        <section
+          aria-labelledby={AGENTS_HEADING_ID}
+          class="flex flex-col gap-2"
+        >
+          {#if shown.length === 0}
+            <p class="text-mut">No agent matches the search.</p>
+          {:else}
+            <AgentTable>
+              {#each shown as agent (agent.id)}
+                {@const isStopping = office.stoppingAgentIds.has(agent.id)}
+                <AgentRow
+                  {agent}
+                  projectName={projectNameOf(agent, office.projects)}
+                  hierarchy={agentHierarchy(treeSnapshot.tree, agent.id)}
+                  {isStopping}
+                  isSelected={agent.id === office.selectedAgentId}
+                  isOnHold={holdOfAgent(holds, agent.id) !== null}
+                  {onopen}
+                  {onselect}
+                />
+              {/each}
+            </AgentTable>
+          {/if}
+        </section>
+      {/if}
+      <ProjectList
+        projects={office.projects}
+        isBusy={office.isBusy}
+        ondelete={(project) => (projectToDelete = project)}
+      />
+    {/if}
+  </div>
 </div>
 
 {#if isCreatingAgent}

@@ -55,8 +55,8 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">Limits</h3>
+<section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
+  <h3 id={HEADING_ID} class="text-[13px] font-semibold text-fg">Limits</h3>
   {#if values === null && failure === null}
     <p role="status" class="text-mut">Loading the limits.</p>
   {:else if values === null}
@@ -67,35 +67,41 @@
       oninput={() => (isSaved = false)}
       onsubmit={save}
     >
-      <p class="text-sm text-mut">
+      <p class="text-ui text-mut">
         Each limit counts the actions of agents within 60 seconds.
       </p>
-      {#each LIMIT_SETTINGS as limit (limit.key)}
-        <TextField
-          label={limit.label}
-          hint={`Default ${limit.defaultValue}. A whole number from ${LIMIT_MIN} to ${LIMIT_MAX}.`}
-          errorId={invalidKey === limit.key ? ERROR_ID : undefined}
-          bind:value={values[limit.key]}
-        />
-      {/each}
-      <h4 class="text-base font-semibold text-fg">Temporary agents</h4>
-      {#each TEMP_SETTINGS as setting (setting.key)}
-        <TextField
-          label={setting.label}
-          hint={`Default ${setting.defaultValue}. A whole number from ${setting.min} to ${setting.max}.`}
-          errorId={invalidKey === setting.key ? ERROR_ID : undefined}
-          bind:value={values[setting.key]}
-        />
-      {/each}
-      <h4 class="text-base font-semibold text-fg">Schedules</h4>
-      {#each SCHEDULE_SETTINGS as setting (setting.key)}
-        <TextField
-          label={setting.label}
-          hint={`Default ${setting.defaultValue}. A whole number from ${setting.min} to ${setting.max}.`}
-          errorId={invalidKey === setting.key ? ERROR_ID : undefined}
-          bind:value={values[setting.key]}
-        />
-      {/each}
+      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+        {#each LIMIT_SETTINGS as limit (limit.key)}
+          <TextField
+            label={limit.label}
+            hint={`Default ${limit.defaultValue}. A whole number from ${LIMIT_MIN} to ${LIMIT_MAX}.`}
+            errorId={invalidKey === limit.key ? ERROR_ID : undefined}
+            bind:value={values[limit.key]}
+          />
+        {/each}
+      </div>
+      <h4 class="text-[13px] font-semibold text-fg">Temporary agents</h4>
+      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+        {#each TEMP_SETTINGS as setting (setting.key)}
+          <TextField
+            label={setting.label}
+            hint={`Default ${setting.defaultValue}. A whole number from ${setting.min} to ${setting.max}.`}
+            errorId={invalidKey === setting.key ? ERROR_ID : undefined}
+            bind:value={values[setting.key]}
+          />
+        {/each}
+      </div>
+      <h4 class="text-[13px] font-semibold text-fg">Schedules</h4>
+      <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+        {#each SCHEDULE_SETTINGS as setting (setting.key)}
+          <TextField
+            label={setting.label}
+            hint={`Default ${setting.defaultValue}. A whole number from ${setting.min} to ${setting.max}.`}
+            errorId={invalidKey === setting.key ? ERROR_ID : undefined}
+            bind:value={values[setting.key]}
+          />
+        {/each}
+      </div>
       {#if failure !== null}
         <FailureMessage
           id={ERROR_ID}
@@ -104,10 +110,12 @@
         />
       {/if}
       {#if isSaved}
-        <p role="status" class="text-sm text-fg">{SAVED_TEXT}</p>
+        <p role="status" class="text-ui text-fg">{SAVED_TEXT}</p>
       {/if}
       <div>
-        <Button type="submit" disabled={isSaving}>Save limits</Button>
+        <Button type="submit" size="compact" disabled={isSaving}>
+          Save limits
+        </Button>
       </div>
     </form>
   {/if}

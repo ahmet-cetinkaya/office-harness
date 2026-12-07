@@ -44,8 +44,8 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-4">
-  <h3 id={HEADING_ID} class="text-lg font-semibold text-fg">
+<section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
+  <h3 id={HEADING_ID} class="text-[13px] font-semibold text-fg">
     Schedules made by agents
   </h3>
   {#if isOn === null && failure === null}
@@ -57,14 +57,14 @@
     />
   {:else}
     <form
-      class="flex flex-col gap-4"
+      class="flex flex-col gap-3"
       oninput={() => (isSaved = false)}
       onsubmit={save}
     >
-      <p id={HELP_ID} class="text-sm text-mut">
+      <p id={HELP_ID} class="text-ui text-mut">
         {AGENTS_MANAGE_SCHEDULES_HELP_TEXT}
       </p>
-      <label class="flex items-start gap-3 text-sm text-fg">
+      <label class="flex items-start gap-3 text-ui text-fg">
         <input
           type="checkbox"
           role="switch"
@@ -76,7 +76,7 @@
         />
         Agents may manage schedules
       </label>
-      <p class="text-sm text-fg">
+      <p class="text-ui text-fg">
         {isOn
           ? AGENTS_MANAGE_SCHEDULES_ON_TEXT
           : AGENTS_MANAGE_SCHEDULES_OFF_TEXT}
@@ -89,10 +89,12 @@
         />
       {/if}
       {#if isSaved}
-        <p role="status" class="text-sm text-fg">{SAVED_TEXT}</p>
+        <p role="status" class="text-ui text-fg">{SAVED_TEXT}</p>
       {/if}
       <div>
-        <Button type="submit" disabled={isSaving}>Save schedule setting</Button>
+        <Button type="submit" size="compact" disabled={isSaving}>
+          Save schedule setting
+        </Button>
       </div>
     </form>
   {/if}

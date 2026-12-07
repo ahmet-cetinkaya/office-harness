@@ -40,7 +40,7 @@
   {:else if entries.length === 0}
     <p class="text-mut">No office hold or release has been recorded.</p>
   {:else}
-    <ol class="flex max-h-80 flex-col gap-1 overflow-y-auto text-sm">
+    <ol class="flex max-h-80 flex-col gap-1 overflow-y-auto text-ui">
       {#each entries as entry (entry.id)}
         <li>
           <time datetime={new Date(entry.at).toISOString()}>

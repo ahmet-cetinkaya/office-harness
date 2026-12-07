@@ -4,7 +4,8 @@
   import { AGENT_ON_HOLD_TEXT } from "../../hold";
   import { spaceSelect } from "$shared/ui/space-select";
   import { GLYPH_SIZE, statusGlyphPath } from "$shared/ui/status-glyph";
-  import { WIDE_COLUMN } from "./agent-columns";
+  import { statusToneClass } from "$shared/ui/status-tone";
+  import { NAME_COLUMN, WIDE_COLUMN } from "./agent-columns";
   import { roleText } from "../../hierarchy";
   import { hierarchyText, type AgentHierarchy } from "../models/panel";
 
@@ -33,14 +34,6 @@
     onopen,
     onselect,
   }: Props = $props();
-
-  const STATUS_TONES: Record<string, string> = {
-    working: "text-ok",
-    waiting_for_input: "text-acc",
-    failed: "text-bad",
-    interrupted: "text-bad",
-  };
-  const MUTED_TONE = "text-mut";
 
   const space = spaceSelect(() => onselect(agent.id));
 
@@ -78,7 +71,7 @@
     ].join(", "),
   );
 
-  const tone = $derived(STATUS_TONES[agent.status] ?? MUTED_TONE);
+  const tone = $derived(statusToneClass(agent.status));
 
   // Elements in the row that act on their own; a click on one of them is not
   // a click on the row.
@@ -109,19 +102,21 @@
     onopen(agent.id, nameButton);
   }
 
-  // Below the md width the project and the last lines stack under the name
-  // (the row is a flex box then) instead of leaving the list.
-  const cell = "px-3 py-1.5 align-middle max-md:py-0.5";
+  // One line of 28px at every width; below the md width the project and the
+  // last lines stack under the name (the row is a flex box then) instead of
+  // leaving the list.
+  const cell =
+    "h-7 px-3 align-middle whitespace-nowrap max-md:h-auto max-md:py-0.5";
   const stackedCell = `${cell} max-md:block max-md:w-full max-md:truncate`;
-  const wideCell = `${cell} ${WIDE_COLUMN} whitespace-nowrap`;
+  const wideCell = `${cell} ${WIDE_COLUMN}`;
 </script>
 
 <!-- The name button below is the keyboard way in; this click is the pointer's. -->
 <tr
-  class="cursor-pointer border-b border-rowline last:border-b-0 hover:bg-s2 has-[[aria-current=true]]:bg-s2 max-md:flex max-md:flex-wrap max-md:items-center max-md:py-1"
+  class="cursor-pointer border-b border-hair last:border-b-0 hover:bg-s2 has-[[aria-current=true]]:bg-s2 max-md:flex max-md:flex-wrap max-md:items-center max-md:py-1"
   onclick={openFromRow}
 >
-  <td class={cell}>
+  <td class="{cell} {NAME_COLUMN}">
     <button
       bind:this={nameButton}
       type="button"
@@ -162,7 +157,7 @@
   <td class="{stackedCell} w-full md:max-w-0 truncate text-mut">
     {agent.last_line ?? ""}
     {#if taskRow !== null}
-      <span class="block truncate">{taskRow}</span>
+      <span class="ml-2">{taskRow}</span>
     {/if}
   </td>
 </tr>

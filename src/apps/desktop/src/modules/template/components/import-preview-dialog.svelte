@@ -38,11 +38,11 @@
     class="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto"
   >
     {#each entries as entry (entry.save_name)}
-      <li class="flex flex-col gap-2 rounded-md border border-line p-3">
-        <h3 class="text-base font-semibold text-fg">
+      <li class="flex flex-col gap-2 rounded-[10px] border border-hair p-3">
+        <h3 class="text-ui font-semibold text-fg">
           {visibleText(entry.save_name)}
         </h3>
-        <dl class="grid grid-cols-[max-content_1fr] gap-x-4 text-sm text-fg">
+        <dl class="grid grid-cols-[max-content_1fr] gap-x-4 text-ui text-fg">
           <dt class="font-medium">Name in the file</dt>
           <dd class="break-all">{visibleText(entry.name)}</dd>
           <dt class="font-medium">Kind</dt>

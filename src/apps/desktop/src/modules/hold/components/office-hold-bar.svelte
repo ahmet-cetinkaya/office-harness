@@ -26,16 +26,25 @@
   <div class="flex flex-wrap items-center gap-3">
     {#if isOfficeHeld}
       <p
-        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-acc bg-card px-3 text-sm font-semibold text-acc"
+        class="inline-flex min-h-6 items-center gap-2 rounded-md border border-acc bg-card px-3 text-ui font-semibold text-acc"
       >
         <span aria-hidden="true" class="size-2 rounded-full bg-acc"></span>
         {OFFICE_ON_HOLD_TEXT}
       </p>
     {/if}
-    <Button variant="secondary" disabled={isPending} onclick={ontoggle}>
+    <Button
+      variant="secondary"
+      size="compact"
+      disabled={isPending}
+      onclick={ontoggle}
+    >
       {isOfficeHeld ? "Release office" : "Hold office"}
     </Button>
-    <Button variant="secondary" onclick={() => (isShowingRecord = true)}>
+    <Button
+      variant="secondary"
+      size="compact"
+      onclick={() => (isShowingRecord = true)}
+    >
       Office record
     </Button>
   </div>

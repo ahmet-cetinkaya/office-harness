@@ -123,12 +123,12 @@
           hint="Up to 64 characters, unique in the office."
           bind:value={teamName}
         />
-        <p class="text-sm text-fg">
+        <p class="text-ui text-fg">
           <strong>Parent of the lead:</strong>
           {ceoName ?? "none, the office has no CEO yet"}
         </p>
       {:else if isPlaced && teams.length === 0}
-        <p class="text-sm text-fg">
+        <p class="text-ui text-fg">
           <strong>This template has a role that needs a team.</strong>
           The office has no team yet.
         </p>
@@ -142,7 +142,7 @@
           bind:value={projectId}
         />
       {/if}
-      <h3 class="text-base font-semibold text-fg">What the template holds</h3>
+      <h3 class="text-ui font-semibold text-fg">What the template holds</h3>
       <BodyGroups groups={bodyGroups(template.body)} level="h4" />
       {#if failure !== null}
         <FailureMessage lead="Nothing was created." message={failure} />

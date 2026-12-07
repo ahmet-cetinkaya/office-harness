@@ -98,7 +98,7 @@
     {#if refusedFields.length > 0}
       <div
         role="alert"
-        class="rounded-md border border-bad bg-bad-bg p-3 text-sm text-bad"
+        class="rounded-md border border-bad bg-bad-bg p-3 text-ui text-bad"
       >
         <strong>The schedule was not saved.</strong>
         <ul class="mt-1 list-disc pl-5">
@@ -130,7 +130,7 @@
     />
     {#if isNewTemp}
       {#if hasNoLead}
-        <p role="status" class="text-sm font-medium text-bad">
+        <p role="status" class="text-ui font-medium text-bad">
           {NO_TEAM_LEAD_TEXT}
         </p>
       {:else}
@@ -153,7 +153,7 @@
         errorId={errorId("working_folder")}
         bind:value={values.workingFolder}
       />
-      <label class="flex min-h-11 items-center gap-2 text-sm text-fg">
+      <label class="flex min-h-6 items-center gap-2 text-ui text-fg">
         <input
           type="checkbox"
           class="size-5"
@@ -186,9 +186,9 @@
     {/if}
     {#if values.kind === "weekly"}
       <fieldset class="flex flex-col gap-1">
-        <legend class="text-sm font-medium text-fg">Days</legend>
+        <legend class="text-ui font-medium text-fg">Days</legend>
         {#each WEEKDAYS as day (day.code)}
-          <label class="flex min-h-11 items-center gap-2 text-sm text-fg">
+          <label class="flex min-h-6 items-center gap-2 text-ui text-fg">
             <input
               type="checkbox"
               class="size-5"
@@ -217,7 +217,7 @@
       />
     {/if}
 
-    <label class="flex min-h-11 items-center gap-2 text-sm text-fg">
+    <label class="flex min-h-6 items-center gap-2 text-ui text-fg">
       <input type="checkbox" class="size-5" bind:checked={values.on} />
       Switched on
     </label>

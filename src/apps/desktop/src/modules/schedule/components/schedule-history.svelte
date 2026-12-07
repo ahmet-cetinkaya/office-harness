@@ -25,15 +25,15 @@
 
 <Dialog title={`History of ${schedule.name}`} size="wide" {onclose}>
   <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-    <h3 class="text-base font-semibold text-fg">Changes</h3>
-    <p class="text-sm text-mut">The last 20 changes, newest first.</p>
+    <h3 class="text-ui font-semibold text-fg">Changes</h3>
+    <p class="text-ui text-mut">The last 20 changes, newest first.</p>
     {#if history !== null && !history.isLoading && history.failure === null}
       {#if history.changes.length === 0}
-        <p class="text-sm text-mut">{NO_CHANGES_TEXT}</p>
+        <p class="text-ui text-mut">{NO_CHANGES_TEXT}</p>
       {:else}
         <ul class="flex flex-col gap-2" aria-label="Changes">
           {#each history.changes as change, index (index)}
-            <li class="rounded-md border border-line p-3 text-sm text-fg">
+            <li class="rounded-[10px] border border-hair p-3 text-ui text-fg">
               <span class="break-words">{changeText(change)}</span>
               <span class="text-mut">, {dueText(change.at)}</span>
             </li>
@@ -41,8 +41,8 @@
         </ul>
       {/if}
     {/if}
-    <h3 class="text-base font-semibold text-fg">Runs</h3>
-    <p class="text-sm text-mut">The last 20 runs, newest first.</p>
+    <h3 class="text-ui font-semibold text-fg">Runs</h3>
+    <p class="text-ui text-mut">The last 20 runs, newest first.</p>
     {#if history === null || history.isLoading}
       <p role="status" class="text-mut">Loading the history.</p>
     {:else if history.failure !== null}
@@ -51,13 +51,13 @@
         message={history.failure}
       />
     {:else if history.runs.length === 0}
-      <p class="text-sm text-mut">{NO_HISTORY_TEXT}</p>
+      <p class="text-ui text-mut">{NO_HISTORY_TEXT}</p>
     {:else}
       <ul class="flex flex-col gap-2">
         {#each history.runs as run (run.id)}
-          <li class="rounded-md border border-line p-3">
+          <li class="rounded-[10px] border border-hair p-3">
             <dl
-              class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg"
+              class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-ui text-fg"
             >
               <dt class="font-medium">Due</dt>
               <dd>{dueText(run.due)}</dd>

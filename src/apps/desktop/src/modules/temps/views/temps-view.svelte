@@ -65,17 +65,18 @@
     await focusHeading(FINISHED_HEADING_ID);
   }
 
-  const VIEW_HEADING_CLASS = "text-xl font-semibold text-fg";
-  const HEADING_CLASS = "text-lg font-semibold text-fg";
+  const VIEW_HEADING_CLASS =
+    "flex min-h-10 items-center border-b border-hair text-ui font-bold text-fg";
+  const HEADING_CLASS = "text-xs text-mut";
   const FIELDS_CLASS =
-    "grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg";
-  const ROW_CLASS = "rounded-md border border-line p-3";
+    "grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-ui text-fg";
+  const ROW_CLASS = "rounded-[10px] border border-hair p-3";
 </script>
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-3">
   <h2 tabindex="-1" class={VIEW_HEADING_CLASS}>Temps</h2>
   {#if snapshot.phase === "loading"}
-    <p role="status" class="text-mut">Loading the temps.</p>
+    <p role="status" class="text-ui text-mut">Loading the temps.</p>
   {/if}
   {#if snapshot.failure !== null}
     <FailureMessage lead="The temps did not load." message={snapshot.failure} />
@@ -90,7 +91,7 @@
   <section aria-labelledby={TEMPS_HEADING_ID} class="flex flex-col gap-2">
     <h3 id={TEMPS_HEADING_ID} tabindex="-1" class={HEADING_CLASS}>Temps</h3>
     {#if snapshot.temps.length === 0}
-      <p class="text-sm text-mut">{NO_TEMPS_TEXT}</p>
+      <p class="text-ui text-mut">{NO_TEMPS_TEXT}</p>
     {:else}
       <ul class="flex flex-col gap-2">
         {#each snapshot.temps as row (row.agent.id)}
@@ -101,7 +102,7 @@
               aria-label={rowName(row, statusText(row.agent.status))}
               aria-describedby={`${rowId}-objective`}
             >
-              <h4 class="font-semibold break-words text-fg">
+              <h4 class="text-ui font-semibold break-words text-fg">
                 {row.agent.name}
               </h4>
               <dl class={FIELDS_CLASS}>
@@ -125,6 +126,7 @@
               <div class="mt-2">
                 <Button
                   variant="secondary"
+                  size="compact"
                   onclick={() =>
                     (endTarget = { id: row.agent.id, name: row.agent.name })}
                 >
@@ -143,7 +145,7 @@
       Finished
     </h3>
     {#if snapshot.finished.length === 0}
-      <p class="text-sm text-mut">{NO_FINISHED_TEMPS_TEXT}</p>
+      <p class="text-ui text-mut">{NO_FINISHED_TEMPS_TEXT}</p>
     {:else}
       <ul class="flex flex-col gap-2">
         {#each snapshot.finished as entry (entry.id)}
@@ -157,7 +159,7 @@
                 ? `${entryId}-objective`
                 : `${entryId}-objective ${entryId}-report`}
             >
-              <h4 class="font-semibold break-words text-fg">
+              <h4 class="text-ui font-semibold break-words text-fg">
                 {entry.name}
               </h4>
               <dl class={FIELDS_CLASS}>
@@ -181,6 +183,7 @@
               <div class="mt-2">
                 <Button
                   variant="secondary"
+                  size="compact"
                   onclick={() => void dismiss(entry.id)}
                 >
                   Dismiss {entry.name}

@@ -17,6 +17,8 @@
     /** The current names of a card's project and assignee, or null. */
     projectNameOf: (card: Card) => string | null;
     assigneeNameOf: (card: Card) => string | null;
+    /** True under All projects, where a card names the project it is in. */
+    showProject: boolean;
     onopen: (cardId: string) => void;
     onedit: (cardId: string) => void;
     ondelete: (cardId: string) => void;
@@ -34,6 +36,7 @@
     isLoaded,
     projectNameOf,
     assigneeNameOf,
+    showProject,
     onopen,
     onedit,
     ondelete,
@@ -63,15 +66,15 @@
   aria-labelledby={headingId}
   ondragover={allowDrop}
   ondrop={drop}
-  class="flex min-w-0 flex-col gap-3 rounded-md border border-line bg-s1 p-3"
+  class="flex min-w-0 flex-col gap-2 rounded-[10px] border border-hair bg-card p-2"
 >
-  <h3 id={headingId} class="text-base font-semibold text-fg">
-    {column.label}{#if isLoaded}<span class="font-normal text-mut"
+  <h3 id={headingId} class="text-ui font-bold text-fg">
+    {column.label}{#if isLoaded}<span class="text-xs font-normal text-mut"
         >&nbsp;({cards.length})</span
       >{/if}
   </h3>
   {#if isLoaded && cards.length === 0}
-    <p class="text-sm text-mut">No cards.</p>
+    <p class="text-xs text-mut">No cards.</p>
   {/if}
   <ul class="flex flex-col gap-2">
     {#each cards as card (card.id)}
@@ -80,6 +83,7 @@
         description={placeText(cards, card)}
         projectName={projectNameOf(card)}
         assigneeName={assigneeNameOf(card)}
+        {showProject}
         onopen={() => onopen(card.id)}
         onedit={() => onedit(card.id)}
         ondelete={() => ondelete(card.id)}
@@ -92,7 +96,7 @@
     <button
       type="button"
       onclick={onadd}
-      class="min-h-11 w-full rounded-md px-2 text-left text-sm text-mut hover:bg-s2 hover:text-fg"
+      class="min-h-6 w-full rounded-md px-2 text-left text-ui text-mut hover:bg-s2 hover:text-fg"
     >
       <span aria-hidden="true">+&nbsp;</span>Add a card<span class="sr-only">
         to {column.label}</span

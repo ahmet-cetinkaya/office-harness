@@ -523,120 +523,129 @@
   button. -->
 {#snippet fromTemplateButton()}
   {#if oncreatefromtemplate !== undefined}
-    <Button variant="secondary" onclick={oncreatefromtemplate}>
+    <Button variant="secondary" size="compact" onclick={oncreatefromtemplate}>
       Create from template
     </Button>
   {/if}
 {/snippet}
 
-<section aria-labelledby="hierarchy-heading" class="flex flex-col gap-3">
-  <h2
-    id="hierarchy-heading"
-    tabindex="-1"
-    class="text-lg font-semibold text-fg"
-  >
-    Hierarchy
-  </h2>
-
-  {#if deleteResult !== null}
-    <p role="status" class="text-sm text-fg">{deleteResult}</p>
-  {/if}
-
-  {#if shownRefusal !== null}
-    <FailureMessage
-      lead="The hierarchy did not change."
-      message={shownRefusal}
-    />
-  {/if}
-
-  {#if snapshot.phase === "loading"}
-    <p role="status" class="text-mut">Loading the hierarchy.</p>
-  {:else if snapshot.phase === "failed"}
-    <FailureMessage
-      lead="The hierarchy did not load."
-      message={snapshot.failure ?? ""}
-    />
-    <div>
-      <Button variant="secondary" onclick={() => void controller.load()}>
-        Try again
-      </Button>
-    </div>
-  {:else if rows.length === 0}
-    {#if empty}
-      {@render empty()}
-    {:else}
-      <p class="text-mut">
-        The office has no CEO and no team. Create them to build the hierarchy.
-      </p>
+<section aria-labelledby="hierarchy-heading" class="flex flex-col">
+  <header class="flex h-10 items-center border-b border-hair px-3">
+    <h2 id="hierarchy-heading" tabindex="-1" class="text-ui font-bold text-fg">
+      Hierarchy
+    </h2>
+  </header>
+  <div class="flex flex-col gap-3 p-3">
+    {#if deleteResult !== null}
+      <p role="status" class="text-sm text-fg">{deleteResult}</p>
     {/if}
-    <div class="flex flex-wrap gap-3">
-      {@render fromTemplateButton()}
-      {#each allowedRolesAt({ kind: "office" }, snapshot.tree) as role (role)}
-        <Button onclick={() => openCreate(role)}>
-          Create {roleKindText(role)}
-        </Button>
-      {/each}
-    </div>
-  {:else}
-    <div class="flex flex-wrap gap-3">
-      {@render fromTemplateButton()}
-      {#each allowedRolesAt(placeOf(snapshot.tree, selectedAgentId), snapshot.tree) as role (role)}
+
+    {#if shownRefusal !== null}
+      <FailureMessage
+        lead="The hierarchy did not change."
+        message={shownRefusal}
+      />
+    {/if}
+
+    {#if snapshot.phase === "loading"}
+      <p role="status" class="text-mut">Loading the hierarchy.</p>
+    {:else if snapshot.phase === "failed"}
+      <FailureMessage
+        lead="The hierarchy did not load."
+        message={snapshot.failure ?? ""}
+      />
+      <div>
         <Button
-          variant={role === "ceo" ? "primary" : "secondary"}
-          onclick={() => openCreate(role)}
+          variant="secondary"
+          size="compact"
+          onclick={() => void controller.load()}
         >
-          Create {roleKindText(role)}
+          Try again
         </Button>
-      {/each}
-    </div>
-    <!--
+      </div>
+    {:else if rows.length === 0}
+      {#if empty}
+        {@render empty()}
+      {:else}
+        <p class="text-ui text-mut">
+          The office has no CEO and no team. Create them to build the hierarchy.
+        </p>
+      {/if}
+      <div class="flex flex-wrap items-center gap-2">
+        {@render fromTemplateButton()}
+        {#each allowedRolesAt({ kind: "office" }, snapshot.tree) as role (role)}
+          <Button size="compact" onclick={() => openCreate(role)}>
+            Create {roleKindText(role)}
+          </Button>
+        {/each}
+      </div>
+    {:else}
+      <div class="flex flex-wrap items-center gap-2">
+        {@render fromTemplateButton()}
+        {#each allowedRolesAt(placeOf(snapshot.tree, selectedAgentId), snapshot.tree) as role (role)}
+          <Button
+            variant={role === "ceo" ? "primary" : "secondary"}
+            size="compact"
+            onclick={() => openCreate(role)}
+          >
+            Create {roleKindText(role)}
+          </Button>
+        {/each}
+      </div>
+      <!--
       Each row is the key handler for its own key events, and the rows carry
       the one tab stop (roving tabindex), as the tree pattern asks.
     -->
-    <div
-      role="tree"
-      aria-labelledby="hierarchy-heading"
-      data-testid="hierarchy-tree"
-      class="flex flex-col"
-      bind:this={treeContainer}
-      onfocusin={ontreefocusin}
-      onfocusout={ontreefocusout}
-    >
-      {#each roots as root (root.id)}
-        <TreeRow
-          node={root}
-          {agentById}
-          {character}
-          {selectedAgentId}
-          {activeId}
-          {firstId}
-          {onactivate}
-          {onfocus}
-          {onkeydown}
-        />
-      {/each}
-    </div>
-    {#if actionRow !== null}
       <div
-        aria-labelledby="row-actions-heading"
-        class="flex flex-wrap gap-3"
-        role="group"
+        role="tree"
+        aria-labelledby="hierarchy-heading"
+        data-testid="hierarchy-tree"
+        class="flex flex-col"
+        bind:this={treeContainer}
+        onfocusin={ontreefocusin}
+        onfocusout={ontreefocusout}
       >
-        <h3 id="row-actions-heading" class="sr-only">
-          Actions for {actionRow.title}
-        </h3>
-        <Button variant="secondary" onclick={() => void ask("stop", actionRow)}>
-          Stop {actionRow.title}
-        </Button>
-        <Button
-          variant="secondary"
-          onclick={() => void ask("delete", actionRow)}
-        >
-          Delete {actionRow.title}
-        </Button>
+        {#each roots as root (root.id)}
+          <TreeRow
+            node={root}
+            {agentById}
+            {character}
+            {selectedAgentId}
+            {activeId}
+            {firstId}
+            {onactivate}
+            {onfocus}
+            {onkeydown}
+          />
+        {/each}
       </div>
+      {#if actionRow !== null}
+        <div
+          aria-labelledby="row-actions-heading"
+          class="flex flex-wrap items-center gap-2"
+          role="group"
+        >
+          <h3 id="row-actions-heading" class="sr-only">
+            Actions for {actionRow.title}
+          </h3>
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => void ask("stop", actionRow)}
+          >
+            Stop {actionRow.title}
+          </Button>
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() => void ask("delete", actionRow)}
+          >
+            Delete {actionRow.title}
+          </Button>
+        </div>
+      {/if}
     {/if}
-  {/if}
+  </div>
 </section>
 
 {#if createRole !== null}

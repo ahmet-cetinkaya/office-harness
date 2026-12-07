@@ -16,9 +16,9 @@
   let list = $state<HTMLElement | null>(null);
 
   const HEADING_ID = "notifications-heading";
-  const HEADING_CLASS = "text-xl font-semibold text-fg";
+  const HEADING_CLASS = "text-ui font-bold text-fg";
   const OPTION_CLASS =
-    "min-h-11 w-full rounded-md px-3 py-2 text-left text-sm text-fg hover:bg-s2";
+    "min-h-7 w-full px-3 text-left text-ui text-fg hover:bg-s2";
 
   function focusOption(step: number, from: HTMLElement): void {
     const buttons = [...(list?.querySelectorAll<HTMLElement>("button") ?? [])];
@@ -34,14 +34,16 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
-  <h2 id={HEADING_ID} tabindex="-1" class={HEADING_CLASS}>Notifications</h2>
+<section aria-labelledby={HEADING_ID} class="flex flex-col">
+  <header class="flex h-10 items-center border-b border-hair px-3">
+    <h2 id={HEADING_ID} tabindex="-1" class={HEADING_CLASS}>Notifications</h2>
+  </header>
   {#if rows.length === 0}
-    <p class="text-sm text-mut">No notification has arrived.</p>
+    <p class="px-3 pt-2 text-ui text-mut">No notification has arrived.</p>
   {:else}
-    <ul bind:this={list} class="flex flex-col gap-1">
+    <ul bind:this={list} class="flex flex-col">
       {#each rows as row (row.id)}
-        <li>
+        <li class="border-b border-hair">
           <button
             type="button"
             class={OPTION_CLASS}
@@ -53,7 +55,7 @@
         </li>
       {/each}
     </ul>
-    <p class="text-sm text-mut">
+    <p class="px-3 pt-2 text-xs text-mut">
       Enter or Space opens the focused notification.
     </p>
   {/if}

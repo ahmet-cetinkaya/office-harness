@@ -24,7 +24,11 @@
 </script>
 
 <section aria-labelledby={HEADING_ID} class="flex max-w-3xl flex-col gap-4">
-  <h2 id={HEADING_ID} tabindex="-1" class="text-xl font-semibold text-fg">
+  <h2
+    id={HEADING_ID}
+    tabindex="-1"
+    class="flex min-h-10 items-center text-ui font-bold text-fg"
+  >
     Settings
   </h2>
   <IdleSleepSection controller={store.sleep} />

@@ -43,7 +43,7 @@
 </script>
 
 <Dialog title="New team" {onclose}>
-  <form class="flex flex-col gap-4" onsubmit={submit}>
+  <form class="flex flex-col gap-3" onsubmit={submit}>
     <TextField
       label="Team name"
       hint="Up to 64 characters, unique in the office."

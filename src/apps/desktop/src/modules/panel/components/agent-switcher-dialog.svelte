@@ -21,7 +21,7 @@
 
   const id = $props.id();
   const OPTION_CLASS =
-    "min-h-11 w-full rounded-md px-3 py-2 text-left text-sm text-fg hover:bg-s2";
+    "min-h-7 w-full rounded-md px-3 text-left text-ui text-fg hover:bg-s2";
 
   let query = $state("");
   let filter = $state<HTMLInputElement | null>(null);
@@ -75,7 +75,9 @@
 
 <Dialog title="Find an agent" {onclose} initialFocus={filter}>
   <div class="flex flex-col gap-3">
-    <label for={id} class="text-sm font-medium text-fg"> Filter by name </label>
+    <label for={id} class="text-xs font-medium text-mut">
+      Filter by name
+    </label>
     <input
       {id}
       bind:this={filter}
@@ -87,12 +89,9 @@
       onkeydown={handleFilterKeys}
     />
     {#if matches.length === 0}
-      <p class="text-sm text-mut">No agent matches.</p>
+      <p class="text-xs text-mut">No agent matches.</p>
     {:else}
-      <ul
-        bind:this={options}
-        class="flex max-h-80 flex-col gap-1 overflow-y-auto"
-      >
+      <ul bind:this={options} class="flex max-h-80 flex-col overflow-y-auto">
         {#each matches as agent (agent.id)}
           <li>
             <button
@@ -107,7 +106,7 @@
         {/each}
       </ul>
     {/if}
-    <p class="text-sm text-mut">
+    <p class="text-xs text-mut">
       Enter opens the first match. Escape closes the switcher.
     </p>
   </div>
