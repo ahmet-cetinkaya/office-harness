@@ -56,6 +56,7 @@
   const SCROLLBACK_LINES = 10_000;
   // The shell sets this on the root from the system theme.
   const LIGHT_THEME = "light";
+  const HELP_ID = "terminal-help";
   const FUNCTION_KEY = /^F\d{1,2}$/;
 
   let host: HTMLDivElement;
@@ -70,6 +71,7 @@
 
   $effect(() => {
     terminalInput?.setAttribute("aria-label", `Terminal of ${agentName}`);
+    terminalInput?.setAttribute("aria-describedby", HELP_ID);
   });
 
   onMount(() => {
@@ -284,32 +286,6 @@
 </script>
 
 <section aria-label="Terminal" class="flex min-h-0 flex-1 flex-col gap-2">
-  <!-- One compact line, so the terminal gets the height: the heading keeps
-       its id and full name as the focus target, the note follows it. -->
-  <div class="flex flex-wrap items-baseline gap-x-3 text-sm">
-    <h3
-      id="terminal-heading"
-      tabindex="-1"
-      aria-label="Terminal, {agentName}"
-      class="font-semibold text-fg"
-    >
-      Terminal
-    </h3>
-    <p class="text-mut">
-      {#if isAsleep}
-        The agent is asleep. The terminal shows the output of its last session.
-      {:else if !isRunning}
-        The agent is stopped. The terminal shows the output of its last session.
-      {:else if hasShortcuts}
-        Typing goes to <strong class="text-fg">{agentName}</strong>. Every key
-        goes to the agent except the app shortcuts;
-        <kbd class="font-mono font-medium text-fg">{focusLabel}</kbd> returns to the
-        app.
-      {:else}
-        Opening the terminal.
-      {/if}
-    </p>
-  </div>
   {#if sleep !== undefined}
     <WakePanel controller={sleep} {agentId} {isAsleep} />
   {/if}
@@ -331,4 +307,19 @@
     aria-label={`Live terminal of ${agentName}`}
     class="min-h-96 flex-1 overflow-hidden rounded-md bg-term p-2"
   ></div>
+  <!-- One muted line under the terminal, so the terminal gets the height. -->
+  <p id={HELP_ID} class="text-xs text-mut">
+    {#if isAsleep}
+      The agent is asleep. The terminal shows the output of its last session.
+    {:else if !isRunning}
+      The agent is stopped. The terminal shows the output of its last session.
+    {:else if hasShortcuts}
+      Typing goes to <strong class="text-fg">{agentName}</strong>. Every key
+      goes to the agent except the app shortcuts;
+      <kbd class="font-mono font-medium text-fg">{focusLabel}</kbd> returns to the
+      app.
+    {:else}
+      Opening the terminal.
+    {/if}
+  </p>
 </section>

@@ -46,6 +46,8 @@
   const NO_PROJECT_TEXT = "none";
   const NO_ROLE_TEXT = "no role";
   const PROJECT_FOLDER_TEXT = "the project folder";
+  /** Program, project, and role and parent: the line items before the folder. */
+  const SUBLINE_ITEMS = 3;
 
   const office = $derived(store.office.snapshot);
   const isRunning = $derived(isActive(agent.status));
@@ -64,6 +66,13 @@
       text: agent.working_folder ?? PROJECT_FOLDER_TEXT,
     },
   ]);
+
+  const subline = $derived(
+    lineItems
+      .slice(0, SUBLINE_ITEMS)
+      .map((item) => item.text)
+      .join(" · "),
+  );
 
   let tabList = $state<HTMLElement | null>(null);
   let isSettingsDirty = $state(false);
@@ -112,6 +121,7 @@
     isBusy={office.isBusy}
     isOnHold={hold !== null}
     {holdFailure}
+    {subline}
     onhold={() => void showHoldResult(store.hold.holdAgent(agent.id))}
     onrelease={() => void showHoldResult(store.hold.releaseAgent(agent.id))}
     onstop={() => void store.office.controller.stopAgent(agent.id)}
@@ -164,7 +174,10 @@
     {:else if tab === "details"}
       <DetailsTab {store} {agent} {hold} summary={lineItems} />
     {:else if tab === "settings"}
-      <SettingsTab {store} {agent} bind:isDirty={isSettingsDirty} />
+      <!-- Keyed so a switch to another agent starts the tab's state afresh. -->
+      {#key agent.id}
+        <SettingsTab {store} {agent} bind:isDirty={isSettingsDirty} />
+      {/key}
     {:else}
       <FileBrowser client={store.office.client} agentId={agent.id} />
     {/if}
