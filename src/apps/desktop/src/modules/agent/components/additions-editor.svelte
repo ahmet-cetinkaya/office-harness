@@ -31,6 +31,15 @@
     isDirty = $bindable(false),
   }: Props = $props();
 
+  const hasAdditions = (view: AdditionsView): boolean =>
+    view.flags.length > 0 ||
+    view.env.length > 0 ||
+    view.startup_prompt !== null;
+
+  // Open at the start when something is saved, so that the saved values and
+  // the next-session note show; the person's own toggling wins afterwards.
+  // svelte-ignore state_referenced_locally
+  let isOpen = $state(hasAdditions(additions));
   let flagsText = $state("");
   let environmentText = $state("");
   let promptText = $state("");
@@ -70,10 +79,11 @@
   }
 </script>
 
+<h3 class="text-lg font-semibold text-fg">Office additions</h3>
 <form aria-label="Office additions" onsubmit={save}>
-  <details class="rounded-md border border-line">
-    <summary class="min-h-11 cursor-pointer px-3 py-2">
-      <h3 class="inline text-lg font-semibold text-fg">Office additions</h3>
+  <details bind:open={isOpen} class="rounded-md border border-line">
+    <summary class="min-h-11 cursor-pointer px-3 py-2 text-fg">
+      Edit additions
     </summary>
     <div class="flex flex-col gap-4 border-t border-line p-3">
       <p class="text-sm text-mut">

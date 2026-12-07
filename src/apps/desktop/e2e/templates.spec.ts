@@ -650,7 +650,6 @@ test("an agent's details show a variable without a value as no value", async ({
 
   await page.getByRole("button", { name: "Ada, stopped" }).click();
   await openAgentTab(page, "Settings");
-  await page.getByRole("heading", { name: "Office additions" }).click();
 
   const saved = page.getByRole("region", {
     name: "Saved environment variables",
@@ -682,7 +681,6 @@ test("an agent's details show every saved variable, even two with one name", asy
 
   await page.getByRole("button", { name: "Ada, stopped" }).click();
   await openAgentTab(page, "Settings");
-  await page.getByRole("heading", { name: "Office additions" }).click();
 
   const saved = page.getByRole("region", {
     name: "Saved environment variables",
