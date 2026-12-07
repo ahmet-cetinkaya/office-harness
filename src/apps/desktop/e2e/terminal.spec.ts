@@ -249,9 +249,9 @@ test("a deleted agent closes the terminal with a message", async ({ page }) => {
   );
 
   await expect(page.getByText("The agent was deleted.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /^Terminal, / })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("group", { name: /^Live terminal of / }),
+  ).toHaveCount(0);
   await expect
     .poll(async () =>
       (await terminalRequests(page)).some(

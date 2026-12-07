@@ -69,7 +69,6 @@
         )
       : null}
     isBusy={office.isBusy}
-    isStopping={office.stoppingAgentIds.has(agent.id)}
     isOnHold={hold !== null}
     holdNote={automaticHoldText(hold)}
     onstart={() => void controller.startAgent(agent.id)}

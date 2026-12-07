@@ -10,12 +10,7 @@
     isWakeBusy,
     type SleepController,
   } from "../../sleep";
-  import {
-    isActive,
-    shownStatusText,
-    statusSourceText,
-    type Agent,
-  } from "../models/agent";
+  import { isActive, statusSourceText, type Agent } from "../models/agent";
   import {
     confirmationText,
     needsConfirmation,
@@ -37,8 +32,6 @@
     /** Who created the temp, as text; null for an agent that is not a temp. */
     creatorName?: string | null;
     isBusy: boolean;
-    /** True while the stop request of this agent is open. */
-    isStopping: boolean;
     /** True while the agent is on hold (0007). */
     isOnHold: boolean;
     /** Why the office held the agent by itself, or null for a hold by the user. */
@@ -61,7 +54,6 @@
     projectName,
     creatorName = null,
     isBusy,
-    isStopping,
     isOnHold,
     holdNote,
     onstart,
@@ -114,11 +106,6 @@
     <dl
       class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-fg"
     >
-      <dt class="font-medium">Status</dt>
-      <dd>
-        <!-- A live region, so a screen reader hears "Stopping" at once. -->
-        <span role="status">{shownStatusText(agent, isStopping)}</span>
-      </dd>
       {#if sourceText !== null}
         <dt class="font-medium">Status source</dt>
         <dd>{sourceText}</dd>
@@ -127,10 +114,6 @@
         <dt class="font-medium">Hold</dt>
         <dd>{AGENT_ON_HOLD_TEXT}{holdNote === null ? "" : `. ${holdNote}`}</dd>
       {/if}
-      <dt class="font-medium">Command</dt>
-      <dd class="break-all">{agent.command}</dd>
-      <dt class="font-medium">Working folder</dt>
-      <dd class="break-all">{agent.working_folder ?? "The project folder"}</dd>
       {#if projectName !== null}
         <dt class="font-medium">Project</dt>
         <dd>{projectName}</dd>
@@ -181,13 +164,17 @@
       <Button variant="secondary" onclick={onsaveastemplate}>
         Save as template
       </Button>
-      <Button
-        variant="danger"
+    </div>
+    <!-- Apart from the harmless actions, so a slip does not land on it. -->
+    <div class="flex flex-wrap gap-3 border-t border-hair pt-3">
+      <button
+        type="button"
+        class="min-h-11 rounded-md border border-bad bg-card px-4 text-sm font-medium text-bad hover:bg-bad-bg disabled:opacity-60"
         disabled={isBusy}
         onclick={() => ask({ kind: "delete" })}
       >
         Delete agent
-      </Button>
+      </button>
     </div>
   </header>
 
