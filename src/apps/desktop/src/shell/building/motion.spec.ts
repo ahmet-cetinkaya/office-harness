@@ -229,6 +229,7 @@ describe("trackInView", () => {
       node: {
         setAttribute: (name: string, value: string) =>
           attributes.set(name, value),
+        closest: () => null,
       } as unknown as HTMLElement,
     };
   }

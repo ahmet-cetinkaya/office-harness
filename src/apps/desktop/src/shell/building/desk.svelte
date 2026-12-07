@@ -41,11 +41,20 @@
   let isPointerOver = $state(false);
   let isDismissed = $state(false);
   const timing = $derived(motionTimingOf(desk.agentId));
-  const plateTone = $derived(isSelected ? "bg-pri text-pri-ink" : "bg-plate");
-  const ringTone = $derived(
-    desk.hasNeedsYou ? "border-dashed border-acc" : "border-transparent",
+  const plateTone = $derived(
+    isSelected
+      ? "border-pri bg-pri text-pri-ink"
+      : "border-plate-line bg-plate text-fg",
   );
-  const mutedTone = $derived(isSelected ? "" : "text-mut");
+  // The ring lies outside the plate, so that the plate keeps its 34 px.
+  const ringTone = $derived(
+    desk.hasNeedsYou
+      ? "outline-2 outline-offset-2 outline-acc outline-dashed"
+      : "",
+  );
+  const statusTone = $derived(
+    desk.hasNeedsYou && !isSelected ? "font-semibold text-acc" : "",
+  );
   const isCardShown = $derived((isFocused || isPointerOver) && !isDismissed);
 
   // The card stays inside the building view, so its place is measured once it
@@ -100,7 +109,7 @@
     tabindex={isTabStop ? 0 : -1}
     aria-label={accessibleName(facts)}
     aria-current={isSelected ? "true" : undefined}
-    class="flex w-32 scroll-mt-(--pinned-height,0px) flex-col items-center gap-0.5 rounded-md p-1 text-xs text-fg hover:bg-glass"
+    class="flex w-max max-w-35 min-w-24 scroll-mt-(--pinned-height,0px) flex-col items-center gap-0.5 rounded-md p-1 text-xs text-fg hover:bg-glass"
     onfocus={() => {
       isFocused = true;
       onfocusdesk(desk.agentId);
@@ -114,7 +123,7 @@
     onclick={(event) => onopen(desk.agentId, event.currentTarget)}
   >
     <span
-      class="relative block h-25 w-full"
+      class="relative block h-25 w-24 shrink-0"
       style:--motion-delay="-{timing.delaySeconds}s"
       style:--bob-period="{timing.bobSeconds}s"
     >
@@ -122,22 +131,26 @@
       <span class="absolute top-0 left-1/2 block w-24 -translate-x-1/2">
         <Character command={desk.agent.command} status={desk.agent.status} />
         {#if desk.hasNeedsYou}
-          <svg
-            class="absolute -top-1 -right-4 h-6 w-6 text-acc"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-            data-sign="bell"
+          <span
+            class="absolute top-0 -right-3 grid h-5 w-5 place-items-center rounded-full bg-acc text-acc-ink"
           >
-            <path
-              d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm0 18a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z"
-            />
-          </svg>
+            <svg
+              class="h-3 w-3"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+              data-sign="bell"
+            >
+              <path
+                d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm0 18a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z"
+              />
+            </svg>
+          </span>
         {/if}
       </span>
     </span>
     <span
-      class="flex w-full flex-col rounded-md border-2 px-1.5 py-0.5 text-left {plateTone} {ringTone}"
+      class="flex h-[34px] w-max max-w-full min-w-[91px] flex-col rounded-[5px] border px-2 text-left leading-4 {plateTone} {ringTone}"
       data-sign={desk.hasNeedsYou ? "ring" : undefined}
     >
       <span class="flex min-w-0 items-center gap-1 font-mono font-semibold">
@@ -154,14 +167,12 @@
         {/if}
         <span class="min-w-0 truncate" data-plate-name>{desk.name}</span>
         {#if desk.tag !== null}
-          <span class="shrink-0 font-normal {mutedTone}">
-            {desk.tag}
-          </span>
+          <span class="shrink-0">{desk.tag}</span>
         {/if}
       </span>
-      <span class="flex items-start gap-1 {mutedTone}">
+      <span class="flex items-center gap-1 whitespace-nowrap {statusTone}">
         <svg
-          class="mt-0.5 shrink-0"
+          class="shrink-0"
           width={GLYPH_SIZE}
           height={GLYPH_SIZE}
           viewBox="0 0 {GLYPH_SIZE} {GLYPH_SIZE}"

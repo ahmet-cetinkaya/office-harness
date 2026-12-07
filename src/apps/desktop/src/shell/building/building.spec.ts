@@ -7,6 +7,7 @@ import type { HierarchyTree, HierarchyTreeTeam } from "../../modules/hierarchy";
 import type { NeedsYouItem } from "../../modules/needs-you";
 import {
   buildBuilding,
+  floorCaption,
   NO_TEAM_FLOOR_LABEL,
   type Building,
   type BuildingInput,
@@ -420,5 +421,19 @@ describe("Needs you", () => {
     expect(building.floors.every((floor) => floor.needsYouCount === 0)).toBe(
       true,
     );
+  });
+});
+
+describe("floorCaption", () => {
+  test("names the floor number, the agents, and who needs you", () => {
+    const [ceoFloor] = build({
+      agents: [agent("ceo")],
+      tree: treeOf("ceo", []),
+      needsYou: [item("ceo")],
+    }).floors;
+    expect(floorCaption(ceoFloor)).toEqual({
+      summary: "Floor 1 · 1 agent",
+      needsYou: "1 need you",
+    });
   });
 });
