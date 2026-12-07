@@ -58,7 +58,7 @@
   bind:this={dialog}
   aria-labelledby={titleId}
   oncancel={closeOnEscape}
-  class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-lg border border-line bg-s1 p-[18px] text-fg backdrop:bg-scrim`}
+  class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-lg border border-line bg-s1 p-[18px] text-fg`}
 >
   <div class={`flex flex-col gap-3 ${size === "wide" ? "h-full" : ""}`}>
     <h2 id={titleId} class="text-[17px] font-[650] [overflow-wrap:anywhere]">

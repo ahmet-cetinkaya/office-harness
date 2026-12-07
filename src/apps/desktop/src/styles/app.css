@@ -63,7 +63,6 @@
   --color-pot-t: var(--pot-t);
   --color-pot-f: var(--pot-f);
   --color-leaf: var(--leaf);
-  --color-scrim: var(--scrim);
 }
 
 /*
@@ -82,5 +81,14 @@
     color: var(--fg);
     font-size: 12.5px;
     line-height: 1.45;
+  }
+
+  /*
+   * A literal colour, not a token: ::backdrop does not inherit custom
+   * properties in WebKit before Safari 17.4, so an older WebKitGTK on Linux
+   * would show no dim. The dim is the same in both themes.
+   */
+  dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.6);
   }
 }
