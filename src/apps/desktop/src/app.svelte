@@ -18,7 +18,7 @@
     PanelView,
     SettingsView,
   } from "./modules/panel";
-  import { isActive } from "./modules/agent";
+  import { isActive, type Agent } from "./modules/agent";
   import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import {
@@ -41,11 +41,13 @@
     TemplatesView,
   } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
+  import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
   import { createLastViewWriter } from "./shell/last-view-writer";
   import { restoreLastView } from "./shell/restore-last-view";
   import { createShowOpenedAgent } from "./shell/show-opened-agent";
+  import { shortWait } from "./shell/short-wait";
   import Window from "./shell/window.svelte";
   import { createWindowStore } from "./shell/window-store.svelte";
   import { originOf, toLastView } from "./shell/window-state";
@@ -250,6 +252,10 @@
   }
 </script>
 
+{#snippet character(agent: Agent)}
+  <Character command={agent.command} status={agent.status} />
+{/snippet}
+
 {#snippet middle(building: Building)}
   {#if boardSnapshot.notice !== null}
     <div class="mx-auto flex max-w-6xl flex-col gap-3 px-6 pt-6">
@@ -299,7 +305,12 @@
           onprojectchoice={panel.setProjectChoice}
         />
       {:else if shownView === "needs-you"}
-        <NeedsYouView store={panel} />
+        <NeedsYouView
+          store={panel}
+          onopen={openFrom("needs-you-item")}
+          {character}
+          {shortWait}
+        />
       {:else if shownView === "team"}
         <HierarchyView
           controller={hierarchy}
@@ -307,6 +318,7 @@
           projects={panel.office.snapshot.projects}
           selectedAgentId={panel.office.snapshot.selectedAgentId}
           onselect={actions.select}
+          {character}
           oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
         />
       {:else if shownView === "templates"}

@@ -44,6 +44,8 @@
     /** The agent the details pane shows, if any. */
     selectedAgentId: string | null;
     onselect: (agentId: string) => void;
+    /** The drawing of an agent's character, which the shell owns. */
+    character: Snippet<[Agent]>;
     /** Shown while the office has no tree content at all. */
     empty?: Snippet;
     /** Opens the create-from-template dialog (0009). Absent: no button. */
@@ -56,6 +58,7 @@
     projects,
     selectedAgentId,
     onselect,
+    character,
     empty,
     oncreatefromtemplate,
   }: Props = $props();
@@ -354,6 +357,7 @@
   const roots = $derived.by(() =>
     buildHierarchy(snapshot.tree, agents, projects, collapsedIds),
   );
+  const agentById = $derived(new Map(agents.map((agent) => [agent.id, agent])));
   const firstId = $derived(roots.length > 0 ? roots[0].id : null);
 
   function collapse(id: string): void {
@@ -593,7 +597,7 @@
       role="tree"
       aria-labelledby="hierarchy-heading"
       data-testid="hierarchy-tree"
-      class="flex flex-col gap-1"
+      class="flex flex-col"
       bind:this={treeContainer}
       onfocusin={ontreefocusin}
       onfocusout={ontreefocusout}
@@ -601,6 +605,8 @@
       {#each roots as root (root.id)}
         <TreeRow
           node={root}
+          {agentById}
+          {character}
           {selectedAgentId}
           {activeId}
           {firstId}

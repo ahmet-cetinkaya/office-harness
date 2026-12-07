@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import type { Agent } from "../../agent";
   import {
     INITIAL_NEEDS_YOU,
     NeedsYouSection,
@@ -15,9 +17,13 @@
 
   interface Props {
     store: PanelStore;
+    /** Opens the item's agent in the agent region; the control is its origin. */
+    onopen: (agentId: string, control: HTMLElement) => void;
+    character: Snippet<[Agent]>;
+    shortWait: (wait: string) => string;
   }
 
-  let { store }: Props = $props();
+  let { store, onopen, character, shortWait }: Props = $props();
 
   const office = $derived(store.office.snapshot);
 
@@ -47,5 +53,9 @@
   {rows}
   count={rows.length}
   {jumpOffText}
+  agents={office.agents}
+  {onopen}
+  {character}
+  {shortWait}
   ondismiss={store.needsYou.dismiss}
 />

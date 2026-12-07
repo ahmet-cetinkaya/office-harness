@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { EMPTY_TEXT, type NeedsYouRow } from "../models/needs-you";
   import type { DismissFailure } from "../state/needs-you-controller";
+  import type { Agent } from "../../agent";
 
   interface Props {
     rows: NeedsYouRow[];
@@ -11,10 +13,27 @@
     count: number;
     /** Why the jump has no keys, while another shortcut holds them. */
     jumpOffText: string | null;
+    /** The agents of the office, for the character before each name. */
+    agents: readonly Agent[];
+    /** Opens the item's agent in the agent region; the control is its origin. */
+    onopen: (agentId: string, control: HTMLElement) => void;
+    /** The drawing of an agent's character, which the shell owns. */
+    character: Snippet<[Agent]>;
+    /** The wait text in the few characters a row has room for. */
+    shortWait: (wait: string) => string;
     ondismiss: (agentId: string) => Promise<DismissFailure>;
   }
 
-  let { rows, count, jumpOffText, ondismiss }: Props = $props();
+  let {
+    rows,
+    count,
+    jumpOffText,
+    agents,
+    onopen,
+    character,
+    shortWait,
+    ondismiss,
+  }: Props = $props();
 
   const HEADING_ID = "needs-you-heading";
 
@@ -24,6 +43,8 @@
   let expandedAgentIds = $state<string[]>([]);
   let failure = $state<DismissFailure>(null);
   let heading = $state<HTMLHeadingElement | null>(null);
+
+  const agentById = $derived(new Map(agents.map((agent) => [agent.id, agent])));
 
   const reportId = (agentId: string) => `needs-you-report-${agentId}`;
   const isExpanded = (agentId: string) => expandedAgentIds.includes(agentId);
@@ -63,54 +84,71 @@
   {#if rows.length === 0}
     <p class="text-mut">{EMPTY_TEXT}</p>
   {:else}
-    <ul class="flex max-h-72 flex-col gap-2 overflow-y-auto">
+    <ul class="flex max-h-72 flex-col overflow-y-auto">
       {#each rows as row (row.agentId)}
-        <li>
+        {@const agent = agentById.get(row.agentId)}
+        <li class="border-b border-line last:border-b-0">
           <div
             role="group"
             aria-label={row.label}
             aria-describedby={row.reportText === null
               ? undefined
               : reportId(row.agentId)}
-            class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm text-fg"
+            class="flex flex-col px-2 py-1 text-sm text-fg hover:bg-s2"
           >
-            <span class="flex flex-col">
-              <span class="font-medium">{row.agentName}</span>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {#if agent !== undefined}
+                <span class="block w-5 shrink-0">
+                  {@render character(agent)}
+                </span>
+              {/if}
+              <span class="font-mono font-medium">{row.agentName}</span>
+              <span class="text-acc">{row.event}</span>
               {#if row.projectName !== null}
                 <span class="text-mut">project {row.projectName}</span>
               {/if}
-              <span>{row.event}</span>
-              {#if row.reportText !== null}
-                <span
-                  id={reportId(row.agentId)}
-                  class={[
-                    "break-words whitespace-pre-line",
-                    !isExpanded(row.agentId) && "line-clamp-3",
-                  ]}>{row.reportText}</span
+              <span aria-hidden="true" class="ml-auto text-xs text-mut"
+                >{shortWait(row.wait)}</span
+              >
+              {#if agent !== undefined}
+                <Button
+                  variant="secondary"
+                  onclick={(event) => onopen(row.agentId, event.currentTarget)}
                 >
-                {#if row.isReportLong}
-                  <button
-                    type="button"
-                    aria-expanded={isExpanded(row.agentId)}
-                    aria-controls={reportId(row.agentId)}
-                    onclick={() => toggleReport(row.agentId)}
-                    class="min-h-11 self-start rounded-md px-2 text-sm font-medium text-pri underline"
-                  >
-                    {isExpanded(row.agentId)
-                      ? LESS_REPORT_TEXT
-                      : WHOLE_REPORT_TEXT}
-                  </button>
-                {/if}
+                  <span aria-hidden="true">Open</span>
+                  <span class="sr-only">Open {row.agentName}</span>
+                </Button>
               {/if}
-              <span class="text-mut">{row.wait}</span>
-            </span>
-            <Button
-              variant="secondary"
-              onclick={() => void dismiss(row.agentId)}
-            >
-              <span aria-hidden="true">Dismiss</span>
-              <span class="sr-only">Dismiss {row.agentName}</span>
-            </Button>
+              <Button
+                variant="secondary"
+                onclick={() => void dismiss(row.agentId)}
+              >
+                <span aria-hidden="true">Dismiss</span>
+                <span class="sr-only">Dismiss {row.agentName}</span>
+              </Button>
+            </div>
+            {#if row.reportText !== null}
+              <span
+                id={reportId(row.agentId)}
+                class={[
+                  "break-words whitespace-pre-line",
+                  !isExpanded(row.agentId) && "line-clamp-3",
+                ]}>{row.reportText}</span
+              >
+              {#if row.isReportLong}
+                <button
+                  type="button"
+                  aria-expanded={isExpanded(row.agentId)}
+                  aria-controls={reportId(row.agentId)}
+                  onclick={() => toggleReport(row.agentId)}
+                  class="min-h-11 self-start rounded-md px-2 text-sm font-medium text-pri underline"
+                >
+                  {isExpanded(row.agentId)
+                    ? LESS_REPORT_TEXT
+                    : WHOLE_REPORT_TEXT}
+                </button>
+              {/if}
+            {/if}
           </div>
         </li>
       {/each}
