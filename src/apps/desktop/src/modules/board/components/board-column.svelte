@@ -1,6 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import Button from "$shared/ui/button.svelte";
   import {
     placeText,
     type Card,
@@ -90,8 +89,14 @@
     {/each}
   </ul>
   <div data-add-column={column.status}>
-    <Button variant="secondary" onclick={onadd}>
-      Add a card to {column.label}
-    </Button>
+    <button
+      type="button"
+      onclick={onadd}
+      class="min-h-11 w-full rounded-md px-2 text-left text-sm text-mut hover:bg-s2 hover:text-fg"
+    >
+      <span aria-hidden="true">+&nbsp;</span>Add a card<span class="sr-only">
+        to {column.label}</span
+      >
+    </button>
   </div>
 </section>

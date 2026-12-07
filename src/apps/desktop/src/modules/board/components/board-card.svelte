@@ -6,6 +6,7 @@
     columnLabel,
     moveTargets,
     neighbourStatus,
+    shortChangerText,
     type Card,
     type CardStatus,
   } from "../models/board";
@@ -132,18 +133,39 @@
   onkeydown={handleKeydown}
   class="flex flex-col gap-2 rounded-md border border-line bg-card p-3"
 >
-  <button
-    type="button"
-    bind:this={titleButton}
-    {...{ [CARD_TITLE_ATTRIBUTE]: card.id }}
-    aria-describedby={descriptionId}
-    onclick={open}
-    dir="auto"
-    class="min-h-11 rounded-md text-left text-sm font-medium [overflow-wrap:anywhere] text-fg hover:underline"
-  >
-    {card.title}
-  </button>
-  <div id={descriptionId} class="flex flex-col gap-1 text-sm text-mut">
+  <div class="flex items-start gap-1">
+    <button
+      type="button"
+      bind:this={titleButton}
+      {...{ [CARD_TITLE_ATTRIBUTE]: card.id }}
+      aria-describedby={descriptionId}
+      onclick={open}
+      dir="auto"
+      class="min-h-11 min-w-0 flex-1 rounded-md text-left text-sm font-medium [overflow-wrap:anywhere] text-fg hover:underline"
+    >
+      {card.title}
+    </button>
+    <button
+      type="button"
+      bind:this={actionsButton}
+      onclick={() => (isMenuOpen = !isMenuOpen)}
+      class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md text-mut hover:bg-s2 hover:text-fg"
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        class="size-4"
+        fill="currentColor"
+      >
+        <circle cx="3" cy="8" r="1.5" />
+        <circle cx="8" cy="8" r="1.5" />
+        <circle cx="13" cy="8" r="1.5" />
+      </svg>
+      <span class="sr-only">Actions for {card.title}</span>
+    </button>
+  </div>
+  <!-- The words of the card for assistive tech; the line below shows them short. -->
+  <div id={descriptionId} class="sr-only">
     <p>{description}</p>
     {#if projectName !== null}<p dir="auto">Project: {projectName}</p>{/if}
     {#if assigneeName !== null}<p dir="auto">
@@ -151,15 +173,17 @@
       </p>{/if}
     <p dir="auto">{changerText(card.changer)}</p>
   </div>
-  <div>
-    <Button
-      variant="secondary"
-      bind:element={actionsButton}
-      onclick={() => (isMenuOpen = !isMenuOpen)}
-    >
-      Actions<span class="sr-only"> for {card.title}</span>
-    </Button>
-  </div>
+  <p
+    aria-hidden="true"
+    dir="auto"
+    class="flex flex-wrap gap-x-1 text-xs text-mut"
+  >
+    {#if assigneeName !== null}
+      <span class="font-medium text-fg">{assigneeName}</span>
+      <span>&middot;</span>
+    {/if}
+    <span>{shortChangerText(card.changer)}</span>
+  </p>
   {#if isMenuOpen}
     <ul id={menuId} class="flex flex-col gap-2">
       <li><Button variant="secondary" onclick={open}>Open</Button></li>

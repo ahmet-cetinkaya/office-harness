@@ -25,7 +25,10 @@
 <section aria-label="Office hold" class="flex flex-col gap-2">
   <div class="flex flex-wrap items-center gap-3">
     {#if isOfficeHeld}
-      <p class="text-sm font-semibold text-fg">
+      <p
+        class="inline-flex min-h-9 items-center gap-2 rounded-md border border-acc bg-card px-3 text-sm font-semibold text-acc"
+      >
+        <span aria-hidden="true" class="size-2 rounded-full bg-acc"></span>
         {OFFICE_ON_HOLD_TEXT}
       </p>
     {/if}

@@ -214,6 +214,18 @@ export function changerText(changer: Changer): string {
   }
 }
 
+/** The muted recency line of a card: who last changed it, in few words. */
+export function shortChangerText(changer: Changer): string {
+  switch (changer.kind) {
+    case "person":
+      return "by you";
+    case "agent":
+      return `by ${changer.name}`;
+    case "office":
+      return "by the office";
+  }
+}
+
 export function savedText(title: string, fields: readonly string[]): string {
   return fields.length === 0
     ? `${title}, nothing to change`
