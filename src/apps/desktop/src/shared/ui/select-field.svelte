@@ -29,7 +29,7 @@
 </script>
 
 <div class="flex flex-col gap-1">
-  <label for={id} class="text-sm font-medium text-fg">{label}</label>
+  <label for={id} class="text-ui font-semibold text-fg">{label}</label>
   <select
     {id}
     bind:value

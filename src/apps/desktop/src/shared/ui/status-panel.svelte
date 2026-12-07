@@ -10,7 +10,7 @@
   let { title, children }: Props = $props();
 </script>
 
-<section class="mx-auto flex max-w-xl flex-col gap-4 p-6">
-  <h1 class="text-2xl font-semibold text-fg">{title}</h1>
+<section class="mx-auto flex max-w-xl flex-col gap-3 p-4">
+  <h1 class="text-[13px] font-bold text-fg">{title}</h1>
   {@render children()}
 </section>
