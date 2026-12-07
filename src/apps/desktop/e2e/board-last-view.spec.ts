@@ -61,7 +61,7 @@ test("the Agents view shows again after the board, and the board is never stored
   await page.waitForTimeout(WRITE_WINDOW_MS);
   await openView(page, "Agents");
   await expect(
-    page.getByRole("heading", { name: "office-harness" }),
+    page.getByRole("heading", { name: "Agents", level: 1 }),
   ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);

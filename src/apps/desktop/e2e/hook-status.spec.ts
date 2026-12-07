@@ -100,6 +100,7 @@ test("the list says asks permission or compacting next to the status", async ({
 }) => {
   await openOffice(page, { agents: [agent(EXACT)] });
   const row = page.getByRole("button", { name: /^Ada, working/ });
+  const rowText = page.getByRole("row").filter({ has: row });
   await expect(row).toHaveAccessibleName("Ada, working");
 
   const withHook = (hook: AgentHook) =>
@@ -114,11 +115,11 @@ test("the list says asks permission or compacting next to the status", async ({
     );
   await withHook({ ...EXACT, compacting: true });
   await expect(row).toHaveAccessibleName("Ada, working, compacting");
-  await expect(row).toContainText("working, compacting");
+  await expect(rowText).toContainText("working, compacting");
 
   await withHook({ ...EXACT, compacting: true, ask_open: true });
   await expect(row).toHaveAccessibleName("Ada, working, asks permission");
-  await expect(row).toContainText("working, asks permission");
+  await expect(rowText).toContainText("working, asks permission");
   await expectNoSeriousViolations(page);
 
   await page.evaluate(() =>

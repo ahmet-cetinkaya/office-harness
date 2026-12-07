@@ -79,9 +79,12 @@ function pushTask(page: Page, text: string, setAt = Date.now()) {
   );
 }
 
-/** The row of Ada in the list, found by its visible text, not its name. */
+/** The table row of Ada, found by its button; the row holds the visible text. */
 function row(page: Page) {
-  return page.getByRole("button", { name: /^Ada/ }).first();
+  return page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: /^Ada/ }) })
+    .first();
 }
 
 test.describe("task line", () => {
@@ -94,9 +97,9 @@ test.describe("task line", () => {
     await expect(row(page)).toContainText(
       "Task given 0 min ago: Fix the login form",
     );
-    await expect(row(page)).toHaveAccessibleName(
-      /Task given 0 min ago: Fix the login form/,
-    );
+    await expect(
+      page.getByRole("button", { name: /^Ada/ }).first(),
+    ).toHaveAccessibleName(/Task given 0 min ago: Fix the login form/);
     await expectNoSeriousViolations(page);
   });
 

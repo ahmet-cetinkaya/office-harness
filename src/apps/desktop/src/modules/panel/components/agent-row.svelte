@@ -3,6 +3,9 @@
   import { listStatusText, taskRowText, type Agent } from "../../agent";
   import { AGENT_ON_HOLD_TEXT } from "../../hold";
   import { spaceSelect } from "$shared/ui/space-select";
+  import { GLYPH_SIZE, statusGlyphPath } from "$shared/ui/status-glyph";
+  import { WIDE_COLUMN } from "./agent-columns";
+  import { roleText } from "../../hierarchy";
   import { hierarchyText, type AgentHierarchy } from "../models/panel";
 
   interface Props {
@@ -30,6 +33,14 @@
     onopen,
     onselect,
   }: Props = $props();
+
+  const STATUS_TONES: Record<string, string> = {
+    working: "text-ok",
+    waiting_for_input: "text-acc",
+    failed: "text-bad",
+    interrupted: "text-bad",
+  };
+  const MUTED_TONE = "text-mut";
 
   const space = spaceSelect(() => onselect(agent.id));
 
@@ -67,38 +78,78 @@
     ].join(", "),
   );
 
-  const base =
-    "flex min-h-11 w-full flex-col items-start rounded-md border border-line px-3 py-2 text-left text-sm text-fg hover:bg-s2 aria-[current=true]:bg-s2 aria-[current=true]:ring-2 aria-[current=true]:ring-pri";
+  const tone = $derived(STATUS_TONES[agent.status] ?? MUTED_TONE);
+
+  // Elements in the row that act on their own; a click on one of them is not
+  // a click on the row.
+  const OWN_CONTROLS = "button, a, input, select, textarea, label";
+  let nameButton = $state<HTMLButtonElement>();
+
+  // The whole row opens the agent. The click is handled here, not by an
+  // overlay on the name button, because WebKit did not apply position:relative
+  // to table rows until 2026, so an overlay spanned the whole table there.
+  function openFromRow(event: MouseEvent): void {
+    const target = event.target;
+    const isOnOwnControl =
+      target instanceof Element && target.closest(OWN_CONTROLS) !== null;
+    if (isOnOwnControl || nameButton === undefined) return;
+    onopen(agent.id, nameButton);
+  }
+
+  // Below the md width the project and the last lines stack under the name
+  // (the row is a flex box then) instead of leaving the list.
+  const cell = "px-3 py-1.5 align-middle max-md:py-0.5";
+  const stackedCell = `${cell} max-md:block max-md:w-full max-md:truncate`;
+  const wideCell = `${cell} ${WIDE_COLUMN} whitespace-nowrap`;
 </script>
 
-<li>
-  <button
-    type="button"
-    data-agent-id={agent.id}
-    aria-label={entryName}
-    aria-current={isSelected ? "true" : undefined}
-    class={base}
-    onclick={(event) => onopen(agent.id, event.currentTarget)}
-    {...space}
-  >
-    <span class="flex w-full flex-wrap items-center gap-x-2">
-      <span class="font-medium">{agent.name}</span>
-      {#if projectName !== null}
-        <span class="text-mut">project {projectName}</span>
-      {/if}
-      <span class="text-mut">{listStatusText(agent, isStopping)}</span>
+<!-- The name button below is the keyboard way in; this click is the pointer's. -->
+<tr
+  class="cursor-pointer border-b border-rowline last:border-b-0 hover:bg-s2 has-[[aria-current=true]]:bg-s2 max-md:flex max-md:flex-wrap max-md:items-center max-md:py-1"
+  onclick={openFromRow}
+>
+  <td class={cell}>
+    <button
+      bind:this={nameButton}
+      type="button"
+      data-agent-id={agent.id}
+      aria-label={entryName}
+      aria-current={isSelected ? "true" : undefined}
+      class="font-mono font-medium text-fg"
+      onclick={(event) => onopen(agent.id, event.currentTarget)}
+      {...space}
+    >
+      {agent.name}
+    </button>
+  </td>
+  <td class={cell}>
+    <span class="whitespace-nowrap">
+      <svg
+        class="inline-block align-text-bottom {tone}"
+        width={GLYPH_SIZE}
+        height={GLYPH_SIZE}
+        viewBox="0 0 {GLYPH_SIZE} {GLYPH_SIZE}"
+        fill="currentColor"
+        fill-rule="evenodd"
+        aria-hidden="true"
+      >
+        <path d={statusGlyphPath(agent.status)} />
+      </svg>
+      {listStatusText(agent, isStopping)}
       {#if isOnHold}
-        <span class="font-medium text-fg">{AGENT_ON_HOLD_TEXT}</span>
-      {/if}
-      {#if hierarchyLine !== ""}
-        <span class="text-mut">{hierarchyLine}</span>
+        <span class="font-medium">{AGENT_ON_HOLD_TEXT}</span>
       {/if}
     </span>
-    {#if agent.last_line !== null}
-      <span class="line-clamp-1 text-mut">{agent.last_line}</span>
-    {/if}
+  </td>
+  <td class="{wideCell} text-mut">
+    {hierarchy.role === null ? "" : roleText(hierarchy.role)}
+  </td>
+  <td class="{wideCell} text-mut">{hierarchy.teamName ?? ""}</td>
+  <td class="{stackedCell} text-mut">{projectName ?? ""}</td>
+  <td class="{stackedCell} w-full md:max-w-0 truncate text-mut">
+    {agent.last_line ?? ""}
     {#if taskRow !== null}
-      <span class="line-clamp-1 text-mut">{taskRow}</span>
+      <span class="block truncate">{taskRow}</span>
     {/if}
-  </button>
-</li>
+  </td>
+</tr>

@@ -110,7 +110,7 @@ test("All projects lists the agents of every project and the agent without one",
 }) => {
   await openPanel(page);
 
-  const list = page.getByRole("region", { name: "Agents" }).getByRole("list");
+  const list = page.getByRole("region", { name: "Agents" }).getByRole("table");
   await expect(
     list.getByRole("button", { name: "Ada, project Site, working" }),
   ).toBeVisible();
@@ -120,7 +120,7 @@ test("All projects lists the agents of every project and the agent without one",
   await expect(
     list.getByRole("button", { name: "Cy, waiting for input" }),
   ).toBeVisible();
-  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByRole("row")).toHaveCount(4);
 
   await expectNoSeriousViolationsAtBothWidths(page);
 });
@@ -131,7 +131,7 @@ test("one project shows only its own agents, and All projects brings the rest ba
   await openPanel(page);
 
   await chooseProject(page, "Site");
-  const list = page.getByRole("region", { name: "Agents" }).getByRole("list");
+  const list = page.getByRole("region", { name: "Agents" }).getByRole("table");
   await expect(
     list.getByRole("button", { name: "Ada, project Site, working" }),
   ).toBeVisible();
@@ -143,7 +143,7 @@ test("one project shows only its own agents, and All projects brings the rest ba
   ).toHaveCount(0);
 
   await chooseProject(page, "All projects");
-  await expect(list.getByRole("listitem")).toHaveCount(3);
+  await expect(list.getByRole("row")).toHaveCount(4);
 });
 
 test("an empty project says so and offers to create an agent", async ({
@@ -223,7 +223,7 @@ test("a row names the agent, its project, its status, and its role and team", as
 }) => {
   await openPanel(page, { hierarchy: TEAM_TREE });
 
-  const list = page.getByRole("region", { name: "Agents" }).getByRole("list");
+  const list = page.getByRole("region", { name: "Agents" }).getByRole("table");
   await expect(
     list.getByRole("button", { name: "Ada, project Site, working, CEO" }),
   ).toBeVisible();
@@ -253,7 +253,7 @@ test("a row without a role and team leaves them out of the name", async ({
 }) => {
   await openPanel(page);
 
-  const list = page.getByRole("region", { name: "Agents" }).getByRole("list");
+  const list = page.getByRole("region", { name: "Agents" }).getByRole("table");
   await expect(
     list.getByRole("button", { name: "Ada, project Site, working" }),
   ).toHaveAttribute("aria-label", "Ada, project Site, working");
@@ -268,6 +268,45 @@ test("the last output line shows on the row", async ({ page }) => {
   });
 
   await expect(page.getByText("Building the project")).toBeVisible();
+});
+
+test("a click on any cell of the first row opens that agent, and a click on the search field opens none", async ({
+  page,
+}) => {
+  await openPanel(page);
+
+  const firstRow = page.getByRole("row").nth(1);
+  await expect(firstRow.getByRole("button")).toHaveAccessibleName(/^Ada,/);
+  await firstRow.getByRole("cell").nth(1).click();
+  await expect(firstRow.getByRole("button")).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
+  await expect(terminalInput(page, "Ada")).toBeFocused();
+
+  await openView(page, "Office");
+  await openView(page, "Agents");
+  await page.getByLabel("Search agents").click();
+  await expect(page.locator("[aria-current=true][data-agent-id]")).toHaveCount(
+    1,
+  );
+  await expect(page.getByLabel("Search agents")).toBeFocused();
+});
+
+test("below 768 px the project and the last line stack under the name", async ({
+  page,
+}) => {
+  await openPanel(page, {
+    agents: [agent({ project_id: "project-site", last_line: "Building" })],
+  });
+  await page.setViewportSize({ width: 720, height: 800 });
+
+  const firstRow = page
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: /^Ada,/ }) });
+  await expect(firstRow.getByText("Site", { exact: true })).toBeVisible();
+  await expect(firstRow.getByText("Building")).toBeVisible();
+  await page.setViewportSize(DESKTOP);
 });
 
 test("a status and a line change update the row in place and keep the selection and focus", async ({
