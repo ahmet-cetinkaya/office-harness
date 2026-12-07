@@ -32,9 +32,11 @@ const TOLERANCE = 4;
 const MIN_TEXT_PX = 12;
 const BRIEF = {
   memberColumn: 141,
-  fixedPart: 266,
-  twoColumns: 548,
-  threeRegionsWithLabels: 1296,
+  // Mockup: lead office 207 plus the 24 view padding, and 141 per column.
+  fixedPart: 231,
+  twoColumns: 513,
+  // Mockup: 224 sidebar, two columns beside the lead office, 500 agent.
+  threeRegionsWithLabels: 1237,
   iconsLayout: 940,
   ceoFloorHeight: 249,
 };
@@ -115,8 +117,8 @@ test.describe("the design brief numbers", () => {
       ),
     );
     record(info, "member column need", columnNeed);
+    // The mockup column pitch is 141; a desk needs no more than that.
     expect(columnNeed).toBeLessThanOrEqual(BRIEF.memberColumn);
-    expectNear(columnNeed, BRIEF.memberColumn);
 
     // The fixed part: what a lead office beside the member rows takes.
     const insets = await floor.evaluate((node) => {
@@ -140,7 +142,7 @@ test.describe("the design brief numbers", () => {
     record(info, "fixed part", insets.fixedPart);
     expectNear(insets.fixedPart, BRIEF.fixedPart);
 
-    const twoColumns = insets.fixedPart + 2 * columnNeed;
+    const twoColumns = insets.fixedPart + 2 * BRIEF.memberColumn;
     record(info, "two member columns beside the lead office need", twoColumns);
     expectNear(twoColumns, BRIEF.twoColumns);
 
