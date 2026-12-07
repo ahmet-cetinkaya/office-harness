@@ -54,8 +54,8 @@ impl PersonInput {
         &self.waits
     }
 
-    /// Replaces the typing pause for every clone; tests shorten it. The
-    /// first call stays.
+    /// Sets the typing pause for every clone; tests shorten it. Only the
+    /// first call counts, and later calls change nothing.
     pub fn set_typing_pause(&self, typing_pause: Duration) {
         let _ = self.typing_pause.set(typing_pause);
     }

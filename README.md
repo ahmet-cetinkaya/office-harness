@@ -38,7 +38,7 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 
 ## Keyboard shortcuts
 
-Every shortcut can be changed in Settings, under Shortcuts. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys.
+Every shortcut can be changed in Settings, under Shortcuts. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+digit` defaults take the digit-argument keys (`Alt+0` to `Alt+9`) away from shells such as bash inside agents; you can change them in Settings > Shortcuts.
 
 | Action | Linux and Windows | macOS |
 | --- | --- | --- |
