@@ -14,7 +14,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::{Instant, timeout_at};
 use wire::{ErrorCode, Event, Request, Response};
 
-use super::agent_requests::AgentGateway;
+use super::agent_requests::{AgentGateway, STOPPING_MESSAGE};
 use super::event_hub::EventHub;
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::ScheduleLabels;
@@ -243,6 +243,13 @@ fn is_changed_by_person(code: ErrorCode) -> bool {
     matches!(code, ErrorCode::Conflict | ErrorCode::NotFound)
 }
 
+/// True when the fallback start was refused because the server is stopping.
+/// That is no result of the agent: no hold is kept that the person would have
+/// to clear after the restart.
+fn is_server_stopping(code: ErrorCode, refusal: &str) -> bool {
+    matches!(code, ErrorCode::Refused) && refusal == STOPPING_MESSAGE
+}
+
 /// Starts the agents one after another and watches each start on a task of
 /// its own (0013 D3), so a slow check never delays the next start.
 pub async fn run_resume(context: ResumeContext, order: Vec<AgentId>) {
@@ -426,7 +433,9 @@ impl ResumeContext {
         let mut statuses = self.events.subscribe();
         let fresh = match self.fall_back(agent_id, &first).await {
             Ok(fresh) => fresh,
-            Err((code, _)) if is_changed_by_person(code) => {
+            Err((code, refusal))
+                if is_changed_by_person(code) || is_server_stopping(code, &refusal) =>
+            {
                 return self.publish(flow, agent_id, &first.settled());
             }
             Err((_, refusal)) => {
