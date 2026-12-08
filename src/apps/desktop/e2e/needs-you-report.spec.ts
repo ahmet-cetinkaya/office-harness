@@ -154,6 +154,24 @@ test.describe("a report in the Needs you section", () => {
     ).toHaveCount(0);
   });
 
+  test("a report that grows past the clamp with the same box height gets the toggle", async ({
+    page,
+  }) => {
+    await openPanel(page);
+    await sendReport(page, "agent-ada", "info", "one\ntwo\nthree");
+    const section = needsYouSection(page);
+    await expect(section).toContainText("three");
+    await expect(
+      section.getByRole("button", { name: SHOW_WHOLE_NAME }),
+    ).toHaveCount(0);
+
+    await sendReport(page, "agent-ada", "info", "one\ntwo\nthree\nfour\nfive");
+
+    await expect(
+      section.getByRole("button", { name: SHOW_WHOLE_NAME }),
+    ).toBeVisible();
+  });
+
   test("the toggle shows a focus ring and does not open the terminal", async ({
     page,
   }) => {
