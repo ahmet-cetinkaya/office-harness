@@ -82,8 +82,9 @@ struct Inner {
     /// The port of the server's listener, known once it is bound.
     port: OnceLock<u16>,
     /// The programs that answered a version with hooks, for the server's
-    /// life. A failed or slow probe, or a version without hooks, is not kept,
-    /// so the next start asks again and sees an update.
+    /// life. A failed probe, or a version without hooks, is not kept, so the
+    /// next start asks again and sees an update. A probe that timed out is
+    /// asked again after `SLOW_PROGRAM_PAUSE`.
     hook_programs: Mutex<HashSet<String>>,
     /// When each program last timed out, so it is not asked again for a while.
     slow_programs: Mutex<HashMap<String, Instant>>,

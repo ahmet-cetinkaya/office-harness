@@ -253,7 +253,9 @@ test.describe("the Secrets section", () => {
     });
 
     await expect(
-      section.getByText("No secret is saved, but the store key is still kept."),
+      section.getByText(
+        "No secret is saved, but the store may still keep its key.",
+      ),
     ).toBeVisible();
     await section.getByRole("button", { name: "Reset…" }).click();
     await section.getByRole("button", { name: "Reset the store" }).click();

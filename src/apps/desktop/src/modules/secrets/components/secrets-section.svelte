@@ -172,8 +172,8 @@
           Reads and saves are refused while the store is locked. If the key is
           gone, reset the store and save the secrets again.
         {:else}
-          No secret is saved, but the store key is still kept. Reset the store
-          to remove the key; a new key is made at the next save.
+          No secret is saved, but the store may still keep its key. Reset the
+          store to remove it; a new key is made at the next save.
         {/if}
       </p>
       {#if isResetting}

@@ -220,7 +220,9 @@ impl SecretService {
         }
         // The key is gone, so the reset happened: a custody mark that cannot
         // be cleared is told in the outcome, and the record keeps the reset.
-        // A reset repeated later finishes the clearing.
+        // A reset repeated later finishes the clearing. The storage error
+        // is dropped on purpose: the outcome has no room for its text, which
+        // can name a path.
         let key_left = self
             .ports
             .store
