@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -78,8 +78,10 @@ struct Inner {
     log: ServerLog,
     /// The port of the server's listener, known once it is bound.
     port: OnceLock<u16>,
-    /// The version that each program answered, for the server's life.
-    versions: Mutex<HashMap<String, Option<[u32; 3]>>>,
+    /// The programs that answered a version with hooks, for the server's
+    /// life. A failed or slow probe, or a version without hooks, is not kept,
+    /// so the next start asks again and sees an update.
+    hook_programs: Mutex<HashSet<String>>,
     /// The session whose file each running agent has.
     sessions: Mutex<HashMap<AgentId, String>>,
 }
@@ -99,7 +101,7 @@ impl StatusHookFiles {
                 settings,
                 log,
                 port: OnceLock::new(),
-                versions: Mutex::default(),
+                hook_programs: Mutex::default(),
                 sessions: Mutex::default(),
             }),
         }
@@ -304,23 +306,21 @@ impl StatusHookFiles {
     }
 
     fn supports_hooks(&self, program: &str, environment: &[(String, String)]) -> bool {
-        let known = self
-            .inner
-            .versions
+        if self.hook_programs().contains(program) {
+            return true;
+        }
+        let supports = probe_version(program, environment).is_some_and(has_hooks);
+        if supports {
+            self.hook_programs().insert(program.to_owned());
+        }
+        supports
+    }
+
+    fn hook_programs(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.inner
+            .hook_programs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get(program)
-            .copied();
-        let version = known.unwrap_or_else(|| {
-            let probed = probe_version(program, environment);
-            self.inner
-                .versions
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(program.to_owned(), probed);
-            probed
-        });
-        version.is_some_and(|version| version >= MIN_HOOK_VERSION)
     }
 }
 
@@ -339,6 +339,11 @@ fn settings_file_text(port: u16, session_id: &str) -> String {
         .map(|event| ((*event).to_owned(), json!([{"hooks": [hook.clone()]}])))
         .collect();
     json!({ "hooks": hooks }).to_string()
+}
+
+/// True for a version whose CLI sends the status hooks.
+fn has_hooks(version: [u32; 3]) -> bool {
+    version >= MIN_HOOK_VERSION
 }
 
 /// Runs `<program> --version` and reads the first `major.minor.patch` of its

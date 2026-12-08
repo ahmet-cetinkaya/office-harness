@@ -188,6 +188,29 @@ mod files {
         assert_eq!(missing.note, NOTE_OLD_VERSION);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_or_old_probe_is_asked_again_at_the_next_start() {
+        let fixture = fixture();
+        let program = program_answering(&fixture.folder, "no version");
+        let silent = fixture
+            .files
+            .plan(&StatusHooksRequest::Wanted, "s1", &program, &[]);
+        assert_eq!(silent.note, NOTE_OLD_VERSION);
+
+        program_answering(&fixture.folder, "2.1.100 (Claude Code)");
+        let old = fixture
+            .files
+            .plan(&StatusHooksRequest::Wanted, "s2", &program, &[]);
+        assert_eq!(old.note, NOTE_OLD_VERSION);
+
+        program_answering(&fixture.folder, "2.1.322 (Claude Code)");
+        let updated = fixture
+            .files
+            .plan(&StatusHooksRequest::Wanted, "s3", &program, &[]);
+        assert_eq!(updated.note, NOTE_FIRST_REPORT);
+    }
+
     #[test]
     fn a_file_and_its_secret_live_until_the_session_ends() {
         let fixture = fixture();
