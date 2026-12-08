@@ -13,7 +13,6 @@ pub enum NeedsYouClearReason {
     Resumed,
     /// The agent went to `stopped`.
     Stopped,
-    AgentDeleted,
     /// An agent hold was released. It clears an automatic hold and the hold of
     /// a failed resume only, and never an item that holds a report.
     HoldReleased,
@@ -22,7 +21,7 @@ pub enum NeedsYouClearReason {
 impl NeedsYouClearReason {
     pub(super) const fn clears(self, item: &NeedsYouItem) -> bool {
         match self {
-            Self::TerminalOpened | Self::Stopped | Self::AgentDeleted => true,
+            Self::TerminalOpened | Self::Stopped => true,
             Self::Resumed => item.report.is_none(),
             Self::HoldReleased => {
                 item.report.is_none()

@@ -8,6 +8,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use agent_application::commands::create_agent::NEEDS_REPOSITORY;
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     CreatedWorktree, FailureReporter, WorktreeCreate, WorktreeError, WorktreeInfo, WorktreeManager,
@@ -43,7 +44,6 @@ const REPOSITORY_HASH_CHARS: usize = 8;
 const OWNED_DEPTH: usize = 2;
 /// Starts each log line of a place whose links were not made.
 const LINK_FAILURE_PREFIX: &str = "dependency links: ";
-const NEEDS_REPOSITORY: &str = "own worktree needs a git repository";
 const DATA_FOLDER_INSIDE: &str = "the office data folder is inside this repository";
 /// The undo of a create removes even the locked worktree of an interrupted
 /// `worktree add`.

@@ -35,8 +35,8 @@ pub struct TreeRow {
 /// `SecondCeo` when a CEO exists; `SecondLead` when the placement's team
 /// already holds a lead; `LeadsAnotherTeam` when the agent already leads a
 /// different team; `ParentNotFound` when the parent is not in the
-/// tree; `RoleNotAllowed` naming the allowed roles; `Cycle` and `TooDeep`
-/// for a chain that cannot exist.
+/// tree; `RoleNotAllowed` naming the allowed roles; `Cycle` for a chain
+/// that cannot exist.
 pub fn check_placement(tree: &[TreeRow], placement: Placement) -> Result<(), HierarchyError> {
     match placement.role {
         Role::Ceo => check_ceo(tree, placement.agent_id),

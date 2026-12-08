@@ -92,8 +92,8 @@ impl OffReason {
     }
 }
 
-/// A directive that the person set to go to one agent, or to a new temp, at
-/// due times.
+/// A directive that its maker (the person, or a CEO or team lead agent under
+/// 0035) set to go to one agent, or to a new temp, at due times.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Schedule {
     pub id: ScheduleId,

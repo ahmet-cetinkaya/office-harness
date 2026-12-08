@@ -49,7 +49,7 @@
   let liveAnnouncement = $state<string | null>(null);
 
   // Each change of an agent's status is announced once, here, whatever views
-  // have a tab (0032/FR-005). The office's agents are compared with the last
+  // have a tab (0005/FR-008). The office's agents are compared with the last
   // ones seen, so a change is found however it arrives. Each text takes its
   // own turn, so that a snapshot with two changes speaks both.
   let knownStatuses: KnownStatuses = new Map();

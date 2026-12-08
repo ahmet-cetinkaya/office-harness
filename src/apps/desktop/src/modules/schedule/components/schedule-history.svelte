@@ -26,7 +26,7 @@
 <Dialog title={`History of ${schedule.name}`} size="wide" {onclose}>
   <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
     <h3 class="text-ui font-semibold text-fg">Changes</h3>
-    <p class="text-ui text-mut">The last 20 changes, newest first.</p>
+    <p class="text-ui text-mut">The last 50 changes, newest first.</p>
     {#if history !== null && !history.isLoading && history.failure === null}
       {#if history.changes.length === 0}
         <p class="text-ui text-mut">{NO_CHANGES_TEXT}</p>
