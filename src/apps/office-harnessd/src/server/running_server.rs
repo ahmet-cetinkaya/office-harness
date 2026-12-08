@@ -510,7 +510,9 @@ impl Server {
             log.clone(),
         );
         services.orphan_sweep.spawn(&events);
-        idle_sleeper(services, &agents, log, &options).spawn(stopping.clone());
+        let sleeper = idle_sleeper(services, &agents, log, &options);
+        agents.connect_idle_setting(sleeper.setting());
+        sleeper.spawn(stopping.clone());
         let temps = temp_gateway(services, &agents, &temp_hooks, log, &options, &stopping);
         let schedules = schedule_gateway(
             services,

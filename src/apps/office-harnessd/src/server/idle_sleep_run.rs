@@ -28,40 +28,90 @@ const SLEEP_REQUEST: &str = "agent.sleep";
 const OWN_REQUEST_ID: u32 = 0;
 const SETTING_OFF: u32 = 0;
 
-/// What the task remembers between two rounds.
-struct RoundState {
-    /// The idle time the last round saw, in minutes; `None` before the
-    /// first round.
-    seen_minutes: Option<u32>,
+/// The idle time last seen and the moment it last changed.
+struct SeenSetting {
+    /// The idle time last seen, in minutes; `None` before the first look.
+    minutes: Option<u32>,
     /// The last time the setting changed, or the server start (Terms: Idle
     /// since).
     changed_at: Instant,
-    /// Agents whose sleep failed, with the moment (FR-009).
-    failed: HashMap<AgentId, Instant>,
 }
 
-impl RoundState {
+impl SeenSetting {
     fn new(started_at: Instant) -> Self {
         Self {
-            seen_minutes: None,
+            minutes: None,
             changed_at: started_at,
-            failed: HashMap::new(),
         }
     }
 
-    /// The idle time in force after this round's look at the setting, or
-    /// `None` while it is off.
+    /// The idle time in force after this look at the setting, or `None`
+    /// while it is off.
     fn observe(&mut self, minutes: u32, minute: Duration) -> Option<IdleRule> {
-        if self.seen_minutes.is_some_and(|seen| seen != minutes) {
+        if self.minutes.is_some_and(|seen| seen != minutes) {
             self.changed_at = Instant::now();
         }
-        self.seen_minutes = Some(minutes);
+        self.minutes = Some(minutes);
         (minutes != SETTING_OFF).then(|| IdleRule {
             idle_time: minute * minutes,
             counted_from: self.changed_at,
         })
     }
+}
 
+/// The idle setting in force. The settings request applies a kept change
+/// through it at once (FR-001), so a turn off and on between two rounds
+/// still restarts the count, and a round stops before its next sleep once
+/// the setting changed. Clones share one setting.
+#[derive(Clone)]
+pub struct IdleSetting {
+    gate: Arc<IdleSleepGate>,
+    /// The length of one minute of the setting; tests shorten it.
+    minute: Duration,
+    seen: Arc<Mutex<SeenSetting>>,
+}
+
+impl IdleSetting {
+    fn new(gate: Arc<IdleSleepGate>, minute: Duration) -> Self {
+        Self {
+            gate,
+            minute,
+            seen: Arc::new(Mutex::new(SeenSetting::new(Instant::now()))),
+        }
+    }
+
+    /// Applies the idle time that is stored now, in minutes.
+    pub fn apply(&self, minutes: u32) {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        self.gate.set_rule(seen.observe(minutes, self.minute));
+    }
+
+    /// Reads the stored idle time and applies it in one step, so a change
+    /// that the settings request applies meanwhile is not undone by an older
+    /// read.
+    fn load_and_apply<E>(&self, load: impl FnOnce() -> Result<u32, E>) -> Result<u32, E> {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let minutes = load()?;
+        self.gate.set_rule(seen.observe(minutes, self.minute));
+        Ok(minutes)
+    }
+
+    /// True while `minutes` is still the idle time in force.
+    fn is_in_force(&self, minutes: u32) -> bool {
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.minutes == Some(minutes)
+    }
+}
+
+/// What the task remembers between two rounds.
+#[derive(Default)]
+struct RoundState {
+    /// Agents whose sleep failed, with the moment (FR-009). A turn off
+    /// keeps them: only a prompted wait after the failure frees an agent.
+    failed: HashMap<AgentId, Instant>,
+}
+
+impl RoundState {
     /// True while a failed sleep still bars the agent: it has had no
     /// prompted wait since the failure (FR-009). Once it has, the normal
     /// check counts the idle time from that wait.
@@ -85,8 +135,7 @@ pub struct IdleSleeper {
     store: Arc<dyn AgentStore>,
     agents: AgentGateway,
     tick: Duration,
-    /// The length of one minute of the setting; tests shorten it.
-    minute: Duration,
+    setting: IdleSetting,
     log: ServerLog,
     state: Arc<Mutex<RoundState>>,
 }
@@ -103,15 +152,21 @@ impl IdleSleeper {
         log: ServerLog,
     ) -> Self {
         Self {
+            setting: IdleSetting::new(Arc::clone(&gate), minute),
             gate,
             settings,
             store,
             agents,
             tick,
-            minute,
             log,
-            state: Arc::new(Mutex::new(RoundState::new(Instant::now()))),
+            state: Arc::default(),
         }
+    }
+
+    /// The idle setting that the settings request applies a change through.
+    #[must_use]
+    pub fn setting(&self) -> IdleSetting {
+        self.setting.clone()
     }
 
     /// Runs until the server stops: `stopping` turns true or its sender is
@@ -141,18 +196,20 @@ impl IdleSleeper {
     /// for at most one stop grace time.
     fn round(&self) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let minutes = match self.settings.load() {
-            Ok(settings) => settings.idle_sleep_minutes,
+        let loaded = self.setting.load_and_apply(|| {
+            self.settings
+                .load()
+                .map(|settings| settings.idle_sleep_minutes)
+        });
+        let minutes = match loaded {
+            Ok(minutes) => minutes,
             Err(error) => {
                 return self
                     .log
                     .error(&format!("idle sleep cannot read the settings: {error}"));
             }
         };
-        let rule = state.observe(minutes, self.minute);
-        self.gate.set_rule(rule);
-        if rule.is_none() {
-            state.failed.clear();
+        if minutes == SETTING_OFF {
             return;
         }
         let agents = match self.store.list() {
@@ -167,6 +224,11 @@ impl IdleSleeper {
             .iter()
             .filter(|agent| agent.status == AgentStatus::WaitingForInput);
         for agent in idle {
+            if !self.setting.is_in_force(minutes) {
+                // The person changed the setting during this round; the next
+                // round sleeps by the new one.
+                return;
+            }
             if state.bars(agent.id, self.gate.last_prompted_wait(agent.id))
                 || self.gate.blocking_reason(agent.id).is_some()
             {
