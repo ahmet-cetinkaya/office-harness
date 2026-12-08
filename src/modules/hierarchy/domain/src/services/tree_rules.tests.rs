@@ -189,8 +189,8 @@ fn a_lead_sits_under_the_ceo_when_one_exists() {
         ),
         Err(HierarchyError::RoleNotAllowed {
             child: Role::Lead,
-            parent: Role::Ceo,
-            allowed: "lead".to_owned()
+            parent: Some(Role::Lead),
+            allowed: "member".to_owned()
         })
     );
 }
@@ -214,8 +214,8 @@ fn a_member_needs_a_lead_parent() {
         ),
         Err(HierarchyError::RoleNotAllowed {
             child: Role::Member,
-            parent: Role::Lead,
-            allowed: "member".to_owned()
+            parent: Some(Role::Ceo),
+            allowed: "lead".to_owned()
         })
     );
     assert_eq!(
@@ -388,5 +388,74 @@ fn a_looped_tree_terminates_instead_of_hanging() {
     assert!(
         started.elapsed() < bound,
         "the walks must end quickly, not spin"
+    );
+}
+
+#[test]
+fn a_refusal_names_the_parent_that_was_chosen_and_what_it_allows() {
+    let ids = fixed_ids();
+    let fresh = AgentId::from_u128(9);
+    let team = TeamId::from_u128(10);
+    // A member under the CEO: the CEO is named, with the lead it allows.
+    let under_ceo = check_placement(
+        &tree(),
+        placement(fresh, Role::Member, Some(ids.ceo), Some(team)),
+    )
+    .unwrap_err();
+    assert_eq!(
+        under_ceo.to_string(),
+        "a member cannot sit under a ceo; allowed under it: lead"
+    );
+    // A member under another member: nothing is allowed there.
+    let member = AgentId::from_u128(11);
+    let mut rows = tree();
+    rows.push(TreeRow {
+        agent_id: member,
+        name: "Mia".to_owned(),
+        role: Some(Role::Member),
+        parent_agent_id: Some(ids.lead_a),
+        team_id: Some(team),
+    });
+    assert_eq!(
+        check_placement(
+            &rows,
+            placement(fresh, Role::Member, Some(member), Some(team))
+        )
+        .unwrap_err()
+        .to_string(),
+        "a member cannot sit under a member; allowed under it: none"
+    );
+    // A parent outside the hierarchy holds no role.
+    rows.last_mut().unwrap().role = None;
+    assert_eq!(
+        check_placement(
+            &rows,
+            placement(fresh, Role::Member, Some(member), Some(team))
+        )
+        .unwrap_err()
+        .to_string(),
+        "a member cannot sit under an agent without a role; allowed under it: none"
+    );
+}
+
+#[test]
+fn a_second_ceo_refusal_names_the_roles_left() {
+    let fresh = AgentId::from_u128(9);
+    let message = check_placement(&tree(), placement(fresh, Role::Ceo, None, None))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        message.ends_with("; allowed instead: lead, member"),
+        "{message}"
+    );
+}
+
+#[test]
+fn the_ceo_cannot_become_a_lead() {
+    let ids = fixed_ids();
+    let team = TeamId::from_u128(12);
+    assert_eq!(
+        check_placement(&tree(), placement(ids.ceo, Role::Lead, None, Some(team))),
+        Err(HierarchyError::Cycle)
     );
 }

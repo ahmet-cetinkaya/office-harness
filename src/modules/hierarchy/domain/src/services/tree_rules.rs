@@ -65,13 +65,14 @@ fn check_lead(tree: &[TreeRow], placement: Placement) -> Result<(), HierarchyErr
     if let Some(parent_id) = placement.parent_agent_id {
         let parent = row_of(tree, parent_id)?;
         if parent.role != Some(Role::Ceo) {
-            return Err(role_not_allowed(Role::Lead, Role::Ceo));
+            return Err(role_not_allowed(Role::Lead, parent.role));
         }
     }
+    // The CEO itself cannot become a lead: its parent would be itself.
     if let Some(parent) = ceo_of(tree)
         && parent.agent_id == placement.agent_id
     {
-        return Err(role_not_allowed(Role::Lead, Role::Ceo));
+        return Err(HierarchyError::Cycle);
     }
     // One team per lead: a lead placed on another team is refused, not
     // moved, so its old team never keeps a stale seat and its members never
@@ -111,7 +112,7 @@ fn check_member(tree: &[TreeRow], placement: Placement) -> Result<(), HierarchyE
     }
     let parent = row_of(tree, parent_id)?;
     if parent.role != Some(Role::Lead) {
-        return Err(role_not_allowed(Role::Member, Role::Lead));
+        return Err(role_not_allowed(Role::Member, parent.role));
     }
     // A member's team is its lead's team (A6); the caller passes none.
     if let Some(team) = placement.team_id
@@ -236,13 +237,19 @@ fn non_empty_name_of(row: &TreeRow) -> String {
     }
 }
 
-fn role_not_allowed(child: Role, parent: Role) -> HierarchyError {
-    let allowed = parent
-        .allowed_child_roles()
-        .iter()
-        .map(std::string::ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(", ");
+/// The refusal for a child role under the parent that was actually chosen,
+/// naming the roles allowed under that parent ("none" when no role is).
+fn role_not_allowed(child: Role, parent: Option<Role>) -> HierarchyError {
+    let allowed_roles = parent.map_or(&[][..], Role::allowed_child_roles);
+    let allowed = if allowed_roles.is_empty() {
+        "none".to_owned()
+    } else {
+        allowed_roles
+            .iter()
+            .map(std::string::ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     HierarchyError::RoleNotAllowed {
         child,
         parent,
