@@ -1129,7 +1129,11 @@ async fn assert_an_agent_acting_on_itself_is_refused_and_recorded(kind: &str, na
 /// (FR-008, FR-009).
 #[tokio::test]
 async fn an_agent_starting_itself_over_agent_call_is_refused_and_recorded() {
-    assert_an_agent_acting_on_itself_is_refused_and_recorded("agent.start", "start").await;
+    Box::pin(assert_an_agent_acting_on_itself_is_refused_and_recorded(
+        "agent.start",
+        "start",
+    ))
+    .await;
 }
 
 /// An agent that sends itself a new task over agent-call is refused and the
@@ -1137,14 +1141,22 @@ async fn an_agent_starting_itself_over_agent_call_is_refused_and_recorded() {
 /// (FR-008, FR-009).
 #[tokio::test]
 async fn an_agent_tasking_itself_over_agent_call_is_refused_and_recorded() {
-    assert_an_agent_acting_on_itself_is_refused_and_recorded("agent.new_task", "new_task").await;
+    Box::pin(assert_an_agent_acting_on_itself_is_refused_and_recorded(
+        "agent.new_task",
+        "new_task",
+    ))
+    .await;
 }
 
 /// An agent that asks to stop itself over agent-call is refused and the
 /// refusal is recorded (FR-008, FR-009).
 #[tokio::test]
 async fn an_agent_stopping_itself_over_agent_call_is_refused_and_recorded() {
-    assert_an_agent_acting_on_itself_is_refused_and_recorded("agent.stop", "stop").await;
+    Box::pin(assert_an_agent_acting_on_itself_is_refused_and_recorded(
+        "agent.stop",
+        "stop",
+    ))
+    .await;
 }
 
 /// A request with a field the type does not take is refused as `invalid`

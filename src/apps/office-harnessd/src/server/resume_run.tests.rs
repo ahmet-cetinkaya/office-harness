@@ -6,8 +6,8 @@ use kernel::AgentId;
 use serde_json::{Value, json};
 
 use super::{
-    Flow, ResumeResult, SessionEnd, Started, WakeResult, end_of, final_wake_result, hold_reason,
-    status_of,
+    Flow, ResumeResult, SessionEnd, Started, WakeResult, end_of, fallback_refused_reason,
+    final_wake_result, hold_reason, status_of,
 };
 
 fn event_body(result: &ResumeResult, agent_id: AgentId) -> Value {
@@ -100,6 +100,14 @@ fn only_exited_and_failed_count_as_an_end_by_itself() {
     assert_eq!(end_of("interrupted", after), Some(SessionEnd::ByOthers));
     assert_eq!(end_of("working", after), None);
     assert_eq!(end_of("starting", after), None);
+}
+
+#[test]
+fn a_refused_new_session_gives_a_hold_reason_with_the_refusal() {
+    assert_eq!(
+        fallback_refused_reason(Flow::Resume, "the folder /w does not exist"),
+        "the resume failed: the new session did not start: the folder /w does not exist"
+    );
 }
 
 #[test]

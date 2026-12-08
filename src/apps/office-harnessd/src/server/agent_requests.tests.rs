@@ -74,3 +74,16 @@ fn only_the_agent_schedule_switch_going_off_triggers_the_sweep() {
     assert!(!switched_agent_schedules_off(&request, &other));
     assert!(!switched_agent_schedules_off(&request, &refused));
 }
+
+#[test]
+fn only_a_kept_idle_time_reaches_the_idle_setting() {
+    let (request, on) = set_setting("idle_sleep_minutes", "30");
+    let (_, off) = set_setting("idle_sleep_minutes", "0");
+    let (_, other) = set_setting("temp_idle_minutes", "30");
+    let refused = Response::failure(1, ErrorCode::Invalid, "bad value");
+
+    assert_eq!(kept_idle_minutes(&request, &on), Some(30));
+    assert_eq!(kept_idle_minutes(&request, &off), Some(0));
+    assert_eq!(kept_idle_minutes(&request, &other), None);
+    assert_eq!(kept_idle_minutes(&request, &refused), None);
+}

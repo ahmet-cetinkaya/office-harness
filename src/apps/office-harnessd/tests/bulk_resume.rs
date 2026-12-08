@@ -242,6 +242,40 @@ async fn an_agent_that_fails_twice_is_started_twice_held_and_notified_once() {
 }
 
 #[tokio::test]
+async fn a_new_session_that_cannot_start_after_a_refused_continue_holds_and_notifies() {
+    let office = open_office().await;
+    // The continue removes the working folder, so the new session after it
+    // is refused before any CLI runs.
+    let removes_the_folder = format!("rm -rf {}; {ENDS_AT_ONCE}", office.work_path());
+    office.clis.add(
+        "claude",
+        &claude_body(&office, &removes_the_folder, KEEPS_RUNNING),
+    );
+    let mut client = office.client().await;
+    let agent = interrupted_agent(&mut client, &office, "Ana", "claude").await;
+
+    let request = send_resume(&mut client, &[&agent]).await;
+    let results = results_of(&mut client, &agent).await;
+    answered_ok(&mut client, request).await;
+
+    assert_eq!(result_names(&results), ["checking", "held"], "{results:?}");
+    let reason = results[1]["reason"].as_str().expect("reason");
+    assert!(
+        reason.starts_with("the resume failed: the new session did not start: "),
+        "{reason}"
+    );
+    let notifications = client.ask("notification.list", json!({})).await;
+    let resume_holds = notifications["result"]
+        .as_array()
+        .expect("notifications")
+        .iter()
+        .filter(|row| row["agent_id"] == agent.as_str() && row["event"] == "resume_hold")
+        .count();
+    assert_eq!(resume_holds, 1, "{notifications}");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn a_cli_that_cannot_continue_starts_a_new_session_at_once_with_the_reason() {
     let office = open_office().await;
     office.clis.add(

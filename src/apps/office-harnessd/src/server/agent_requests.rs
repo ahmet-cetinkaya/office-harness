@@ -31,6 +31,7 @@ use super::board_requests::BoardGateway;
 use super::event_hub::EventHub;
 use super::hold_requests::HoldGateway;
 use super::hook_events::hook_json;
+use super::idle_sleep_run::IdleSetting;
 use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
 use crate::bootstrap::StorageAlerts;
@@ -144,6 +145,9 @@ pub struct AgentGateway {
     secrets: Option<SecretGateway>,
     /// Clears the board cards' links to a deleted agent or project (0029).
     board: Option<Arc<BoardGateway>>,
+    /// The idle setting of the idle sleep task, which a kept change of the
+    /// idle time reaches at once (0018/FR-001).
+    idle_setting: Arc<OnceLock<IdleSetting>>,
 }
 
 impl AgentGateway {
@@ -186,7 +190,15 @@ impl AgentGateway {
             schedules: Arc::default(),
             secrets: None,
             board: None,
+            idle_setting: Arc::default(),
         }
+    }
+
+    /// Connects the idle setting of the idle sleep task, so a kept change of
+    /// the idle time applies at once. Every clone of the gateway shares it.
+    pub fn connect_idle_setting(&self, setting: IdleSetting) {
+        // The server connects once; a second call has nothing to change.
+        let _ = self.idle_setting.set(setting);
     }
 
     /// Connects the schedule bridge, which switches the schedules of a
@@ -350,6 +362,12 @@ impl AgentGateway {
             // And the secret grants (0026/FR-009).
             if let Some(secrets) = &self.secrets {
                 secrets.forget_deleted_agents();
+            }
+        }
+        if let Some(minutes) = kept_idle_minutes(request, &response) {
+            // The change applies at once, not at the next round (0018/FR-001).
+            if let Some(setting) = self.idle_setting.get() {
+                setting.apply(minutes);
             }
         }
         if switched_agent_schedules_off(request, &response) {
@@ -728,6 +746,19 @@ fn is_temp_create(request: &Request) -> bool {
 /// status lock is taken, which the interrupt holds while it sets the flag.
 fn refused_while_stopping(kind: &str, stopping: bool) -> bool {
     stopping && STARTING_REQUESTS.contains(&kind)
+}
+
+/// The stored idle time of a kept `settings.set` of idle sleep, in minutes.
+fn kept_idle_minutes(request: &Request, response: &Response) -> Option<u32> {
+    let Response::Success { result, .. } = response else {
+        return None;
+    };
+    if request.kind != SET_SETTING_REQUEST
+        || result.get("key").and_then(Value::as_str) != Some(SettingKey::IdleSleepMinutes.as_str())
+    {
+        return None;
+    }
+    result.get("value")?.as_str()?.parse().ok()
 }
 
 /// True for a kept `settings.set` that leaves the agent schedule switch off.

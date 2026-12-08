@@ -301,14 +301,14 @@ async fn typed_bytes_for(paste_mode: &str, expected: &str) {
 async fn a_startup_prompt_with_shell_characters_reaches_a_batch_cli_byte_for_byte_inside_a_paste() {
     let expected = format!("{PASTE_START}{SHELL_PROMPT}{PASTE_END}");
 
-    typed_bytes_for(BRACKETED_PASTE_ON, &expected).await;
+    Box::pin(typed_bytes_for(BRACKETED_PASTE_ON, &expected)).await;
 }
 
 #[tokio::test]
 async fn without_the_paste_mode_the_prompt_is_typed_plainly() {
     let expected = SHELL_PROMPT.to_owned();
 
-    typed_bytes_for("echo ready", &expected).await;
+    Box::pin(typed_bytes_for("echo ready", &expected)).await;
 }
 
 #[tokio::test]
