@@ -215,14 +215,19 @@ impl SecretService {
         if let Err(error) = self.vault_for(custody).remove() {
             return Ok(ResetOutcome {
                 removed,
-                key_left: Some(error.to_string()),
+                key_left: Some(key_left_reason(&error)),
             });
         }
-        self.ports.store.clear_custody()?;
-        Ok(ResetOutcome {
-            removed,
-            key_left: None,
-        })
+        // The key is gone, so the reset happened: a custody mark that cannot
+        // be cleared is told in the outcome, and the record keeps the reset.
+        // A reset repeated later finishes the clearing.
+        let key_left = self
+            .ports
+            .store
+            .clear_custody()
+            .err()
+            .map(|_| CUSTODY_NOT_CLEARED.to_owned());
+        Ok(ResetOutcome { removed, key_left })
     }
 
     /// Every secret that opens, with its value, for the redaction (FR-012).
@@ -401,6 +406,19 @@ impl SecretService {
 
     fn summary_of(&self, name: &SecretName) -> Result<SecretSummary> {
         Ok(summarize(&self.find_for_person(name)?, false))
+    }
+}
+
+/// Told when the key is gone but the store could not note it.
+const CUSTODY_NOT_CLEARED: &str =
+    "the key is gone, but the store could not note it; reset again to finish";
+
+/// The reason in plain words: a locked vault names what is locked, not "the
+/// secret store is locked" right after a reset emptied the store.
+fn key_left_reason(error: &VaultError) -> String {
+    match error {
+        VaultError::Locked(reason) => reason.to_string(),
+        VaultError::Failed(_) => error.to_string(),
     }
 }
 

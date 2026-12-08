@@ -32,6 +32,7 @@ struct FakeKeyring {
     refuses: AtomicBool,
     locked: AtomicBool,
     refuses_remove: AtomicBool,
+    locks_remove: AtomicBool,
 }
 
 impl StoreKeyVault for FakeKeyring {
@@ -55,6 +56,9 @@ impl StoreKeyVault for FakeKeyring {
     }
 
     fn remove(&self) -> Result<(), VaultError> {
+        if self.locks_remove.load(Ordering::SeqCst) {
+            return Err(VaultError::Locked(LockedReason::KeyringLocked));
+        }
         if self.refuses_remove.load(Ordering::SeqCst) {
             return Err(VaultError::Failed("the keyring refused".to_owned()));
         }
@@ -526,6 +530,17 @@ fn a_reset_whose_key_stays_says_why_and_still_removes_the_secrets() {
         Some("the store key vault failed: the keyring refused")
     );
     assert_eq!(office.service.list().expect("list").1.len(), 0);
+}
+
+#[test]
+fn a_locked_keyring_is_told_in_plain_words_when_a_reset_cannot_remove_the_key() {
+    let office = office();
+    save(&office, "A_KEY", MARKER);
+    office.keyring.locks_remove.store(true, Ordering::SeqCst);
+
+    let outcome = office.service.reset(1).expect("reset");
+
+    assert_eq!(outcome.key_left.as_deref(), Some("the keyring is locked"));
 }
 
 #[test]

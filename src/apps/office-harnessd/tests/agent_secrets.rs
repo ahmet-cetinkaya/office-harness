@@ -228,6 +228,36 @@ async fn the_clients_hear_of_a_change_by_name_and_the_grants_go_with_a_deleted_a
 }
 
 #[tokio::test]
+async fn a_reset_whose_key_stays_answers_internal_and_is_still_recorded_and_announced() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    assert_eq!(save(&mut client, "API_KEY", FIRST_VALUE).await["ok"], true);
+    // A folder where the key file was makes the removal fail.
+    let key_path = office.serving.office.config.secret_key_path();
+    std::fs::remove_file(&key_path).expect("remove key file");
+    std::fs::create_dir(&key_path).expect("folder in place of the key file");
+
+    let request = client
+        .send("secret.reset", json!({"confirm_count": 1}))
+        .await;
+    let event = client.next_event("secret.changed").await;
+    let answer = client.answer_of(request).await;
+
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(answer["error"]["code"], "internal", "{answer}");
+    assert_eq!(event["cause"], "reset", "{event}");
+    let entries = client.ask("office.actions", json!({})).await;
+    assert!(
+        entries["result"]
+            .to_string()
+            .contains("reset 1 secrets, but the store key could not be removed"),
+        "{entries}"
+    );
+    assert!(!entries.to_string().contains(FIRST_VALUE));
+    office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn no_file_of_the_office_holds_a_value() {
     let office = Office::open().await;
     let mut client = office.client().await;
