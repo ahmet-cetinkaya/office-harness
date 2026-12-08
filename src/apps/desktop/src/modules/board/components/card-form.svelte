@@ -114,8 +114,9 @@
 
   // Made when the form opens, so a repeated save keeps one card (0028/FR-005).
   let requestKey = $state(crypto.randomUUID());
-  // The text of the last save that did not work; an edit after it is a new card.
-  let failedWith = $state<{ title: string; note: string } | null>(null);
+  // The fields of the last save that did not work; a change of any field
+  // after it is a new card.
+  let failedWith = $state<typeof opening | null>(null);
   let problems = $state<FieldFailure[]>([]);
   let message = $state<string | null>(null);
   let isSaving = $state(false);
@@ -142,7 +143,9 @@
   function isEditedSinceFailure(): boolean {
     return (
       failedWith !== null &&
-      (failedWith.title !== values.title || failedWith.note !== values.note)
+      (Object.keys(opening) as (keyof typeof opening)[]).some(
+        (field) => failedWith?.[field] !== values[field],
+      )
     );
   }
 
@@ -166,7 +169,7 @@
     message: string;
     isNotConfirmed: boolean;
   }): void {
-    failedWith = { title: values.title, note: values.note };
+    failedWith = { ...values };
     problems = outcome.problems;
     message = outcome.isNotConfirmed
       ? `${outcome.message} ${NOT_CONFIRMED_HINT}`
