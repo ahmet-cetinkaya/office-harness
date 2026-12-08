@@ -100,6 +100,7 @@ test.describe("the Secrets section", () => {
       section.getByRole("heading", { name: /OPENAI_API_KEY/ }),
     ).toBeVisible();
     await expect(section.getByText("version 1")).toBeVisible();
+    await expect(section.getByText(/^changed /)).toBeVisible();
     await expect(section.getByRole("status")).toHaveText(
       "Stored with: OS keyring",
     );
@@ -182,6 +183,7 @@ test.describe("the Secrets section", () => {
       section.getByText("read version 2, behind (current 3)"),
     ).toBeVisible();
     await expect(section.getByText("read version 3, current")).toBeVisible();
+    await expect(section.getByText(/^read \d/)).toHaveCount(2);
     await expectNoSeriousViolations(page);
   });
 
