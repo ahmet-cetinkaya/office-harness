@@ -8,6 +8,7 @@
     ASLEEP_STATUS,
     INITIAL_SLEEP,
     isWakeBusy,
+    wakeText,
     type SleepController,
   } from "../../sleep";
   import { isActive, statusSourceText, type Agent } from "../models/agent";
@@ -81,6 +82,7 @@
   const isAsleep = $derived(agent.status === ASLEEP_STATUS);
   let sleepSnapshot = $state(INITIAL_SLEEP);
   $effect(() => sleep.subscribe((next) => (sleepSnapshot = next)));
+  const wakeEntry = $derived(sleepSnapshot.wakes[agent.id]);
 
   function ask(next: DetailsConfirmation): void {
     // The delete of an agent with a worktree or with descendants asks its
@@ -155,7 +157,7 @@
       {#if isAsleep}
         <Button
           size="compact"
-          disabled={isWakeBusy(sleepSnapshot.wakes[agent.id])}
+          disabled={isWakeBusy(wakeEntry)}
           onclick={() => void sleep.wake(agent.id)}
         >
           Wake
@@ -177,6 +179,11 @@
         Save as template
       </Button>
     </div>
+    <!-- Always in the page, so that a screen reader hears the first result
+         of a wake started here (0018/FR-008). -->
+    <p role="status" aria-label="Wake result" class="text-ui text-fg">
+      {wakeEntry === undefined ? "" : wakeText(wakeEntry)}
+    </p>
     <!-- Apart from the harmless actions, so a slip does not land on it. -->
     <div class="flex flex-wrap gap-3 border-t border-hair pt-3">
       <Button

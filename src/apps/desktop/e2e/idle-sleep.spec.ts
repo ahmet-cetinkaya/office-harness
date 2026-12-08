@@ -272,7 +272,6 @@ test.describe("an asleep agent", () => {
     expect(await requests(page, "wake.start")).toEqual([
       { agent_id: AGENT_ID },
     ]);
-    await openAgentTab(page, "Terminal");
     await expect(wakeResult(page)).toHaveText("Continued");
   });
 
