@@ -416,6 +416,33 @@ async fn each_save_switch_run_now_and_delete_of_the_person_adds_one_entry_with_t
 }
 
 #[tokio::test]
+async fn a_save_that_changes_nothing_adds_no_entry_and_no_notice() {
+    let mut world = World::open().await;
+    let agent = world.ready_agent("Ana").await;
+    let id = world.saved("nightly", &agent, "go", every_hours(4)).await;
+    let before = world.actions_of(&agent).await.len();
+
+    let again = world
+        .client
+        .ask(
+            "schedule.save",
+            json!({
+                "schedule_id": id,
+                "name": "nightly",
+                "text": "go",
+                "target_agent_id": agent,
+                "repeat": every_hours(4),
+                "on": true,
+            }),
+        )
+        .await;
+
+    assert_eq!(again["ok"], true, "{again}");
+    assert_eq!(world.actions_of(&agent).await.len(), before);
+    world.stop().await;
+}
+
+#[tokio::test]
 async fn a_server_stop_over_due_times_makes_no_late_run_and_gives_one_missed_entry_and_one_notice()
 {
     let time = FakeTime::leak(start_of_day());
@@ -883,6 +910,61 @@ async fn run_now_twice_waits_the_first_and_skips_the_second_for_the_previous_run
     fs::write(flag, "").expect("flag");
     world.wait_for_result(&id, "submitted").await;
     world.wait_for_typed("Ana", "later\r").await;
+    world.stop().await;
+}
+
+/// One minute of the idle sleep setting; 5 minutes pass in half a second.
+const IDLE_MINUTE: Duration = Duration::from_millis(100);
+/// Three idle times: long enough for any sleep the rule would allow.
+const AWAKE_WATCH: Duration = Duration::from_millis(1_500);
+
+#[tokio::test]
+async fn a_scheduled_directive_that_waits_in_a_queue_keeps_its_target_awake() {
+    let time = FakeTime::leak(start_of_day());
+    let mut world = World::open_with(
+        FakeClis::new(),
+        ServerOptions {
+            idle_sleep_tick: TICK,
+            idle_sleep_minute: IDLE_MINUTE,
+            ..options(time)
+        },
+        time,
+    )
+    .await;
+    world
+        .office
+        .clis
+        .add("cli-Ana", "echo 'Do you want to proceed? (y/n)'; sleep 30");
+    let agent = world
+        .client
+        .create_agent(&world.office, "Ana", "cli-Ana", None)
+        .await;
+    world.client.start(&agent).await;
+    world
+        .client
+        .wait_for_status(&agent, "waiting_for_input")
+        .await;
+    world.client.dismiss_needs_you(&agent).await;
+    let id = world
+        .saved("question", &agent, "kept text", every_hours(24))
+        .await;
+    world
+        .client
+        .ask("schedule.run_now", json!({"schedule_id": id}))
+        .await;
+    world.wait_for_result(&id, "waiting").await;
+
+    world.client.set_setting("idle_sleep_minutes", "5").await;
+    tokio::time::sleep(AWAKE_WATCH).await;
+
+    assert_eq!(world.client.status_of(&agent).await, "waiting_for_input");
+    let slept = world
+        .actions_of(&agent)
+        .await
+        .into_iter()
+        .filter(|entry| entry["action"] == "sleep")
+        .count();
+    assert_eq!(slept, 0);
     world.stop().await;
 }
 
