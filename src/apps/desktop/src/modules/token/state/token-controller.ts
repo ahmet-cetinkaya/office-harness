@@ -44,6 +44,12 @@ export function createTokenController(client: CoreClient) {
       return () => listeners.delete(listener);
     },
 
+    /** Forgets a shown success, so that the next visit starts plain. */
+    dismissResult(): void {
+      if (snapshot.isRegenerated)
+        publish({ ...snapshot, isRegenerated: false });
+    },
+
     /** Sends the request once; a request that is running is not sent twice. */
     regenerate: async (): Promise<void> => {
       if (snapshot.isRegenerating) return;

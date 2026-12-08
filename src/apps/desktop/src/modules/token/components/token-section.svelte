@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
@@ -27,9 +27,22 @@
 
   let snapshot = $state(INITIAL_TOKEN);
   let isAsking = $state(false);
-  let confirmButton = $state<HTMLButtonElement | null>(null);
+  let cancelButton = $state<HTMLButtonElement | null>(null);
+  // The result is set a tick after mount: the reconnect mounts this section
+  // again, and a status region mounted with its text is not announced.
+  let isStatusRegionMounted = $state(false);
 
-  onMount(() => controller.subscribe((next) => (snapshot = next)));
+  onMount(() => {
+    const unsubscribe = controller.subscribe((next) => (snapshot = next));
+    void tick().then(() => (isStatusRegionMounted = true));
+    // A result already there at mount was shown here after the reconnect, so
+    // a later visit to Settings does not show it again.
+    const isResultShownHere = controller.snapshot.isRegenerated;
+    return () => {
+      unsubscribe();
+      if (isResultShownHere) controller.dismissResult();
+    };
+  });
 
   function confirm(): void {
     isAsking = false;
@@ -51,7 +64,7 @@
   </div>
   <!-- Always in the page, so that a screen reader hears the result. -->
   <p role="status" class="text-ui text-fg">
-    {snapshot.isRegenerated ? REGENERATED_TEXT : ""}
+    {isStatusRegionMounted && snapshot.isRegenerated ? REGENERATED_TEXT : ""}
   </p>
   {#if snapshot.failure !== null}
     <FailureMessage lead={REGENERATE_FAILED_LEAD} message={snapshot.failure} />
@@ -62,14 +75,16 @@
   <Dialog
     title={REGENERATE_QUESTION}
     onclose={() => (isAsking = false)}
-    initialFocus={confirmButton}
+    initialFocus={cancelButton}
   >
     <p class="text-mut">{REGENERATE_CONSEQUENCE} Press Escape to cancel.</p>
     <div class="flex flex-wrap gap-3">
-      <Button variant="danger" bind:element={confirmButton} onclick={confirm}>
-        Regenerate token
-      </Button>
-      <Button variant="secondary" onclick={() => (isAsking = false)}>
+      <Button variant="danger" onclick={confirm}>Regenerate token</Button>
+      <Button
+        variant="secondary"
+        bind:element={cancelButton}
+        onclick={() => (isAsking = false)}
+      >
         Cancel
       </Button>
     </div>

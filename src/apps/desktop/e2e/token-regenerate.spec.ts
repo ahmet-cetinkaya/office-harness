@@ -45,9 +45,7 @@ test("cancelling the question sends nothing and gives focus back", async ({
   await expect(dialog).toContainText(
     "Every connected app and every agent connection that uses the old token is disconnected. This app reconnects with the new token.",
   );
-  await expect(
-    dialog.getByRole("button", { name: "Regenerate token" }),
-  ).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   const report = await new AxeBuilder({ page }).analyze();
   expect(
     report.violations.filter((violation) =>
@@ -66,7 +64,7 @@ test("cancelling the question sends nothing and gives focus back", async ({
   expect(await regenerateRequests(page)).toBe(0);
 });
 
-test("confirming sends one request and the result is shown after the reconnect", async ({
+test("confirming sends one request and the result is shown once after the reconnect", async ({
   page,
 }) => {
   const section = await openSection(page);
@@ -81,6 +79,12 @@ test("confirming sends one request and the result is shown after the reconnect",
     "The office token was regenerated.",
   );
   expect(await regenerateRequests(page)).toBe(1);
+
+  await openView(page, "Agents");
+  await openView(page, "Settings");
+  await expect(
+    page.getByRole("region", { name: SECTION_NAME }).getByRole("status"),
+  ).toHaveText("");
 });
 
 test("a refusal is shown with its reason", async ({ page }) => {

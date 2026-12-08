@@ -65,4 +65,12 @@ describe("token controller", () => {
     await controller.regenerate();
     expect(seen).toEqual([true, false, true]);
   });
+
+  test("a dismissed success is gone", async () => {
+    const { client } = fakeClient(() => null);
+    const controller = createTokenController(client);
+    await controller.regenerate();
+    controller.dismissResult();
+    expect(controller.snapshot.isRegenerated).toBe(false);
+  });
 });
