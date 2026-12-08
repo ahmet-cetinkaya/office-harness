@@ -28,9 +28,27 @@ function versionField(version?: number): { expected_version?: number } {
   return version === undefined ? {} : { expected_version: version };
 }
 
+/** The agent ids of the finished temp entries in a `temp.list` answer. */
+function finishedAgentIds(answer: unknown): string[] {
+  if (typeof answer !== "object" || answer === null) return [];
+  const finished = (answer as Record<string, unknown>).finished;
+  if (!Array.isArray(finished)) return [];
+  return finished.flatMap((entry: unknown) => {
+    const agentId =
+      typeof entry === "object" && entry !== null
+        ? (entry as Record<string, unknown>).agent_id
+        : null;
+    return typeof agentId === "string" ? [agentId] : [];
+  });
+}
+
 /** The typed face of the `schedule.*` requests (0025). */
 export function createScheduleService(client: CoreClient) {
   return {
+    /** The temps that have a finished entry, so a last temp of a schedule
+     * links to it only while it exists (0034/FR-008). */
+    finishedTempIds: async (): Promise<string[]> =>
+      finishedAgentIds(await client.sendRequest("temp.list")),
     list: async (): Promise<ScheduleList> =>
       readScheduleList(await client.sendRequest("schedule.list")),
     save: async (fields: Record<string, unknown>): Promise<Schedule> =>

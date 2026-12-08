@@ -23,6 +23,7 @@ fn a_temp_seed_carries_its_objective_to_the_hierarchy_seed() {
         objective: "fix it".to_owned(),
         creator: kernel::Actor::User,
         creator_label: None,
+        creator_maker: None,
         name_base: None,
     });
 
@@ -182,6 +183,7 @@ fn a_temp_of_the_person_keeps_the_seeds_name_and_has_no_label() {
 
     assert_eq!(temp.creator, kernel::Actor::User);
     assert_eq!(temp.creator_label, None);
+    assert_eq!(temp.creator_maker, None);
     assert_eq!(temp.name_base, None);
 }
 
@@ -194,5 +196,17 @@ fn a_temp_of_a_schedule_is_named_after_the_schedule_and_keeps_its_label() {
 
     assert_eq!(temp.creator, kernel::Actor::Schedule(schedule));
     assert_eq!(temp.creator_label.as_deref(), Some("nightly tests"));
+    assert_eq!(temp.creator_maker, None);
     assert_eq!(temp.name_base.as_deref(), Some("seed name"));
+}
+
+#[test]
+fn a_temp_of_a_schedule_made_by_an_agent_keeps_the_makers_name() {
+    let schedule = kernel::ScheduleId::generate();
+    let _scope =
+        ActorScope::enter_schedule(kernel::Actor::Schedule(schedule), "nightly", Some("Lead"));
+
+    let temp = new_temp("job".to_owned(), "seed name");
+
+    assert_eq!(temp.creator_maker.as_deref(), Some("Lead"));
 }

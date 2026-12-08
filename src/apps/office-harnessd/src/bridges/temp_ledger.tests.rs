@@ -12,6 +12,7 @@ fn snapshot(worktree: Option<AgentWorktree>) -> TempSnapshot {
         objective: "job".to_owned(),
         creator: Actor::User,
         creator_label: None,
+        creator_maker: None,
         parent_name: None,
         started_at: Timestamp::from_unix_millis(0),
         worktree,
@@ -100,9 +101,35 @@ fn a_snapshot_copies_the_schedule_label_of_the_temp() {
         objective: Objective::new("job").expect("objective"),
         creator: Actor::Schedule(kernel::ScheduleId::from_u128(9)),
         creator_label: Some("Nightly".to_owned()),
+        creator_maker: Some("Lead".to_owned()),
     });
 
     let snapshot = TempSnapshot::of(&agent, None).expect("a temp");
 
     assert_eq!(snapshot.creator_label.as_deref(), Some("Nightly"));
+    assert_eq!(snapshot.creator_maker.as_deref(), Some("Lead"));
+}
+
+#[test]
+fn after_a_failed_delete_a_folder_that_still_exists_is_kept_with_its_branch() {
+    let folder = std::env::temp_dir().join(format!("kept-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("folder");
+    let worktree = AgentWorktree {
+        folder: folder.clone(),
+        ..worktree()
+    };
+
+    let kept = KeptWork::after_failed_delete(&snapshot(Some(worktree)), true);
+    std::fs::remove_dir(&folder).expect("cleanup");
+
+    assert_eq!(kept.folder, Some(folder));
+    assert_eq!(kept.branch.as_deref(), Some("office-harness/temp"));
+    assert_eq!(kept.removal_failure.as_deref(), Some(WORKTREE_STAYS));
+}
+
+#[test]
+fn after_a_failed_delete_a_folder_that_is_gone_names_nothing() {
+    let kept = KeptWork::after_failed_delete(&snapshot(Some(worktree())), true);
+
+    assert_eq!(kept, KeptWork::default());
 }

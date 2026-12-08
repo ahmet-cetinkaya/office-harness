@@ -179,8 +179,10 @@ impl TempWatcher {
 
     fn verdict(&self, state: &mut RoundState, agent: &Agent, minutes: u32) -> Verdict {
         match agent.status {
-            AgentStatus::Stopped => end_of(agent, self.stopped_reason(agent.id)),
-            AgentStatus::Exited | AgentStatus::Failed => end_of(agent, self.exit_reason(agent)),
+            AgentStatus::Stopped => self.stopped_end(agent),
+            AgentStatus::Exited | AgentStatus::Failed => {
+                end_of(agent, self.exit_reason(agent), Actor::Office)
+            }
             // A restart is no end (0001/FR-004, PB-6).
             AgentStatus::Interrupted => Verdict::Keep,
             AgentStatus::Starting
@@ -209,14 +211,19 @@ impl TempWatcher {
         Verdict::Quiet(since)
     }
 
-    fn stopped_reason(&self, agent_id: AgentId) -> EndReason {
-        let actor = stop_actor(&self.actions, &self.status_order, agent_id);
-        EndReason::Stopped {
-            by: self.actor_phrase(actor),
-        }
+    /// The end of a stopped temp: its record names who stopped it, the
+    /// person or an agent, as the actor of the end too (0020/FR-006).
+    fn stopped_end(&self, agent: &Agent) -> Verdict {
+        let (actor, label) = stop_actor(&self.actions, &self.status_order, agent.id);
+        let reason = EndReason::Stopped {
+            by: self.actor_phrase(actor, label.as_deref()),
+        };
+        end_of(agent, reason, actor)
     }
 
-    fn actor_phrase(&self, actor: Actor) -> String {
+    /// Who stopped the temp, in words. A schedule is named by the name its
+    /// stop entry kept, and by its id only when no name was kept.
+    fn actor_phrase(&self, actor: Actor, label: Option<&str>) -> String {
         match actor {
             Actor::User => "the person".to_owned(),
             Actor::Office => "the office".to_owned(),
@@ -226,7 +233,9 @@ impl TempWatcher {
                 .ok()
                 .flatten()
                 .map_or_else(|| agent_id.to_string(), |agent| agent.name.to_string()),
-            Actor::Schedule(schedule_id) => format!("schedule {schedule_id}"),
+            Actor::Schedule(schedule_id) => {
+                label.map_or_else(|| format!("schedule {schedule_id}"), str::to_owned)
+            }
         }
     }
 
@@ -242,15 +251,16 @@ impl TempWatcher {
     }
 }
 
-/// Who stopped the temp, from the last `stop` entry of its record, or the
-/// office when the record names none. A stop saves the `stopped` status before
-/// it writes its entry, and holds the status order until the entry is written,
-/// so the wait for the order is what makes the entry visible.
+/// Who stopped the temp, and the name its entry kept for that actor, from the
+/// last `stop` entry of its record, or the office when the record names
+/// none. A stop saves the `stopped` status before it writes its entry, and
+/// holds the status order until the entry is written, so the wait for the
+/// order is what makes the entry visible.
 fn stop_actor(
     actions: &ListActionsHandler,
     status_order: &StatusOrder,
     agent_id: AgentId,
-) -> Actor {
+) -> (Actor, Option<String>) {
     drop(status_order.lock().unwrap_or_else(PoisonError::into_inner));
     actions
         .handle(agent_id)
@@ -260,16 +270,19 @@ fn stop_actor(
                 entry.record.action == ActionKind::Stop && entry.record.result == ActionResult::Ok
             })
         })
-        .map_or(Actor::Office, |entry| entry.record.actor)
+        .map_or((Actor::Office, None), |entry| {
+            (entry.record.actor, entry.record.actor_label)
+        })
 }
 
-/// The end of a temp whose CLI stopped, exited, or failed: it goes on only
-/// while the temp has the status the round read (D7 step 0).
-fn end_of(agent: &Agent, reason: EndReason) -> Verdict {
+/// The end of a temp whose CLI stopped, exited, or failed, recorded with
+/// `actor`: it goes on only while the temp has the status the round read (D7
+/// step 0).
+fn end_of(agent: &Agent, reason: EndReason, actor: Actor) -> Verdict {
     Verdict::End(EndOrder {
         agent_id: agent.id,
         reason,
-        actor: Actor::Office,
+        actor,
         seen: Some(agent.status),
     })
 }

@@ -41,6 +41,8 @@ export interface AgentTemp {
   creator: string;
   /** The name of the schedule that made it, kept after the schedule is gone; null otherwise. */
   creator_label?: string | null;
+  /** The name of the agent that made that schedule; null when the person made it. */
+  creator_maker?: string | null;
 }
 
 /** Where an agent's status comes from (0024 FR-019). */
@@ -148,16 +150,19 @@ export function objectiveProblem(objective: string): string | null {
 const SCHEDULE_CREATOR_PREFIX = "schedule:";
 const SCHEDULE_ID_SHORT_LENGTH = 8;
 
-/** The creator of a temp as text: the person, the agent's name, a schedule by its label, or an id. */
+/** The creator of a temp as text: the person, the agent's name, a schedule by its label and maker, or an id. */
 export function creatorText(
   creator: string,
   agents: readonly Pick<Agent, "id" | "name">[],
   creatorLabel: string | null = null,
+  creatorMaker: string | null = null,
 ): string {
   if (creator === "user") return "the person";
   if (creator === "office") return "the office";
   if (creator.startsWith(SCHEDULE_CREATOR_PREFIX)) {
-    if (creatorLabel !== null) return `${creatorLabel} (schedule)`;
+    if (creatorLabel !== null) {
+      return `${creatorLabel} (schedule, made by ${creatorMaker ?? "the person"})`;
+    }
     const id = creator.slice(SCHEDULE_CREATOR_PREFIX.length);
     return `schedule ${id.slice(0, SCHEDULE_ID_SHORT_LENGTH)}`;
   }

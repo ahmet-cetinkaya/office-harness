@@ -76,7 +76,7 @@ impl TempHooks {
                 Response::Success { result, .. } => {
                     KeptWork::from_outcome(snapshot, result, removal_asked)
                 }
-                Response::Failure { .. } => KeptWork::default(),
+                Response::Failure { .. } => KeptWork::after_failed_delete(snapshot, removal_asked),
             };
             let reason = if Some(snapshot.agent_id) == named {
                 DELETED_BY_PERSON.to_owned()

@@ -93,6 +93,7 @@ fn worktree_outcome(report: WorktreeReport) -> WorktreeOutcome {
         deleted_branches: report.deleted_branches,
         kept_branches: report.kept_branches,
         kept_folders: report.kept_folders,
+        removal_errors: Vec::new(),
     }
 }
 

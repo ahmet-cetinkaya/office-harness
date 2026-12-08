@@ -615,6 +615,31 @@ async fn under_an_office_hold_each_due_run_is_refused_recorded_and_never_made_la
 }
 
 #[tokio::test]
+async fn under_an_office_hold_a_run_of_a_stopped_target_is_refused_not_skipped() {
+    let mut world = World::open().await;
+    let agent = world.ready_agent("Ana").await;
+    let id = world.saved("hourly", &agent, "held", every_hours(1)).await;
+    let stopped = world
+        .client
+        .ask("agent.stop", json!({"agent_id": agent}))
+        .await;
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    world.client.ask("hold.set", json!({})).await;
+
+    world.time.advance(HOUR + SECOND);
+    let runs = world.wait_for_runs(&id, 1).await;
+
+    // The hold comes first at the start of a run (0025/FR-007).
+    assert_eq!(runs[0]["result"], "refused", "{runs:?}");
+    assert!(
+        runs[0]["reason"].as_str().expect("reason").contains("hold"),
+        "{runs:?}"
+    );
+    assert_eq!(world.schedule_notifications().await, Vec::<Value>::new());
+    world.stop().await;
+}
+
+#[tokio::test]
 async fn under_a_hold_on_the_target_each_due_run_is_refused_with_the_hold() {
     let mut world = World::open().await;
     let agent = world.ready_agent("Ana").await;
@@ -1485,7 +1510,8 @@ async fn an_agent_that_asks_for_run_now_or_an_unknown_schedule_request_is_refuse
         assert_eq!(answer["ok"], false, "{kind}: {answer}");
         assert_eq!(answer["error"]["code"], "refused", "{kind}: {answer}");
         assert_eq!(
-            answer["error"]["message"], "only the person makes schedules",
+            answer["error"]["message"],
+            "this schedule request is for the person only; an agent may read, save, switch, and delete schedules",
             "{kind}: {answer}"
         );
     }

@@ -230,6 +230,10 @@ fn new_temp(objective: String, name: &str) -> NewTemp {
         creator_label: is_scheduled.then(|| {
             ActorScope::label().map_or_else(|| name.to_owned(), |label| label.to_string())
         }),
+        creator_maker: is_scheduled
+            .then(ActorScope::maker)
+            .flatten()
+            .map(|maker| maker.to_string()),
         name_base: is_scheduled.then(|| name.to_owned()),
     }
 }

@@ -30,6 +30,15 @@ impl Actor {
         }
     }
 
+    /// The name the agent had at the make; only an agent has one.
+    #[must_use]
+    pub fn agent_name(&self) -> Option<&str> {
+        match self {
+            Self::Agent { name, .. } => Some(name),
+            Self::Person => None,
+        }
+    }
+
     /// The changer that this actor is when it makes a change.
     #[must_use]
     pub fn as_changer(&self) -> Changer {

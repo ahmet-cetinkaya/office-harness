@@ -42,6 +42,7 @@ const STALE_TRIALS: usize = 20;
 const OUT_OF_REACH_TRIALS: usize = 5;
 const MEMBER_REQUESTS: usize = 5;
 const NO_ROLE_REQUESTS: usize = 2;
+const FOLDER_MISSING_NOTICE: &str = "its working folder does not exist, so the schedule is off";
 const ROLE_REFUSAL: &str = "schedules are for CEO and team lead agents";
 const FAR_LIMIT: &str = "1000";
 
@@ -692,8 +693,14 @@ async fn a_request_that_names_an_actor_run_now_and_an_unknown_verb_are_refused()
 
     assert!(refusal_of(&by_actor).contains("actor"), "{by_actor}");
     assert!(refusal_of(&by_caller).contains("caller"), "{by_caller}");
-    assert_eq!(refusal_of(&run_now), "only the person makes schedules");
-    assert_eq!(refusal_of(&unknown), "only the person makes schedules");
+    assert_eq!(
+        refusal_of(&run_now),
+        "this schedule request is for the person only; an agent may read, save, switch, and delete schedules"
+    );
+    assert_eq!(
+        refusal_of(&unknown),
+        "this schedule request is for the person only; an agent may read, save, switch, and delete schedules"
+    );
     assert_eq!(schedules_of_person(&mut fixture.client).await.len(), 1);
     fixture.office.serving.stop().await;
 }
@@ -1984,6 +1991,66 @@ async fn a_run_recheck_switches_off_what_no_hook_saw_with_one_notice_and_no_run(
         notices.len() - notices_before,
         made.len(),
         "one notice each"
+    );
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_new_temp_schedule_of_an_agent_whose_folder_was_removed_is_switched_off_with_one_notice_and_makes_no_temp()
+ {
+    let (office, time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let folder = tempfile::tempdir().expect("folder");
+    let fields = temp_fields(
+        "orphan",
+        &fixture.lead_id,
+        folder.path().to_str().expect("utf-8"),
+    );
+    let made = call(&fixture.lead, "schedule.save", &fields).await;
+    assert_eq!(made["ok"], true, "{made}");
+    let id = made["result"]["schedule"]["id"].clone();
+    let notices_before = schedule_notices(&mut fixture.client).await.len();
+    fs::remove_dir_all(folder.path()).expect("remove the folder");
+
+    time.pass_one_due_time();
+
+    let run = first_run_result(&mut fixture.client, &id).await;
+    assert_eq!(run["result"], "skipped", "{run}");
+    assert_eq!(run["reason"], FOLDER_MISSING_NOTICE, "{run}");
+    let listed = schedules_of_person(&mut fixture.client).await;
+    let stored = listed_named(&listed, "orphan");
+    assert_eq!(stored["on"], false);
+    assert_eq!(stored["off_reason"], "template_refused");
+    assert_eq!(stored["last_changer"], json!({"kind": "office"}));
+    let notices = schedule_notices(&mut fixture.client).await;
+    assert_eq!(notices.len() - notices_before, 1, "one notice");
+    let temps = fixture.client.ask("temp.list", json!({})).await;
+    assert_eq!(temps["result"]["temps"], json!([]), "{temps}");
+    fixture.office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_temp_of_a_new_temp_schedule_of_a_lead_shows_the_lead_as_the_maker() {
+    let (office, time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let folder = fixture.office.work_path().to_owned();
+    let mut fields = temp_fields("sweep", &fixture.lead_id, &folder);
+    fields["cli_command"] = json!("member");
+    let made = call(&fixture.lead, "schedule.save", &fields).await;
+    assert_eq!(made["ok"], true, "{made}");
+
+    time.pass_one_due_time();
+
+    let run = first_run_result(&mut fixture.client, &made["result"]["schedule"]["id"]).await;
+    assert_eq!(run["temp"]["name"], "sweep 1", "{run}");
+    let temps = fixture.client.ask("temp.list", json!({})).await;
+    assert_eq!(
+        temps["result"]["temps"][0]["creator_name"], "sweep (schedule, made by Lead)",
+        "{temps}"
+    );
+    assert_eq!(
+        temps["result"]["temps"][0]["agent"]["temp"]["creator_maker"],
+        "Lead"
     );
     fixture.office.serving.stop().await;
 }

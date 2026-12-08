@@ -9,7 +9,7 @@ use schedule_application::common::models::Requester;
 use schedule_application::services::{SaveInput, ScheduleService};
 use schedule_domain::{
     DEFAULT_OWN_WORKTREE, FieldError, OffReason, PARENT_FIELD, Repeat, Rule, TARGET_FIELD, Target,
-    TempTemplate,
+    TempTemplate, normalize_name, validate_name_and_text,
 };
 use serde_json::{Value, json};
 use wire::{Event, Request, Response};
@@ -265,7 +265,9 @@ enum TargetError {
 }
 
 /// Reads the target and the repeat of a save together, so that one answer
-/// names every field that is wrong.
+/// names every field that is wrong: a failing target or repeat also names
+/// the failures of the name and the text, which the service would check
+/// only later (0025/FR-001).
 fn read_target_and_repeat(fields: &SaveFields) -> Result<(Target, Repeat), HandlerError> {
     let target = read_target(fields);
     let repeat = read_repeat(&fields.repeat);
@@ -274,7 +276,7 @@ fn read_target_and_repeat(fields: &SaveFields) -> Result<(Target, Repeat), Handl
         (_, Err(ReadError::Request(message))) => Err(HandlerError::invalid(message)),
         (Ok(target), Ok(repeat)) => Ok((target, repeat)),
         (target, repeat) => {
-            let mut errors = Vec::new();
+            let mut errors = validate_name_and_text(&normalize_name(&fields.name), &fields.text);
             if let Err(TargetError::Field(error)) = target {
                 errors.push(error);
             }

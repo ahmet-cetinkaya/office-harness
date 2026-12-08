@@ -88,6 +88,20 @@ pub fn validate_fields(
     now: Timestamp,
     zone: &TimeZone,
 ) -> Vec<FieldError> {
+    let mut errors = validate_name_and_text(name, text);
+    if let Some(rule) = repeat_rule(repeat, switched_on, now, zone) {
+        errors.push(FieldError {
+            field: REPEAT_FIELD,
+            rule,
+        });
+    }
+    errors
+}
+
+/// Checks the name and the text of a schedule, in field order, so a save
+/// that fails on another field can name these failures in the same answer.
+#[must_use]
+pub fn validate_name_and_text(name: &str, text: &str) -> Vec<FieldError> {
     let mut errors = Vec::new();
     check_text(NAME_FIELD, name, NAME_MAX_CHARS, &mut errors);
     if !errors.iter().any(|error| error.field == NAME_FIELD) && name.chars().any(is_format_char) {
@@ -97,12 +111,6 @@ pub fn validate_fields(
         });
     }
     check_text(TEXT_FIELD, text, TEXT_MAX_CHARS, &mut errors);
-    if let Some(rule) = repeat_rule(repeat, switched_on, now, zone) {
-        errors.push(FieldError {
-            field: REPEAT_FIELD,
-            rule,
-        });
-    }
     errors
 }
 

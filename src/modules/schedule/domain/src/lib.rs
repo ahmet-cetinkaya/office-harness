@@ -26,6 +26,6 @@ pub use target::{DEFAULT_OWN_WORKTREE, LastTemp, Target, TempTemplate};
 pub use validation::{
     FieldError, NAME_FIELD, NAME_MAX_CHARS, PARENT_FIELD, REPEAT_FIELD, Rule, TARGET_FIELD,
     TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD, TEXT_FIELD, TEXT_MAX_CHARS, normalize_name,
-    validate_fields, validate_template,
+    validate_fields, validate_name_and_text, validate_template,
 };
 pub use zone_source::ZoneSource;

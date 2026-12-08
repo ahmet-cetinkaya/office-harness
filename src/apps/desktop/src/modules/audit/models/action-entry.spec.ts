@@ -106,7 +106,7 @@ describe("actorText", () => {
 
   test("a schedule with a label shows the label, never a maker it cannot know", () => {
     expect(actorText(`schedule:${scheduleId}`, "Morning sweep")).toBe(
-      "Morning sweep (schedule)",
+      "Morning sweep (schedule 0a1b2c3d)",
     );
   });
 

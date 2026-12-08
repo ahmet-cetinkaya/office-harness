@@ -51,7 +51,7 @@ const SCHEDULE_PREFIX: &str = "schedule.";
 /// The board requests go to their own gateway path: the role, the hold, and
 /// the limit of board changes decide there (0030).
 const BOARD_PREFIX: &str = "board.";
-const ONLY_THE_PERSON_SCHEDULES: &str = "only the person makes schedules";
+const PERSON_ONLY_SCHEDULE_REQUEST: &str = "this schedule request is for the person only; an agent may read, save, switch, and delete schedules";
 
 /// What the connection of an agent says about a request it will not run.
 pub(super) const NOT_ALLOWED: &str = "an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that the person granted to it";
@@ -81,7 +81,8 @@ enum Refusal {
     NotAllowed,
     /// The type is allowed but not served yet.
     NotYet,
-    /// A schedule request: only the person makes schedules.
+    /// A schedule request that stays the person's: Run now, or a type the
+    /// agent route does not answer (0025/FR-014 as modified by 0035).
     ScheduleRequest,
     /// The frame names an actor or caller, which the credential already is.
     SmuggledField(String),
@@ -261,7 +262,7 @@ pub(super) fn smuggled_field(fields: &serde_json::Map<String, Value>) -> Option<
 fn refusal_reason(refusal: &Refusal, kind: &str) -> String {
     match refusal {
         Refusal::NotAllowed => NOT_ALLOWED.to_owned(),
-        Refusal::ScheduleRequest => ONLY_THE_PERSON_SCHEDULES.to_owned(),
+        Refusal::ScheduleRequest => PERSON_ONLY_SCHEDULE_REQUEST.to_owned(),
         Refusal::NotYet => format!(
             "{} is not available to agents yet",
             truncated(kind, MAX_REFUSAL_TEXT_CHARS)

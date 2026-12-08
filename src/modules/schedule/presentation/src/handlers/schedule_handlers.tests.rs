@@ -452,6 +452,37 @@ fn a_bad_time_date_or_target_is_named() {
 }
 
 #[test]
+fn a_bad_target_or_date_also_names_a_blank_name_and_text() {
+    let mut fields = save_fields("Once");
+    fields["name"] = json!("  ");
+    fields["text"] = json!("");
+    fields["repeat"] = json!({"kind": "once", "date": "2026-02-30", "time": "08:00"});
+    fields["target_agent_id"] = json!("not-an-id");
+    let handled = handlers().handle(&request(SAVE, &fields));
+    let array = handled.error_fields.expect("fields");
+    let pairs: Vec<(&str, &str)> = array
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|entry| {
+            (
+                entry["field"].as_str().expect("field"),
+                entry["rule"].as_str().expect("rule"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        pairs,
+        [
+            ("name", "blank"),
+            ("text", "blank"),
+            ("target", "target_missing"),
+            ("repeat", "bad_date")
+        ]
+    );
+}
+
+#[test]
 fn a_malformed_request_is_invalid_without_a_fields_array() {
     for fields in [
         json!({"name": "x"}),

@@ -153,6 +153,9 @@ impl ScheduleBridge {
     /// Follows the target's state to a result: skip, wait for sleep, wake, or
     /// queue.
     async fn walk_agent(&self, schedule: &Schedule, run: RunId, target: AgentId) -> Ended {
+        if let Some(ended) = self.held_at_start(target).await {
+            return ended;
+        }
         let mut waited = Duration::ZERO;
         loop {
             let state = match self
@@ -176,6 +179,21 @@ impl ScheduleBridge {
                     waited += GOING_TO_SLEEP_POLL;
                 }
             }
+        }
+    }
+
+    /// The hold check when the run starts (0025/FR-007): a hold refuses the
+    /// run with the hold as reason, whatever state the target is in, so a
+    /// stopped or deleted target under a hold is no skip.
+    async fn held_at_start(&self, target: AgentId) -> Option<Ended> {
+        let refusal = self
+            .blocking(move |bridge| bridge.hold_refusal(target))
+            .await
+            .and_then(|refusal| refusal);
+        match refusal {
+            Ok(Some(reason)) => Some(Ended::refused_by_hold(reason)),
+            Ok(None) => None,
+            Err(message) => Some(Ended::failed(message)),
         }
     }
 
@@ -325,7 +343,10 @@ impl ScheduleBridge {
         let outcome = {
             let _actor = ActorScope::enter_labeled(Actor::Schedule(schedule.id), &*schedule.name);
             drop(take_recorded_events());
-            let outcome = self.parts.directives.queue_scheduled(&directive);
+            let outcome = match schedule.target {
+                Target::Agent(_) => self.parts.directives.queue_scheduled(&directive),
+                Target::NewTemp(_) => self.parts.directives.queue_scheduled_objective(&directive),
+            };
             for event in take_recorded_events() {
                 self.parts.events.publish(&event);
             }

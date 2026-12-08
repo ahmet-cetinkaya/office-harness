@@ -215,7 +215,7 @@
                     >
                       Open {temp.name}
                     </Button>
-                  {:else}
+                  {:else if snapshot.finishedTempIds.includes(temp.id)}
                     <Button
                       variant="secondary"
                       size="compact"
