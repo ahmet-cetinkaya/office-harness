@@ -50,7 +50,9 @@ export async function openBoard(
   if (viewport !== undefined) await page.setViewportSize(viewport);
   await page.goto("/");
   await openView(page, "Tasks");
-  await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toBeVisible();
 }
 
 export const column = (page: Page, status: Status): Locator =>

@@ -113,9 +113,82 @@ for (const name of VIEWS_WITH_A_HEADING) {
 
     const view = shownView(page, name);
     await expect(view).toBeVisible();
-    await expect(view.getByRole("heading", { level: 2 }).first()).toBeFocused();
+    await expect(view.getByRole("heading", { level: 1 }).first()).toBeFocused();
+    await expect(view.getByRole("heading", { level: 1 })).toHaveCount(1);
   });
 }
+
+test("the Tasks and Team views name themselves as their tab and region do (0031/FR-003)", async ({
+  page,
+}) => {
+  await openView(page, "Tasks");
+  await expect(
+    shownView(page, "Tasks").getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toBeVisible();
+
+  await openView(page, "Team");
+  await expect(
+    shownView(page, "Team").getByRole("heading", { name: "Team", level: 1 }),
+  ).toBeVisible();
+});
+
+test("the Office and Agents views each have one h1", async ({ page }) => {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+
+  await openView(page, "Agents");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+});
+
+test.describe("one region at a time", () => {
+  const ONE_REGION_VIEWPORT = { width: 800, height: 900 };
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize(ONE_REGION_VIEWPORT);
+    await openWindow(page, {
+      agents: AGENTS,
+      notifications: [
+        {
+          id: "notification-1",
+          agent_id: "agent-bo",
+          agent_name: "Bo",
+          event: "exited",
+          created_at: 1_700_000_000_000,
+          read_at: null,
+        },
+      ],
+    });
+  });
+
+  test("the page keeps one main landmark while the agent region shows", async ({
+    page,
+  }) => {
+    await expect(page.getByRole("main")).toHaveCount(1);
+
+    await page.getByRole("button", { name: /^Ada,/ }).click();
+    await expect(page.getByRole("main", { name: "Agent" })).toBeVisible();
+    await expect(page.getByRole("main")).toHaveCount(1);
+
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page.getByRole("main", { name: "Office" })).toBeVisible();
+    await expectNoViolations(page);
+  });
+
+  test("opening a notification shows its agent in full (0033/FR-004)", async ({
+    page,
+  }) => {
+    await openView(page, "Notifications");
+    await shownView(page, "Notifications")
+      .getByRole("button", { name: "Bo, exited" })
+      .click();
+
+    await expect(page.getByRole("main", { name: "Agent" })).toBeVisible();
+    await expect(
+      page.getByRole("main", { name: "Agent" }).getByRole("heading", {
+        name: "Bo",
+      }),
+    ).toBeVisible();
+  });
+});
 
 test("the Settings view holds the four sections, and showing it changes nothing", async ({
   page,
@@ -174,8 +247,9 @@ test("the window is axe clean", async ({ page }) => {
 function viewContent(page: Page, name: string): Locator {
   if (name === "Office") return officeScene(page);
   if (name === "Agents") return agentsList(page);
-  if (name === "Tasks") return page.getByRole("heading", { name: "Board" });
-  return shownView(page, name).getByRole("heading", { level: 2 }).first();
+  if (name === "Tasks")
+    return page.getByRole("heading", { name: "Tasks", level: 1 });
+  return shownView(page, name).getByRole("heading", { level: 1 }).first();
 }
 
 test.describe("with agents", () => {
@@ -378,7 +452,7 @@ test.describe("edge cases", () => {
 test.describe("0031 rows closed without the real desktop", () => {
   const WIDE_NAME = "W".repeat(200);
 
-  test("FR-005: an agent name wider than the region wraps in the header, stays whole, and adds no sideways scroll", async ({
+  test("FR-005: an agent name wider than the region is cut with an ellipsis, holds the full name, and adds no sideways scroll", async ({
     page,
   }) => {
     await openWindow(page, { agents: [agent("agent-wide", WIDE_NAME)] });
@@ -388,13 +462,16 @@ test.describe("0031 rows closed without the real desktop", () => {
 
     const heading = agentRegion(page).locator("#agent-heading");
     await expect(heading).toHaveText(WIDE_NAME);
+    await expect(heading).toHaveAttribute("title", WIDE_NAME);
     const fit = await heading.evaluate((node) => ({
-      insideRegion: node.scrollWidth <= node.clientWidth,
+      isCutWithEllipsis:
+        getComputedStyle(node).textOverflow === "ellipsis" &&
+        node.scrollWidth > node.clientWidth,
       pageOverflow:
         document.documentElement.scrollWidth >
         document.documentElement.clientWidth,
     }));
-    expect(fit).toEqual({ insideRegion: true, pageOverflow: false });
+    expect(fit).toEqual({ isCutWithEllipsis: true, pageOverflow: false });
   });
 
   test("PB-5: a server that did not accept the app shows its own state and no regions", async ({

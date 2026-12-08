@@ -36,7 +36,7 @@
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col">
   <header class="flex h-10 items-center border-b border-hair px-3">
-    <h2 id={HEADING_ID} tabindex="-1" class={HEADING_CLASS}>Notifications</h2>
+    <h1 id={HEADING_ID} tabindex="-1" class={HEADING_CLASS}>Notifications</h1>
   </header>
   {#if rows.length === 0}
     <p class="px-3 pt-2 text-ui text-mut">No notification has arrived.</p>

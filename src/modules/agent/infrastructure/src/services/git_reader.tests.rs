@@ -490,3 +490,19 @@ fn a_huge_message_is_cut_at_64_kib() {
     assert!(detail.message.len() > MAX_MESSAGE_BYTES - 4);
     assert!(detail.message.starts_with("subject"));
 }
+
+#[test]
+fn a_diff_over_the_git_output_cap_still_says_its_size() {
+    let repo = Repo::new();
+    repo.write("big.txt", "start\n");
+    repo.commit_all("first");
+    let big_lines = "a line of text that adds up\n".repeat(40_000);
+    repo.write("big.txt", format!("start\n{big_lines}"));
+
+    let big = reader(&repo)
+        .diff(&repo.work, &working_request("big.txt"))
+        .expect("diff");
+
+    assert_eq!((big.state, big.bytes), (DiffState::TooLarge, None));
+    assert!(big.size.is_some_and(|size| size > 1_048_576));
+}

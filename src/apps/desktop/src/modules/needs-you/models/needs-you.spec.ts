@@ -167,21 +167,7 @@ describe("reports", () => {
     );
 
     expect(row.reportText).toBe("done: All tests pass");
-    expect(row.isReportLong).toBe(false);
     expect(row.label).toBe("Ada, sent a report: done, waiting 0 s");
-  });
-
-  test("a report over 160 characters is long, 160 is not", () => {
-    const rowWith = (length: number) =>
-      rowOf(
-        item({ report: { ...report, text: "x".repeat(length) } }),
-        "Ada",
-        null,
-        1_000,
-      );
-
-    expect(rowWith(160).isReportLong).toBe(false);
-    expect(rowWith(161).isReportLong).toBe(true);
   });
 
   test("a row without a report has no report text", () => {

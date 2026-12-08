@@ -9,7 +9,7 @@
 // every view.
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { openView } from "./support/navigation";
+import { navigationRow, openView } from "./support/navigation";
 import {
   agent,
   agentRegion,
@@ -100,6 +100,43 @@ async function openFresh(page: Page): Promise<void> {
     needsYou: NEEDS_YOU.map(([id, kind]) => item(id, kind, 5_000)),
   });
   await expect(officeScene(page)).toBeVisible();
+}
+
+/**
+ * The tag of the first ancestor that cuts the focus mark of the focused
+ * element (outline and its offset), or null when the whole mark shows.
+ */
+async function focusMarkClippedBy(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const element = document.activeElement as HTMLElement;
+    const style = getComputedStyle(element);
+    const reach =
+      Number.parseFloat(style.outlineWidth) +
+      Number.parseFloat(style.outlineOffset);
+    const box = element.getBoundingClientRect();
+    for (
+      let parent = element.parentElement;
+      parent !== null;
+      parent = parent.parentElement
+    ) {
+      const parentStyle = getComputedStyle(parent);
+      const edge = parent.getBoundingClientRect();
+      const cutsSideways = parentStyle.overflowX !== "visible";
+      const cutsVertically = parentStyle.overflowY !== "visible";
+      const isCutSideways =
+        cutsSideways &&
+        (box.left - reach < edge.left + parent.clientLeft ||
+          box.right + reach >
+            edge.left + parent.clientLeft + parent.clientWidth);
+      const isCutVertically =
+        cutsVertically &&
+        (box.top - reach < edge.top + parent.clientTop ||
+          box.bottom + reach >
+            edge.top + parent.clientTop + parent.clientHeight);
+      if (isCutSideways || isCutVertically) return parent.tagName.toLowerCase();
+    }
+    return null;
+  });
 }
 
 async function activeRegion(page: Page): Promise<string | null> {
@@ -236,7 +273,7 @@ for (const scheme of SCHEMES) {
       await page.keyboard.press(FOCUS_SHORTCUT);
       await expect(
         page.getByRole("main", { name: "Templates" }).getByRole("heading", {
-          level: 2,
+          level: 1,
         }),
       ).toBeFocused();
     });
@@ -309,6 +346,25 @@ for (const scheme of SCHEMES) {
       });
       expect(mark.style).not.toBe("none");
       expect(mark.width).toBeGreaterThanOrEqual(MIN_FOCUS_MARK_PX);
+    });
+
+    test("SC-005: no container cuts the focus mark of a navigation row or a view tab", async ({
+      page,
+    }) => {
+      await openFresh(page);
+      await page.keyboard.press("F6");
+      const controls = [
+        navigationRow(page, /^Office/),
+        navigationRow(page, /^Settings/),
+        page
+          .getByRole("list", { name: "Open views" })
+          .getByRole("button", { name: "Office" }),
+      ];
+      for (const control of controls) {
+        await control.focus();
+        await expect(control).toBeFocused();
+        expect(await focusMarkClippedBy(page)).toBeNull();
+      }
     });
 
     test("SC-007: the agent region width changes in 10 of 10 pointer drags and 10 of 10 key presses", async ({

@@ -139,7 +139,7 @@
   class="flex min-h-0 flex-col border-r border-hair bg-s1 px-1.5 py-2"
 >
   <div
-    class="flex min-h-0 flex-1 flex-col justify-between gap-px overflow-y-auto"
+    class="flex min-h-0 flex-1 flex-col justify-between gap-px overflow-y-auto p-1"
   >
     <div class="flex flex-col gap-px">
       <div class="flex items-center gap-2 px-1.5 pt-1 pb-2.5">

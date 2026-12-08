@@ -403,9 +403,9 @@
 
 <section aria-labelledby="hierarchy-heading" class="flex flex-col">
   <header class="flex h-10 items-center border-b border-hair px-3">
-    <h2 id="hierarchy-heading" tabindex="-1" class="text-ui font-bold text-fg">
-      Hierarchy
-    </h2>
+    <h1 id="hierarchy-heading" tabindex="-1" class="text-ui font-bold text-fg">
+      Team
+    </h1>
   </header>
   <div class="flex flex-col gap-3 p-3">
     {#if deleteResult !== null}

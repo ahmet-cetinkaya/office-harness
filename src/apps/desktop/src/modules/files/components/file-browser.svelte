@@ -101,7 +101,7 @@
     {#if view.tab === "files"}
       <!-- Stacked at every width: the 500 px agent card has no room for two columns. -->
       <div
-        class="grid min-h-0 flex-1 grid-rows-[minmax(6rem,35%)_minmax(0,1fr)] gap-3"
+        class="grid min-h-0 flex-1 grid-rows-[minmax(6rem,60%)_minmax(0,1fr)] gap-3"
       >
         <FileTree {fileView} />
         <FileContent {fileView} />

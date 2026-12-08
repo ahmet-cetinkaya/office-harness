@@ -10,6 +10,10 @@ const SERIOUS_IMPACTS = ["serious", "critical"];
 const JUMP_KEY = "Control+Shift+J";
 const SHORT_TEXT = "The migration is done and the tests pass.";
 const LONG_TEXT = `${"The nightly run found a slow query in the report page. ".repeat(6)}End of report.`;
+const NARROW_VIEWPORT = { width: 320, height: 700 };
+/** Under 160 characters, so only wrapping can cut it. */
+const WRAPPING_SHORT_TEXT =
+  "The nightly run found a slow query in the report page and the fix needs a new index before the next release can go out.";
 const SHOW_WHOLE_NAME = "Show the whole report";
 const SHOW_LESS_NAME = "Show less";
 
@@ -118,6 +122,36 @@ test.describe("a report in the Needs you section", () => {
     await expect(
       row.getByRole("button", { name: SHOW_WHOLE_NAME }),
     ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("a short report that wraps past three lines in a narrow region is still readable in full", async ({
+    page,
+  }) => {
+    await page.setViewportSize(NARROW_VIEWPORT);
+    await openPanel(page);
+    await sendReport(page, "agent-ada", "question", WRAPPING_SHORT_TEXT);
+    const row = needsYouSection(page).getByRole("group", { name: /^Ada,/ });
+
+    const toggle = row.getByRole("button", { name: SHOW_WHOLE_NAME });
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+
+    const text = row.getByText(`question: ${WRAPPING_SHORT_TEXT}`);
+    const isCut = await text.evaluate(
+      (element) => element.scrollHeight > element.clientHeight,
+    );
+    expect(isCut).toBe(false);
+  });
+
+  test("a short report that fits in three lines has no toggle", async ({
+    page,
+  }) => {
+    await openPanel(page);
+    await sendReport(page, "agent-ada", "done", SHORT_TEXT);
+
+    await expect(
+      needsYouSection(page).getByRole("button", { name: SHOW_WHOLE_NAME }),
+    ).toHaveCount(0);
   });
 
   test("the toggle shows a focus ring and does not open the terminal", async ({

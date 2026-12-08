@@ -194,7 +194,7 @@ mod with_a_stand_in_program {
         let runner = runner_for(temp.path(), "head -c 1100000 /dev/zero", &environment());
         assert_eq!(
             runner.read(temp.path(), &["x"]),
-            Err(GitFailure::OutputTooLarge)
+            Err(GitFailure::OutputTooLarge(1_100_000))
         );
     }
 

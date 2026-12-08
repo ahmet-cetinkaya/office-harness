@@ -141,3 +141,16 @@ export function tabStopDesk(
   }
   return floors.length === 0 ? null : firstDeskOf(floors[0]);
 }
+
+/**
+ * What the live region says when the focused desk went away (0032 edge
+ * cases): who left, and where focus went. `nextName` is the desk that took
+ * the focus, or null when it went to the heading of the Office view.
+ */
+export function deskGoneAnnouncement(
+  goneName: string,
+  nextName: string | null,
+): string {
+  const target = nextName ?? "the Office heading";
+  return `${goneName} is gone. Focus moved to ${target}.`;
+}

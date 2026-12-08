@@ -6,6 +6,10 @@ import { CEO_PIN_MIN_HEIGHT } from "../layout-mode";
 export const MEMBER_COLUMN_WIDTH = 141;
 /** The carpet of the lead office, which ends at its glass partition. */
 export const LEAD_OFFICE_WIDTH = 207;
+/** The member columns that fit the compact CEO floor, which the mockup draws centred. */
+export const CEO_FLOOR_COLUMNS = 3;
+/** The width of the compact CEO floor. */
+export const CEO_FLOOR_WIDTH = CEO_FLOOR_COLUMNS * MEMBER_COLUMN_WIDTH;
 /** The padding of the view, both sides. */
 export const FLOOR_INSET = 24;
 /** What a lead office beside the member rows takes before any member column. */
@@ -50,8 +54,12 @@ export function floorLayout(input: FloorLayoutInput): FloorLayout {
   };
 }
 
-/** Desks per row on a floor of this kind: the No team floor has no lead office. */
+/**
+ * Desks per row on a floor of this kind: the No team floor has no lead
+ * office, and the CEO floor is compact, so its office is never beside rows.
+ */
 export function columnsFor(layout: FloorLayout, kind: FloorKind): number {
+  if (kind === "ceo") return Math.min(layout.openColumns, CEO_FLOOR_COLUMNS);
   return kind === "no-team" ? layout.openColumns : layout.officeColumns;
 }
 

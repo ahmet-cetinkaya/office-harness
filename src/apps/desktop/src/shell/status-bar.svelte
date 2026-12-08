@@ -1,10 +1,17 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { ServerStatus, ServerTone } from "./server-status";
   import type { StatusHint } from "./status-hints";
+
+  const DOT_COLOR: Record<ServerTone, string> = {
+    ok: "bg-ok",
+    pending: "bg-mut",
+    bad: "bg-bad",
+  };
 
   interface Props {
     machineName: string;
-    serverText: string;
+    serverStatus: ServerStatus;
     /** The sweep's text while it runs, or null. */
     sweepText: string | null;
     agentCount: number;
@@ -16,7 +23,7 @@
 
   let {
     machineName,
-    serverText,
+    serverStatus,
     sweepText,
     agentCount,
     needsYouCount,
@@ -32,8 +39,11 @@
 >
   <span>{machineName}</span>
   <span class="flex items-center gap-1.5">
-    <span aria-hidden="true" class="h-[7px] w-[7px] rounded-full bg-ok"></span>
-    {serverText}
+    <span
+      aria-hidden="true"
+      class="h-[7px] w-[7px] rounded-full {DOT_COLOR[serverStatus.tone]}"
+    ></span>
+    {serverStatus.text}
   </span>
   {#if sweepText !== null}
     <span class="text-acc">{sweepText}</span>

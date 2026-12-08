@@ -21,9 +21,11 @@
 
   interface Props {
     store: PanelStore;
+    /** A text from a middle view, spoken when it changes. */
+    announcement?: string | null;
   }
 
-  let { store }: Props = $props();
+  let { store, announcement = null }: Props = $props();
 
   // One live region speaks for the sources, whatever middle view shows; the
   // newest change replaces the text. Each source publishes a new snapshot for
@@ -62,6 +64,9 @@
     const texts = statusChangeTexts(knownStatuses, agents, stoppingAgentIds);
     knownStatuses = statusesOf(agents);
     void speakEach(texts);
+  });
+  $effect(() => {
+    if (announcement !== null) liveAnnouncement = announcement;
   });
   let lastHoldAnnouncement: string | null = null;
   let lastNotificationAnnouncement: string | null = null;

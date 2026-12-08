@@ -2,7 +2,12 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { deskKey, tabStopDesk, type FloorRows } from "./desk-focus";
+import {
+  deskGoneAnnouncement,
+  deskKey,
+  tabStopDesk,
+  type FloorRows,
+} from "./desk-focus";
 
 const ids = (from: number, to: number): string[] =>
   Array.from({ length: to - from + 1 }, (_, i) => `a${from + i}`);
@@ -116,5 +121,18 @@ describe("the tab stop", () => {
   });
   test("is null when no desk shows", () => {
     expect(tabStopDesk([], null)).toBeNull();
+  });
+});
+
+describe("the announcement of a gone desk", () => {
+  test("names the agent and the desk that took the focus", () => {
+    expect(deskGoneAnnouncement("Ada", "Bo")).toBe(
+      "Ada is gone. Focus moved to Bo.",
+    );
+  });
+  test("names the heading when no desk is left", () => {
+    expect(deskGoneAnnouncement("Ada", null)).toBe(
+      "Ada is gone. Focus moved to the Office heading.",
+    );
   });
 });

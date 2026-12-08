@@ -133,12 +133,26 @@
   /** The server's refusal of the last subtree stop or delete. */
   let subtreeFailure = $state<FailureText>(null);
 
-  function stopAgent(): void {
-    if (hasDescendants) {
+  /**
+   * True when the server holds agents below this one. The window's own tree
+   * can lag behind it, so a plain stop or delete asks the server before it
+   * goes ahead; a count that cannot be read counts as agents below, and the
+   * subtree dialog then says why it could not be read.
+   */
+  async function hasDescendantsOnServer(): Promise<boolean> {
+    try {
+      return (await hierarchyController.countDescendants(agent.id)) > 0;
+    } catch {
+      return true;
+    }
+  }
+
+  async function stopAgent(): Promise<void> {
+    if (hasDescendants || (await hasDescendantsOnServer())) {
       subtreeAction = "stop";
       return;
     }
-    void store.office.controller.stopAgent(agent.id);
+    await store.office.controller.stopAgent(agent.id);
   }
 
   function finishSubtreeAction(result: SubtreeActionResult): void {
@@ -159,7 +173,7 @@
     onhold={() => void showHoldResult(store.hold.holdAgent(agent.id))}
     onrelease={() => void showHoldResult(store.hold.releaseAgent(agent.id))}
     asksStopElsewhere={hasDescendants}
-    onstop={stopAgent}
+    onstop={() => void stopAgent()}
   />
   {#if subtreeFailure !== null}
     <div class="px-3 pt-2">
@@ -207,6 +221,7 @@
         {hold}
         summary={lineItems}
         asksDeleteElsewhere={hasDescendants}
+        {hasDescendantsOnServer}
         onasksubtreedelete={() => (subtreeAction = "delete")}
       />
     {:else if tab === "settings"}

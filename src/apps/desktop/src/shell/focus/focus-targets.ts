@@ -12,7 +12,7 @@ import { firstShown } from "./return-target";
 const REGION_ATTRIBUTE = "data-region";
 const MIDDLE_REGION = `[${REGION_ATTRIBUTE}="middle"]`;
 const OWN_HEADING = "[data-view-heading]";
-const VIEW_HEADING = "h2[tabindex='-1']";
+const VIEW_HEADING = "h1[tabindex='-1']";
 const TABBABLE =
   "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 const TERMINAL = ".xterm";

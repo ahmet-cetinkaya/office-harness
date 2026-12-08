@@ -74,7 +74,7 @@
 </script>
 
 <div class="flex flex-col gap-3">
-  <h2 tabindex="-1" class={VIEW_HEADING_CLASS}>Temps</h2>
+  <h1 tabindex="-1" class={VIEW_HEADING_CLASS}>Temps</h1>
   {#if snapshot.phase === "loading"}
     <p role="status" class="text-ui text-mut">Loading the temps.</p>
   {/if}

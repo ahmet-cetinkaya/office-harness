@@ -25,6 +25,9 @@ use crate::connection::{Connection, ConnectionState};
 use crate::server_process::{self, LoginStartError};
 use crate::template_files;
 
+/// The machine name when the system gives none; the server uses the same one.
+const FALLBACK_MACHINE_NAME: &str = "localhost";
+
 /// How long "start server" waits for the new server to answer.
 const START_WAIT: Duration = Duration::from_secs(15);
 
@@ -117,6 +120,22 @@ pub fn set_window_title(window: WebviewWindow, count: u32) -> Result<(), ApiErro
     window
         .set_title(&window_title(count))
         .map_err(|error| ApiError::new(WINDOW_TITLE_FAILED, error.to_string()))
+}
+
+/// The name of the machine that runs the office. The app and the server run
+/// on one machine (0031/A8), so the status bar reads it here and not from the
+/// server. The name stays "localhost" for a machine that has none.
+#[tauri::command]
+pub fn machine_name() -> String {
+    let name = gethostname::gethostname()
+        .to_string_lossy()
+        .trim()
+        .to_owned();
+    if name.is_empty() {
+        FALLBACK_MACHINE_NAME.to_owned()
+    } else {
+        name
+    }
 }
 
 /// What an export did. A closed dialog is not a failure.

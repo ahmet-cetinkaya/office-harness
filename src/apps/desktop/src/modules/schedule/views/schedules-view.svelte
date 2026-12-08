@@ -143,7 +143,7 @@
   <div
     class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
   >
-    <h2 id={HEADING_ID} tabindex="-1" class={VIEW_HEADING_CLASS}>Schedules</h2>
+    <h1 id={HEADING_ID} tabindex="-1" class={VIEW_HEADING_CLASS}>Schedules</h1>
     <Button size="compact" onclick={openNew}>New schedule</Button>
   </div>
   {#if snapshot.phase === "loading"}

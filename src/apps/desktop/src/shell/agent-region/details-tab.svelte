@@ -24,6 +24,9 @@
     /** True while agents sit below this one: Delete then asks the caller's
      * subtree question through `onasksubtreedelete` (0002/FR-006). */
     asksDeleteElsewhere: boolean;
+    /** Asks the server whether agents sit below this one, for a window
+     * whose tree lags behind it. */
+    hasDescendantsOnServer: () => Promise<boolean>;
     onasksubtreedelete: () => void;
   }
 
@@ -33,6 +36,7 @@
     hold,
     summary,
     asksDeleteElsewhere,
+    hasDescendantsOnServer,
     onasksubtreedelete,
   }: Props = $props();
 
@@ -46,7 +50,7 @@
   // An agent with a worktree is asked about it first; the dialog is also the
   // delete confirmation, so the details skip their own for these agents.
   async function deleteAgent(): Promise<void> {
-    if (asksDeleteElsewhere) {
+    if (asksDeleteElsewhere || (await hasDescendantsOnServer())) {
       onasksubtreedelete();
       return;
     }

@@ -18,15 +18,15 @@ const EXIT_POLL: Duration = Duration::from_millis(10);
 /// only to take what the child already wrote.
 const PIPE_DRAIN: Duration = Duration::from_millis(500);
 
-pub(crate) type ReaderResult = mpsc::Receiver<(Vec<u8>, bool)>;
+pub(crate) type ReaderResult = mpsc::Receiver<(Vec<u8>, usize)>;
 
 /// Reads the whole pipe, so the child never blocks on a full pipe, and
-/// keeps at most `limit` bytes; the flag says that more came.
+/// keeps at most `limit` bytes; the count is every byte that came.
 pub(crate) fn bounded_reader(mut pipe: impl Read + Send + 'static, limit: usize) -> ReaderResult {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut kept = Vec::new();
-        let mut overflow = false;
+        let mut total = 0_usize;
         let mut chunk = [0_u8; READ_CHUNK_BYTES];
         while let Ok(count) = pipe.read(&mut chunk) {
             if count == 0 {
@@ -34,10 +34,10 @@ pub(crate) fn bounded_reader(mut pipe: impl Read + Send + 'static, limit: usize)
             }
             let room = limit.saturating_sub(kept.len());
             kept.extend_from_slice(&chunk[..count.min(room)]);
-            overflow |= count > room;
+            total = total.saturating_add(count);
         }
         // The receiver is gone when the run timed out.
-        let _ = sender.send((kept, overflow));
+        let _ = sender.send((kept, total));
     });
     receiver
 }
@@ -51,7 +51,7 @@ pub(crate) fn exited_output(
     child: &mut Child,
     stdout: Option<&ReaderResult>,
     stderr: Option<&ReaderResult>,
-) -> (Option<(Vec<u8>, bool)>, Vec<u8>) {
+) -> (Option<(Vec<u8>, usize)>, Vec<u8>) {
     let mut stdout_read = drained(stdout);
     let mut stderr_read = drained(stderr);
     if stdout_read.is_none() || stderr_read.is_none() {
@@ -67,9 +67,9 @@ pub(crate) fn exited_output(
 
 /// The reader's bytes, or `None` when the pipe is still open after the
 /// drain. A pipe that was never opened reads as empty.
-fn drained(reader: Option<&ReaderResult>) -> Option<(Vec<u8>, bool)> {
+fn drained(reader: Option<&ReaderResult>) -> Option<(Vec<u8>, usize)> {
     let Some(reader) = reader else {
-        return Some((Vec::new(), false));
+        return Some((Vec::new(), 0));
     };
     reader.recv_timeout(PIPE_DRAIN).ok()
 }

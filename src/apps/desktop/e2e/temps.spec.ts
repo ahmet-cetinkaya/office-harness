@@ -326,7 +326,7 @@ test.describe("temps view", () => {
     await page.keyboard.press("Enter");
     const view = shownView(page, "Temps");
     await expect(
-      view.getByRole("heading", { name: "Temps", level: 2 }),
+      view.getByRole("heading", { name: "Temps", level: 1 }),
     ).toBeFocused();
 
     await page.keyboard.press("Tab");

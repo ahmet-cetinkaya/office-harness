@@ -56,8 +56,6 @@ export interface NeedsYouRow {
   event: string;
   /** "<report kind>: <report text>" when the item holds a report. */
   reportText: string | null;
-  /** True when the report is long enough to offer the whole-report button. */
-  isReportLong: boolean;
   wait: string;
   /** The row's accessible name: name, project, event, and wait time. */
   label: string;
@@ -74,8 +72,6 @@ const KINDS: readonly string[] = [
   "exited",
   "report",
 ];
-/** A report longer than this many characters gets the whole-report button. */
-export const REPORT_CLAMP_CHARACTERS = 160;
 const MS_PER_SECOND = 1_000;
 const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_HOUR = 60;
@@ -233,8 +229,6 @@ export function rowOf(
     projectName,
     event,
     reportText: report === null ? null : `${report.kind}: ${report.text}`,
-    isReportLong:
-      report !== null && report.text.length > REPORT_CLAMP_CHARACTERS,
     wait,
     label,
   };

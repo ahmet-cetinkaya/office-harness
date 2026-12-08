@@ -70,6 +70,11 @@ export function createTauriCoreClient(): CoreClient {
   };
 }
 
+/** The name of the machine that runs the office, for the status bar. */
+export function readMachineName(): Promise<string> {
+  return call("machine_name");
+}
+
 /**
  * Shows the count in the window title (0008 D7). A failed call is dropped:
  * the count also shows as text in the panel, and some desktops show no title.

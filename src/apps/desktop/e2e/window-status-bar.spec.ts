@@ -40,7 +40,7 @@ async function agentCountOfAgentsView(page: Page): Promise<number> {
 async function itemCountOfNeedsYouView(page: Page): Promise<number> {
   await openView(page, "Needs you");
   const heading = await shownView(page, "Needs you")
-    .getByRole("heading", { level: 2 })
+    .getByRole("heading", { level: 1 })
     .first()
     .innerText();
   return Number(heading.match(/\((\d+)\)/)?.[1] ?? 0);
@@ -111,4 +111,14 @@ test("0031/SC-005: in 20 samples with All projects chosen while 12 agents change
     const hints = await statusBar(page).locator("kbd").allInnerTexts();
     expect(hints).toEqual(SHORTCUT_HINT_KEYS);
   }
+});
+
+test("the status bar names the machine and says the server runs once the office is read", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: AGENTS }, { machineName: "ada-laptop" });
+
+  await expect(statusBar(page)).toContainText("ada-laptop");
+  await expect(statusBar(page)).toContainText("Server running");
+  await expect(statusBar(page)).not.toContainText("This computer");
 });

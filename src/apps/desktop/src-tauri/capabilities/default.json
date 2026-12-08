@@ -13,6 +13,7 @@
     "allow-register-login-start",
     "allow-login-start-status",
     "allow-set-window-title",
+    "allow-machine-name",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-theme",

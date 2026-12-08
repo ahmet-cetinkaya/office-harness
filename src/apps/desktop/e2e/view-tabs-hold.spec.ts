@@ -62,3 +62,42 @@ test("with many views open the shown tab scrolls into view in the strip", async 
     stripBox!.x + stripBox!.width + SUBPIXEL_SLACK,
   );
 });
+
+test("with many views open, scroll buttons bring the last tab fully into view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+  const strip = page.getByRole("list", { name: "Open views" });
+  const scrollRight = page.getByRole("button", { name: "Scroll views right" });
+  const scrollLeft = page.getByRole("button", { name: "Scroll views left" });
+  await expect(scrollRight).toHaveCount(0);
+
+  for (const name of ALL_VIEWS) await openView(page, new RegExp(`^${name}`));
+  await strip.getByRole("button", { name: "Office" }).click();
+
+  await expect(scrollRight).toBeVisible();
+  await expect(scrollLeft).toHaveAttribute("aria-disabled", "true");
+  await expect(scrollRight).toHaveAttribute("aria-disabled", "false");
+  const lastTab = strip.getByRole("button", { name: "Settings" }).first();
+  const isFullyInStrip = async () => {
+    const [stripBox, tabBox] = await Promise.all([
+      strip.boundingBox(),
+      lastTab.boundingBox(),
+    ]);
+    return (
+      tabBox!.x + tabBox!.width <=
+      stripBox!.x + stripBox!.width + SUBPIXEL_SLACK
+    );
+  };
+  expect(await isFullyInStrip()).toBe(false);
+
+  for (let press = 0; press < ALL_VIEWS.length; press += 1) {
+    if ((await scrollRight.getAttribute("aria-disabled")) === "true") break;
+    await scrollRight.click();
+  }
+
+  await expect(scrollRight).toHaveAttribute("aria-disabled", "true");
+  expect(await isFullyInStrip()).toBe(true);
+  await expect(scrollLeft).toHaveAttribute("aria-disabled", "false");
+});

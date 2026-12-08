@@ -15,5 +15,6 @@ export type { FieldFailure } from "./generated/FieldFailure";
 export type { ConnectionState } from "./generated/ConnectionState";
 export {
   createTauriCoreClient,
+  readMachineName,
   setWindowTitleCount,
 } from "./tauri-core-client";

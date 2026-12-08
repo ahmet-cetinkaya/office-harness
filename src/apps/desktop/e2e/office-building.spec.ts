@@ -389,6 +389,46 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
     }
   });
 
+  test("the pinned label does not touch a plant, and the CEO floor is compact and centred, at each width", async ({
+    page,
+  }) => {
+    const { agents, hierarchy } = crowdedOffice();
+    await openWindow(page, { agents, projects: PROJECTS, hierarchy });
+
+    for (const width of [DESKTOP.width, 900, 700]) {
+      await page.setViewportSize({
+        width,
+        height: CEO_PIN_MIN_HEIGHT + 400,
+      });
+      const ceoFloor = page.locator("[data-floor='ceo']");
+      const label = await ceoFloor.locator("[data-pinned-label]").boundingBox();
+      const plants = await ceoFloor.locator("[data-plant]").all();
+      expect(plants).toHaveLength(2);
+      for (const plant of plants) {
+        const plantBox = (await plant.boundingBox())!;
+        const isApartHorizontally =
+          label!.x + label!.width <= plantBox.x ||
+          plantBox.x + plantBox.width <= label!.x;
+        const isApartVertically =
+          label!.y + label!.height <= plantBox.y ||
+          plantBox.y + plantBox.height <= label!.y;
+        expect(isApartHorizontally || isApartVertically).toBe(true);
+      }
+
+      // The CEO floor holds its office and no empty member grid: it is no
+      // wider than 3 member columns and its centre is the card's centre.
+      const floor = (await ceoFloor
+        .locator(":scope > div")
+        .last()
+        .boundingBox())!;
+      const card = (await ceoFloor.boundingBox())!;
+      expect(floor.width).toBeLessThanOrEqual(3 * 141);
+      expect(
+        Math.abs(floor.x + floor.width / 2 - (card.x + card.width / 2)),
+      ).toBeLessThanOrEqual(1);
+    }
+  });
+
   test("at 360 px the lead office stands above the member rows on each team floor", async ({
     page,
   }) => {
@@ -412,4 +452,22 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
       }
     }
   });
+});
+
+test("a team of its lead and a temp still says that it has no members", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company({ teamSizes: [1], looseAgents: 0 });
+  const temp = agent(TEMP_ID, "Tempo", "working", {
+    temp: { objective: "Check the docs", creator: agentId(1) },
+  });
+  await openWindow(page, {
+    agents: [...agents, temp],
+    projects: [],
+    hierarchy,
+  });
+
+  const teamFloor = floorOf(page, "1 · Team 1");
+  await expect(teamFloor.locator(`[data-agent-id="${TEMP_ID}"]`)).toBeVisible();
+  await expect(teamFloor).toContainText("This team has no members.");
 });
