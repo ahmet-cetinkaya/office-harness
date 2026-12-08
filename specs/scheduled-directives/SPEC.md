@@ -445,6 +445,8 @@ Terms that this change defines. The other terms are as in 0025 and 0034.
 - **No agent delete of an office-off schedule.** The request is refused with the reason and the advice to ask the person.
 - **A change without a version.** An agent change of an existing schedule without a version is refused; the person's window sends its version, and an absent version from the person is accepted.
 - **Success criteria that the QA report marks PARTIAL or GAP.** See [qa-report.md](../changes/archive/0035-agent-schedules/qa-report.md): the real desktop is not run, and several failure paths have no test.
+- **A temp made by a schedule before the maker was kept (0035/FR-006).** The office keeps the maker's name on a temp only from the change that added it. A temp from before it has no name, so its creator text reads "made by the person", also when an agent made the schedule. The name of that agent was not stored and cannot be found again.
+- **An edit that changes nothing (0025/FR-001, 0035/FR-006).** An edit, by the person as by an agent, that leaves every field as it was keeps no new version, writes no entry in the action record or the history, and sends no change notice.
 - **User stories, edge cases, the user experience, and the Clarifications** are in the archived spec.
 
 ## History
