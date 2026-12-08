@@ -379,7 +379,8 @@ export function createBoardController(
     announce(text, { alreadyThere: text });
   }
 
-  /** The text of a failed change, as the notice and the announcement. */
+  /** The text of a failed move, as the notice and the announcement. A
+   * conflict names who changed the card, as for an edit (0028/FR-001). */
   function failureText(
     rejection: unknown,
     title: string,
@@ -388,7 +389,7 @@ export function createBoardController(
       refused: typeof moveRefusedText;
     },
   ): string {
-    const reason = describe(rejection);
+    const reason = reasonOf(rejection);
     return isNoAnswer(rejection)
       ? texts.notConfirmed(title, reason)
       : texts.refused(title, reason);
@@ -451,7 +452,6 @@ export function createBoardController(
       return true;
     } catch (rejection) {
       answeredVersions.delete(card.id);
-      keepConflictCurrent(rejection);
       const text = failureText(rejection, card.title, {
         notConfirmed: moveNotConfirmedText,
         refused: moveRefusedText,

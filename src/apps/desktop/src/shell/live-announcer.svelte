@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { tick } from "svelte";
+  import { INITIAL_BOARD, type BoardSnapshot } from "../modules/board";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import {
     INITIAL_NEEDS_YOU,
@@ -40,6 +41,9 @@
   let needsYouSnapshot = $state<NeedsYouSnapshot>(INITIAL_NEEDS_YOU);
   $effect(() => store.needsYou.subscribe((next) => (needsYouSnapshot = next)));
 
+  let boardSnapshot = $state<BoardSnapshot>(INITIAL_BOARD);
+  $effect(() => store.board.subscribe((next) => (boardSnapshot = next)));
+
   let liveAnnouncement = $state<string | null>(null);
 
   // Each change of an agent's status is announced once, here, whatever views
@@ -76,6 +80,22 @@
     if (next === lastNotificationAnnouncement) return;
     lastNotificationAnnouncement = next;
     if (next !== null) liveAnnouncement = `Notification: ${next}`;
+  });
+  // The board view, or the board's own region after the view closed with a
+  // result to come, speaks the board. Otherwise this region speaks it: an
+  // agent's delete is announced in every open window (0030/FR-006).
+  let lastBoardCount: number | null = null;
+  $effect(() => {
+    const { announcement, announcementCount } = boardSnapshot;
+    const isFirstRun = lastBoardCount === null;
+    if (announcementCount === lastBoardCount) return;
+    lastBoardCount = announcementCount;
+    const isBoardSpeaking =
+      boardSnapshot.isViewOpen ||
+      boardSnapshot.hasChangesInFlight ||
+      boardSnapshot.notice !== null;
+    if (isFirstRun || isBoardSpeaking || announcement === null) return;
+    liveAnnouncement = announcement;
   });
   $effect(() => {
     const next = needsYouSnapshot.announcement;

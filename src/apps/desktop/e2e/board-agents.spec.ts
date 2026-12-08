@@ -171,6 +171,23 @@ test("an agent's change that takes a card out of the picked project is not annou
   expect(await announcements(page)).toEqual([]);
 });
 
+test("an agent's delete is announced in a window that shows another view (0030/FR-006)", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: "Ship", status: "todo" }]);
+  const shipId = await cardIdOf(page, "Ship");
+  await openView(page, "Agents");
+
+  await page.evaluate(
+    (id) => window.__mockCore.board.deleteAsAgent(id, "Ada"),
+    shipId,
+  );
+
+  await expect(
+    page.locator("[aria-live='polite']", { hasText: "Ada deleted Ship" }),
+  ).toHaveCount(1, { timeout: LIVE_UPDATE_LIMIT_MS });
+});
+
 test("a board card that an agent deleted shows in the details of that agent as a delete with the title (0001/FR-011)", async ({
   page,
 }) => {

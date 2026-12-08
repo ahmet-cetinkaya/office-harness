@@ -210,7 +210,7 @@
     controller.subscribeRemovals((removal) => void moveFocusAfter(removal)),
   );
 
-  // The card that the person moved by key or menu keeps focus: a move draws it
+  // The card that the person moved by key, menu or drop keeps focus: a move draws it
   // again in its new column, which would drop focus to the page.
   let movedCardId: string | null = null;
 
@@ -239,6 +239,8 @@
     movedCardId = movedCardAfterFocus(movedCardId, focusedCardId());
   }
 
+  // A pointer drop keeps focus on the card too (0027/FR-007). The controller
+  // sends nothing for the card's own column and says so.
   function moveKeepingFocus(cardId: string, status: CardStatus): void {
     movedCardId = cardId;
     void controller.moveCard(cardId, status);
@@ -247,11 +249,6 @@
   function shiftKeepingFocus(cardId: string, step: -1 | 1): void {
     movedCardId = cardId;
     void controller.shiftCard(cardId, step);
-  }
-
-  // The controller sends nothing for the card's own column and says so.
-  function dropCard(cardId: string, status: CardStatus): void {
-    void controller.moveCard(cardId, status);
   }
 </script>
 
@@ -326,7 +323,7 @@
         onmove={moveKeepingFocus}
         onshift={shiftKeepingFocus}
         onadd={() => (formStatus = column.status)}
-        ondrop={dropCard}
+        ondrop={moveKeepingFocus}
       />
     {/each}
   </div>
