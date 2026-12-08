@@ -12,7 +12,9 @@ mod service;
 mod store_ports;
 
 pub use errors::SecretServiceError;
-pub use models::{AvailableSecret, GrantSummary, ReadAnswer, SecretSummary, StoreState};
+pub use models::{
+    AvailableSecret, GrantSummary, ReadAnswer, ResetOutcome, SecretSummary, StoreState,
+};
 pub use ports::{RecordSealer, SealError, StoreKeyVault, VaultError};
 pub use provision::{load_store_key, provision_store_key};
 pub use redactor::SecretRedactor;

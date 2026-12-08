@@ -31,6 +31,7 @@ struct FakeKeyring {
     held: Mutex<Option<[u8; 32]>>,
     refuses: AtomicBool,
     locked: AtomicBool,
+    refuses_remove: AtomicBool,
 }
 
 impl StoreKeyVault for FakeKeyring {
@@ -54,6 +55,9 @@ impl StoreKeyVault for FakeKeyring {
     }
 
     fn remove(&self) -> Result<(), VaultError> {
+        if self.refuses_remove.load(Ordering::SeqCst) {
+            return Err(VaultError::Failed("the keyring refused".to_owned()));
+        }
         *self.held.lock().expect("lock") = None;
         Ok(())
     }
@@ -495,7 +499,9 @@ fn a_reset_needs_the_confirmed_count_and_removes_everything_and_the_key() {
     );
     assert_eq!(office.service.list().expect("list").1.len(), 2);
 
-    assert_eq!(office.service.reset(2).expect("reset"), 2);
+    let outcome = office.service.reset(2).expect("reset");
+    assert_eq!(outcome.removed, 2);
+    assert_eq!(outcome.key_left, None);
 
     assert_eq!(office.service.state().expect("state"), StoreState::Empty);
     assert!(office.keyring.load().expect("load").is_none());
@@ -504,6 +510,22 @@ fn a_reset_needs_the_confirmed_count_and_removes_everything_and_the_key() {
         office.service.state().expect("state"),
         StoreState::Ready(Custody::OsKeyring)
     );
+}
+
+#[test]
+fn a_reset_whose_key_stays_says_why_and_still_removes_the_secrets() {
+    let office = office();
+    save(&office, "A_KEY", MARKER);
+    office.keyring.refuses_remove.store(true, Ordering::SeqCst);
+
+    let outcome = office.service.reset(1).expect("reset");
+
+    assert_eq!(outcome.removed, 1);
+    assert_eq!(
+        outcome.key_left.as_deref(),
+        Some("the store key vault failed: the keyring refused")
+    );
+    assert_eq!(office.service.list().expect("list").1.len(), 0);
 }
 
 #[test]

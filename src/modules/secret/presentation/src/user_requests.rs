@@ -158,8 +158,8 @@ fn reset(service: &SecretService, request: &Request) -> Result<Handled, Failure>
             ErrorCode::Invalid,
             "confirm_count is not a whole number".to_owned(),
         ))?;
-    let removed = match service.reset(confirmed) {
-        Ok(removed) => removed,
+    let outcome = match service.reset(confirmed) {
+        Ok(outcome) => outcome,
         Err(SecretServiceError::ConfirmCountDiffers { current }) => {
             return Err((
                 ErrorCode::Conflict,
@@ -168,17 +168,37 @@ fn reset(service: &SecretService, request: &Request) -> Result<Handled, Failure>
         }
         Err(error) => return Err(failure(&error)),
     };
-    Ok(changed(
-        request.id,
-        json!({"removed": removed}),
-        ChangeEvent {
-            cause: "reset",
-            name: None,
-            agent_id: None,
-        },
-        None,
-        format!("reset {removed} secrets"),
-    ))
+    let removed = outcome.removed;
+    let event = ChangeEvent {
+        cause: "reset",
+        name: None,
+        agent_id: None,
+    };
+    let Some(key_left) = outcome.key_left else {
+        return Ok(changed(
+            request.id,
+            json!({"removed": removed}),
+            event,
+            None,
+            format!("reset {removed} secrets"),
+        ));
+    };
+    // The secrets are gone, so the clients refresh and the record keeps the
+    // reset; the answer is a failure because the reset is not clean.
+    let message = key_left_message(removed, &key_left);
+    Ok(Handled {
+        response: Response::failure(request.id, ErrorCode::Internal, message.clone()),
+        entry: Some(JournalEntry::Change {
+            target: None,
+            text: message,
+        }),
+        event: Some(event),
+    })
+}
+
+/// The answer to a reset that removed the secrets but not the store key.
+fn key_left_message(removed: usize, key_left: &str) -> String {
+    format!("reset {removed} secrets, but the store key could not be removed: {key_left}")
 }
 
 fn changed(

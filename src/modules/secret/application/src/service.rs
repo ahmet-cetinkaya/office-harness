@@ -8,7 +8,9 @@ use secret_domain::{
 };
 
 use crate::errors::SecretServiceError;
-use crate::models::{AvailableSecret, GrantSummary, ReadAnswer, SecretSummary, StoreState};
+use crate::models::{
+    AvailableSecret, GrantSummary, ReadAnswer, ResetOutcome, SecretSummary, StoreState,
+};
 use crate::ports::{RecordSealer, StoreKeyVault, VaultError};
 use crate::provision::{load_store_key, provision_store_key};
 use crate::store_ports::{
@@ -187,9 +189,12 @@ impl SecretService {
     /// Removes every secret, grant, and the store key (FR-015). The caller
     /// passes the number of secrets the person saw in the confirmation.
     ///
+    /// The secrets and grants are gone once the store is reset; a store key
+    /// that cannot be removed is told in the outcome, not hidden.
+    ///
     /// # Errors
     /// `ConfirmCountDiffers` or `Storage`.
-    pub fn reset(&self, confirmed_count: usize) -> Result<usize> {
+    pub fn reset(&self, confirmed_count: usize) -> Result<ResetOutcome> {
         let _write = self.write_guard();
         let current = self.ports.store.list()?.len();
         if current != confirmed_count {
@@ -197,12 +202,10 @@ impl SecretService {
         }
         let custody = self.ports.store.custody()?;
         let removed = self.ports.store.reset()?;
-        if let Some(custody) = custody {
-            // The secrets are gone either way; a key that cannot be removed
-            // now is of no use to anyone.
-            let _ = self.vault_for(custody).remove();
-        }
-        Ok(removed)
+        let key_left = custody
+            .and_then(|custody| self.vault_for(custody).remove().err())
+            .map(|error| error.to_string());
+        Ok(ResetOutcome { removed, key_left })
     }
 
     /// Every secret that opens, with its value, for the redaction (FR-012).
