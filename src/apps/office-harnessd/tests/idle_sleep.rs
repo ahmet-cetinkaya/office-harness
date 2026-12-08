@@ -219,6 +219,32 @@ async fn turning_idle_sleep_on_restarts_the_count_for_long_idle_agents() {
     office.serving.stop().await;
 }
 
+#[tokio::test]
+async fn turning_idle_sleep_off_applies_at_once_and_back_on_counts_from_that_moment() {
+    let office = open_office().await;
+    office.clis.add("plain-cli", KEEPS_RUNNING);
+    let mut client = office.client().await;
+    let agent = idle_agent(&mut client, &office, "Ana", "plain-cli").await;
+    turn_on(&mut client, IDLE_MINUTES).await;
+    // Off again before the idle time has passed: no sleep follows, although
+    // the setting was on for a moment (the settings request reaches the rule
+    // without waiting for the next round).
+    turn_on(&mut client, 0).await;
+    stays_awake(&mut client, &agent).await;
+
+    turn_on(&mut client, IDLE_MINUTES).await;
+    let turned_on = Instant::now();
+    tokio::time::sleep(MINUTE * IDLE_MINUTES / 2).await;
+    assert_ne!(
+        client.status_of(&agent).await,
+        "asleep",
+        "asleep {} ms after the setting was turned on again",
+        turned_on.elapsed().as_millis()
+    );
+    client.wait_for_status(&agent, "asleep").await;
+    office.serving.stop().await;
+}
+
 /// Starts the agent and waits until it is idle, leaving the Needs you item
 /// that its `waiting for input` brings.
 async fn idle_agent_with_item(client: &mut Client, office: &Office, command: &str) -> String {
