@@ -61,13 +61,19 @@
 
   // The clamp cuts by lines, not characters: only the browser knows whether a
   // report wraps past them, and that changes with the width and the zoom.
-  function watchClipping(node: HTMLElement, agentId: string) {
+  // The report text is a parameter: a longer text under the same clamp keeps
+  // the box size, so no resize is seen and the text change re-measures.
+  function watchClipping(
+    node: HTMLElement,
+    { agentId }: { agentId: string; reportText: string },
+  ) {
     const measure = () =>
       setClipped(agentId, node.scrollHeight > node.clientHeight);
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     measure();
     return {
+      update: measure,
       destroy() {
         observer.disconnect();
         setClipped(agentId, false);
@@ -160,7 +166,10 @@
             {#if row.reportText !== null}
               <span
                 id={reportId(row.agentId)}
-                use:watchClipping={row.agentId}
+                use:watchClipping={{
+                  agentId: row.agentId,
+                  reportText: row.reportText,
+                }}
                 class={[
                   "break-words whitespace-pre-line",
                   !isExpanded(row.agentId) && "line-clamp-3",

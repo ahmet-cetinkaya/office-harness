@@ -54,6 +54,13 @@
 
   const view = $derived(snapshot.view);
   const isLocked = $derived(view.store.kind === "locked");
+  // A reset whose key could not be removed leaves the store ready with no
+  // secret, and the key still kept. The reset can be repeated from there.
+  const isKeyKept = $derived(
+    snapshot.isLoaded &&
+      view.store.kind === "ready" &&
+      view.secrets.length === 0,
+  );
   const nameOfAgent = (agentId: string): string =>
     agents.find((agent) => agent.id === agentId)?.name ?? "deleted agent";
 
@@ -158,11 +165,16 @@
       message={snapshot.loadFailure}
     />
   {/if}
-  {#if isLocked}
+  {#if isLocked || isKeyKept}
     <section aria-label="Reset the store" class="flex flex-col gap-2">
       <p class="text-ui text-fg">
-        Reads and saves are refused while the store is locked. If the key is
-        gone, reset the store and save the secrets again.
+        {#if isLocked}
+          Reads and saves are refused while the store is locked. If the key is
+          gone, reset the store and save the secrets again.
+        {:else}
+          No secret is saved, but the store may still keep its key. Reset the
+          store to remove it; a new key is made at the next save.
+        {/if}
       </p>
       {#if isResetting}
         <p class="text-ui font-medium text-fg">

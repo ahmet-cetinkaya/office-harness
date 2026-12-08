@@ -72,6 +72,8 @@
     banner?: Snippet;
     /** A text from a middle view for the window's live region to speak. */
     announcement?: string | null;
+    /** Changes with each text, so the same text is spoken again. */
+    announcementCount?: number;
     /** The agent region's element, for the views that open an agent in it. */
     agentRegion?: HTMLElement | null;
   }
@@ -89,6 +91,7 @@
     middle,
     banner,
     announcement = null,
+    announcementCount = 0,
     agentRegion = $bindable(null),
   }: Props = $props();
 
@@ -422,5 +425,5 @@
       {hints}
     />
   </div>
-  <LiveAnnouncer {store} {announcement} />
+  <LiveAnnouncer {store} {announcement} {announcementCount} />
 </div>

@@ -29,6 +29,9 @@ const MIN_HOOK_VERSION: [u32; 3] = [2, 1, 295];
 /// How long `<program> --version` may run.
 const VERSION_PROBE_LIMIT: Duration = Duration::from_secs(5);
 const VERSION_PROBE_POLL: Duration = Duration::from_millis(25);
+/// How long a program that did not answer in time is not asked again, so a
+/// hanging program delays one start, not every start.
+const SLOW_PROGRAM_PAUSE: Duration = Duration::from_secs(60);
 
 /// The longest one report may delay the CLI (0024/FR-006).
 const HOOK_TIMEOUT_SECONDS: u32 = 2;
@@ -79,9 +82,12 @@ struct Inner {
     /// The port of the server's listener, known once it is bound.
     port: OnceLock<u16>,
     /// The programs that answered a version with hooks, for the server's
-    /// life. A failed or slow probe, or a version without hooks, is not kept,
-    /// so the next start asks again and sees an update.
+    /// life. A failed probe, or a version without hooks, is not kept, so the
+    /// next start asks again and sees an update. A probe that timed out is
+    /// asked again after `SLOW_PROGRAM_PAUSE`.
     hook_programs: Mutex<HashSet<String>>,
+    /// When each program last timed out, so it is not asked again for a while.
+    slow_programs: Mutex<HashMap<String, Instant>>,
     /// The session whose file each running agent has.
     sessions: Mutex<HashMap<AgentId, String>>,
 }
@@ -102,6 +108,7 @@ impl StatusHookFiles {
                 log,
                 port: OnceLock::new(),
                 hook_programs: Mutex::default(),
+                slow_programs: Mutex::default(),
                 sessions: Mutex::default(),
             }),
         }
@@ -309,11 +316,35 @@ impl StatusHookFiles {
         if self.hook_programs().contains(program) {
             return true;
         }
-        let supports = probe_version(program, environment).is_some_and(has_hooks);
-        if supports {
-            self.hook_programs().insert(program.to_owned());
+        if self.is_paused(program) {
+            return false;
         }
-        supports
+        match probe_version(program, environment) {
+            Probe::Version(version) if has_hooks(version) => {
+                self.hook_programs().insert(program.to_owned());
+                true
+            }
+            Probe::TimedOut => {
+                self.slow_programs()
+                    .insert(program.to_owned(), Instant::now());
+                false
+            }
+            Probe::Version(_) | Probe::NoVersion => false,
+        }
+    }
+
+    /// True while a program that timed out is left alone.
+    fn is_paused(&self, program: &str) -> bool {
+        self.slow_programs()
+            .get(program)
+            .is_some_and(|timed_out| timed_out.elapsed() < SLOW_PROGRAM_PAUSE)
+    }
+
+    fn slow_programs(&self) -> MutexGuard<'_, HashMap<String, Instant>> {
+        self.inner
+            .slow_programs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn hook_programs(&self) -> MutexGuard<'_, HashSet<String>> {
@@ -346,11 +377,19 @@ fn has_hooks(version: [u32; 3]) -> bool {
     version >= MIN_HOOK_VERSION
 }
 
+/// What `<program> --version` gave.
+enum Probe {
+    Version([u32; 3]),
+    /// The program did not answer in time.
+    TimedOut,
+    /// The program did not run, or its answer has no version.
+    NoVersion,
+}
+
 /// Runs `<program> --version` and reads the first `major.minor.patch` of its
-/// answer. A program that does not answer in time, or whose answer has no
-/// version, has none.
-fn probe_version(program: &str, environment: &[(String, String)]) -> Option<[u32; 3]> {
-    let mut child = Command::new(program)
+/// answer.
+fn probe_version(program: &str, environment: &[(String, String)]) -> Probe {
+    let Some(mut child) = Command::new(program)
         .arg("--version")
         .env_clear()
         .envs(environment.iter().map(|(name, value)| (name, value)))
@@ -358,7 +397,10 @@ fn probe_version(program: &str, environment: &[(String, String)]) -> Option<[u32
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .ok()?;
+        .ok()
+    else {
+        return Probe::NoVersion;
+    };
     let deadline = Instant::now() + VERSION_PROBE_LIMIT;
     loop {
         match child.try_wait() {
@@ -367,13 +409,18 @@ fn probe_version(program: &str, environment: &[(String, String)]) -> Option<[u32
             Ok(None) | Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return None;
+                return Probe::TimedOut;
             }
         }
     }
     let mut text = String::new();
-    child.stdout.take()?.read_to_string(&mut text).ok()?;
-    parse_version(&text)
+    let Some(mut stdout) = child.stdout.take() else {
+        return Probe::NoVersion;
+    };
+    if stdout.read_to_string(&mut text).is_err() {
+        return Probe::NoVersion;
+    }
+    parse_version(&text).map_or(Probe::NoVersion, Probe::Version)
 }
 
 /// The first `major.minor.patch` in `text`.

@@ -771,6 +771,23 @@ async fn the_cap_refuses_the_next_temp_for_an_agent_and_the_person_and_holds_nob
         ("refused".to_owned(), cap_text.to_owned())
     );
 
+    // The person's refusal has no agent, so it is in the office's record with
+    // the person as the actor (0020/FR-003); the agents' refusals are not.
+    let office_entries = fixture.client.ask("office.actions", json!({})).await;
+    let person_refusals: Vec<&Value> = office_entries["result"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter(|entry| entry["action"] == "refused" && entry["actor"] == "user")
+        .collect();
+    assert_eq!(person_refusals.len(), 1, "{office_entries}");
+    assert!(
+        person_refusals[0]["result"]
+            .as_str()
+            .is_some_and(|text| text.contains(cap_text)),
+        "{office_entries}"
+    );
+
     // Six cap refusals are no rate-limit refusals: nobody is on hold, and the
     // lead still creates an agent that is not a temp.
     let holds = fixture.client.ask("hold.list", json!({})).await;

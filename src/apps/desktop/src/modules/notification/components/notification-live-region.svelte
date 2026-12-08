@@ -5,9 +5,11 @@
   interface Props {
     /** The text to announce, or null for none. */
     announcement: string | null;
+    /** Changes with each announcement, so the same text is spoken again. */
+    count?: number;
   }
 
-  let { announcement }: Props = $props();
+  let { announcement, count = 0 }: Props = $props();
 </script>
 
-<Announcer {announcement} />
+<Announcer {announcement} {count} />

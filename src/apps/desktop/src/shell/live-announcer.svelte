@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { INITIAL_BOARD, type BoardSnapshot } from "../modules/board";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import {
@@ -23,9 +23,11 @@
     store: PanelStore;
     /** A text from a middle view, spoken when it changes. */
     announcement?: string | null;
+    /** Changes with each text of the middle view, so the same text repeats. */
+    announcementCount?: number;
   }
 
-  let { store, announcement = null }: Props = $props();
+  let { store, announcement = null, announcementCount = 0 }: Props = $props();
 
   // One live region speaks for the sources, whatever middle view shows; the
   // newest change replaces the text. Each source publishes a new snapshot for
@@ -47,6 +49,13 @@
   $effect(() => store.board.subscribe((next) => (boardSnapshot = next)));
 
   let liveAnnouncement = $state<string | null>(null);
+  let liveCount = $state(0);
+
+  // The count makes the same text twice in a row a new announcement.
+  function speak(text: string): void {
+    liveAnnouncement = text;
+    liveCount += 1;
+  }
 
   // Each change of an agent's status is announced once, here, whatever views
   // have a tab (0005/FR-008). The office's agents are compared with the last
@@ -55,7 +64,7 @@
   let knownStatuses: KnownStatuses = new Map();
   async function speakEach(texts: string[]): Promise<void> {
     for (const text of texts) {
-      liveAnnouncement = text;
+      speak(text);
       await tick();
     }
   }
@@ -66,7 +75,8 @@
     void speakEach(texts);
   });
   $effect(() => {
-    if (announcement !== null) liveAnnouncement = announcement;
+    void announcementCount;
+    if (announcement !== null) untrack(() => speak(announcement));
   });
   let lastHoldAnnouncement: string | null = null;
   let lastNotificationAnnouncement: string | null = null;
@@ -78,13 +88,13 @@
     const next = holdSnapshot.announcement;
     if (next === lastHoldAnnouncement) return;
     lastHoldAnnouncement = next;
-    if (next !== null) liveAnnouncement = next;
+    if (next !== null) speak(next);
   });
   $effect(() => {
     const next = notificationSnapshot.announcement;
     if (next === lastNotificationAnnouncement) return;
     lastNotificationAnnouncement = next;
-    if (next !== null) liveAnnouncement = `Notification: ${next}`;
+    if (next !== null) speak(`Notification: ${next}`);
   });
   // The board view, or the board's own region after the view closed with a
   // result to come, speaks the board. Otherwise this region speaks it: an
@@ -100,7 +110,7 @@
       boardSnapshot.hasChangesInFlight ||
       boardSnapshot.notice !== null;
     if (isFirstRun || isBoardSpeaking || announcement === null) return;
-    liveAnnouncement = announcement;
+    speak(announcement);
   });
   $effect(() => {
     const next = needsYouSnapshot.announcement;
@@ -108,8 +118,8 @@
     isNeedsYouAnnouncementSeen = true;
     if (next === lastNeedsYouAnnouncement) return;
     lastNeedsYouAnnouncement = next;
-    if (next !== null && !isFirstRun) liveAnnouncement = next;
+    if (next !== null && !isFirstRun) speak(next);
   });
 </script>
 
-<NotificationLiveRegion announcement={liveAnnouncement} />
+<NotificationLiveRegion announcement={liveAnnouncement} count={liveCount} />

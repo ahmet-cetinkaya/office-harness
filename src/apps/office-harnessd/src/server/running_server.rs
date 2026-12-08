@@ -44,8 +44,8 @@ use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
 use crate::bootstrap::{AgentCommandCheck, ServerLog, Services, TreeParentCheck};
 use crate::bridges::{
-    AgentLineBridge, AgentStatusBridge, BoardJournal, HookStatusBridge, ScheduleBridge,
-    ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock,
+    AgentLineBridge, AgentStatusBridge, BoardJournal, HookStatusBridge, PersonRefusalJournal,
+    ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock,
     SystemScheduleTime, TempEnder, TempEndings, TempHooks, TempLedger,
 };
 use crate::config::Config;
@@ -496,6 +496,11 @@ impl Server {
         )
         .with_secrets(secrets.clone())
         .with_board(board.clone())
+        .with_person_refusals(PersonRefusalJournal::new(
+            services.agent.record_action.clone(),
+            events.clone(),
+            services.storage_alerts.clone(),
+        ))
         .with_sweep_gate(sweep_gate.clone())
         .with_sign_in_checks(services.agent.sign_in_checks.clone())
         .with_temps(temp_hooks.clone())

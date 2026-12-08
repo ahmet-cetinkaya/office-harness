@@ -244,6 +244,30 @@ test.describe("the Secrets section", () => {
     await expectNoSeriousViolations(page);
   });
 
+  test("a ready store with no secret offers the reset again for a key that was kept", async ({
+    page,
+  }) => {
+    const section = await openSecrets(page, {
+      store: { state: "ready", custody: "os_keyring" },
+      secrets: [],
+    });
+
+    await expect(
+      section.getByText(
+        "No secret is saved, but the store may still keep its key.",
+      ),
+    ).toBeVisible();
+    await section.getByRole("button", { name: "Reset…" }).click();
+    await section.getByRole("button", { name: "Reset the store" }).click();
+
+    await expect(section.getByRole("status")).toHaveText(
+      "No secret saved yet.",
+    );
+    expect(await requestFields(page, "secret.reset")).toEqual([
+      { confirm_count: 0 },
+    ]);
+  });
+
   test("leaving the Settings view clears a typed value", async ({ page }) => {
     const section = await openSecrets(page);
     await section.getByLabel("Value", { exact: true }).fill(MARKER);
