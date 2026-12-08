@@ -164,7 +164,9 @@ async fn the_reads_limit_and_a_hold_refuse_a_read_and_the_refusal_is_recorded() 
     let limited = call(&caller, "secret.get", &fields).await;
     client.ask("hold.set", json!({"agent_id": agent_id})).await;
     let held = call(&caller, "secret.get", &fields).await;
+    let held_list = call(&caller, "secret.available", &json!({})).await;
 
+    assert_eq!(held_list["error"]["code"], "refused", "{held_list}");
     assert_eq!(limited["error"]["code"], "refused", "{limited}");
     assert!(
         limited["error"]["message"]
@@ -180,7 +182,13 @@ async fn the_reads_limit_and_a_hold_refuse_a_read_and_the_refusal_is_recorded() 
         .into_iter()
         .filter(|entry| entry["result"] != "ok")
         .count();
-    assert_eq!(failed, 2, "{entries:?}");
+    assert_eq!(failed, 3, "{entries:?}");
+    assert!(
+        json!(entries)
+            .to_string()
+            .contains("the list of secrets refused"),
+        "{entries:?}"
+    );
     office.serving.stop().await;
 }
 
