@@ -1761,6 +1761,14 @@ export async function installMockCore(
       const scripted = mock.office?.refusals?.[kind];
       if (scripted !== undefined) refuse(scripted.code, scripted.message);
       switch (kind) {
+        case "token.regenerate":
+          // The server answers, then closes every connection, this one too;
+          // the core reconnects with the new token.
+          setTimeout(() => {
+            push({ status: "loading" });
+            setTimeout(() => push({ status: "connected" }), 50);
+          }, 0);
+          return null;
         case "project.list":
           return office.projects;
         case "project.create": {
