@@ -17,25 +17,18 @@ const LINE_BREAKS = /\r\n|\n|\r/;
 const HEX_DIGITS = 4;
 
 /**
- * Bidirectional format characters: they reorder the text around them, so a
- * row could show words in a different order than the agent was given.
+ * Bidirectional format characters, every one of the Unicode Bidi_Control set
+ * (the marks, embeddings, overrides, and isolates): they reorder the text
+ * around them, so a row could show words in a different order than the agent
+ * was given.
  */
-const BIDI_FORMAT_START_1 = 0x202a;
-const BIDI_FORMAT_END_1 = 0x202e;
-const BIDI_FORMAT_START_2 = 0x2066;
-const BIDI_FORMAT_END_2 = 0x2069;
+const BIDI_FORMAT = /^[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]$/u;
 
 // \p{Cc} is C0, DEL, and C1.
-const UNSAFE_CHARACTER = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu;
+const UNSAFE_CHARACTER =
+  /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-function isBidiFormat(code: number): boolean {
-  return (
-    (code >= BIDI_FORMAT_START_1 && code <= BIDI_FORMAT_END_1) ||
-    (code >= BIDI_FORMAT_START_2 && code <= BIDI_FORMAT_END_2)
-  );
-}
 
 function escapeText(code: number): string {
   return `\\u${code.toString(16).toUpperCase().padStart(HEX_DIGITS, "0")}`;
@@ -47,7 +40,7 @@ function visibleCharacter(character: string): string {
   if (code <= C0_END) return String.fromCharCode(CONTROL_PICTURES_START + code);
   if (code === DEL) return DEL_PICTURE;
   if (code >= C1_START && code <= C1_END) return escapeText(code);
-  return isBidiFormat(code) ? escapeText(code) : character;
+  return BIDI_FORMAT.test(character) ? escapeText(code) : character;
 }
 
 /**
