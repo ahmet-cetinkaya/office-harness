@@ -21,9 +21,20 @@
     hold: Hold | null;
     /** The agent summary, kept here so the terminal tab has the height. */
     summary: ComponentProps<typeof AgentLine>["items"];
+    /** True while agents sit below this one: Delete then asks the caller's
+     * subtree question through `onasksubtreedelete` (0002/FR-006). */
+    asksDeleteElsewhere: boolean;
+    onasksubtreedelete: () => void;
   }
 
-  let { store, agent, hold, summary }: Props = $props();
+  let {
+    store,
+    agent,
+    hold,
+    summary,
+    asksDeleteElsewhere,
+    onasksubtreedelete,
+  }: Props = $props();
 
   const office = $derived(store.office.snapshot);
   const controller = $derived(store.office.controller);
@@ -35,6 +46,10 @@
   // An agent with a worktree is asked about it first; the dialog is also the
   // delete confirmation, so the details skip their own for these agents.
   async function deleteAgent(): Promise<void> {
+    if (asksDeleteElsewhere) {
+      onasksubtreedelete();
+      return;
+    }
     if (agent.worktree) {
       const statuses = await controller.worktreeStatus([agent.id]);
       if (statuses === null) return;
@@ -75,6 +90,7 @@
     onnewtask={() => void controller.startNewTask(agent.id)}
     oncontinue={(sessionId) =>
       void controller.continueSession(agent.id, sessionId)}
+    {asksDeleteElsewhere}
     ondelete={() => void deleteAgent()}
     onsavetask={(text) => controller.saveTask(agent.id, text)}
     onsaveastemplate={() => (isSavingTemplate = true)}

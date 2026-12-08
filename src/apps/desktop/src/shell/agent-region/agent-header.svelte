@@ -23,6 +23,9 @@
     holdFailure: string | null;
     onhold: () => void;
     onrelease: () => void;
+    /** True when the caller asks its own stop question (the agent has
+     * descendants), so Stop calls `onstop` without this confirmation. */
+    asksStopElsewhere?: boolean;
     onstop: () => void;
   }
 
@@ -34,6 +37,7 @@
     holdFailure,
     onhold,
     onrelease,
+    asksStopElsewhere = false,
     onstop,
   }: Props = $props();
 
@@ -44,6 +48,11 @@
   const stopText = $derived(
     confirmationText({ kind: agent.temp ? "end_temp" : "stop" }, agent.name),
   );
+
+  function pressStop(): void {
+    if (asksStopElsewhere) onstop();
+    else isConfirmingStop = true;
+  }
 
   function confirmStop(): void {
     isConfirmingStop = false;
@@ -93,7 +102,7 @@
           size="compact"
           variant="secondary"
           disabled={isBusy || isStopping}
-          onclick={() => (isConfirmingStop = true)}
+          onclick={pressStop}
         >
           Stop<span class="sr-only"> agent</span>
         </Button>

@@ -1,10 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import FailureMessage from "$shared/ui/failure-message.svelte";
   import { ConfirmDialog, isActive, type Agent } from "../../modules/agent";
   import { FileBrowser } from "../../modules/files";
   import type { FailureText, Hold } from "../../modules/hold";
   import type { NeedsYouRow } from "../../modules/needs-you";
   import type { AgentTab } from "../../modules/notification";
+  import {
+    SubtreeActionDialog,
+    type HierarchyController,
+    type SubtreeActionResult,
+  } from "../../modules/hierarchy";
   import {
     hierarchyText,
     projectNameOf,
@@ -38,6 +44,10 @@
     /** The hold on this agent, or null. */
     hold: Hold | null;
     hierarchy: AgentHierarchy;
+    hierarchyController: HierarchyController;
+    /** True while agents sit below this one: its stop and delete then ask
+     * about them (0002/FR-006, FR-007). */
+    hasDescendants: boolean;
     /** The agent's Needs you item as a row, or null. */
     needsYouRow: NeedsYouRow | null;
   }
@@ -50,6 +60,8 @@
     onshowtab,
     hold,
     hierarchy,
+    hierarchyController,
+    hasDescendants,
     needsYouRow,
   }: Props = $props();
 
@@ -115,6 +127,24 @@
   async function showHoldResult(request: Promise<FailureText>): Promise<void> {
     holdFailure = await request;
   }
+
+  /** The stop or delete question that counts the agents below this one. */
+  let subtreeAction = $state<"delete" | "stop" | null>(null);
+  /** The server's refusal of the last subtree stop or delete. */
+  let subtreeFailure = $state<FailureText>(null);
+
+  function stopAgent(): void {
+    if (hasDescendants) {
+      subtreeAction = "stop";
+      return;
+    }
+    void store.office.controller.stopAgent(agent.id);
+  }
+
+  function finishSubtreeAction(result: SubtreeActionResult): void {
+    if (!result.asksAgain) subtreeAction = null;
+    subtreeFailure = result.refusal;
+  }
 </script>
 
 <!-- The header and the terminal sit flush with the card's edges, as in the
@@ -128,8 +158,17 @@
     {holdFailure}
     onhold={() => void showHoldResult(store.hold.holdAgent(agent.id))}
     onrelease={() => void showHoldResult(store.hold.releaseAgent(agent.id))}
-    onstop={() => void store.office.controller.stopAgent(agent.id)}
+    asksStopElsewhere={hasDescendants}
+    onstop={stopAgent}
   />
+  {#if subtreeFailure !== null}
+    <div class="px-3 pt-2">
+      <FailureMessage
+        lead="The request did not go through."
+        message={subtreeFailure}
+      />
+    </div>
+  {/if}
   {#if needsYouRow !== null}
     <NeedsYouBanner row={needsYouRow} ondismiss={store.needsYou.dismiss} />
   {/if}
@@ -162,7 +201,14 @@
         />
       {/key}
     {:else if tab === "details"}
-      <DetailsTab {store} {agent} {hold} summary={lineItems} />
+      <DetailsTab
+        {store}
+        {agent}
+        {hold}
+        summary={lineItems}
+        asksDeleteElsewhere={hasDescendants}
+        onasksubtreedelete={() => (subtreeAction = "delete")}
+      />
     {:else if tab === "settings"}
       <!-- Keyed so a switch to another agent starts the tab's state afresh. -->
       {#key agent.id}
@@ -173,6 +219,18 @@
     {/if}
   </div>
 </div>
+
+{#if subtreeAction !== null}
+  <SubtreeActionDialog
+    controller={hierarchyController}
+    agents={office.agents}
+    kind={subtreeAction}
+    agentId={agent.id}
+    agentName={agent.name}
+    onfinish={finishSubtreeAction}
+    oncancel={() => (subtreeAction = null)}
+  />
+{/if}
 
 {#if pendingTab !== null}
   <ConfirmDialog

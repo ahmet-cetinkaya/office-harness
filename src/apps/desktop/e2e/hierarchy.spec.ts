@@ -980,6 +980,81 @@ test("a refused create shows the server's refusal text (FR-003)", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+const agentRegion = (page: Page) =>
+  page.getByRole("complementary", { name: "Agent" });
+
+test("Delete in the agent region's Details asks with the descendant count (0002/FR-006)", async ({
+  page,
+}) => {
+  await openCompany(page);
+  await page
+    .getByRole("tree", { name: "Hierarchy" })
+    .getByRole("treeitem", { name: "Bo, team lead, stopped" })
+    .click();
+  await agentRegion(page).getByRole("tab", { name: "Details" }).click();
+
+  await agentRegion(page).getByRole("button", { name: "Delete agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete Bo?" });
+  await expect(dialog).toContainText("2 agents");
+  await dialog.getByRole("button", { name: "Delete agent" }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  const deletes = calls.filter(
+    (call) =>
+      call.command === "send_request" && call.args.kind === "agent.delete",
+  );
+  expect(deletes).toHaveLength(1);
+  expect(deletes[0]?.args.fields).toMatchObject({
+    agent_id: "agent-lead-bo",
+    include_descendants: true,
+    descendant_count: 2,
+  });
+});
+
+test("Stop in the agent header offers to stop the descendants too (0002/FR-007)", async ({
+  page,
+}) => {
+  await openCompany(page);
+  await page
+    .getByRole("tree", { name: "Hierarchy" })
+    .getByRole("treeitem", { name: "El, team lead, working" })
+    .click();
+
+  await agentRegion(page).getByRole("button", { name: "Stop agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Stop El?" });
+  await dialog.getByRole("radio", { name: /Stop El and 2 agents/ }).check();
+  await dialog.getByRole("button", { name: "Stop El and 2 agents" }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  const stops = calls.filter(
+    (call) =>
+      call.command === "send_request" && call.args.kind === "agent.stop",
+  );
+  expect(stops).toHaveLength(1);
+  expect(stops[0]?.args.fields).toMatchObject({
+    agent_id: "agent-lead-el",
+    include_descendants: true,
+  });
+});
+
+test("Stop in the agent header of an agent without descendants keeps the plain confirmation", async ({
+  page,
+}) => {
+  await openCompany(page);
+  await page
+    .getByRole("tree", { name: "Hierarchy" })
+    .getByRole("treeitem", { name: "Gus, member, working" })
+    .click();
+
+  await agentRegion(page).getByRole("button", { name: "Stop agent" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("radio")).toHaveCount(0);
+  await dialog.getByRole("button", { name: /Stop/ }).last().click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("a stale counted delete shows the server's recount refusal", async ({
   page,
 }) => {

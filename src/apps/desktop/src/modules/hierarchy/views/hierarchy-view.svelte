@@ -4,33 +4,17 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import {
-    WorktreeDeleteDialog,
-    deleteResultText,
-    type Agent,
-    type NewAgent,
-    type Project,
-    type WorktreeChoice,
-    type WorktreeStatus,
-  } from "../../agent";
+  import { type Agent, type NewAgent, type Project } from "../../agent";
   import HierarchyAgentDialog from "../components/hierarchy-agent-dialog.svelte";
-  import HierarchyConfirmDialog from "../components/hierarchy-confirm-dialog.svelte";
+  import SubtreeActionDialog, {
+    type SubtreeActionResult,
+  } from "../components/subtree-action-dialog.svelte";
   import TeamFormDialog from "../components/team-form-dialog.svelte";
   import TreeRow from "../components/tree-row.svelte";
-  import {
-    branchOfAgent,
-    buildHierarchy,
-    descendantIdsOf,
-  } from "../models/hierarchy";
+  import { branchOfAgent, buildHierarchy } from "../models/hierarchy";
   import type { HierarchyNode } from "../models/hierarchy";
   import { allowedRolesAt, placeOf, type RoleKind } from "../models/placement";
-  import {
-    ROLE_WORDS,
-    countAgentsText,
-    deleteQuestionText,
-    roleKindText,
-    stopQuestionText,
-  } from "../models/confirmations";
+  import { ROLE_WORDS, roleKindText } from "../models/confirmations";
   import { INITIAL_HIERARCHY } from "../state/hierarchy-controller";
   import type {
     FailureText,
@@ -154,152 +138,40 @@
     }
   }
 
-  // The delete and stop flows. The question is asked with the descendant
-  // count the server holds now, and the answer carries that count for the
-  // server to re-check (FR-006, FR-007). A stop with descendants is a
-  // two-choice question: stop only this agent, or stop the counted subtree.
-  type PendingAction = { kind: "delete" } | { kind: "stop" };
-  let pending = $state<PendingAction | null>(null);
-  let pendingAgent = $state<{ id: string; name: string } | null>(null);
-  let pendingDescendants = $state(0);
-  let pendingCountFailure = $state<string | null>(null);
-  /** The worktrees among the agents a delete removes; empty asks no
-   * worktree question (0010, FR-005). */
-  let pendingWorktrees = $state<WorktreeStatus[]>([]);
+  // The delete and stop flows: the shared question asks with the
+  // descendant count the server holds now (FR-006, FR-007).
+  let pending = $state<{
+    kind: "delete" | "stop";
+    agentId: string;
+    agentName: string;
+  } | null>(null);
   /** What the last delete left in the repositories, as text. */
   let deleteResult = $state<string | null>(null);
-  /** The stop answer the user picked; delete has no choice to make. */
-  let pendingStopWithDescendants = $state(false);
 
-  const pendingQuestion = $derived.by(() => {
-    if (pending === null || pendingAgent === null) return null;
-    return pending.kind === "delete"
-      ? deleteQuestionText(pendingAgent.name, pendingDescendants)
-      : stopQuestionText(pendingAgent.name, pendingDescendants);
-  });
-
-  const stopChoices = $derived.by(() => {
-    if (pending?.kind !== "stop" || pendingAgent === null) return null;
-    const below = countAgentsText(pendingDescendants);
-    return [
-      {
-        label: `Stop only ${pendingAgent.name}`,
-        body: `${below} below ${pendingAgent.name} keep running.`,
-      },
-      {
-        label: `Stop ${pendingAgent.name} and ${below}`,
-        body: `The agents below stop in the same action.`,
-      },
-    ];
-  });
-
-  /** The worktrees among the agents a delete removes, or null after the
-   * refusal is shown when they could not be read. */
-  async function readWorktrees(
-    agentId: string,
-  ): Promise<WorktreeStatus[] | null> {
-    const ids = [agentId, ...descendantIdsOf(snapshot.tree, agentId)];
-    const hasWorktree = agents.some(
-      (known) => ids.includes(known.id) && known.worktree,
-    );
-    if (!hasWorktree) return [];
-    try {
-      return await controller.worktreeStatus(ids);
-    } catch (rejection) {
-      refusal = {
-        agentId,
-        branch: branchOfAgent(snapshot.tree, agentId) ?? null,
-        text: controller.describeCountFailure(rejection),
-      };
-      return null;
-    }
-  }
-
-  async function ask(
-    kind: PendingAction["kind"],
+  function ask(
+    kind: "delete" | "stop",
     node: Pick<HierarchyNode, "agentId" | "title">,
-  ): Promise<void> {
+  ): void {
     if (node.agentId === null) return;
-    pendingStopWithDescendants = false;
-    pendingWorktrees = [];
-    if (kind === "delete") {
-      const statuses = await readWorktrees(node.agentId);
-      if (statuses === null) return;
-      pendingWorktrees = statuses;
-    }
-    try {
-      pendingDescendants = await controller.countDescendants(node.agentId);
-      pendingCountFailure = null;
-    } catch (rejection) {
-      // The count is part of the question; hiding its failure would read a
-      // wrong subtree size as fact (FR-006, FR-007).
-      pendingDescendants = 0;
-      pendingCountFailure = controller.describeCountFailure(rejection);
-    }
-    pending = { kind };
-    pendingAgent = { id: node.agentId, name: node.title };
-  }
-
-  /** The label of the stop answer the user picked, for the confirm button. */
-  const pendingConfirmLabel = $derived.by(() => {
-    if (pending === null) return null;
-    if (pending.kind === "delete") return "Delete agent";
-    if (pendingDescendants === 0) return "Stop agent";
-    if (pendingStopWithDescendants) {
-      return `Stop ${pendingAgent?.name} and ${countAgentsText(pendingDescendants)}`;
-    }
-    return `Stop only ${pendingAgent?.name}`;
-  });
-
-  function chooseStop(withDescendants: boolean): void {
-    pendingStopWithDescendants = withDescendants;
-  }
-
-  async function confirmPending(choice?: WorktreeChoice): Promise<void> {
-    if (pending === null || pendingAgent === null) return;
-    const { kind } = pending;
-    const { id, name } = pendingAgent;
-    const includeDescendants =
-      pendingDescendants > 0 &&
-      (kind === "delete" || pendingStopWithDescendants);
-    pending = null;
-    pendingAgent = null;
     deleteResult = null;
-    let answered: FailureText = null;
-    let isChanged = false;
-    if (kind === "delete") {
-      const outcome = await controller.deleteSubtree(
-        id,
-        includeDescendants,
-        pendingDescendants,
-        choice,
-      );
-      if (outcome.kind === "deleted") {
-        deleteResult = deleteResultText(outcome.result);
-      } else {
-        answered = outcome.message;
-        isChanged = outcome.kind === "changed";
-      }
-    } else {
-      answered = await controller.stopSubtree(id, includeDescendants);
-    }
+    pending = { kind, agentId: node.agentId, agentName: node.title };
+  }
+
+  function finishPending(result: SubtreeActionResult): void {
+    const agentId = pending?.agentId;
+    if (agentId === undefined) return;
+    if (!result.asksAgain) pending = null;
+    deleteResult = result.deleteResult;
     // A refusal is kept with the branch the agent sat in when it was
     // refused; a request that went through drops the last one.
     refusal =
-      answered === null
+      result.refusal === null
         ? null
         : {
-            agentId: id,
-            branch: branchOfAgent(snapshot.tree, id) ?? null,
-            text: answered,
+            agentId,
+            branch: branchOfAgent(snapshot.tree, agentId) ?? null,
+            text: result.refusal,
           };
-    // A worktree changed after the question, so the question is asked again.
-    if (isChanged) await ask("delete", { agentId: id, title: name });
-  }
-
-  function cancelPending(): void {
-    pending = null;
-    pendingAgent = null;
   }
 
   // Whether keyboard focus sits inside the tree. A row that is removed while
@@ -631,14 +503,14 @@
           <Button
             variant="secondary"
             size="compact"
-            onclick={() => void ask("stop", actionRow)}
+            onclick={() => ask("stop", actionRow)}
           >
             Stop {actionRow.title}
           </Button>
           <Button
             variant="secondary"
             size="compact"
-            onclick={() => void ask("delete", actionRow)}
+            onclick={() => ask("delete", actionRow)}
           >
             Delete {actionRow.title}
           </Button>
@@ -665,33 +537,16 @@
     onclose={closeCreate}
   />
 {/if}
-{#if pending?.kind === "delete" && pendingAgent !== null && pendingQuestion !== null && pendingWorktrees.length > 0}
-  <WorktreeDeleteDialog
-    title={pendingQuestion.title}
-    body={pendingCountFailure === null
-      ? pendingQuestion.body
-      : `${pendingQuestion.body} The descendant count could not be read: ${pendingCountFailure}`}
-    statuses={pendingWorktrees}
-    onanswer={(choice) => void confirmPending(choice)}
-    oncancel={cancelPending}
-  />
-{:else if pending !== null && pendingAgent !== null && pendingQuestion !== null}
-  <HierarchyConfirmDialog
-    title={pendingQuestion.title}
-    body={pendingCountFailure === null
-      ? pendingQuestion.body
-      : `${pendingQuestion.body} The descendant count could not be read: ${pendingCountFailure}`}
-    choices={pending.kind === "stop" && pendingDescendants > 0
-      ? stopChoices
-      : null}
-    selectedChoice={pending.kind === "stop" && pendingDescendants > 0
-      ? pendingStopWithDescendants
-      : null}
-    onchoose={pending.kind === "stop" && pendingDescendants > 0
-      ? chooseStop
-      : null}
-    confirmLabel={pendingConfirmLabel ?? "Confirm"}
-    onconfirm={() => void confirmPending()}
-    oncancel={cancelPending}
-  />
+{#if pending !== null}
+  {#key pending}
+    <SubtreeActionDialog
+      {controller}
+      {agents}
+      kind={pending.kind}
+      agentId={pending.agentId}
+      agentName={pending.agentName}
+      onfinish={finishPending}
+      oncancel={() => (pending = null)}
+    />
+  {/key}
 {/if}
