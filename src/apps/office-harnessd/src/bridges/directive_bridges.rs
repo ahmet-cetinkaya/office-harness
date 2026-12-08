@@ -330,6 +330,21 @@ impl DirectiveJournalBridge {
         );
     }
 
+    /// Records a report the gateway refused before the use case saw it: in
+    /// the caller's record and, when the report had a parent, in the
+    /// parent's (0015/FR-009).
+    pub fn refused_report(&self, caller: AgentId, parent: Option<AgentId>, reason: &str) {
+        self.refused(caller, reason);
+        if let Some(parent) = parent.filter(|parent| *parent != caller) {
+            self.record_entry(
+                caller,
+                parent,
+                AgentAction::Refused,
+                Some(&refused_attempt(reason, None)),
+            );
+        }
+    }
+
     fn record_entry(
         &self,
         actor: AgentId,

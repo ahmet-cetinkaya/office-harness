@@ -262,6 +262,52 @@ async fn ten_reports_that_name_another_agent_are_refused_and_recorded() {
 }
 
 #[tokio::test]
+async fn a_report_the_gateway_refuses_is_recorded_for_the_parent_too() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let ceo = running_agent(&office, &mut client, "ceo", Some((Role::Ceo, None)), "").await;
+    let lead = running_agent(
+        &office,
+        &mut client,
+        "lead",
+        Some((Role::Lead, Some(&ceo))),
+        "",
+    )
+    .await;
+    let sender = sender_of(office.records_path(), "lead").await;
+    let lead_actor = json!(format!("agent:{lead}"));
+    let parent_before = entries_by(&actions_of(&mut client, &ceo).await, &lead_actor);
+
+    let refused = [
+        (json!({"kind": "later", "text": "x"}), "invalid"),
+        (json!({"kind": "done", "text": "x", "extra": 1}), "invalid"),
+        (
+            json!({"kind": "done", "text": "x", "actor": "user"}),
+            "refused",
+        ),
+    ];
+    for (fields, code) in &refused {
+        let answer = call(&sender, REPORT, fields).await;
+        assert_eq!(answer["error"]["code"], *code, "{answer}");
+    }
+    // A report for the person has no parent to record it for (0015/FR-009).
+    let for_person = json!({"kind": "done", "text": "x", "for_person": true, "extra": 1});
+    let answer = call(&sender, REPORT, &for_person).await;
+    assert_eq!(answer["error"]["code"], "invalid", "{answer}");
+
+    let parent_after = entries_by(&actions_of(&mut client, &ceo).await, &lead_actor);
+    assert_eq!(parent_after - parent_before, refused.len());
+    office.serving.stop().await;
+}
+
+fn entries_by(entries: &[Value], actor: &Value) -> usize {
+    entries
+        .iter()
+        .filter(|entry| entry["actor"] == *actor)
+        .count()
+}
+
+#[tokio::test]
 async fn a_report_at_the_length_bound_passes_and_longer_or_blank_ones_are_refused() {
     let office = Office::open().await;
     let mut client = office.client().await;
