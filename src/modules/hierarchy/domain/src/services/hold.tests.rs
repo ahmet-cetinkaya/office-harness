@@ -93,7 +93,7 @@ fn agent_hold_refuses_an_ancestor_acting_on_the_held_agent() {
     assert_eq!(refusal, Some(agent_refusal(LEAD)));
     assert_eq!(
         refusal.unwrap().to_string(),
-        format!("the agent {} is on hold", id(LEAD))
+        format!("the agent {LEAD} is on hold")
     );
 }
 
