@@ -211,6 +211,39 @@ mod files {
         assert_eq!(updated.note, NOTE_FIRST_REPORT);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_program_that_does_not_answer_is_left_alone_for_a_while() {
+        let fixture = fixture();
+        let program = program_answering(&fixture.folder, "no version");
+        fixture
+            .files
+            .inner
+            .slow_programs
+            .lock()
+            .expect("lock")
+            .insert(program.clone(), std::time::Instant::now());
+        // Now the program would answer, but it timed out a moment ago.
+        program_answering(&fixture.folder, "2.1.322 (Claude Code)");
+
+        let paused = fixture
+            .files
+            .plan(&StatusHooksRequest::Wanted, "s1", &program, &[]);
+
+        assert_eq!(paused.note, NOTE_OLD_VERSION);
+        fixture
+            .files
+            .inner
+            .slow_programs
+            .lock()
+            .expect("lock")
+            .clear();
+        let asked = fixture
+            .files
+            .plan(&StatusHooksRequest::Wanted, "s2", &program, &[]);
+        assert_eq!(asked.note, NOTE_FIRST_REPORT);
+    }
+
     #[test]
     fn a_file_and_its_secret_live_until_the_session_ends() {
         let fixture = fixture();
