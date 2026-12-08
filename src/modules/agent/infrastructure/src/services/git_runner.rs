@@ -68,8 +68,8 @@ pub enum GitFailure {
     Start(String),
     /// The run took longer than its timeout and was ended.
     Timeout,
-    /// More output than the limit.
-    OutputTooLarge,
+    /// More output than the limit; holds the whole size in bytes.
+    OutputTooLarge(usize),
     /// git ended with an error; the text is its cleaned reason.
     Exit(String),
 }
@@ -81,7 +81,7 @@ impl GitFailure {
         match self {
             Self::Start(reason) => format!("git could not start: {reason}"),
             Self::Timeout => "git did not finish in time".to_owned(),
-            Self::OutputTooLarge => "git answered with more output than expected".to_owned(),
+            Self::OutputTooLarge(_) => "git answered with more output than expected".to_owned(),
             Self::Exit(reason) => reason.clone(),
         }
     }
@@ -220,7 +220,7 @@ impl GitRunner {
             end_tree(&mut child);
             return Err(GitFailure::Timeout);
         }
-        let (Some((stdout, stdout_overflow)), stderr) =
+        let (Some((stdout, stdout_total)), stderr) =
             exited_output(&mut child, stdout.as_ref(), stderr.as_ref())
         else {
             return Err(GitFailure::Timeout);
@@ -233,8 +233,8 @@ impl GitRunner {
                 &stderr,
             ))));
         }
-        if stdout_overflow {
-            return Err(GitFailure::OutputTooLarge);
+        if stdout_total > stdout.len() {
+            return Err(GitFailure::OutputTooLarge(stdout_total));
         }
         Ok(stdout)
     }

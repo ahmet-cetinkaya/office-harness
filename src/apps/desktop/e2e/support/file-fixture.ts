@@ -32,6 +32,8 @@ export interface FileFixture {
   root: string;
   readAt: number;
   folders: Record<string, FileEntry[]>;
+  /** How many entries a folder holds beyond the ones listed. */
+  folderMore: Record<string, number>;
   reads: Record<string, FixtureContent>;
   changes: ChangedFile[];
   diffs: Record<string, FixtureContent>;
@@ -44,6 +46,9 @@ const COMMIT_TIME = 1_700_000_000_000;
 const MINUTE = 60_000;
 const HEX_ID_LENGTH = 40;
 const TOO_LARGE_SIZE = 1_048_576;
+/** A diff over the 1 MiB git output cap: its whole size is still told. */
+const SRC_MORE_COUNT = 7;
+const HUGE_DIFF_SIZE = 2_500_000;
 
 const HOSTILE_LINES = [
   `<script>window.${SCRIPT_FLAG} = true</script>`,
@@ -151,6 +156,7 @@ export function buildFileFixture(): FileFixture {
       src: [file("main.txt", Buffer.byteLength(mainText))],
       empty: [],
     },
+    folderMore: { src: SRC_MORE_COUNT },
     reads: {
       ".env": text("API_TOKEN=abc\n", true),
       "big.log": withoutContent("too_large", TOO_LARGE_SIZE),
@@ -172,7 +178,7 @@ export function buildFileFixture(): FileFixture {
     diffs: {
       "gone.txt": text("@@ -1 +0,0 @@\n-removed content\n"),
       "hostile.txt": text(addedDiff(HOSTILE_LINES)),
-      "huge.txt": withoutContent("too_large", null),
+      "huge.txt": withoutContent("too_large", HUGE_DIFF_SIZE),
       "image.bin": withoutContent("binary", null),
       "new.txt": text(addedDiff(["brand new line"])),
       "notes.txt": text("@@ -1 +1 @@\n-API_TOKEN=abc\n+API_TOKEN=abc\n", true),

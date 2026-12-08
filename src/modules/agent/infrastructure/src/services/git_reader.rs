@@ -87,7 +87,7 @@ impl GitReader {
         };
         let output = repository
             .run_bytes(&status_arguments(&["--", "."]), MAX_STATUS_OUTPUT_BYTES)
-            .map_err(|failure| failed_or(failure, &GitFailure::OutputTooLarge, STATUS_TOO_LARGE))?;
+            .map_err(|failure| failed_or_too_large(failure, STATUS_TOO_LARGE))?;
         let records = parse_status(&output)
             .into_iter()
             .filter_map(|record| repository.within_prefix(record));
@@ -245,7 +245,7 @@ impl<'a> Repository<'a> {
                 &status_arguments(&["--", &path_text]),
                 MAX_STATUS_OUTPUT_BYTES,
             )
-            .map_err(|failure| failed_or(failure, &GitFailure::OutputTooLarge, STATUS_TOO_LARGE))?;
+            .map_err(|failure| failed_or_too_large(failure, STATUS_TOO_LARGE))?;
         let expected = format!("{}{path_text}", self.prefix);
         Ok(parse_status(&output)
             .iter()
@@ -273,7 +273,12 @@ impl<'a> Repository<'a> {
         arguments.extend(old_path.as_deref());
         let output = match self.run_bytes(&arguments, STDOUT_LIMIT_BYTES) {
             Ok(output) => output,
-            Err(GitFailure::OutputTooLarge) => return Ok(file_diff(&path, DiffState::TooLarge)),
+            Err(GitFailure::OutputTooLarge(size)) => {
+                return Ok(FileDiff {
+                    size: u64::try_from(size).ok(),
+                    ..file_diff(&path, DiffState::TooLarge)
+                });
+            }
             Err(failure) => return Err(failure.into()),
         };
         Ok(match diff_body(&output) {
@@ -330,9 +335,7 @@ impl<'a> Repository<'a> {
                 &["show", "-s", "--no-show-signature", COMMIT_FORMAT, commit],
                 STDOUT_LIMIT_BYTES,
             )
-            .map_err(|failure| {
-                failed_or(failure, &GitFailure::OutputTooLarge, MESSAGE_TOO_LARGE)
-            })?;
+            .map_err(|failure| failed_or_too_large(failure, MESSAGE_TOO_LARGE))?;
         let header = CommitHeader::parse(&String::from_utf8_lossy(&output));
         let base = match header.parents.first() {
             Some(parent) => parent.clone(),
@@ -361,7 +364,7 @@ impl<'a> Repository<'a> {
         arguments.extend([base, commit, "--", "."]);
         let output = self
             .run_bytes(&arguments, MAX_STATUS_OUTPUT_BYTES)
-            .map_err(|failure| failed_or(failure, &GitFailure::OutputTooLarge, STATUS_TOO_LARGE))?;
+            .map_err(|failure| failed_or_too_large(failure, STATUS_TOO_LARGE))?;
         Ok(listed_files(parse_name_status(&output)))
     }
 
@@ -511,9 +514,9 @@ impl From<GitFailure> for FileViewError {
     }
 }
 
-/// `failed`, with `message` for the one failure `special`.
-fn failed_or(failure: GitFailure, special: &GitFailure, message: &str) -> FileViewError {
-    if &failure == special {
+/// `failed`, with `message` for an output over the limit.
+fn failed_or_too_large(failure: GitFailure, message: &str) -> FileViewError {
+    if matches!(failure, GitFailure::OutputTooLarge(_)) {
         return FileViewError::Failed(message.to_owned());
     }
     failure.into()

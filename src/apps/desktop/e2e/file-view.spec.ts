@@ -76,6 +76,9 @@ async function expectNoSeriousViolations(page: Page): Promise<void> {
   expect(serious).toEqual([]);
 }
 
+/** The tree box takes more than this share of the Files region. */
+const MIN_TREE_SHARE = 0.3;
+
 function treeItem(page: Page, path: string): Locator {
   return page.locator(`[role="treeitem"][data-path="${path}"]`);
 }
@@ -165,6 +168,22 @@ test.describe("opening and closing", () => {
 });
 
 test.describe("the tree", () => {
+  test("uses the free height of the region and says what an opened folder leaves out", async ({
+    page,
+  }) => {
+    const dialog = await openFileView(page);
+    const tree = dialog.getByRole("tree", { name: "Files" });
+    const treeHeight = (await tree.boundingBox())?.height ?? 0;
+    const regionHeight = (await dialog.boundingBox())?.height ?? 0;
+    expect(treeHeight).toBeGreaterThan(regionHeight * MIN_TREE_SHARE);
+
+    await expect(dialog.getByText(/more not shown/)).toHaveCount(0);
+    await treeItem(page, "src").focus();
+    await page.keyboard.press("ArrowRight");
+
+    await expect(dialog.getByText("7 more not shown in src")).toBeVisible();
+  });
+
   test("lists folders first and follows the tree keyboard pattern", async ({
     page,
   }) => {
@@ -326,7 +345,7 @@ test.describe("every visible state", () => {
       "second line changed",
     );
     await page.getByRole("button", { name: /huge\.txt/ }).click();
-    await expect(dialog.getByText(/over the limit/)).toContainText("512 KiB");
+    await expect(dialog.getByText(/2,500,000 bytes/)).toContainText("512 KiB");
     await page.getByRole("button", { name: /image\.bin/ }).click();
     await expect(dialog.getByText("Binary file, not shown")).toBeVisible();
     await page.getByRole("button", { name: /quiet\.txt/ }).click();

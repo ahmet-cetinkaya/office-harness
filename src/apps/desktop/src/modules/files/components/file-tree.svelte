@@ -26,7 +26,7 @@
 
   const files = $derived(fileView.view.files);
   const rows = $derived(rowsOf(ROOT_PATH, 1));
-  const rootMore = $derived(files.folders[ROOT_PATH]?.more ?? 0);
+  const omissions = $derived(omissionsOf());
   let tree = $state<HTMLElement | null>(null);
   let focusedPath = $state<string | null>(null);
   const tabStopPath = $derived(
@@ -43,6 +43,16 @@
       const row = { path, depth, entry, isFolder, isExpanded };
       return isExpanded ? [row, ...rowsOf(path, depth + 1)] : [row];
     });
+  }
+
+  /** The root and every opened folder that holds more than it lists. */
+  function omissionsOf(): { path: string; more: number }[] {
+    return [
+      ROOT_PATH,
+      ...rows.filter((row) => row.isExpanded).map((row) => row.path),
+    ]
+      .map((path) => ({ path, more: files.folders[path]?.more ?? 0 }))
+      .filter((omission) => omission.more > 0);
   }
 
   function focusRow(index: number): void {
@@ -137,8 +147,12 @@
         </div>
       {/each}
     </div>
-    {#if rootMore > 0}
-      <p class="text-ui text-mut">{rootMore} more not shown</p>
-    {/if}
+    {#each omissions as omission (omission.path)}
+      <p class="text-ui text-mut">
+        {omission.more} more not shown{omission.path === ROOT_PATH
+          ? ""
+          : ` in ${visibleLine(omission.path)}`}
+      </p>
+    {/each}
   </div>
 {/if}
