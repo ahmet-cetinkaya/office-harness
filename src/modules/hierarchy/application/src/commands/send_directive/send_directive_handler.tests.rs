@@ -1091,6 +1091,61 @@ fn a_waiting_report_of_a_removed_temp_stays_and_is_typed_as_a_report() {
 }
 
 #[test]
+fn a_directive_behind_a_replaced_report_is_withdrawn_after_ten_minutes() {
+    let family = family();
+    let harness = temp_harness(&family, false);
+    let ceo = AgentId::from_u128(1);
+    harness
+        .handler
+        .send_report(&parent_report(&family), &family.rows)
+        .expect("queued");
+    harness.clock.advance(std::time::Duration::from_secs(1));
+    harness
+        .handler
+        .handle(ceo, family.lead, "please review")
+        .expect("queued");
+    harness.clock.advance(WAIT_LIMIT);
+    // The newer report takes the head with its own time; the directive
+    // behind it has waited past the limit all the same (0012/FR-005).
+    harness
+        .handler
+        .send_report(&parent_report(&family), &family.rows)
+        .expect("replaced");
+
+    harness.handler.deliver_waiting();
+
+    let withdrawal = harness.journal.attempts().pop().expect("withdrawal");
+    assert_eq!(withdrawal.sender, ceo);
+    assert_eq!(withdrawal.text, "please review");
+    assert_eq!(
+        withdrawal.failure.as_deref(),
+        Some("withdrawn before typing: not typed within 10 minutes")
+    );
+    assert_eq!(harness.handler.waiting_count(family.lead), 1);
+}
+
+#[test]
+fn a_directive_that_finds_the_queue_filled_since_its_count_is_refused_and_recorded() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    for number in 0..QUEUE_LIMIT {
+        send(&harness, &family, &format!("task {number}"));
+    }
+
+    // The push itself refuses, whatever count an earlier read gave.
+    let error = harness
+        .handler
+        .accept(family.lead, family.member, "one more")
+        .expect_err("the queue is full");
+
+    let reason = format!("the queue of Member is full: {QUEUE_LIMIT} directives wait");
+    assert_eq!(error, HierarchyApplicationError::Refused(reason.clone()));
+    assert_eq!(harness.failures(), [reason]);
+    assert_eq!(harness.handler.waiting_count(family.member), QUEUE_LIMIT);
+}
+
+#[test]
 fn a_waiting_report_of_a_removed_non_temp_sender_is_withdrawn() {
     let family = family();
     let harness = temp_harness(&family, false);

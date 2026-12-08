@@ -109,10 +109,22 @@ pub enum ReportPush {
     Closed,
 }
 
+/// What became of a directive put at the end of its target's queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectivePush {
+    /// Its place, counted from 1.
+    Added {
+        position: usize,
+    },
+    /// `QUEUE_LIMIT` entries wait already (0012/FR-004).
+    Full,
+    Closed,
+}
+
 /// What a delivery round found at the head of one target's queue.
 #[derive(Debug, Default)]
 pub struct HeadClaim {
-    /// Heads that waited past the limit, taken out of the queue.
+    /// Entries anywhere in the queue that waited past the limit, taken out.
     pub expired: Vec<WaitingDirective>,
     /// The head the caller now owns the delivery of, still in the queue; the
     /// caller ends the claim with `take_head`, `finish`, or `release`.
@@ -213,19 +225,22 @@ impl DirectiveQueue {
         free
     }
 
-    /// Adds a directive at the end of its target's queue and returns its
-    /// place, counted from 1; `None` once the queue is closed.
-    pub fn push(&self, directive: WaitingDirective) -> Option<usize> {
+    /// Adds a directive at the end of its target's queue under one lock, so
+    /// two senders cannot both pass the queue limit (0012/FR-004).
+    pub fn push(&self, directive: WaitingDirective) -> DirectivePush {
         let mut queues = self.locked();
         if queues.closed {
-            return None;
+            return DirectivePush::Closed;
         }
         let queue = queues.by_target.entry(directive.target).or_default();
+        if queue.waiting.len() >= QUEUE_LIMIT {
+            return DirectivePush::Full;
+        }
         queue.waiting.push_back(directive);
         let position = queue.waiting.len();
         drop(queues);
         self.work.notify_all();
-        Some(position)
+        DirectivePush::Added { position }
     }
 
     /// Where a report of `sender` would go in `target`'s queue now.
@@ -273,21 +288,25 @@ impl DirectiveQueue {
         pushed
     }
 
-    /// Takes the expired heads out and, when the target is free and settled,
-    /// claims the delivery of the next head. A closed queue holds no head.
+    /// Takes every expired entry out, wherever it waits: a replaced report
+    /// keeps its place with a newer time, so an older entry behind it must
+    /// not wait for it (0012/FR-005). Then, when the target is free and
+    /// settled, claims the delivery of the next head. A closed queue holds
+    /// no head.
     pub fn claim_head(&self, target: AgentId, now: Timestamp) -> HeadClaim {
         let mut queues = self.locked();
         let Some(queue) = queues.by_target.get_mut(&target) else {
             return HeadClaim::default();
         };
-        let mut claim = HeadClaim::default();
-        while queue
+        let (expired, kept): (VecDeque<_>, VecDeque<_>) = queue
             .waiting
-            .front()
-            .is_some_and(|head| at_least(head.accepted_at, now, WAIT_LIMIT))
-        {
-            claim.expired.extend(queue.waiting.pop_front());
-        }
+            .drain(..)
+            .partition(|waiting| at_least(waiting.accepted_at, now, WAIT_LIMIT));
+        queue.waiting = kept;
+        let mut claim = HeadClaim {
+            expired: expired.into(),
+            head: None,
+        };
         if !queue.delivering && queue.settled(now) {
             claim.head = queue.waiting.front().cloned();
             queue.delivering = claim.head.is_some();
