@@ -36,9 +36,9 @@ use super::secret_requests::SecretGateway;
 use super::subtree_status::{SubtreeState, subtree_entries, time_before};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NeedsYouBridge, ScheduleBridge,
-    StatusOrder, StoppingFlag, SystemClock, TaskOrder, TempHooks, TempSnapshot, TerminalEvents,
-    take_recorded_events, temp_changed_event,
+    END_CHECK_REQUEST, ENDING_MESSAGE, HookSessions, HookState, NeedsYouBridge,
+    PersonRefusalJournal, ScheduleBridge, StatusOrder, StoppingFlag, SystemClock, TaskOrder,
+    TempHooks, TempSnapshot, TerminalEvents, take_recorded_events, temp_changed_event,
 };
 use crate::sweep::{ServerStopping, SweepGate};
 
@@ -145,6 +145,8 @@ pub struct AgentGateway {
     secrets: Option<SecretGateway>,
     /// Clears the board cards' links to a deleted agent or project (0029).
     board: Option<Arc<BoardGateway>>,
+    /// Records a temp create of the person that is refused (0020/FR-001).
+    person_refusals: Option<PersonRefusalJournal>,
     /// The idle setting of the idle sleep task, which a kept change of the
     /// idle time reaches at once (0018/FR-001).
     idle_setting: Arc<OnceLock<IdleSetting>>,
@@ -190,6 +192,7 @@ impl AgentGateway {
             schedules: Arc::default(),
             secrets: None,
             board: None,
+            person_refusals: None,
             idle_setting: Arc::default(),
         }
     }
@@ -237,6 +240,13 @@ impl AgentGateway {
     #[must_use]
     pub fn with_board(mut self, board: BoardGateway) -> Self {
         self.board = Some(Arc::new(board));
+        self
+    }
+
+    /// Lets a refused temp create of the person reach the action record.
+    #[must_use]
+    pub fn with_person_refusals(mut self, journal: PersonRefusalJournal) -> Self {
+        self.person_refusals = Some(journal);
         self
     }
 
@@ -364,6 +374,7 @@ impl AgentGateway {
                 secrets.forget_deleted_agents();
             }
         }
+        self.record_refused_person_create(request, &response);
         if let Some(minutes) = kept_idle_minutes(request, &response) {
             // The change applies at once, not at the next round (0018/FR-001).
             if let Some(setting) = self.idle_setting.get() {
@@ -403,6 +414,21 @@ impl AgentGateway {
         }
         let start = self.after_temp_request(request, &response, &deleting);
         Ran { response, start }
+    }
+
+    /// A temp create of the person that fails makes no agent, so the refusal
+    /// goes to the office's record. A create of an agent or a schedule has its
+    /// own record.
+    fn record_refused_person_create(&self, request: &Request, response: &Response) {
+        let Response::Failure { message, .. } = response else {
+            return;
+        };
+        if is_temp_create(request)
+            && ActorScope::current() == Actor::User
+            && let Some(journal) = &self.person_refusals
+        {
+            journal.temp_create_refused(message);
+        }
     }
 
     /// The answer of a request that the temp rules decide before it runs: the
