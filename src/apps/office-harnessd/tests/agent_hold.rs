@@ -334,7 +334,7 @@ async fn a_looping_agent_is_limited_then_held_and_the_owner_is_told_exactly_once
         let answer = setup.directive("go").await;
         assert_eq!(refusal_message(&answer), limit_reason);
     }
-    let hold_reason = format!("the agent {} is on hold", setup.lead);
+    let hold_reason = "the agent Lead is on hold".to_owned();
     for _ in 0..2 {
         let answer = setup.directive("go").await;
         assert_eq!(refusal_message(&answer), hold_reason);
@@ -411,7 +411,7 @@ async fn a_hundred_directives_deliver_at_most_the_limit_and_every_refusal_is_rec
     let limit_reason = format!("the limit \"{DIRECTIVE_LIMIT_NAME}\" allows 10 per 60 seconds");
     let (before_hold, after_hold) = messages.split_at(REFUSALS_BEFORE_AUTO_HOLD);
     assert!(before_hold.iter().all(|message| *message == limit_reason));
-    let hold_reason = format!("the agent {} is on hold", setup.lead);
+    let hold_reason = "the agent Lead is on hold".to_owned();
     assert!(after_hold.iter().all(|message| *message == hold_reason));
 
     let member = setup.member.clone();
@@ -473,7 +473,7 @@ async fn an_agent_hold_refuses_an_action_on_the_held_agent_and_a_double_hold_con
     let answer = setup.directive("hello").await;
     assert_eq!(
         refusal_message(&answer),
-        format!("the agent {member} is on hold")
+        "the agent Member is on hold".to_owned()
     );
 
     let twice = setup.ask("hold.set", json!({"agent_id": member})).await;
