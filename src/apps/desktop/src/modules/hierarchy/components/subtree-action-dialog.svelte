@@ -34,9 +34,11 @@
   } from "../../agent";
   import { descendantIdsOf } from "../models/hierarchy";
   import {
-    countAgentsText,
     deleteQuestionText,
+    stopChoiceTexts,
+    stopConfirmLabel,
     stopQuestionText,
+    type StopSubject,
   } from "../models/confirmations";
   import type { HierarchyController } from "../state/hierarchy-controller";
   import HierarchyConfirmDialog from "./hierarchy-confirm-dialog.svelte";
@@ -73,10 +75,14 @@
   /** The stop answer the user picked; delete has no choice to make. */
   let stopsDescendants = $state(false);
 
+  const stopSubject = $derived<StopSubject>({
+    name: agentName,
+    isTemp: agents.some((known) => known.id === agentId && known.temp != null),
+  });
   const question = $derived(
     kind === "delete"
       ? deleteQuestionText(agentName, descendantCount)
-      : stopQuestionText(agentName, descendantCount),
+      : stopQuestionText(stopSubject, descendantCount),
   );
   const body = $derived(
     countFailure === null
@@ -84,26 +90,12 @@
       : `${question.body} The descendant count could not be read: ${countFailure}`,
   );
   const hasStopChoice = $derived(kind === "stop" && descendantCount > 0);
-  const stopChoices = $derived.by(() => {
-    const below = countAgentsText(descendantCount);
-    return [
-      {
-        label: `Stop only ${agentName}`,
-        body: `${below} below ${agentName} keep running.`,
-      },
-      {
-        label: `Stop ${agentName} and ${below}`,
-        body: `The agents below stop in the same action.`,
-      },
-    ];
-  });
-  const confirmLabel = $derived.by(() => {
-    if (kind === "delete") return "Delete agent";
-    if (descendantCount === 0) return "Stop agent";
-    return stopsDescendants
-      ? `Stop ${agentName} and ${countAgentsText(descendantCount)}`
-      : `Stop only ${agentName}`;
-  });
+  const stopChoices = $derived(stopChoiceTexts(stopSubject, descendantCount));
+  const confirmLabel = $derived(
+    kind === "delete"
+      ? "Delete agent"
+      : stopConfirmLabel(stopSubject, descendantCount, stopsDescendants),
+  );
 
   /** The worktrees among the agents a delete removes, or null after the
    * read failure was handed back. */

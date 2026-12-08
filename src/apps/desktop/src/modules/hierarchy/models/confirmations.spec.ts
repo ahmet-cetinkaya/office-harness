@@ -5,8 +5,14 @@ import {
   countAgentsText,
   deleteQuestionText,
   roleKindText,
+  stopChoiceTexts,
+  stopConfirmLabel,
   stopQuestionText,
+  type StopSubject,
 } from "./confirmations";
+
+const AGENT: StopSubject = { name: "Bo", isTemp: false };
+const TEMP: StopSubject = { name: "Tia", isTemp: true };
 
 describe("role text and refusals", () => {
   test("roles read as words", () => {
@@ -37,7 +43,7 @@ describe("counted questions", () => {
   });
 
   test("a stop offers both outcomes in plain words (FR-007)", () => {
-    const question = stopQuestionText("Bo", 2);
+    const question = stopQuestionText(AGENT, 2);
     expect(question.title).toBe("Stop Bo?");
     expect(question.body).toContain("Only Bo stops");
     expect(question.body).toContain("2 agents below Bo keep running");
@@ -45,8 +51,41 @@ describe("counted questions", () => {
   });
 
   test("a stop without descendants names the single outcome (FR-007)", () => {
-    expect(stopQuestionText("Bo", 0).body).toBe(
+    expect(stopQuestionText(AGENT, 0).body).toBe(
       "The agent's CLI is ended and the session stops.",
     );
+  });
+
+  test("a temp is ended, not stopped, with and without descendants", () => {
+    expect(stopQuestionText(TEMP, 0)).toMatchObject({
+      title: "End Tia?",
+      body: expect.stringContaining("Tia will be removed"),
+    });
+    const question = stopQuestionText(TEMP, 2);
+    expect(question.title).toBe("End Tia?");
+    expect(question.body).toContain("Only Tia ends");
+    expect(question.body).toContain("To end them too");
+  });
+
+  test("the stop choices say what each answer does", () => {
+    expect(stopChoiceTexts(AGENT, 2)).toEqual([
+      { label: "Stop only Bo", body: "2 agents below Bo keep running." },
+      {
+        label: "Stop Bo and 2 agents",
+        body: "The agents below stop in the same action.",
+      },
+    ]);
+    expect(stopChoiceTexts(TEMP, 1).map((choice) => choice.label)).toEqual([
+      "End only Tia",
+      "End Tia and 1 agent",
+    ]);
+  });
+
+  test("the stop button names the answer picked", () => {
+    expect(stopConfirmLabel(AGENT, 0, false)).toBe("Stop agent");
+    expect(stopConfirmLabel(TEMP, 0, false)).toBe("End temp");
+    expect(stopConfirmLabel(AGENT, 2, false)).toBe("Stop only Bo");
+    expect(stopConfirmLabel(AGENT, 2, true)).toBe("Stop Bo and 2 agents");
+    expect(stopConfirmLabel(TEMP, 2, true)).toBe("End Tia and 2 agents");
   });
 });
