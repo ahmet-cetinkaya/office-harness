@@ -211,25 +211,31 @@ impl SecretService {
             return Ok(ResetOutcome {
                 removed,
                 key_left: None,
+                note: None,
             });
         };
         if let Err(error) = self.vault_for(custody).remove() {
             return Ok(ResetOutcome {
                 removed,
                 key_left: Some(key_left_reason(&error)),
+                note: None,
             });
         }
         // The key is gone, so the reset happened: a custody mark that cannot
         // be cleared is told in the outcome, and the record keeps the reset.
         // A reset repeated later finishes the clearing. The storage failure
         // goes into the outcome, so the answer and the record name it.
-        let key_left = self
+        let note = self
             .ports
             .store
             .clear_custody()
             .err()
             .map(|error| custody_not_cleared(&error));
-        Ok(ResetOutcome { removed, key_left })
+        Ok(ResetOutcome {
+            removed,
+            key_left: None,
+            note,
+        })
     }
 
     /// Every secret that opens, with its value, for the redaction (FR-012).

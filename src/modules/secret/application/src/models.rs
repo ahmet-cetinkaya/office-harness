@@ -38,6 +38,9 @@ pub struct ResetOutcome {
     pub removed: usize,
     /// Why the store key could not be removed, when it stayed.
     pub key_left: Option<String>,
+    /// What stayed undone after the key was removed: the reset counts, and a
+    /// repeated reset finishes it.
+    pub note: Option<String>,
 }
 
 /// One secret an agent may read: no value.

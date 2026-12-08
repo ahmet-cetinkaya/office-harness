@@ -175,13 +175,19 @@ fn reset(service: &SecretService, request: &Request) -> Result<Handled, Failure>
         agent_id: None,
     };
     let Some(key_left) = outcome.key_left else {
-        return Ok(changed(
-            request.id,
-            json!({"removed": removed}),
-            event,
-            None,
-            format!("reset {removed} secrets"),
-        ));
+        // The reset counts. A note, when the custody mark stayed, is in the
+        // answer and in the record.
+        let (result, text) = match outcome.note {
+            Some(note) => (
+                json!({"removed": removed, "note": note}),
+                format!("reset {removed} secrets; {note}"),
+            ),
+            None => (
+                json!({"removed": removed}),
+                format!("reset {removed} secrets"),
+            ),
+        };
+        return Ok(changed(request.id, result, event, None, text));
     };
     // The secrets are gone, so the clients refresh and the record keeps the
     // reset; the answer is a failure because the reset is not clean.
