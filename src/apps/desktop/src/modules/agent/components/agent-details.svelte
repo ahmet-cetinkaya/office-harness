@@ -39,6 +39,9 @@
     onstart: () => void;
     onnewtask: () => void;
     oncontinue: (sessionId: string) => void;
+    /** True when the caller asks its own delete question (the agent has
+     * descendants), so Delete calls `ondelete` without this confirmation. */
+    asksDeleteElsewhere?: boolean;
     ondelete: () => void;
     onsavetask: (text: string) => Promise<FailureText>;
     /** Opens the "save as template" dialog for this agent (0009). */
@@ -59,6 +62,7 @@
     onstart,
     onnewtask,
     oncontinue,
+    asksDeleteElsewhere = false,
     ondelete,
     onsavetask,
     onsaveastemplate,
@@ -79,10 +83,12 @@
   $effect(() => sleep.subscribe((next) => (sleepSnapshot = next)));
 
   function ask(next: DetailsConfirmation): void {
-    // The delete of an agent with a worktree asks its own question, which
-    // is also the confirmation (0010, FR-005).
-    const asksAboutWorktree = next.kind === "delete" && agent.worktree != null;
-    if (needsConfirmation(next) && !asksAboutWorktree) confirmation = next;
+    // The delete of an agent with a worktree or with descendants asks its
+    // own question, which is also the confirmation (0010/FR-005,
+    // 0002/FR-006).
+    const asksElsewhere =
+      next.kind === "delete" && (agent.worktree != null || asksDeleteElsewhere);
+    if (needsConfirmation(next) && !asksElsewhere) confirmation = next;
     else run(next);
   }
 

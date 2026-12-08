@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { statusText, type Agent } from "../../modules/agent";
+import { shownStatusText, type Agent } from "../../modules/agent";
 import type { HierarchyTree, HierarchyTreeTeam } from "../../modules/hierarchy";
 import type { NeedsYouItem } from "../../modules/needs-you";
 import { matchesAgentName, visibleAgents } from "../../modules/panel";
@@ -74,6 +74,9 @@ export interface BuildingInput {
   projectChoice: string | null;
   search: string;
   needsYou: readonly NeedsYouItem[];
+  /** The agents whose stop request is open: their plate says Stopping, as
+   * their Agents row does. */
+  stoppingAgentIds?: ReadonlySet<string>;
 }
 
 type Placement = { floorId: string; tag: DeskTag | null };
@@ -139,13 +142,14 @@ function deskOf(
   agent: Agent,
   tag: DeskTag | null,
   needsYouAgentIds: ReadonlySet<string>,
+  isStopping: boolean,
 ): Desk {
   return {
     agent,
     agentId: agent.id,
     name: agent.name,
     tag,
-    status: statusText(agent.status),
+    status: shownStatusText(agent, isStopping),
     hasNeedsYou: needsYouAgentIds.has(agent.id),
   };
 }
@@ -205,7 +209,14 @@ export function floorCaption(floor: Floor): FloorCaption {
  * least one of its desks matches the project choice and the search.
  */
 export function buildBuilding(input: BuildingInput): Building {
-  const { agents, tree, projectChoice, search, needsYou } = input;
+  const {
+    agents,
+    tree,
+    projectChoice,
+    search,
+    needsYou,
+    stoppingAgentIds = new Set<string>(),
+  } = input;
   const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
   const placements = treePlacements(tree);
   const needsYouAgentIds = new Set(needsYou.map((item) => item.agent_id));
@@ -221,10 +232,14 @@ export function buildBuilding(input: BuildingInput): Building {
   const hasMember = new Set<string>();
   for (const agent of agents) {
     const { floorId, tag } = placementOf(agent, agentsById, placements);
-    if (tag === null || tag === "temp") hasMember.add(floorId);
+    // A temp works for its floor for a while; it is not a member of the
+    // team, so a team of its lead and a temp still says it has no members.
+    if (tag === null) hasMember.add(floorId);
     if (!matching.has(agent.id)) continue;
     const desks = desksByFloor.get(floorId) ?? [];
-    desks.push(deskOf(agent, tag, needsYouAgentIds));
+    desks.push(
+      deskOf(agent, tag, needsYouAgentIds, stoppingAgentIds.has(agent.id)),
+    );
     desksByFloor.set(floorId, desks);
   }
 

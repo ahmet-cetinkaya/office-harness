@@ -133,6 +133,7 @@
       projectChoice: choice,
       search: windowStore.state.search,
       needsYou: needsYouSnapshot.items,
+      stoppingAgentIds: office.stoppingAgentIds,
     }),
   );
   // The layout follows the window's width; the shell tells the window store,

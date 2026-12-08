@@ -3,6 +3,7 @@
   import { tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import {
+    descendantIdsOf,
     INITIAL_HIERARCHY,
     type HierarchyController,
   } from "../../modules/hierarchy";
@@ -91,6 +92,8 @@
         onshowtab={actions.showTab}
         hold={holdOfAgent(holdSnapshot.state, agent.id)}
         hierarchy={agentHierarchy(treeSnapshot.tree, agent.id)}
+        hierarchyController={hierarchy}
+        hasDescendants={descendantIdsOf(treeSnapshot.tree, agent.id).length > 0}
         needsYouRow={needsYouRows.find((row) => row.agentId === agent.id) ??
           null}
       />

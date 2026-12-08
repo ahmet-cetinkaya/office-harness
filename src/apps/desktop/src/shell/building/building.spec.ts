@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import type { Agent } from "../../modules/agent";
+import { shownStatusText, type Agent } from "../../modules/agent";
 import type { HierarchyTree, HierarchyTreeTeam } from "../../modules/hierarchy";
 import type { NeedsYouItem } from "../../modules/needs-you";
 import {
@@ -269,6 +269,26 @@ describe("edge cases of 0032", () => {
     });
     expect(building.floors[1].note).toBe("no-members");
     expect(building.floors[1].lead?.name).toBe("l");
+  });
+
+  test("a team of its lead and a temp still says it has no members", () => {
+    const building = build({
+      agents: [agent("l"), temp("t", "l")],
+      tree: treeOf(null, [team("t-1", 1, "l", [])]),
+    });
+    expect(building.floors[1].note).toBe("no-members");
+    expect(building.floors[1].others.map((desk) => desk.name)).toEqual(["t"]);
+  });
+
+  test("a plate says Stopping while the stop request is open, as the Agents row does", () => {
+    const building = build({
+      agents: [agent("l", { status: "running" })],
+      tree: treeOf(null, [team("t", 1, "l", [])]),
+      stoppingAgentIds: new Set(["l"]),
+    });
+    expect(building.floors[1].lead?.status).toBe(
+      shownStatusText(agent("l", { status: "running" }), true),
+    );
   });
 
   test("a team whose members are filtered out does not say it has no members", () => {

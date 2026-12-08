@@ -26,7 +26,7 @@ pub enum HierarchyError {
     TeamNotFound,
     #[error("a team needs its lead")]
     LeadMissing,
-    #[error("the office already has a CEO: {name}")]
+    #[error("the office already has a CEO: {name}; allowed instead: lead, member")]
     SecondCeo { name: String },
     #[error("the team already has a lead: {name}")]
     SecondLead { name: String },
@@ -34,10 +34,12 @@ pub enum HierarchyError {
     LeadsAnotherTeam,
     #[error("the parent is not an agent of the office")]
     ParentNotFound,
-    #[error("a {child} cannot sit under a {parent}; allowed under a {parent}: {allowed}")]
+    /// `parent` is the role the chosen parent holds now, `None` for an agent
+    /// outside the hierarchy; `allowed` lists the roles that may sit under it.
+    #[error("a {child} cannot sit under {}; allowed under it: {allowed}", parent_text(*.parent))]
     RoleNotAllowed {
         child: Role,
-        parent: Role,
+        parent: Option<Role>,
         allowed: String,
     },
     #[error("the parent chain would loop")]
@@ -56,4 +58,13 @@ pub enum HierarchyError {
     DescendantCountChanged { confirmed: usize, actual: usize },
     #[error("storage failed: {0}")]
     Storage(String),
+}
+
+/// How a refusal names the chosen parent: by its role, or as an agent that
+/// holds no role in the hierarchy.
+fn parent_text(parent: Option<Role>) -> String {
+    match parent {
+        Some(role) => format!("a {role}"),
+        None => "an agent without a role".to_owned(),
+    }
 }

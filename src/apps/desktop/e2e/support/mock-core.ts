@@ -1068,7 +1068,10 @@ export async function installMockCore(
           // hierarchy_error.SecondCeo).
           const ceo = office.agents.find((agent) => agent.id === tree.ceo?.id);
           const named = ceo?.name || tree.ceo.id;
-          refuse("invalid", `invalid: the office already has a CEO: ${named}`);
+          refuse(
+            "invalid",
+            `invalid: the office already has a CEO: ${named}; allowed instead: lead, member`,
+          );
         }
         tree.ceo = { id: agentId, role: "ceo" };
         return;
@@ -1099,9 +1102,20 @@ export async function installMockCore(
         }
         const team = tree.teams.find((known) => known.lead.id === leadId);
         if (team === undefined) {
+          // Exact server shape (tree_rules.role_not_allowed): the refusal
+          // names the role the chosen parent holds and what it allows.
+          const isCeo = tree.ceo?.id === leadId;
+          const isMember = tree.teams.some((known) =>
+            known.members.some((member) => member.id === leadId),
+          );
+          const parent = isCeo
+            ? "a ceo"
+            : isMember
+              ? "a member"
+              : "an agent without a role";
           return refuse(
             "invalid",
-            "invalid: a member cannot sit under a lead; allowed under a lead: member",
+            `invalid: a member cannot sit under ${parent}; allowed under it: ${isCeo ? "lead" : "none"}`,
           );
         }
         team.members.push({ id: agentId, role: "member" });
