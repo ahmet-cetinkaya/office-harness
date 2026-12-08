@@ -185,6 +185,27 @@ test("the focus card names the member role and the project, and leaves the proje
   await expect(card).not.toContainText("Project");
 });
 
+test("the pointer over a desk shows the focus card, and Escape hides it without moving focus (0032/FR-002)", async ({
+  page,
+}) => {
+  await openScene(page);
+  const card = scene(page).locator("[data-focus-card]");
+  const ada = desks(page).filter({ hasText: "Ada" });
+
+  await ada.hover();
+  await expect(card).toContainText("Ada");
+  const focusBefore = await page.evaluate(() =>
+    document.activeElement?.getAttribute("data-agent-id"),
+  );
+
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  const focusAfter = await page.evaluate(() =>
+    document.activeElement?.getAttribute("data-agent-id"),
+  );
+  expect(focusAfter).toBe(focusBefore);
+});
+
 // WCAG 1.4.11: the border alone marks a desk, so it needs 3:1 against the
 // floor it sits on (white; the app has one theme).
 const NON_TEXT_CONTRAST_MIN = 3;
