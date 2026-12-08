@@ -227,6 +227,22 @@ pub fn hold_reason(flow: Flow, fresh: &Started, end: SessionEnd) -> String {
     }
 }
 
+/// The hold reason when the new session after a refused continue could not
+/// be started at all, so the agent is not left as "continued" (FR-005).
+#[must_use]
+pub fn fallback_refused_reason(flow: Flow, refusal: &str) -> String {
+    format!(
+        "{}: the new session did not start: {refusal}",
+        flow.failure_lead()
+    )
+}
+
+/// True when a refused fallback start means the person acted on the agent
+/// after the refused session, or deleted it: the person's action wins.
+fn is_changed_by_person(code: ErrorCode) -> bool {
+    matches!(code, ErrorCode::Conflict | ErrorCode::NotFound)
+}
+
 /// Starts the agents one after another and watches each start on a task of
 /// its own (0013 D3), so a slow check never delays the next start.
 pub async fn run_resume(context: ResumeContext, order: Vec<AgentId>) {
@@ -313,10 +329,15 @@ impl ResumeContext {
     async fn first_start(&self, flow: Flow, agent_id: AgentId) -> Result<Started, String> {
         self.start(flow.first_request(), agent_id, None, Actor::User)
             .await
+            .map_err(|(_, message)| message)
     }
 
     /// The one new session after a refused continue, as the office (FR-004).
-    async fn fall_back(&self, agent_id: AgentId, refused: &Started) -> Result<Started, String> {
+    async fn fall_back(
+        &self,
+        agent_id: AgentId,
+        refused: &Started,
+    ) -> Result<Started, (ErrorCode, String)> {
         self.start(
             RESUME_REQUEST,
             agent_id,
@@ -332,16 +353,20 @@ impl ResumeContext {
         agent_id: AgentId,
         after_session: Option<&str>,
         actor: Actor,
-    ) -> Result<Started, String> {
+    ) -> Result<Started, (ErrorCode, String)> {
         let mut fields = Map::new();
         fields.insert("agent_id".to_owned(), json!(agent_id.to_string()));
         if let Some(session_id) = after_session {
             fields.insert("after_session".to_owned(), json!(session_id));
         }
         match self.ask(kind, fields, actor).await {
-            Response::Success { result, .. } => Started::from_answer(&result)
-                .ok_or_else(|| "the start answered without a session".to_owned()),
-            Response::Failure { message, .. } => Err(message),
+            Response::Success { result, .. } => Started::from_answer(&result).ok_or_else(|| {
+                (
+                    ErrorCode::Internal,
+                    "the start answered without a session".to_owned(),
+                )
+            }),
+            Response::Failure { code, message, .. } => Err((code, message)),
         }
     }
 
@@ -399,9 +424,16 @@ impl ResumeContext {
         // queued (a start that never ran ends without a wait) must not be
         // read as the end of the new session.
         let mut statuses = self.events.subscribe();
-        let Ok(fresh) = self.fall_back(agent_id, &first).await else {
-            // The user acted on the agent after the refusal; his action wins.
-            return self.publish(flow, agent_id, &first.settled());
+        let fresh = match self.fall_back(agent_id, &first).await {
+            Ok(fresh) => fresh,
+            Err((code, _)) if is_changed_by_person(code) => {
+                return self.publish(flow, agent_id, &first.settled());
+            }
+            Err((_, refusal)) => {
+                return self
+                    .hold(flow, agent_id, fallback_refused_reason(flow, &refusal))
+                    .await;
+            }
         };
         self.publish(flow, agent_id, &fresh.checking());
         let fresh_end = self.wait_for_end(&mut statuses, agent_id, &fresh).await;
