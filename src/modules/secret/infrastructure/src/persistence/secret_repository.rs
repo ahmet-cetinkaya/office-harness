@@ -298,10 +298,14 @@ impl SecretStore for SecretRepository {
         transaction
             .execute("DELETE FROM secret_grants", [])
             .map_err(|e| failure(&e))?;
-        transaction
-            .execute("DELETE FROM secret_store", [])
-            .map_err(|e| failure(&e))?;
         transaction.commit().map_err(|e| failure(&e))?;
         Ok(removed)
+    }
+
+    fn clear_custody(&self) -> Result<(), StoreError> {
+        self.connection()
+            .execute("DELETE FROM secret_store", [])
+            .map_err(|e| failure(&e))?;
+        Ok(())
     }
 }

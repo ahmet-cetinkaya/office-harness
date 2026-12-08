@@ -529,6 +529,35 @@ fn a_reset_whose_key_stays_says_why_and_still_removes_the_secrets() {
 }
 
 #[test]
+fn a_reset_after_a_failed_key_removal_removes_the_key_and_a_new_key_goes_to_the_keyring() {
+    let office = office();
+    save(&office, "A_KEY", MARKER);
+    let old_key = office.keyring.held.lock().expect("lock").expect("old key");
+    office.keyring.refuses_remove.store(true, Ordering::SeqCst);
+    office.service.reset(1).expect("reset");
+    // The custody stays while the key stays, so the key is not forgotten.
+    assert_eq!(
+        office.service.state().expect("state"),
+        StoreState::Ready(Custody::OsKeyring)
+    );
+
+    office.keyring.refuses_remove.store(false, Ordering::SeqCst);
+    let outcome = office.service.reset(0).expect("second reset");
+    assert_eq!(outcome.key_left, None);
+    assert_eq!(office.service.state().expect("state"), StoreState::Empty);
+    assert!(office.keyring.load().expect("load").is_none());
+
+    save(&office, "A_KEY", MARKER);
+    assert_eq!(
+        office.service.state().expect("state"),
+        StoreState::Ready(Custody::OsKeyring)
+    );
+    let new_key = office.keyring.held.lock().expect("lock").expect("new key");
+    assert_ne!(new_key, old_key);
+    assert!(!office.folder.path().join("secrets.key").exists());
+}
+
+#[test]
 fn the_101st_secret_is_refused() {
     let office = office();
     for number in 0..MAX_SECRETS {
