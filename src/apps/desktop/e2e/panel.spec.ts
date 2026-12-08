@@ -672,7 +672,7 @@ async function requestKinds(page: Page): Promise<string[]> {
 }
 
 test.describe("notifications", () => {
-  test("the unread count shows as text, and the dialog lists the rows (FR-007)", async ({
+  test("the unread count shows as text, and the Notifications view lists the rows (FR-007)", async ({
     page,
   }) => {
     await openPanel(page, {
@@ -949,7 +949,7 @@ test.describe("notifications", () => {
       );
   });
 
-  test("the notification dialog is axe clean at both widths", async ({
+  test("the Notifications view is axe clean at both widths", async ({
     page,
   }) => {
     await openPanel(page, {

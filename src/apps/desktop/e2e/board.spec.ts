@@ -235,7 +235,7 @@ function longTitle(index: number): string {
   return `Card ${index} `.padEnd(TITLE_MAX, "t");
 }
 
-test("the board opens from the panel and from the scene with four empty columns and no count while it loads (0027/SC-001)", async ({
+test("the Tasks view opens the board with four empty columns and no count while it loads (0027/SC-001)", async ({
   page,
 }) => {
   await startOffice(page, { board: [], boardListDelayMs: 1_000 });
