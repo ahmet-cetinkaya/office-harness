@@ -76,7 +76,7 @@ fn new_temp_under(parent: u128) -> Target {
     Target::NewTemp(TempTemplate {
         parent: id(parent),
         cli_command: "claude".to_owned(),
-        working_folder: "/tmp".to_owned(),
+        working_folder: std::env::temp_dir().display().to_string(),
         own_worktree: false,
     })
 }
