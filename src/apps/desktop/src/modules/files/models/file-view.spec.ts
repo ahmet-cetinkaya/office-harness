@@ -46,6 +46,10 @@ describe("visibleLine", () => {
     expect(visibleLine("a‮b")).toBe("a\\u202Eb");
   });
 
+  test("shows a bidirectional mark as an escape", () => {
+    expect(visibleLine("a\u200fb\u061c")).toBe("a\\u200Fb\\u061C");
+  });
+
   test("drops one carriage return at the end of the line", () => {
     expect(visibleLine("text\r")).toBe("text");
   });

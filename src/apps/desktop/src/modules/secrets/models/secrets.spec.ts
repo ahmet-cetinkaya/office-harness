@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
+import { formatTimestamp } from "$shared/utils";
 import {
   custodyText,
   firstSaveProblem,
   grantStatus,
+  lastChangeText,
+  lastReadText,
   nameProblem,
   NAME_PROBLEM,
   readSecretsView,
@@ -93,6 +96,17 @@ describe("the words of the dialog", () => {
       }),
     ).toBe("Locked: the keyring is locked (OS keyring)");
     expect(custodyText("key_file")).toBe("key file");
+  });
+
+  test("a secret shows the time of its last change, a grant the time of its last read", () => {
+    expect(lastChangeText(SECRET)).toBe(`changed ${formatTimestamp(5)}`);
+    const held = { agentId: "ada", lastReadVersion: 1 };
+    expect(lastReadText({ ...held, lastReadAt: 4 })).toBe(
+      `read ${formatTimestamp(4)}`,
+    );
+    expect(
+      lastReadText({ ...held, lastReadVersion: null, lastReadAt: null }),
+    ).toBeNull();
   });
 
   test("a grant says what it read, in words", () => {

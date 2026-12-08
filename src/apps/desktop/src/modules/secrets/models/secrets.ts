@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { formatTimestamp } from "$shared/utils";
+
 /** The rules of the server (0026/FR-016), checked here first so a refusal comes at once. */
 export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 export const MIN_VALUE_BYTES = 8;
@@ -137,6 +139,18 @@ export function grantStatus(secret: Secret, grant: SecretGrant): string {
     return `read version ${grant.lastReadVersion}, current`;
   }
   return `read version ${grant.lastReadVersion}, behind (current ${secret.version})`;
+}
+
+/** The time of the secret's last change (FR-001). */
+export function lastChangeText(secret: Secret): string {
+  return `changed ${formatTimestamp(secret.updatedAt)}`;
+}
+
+/** The time of the grant's last read, or null before its first (FR-008). */
+export function lastReadText(grant: SecretGrant): string | null {
+  return grant.lastReadAt === null
+    ? null
+    : `read ${formatTimestamp(grant.lastReadAt)}`;
 }
 
 export function nameProblem(name: string): string | null {

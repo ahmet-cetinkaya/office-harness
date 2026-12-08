@@ -27,6 +27,12 @@ describe("visibleText", () => {
     expect(visibleText("⁦x⁩")).toBe("\\u2066x\\u2069");
   });
 
+  test("shows the bidirectional marks as escapes too", () => {
+    expect(visibleText("a\u200eb\u200fc\u061cd")).toBe(
+      "a\\u200Eb\\u200Fc\\u061Cd",
+    );
+  });
+
   test("keeps plain text, emoji, and line feeds", () => {
     expect(visibleText("Fix it 👍\nnext")).toBe("Fix it 👍\nnext");
   });

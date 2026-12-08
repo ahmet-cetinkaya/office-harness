@@ -112,6 +112,9 @@ impl SecretGateway {
             }
         };
         if let Some(reason) = self.holds.refusal(caller, caller, &rows) {
+            // Every hold refusal goes in the action record (0007/FR-010).
+            self.journal
+                .read_refused(caller, &format!("the list of secrets refused, {reason}"));
             return Response::failure(request.id, ErrorCode::Refused, reason);
         }
         answer_available(&self.service, caller, request)

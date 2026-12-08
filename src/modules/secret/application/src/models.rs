@@ -31,6 +31,15 @@ pub struct GrantSummary {
     pub last_read_at: Option<Timestamp>,
 }
 
+/// What a reset did (FR-015).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResetOutcome {
+    /// How many secrets the reset removed.
+    pub removed: usize,
+    /// Why the store key could not be removed, when it stayed.
+    pub key_left: Option<String>,
+}
+
 /// One secret an agent may read: no value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AvailableSecret {

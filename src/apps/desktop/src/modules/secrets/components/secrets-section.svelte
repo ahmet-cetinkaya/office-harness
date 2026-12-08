@@ -10,6 +10,8 @@
     grantStatus,
     MAX_SECRETS,
     resetQuestion,
+    lastChangeText,
+    lastReadText,
     storeLine,
     type Secret,
   } from "../models/secrets";
@@ -208,6 +210,7 @@
               version {secret.version}
             </span>
           </h4>
+          <p class="text-ui text-mut">{lastChangeText(secret)}</p>
           {#if secret.isUnreadable}
             <p class="text-ui font-medium text-bad">
               This secret cannot be read. Replace its value.
@@ -225,6 +228,9 @@
                   <span class="text-mut">
                     {grantStatus(secret, held)}
                   </span>
+                  {#if lastReadText(held) !== null}
+                    <span class="text-mut">{lastReadText(held)}</span>
+                  {/if}
                   <Button
                     variant="secondary"
                     disabled={isBusy}
