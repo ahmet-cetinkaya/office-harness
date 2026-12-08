@@ -232,18 +232,25 @@ impl TemplateCreateBridge {
         planner.use_project(self.projects.as_ref(), project_id);
         let team_name = team.map(|team| team.name().display().to_owned());
         let seed = planner.plan_agent(body, team_name.as_deref());
-        planner
-            .finish()
-            .map_err(|reasons| TemplateCreateError::invalid(&reasons))?;
-        let seed = seed.ok_or_else(no_agent_planned)?;
+        // The tree rules join the other reasons, so one answer names each
+        // reason (0009/FR-005); alone, a tree rule keeps its own code.
         let place = role
             .map(|role| planned_place(role, place, snapshot))
-            .transpose()?;
-        Ok(DirectPlan {
-            seed,
-            place,
-            team_name,
-        })
+            .transpose();
+        match (planner.finish(), place) {
+            (Err(mut reasons), place) => {
+                if let Err(refusal) = place {
+                    reasons.push(refusal.message);
+                }
+                Err(TemplateCreateError::invalid(&reasons))
+            }
+            (Ok(()), Err(refusal)) => Err(refusal),
+            (Ok(()), Ok(place)) => Ok(DirectPlan {
+                seed: seed.ok_or_else(no_agent_planned)?,
+                place,
+                team_name,
+            }),
+        }
     }
 
     fn plan_team(

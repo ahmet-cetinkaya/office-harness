@@ -140,6 +140,29 @@ async fn an_agent_template_made_from_an_agent_creates_numbered_agents() {
 }
 
 #[tokio::test]
+async fn a_second_ceo_and_a_missing_folder_are_both_named_in_one_refusal() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    create_ceo(&mut client, &office).await;
+    let mut body = agent_body(&office, "boss-{n}");
+    body["role"] = json!("ceo");
+    body["working_folder"] = json!("/no/such/folder/for/the/template");
+    let template_id = save(&mut client, "Boss", "agent", body).await;
+
+    let answer = client
+        .ask("template.create_agent", json!({"template_id": template_id}))
+        .await;
+
+    assert_eq!(answer["ok"], false, "{answer}");
+    let message = answer["error"]["message"].as_str().expect("message");
+    let reasons: Vec<&str> = message.lines().collect();
+    assert!(reasons.len() >= 2, "{message}");
+    assert!(message.contains("folder"), "{message}");
+    assert!(message.to_lowercase().contains("ceo"), "{message}");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn two_teams_from_one_template_get_their_names_from_the_patterns() {
     let office = Office::open().await;
     let mut client = office.client().await;
