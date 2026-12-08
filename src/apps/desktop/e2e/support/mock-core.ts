@@ -3120,6 +3120,8 @@ export async function installMockCore(
         objective: schedule.text,
         creator: `schedule:${schedule.id}`,
         creator_label: schedule.name,
+        creator_maker:
+          schedule.maker?.kind === "agent" ? schedule.maker.name : null,
       };
       pushEvent({ type: "agent.changed", agent });
       pushEvent({ type: "temp.changed" });

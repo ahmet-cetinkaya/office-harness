@@ -37,6 +37,9 @@ pub struct WorktreeOutcome {
     pub deleted_branches: Vec<String>,
     pub kept_branches: Vec<String>,
     pub kept_folders: Vec<String>,
+    /// Why git could not remove a worktree, for the record of the delete;
+    /// the answer names only what stayed.
+    pub removal_errors: Vec<String>,
 }
 
 impl WorktreeOutcome {
@@ -45,6 +48,7 @@ impl WorktreeOutcome {
         self.deleted_branches.extend(other.deleted_branches);
         self.kept_branches.extend(other.kept_branches);
         self.kept_folders.extend(other.kept_folders);
+        self.removal_errors.extend(other.removal_errors);
     }
 
     /// The outcome as one sentence, or `None` when it names nothing.
@@ -168,8 +172,15 @@ impl DeleteAgentHandler {
         let step = self.prepare(&agent, choice)?;
         self.agents.delete(agent_id)?;
         let outcome = self.finish(step);
+        let removal_errors =
+            (!outcome.removal_errors.is_empty()).then(|| outcome.removal_errors.join("; "));
         self.journal
-            .record(agent_id, AgentAction::Delete, None)
+            .record_detailed(
+                agent_id,
+                AgentAction::Delete,
+                None,
+                removal_errors.as_deref(),
+            )
             .map_err(|error| match outcome.describe() {
                 Some(text) => error.with_detail(&format!("The agent was deleted; {text}")),
                 None => error,
@@ -232,8 +243,14 @@ impl DeleteAgentHandler {
         // A worktree confirmed clean goes without force, so git itself
         // refuses one that changed in the last moment.
         let force = status.changed_files > 0 || !status.folder_exists;
-        if worktrees.remove(worktree, force).is_err() {
-            return WorktreeOutcome::kept(worktree);
+        if let Err(error) = worktrees.remove(worktree, force) {
+            return WorktreeOutcome {
+                removal_errors: vec![format!(
+                    "the worktree {} could not be removed: {error}",
+                    worktree.folder.display()
+                )],
+                ..WorktreeOutcome::kept(worktree)
+            };
         }
         let branch_deleted = status
             .deletable_branch_commit()

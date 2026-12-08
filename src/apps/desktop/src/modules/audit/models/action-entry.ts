@@ -89,15 +89,18 @@ export function detailText(entry: ActionEntry): string | null {
 
 /**
  * The actor as text. The actor is read by its kind, the text before the
- * colon: the id after "schedule:" names a schedule, never an agent. The entry
- * does not say who made the schedule, so the text does not either.
+ * colon: the id after "schedule:" names a schedule, never an agent. A
+ * schedule is named by its name and its id (0025/FR-012), so two schedules
+ * that had the same name read apart. The entry does not say who made the
+ * schedule, so the text does not either.
  */
 export function actorText(actor: string, label?: string | null): string {
   if (actor === OFFICE_ACTOR) return "the office";
   if (!actor.startsWith(SCHEDULE_ACTOR_PREFIX)) return actor;
-  if (label) return `${label} (schedule)`;
   const id = actor.slice(SCHEDULE_ACTOR_PREFIX.length);
-  return `schedule ${id.slice(0, SCHEDULE_ID_SHORT_LENGTH)}`;
+  const shortId = id.slice(0, SCHEDULE_ID_SHORT_LENGTH);
+  if (label) return `${label} (schedule ${shortId})`;
+  return `schedule ${shortId}`;
 }
 
 export function resultText(result: string): string {

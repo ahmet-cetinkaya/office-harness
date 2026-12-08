@@ -626,6 +626,7 @@ fn temp_mark(creator: Actor) -> TempMark {
         objective: Objective::new("fix the failing build").expect("objective"),
         creator,
         creator_label: None,
+        creator_maker: None,
     }
 }
 
@@ -660,6 +661,7 @@ fn a_schedule_label_survives_a_reopen_on_the_temp_mark() {
     let mut agent = agent_named(&first, "Nightly 1", None);
     let mut mark = temp_mark(Actor::Schedule(kernel::ScheduleId::from_u128(9)));
     mark.creator_label = Some("Nightly".to_owned());
+    mark.creator_maker = Some("Lead".to_owned());
     agent.temp = Some(mark);
     first.agents.insert(&agent).expect("agent");
     drop(first);
@@ -691,6 +693,9 @@ fn rows_from_before_the_label_column_read_with_no_label() {
     connection
         .execute_batch(SCRIPTS[10])
         .expect("label migration");
+    connection
+        .execute_batch(SCRIPTS[11])
+        .expect("maker migration");
     drop(connection);
 
     let office = open_office(&database);
@@ -699,6 +704,7 @@ fn rows_from_before_the_label_column_read_with_no_label() {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].name, "Old");
     assert_eq!(entries[0].creator_label, None);
+    assert_eq!(entries[0].creator_maker, None);
 }
 
 #[test]
@@ -727,6 +733,7 @@ fn finished_temp(name: &str, ended_at: i64) -> FinishedTemp {
         objective: "fix the failing build".to_owned(),
         creator: Actor::User,
         creator_label: None,
+        creator_maker: None,
         parent_name: None,
         started_at: Timestamp::from_unix_millis(1),
         ended_at: Timestamp::from_unix_millis(ended_at),
@@ -749,6 +756,7 @@ fn finished_temps_list_newest_first_and_survive_a_reopen() {
     let mut scheduled = finished_temp("Sched", 40);
     scheduled.creator = Actor::Schedule(kernel::ScheduleId::from_u128(9));
     scheduled.creator_label = Some("Nightly".to_owned());
+    scheduled.creator_maker = Some("Lead".to_owned());
     newest.parent_name = Some("Lead".to_owned());
     newest.report = Some(FinishedReport {
         kind: "done".to_owned(),

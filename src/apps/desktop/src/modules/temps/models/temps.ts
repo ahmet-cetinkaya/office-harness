@@ -28,6 +28,8 @@ export interface FinishedTemp {
   creator_name: string;
   /** The name of the schedule that made it; null for another creator. */
   creator_label?: string | null;
+  /** The name of the agent that made that schedule; null for the person. */
+  creator_maker?: string | null;
   parent_name: string | null;
   started_at: number;
   ended_at: number;

@@ -28,6 +28,8 @@ export interface SchedulesSnapshot extends ScheduleList {
   actionFailure: string | null;
   /** The newest run of each schedule that has run, by schedule id. */
   lastRuns: Record<string, RunRecord>;
+  /** The agent ids of the temps that have a finished entry. */
+  finishedTempIds: string[];
 }
 
 /** What a save answered: it worked, or why not, field by field. */
@@ -50,10 +52,12 @@ export const INITIAL_SCHEDULES: SchedulesSnapshot = {
   failure: null,
   actionFailure: null,
   lastRuns: {},
+  finishedTempIds: [],
 };
 
 const EVENT_SCHEDULE_CHANGED = "schedule.changed";
 const EVENT_SCHEDULE_REMOVED = "schedule.removed";
+const EVENT_TEMP_CHANGED = "temp.changed";
 const REQUEST_FAILED = "The request failed.";
 
 /** Puts the schedule in the list by its id, in the list's name order. */
@@ -114,6 +118,15 @@ export function createSchedulesController(client: CoreClient) {
     }
   }
 
+  async function readFinishedTemps(): Promise<void> {
+    try {
+      const finishedTempIds = await service.finishedTempIds();
+      if (!isClosed()) update({ finishedTempIds });
+    } catch {
+      // The last temp then shows as text; the Temps view tells the failure.
+    }
+  }
+
   async function refresh(): Promise<void> {
     if (isClosed()) return;
     const read = ++latestRead;
@@ -121,7 +134,10 @@ export function createSchedulesController(client: CoreClient) {
       const list = await service.list();
       if (read !== latestRead || isClosed()) return;
       update({ ...list, phase: "ready", failure: null });
-      await Promise.all(list.schedules.map((item) => readLastRun(item.id)));
+      await Promise.all([
+        readFinishedTemps(),
+        ...list.schedules.map((item) => readLastRun(item.id)),
+      ]);
     } catch (rejection) {
       if (read !== latestRead || isClosed()) return;
       update({ phase: "failed", failure: describe(rejection) });
@@ -153,6 +169,7 @@ export function createSchedulesController(client: CoreClient) {
     if (event.type === EVENT_SCHEDULE_REMOVED) {
       if (typeof event.id === "string") applyRemoved(event.id);
     }
+    if (event.type === EVENT_TEMP_CHANGED) void readFinishedTemps();
   }
 
   /** Runs one request on a schedule; resolves to the refusal, or null. */

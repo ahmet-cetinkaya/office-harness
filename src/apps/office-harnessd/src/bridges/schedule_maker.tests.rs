@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use kernel::{ScheduleId, Timestamp};
+use schedule_application::common::interfaces::ParentStanding;
 use schedule_domain::{Actor, Changer, Repeat, Target, TempTemplate};
 
 use super::*;
@@ -75,7 +76,7 @@ fn new_temp_under(parent: u128) -> Target {
     Target::NewTemp(TempTemplate {
         parent: id(parent),
         cli_command: "claude".to_owned(),
-        working_folder: "/tmp".to_owned(),
+        working_folder: std::env::temp_dir().display().to_string(),
         own_worktree: false,
     })
 }
@@ -190,5 +191,111 @@ fn the_ids_decide_not_the_names() {
     assert_eq!(
         loss(&schedule, &tree(), EVERYONE_HERE),
         Some(OffReason::OutOfSubtree)
+    );
+}
+
+struct FakeParents(ParentStanding);
+
+impl ParentCheck for FakeParents {
+    fn standing(&self, _agent_id: AgentId) -> ParentStanding {
+        self.0
+    }
+}
+
+struct FakeCommands(Result<(), &'static str>);
+
+impl CommandCheck for FakeCommands {
+    fn check(&self, _command: &str) -> Result<(), &'static str> {
+        self.0
+    }
+}
+
+fn template_loss_with(
+    standing: ParentStanding,
+    command: Result<(), &'static str>,
+    schedule: &Schedule,
+) -> Option<Loss> {
+    template_loss(&FakeParents(standing), &FakeCommands(command), schedule)
+}
+
+fn template_in(folder: &str) -> Target {
+    Target::NewTemp(TempTemplate {
+        parent: id(LEAD),
+        cli_command: "claude".to_owned(),
+        working_folder: folder.to_owned(),
+        own_worktree: false,
+    })
+}
+
+#[test]
+fn a_template_that_still_passes_the_rules_of_the_make_stands() {
+    let schedule = made_by(agent(CEO), new_temp_under(LEAD));
+
+    assert_eq!(
+        template_loss_with(ParentStanding::TeamLead, Ok(()), &schedule),
+        None
+    );
+}
+
+#[test]
+fn a_parent_that_is_no_team_lead_names_the_parent() {
+    let schedule = made_by(agent(CEO), new_temp_under(LEAD));
+
+    assert_eq!(
+        template_loss_with(ParentStanding::NotTeamLead, Ok(()), &schedule),
+        Some(PARENT_NOT_LEAD)
+    );
+}
+
+#[test]
+fn a_parent_that_is_gone_is_left_to_the_switch_off_for_a_removed_parent() {
+    let schedule = made_by(agent(CEO), new_temp_under(LEAD));
+
+    assert_eq!(
+        template_loss_with(ParentStanding::Missing, Ok(()), &schedule),
+        None
+    );
+}
+
+#[test]
+fn a_command_the_rule_refuses_names_the_command() {
+    let schedule = made_by(agent(CEO), new_temp_under(LEAD));
+
+    assert_eq!(
+        template_loss_with(ParentStanding::TeamLead, Err("unreadable"), &schedule),
+        Some(COMMAND_REFUSED)
+    );
+}
+
+#[test]
+fn a_folder_that_does_not_exist_names_the_folder() {
+    let schedule = made_by(agent(CEO), template_in("/no/such/folder/for/the/test"));
+
+    assert_eq!(
+        template_loss_with(ParentStanding::TeamLead, Ok(()), &schedule),
+        Some(FOLDER_MISSING)
+    );
+}
+
+#[test]
+fn every_part_of_a_refused_template_gives_the_template_reason() {
+    for loss in [PARENT_NOT_LEAD, COMMAND_REFUSED, FOLDER_MISSING] {
+        assert_eq!(loss.reason, OffReason::TemplateRefused);
+        assert!(is_loss_notice(loss.notice));
+    }
+}
+
+#[test]
+fn a_schedule_of_the_person_and_an_agent_target_have_no_template_to_judge() {
+    let persons = made_by(Actor::Person, template_in("/no/such/folder/for/the/test"));
+    let targeted = made_by(agent(LEAD), Target::Agent(id(MEMBER)));
+
+    assert_eq!(
+        template_loss_with(ParentStanding::NotTeamLead, Err("bad"), &persons),
+        None
+    );
+    assert_eq!(
+        template_loss_with(ParentStanding::NotTeamLead, Err("bad"), &targeted),
+        None
     );
 }

@@ -41,6 +41,7 @@ pub struct TempSnapshot {
     pub objective: String,
     pub creator: Actor,
     pub creator_label: Option<String>,
+    pub creator_maker: Option<String>,
     pub parent_name: Option<String>,
     pub started_at: Timestamp,
     pub worktree: Option<AgentWorktree>,
@@ -57,6 +58,7 @@ impl TempSnapshot {
             objective: temp.objective.as_str().to_owned(),
             creator: temp.creator,
             creator_label: temp.creator_label.clone(),
+            creator_maker: temp.creator_maker.clone(),
             parent_name,
             started_at: agent.created_at,
             worktree: agent.worktree.clone(),
@@ -113,6 +115,29 @@ impl KeptWork {
     }
 }
 
+impl KeptWork {
+    /// What stayed of a temp that a subtree delete removed before the delete
+    /// failed on another agent. The failure answer has no outcome to read, so
+    /// the disk tells: a worktree folder that still exists stayed, and so did
+    /// its branch, which goes only after the folder. A folder that is gone
+    /// leaves the branch unknown, so the entry names neither.
+    #[must_use]
+    pub fn after_failed_delete(snapshot: &TempSnapshot, removal_asked: bool) -> Self {
+        let Some(worktree) = snapshot
+            .worktree
+            .as_ref()
+            .filter(|worktree| worktree.folder.exists())
+        else {
+            return Self::default();
+        };
+        Self {
+            folder: Some(worktree.folder.clone()),
+            branch: Some(worktree.branch.clone()),
+            removal_failure: removal_asked.then(|| WORKTREE_STAYS.to_owned()),
+        }
+    }
+}
+
 /// Writes the finished entries and the `end` records.
 #[derive(Clone)]
 pub struct TempLedger {
@@ -152,6 +177,7 @@ impl TempLedger {
             objective: snapshot.objective.clone(),
             creator: snapshot.creator,
             creator_label: snapshot.creator_label.clone(),
+            creator_maker: snapshot.creator_maker.clone(),
             parent_name: snapshot.parent_name.clone(),
             started_at: snapshot.started_at,
             ended_at: self.clock.now(),

@@ -17,6 +17,9 @@ pub struct TempMark {
     /// The schedule's name at the run that made the temp; set only when the
     /// creator is a schedule (0034 D7).
     pub creator_label: Option<String>,
+    /// The name of the agent that made that schedule, as it was at the make;
+    /// `None` when the person made it (0035).
+    pub creator_maker: Option<String>,
 }
 
 /// The creator as text: `user`, `office`, `schedule:<id>`, or the agent id.

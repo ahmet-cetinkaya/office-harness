@@ -126,3 +126,19 @@ fn nested_labeled_scopes_restore_the_previous_actor_and_label() {
     assert_eq!(ActorScope::current(), Actor::User);
     assert_eq!(ActorScope::label(), None);
 }
+
+#[test]
+fn the_maker_is_restored_and_a_nested_scope_clears_it() {
+    assert_eq!(ActorScope::maker(), None);
+    {
+        let _outer = ActorScope::enter_schedule(Actor::Office, "Nightly", Some("Lead"));
+        assert_eq!(ActorScope::maker().as_deref(), Some("Lead"));
+        {
+            let _inner = ActorScope::enter_labeled(Actor::Office, "Other");
+            assert_eq!(ActorScope::maker(), None);
+        }
+        assert_eq!(ActorScope::maker().as_deref(), Some("Lead"));
+    }
+
+    assert_eq!(ActorScope::maker(), None);
+}

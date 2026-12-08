@@ -13,6 +13,7 @@ fn mark(creator: Actor) -> TempMark {
         objective: Objective::new("fix the failing build").expect("objective"),
         creator,
         creator_label: None,
+        creator_maker: None,
     }
 }
 
@@ -22,7 +23,7 @@ fn a_temp_shows_its_objective_and_the_creator_as_user_or_agent_id() {
 
     assert_eq!(
         temp_json(&mark(Actor::User)),
-        json!({"objective": "fix the failing build", "creator": "user", "creator_label": null})
+        json!({"objective": "fix the failing build", "creator": "user", "creator_label": null, "creator_maker": null})
     );
     assert_eq!(
         temp_json(&mark(Actor::Agent(agent_id)))["creator"],
@@ -35,8 +36,10 @@ fn a_schedule_temp_shows_the_label_beside_its_creator() {
     let schedule = Actor::Schedule(kernel::ScheduleId::from_u128(9));
     let mut temp = mark(schedule);
     temp.creator_label = Some("Nightly".to_owned());
+    temp.creator_maker = Some("Lead".to_owned());
 
     assert_eq!(temp_json(&temp)["creator_label"], "Nightly");
+    assert_eq!(temp_json(&temp)["creator_maker"], "Lead");
 }
 
 #[test]
@@ -50,6 +53,7 @@ fn a_finished_entry_shows_every_field_and_nulls_for_the_absent_ones() {
         objective: "fix the failing build".to_owned(),
         creator: Actor::User,
         creator_label: None,
+        creator_maker: None,
         parent_name: None,
         started_at: Timestamp::from_unix_millis(1),
         ended_at: Timestamp::from_unix_millis(2),
@@ -69,6 +73,7 @@ fn a_finished_entry_shows_every_field_and_nulls_for_the_absent_ones() {
             "objective": "fix the failing build",
             "creator": "user",
             "creator_label": null,
+            "creator_maker": null,
             "parent_name": null,
             "started_at": 1,
             "ended_at": 2,

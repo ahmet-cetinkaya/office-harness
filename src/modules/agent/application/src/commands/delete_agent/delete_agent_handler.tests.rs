@@ -238,6 +238,16 @@ fn a_remove_git_refuses_keeps_the_worktree() {
 
     assert_eq!(outcome.kept_folders.len(), 1);
     assert_eq!(outcome.kept_branches, ["office-harness/ana"]);
+    // Git's own words reach the record of the delete, not only "kept".
+    let entries = office.recorder.entries();
+    let detail = entries
+        .last()
+        .and_then(|entry| entry.detail.as_deref())
+        .expect("a detail");
+    assert!(
+        detail.ends_with("could not be removed: git refused"),
+        "{detail}"
+    );
 }
 
 #[test]

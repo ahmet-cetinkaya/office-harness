@@ -118,7 +118,8 @@ fn the_policy_reasons_are_office_off_and_the_broken_field_reasons_are_not() {
             OffReason::MakerRole,
             OffReason::OutOfSubtree,
             OffReason::ChangedByAgent,
-            OffReason::SwitchedOffByPerson
+            OffReason::SwitchedOffByPerson,
+            OffReason::TemplateRefused
         ]
     );
 }

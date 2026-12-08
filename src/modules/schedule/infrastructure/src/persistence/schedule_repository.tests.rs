@@ -150,6 +150,52 @@ fn every_repeat_and_field_survives_a_reopen() {
 }
 
 #[test]
+fn the_template_refused_reason_survives_a_reopen() {
+    let repository = memory_repository();
+    let mut refused = hourly(1, "Refused");
+    refused.switched_on = false;
+    refused.off_reason = Some(OffReason::TemplateRefused);
+    repository.save(&refused, cap(50)).expect("save");
+    assert_eq!(repository.list().expect("list"), [refused]);
+}
+
+#[test]
+fn the_script_of_the_template_refused_reason_keeps_every_schedule_and_run() {
+    let connection = Connection::open_in_memory().expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON")
+        .expect("pragma");
+    let (before, last) = SCRIPTS.split_at(SCRIPTS.len() - 1);
+    for script in before {
+        connection.execute_batch(script).expect("older script");
+    }
+    let shared = Arc::new(Mutex::new(connection));
+    let repository = ScheduleRepository::new(Arc::clone(&shared));
+    let mut kept = hourly(1, "Kept");
+    kept.switched_on = false;
+    kept.off_reason = Some(OffReason::SwitchedOffByPerson);
+    repository.save(&kept, cap(50)).expect("save");
+    repository
+        .record_run(&run(1, 10, Some(outcome(RunResult::Missed))))
+        .expect("run before the script");
+
+    shared
+        .lock()
+        .expect("lock")
+        .execute_batch(last[0])
+        .expect("last script");
+
+    assert_eq!(repository.list().expect("list"), [kept]);
+    assert_eq!(
+        repository
+            .history(ScheduleId::from_u128(1))
+            .expect("history")
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn a_save_with_an_existing_id_replaces_the_row() {
     let repository = memory_repository();
     repository

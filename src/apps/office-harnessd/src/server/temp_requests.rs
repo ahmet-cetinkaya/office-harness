@@ -156,8 +156,13 @@ impl TempGateway {
             .map(|entry| {
                 let mut row = finished_temp_json(entry);
                 row["creator_name"] = json!(
-                    creator_name(entry.creator, entry.creator_label.as_deref(), &agents)
-                        .unwrap_or_else(|| creator_text(entry.creator))
+                    creator_name(
+                        entry.creator,
+                        entry.creator_label.as_deref(),
+                        entry.creator_maker.as_deref(),
+                        &agents
+                    )
+                    .unwrap_or_else(|| creator_text(entry.creator))
                 );
                 row
             })
@@ -182,7 +187,12 @@ impl TempGateway {
         json!({
             "agent": agent_json(agent),
             "creator_name": mark.and_then(|temp| {
-                creator_name(temp.creator, temp.creator_label.as_deref(), agents)
+                creator_name(
+                    temp.creator,
+                    temp.creator_label.as_deref(),
+                    temp.creator_maker.as_deref(),
+                    agents,
+                )
             }),
             "parent_name": parent_name,
             "run_seconds": run_seconds(agent),
@@ -271,9 +281,15 @@ fn internal(error: &impl ToString) -> (ErrorCode, String) {
 }
 
 /// "the person", the creating agent's name, or `None` when that agent is gone.
-/// A schedule shows by the name it had at the run, with the note that the
-/// person made it (0034 FR-009), or by its id when no name was kept.
-fn creator_name(creator: Actor, label: Option<&str>, agents: &[Agent]) -> Option<String> {
+/// A schedule shows by the name it had at the run, with the note of who made
+/// it: the person or the agent by its name at the make (0034 FR-009, 0035), or
+/// by its id when no name was kept.
+fn creator_name(
+    creator: Actor,
+    label: Option<&str>,
+    maker: Option<&str>,
+    agents: &[Agent],
+) -> Option<String> {
     match creator {
         Actor::User => Some(THE_PERSON.to_owned()),
         Actor::Office => Some(THE_OFFICE.to_owned()),
@@ -282,7 +298,10 @@ fn creator_name(creator: Actor, label: Option<&str>, agents: &[Agent]) -> Option
             .find(|agent| agent.id == agent_id)
             .map(|agent| agent.name.as_str().to_owned()),
         Actor::Schedule(schedule_id) => Some(match label {
-            Some(label) => format!("{label} (schedule, made by the person)"),
+            Some(label) => format!(
+                "{label} (schedule, made by {})",
+                maker.unwrap_or(THE_PERSON)
+            ),
             None => format!("schedule {schedule_id}"),
         }),
     }

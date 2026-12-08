@@ -380,6 +380,7 @@ fn temp_request(name: &str) -> CreateAgentRequest {
             objective: OBJECTIVE.to_owned(),
             creator: kernel::Actor::User,
             creator_label: None,
+            creator_maker: None,
             name_base: None,
         }),
         ..request(name)
@@ -412,6 +413,7 @@ fn a_temp_create_stores_the_objective_and_the_creator() {
             objective: OBJECTIVE.to_owned(),
             creator,
             creator_label: None,
+            creator_maker: None,
             name_base: None,
         }),
         ..request("Ana")
@@ -446,6 +448,7 @@ fn a_bad_objective_creates_nothing_and_records_nothing() {
                 objective: objective.to_owned(),
                 creator: kernel::Actor::User,
                 creator_label: None,
+                creator_maker: None,
                 name_base: None,
             }),
             ..request("Ana")
@@ -480,6 +483,29 @@ fn the_ninth_temp_is_refused_at_the_default_cap_and_names_the_cap() {
     );
     assert_eq!(stored_temps(&office), 8);
     assert_eq!(office.recorder.entries().len(), 8);
+}
+
+#[test]
+fn a_temp_past_the_cap_with_its_own_worktree_makes_no_worktree() {
+    let office = Office::new();
+    set_temp_cap(&office, "1");
+    office
+        .create_agent()
+        .handle(temp_request("Temp 0"))
+        .expect("within the cap");
+    let worktrees = FakeWorktrees::new(&absolute_folder("wt"));
+
+    let error = office
+        .create_agent_with(&worktrees)
+        .handle(CreateAgentRequest {
+            worktree: Some(OwnWorktree::default()),
+            ..temp_request("Temp 1")
+        })
+        .expect_err("over the cap");
+
+    assert!(matches!(error, ApplicationError::Refused(_)), "{error:?}");
+    assert_eq!(worktrees.calls().len(), 0);
+    assert_eq!(stored_temps(&office), 1);
 }
 
 #[test]
@@ -533,26 +559,6 @@ fn a_raised_cap_applies_to_the_next_create() {
 }
 
 #[test]
-fn a_refused_temp_discards_the_worktree_made_for_it() {
-    let office = Office::new();
-    set_temp_cap(&office, "1");
-    let worktrees = FakeWorktrees::new(&absolute_folder("wt"));
-    let handler = office.create_agent_with(&worktrees);
-    handler.handle(temp_request("One")).expect("one");
-
-    let refused = CreateAgentRequest {
-        worktree: Some(OwnWorktree::default()),
-        ..temp_request("Two")
-    };
-    handler.handle(refused).expect_err("full");
-
-    assert_eq!(
-        worktrees.calls().last().map(String::as_str),
-        Some("discard")
-    );
-}
-
-#[test]
 fn two_creates_at_once_with_one_place_left_make_one_temp() {
     for round in 0..20 {
         let office = Office::new();
@@ -589,6 +595,7 @@ fn scheduled_request(base: &str, label: Option<&str>) -> CreateAgentRequest {
             objective: OBJECTIVE.to_owned(),
             creator: kernel::Actor::Schedule(kernel::ScheduleId::from_u128(9)),
             creator_label: label.map(str::to_owned),
+            creator_maker: None,
             name_base: Some(base.to_owned()),
         }),
         ..request("unused")

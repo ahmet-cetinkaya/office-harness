@@ -417,7 +417,7 @@ async fn the_person_creates_a_temp_that_starts_in_its_own_worktree_and_gets_its_
 
     assert_eq!(
         temp["temp"],
-        json!({"objective": objective, "creator": "user", "creator_label": null})
+        json!({"objective": objective, "creator": "user", "creator_label": null, "creator_maker": null})
     );
     assert!(folder_of(&temp).is_dir(), "{temp}");
     let typed = wait_for("the objective", || {
@@ -1338,7 +1338,7 @@ async fn a_temp_that_ends_refuses_a_new_task_and_a_second_end() {
 #[tokio::test]
 async fn a_stop_by_the_parent_or_the_person_ends_the_temp_naming_the_actor() {
     let mut fixture = Fixture::open().await;
-    let (_lead, sender) = fixture.lead("Boss", READY).await;
+    let (lead, sender) = fixture.lead("Boss", READY).await;
     let by_parent = fixture.agent_temp(&sender, "p1", "job").await;
     let by_person = fixture.agent_temp(&sender, "p2", "job").await;
 
@@ -1364,7 +1364,28 @@ async fn a_stop_by_the_parent_or_the_person_ends_the_temp_naming_the_actor() {
         entry_named(&finished, "p2")["reason"],
         "stopped by the person"
     );
+    // The end entry names who stopped the temp, not the office (0020/FR-006).
+    let parent_actor = format!("agent:{lead}");
+    assert_eq!(
+        end_actor(&mut fixture, &id_of(&by_parent["result"])).await,
+        parent_actor
+    );
+    assert_eq!(
+        end_actor(&mut fixture, &id_of(&by_person["result"])).await,
+        "user"
+    );
     fixture.office.serving.stop().await;
+}
+
+/// The actor of the `end` entry in an agent's record.
+async fn end_actor(fixture: &mut Fixture, agent_id: &str) -> String {
+    let actions = fixture.actions_of(agent_id).await;
+    actions
+        .iter()
+        .find(|entry| entry["action"] == "end")
+        .and_then(|entry| entry["actor"].as_str())
+        .expect("an end entry")
+        .to_owned()
 }
 
 #[tokio::test]

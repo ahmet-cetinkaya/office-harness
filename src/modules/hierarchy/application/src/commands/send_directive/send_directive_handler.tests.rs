@@ -1850,6 +1850,29 @@ mod hold_guard {
     }
 
     #[test]
+    fn the_objective_of_a_scheduled_temp_takes_no_schedule_window_slot() {
+        let family = family();
+        let (guarded, _) = scheduled_guarded(&family, RateLimits::default());
+        guarded.harness.set_readiness(Readiness::Busy);
+        for number in 0..4 {
+            guarded
+                .harness
+                .handler
+                .queue_scheduled_objective(&scheduled(&family, &format!("objective {number}")))
+                .expect("no window counts an objective (0034/FR-004)");
+        }
+
+        // The whole window is still free for the schedule's directives.
+        for number in 0..3 {
+            guarded
+                .harness
+                .handler
+                .queue_scheduled(&scheduled(&family, &format!("task {number}")))
+                .expect("within the limit");
+        }
+    }
+
+    #[test]
     fn the_schedule_window_refuses_the_fourth_scheduled_directive_but_not_a_parent_directive() {
         let family = family();
         let (guarded, _) = scheduled_guarded(&family, RateLimits::default());

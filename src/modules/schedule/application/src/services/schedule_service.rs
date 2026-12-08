@@ -253,38 +253,8 @@ impl ScheduleService {
         }
     }
 
-    /// The parent, the command, and the folder, each named with its rule; a
-    /// blank value has the blank rule and no other.
     fn template_errors(&self, template: &TempTemplate) -> Vec<FieldError> {
-        let blanks = validate_template(template);
-        let blank = |field: &str| blanks.iter().find(|error| error.field == field).copied();
-        let command =
-            blank(TEMP_COMMAND_FIELD).or_else(|| self.command_error(&template.cli_command));
-        let folder = blank(TEMP_FOLDER_FIELD).or_else(|| folder_error(&template.working_folder));
-        [self.parent_error(template.parent), command, folder]
-            .into_iter()
-            .flatten()
-            .collect()
-    }
-
-    fn parent_error(&self, parent: AgentId) -> Option<FieldError> {
-        let rule = match self.parents.standing(parent) {
-            ParentStanding::TeamLead => return None,
-            ParentStanding::NotTeamLead => Rule::ParentNotTeamLead,
-            ParentStanding::Missing => Rule::ParentMissing,
-        };
-        Some(FieldError {
-            field: PARENT_FIELD,
-            rule,
-        })
-    }
-
-    fn command_error(&self, command: &str) -> Option<FieldError> {
-        let reason = self.commands.check(command).err()?;
-        Some(FieldError {
-            field: TEMP_COMMAND_FIELD,
-            rule: Rule::CommandRefused { reason },
-        })
+        template_rule_errors(self.parents.as_ref(), self.commands.as_ref(), template)
     }
 
     /// Switches a schedule on or off. Off clears the next due time. On is
@@ -510,6 +480,46 @@ fn refuse_agent_delete_of_office_off(
         }
         _ => Ok(()),
     }
+}
+
+/// The parent, the command, and the folder, each named with its rule; a
+/// blank value has the blank rule and no other. The make of a schedule and
+/// the check before each run of an agent-made one both judge by this.
+#[must_use]
+pub fn template_rule_errors(
+    parents: &dyn ParentCheck,
+    commands: &dyn CommandCheck,
+    template: &TempTemplate,
+) -> Vec<FieldError> {
+    let blanks = validate_template(template);
+    let blank = |field: &str| blanks.iter().find(|error| error.field == field).copied();
+    let command =
+        blank(TEMP_COMMAND_FIELD).or_else(|| command_error(commands, &template.cli_command));
+    let folder = blank(TEMP_FOLDER_FIELD).or_else(|| folder_error(&template.working_folder));
+    [parent_error(parents, template.parent), command, folder]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+fn parent_error(parents: &dyn ParentCheck, parent: AgentId) -> Option<FieldError> {
+    let rule = match parents.standing(parent) {
+        ParentStanding::TeamLead => return None,
+        ParentStanding::NotTeamLead => Rule::ParentNotTeamLead,
+        ParentStanding::Missing => Rule::ParentMissing,
+    };
+    Some(FieldError {
+        field: PARENT_FIELD,
+        rule,
+    })
+}
+
+fn command_error(commands: &dyn CommandCheck, command: &str) -> Option<FieldError> {
+    let reason = commands.check(command).err()?;
+    Some(FieldError {
+        field: TEMP_COMMAND_FIELD,
+        rule: Rule::CommandRefused { reason },
+    })
 }
 
 fn folder_error(folder: &str) -> Option<FieldError> {

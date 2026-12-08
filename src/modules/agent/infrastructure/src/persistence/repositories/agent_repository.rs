@@ -17,7 +17,7 @@ const SELECT_AGENT: &str = "SELECT id, name, command, working_folder, project_id
                             status, created_at, task_text, task_set_at, task_source, \
                             worktree_repository, worktree_base, worktree_branch, \
                             worktree_folder, temp_objective, temp_creator, \
-                            temp_creator_label FROM agent_agents";
+                            temp_creator_label, temp_creator_maker FROM agent_agents";
 
 pub struct AgentRepository {
     connection: SharedConnection,
@@ -53,11 +53,12 @@ struct StoredWorktree {
 }
 
 /// The objective and creator columns as stored; they are both set or both
-/// NULL. The label is set only for a schedule creator.
+/// NULL. The label and the maker are set only for a schedule creator.
 struct StoredTemp {
     objective: Option<String>,
     creator: Option<String>,
     creator_label: Option<String>,
+    creator_maker: Option<String>,
 }
 
 impl StoredTemp {
@@ -71,6 +72,7 @@ impl StoredTemp {
             objective: Objective::new(&objective).ok()?,
             creator: parse_creator(&creator)?,
             creator_label: self.creator_label,
+            creator_maker: self.creator_maker,
         })
     }
 }
@@ -134,6 +136,7 @@ impl AgentRow {
                 objective: row.get(15)?,
                 creator: row.get(16)?,
                 creator_label: row.get(17)?,
+                creator_maker: row.get(18)?,
             },
         })
     }
@@ -172,9 +175,9 @@ impl AgentRepository {
                     "INSERT INTO agent_agents (id, name, name_key, command, working_folder, \
                      project_id, machine_id, status, created_at, worktree_repository, \
                      worktree_base, worktree_branch, worktree_folder, temp_objective, \
-                     temp_creator, temp_creator_label) \
+                     temp_creator, temp_creator_label, temp_creator_maker) \
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, \
-                     ?16)",
+                     ?16, ?17)",
                     params![
                         agent.id.to_string(),
                         agent.name.as_str(),
@@ -198,6 +201,10 @@ impl AgentRepository {
                             .temp
                             .as_ref()
                             .and_then(|temp| temp.creator_label.as_deref()),
+                        agent
+                            .temp
+                            .as_ref()
+                            .and_then(|temp| temp.creator_maker.as_deref()),
                     ],
                 )
                 .map_err(|error| {

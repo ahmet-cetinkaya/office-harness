@@ -699,6 +699,22 @@ test.describe("new temp target", () => {
     ).toBeVisible();
   });
 
+  test("a last temp with no agent and no finished entry is its name as text", async ({
+    page,
+  }) => {
+    await openOffice(page, {
+      ...TEAM_OF_ANA,
+      schedules: [
+        tempSchedule({ last_temp: { id: "agent-dismissed", name: "Courier" } }),
+      ],
+    });
+    const view = await openSchedules(page);
+    const row = view.getByRole("article", { name: /^sweeper/ });
+    await expect(row).toContainText("Courier");
+    // 0034/FR-008: neither a running temp nor a finished entry, so no control.
+    await expect(row.getByRole("button", { name: /Courier/ })).toHaveCount(0);
+  });
+
   test("without a team lead the form says so and Save stays off", async ({
     page,
   }) => {

@@ -1090,7 +1090,7 @@ fn a_user_create_with_temp_answers_the_mark_with_the_user_as_creator() {
     let result: Value = serde_json::from_str(&result.to_string()).expect("json");
     assert_eq!(
         result["temp"],
-        json!({"objective": "fix the failing build", "creator": "user", "creator_label": null})
+        json!({"objective": "fix the failing build", "creator": "user", "creator_label": null, "creator_maker": null})
     );
     assert_eq!(locked(&agents.agents).len(), 1);
 }
@@ -1158,6 +1158,7 @@ fn a_temp_with_a_role_reaches_the_role_port_with_its_objective_and_creator() {
             objective: "fix the failing build".to_owned(),
             creator: Actor::Agent(caller),
             creator_label: None,
+            creator_maker: None,
             name_base: None,
         })
     );

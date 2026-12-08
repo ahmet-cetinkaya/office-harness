@@ -459,6 +459,23 @@ impl SendDirectiveHandler {
         self.accept_scheduled(directive)
     }
 
+    /// Puts the objective of the temp that a schedule run just made in the
+    /// temp's queue, or types it at once when the temp is ready. The run
+    /// checked the holds before the create, and the objective counts toward
+    /// no schedule window and no rate limit (0034/FR-004, A6).
+    ///
+    /// # Errors
+    /// `Invalid` when the text breaks the directive rules; `Refused` when a
+    /// server stop has begun; `Conflict` carrying the writer's message when
+    /// the text cannot be written.
+    pub fn queue_scheduled_objective(
+        &self,
+        directive: &ScheduledDirective,
+    ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
+        validate_directive_text(&directive.text)?;
+        self.accept_scheduled(directive)
+    }
+
     fn guard_scheduled_directive(&self, target: AgentId) -> Result<(), HierarchyApplicationError> {
         let Some(hold_guard) = &self.hold_guard else {
             return Ok(());

@@ -26,6 +26,8 @@ pub struct FinishedTemp {
     pub creator: Actor,
     /// The schedule's name at the run, copied from the temp (0034 D7).
     pub creator_label: Option<String>,
+    /// The agent that made that schedule, copied from the temp (0035).
+    pub creator_maker: Option<String>,
     /// The name of the agent it reported to, when it had one.
     pub parent_name: Option<String>,
     pub started_at: Timestamp,

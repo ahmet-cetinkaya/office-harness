@@ -174,7 +174,11 @@ impl ScheduleBridge {
         {
             return Err(ended);
         }
-        let _scope = ActorScope::enter_labeled(Actor::Schedule(schedule.id), &*schedule.name);
+        let _scope = ActorScope::enter_schedule(
+            Actor::Schedule(schedule.id),
+            &*schedule.name,
+            schedule.maker.agent_name(),
+        );
         let request = self.create_request(schedule, template);
         let Ran { response, start } = self.parts.resume.agents.run_detailed(&request);
         let temp = created_temp(&response).map_err(Ended::failed)?;

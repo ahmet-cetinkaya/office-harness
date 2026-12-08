@@ -604,6 +604,7 @@ fn new_temp(body: &CreateAgentRequest) -> Option<NewTemp> {
         objective,
         creator: ActorScope::current(),
         creator_label: None,
+        creator_maker: None,
         name_base: None,
     })
 }

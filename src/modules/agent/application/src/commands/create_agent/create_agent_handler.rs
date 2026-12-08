@@ -46,6 +46,8 @@ pub struct NewTemp {
     pub creator: Actor,
     /// The schedule's name at the run, for a temp that a schedule creates.
     pub creator_label: Option<String>,
+    /// The name of the agent that made that schedule; `None` for the person.
+    pub creator_maker: Option<String>,
     /// Present makes the handler name the temp `<base> <n>` (0034 D6) and
     /// ignore the request's name; the number is the lowest free one, and a
     /// name conflict at the insert tries the next.
@@ -148,6 +150,13 @@ impl CreateAgentHandler {
         let working_folder = request
             .working_folder
             .filter(|folder| !folder.as_os_str().is_empty());
+        // A temp past the cap is refused before any worktree is made, so a
+        // refusal costs no checkout and leaves no branch behind when the undo
+        // fails. The check under the lock at the insert stays the one that
+        // counts, because another create may take the last place between.
+        if temp.is_some() && request.worktree.is_some() {
+            self.require_room_for_temp()?;
+        }
         let agent_id = AgentId::generate();
         let created = match &request.worktree {
             Some(own) => Some(self.make_worktree(
@@ -384,6 +393,7 @@ fn temp_mark(new: &NewTemp) -> Result<TempMark, AgentError> {
         objective: Objective::new(&new.objective)?,
         creator: new.creator,
         creator_label: new.creator_label.clone(),
+        creator_maker: new.creator_maker.clone(),
     })
 }
 
