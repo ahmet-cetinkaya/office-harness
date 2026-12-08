@@ -44,8 +44,6 @@ pub enum HierarchyError {
     },
     #[error("the parent chain would loop")]
     Cycle,
-    #[error("the tree is deeper than three levels")]
-    TooDeep,
     #[error("the agent is not part of the hierarchy")]
     NotInHierarchy,
     #[error("the agent is not a descendant of {actor}")]

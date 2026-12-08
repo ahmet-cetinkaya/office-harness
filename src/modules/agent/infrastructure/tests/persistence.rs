@@ -913,37 +913,6 @@ fn ending_one_row_leaves_the_others_open() {
 }
 
 #[test]
-fn ending_a_session_ends_all_its_rows_and_only_its_own() {
-    let folder = TempDir::new().expect("folder");
-    let (office, _agent, session) = office_with_running_session(&folder);
-    let other_agent = agent_named(&office, "Ben", None);
-    office.agents.insert(&other_agent).expect("agent");
-    let other = session_of(&other_agent, 11, OfficeAdditions::default());
-    office.sessions.insert(&other).expect("session");
-    for id in [session.id, other.id] {
-        office
-            .processes
-            .insert_open(id, ProcessKind::Cli, &process_of(7, 100, "x"))
-            .expect("insert");
-    }
-
-    office.processes.end_for_session(session.id).expect("end");
-
-    assert_eq!(
-        office.processes.open_for_session(session.id).expect("rows"),
-        Vec::new()
-    );
-    assert_eq!(
-        office
-            .processes
-            .open_for_session(other.id)
-            .expect("rows")
-            .len(),
-        1
-    );
-}
-
-#[test]
 fn a_dismiss_removes_one_entry_and_nothing_else() {
     let folder = tempfile::tempdir().expect("folder");
     let office = open_office(&database_in(&folder));
@@ -1073,7 +1042,11 @@ fn a_new_session_leaves_the_ended_rows_of_another_agents_lost_session() {
         .processes
         .insert_open(lost.id, ProcessKind::Cli, &process_of(7, 100, "x"))
         .expect("insert");
-    office.processes.end_for_session(lost.id).expect("end");
+    let row = office.processes.open_for_session(lost.id).expect("rows")[0].id;
+    office
+        .processes
+        .end_one(row, SweepOutcome::Ended)
+        .expect("end one");
     office
         .sessions
         .mark_running_as_interrupted(Timestamp::from_unix_millis(20))
@@ -1267,22 +1240,4 @@ fn the_sweep_summary_of_a_session_without_rows_is_empty() {
     let summary = office.processes.sweep_summary(session.id).expect("summary");
 
     assert_eq!(summary, SweepSummary::default());
-}
-
-#[test]
-fn a_session_end_leaves_no_sweep_outcome() {
-    let folder = TempDir::new().expect("folder");
-    let (office, _agent, session) = office_with_running_session(&folder);
-    office
-        .processes
-        .insert_open(session.id, ProcessKind::Cli, &process_of(7, 100, "x"))
-        .expect("insert");
-    office.processes.end_for_session(session.id).expect("end");
-
-    let summary = office.processes.sweep_summary(session.id).expect("summary");
-
-    assert_eq!(
-        (summary.cli_rows, summary.ended, summary.still_open),
-        (1, 0, 0)
-    );
 }

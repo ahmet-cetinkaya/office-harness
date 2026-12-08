@@ -203,17 +203,6 @@ impl SessionProcessRepository {
         })
     }
 
-    /// Marks every open row of the session as ended.
-    ///
-    /// # Errors
-    /// A storage failure.
-    pub fn end_for_session(&self, session_id: SessionId) -> Result<(), PersistenceError> {
-        self.connection.with(|connection| {
-            end_open_rows(connection, &session_id.to_string())?;
-            Ok(())
-        })
-    }
-
     /// Deletes every identity that the rules of 0023 no longer keep: all
     /// identities of a session that did not end as `lost`, and the ended
     /// identities of a `lost` session that is not the last session of its
@@ -278,14 +267,6 @@ pub(super) fn delete_ended_rows_of_lost_sessions(
         "DELETE FROM agent_session_processes WHERE state = 'ended' AND session_id IN \
          (SELECT id FROM agent_sessions WHERE agent_id = ?1 AND exit_result = ?2)",
         params![agent_id.to_string(), ExitResult::Lost.to_string()],
-    )
-}
-
-fn end_open_rows(connection: &Connection, session_id: &str) -> rusqlite::Result<usize> {
-    connection.execute(
-        "UPDATE agent_session_processes SET state = 'ended' \
-         WHERE session_id = ?1 AND state = 'open'",
-        [session_id],
     )
 }
 
