@@ -329,7 +329,7 @@ test("the keyboard alone makes a card, opens and closes its details, and moves i
   expect(await sentFields(page, "board.move")).toHaveLength(3);
 });
 
-test("a pointer drop moves five cards, and a drop on the card's own column says that it is already there (0027/SC-002, FR-007)", async ({
+test("a pointer drop moves five cards, and a drop on the card's own column says that it is already there, with focus on the moved card (0027/SC-002, FR-007)", async ({
   page,
 }) => {
   const titles = ["One", "Two", "Three", "Four", "Five"];
@@ -347,6 +347,7 @@ test("a pointer drop moves five cards, and a drop on the card's own column says 
       .locator("xpath=ancestor::li[1]")
       .dragTo(column(page, "doing"));
     await expect(column(page, "doing")).toContainText(title);
+    await expect(titleButton(page, title)).toBeFocused();
   }
   await expectCounts(page, { todo: 0, doing: 5, blocked: 0, done: 0 });
   expect(await sentFields(page, "board.move")).toHaveLength(5);
@@ -957,6 +958,28 @@ test("a repeated save after a lost answer keeps one card (0028/SC-003)", async (
   const creates = await sentFields(page, "board.create");
   expect(creates).toHaveLength(2);
   expect(creates[0].request_key).toBe(creates[1].request_key);
+});
+
+test("a save after a lost answer with another column is a new card, with a new key (0028/FR-005)", async ({
+  page,
+}) => {
+  await openBoard(page);
+  await page.evaluate(() => window.__mockCore.board.loseAnswerNext());
+  await page.getByRole("button", { name: "New card" }).click();
+  const form = page.getByRole("dialog", { name: "New card" });
+  await form.getByLabel("Title").fill("Ship it");
+  await form.getByRole("button", { name: "Save card" }).click();
+  await expect(cardError(form)).toContainText("The card was not saved.", {
+    timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
+  });
+
+  await form.getByLabel("Column").selectOption("doing");
+  await form.getByRole("button", { name: "Save card" }).click();
+
+  await expect(form).toHaveCount(0);
+  const creates = await sentFields(page, "board.create");
+  expect(creates).toHaveLength(2);
+  expect(creates[0].request_key).not.toBe(creates[1].request_key);
 });
 
 /** The page, every column, and `dialog` when one is given, do not scroll sideways. */

@@ -312,6 +312,27 @@ describe("board controller moves", () => {
     expect(kinds().filter((kind) => kind === "board.list")).toHaveLength(2);
   });
 
+  test("a move refused because an agent changed the card names the agent", async () => {
+    const { controller } = await loaded(() => {
+      throw new CoreRequestError(
+        "conflict",
+        "the card changed in another window",
+        {
+          current: toWire(
+            card({ version: 3, changer: { kind: "agent", name: "Lead" } }),
+          ),
+        },
+      );
+    });
+
+    await controller.moveCard("c1", "done");
+
+    const text =
+      "Fix it was not moved, The card was changed by Lead, so your change was not kept.";
+    expect(controller.snapshot.announcement).toBe(text);
+    expect(controller.snapshot.notice).toBe(text);
+  });
+
   test("no answer in time reverts, says not confirmed, and reads the board", async () => {
     const { controller, kinds } = await loaded(() => new Promise(() => {}));
     await controller.moveCard("c1", "doing");
