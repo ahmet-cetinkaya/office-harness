@@ -20,7 +20,8 @@ use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{
-    AgentCapSource, RunNow, ScheduleCapSource, ScheduleStore, TargetCheck,
+    AgentCapSource, CommandCheck, ParentCheck, RunNow, ScheduleCapSource, ScheduleStore,
+    TargetCheck,
 };
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, RunResult, RunVia};
 use schedule_application::services::{
@@ -63,6 +64,10 @@ pub struct ScheduleParts {
     pub agent_cap: Arc<dyn AgentCapSource>,
     /// The agent switch, which each run of an agent-made schedule reads.
     pub agent_settings: Arc<ScheduleAgentSettings>,
+    /// The rules of the make for the template of a new-temp schedule, which
+    /// the check before each run of an agent-made one applies again.
+    pub parents: Arc<dyn ParentCheck>,
+    pub commands: Arc<dyn CommandCheck>,
     pub time: &'static dyn ScheduleTime,
     pub stopping: watch::Receiver<bool>,
     pub runtime: Handle,

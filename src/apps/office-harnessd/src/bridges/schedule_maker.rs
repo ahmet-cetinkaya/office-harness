@@ -6,7 +6,11 @@
 
 use hierarchy_domain::{Role, TreeRow};
 use kernel::AgentId;
-use schedule_domain::{OffReason, Schedule};
+use schedule_application::common::interfaces::{CommandCheck, ParentCheck};
+use schedule_application::services::template_rule_errors;
+use schedule_domain::{
+    OffReason, PARENT_FIELD, Rule, Schedule, TEMP_COMMAND_FIELD, TEMP_FOLDER_FIELD, Target,
+};
 
 use super::ScheduleBridge;
 use super::schedule_agent_changes::AGENT_SWITCH_OFF_NOTICE;
@@ -40,6 +44,22 @@ const MAKER_ROLE: Loss = Loss {
 const OUT_OF_SUBTREE: Loss = Loss {
     reason: OffReason::OutOfSubtree,
     notice: OUT_OF_SUBTREE_NOTICE,
+};
+const PARENT_NOT_LEAD_NOTICE: &str = "its parent is no longer a team lead, so the schedule is off";
+const COMMAND_REFUSED_NOTICE: &str = "its command is not allowed, so the schedule is off";
+const FOLDER_MISSING_NOTICE: &str = "its working folder does not exist, so the schedule is off";
+
+const PARENT_NOT_LEAD: Loss = Loss {
+    reason: OffReason::TemplateRefused,
+    notice: PARENT_NOT_LEAD_NOTICE,
+};
+const COMMAND_REFUSED: Loss = Loss {
+    reason: OffReason::TemplateRefused,
+    notice: COMMAND_REFUSED_NOTICE,
+};
+const FOLDER_MISSING: Loss = Loss {
+    reason: OffReason::TemplateRefused,
+    notice: FOLDER_MISSING_NOTICE,
 };
 const AGENT_SWITCH_OFF: Loss = Loss {
     reason: OffReason::AgentSwitchOff,
@@ -76,9 +96,40 @@ pub(super) fn loss_of_standing(
 /// True for the words of a switch off that the person was told already, so
 /// the withdrawal of a waiting directive for that loss tells nothing more.
 pub(super) fn is_loss_notice(reason: &str) -> bool {
-    [MAKER_GONE, MAKER_ROLE, OUT_OF_SUBTREE, AGENT_SWITCH_OFF]
-        .iter()
-        .any(|loss| loss.notice == reason)
+    [
+        MAKER_GONE,
+        MAKER_ROLE,
+        OUT_OF_SUBTREE,
+        AGENT_SWITCH_OFF,
+        PARENT_NOT_LEAD,
+        COMMAND_REFUSED,
+        FOLDER_MISSING,
+    ]
+    .iter()
+    .any(|loss| loss.notice == reason)
+}
+
+/// The first part of the template of an agent-made new-temp schedule that
+/// the rules of the make refuse now, or `None`. A parent that is gone is the
+/// switch off for a removed parent, not a loss of the template. The worktree
+/// choice is no part of it: the make judges none.
+pub(super) fn template_loss(
+    parents: &dyn ParentCheck,
+    commands: &dyn CommandCheck,
+    schedule: &Schedule,
+) -> Option<Loss> {
+    schedule.maker.agent_id()?;
+    let Target::NewTemp(template) = &schedule.target else {
+        return None;
+    };
+    template_rule_errors(parents, commands, template)
+        .into_iter()
+        .find_map(|error| match (error.field, error.rule) {
+            (PARENT_FIELD, Rule::ParentNotTeamLead) => Some(PARENT_NOT_LEAD),
+            (TEMP_COMMAND_FIELD, _) => Some(COMMAND_REFUSED),
+            (TEMP_FOLDER_FIELD, _) => Some(FOLDER_MISSING),
+            _ => None,
+        })
 }
 
 fn is_ceo_or_lead(rows: &[TreeRow], agent: AgentId) -> bool {
@@ -131,7 +182,7 @@ impl ScheduleBridge {
             Ok(rows) => rows,
             Err(message) => return Some(Ended::failed(message)),
         };
-        match self.current_loss(schedule, &rows) {
+        match self.loss_before_run(schedule, &rows) {
             Err(message) => return Some(Ended::failed(message)),
             Ok(Some(_)) => return Some(self.end_for_loss(schedule)),
             Ok(None) => {}
@@ -182,6 +233,24 @@ impl ScheduleBridge {
         }
     }
 
+    /// The loss that ends a run about to start: the standing of the maker,
+    /// then the template of a new-temp schedule. The template is judged at
+    /// the run only, not by the scan after a change of the tree and not for a
+    /// directive that waits, because it matters for the temp that is made.
+    fn loss_before_run(
+        &self,
+        schedule: &Schedule,
+        rows: &[TreeRow],
+    ) -> Result<Option<Loss>, String> {
+        Ok(self.current_loss(schedule, rows)?.or_else(|| {
+            template_loss(
+                self.parts.parents.as_ref(),
+                self.parts.commands.as_ref(),
+                schedule,
+            )
+        }))
+    }
+
     fn switch_loss(&self, schedule: &Schedule) -> Result<Option<Loss>, String> {
         if schedule.maker.agent_id().is_none() {
             return Ok(None);
@@ -216,7 +285,7 @@ impl ScheduleBridge {
             Ok(rows) => rows,
             Err(message) => return Ended::failed(message),
         };
-        match self.current_loss(&current, &rows) {
+        match self.loss_before_run(&current, &rows) {
             Err(message) => Ended::failed(message),
             Ok(None) => Ended::skipped(CHANGED_MEANWHILE),
             Ok(Some(now)) if self.switch_off_by_office(&current, now.reason, now.notice) => {

@@ -32,9 +32,12 @@ pub enum OffReason {
     ChangedByAgent,
     /// The person switched off a schedule that an agent made.
     SwitchedOffByPerson,
+    /// The parent, the command, or the folder of an agent-made new-temp
+    /// schedule no longer passes the rules of the make.
+    TemplateRefused,
 }
 
-const ALL_OFF_REASONS: [OffReason; 9] = [
+const ALL_OFF_REASONS: [OffReason; 10] = [
     OffReason::TargetDeleted,
     OffReason::TimeMissed,
     OffReason::ParentRemoved,
@@ -44,6 +47,7 @@ const ALL_OFF_REASONS: [OffReason; 9] = [
     OffReason::OutOfSubtree,
     OffReason::ChangedByAgent,
     OffReason::SwitchedOffByPerson,
+    OffReason::TemplateRefused,
 ];
 
 impl OffReason {
@@ -59,6 +63,7 @@ impl OffReason {
             Self::OutOfSubtree => "out_of_subtree",
             Self::ChangedByAgent => "changed_by_agent",
             Self::SwitchedOffByPerson => "switched_off_by_person",
+            Self::TemplateRefused => "template_refused",
         }
     }
 
@@ -82,6 +87,7 @@ impl OffReason {
                 | Self::OutOfSubtree
                 | Self::ChangedByAgent
                 | Self::SwitchedOffByPerson
+                | Self::TemplateRefused
         )
     }
 }

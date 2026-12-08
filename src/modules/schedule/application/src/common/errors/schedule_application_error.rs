@@ -35,6 +35,7 @@ impl From<OffReason> for SwitchRefusal {
             | OffReason::MakerRole
             | OffReason::OutOfSubtree
             | OffReason::ChangedByAgent
+            | OffReason::TemplateRefused
             | OffReason::SwitchedOffByPerson => Self::OfficeOff,
         }
     }

@@ -172,6 +172,8 @@ fn schedule_gateway(
         cap: Arc::clone(&services.schedule.cap),
         agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
         agent_settings: Arc::clone(&services.schedule.agent_settings),
+        parents: Arc::new(TreeParentCheck::new(Arc::clone(&services.hierarchy.tree))),
+        commands: Arc::new(AgentCommandCheck),
         time,
         stopping: stopping.clone(),
         runtime: tokio::runtime::Handle::current(),
