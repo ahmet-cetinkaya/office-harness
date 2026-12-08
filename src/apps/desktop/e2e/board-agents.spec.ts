@@ -3,7 +3,7 @@
 // What a board agent does to the board (0030) as the window shows it, on the
 // mock core. The mock's own helpers change the board the way an agent would.
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   ADA,
   BOB,
@@ -207,4 +207,60 @@ test("a board card that an agent deleted shows in the details of that agent as a
   const record = page.getByRole("region", { name: "Action record" });
   await expect(record).toContainText("Deleted a board card");
   await expect(record).toContainText("Detail: Ship");
+});
+
+async function recordSpokenDeletes(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const spoken: string[] = [];
+    (window as unknown as { __spoken: string[] }).__spoken = spoken;
+    new MutationObserver((records) => {
+      for (const added of records.flatMap((record) => [...record.addedNodes])) {
+        const text = added.textContent?.trim() ?? "";
+        if (added.nodeName === "SPAN" && text.endsWith("deleted Ship"))
+          spoken.push(text);
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+const spokenDeletes = (page: Page): Promise<number> =>
+  page.evaluate(
+    () => (window as unknown as { __spoken: string[] }).__spoken.length,
+  );
+
+test("the same delete text twice in a row is announced twice in a window that shows another view", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: "Keep", status: "todo" }]);
+  await openView(page, "Agents");
+  await recordSpokenDeletes(page);
+
+  for (let round = 0; round < 2; round += 1) {
+    await page.evaluate(() => {
+      const id = window.__mockCore.board.createAsAgent("Ada", "Ship", "todo");
+      window.__mockCore.board.deleteAsAgent(id, "Ada");
+    });
+    await expect
+      .poll(() => spokenDeletes(page), { timeout: LIVE_UPDATE_LIMIT_MS })
+      .toBe(round + 1);
+  }
+});
+
+test("an agent's delete right after the window mounted is announced, and nothing is spoken before it", async ({
+  page,
+}) => {
+  await openBoard(page, [{ title: "Ship", status: "todo" }]);
+  const shipId = await cardIdOf(page, "Ship");
+  await openView(page, "Agents");
+  await recordSpokenDeletes(page);
+  expect(await spokenDeletes(page)).toBe(0);
+
+  await page.evaluate(
+    (id) => window.__mockCore.board.deleteAsAgent(id, "Ada"),
+    shipId,
+  );
+
+  await expect
+    .poll(() => spokenDeletes(page), { timeout: LIVE_UPDATE_LIMIT_MS })
+    .toBe(1);
 });

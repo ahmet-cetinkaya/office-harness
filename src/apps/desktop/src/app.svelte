@@ -72,6 +72,7 @@
   // sends no request at all, as the office and hierarchy loads hold to below.
   // What the Office view has to say; the window's one live region speaks it.
   let officeAnnouncement = $state<string | null>(null);
+  let officeAnnouncementCount = $state(0);
   const lastView = createLastViewWriter(client);
   let isLastViewRestoring = false;
   let isLastViewRestored = $state(false);
@@ -285,7 +286,10 @@
       selectedAgentId={windowStore.state.selectedAgentId}
       onopen={openFrom("desk")}
       onselect={actions.select}
-      onannounce={(text) => (officeAnnouncement = text)}
+      onannounce={(text) => {
+        officeAnnouncement = text;
+        officeAnnouncementCount += 1;
+      }}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "agents"}
@@ -359,6 +363,7 @@
     {needsYouCount}
     {middle}
     announcement={officeAnnouncement}
+    announcementCount={officeAnnouncementCount}
     bind:agentRegion
   >
     {#snippet banner()}
