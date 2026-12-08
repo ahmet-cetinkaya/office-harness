@@ -109,12 +109,18 @@ pub trait SecretStore: Send + Sync {
     /// `StoreError`.
     fn set_custody(&self, custody: Custody) -> Result<(), StoreError>;
 
-    /// Removes every secret, every grant, and the custody mark. Returns how
-    /// many secrets went.
+    /// Removes every secret and every grant. Returns how many secrets went.
+    /// The custody mark stays until the store key is gone (`clear_custody`).
     ///
     /// # Errors
     /// `StoreError`; nothing is removed.
     fn reset(&self) -> Result<usize, StoreError>;
+
+    /// Removes the custody mark, after the store key was removed.
+    ///
+    /// # Errors
+    /// `StoreError`.
+    fn clear_custody(&self) -> Result<(), StoreError>;
 }
 
 /// Makes a new store key.

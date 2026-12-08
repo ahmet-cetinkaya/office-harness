@@ -190,7 +190,11 @@ impl SecretService {
     /// passes the number of secrets the person saw in the confirmation.
     ///
     /// The secrets and grants are gone once the store is reset; a store key
-    /// that cannot be removed is told in the outcome, not hidden.
+    /// that cannot be removed is told in the outcome, not hidden. The custody
+    /// mark stays until the key is gone, so a later reset, even of an empty
+    /// store, removes the key again, and the next first save does not find
+    /// the old key in the keyring and put the new one in the key file
+    /// (FR-003).
     ///
     /// # Errors
     /// `ConfirmCountDiffers` or `Storage`.
@@ -202,10 +206,23 @@ impl SecretService {
         }
         let custody = self.ports.store.custody()?;
         let removed = self.ports.store.reset()?;
-        let key_left = custody
-            .and_then(|custody| self.vault_for(custody).remove().err())
-            .map(|error| error.to_string());
-        Ok(ResetOutcome { removed, key_left })
+        let Some(custody) = custody else {
+            return Ok(ResetOutcome {
+                removed,
+                key_left: None,
+            });
+        };
+        if let Err(error) = self.vault_for(custody).remove() {
+            return Ok(ResetOutcome {
+                removed,
+                key_left: Some(error.to_string()),
+            });
+        }
+        self.ports.store.clear_custody()?;
+        Ok(ResetOutcome {
+            removed,
+            key_left: None,
+        })
     }
 
     /// Every secret that opens, with its value, for the redaction (FR-012).
