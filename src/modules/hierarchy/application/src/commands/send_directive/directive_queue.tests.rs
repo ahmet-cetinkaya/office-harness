@@ -56,8 +56,14 @@ fn a_target_with_a_waiting_directive_is_not_claimed_empty() {
 #[test]
 fn places_count_from_one_in_the_order_of_arrival() {
     let queue = DirectiveQueue::default();
-    assert_eq!(queue.push(waiting("first", at(Duration::ZERO))), Some(1));
-    assert_eq!(queue.push(waiting("second", at(Duration::ZERO))), Some(2));
+    assert_eq!(
+        queue.push(waiting("first", at(Duration::ZERO))),
+        DirectivePush::Added { position: 1 }
+    );
+    assert_eq!(
+        queue.push(waiting("second", at(Duration::ZERO))),
+        DirectivePush::Added { position: 2 }
+    );
     assert_eq!(queue.waiting_count(target()), 2);
     let claim = queue.claim_head(target(), at(Duration::ZERO));
     assert_eq!(claim.head.map(|head| head.text).as_deref(), Some("first"));
@@ -72,6 +78,40 @@ fn a_head_past_the_wait_limit_expires_and_the_next_is_claimed() {
     assert_eq!(claim.expired.len(), 1);
     assert_eq!(claim.expired[0].text, "old");
     assert_eq!(claim.head.map(|head| head.text).as_deref(), Some("new"));
+}
+
+#[test]
+fn an_entry_past_the_wait_limit_behind_a_newer_head_expires_too() {
+    let queue = DirectiveQueue::default();
+    queue.push_report(report_from(2, "report", at(Duration::ZERO)));
+    queue.push(waiting("old", at(Duration::from_secs(1))));
+    // The newer report takes the place of the first at the head.
+    queue.push_report(report_from(2, "newer report", at(WAIT_LIMIT)));
+    let late = WAIT_LIMIT + Duration::from_secs(1);
+    let claim = queue.claim_head(target(), at(late));
+    let expired: Vec<_> = claim
+        .expired
+        .iter()
+        .map(|entry| entry.text.as_str())
+        .collect();
+    assert_eq!(expired, ["old"]);
+    assert_eq!(
+        claim.head.map(|head| head.text).as_deref(),
+        Some("newer report")
+    );
+}
+
+#[test]
+fn a_push_past_the_queue_limit_is_refused_under_the_same_lock() {
+    let queue = DirectiveQueue::default();
+    for _ in 0..QUEUE_LIMIT {
+        queue.push(waiting("waits", at(Duration::ZERO)));
+    }
+    assert_eq!(
+        queue.push(waiting("one too many", at(Duration::ZERO))),
+        DirectivePush::Full
+    );
+    assert_eq!(queue.waiting_count(target()), QUEUE_LIMIT);
 }
 
 #[test]
@@ -136,7 +176,10 @@ fn a_closed_queue_takes_in_and_hands_out_nothing() {
 
     assert!(!queue.take_head(&claimed));
     queue.release(target());
-    assert_eq!(queue.push(waiting("late", at(Duration::ZERO))), None);
+    assert_eq!(
+        queue.push(waiting("late", at(Duration::ZERO))),
+        DirectivePush::Closed
+    );
     assert!(!queue.claim_empty(target(), at(Duration::ZERO)));
     assert!(
         queue
@@ -169,7 +212,9 @@ fn a_second_report_of_a_sender_replaces_its_waiting_one_in_place_with_its_own_ti
         .iter()
         .map(|gone| gone.text.as_str())
         .collect();
-    assert_eq!(expired, ["directive"]);
+    // "after" waited as long as "directive"; the newer report before it
+    // does not keep it (0012/FR-005).
+    assert_eq!(expired, ["directive", "after"]);
     assert_eq!(claim.head.map(|head| head.text), Some("second".to_owned()));
 }
 
@@ -199,7 +244,12 @@ fn reports_take_at_most_their_share_and_directives_keep_the_rest() {
     let directive_place = queue.push(waiting("from above", at(Duration::ZERO)));
 
     assert_eq!(refused, ReportPush::Refused(ReportRoom::NoRoomForReports));
-    assert_eq!(directive_place, Some(REPORT_SHARE + 1));
+    assert_eq!(
+        directive_place,
+        DirectivePush::Added {
+            position: REPORT_SHARE + 1
+        }
+    );
 }
 
 #[test]

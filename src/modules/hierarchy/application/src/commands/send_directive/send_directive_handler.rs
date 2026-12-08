@@ -10,8 +10,8 @@ use hierarchy_domain::{
 use kernel::{Actor, AgentId, ScheduleId};
 
 use super::directive_queue::{
-    DirectiveQueue, Origin, QUEUE_LIMIT, REPORT_SHARE, ReportPush, ReportRoom, Sender,
-    WaitingDirective,
+    DirectivePush, DirectiveQueue, Origin, QUEUE_LIMIT, REPORT_SHARE, ReportPush, ReportRoom,
+    Sender, WaitingDirective,
 };
 use crate::commands::hold::HoldService;
 use crate::common::errors::HierarchyApplicationError;
@@ -214,16 +214,7 @@ impl SendDirectiveHandler {
         // Before the hold guard, so a full queue never takes a rate-window
         // slot or feeds the automatic hold (0012 A6, 0007/FR-008).
         if self.queue.waiting_count(target) >= QUEUE_LIMIT {
-            let reason = format!(
-                "the queue of {} is full: {QUEUE_LIMIT} directives wait",
-                self.name_of(target)
-            );
-            return Err(self.journaled(
-                sender,
-                target,
-                text,
-                HierarchyApplicationError::Refused(reason),
-            ));
+            return Err(self.journaled(sender, target, text, self.queue_full(target)));
         }
         if let Some(hold_guard) = &self.hold_guard {
             // After every rule above, so a directive the rules refuse or a
@@ -301,12 +292,33 @@ impl SendDirectiveHandler {
 
     /// The refusal of a report that finds no room in its parent's queue.
     fn no_room(&self, parent: AgentId, room: ReportRoom) -> HierarchyApplicationError {
+        if room == ReportRoom::Full {
+            return self.queue_full(parent);
+        }
         let name = self.name_of(parent);
-        HierarchyApplicationError::Refused(if room == ReportRoom::Full {
-            format!("the queue of {name} is full: {QUEUE_LIMIT} directives wait")
-        } else {
-            format!("the queue of {name} has no room for reports: {REPORT_SHARE} reports wait")
-        })
+        HierarchyApplicationError::Refused(format!(
+            "the queue of {name} has no room for reports: {REPORT_SHARE} reports wait"
+        ))
+    }
+
+    /// The refusal of an entry that finds `QUEUE_LIMIT` entries waiting in
+    /// its target's queue (0012/FR-004).
+    fn queue_full(&self, target: AgentId) -> HierarchyApplicationError {
+        HierarchyApplicationError::Refused(format!(
+            "the queue of {} is full: {QUEUE_LIMIT} directives wait",
+            self.name_of(target)
+        ))
+    }
+
+    /// The refusal of a push the queue did not take: it was full, or a
+    /// server stop has begun.
+    fn push_refusal(&self, target: AgentId, pushed: DirectivePush) -> HierarchyApplicationError {
+        match pushed {
+            DirectivePush::Full => self.queue_full(target),
+            DirectivePush::Added { .. } | DirectivePush::Closed => {
+                HierarchyApplicationError::Refused(STOPPING.to_owned())
+            }
+        }
     }
 
     fn type_report_now(
@@ -371,20 +383,16 @@ impl SendDirectiveHandler {
         if let Err(error) = validate_directive_text(text) {
             return Err(self.journaled(temp, temp, text, error.into()));
         }
-        let Some(position) = self.queue.push(WaitingDirective {
+        let pushed = self.queue.push(WaitingDirective {
             sender: Sender::Agent(temp),
             target: temp,
             text: text.to_owned(),
             accepted_at: self.clock.steady_now(),
             origin: Origin::Objective { by: creator },
             from_temp: true,
-        }) else {
-            return Err(self.journaled(
-                temp,
-                temp,
-                text,
-                HierarchyApplicationError::Refused(STOPPING.to_owned()),
-            ));
+        });
+        let DirectivePush::Added { position } = pushed else {
+            return Err(self.journaled(temp, temp, text, self.push_refusal(temp, pushed)));
         };
         self.journal.record_objective(creator, temp);
         Ok(position)
@@ -445,10 +453,7 @@ impl SendDirectiveHandler {
         // Before the guard, so a full queue takes no slot of the schedule
         // window (as 0012 A6 does for agents).
         if self.queue.waiting_count(target) >= QUEUE_LIMIT {
-            return Err(HierarchyApplicationError::Refused(format!(
-                "the queue of {} is full: {QUEUE_LIMIT} directives wait",
-                self.name_of(target)
-            )));
+            return Err(self.queue_full(target));
         }
         self.guard_scheduled_directive(target)?;
         self.accept_scheduled(directive)
@@ -475,7 +480,7 @@ impl SendDirectiveHandler {
             }
             self.queue.release(target);
         }
-        let Some(position) = self.queue.push(WaitingDirective {
+        let pushed = self.queue.push(WaitingDirective {
             sender: Sender::Schedule(directive.schedule),
             target,
             text: directive.text.clone(),
@@ -484,8 +489,9 @@ impl SendDirectiveHandler {
                 run_id: directive.run_id,
             },
             from_temp: false,
-        }) else {
-            return Err(HierarchyApplicationError::Refused(STOPPING.to_owned()));
+        });
+        let DirectivePush::Added { position } = pushed else {
+            return Err(self.push_refusal(target, pushed));
         };
         Ok(DirectiveOutcome::Waiting { position })
     }
@@ -547,20 +553,18 @@ impl SendDirectiveHandler {
             }
             self.queue.release(target);
         }
-        let Some(position) = self.queue.push(WaitingDirective {
+        let pushed = self.queue.push(WaitingDirective {
             sender: Sender::Agent(sender),
             target,
             text: text.to_owned(),
             accepted_at: self.clock.steady_now(),
             origin: Origin::Directive,
             from_temp: false,
-        }) else {
-            return Err(self.journaled(
-                sender,
-                target,
-                text,
-                HierarchyApplicationError::Refused(STOPPING.to_owned()),
-            ));
+        });
+        // The count above was read under another lock; a second sender may
+        // have filled the queue since (0012/FR-004).
+        let DirectivePush::Added { position } = pushed else {
+            return Err(self.journaled(sender, target, text, self.push_refusal(target, pushed)));
         };
         self.journal.record(sender, target, text, None);
         Ok(DirectiveOutcome::Waiting { position })

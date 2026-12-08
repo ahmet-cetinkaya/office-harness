@@ -10,8 +10,8 @@ use hierarchy_application::commands::send_directive::DirectiveOutcome;
 use hierarchy_application::commands::send_report::{Report, ReportDelivery};
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_domain::{
-    AgentAction, HierarchyError, Hold, ReportKind, Role, TeamId, TreeRow, check_descendant,
-    is_descendant_of,
+    AgentAction, HierarchyError, Hold, ReportKind, ReportReceiver, Role, TeamId, TreeRow,
+    check_descendant, is_descendant_of, report_receiver,
 };
 use kernel::{Actor, AgentId, TextRedactor, visible_text};
 use serde_json::{Value, json};
@@ -38,7 +38,7 @@ const ALLOWED_REQUESTS: [&str; 10] = [
     "agent.new_task",
     "agent.stop",
     "directive.send",
-    "report.send",
+    REPORT_SEND,
     "secret.available",
     "secret.get",
 ];
@@ -72,6 +72,7 @@ const DIRECTIVE_FIELDS: [&str; 2] = ["target_agent_id", "text"];
 /// The fields `report.send` takes, and no others: none of them names an
 /// agent, so a report can reach only the sender's parent or the person
 /// (0015/FR-002).
+const REPORT_SEND: &str = "report.send";
 const REPORT_FIELDS: [&str; 3] = ["kind", "text", "for_person"];
 
 /// Why the gateway refused a frame, as the action record keeps it.
@@ -133,7 +134,7 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
                 }
                 "agent.subtree" => return answer_subtree(state, grant, &request).await,
                 "directive.send" => return answer_directive(state, grant, &request).await,
-                "report.send" => return answer_report(state, grant, &request).await,
+                REPORT_SEND => return answer_report(state, grant, &request).await,
                 "secret.available" => {
                     return state.secrets.agent_available(grant.agent_id, request).await;
                 }
@@ -163,7 +164,11 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
     // Every refusal reaches the action record too (FR-008, FR-009), with the
     // caller as the actor.
     let reason = refusal_reason(&refusal, &request.kind);
-    journal_refusal(state, grant.agent_id, &reason);
+    if request.kind == REPORT_SEND {
+        journal_report_refusal(state, grant.agent_id, &request.fields, &reason).await;
+    } else {
+        journal_refusal(state, grant.agent_id, &reason);
+    }
     Response::failure(request.id, ErrorCode::Refused, reason)
 }
 
@@ -195,6 +200,33 @@ fn redact_value(redactor: &dyn TextRedactor, value: &mut Value) {
 pub(super) fn journal_refusal(state: &ServerState, caller: AgentId, reason: &str) {
     recorded_and_published(&state.events, || {
         state.directive_journal.refused(caller, reason);
+    });
+}
+
+/// Journals a refusal of `report.send` that the gateway made before the use
+/// case saw the report: in the caller's record and, unless the report asked
+/// for the person, in the parent's (0015/FR-009). A tree that cannot be read
+/// leaves only the caller's entry, which is never lost.
+async fn journal_report_refusal(
+    state: &ServerState,
+    caller: AgentId,
+    fields: &serde_json::Map<String, Value>,
+    reason: &str,
+) {
+    let is_for_person = fields.get("for_person") == Some(&Value::Bool(true));
+    let tree = Arc::clone(&state.hierarchy_tree);
+    let parent = spawn_blocking(move || tree.store_snapshot())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .and_then(|rows| match report_receiver(&rows, caller, is_for_person) {
+            ReportReceiver::Parent(parent) => Some(parent),
+            ReportReceiver::Person => None,
+        });
+    recorded_and_published(&state.events, || {
+        state
+            .directive_journal
+            .refused_report(caller, parent, reason);
     });
 }
 
@@ -333,7 +365,7 @@ async fn answer_report(state: &ServerState, grant: &AgentGrant, request: &Reques
     let report = match parse_report(sender, &request.fields) {
         Ok(report) => report,
         Err(message) => {
-            journal_refusal(state, sender, &message);
+            journal_report_refusal(state, sender, &request.fields, &message).await;
             return Response::failure(request.id, ErrorCode::Invalid, message);
         }
     };
