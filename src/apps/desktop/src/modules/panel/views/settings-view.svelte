@@ -4,6 +4,7 @@
   import { SecretsSection } from "../../secrets";
   import { ShortcutsSection } from "../../shortcuts";
   import { IdleSleepSection } from "../../sleep";
+  import { TokenSection } from "../../token";
   import { WorktreeDependenciesSection } from "../../worktree-dependencies";
   import type { PanelStore } from "../state/panel-store.svelte";
 
@@ -36,4 +37,5 @@
   <HookStatusSection controller={store.hookStatus} />
   <WorktreeDependenciesSection controller={store.worktreeDependencies} />
   <ShortcutsSection client={store.office.client} />
+  <TokenSection controller={store.token} />
 </section>
