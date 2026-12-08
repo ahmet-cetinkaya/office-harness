@@ -14,7 +14,8 @@ use crate::models::{
 use crate::ports::{RecordSealer, StoreKeyVault, VaultError};
 use crate::provision::{load_store_key, provision_store_key};
 use crate::store_ports::{
-    AgentDirectory, SecretClock, SecretStore, StoreKeyGenerator, StoredGrant, StoredSecret,
+    AgentDirectory, SecretClock, SecretStore, StoreError, StoreKeyGenerator, StoredGrant,
+    StoredSecret,
 };
 
 type Result<T> = std::result::Result<T, SecretServiceError>;
@@ -220,15 +221,14 @@ impl SecretService {
         }
         // The key is gone, so the reset happened: a custody mark that cannot
         // be cleared is told in the outcome, and the record keeps the reset.
-        // A reset repeated later finishes the clearing. The storage error
-        // is dropped on purpose: the outcome has no room for its text, which
-        // can name a path.
+        // A reset repeated later finishes the clearing. The storage failure
+        // goes into the outcome, so the answer and the record name it.
         let key_left = self
             .ports
             .store
             .clear_custody()
             .err()
-            .map(|_| CUSTODY_NOT_CLEARED.to_owned());
+            .map(|error| custody_not_cleared(&error));
         Ok(ResetOutcome { removed, key_left })
     }
 
@@ -412,8 +412,12 @@ impl SecretService {
 }
 
 /// Told when the key is gone but the store could not note it.
-const CUSTODY_NOT_CLEARED: &str =
-    "the key is gone, but the store could not note it; reset again to finish";
+fn custody_not_cleared(error: &StoreError) -> String {
+    format!(
+        "the key is gone, but the store could not note it ({}); reset again to finish",
+        error.message
+    )
+}
 
 /// The reason in plain words: a locked vault names what is locked, not "the
 /// secret store is locked" right after a reset emptied the store.

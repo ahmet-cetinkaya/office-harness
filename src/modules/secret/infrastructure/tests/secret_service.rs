@@ -14,10 +14,11 @@ use kernel::{AgentId, Timestamp};
 use rusqlite::Connection;
 use secret_application::{
     AgentDirectory, SecretClock, SecretPorts, SecretService, SecretServiceError, SecretStore,
-    StoreError, StoreKeyVault, StoreState, VaultError,
+    StoreError, StoreKeyVault, StoreState, StoredSecret, VaultError,
 };
 use secret_domain::{
-    Custody, LockedReason, MAX_SECRETS, SecretName, SecretValue, SecretVersion, StoreKey,
+    Custody, LockedReason, MAX_SECRETS, SealedRecord, SecretId, SecretName, SecretValue,
+    SecretVersion, StoreKey,
 };
 use secret_infrastructure::persistence::{SCRIPTS, SecretRepository};
 use secret_infrastructure::{ChaChaRecordSealer, KeyFileVault, OsStoreKeyGenerator};
@@ -124,6 +125,72 @@ fn office() -> Office {
         agents,
         service,
         repository,
+    }
+}
+
+/// The repository, except that the custody mark cannot be cleared on demand.
+struct ClearFailingStore {
+    inner: SecretRepository,
+    fails: AtomicBool,
+}
+
+impl SecretStore for ClearFailingStore {
+    fn list(&self) -> Result<Vec<StoredSecret>, StoreError> {
+        self.inner.list()
+    }
+    fn find(&self, name: &SecretName) -> Result<Option<StoredSecret>, StoreError> {
+        self.inner.find(name)
+    }
+    fn insert(&self, secret: &StoredSecret) -> Result<(), StoreError> {
+        self.inner.insert(secret)
+    }
+    fn replace(
+        &self,
+        id: &SecretId,
+        version: SecretVersion,
+        sealed: &SealedRecord,
+        at: Timestamp,
+    ) -> Result<(), StoreError> {
+        self.inner.replace(id, version, sealed, at)
+    }
+    fn delete(&self, id: &SecretId) -> Result<(), StoreError> {
+        self.inner.delete(id)
+    }
+    fn add_grant(&self, id: &SecretId, agent: &AgentId) -> Result<bool, StoreError> {
+        self.inner.add_grant(id, agent)
+    }
+    fn remove_grant(&self, id: &SecretId, agent: &AgentId) -> Result<bool, StoreError> {
+        self.inner.remove_grant(id, agent)
+    }
+    fn remove_grants_of_agent(&self, agent: &AgentId) -> Result<(), StoreError> {
+        self.inner.remove_grants_of_agent(agent)
+    }
+    fn record_read(
+        &self,
+        id: &SecretId,
+        agent: &AgentId,
+        version: SecretVersion,
+        at: Timestamp,
+    ) -> Result<(), StoreError> {
+        self.inner.record_read(id, agent, version, at)
+    }
+    fn custody(&self) -> Result<Option<Custody>, StoreError> {
+        self.inner.custody()
+    }
+    fn set_custody(&self, custody: Custody) -> Result<(), StoreError> {
+        self.inner.set_custody(custody)
+    }
+    fn reset(&self) -> Result<usize, StoreError> {
+        self.inner.reset()
+    }
+    fn clear_custody(&self) -> Result<(), StoreError> {
+        if self.fails.load(Ordering::SeqCst) {
+            return Err(StoreError {
+                message: "the disk is full".to_owned(),
+                is_disk_failure: true,
+            });
+        }
+        self.inner.clear_custody()
     }
 }
 
@@ -541,6 +608,41 @@ fn a_locked_keyring_is_told_in_plain_words_when_a_reset_cannot_remove_the_key() 
     let outcome = office.service.reset(1).expect("reset");
 
     assert_eq!(outcome.key_left.as_deref(), Some("the keyring is locked"));
+}
+
+#[test]
+fn a_reset_whose_custody_mark_stays_is_still_a_reset_and_a_repeat_finishes_it() {
+    let office = office();
+    save(&office, "A_KEY", MARKER);
+    let store = Arc::new(ClearFailingStore {
+        inner: office.repository.clone(),
+        fails: AtomicBool::new(true),
+    });
+    let service = SecretService::new(SecretPorts {
+        store: store.clone(),
+        keyring: office.keyring.clone(),
+        key_file: Arc::new(KeyFileVault::new(office.folder.path().join("secrets.key"))),
+        generator: Arc::new(OsStoreKeyGenerator),
+        sealer: Arc::new(ChaChaRecordSealer),
+        agents: office.agents.clone(),
+        clock: Arc::new(FixedClock),
+    });
+
+    let outcome = service.reset(1).expect("reset");
+
+    assert_eq!(outcome.removed, 1);
+    assert_eq!(
+        outcome.key_left.as_deref(),
+        Some(
+            "the key is gone, but the store could not note it (the disk is full); reset again to finish"
+        )
+    );
+    assert!(office.keyring.load().expect("load").is_none());
+
+    store.fails.store(false, Ordering::SeqCst);
+    let repeated = service.reset(0).expect("second reset");
+    assert_eq!(repeated.key_left, None);
+    assert_eq!(service.state().expect("state"), StoreState::Empty);
 }
 
 #[test]
