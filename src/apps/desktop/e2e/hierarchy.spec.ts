@@ -95,7 +95,7 @@ test("the tree shows each agent under its parent with role and status as text", 
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await expect(tree).toBeVisible();
 
   const ceo = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
@@ -142,7 +142,7 @@ test("an office without a CEO shows the teams at the top", async ({ page }) => {
     },
   });
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const team = tree.getByRole("treeitem", { name: "Team Backend, no members" });
   await expect(team).toBeVisible();
   await expect(team).toHaveAttribute("aria-level", "1");
@@ -172,7 +172,7 @@ test("agents without a role sit in their own group", async ({ page }) => {
     },
   });
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await expect(
     tree.getByRole("treeitem", { name: "Outside the hierarchy, 1 agent" }),
   ).toBeVisible();
@@ -184,7 +184,7 @@ test("agents without a role sit in their own group", async ({ page }) => {
 test("Arrow keys walk the tree and Enter opens the agent", async ({ page }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const first = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
   await first.focus();
   await expect(first).toBeFocused();
@@ -241,7 +241,7 @@ test("Home and End jump to the first and last visible rows", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await tree.getByRole("treeitem").first().focus();
   await page.keyboard.press("End");
 
@@ -260,7 +260,7 @@ test("a collapsed branch hides its members until it is expanded again", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const team = tree.getByRole("treeitem", {
     name: "Team Backend, project Site, 2 members",
   });
@@ -301,7 +301,7 @@ test("a failed tree read shows the failure, and Try again loads the tree", async
 
   await page.getByRole("button", { name: "Try again" }).click();
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await expect(tree).toBeVisible();
   await expect(
     tree.getByRole("treeitem", { name: "Ada, CEO, working" }),
@@ -343,7 +343,7 @@ test("deleting the active row from elsewhere leaves outside focus alone", async 
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const ceoRow = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
   await ceoRow.click();
 
@@ -367,7 +367,7 @@ test("deleting the focused row hands focus back to the tree's first row", async 
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const ceoRow = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
   await ceoRow.focus();
   await expect(ceoRow).toBeFocused();
@@ -442,7 +442,7 @@ test("a moved focused row keeps focus, and its later delete leaves outside focus
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const cyRow = tree.getByRole("treeitem", {
     name: "Cy, member, waiting for input",
   });
@@ -486,7 +486,7 @@ test("tabbing out of the tree keeps a later row delete from stealing focus", asy
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const cyRow = tree.getByRole("treeitem", {
     name: "Cy, member, waiting for input",
   });
@@ -540,7 +540,7 @@ test("a hierarchy.changed event re-renders the tree", async ({ page }) => {
 
   await expect(
     page
-      .getByRole("tree", { name: "Hierarchy" })
+      .getByRole("tree", { name: "Team" })
       .getByRole("treeitem", { name: "Ada, CEO, working" }),
   ).toBeVisible();
 });
@@ -550,7 +550,7 @@ test("a status event updates the tree name without a reload", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await expect(
     tree.getByRole("treeitem", { name: "Fay, member, stopped" }),
   ).toBeVisible();
@@ -593,7 +593,7 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
 }) => {
   await openOffice(page, EMPTY_OFFICE_SEED);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
 
   // 1. The CEO, from the empty office's own create actions.
   await pressOn(page, "Create CEO");
@@ -733,7 +733,7 @@ test("the delete confirmation states the counted descendants and cancel deletes 
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const boRow = tree.getByRole("treeitem", { name: "Bo, team lead, stopped" });
   await boRow.click();
 
@@ -768,7 +768,7 @@ test("a confirmed lead delete removes the lead and its 2 members", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const boRow = tree.getByRole("treeitem", { name: "Bo, team lead, stopped" });
   await boRow.click();
 
@@ -815,7 +815,7 @@ test("the stop confirmation offers only-this-agent and with-descendants choices"
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
 
   await pressOn(page, "Stop Bo");
@@ -850,7 +850,7 @@ test("a confirmed only-this-agent stop sends include_descendants false", async (
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
 
   await pressOn(page, "Stop Bo");
@@ -880,7 +880,7 @@ test("a confirmed stop with descendants sends include_descendants", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
 
   await pressOn(page, "Stop Bo");
@@ -938,7 +938,7 @@ test("the create actions list only the roles the place allows (FR-003)", async (
     },
   });
   await page
-    .getByRole("tree", { name: "Hierarchy" })
+    .getByRole("tree", { name: "Team" })
     .getByRole("treeitem", { name: "Bo, team lead, stopped" })
     .click();
   await pressOn(page, "Create member");
@@ -988,7 +988,7 @@ test("Delete in the agent region's Details asks with the descendant count (0002/
 }) => {
   await openCompany(page);
   await page
-    .getByRole("tree", { name: "Hierarchy" })
+    .getByRole("tree", { name: "Team" })
     .getByRole("treeitem", { name: "Bo, team lead, stopped" })
     .click();
   await agentRegion(page).getByRole("tab", { name: "Details" }).click();
@@ -1017,7 +1017,7 @@ test("Stop in the agent header offers to stop the descendants too (0002/FR-007)"
 }) => {
   await openCompany(page);
   await page
-    .getByRole("tree", { name: "Hierarchy" })
+    .getByRole("tree", { name: "Team" })
     .getByRole("treeitem", { name: "El, team lead, working" })
     .click();
 
@@ -1044,7 +1044,7 @@ test("Stop in the agent header of an agent without descendants keeps the plain c
 }) => {
   await openCompany(page);
   await page
-    .getByRole("tree", { name: "Hierarchy" })
+    .getByRole("tree", { name: "Team" })
     .getByRole("treeitem", { name: "Gus, member, working" })
     .click();
 
@@ -1085,7 +1085,7 @@ test("a stale counted delete shows the server's recount refusal", async ({
     },
   });
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
   await pressOn(page, "Delete Bo");
   await page
@@ -1165,7 +1165,7 @@ async function changeTreeFromElsewhere(
 test("an unrelated tree change keeps the refusal of the agent it is about", async ({
   page,
 }) => {
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   const REFUSAL = "conflict: the agent is stopping somewhere else";
 
   // Bo's stop refuses, and the message shows under the tree.
@@ -1197,7 +1197,7 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
 }) => {
   await openOffice(page, EMPTY_OFFICE_SEED);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
 
   // CEO by keyboard.
   await pressOn(page, "Create CEO");
@@ -1266,7 +1266,7 @@ test("the stop and delete confirmations run axe clean while open", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
 
   // The two-choice stop confirmation.

@@ -88,7 +88,9 @@ async function openBoard(
 ): Promise<void> {
   await startOffice(page, { ...office, board: cards }, viewport);
   await openView(page, "Tasks");
-  await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toBeVisible();
 }
 
 const column = (page: Page, status: Status): Locator =>
@@ -585,7 +587,9 @@ test("5 moves while the office does not answer return within 2 seconds with the 
   await page.evaluate(() =>
     window.__mockCore.push({ status: "not_reachable" }),
   );
-  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toHaveCount(0);
   await page.evaluate(() => window.__mockCore.push({ status: "connected" }));
   await expect(notice).toContainText(NO_ANSWER_REASON);
   await expectCounts(page, { todo: 5, doing: 0, blocked: 0, done: 0 });
@@ -709,7 +713,9 @@ test("a result that arrives after the board view closed is spoken by one live re
   await page.evaluate(() => window.__mockCore.board.hangNext());
   await moveWithActions(page, "Write", "doing");
   await openView(page, "Agents");
-  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toHaveCount(0);
 
   await expect
     .poll(() => liveRegionsInTree(page))
@@ -731,7 +737,9 @@ test("a result spoken by the board is not spoken again when the board view close
   await expectOneLiveRegionInTree(page, "Write was not moved");
 
   await openView(page, "Agents");
-  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toHaveCount(0);
   await expect(keptNotice(page)).toBeVisible();
   await expect
     .poll(() => liveRegionsInTree(page))
@@ -753,7 +761,9 @@ test("a new card that gets no answer after the board view closed is spoken by on
   await page.evaluate(() =>
     window.__mockCore.push({ status: "not_reachable" }),
   );
-  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toHaveCount(0);
   await expect
     .poll(async () => (await liveRegionsInTree(page)).filter(Boolean))
     .toEqual([]);

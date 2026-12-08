@@ -61,7 +61,8 @@
 </script>
 
 <!-- One 40px row keeps the terminal below as tall as it can be; a name too
-     long for it wraps and stays whole (0031/FR-005). -->
+     long for it is cut with an ellipsis and the full name stays in the title
+     (0031/FR-005 and its edge case). -->
 <header class="flex flex-col border-b border-hair">
   <div class="flex min-h-10 items-center gap-2 px-3">
     <span class="block w-[18px] shrink-0">
@@ -70,7 +71,8 @@
     <h2
       id="agent-heading"
       tabindex="-1"
-      class="min-w-0 font-mono text-xs font-bold break-all text-fg"
+      class="min-w-0 truncate font-mono text-xs font-bold text-fg"
+      title={agent.name}
     >
       {agent.name}
     </h2>

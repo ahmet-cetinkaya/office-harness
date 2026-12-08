@@ -162,7 +162,7 @@ test("an empty project says so and offers to create an agent", async ({
   await expectNoSeriousViolationsAtBothWidths(page);
   // The hierarchy stays reachable while the chosen project has no agents.
   await openView(page, "Team");
-  await expect(page.getByRole("region", { name: "Hierarchy" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Team" })).toBeVisible();
 });
 
 test("the empty office keeps its offer at both widths", async ({ page }) => {
@@ -174,7 +174,7 @@ test("the empty office keeps its offer at both widths", async ({ page }) => {
   await expectNoSeriousViolationsAtBothWidths(page);
   // The hierarchy stays reachable: the first CEO is built from it (US1).
   await openView(page, "Team");
-  await expect(page.getByRole("region", { name: "Hierarchy" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Team" })).toBeVisible();
 });
 
 test("the agent form opens with the empty project's project chosen", async ({

@@ -41,6 +41,7 @@
   const LESS_REPORT_TEXT = "Show less";
 
   let expandedAgentIds = $state<string[]>([]);
+  let clippedAgentIds = $state<string[]>([]);
   let failure = $state<DismissFailure>(null);
   let heading = $state<HTMLHeadingElement | null>(null);
 
@@ -48,6 +49,31 @@
 
   const reportId = (agentId: string) => `needs-you-report-${agentId}`;
   const isExpanded = (agentId: string) => expandedAgentIds.includes(agentId);
+
+  const isClipped = (agentId: string) => clippedAgentIds.includes(agentId);
+
+  function setClipped(agentId: string, isClippedNow: boolean): void {
+    if (isClipped(agentId) === isClippedNow) return;
+    clippedAgentIds = isClippedNow
+      ? [...clippedAgentIds, agentId]
+      : clippedAgentIds.filter((known) => known !== agentId);
+  }
+
+  // The clamp cuts by lines, not characters: only the browser knows whether a
+  // report wraps past them, and that changes with the width and the zoom.
+  function watchClipping(node: HTMLElement, agentId: string) {
+    const measure = () =>
+      setClipped(agentId, node.scrollHeight > node.clientHeight);
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    measure();
+    return {
+      destroy() {
+        observer.disconnect();
+        setClipped(agentId, false);
+      },
+    };
+  }
 
   function toggleReport(agentId: string): void {
     expandedAgentIds = isExpanded(agentId)
@@ -65,7 +91,7 @@
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col">
   <header class="flex h-10 items-center border-b border-hair px-3">
-    <h2
+    <h1
       id={HEADING_ID}
       bind:this={heading}
       tabindex="-1"
@@ -75,7 +101,7 @@
       {#if count > 0}
         <span class="font-normal text-mut">({count})</span>
       {/if}
-    </h2>
+    </h1>
   </header>
   {#if jumpOffText !== null}
     <p class="px-3 pt-2 text-ui text-fg">{jumpOffText}</p>
@@ -134,12 +160,13 @@
             {#if row.reportText !== null}
               <span
                 id={reportId(row.agentId)}
+                use:watchClipping={row.agentId}
                 class={[
                   "break-words whitespace-pre-line",
                   !isExpanded(row.agentId) && "line-clamp-3",
                 ]}>{row.reportText}</span
               >
-              {#if row.isReportLong}
+              {#if isExpanded(row.agentId) || isClipped(row.agentId)}
                 <button
                   type="button"
                   aria-expanded={isExpanded(row.agentId)}

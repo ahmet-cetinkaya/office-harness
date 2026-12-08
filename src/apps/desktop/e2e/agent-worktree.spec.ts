@@ -274,7 +274,7 @@ test("a subtree delete shows one question listing every worktree", async ({
     },
   });
   await openView(page, "Team");
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await tree.getByRole("treeitem", { name: /^Bo, team lead/ }).click();
 
   await pressOn(page, "Delete Bo");

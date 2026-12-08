@@ -56,9 +56,9 @@
   <div
     class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
   >
-    <h2 id={HEADING_ID} tabindex="-1" class="text-ui font-bold text-fg">
+    <h1 id={HEADING_ID} tabindex="-1" class="text-ui font-bold text-fg">
       Templates
-    </h2>
+    </h1>
   </div>
   <p class="text-ui text-mut">
     A template is a copy of an agent or team definition. Editing or deleting one

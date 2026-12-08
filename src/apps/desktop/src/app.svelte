@@ -70,6 +70,8 @@
   // write. The write rides the connection and the restore, not the mount: a
   // pre-connection shell (not reachable, unauthorized, version mismatch)
   // sends no request at all, as the office and hierarchy loads hold to below.
+  // What the Office view has to say; the window's one live region speaks it.
+  let officeAnnouncement = $state<string | null>(null);
   const lastView = createLastViewWriter(client);
   let isLastViewRestoring = false;
   let isLastViewRestored = $state(false);
@@ -239,8 +241,10 @@
       highlightedScheduleName = row.agent_name;
       windowStore.openView("schedules");
     } else if (row.agent_id !== null && isKnownAgent(row.agent_id)) {
-      actions.open(row.agent_id);
+      // The view shows the middle region, so the agent opens after it and
+      // keeps the one-region layout on the agent (0033/FR-004).
       windowStore.openView("agents");
+      actions.open(row.agent_id);
     }
   }
 
@@ -281,6 +285,7 @@
       selectedAgentId={windowStore.state.selectedAgentId}
       onopen={openFrom("desk")}
       onselect={actions.select}
+      onannounce={(text) => (officeAnnouncement = text)}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "agents"}
@@ -353,6 +358,7 @@
     {actions}
     {needsYouCount}
     {middle}
+    announcement={officeAnnouncement}
     bind:agentRegion
   >
     {#snippet banner()}

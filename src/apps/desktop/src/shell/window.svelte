@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { setContext, tick, untrack, type Snippet } from "svelte";
+  import { readMachineName } from "../core/api";
   import { shortcutState } from "../core/shortcuts";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
@@ -51,6 +52,7 @@
   import Navigation from "./navigation.svelte";
   import Separator from "./separator.svelte";
   import ShortNeedsYou from "./short-needs-you.svelte";
+  import { serverStatusOf } from "./server-status";
   import StatusBar from "./status-bar.svelte";
   import { statusHints } from "./status-hints";
   import ViewTabs from "./view-tabs.svelte";
@@ -68,14 +70,14 @@
     middle: Snippet<[Building]>;
     /** A notice above every middle view, inside the main region. */
     banner?: Snippet;
+    /** A text from a middle view for the window's live region to speak. */
+    announcement?: string | null;
     /** The agent region's element, for the views that open an agent in it. */
     agentRegion?: HTMLElement | null;
   }
 
-  // One computer runs the office (0031/A8), and the server answers the
-  // window only while it is connected.
-  const MACHINE_NAME = "This computer";
-  const SERVER_TEXT = "Server running";
+  // The name shows until the core answers, and when it cannot.
+  const MACHINE_NAME_FALLBACK = "This computer";
   const NEEDS_YOU_ITEM = "needs-you-item";
 
   let {
@@ -86,6 +88,7 @@
     needsYouCount,
     middle,
     banner,
+    announcement = null,
     agentRegion = $bindable(null),
   }: Props = $props();
 
@@ -102,7 +105,16 @@
   // The wait times of the short list and of the banner move with this clock.
   $effect(() => store.needsYou.startTicking());
 
+  // One computer runs the office (0031/A8), so the core reads its name once.
+  let machineName = $state(MACHINE_NAME_FALLBACK);
+  $effect(() => {
+    void readMachineName()
+      .then((name) => (machineName = name))
+      .catch(() => undefined);
+  });
+
   const office = $derived(store.office.snapshot);
+  const serverStatus = $derived(serverStatusOf(office.phase));
   const choice = $derived(
     effectiveChoice(office.projects, store.projectChoice),
   );
@@ -181,13 +193,21 @@
   });
   const DRAWER_ID = "navigation-drawer";
 
+  // The one-region layout hides the middle view's main landmark while the
+  // agent region shows, so the agent region is the page's main landmark then.
+  // A role and not another element, so that the region and its terminal are
+  // not mounted again when the landmark changes.
+  const agentRegionRole = $derived(
+    isOneRegion && shownRegion === "agent" ? "main" : "complementary",
+  );
+
   const hints = $derived(statusHints($shortcutState.bindings));
   const shownView = $derived(windowStore.state.middleView);
 
   // Office and Agents keep the focus where it is; every other view takes it
   // at its heading, which is the first focus target of the view.
   const VIEWS_WITH_OWN_FOCUS: readonly MiddleView[] = ["office", "agents"];
-  const VIEW_HEADING = "h2[tabindex='-1']";
+  const VIEW_HEADING = "h1[tabindex='-1']";
   let main = $state<HTMLElement | null>(null);
   let topBar = $state<HTMLElement | null>(null);
 
@@ -339,8 +359,9 @@
         {@render middle(building)}
       </main>
     </div>
-    <aside
+    <div
       bind:this={agentRegion}
+      role={agentRegionRole}
       data-region="agent"
       tabindex="-1"
       aria-label="Agent"
@@ -386,14 +407,14 @@
           {focusMiddleHeading}
         />
       </div>
-    </aside>
+    </div>
   </div>
   <div class={isOneRegion ? "row-start-3" : "col-span-2 row-start-3"}>
     <AgentShortcuts {store} {actions} />
     <FocusKeys client={store.office.client} {windowStore} />
     <StatusBar
-      machineName={MACHINE_NAME}
-      serverText={SERVER_TEXT}
+      {machineName}
+      {serverStatus}
       sweepText={sweepPhase === "running" ? SWEEP_RUNNING_TEXT : null}
       agentCount={office.agents.length}
       {needsYouCount}
@@ -401,5 +422,5 @@
       {hints}
     />
   </div>
-  <LiveAnnouncer {store} />
+  <LiveAnnouncer {store} {announcement} />
 </div>

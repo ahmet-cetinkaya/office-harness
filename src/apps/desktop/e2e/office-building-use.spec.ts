@@ -301,3 +301,43 @@ test.describe("SC-006: the motion scan of 30 agents", () => {
     expect(await runningIn("no-team")).toBeGreaterThan(0);
   });
 });
+
+test("a deleted focused desk moves focus to the next desk and says so once", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company({ teamSizes: [3], looseAgents: 0 });
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await deskOf(page, agentId(2)).focus();
+
+  await page.evaluate(
+    (id) =>
+      window.__mockCore.pushEvent({ type: "agent.deleted", agent_id: id }),
+    agentId(2),
+  );
+
+  await expect(deskOf(page, agentId(2))).toHaveCount(0);
+  await expect(deskOf(page, agentId(3))).toBeFocused();
+  const announcement = page.locator("[aria-live='polite']", {
+    hasText: "is gone",
+  });
+  await expect(announcement).toHaveText(
+    `${agentName(2)} is gone. Focus moved to ${agentName(3)}.`,
+  );
+  await expect(announcement.locator("span")).toHaveCount(1);
+});
+
+test("a deleted focused last desk moves focus to the desk before it", async ({
+  page,
+}) => {
+  const { agents, hierarchy } = company({ teamSizes: [3], looseAgents: 0 });
+  await openWindow(page, { agents, projects: [], hierarchy });
+  await deskOf(page, agentId(3)).focus();
+
+  await page.evaluate(
+    (id) =>
+      window.__mockCore.pushEvent({ type: "agent.deleted", agent_id: id }),
+    agentId(3),
+  );
+
+  await expect(deskOf(page, agentId(2))).toBeFocused();
+});

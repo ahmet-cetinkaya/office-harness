@@ -71,8 +71,9 @@ export async function openWindow(
   await page.goto("/");
 }
 
+/** The agent region is a complementary landmark, or main in the one-region layout. */
 export const agentRegion = (page: Page): Locator =>
-  page.getByRole("complementary", { name: "Agent" });
+  page.locator("[data-region='agent'][aria-label='Agent']");
 export const shortList = (page: Page): Locator =>
   page.getByRole("region", { name: "Waiting on you" });
 export const terminalInput = (page: Page, name: string): Locator =>

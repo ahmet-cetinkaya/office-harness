@@ -120,7 +120,7 @@ async function activateButton(page: Page, name: string | RegExp) {
 async function openTemplates(page: Page): Promise<void> {
   await activate(page, navigationRow(page, "Templates"));
   await expect(
-    page.getByRole("heading", { name: "Templates", level: 2 }),
+    page.getByRole("heading", { name: "Templates", level: 1 }),
   ).toBeFocused();
 }
 
@@ -319,7 +319,7 @@ test("creates a CEO and then two teams of one lead and six members from the temp
   await createFromTemplate(page, "Squad (Team template)", "api");
   await createFromTemplate(page, "Squad (Team template)", "web");
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await expect(tree.getByRole("treeitem", { name: /^ceo, CEO/ })).toBeVisible();
   await expect(
     tree.getByRole("treeitem", { name: /^api-lead, team lead/ }),
@@ -601,7 +601,7 @@ test("SC-001: a 15-agent tree from two templates in three create actions", async
   await createFromTemplate(page, "Squad (Team template)", "api");
   await createFromTemplate(page, "Squad (Team template)", "web");
 
-  const tree = page.getByRole("tree", { name: "Hierarchy" });
+  const tree = page.getByRole("tree", { name: "Team" });
   await expect(
     tree.getByRole("treeitem", { name: /^web-member-6, member/ }),
   ).toBeVisible();

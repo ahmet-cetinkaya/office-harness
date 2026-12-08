@@ -31,13 +31,13 @@
 </script>
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col gap-3">
-  <h2
+  <h1
     id={HEADING_ID}
     tabindex="-1"
     class="flex min-h-10 items-center text-ui font-bold text-fg"
   >
     Safety
-  </h2>
+  </h1>
   <OfficeHoldBar
     {controller}
     isOfficeHeld={snapshot.state.office !== null}

@@ -17,7 +17,12 @@
     ProjectSwitcher,
   } from "../../modules/panel";
   import type { Building, Desk, Floor as FloorModel } from "./building";
-  import { deskKey, tabStopDesk, type FloorRows } from "./desk-focus";
+  import {
+    deskGoneAnnouncement,
+    deskKey,
+    tabStopDesk,
+    type FloorRows,
+  } from "./desk-focus";
   import { deskFacts } from "./desk-text";
   import { columnsFor, floorLayout, memberRows } from "./floor-layout";
   import FloorView from "./floor.svelte";
@@ -38,6 +43,8 @@
     onselect: (agentId: string) => void;
     /** The search for an agent by name; the window keeps it across views. */
     searchText: string;
+    /** Says a text through the window's one live region. */
+    onannounce: (text: string) => void;
   }
 
   let {
@@ -49,6 +56,7 @@
     selectedAgentId,
     onopen,
     onselect,
+    onannounce,
     searchText = $bindable(),
   }: Props = $props();
 
@@ -112,6 +120,7 @@
   // returns to the same desk; before any focus it is the selected agent's desk.
   let focusedDeskId = $state<string | null>(null);
   let focusedSeat = $state(0);
+  let focusedDeskName = "";
   const tabStopAgentId = $derived(
     focusedDeskId !== null && shownDeskIds.includes(focusedDeskId)
       ? focusedDeskId
@@ -146,24 +155,54 @@
     else onselect(result.agentId);
   }
 
+  function deskNameOf(agentId: string): string {
+    const desks = building.floors.flatMap((floor) => [
+      ...(floor.lead === null ? [] : [floor.lead]),
+      ...floor.others,
+    ]);
+    return desks.find((desk) => desk.agentId === agentId)?.name ?? "";
+  }
+
   function ondeskfocus(agentId: string): void {
     focusedDeskId = agentId;
+    focusedDeskName = deskNameOf(agentId);
     focusedSeat = shownDeskIds.indexOf(agentId);
   }
 
   // A deleted focused desk leaves no focus event that names a target, so
-  // after focus leaves the building and the desk is gone, focus goes to the
-  // desk that took its seat, else the one before it, else the heading.
-  async function onfocusout(event: FocusEvent): Promise<void> {
-    if (buildingRoot?.contains(event.relatedTarget as Node | null)) return;
+  // once the desk is gone, focus goes to the desk that took its seat, else
+  // the one before it, else the heading, and the move is announced once.
+  async function moveFocusFromGoneDesk(): Promise<void> {
     const lostId = focusedDeskId;
+    const lostName = focusedDeskName;
     const seat = focusedSeat;
     await tick();
-    if (lostId === null || deskElement(lostId) !== null) return;
+    if (lostId === null || focusedDeskId !== lostId) return;
+    if (deskElement(lostId) !== null) return;
+    // Forget the gone desk, so a second trigger does not announce it again.
+    focusedDeskId = null;
     const nextId = shownDeskIds[seat] ?? shownDeskIds[seat - 1];
     const next = nextId === undefined ? null : deskElement(nextId);
     (next ?? buildingRoot?.querySelector<HTMLElement>("h1"))?.focus();
+    onannounce(
+      deskGoneAnnouncement(
+        lostName,
+        nextId === undefined ? null : deskNameOf(nextId),
+      ),
+    );
   }
+
+  function onfocusout(event: FocusEvent): void {
+    if (buildingRoot?.contains(event.relatedTarget as Node | null)) return;
+    void moveFocusFromGoneDesk();
+  }
+
+  // Not every browser sends focusout when the focused element is removed, so
+  // a removal that leaves focus on the page body is caught here as well.
+  $effect(() => {
+    if (focusedDeskId === null || shownDeskIds.includes(focusedDeskId)) return;
+    if (document.activeElement === document.body) void moveFocusFromGoneDesk();
+  });
 </script>
 
 <div

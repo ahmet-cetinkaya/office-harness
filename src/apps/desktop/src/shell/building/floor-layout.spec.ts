@@ -57,13 +57,13 @@ describe("floorLayout", () => {
     expect(layout.officeColumns).toBe(1);
   });
 
-  test("the CEO floor is pinned at a floor area of 564 px and not at 563 px", () => {
-    expect(CEO_PIN_MIN_HEIGHT).toBe(564);
+  test("the CEO floor is pinned at a floor area of 604 px and not at 603 px", () => {
+    expect(CEO_PIN_MIN_HEIGHT).toBe(604);
     expect(
-      floorLayout({ regionWidth: 689, floorAreaHeight: 564 }).isCeoPinned,
+      floorLayout({ regionWidth: 689, floorAreaHeight: 604 }).isCeoPinned,
     ).toBe(true);
     expect(
-      floorLayout({ regionWidth: 689, floorAreaHeight: 563 }).isCeoPinned,
+      floorLayout({ regionWidth: 689, floorAreaHeight: 603 }).isCeoPinned,
     ).toBe(false);
   });
 });
@@ -73,7 +73,13 @@ describe("columnsFor", () => {
 
   test("a floor with a lead office has the columns beside it", () => {
     expect(columnsFor(layout, "team")).toBe(3);
-    expect(columnsFor(layout, "ceo")).toBe(3);
+  });
+
+  test("the compact CEO floor has at most 3 columns, fewer in a narrow region", () => {
+    const wide = floorLayout({ regionWidth: 1200, floorAreaHeight: TALL });
+    const narrow = floorLayout({ regionWidth: 300, floorAreaHeight: TALL });
+    expect(columnsFor(wide, "ceo")).toBe(3);
+    expect(columnsFor(narrow, "ceo")).toBe(1);
   });
 
   test("the No team floor has the open columns", () => {

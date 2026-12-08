@@ -11,6 +11,7 @@
   import DeskArt from "./desk-art.svelte";
   import type { DeskFacts } from "./desk-text";
   import {
+    CEO_FLOOR_WIDTH,
     columnsFor,
     LEAD_OFFICE_WIDTH,
     MEMBER_COLUMN_WIDTH,
@@ -84,6 +85,10 @@
   const caption = $derived(floorCaption(floor));
   const columns = $derived(columnsFor(layout, floor.kind));
   const isPinned = $derived(floor.kind === "ceo" && layout.isCeoPinned);
+  const isCeoFloor = $derived(floor.kind === "ceo");
+  // The CEO floor is compact, so its office takes the whole floor instead of
+  // sitting beside member rows.
+  const isOfficeBeside = $derived(layout.isLeadBeside && !isCeoFloor);
   let ownHeight = $state(0);
   $effect(() => {
     if (floor.kind === "ceo") pinnedHeight = isPinned ? ownHeight : 0;
@@ -116,11 +121,15 @@
     : ''}"
 >
   {#if isPinned}
-    <span class="absolute top-2 right-2.5 z-10 text-xs text-mut">
+    <!-- A row of its own: beside the floor it could lie under a plant. -->
+    <p class="mb-1 text-right text-xs leading-4 text-mut" data-pinned-label>
       CEO · pinned
-    </span>
+    </p>
   {/if}
-  <div class="relative flex flex-col bg-floor">
+  <div
+    class="relative mx-auto flex w-full flex-col bg-floor"
+    style:max-width={isCeoFloor ? `${CEO_FLOOR_WIDTH}px` : null}
+  >
     <div class="relative" style:height="{WALL_HEIGHT}px">
       <svg
         class="pointer-events-none absolute inset-0 h-full w-full"
@@ -177,16 +186,14 @@
         </div>
       {/if}
       <div
-        class="flex {layout.isLeadBeside
-          ? 'flex-row items-stretch'
-          : 'flex-col'}"
+        class="flex {isOfficeBeside ? 'flex-row items-stretch' : 'flex-col'}"
       >
         {#if officeName !== null}
           <div
-            class="relative flex shrink-0 flex-col items-center gap-0.5 bg-carpet py-1.5 {layout.isLeadBeside
+            class="relative flex shrink-0 flex-col items-center gap-0.5 bg-carpet py-1.5 {isOfficeBeside
               ? 'pr-1'
               : 'w-full'}"
-            style:width={layout.isLeadBeside ? `${LEAD_OFFICE_WIDTH}px` : null}
+            style:width={isOfficeBeside ? `${LEAD_OFFICE_WIDTH}px` : null}
             data-office
           >
             <span

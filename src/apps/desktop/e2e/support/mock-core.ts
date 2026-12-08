@@ -244,6 +244,8 @@ export interface MockCoreOptions {
    * that the webview sends shows in `calls` as `plugin:notification|notify`.
    * Left out, the browser's own notification object stays, as before. */
   osNotifications?: boolean;
+  /** The machine name that the core reports; "test-machine" when left out. */
+  machineName?: string;
   /** The login item. Not registered, and registering works, when left out. */
   loginStart?: {
     registered?: boolean;
@@ -1352,7 +1354,7 @@ export async function installMockCore(
             root: files.root,
             path,
             entries,
-            more: 0,
+            more: files.folderMore[path] ?? 0,
             read_at: files.readAt,
           };
         }
@@ -3317,6 +3319,8 @@ export async function installMockCore(
               throw mock.templateFiles.importFailure;
             }
             return mock.templateFiles?.importText ?? null;
+          case "machine_name":
+            return mock.machineName ?? "test-machine";
           case "login_start_status":
             if (mock.loginStart?.statusFailure) {
               throw mock.loginStart.statusFailure;

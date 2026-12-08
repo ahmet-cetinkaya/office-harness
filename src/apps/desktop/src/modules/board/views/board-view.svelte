@@ -256,9 +256,9 @@
   <div
     class="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-hair"
   >
-    <h2 id={HEADING_ID} tabindex="-1" class="text-ui font-bold text-fg">
-      Board
-    </h2>
+    <h1 id={HEADING_ID} tabindex="-1" class="text-ui font-bold text-fg">
+      Tasks
+    </h1>
     <div class="flex flex-wrap items-center gap-2">
       <ProjectSwitcher
         {projects}

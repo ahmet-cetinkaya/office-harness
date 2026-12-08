@@ -533,7 +533,9 @@ test("a pick made in the scene is the board's pick (0029/FR-007)", async ({
   await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
   await openView(page, "Tasks");
 
-  await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toBeVisible();
   await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
     DOCS.id,
   );

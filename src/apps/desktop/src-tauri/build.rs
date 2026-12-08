@@ -14,6 +14,7 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "register_login_start",
     "login_start_status",
     "set_window_title",
+    "machine_name",
     "export_templates_file",
     "import_templates_file",
 ];

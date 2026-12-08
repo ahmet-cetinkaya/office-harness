@@ -56,7 +56,9 @@ test("the Agents view shows again after the board, and the board is never stored
   await openOffice(page);
   await openView(page, "Agents");
   await openView(page, "Tasks");
-  await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
   await openView(page, "Agents");
@@ -83,7 +85,9 @@ test("the Office view shows again after the board, and the board is never stored
     }),
   );
   await openView(page, "Tasks");
-  await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
   await openView(page, "Agents");
@@ -104,7 +108,9 @@ test("a project picked in the board is stored in the last view with the view tha
   await openOffice(page);
   await openView(page, "Agents");
   await openView(page, "Tasks");
-  await expect(page.getByRole("heading", { name: "Board" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
   await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
@@ -132,7 +138,9 @@ for (const storedView of ["board", "tasks"]) {
     await expect(
       page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Tasks", level: 1 }),
+    ).toHaveCount(0);
   });
 }
 
@@ -150,5 +158,7 @@ test("the app opens the Agents view when the last view says so, never the board 
   );
 
   await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Board" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Tasks", level: 1 }),
+  ).toHaveCount(0);
 });

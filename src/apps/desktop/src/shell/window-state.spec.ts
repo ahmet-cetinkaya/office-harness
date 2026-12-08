@@ -198,6 +198,11 @@ describe("window state regions", () => {
     expect(openView(opened, "tasks").shownRegion).toBe("middle");
   });
 
+  test("opening an agent after showing the view keeps the agent region shown", () => {
+    const shown = openView(initialWindowState(), "agents");
+    expect(openAgent(shown, "a").shownRegion).toBe("agent");
+  });
+
   test("a terminal that shows only in the middle region of one region is not shown", () => {
     const opened = openAgent(initialWindowState(), "a");
     const oneRegion = setLayoutMode(opened, "one");
