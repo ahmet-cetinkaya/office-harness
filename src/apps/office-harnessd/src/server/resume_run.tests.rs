@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 use wire::ErrorCode;
 
 use super::{
-    Flow, ResumeResult, STOPPING_MESSAGE, SessionEnd, Started, WakeResult, end_of,
-    fallback_refused_reason, final_wake_result, hold_reason, is_server_stopping, status_of,
+    Flow, ResumeResult, SessionEnd, Started, WakeResult, end_of, fallback_refused_reason,
+    final_wake_result, hold_reason, is_server_stopping, status_of,
 };
 
 fn event_body(result: &ResumeResult, agent_id: AgentId) -> Value {
@@ -113,12 +113,9 @@ fn a_refused_new_session_gives_a_hold_reason_with_the_refusal() {
 
 #[test]
 fn only_the_stopping_refusal_counts_as_the_server_stopping() {
-    assert!(is_server_stopping(ErrorCode::Refused, STOPPING_MESSAGE));
-    assert!(!is_server_stopping(
-        ErrorCode::Refused,
-        "the agent is on hold"
-    ));
-    assert!(!is_server_stopping(ErrorCode::Internal, STOPPING_MESSAGE));
+    assert!(is_server_stopping(ErrorCode::Stopping));
+    assert!(!is_server_stopping(ErrorCode::Refused));
+    assert!(!is_server_stopping(ErrorCode::Internal));
 }
 
 #[test]

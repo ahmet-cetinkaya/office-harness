@@ -14,7 +14,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::{Instant, timeout_at};
 use wire::{ErrorCode, Event, Request, Response};
 
-use super::agent_requests::{AgentGateway, STOPPING_MESSAGE};
+use super::agent_requests::AgentGateway;
 use super::event_hub::EventHub;
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::ScheduleLabels;
@@ -246,8 +246,8 @@ fn is_changed_by_person(code: ErrorCode) -> bool {
 /// True when the fallback start was refused because the server is stopping.
 /// That is no result of the agent: no hold is kept that the person would have
 /// to clear after the restart.
-fn is_server_stopping(code: ErrorCode, refusal: &str) -> bool {
-    matches!(code, ErrorCode::Refused) && refusal == STOPPING_MESSAGE
+fn is_server_stopping(code: ErrorCode) -> bool {
+    matches!(code, ErrorCode::Stopping)
 }
 
 /// Starts the agents one after another and watches each start on a task of
@@ -433,9 +433,7 @@ impl ResumeContext {
         let mut statuses = self.events.subscribe();
         let fresh = match self.fall_back(agent_id, &first).await {
             Ok(fresh) => fresh,
-            Err((code, refusal))
-                if is_changed_by_person(code) || is_server_stopping(code, &refusal) =>
-            {
+            Err((code, _)) if is_changed_by_person(code) || is_server_stopping(code) => {
                 return self.publish(flow, agent_id, &first.settled());
             }
             Err((_, refusal)) => {

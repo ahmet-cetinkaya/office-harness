@@ -38,7 +38,7 @@ fn a_refused_create_gives_its_own_text_and_an_answer_without_a_temp_is_an_error(
 fn a_start_that_ended_at_once_names_its_exit_result_and_a_running_start_names_none() {
     let ended = success(json!({"exit_result": "claude is not signed in"}));
     let running = success(json!({"exit_result": null}));
-    let refused = Response::failure(0, ErrorCode::Refused, "the server is stopping");
+    let refused = Response::failure(0, ErrorCode::Stopping, "the server is stopping");
 
     assert_eq!(
         failed_start(&ended).as_deref(),

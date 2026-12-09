@@ -28,6 +28,8 @@ pub enum ErrorCode {
     Conflict,
     NotFound,
     Refused,
+    /// The server is shutting down and starts no agent.
+    Stopping,
     Internal,
 }
 
@@ -39,6 +41,7 @@ impl ErrorCode {
             Self::Conflict => "conflict",
             Self::NotFound => "not_found",
             Self::Refused => "refused",
+            Self::Stopping => "stopping",
             Self::Internal => "internal",
         }
     }

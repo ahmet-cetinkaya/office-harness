@@ -73,7 +73,7 @@ impl ResumeGateway {
         let id = request.id;
         let starts_cli = request.kind == RESUME_START || request.kind == WAKE_START;
         if starts_cli && self.sweep_gate.wait_until_done().await.is_err() {
-            return Response::failure(id, ErrorCode::Refused, STOPPING_MESSAGE);
+            return Response::failure(id, ErrorCode::Stopping, STOPPING_MESSAGE);
         }
         if request.kind == WAKE_START {
             return match self.wake(&request).await {

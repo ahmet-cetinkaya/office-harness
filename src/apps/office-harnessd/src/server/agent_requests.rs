@@ -283,7 +283,7 @@ impl AgentGateway {
         let starts_cli =
             STARTING_REQUESTS.contains(&request.kind.as_str()) || is_temp_create(&request);
         if starts_cli && self.sweep_gate.wait_until_done().await.is_err() {
-            return Response::failure(id, ErrorCode::Refused, STOPPING_MESSAGE);
+            return Response::failure(id, ErrorCode::Stopping, STOPPING_MESSAGE);
         }
         let gateway = self.clone();
         spawn_blocking(move || gateway.run(&request))
@@ -338,7 +338,7 @@ impl AgentGateway {
             return response.into();
         }
         if refused_while_stopping(&request.kind, self.stopping.load(Ordering::SeqCst)) {
-            return Response::failure(request.id, ErrorCode::Refused, STOPPING_MESSAGE).into();
+            return Response::failure(request.id, ErrorCode::Stopping, STOPPING_MESSAGE).into();
         }
         // Taken after the status order and held to the end of the function,
         // which is after the events are published.
