@@ -35,6 +35,12 @@ const POLL: Duration = Duration::from_millis(50);
 /// the running sweep, short enough to keep the suite fast.
 const SHORT_GRACE_MS: &str = "1000";
 const LONG_GRACE_MS: &str = "3000";
+/// A sweep that outlasts the next due minute of a schedule: the due time is
+/// at least `DUE_MARGIN` and at most a minute plus that margin ahead, and the
+/// run must still be on time, within 90 seconds, once the sweep is over.
+const HELD_GRACE_MS: &str = "75000";
+const DUE_MARGIN_SECONDS: i64 = 8;
+const SWEEP_LIMIT: Duration = Duration::from_secs(120);
 const ZOMBIE_STATE: &str = "Z";
 
 /// Starts the helper in a session of its own. macOS has no `setsid` command,
@@ -718,6 +724,114 @@ async fn a_temp_create_sent_during_the_sweep_starts_no_cli_until_the_sweep_is_ov
         (scenario.pids_in("cli-pids").len() > clis_before).then_some(())
     })
     .await;
+}
+
+/// The next full minute that is at least `DUE_MARGIN_SECONDS` ahead, as the
+/// date and time that a once schedule takes, with the moment itself.
+fn next_due_minute() -> (Value, jiff::Zoned) {
+    let ahead = jiff::Zoned::now()
+        .checked_add(jiff::Span::new().seconds(DUE_MARGIN_SECONDS + 60))
+        .expect("a moment ahead");
+    let due = ahead
+        .with()
+        .second(0)
+        .subsec_nanosecond(0)
+        .build()
+        .expect("a full minute");
+    let repeat = json!({
+        "kind": "once",
+        "date": due.date().to_string(),
+        "time": format!("{:02}:{:02}", due.hour(), due.minute()),
+    });
+    (repeat, due)
+}
+
+#[tokio::test]
+async fn a_schedule_that_falls_due_during_the_sweep_runs_only_after_the_sweep_is_over() {
+    let mut scenario = Scenario::new();
+    let mut server = scenario.spawn();
+    wait_until_started(&scenario.config, 1).await;
+    let mut client = scenario.client().await;
+    set_grace(&mut client, HELD_GRACE_MS).await;
+    scenario
+        .create_and_start(&mut client, "Stubborn", STUBBORN_CLI)
+        .await;
+    let target = scenario.create(&mut client, "Target", QUICK_CLI).await;
+    let marks = scenario.wait_for_stored_processes(1).await;
+    kill_server(&mut server);
+    drop(client);
+
+    let _second = scenario.spawn();
+    wait_until_started(&scenario.config, 2).await;
+    let mut client = scenario.client().await;
+    let plan = client.ask("resume.plan", json!({})).await;
+    assert_eq!(plan["result"], json!({"sweeping": true, "agents": []}));
+    let (repeat, due) = next_due_minute();
+    let saved = client
+        .ask(
+            "schedule.save",
+            json!({
+                "name": "held",
+                "text": "go",
+                "target_agent_id": target,
+                "repeat": repeat,
+                "on": true,
+            }),
+        )
+        .await;
+    assert_eq!(saved["ok"], true, "{saved}");
+    let schedule = saved["result"]["schedule"]["id"].as_str().expect("id");
+
+    let mut was_due_while_sweeping = false;
+    let deadline = Instant::now() + SWEEP_LIMIT;
+    loop {
+        // The history first: a run seen here with the sweep still running
+        // in the plan read after it cannot be a late read.
+        let history = client
+            .ask("schedule.history", json!({"schedule_id": schedule}))
+            .await;
+        let plan = client.ask("resume.plan", json!({})).await;
+        let runs = history["result"]["runs"].as_array().expect("runs").len();
+        if plan["result"]["sweeping"] == false {
+            break;
+        }
+        was_due_while_sweeping |= jiff::Zoned::now() > due;
+        assert_eq!(runs, 0, "a due run waits while the sweep runs: {history}");
+        assert!(
+            Instant::now() < deadline,
+            "the sweep took over {SWEEP_LIMIT:?}"
+        );
+        tokio::time::sleep(POLL).await;
+    }
+
+    assert!(
+        was_due_while_sweeping,
+        "the sweep ended before the due time"
+    );
+    assert_all_gone(&marks);
+    wait_for_run(&mut client, schedule).await;
+}
+
+/// Waits until the history of the schedule holds a run.
+async fn wait_for_run(client: &mut Client, schedule: &str) {
+    let deadline = Instant::now() + SWEEP_LIMIT;
+    loop {
+        let history = client
+            .ask("schedule.history", json!({"schedule_id": schedule}))
+            .await;
+        if !history["result"]["runs"]
+            .as_array()
+            .expect("runs")
+            .is_empty()
+        {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "no run after the sweep: {history}"
+        );
+        tokio::time::sleep(POLL).await;
+    }
 }
 
 #[tokio::test]
