@@ -33,6 +33,12 @@ const REQUEST_FAILED = "The request failed.";
 /** A request's refusal text, or null when the request went through. */
 export type FailureText = string | null;
 
+/** How a reset ended: a refusal text, or the note the server gave. */
+export interface ResetOutcome {
+  failure: FailureText;
+  note: string | null;
+}
+
 /**
  * Owns the list of secrets as the person sees it: names, versions, grants,
  * and the state of the store. It never keeps a value: a typed value is an
@@ -122,8 +128,13 @@ export function createSecretsController(client: CoreClient) {
     revoke: (name: string, agentId: string): Promise<FailureText> =>
       submit(() => service.revoke(name, agentId)),
 
-    reset: (confirmCount: number): Promise<FailureText> =>
-      submit(() => service.reset(confirmCount)),
+    reset: async (confirmCount: number): Promise<ResetOutcome> => {
+      try {
+        return { failure: null, note: await service.reset(confirmCount) };
+      } catch (rejection) {
+        return { failure: describe(rejection), note: null };
+      }
+    },
 
     describeFailure: describe,
   };

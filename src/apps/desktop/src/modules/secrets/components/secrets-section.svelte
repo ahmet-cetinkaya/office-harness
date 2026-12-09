@@ -25,9 +25,11 @@
     controller: SecretsController;
     /** The agents that a grant can name. */
     agents: { id: string; name: string }[];
+    /** Speaks a text through the window's one live region. */
+    onannounce: (text: string) => void;
   }
 
-  let { controller, agents }: Props = $props();
+  let { controller, agents, onannounce }: Props = $props();
 
   const HEADING_ID = "secrets-heading";
   const ERROR_ID = "secrets-error";
@@ -43,6 +45,8 @@
   let replacementValue = $state("");
   let deleting = $state<string | null>(null);
   let isResetting = $state(false);
+  /** What the last reset said about the key it left, or null. */
+  let resetNote = $state<string | null>(null);
   /** The agent picked for a grant, by secret name. */
   let picked = $state<Record<string, string>>({});
   let isBusy = $state(false);
@@ -90,6 +94,7 @@
 
   async function act(work: () => Promise<string | null>): Promise<boolean> {
     isBusy = true;
+    resetNote = null;
     failure = await work();
     isBusy = false;
     return failure === null;
@@ -134,9 +139,16 @@
   }
 
   async function reset(): Promise<void> {
-    if (await act(() => controller.reset(view.secrets.length))) {
-      isResetting = false;
-    }
+    const outcome = await act(async () => {
+      const { failure: resetFailure, note } = await controller.reset(
+        view.secrets.length,
+      );
+      resetNote = note;
+      return resetFailure;
+    });
+    if (!outcome) return;
+    isResetting = false;
+    if (resetNote !== null) onannounce(resetNote);
   }
 </script>
 
@@ -159,6 +171,9 @@
       {storeLine(view.store)}
     {/if}
   </p>
+  {#if resetNote !== null}
+    <p class="text-ui text-fg">{resetNote}</p>
+  {/if}
   {#if snapshot.loadFailure !== null}
     <FailureMessage
       lead="The secrets did not load."
