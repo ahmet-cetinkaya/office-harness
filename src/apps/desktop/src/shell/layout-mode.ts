@@ -12,7 +12,8 @@ export const MIN_REGION = 360;
  * 54 px wall of the mockup, the compact floor, and the row of the pinned
  * label above it. The design brief gave 249 px and 500, the flat floors gave
  * 254 px and 508 (0032/A12), and the floor before the pinned label row gave
- * 282 px and 564.
+ * 282 px and 564. A CEO floor with temps is taller, so it is never pinned
+ * (see `isFloorPinned`).
  */
 export const CEO_PIN_MIN_HEIGHT = 604;
 

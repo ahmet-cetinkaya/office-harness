@@ -4,9 +4,11 @@ import { describe, expect, test } from "bun:test";
 import {
   columnsFor,
   floorLayout,
+  isFloorPinned,
   LEAD_OFFICE_FIXED_PART,
   memberRows,
 } from "./floor-layout";
+import type { Desk } from "./building";
 import { CEO_PIN_MIN_HEIGHT } from "../layout-mode";
 
 const TALL = 900;
@@ -98,5 +100,27 @@ describe("memberRows", () => {
 
   test("gives no row for no desk", () => {
     expect(memberRows([], 3)).toEqual([]);
+  });
+});
+
+describe("isFloorPinned", () => {
+  const tall = floorLayout({ regionWidth: 689, floorAreaHeight: TALL });
+  const short = floorLayout({ regionWidth: 689, floorAreaHeight: 603 });
+  const desk = (tag: Desk["tag"]) => ({ tag }) as Desk;
+
+  test("a CEO floor with no temps is pinned in a tall floor area only", () => {
+    const floor = { kind: "ceo" as const, others: [] };
+    expect(isFloorPinned(tall, floor)).toBe(true);
+    expect(isFloorPinned(short, floor)).toBe(false);
+  });
+
+  test("a CEO floor with a temp scrolls with the other floors at any height", () => {
+    const floor = { kind: "ceo" as const, others: [desk("temp")] };
+    expect(isFloorPinned(tall, floor)).toBe(false);
+    expect(isFloorPinned(short, floor)).toBe(false);
+  });
+
+  test("a team floor is never pinned", () => {
+    expect(isFloorPinned(tall, { kind: "team", others: [] })).toBe(false);
   });
 });

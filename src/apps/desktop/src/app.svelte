@@ -70,9 +70,15 @@
   // write. The write rides the connection and the restore, not the mount: a
   // pre-connection shell (not reachable, unauthorized, version mismatch)
   // sends no request at all, as the office and hierarchy loads hold to below.
-  // What the Office view has to say; the window's one live region speaks it.
+  // What a view has to say (the Office view, a secrets reset); the window's one live region speaks it.
   let officeAnnouncement = $state<string | null>(null);
   let officeAnnouncementCount = $state(0);
+
+  function announce(text: string): void {
+    officeAnnouncement = text;
+    officeAnnouncementCount += 1;
+  }
+
   const lastView = createLastViewWriter(client);
   let isLastViewRestoring = false;
   let isLastViewRestored = $state(false);
@@ -286,10 +292,7 @@
       selectedAgentId={windowStore.state.selectedAgentId}
       onopen={openFrom("desk")}
       onselect={actions.select}
-      onannounce={(text) => {
-        officeAnnouncement = text;
-        officeAnnouncementCount += 1;
-      }}
+      onannounce={announce}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "agents"}
@@ -348,7 +351,7 @@
       {:else if shownView === "safety"}
         <SafetyView controller={panel.hold} />
       {:else}
-        <SettingsView store={panel} />
+        <SettingsView store={panel} onannounce={announce} />
       {/if}
     </div>
   {/if}

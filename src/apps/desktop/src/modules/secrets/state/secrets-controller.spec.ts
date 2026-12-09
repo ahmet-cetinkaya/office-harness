@@ -136,6 +136,33 @@ describe("secrets controller", () => {
     expect(outcome).not.toContain(MARKER);
   });
 
+  test("reset hands back the note of the answer, or null without one", async () => {
+    const note = "the custody mark stayed";
+    const withNote = observe(fakeClient(() => ({ removed: 1, note })).client);
+    const without = observe(fakeClient(() => ({ removed: 1 })).client);
+
+    expect(await withNote.controller.reset(1)).toEqual({
+      failure: null,
+      note,
+    });
+    expect(await without.controller.reset(1)).toEqual({
+      failure: null,
+      note: null,
+    });
+  });
+
+  test("a refused reset hands back the refusal and no note", async () => {
+    const { client } = fakeClient(() => {
+      throw { code: "conflict", message: "the store holds 2 secrets" };
+    });
+    const { controller } = observe(client);
+
+    expect(await controller.reset(1)).toEqual({
+      failure: "the store holds 2 secrets",
+      note: null,
+    });
+  });
+
   test("grant, revoke, delete, and reset send their fields", async () => {
     const { client, requests } = fakeClient();
     const { controller } = observe(client);
