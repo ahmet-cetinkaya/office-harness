@@ -41,6 +41,13 @@ fn hold_on(scope: HoldScope) -> Hold {
     }
 }
 
+fn agent_refusal(agent: u128) -> HoldRefusal {
+    HoldRefusal::Agent {
+        agent_id: id(agent),
+        name: agent.to_string(),
+    }
+}
+
 fn agent_hold(agent: u128) -> Hold {
     hold_on(HoldScope::Agent(id(agent)))
 }
@@ -64,7 +71,7 @@ fn agent_hold_refuses_the_agent_and_its_descendant_as_caller() {
     for caller in [LEAD, MEMBER] {
         assert_eq!(
             hold_refusal(&holds, &rows(), id(caller), None),
-            Some(HoldRefusal::Agent(id(LEAD)))
+            Some(agent_refusal(LEAD))
         );
     }
 }
@@ -75,7 +82,7 @@ fn agent_hold_refuses_actions_on_the_agent_and_its_descendant() {
     for target in [LEAD, MEMBER] {
         assert_eq!(
             hold_refusal(&holds, &rows(), id(OTHER_LEAD), Some(id(target))),
-            Some(HoldRefusal::Agent(id(LEAD)))
+            Some(agent_refusal(LEAD))
         );
     }
 }
@@ -83,10 +90,10 @@ fn agent_hold_refuses_actions_on_the_agent_and_its_descendant() {
 #[test]
 fn agent_hold_refuses_an_ancestor_acting_on_the_held_agent() {
     let refusal = hold_refusal(&[agent_hold(LEAD)], &rows(), id(CEO), Some(id(LEAD)));
-    assert_eq!(refusal, Some(HoldRefusal::Agent(id(LEAD))));
+    assert_eq!(refusal, Some(agent_refusal(LEAD)));
     assert_eq!(
         refusal.unwrap().to_string(),
-        format!("the agent {} is on hold", id(LEAD))
+        format!("the agent {LEAD} is on hold")
     );
 }
 
@@ -106,7 +113,7 @@ fn an_agent_placed_under_a_held_lead_later_is_covered() {
     moved[3].parent_agent_id = Some(id(LEAD));
     assert_eq!(
         hold_refusal(&holds, &moved, id(OTHER_LEAD), None),
-        Some(HoldRefusal::Agent(id(LEAD)))
+        Some(agent_refusal(LEAD))
     );
 }
 

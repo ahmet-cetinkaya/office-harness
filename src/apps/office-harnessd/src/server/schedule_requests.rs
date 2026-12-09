@@ -142,8 +142,10 @@ impl ScheduleGateway {
         if let Some(message) = &handled.disk_failure {
             self.alerts.report_disk_failure(message);
         }
+        let is_unchanged = is_unchanged_save(request, &handled.response, before.as_ref());
         if let Response::Success { result, .. } = &handled.response {
             match requester {
+                Requester::Person if is_unchanged => {}
                 Requester::Person => self.record_person_action(request, result, before),
                 Requester::Agent { id, name } if handled.kept => {
                     self.record_agent_change(*id, name, request, result, before);
@@ -151,7 +153,13 @@ impl ScheduleGateway {
                 Requester::Agent { .. } => {}
             }
         }
-        for event in handled.events.iter().chain(&take_recorded_events()) {
+        // A save that changed nothing makes no record and no notice.
+        let notices = if is_unchanged {
+            &[][..]
+        } else {
+            &handled.events[..]
+        };
+        for event in notices.iter().chain(&take_recorded_events()) {
             self.events.publish(event);
         }
         Answered {
@@ -213,7 +221,8 @@ impl ScheduleGateway {
     /// The schedule that a delete or a Run now names, read before the use
     /// case runs, because a delete takes it away.
     fn read_before(&self, request: &Request) -> Option<Schedule> {
-        if request.kind != DELETE && request.kind != RUN_NOW {
+        let is_edit = request.kind == SAVE && request.fields.contains_key("schedule_id");
+        if request.kind != DELETE && request.kind != RUN_NOW && !is_edit {
             return None;
         }
         let id = schedule_id_of(request.fields.get("schedule_id")?)?;
@@ -292,6 +301,16 @@ impl ScheduleGateway {
             }
         }
     }
+}
+
+/// True for an edit that kept the version it found: nothing changed, so the
+/// person's record and the notice are left out.
+fn is_unchanged_save(request: &Request, response: &Response, before: Option<&Schedule>) -> bool {
+    let (Response::Success { result, .. }, Some(before)) = (response, before) else {
+        return false;
+    };
+    request.kind == SAVE
+        && result["schedule"]["version"].as_u64() == Some(u64::from(before.version))
 }
 
 fn schedule_id_of(value: &Value) -> Option<ScheduleId> {

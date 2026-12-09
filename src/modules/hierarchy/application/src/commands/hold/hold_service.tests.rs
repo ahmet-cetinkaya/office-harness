@@ -1011,7 +1011,7 @@ fn a_scheduled_directive_is_refused_for_a_held_target_and_for_a_held_ancestor() 
         .expect("hold");
     assert_eq!(
         scheduled_refusal_reason(&fixture, MEMBER),
-        format!("the agent {} is on hold", id(MEMBER))
+        format!("the agent {MEMBER} is on hold")
     );
 
     let fixture = self::fixture();
@@ -1021,7 +1021,7 @@ fn a_scheduled_directive_is_refused_for_a_held_target_and_for_a_held_ancestor() 
         .expect("hold");
     assert_eq!(
         scheduled_refusal_reason(&fixture, MEMBER),
-        format!("the agent {} is on hold", id(LEAD))
+        format!("the agent {LEAD} is on hold")
     );
     assert_eq!(scheduled_directive(&fixture, CEO), Ok(()));
 }

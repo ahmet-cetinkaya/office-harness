@@ -32,17 +32,21 @@ pub struct Hold {
 
 /// The reason a hold refuses an agent-made action. The Display text is the
 /// answer the agent reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HoldRefusal {
     Office,
-    Agent(AgentId),
+    /// The held agent, by id and by the name the tree gives it now.
+    Agent {
+        agent_id: AgentId,
+        name: String,
+    },
 }
 
 impl fmt::Display for HoldRefusal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Office => write!(formatter, "the office is on hold"),
-            Self::Agent(agent_id) => write!(formatter, "the agent {agent_id} is on hold"),
+            Self::Agent { name, .. } => write!(formatter, "the agent {name} is on hold"),
         }
     }
 }
@@ -74,7 +78,17 @@ pub fn hold_refusal(
     std::iter::once(caller)
         .chain(target)
         .find_map(|agent_id| held_self_or_ancestor(&held_agents, rows, agent_id))
-        .map(HoldRefusal::Agent)
+        .map(|agent_id| HoldRefusal::Agent {
+            agent_id,
+            name: name_of(rows, agent_id),
+        })
+}
+
+/// The agent's name in the tree, or its id when the tree has no such row.
+fn name_of(rows: &[TreeRow], agent_id: AgentId) -> String {
+    rows.iter()
+        .find(|row| row.agent_id == agent_id)
+        .map_or_else(|| agent_id.to_string(), |row| row.name.clone())
 }
 
 /// The agent itself or the nearest ancestor that is held. The walk is capped

@@ -632,7 +632,7 @@ fn a_reset_whose_custody_mark_stays_is_still_a_reset_and_a_repeat_finishes_it() 
 
     assert_eq!(outcome.removed, 1);
     assert_eq!(
-        outcome.key_left.as_deref(),
+        outcome.note.as_deref(),
         Some(
             "the key is gone, but the store could not note it (the disk is full); reset again to finish"
         )

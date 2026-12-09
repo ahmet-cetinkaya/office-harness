@@ -177,8 +177,9 @@ impl ScheduleService {
                 let mut schedule = edited(existing, input, requester, now);
                 apply_edit_rules(requester, existing, &mut schedule)?;
                 let fields = existing.changed_fields(&schedule);
-                if requester.agent_id().is_some() && fields.is_empty() {
-                    // An agent edit that changes nothing keeps nothing.
+                if fields.is_empty() {
+                    // An edit that changes nothing keeps nothing, for the
+                    // person as for an agent: no new version, no record.
                     return Ok(existing.clone());
                 }
                 (schedule, ChangeKind::Edited, fields)
