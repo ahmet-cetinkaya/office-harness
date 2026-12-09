@@ -60,6 +60,15 @@ pub struct ScheduleSlot {
     taken_at: Timestamp,
 }
 
+/// The directive slots that `reserve_directive` took. Handing it back frees
+/// that reservation's own entries, and no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DirectiveSlot {
+    caller: AgentId,
+    target: AgentId,
+    taken_at: Timestamp,
+}
+
 /// Why `guard` refused an agent action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuardRefusal {
@@ -240,6 +249,42 @@ impl HoldService {
             Ok(_taken_at) => Ok(()),
             Err(refused) => Err(self.refuse(caller, refused)),
         }
+    }
+
+    /// Checks one directive like `guard` does, and returns the slots it took.
+    /// The caller hands the slot to `release_directive` when the target's
+    /// queue then refuses the directive as full, so a late sender in the
+    /// full-queue race keeps no slot (0012/A6).
+    ///
+    /// # Errors
+    /// A `GuardRefusal` with the hold reason, or the limit and its value.
+    pub(crate) fn reserve_directive(
+        &self,
+        caller: AgentId,
+        target: AgentId,
+        rows: &[TreeRow],
+    ) -> Result<DirectiveSlot, GuardRefusal> {
+        match self.decide(
+            caller,
+            AgentAction::Directive { target },
+            Some(target),
+            rows,
+        ) {
+            Ok(taken_at) => Ok(DirectiveSlot {
+                caller,
+                target,
+                taken_at,
+            }),
+            Err(refused) => Err(self.refuse(caller, refused)),
+        }
+    }
+
+    /// Gives back a slot of `reserve_directive` for a directive that the
+    /// queue refused as full.
+    pub(crate) fn release_directive(&self, slot: DirectiveSlot) {
+        self.locked()
+            .windows
+            .release_directive(slot.caller, slot.target, slot.taken_at);
     }
 
     /// Checks one board change by an agent like `guard` does, and returns the

@@ -189,6 +189,16 @@ impl RateWindows {
         Ok(())
     }
 
+    /// Gives back the two directive slots that `try_take` took at `taken_at`
+    /// for a directive to `target` that the queue then refused as full. It
+    /// frees that directive's own entries and no other.
+    pub fn release_directive(&mut self, caller: AgentId, target: AgentId, taken_at: Timestamp) {
+        let taken_millis = taken_at.as_unix_millis();
+        self.directives.release(caller, taken_millis);
+        self.directives_to_target
+            .release((caller, target), taken_millis);
+    }
+
     /// Gives back the board-change slot that `try_take` took at `taken_at`, for
     /// a request that kept nothing, so the window counts kept changes only.
     /// It frees that request's own entry and no other.

@@ -199,12 +199,16 @@ impl DirectiveWriter for RecordingWriter {
 /// A steady clock the test moves by hand.
 struct ManualClock {
     millis: AtomicI64,
+    /// Runs once at the next read, to let a test change the world between
+    /// two steps of one call.
+    on_next_read: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl ManualClock {
     fn new() -> Self {
         Self {
             millis: AtomicI64::new(1_700_000_000_000),
+            on_next_read: Mutex::new(None),
         }
     }
 
@@ -216,6 +220,10 @@ impl ManualClock {
 
 impl DirectiveClock for ManualClock {
     fn steady_now(&self) -> Timestamp {
+        let hook = locked(&self.on_next_read).take();
+        if let Some(hook) = hook {
+            hook();
+        }
         Timestamp::from_unix_millis(self.millis.load(AtomicOrdering::SeqCst))
     }
 }
@@ -1136,7 +1144,7 @@ fn a_directive_that_finds_the_queue_filled_since_its_count_is_refused_and_record
     // The push itself refuses, whatever count an earlier read gave.
     let error = harness
         .handler
-        .accept(family.lead, family.member, "one more")
+        .accept(family.lead, family.member, "one more", None)
         .expect_err("the queue is full");
 
     let reason = format!("the queue of Member is full: {QUEUE_LIMIT} directives wait");
@@ -1503,6 +1511,61 @@ mod hold_guard {
         guarded.harness.set_readiness(Readiness::Ready);
         guarded.harness.deliver_all();
         send("the last slot").expect("one slot is left");
+    }
+
+    #[test]
+    fn a_late_sender_that_finds_the_queue_full_at_the_push_gives_its_slots_back() {
+        let family = family();
+        let one_slot_per_place = u32::try_from(QUEUE_LIMIT).expect("small");
+        let limits = RateLimits {
+            directive: one_slot_per_place,
+            directive_target: one_slot_per_place,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        let (lead, member) = (family.lead, family.member);
+        let (targets, clock) = (guarded.harness.targets, guarded.harness.clock);
+        let handler = Arc::new(guarded.harness.handler);
+        for number in 0..QUEUE_LIMIT - 1 {
+            handler
+                .handle(lead, member, &format!("task {number}"))
+                .expect("within the queue and the limit");
+        }
+        // Another sender takes the last place after this one passed the
+        // queue count and the hold guard, and before its push.
+        let rival = Arc::downgrade(&handler);
+        *locked(&clock.on_next_read) = Some(Box::new(move || {
+            let handler = rival.upgrade().expect("the handler lives");
+            let pushed = handler.queue.push(WaitingDirective {
+                sender: Sender::Agent(lead),
+                target: member,
+                text: "the rival".to_owned(),
+                accepted_at: Timestamp::from_unix_millis(NOW_MILLIS),
+                origin: Origin::Directive,
+                from_temp: false,
+            });
+            assert_eq!(
+                pushed,
+                DirectivePush::Added {
+                    position: QUEUE_LIMIT
+                }
+            );
+        }));
+
+        let refusal = handler
+            .handle(lead, member, "too late")
+            .expect_err("the queue filled before the push");
+        assert!(refusal.to_string().contains("is full"), "{refusal}");
+
+        *locked(&targets.readiness) = Readiness::Ready;
+        for _ in 0..=QUEUE_LIMIT {
+            clock.advance(SETTLE_AFTER_TYPING);
+            handler.deliver_waiting();
+        }
+        handler
+            .handle(lead, member, "after the queue emptied")
+            .expect("the refused directive kept no slot");
     }
 
     #[test]

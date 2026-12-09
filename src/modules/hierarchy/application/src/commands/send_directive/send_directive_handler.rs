@@ -13,7 +13,7 @@ use super::directive_queue::{
     DirectivePush, DirectiveQueue, Origin, QUEUE_LIMIT, REPORT_SHARE, ReportPush, ReportRoom,
     Sender, WaitingDirective,
 };
-use crate::commands::hold::HoldService;
+use crate::commands::hold::{DirectiveSlot, HoldService};
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
@@ -216,26 +216,40 @@ impl SendDirectiveHandler {
         if self.queue.waiting_count(target) >= QUEUE_LIMIT {
             return Err(self.journaled(sender, target, text, self.queue_full(target)));
         }
-        if let Some(hold_guard) = &self.hold_guard {
-            // After every rule above, so a directive the rules refuse or a
-            // stopped target never counts toward a limit (spec A10). The
-            // guard journals no refusal, so the record keeps the target and
-            // the text as sent, like every other refusal here (FR-010).
-            if let Err(refusal) = hold_guard.guard(
+        let slot = self.reserve_slot(sender, target, text, &snapshot.rows)?;
+        self.accept(sender, target, text, slot)
+    }
+
+    /// Takes the hold and rate-limit slots of a directive, when a hold
+    /// guard is set. After every rule above, so a directive the rules refuse
+    /// or a stopped target never counts toward a limit (spec A10). The guard
+    /// journals no refusal, so the record keeps the target and the text as
+    /// sent, like every other refusal here (FR-010).
+    fn reserve_slot(
+        &self,
+        sender: AgentId,
+        target: AgentId,
+        text: &str,
+        rows: &[TreeRow],
+    ) -> Result<Option<DirectiveSlot>, HierarchyApplicationError> {
+        let Some(hold_guard) = &self.hold_guard else {
+            return Ok(None);
+        };
+        match hold_guard.reserve_directive(sender, target, rows) {
+            Ok(slot) => Ok(Some(slot)),
+            Err(refusal) => Err(self.journaled(
                 sender,
-                AgentAction::Directive { target },
-                Some(target),
-                &snapshot.rows,
-            ) {
-                return Err(self.journaled(
-                    sender,
-                    target,
-                    text,
-                    HierarchyApplicationError::Refused(refusal.reason),
-                ));
-            }
+                target,
+                text,
+                HierarchyApplicationError::Refused(refusal.reason),
+            )),
         }
-        self.accept(sender, target, text)
+    }
+
+    fn release_slot(&self, slot: Option<DirectiveSlot>) {
+        if let (Some(slot), Some(hold_guard)) = (slot, &self.hold_guard) {
+            hold_guard.release_directive(slot);
+        }
     }
 
     /// Puts a report in its parent's queue, or types it at once when nothing
@@ -563,6 +577,7 @@ impl SendDirectiveHandler {
         sender: AgentId,
         target: AgentId,
         text: &str,
+        slot: Option<DirectiveSlot>,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
         if self.queue.claim_empty(target, self.clock.steady_now()) {
             if self.targets.readiness(target) == Ok(Readiness::Ready) {
@@ -579,8 +594,12 @@ impl SendDirectiveHandler {
             from_temp: false,
         });
         // The count above was read under another lock; a second sender may
-        // have filled the queue since (0012/FR-004).
+        // have filled the queue since (0012/FR-004). The refused directive
+        // gives its slots back, so it counts toward no limit (0012/A6).
         let DirectivePush::Added { position } = pushed else {
+            if pushed == DirectivePush::Full {
+                self.release_slot(slot);
+            }
             return Err(self.journaled(sender, target, text, self.push_refusal(target, pushed)));
         };
         self.journal.record(sender, target, text, None);
