@@ -400,32 +400,39 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
         width,
         height: CEO_PIN_MIN_HEIGHT + 400,
       });
-      const ceoFloor = page.locator("[data-floor='ceo']");
-      const label = await ceoFloor.locator("[data-pinned-label]").boundingBox();
-      const plants = await ceoFloor.locator("[data-plant]").all();
-      expect(plants).toHaveLength(2);
-      for (const plant of plants) {
-        const plantBox = (await plant.boundingBox())!;
-        const isApartHorizontally =
-          label!.x + label!.width <= plantBox.x ||
-          plantBox.x + plantBox.width <= label!.x;
-        const isApartVertically =
-          label!.y + label!.height <= plantBox.y ||
-          plantBox.y + plantBox.height <= label!.y;
-        expect(isApartHorizontally || isApartVertically).toBe(true);
-      }
+      // A resize reaches the pin state and the floor width through an
+      // observer, a frame after the viewport changes. The measure is read
+      // again until the layout it measures has settled.
+      await expect(async () => {
+        const ceoFloor = page.locator("[data-floor='ceo']");
+        const label = await ceoFloor
+          .locator("[data-pinned-label]")
+          .boundingBox();
+        const plants = await ceoFloor.locator("[data-plant]").all();
+        expect(plants).toHaveLength(2);
+        for (const plant of plants) {
+          const plantBox = (await plant.boundingBox())!;
+          const isApartHorizontally =
+            label!.x + label!.width <= plantBox.x ||
+            plantBox.x + plantBox.width <= label!.x;
+          const isApartVertically =
+            label!.y + label!.height <= plantBox.y ||
+            plantBox.y + plantBox.height <= label!.y;
+          expect(isApartHorizontally || isApartVertically).toBe(true);
+        }
 
-      // The CEO floor holds its office and no empty member grid: it is no
-      // wider than 3 member columns and its centre is the card's centre.
-      const floor = (await ceoFloor
-        .locator(":scope > div")
-        .last()
-        .boundingBox())!;
-      const card = (await ceoFloor.boundingBox())!;
-      expect(floor.width).toBeLessThanOrEqual(3 * 141);
-      expect(
-        Math.abs(floor.x + floor.width / 2 - (card.x + card.width / 2)),
-      ).toBeLessThanOrEqual(1);
+        // The CEO floor holds its office and no empty member grid: it is no
+        // wider than 3 member columns and its centre is the card's centre.
+        const floor = (await ceoFloor
+          .locator(":scope > div")
+          .last()
+          .boundingBox())!;
+        const card = (await ceoFloor.boundingBox())!;
+        expect(floor.width).toBeLessThanOrEqual(3 * 141);
+        expect(
+          Math.abs(floor.x + floor.width / 2 - (card.x + card.width / 2)),
+        ).toBeLessThanOrEqual(1);
+      }).toPass();
     }
   });
 
