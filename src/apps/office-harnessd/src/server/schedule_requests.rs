@@ -305,6 +305,9 @@ impl ScheduleGateway {
 
 /// True for an edit that kept the version it found: nothing changed, so the
 /// person's record and the notice are left out.
+/// `before` and the answer are read under one `lock_schedules` guard in `run`,
+/// which every schedule writer takes, so no other edit can move the version
+/// between the two reads.
 fn is_unchanged_save(request: &Request, response: &Response, before: Option<&Schedule>) -> bool {
     let (Response::Success { result, .. }, Some(before)) = (response, before) else {
         return false;
