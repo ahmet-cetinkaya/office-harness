@@ -10,6 +10,7 @@ import {
   lastReadText,
   nameProblem,
   NAME_PROBLEM,
+  readResetNote,
   readSecretsView,
   resetQuestion,
   storeLine,
@@ -120,6 +121,15 @@ describe("the words of the dialog", () => {
     expect(grantStatus(SECRET, { ...held, lastReadVersion: 1 })).toBe(
       "read version 1, behind (current 2)",
     );
+  });
+
+  test("a reset note is the text of the answer, or null", () => {
+    expect(readResetNote({ removed: 1, note: "the mark stayed" })).toBe(
+      "the mark stayed",
+    );
+    expect(readResetNote({ removed: 1 })).toBeNull();
+    expect(readResetNote({ removed: 1, note: "" })).toBeNull();
+    expect(readResetNote(undefined)).toBeNull();
   });
 
   test("the reset question counts the secrets", () => {

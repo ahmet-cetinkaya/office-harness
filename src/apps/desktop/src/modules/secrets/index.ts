@@ -4,6 +4,7 @@ export {
   createSecretsController,
   INITIAL_SECRETS,
   type FailureText,
+  type ResetOutcome,
   type SecretsController,
   type SecretsSnapshot,
 } from "./state/secrets-controller";

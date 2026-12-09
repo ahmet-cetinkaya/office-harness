@@ -83,6 +83,8 @@ export interface ResumeSeed {
 /** What `secret.list` answers with when the page opens (0026). */
 export interface SecretsSeed {
   store?: { state: string; custody?: string; locked_reason?: string };
+  /** The note a reset answers with when the custody mark stays. */
+  resetNote?: string;
   secrets?: {
     name: string;
     version: number;
@@ -538,6 +540,7 @@ export async function installMockCore(
       secretStore: structuredClone(
         mock.office?.secrets?.store ?? { state: "empty" },
       ) as Record<string, unknown>,
+      secretsResetNote: mock.office?.secrets?.resetNote ?? null,
       secrets: (mock.office?.secrets?.secrets ?? []).map((seed) => ({
         updated_at: 1,
         created_at: 1,
@@ -2605,7 +2608,9 @@ export async function installMockCore(
           office.secrets = [];
           office.secretStore = { state: "empty" };
           pushEvent({ type: "secret.changed", cause: "reset" });
-          return { removed };
+          return office.secretsResetNote === null
+            ? { removed }
+            : { removed, note: office.secretsResetNote };
         }
         case "hold.list":
           return structuredClone(office.holds);

@@ -170,6 +170,12 @@ export function firstSaveProblem(name: string, value: string): string | null {
   return nameProblem(name) ?? valueProblem(value);
 }
 
+/** The note of a reset answer, or null when the reset left nothing to say. */
+export function readResetNote(answer: unknown): string | null {
+  const { note } = asRecord(answer);
+  return typeof note === "string" && note !== "" ? note : null;
+}
+
 export function resetQuestion(count: number): string {
   return count === 1
     ? "This removes the 1 saved secret and its key."

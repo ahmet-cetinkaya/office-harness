@@ -244,6 +244,29 @@ test.describe("the Secrets section", () => {
     await expectNoSeriousViolations(page);
   });
 
+  test("a reset that leaves the custody mark shows the note and speaks it", async ({
+    page,
+  }) => {
+    const note = "the custody mark could not be cleared; reset again";
+    const section = await openSecrets(page, {
+      store: {
+        state: "locked",
+        custody: "os_keyring",
+        locked_reason: "the keyring is locked",
+      },
+      secrets: [{ name: "A_KEY", version: 1 }],
+      resetNote: note,
+    });
+
+    await section.getByRole("button", { name: "Reset…" }).click();
+    await section.getByRole("button", { name: "Reset the store" }).click();
+
+    await expect(section.getByText(note)).toBeVisible();
+    await expect(
+      page.locator('[aria-live="polite"]', { hasText: note }),
+    ).toHaveCount(1);
+  });
+
   test("a ready store with no secret offers the reset again for a key that was kept", async ({
     page,
   }) => {

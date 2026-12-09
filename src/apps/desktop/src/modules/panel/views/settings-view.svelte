@@ -10,9 +10,11 @@
 
   interface Props {
     store: PanelStore;
+    /** Speaks a text through the window's one live region. */
+    onannounce: (text: string) => void;
   }
 
-  let { store }: Props = $props();
+  let { store, onannounce }: Props = $props();
 
   const HEADING_ID = "settings-heading";
 
@@ -33,7 +35,7 @@
     Settings
   </h1>
   <IdleSleepSection controller={store.sleep} />
-  <SecretsSection controller={store.secrets} {agents} />
+  <SecretsSection controller={store.secrets} {agents} {onannounce} />
   <HookStatusSection controller={store.hookStatus} />
   <WorktreeDependenciesSection controller={store.worktreeDependencies} />
   <ShortcutsSection client={store.office.client} />
