@@ -35,6 +35,8 @@ const SAMPLES = 10;
 const NEEDS_YOU_SAMPLES = 20;
 const DESKTOP = { width: 1280, height: 720 };
 const PHONE = { width: 360, height: 800 };
+/** How long the layout may take to settle after a resize before a measure fails. */
+const LAYOUT_SETTLE_TIMEOUT_MS = 5_000;
 
 const TEAM_NAMES = ["docs", "mobile", "billing"];
 const MOBILE_LEAD = agentId(5);
@@ -456,7 +458,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
         expect(
           Math.abs(floor.x + floor.width / 2 - (card.x + card.width / 2)),
         ).toBeLessThanOrEqual(1);
-      }).toPass();
+      }).toPass({ timeout: LAYOUT_SETTLE_TIMEOUT_MS });
     }
   });
 

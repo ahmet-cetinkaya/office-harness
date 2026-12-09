@@ -263,7 +263,9 @@ test.describe("the Secrets section", () => {
 
     await expect(section.getByText(note)).toBeVisible();
     await expect(
-      page.locator('[aria-live="polite"]', { hasText: note }),
+      page.locator("p.sr-only[aria-live='polite']:not([role='status'])", {
+        hasText: note,
+      }),
     ).toHaveCount(1);
   });
 

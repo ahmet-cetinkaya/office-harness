@@ -110,7 +110,7 @@ describe("sleep controller wake", () => {
 
   test("another refusal shows the server's text", async () => {
     const { controller } = await watched(() => {
-      throw { code: "refused", message: "the server is stopping" };
+      throw { code: "stopping", message: "the server is stopping" };
     });
     await controller.wake("ada");
     expect(controller.snapshot.wakes.ada).toEqual({

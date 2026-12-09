@@ -227,6 +227,15 @@ impl World {
             .unwrap_or(Value::Null)
     }
 
+    /// The kept changes of a schedule, as its history lists them.
+    async fn changes(&mut self, id: &str) -> Value {
+        let answer = self
+            .client
+            .ask("schedule.history", json!({"schedule_id": id}))
+            .await;
+        answer["result"]["changes"].clone()
+    }
+
     async fn history(&mut self, id: &str) -> Vec<Value> {
         let answer = self
             .client
@@ -420,7 +429,10 @@ async fn a_save_that_changes_nothing_adds_no_entry_and_no_notice() {
     let mut world = World::open().await;
     let agent = world.ready_agent("Ana").await;
     let id = world.saved("nightly", &agent, "go", every_hours(4)).await;
-    let before = world.actions_of(&agent).await.len();
+    let mut watcher = world.office.client().await;
+    let actions_before = world.actions_of(&agent).await.len();
+    let stored_before = world.schedule(&id).await;
+    let changes_before = world.changes(&id).await;
 
     let again = world
         .client
@@ -438,7 +450,22 @@ async fn a_save_that_changes_nothing_adds_no_entry_and_no_notice() {
         .await;
 
     assert_eq!(again["ok"], true, "{again}");
-    assert_eq!(world.actions_of(&agent).await.len(), before);
+    assert_eq!(world.actions_of(&agent).await.len(), actions_before);
+    assert_eq!(world.schedule(&id).await, stored_before);
+    assert_eq!(world.changes(&id).await, changes_before);
+    // Events reach the watcher in order, so the notice of a later real
+    // change is the first one it sees only when the no-op sent none.
+    let switched = world
+        .client
+        .ask("schedule.switch", json!({"schedule_id": id, "on": false}))
+        .await;
+    assert_eq!(switched["ok"], true, "{switched}");
+    let first_notice = watcher.next_event("schedule.changed").await;
+    assert_eq!(first_notice["schedule"]["on"], false, "{first_notice}");
+    assert_ne!(
+        first_notice["schedule"]["version"], stored_before["version"],
+        "{first_notice}"
+    );
     world.stop().await;
 }
 

@@ -370,7 +370,7 @@ The route is the only HTTP route besides the health check and the WebSocket upgr
 - **No outside connections (0001/FR-005).** No crate depends on an HTTP client. Only `desktop` opens a socket, and only to loopback.
 - **Secrets stay out of every store (0026).** A secret value is sealed with a store key from the OS keyring (or a key file), is cleared from memory when dropped, and is replaced by `[secret NAME]` in stored output and command lines.
 - **Logs** hold ids, status, and error kinds. They never hold the token, terminal output, prompts, secrets, or environment values.
-- **Error contract.** Every failed request returns `{"ok":false,"error":{"code","message"}}` with one of the codes `invalid`, `conflict`, `not_found`, `refused`, or `internal`. The message names the field or entry at fault.
+- **Error contract.** Every failed request returns `{"ok":false,"error":{"code","message"}}` with one of the codes `invalid`, `conflict`, `not_found`, `refused`, `stopping`, or `internal`. The message names the field or entry at fault. `stopping` answers a request that would start an agent CLI while the server is stopping; the caller must not read it as a result of the agent.
 
 ## CQRS Organization
 
