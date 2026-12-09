@@ -303,7 +303,8 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
     { id: "project-beta", name: "Beta", folder: "/work/beta" },
   ];
 
-  function crowdedOffice() {
+  /** A CEO floor with a temp does not pin, so the pin tests leave it out. */
+  function crowdedOffice({ hasCeoTemp = true } = {}) {
     const office = company({ teamSizes: [8, 8, 8], looseAgents: 2 });
     const agents = office.agents.map((entry) =>
       entry.id === CEO_ID ? { ...entry, project_id: PROJECTS[0].id } : entry,
@@ -312,7 +313,10 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
       temp: { objective: "Help the CEO", creator: CEO_ID },
       project_id: PROJECTS[0].id,
     });
-    return { agents: [...agents, temp], hierarchy: office.hierarchy };
+    return {
+      agents: hasCeoTemp ? [...agents, temp] : agents,
+      hierarchy: office.hierarchy,
+    };
   }
 
   async function ceoFloorOffset(page: Page): Promise<number> {
@@ -365,7 +369,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
   test("the CEO floor stays in view at the pin height and scrolls with the floors 1 px under it", async ({
     page,
   }) => {
-    const { agents, hierarchy } = crowdedOffice();
+    const { agents, hierarchy } = crowdedOffice({ hasCeoTemp: false });
     await page.setViewportSize(DESKTOP);
     await openWindow(page, { agents, projects: PROJECTS, hierarchy });
     const chrome =
@@ -389,10 +393,30 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
     }
   });
 
-  test("the pinned label does not touch a plant, and the CEO floor is compact and centred, at each width", async ({
+  test("a CEO floor with a temp scrolls with the floors at the pin height", async ({
     page,
   }) => {
     const { agents, hierarchy } = crowdedOffice();
+    await page.setViewportSize(DESKTOP);
+    await openWindow(page, { agents, projects: PROJECTS, hierarchy });
+    const chrome =
+      DESKTOP.height -
+      (await page
+        .locator("[data-scroll-area]")
+        .evaluate((area) => area.clientHeight));
+
+    await page.setViewportSize({
+      width: DESKTOP.width,
+      height: CEO_PIN_MIN_HEIGHT + chrome,
+    });
+    await expect(page.locator("[data-pinned-label]")).toHaveCount(0);
+    await expect.poll(() => ceoFloorOffset(page)).toBeLessThan(-1);
+  });
+
+  test("the pinned label does not touch a plant, and the CEO floor is compact and centred, at each width", async ({
+    page,
+  }) => {
+    const { agents, hierarchy } = crowdedOffice({ hasCeoTemp: false });
     await openWindow(page, { agents, projects: PROJECTS, hierarchy });
 
     for (const width of [DESKTOP.width, 900, 700]) {

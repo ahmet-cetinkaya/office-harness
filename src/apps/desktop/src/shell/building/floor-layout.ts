@@ -15,7 +15,7 @@ export const FLOOR_INSET = 24;
 /** What a lead office beside the member rows takes before any member column. */
 export const LEAD_OFFICE_FIXED_PART = FLOOR_INSET + LEAD_OFFICE_WIDTH;
 
-import type { FloorKind } from "./building";
+import type { Floor, FloorKind } from "./building";
 
 export interface FloorLayoutInput {
   /** The width of the middle region in CSS px. */
@@ -52,6 +52,19 @@ export function floorLayout(input: FloorLayoutInput): FloorLayout {
     openColumns,
     isCeoPinned: floorAreaHeight >= CEO_PIN_MIN_HEIGHT,
   };
+}
+
+/**
+ * True when this floor stays in view while the floor area scrolls. Temps stack
+ * in rows below the CEO's office, so a CEO floor with temps is taller than
+ * half of the pin height and scrolls with the other floors instead.
+ */
+export function isFloorPinned(
+  layout: FloorLayout,
+  floor: Pick<Floor, "kind" | "others">,
+): boolean {
+  if (floor.kind !== "ceo" || !layout.isCeoPinned) return false;
+  return !floor.others.some((desk) => desk.tag === "temp");
 }
 
 /**

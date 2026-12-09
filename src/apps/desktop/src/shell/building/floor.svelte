@@ -13,6 +13,7 @@
   import {
     CEO_FLOOR_WIDTH,
     columnsFor,
+    isFloorPinned,
     LEAD_OFFICE_WIDTH,
     MEMBER_COLUMN_WIDTH,
     type FloorLayout,
@@ -84,7 +85,7 @@
   const officeName = $derived(OFFICE_NAME[floor.kind] ?? null);
   const caption = $derived(floorCaption(floor));
   const columns = $derived(columnsFor(layout, floor.kind));
-  const isPinned = $derived(floor.kind === "ceo" && layout.isCeoPinned);
+  const isPinned = $derived(isFloorPinned(layout, floor));
   const isCeoFloor = $derived(floor.kind === "ceo");
   // The CEO floor is compact, so its office takes the whole floor instead of
   // sitting beside member rows.
