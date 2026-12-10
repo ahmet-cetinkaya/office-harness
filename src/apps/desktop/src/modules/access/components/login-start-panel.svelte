@@ -17,6 +17,14 @@
   let failure = $state<string | null>(null);
   let statusFailure = $state<string | null>(null);
   let isDismissed = $state(false);
+  // True once this window registered the server: the banner then confirms it
+  // and offers only Close. A server registered before the window opened gets
+  // no banner, as there is nothing to do.
+  let isRegisteredHere = $state(false);
+  const isShown = $derived(
+    !isDismissed &&
+      (isRegisteredHere || isRegistered === false || statusFailure !== null),
+  );
 
   const statusText = $derived(
     isRegistered === null
@@ -42,6 +50,7 @@
     try {
       await client.registerLoginStart();
       isRegistered = true;
+      isRegisteredHere = true;
     } catch (rejection) {
       failure = toCoreRequestError(rejection).message;
     } finally {
@@ -54,7 +63,7 @@
 
 <!-- A banner at the top of the middle card, in the main region, so that it
   covers no control; "Not now" hides it until the next start. -->
-{#if !isDismissed}
+{#if isShown}
   <section
     aria-labelledby="login-start-heading"
     class="flex flex-col items-start gap-2 border-b border-hair bg-s1 px-3 py-2.5"
@@ -77,20 +86,32 @@
       <FailureMessage lead="The server was not registered." message={failure} />
     {/if}
     <div class="flex gap-2">
-      <Button
-        size="compact"
-        onclick={() => void register()}
-        disabled={isRegistering}
-      >
-        {isRegistering ? "Registering the server" : "Start the server at login"}
-      </Button>
-      <Button
-        size="compact"
-        variant="secondary"
-        onclick={() => (isDismissed = true)}
-      >
-        Not now
-      </Button>
+      {#if isRegisteredHere}
+        <Button
+          size="compact"
+          variant="secondary"
+          onclick={() => (isDismissed = true)}
+        >
+          Close
+        </Button>
+      {:else}
+        <Button
+          size="compact"
+          onclick={() => void register()}
+          disabled={isRegistering}
+        >
+          {isRegistering
+            ? "Registering the server"
+            : "Start the server at login"}
+        </Button>
+        <Button
+          size="compact"
+          variant="secondary"
+          onclick={() => (isDismissed = true)}
+        >
+          Not now
+        </Button>
+      {/if}
     </div>
   </section>
 {/if}

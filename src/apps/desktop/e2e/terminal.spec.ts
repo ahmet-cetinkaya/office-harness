@@ -179,6 +179,59 @@ test("a stopped agent shows its last output and takes no input", async ({
   expect(await sentInputs(page)).toEqual([]);
 });
 
+test("a stopped agent that never ran says so instead of a terminal problem", async ({
+  page,
+}) => {
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    office: {
+      agents: [{ ...runningAgent(), status: "stopped" }],
+      neverRunAgentIds: [AGENT_ID],
+    },
+  });
+  await page.goto("/");
+  await openView(page, "Agents");
+  await page.getByRole("button", { name: "Ada, stopped" }).click();
+
+  await expect(
+    page.getByText("The agent has not run yet. Start it to see its terminal."),
+  ).toBeVisible();
+  await expect(page.getByText("The terminal has a problem.")).toHaveCount(0);
+});
+
+test("a resize keeps the last output of a stopped agent without a problem", async ({
+  page,
+}) => {
+  await page.setViewportSize(TALL_WINDOW);
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    office: {
+      agents: [{ ...runningAgent(), status: "stopped" }],
+      snapshots: { [AGENT_ID]: "saved output" },
+    },
+  });
+  await page.goto("/");
+  await openView(page, "Agents");
+  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await page.locator(".xterm").scrollIntoViewIfNeeded();
+  await expect(page.locator(RENDERED_ROWS)).toContainText("saved output");
+  const rowsBefore = await page.locator(`${RENDERED_ROWS} > div`).count();
+
+  await page.setViewportSize(MEDIUM_WINDOW);
+
+  // The terminal refits to the shorter window before the checks below.
+  await expect
+    .poll(() => page.locator(`${RENDERED_ROWS} > div`).count())
+    .toBeLessThan(rowsBefore);
+  await expect(
+    page.getByText(
+      "The agent is stopped. The terminal shows the output of its last session.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("The agent has not run yet.")).toHaveCount(0);
+  await expect(page.getByText("The terminal has a problem.")).toHaveCount(0);
+});
+
 test("Tab moves past the terminal of a stopped agent", async ({ page }) => {
   await installMockCore(page, {
     initialState: { status: "connected" },

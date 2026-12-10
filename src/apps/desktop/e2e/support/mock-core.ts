@@ -133,6 +133,8 @@ export interface OfficeSeed {
   hierarchy?: HierarchyTree;
   /** The text of the snapshot frame that follows `terminal.attach`. */
   snapshots?: Record<string, string>;
+  /** Agents that never ran: `terminal.attach` answers `not_found`. */
+  neverRunAgentIds?: string[];
   /** The `focus_shortcut` setting. The server's default when left out. */
   focusShortcut?: string;
   /** The `app_shortcuts` setting: the person's shortcut changes as JSON. */
@@ -2329,12 +2331,24 @@ export async function installMockCore(
         }
         case "terminal.attach": {
           const agent = findAgent(fields.agent_id);
+          if (mock.office?.neverRunAgentIds?.includes(agent.id)) {
+            return refuse(
+              "not_found",
+              `agent ${agent.id} has no running terminal and no saved output`,
+            );
+          }
           const text = mock.office?.snapshots?.[agent.id] ?? "";
           setTimeout(() => pushTerminalFrame(1, agent.id, text), 0);
           return null;
         }
+        case "terminal.resize": {
+          const agent = findAgent(fields.agent_id);
+          if (agent.status === "stopped") {
+            return refuse("not_found", `agent ${agent.id} is not running`);
+          }
+          return null;
+        }
         case "terminal.input":
-        case "terminal.resize":
         case "terminal.detach":
           return null;
         case "board.list":

@@ -36,17 +36,34 @@ test("says that the server does not start at login yet, and registers it", async
   await expect(
     page.getByText("The server starts when you log in."),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Start the server at login" }),
+  ).toHaveCount(0);
   const calls = await page.evaluate(() => window.__mockCore.calls);
   expect(calls.map((call) => call.command)).toContain("register_login_start");
   await expectNoAccessibilityViolations(page);
+
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Server at login" }),
+  ).toHaveCount(0);
 });
 
-test("shows an already registered server as registered", async ({ page }) => {
+test("shows no banner for a server that is already registered", async ({
+  page,
+}) => {
   await openConnected(page, { registered: true });
 
+  await expect
+    .poll(async () =>
+      (await page.evaluate(() => window.__mockCore.calls)).map(
+        (call) => call.command,
+      ),
+    )
+    .toContain("login_start_status");
   await expect(
-    page.getByText("The server starts when you log in."),
-  ).toBeVisible();
+    page.getByRole("heading", { name: "Server at login" }),
+  ).toHaveCount(0);
 });
 
 test("says in text when the registration failed", async ({ page }) => {
