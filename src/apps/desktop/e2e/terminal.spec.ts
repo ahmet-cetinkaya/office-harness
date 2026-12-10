@@ -179,6 +179,26 @@ test("a stopped agent shows its last output and takes no input", async ({
   expect(await sentInputs(page)).toEqual([]);
 });
 
+test("a stopped agent that never ran says so instead of a terminal problem", async ({
+  page,
+}) => {
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    office: {
+      agents: [{ ...runningAgent(), status: "stopped" }],
+      neverRunAgentIds: [AGENT_ID],
+    },
+  });
+  await page.goto("/");
+  await openView(page, "Agents");
+  await page.getByRole("button", { name: "Ada, stopped" }).click();
+
+  await expect(
+    page.getByText("The agent has not run yet. Start it to see its terminal."),
+  ).toBeVisible();
+  await expect(page.getByText("The terminal has a problem.")).toHaveCount(0);
+});
+
 test("Tab moves past the terminal of a stopped agent", async ({ page }) => {
   await installMockCore(page, {
     initialState: { status: "connected" },

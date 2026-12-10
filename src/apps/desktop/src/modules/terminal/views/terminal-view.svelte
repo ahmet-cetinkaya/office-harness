@@ -57,6 +57,8 @@
   // The shell sets this on the root from the system theme.
   const LIGHT_THEME = "light";
   const HELP_ID = "terminal-help";
+  /** The answer to an attach when a stopped agent has no saved output. */
+  const NOT_FOUND = "not_found";
   const FUNCTION_KEY = /^F\d{1,2}$/;
   // The mockup's terminal: 12px text on an 18px line.
   const FONT_SIZE_PX = 12;
@@ -69,6 +71,8 @@
   );
   let hasDroppedOutput = $state(false);
   let problem = $state<string | null>(null);
+  /** True when the agent is stopped and has no session to show yet. */
+  let hasNeverRun = $state(false);
   const isAsleep = $derived(status === ASLEEP_STATUS && sleep !== undefined);
   let terminalInput = $state<HTMLTextAreaElement | null>(null);
 
@@ -116,7 +120,14 @@
 
     function report(request: Promise<unknown>): void {
       request.catch((failure: unknown) => {
-        problem = toCoreRequestError(failure).message;
+        const error = toCoreRequestError(failure);
+        // A stopped agent that never ran has no output to show; that is a
+        // state, not a fault of the terminal.
+        if (!isRunning && error.code === NOT_FOUND) {
+          hasNeverRun = true;
+          return;
+        }
+        problem = error.message;
       });
     }
 
@@ -322,6 +333,8 @@
   >
     {#if isAsleep}
       The agent is asleep. The terminal shows the output of its last session.
+    {:else if !isRunning && hasNeverRun}
+      The agent has not run yet. Start it to see its terminal.
     {:else if !isRunning}
       The agent is stopped. The terminal shows the output of its last session.
     {:else if hasShortcuts}
