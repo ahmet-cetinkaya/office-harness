@@ -120,15 +120,19 @@
 
     function report(request: Promise<unknown>): void {
       request.catch((failure: unknown) => {
-        const error = toCoreRequestError(failure);
-        // A stopped agent that never ran has no output to show; that is a
-        // state, not a fault of the terminal.
-        if (!isRunning && error.code === NOT_FOUND) {
-          hasNeverRun = true;
-          return;
-        }
-        problem = error.message;
+        problem = toCoreRequestError(failure).message;
       });
+    }
+
+    function showAttachFailure(failure: unknown): void {
+      const error = toCoreRequestError(failure);
+      // A stopped agent that never ran has no output to show; that is a
+      // state, not a fault of the terminal.
+      if (!isRunning && error.code === NOT_FOUND) {
+        hasNeverRun = true;
+        return;
+      }
+      problem = error.message;
     }
 
     const input = createInputQueue(
@@ -151,6 +155,8 @@
     }
 
     function requestResize(cols: number, rows: number): void {
+      // The server has no terminal to resize for an agent that is not running.
+      if (!isRunning) return;
       report(
         client.sendRequest("terminal.resize", {
           agent_id: agentId,
@@ -285,7 +291,7 @@
     });
     const observer = new ResizeObserver(scheduleFit);
     observer.observe(host);
-    report(attach());
+    attach().catch(showAttachFailure);
 
     return () => {
       isDisposed = true;

@@ -2341,8 +2341,14 @@ export async function installMockCore(
           setTimeout(() => pushTerminalFrame(1, agent.id, text), 0);
           return null;
         }
+        case "terminal.resize": {
+          const agent = findAgent(fields.agent_id);
+          if (agent.status === "stopped") {
+            return refuse("not_found", `agent ${agent.id} is not running`);
+          }
+          return null;
+        }
         case "terminal.input":
-        case "terminal.resize":
         case "terminal.detach":
           return null;
         case "board.list":
