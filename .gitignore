@@ -7,7 +7,20 @@ src/apps/desktop/test-results/
 src/apps/desktop/src-tauri/gen/
 src/apps/desktop/src-tauri/bindings/
 
-# Empty sandbox mount targets that tools create under src/
+# Empty, read-only mount targets that a tool sandbox creates for the paths
+# it protects. They are never project files.
+/.bash_profile
+/.bashrc
+/.claude/
+/.gitconfig
+/.gitmodules
+/.idea
+/.mcp.json
+/.profile
+/.ripgreprc
+/.vscode
+/.zprofile
+/.zshrc
 src/**/.claude/
 src/**/.mcp.json
 
