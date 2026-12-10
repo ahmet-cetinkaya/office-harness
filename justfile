@@ -4,7 +4,8 @@
 # the Linux job in .github/workflows/ci.yml, in the same order. Run `just` to
 # list the recipes.
 
-set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+[windows]
+set shell := ["powershell.exe", "-NoLogo", "-Command"]
 
 # List the recipes
 default:
@@ -15,17 +16,17 @@ setup:
     bun install --frozen-lockfile
 
 # Build the server program that the desktop app needs
-[working-directory: 'src/apps/desktop']
+[working-directory('src/apps/desktop')]
 sidecar:
     bun scripts/prepare-sidecar.ts
 
 # Run the desktop app in development mode
-[working-directory: 'src/apps/desktop']
+[working-directory('src/apps/desktop')]
 dev: sidecar
     bun run tauri dev
 
 # Build the desktop app without installers
-[working-directory: 'src/apps/desktop']
+[working-directory('src/apps/desktop')]
 build:
     bun run tauri build --no-bundle
 
@@ -37,17 +38,17 @@ test-rust: sidecar
     cargo test --workspace
 
 # Run the webview unit tests
-[working-directory: 'src/apps/desktop']
+[working-directory('src/apps/desktop')]
 test-web:
     bun test src
 
 # Install the Chromium browser and its system packages for Playwright
-[working-directory: 'src/apps/desktop']
+[working-directory('src/apps/desktop')]
 e2e-install:
     bunx playwright install --with-deps chromium
 
 # Run the Playwright tests (run e2e-install once first)
-[working-directory: 'src/apps/desktop']
+[working-directory('src/apps/desktop')]
 e2e:
     bun run e2e
 
@@ -65,7 +66,7 @@ boundaries:
     bash scripts/check-boundaries.sh
 
 # Type-check, lint, and format-check the webview
-[working-directory: 'src/apps/desktop']
+[working-directory('src/apps/desktop')]
 lint-web:
     bun run check
     bun run lint
@@ -76,7 +77,7 @@ fmt: fmt-web
     cargo fmt --all
 
 # Format the webview code
-[working-directory: 'src/apps/desktop']
+[working-directory('src/apps/desktop')]
 fmt-web:
     bunx prettier --write .
 
