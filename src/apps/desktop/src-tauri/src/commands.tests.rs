@@ -29,7 +29,7 @@ fn webview_commands() -> Vec<String> {
 }
 
 #[test]
-fn the_webview_capability_grants_exactly_the_listed_commands_notifications_and_the_theme_event() {
+fn the_webview_capability_grants_the_listed_commands_and_the_built_in_reads() {
     let capability: Value =
         serde_json::from_str(include_str!("../capabilities/default.json")).expect("valid json");
     let mut granted: Vec<String> = capability["permissions"]
@@ -43,12 +43,14 @@ fn the_webview_capability_grants_exactly_the_listed_commands_notifications_and_t
         .map(|command| permission_for(command))
         // The webview reads the window theme and listens to its event
         // (`tauri://theme-changed`). Tauri 2 has no per-event scope for listen,
-        // so both listen permissions are granted whole.
+        // so both listen permissions are granted whole. The About view reads
+        // the app version (0042/FR-002).
         .chain(
             [
                 "core:event:allow-listen",
                 "core:event:allow-unlisten",
                 "core:window:allow-theme",
+                "core:app:allow-version",
                 "notification:default",
             ]
             .map(str::to_owned),

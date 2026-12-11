@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The links of the About view (0042). The core opens an address in the
+//! system browser only when it points into the repository on GitHub, so the
+//! webview cannot make the system open any other address or a local file.
+
+use tauri::Url;
+use thiserror::Error;
+
+const REPOSITORY_HOST: &str = "github.com";
+const REPOSITORY_OWNER: &str = "ahmet-cetinkaya";
+const REPOSITORY_NAME: &str = "office-harness";
+
+#[derive(Debug, Error)]
+pub enum RepositoryLinkError {
+    #[error("the address was not opened: it is not a page of the repository")]
+    OutsideRepository,
+    #[error("the address was not opened: {0}")]
+    Open(#[source] std::io::Error),
+}
+
+/// The address as a parsed URL when it is an `https` page of the repository.
+/// Parsing resolves `..` and `%2e%2e` segments before the path is checked,
+/// so a path cannot climb out of the repository.
+pub fn repository_link(address: &str) -> Option<Url> {
+    let url = Url::parse(address).ok()?;
+    let is_plain_github = url.scheme() == "https"
+        && url.host_str() == Some(REPOSITORY_HOST)
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none();
+    if !is_plain_github {
+        return None;
+    }
+    let mut segments = url.path_segments()?;
+    let is_in_repository =
+        segments.next() == Some(REPOSITORY_OWNER) && segments.next() == Some(REPOSITORY_NAME);
+    is_in_repository.then_some(url)
+}
+
+/// Opens the checked address in the system browser without waiting for it to
+/// close. It opens the parsed form, so the address checked is the one opened.
+pub fn open_repository_link(address: &str) -> Result<(), RepositoryLinkError> {
+    let url = repository_link(address).ok_or(RepositoryLinkError::OutsideRepository)?;
+    open::that_detached(url.as_str()).map_err(RepositoryLinkError::Open)
+}
+
+#[cfg(test)]
+#[path = "repository_links.tests.rs"]
+mod tests;

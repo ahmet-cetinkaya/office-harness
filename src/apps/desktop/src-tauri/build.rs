@@ -17,6 +17,7 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "machine_name",
     "export_templates_file",
     "import_templates_file",
+    "open_repository_link",
 ];
 
 fn main() {

@@ -13,6 +13,7 @@ tauri-build.workspace = true
 directories.workspace = true
 futures-util.workspace = true
 gethostname.workspace = true
+open.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri.workspace = true

@@ -7,6 +7,7 @@ mod api_error;
 mod channels;
 mod commands;
 mod connection;
+mod repository_links;
 mod server_process;
 mod template_files;
 
@@ -50,6 +51,7 @@ fn main() {
             commands::machine_name,
             commands::export_templates_file,
             commands::import_templates_file,
+            commands::open_repository_link,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {
