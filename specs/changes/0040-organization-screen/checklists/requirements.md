@@ -1,6 +1,6 @@
 # Requirements checklist: 0040-organization-screen
 
-Spec: `specs/changes/0040-organization-screen/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-11 · Result: 16 of 16 items pass (before the review round: 16 of 16 claimed, with 4 cited ids not checked). No `[NEEDS CLARIFICATION]` marker. A script checked all 58 qualified ids that SPEC.md and inventory.md cite against the living specs on this branch: 0 are missing.
+Spec: `specs/changes/0040-organization-screen/SPEC.md` · Status: approved · Shape: full · Date: 2026-12-11 · Result: 16 of 16 items pass (before the review round: 16 of 16 claimed, with 4 cited ids not checked). No `[NEEDS CLARIFICATION]` marker. A script checked all 58 qualified ids that SPEC.md and inventory.md cite against the living specs on this branch: 0 are missing.
 
 ## Checklist
 
@@ -28,7 +28,7 @@ Spec: `specs/changes/0040-organization-screen/SPEC.md` · Status: draft · Shape
 - **Unchanged under new terms:** Context lists every entry that keeps its text because "the Agents view", "the agent list", "a row of the Agents view", "the hierarchy view", and "the Team view" now mean the Organization view or an agent row. 0002/SC-002 left that list, because its "under their correct parents" does not fit the tree of FR-001; it is now MODIFIED. 0031/FR-005 keeps its text with the term "selected item", and 0033/FR-004 with the term "one region at a time".
 - **Design link:** no design exists. layout.md is a sketch of regions and says so; the spec states that the plan adds a fixed design before it builds the visuals. This item passes on that condition, as in 0031.
 - **Implementation detail:** the spec names no file or technology. Tree roles (level, set size, expanded, selected, toggle buttons with a pressed state) and the menu sign that is not an accessible control inside a tree item are stated as accessibility behavior.
-- **New office behavior that the plan must build:** move (FR-006), rename (FR-005), the hold refusal (FR-006, FR-007, A-15), the project delete refusal for teams (FR-007), and the team delete that keeps temps under their parent (A-13; today a team delete removes the place of every agent of the team, temps included).
+- **New office behavior that the plan must build:** move (FR-006), rename (FR-005), the hold that an agent keeps as its own after a change of place (FR-006, FR-007, A-15), the project delete refusal for teams (FR-007), and the team delete that keeps temps under their parent (A-13; today a team delete removes the place of every agent of the team, temps included).
 - **Inventory and layout:** both read and linked. inventory.md now marks the behavior changes (Enter or click on an agent row opens it; the agent shortcuts 1 to 9 are removed; the header add actions no longer follow the selection) and has rows for the delete result text, the "The hierarchy did not change." refusal, the "Stopping" text, the character drawing on rows, and the create buttons that followed the selected place. layout.md describes the menu sign as pointer only.
 - **Text rules:** 0 em dashes, 0 en dashes, 0 arrows, 0 zero-width characters in the change folder (checked by a character search). No person-like names in SPEC.md, inventory.md, layout.md, or this file.
 
@@ -50,7 +50,7 @@ Round 1 and 2 (spec writer). Findings fixed in place:
 Round 3 (independent review, folded in 2026-12-11):
 
 - **Reports:** the old A-11 kept waiting reports with the old parent, which contradicts 0015/FR-005. A-11 now withdraws and records them; FR-006 applies the new tree to 0002/FR-008, 0007/FR-004, 0012/FR-005, 0015/FR-005, 0020/FR-004, and 0035; the team delete applies it the same way (FR-007); US4 scenario 7 tests it.
-- **Holds:** a move or a team delete could silently end or start a hold that covers an agent (0007/FR-004). FR-006 and FR-007 now refuse such a change and name the hold (A-15, an owner question). FR-001 shows "held by" and the ancestor's name; the Move to choice names the new parent; US4 scenario 8 and SC-004 test it.
+- **Holds:** a move or a team delete could silently end or start a hold that covers an agent (0007/FR-004). FR-006 and FR-007 now allow the change and release no hold: an agent that loses its held ancestor keeps a hold of its own, named in its action record entry, and an agent put under a held ancestor is covered by that hold, named in the result (A-15, owner decision 2026-12-12). FR-001 shows "held by" and the ancestor's name; the Move to choice names the new parent; US4 scenarios 8 and 9, US6 scenario 7, SC-004, and SC-012 test it.
 - **Notices:** a move types nothing into a terminal and sends no notice to an agent (FR-006, A-16, an owner question).
 - **Success criteria that the change breaks:** 0002/SC-002 and 0033/SC-004 (11 middle views) are now MODIFIED; SC-011 replaces tests of the Agents table columns and the Team tree nesting with tests of FR-001 or FR-008.
 - **Races between two windows:** FR-005 (name changed elsewhere), FR-006 (agent or team no longer at its place), and FR-007 (the agents that a question named changed) now change nothing; the two-windows edge case says that focus follows a moved row without scrolling.
