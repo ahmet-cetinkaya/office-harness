@@ -15,7 +15,12 @@ const WATCHDOG: Duration = Duration::from_secs(60);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const SPLIT_QUERY_GAP: Duration = Duration::from_millis(150);
 const RELEASE_POLL: Duration = Duration::from_millis(10);
-const CHUNK_GAP: Duration = Duration::from_millis(5);
+/// Far enough apart that each line is a separate visible output of a run
+/// that shows work again after a quiet period (0050/FR-002).
+const WORK_LINE_GAP: Duration = Duration::from_millis(120);
+/// How often and how many times `idle-redraw` draws its prompt again.
+const REDRAW_GAP: Duration = Duration::from_millis(50);
+const REDRAWS: usize = 12;
 const SIZE_POLL: Duration = Duration::from_millis(50);
 const USAGE_EXIT_CODE: i32 = 64;
 const TIMEOUT_EXIT_CODE: i32 = 2;
@@ -31,6 +36,7 @@ fn main() {
         "exit" => exit(number(argument(1))),
         "exit-on-file" => exit_on_file(argument(1), number(argument(2))),
         "pause-resume" => pause_resume(argument(1), argument(2)),
+        "idle-redraw" => idle_redraw(argument(1), argument(2)),
         "counter" => counter(number(argument(1)), number(argument(2))),
         "counter-on-file" => {
             wait_for_file(argument(1));
@@ -97,15 +103,33 @@ fn wait_for_file(path: &str) {
     }
 }
 
-/// Writes, stays quiet until the first file exists, writes three lines close
-/// together, stays quiet until the second file exists, and exits with code 0.
+/// Writes, stays quiet until the first file exists, writes three lines a
+/// little apart, like a working CLI, stays quiet until the second file exists, and exits with code 0.
 fn pause_resume(first_release: &str, second_release: &str) {
     announce("ONE\n");
     wait_for_file(first_release);
     for line in ["TWO\n", "THREE\n", "FOUR\n"] {
         announce(line);
-        thread::sleep(CHUNK_GAP);
+        thread::sleep(WORK_LINE_GAP);
     }
+    wait_for_file(second_release);
+}
+
+/// Draws a prompt, stays quiet until the first file exists, then only draws
+/// it again, the way an idle CLI answers focus changes and pointer moves:
+/// modes, cursor moves, a title, and the same text. Then it changes one hint
+/// once and exits when the second file exists.
+fn idle_redraw(first_release: &str, second_release: &str) {
+    const PROMPT: &str = "\x1b[2J\x1b[H> ";
+    announce(PROMPT);
+    wait_for_file(first_release);
+    for _ in 0..REDRAWS {
+        announce("\x1b[?2004h\x1b[?1004h\x1b[?25l\x1b]0;agent\x07");
+        announce(PROMPT);
+        announce("\x1b[?25h");
+        thread::sleep(REDRAW_GAP);
+    }
+    announce("\x1b[2;1Hhint");
     wait_for_file(second_release);
 }
 

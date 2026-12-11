@@ -6,10 +6,12 @@
 pub enum TerminalEvent {
     /// The child wrote its first output after the start.
     FirstOutput,
-    /// The child wrote output, and then nothing for the quiet period.
+    /// The child changed the screen, and then nothing for the quiet period.
+    /// Output that changes no cell of the screen does not count (0050/FR-001).
     QuietPeriod,
-    /// The child wrote output again after a `QuietPeriod`. It is sent once for
-    /// each change from quiet to active, not for each chunk of output.
+    /// The child changed the screen again after a `QuietPeriod`, in a run of
+    /// separate changes (0050/FR-002). It is sent once for each change from
+    /// quiet to active, not for each chunk of output.
     OutputResumed,
     /// The child rang the terminal bell: a `0x07` outside an OSC string. The
     /// notification bridge turns it into the "needs the user" notification.

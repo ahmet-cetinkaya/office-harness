@@ -204,6 +204,42 @@ fn output_after_a_quiet_period_is_reported_once_for_the_change_not_for_each_chun
 }
 
 #[test]
+fn an_idle_child_that_only_redraws_stays_quiet() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    let signals = TempDir::new().expect("signal folder");
+    let redraw = Release::in_folder(signals.path(), "redraw");
+    let exit = Release::in_folder(signals.path(), "exit");
+    spawn_fixture(
+        &runtime,
+        agent,
+        &["idle-redraw", redraw.argument(), exit.argument()],
+    );
+    wait_until("the quiet period", || quiet_periods(&sink) == 1);
+    let released = Instant::now();
+    redraw.signal();
+    wait_until("the hint after the redraws", || {
+        runtime
+            .screen(agent)
+            .is_some_and(|screen| screen.rows.iter().any(|row| row.contains("hint")))
+    });
+    // Neither the redraws nor the one hint ended the quiet.
+    let silent = runtime.quiet_for(agent).expect("a running child");
+    assert!(silent >= released.elapsed(), "{silent:?}");
+    exit.signal();
+    wait_until("the exit", || sink.has_exited());
+    assert_eq!(
+        without_exit_output_on_windows(sink.events()),
+        [
+            TerminalEvent::FirstOutput,
+            TerminalEvent::QuietPeriod,
+            TerminalEvent::Exited { exit_code: 0 }
+        ]
+    );
+}
+
+#[test]
 fn the_quiet_time_grows_in_silence_restarts_with_output_and_ends_with_the_child() {
     let folder = TempDir::new().expect("temp folder");
     let (runtime, sink) = runtime_in(folder.path(), limits(1000));

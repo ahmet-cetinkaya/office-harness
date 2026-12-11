@@ -157,3 +157,81 @@ fn the_screen_view_holds_the_visible_rows_and_the_cursor_row() {
     assert_eq!(view.cursor_row, 2);
     assert_eq!(view.rows[view.cursor_row], "> typed");
 }
+
+/// One read of a recorded output stream, or a resize the viewer made.
+enum Recorded {
+    Output(Vec<u8>),
+    Resize(TerminalSize),
+}
+
+fn recorded_stream(text: &str) -> Vec<Recorded> {
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| match line.split(' ').collect::<Vec<_>>()[..] {
+            ["output", hex] => Recorded::Output(
+                (0..hex.len())
+                    .step_by(2)
+                    .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex"))
+                    .collect(),
+            ),
+            ["resize", rows, columns] => Recorded::Resize(
+                TerminalSize::new(
+                    columns.parse().expect("columns"),
+                    rows.parse().expect("rows"),
+                )
+                .expect("valid size"),
+            ),
+            _ => panic!("unknown recorded line: {line}"),
+        })
+        .collect()
+}
+
+/// Whether each read of the stream changed a cell, in order.
+fn cell_changes_of(stream: Vec<Recorded>) -> Vec<bool> {
+    let mut screen = emulator(120, 40);
+    let mut changes = Vec::new();
+    for item in stream {
+        match item {
+            Recorded::Output(bytes) => {
+                screen.process(&bytes);
+                changes.push(screen.take_cell_change());
+            }
+            Recorded::Resize(size) => screen.resize(size),
+        }
+    }
+    changes
+}
+
+#[test]
+fn an_idle_claude_that_redraws_for_focus_pointer_and_resize_changes_no_cell() {
+    let changes = cell_changes_of(recorded_stream(include_str!(
+        "../../tests/fixtures/idle-claude.stream"
+    )));
+    // The first reads draw the prompt; the tenth clears a hint line once, ten
+    // seconds after the start. Every later read answers the focus changes,
+    // the pointer moves, and the two resizes of the viewer.
+    let (drawing, redraws) = changes.split_at(10);
+    assert!(drawing[0..9].contains(&true), "{changes:?}");
+    assert!(drawing[9], "the hint line clear is a visible change");
+    assert_eq!(redraws, vec![false; redraws.len()], "{changes:?}");
+}
+
+#[test]
+fn modes_cursor_moves_and_a_title_change_no_cell() {
+    let mut screen = emulator(80, 24);
+    screen.process(b"prompt> ");
+    assert!(screen.take_cell_change());
+    screen.process(b"\x1b[?2004h\x1b[?1004h\x1b[?25l\x1b[5;5H\x1b]0;title\x07\x1b[?25h");
+    assert!(!screen.take_cell_change());
+}
+
+#[test]
+fn drawing_the_same_text_again_changes_no_cell_but_a_new_colour_does() {
+    let mut screen = emulator(80, 24);
+    screen.process(b"\x1b[2J\x1b[Hworking");
+    assert!(screen.take_cell_change());
+    screen.process(b"\x1b[2J\x1b[Hworking");
+    assert!(!screen.take_cell_change());
+    screen.process(b"\x1b[H\x1b[31mworking\x1b[0m");
+    assert!(screen.take_cell_change());
+}
