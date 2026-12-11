@@ -1,6 +1,6 @@
 ---
 status: approved
-approved_by: maintainer
+approved_by: ahmet-cetinkaya
 approved_at: 2026-12-11
 shape: full
 capability: agent-panel
