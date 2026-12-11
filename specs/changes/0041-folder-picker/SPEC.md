@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: maintainer
+approved_at: 2026-12-11
 shape: full
 capability: agent-panel
 plan:
