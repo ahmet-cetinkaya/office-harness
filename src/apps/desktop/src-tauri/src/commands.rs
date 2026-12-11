@@ -237,11 +237,17 @@ fn folder_text(folder: PathBuf) -> Result<String, ApiError> {
 }
 
 /// Takes no path and reads no file: it answers only the folder that the user
-/// picks in its own dialog, or `None` when the user closes the dialog.
+/// picks in its own dialog, or `None` when the user closes the dialog. The
+/// dialog is modal to the window, so a second one cannot open while it shows
+/// and focus comes back to the window when it closes (0041/FR-007, FR-008).
 #[tauri::command]
-pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, ApiError> {
+pub async fn pick_folder(window: WebviewWindow) -> Result<Option<String>, ApiError> {
     tauri::async_runtime::spawn_blocking(move || {
-        let picked = app.dialog().file().blocking_pick_folder();
+        let picked = window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .blocking_pick_folder();
         picked_path(picked, FOLDER_PICK_FAILED)?
             .map(folder_text)
             .transpose()
