@@ -26,13 +26,14 @@ Every capability of the Agents view and the Team view on `main` at the time of w
 | "New agent" button and form, temp choice included | Agents view header | Organization view header and the row action menu, place filled from the row (FR-004) |
 | "Resume interrupted (N)" and its dialog | Agents view header (0013/FR-001) | Organization view header, same dialog |
 | Project list with folder and Delete (refused while agents use it, naming them) | Below the list | Project detail region and project row menu; the refusal names the agents and the teams that use it (FR-003, FR-007) |
-| Agent shortcuts 1 to 9, switcher, jump, hold, focus shortcut | App shortcuts (0036) | Keys unchanged. Behavior change: agent N counted agents in the order of the office's agent list within the project choice; it now counts agent rows in tree order of the project choice (A-4) |
+| Agent shortcuts 1 to 9 | App shortcuts (0036) | Removed: no shortcut opens an agent by its position (MODIFIED 0036/FR-001, A-4) |
+| Switcher, jump, hold, focus shortcut | App shortcuts (0036) | Keys unchanged |
 | Opening from a desk, Needs you item, notification, Schedules view, switcher | Other views | Unchanged; the tree marks the agent when the Organization view shows |
 | Agent region header: name, status, Stop, Hold or Release | Agent region (0031/FR-005) | Unchanged |
 | "Stopping" status text while a stop runs | Agent region header | Unchanged (PB-6) |
 | Needs you banner with Dismiss | Agent region | Unchanged |
 | Agent tabs Terminal, Details, Settings, Files, with their keys | Agent region | Unchanged; open work on Settings (0037), Files preview, and terminal settings lands here as planned |
-| Details: Start agent, Wake, Start new task, task editor, Save as template, Delete, sessions with Continue, action record | Details tab | Unchanged; Start, Wake, Stop, and Delete also in the row action menu (FR-007) |
+| Details: Start agent, Wake, Start new task, task editor, Save as template, Delete, sessions with Continue, action record | Details tab | Unchanged, except that Delete becomes Archive of 0044; Start, Wake, Stop, and Archive also in the row action menu (FR-007) |
 | Unsaved Settings question when leaving | Agent region | Also asked before a project or team replaces the agent in the detail region (Edge cases) |
 | One-region layout: Back button, drawer | Window (0033) | Same; the tree is the middle region, the detail region is the agent region (Edge cases) |
 | Live announcements of status changes | Window | Unchanged, one announcement per change (FR-008) |
@@ -55,7 +56,7 @@ Every capability of the Agents view and the Team view on `main` at the time of w
 | Create from template (team or agent) | Team view | Organization header and row menus (FR-004) |
 | Only roles that the place allows; server reason on refusal | Create dialogs (0002/FR-003) | Unchanged |
 | Stop with "only X" or "X and N below" | Team view action group (0002/FR-007) | Row action menu and agent header (FR-007) |
-| Delete with descendant count, worktree question | Team view action group (0002/FR-006, 0010/FR-005) | Row action menu and Details tab (FR-007) |
+| Delete with descendant count, worktree question | Team view action group (0002/FR-006, 0010/FR-005) | Archive with the question of 0044/FR-001 in the row action menu and the Details tab (FR-007); the permanent delete of 0044 keeps these questions |
 | Text of what a delete left in the repositories | Team view, after a delete | Organization view, the same text after a delete from a row action menu (FR-007) |
 | Refusal shown with "The hierarchy did not change." | Team view | Organization view, the same lead text with the office's reason for a refused create, move, or delete (FR-004, FR-006, FR-007) |
 | Temp stop wording "End temp" | Confirm dialog | Unchanged; the row menu also says End temp |

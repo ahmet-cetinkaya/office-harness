@@ -39,7 +39,7 @@ A sketch of the regions only, not a design. Sizes, colors, and icons are left to
 |            |   v Team web  (selected)              |------------------------------------|
 |            |     ...                               | Name     [web            ] Rename  |
 |            |                                       | Project  shop             Move to  |
-|            |                                       | Lead     web-1 (working)             |
+|            |                                       | Lead     web-1 working  Change lead |
 |            |                                       | Agents   4, running 3, needs you 0 |
 |            |                                       | [New member] [From template]       |
 |            |                                       | [Delete team]                      |
