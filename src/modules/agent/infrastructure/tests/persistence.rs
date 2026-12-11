@@ -178,6 +178,29 @@ fn stored_shortcut_changes_this_version_cannot_read_fall_back_to_none() {
 }
 
 #[test]
+fn stored_shortcut_changes_with_retired_agent_actions_drop_them_and_keep_others() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    drop(open_office(&database));
+    Connection::open(&database)
+        .expect("open database")
+        .execute(
+            "INSERT INTO agent_settings (key, value) VALUES ('app_shortcuts', '{\"agent_3\": \"Ctrl+Shift+F3\", \"switcher\": \"Ctrl+Shift+P\"}')",
+            [],
+        )
+        .expect("store the changes");
+
+    let loaded = open_office(&database)
+        .settings
+        .load()
+        .expect("settings load");
+
+    let map: serde_json::Value = serde_json::from_str(&loaded.app_shortcuts).unwrap();
+    assert_eq!(map.get("switcher").unwrap(), "Ctrl+Shift+P");
+    assert!(map.get("agent_3").is_none());
+}
+
+#[test]
 fn a_stored_terminal_appearance_this_version_cannot_read_falls_back_to_the_defaults() {
     let folder = tempfile::tempdir().expect("folder");
     let database = database_in(&folder);
