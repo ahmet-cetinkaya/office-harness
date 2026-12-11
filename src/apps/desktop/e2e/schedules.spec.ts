@@ -9,6 +9,7 @@ import type {
 } from "../src/modules/schedule/models/schedule";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openView, shownView } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const NARROW_VIEWPORT = { width: 360, height: 740 };
@@ -229,9 +230,9 @@ test.describe("keyboard", () => {
     const form = page.getByRole("dialog", { name: "New schedule" });
     await form.getByLabel("Name", { exact: true }).fill("tidy");
     await form.getByLabel("Text sent to the target").fill("tidy the folder");
-    await form
-      .getByLabel("Target", { exact: true })
-      .selectOption({ label: "Bo" });
+    await chooseOption(form.getByLabel("Target", { exact: true }), {
+      label: "Bo",
+    });
     await form.getByLabel("Time", { exact: true }).fill("07:45");
     await form.getByRole("button", { name: "Save schedule" }).focus();
     await page.keyboard.press("Enter");
@@ -315,7 +316,7 @@ test.describe("save refusals", () => {
     await view.getByRole("button", { name: "New schedule" }).click();
     const form = page.getByRole("dialog", { name: "New schedule" });
 
-    await form.getByLabel("Repeat", { exact: true }).selectOption("once");
+    await chooseOption(form.getByLabel("Repeat", { exact: true }), "once");
     await form.getByLabel("Name", { exact: true }).fill("past");
     await form.getByLabel("Text sent to the target").fill("go");
     await form.getByLabel("Date", { exact: true }).fill("2001-01-01");
@@ -361,7 +362,7 @@ test.describe("save refusals", () => {
     await view.getByRole("button", { name: "New schedule" }).click();
     const form = page.getByRole("dialog", { name: "New schedule" });
 
-    await form.getByLabel("Repeat", { exact: true }).selectOption("weekly");
+    await chooseOption(form.getByLabel("Repeat", { exact: true }), "weekly");
     await form.getByLabel("Name", { exact: true }).fill("weekly");
     await form.getByLabel("Text sent to the target").fill("go");
     await form.getByRole("button", { name: "Save schedule" }).click();
@@ -551,7 +552,7 @@ test.describe("reflow and contrast", () => {
     expect((await overflow()).page).toBeLessThanOrEqual(0);
     expect((await overflow()).dialog).toBeLessThanOrEqual(0);
     await view.getByRole("button", { name: "Edit nightly" }).click();
-    await page.getByLabel("Repeat", { exact: true }).selectOption("weekly");
+    await chooseOption(page.getByLabel("Repeat", { exact: true }), "weekly");
     expect((await overflow()).page).toBeLessThanOrEqual(0);
     expect((await overflow()).dialog).toBeLessThanOrEqual(0);
   });
@@ -596,18 +597,24 @@ test.describe("new temp target", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.type("sweep the repository");
     await page.keyboard.press("Tab");
-    const kind = form.getByLabel("Target kind", { exact: true });
+    const kind = form.getByRole("combobox", { name: "Target kind" });
     await expect(kind).toBeFocused();
     await expect(form.getByLabel("Target", { exact: true })).toBeVisible();
     await page.keyboard.press("ArrowDown");
-    await expect(kind).toHaveValue("new_temp");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(kind).toHaveAttribute("data-value", "new_temp");
     await expect(form.getByLabel("Target", { exact: true })).toHaveCount(0);
 
     await page.keyboard.press("Tab");
-    await expect(form.getByLabel("Parent", { exact: true })).toBeFocused();
+    const parent = form.getByRole("combobox", { name: "Parent" });
+    await expect(parent).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(
-      form.getByLabel("Parent", { exact: true }).getByRole("option"),
+      page.getByRole("listbox", { name: "Parent" }).getByRole("option"),
     ).toHaveText(["Ana (Core)"]);
+    await page.keyboard.press("Escape");
+    await expect(parent).toBeFocused();
     await page.keyboard.press("Tab");
     await page.keyboard.type("claude");
     await page.keyboard.press("Tab");
@@ -626,6 +633,8 @@ test.describe("new temp target", () => {
     await expect(form.getByLabel("Repeat", { exact: true })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
     await expect(form.getByLabel("Hours between runs")).toBeVisible();
     await form.getByRole("button", { name: "Save schedule" }).focus();
     await page.keyboard.press("Enter");
@@ -725,9 +734,10 @@ test.describe("new temp target", () => {
     await openOffice(page);
     const { form } = await openNewForm(page);
 
-    await form
-      .getByLabel("Target kind", { exact: true })
-      .selectOption("new_temp");
+    await chooseOption(
+      form.getByLabel("Target kind", { exact: true }),
+      "new_temp",
+    );
 
     await expect(
       form.getByText("A new temp needs a team lead as its parent."),
@@ -736,7 +746,10 @@ test.describe("new temp target", () => {
     await expect(
       form.getByRole("button", { name: "Save schedule" }),
     ).toBeDisabled();
-    await form.getByLabel("Target kind", { exact: true }).selectOption("agent");
+    await chooseOption(
+      form.getByLabel("Target kind", { exact: true }),
+      "agent",
+    );
     await expect(
       form.getByRole("button", { name: "Save schedule" }),
     ).toBeEnabled();
@@ -745,9 +758,10 @@ test.describe("new temp target", () => {
   test("each failing field shows its own rule as text", async ({ page }) => {
     await openOffice(page, TEAM_OF_ANA);
     const { form } = await openNewForm(page);
-    await form
-      .getByLabel("Target kind", { exact: true })
-      .selectOption("new_temp");
+    await chooseOption(
+      form.getByLabel("Target kind", { exact: true }),
+      "new_temp",
+    );
     await form.getByLabel("Name", { exact: true }).fill("sweeper");
     await form.getByLabel("Text sent to the target").fill("go");
 
@@ -832,9 +846,10 @@ test.describe("new temp target", () => {
     await page.setViewportSize(NARROW_VIEWPORT);
     await openOffice(page, TEAM_OF_ANA);
     const { form } = await openNewForm(page);
-    await form
-      .getByLabel("Target kind", { exact: true })
-      .selectOption("new_temp");
+    await chooseOption(
+      form.getByLabel("Target kind", { exact: true }),
+      "new_temp",
+    );
 
     await expectNoSeriousViolations(page);
     const overflow = await page.evaluate(

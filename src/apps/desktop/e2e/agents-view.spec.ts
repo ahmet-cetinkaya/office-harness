@@ -19,6 +19,7 @@ import {
   searchField,
   terminalInput,
 } from "./support/window-fixtures";
+import { chooseOption } from "./support/choice-field";
 
 const ALPHA = { id: "project-alpha", name: "Alpha", folder: "/work/alpha" };
 const BETA = { id: "project-beta", name: "Beta", folder: "/work/beta" };
@@ -50,7 +51,7 @@ const VIEWS_WITH_THE_PROJECT_SWITCHER = ["Office", "Agents", "Tasks"];
 const SEARCH_TEXT = "b";
 
 async function chooseBeta(page: Page): Promise<void> {
-  await projectSwitcher(page).selectOption({ label: BETA.name });
+  await chooseOption(projectSwitcher(page), { label: BETA.name });
 }
 
 /** Beta chosen, the search "b", and Bea selected with Space on the Details tab. */
@@ -70,7 +71,7 @@ async function expectKeptValues(page: Page, view: string): Promise<void> {
     agentRegion(page).getByRole("tab", { name: "Details" }),
   ).toHaveAttribute("aria-selected", "true");
   if (VIEWS_WITH_THE_PROJECT_SWITCHER.includes(view)) {
-    await expect(projectSwitcher(page)).toHaveValue(BETA.id);
+    await expect(projectSwitcher(page)).toHaveAttribute("data-value", BETA.id);
   }
   if (BROWSE_VIEWS.some((browse) => browse === view)) {
     await expect(searchField(page)).toHaveValue(SEARCH_TEXT);
@@ -162,7 +163,7 @@ test("0005/SC-006 as modified: after 20 round trips from the Agents view to the 
     await openView(page, "Agents");
 
     await expect(agentsList(page)).toBeVisible();
-    await expect(projectSwitcher(page)).toHaveValue(BETA.id);
+    await expect(projectSwitcher(page)).toHaveAttribute("data-value", BETA.id);
     await expect(row).toHaveAttribute("aria-current", "true");
     await expect(agentHeading(page)).toHaveText(/Bo/);
   }
@@ -188,7 +189,7 @@ const FUNCTION_TREE: HierarchyTree = {
 
 const ITEM_FUNCTIONS: Record<string, FunctionCheck> = {
   "choose a project": async (page, items) => {
-    await projectSwitcher(page).selectOption({ label: BETA.name });
+    await chooseOption(projectSwitcher(page), { label: BETA.name });
     await expect(items.getByRole("button", { name: /^Bo,/ })).toBeVisible();
     await expect(items.getByRole("button", { name: /^Ada,/ })).toHaveCount(0);
   },

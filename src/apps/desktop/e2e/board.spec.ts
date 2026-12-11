@@ -13,6 +13,7 @@ import {
   type OfficeSeed,
 } from "./support/mock-core";
 import { openView } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 type Status = BoardCardSeed["status"];
 
@@ -277,14 +278,17 @@ test("a card made from a column starts in that column, and the header New card s
   const form = page.getByRole("dialog", { name: "New card" });
 
   await page.getByRole("button", { name: "Add a card to Blocked" }).click();
-  await expect(form.getByLabel("Column")).toHaveValue("blocked");
+  await expect(form.getByLabel("Column")).toHaveAttribute(
+    "data-value",
+    "blocked",
+  );
   await form.getByLabel("Title").fill("Waiting on review");
   await form.getByRole("button", { name: "Save card" }).click();
   await expect(column(page, "blocked")).toContainText("Waiting on review");
   expect((await keptCards(page))[0].status).toBe("blocked");
 
   await page.getByRole("button", { name: "New card", exact: true }).click();
-  await expect(form.getByLabel("Column")).toHaveValue("todo");
+  await expect(form.getByLabel("Column")).toHaveAttribute("data-value", "todo");
 });
 
 test("the keyboard alone makes a card, opens and closes its details, and moves it through every column (0027/SC-002)", async ({
@@ -983,7 +987,7 @@ test("a save after a lost answer with another column is a new card, with a new k
     timeout: NOT_CONFIRMED_LIMIT_MS + MARGIN_MS,
   });
 
-  await form.getByLabel("Column").selectOption("doing");
+  await chooseOption(form.getByLabel("Column"), "doing");
   await form.getByRole("button", { name: "Save card" }).click();
 
   await expect(form).toHaveCount(0);

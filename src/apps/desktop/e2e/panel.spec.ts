@@ -11,6 +11,7 @@ import {
   type OfficeSeed,
 } from "./support/mock-core";
 import { navigationRow, openView, shownView } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -92,7 +93,7 @@ async function expectNoSeriousViolationsAtBothWidths(
 }
 
 async function chooseProject(page: Page, label: string): Promise<void> {
-  await page.getByLabel("Project", { exact: true }).selectOption({ label });
+  await chooseOption(page.getByLabel("Project", { exact: true }), { label });
 }
 
 /** The focus ring that the shared classes give every control. */
@@ -189,7 +190,8 @@ test("the agent form opens with the empty project's project chosen", async ({
 
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Project", { exact: true })).toHaveValue(
+  await expect(dialog.getByLabel("Project", { exact: true })).toHaveAttribute(
+    "data-value",
     "project-api",
   );
 });
@@ -204,7 +206,8 @@ test("the header's New agent forgets the empty project's preselection (LOW-3)", 
     .getByRole("button", { name: "Create an agent in this project" })
     .click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
-  await expect(dialog.getByLabel("Project", { exact: true })).toHaveValue(
+  await expect(dialog.getByLabel("Project", { exact: true })).toHaveAttribute(
+    "data-value",
     "project-api",
   );
   await page.keyboard.press("Escape");
@@ -215,7 +218,7 @@ test("the header's New agent forgets the empty project's preselection (LOW-3)", 
     page
       .getByRole("dialog", { name: "New agent" })
       .getByLabel("Project", { exact: true }),
-  ).toHaveValue("");
+  ).toHaveAttribute("data-value", "");
 });
 
 test("a row names the agent, its project, its status, and its role and team", async ({
@@ -840,7 +843,7 @@ test.describe("notifications", () => {
       page.getByRole("button", { name: "Bo, project Api, stopped" }),
     ).toHaveAttribute("aria-current", "true");
     const project = page.getByLabel("Project", { exact: true });
-    await expect(project).toHaveValue("project-api");
+    await expect(project).toHaveAttribute("data-value", "project-api");
   });
 
   test("a last view whose agent is gone says so and opens nothing (US3)", async ({

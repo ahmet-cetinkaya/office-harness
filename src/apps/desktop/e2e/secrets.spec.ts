@@ -9,6 +9,7 @@ import {
   type SecretsSeed,
 } from "./support/mock-core";
 import { navigationRow, openView } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const MARKER = "unique-marker-value-0026";
@@ -136,7 +137,9 @@ test.describe("the Secrets section", () => {
       secrets: [{ name: "API_KEY", version: 1 }],
     });
 
-    await section.getByLabel("Grant API_KEY to").selectOption({ label: "Ada" });
+    await chooseOption(section.getByLabel("Grant API_KEY to"), {
+      label: "Ada",
+    });
     await section.getByRole("button", { name: "Grant API_KEY" }).click();
     await expect(section.getByText("not read yet")).toBeVisible();
 

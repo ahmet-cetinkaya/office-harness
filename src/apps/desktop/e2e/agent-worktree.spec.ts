@@ -6,6 +6,7 @@ import type { Agent } from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openView, openAgentTab } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const REPOSITORY = "/work/repo";
@@ -109,7 +110,7 @@ test("inside a repository the choice is off and shows base, branch name, and the
 
   const checkbox = page.getByLabel("Own worktree");
   await expect(checkbox).not.toBeChecked();
-  await expect(page.getByLabel("Base")).toHaveValue("main");
+  await expect(page.getByLabel("Base")).toHaveAttribute("data-value", "main");
   await expect(page.getByText("office-harness/ada")).toBeVisible();
   await expect(
     page.getByText(
@@ -133,7 +134,7 @@ test("turning the choice on sends the base and the branch name, and the details 
 
   await page.getByLabel("Own worktree").focus();
   await page.keyboard.press("Space");
-  await page.getByLabel("Base").selectOption("develop");
+  await chooseOption(page.getByLabel("Base"), "develop");
   await pressOn(page, "Create agent");
 
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -13,6 +13,7 @@ import {
   type OfficeSeed,
 } from "./support/mock-core";
 import { openView, shownView } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const JUMP_KEY = "Control+Shift+J";
@@ -327,9 +328,9 @@ test.describe("the jump shortcut", () => {
     page,
   }) => {
     await openPanel(page, { needsYou: [item("agent-ada", "bell", SECOND_MS)] });
-    await page
-      .getByLabel("Project", { exact: true })
-      .selectOption({ label: "Api" });
+    await chooseOption(page.getByLabel("Project", { exact: true }), {
+      label: "Api",
+    });
     await expect(
       page
         .getByRole("region", { name: "Agents" })
@@ -429,15 +430,17 @@ test.describe("the jump shortcut", () => {
     await openView(page, "Office");
     const projectBefore = await page
       .getByLabel("Project", { exact: true })
-      .inputValue();
+      .getAttribute("data-value");
 
     await page.keyboard.press(JUMP_KEY);
 
     await expect(terminalInput(page, "Cy")).toBeFocused();
     await expect(shownView(page, "Office")).toBeVisible();
-    expect(await page.getByLabel("Project", { exact: true }).inputValue()).toBe(
-      projectBefore,
-    );
+    expect(
+      await page
+        .getByLabel("Project", { exact: true })
+        .getAttribute("data-value"),
+    ).toBe(projectBefore);
     await expect(
       page
         .getByRole("button", { name: /^Cy,/ })
@@ -452,9 +455,9 @@ test.describe("with an empty project chosen", () => {
       projects: [...PROJECTS, EMPTY_PROJECT],
       needsYou: [item("agent-ada", "bell", SECOND_MS)],
     });
-    await page
-      .getByLabel("Project", { exact: true })
-      .selectOption({ label: "Empty" });
+    await chooseOption(page.getByLabel("Project", { exact: true }), {
+      label: "Empty",
+    });
     await expect(
       page.getByRole("heading", { name: "This project has no agents" }),
     ).toBeVisible();
@@ -483,7 +486,8 @@ test.describe("with an empty project chosen", () => {
     await page.keyboard.press(JUMP_KEY);
 
     await expect(terminalInput(page, "Ada")).toBeFocused();
-    await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
+    await expect(page.getByLabel("Project", { exact: true })).toHaveAttribute(
+      "data-value",
       EMPTY_PROJECT.id,
     );
     expect(await readAgentIds(page)).toEqual(["agent-ada"]);

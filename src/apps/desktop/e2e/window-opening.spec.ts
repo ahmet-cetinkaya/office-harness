@@ -18,6 +18,7 @@ import {
   shortList,
   terminalInput,
 } from "./support/window-fixtures";
+import { chooseOption } from "./support/choice-field";
 
 /** The rendered rows, which is what the user sees; the reader tree lags them. */
 const TERMINAL_TEXT = ".xterm-rows";
@@ -152,7 +153,7 @@ test("0031/SC-006: the jump shortcut, pressed once from each of 5 middle views, 
     board: [],
   });
   await openView(page, "Agents");
-  await projectSwitcher(page).selectOption({ label: BETA.name });
+  await chooseOption(projectSwitcher(page), { label: BETA.name });
 
   for (const view of FIVE_VIEWS) {
     await openView(page, view);
@@ -168,7 +169,7 @@ test("0031/SC-006: the jump shortcut, pressed once from each of 5 middle views, 
     expect(Date.now() - startedAt).toBeLessThan(OPEN_BUDGET_MS);
     await expect(shownView(page, view)).toBeVisible();
     await openView(page, "Agents");
-    await expect(projectSwitcher(page)).toHaveValue(BETA.id);
+    await expect(projectSwitcher(page)).toHaveAttribute("data-value", BETA.id);
   }
   await expect(shortList(page)).toHaveText("No agent needs you");
 });

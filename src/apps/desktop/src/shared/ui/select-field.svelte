@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { FIELD_CLASS } from "./field-class";
+  import { COMPACT_FIELD_CLASS, FIELD_CLASS } from "./field-class";
+  import * as Select from "./select";
 
   interface Option {
     value: string;
@@ -15,6 +16,9 @@
     onchange?: (value: string) => void;
     /** The id of the message that refuses this field's value, when it does. */
     errorId?: string;
+    /** "compact" is the one-row field of the Office header, its label read by
+     *  assistive technology only. */
+    size?: "default" | "compact";
   }
 
   let {
@@ -23,23 +27,47 @@
     options,
     onchange,
     errorId,
+    size = "default",
   }: Props = $props();
 
   const id = $props.id();
+  const labelId = `${id}-label`;
+  let trigger = $state<HTMLButtonElement | null>(null);
+
+  const chosenLabel = $derived(
+    options.find((option) => option.value === value)?.label ?? "",
+  );
+  // A modal dialog makes the rest of the window inert, so a list opened from
+  // a field in a dialog must open inside that dialog to take input (0046/FR-005).
+  const listParent = $derived(trigger?.closest("dialog") ?? "body");
 </script>
 
-<div class="flex flex-col gap-1">
-  <label for={id} class="text-ui font-semibold text-fg">{label}</label>
-  <select
-    {id}
-    bind:value
-    aria-describedby={errorId}
-    aria-invalid={errorId === undefined ? undefined : "true"}
-    class={FIELD_CLASS}
-    onchange={() => onchange?.(value)}
+<div class={size === "default" ? "flex flex-col gap-1" : undefined}>
+  <label
+    id={labelId}
+    for={id}
+    class={size === "default" ? "text-ui font-semibold text-fg" : "sr-only"}
+    >{label}</label
   >
-    {#each options as option (option.value)}
-      <option value={option.value}>{option.label}</option>
-    {/each}
-  </select>
+  <Select.Root
+    type="single"
+    bind:value
+    items={options}
+    onValueChange={(next) => onchange?.(next)}
+  >
+    <Select.Trigger
+      bind:ref={trigger}
+      {id}
+      data-value={value}
+      aria-describedby={errorId}
+      aria-invalid={errorId === undefined ? undefined : "true"}
+      class={size === "default" ? FIELD_CLASS : COMPACT_FIELD_CLASS}
+      >{chosenLabel}</Select.Trigger
+    >
+    <Select.Content aria-labelledby={labelId} portalProps={{ to: listParent }}>
+      {#each options as option (option.value)}
+        <Select.Item value={option.value} label={option.label} />
+      {/each}
+    </Select.Content>
+  </Select.Root>
 </div>
