@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { FitAddon } from "@xterm/addon-fit";
   import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
@@ -9,10 +10,14 @@
   import { toCoreRequestError, type CoreClient } from "../../../core/api";
   import {
     bindingOf,
+    isMacPlatform,
     loadShortcuts,
     pressedAppShortcut,
     pressesKind,
     shortcutState,
+    terminalKeyAction,
+    type SelectionMove,
+    type TerminalKeyAction,
   } from "../../../core/shortcuts";
   import { ASLEEP_STATUS, WakePanel, type SleepController } from "../../sleep";
   import { createInputQueue } from "../services/input-queue";
@@ -27,6 +32,15 @@
     terminalThemeFor,
   } from "../models/terminal-theme";
   import { terminalFeedFor } from "../services/terminal-feed";
+  import {
+    loadAppearance,
+    terminalAppearance,
+  } from "../services/appearance-store";
+  import {
+    movedPosition,
+    selectionRange,
+    type SelectionGrid,
+  } from "../services/keyboard-selection";
 
   interface Props {
     client: CoreClient;
@@ -60,9 +74,9 @@
   /** The answer to an attach when a stopped agent has no saved output. */
   const NOT_FOUND = "not_found";
   const FUNCTION_KEY = /^F\d{1,2}$/;
-  // The mockup's terminal: 12px text on an 18px line.
-  const FONT_SIZE_PX = 12;
-  const LINE_HEIGHT = 1.5;
+  const ALTERNATE_BUFFER = "alternate";
+  const CLIPBOARD_PROBLEM =
+    "The clipboard could not be used. The system refused it or has none.";
 
   let host: HTMLDivElement;
   let hasShortcuts = $state(false);
@@ -84,14 +98,13 @@
   onMount(() => {
     const root = document.documentElement;
     const isLightTheme = () => root.dataset.theme === LIGHT_THEME;
+    // xterm cannot read a CSS variable, so it gets the resolved stack.
+    const monoFont = getComputedStyle(root).getPropertyValue("--font-mono");
+    const isMac = isMacPlatform();
     const terminal = new Terminal({
       theme: terminalThemeFor(isLightTheme()),
       minimumContrastRatio: MINIMUM_CONTRAST_RATIO,
       scrollback: SCROLLBACK_LINES,
-      fontSize: FONT_SIZE_PX,
-      lineHeight: LINE_HEIGHT,
-      // xterm cannot read a CSS variable, so it gets the resolved stack.
-      fontFamily: getComputedStyle(root).getPropertyValue("--font-mono"),
       // Puts the screen text in the page for screen readers.
       screenReaderMode: true,
       disableStdin: !isRunning,
@@ -99,6 +112,18 @@
     // A wake turns the same view from stopped to running.
     $effect(() => {
       terminal.options.disableStdin = !isRunning;
+    });
+    // A saved appearance applies to the open terminal at once (0038/FR-003);
+    // the fit sends the new rows and columns to the agent.
+    $effect(() => {
+      const { fontFamily, fontSize, lineHeight, cursorStyle } =
+        $terminalAppearance;
+      terminal.options.fontFamily =
+        fontFamily === "" ? monoFont : `${fontFamily}, ${monoFont}`;
+      terminal.options.fontSize = fontSize;
+      terminal.options.lineHeight = lineHeight;
+      terminal.options.cursorStyle = cursorStyle;
+      scheduleFit();
     });
     const showScheme = () => {
       terminal.options.theme = terminalThemeFor(isLightTheme());
@@ -117,6 +142,9 @@
     let hasSnapshot = false;
     let stopListening = () => {};
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    /** The fixed and the moving end of the keyboard selection (0038/FR-005). */
+    let keyboardSelection: { anchor: number; focus: number } | null = null;
+    let isSelectingByKeyboard = false;
 
     function report(request: Promise<unknown>): void {
       request.catch((failure: unknown) => {
@@ -180,6 +208,83 @@
       terminal.write(frame.payload);
     }
 
+    function selectionGrid(): SelectionGrid {
+      const buffer = terminal.buffer.active;
+      return {
+        columns: terminal.cols,
+        rowCount: buffer.length,
+        lineText: (row) => buffer.getLine(row)?.translateToString() ?? "",
+      };
+    }
+
+    function moveSelection(move: SelectionMove): void {
+      const buffer = terminal.buffer.active;
+      const cursor = (buffer.baseY + buffer.cursorY) * terminal.cols;
+      const start = keyboardSelection ?? {
+        anchor: cursor + buffer.cursorX,
+        focus: cursor + buffer.cursorX,
+      };
+      const focus = movedPosition(start.focus, move, selectionGrid());
+      const range = selectionRange(start.anchor, focus, terminal.cols);
+      isSelectingByKeyboard = true;
+      if (range === null) {
+        terminal.clearSelection();
+      } else {
+        terminal.select(range.column, range.row, range.length);
+      }
+      isSelectingByKeyboard = false;
+      keyboardSelection = { anchor: start.anchor, focus };
+    }
+
+    function copySelection(): void {
+      if (!terminal.hasSelection()) return;
+      writeText(terminal.getSelection()).catch(
+        () => (problem = CLIPBOARD_PROBLEM),
+      );
+    }
+
+    function pasteClipboard(): void {
+      readText().then(
+        (text) => {
+          // paste() emits the text at once; it is typed, not a reply.
+          isTypingKey = true;
+          try {
+            terminal.paste(text);
+          } finally {
+            isTypingKey = false;
+          }
+        },
+        () => (problem = CLIPBOARD_PROBLEM),
+      );
+    }
+
+    /** False for a key that goes to the program as xterm.js sends it. */
+    function takesEditKey(action: TerminalKeyAction): boolean {
+      // A full-screen program reads Shift with the arrows itself (0038/FR-007).
+      if (action.kind !== "select") return true;
+      return terminal.buffer.active.type !== ALTERNATE_BUFFER;
+    }
+
+    function runEditKey(action: TerminalKeyAction): void {
+      switch (action.kind) {
+        case "send":
+          if (isRunning) input.push(textBytes(action.sequence));
+          return;
+        case "select":
+          moveSelection(action.move);
+          return;
+        case "copy":
+          copySelection();
+          return;
+        case "paste":
+          if (isRunning) pasteClipboard();
+          return;
+        case "select_all":
+          terminal.selectAll();
+          return;
+      }
+    }
+
     // The keys that do not reach the agent (0003, 0001/FR-017 modified):
     // the focus shortcut, and the app shortcut table the panel listens on.
     function handleKey(event: KeyboardEvent): boolean {
@@ -207,6 +312,16 @@
         if (event.type === "keydown") {
           event.preventDefault();
           void sleep?.wake(agentId);
+        }
+        return false;
+      }
+      // The text-edit keys of 0038: a line-editor sequence or a view action.
+      const editAction = terminalKeyAction(event, isMac);
+      if (editAction !== null && takesEditKey(editAction)) {
+        if (event.type === "keydown") {
+          // The webview would otherwise run its own copy, paste, or select all.
+          event.preventDefault();
+          runEditKey(editAction);
         }
         return false;
       }
@@ -248,7 +363,7 @@
     }
 
     async function attach(): Promise<void> {
-      await loadShortcuts(client);
+      await Promise.all([loadShortcuts(client), loadAppearance(client)]);
       hasShortcuts = true;
       const release = await terminalFeedFor(client).subscribe(
         agentId,
@@ -286,6 +401,11 @@
       if (forwarded !== "") input.push(textBytes(forwarded));
     });
     terminal.onBinary((text) => input.push(binaryBytes(text)));
+    // A mouse selection, or xterm.js clearing the selection, ends the
+    // keyboard selection; the next selection key starts at the cursor.
+    terminal.onSelectionChange(() => {
+      if (!isSelectingByKeyboard) keyboardSelection = null;
+    });
     terminal.onResize(({ cols, rows }) => {
       if (isAttached) requestResize(cols, rows);
     });

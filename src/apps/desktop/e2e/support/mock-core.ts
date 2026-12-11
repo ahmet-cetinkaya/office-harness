@@ -142,6 +142,8 @@ export interface OfficeSeed {
   codeEditor?: string;
   /** The `app_shortcuts` setting: the person's shortcut changes as JSON. */
   appShortcuts?: string;
+  /** The `terminal_appearance` setting (0038). Every default when left out. */
+  terminalAppearance?: string;
   /** The templates the faked server keeps. None when left out. */
   templates?: TemplateSeed[];
   /** The notifications the faked server keeps. None when left out. */
@@ -251,6 +253,9 @@ export interface MockCoreOptions {
    * that the webview sends shows in `calls` as `plugin:notification|notify`.
    * Left out, the browser's own notification object stays, as before. */
   osNotifications?: boolean;
+  /** True makes the clipboard plugin refuse to read and write, as a system
+   * without a clipboard does (0038). It works when left out. */
+  clipboardRefused?: boolean;
   /** The machine name that the core reports; "test-machine" when left out. */
   machineName?: string;
   /** The app version that the build set; "0.1.0" when left out (0042). */
@@ -429,6 +434,10 @@ declare global {
         actor: string,
         detail: string | null,
       ): void;
+      /** The text on the system clipboard, as the clipboard plugin sees it. */
+      readClipboard(): string;
+      /** Puts text on the system clipboard, as another app does. */
+      writeClipboard(text: string): void;
       calls: RecordedCall[];
       /** Every `settings.set` invoke, oldest first, beside `calls`. */
       settings: RecordedSetting[];
@@ -475,6 +484,7 @@ export async function installMockCore(
     const themeHandlers: number[] = [];
     const calls: RecordedCall[] = [];
     const settings: RecordedSetting[] = [];
+    let clipboardText = "";
     // The limits of the contract, with the server's defaults (0007).
     const LIMIT_DEFAULTS: Record<string, string> = {
       limit_directives_per_agent: "10",
@@ -591,6 +601,7 @@ export async function installMockCore(
         focus_shortcut: mock.office?.focusShortcut ?? "Ctrl+Shift+F12",
         code_editor: mock.office?.codeEditor ?? "",
         app_shortcuts: mock.office?.appShortcuts ?? "",
+        terminal_appearance: mock.office?.terminalAppearance ?? "",
         last_view: mock.office?.lastView ?? null,
       } as Record<string, string | null>,
       finishedTemps: structuredClone(mock.office?.finishedTemps ?? []),
@@ -3344,6 +3355,13 @@ export async function installMockCore(
             }
             return undefined;
           }
+          case "plugin:clipboard-manager|write_text":
+            if (mock.clipboardRefused === true) throw "clipboard refused";
+            clipboardText = args.text as string;
+            return undefined;
+          case "plugin:clipboard-manager|read_text":
+            if (mock.clipboardRefused === true) throw "clipboard refused";
+            return clipboardText;
           case "watch_terminal_frames": {
             const { id } = args.onFrame as { id: number };
             terminalChannels.push(id);
@@ -3672,6 +3690,10 @@ export async function installMockCore(
           detail: string | null,
         ) => {
           record(agentId, action, actor, detail);
+        },
+        readClipboard: () => clipboardText,
+        writeClipboard: (text: string) => {
+          clipboardText = text;
         },
         calls,
         settings,

@@ -6,6 +6,7 @@ import {
   sameShortcut,
   type Shortcut,
 } from "./shortcut";
+import { isTerminalEditKey } from "./terminal-keys";
 
 const FUNCTION_KEY = /^f([1-9]|1\d|2[0-4])$/;
 const SINGLE_CHARACTER = /^.$/u;
@@ -96,6 +97,9 @@ export function shortcutProblem(
   const keys = formatShortcut(shortcut, isMac);
   if (SCREEN_READER_KEYS.includes(shortcut.key)) {
     return `${keys} uses a key that screen readers keep for themselves.`;
+  }
+  if (isTerminalEditKey(shortcut, isMac)) {
+    return `${keys} edits or selects text in the terminal.`;
   }
   const isFunctionKey = FUNCTION_KEY.test(shortcut.key);
   if (typesCharacter(shortcut) && !isFunctionKey) {

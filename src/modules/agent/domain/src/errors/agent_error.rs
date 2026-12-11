@@ -80,6 +80,11 @@ pub enum AgentError {
         field: &'static str,
         reason: &'static str,
     },
+    #[error("{field} must be a JSON object of terminal appearance fields: {problem}")]
+    InvalidTerminalAppearance {
+        field: &'static str,
+        problem: String,
+    },
     #[error("{field} must be at most {max} bytes")]
     TooLarge { field: &'static str, max: usize },
     #[error("{field} {shortcut} is reserved for {reserved_for}")]

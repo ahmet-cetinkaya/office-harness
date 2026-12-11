@@ -43,6 +43,11 @@ impl SettingsRepository {
                     // action it does not know) fall back to the defaults.
                     Err(AgentError::InvalidShortcuts { .. } | AgentError::TooLarge { .. })
                         if key == SettingKey::AppShortcuts => {}
+                    // A terminal look that this version cannot read (a field
+                    // it does not know) falls back to the defaults (0038).
+                    Err(
+                        AgentError::InvalidTerminalAppearance { .. } | AgentError::TooLarge { .. },
+                    ) if key == SettingKey::TerminalAppearance => {}
                     stored => stored?,
                 }
             }

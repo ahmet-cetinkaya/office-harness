@@ -29,7 +29,7 @@ fn webview_commands() -> Vec<String> {
 }
 
 #[test]
-fn the_webview_capability_grants_the_listed_commands_and_the_built_in_reads() {
+fn the_webview_capability_grants_exactly_the_listed_commands_and_plugin_permissions() {
     let capability: Value =
         serde_json::from_str(include_str!("../capabilities/default.json")).expect("valid json");
     let mut granted: Vec<String> = capability["permissions"]
@@ -52,6 +52,10 @@ fn the_webview_capability_grants_the_listed_commands_and_the_built_in_reads() {
                 "core:window:allow-theme",
                 "core:app:allow-version",
                 "notification:default",
+                // The terminal copy and paste (0038/FR-006): text only, no
+                // image, HTML, or clear.
+                "clipboard-manager:allow-read-text",
+                "clipboard-manager:allow-write-text",
             ]
             .map(str::to_owned),
         )

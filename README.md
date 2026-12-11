@@ -11,11 +11,11 @@ The manual `release` workflow in `.github/workflows/release.yml` builds the inst
 1. Open the Actions tab of the repository on GitHub and run the `release` workflow.
 2. When the run ends, download the artifact for your OS.
 
-| OS      | Artifact                    | Installer                          |
-| ------- | --------------------------- | ---------------------------------- |
-| Linux   | `installers-ubuntu-latest`  | `.deb` package, `.AppImage` file   |
-| macOS   | `installers-macos-latest`   | `.dmg` image                       |
-| Windows | `installers-windows-latest` | `.exe` installer (NSIS)            |
+| OS      | Artifact                    | Installer                        |
+| ------- | --------------------------- | -------------------------------- |
+| Linux   | `installers-ubuntu-latest`  | `.deb` package, `.AppImage` file |
+| macOS   | `installers-macos-latest`   | `.dmg` image                     |
+| Windows | `installers-windows-latest` | `.exe` installer (NSIS)          |
 
 The installers are not signed. Your OS can warn you when you open them. Use an installer only if you built it yourself or got it from a source that you trust.
 
@@ -40,14 +40,14 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 
 Every shortcut can be changed in Settings, under Shortcuts. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+digit` defaults take the digit-argument keys (`Alt+0` to `Alt+9`) away from shells such as bash inside agents; you can change them in Settings > Shortcuts.
 
-| Action | Linux and Windows | macOS |
-| --- | --- | --- |
-| Leave the terminal (focus the app) | `Alt+0` | `Cmd+0` |
-| Next region / previous region | `F6` / `Shift+F6` | `F6` / `Shift+F6` |
-| Open agent 1 to 9 of the list | `Alt+1` to `Alt+9` | `Cmd+1` to `Cmd+9` |
-| Switch agent (find an agent by name) | `Ctrl+Shift+K` | `Cmd+K` |
-| Next that needs you (see below) | `Ctrl+Shift+J` | `Cmd+J` |
-| Hold the office | `Ctrl+Shift+H` | `Cmd+Shift+H` |
+| Action                               | Linux and Windows  | macOS              |
+| ------------------------------------ | ------------------ | ------------------ |
+| Leave the terminal (focus the app)   | `Alt+0`            | `Cmd+0`            |
+| Next region / previous region        | `F6` / `Shift+F6`  | `F6` / `Shift+F6`  |
+| Open agent 1 to 9 of the list        | `Alt+1` to `Alt+9` | `Cmd+1` to `Cmd+9` |
+| Switch agent (find an agent by name) | `Ctrl+Shift+K`     | `Cmd+K`            |
+| Next that needs you (see below)      | `Ctrl+Shift+J`     | `Cmd+J`            |
+| Hold the office                      | `Ctrl+Shift+H`     | `Cmd+Shift+H`      |
 
 Every shortcut except the region keys also works while a terminal has focus, and the CLI does not get its keys. The region keys go to the CLI while a terminal has focus.
 
@@ -64,6 +64,25 @@ The defaults avoid keys that CLIs read, keys that the system takes, and screen r
 The app also refuses keys that another shortcut has: free them there first. The digit shortcuts follow the key, not the character it types, so `Alt+1` works on AZERTY keyboards too, and the number pad does not press them.
 
 The server stores the changes as the setting `app_shortcuts`: a JSON object from an action to its keys, for example `{"switcher": "Ctrl+Shift+P", "jump": ""}`. An empty text turns the action off; the focus shortcut always keeps keys. The action names are `focus`, `region_next`, `region_previous`, `agent_1` to `agent_9`, `switcher`, `jump`, and `office_hold`. A client can change it with the `settings.set` request (see [the client protocol](specs/changes/archive/0001-office-server-and-terminal/contracts/client-protocol.md)). The older setting `focus_shortcut` is still accepted for older clients. The app uses it as the focus keys only while `app_shortcuts` holds no focus change and `focus_shortcut` is not its old default `Ctrl+Shift+F12`, so a focus shortcut chosen before keeps working.
+
+## The terminal
+
+**Text-edit keys.** These keys work in the terminal as in other text fields. Some send the control code that shells and most CLI line editors bind to the same edit; selection, copy, paste, and select all stay in the app, and the CLI does not get them.
+
+| Keys                           | Linux and Windows                                  | macOS                                      | What the CLI gets                                   |
+| ------------------------------ | -------------------------------------------------- | ------------------------------------------ | --------------------------------------------------- |
+| Word left / right              | `Ctrl+Left` / `Ctrl+Right`                         | `Option+Left` / `Option+Right`             | `CSI 1;5D` / `CSI 1;5C`; on macOS `ESC b` / `ESC f` |
+| Delete the word before / after | `Ctrl+Backspace` / `Ctrl+Delete`                   | `Option+Backspace` / `Option+Delete`       | `^W` / `ESC d`                                      |
+| Line start / end               | `Home` / `End`                                     | `Home` / `End`, `Cmd+Left` / `Cmd+Right`   | the `Home` / `End` sequence; `^A` / `^E` for `Cmd`  |
+| Delete to line start           |                                                    | `Cmd+Backspace`                            | `^U`                                                |
+| Select                         | `Shift` with the arrows, `Shift+Home`, `Shift+End` | the same                                   | nothing                                             |
+| Select by word                 | `Ctrl+Shift+Left` / `Ctrl+Shift+Right`             | `Option+Shift+Left` / `Option+Shift+Right` | nothing                                             |
+| Select to line start / end     | `Shift+Home` / `Shift+End`                         | `Cmd+Shift+Left` / `Cmd+Shift+Right` too   | nothing                                             |
+| Copy / paste / select all      | `Ctrl+Shift+C` / `Ctrl+Shift+V` / `Ctrl+Shift+A`   | `Cmd+C` / `Cmd+V` / `Cmd+A`                | the pasted text only                                |
+
+A selection starts at the terminal cursor. While a CLI shows a full-screen view, `Shift` with the arrows goes to the CLI. `Ctrl+C` stays the interrupt key. These keys cannot be an app shortcut. Copy and paste use the system clipboard through the app, so the webview asks no paste question. On Windows, `cmd.exe` and the default PowerShell edit mode can ignore `^W`; there `Ctrl+Backspace` deletes nothing.
+
+**Appearance.** Settings, under Terminal appearance, sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
 
 ## Needs you
 
@@ -108,6 +127,7 @@ Open the "Templates" view to see them. The view says "No template exists yet." w
 **Build a team template.** In the templates view, choose "New template" and pick the team kind. Fill in the lead entry and each member entry with its count. The office refuses a team template that would create more than 50 agents and names the limit.
 
 **Create from a template.** Choose "Create from template" beside the create buttons of the "Team" view, then pick a template.
+
 - For an agent template, pick the place (a team, when the template has a role) and an optional project. The office creates one agent and does not start it. When the template has no working folder, the folder of the project is the working folder.
 - For a team template, type the team name and pick an optional project. The office creates the team, its lead under the CEO, and each member under the lead in one action. A CEO and two teams of one lead and six members take three create actions.
 
@@ -137,16 +157,16 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 
 **Limits.** An agent that acts too fast is refused. The office counts each limit over a rolling 60 seconds:
 
-| Limit | Default |
-| ----- | ------- |
-| Directives sent by one agent | 10 |
-| Directives sent to one target agent | 3 |
-| Agents created by one agent | 5 |
-| Starts, stops, and new tasks by one agent | 10 |
-| Reports sent by one agent | 5 |
-| Reads of secrets by one agent | 20 |
-| Board changes by one agent | 20 |
-| Schedule changes by one agent | 10 |
+| Limit                                     | Default |
+| ----------------------------------------- | ------- |
+| Directives sent by one agent              | 10      |
+| Directives sent to one target agent       | 3       |
+| Agents created by one agent               | 5       |
+| Starts, stops, and new tasks by one agent | 10      |
+| Reports sent by one agent                 | 5       |
+| Reads of secrets by one agent             | 20      |
+| Board changes by one agent                | 20      |
+| Schedule changes by one agent             | 10      |
 
 A limit is a whole number from 1 to 1000. The "Limits" section of the "Safety" view shows each limit with its default and lets you change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, `limit_reports_per_agent`, `limit_secret_reads_per_agent`, `limit_board_changes_per_agent`, and `limit_schedule_changes_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
 
@@ -161,6 +181,7 @@ The holds and the limits are a brake against mistakes and loops. They are not a 
 Each agent row can show one more line under the last output line: the last task the office gave the agent, with its age, for example `Task given 3 min ago: Fix the login form`. The line shows the first line of the text, at most 80 characters, with an ellipsis when it is cut. The age counts whole minutes ("0 min ago" to "59 min ago") and then hours ("2 h ago").
 
 **Where the text comes from.**
+
 - A directive that the office entered into the agent's terminal sets the text, from the time it arrived. A directive that the office refused sets nothing.
 - You can set, edit, or clear the text in the agent's Details tab, in the "Task" section: choose "Set task" or "Edit task", type, and choose "Save task"; choose "Clear task" to remove it. The text can have at most 8,192 characters. Empty text clears it. This writes nothing to the terminal.
 - A new task (the "Start new task" action) clears the text. Starting an agent, continuing a session, and a restart of the server keep it.
@@ -175,6 +196,7 @@ The shapes of the request and the event are in [the task protocol](specs/changes
 Two agents that work in one git repository folder change the same files. To keep them apart, turn on "Own worktree" when you create an agent whose working folder is inside a git repository. The office then creates a new branch and a git worktree of it for that agent, and the agent's CLI starts there. Your own repository folder does not change; the repository only gets the new branch and the worktree record.
 
 **At create.**
+
 - "Own worktree" shows only when the folder is inside a git repository, and it is off by default. It needs git 2.22 or newer on the login `PATH`.
 - The base is the branch checked out in that folder (or its commit, when no branch is checked out). You can pick another local branch.
 - The branch is named `office-harness/<agent name>`, in lower case with every other character replaced by `-`. When that name is taken, the office adds `-2`, `-3`, and so on. The form shows the name before you create the agent.
@@ -187,6 +209,7 @@ Two agents that work in one git repository folder change the same files. To keep
 **In the details.** The agent's Details tab shows its branch, its base, and the worktree folder. If the worktree folder is gone or no longer linked to its repository (for example after you moved the repository), the agent does not start and says why.
 
 **At delete.** Deleting an agent with an own worktree asks once, for the agent and every descendant that the delete covers, whether to keep or remove the worktrees. Keep is the default.
+
 - **Keep:** the folder and the branch stay, and the office shows where they are. From then on they are yours; the office does not manage them.
 - **Remove:** the office stops the agent, counts the changes in the worktree again, and removes it only if nothing changed since the question. A worktree with uncommitted changes (changed, added, deleted, or untracked files) is removed only after a second confirmation that names the number of changed files. Files that git ignores are not counted and are removed with the worktree.
 - The branch is deleted only when it has no commits that its base lacks and the base still exists. Otherwise it stays, and the office names it. A branch checked out in another folder also stays.
@@ -197,6 +220,7 @@ The office never commits, merges, pushes, or rebases. Worktrees share the reposi
 The shapes of the requests are in [the worktree protocol](specs/changes/archive/0010-agent-worktree/contracts/worktree-protocol.md).
 
 **Installed Node.js packages.** A new worktree has no `node_modules`, because git does not check out the files that it ignores. So that the agent can build and test without an install, the office shares the packages that you installed in your checkout:
+
 - At create, each `node_modules` folder of your checkout, at the top and beside each tracked `package.json`, gets a real `node_modules` folder at the same place in the worktree. That folder holds one link per package entry: every name that does not start with a dot, plus `.bin`, `.pnpm`, `.modules.yaml`, `.package-lock.json`, `.yarn-state.yml`, and `.bun`. Tool caches such as `.vite` and `.cache` are not linked, so each worktree keeps its own.
 - A place gets links only when git ignores its `node_modules` folder in your checkout and in the new worktree, and the worktree has nothing there yet. The links never count as changes: `git status` and the delete question do not show them, and the office writes no ignore entry.
 - A link that would lead outside your checkout, or to nothing, is not made. A link that cannot be made is skipped. In both cases the agent is still created, and the server log names the place.
@@ -215,6 +239,7 @@ To review what an agent did, open the Files tab of the agent region. A read-only
 - **History:** the commits that changed this folder, 50 at a time ("Show more" adds the next 50). Open a commit to see its message and its files, and a file to see its diff against the commit's first parent.
 
 **What it shows and what it does not.**
+
 - Only the agent's folder: a path that leads outside it, also through a link, is refused. The repository's `.git` folder is never listed or opened.
 - Files and diffs up to 512 KiB; a larger one shows its size only. Binary files are not shown. A folder lists at most 1,000 entries and the Changes tab at most 1,000 files; the rest is counted.
 - Files with names that often hold secrets, such as `.env`, `*.pem`, `*.key`, `id_rsa`, or names containing `secret` or `credential`, show their content or diff only after you choose "Reveal". The reveal lasts until you open another file, switch tabs, or refresh.
@@ -326,12 +351,12 @@ The login item is a systemd user unit (or an XDG autostart entry when `systemctl
 
 Exit codes:
 
-| Code | Meaning                                                           |
-| ---- | ----------------------------------------------------------------- |
-| 0    | The command worked. For `status`, the server is registered.       |
-| 1    | The command failed, for example a file or the OS refused it.      |
+| Code | Meaning                                                                                                                       |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 0    | The command worked. For `status`, the server is registered.                                                                   |
+| 1    | The command failed, for example a file or the OS refused it.                                                                  |
 | 2    | An argument is wrong. The subcommands take no arguments, except that `register` accepts `--at-app-start`, which the app uses. |
-| 3    | `status` only: the server is not registered.                      |
+| 3    | `status` only: the server is not registered.                                                                                  |
 
 The program is in the folder where the installer put the app (the app calls it the sidecar), and a registered copy is in the data folder.
 
@@ -339,11 +364,11 @@ The program is in the folder where the installer put the app (the app calls it t
 
 The server keeps its state in your local application data folder:
 
-| OS      | Folder                                                          |
-| ------- | --------------------------------------------------------------- |
+| OS      | Folder                                                              |
+| ------- | ------------------------------------------------------------------- |
 | Linux   | `$XDG_DATA_HOME/office-harness`, or `~/.local/share/office-harness` |
-| macOS   | `~/Library/Application Support/dev.office-harness.office-harness` |
-| Windows | `%LOCALAPPDATA%\office-harness\office-harness\data`             |
+| macOS   | `~/Library/Application Support/dev.office-harness.office-harness`   |
+| Windows | `%LOCALAPPDATA%\office-harness\office-harness\data`                 |
 
 The folder holds `office.db` (the office), `token` (the office token), `server.json` (the port of the running server), `server.lock`, `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](#secrets-for-agents)), `secret-office-id` (the name of this office in the keyring), `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Own worktree per agent](#own-worktree-per-agent)), and `bin/` (the login copies). The token file, the stored output, and the key file are readable only by your OS user.
 
@@ -371,13 +396,13 @@ A client that is already connected can also send the `token.regenerate` request.
 
 ## Supported CLIs
 
-| CLI        | Command      | Continue a session |
-| ---------- | ------------ | ------------------ |
+| CLI         | Command     | Continue a session |
+| ----------- | ----------- | ------------------ |
 | Claude Code | `claude`    | Yes                |
-| Codex      | `codex`      | Yes                |
-| Gemini CLI | `gemini`     | Yes                |
-| OpenCode   | `opencode`   | Yes                |
-| Other      | any command  | No                 |
+| Codex       | `codex`     | Yes                |
+| Gemini CLI  | `gemini`    | Yes                |
+| OpenCode    | `opencode`  | Yes                |
+| Other       | any command | No                 |
 
 You can run any other command as an agent. It starts as a generic command and cannot continue a session.
 
@@ -406,11 +431,11 @@ The setting is on by default. To turn it off, open "Status from CLI hooks" in th
 
 While an agent's session runs, office-harness gives that session three environment variables. A `claude` session with the status hooks on gets a fourth, `OFFICE_HARNESS_HOOK_SECRET`, which only authorizes its own status reports. They are additions to the session environment only; office-harness writes nothing to the configuration of the CLI.
 
-| Variable | Value |
-| -------- | ----- |
+| Variable                     | Value                                                                                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OFFICE_HARNESS_AGENT_TOKEN` | The call credential of this session, as `<agent id>:<secret>`. A new session of the same agent gets a new one, and it stops working when the session ends. |
-| `OFFICE_HARNESS_CLI` | The absolute path of the running `office-harnessd` program. |
-| `OFFICE_HARNESS_SERVER_FILE` | The path of the `server.json` file in the data folder, from which the helper reads the port. |
+| `OFFICE_HARNESS_CLI`         | The absolute path of the running `office-harnessd` program.                                                                                                |
+| `OFFICE_HARNESS_SERVER_FILE` | The path of the `server.json` file in the data folder, from which the helper reads the port.                                                               |
 
 The office token is not in any agent environment. An agent connection proves its own credential, reaches only the local server, and gets no events and no terminals.
 
@@ -429,7 +454,7 @@ office-harnessd agent-call agent.whoami
 ```
 
 ```json
-{"id":1,"ok":true,"result":{"agent_id":"<agent id>"}}
+{ "id": 1, "ok": true, "result": { "agent_id": "<agent id>" } }
 ```
 
 The command works the same in every supported CLI, because it is an ordinary program and the credential lives in the session environment, which the CLI and everything that it starts share. An agent runs it as a shell command in its session, in the way that its CLI runs shell commands. Outside a session the environment has no credential, so the command exits with code 2.
@@ -460,10 +485,10 @@ An agent also creates, starts, and stops agents below it, starts new tasks on th
 
 A hold or a limit can refuse these requests as well. The answer is `refused`, and its message is one of these, checked after the rules above in this order:
 
-| Message | Meaning |
-| ------- | ------- |
-| `the office is on hold` | You hold the office. |
-| `the agent <id> is on hold` | The asking agent, the target, or one of their ancestors is on hold. |
+| Message                                        | Meaning                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `the office is on hold`                        | You hold the office.                                                                                                                                                                                                                                                                     |
+| `the agent <id> is on hold`                    | The asking agent, the target, or one of their ancestors is on hold.                                                                                                                                                                                                                      |
 | `the limit "<name>" allows <n> per 60 seconds` | The agent is over a limit. `<name>` is `directives sent by one agent`, `directives sent to one target agent`, `agents created by one agent`, `starts, stops, and new tasks by one agent`, `reports sent by one agent`, `reads of secrets by one agent`, or `board changes by one agent`. |
 
 The agent decides whether to try again. See [Holding the office and limiting agents](#holding-the-office-and-limiting-agents).
@@ -476,11 +501,11 @@ Open the **Secrets** section of the **Settings** view to save an API key once an
 
 The office keeps every value sealed (an authenticated cipher, a fresh nonce for each save, bound to the secret's name and version). The key that seals them is kept outside `office.db`:
 
-| OS      | Where the key lives                                                                  |
-| ------- | ------------------------------------------------------------------------------------ |
-| macOS   | The Keychain of your login.                                                          |
-| Windows | The Credential Manager of your login.                                                |
-| Linux   | The Secret Service of your login session (GNOME Keyring, KWallet), when one answers. |
+| OS      | Where the key lives                                                                                                                    |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS   | The Keychain of your login.                                                                                                            |
+| Windows | The Credential Manager of your login.                                                                                                  |
+| Linux   | The Secret Service of your login session (GNOME Keyring, KWallet), when one answers.                                                   |
 | Any     | `secrets.key` in the data folder, readable only by your OS user, when no keyring takes the key (for example a headless Linux machine). |
 
 The choice is made once, when you save the first secret, and the section says which one it is (`Stored with: OS keyring` or `Stored with: key file`). If a keyring is locked or its entry is gone, the section says `Locked` with the reason, reads and saves are refused, and nothing is overwritten; it works again when the keyring returns. **Reset** removes every secret and the key, after a confirmation, for a key that is lost for good.
@@ -563,19 +588,19 @@ nix-shell -p rustup --run "rustup run 1.100.0 scripts/lint-rust.sh -p <crate>"
 
 The `justfile` in the repository root runs every project command. Install [just](https://github.com/casey/just) with `cargo install just`, `brew install just`, `winget install Casey.Just`, or `scoop install just`. On NixOS, or anywhere with flakes, `nix develop` gives a shell that already has it, and `nix develop -c just check` runs a recipe without opening one. It needs just 1.56 or later. Run `just` to list the recipes:
 
-| Command | What it runs |
-|---|---|
-| `just setup` | `bun install --frozen-lockfile` |
-| `just sidecar` | builds the server program that the desktop app needs |
-| `just dev` | builds the sidecar, then `bun run tauri dev` |
-| `just build` | `bun run tauri build --no-bundle` |
-| `just test` | the Rust tests and the webview unit tests (`just test-rust`, `just test-web`) |
-| `just e2e-install` | installs Chromium and its system packages for Playwright (it calls `sudo`, so it does not work on NixOS) |
-| `just e2e` | Playwright |
-| `just lint` | the Rust format and clippy checks, the boundary check, and the webview checks (`just lint-rust`, `just boundaries`, `just lint-web`) |
-| `just fmt` | `cargo fmt --all` and Prettier on the webview (`just fmt-web`) |
-| `just check` | every step of the Linux CI job, in its order |
-| `just clean` | removes the build output |
+| Command            | What it runs                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `just setup`       | `bun install --frozen-lockfile`                                                                                                      |
+| `just sidecar`     | builds the server program that the desktop app needs                                                                                 |
+| `just dev`         | builds the sidecar, then `bun run tauri dev`                                                                                         |
+| `just build`       | `bun run tauri build --no-bundle`                                                                                                    |
+| `just test`        | the Rust tests and the webview unit tests (`just test-rust`, `just test-web`)                                                        |
+| `just e2e-install` | installs Chromium and its system packages for Playwright (it calls `sudo`, so it does not work on NixOS)                             |
+| `just e2e`         | Playwright                                                                                                                           |
+| `just lint`        | the Rust format and clippy checks, the boundary check, and the webview checks (`just lint-rust`, `just boundaries`, `just lint-web`) |
+| `just fmt`         | `cargo fmt --all` and Prettier on the webview (`just fmt-web`)                                                                       |
+| `just check`       | every step of the Linux CI job, in its order                                                                                         |
+| `just clean`       | removes the build output                                                                                                             |
 
 Tauri needs the server program for the desktop app to exist, so the recipes that build or lint Rust build it first (`just sidecar`).
 
