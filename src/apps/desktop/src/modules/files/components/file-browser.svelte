@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import Announcer from "$shared/ui/announcer.svelte";
   import Button from "$shared/ui/button.svelte";
   import type { CoreClient } from "../../../core/api";
   import { formatLoadedAt, visibleLine } from "../models/file-view";
@@ -17,6 +18,8 @@
   interface Props {
     client: CoreClient;
     agentId: string;
+    /** Opens a file of this agent in a tab of the window (0039). */
+    onopenfile: (path: string) => void;
   }
 
   const TABS: { id: FileViewTab; label: string }[] = [
@@ -25,12 +28,25 @@
     { id: "history", label: "History" },
   ];
 
-  let { client, agentId }: Props = $props();
+  let { client, agentId, onopenfile }: Props = $props();
 
   const uid = $props.id();
   // The browser mounts for one agent, so both are first values.
   // svelte-ignore state_referenced_locally
-  const fileView = createFileViewState(createFileViewService(client), agentId);
+  const fileView = createFileViewState(
+    createFileViewService(client),
+    agentId,
+    openFile,
+  );
+  let openedAnnouncement = $state<string | null>(null);
+  let openedCount = $state(0);
+
+  // Focus stays on the tree row, so the opening is announced (0039 A5).
+  function openFile(path: string): void {
+    onopenfile(path);
+    openedAnnouncement = `${visibleLine(path)} opened in a tab.`;
+    openedCount += 1;
+  }
   const view = fileView.view;
   const readAt = $derived(view[view.tab].readAt);
   let tabList = $state<HTMLElement | null>(null);
@@ -54,6 +70,11 @@
 </script>
 
 <section aria-label="Files" class="flex min-h-0 flex-1 flex-col gap-3">
+  <Announcer
+    announcement={openedAnnouncement}
+    role="status"
+    count={openedCount}
+  />
   <div class="flex items-center gap-x-4 text-ui text-fg">
     {#if view.root !== null}
       <p class="min-w-0 flex-1 break-all">

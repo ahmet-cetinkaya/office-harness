@@ -2,7 +2,6 @@
 
 import { toCoreRequestError } from "../../../core/api";
 import {
-  contentLines,
   decodeContent,
   hasInvalidName,
   isFolderEntry,
@@ -19,7 +18,6 @@ import {
   type DiffTarget,
   type FileDiff,
   type FileEntry,
-  type FileRead,
 } from "../models/file-view";
 import type { FileViewService } from "../services/file-view-service";
 
@@ -35,14 +33,10 @@ export interface FolderState {
   failure: string | null;
 }
 
-/** The file on show. `notice` is an entry that the view never asks the office for. */
+/** An entry that the view never asks the office for, with the notice it shows. */
 export interface ViewedFile {
   path: string;
-  phase: "loading" | "ready" | "failed" | "notice";
-  message: string | null;
-  read: FileRead | null;
-  lines: string[];
-  revealed: boolean;
+  message: string;
 }
 
 /** The diff on show, in the Changes part or in an opened commit. */
@@ -141,17 +135,6 @@ function emptyHistoryPart(): HistoryPart {
   };
 }
 
-function noticeFile(path: string, message: string): ViewedFile {
-  return {
-    path,
-    phase: "notice",
-    message,
-    read: null,
-    lines: [],
-    revealed: false,
-  };
-}
-
 /** What the office is not asked for: a link that leaves the folder, or a special file. */
 function noticeFor(entry: FileEntry): string | null {
   if (hasInvalidName(entry.name)) return NAME_NOT_UTF8_TEXT;
@@ -164,11 +147,16 @@ function noticeFor(entry: FileEntry): string | null {
 
 /**
  * What the file view of one agent shows and loads (D10). Every part loads when
- * it is first shown. A reveal lives in the viewed file or diff only, so every
- * open, tab switch, and refresh drops it (FR-004). An answer that comes after
- * the view moved on is dropped by the counters below.
+ * it is first shown. A file opens in a tab of the window through `onopenfile`
+ * (0039). A reveal of a diff lives in the viewed diff only, so every open, tab
+ * switch, and refresh drops it (0016/FR-004). An answer that comes after the
+ * view moved on is dropped by the counters below.
  */
-export function createFileViewState(service: FileViewService, agentId: string) {
+export function createFileViewState(
+  service: FileViewService,
+  agentId: string,
+  onopenfile: (path: string) => void,
+) {
   const view = $state({
     tab: "files" as FileViewTab,
     root: null as string | null,
@@ -177,7 +165,6 @@ export function createFileViewState(service: FileViewService, agentId: string) {
     history: emptyHistoryPart(),
   });
   let loadGeneration = 0;
-  let fileRequest = 0;
   let diffRequest = 0;
   let commitRequest = 0;
   const startedTabs: Record<FileViewTab, boolean> = {
@@ -283,7 +270,6 @@ export function createFileViewState(service: FileViewService, agentId: string) {
 
   /** Drops what the user was reading, and with it every reveal. */
   function clearViewed(): void {
-    fileRequest += 1;
     diffRequest += 1;
     view.files.selectedPath = null;
     view.files.viewed = null;
@@ -320,43 +306,6 @@ export function createFileViewState(service: FileViewService, agentId: string) {
     }
   }
 
-  async function requestFile(path: string, reveal: boolean): Promise<void> {
-    const request = ++fileRequest;
-    view.files.viewed = {
-      path,
-      phase: "loading",
-      message: null,
-      read: null,
-      lines: [],
-      revealed: reveal,
-    };
-    try {
-      const read = await service.read(agentId, path, reveal);
-      if (request !== fileRequest) return;
-      view.files.viewed = {
-        path,
-        phase: "ready",
-        message: null,
-        read,
-        lines:
-          read.content_base64 === null
-            ? []
-            : contentLines(decodeContent(read.content_base64)),
-        revealed: reveal,
-      };
-    } catch (rejection) {
-      if (request !== fileRequest) return;
-      view.files.viewed = {
-        path,
-        phase: "failed",
-        message: describe(rejection),
-        read: null,
-        lines: [],
-        revealed: reveal,
-      };
-    }
-  }
-
   function toggleFolder(path: string): void {
     setExpanded(path, !view.files.expanded[path]);
   }
@@ -370,7 +319,6 @@ export function createFileViewState(service: FileViewService, agentId: string) {
 
   /** Opens a tree entry: a folder shows its entries, anything else shows as a file. */
   function openEntry(path: string, entry: FileEntry): void {
-    fileRequest += 1;
     view.files.selectedPath = path;
     view.files.viewed = null;
     if (isFolderEntry(entry)) {
@@ -378,8 +326,8 @@ export function createFileViewState(service: FileViewService, agentId: string) {
       return;
     }
     const notice = noticeFor(entry);
-    if (notice !== null) view.files.viewed = noticeFile(path, notice);
-    else void requestFile(path, false);
+    if (notice !== null) view.files.viewed = { path, message: notice };
+    else onopenfile(path);
   }
 
   async function requestDiff(
@@ -475,10 +423,6 @@ export function createFileViewState(service: FileViewService, agentId: string) {
   }
 
   /** Asks again for the one file or diff on show, with the user's reveal. */
-  function revealFile(): void {
-    const viewed = view.files.viewed;
-    if (viewed !== null) void requestFile(viewed.path, true);
-  }
 
   function revealDiff(): void {
     const part = view.tab === "history" ? view.history : view.changes;
@@ -497,7 +441,6 @@ export function createFileViewState(service: FileViewService, agentId: string) {
     openCommit,
     openCommitFile,
     showMoreCommits,
-    revealFile,
     revealDiff,
   };
 }

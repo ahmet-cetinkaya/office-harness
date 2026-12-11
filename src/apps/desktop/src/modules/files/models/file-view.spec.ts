@@ -5,8 +5,12 @@ import {
   childPath,
   contentLines,
   decodeContent,
+  fileTypeOf,
+  fileTypeOfName,
+  formatFileSize,
   NO_NEWLINE_MARKER,
   parseDiff,
+  previewKindOf,
   tooLargeText,
   visibleBlock,
   visibleLine,
@@ -166,5 +170,65 @@ describe("childPath", () => {
   test("joins with a slash and leaves the root out", () => {
     expect(childPath("", "src")).toBe("src");
     expect(childPath("src", "main.txt")).toBe("src/main.txt");
+  });
+});
+
+describe("formatFileSize", () => {
+  test("shows whole bytes below 1 KiB, and 0 only for an empty file", () => {
+    expect(formatFileSize(0)).toBe("0 B");
+    expect(formatFileSize(1)).toBe("1 B");
+    expect(formatFileSize(512)).toBe("512 B");
+    expect(formatFileSize(1023)).toBe("1023 B");
+  });
+
+  test("shows KiB and MiB with one decimal rounded down", () => {
+    expect(formatFileSize(1024)).toBe("1.0 KiB");
+    expect(formatFileSize(1536)).toBe("1.5 KiB");
+    expect(formatFileSize(1_048_575)).toBe("1023.9 KiB");
+    expect(formatFileSize(5 * 1_048_576)).toBe("5.0 MiB");
+    expect(formatFileSize(1024 ** 3)).toBe("1024.0 MiB");
+  });
+});
+
+describe("file types", () => {
+  const file = (name: string) =>
+    ({ name, kind: "file", size: 1, secret: false, target: null }) as const;
+
+  test("goes by the extension, without regard to case", () => {
+    expect(fileTypeOfName("README.md")).toBe("markdown");
+    expect(fileTypeOfName("index.HTML")).toBe("html");
+    expect(fileTypeOfName("main.rs")).toBe("code");
+    expect(fileTypeOfName("logo.PNG")).toBe("image");
+    expect(fileTypeOfName("notes.txt")).toBe("text");
+    expect(fileTypeOfName("archive.zip")).toBe("unknown");
+  });
+
+  test("reads a name without an extension as text", () => {
+    expect(fileTypeOfName("Makefile")).toBe("text");
+  });
+
+  test("shows a folder, and a link to a folder, as a folder", () => {
+    expect(fileTypeOf({ ...file("src"), kind: "folder", size: null })).toBe(
+      "folder",
+    );
+    expect(
+      fileTypeOf({ ...file("docs"), kind: "link", target: "folder" }),
+    ).toBe("folder");
+    expect(fileTypeOf({ ...file("a.md"), kind: "link", target: "file" })).toBe(
+      "markdown",
+    );
+  });
+
+  test("shows a special file as unknown", () => {
+    expect(fileTypeOf({ ...file("pipe.txt"), kind: "other", size: null })).toBe(
+      "unknown",
+    );
+  });
+
+  test("renders only markdown and html", () => {
+    expect(previewKindOf("docs/a.markdown")).toBe("markdown");
+    expect(previewKindOf("site/index.htm")).toBe("html");
+    expect(previewKindOf("src/main.ts")).toBe("plain");
+    expect(previewKindOf("md")).toBe("plain");
   });
 });

@@ -3,10 +3,12 @@
 import type { AgentTab } from "../modules/notification";
 import type { LayoutMode } from "./layout-mode";
 import {
+  closeFileTab as closeFileTabIn,
   closeView as closeViewIn,
   forgetMissingAgent as forgetMissingAgentIn,
   initialWindowState,
   openAgent as openAgentIn,
+  openFileTab as openFileTabIn,
   openView as openViewIn,
   selectAgent as selectAgentIn,
   setLayoutMode as setLayoutModeIn,
@@ -14,6 +16,7 @@ import {
   showAgentTab as showAgentTabIn,
   showMiddleRegion as showMiddleRegionIn,
   terminalAgentId,
+  type FileTab,
   type MiddleView,
   type Origin,
   type WindowState,
@@ -40,6 +43,13 @@ export function createWindowStore() {
     closeView(view: MiddleView): void {
       hasUserSwitched = true;
       state = closeViewIn(state, view);
+    },
+    openFileTab(tab: FileTab): void {
+      hasUserSwitched = true;
+      state = openFileTabIn(state, tab);
+    },
+    closeFileTab(tab: FileTab): void {
+      state = closeFileTabIn(state, tab);
     },
     showAgentTab(tab: AgentTab): void {
       state = showAgentTabIn(state, tab);
@@ -68,6 +78,8 @@ export function createWindowStore() {
       const restored = {
         ...stored,
         search: state.search,
+        fileTabs: state.fileTabs,
+        shownFileTab: state.shownFileTab,
         shownRegion: state.shownRegion,
         layoutMode: state.layoutMode,
       };

@@ -2,10 +2,12 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  closeFileTab,
   closeView,
   forgetMissingAgent,
   initialWindowState,
   openAgent,
+  openFileTab,
   openView,
   restoreWindowState,
   selectAgent,
@@ -211,5 +213,67 @@ describe("window state regions", () => {
     expect(
       terminalAgentId(showMiddleRegion(setLayoutMode(opened, "icons"))),
     ).toBe("a");
+  });
+});
+
+describe("file tabs", () => {
+  const readme = { agentId: "a", path: "README.md" };
+  const main = { agentId: "a", path: "src/main.rs" };
+
+  test("opening a file adds its tab and shows it in the middle region", () => {
+    const state = openFileTab(openAgent(initialWindowState(), "a"), readme);
+    expect(state.fileTabs).toEqual([readme]);
+    expect(state.shownFileTab).toEqual(readme);
+    expect(state.shownRegion).toBe("middle");
+  });
+
+  test("opening the same file again shows its tab and adds no other", () => {
+    let state = openFileTab(initialWindowState(), readme);
+    state = openFileTab(state, main);
+    state = openFileTab(state, { ...readme });
+    expect(state.fileTabs).toEqual([readme, main]);
+    expect(state.shownFileTab).toEqual(readme);
+  });
+
+  test("the same path of another agent is another tab", () => {
+    const state = openFileTab(openFileTab(initialWindowState(), readme), {
+      agentId: "b",
+      path: "README.md",
+    });
+    expect(state.fileTabs).toHaveLength(2);
+  });
+
+  test("showing a view hides the file tab and keeps it open", () => {
+    const state = openView(openFileTab(initialWindowState(), readme), "tasks");
+    expect(state.shownFileTab).toBeNull();
+    expect(state.fileTabs).toEqual([readme]);
+  });
+
+  test("closing the shown file tab shows the middle view again", () => {
+    const opened = openFileTab(openView(initialWindowState(), "tasks"), readme);
+    const closed = closeFileTab(opened, readme);
+    expect(closed.fileTabs).toEqual([]);
+    expect(closed.shownFileTab).toBeNull();
+    expect(closed.middleView).toBe("tasks");
+  });
+
+  test("closing a file tab that is not shown keeps the shown one", () => {
+    const state = openFileTab(openFileTab(initialWindowState(), readme), main);
+    expect(closeFileTab(state, readme).shownFileTab).toEqual(main);
+  });
+
+  test("a deleted agent's file tabs close", () => {
+    const state = openFileTab(openFileTab(initialWindowState(), readme), {
+      agentId: "gone",
+      path: "x.md",
+    });
+    const cleared = forgetMissingAgent(state, ["a"]);
+    expect(cleared.fileTabs).toEqual([readme]);
+    expect(cleared.shownFileTab).toBeNull();
+  });
+
+  test("file tabs are never stored", () => {
+    const state = openFileTab(initialWindowState(), readme);
+    expect(Object.keys(toLastView(state, null))).not.toContain("fileTabs");
   });
 });

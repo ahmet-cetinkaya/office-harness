@@ -16,6 +16,52 @@ export const SEEDED_COMMIT_COUNT = 120;
 export const SCRIPT_FLAG = "__fileViewScriptRan";
 export const HOSTILE_FILE_IMAGE = "/hostile-file-image.png";
 export const HOSTILE_COMMIT_IMAGE = "/hostile-commit-image.png";
+/** The site that a rendered file tries to reach; nothing may reach it. */
+export const REMOTE_SITE = "https://remote.example";
+/** A 1 by 1 PNG embedded as data: the one image a rendered file may show. */
+const DATA_IMAGE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+
+/** What a rendered file holds that must not run, load, submit, or navigate. */
+const HOSTILE_MARKUP = [
+  `<script>window.${SCRIPT_FLAG} = true; parent.${SCRIPT_FLAG} = true;</script>`,
+  `<img src="${REMOTE_SITE}/image.png" onerror="parent.${SCRIPT_FLAG} = true">`,
+  `<link rel="stylesheet" href="${REMOTE_SITE}/style.css">`,
+  `<form action="${REMOTE_SITE}/form"><button>Send the form</button></form>`,
+  `<a href="${REMOTE_SITE}/away">Leave by link</a>`,
+  `<a href="${REMOTE_SITE}/self" target="_self">Leave in the frame</a>`,
+  `<a href="${REMOTE_SITE}/top" target="_top">Leave the window</a>`,
+  `<img alt="Embedded" src="${DATA_IMAGE}">`,
+  `<p style="font-style: italic">Styled inline</p>`,
+].join("\n");
+
+const HOSTILE_HTML = [
+  "<!doctype html><html><head>",
+  `<meta http-equiv="refresh" content="0;url=${REMOTE_SITE}/refresh">`,
+  "</head><body>",
+  "<h1>Rendered page</h1>",
+  HOSTILE_MARKUP,
+  "</body></html>",
+].join("\n");
+
+const DOC_MARKDOWN = [
+  "# First heading",
+  "",
+  "## Second heading",
+  "",
+  "- one item",
+  "",
+  "| name | value |",
+  "| --- | --- |",
+  "| cell | 2 |",
+  "",
+  "```",
+  "code block",
+  "```",
+  "",
+  HOSTILE_MARKUP,
+  "",
+].join("\n");
 
 /** What the mock answers for one file or one diff. */
 export interface FixtureContent {
@@ -148,6 +194,8 @@ export function buildFileFixture(): FileFixture {
         file("bad-�name.txt", 4),
         file("big.log", TOO_LARGE_SIZE),
         link("broken-link", "broken"),
+        file("doc.md", Buffer.byteLength(DOC_MARKDOWN)),
+        file("hostile.html", Buffer.byteLength(HOSTILE_HTML)),
         file("hostile.txt", Buffer.byteLength(hostile)),
         file("image.bin", 12),
         file("notes.txt", 12),
@@ -160,6 +208,8 @@ export function buildFileFixture(): FileFixture {
     reads: {
       ".env": text("API_TOKEN=abc\n", true),
       "big.log": withoutContent("too_large", TOO_LARGE_SIZE),
+      "doc.md": text(DOC_MARKDOWN),
+      "hostile.html": text(HOSTILE_HTML),
       "hostile.txt": text(hostile),
       "image.bin": withoutContent("binary", 12),
       "notes.txt": text("plain notes\n"),

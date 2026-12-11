@@ -2,6 +2,12 @@
 <script lang="ts">
   import { setContext, tick, untrack, type Snippet } from "svelte";
   import { readMachineName } from "../core/api";
+  import {
+    createFileTabPreview,
+    FilePreview,
+    visibleFileName,
+    type FilePreviewState,
+  } from "../modules/files";
   import { shortcutState } from "../core/shortcuts";
   import { INITIAL_HOLD, type HoldSnapshot } from "../modules/hold";
   import { INITIAL_NEEDS_YOU } from "../modules/needs-you";
@@ -55,10 +61,16 @@
   import { serverStatusOf } from "./server-status";
   import StatusBar from "./status-bar.svelte";
   import { statusHints } from "./status-hints";
-  import ViewTabs from "./view-tabs.svelte";
+  import ViewTabs, { type FileTabItem } from "./view-tabs.svelte";
   import { VIEW_NAMES } from "./view-names";
   import type { WindowStore } from "./window-store.svelte";
-  import { originOf, type MiddleView } from "./window-state";
+  import {
+    fileTabKey,
+    isSameFileTab,
+    originOf,
+    type FileTab,
+    type MiddleView,
+  } from "./window-state";
 
   interface Props {
     store: PanelStore;
@@ -206,6 +218,54 @@
 
   const hints = $derived(statusHints($shortcutState.bindings));
   const shownView = $derived(windowStore.state.middleView);
+  const shownFileTab = $derived(windowStore.state.shownFileTab);
+  const fileTabItems: FileTabItem[] = $derived(
+    windowStore.state.fileTabs.map((tab) => fileTabItemOf(tab)),
+  );
+  const shownFileItem = $derived(
+    fileTabItems.find((item) => item.isShown) ?? null,
+  );
+
+  // One preview per open file tab, so its reveal lasts while it stays open.
+  // A plain cache: the markup reads it while it renders, where a reactive
+  // map could not be written.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const filePreviews = new Map<string, FilePreviewState>();
+
+  function filePreviewOf(tab: FileTab): FilePreviewState {
+    const key = fileTabKey(tab);
+    const existing = filePreviews.get(key);
+    if (existing !== undefined) return existing;
+    const created = createFileTabPreview(
+      store.office.client,
+      tab.agentId,
+      tab.path,
+    );
+    filePreviews.set(key, created);
+    return created;
+  }
+
+  // A closed tab ends its reveal (0039/FR-004).
+  $effect(() => {
+    const openKeys = new Set(windowStore.state.fileTabs.map(fileTabKey));
+    for (const key of filePreviews.keys()) {
+      if (!openKeys.has(key)) filePreviews.delete(key);
+    }
+  });
+
+  function agentNameOf(agentId: string): string {
+    return office.agents.find((agent) => agent.id === agentId)?.name ?? "";
+  }
+
+  function fileTabItemOf(tab: FileTab): FileTabItem {
+    const name = visibleFileName(tab.path.slice(tab.path.lastIndexOf("/") + 1));
+    return {
+      tab,
+      name,
+      label: `${visibleFileName(tab.path)} of ${agentNameOf(tab.agentId)}`,
+      isShown: shownFileTab !== null && isSameFileTab(shownFileTab, tab),
+    };
+  }
 
   // Office and Agents keep the focus where it is; every other view takes it
   // at its heading, which is the first focus target of the view.
@@ -248,6 +308,15 @@
   // The closed tab's controls are gone, so focus moves to the tab that shows.
   async function closeView(view: MiddleView): Promise<void> {
     windowStore.closeView(view);
+    await focusShownTab();
+  }
+
+  async function closeFileTab(tab: FileTab): Promise<void> {
+    windowStore.closeFileTab(tab);
+    await focusShownTab();
+  }
+
+  async function focusShownTab(): Promise<void> {
     await tick();
     topBar?.querySelector<HTMLElement>("[aria-current='page']")?.focus();
   }
@@ -275,9 +344,12 @@
 {#snippet viewTabs()}
   <ViewTabs
     openTabs={windowStore.state.openTabs}
-    {shownView}
+    fileTabs={fileTabItems}
+    shownView={shownFileTab === null ? shownView : null}
     onshow={showView}
     onclose={closeView}
+    onshowfile={(tab) => windowStore.openFileTab(tab)}
+    onclosefile={closeFileTab}
   />
 {/snippet}
 
@@ -356,10 +428,20 @@
         bind:this={main}
         data-region="middle"
         tabindex="-1"
-        aria-label={VIEW_NAMES[shownView]}
+        aria-label={shownFileItem?.label ?? VIEW_NAMES[shownView]}
         class="min-w-0 flex-1"
       >
-        {@render middle(building)}
+        {#if shownFileItem !== null}
+          {#key fileTabKey(shownFileItem.tab)}
+            <FilePreview
+              filePreview={filePreviewOf(shownFileItem.tab)}
+              agentName={agentNameOf(shownFileItem.tab.agentId)}
+              path={shownFileItem.tab.path}
+            />
+          {/key}
+        {:else}
+          {@render middle(building)}
+        {/if}
       </main>
     </div>
     <div

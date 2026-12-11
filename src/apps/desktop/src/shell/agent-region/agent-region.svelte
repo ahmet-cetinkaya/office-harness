@@ -70,6 +70,14 @@
     });
   });
 
+  // In the one-region layout the agent region hides, so focus goes to the tab.
+  async function openFile(agentId: string, path: string): Promise<void> {
+    windowStore.openFileTab({ agentId, path });
+    if (windowStore.state.layoutMode !== "one") return;
+    await tick();
+    focusMiddleHeading();
+  }
+
   const needsYouRows = $derived(
     needsYouRowsOf(
       needsYouSnapshot.items,
@@ -96,6 +104,7 @@
         hasDescendants={descendantIdsOf(treeSnapshot.tree, agent.id).length > 0}
         needsYouRow={needsYouRows.find((row) => row.agentId === agent.id) ??
           null}
+        onopenfile={(path) => void openFile(agent.id, path)}
       />
     {/key}
   {:else if view.kind === "deleted"}
