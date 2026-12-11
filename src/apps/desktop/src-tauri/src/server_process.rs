@@ -129,13 +129,13 @@ fn sidecar_path(app: &Path) -> PathBuf {
 /// A new process group, so a signal to the app's group (a terminal's Ctrl+C)
 /// does not reach the server.
 #[cfg(unix)]
-fn detach(command: &mut Command) {
+pub(crate) fn detach(command: &mut Command) {
     use std::os::unix::process::CommandExt;
     command.process_group(0);
 }
 
 #[cfg(windows)]
-fn detach(command: &mut Command) {
+pub(crate) fn detach(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     // No new process group: that would make the server and every agent

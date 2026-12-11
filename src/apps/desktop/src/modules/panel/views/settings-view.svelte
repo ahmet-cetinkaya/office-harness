@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { CodeEditorSection } from "../../code-editor";
   import { HookStatusSection } from "../../hook-status";
   import { SecretsSection } from "../../secrets";
   import { ShortcutsSection } from "../../shortcuts";
@@ -40,4 +41,5 @@
   <WorktreeDependenciesSection controller={store.worktreeDependencies} />
   <ShortcutsSection client={store.office.client} />
   <TokenSection controller={store.token} />
+  <CodeEditorSection client={store.office.client} />
 </section>

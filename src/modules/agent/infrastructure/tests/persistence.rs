@@ -107,6 +107,9 @@ fn definitions_and_settings_survive_a_restart() {
     settings
         .set_from_text(SettingKey::QuietPeriodMs, "1234")
         .expect("setting");
+    settings
+        .set_from_text(SettingKey::CodeEditor, "zed")
+        .expect("setting");
     first.settings.save(&settings).expect("save settings");
     let machine = first.machine.clone();
     drop(first);

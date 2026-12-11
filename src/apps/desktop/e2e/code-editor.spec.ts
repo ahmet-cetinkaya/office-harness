@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Agent } from "../src/modules/agent/models/agent";
+import {
+  installMockCore,
+  MISSING_EDITOR,
+  type OfficeSeed,
+} from "./support/mock-core";
+import { navigationRow, openView } from "./support/navigation";
+
+const SERIOUS_IMPACTS = ["serious", "critical"];
+const KEY = "code_editor";
+const PROJECT_FOLDER = "/work/site";
+const AGENT_ROOT = "/work/ada";
+const NOT_SET_HINT = "Choose a code editor in Settings to open this folder.";
+
+function agent(projectId: string | null): Agent {
+  return {
+    id: "agent-ada",
+    name: "Ada",
+    command: "claude",
+    working_folder: projectId === null ? AGENT_ROOT : null,
+    project_id: projectId,
+    machine_id: "machine",
+    status: "working",
+    created_at: 1_700_000_000_000,
+    last_line: null,
+  };
+}
+
+async function expectNoSeriousViolations(page: Page): Promise<void> {
+  const report = await new AxeBuilder({ page }).analyze();
+  const serious = report.violations.filter((violation) =>
+    SERIOUS_IMPACTS.includes(violation.impact ?? ""),
+  );
+  expect(serious).toEqual([]);
+}
+
+async function openSettings(page: Page, office: OfficeSeed = {}) {
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    office,
+  });
+  await page.goto("/");
+  await navigationRow(page, "Settings").focus();
+  await page.keyboard.press("Enter");
+  return page.getByRole("region", { name: "Code editor" });
+}
+
+/** Opens the Files tab of Ada, with or without a project. */
+async function openFiles(
+  page: Page,
+  office: OfficeSeed,
+  projectId: string | null,
+): Promise<Locator> {
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    office: {
+      agents: [agent(projectId)],
+      projects:
+        projectId === null
+          ? []
+          : [{ id: projectId, name: "Site", folder: PROJECT_FOLDER }],
+      ...office,
+    },
+  });
+  await page.goto("/");
+  await openView(page, "Agents");
+  await page.getByRole("button", { name: /^Ada/ }).click();
+  await page
+    .getByRole("tablist", { name: "Agent parts" })
+    .getByRole("tab", { name: "Files" })
+    .click();
+  const files = page.getByRole("region", { name: "Files" });
+  await expect(files).toBeVisible();
+  return files;
+}
+
+async function editorCalls(page: Page): Promise<unknown[]> {
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  return calls
+    .filter((call) => call.command === "open_in_editor")
+    .map((call) => call.args);
+}
+
+async function storedEditor(page: Page): Promise<unknown[]> {
+  const settings = await page.evaluate(() => window.__mockCore.settings);
+  return settings
+    .filter((setting) => setting.key === KEY)
+    .map((setting) => setting.value);
+}
+
+test.describe("the Code editor setting (0043)", () => {
+  test("saves a preset and another program", async ({ page }) => {
+    const section = await openSettings(page);
+    const editor = section.getByLabel("Code editor", { exact: true });
+    await expect(editor).toHaveValue("");
+
+    await editor.selectOption("zed");
+    await section.getByRole("button", { name: "Save" }).click();
+    await expect(section.getByText("Code editor was saved.")).toBeVisible();
+
+    await editor.selectOption("custom");
+    await section.getByLabel("Program").fill("/opt/edit/bin/edit");
+    await section.getByRole("button", { name: "Save" }).click();
+    await expect(section.getByText("Code editor was saved.")).toBeVisible();
+    expect(await storedEditor(page)).toEqual(["zed", "/opt/edit/bin/edit"]);
+    await expectNoSeriousViolations(page);
+  });
+
+  test("shows a stored program that is not a preset as another program", async ({
+    page,
+  }) => {
+    const section = await openSettings(page, {
+      codeEditor: "/opt/edit/bin/edit",
+    });
+    await expect(
+      section.getByLabel("Code editor", { exact: true }),
+    ).toHaveValue("custom");
+    await expect(section.getByLabel("Program")).toHaveValue(
+      "/opt/edit/bin/edit",
+    );
+  });
+});
+
+test.describe("Open with editor (0043)", () => {
+  test("is off with a hint while no editor is set", async ({ page }) => {
+    const files = await openFiles(page, {}, "project-site");
+    const button = files.getByRole("button", { name: "Open with editor" });
+    await expect(button).toBeDisabled();
+    await expect(files.getByText(NOT_SET_HINT)).toBeVisible();
+    await expect(button).toHaveAccessibleDescription(NOT_SET_HINT);
+    expect(await editorCalls(page)).toEqual([]);
+  });
+
+  test("opens the project folder of the agent", async ({ page }) => {
+    const files = await openFiles(page, { codeEditor: "zed" }, "project-site");
+    await files.getByRole("button", { name: "Open with editor" }).click();
+    await expect(
+      files.getByText("The folder opened in the code editor."),
+    ).toBeVisible();
+    expect(await editorCalls(page)).toEqual([{ folder: PROJECT_FOLDER }]);
+    await expectNoSeriousViolations(page);
+  });
+
+  test("opens the agent's folder when it has no project", async ({ page }) => {
+    const files = await openFiles(page, { codeEditor: "zed" }, null);
+    await expect(files.getByText(AGENT_ROOT)).toBeVisible();
+    await files.getByRole("button", { name: "Open with editor" }).click();
+    expect(await editorCalls(page)).toEqual([{ folder: AGENT_ROOT }]);
+  });
+
+  test("says why when the program is not found", async ({ page }) => {
+    const files = await openFiles(
+      page,
+      { codeEditor: MISSING_EDITOR },
+      "project-site",
+    );
+    await files.getByRole("button", { name: "Open with editor" }).click();
+    await expect(files.getByRole("alert")).toContainText(
+      "the code editor program was not found",
+    );
+  });
+});

@@ -74,6 +74,8 @@ const LAST_VIEW_MAX_BYTES: usize = 1_024;
 
 /// The largest `app_shortcuts` text; every action with long keys fits.
 const APP_SHORTCUTS_MAX_BYTES: usize = 4_096;
+/// The longest `code_editor` text: a program name or a full path to one.
+const CODE_EDITOR_MAX_BYTES: usize = 1_024;
 
 /// The actions of the desktop's shortcut table that `app_shortcuts` may change.
 const SHORTCUT_ACTION_IDS: [&str; 15] = [
@@ -196,6 +198,9 @@ pub struct Settings {
     pub limit_schedules_per_agent: u32,
     /// The person's shortcut changes as JSON, action id to keys; "" holds none.
     pub app_shortcuts: String,
+    /// The program that opens a project folder in the person's code editor;
+    /// "" holds none (0043).
+    pub code_editor: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,10 +227,11 @@ pub enum SettingKey {
     AgentsManageSchedules,
     LimitSchedulesPerAgent,
     AppShortcuts,
+    CodeEditor,
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -248,6 +254,7 @@ impl SettingKey {
         Self::AgentsManageSchedules,
         Self::LimitSchedulesPerAgent,
         Self::AppShortcuts,
+        Self::CodeEditor,
     ];
 
     #[must_use]
@@ -275,6 +282,7 @@ impl SettingKey {
             Self::AgentsManageSchedules => "agents_manage_schedules",
             Self::LimitSchedulesPerAgent => "limit_schedules_per_agent",
             Self::AppShortcuts => "app_shortcuts",
+            Self::CodeEditor => "code_editor",
         }
     }
 
@@ -313,6 +321,7 @@ impl Default for Settings {
             agents_manage_schedules: DEFAULT_AGENTS_MANAGE_SCHEDULES,
             limit_schedules_per_agent: DEFAULT_LIMIT_SCHEDULES_PER_AGENT,
             app_shortcuts: String::new(),
+            code_editor: String::new(),
         }
     }
 }
@@ -351,6 +360,7 @@ impl Settings {
             }
             SettingKey::LimitSchedulesPerAgent => self.limit_schedules_per_agent.to_string(),
             SettingKey::AppShortcuts => self.app_shortcuts.clone(),
+            SettingKey::CodeEditor => self.code_editor.clone(),
         }
     }
 
@@ -360,7 +370,8 @@ impl Settings {
     /// `InvalidNumber`, `NotPositive`, `InvalidLimit`, `InvalidIdleSleep`, `InvalidWholeNumber`,
     /// `InvalidSwitch`, or `Empty`, naming the setting;
     /// `InvalidLastView`, `TooLarge`, or `ReservedShortcut` for the 0003 keys;
-    /// `InvalidShortcuts` or `TooLarge` for `app_shortcuts`.
+    /// `InvalidShortcuts` or `TooLarge` for `app_shortcuts`;
+    /// `InvalidEditorCommand` or `TooLarge` for `code_editor`.
     pub fn set_from_text(&mut self, key: SettingKey, text: &str) -> Result<(), AgentError> {
         match key {
             SettingKey::QuietPeriodMs => self.quiet_period_ms = parse_positive(key, text)?,
@@ -374,6 +385,9 @@ impl Settings {
             }
             SettingKey::AppShortcuts => {
                 self.app_shortcuts = parse_app_shortcuts(key, text)?;
+            }
+            SettingKey::CodeEditor => {
+                self.code_editor = parse_code_editor(key, text)?;
             }
             SettingKey::LimitDirectivesPerAgent => {
                 self.limit_directives_per_agent = parse_limit(key, text)?;
@@ -538,6 +552,26 @@ fn parse_shortcut(key: SettingKey, text: &str) -> Result<String, AgentError> {
 /// The person's shortcut changes: a JSON object from action id to keys text.
 /// An empty text turns the action off, except the focus action, and two
 /// actions never share keys. The empty setting holds no changes.
+/// One program name or path, run with the folder as its only argument, so
+/// the text holds no shell syntax and no arguments of its own (0043).
+fn parse_code_editor(key: SettingKey, text: &str) -> Result<String, AgentError> {
+    let field = key.as_str();
+    let refuse = |reason| Err(AgentError::InvalidEditorCommand { field, reason });
+    if text.len() > CODE_EDITOR_MAX_BYTES {
+        return Err(AgentError::TooLarge {
+            field,
+            max: CODE_EDITOR_MAX_BYTES,
+        });
+    }
+    if text.trim() != text {
+        return refuse("must not start or end with a space");
+    }
+    if text.chars().any(char::is_control) {
+        return refuse("must not hold a control character");
+    }
+    Ok(text.to_owned())
+}
+
 fn parse_app_shortcuts(key: SettingKey, text: &str) -> Result<String, AgentError> {
     let field = key.as_str();
     if text.is_empty() {

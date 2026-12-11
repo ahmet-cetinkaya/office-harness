@@ -690,3 +690,54 @@ fn shortcut_spellings_that_the_desktop_reads_alike_normalize_alike() {
         normalized_shortcut("alt+ctrl+arrowup")
     );
 }
+
+#[test]
+fn code_editor_is_empty_by_default_and_reads_back_a_program_or_a_path() {
+    let mut settings = Settings::default();
+    assert_eq!(settings.value_of(SettingKey::CodeEditor), "");
+    for value in ["code", "/Applications/Visual Studio Code.app/bin/code", ""] {
+        settings
+            .set_from_text(SettingKey::CodeEditor, value)
+            .expect("valid");
+        assert_eq!(settings.value_of(SettingKey::CodeEditor), value);
+    }
+    assert_eq!(
+        SettingKey::parse("code_editor").ok(),
+        Some(SettingKey::CodeEditor)
+    );
+}
+
+#[test]
+fn code_editor_refuses_edge_spaces_and_control_characters_and_keeps_the_stored_value() {
+    let mut settings = Settings::default();
+    settings
+        .set_from_text(SettingKey::CodeEditor, "zed")
+        .expect("valid");
+    for value in [" zed", "zed ", "zed\n--wait", "code\u{0}", "code\t."] {
+        assert!(
+            matches!(
+                settings.set_from_text(SettingKey::CodeEditor, value),
+                Err(AgentError::InvalidEditorCommand {
+                    field: "code_editor",
+                    ..
+                })
+            ),
+            "{value:?}"
+        );
+        assert_eq!(settings.code_editor, "zed", "{value:?}");
+    }
+}
+
+#[test]
+fn code_editor_refuses_a_value_over_the_size_limit() {
+    let mut settings = Settings::default();
+    let value = "a".repeat(CODE_EDITOR_MAX_BYTES + 1);
+    assert!(matches!(
+        settings.set_from_text(SettingKey::CodeEditor, &value),
+        Err(AgentError::TooLarge {
+            field: "code_editor",
+            max: CODE_EDITOR_MAX_BYTES,
+        })
+    ));
+    assert_eq!(settings.code_editor, "");
+}

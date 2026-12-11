@@ -1322,6 +1322,35 @@ async fn twenty_disallowed_agent_requests_are_all_refused_recorded_and_change_no
     office.serving.stop().await;
 }
 
+/// 0043: only the person sets the code editor. An agent that tries to set
+/// it, to make the app start a program of its choice, is refused, and the
+/// setting keeps its value.
+#[tokio::test]
+async fn an_agent_cannot_set_the_code_editor() {
+    let office = Office::open().await;
+    office
+        .clis
+        .add("lead-cli", &call_script(office.records_path(), &[]));
+    let mut client = office.client().await;
+    let lead = client.create_agent(&office, "Lead", "lead-cli", None).await;
+    client.start(&lead).await;
+    let (credential, server_file) = session_environment(office.records_path()).await;
+    let read_editor = json!({"key": "code_editor"});
+    let before = client.ask("settings.get", read_editor.clone()).await;
+
+    let body = json!({"key": "code_editor", "value": "/bin/sh"});
+    let outcome =
+        call_as_session(&credential, &server_file, "settings.set", &body.to_string()).await;
+
+    let answer = refusal_of(&outcome);
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(answer["error"]["code"], "refused", "{answer}");
+    let after = client.ask("settings.get", read_editor).await;
+    assert_eq!(after["result"], before["result"]);
+
+    office.serving.stop().await;
+}
+
 /// A lead starts its member over agent-call (FR-008): the answer is the
 /// session the start made, the member runs, and the record keeps the start
 /// with the lead as the actor.

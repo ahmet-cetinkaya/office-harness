@@ -753,6 +753,31 @@ test.describe("file tabs (0039)", () => {
     expect(await readCount(page, "notes.txt")).toBe(before);
   });
 
+  test("keeps one frame for an html file that refreshes itself", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await page.evaluate(() =>
+      window.__mockCore.writeFile(
+        "hostile.html",
+        '<meta http-equiv="refresh" content="0"><p>Refreshes itself</p>',
+      ),
+    );
+    await openTreeItem(page, "hostile.html");
+    const frameElement = fileTab(page).locator(
+      'iframe[title="Preview of hostile.html"]',
+    );
+    const frame = page.frameLocator('iframe[title="Preview of hostile.html"]');
+    await expect(frame.getByText("Refreshes itself")).toBeVisible();
+    await page.waitForTimeout(QUIET_MS);
+    const drawn = await frameElement.elementHandle();
+
+    await page.waitForTimeout(QUIET_MS);
+
+    expect(await drawn?.evaluate((element) => element.isConnected)).toBe(true);
+    await expect(frame.getByText("Refreshes itself")).toBeVisible();
+  });
+
   for (const name of ["hostile.html", "doc.md"]) {
     test(`renders ${name} in a frame that runs, loads, submits, and navigates nothing`, async ({
       page,

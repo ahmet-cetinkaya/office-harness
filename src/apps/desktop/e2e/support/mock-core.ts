@@ -138,6 +138,8 @@ export interface OfficeSeed {
   neverRunAgentIds?: string[];
   /** The `focus_shortcut` setting. The server's default when left out. */
   focusShortcut?: string;
+  /** The `code_editor` setting (0043). No editor when left out. */
+  codeEditor?: string;
   /** The `app_shortcuts` setting: the person's shortcut changes as JSON. */
   appShortcuts?: string;
   /** The templates the faked server keeps. None when left out. */
@@ -311,6 +313,9 @@ export interface NotificationSeed {
   read_at: number | null;
 }
 
+/** A code editor program that the mock core does not find (0043). */
+export const MISSING_EDITOR = "missing-editor";
+
 declare global {
   interface Window {
     __mockCore: {
@@ -432,7 +437,10 @@ declare global {
 }
 
 /** The options with the seeded folder of the file view (0016). */
-type SeededMockCore = MockCoreOptions & { files: FileFixture };
+type SeededMockCore = MockCoreOptions & {
+  files: FileFixture;
+  missingEditor: string;
+};
 
 /**
  * Stands in for the Tauri IPC the webview talks to, so the real client code
@@ -443,7 +451,11 @@ export async function installMockCore(
   page: Page,
   options: MockCoreOptions,
 ): Promise<void> {
-  const seeded: SeededMockCore = { ...options, files: buildFileFixture() };
+  const seeded: SeededMockCore = {
+    ...options,
+    files: buildFileFixture(),
+    missingEditor: MISSING_EDITOR,
+  };
   // No test reaches the internet: the About view's release check gets "no
   // release" unless a test routes its own answer after this one (0042).
   await page.route(LATEST_RELEASE_API_URL, (route) =>
@@ -577,6 +589,7 @@ export async function installMockCore(
         schedule_cap: TEMP_SETTING_RULES.schedule_cap.fallback,
         ...mock.office?.limits,
         focus_shortcut: mock.office?.focusShortcut ?? "Ctrl+Shift+F12",
+        code_editor: mock.office?.codeEditor ?? "",
         app_shortcuts: mock.office?.appShortcuts ?? "",
         last_view: mock.office?.lastView ?? null,
       } as Record<string, string | null>,
@@ -3362,6 +3375,24 @@ export async function installMockCore(
               throw mock.templateFiles.importFailure;
             }
             return mock.templateFiles?.importText ?? null;
+          case "open_in_editor": {
+            // As the core: the program comes from the office setting (0043).
+            const program = office.settings.code_editor ?? "";
+            if (program === "") {
+              throw {
+                code: "editor_not_set",
+                message: "no code editor is set; choose one in Settings",
+              };
+            }
+            if (program === mock.missingEditor) {
+              throw {
+                code: "editor_not_found",
+                message:
+                  "the code editor program was not found; check the Code editor setting",
+              };
+            }
+            return undefined;
+          }
           case "machine_name":
             return mock.machineName ?? "test-machine";
           case "plugin:app|version":

@@ -2,6 +2,7 @@
 <script lang="ts">
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { ConfirmDialog, isActive, type Agent } from "../../modules/agent";
+  import { openInEditor } from "../../core/api";
   import { FileBrowser } from "../../modules/files";
   import type { FailureText, Hold } from "../../modules/hold";
   import type { NeedsYouRow } from "../../modules/needs-you";
@@ -237,6 +238,10 @@
         client={store.office.client}
         agentId={agent.id}
         {onopenfile}
+        projectFolder={office.projects.find(
+          (project) => project.id === agent.project_id,
+        )?.folder ?? null}
+        launchEditor={openInEditor}
       />
     {/if}
   </div>

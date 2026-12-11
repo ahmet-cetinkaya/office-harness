@@ -2,8 +2,10 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  createFrameRedraws,
   htmlPreviewDocument,
   isSameRead,
+  MAX_FRAME_REDRAWS,
   markdownPreviewDocument,
   PREVIEW_POLICY,
   PREVIEW_SANDBOX,
@@ -77,5 +79,26 @@ describe("isSameRead", () => {
     expect(
       isSameRead(read(), read({ state: "secret", content_base64: null })),
     ).toBe(false);
+  });
+});
+
+describe("createFrameRedraws", () => {
+  test("allows a few redraws of one document, then no more", () => {
+    const mayRedraw = createFrameRedraws();
+    const answers = Array.from({ length: MAX_FRAME_REDRAWS + 2 }, () =>
+      mayRedraw("<p>a</p>"),
+    );
+    expect(answers).toEqual([
+      ...Array<boolean>(MAX_FRAME_REDRAWS).fill(true),
+      false,
+      false,
+    ]);
+  });
+
+  test("starts a new count for a new document", () => {
+    const mayRedraw = createFrameRedraws(1);
+    expect(mayRedraw("<p>a</p>")).toBe(true);
+    expect(mayRedraw("<p>a</p>")).toBe(false);
+    expect(mayRedraw("<p>b</p>")).toBe(true);
   });
 });

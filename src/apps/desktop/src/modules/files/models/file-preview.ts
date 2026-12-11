@@ -62,3 +62,31 @@ export function isSameRead(left: FileRead | null, right: FileRead): boolean {
     left.content_base64 === right.content_base64
   );
 }
+
+/**
+ * How many times one frame document may be drawn again after the frame
+ * navigated away from it. A file that reloads its own frame would otherwise
+ * redraw it without end.
+ */
+export const MAX_FRAME_REDRAWS = 3;
+
+/**
+ * Counts the redraws of the preview frame per document. The returned check
+ * says whether the frame may be drawn again, and a new document starts a new
+ * count.
+ */
+export function createFrameRedraws(
+  limit: number = MAX_FRAME_REDRAWS,
+): (frameDocument: string) => boolean {
+  let countedDocument: string | null = null;
+  let redraws = 0;
+  return (frameDocument) => {
+    if (frameDocument !== countedDocument) {
+      countedDocument = frameDocument;
+      redraws = 0;
+    }
+    if (redraws >= limit) return false;
+    redraws += 1;
+    return true;
+  };
+}

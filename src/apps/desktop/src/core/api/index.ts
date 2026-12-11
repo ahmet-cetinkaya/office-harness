@@ -15,6 +15,7 @@ export type { FieldFailure } from "./generated/FieldFailure";
 export type { ConnectionState } from "./generated/ConnectionState";
 export {
   createTauriCoreClient,
+  openInEditor,
   openRepositoryLink,
   readAppVersion,
   readMachineName,
