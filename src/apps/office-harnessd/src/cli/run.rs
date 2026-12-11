@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use wire::LOGIN_START_NOT_REGISTERED_EXIT_CODE;
 
-use super::{CliError, Command, LoginStart, SystemLoginItem};
+use super::{AppStartOutcome, CliError, Command, LoginStart, SystemLoginItem};
 use crate::config::Config;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -34,14 +34,21 @@ fn execute(command: Command, rest: &[OsString]) -> Result<ExitCode, CliError> {
     match command {
         Command::Register => {
             let running = std::env::current_exe().map_err(CliError::NoRunningProgram)?;
-            let installed = if at_app_start {
+            let outcome = if at_app_start {
                 login_start.register_at_app_start(&running)?
             } else {
-                Some(login_start.register(&running)?)
+                AppStartOutcome::Registered(login_start.register(&running)?)
             };
-            match installed {
-                Some(installed) => println!("registered: {}", installed.display()),
-                None => println!("unchanged: this version is registered, or login start is off"),
+            match outcome {
+                AppStartOutcome::Registered(installed) => {
+                    println!("registered: {}", installed.display());
+                }
+                AppStartOutcome::Replaced(installed) => {
+                    println!("replaced: {}", installed.display());
+                }
+                AppStartOutcome::Unchanged => {
+                    println!("unchanged: this build is registered, or login start is off");
+                }
             }
             Ok(ExitCode::SUCCESS)
         }

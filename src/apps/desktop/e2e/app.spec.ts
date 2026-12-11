@@ -136,6 +136,23 @@ test.describe("version mismatch", () => {
     await expectNoAccessibilityViolations(page);
   });
 
+  test("names another build of the same version", async ({ page }) => {
+    await openWith(page, {
+      initialState: { ...mismatch, server_version: "0.1.0" },
+    });
+
+    await expect(
+      page.getByRole("heading", { name: "The server is another build" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("are both version 0.1.0, but the server was built"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Restart server" }),
+    ).toBeVisible();
+    await expectNoAccessibilityViolations(page);
+  });
+
   test("asks for confirmation, and Escape cancels it", async ({ page }) => {
     await openWith(page, { initialState: mismatch });
 

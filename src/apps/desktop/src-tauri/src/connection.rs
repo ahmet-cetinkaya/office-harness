@@ -169,7 +169,11 @@ async fn establish(data_folder: &DataFolder) -> Result<Established, Failure> {
     let server_file = data_folder
         .read_server_file()
         .map_err(|_| Failure::NotReachable)?;
-    let incompatibility = server_file.incompatibility(APP_VERSION);
+    let app_build = tokio::task::spawn_blocking(crate::server_process::sidecar_build_id)
+        .await
+        .ok()
+        .flatten();
+    let incompatibility = server_file.incompatibility(APP_VERSION, app_build);
     if let Some(found) = incompatibility.as_ref().filter(|found| !found.can_restart) {
         return Err(Failure::Incompatible(found.clone()));
     }

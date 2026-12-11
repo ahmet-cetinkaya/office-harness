@@ -14,6 +14,6 @@ mod system_login_item;
 pub use cli_error::CliError;
 pub use command::{Command, split_command};
 pub use login_item::{LoginItem, LoginItemError};
-pub use login_start::LoginStart;
+pub use login_start::{AppStartOutcome, LoginStart};
 pub use run::run;
 pub use system_login_item::SystemLoginItem;

@@ -6,6 +6,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::thread;
 
 use thiserror::Error;
@@ -43,6 +44,20 @@ fn locate_sidecar() -> io::Result<PathBuf> {
     Ok(sidecar_path(&app))
 }
 
+/// The build id of the sidecar (0048/FR-004), read once: hashing the program
+/// file takes a moment, and the file does not change while the app runs.
+/// `None` when the sidecar cannot be read.
+pub fn sidecar_build_id() -> Option<&'static str> {
+    static BUILD_ID: OnceLock<Option<String>> = OnceLock::new();
+    BUILD_ID
+        .get_or_init(|| {
+            locate_sidecar()
+                .and_then(|sidecar| wire::program_build_id(&sidecar))
+                .ok()
+        })
+        .as_deref()
+}
+
 /// Starts the sidecar that sits next to the app, as a process of its own.
 pub fn start_detached() -> Result<(), StartServerError> {
     let mut command = Command::new(locate_sidecar().map_err(StartServerError::NoAppFolder)?);
@@ -66,7 +81,8 @@ pub fn register_login_start() -> Result<(), LoginStartError> {
 }
 
 /// As `register_login_start`, but only on the first start of the app or of a
-/// new version, and not after `office-harnessd unregister` (plan D13).
+/// new version, and not after `office-harnessd unregister` (plan D13). A copy
+/// of this version with other bytes is replaced by the sidecar (0048/FR-001).
 pub fn refresh_login_start() -> Result<(), LoginStartError> {
     let answer = run_sidecar(&[REGISTER_ARGUMENT, AT_APP_START_ARGUMENT])?;
     answer_to_success(&answer)

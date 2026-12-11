@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Wire protocol shared by the server and the desktop app: the message
-//! envelope, the terminal frame codec, and the challenge-response proof.
+//! envelope, the terminal frame codec, the challenge-response proof, and the build id
+//! that tells two builds of one version apart.
 
 mod auth_message;
+mod build_id;
 mod envelope;
 mod handshake;
 mod proof;
 mod protocol;
 
 pub use auth_message::AuthMessage;
+pub use build_id::program_build_id;
 pub use envelope::{ErrorCode, Event, Request, Response};
 pub use handshake::{ClientHandshake, HandshakeError};
 pub use proof::{ProofKeyError, ProofRole, compute_proof, nonce_is_well_formed, proof_is_valid};

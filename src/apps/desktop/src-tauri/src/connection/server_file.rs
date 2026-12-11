@@ -9,6 +9,10 @@ pub struct ServerFile {
     pub port: u16,
     pub protocol: u16,
     pub version: String,
+    /// The SHA-256 of the server's program file (0048/FR-004). A server from
+    /// before that change writes none.
+    #[serde(default)]
+    pub build: Option<String>,
 }
 
 /// The server and the app cannot work together as they are.
@@ -16,8 +20,8 @@ pub struct ServerFile {
 pub struct Incompatibility {
     pub server_version: String,
     pub app_version: String,
-    /// A different version can be asked to restart; a different protocol
-    /// cannot even be spoken to.
+    /// A different version or build can be asked to restart; a different
+    /// protocol cannot even be spoken to.
     pub can_restart: bool,
 }
 
@@ -26,9 +30,16 @@ impl ServerFile {
         serde_json::from_str(text)
     }
 
-    pub fn incompatibility(&self, app_version: &str) -> Option<Incompatibility> {
+    /// `app_build` is the build id of the server program next to the app;
+    /// without it only the protocol and the version count (0048/FR-006).
+    pub fn incompatibility(
+        &self,
+        app_version: &str,
+        app_build: Option<&str>,
+    ) -> Option<Incompatibility> {
         let protocol_matches = self.protocol == PROTOCOL_VERSION;
-        if protocol_matches && self.version == app_version {
+        let build_matches = app_build.is_none_or(|build| self.build.as_deref() == Some(build));
+        if protocol_matches && self.version == app_version && build_matches {
             return None;
         }
         Some(Incompatibility {

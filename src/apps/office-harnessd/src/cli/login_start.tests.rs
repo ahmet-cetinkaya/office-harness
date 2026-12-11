@@ -193,7 +193,10 @@ fn the_first_app_start_registers() {
         .register_at_app_start(&running_program(&source, b"server"))
         .expect("register at the app start");
 
-    assert_eq!(installed, Some(login_start.installed_program()));
+    assert_eq!(
+        installed,
+        AppStartOutcome::Registered(login_start.installed_program())
+    );
     assert!(login_start.is_registered().expect("status"));
 }
 
@@ -211,7 +214,7 @@ fn the_app_start_does_not_undo_an_unregister() {
         .register_at_app_start(&program)
         .expect("app start");
 
-    assert_eq!(installed, None);
+    assert_eq!(installed, AppStartOutcome::Unchanged);
     assert!(!login_start.is_registered().expect("status"));
     assert!(!data.path().join("bin").exists());
 }
@@ -232,7 +235,10 @@ fn an_explicit_register_turns_login_start_on_again() {
         .expect("app start of a new version");
 
     assert!(!data.path().join("login-start-off").exists());
-    assert_eq!(installed, Some(other_version.installed_program()));
+    assert_eq!(
+        installed,
+        AppStartOutcome::Registered(other_version.installed_program())
+    );
 }
 
 #[test]
@@ -273,7 +279,58 @@ fn a_later_app_start_of_the_same_version_changes_nothing() {
         .register_at_app_start(&program)
         .expect("second app start");
 
-    assert_eq!(installed, None);
+    assert_eq!(installed, AppStartOutcome::Unchanged);
     assert_eq!(login_item.enable_calls.get(), 1);
     assert!(!login_start.is_registered().expect("status"));
+}
+
+#[test]
+fn a_newer_build_of_the_same_version_replaces_the_copy() {
+    let data = TempDir::new().expect("data folder");
+    let source = TempDir::new().expect("source folder");
+    let login_item = FakeLoginItem::default();
+    let login_start = LoginStart::new(data.path(), VERSION, &login_item);
+    login_start
+        .register_at_app_start(&running_program(&source, b"older build"))
+        .expect("first app start");
+    let installed = login_start.installed_program();
+    // Windows refuses to replace the file of a running program (spec edge case).
+    #[cfg(unix)]
+    let older_copy = fs::File::open(&installed).expect("a server runs from the copy");
+
+    let outcome = login_start
+        .register_at_app_start(&running_program(&source, b"newer build"))
+        .expect("app start of a newer build");
+
+    assert_eq!(outcome, AppStartOutcome::Replaced(installed.clone()));
+    assert_eq!(fs::read(&installed).expect("copy"), b"newer build");
+    assert_eq!(login_item.enable_calls.get(), 1);
+    #[cfg(unix)]
+    assert_eq!(
+        io::read_to_string(older_copy).expect("the open old copy"),
+        "older build"
+    );
+}
+
+#[test]
+fn the_app_start_replaces_no_copy_while_login_start_is_off() {
+    let data = TempDir::new().expect("data folder");
+    let source = TempDir::new().expect("source folder");
+    let login_item = FakeLoginItem::default();
+    let login_start = LoginStart::new(data.path(), VERSION, &login_item);
+    login_start
+        .register(&running_program(&source, b"older build"))
+        .expect("register");
+    let marker = data.path().join("login-start-off");
+    fs::write(&marker, b"").expect("turned off without removing the copy");
+
+    let outcome = login_start
+        .register_at_app_start(&running_program(&source, b"newer build"))
+        .expect("app start");
+
+    assert_eq!(outcome, AppStartOutcome::Unchanged);
+    assert_eq!(
+        fs::read(login_start.installed_program()).expect("copy"),
+        b"older build"
+    );
 }
