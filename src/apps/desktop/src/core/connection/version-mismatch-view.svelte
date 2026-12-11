@@ -19,6 +19,9 @@
   let isConfirming = $state(false);
   let cancelButton = $state<HTMLButtonElement | null>(null);
   const isRestarting = $derived(action.phase === "running");
+  // The core reports a mismatch with equal versions only when the builds
+  // differ (0048/FR-005): an older build of this version still runs.
+  const isOtherBuild = $derived(serverVersion === appVersion);
 
   // Moving focus into the confirmation keeps a keyboard user on the choice.
   $effect(() => {
@@ -35,11 +38,23 @@
   }
 </script>
 
-<StatusPanel title="The server has another version">
-  <p class="text-mut">
-    The app is version {appVersion} and the running server is version {serverVersion}.
-    They cannot work together until the server runs the same version.
-  </p>
+<StatusPanel
+  title={isOtherBuild
+    ? "The server is another build"
+    : "The server has another version"}
+>
+  {#if isOtherBuild}
+    <p class="text-mut">
+      The app and the running server are both version {appVersion}, but the
+      server was built from other code, often an older build that still runs.
+      They cannot work together until the server restarts with the app's build.
+    </p>
+  {:else}
+    <p class="text-mut">
+      The app is version {appVersion} and the running server is version {serverVersion}.
+      They cannot work together until the server runs the same version.
+    </p>
+  {/if}
   {#if action.phase === "failed"}
     <FailureMessage
       lead="The server did not restart."

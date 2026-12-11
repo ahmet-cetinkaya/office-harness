@@ -69,6 +69,11 @@ open = "=5.4.5"
 # The system clipboard for the 0038 terminal copy and paste, without the webview's paste prompt.
 tauri-plugin-clipboard-manager = "=2.5.0"
 
+# Debug builds hash the whole server program for its 0048 build id at each
+# start; an unoptimized SHA-256 takes seconds for a debug program.
+[profile.dev.package.sha2]
+opt-level = 3
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 

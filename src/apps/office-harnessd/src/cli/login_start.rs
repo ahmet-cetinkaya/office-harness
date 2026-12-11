@@ -15,6 +15,17 @@ const PARTIAL_EXTENSION: &str = "partial";
 /// explicit `register` removes it.
 const TURNED_OFF_MARKER: &str = "login-start-off";
 
+/// What an app start did to login start.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AppStartOutcome {
+    /// This version had no copy: it was copied and the login item enabled.
+    Registered(PathBuf),
+    /// The copy of this version had other bytes and was replaced.
+    Replaced(PathBuf),
+    /// The copy has the same bytes, or login start is off.
+    Unchanged,
+}
+
 /// Starts a stable copy of the server at login. The copy exists because the
 /// running program may sit in a place that goes away: an `AppImage` mount, or an
 /// app folder that the user moves (research R4).
@@ -55,29 +66,45 @@ impl<'a> LoginStart<'a> {
 
     /// Registers as `register` does on the first start of the app and on the
     /// first start of a new version, which is when this version has no copy
-    /// yet (plan D13). Nothing changes, and `None` is returned, when the copy
-    /// exists or the user turned login start off with `unregister`.
+    /// yet (plan D13). When the copy exists with other bytes, a newer build of
+    /// this version replaces it, and the login item stays as it is (0048).
+    /// Nothing changes when the copy has the same bytes or the user turned
+    /// login start off with `unregister`.
     ///
     /// # Errors
     /// As `register`.
     pub fn register_at_app_start(
         &self,
         running_program: &Path,
-    ) -> Result<Option<PathBuf>, CliError> {
-        if path_exists(self.turned_off_marker())? || path_exists(self.installed_program())? {
-            return Ok(None);
+    ) -> Result<AppStartOutcome, CliError> {
+        if path_exists(self.turned_off_marker())? {
+            return Ok(AppStartOutcome::Unchanged);
         }
-        self.install(running_program).map(Some)
+        if !path_exists(self.installed_program())? {
+            return self
+                .install(running_program)
+                .map(AppStartOutcome::Registered);
+        }
+        if self.copy(running_program)? {
+            return Ok(AppStartOutcome::Replaced(self.installed_program()));
+        }
+        Ok(AppStartOutcome::Unchanged)
     }
 
     fn install(&self, running_program: &Path) -> Result<PathBuf, CliError> {
+        self.copy(running_program)?;
         let installed = self.installed_program();
-        copy_when_different(running_program, &installed).map_err(|source| CliError::Files {
-            path: installed.clone(),
-            source,
-        })?;
         self.login_item.enable(&installed)?;
         Ok(installed)
+    }
+
+    /// True when the copy was written, false when it had the same bytes.
+    fn copy(&self, running_program: &Path) -> Result<bool, CliError> {
+        let installed = self.installed_program();
+        copy_when_different(running_program, &installed).map_err(|source| CliError::Files {
+            path: installed,
+            source,
+        })
     }
 
     /// Removes the login item and every copy, and records that login start
@@ -138,9 +165,11 @@ fn remove_if_present(path: &Path) -> io::Result<()> {
     }
 }
 
-fn copy_when_different(source: &Path, target: &Path) -> io::Result<()> {
+/// True when `target` was written. A server that runs from the old `target`
+/// keeps its file: the new bytes go beside it and are moved into place.
+fn copy_when_different(source: &Path, target: &Path) -> io::Result<bool> {
     if already_installed(source, target)? {
-        return Ok(());
+        return Ok(false);
     }
     let folder = target
         .parent()
@@ -156,7 +185,7 @@ fn copy_when_different(source: &Path, target: &Path) -> io::Result<()> {
         // The copy's own error is the one to report; a leftover is replaced next time.
         let _ = fs::remove_file(&partial);
     }
-    copied
+    copied.map(|()| true)
 }
 
 /// `create_new` refuses a file or a link that is already at the path.
