@@ -3,6 +3,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
+    createFrameRedraws,
     htmlPreviewDocument,
     LIVE_INTERVAL_MS,
     markdownPreviewDocument,
@@ -48,9 +49,16 @@
   let frameGeneration = $state(0);
   const loadedFrames = new WeakSet<Element>();
 
+  const mayRedrawFrame = createFrameRedraws();
+
   function onFrameLoad(frame: Element): void {
-    if (loadedFrames.has(frame)) frameGeneration += 1;
-    else loadedFrames.add(frame);
+    if (!loadedFrames.has(frame)) {
+      loadedFrames.add(frame);
+      return;
+    }
+    if (frameDocument !== null && mayRedrawFrame(frameDocument)) {
+      frameGeneration += 1;
+    }
   }
 
   // The live preview: the tab mounts while it shows, so only a shown tab
