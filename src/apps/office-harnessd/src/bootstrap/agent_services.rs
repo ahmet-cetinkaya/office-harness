@@ -332,6 +332,7 @@ fn use_cases(wiring: &Wiring, machine_id: MachineId) -> AgentUseCases {
         ),
         list_sessions: ListSessionsHandler::new(
             Arc::clone(&wiring.agents),
+            Arc::clone(&wiring.projects),
             Arc::clone(&wiring.sessions),
             Arc::clone(&wiring.adapters),
         ),

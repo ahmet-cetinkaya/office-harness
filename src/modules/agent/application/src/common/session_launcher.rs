@@ -9,7 +9,7 @@ use agent_domain::enums::StatusEvent;
 use agent_domain::value_objects::{AgentWorktree, ExitResult, OfficeAdditions, SessionId};
 
 use crate::common::command_line::split_command;
-use crate::common::continuation::adapter_of;
+use crate::common::continuation::{SessionOrigin, adapter_of};
 use crate::common::errors::{ApplicationError, PortError, TerminalHostError};
 use crate::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, FailureReporter, ProjectStore,
@@ -87,6 +87,10 @@ pub struct LauncherServices {
 /// will use, and the command to run.
 pub struct PreparedStart {
     session_id: SessionId,
+    /// The definition version that this start read, for the check before the
+    /// `starting` write (0037/FR-005).
+    definition_version: u32,
+    origin: SessionOrigin,
     additions: OfficeAdditions,
     readiness: Readiness,
     sign_in_note: Option<String>,
@@ -133,6 +137,15 @@ impl SessionLauncher {
             failures: services.failures,
             processes: services.processes,
         }
+    }
+
+    /// What the agent starts a session under now (0037/FR-007).
+    ///
+    /// # Errors
+    /// `Invalid` for an agent with no folder, `NotFound` for its missing
+    /// project.
+    pub fn origin_of(&self, agent: &Agent) -> Result<SessionOrigin, ApplicationError> {
+        SessionOrigin::current(&*self.projects, agent)
     }
 
     /// Runs the sign-in check of the agent that a start request names,
@@ -189,6 +202,8 @@ impl SessionLauncher {
         };
         Ok(PreparedStart {
             session_id,
+            definition_version: agent.definition_version,
+            origin: SessionOrigin::of_start(agent, folder),
             additions,
             readiness,
             sign_in_note,
@@ -243,16 +258,20 @@ impl SessionLauncher {
         agent.apply(StatusEvent::Start).map_err(|_| {
             ApplicationError::Conflict(format!("agent {} is already running", agent.name))
         })?;
+        let prepared = self.claim_starting(agent, kind, prepared)?;
         let PreparedStart {
             session_id,
+            origin,
             additions,
             readiness,
             sign_in_note,
+            ..
         } = prepared;
         let launch = match readiness {
             Readiness::Ready(launch) => launch,
             Readiness::NotStartable(text) | Readiness::NotSignedIn(text) => {
-                let session = begin_session(agent, session_id, None, kind, additions, self.now());
+                let session = begin_session(agent, session_id, None, kind, additions, self.now())
+                    .with_origin(origin.program, origin.folder);
                 return self.fail_never_started(agent, session, text);
             }
         };
@@ -272,10 +291,47 @@ impl SessionLauncher {
             kind,
             additions,
             self.now(),
-        );
+        )
+        .with_origin(origin.program, origin.folder);
         let mut outcome = self.begin_terminal(agent, kind, session, &launch, tracking)?;
         outcome.sign_in_note = sign_in_note;
         Ok(outcome)
+    }
+
+    /// Writes `starting` only while the definition is still the one that
+    /// `prepare` read, before any session row exists, so a save in between
+    /// never leaves a session that ran on the old values. A moved version
+    /// reads the agent again and prepares once more; a second move gives up.
+    fn claim_starting(
+        &self,
+        agent: &mut Agent,
+        kind: &LaunchKind<'_>,
+        prepared: PreparedStart,
+    ) -> Result<PreparedStart, ApplicationError> {
+        if self.write_starting(agent, prepared.definition_version)? {
+            return Ok(prepared);
+        }
+        let mut fresh = require_agent(&*self.agents, agent.id)?;
+        let retried = self.prepare(&fresh, kind)?;
+        if let LaunchKind::Continue { from, .. } = kind
+            && !retried.origin.allows(from)
+        {
+            return Err(definition_moved(&fresh));
+        }
+        fresh.apply(StatusEvent::Start).map_err(|_| {
+            ApplicationError::Conflict(format!("agent {} is already running", fresh.name))
+        })?;
+        if !self.write_starting(&fresh, retried.definition_version)? {
+            return Err(definition_moved(&fresh));
+        }
+        *agent = fresh;
+        Ok(retried)
+    }
+
+    fn write_starting(&self, agent: &Agent, version: u32) -> Result<bool, ApplicationError> {
+        Ok(self
+            .agents
+            .update_status_at_version(agent.id, agent.status, version)?)
     }
 
     fn build_launch(
@@ -369,7 +425,6 @@ impl SessionLauncher {
         tracking: Option<Box<dyn SessionTracking>>,
     ) -> Result<StartOutcome, ApplicationError> {
         self.sessions.insert(&session)?;
-        self.agents.update_status(agent.id, agent.status)?;
         let started = self.terminals.start(&StartTerminal {
             agent_id: agent.id,
             session_id: session.id,
@@ -518,6 +573,13 @@ fn require_linked_worktree(worktree: &AgentWorktree) -> Result<(), ApplicationEr
         "the worktree folder is missing or broken: {}",
         worktree.folder.display()
     )))
+}
+
+fn definition_moved(agent: &Agent) -> ApplicationError {
+    ApplicationError::Conflict(format!(
+        "the definition of agent {} changed during the start",
+        agent.name
+    ))
 }
 
 enum PrepareError {

@@ -7,14 +7,14 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::ExitResult;
 use tempfile::TempDir;
 
-use agent_domain::entities::AdditionsRecord;
+use agent_domain::entities::{AdditionsRecord, DefinitionChange};
 use agent_domain::value_objects::{EnvEntry, OfficeAdditions};
 use kernel::{AgentId, Timestamp};
 
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AdditionsStore, AgentStore, SessionStore};
 use crate::common::models::{AgentAction, StatusRunResult};
-use crate::common::session_launcher::HOOKS_REFUSED_NOTE;
+use crate::common::session_launcher::{HOOKS_REFUSED_NOTE, LaunchKind};
 use crate::common::sign_in_check::SIGN_IN_TIMEOUT;
 use crate::test_support::Office;
 
@@ -461,4 +461,92 @@ mod status_hooks {
             StatusHooksRequest::Wanted
         );
     }
+}
+
+#[test]
+fn a_started_session_keeps_the_program_stem_and_the_folder_it_started_in() {
+    let office = Office::new();
+    let agent = agent_with(
+        &office,
+        "/opt/tools/Claude.exe --verbose",
+        AgentStatus::Stopped,
+    );
+
+    let outcome = office.start_agent().handle(agent.id).expect("start");
+
+    assert_eq!(outcome.session.program.as_deref(), Some("claude"));
+    assert_eq!(outcome.session.folder, agent.working_folder);
+    assert_eq!(office.sessions.all(), vec![outcome.session]);
+}
+
+#[test]
+fn a_save_between_prepare_and_the_starting_write_starts_on_the_new_values_with_no_orphan_row() {
+    let office = Office::new();
+    let mut agent = agent_with(&office, "claude", AgentStatus::Stopped);
+    let launcher = office.launcher();
+    let prepared = launcher
+        .prepare(&agent, &LaunchKind::NewTask)
+        .expect("prepare");
+    let saved = office.change_definition(
+        agent.id,
+        &DefinitionChange {
+            command: Some("tracked".to_owned()),
+            ..DefinitionChange::default()
+        },
+    );
+
+    let outcome = launcher
+        .start(&mut agent, &LaunchKind::NewTask, prepared)
+        .expect("start");
+
+    assert_eq!(office.sessions.all().len(), 1);
+    assert_eq!(outcome.session.program.as_deref(), Some("tracked"));
+    assert_eq!(outcome.agent.command, saved.command);
+    assert_eq!(office.terminals.started().len(), 1);
+    assert_eq!(office.terminals.started()[0].program, "tracked");
+    assert_eq!(
+        office.agents.status_of(agent.id),
+        Some(AgentStatus::Starting)
+    );
+}
+
+#[test]
+fn a_save_between_prepare_and_a_continue_that_changes_the_program_refuses_the_start() {
+    let office = Office::new();
+    let mut agent = agent_with(&office, "claude", AgentStatus::Stopped);
+    let first = office
+        .start_agent()
+        .handle(agent.id)
+        .expect("start")
+        .session;
+    office
+        .end_session()
+        .handle(agent.id, &ExitResult::Code(0))
+        .expect("end");
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Exited)
+        .expect("status");
+    agent = office.agents.find(agent.id).expect("find").expect("agent");
+    let kind = LaunchKind::Continue {
+        from: &first,
+        cli_session_id: first.cli_session_id.as_deref().expect("id"),
+    };
+    let launcher = office.launcher();
+    let prepared = launcher.prepare(&agent, &kind).expect("prepare");
+    office.change_definition(
+        agent.id,
+        &DefinitionChange {
+            command: Some("tracked".to_owned()),
+            ..DefinitionChange::default()
+        },
+    );
+
+    let error = launcher
+        .start(&mut agent, &kind, prepared)
+        .expect_err("conflict");
+
+    assert!(matches!(error, ApplicationError::Conflict(_)));
+    assert_eq!(office.sessions.all().len(), 1);
+    assert_eq!(office.terminals.started().len(), 1);
 }

@@ -74,14 +74,14 @@ Out: the spec's Out of scope list; any change to create, to office additions, to
 
 ## Tasks
 
-### T1 Domain, store, and migration (D1, D2, D3 store side, D5, D6, D7 columns)
+### T1 Domain, store, and migration (D1, D2, D3 store side, D5, D6, D7 columns) (done)
 
 Files: `M/domain` (`DefinitionChange`, `FieldFailure` rules, `Agent::redefine`, `AgentStatus::locks_definition`, `Session` fields), `M/application` (`AgentStore::update_definition`, `SessionStore` reads and writes of the origin), `M/infrastructure` (`0013_agent_definition_edit.sql`, `agent_repository.rs` `update_definition` with the version and status guards and the `NULL` session fill in one transaction, `session_repository.rs`).
 Tests first: each failing rule alone and all together (SC-003 inputs: empty name, 65 characters, taken name in other case, empty command, unreadable command, relative folder, unknown project, neither folder nor project); a case-only rename of the same agent passes; equal values are dropped; `locks_definition` per status; `update_definition` refuses on a stale version and on a locked status for command, folder, project, and accepts a rename in a locked status; the `NULL` fill; migration test on a database with rows of every existing kind.
 Depends on: none.
 Done when: `cargo test -p agent-domain -p agent-application -p agent-infrastructure` and `scripts/check-boundaries.sh` pass, and an `advisor` review of the diff has no open blocking finding.
 
-### T2 Session origin and continue check (D3 start side, D7)
+### T2 Session origin and continue check (D3 start side, D7) (done)
 
 Files: `session_launcher.rs` (`begin_session` stamps program and effective folder; the version-checked `starting` write moves before the session insert in `begin_terminal`, and `fail_never_started` keeps its status write after that check; one retry), `continuation.rs` (origin argument and reason), its callers (`list_sessions_handler.rs`, `continue_session_handler.rs`, `resume_agent_handler.rs`), one shared program-stem function used by the adapter registry and the launcher.
 Tests: a session started after a command change does not continue the old one; a flags-only change still continues (edge case); a project change for an agent with no folder blocks the old session; `session.continue` on such a session is refused with the reason and starts nothing; resume and wake fall back to a new session with the reason in the record; a save between `prepare` and the `starting` write makes the start use the new values and leaves no orphan session row; a `NULL` session matches.

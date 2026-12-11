@@ -571,6 +571,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         ),
         list_sessions: ListSessionsHandler::new(
             Arc::clone(&stores.agents_trait),
+            Arc::clone(&stores.projects),
             Arc::clone(&stores.sessions),
             Arc::clone(&stores.adapters),
         ),

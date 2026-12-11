@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use agent_domain::entities::{AdditionsRecord, Agent, DefinitionOutcome, Project, Session};
+use agent_domain::entities::{
+    AdditionsRecord, Agent, DefinitionChange, DefinitionOutcome, Project, Session,
+};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId,
@@ -1085,6 +1087,7 @@ impl Office {
     pub fn list_sessions(&self) -> ListSessionsHandler {
         ListSessionsHandler::new(
             self.agents.clone(),
+            self.projects.clone(),
             self.sessions.clone(),
             Arc::new(FakeAdapters),
         )
@@ -1098,6 +1101,20 @@ impl Office {
             self.terminals.clone(),
             self.journal(),
         )
+    }
+
+    /// Saves a definition change the way the store keeps it, so a test sees
+    /// what a start does after a save.
+    ///
+    /// # Panics
+    /// When the agent is unknown or the store does not keep the change.
+    pub fn change_definition(&self, id: AgentId, change: &DefinitionChange) -> Agent {
+        let current = self.agents.find(id).expect("find").expect("agent");
+        let next = current.redefine(change).expect("redefine");
+        match self.agents.update_definition(&current, &next) {
+            Ok(DefinitionOutcome::Kept(agent)) => *agent,
+            other => panic!("the change was not kept: {other:?}"),
+        }
     }
 
     /// Stores an agent with the command, folder, and status given.
