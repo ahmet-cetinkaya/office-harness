@@ -96,6 +96,26 @@ const SHORTCUT_ACTION_IDS: [&str; 15] = [
     "office_hold",
 ];
 
+/// The largest `terminal_appearance` text; every field at its longest fits.
+const TERMINAL_APPEARANCE_MAX_BYTES: usize = 1_024;
+
+/// The longest font family a terminal takes, in characters (0038/FR-002).
+const TERMINAL_FONT_FAMILY_MAX_CHARS: usize = 200;
+
+/// The ranges of the terminal text size in pixels and of its line height as a
+/// multiple of the size (0038/FR-002).
+const TERMINAL_FONT_SIZE_MIN: u64 = 8;
+const TERMINAL_FONT_SIZE_MAX: u64 = 32;
+const TERMINAL_LINE_HEIGHT_MIN: f64 = 1.0;
+const TERMINAL_LINE_HEIGHT_MAX: f64 = 2.0;
+
+/// The characters a font family may hold besides letters and digits. The
+/// terminal writes the family into a style rule, so `;`, `{`, and `}` stay out.
+const TERMINAL_FONT_FAMILY_PUNCTUATION: &str = " ,-_.'\"";
+
+/// The cursor shapes a terminal draws (0038/FR-002).
+const TERMINAL_CURSOR_STYLES: [&str; 3] = ["block", "underline", "bar"];
+
 /// The action whose keys lead out of a terminal, which never goes without keys.
 const FOCUS_ACTION_ID: &str = "focus";
 
@@ -201,6 +221,8 @@ pub struct Settings {
     /// The program that opens a project folder in the person's code editor;
     /// "" holds none (0043).
     pub code_editor: String,
+    /// The person's terminal look as JSON (0038); "" keeps every default.
+    pub terminal_appearance: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,10 +250,11 @@ pub enum SettingKey {
     LimitSchedulesPerAgent,
     AppShortcuts,
     CodeEditor,
+    TerminalAppearance,
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -255,6 +278,7 @@ impl SettingKey {
         Self::LimitSchedulesPerAgent,
         Self::AppShortcuts,
         Self::CodeEditor,
+        Self::TerminalAppearance,
     ];
 
     #[must_use]
@@ -283,6 +307,7 @@ impl SettingKey {
             Self::LimitSchedulesPerAgent => "limit_schedules_per_agent",
             Self::AppShortcuts => "app_shortcuts",
             Self::CodeEditor => "code_editor",
+            Self::TerminalAppearance => "terminal_appearance",
         }
     }
 
@@ -322,6 +347,7 @@ impl Default for Settings {
             limit_schedules_per_agent: DEFAULT_LIMIT_SCHEDULES_PER_AGENT,
             app_shortcuts: String::new(),
             code_editor: String::new(),
+            terminal_appearance: String::new(),
         }
     }
 }
@@ -361,6 +387,7 @@ impl Settings {
             SettingKey::LimitSchedulesPerAgent => self.limit_schedules_per_agent.to_string(),
             SettingKey::AppShortcuts => self.app_shortcuts.clone(),
             SettingKey::CodeEditor => self.code_editor.clone(),
+            SettingKey::TerminalAppearance => self.terminal_appearance.clone(),
         }
     }
 
@@ -371,7 +398,8 @@ impl Settings {
     /// `InvalidSwitch`, or `Empty`, naming the setting;
     /// `InvalidLastView`, `TooLarge`, or `ReservedShortcut` for the 0003 keys;
     /// `InvalidShortcuts` or `TooLarge` for `app_shortcuts`;
-    /// `InvalidEditorCommand` or `TooLarge` for `code_editor`.
+    /// `InvalidEditorCommand` or `TooLarge` for `code_editor`;
+    /// `InvalidTerminalAppearance` or `TooLarge` for `terminal_appearance`.
     pub fn set_from_text(&mut self, key: SettingKey, text: &str) -> Result<(), AgentError> {
         match key {
             SettingKey::QuietPeriodMs => self.quiet_period_ms = parse_positive(key, text)?,
@@ -388,6 +416,9 @@ impl Settings {
             }
             SettingKey::CodeEditor => {
                 self.code_editor = parse_code_editor(key, text)?;
+            }
+            SettingKey::TerminalAppearance => {
+                self.terminal_appearance = parse_terminal_appearance(key, text)?;
             }
             SettingKey::LimitDirectivesPerAgent => {
                 self.limit_directives_per_agent = parse_limit(key, text)?;
@@ -610,6 +641,84 @@ fn parse_app_shortcuts(key: SettingKey, text: &str) -> Result<String, AgentError
         taken.push((combination, action.as_str()));
     }
     Ok(text.to_owned())
+}
+
+/// The person's terminal look: a JSON object with any of `font_family`,
+/// `font_size`, `line_height`, and `cursor_style`. A field that is not there
+/// keeps its default, and the empty setting keeps every default.
+fn parse_terminal_appearance(key: SettingKey, text: &str) -> Result<String, AgentError> {
+    let field = key.as_str();
+    if text.is_empty() {
+        return Ok(String::new());
+    }
+    if text.len() > TERMINAL_APPEARANCE_MAX_BYTES {
+        return Err(AgentError::TooLarge {
+            field,
+            max: TERMINAL_APPEARANCE_MAX_BYTES,
+        });
+    }
+    let invalid = |problem: String| AgentError::InvalidTerminalAppearance { field, problem };
+    let appearance: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(text).map_err(|error| invalid(error.to_string()))?;
+    for (name, value) in &appearance {
+        check_terminal_appearance_field(name, value).map_err(invalid)?;
+    }
+    Ok(text.to_owned())
+}
+
+/// The refusal text for one field of `terminal_appearance`, if it has one.
+fn check_terminal_appearance_field(name: &str, value: &serde_json::Value) -> Result<(), String> {
+    match name {
+        "font_family" => {
+            let family = value
+                .as_str()
+                .ok_or_else(|| "font_family must be text".to_owned())?;
+            let is_font_list = family.chars().all(|character| {
+                character.is_alphanumeric() || TERMINAL_FONT_FAMILY_PUNCTUATION.contains(character)
+            });
+            if family.chars().count() > TERMINAL_FONT_FAMILY_MAX_CHARS || !is_font_list {
+                return Err(format!(
+                    "font_family must be at most {TERMINAL_FONT_FAMILY_MAX_CHARS} characters \
+                     of letters, digits, spaces, and {TERMINAL_FONT_FAMILY_PUNCTUATION:?}"
+                ));
+            }
+        }
+        "font_size" => {
+            let is_in_range = value.as_u64().is_some_and(|size| {
+                (TERMINAL_FONT_SIZE_MIN..=TERMINAL_FONT_SIZE_MAX).contains(&size)
+            });
+            if !is_in_range {
+                return Err(format!(
+                    "font_size must be a whole number from {TERMINAL_FONT_SIZE_MIN} to \
+                     {TERMINAL_FONT_SIZE_MAX}"
+                ));
+            }
+        }
+        "line_height" => {
+            let is_in_range = value.as_f64().is_some_and(|height| {
+                (TERMINAL_LINE_HEIGHT_MIN..=TERMINAL_LINE_HEIGHT_MAX).contains(&height)
+            });
+            if !is_in_range {
+                return Err(format!(
+                    "line_height must be a number from {TERMINAL_LINE_HEIGHT_MIN:.1} to \
+                     {TERMINAL_LINE_HEIGHT_MAX:.1}"
+                ));
+            }
+        }
+        "cursor_style" => {
+            let is_known = value
+                .as_str()
+                .is_some_and(|style| TERMINAL_CURSOR_STYLES.contains(&style));
+            if !is_known {
+                return Err(format!(
+                    "cursor_style must be one of {}",
+                    TERMINAL_CURSOR_STYLES.join(", ")
+                ));
+            }
+        }
+        _ => return Err(format!("{name:?} is not a terminal appearance field")),
+    }
+    Ok(())
 }
 
 fn parse_last_view(key: SettingKey, text: &str) -> Result<Option<String>, AgentError> {

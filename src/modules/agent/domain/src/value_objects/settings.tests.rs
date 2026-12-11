@@ -27,6 +27,7 @@ fn every_setting_round_trips_through_its_stored_text() {
         focus_shortcut: "Ctrl+Shift+K".to_owned(),
         last_view: Some(r#"{"project": "p1", "agent": "a1", "terminal_open": true}"#.to_owned()),
         app_shortcuts: r#"{"jump": "", "switcher": "Ctrl+Shift+P"}"#.to_owned(),
+        terminal_appearance: r#"{"font_size": 14, "line_height": 1.2}"#.to_owned(),
         ..Settings::default()
     };
 
@@ -729,6 +730,63 @@ fn code_editor_refuses_edge_spaces_and_control_characters_and_keeps_the_stored_v
 }
 
 #[test]
+fn terminal_appearance_is_empty_by_default_and_reads_back_what_was_stored() {
+    let mut settings = Settings::default();
+    assert_eq!(settings.value_of(SettingKey::TerminalAppearance), "");
+    let value = r#"{"font_family": "'Fira Code', \"DejaVu Sans\", mono_1.2-x", "font_size": 8, "line_height": 2, "cursor_style": "bar"}"#;
+    settings
+        .set_from_text(SettingKey::TerminalAppearance, value)
+        .expect("valid");
+    assert_eq!(settings.value_of(SettingKey::TerminalAppearance), value);
+    settings
+        .set_from_text(SettingKey::TerminalAppearance, "{}")
+        .expect("an empty object keeps every default");
+    settings
+        .set_from_text(SettingKey::TerminalAppearance, "")
+        .expect("empty keeps every default");
+    assert_eq!(settings.terminal_appearance, "");
+}
+
+#[test]
+fn terminal_appearance_refuses_a_malformed_value_and_keeps_the_stored_one() {
+    let mut settings = Settings::default();
+    let stored = r#"{"font_size": 14}"#;
+    settings
+        .set_from_text(SettingKey::TerminalAppearance, stored)
+        .expect("valid");
+    let long_family = format!(r#"{{"font_family": "{}"}}"#, "a".repeat(201));
+    for value in [
+        "not json",
+        "[]",
+        r#"{"theme": "dark"}"#,
+        r#"{"font_family": 5}"#,
+        long_family.as_str(),
+        r#"{"font_family": "Mono\u0007"}"#,
+        r#"{"font_family": "Mono; color: red"}"#,
+        r#"{"font_family": "Mono} .x {"}"#,
+        r#"{"font_size": 7}"#,
+        r#"{"font_size": 33}"#,
+        r#"{"font_size": 12.5}"#,
+        r#"{"line_height": 0.9}"#,
+        r#"{"line_height": 2.1}"#,
+        r#"{"line_height": "1.5"}"#,
+        r#"{"cursor_style": "beam"}"#,
+    ] {
+        assert!(
+            matches!(
+                settings.set_from_text(SettingKey::TerminalAppearance, value),
+                Err(AgentError::InvalidTerminalAppearance {
+                    field: "terminal_appearance",
+                    ..
+                })
+            ),
+            "{value}"
+        );
+        assert_eq!(settings.terminal_appearance, stored, "{value}");
+    }
+}
+
+#[test]
 fn code_editor_refuses_a_value_over_the_size_limit() {
     let mut settings = Settings::default();
     let value = "a".repeat(CODE_EDITOR_MAX_BYTES + 1);
@@ -740,4 +798,20 @@ fn code_editor_refuses_a_value_over_the_size_limit() {
         })
     ));
     assert_eq!(settings.code_editor, "");
+}
+
+#[test]
+fn terminal_appearance_refuses_a_value_over_the_size_limit() {
+    let mut settings = Settings::default();
+    let value = format!(
+        r#"{{"font_family": "a"{}}}"#,
+        " ".repeat(TERMINAL_APPEARANCE_MAX_BYTES)
+    );
+    assert!(matches!(
+        settings.set_from_text(SettingKey::TerminalAppearance, &value),
+        Err(AgentError::TooLarge {
+            field: "terminal_appearance",
+            max: TERMINAL_APPEARANCE_MAX_BYTES,
+        })
+    ));
 }
