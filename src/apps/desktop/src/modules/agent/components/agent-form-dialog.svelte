@@ -3,8 +3,10 @@
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import FolderField from "$shared/ui/folder-field.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
+  import { pickFolder } from "../../../core/api";
   import {
     OBJECTIVE_HINT,
     objectiveProblem,
@@ -97,9 +99,10 @@
       hint="The CLI program and its fixed arguments, for example claude."
       bind:value={command}
     />
-    <TextField
+    <FolderField
       label="Working folder"
       hint="An absolute path. Leave it empty to use the project folder."
+      {pickFolder}
       bind:value={workingFolder}
     />
     <SelectField

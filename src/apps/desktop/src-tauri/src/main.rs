@@ -57,6 +57,7 @@ fn main() {
             commands::import_templates_file,
             commands::open_repository_link,
             commands::open_in_editor,
+            commands::pick_folder,
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

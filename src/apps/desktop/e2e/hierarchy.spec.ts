@@ -603,6 +603,8 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
   await page.keyboard.press("Tab");
+  // Past the working folder and its choose-folder button.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "Create agent" }),
@@ -675,6 +677,8 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
     await page.keyboard.type(member.name);
     await page.keyboard.press("Tab");
     await page.keyboard.type("claude");
+    await page.keyboard.press("Tab");
+    // Past the working folder and its choose-folder button.
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
@@ -968,6 +972,8 @@ test("a refused create shows the server's refusal text (FR-003)", async ({
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
   await page.keyboard.press("Tab");
+  // Past the working folder and its choose-folder button.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
 
@@ -1207,6 +1213,8 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
   await page.keyboard.press("Tab");
+  // Past the working folder and its choose-folder button.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -1250,6 +1258,8 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   await page.keyboard.type("Cy");
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
+  await page.keyboard.press("Tab");
+  // Past the working folder and its choose-folder button.
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");

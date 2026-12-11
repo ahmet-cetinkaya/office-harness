@@ -71,6 +71,14 @@ export function createTauriCoreClient(): CoreClient {
   };
 }
 
+/**
+ * The folder that the person picks in the system's own folder dialog, or null
+ * when the dialog is closed (0041). The webview never reads the disk itself.
+ */
+export function pickFolder(): Promise<string | null> {
+  return call("pick_folder");
+}
+
 /** The name of the machine that runs the office, for the status bar. */
 export function readMachineName(): Promise<string> {
   return call("machine_name");

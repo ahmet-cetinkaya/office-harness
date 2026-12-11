@@ -17,6 +17,8 @@
     element?: HTMLButtonElement | null;
     /** The id of the text that explains the button, for assistive tech. */
     describedby?: string;
+    /** The hover text, for a button that shows only an icon. */
+    title?: string;
   }
 
   let {
@@ -28,6 +30,7 @@
     type = "button",
     element = $bindable(null),
     describedby,
+    title,
   }: Props = $props();
 
   // The primary colour marks the main action and the bad colour marks one that
@@ -58,6 +61,7 @@
   {onclick}
   {disabled}
   aria-describedby={describedby}
+  {title}
   class={cn(base, sizes[size], variants[variant])}
 >
   {@render children()}

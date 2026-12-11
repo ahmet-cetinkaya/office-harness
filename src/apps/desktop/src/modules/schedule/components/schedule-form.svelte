@@ -3,8 +3,10 @@
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import FolderField from "$shared/ui/folder-field.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
+  import { pickFolder } from "../../../core/api";
   import type { Agent } from "../../agent";
   import {
     draftProblems,
@@ -147,10 +149,11 @@
         errorId={errorId("cli_command")}
         bind:value={values.cliCommand}
       />
-      <TextField
+      <FolderField
         label={FIELD_LABELS.working_folder}
         hint="An absolute path to the folder the temp starts in."
         errorId={errorId("working_folder")}
+        {pickFolder}
         bind:value={values.workingFolder}
       />
       <label class="flex min-h-6 items-center gap-2 text-ui text-fg">

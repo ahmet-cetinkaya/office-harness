@@ -613,6 +613,10 @@ test.describe("new temp target", () => {
     await page.keyboard.press("Tab");
     await page.keyboard.type("/work/repo");
     await page.keyboard.press("Tab");
+    await expect(
+      form.getByRole("button", { name: "Choose folder for Working folder" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
     const worktree = form.getByRole("checkbox", { name: "Own worktree" });
     await expect(worktree).toBeFocused();
     await expect(worktree).toBeChecked();
