@@ -29,7 +29,7 @@ Today the user types every folder path by hand, as an absolute path. This is slo
 
 ## User stories
 
-### US1 — Fill a folder field from the folder dialog (Priority: P1)
+### US1: Fill a folder field from the folder dialog (Priority: P1)
 
 The user creates a project, an agent, a hierarchy agent, a schedule for a temp, or a template agent, and needs a folder path. The user clicks the choose-folder button, picks the folder, and the field shows its absolute path.
 
@@ -45,7 +45,7 @@ The user creates a project, an agent, a hierarchy agent, a schedule for a temp, 
 4. Given a picked path in a folder field, when the user edits the text by hand, then the field takes the typing as before.
 5. Given the new agent form, when the user picks a working folder, then every part of the form that depends on the working folder (for example, the worktree option) updates as it does when the user types the same path.
 
-### US2 — Use the button with the keyboard or a screen reader (Priority: P2)
+### US2: Use the button with the keyboard or a screen reader (Priority: P2)
 
 A user who uses only the keyboard, or a screen reader, finds the button, knows which field it fills, opens the dialog, and comes back to the same place.
 
@@ -60,7 +60,7 @@ A user who uses only the keyboard, or a screen reader, finds the button, knows w
 3. Given an open folder dialog, when the dialog closes after a pick, after a close without a pick, or after a dialog failure, then keyboard focus is on the choose-folder button that opened it.
 4. Given a screen reader, when keyboard focus reaches a choose-folder button, then the screen reader reads "Choose folder for" followed by the label of its field.
 
-### US3 — See why the folder dialog failed (Priority: P3)
+### US3: See why the folder dialog failed (Priority: P3)
 
 The folder dialog fails, for example because the system has no folder dialog. The user sees why, in text, and can still type the path.
 
