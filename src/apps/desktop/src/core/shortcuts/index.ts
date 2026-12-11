@@ -26,6 +26,12 @@ export {
   type ShortcutEvent,
 } from "./shortcut";
 export {
+  isTerminalEditKey,
+  terminalKeyAction,
+  type SelectionMove,
+  type TerminalKeyAction,
+} from "./terminal-keys";
+export {
   applyOverrides,
   currentBindings,
   isMacPlatform,

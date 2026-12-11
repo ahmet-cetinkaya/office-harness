@@ -142,6 +142,8 @@ export interface OfficeSeed {
   codeEditor?: string;
   /** The `app_shortcuts` setting: the person's shortcut changes as JSON. */
   appShortcuts?: string;
+  /** The `terminal_appearance` setting (0038). Every default when left out. */
+  terminalAppearance?: string;
   /** The templates the faked server keeps. None when left out. */
   templates?: TemplateSeed[];
   /** The notifications the faked server keeps. None when left out. */
@@ -591,6 +593,7 @@ export async function installMockCore(
         focus_shortcut: mock.office?.focusShortcut ?? "Ctrl+Shift+F12",
         code_editor: mock.office?.codeEditor ?? "",
         app_shortcuts: mock.office?.appShortcuts ?? "",
+        terminal_appearance: mock.office?.terminalAppearance ?? "",
         last_view: mock.office?.lastView ?? null,
       } as Record<string, string | null>,
       finishedTemps: structuredClone(mock.office?.finishedTemps ?? []),
