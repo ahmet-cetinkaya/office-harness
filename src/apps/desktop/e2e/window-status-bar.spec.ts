@@ -79,7 +79,7 @@ async function changeOffice(page: Page, sample: number): Promise<void> {
   }
 }
 
-test("0031/SC-005: in 20 samples with All projects chosen while 12 agents change status and items come and go, the status bar equals the Agents, Needs you, and Safety views within 2 seconds, and shows 0 hints for a shortcut that does not exist", async ({
+test("0031/SC-005: in 20 samples with All projects chosen while 12 agents change status and items come and go, the status bar equals the Agents, Needs you, and Settings views within 2 seconds, and shows 0 hints for a shortcut that does not exist", async ({
   page,
 }) => {
   await openWindow(page, {

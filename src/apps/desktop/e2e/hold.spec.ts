@@ -155,21 +155,25 @@ test.describe("office hold", () => {
     await expect(region).toHaveAttribute("aria-atomic", "true");
   });
 
-  test("one key press, Ctrl+Shift+H, holds the office from the panel (SC-005)", async ({
+  test("one key press, Ctrl+Shift+H, holds the office from the panel (SC-005, 0049/SC-011)", async ({
     page,
   }) => {
     await openPanel(page);
     await page.getByRole("heading", { name: "Agents", level: 1 }).click();
 
     const status = page.getByRole("contentinfo");
+    const settingsRow = navigationRow(page, /^Settings/);
+    await expect(settingsRow).not.toContainText("On hold");
     await page.keyboard.press("Control+Shift+H");
 
     await expect(status).toContainText("Office hold: on");
+    await expect(settingsRow).toContainText("On hold");
     expect(await requestFields(page, "hold.set")).toHaveLength(1);
 
     await page.keyboard.press("Control+Shift+H");
 
     await expect(status).toContainText("Office hold: off");
+    await expect(settingsRow).not.toContainText("On hold");
   });
 
   test("Ctrl+Shift+H holds the office while focus is in a terminal (D9 = b)", async ({

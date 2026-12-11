@@ -39,6 +39,33 @@ test("the Settings row says nothing about a hold while the office is not on hold
   await expect(navigationRow(page, /^Settings/)).not.toContainText("On hold");
 });
 
+test("the Settings row icon has the grid and the stroke width of the other row icons (0049/SC-012)", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+
+  const icons = page
+    .getByRole("navigation", { name: "Navigation" })
+    .getByRole("link")
+    .locator("svg");
+  const drawings = await icons.evaluateAll((elements) =>
+    elements.map((element) => ({
+      grid: element.getAttribute("viewBox"),
+      strokeWidth: getComputedStyle(element).strokeWidth,
+    })),
+  );
+  const settingsIcon = await navigationRow(page, /^Settings/)
+    .locator("svg")
+    .evaluate((element) => ({
+      grid: element.getAttribute("viewBox"),
+      strokeWidth: getComputedStyle(element).strokeWidth,
+    }));
+
+  expect(drawings.length).toBeGreaterThan(1);
+  expect(settingsIcon.grid).toBe("0 0 20 20");
+  for (const drawing of drawings) expect(drawing).toEqual(settingsIcon);
+});
+
 test("with many views open the shown tab scrolls into view in the strip", async ({
   page,
 }) => {
