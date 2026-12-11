@@ -203,17 +203,22 @@ fn cell_changes_of(stream: Vec<Recorded>) -> Vec<bool> {
 }
 
 #[test]
-fn an_idle_claude_that_redraws_for_focus_pointer_and_resize_changes_no_cell() {
+fn an_idle_claude_answers_focus_and_pointer_without_a_change_and_a_resize_with_one() {
     let changes = cell_changes_of(recorded_stream(include_str!(
         "../../tests/fixtures/idle-claude.stream"
     )));
-    // The first reads draw the prompt; the tenth clears a hint line once, ten
-    // seconds after the start. Every later read answers the focus changes,
-    // the pointer moves, and the two resizes of the viewer.
-    let (drawing, redraws) = changes.split_at(10);
-    assert!(drawing[0..9].contains(&true), "{changes:?}");
-    assert!(drawing[9], "the hint line clear is a visible change");
-    assert_eq!(redraws, vec![false; redraws.len()], "{changes:?}");
+    // Reads 0 to 9 draw the prompt and, ten seconds after the start, clear a
+    // hint line once. Then the viewer sends focus out, focus in, and pointer
+    // moves (reads 10 to 12), resizes to 41 rows (reads 13 and 14) and back
+    // (reads 15 and 16), and sends focus out again (read 17). A resize makes
+    // the CLI lay its screen out anew: one change, which alone never makes a
+    // run of visible output (0050/FR-002).
+    let after_drawing = &changes[10..];
+    assert_eq!(
+        after_drawing,
+        [false, false, false, false, true, false, true, false],
+        "{changes:?}"
+    );
 }
 
 #[test]

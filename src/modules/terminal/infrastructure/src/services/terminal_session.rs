@@ -14,7 +14,7 @@ use terminal_application::common::models::{
     Attachment, DeliveryStatus, LiveOutput, RunId, SubscriptionId,
 };
 use terminal_domain::events::TerminalEvent;
-use terminal_domain::services::VisibleOutputRun;
+use terminal_domain::services::{VisibleOutputRun, is_typing};
 use terminal_domain::value_objects::{ScreenView, TerminalSize};
 
 use crate::services::batch_confirmation::answer_after_interrupt;
@@ -84,6 +84,9 @@ struct SessionCore {
     /// The visible output after a quiet period that has not yet made a run
     /// (0050/FR-002).
     resume_run: VisibleOutputRun,
+    /// Set when the person typed since the quiet period: the next visible
+    /// output is the answer, so it shows work at once (0050/FR-002).
+    typed_since_quiet: bool,
     /// The last line this session reported, so a redraw that leaves the text
     /// unchanged reports nothing.
     reported_line: Option<String>,
@@ -92,9 +95,10 @@ struct SessionCore {
 impl SessionCore {
     /// Whether visible output seen `at` ends the quiet: always while no quiet
     /// period was reported, and after one only as part of a run of separate
-    /// changes, so one stray redraw cannot change the status (0050/FR-002).
+    /// changes or right after the person typed, so one stray redraw cannot
+    /// change the status (0050/FR-002).
     fn ends_quiet(&mut self, at: Instant) -> bool {
-        !self.quiet_reported || self.resume_run.completes_with(at)
+        !self.quiet_reported || self.typed_since_quiet || self.resume_run.completes_with(at)
     }
 
     fn broadcast(&mut self, output: &LiveOutput) {
@@ -192,6 +196,7 @@ impl TerminalSession {
                 last_output: Instant::now(),
                 quiet_reported: false,
                 resume_run: VisibleOutputRun::default(),
+                typed_since_quiet: false,
                 reported_line: None,
             }),
             writer: Mutex::new(pty.writer),
@@ -256,6 +261,15 @@ impl TerminalSession {
     /// # Errors
     /// `NotRunning` when the child is gone, or `Io` when the write fails.
     pub fn write_input(&self, bytes: &[u8]) -> Result<(), TerminalRuntimeError> {
+        if is_typing(bytes) {
+            locked(&self.core).typed_since_quiet = true;
+        }
+        self.write_to_child(bytes)
+    }
+
+    /// Writes without counting as typing: the answers to the child's own
+    /// terminal queries.
+    fn write_to_child(&self, bytes: &[u8]) -> Result<(), TerminalRuntimeError> {
         if self.has_exited() {
             return Err(TerminalRuntimeError::NotRunning(self.agent_id));
         }
@@ -399,7 +413,7 @@ impl TerminalSession {
             replies
         };
         if !replies.is_empty() {
-            let _ = self.write_input(&replies);
+            let _ = self.write_to_child(&replies);
         }
     }
 
@@ -430,12 +444,13 @@ impl TerminalSession {
                 }
                 core.last_output = now;
                 core.quiet_reported = false;
+                core.typed_since_quiet = false;
             }
             replies
         };
         if !replies.is_empty() {
             // A failed answer means the child is gone; the waiter reports it.
-            let _ = self.write_input(&replies);
+            let _ = self.write_to_child(&replies);
         }
         for event in events {
             self.publish_unless_exited(event);
@@ -527,7 +542,12 @@ impl TerminalSession {
             && !core.quiet_reported
             && core.last_output.elapsed() >= quiet_period
             && !self.has_exited();
-        core.quiet_reported |= is_due;
+        if is_due {
+            core.quiet_reported = true;
+            // Typing during the work that just went quiet asks for nothing
+            // new; only typing after this point arms the next answer.
+            core.typed_since_quiet = false;
+        }
         is_due
     }
 

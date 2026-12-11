@@ -22,7 +22,7 @@ An agent that sits idle at its prompt keeps changing between `working` and `wait
 ### ADDED
 
 - **0050/FR-001**: THE SYSTEM SHALL count terminal output as visible output only WHEN it changes the text or the look of a cell on the agent's screen, and output that leaves every cell as it was (terminal mode, cursor, and title sequences, or a redraw of the same content) SHALL NOT end or restart the quiet period.
-- **0050/FR-002**: WHILE an estimated or late session shows `waiting for input`, THE SYSTEM SHALL change it to `working` only WHEN visible output arrives at least 3 times, each at least 100 milliseconds after the one before it, all within 1 second; visible output that does not complete such a run SHALL NOT change the status.
+- **0050/FR-002**: WHILE an estimated or late session shows `waiting for input`, THE SYSTEM SHALL change it to `working` only WHEN visible output arrives at least 3 times, each at least 100 milliseconds after the one before it, all within 1 second, or WHEN visible output arrives after the person typed into the terminal since the quiet period; visible output that does neither SHALL NOT change the status. Focus and pointer reports that the terminal sends on its own are not typing.
 
 ### PRESERVED
 
@@ -36,13 +36,16 @@ An agent that sits idle at its prompt keeps changing between `working` and `wait
 - **0050/SC-001:** A recorded byte stream of a real idle `claude` at its prompt, replayed with focus changes, pointer moves, and a size change every 5 seconds for 2 minutes, causes 0 changes from `waiting for input` to `working`.
 - **0050/SC-002:** Output that changes the screen every 100 milliseconds after a quiet period shows `working` within 1 second in 10 of 10 tries.
 - **0050/SC-003:** One visible change after a quiet period, with no more output, leaves the status `waiting for input` in 10 of 10 tries.
+- **0050/SC-004:** A line that the person types after a quiet period, answered by the CLI with one short burst, shows `working` in 10 of 10 tries.
 
 ## Edge cases
 
 - A size change redraws the whole screen with the same content: no visible output (FR-001).
+- A size change after which the CLI lays its screen out anew is one visible output, which alone does not change the status (FR-002).
 - A status line or hint that changes once, or about once per second, while the agent is idle: no status change (FR-002).
 - A burst that changes the screen many times within 100 milliseconds counts as one visible output for FR-002.
 - A CLI that prints one line and then works silently stays `waiting for input`; its next run of visible output shows `working` (FR-002).
+- The person types a line and the CLI answers with one short burst: the answer shows `working` (FR-002).
 
 ## Assumptions
 
