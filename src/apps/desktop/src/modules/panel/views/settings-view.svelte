@@ -1,6 +1,8 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { CodeEditorSection } from "../../code-editor";
+  import { SafetySection } from "../../hold";
   import { HookStatusSection } from "../../hook-status";
   import { SecretsSection } from "../../secrets";
   import { ShortcutsSection } from "../../shortcuts";
@@ -19,6 +21,30 @@
   let { store, onannounce }: Props = $props();
 
   const HEADING_ID = "settings-heading";
+  // The order and words of the groups (0049/FR-001).
+  const GROUPS = {
+    safety: {
+      id: "settings-safety-heading",
+      title: "Safety",
+      description: "Hold the office, and the limits of agents and schedules.",
+    },
+    agents: {
+      id: "settings-agents-heading",
+      title: "Agents",
+      description: "How agents sleep, report their status, and share packages.",
+    },
+    editor: {
+      id: "settings-editor-heading",
+      title: "Editor and terminal",
+      description:
+        "How you open folders, how terminals look, and which keys run actions.",
+    },
+    security: {
+      id: "settings-security-heading",
+      title: "Security",
+      description: "Keys that agents read, and the token of this office.",
+    },
+  } as const;
 
   const agents = $derived(
     store.office.snapshot.agents.map((agent) => ({
@@ -28,7 +54,7 @@
   );
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex max-w-3xl flex-col gap-4">
+<section aria-labelledby={HEADING_ID} class="flex max-w-3xl flex-col gap-6">
   <h1
     id={HEADING_ID}
     tabindex="-1"
@@ -36,12 +62,44 @@
   >
     Settings
   </h1>
+  {@render group(GROUPS.safety, safetyGroup)}
+  {@render group(GROUPS.agents, agentsGroup)}
+  {@render group(GROUPS.editor, editorGroup)}
+  {@render group(GROUPS.security, securityGroup)}
+</section>
+
+{#snippet group(
+  heading: { id: string; title: string; description: string },
+  sections: Snippet,
+)}
+  <section aria-labelledby={heading.id} class="flex flex-col gap-3">
+    <header class="flex flex-col gap-1">
+      <h2 id={heading.id} class="text-[15px] font-semibold text-fg">
+        {heading.title}
+      </h2>
+      <p class="text-ui text-mut">{heading.description}</p>
+    </header>
+    {@render sections()}
+  </section>
+{/snippet}
+
+{#snippet safetyGroup()}
+  <SafetySection controller={store.hold} />
+{/snippet}
+
+{#snippet agentsGroup()}
   <IdleSleepSection controller={store.sleep} />
-  <SecretsSection controller={store.secrets} {agents} {onannounce} />
   <HookStatusSection controller={store.hookStatus} />
   <WorktreeDependenciesSection controller={store.worktreeDependencies} />
-  <ShortcutsSection client={store.office.client} />
-  <TerminalSection client={store.office.client} />
-  <TokenSection controller={store.token} />
+{/snippet}
+
+{#snippet editorGroup()}
   <CodeEditorSection client={store.office.client} />
-</section>
+  <TerminalSection client={store.office.client} />
+  <ShortcutsSection client={store.office.client} />
+{/snippet}
+
+{#snippet securityGroup()}
+  <SecretsSection controller={store.secrets} {agents} {onannounce} />
+  <TokenSection controller={store.token} />
+{/snippet}

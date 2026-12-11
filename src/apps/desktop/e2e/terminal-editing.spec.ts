@@ -57,6 +57,21 @@ const terminalInput = (page: Page): Locator =>
 const terminalSection = (page: Page): Locator =>
   page.getByRole("region", { name: "Terminal appearance" });
 
+const APPEARANCE_DIALOG = "Terminal appearance";
+
+/** Opens the appearance dialog from its card in Settings (0049). */
+async function openAppearanceDialog(page: Page): Promise<Locator> {
+  await terminalSection(page)
+    .getByRole("button", { name: "Edit appearance…" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: APPEARANCE_DIALOG,
+    exact: true,
+  });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
 async function sentInputs(page: Page): Promise<string> {
   const calls = await page.evaluate(() => window.__mockCore.calls);
   return calls
@@ -102,14 +117,24 @@ test("a saved appearance applies to the open terminal at once and a reset return
 
   await openView(page, "Settings");
   const section = terminalSection(page);
-  await section.getByLabel("Font family").fill("Courier New");
-  await section.getByLabel("Text size in pixels").fill("16");
-  await section.getByLabel("Line height").fill("1");
-  await chooseOption(section.getByLabel("Cursor shape"), "bar");
-  await section.getByRole("button", { name: "Save" }).click();
+  await expect(section).toContainText(
+    "App monospace font, 12 px, line height 1.5, block cursor.",
+  );
+  // The card holds no field while the dialog is closed (0049/SC-003).
+  await expect(section.getByRole("textbox")).toHaveCount(0);
+  let dialog = await openAppearanceDialog(page);
+  await dialog.getByLabel("Font family").fill("Courier New");
+  await dialog.getByLabel("Text size in pixels").fill("16");
+  await dialog.getByLabel("Line height").fill("1");
+  await chooseOption(dialog.getByLabel("Cursor shape"), "bar");
+  await dialog.getByRole("button", { name: "Save" }).click();
 
+  await expect(dialog).toHaveCount(0);
   await expect(section.getByRole("status")).toHaveText(
     "The terminal appearance was saved.",
+  );
+  await expect(section).toContainText(
+    "Courier New, 16 px, line height 1, bar cursor.",
   );
   expect(await savedAppearances(page)).toEqual([
     '{"font_family":"Courier New","font_size":16,"line_height":1,"cursor_style":"bar"}',
@@ -122,9 +147,13 @@ test("a saved appearance applies to the open terminal at once and a reset return
   await expect(page.locator(CURSOR)).toHaveClass(/xterm-cursor-bar/);
 
   await openView(page, "Settings");
-  await section.getByRole("button", { name: "Reset to defaults" }).click();
+  dialog = await openAppearanceDialog(page);
+  await dialog.getByRole("button", { name: "Reset to defaults" }).click();
 
-  await expect(section.getByLabel("Text size in pixels")).toHaveValue("12");
+  await expect(dialog).toHaveCount(0);
+  await expect(section).toContainText(
+    "App monospace font, 12 px, line height 1.5, block cursor.",
+  );
   expect((await savedAppearances(page)).at(-1)).toBe("");
   await expect.poll(async () => (await rowsStyle(page)).fontSize).toBe("12px");
 });
@@ -143,14 +172,23 @@ test("an out-of-range text size is refused before the server and stores nothing"
 }) => {
   await openTerminal(page);
   await openView(page, "Settings");
-  const section = terminalSection(page);
+  const dialog = await openAppearanceDialog(page);
 
-  await section.getByLabel("Text size in pixels").fill("40");
-  await section.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("Text size in pixels").fill("40");
+  await dialog.getByRole("button", { name: "Save" }).click();
 
-  await expect(section).toContainText(
+  // The dialog stays open with the reason inside it (0049/SC-007).
+  await expect(dialog).toContainText(
     "The text size must be a whole number from 8 to 32.",
   );
+  expect(await savedAppearances(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  const section = terminalSection(page);
+  await expect(
+    section.getByRole("button", { name: "Edit appearance…" }),
+  ).toBeFocused();
+  await expect(section).toContainText("12 px");
   expect(await savedAppearances(page)).toEqual([]);
 });
 
@@ -220,7 +258,9 @@ test("the Terminal appearance section has no serious accessibility violation (00
 }) => {
   await openTerminal(page);
   await openView(page, "Settings");
-  await expect(terminalSection(page).getByLabel("Font family")).toBeVisible();
+  await expectNoViolations(page);
+  const dialog = await openAppearanceDialog(page);
+  await expect(dialog.getByLabel("Font family")).toBeFocused();
 
   await expectNoViolations(page);
 });

@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
+  import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SettingsCard from "$shared/ui/settings-card.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
@@ -31,6 +33,11 @@
 
   let { controller, agents, onannounce }: Props = $props();
 
+  type OpenedDialog =
+    | { kind: "add" }
+    | { kind: "reset" }
+    | { kind: "replace" | "grant" | "delete"; name: string };
+
   const HEADING_ID = "secrets-heading";
   const ERROR_ID = "secrets-error";
   const SUMMARY =
@@ -38,23 +45,21 @@
 
   let snapshot = $state<SecretsSnapshot>(INITIAL_SECRETS);
   let failure = $state<string | null>(null);
+  /** The dialog that shows, with the secret it acts on (0049). */
+  let opened = $state<OpenedDialog | null>(null);
   let newName = $state("");
-  let newValue = $state("");
-  /** The secret whose value is being replaced, and its typed value. */
-  let replacing = $state<string | null>(null);
-  let replacementValue = $state("");
-  let deleting = $state<string | null>(null);
-  let isResetting = $state(false);
+  /** The typed value of the add or the replace dialog. */
+  let typedValue = $state("");
+  /** The agent picked in the grant dialog. */
+  let pickedAgentId = $state("");
   /** What the last reset said about the key it left, or null. */
   let resetNote = $state<string | null>(null);
-  /** The agent picked for a grant, by secret name. */
-  let picked = $state<Record<string, string>>({});
   let isBusy = $state(false);
-  // Focus follows the person into a form or a question that replaces the
-  // button they pressed, so the keyboard never lands on the page behind.
-  let replaceForm = $state<HTMLFormElement | null>(null);
-  let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
-  let confirmResetButton = $state<HTMLButtonElement | null>(null);
+  // Cancel takes the first focus of a question, so a stray Enter does not
+  // delete or reset.
+  let cancelButton = $state<HTMLButtonElement | null>(null);
+  let addButton = $state<HTMLButtonElement | null>(null);
+  let resetButton = $state<HTMLButtonElement | null>(null);
 
   const view = $derived(snapshot.view);
   const isLocked = $derived(view.store.kind === "locked");
@@ -65,6 +70,11 @@
       view.store.kind === "ready" &&
       view.secrets.length === 0,
   );
+  const openedSecret = $derived.by(() => {
+    if (opened === null || !("name" in opened)) return null;
+    const { name } = opened;
+    return view.secrets.find((secret) => secret.name === name) ?? null;
+  });
   const nameOfAgent = (agentId: string): string =>
     agents.find((agent) => agent.id === agentId)?.name ?? "deleted agent";
 
@@ -74,22 +84,27 @@
     return unsubscribe;
   });
 
-  $effect(() => {
-    replaceForm?.querySelector<HTMLElement>("input")?.focus();
-  });
-  $effect(() => {
-    confirmDeleteButton?.focus();
-  });
-  $effect(() => {
-    confirmResetButton?.focus();
-  });
-
   // A typed value never outlives the view (FR-018).
-  onDestroy(clearTypedValues);
+  onDestroy(() => (typedValue = ""));
 
-  function clearTypedValues(): void {
-    newValue = "";
-    replacementValue = "";
+  function open(dialog: OpenedDialog): void {
+    failure = null;
+    resetNote = null;
+    typedValue = "";
+    if (dialog.kind === "add") newName = "";
+    if (dialog.kind === "grant") {
+      const secret = view.secrets.find((item) => item.name === dialog.name);
+      pickedAgentId =
+        secret === undefined ? "" : (ungranted(secret)[0]?.value ?? "");
+    }
+    opened = dialog;
+  }
+
+  // A cancel or a close empties the value field, as a save does (FR-018).
+  function close(): void {
+    opened = null;
+    typedValue = "";
+    failure = null;
   }
 
   async function act(work: () => Promise<string | null>): Promise<boolean> {
@@ -100,29 +115,39 @@
     return failure === null;
   }
 
+  /** Runs the work of a dialog, which closes when the work is done. */
+  async function actInDialog(
+    work: () => Promise<string | null>,
+  ): Promise<void> {
+    if (!(await act(work))) return;
+    opened = null;
+    await tick();
+    // The dialog gives focus back to its opener first; a delete or the last
+    // grant removes that button, and focus would fall to the page.
+    queueMicrotask(focusWhenOpenerIsGone);
+  }
+
+  function focusWhenOpenerIsGone(): void {
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    if (addButton !== null && !addButton.disabled) addButton.focus();
+    else resetButton?.focus();
+  }
+
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const name = newName;
-    const value = newValue;
+    const value = typedValue;
     // The field is empty from the moment of the save, saved or refused.
-    newValue = "";
-    if (await act(() => controller.save(name, value))) newName = "";
+    typedValue = "";
+    await actInDialog(() => controller.save(name, value));
   }
 
   async function replace(event: SubmitEvent, name: string): Promise<void> {
     event.preventDefault();
-    const value = replacementValue;
-    replacementValue = "";
-    if (await act(() => controller.save(name, value))) replacing = null;
-  }
-
-  function stopReplacing(): void {
-    replacing = null;
-    replacementValue = "";
-  }
-
-  async function remove(name: string): Promise<void> {
-    if (await act(() => controller.remove(name))) deleting = null;
+    const value = typedValue;
+    typedValue = "";
+    await actInDialog(() => controller.save(name, value));
   }
 
   function ungranted(secret: Secret): { value: string; label: string }[] {
@@ -132,25 +157,34 @@
       .map((agent) => ({ value: agent.id, label: agent.name }));
   }
 
-  async function grant(secret: Secret): Promise<void> {
-    const agentId = picked[secret.name] ?? ungranted(secret)[0]?.value;
-    if (agentId === undefined) return;
-    await act(() => controller.grant(secret.name, agentId));
+  async function grant(event: SubmitEvent, name: string): Promise<void> {
+    event.preventDefault();
+    if (pickedAgentId === "") return;
+    const agentId = pickedAgentId;
+    await actInDialog(() => controller.grant(name, agentId));
   }
 
   async function reset(): Promise<void> {
-    const outcome = await act(async () => {
+    await actInDialog(async () => {
       const { failure: resetFailure, note } = await controller.reset(
         view.secrets.length,
       );
       resetNote = note;
       return resetFailure;
     });
-    if (!outcome) return;
-    isResetting = false;
-    if (resetNote !== null) onannounce(resetNote);
+    if (opened === null && resetNote !== null) onannounce(resetNote);
   }
 </script>
+
+{#snippet failureInPlace()}
+  {#if failure !== null}
+    <FailureMessage
+      id={ERROR_ID}
+      lead="The change was not made."
+      message={failure}
+    />
+  {/if}
+{/snippet}
 
 <SettingsCard title="Secrets" headingId={HEADING_ID} summary={SUMMARY}>
   {#snippet details()}
@@ -191,191 +225,222 @@
           store to remove it; a new key is made at the next save.
         {/if}
       </p>
-      {#if isResetting}
-        <p class="text-ui font-medium text-fg">
-          {resetQuestion(view.secrets.length)}
-        </p>
-        <div class="flex flex-wrap gap-3">
-          <Button
-            variant="danger"
-            disabled={isBusy}
-            bind:element={confirmResetButton}
-            onclick={() => void reset()}
-          >
-            Reset the store
-          </Button>
-          <Button variant="secondary" onclick={() => (isResetting = false)}>
-            Cancel
-          </Button>
-        </div>
-      {:else}
-        <div>
-          <Button variant="secondary" onclick={() => (isResetting = true)}>
-            Reset…
-          </Button>
-        </div>
-      {/if}
+      <div>
+        <Button
+          variant="secondary"
+          bind:element={resetButton}
+          onclick={() => open({ kind: "reset" })}
+        >
+          Reset…
+        </Button>
+      </div>
     </section>
   {/if}
 
   {#if snapshot.isLoaded && view.secrets.length === 0}
     <p class="text-ui text-mut">
-      No secret is saved. Add one below to give an agent a key.
+      No secret is saved. Use Add secret to give an agent a key.
     </p>
   {/if}
 
-  <ul class="flex flex-col gap-3">
-    {#each view.secrets as secret (secret.name)}
-      <li>
-        <section
-          aria-label={secret.name}
-          class="flex flex-col gap-2 rounded-md border border-hair p-3"
-        >
-          <h4 class="text-[13px] font-semibold text-fg">
-            {secret.name}
-            <span class="text-ui font-normal text-mut">
-              version {secret.version}
-            </span>
-          </h4>
-          <p class="text-ui text-mut">{lastChangeText(secret)}</p>
-          {#if secret.isUnreadable}
-            <p class="text-ui font-medium text-bad">
-              This secret cannot be read. Replace its value.
-            </p>
-          {/if}
-          {#if secret.grants.length === 0}
-            <p class="text-ui text-mut">No agent holds a grant.</p>
-          {:else}
-            <ul class="flex flex-col gap-1">
-              {#each secret.grants as held (held.agentId)}
-                <li class="flex flex-wrap items-center gap-2 text-ui">
-                  <span class="font-medium text-fg">
-                    {nameOfAgent(held.agentId)}
-                  </span>
-                  <span class="text-mut">
-                    {grantStatus(secret, held)}
-                  </span>
-                  {#if lastReadText(held) !== null}
-                    <span class="text-mut">{lastReadText(held)}</span>
-                  {/if}
-                  <Button
-                    variant="secondary"
-                    disabled={isBusy}
-                    onclick={() =>
-                      void act(() =>
-                        controller.revoke(secret.name, held.agentId),
-                      )}
-                  >
-                    Revoke {nameOfAgent(held.agentId)} from {secret.name}
-                  </Button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
-          {#if ungranted(secret).length > 0}
-            <div class="flex flex-wrap items-end gap-2">
-              <SelectField
-                label={`Grant ${secret.name} to`}
-                options={ungranted(secret)}
-                value={picked[secret.name] ?? ungranted(secret)[0].value}
-                onchange={(agentId) => (picked[secret.name] = agentId)}
-              />
+  {#if view.secrets.length > 0}
+    <ul class="flex flex-col gap-3">
+      {#each view.secrets as secret (secret.name)}
+        <li>
+          <section
+            aria-label={secret.name}
+            class="flex flex-col gap-2 rounded-md border border-hair p-3"
+          >
+            <h4 class="text-[13px] font-semibold text-fg">
+              {secret.name}
+              <span class="text-ui font-normal text-mut">
+                version {secret.version}
+              </span>
+            </h4>
+            <p class="text-ui text-mut">{lastChangeText(secret)}</p>
+            {#if secret.isUnreadable}
+              <p class="text-ui font-medium text-bad">
+                This secret cannot be read. Replace its value.
+              </p>
+            {/if}
+            {#if secret.grants.length === 0}
+              <p class="text-ui text-mut">No agent holds a grant.</p>
+            {:else}
+              <ul class="flex flex-col gap-1">
+                {#each secret.grants as held (held.agentId)}
+                  <li class="flex flex-wrap items-center gap-2 text-ui">
+                    <span class="font-medium text-fg">
+                      {nameOfAgent(held.agentId)}
+                    </span>
+                    <span class="text-mut">
+                      {grantStatus(secret, held)}
+                    </span>
+                    {#if lastReadText(held) !== null}
+                      <span class="text-mut">{lastReadText(held)}</span>
+                    {/if}
+                    <Button
+                      variant="secondary"
+                      size="compact"
+                      disabled={isBusy}
+                      onclick={() =>
+                        void act(() =>
+                          controller.revoke(secret.name, held.agentId),
+                        )}
+                    >
+                      Revoke<span class="sr-only">
+                        {nameOfAgent(held.agentId)} from {secret.name}</span
+                      >
+                    </Button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            <div class="flex flex-wrap gap-2">
+              {#if ungranted(secret).length > 0}
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  disabled={isBusy}
+                  onclick={() => open({ kind: "grant", name: secret.name })}
+                >
+                  Grant<span class="sr-only"> {secret.name} to an agent</span>…
+                </Button>
+              {/if}
               <Button
                 variant="secondary"
-                disabled={isBusy}
-                onclick={() => void grant(secret)}
-              >
-                Grant {secret.name}
-              </Button>
-            </div>
-          {/if}
-          {#if replacing === secret.name}
-            <form
-              bind:this={replaceForm}
-              class="flex flex-col gap-2"
-              onsubmit={(event) => void replace(event, secret.name)}
-            >
-              <TextField
-                label={`New value of ${secret.name}`}
-                hint="At least 8 bytes. It is shown as dots and cleared when you save."
-                isSecret
-                errorId={failure === null ? undefined : ERROR_ID}
-                bind:value={replacementValue}
-              />
-              <div class="flex flex-wrap gap-3">
-                <Button type="submit" disabled={isBusy}>
-                  Save new value of {secret.name}
-                </Button>
-                <Button variant="secondary" onclick={stopReplacing}>
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          {:else if deleting === secret.name}
-            <p class="text-ui font-medium text-fg">
-              Delete {secret.name} and its {secret.grants.length} grants?
-            </p>
-            <div class="flex flex-wrap gap-3">
-              <Button
-                variant="danger"
-                disabled={isBusy}
-                bind:element={confirmDeleteButton}
-                onclick={() => void remove(secret.name)}
-              >
-                Delete {secret.name}
-              </Button>
-              <Button variant="secondary" onclick={() => (deleting = null)}>
-                Cancel
-              </Button>
-            </div>
-          {:else}
-            <div class="flex flex-wrap gap-3">
-              <Button
-                variant="secondary"
+                size="compact"
                 disabled={isLocked}
-                onclick={() => (replacing = secret.name)}
+                onclick={() => open({ kind: "replace", name: secret.name })}
               >
-                Replace value of {secret.name}
+                Replace value<span class="sr-only"> of {secret.name}</span>…
               </Button>
               <Button
                 variant="secondary"
-                onclick={() => (deleting = secret.name)}
+                size="compact"
+                onclick={() => open({ kind: "delete", name: secret.name })}
               >
-                Delete {secret.name}…
+                Delete<span class="sr-only"> {secret.name}</span>…
               </Button>
             </div>
-          {/if}
-        </section>
-      </li>
-    {/each}
-  </ul>
+          </section>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 
-  <form class="flex flex-col gap-3" onsubmit={add}>
-    <h4 class="text-[13px] font-semibold text-fg">Add a secret</h4>
-    <TextField
-      label="Name"
-      hint="Letters A to Z, digits, and underscore, for example OPENAI_API_KEY."
-      bind:value={newName}
-    />
-    <TextField
-      label="Value"
-      hint={`At least 8 bytes. It is shown as dots and cleared when you save. At most ${MAX_SECRETS} secrets.`}
-      isSecret
-      errorId={failure === null ? undefined : ERROR_ID}
-      bind:value={newValue}
-    />
-    <div class="flex justify-end">
-      <Button type="submit" size="compact" disabled={isBusy || isLocked}
-        >Save secret</Button
-      >
-    </div>
-  </form>
+  <div>
+    <Button
+      disabled={isLocked}
+      bind:element={addButton}
+      onclick={() => open({ kind: "add" })}
+    >
+      Add secret…
+    </Button>
+  </div>
 
-  {#if failure !== null}
-    <FailureMessage
-      id={ERROR_ID}
-      lead="The change was not made."
-      message={failure}
-    />
+  {#if opened === null}
+    {@render failureInPlace()}
   {/if}
 </SettingsCard>
+
+{#if opened?.kind === "add"}
+  <Dialog title="Add a secret" onclose={close}>
+    <form class="flex flex-col gap-3" onsubmit={add}>
+      <TextField
+        label="Name"
+        hint="Letters A to Z, digits, and underscore, for example OPENAI_API_KEY."
+        bind:value={newName}
+      />
+      <TextField
+        label="Value"
+        hint={`At least 8 bytes. It is shown as dots and cleared when you save. At most ${MAX_SECRETS} secrets.`}
+        isSecret
+        errorId={failure === null ? undefined : ERROR_ID}
+        bind:value={typedValue}
+      />
+      {@render failureInPlace()}
+      <DialogFooter>
+        <Button type="submit" disabled={isBusy || isLocked}>Save secret</Button>
+        <Button variant="secondary" onclick={close}>Cancel</Button>
+      </DialogFooter>
+    </form>
+  </Dialog>
+{:else if opened?.kind === "replace"}
+  {@const name = opened.name}
+  <Dialog title={`Replace the value of ${name}`} onclose={close}>
+    <form
+      class="flex flex-col gap-3"
+      onsubmit={(event) => void replace(event, name)}
+    >
+      <TextField
+        label={`New value of ${name}`}
+        hint="At least 8 bytes. It is shown as dots and cleared when you save."
+        isSecret
+        errorId={failure === null ? undefined : ERROR_ID}
+        bind:value={typedValue}
+      />
+      {@render failureInPlace()}
+      <DialogFooter>
+        <Button type="submit" disabled={isBusy}>Save new value</Button>
+        <Button variant="secondary" onclick={close}>Cancel</Button>
+      </DialogFooter>
+    </form>
+  </Dialog>
+{:else if opened?.kind === "grant" && openedSecret !== null}
+  {@const name = opened.name}
+  <Dialog title={`Grant ${name} to an agent`} onclose={close}>
+    <form
+      class="flex flex-col gap-3"
+      onsubmit={(event) => void grant(event, name)}
+    >
+      <SelectField
+        label="Agent"
+        options={ungranted(openedSecret)}
+        bind:value={pickedAgentId}
+      />
+      {@render failureInPlace()}
+      <DialogFooter>
+        <Button type="submit" disabled={isBusy || pickedAgentId === ""}
+          >Grant</Button
+        >
+        <Button variant="secondary" onclick={close}>Cancel</Button>
+      </DialogFooter>
+    </form>
+  </Dialog>
+{:else if opened?.kind === "delete"}
+  {@const name = opened.name}
+  <Dialog title={`Delete ${name}?`} onclose={close} initialFocus={cancelButton}>
+    <p class="text-mut">
+      This removes {name} and its {openedSecret?.grants.length ?? 0} grants. Press
+      Escape to cancel.
+    </p>
+    {@render failureInPlace()}
+    <DialogFooter>
+      <Button
+        variant="danger"
+        disabled={isBusy}
+        onclick={() => void actInDialog(() => controller.remove(name))}
+      >
+        Delete {name}
+      </Button>
+      <Button variant="secondary" bind:element={cancelButton} onclick={close}>
+        Cancel
+      </Button>
+    </DialogFooter>
+  </Dialog>
+{:else if opened?.kind === "reset"}
+  <Dialog title="Reset the store?" onclose={close} initialFocus={cancelButton}>
+    <p class="text-mut">
+      {resetQuestion(view.secrets.length)} Press Escape to cancel.
+    </p>
+    {@render failureInPlace()}
+    <DialogFooter>
+      <Button variant="danger" disabled={isBusy} onclick={() => void reset()}>
+        Reset the store
+      </Button>
+      <Button variant="secondary" bind:element={cancelButton} onclick={close}>
+        Cancel
+      </Button>
+    </DialogFooter>
+  </Dialog>
+{/if}

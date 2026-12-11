@@ -28,7 +28,6 @@
     opensSchedules,
     rowText,
   } from "./modules/notification";
-  import { SafetyView } from "./modules/hold";
   import { SchedulesView } from "./modules/schedule";
   import { TempsView } from "./modules/temps";
   import {
@@ -349,8 +348,6 @@
         />
       {:else if shownView === "notifications"}
         <NotificationsView rows={notificationRows} onopen={openNotification} />
-      {:else if shownView === "safety"}
-        <SafetyView controller={panel.hold} />
       {:else if shownView === "about"}
         <AboutView />
       {:else}

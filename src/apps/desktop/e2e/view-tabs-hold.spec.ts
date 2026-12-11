@@ -18,25 +18,25 @@ const ALL_VIEWS = [
   "Temps",
   "Schedules",
   "Notifications",
-  "Safety",
   "Settings",
 ];
 
-test("the Safety row reads On hold while the office is on hold", async ({
+test("the Settings row, which holds Safety, reads On hold while the office is on hold (0049)", async ({
   page,
 }) => {
   await openWindow(page, HELD_OFFICE);
 
-  await expect(navigationRow(page, /^Safety/)).toContainText("On hold");
+  await expect(navigationRow(page, /^Settings/)).toContainText("On hold");
+  await expect(navigationRow(page, /^Safety/)).toHaveCount(0);
 });
 
-test("the Safety row says nothing about a hold while the office is not on hold", async ({
+test("the Settings row says nothing about a hold while the office is not on hold", async ({
   page,
 }) => {
   await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
 
-  await expect(navigationRow(page, /^Safety/)).toBeVisible();
-  await expect(navigationRow(page, /^Safety/)).not.toContainText("On hold");
+  await expect(navigationRow(page, /^Settings/)).toBeVisible();
+  await expect(navigationRow(page, /^Settings/)).not.toContainText("On hold");
 });
 
 test("with many views open the shown tab scrolls into view in the strip", async ({

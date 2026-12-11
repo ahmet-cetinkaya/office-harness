@@ -46,9 +46,9 @@ async function itemCountOfNeedsYouView(page: Page): Promise<number> {
   return Number(heading.match(/\((\d+)\)/)?.[1] ?? 0);
 }
 
-async function holdStateOfSafetyView(page: Page): Promise<"on" | "off"> {
-  await openView(page, "Safety");
-  const isHeld = await shownView(page, "Safety")
+async function holdStateInSettings(page: Page): Promise<"on" | "off"> {
+  await openView(page, "Settings");
+  const isHeld = await shownView(page, "Settings")
     .getByText("Office on hold", { exact: true })
     .isVisible();
   return isHeld ? "on" : "off";
@@ -102,7 +102,7 @@ test("0031/SC-005: in 20 samples with All projects chosen while 12 agents change
         timeout: ITEM_UPDATE_BUDGET_MS,
       })
       .toBe(itemCount);
-    const hold = await holdStateOfSafetyView(page);
+    const hold = await holdStateInSettings(page);
     await expect
       .poll(async () => statusValue(page, /Office hold: (on|off)/), {
         timeout: ITEM_UPDATE_BUDGET_MS,

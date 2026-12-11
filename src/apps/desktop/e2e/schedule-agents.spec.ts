@@ -259,7 +259,7 @@ test.describe("version conflict", () => {
 test.describe("safety settings", () => {
   async function openSafety(page: Page) {
     await openOffice(page);
-    await openView(page, "Safety");
+    await openView(page, "Settings");
     return page.getByRole("region", { name: "Schedules made by agents" });
   }
 
@@ -343,7 +343,7 @@ test.describe("reflow and contrast", () => {
     await expectNoSeriousViolations(page);
     await page.keyboard.press("Escape");
 
-    await openView(page, "Safety");
+    await openView(page, "Settings");
     await expect(page.getByRole("switch", { name: SWITCH_NAME })).toBeVisible();
     expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
     await expectNoSeriousViolations(page);

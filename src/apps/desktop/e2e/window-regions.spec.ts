@@ -32,7 +32,6 @@ const NAVIGATION_ORDER = [
   "Temps",
   "Schedules",
   "Notifications",
-  "Safety",
   "Settings",
   "About",
 ];
@@ -103,7 +102,6 @@ const VIEWS_WITH_A_HEADING = [
   "Temps",
   "Schedules",
   "Notifications",
-  "Safety",
   "Settings",
 ];
 
@@ -192,21 +190,33 @@ test.describe("one region at a time", () => {
   });
 });
 
-test("the Settings view holds the four sections, and showing it changes nothing", async ({
+test("the Settings view holds its cards in four groups, with no open form, and showing it changes nothing (0049/SC-003)", async ({
   page,
 }) => {
   await openView(page, "Settings");
 
-  for (const section of [
-    "Idle sleep",
-    "Secrets",
-    "Status from CLI hooks",
-    "Worktree dependencies",
-  ]) {
-    await expect(
-      page.getByRole("region", { name: section, exact: true }),
-    ).toBeVisible();
+  const groups = {
+    Safety: ["Office hold", "Schedules made by agents", "Limits"],
+    Agents: ["Idle sleep", "Status from CLI hooks", "Worktree dependencies"],
+    "Editor and terminal": ["Code editor", "Terminal appearance", "Shortcuts"],
+    Security: ["Secrets", "Office token"],
+  };
+  const view = page.getByRole("region", { name: "Settings", exact: true });
+  await expect(view.getByRole("heading", { level: 2 })).toHaveText(
+    Object.keys(groups),
+  );
+  for (const [group, cards] of Object.entries(groups)) {
+    const region = view.getByRole("region", { name: group, exact: true });
+    for (const card of cards) {
+      await expect(
+        region.getByRole("region", { name: card, exact: true }),
+      ).toBeVisible();
+    }
   }
+  for (const label of ["Name", "Value", "Font family"]) {
+    await expect(page.getByLabel(label, { exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByLabel(/^New value of/)).toHaveCount(0);
   await expect(
     page.getByRole("switch", { name: "Status from CLI hooks" }),
   ).toBeChecked();

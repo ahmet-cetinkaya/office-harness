@@ -19,7 +19,6 @@ export const MIDDLE_VIEWS = [
   "temps",
   "schedules",
   "notifications",
-  "safety",
   "settings",
   "about",
 ] as const;

@@ -414,7 +414,7 @@ test.describe("temp details", () => {
 
 test.describe("temp limits", () => {
   async function openLimits(page: Page) {
-    await openView(page, "Safety");
+    await openView(page, "Settings");
     const view = page.getByRole("region", { name: "Limits" });
     await expect(view.getByLabel("Temp cap")).toBeVisible();
     return view;

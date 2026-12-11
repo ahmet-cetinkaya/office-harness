@@ -42,9 +42,9 @@ const OTHER_VIEWS = [
   "Temps",
   "Schedules",
   "Notifications",
-  "Safety",
   "Settings",
   "Tasks",
+  "Templates",
 ];
 const BROWSE_VIEWS = ["Office", "Agents"] as const;
 const VIEWS_WITH_THE_PROJECT_SWITCHER = ["Office", "Agents", "Tasks"];

@@ -510,7 +510,7 @@ test.describe("limits", () => {
     page,
   }) => {
     await openOffice(page);
-    await openView(page, "Safety");
+    await openView(page, "Settings");
     const view = page.getByRole("region", { name: "Limits" });
     const cap = view.getByLabel("Schedule cap");
     await expect(cap).toHaveValue("50");

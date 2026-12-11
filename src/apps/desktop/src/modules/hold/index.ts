@@ -16,4 +16,4 @@ export {
   type Hold,
   type HoldState,
 } from "./models/hold";
-export { default as SafetyView } from "./views/safety-view.svelte";
+export { default as SafetySection } from "./components/safety-section.svelte";
