@@ -32,7 +32,7 @@ pub struct ScreenEmulator {
     size: TerminalSize,
     /// Every cell of the screen, text and look, as the last check of
     /// `take_cell_change` saw it.
-    drawn_cells: Vec<u8>,
+    drawn_cells: String,
 }
 
 impl ScreenEmulator {
@@ -47,7 +47,7 @@ impl ScreenEmulator {
             ),
             scanner: QueryScanner::default(),
             size,
-            drawn_cells: Vec::new(),
+            drawn_cells: String::new(),
         }
     }
 
@@ -88,12 +88,9 @@ impl ScreenEmulator {
         true
     }
 
-    fn cells(&self) -> Vec<u8> {
+    fn cells(&self) -> String {
         let screen = self.parser.screen();
-        screen
-            .rows_formatted(0, screen.size().1.get())
-            .flatten()
-            .collect()
+        screen.rows_formatted(0, screen.size().1.get()).collect()
     }
 
     #[must_use]
