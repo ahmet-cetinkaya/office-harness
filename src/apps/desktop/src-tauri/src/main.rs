@@ -30,6 +30,9 @@ fn main() {
         // The save and open dialogs for the template files (0009, D6). Only
         // the two file commands use them; the webview gets no dialog permission.
         .plugin(tauri_plugin_dialog::init())
+        // The terminal copy and paste (0038/FR-006). The webview may only read
+        // and write text; a webview paste would ask the person first.
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             let connection = Connection::new(DataFolder::locate()?);
             app.manage(connection.clone());

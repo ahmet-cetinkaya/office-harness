@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { FitAddon } from "@xterm/addon-fit";
   import { WebglAddon } from "@xterm/addon-webgl";
   import { Terminal } from "@xterm/xterm";
@@ -237,13 +238,13 @@
 
     function copySelection(): void {
       if (!terminal.hasSelection()) return;
-      navigator.clipboard
-        .writeText(terminal.getSelection())
-        .catch(() => (problem = CLIPBOARD_PROBLEM));
+      writeText(terminal.getSelection()).catch(
+        () => (problem = CLIPBOARD_PROBLEM),
+      );
     }
 
     function pasteClipboard(): void {
-      navigator.clipboard.readText().then(
+      readText().then(
         (text) => {
           // paste() emits the text at once; it is typed, not a reply.
           isTypingKey = true;

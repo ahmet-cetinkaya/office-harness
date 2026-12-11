@@ -2,7 +2,11 @@
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
-import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import {
+  installMockCore,
+  type MockCoreOptions,
+  type OfficeSeed,
+} from "./support/mock-core";
 import { openView } from "./support/navigation";
 import { expectNoViolations } from "./support/window-fixtures";
 
@@ -27,9 +31,10 @@ function runningAgent(): Agent {
 async function openTerminal(
   page: Page,
   office: OfficeSeed = {},
+  mockOptions: Partial<MockCoreOptions> = {},
 ): Promise<void> {
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await installMockCore(page, {
+    ...mockOptions,
     initialState: { status: "connected" },
     office: {
       agents: [runningAgent()],
@@ -73,7 +78,7 @@ async function savedAppearances(page: Page): Promise<unknown[]> {
 }
 
 const clipboardText = (page: Page): Promise<string> =>
-  page.evaluate(() => navigator.clipboard.readText());
+  page.evaluate(() => window.__mockCore.readClipboard());
 
 async function rowsStyle(page: Page) {
   return page.locator(RENDERED_ROWS).evaluate((rows) => {
@@ -188,10 +193,25 @@ test("select all selects the output, and paste sends the clipboard text as typed
   await page.keyboard.press("Control+Shift+C");
   await expect.poll(() => clipboardText(page)).toContain("saved output");
 
-  await page.evaluate(() => navigator.clipboard.writeText("pasted text"));
+  await page.evaluate(() => window.__mockCore.writeClipboard("pasted text"));
   await page.keyboard.press("Control+Shift+V");
 
   await expect.poll(() => sentInputs(page)).toBe("pasted text");
+});
+
+test("a refused clipboard shows the problem and sends nothing (0038 edge case)", async ({
+  page,
+}) => {
+  await openTerminal(page, {}, { clipboardRefused: true });
+
+  await page.keyboard.press("Control+Shift+A");
+  await page.keyboard.press("Control+Shift+C");
+  await expect(
+    page.getByText("The clipboard could not be used.", { exact: false }),
+  ).toBeVisible();
+
+  await page.keyboard.press("Control+Shift+V");
+  expect(await sentInputs(page)).toBe("");
 });
 
 test("the Terminal appearance section has no serious accessibility violation (0038/SC-005)", async ({

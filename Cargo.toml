@@ -66,6 +66,8 @@ tauri-plugin-notification = "=2.8.1"
 tauri-plugin-dialog = "=2.8.4"
 # Opens the 0042 About links in the system browser; the core allows only repository pages.
 open = "=5.4.5"
+# The system clipboard for the 0038 terminal copy and paste, without the webview's paste prompt.
+tauri-plugin-clipboard-manager = "=2.5.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
