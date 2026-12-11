@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: file-browser
 supersedes:
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-11
 ---
 
 # 0043: Open with editor
