@@ -37,6 +37,15 @@ describe("terminal appearance", () => {
     ).toEqual(DEFAULT_APPEARANCE);
   });
 
+  test("a stored font family that could leave its style rule keeps the default", () => {
+    expect(readAppearance('{"font_family": "x; } body { color: red"}')).toEqual(
+      DEFAULT_APPEARANCE,
+    );
+    expect(
+      readAppearance(JSON.stringify({ font_family: "a".repeat(201) })),
+    ).toEqual(DEFAULT_APPEARANCE);
+  });
+
   test("stores only the fields that differ from the defaults", () => {
     expect(storedAppearance(DEFAULT_APPEARANCE)).toBe("");
     expect(

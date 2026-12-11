@@ -36,6 +36,15 @@ function isCursorStyle(value: unknown): value is CursorStyle {
   return CURSOR_STYLES.some((style) => style === value);
 }
 
+/** True for a family the server takes; the reader checks a stored one again. */
+function isFontFamily(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= FONT_FAMILY_MAX_CHARACTERS &&
+    FONT_LIST.test(value)
+  );
+}
+
 function isNumberIn(value: unknown, min: number, max: number): value is number {
   return typeof value === "number" && value >= min && value <= max;
 }
@@ -57,10 +66,9 @@ export function readAppearance(text: string): TerminalAppearance {
   const fontSize = stored.font_size;
   const lineHeight = stored.line_height;
   return {
-    fontFamily:
-      typeof stored.font_family === "string"
-        ? stored.font_family
-        : DEFAULT_APPEARANCE.fontFamily,
+    fontFamily: isFontFamily(stored.font_family)
+      ? stored.font_family
+      : DEFAULT_APPEARANCE.fontFamily,
     fontSize:
       isNumberIn(fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX) &&
       Number.isInteger(fontSize)
@@ -114,10 +122,7 @@ export function appearanceFromForm(
   form: AppearanceForm,
 ): TerminalAppearance | { problem: string } {
   const fontFamily = form.fontFamily.trim();
-  if (
-    fontFamily.length > FONT_FAMILY_MAX_CHARACTERS ||
-    !FONT_LIST.test(fontFamily)
-  ) {
+  if (!isFontFamily(fontFamily)) {
     return {
       problem: `The font family must be at most ${FONT_FAMILY_MAX_CHARACTERS} characters of letters, digits, spaces, commas, quotes, dots, hyphens, and underscores.`,
     };
