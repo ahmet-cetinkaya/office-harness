@@ -88,3 +88,11 @@ fn a_folder_name_that_is_not_valid_text_is_a_failure_and_not_a_lossy_path() {
     let failure = folder_text(folder).expect_err("not valid text");
     assert_eq!(failure.code, FOLDER_PICK_FAILED);
 }
+
+#[test]
+fn only_one_folder_dialog_opens_at_a_time() {
+    let first = FolderDialogTurn::take().expect("no dialog is open");
+    assert!(FolderDialogTurn::take().is_none());
+    drop(first);
+    assert!(FolderDialogTurn::take().is_some());
+}
