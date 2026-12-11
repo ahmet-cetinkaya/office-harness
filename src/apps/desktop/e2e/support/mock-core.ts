@@ -91,6 +91,10 @@ export interface SecretsSeed {
   store?: { state: string; custody?: string; locked_reason?: string };
   /** The note a reset answers with when the custody mark stays. */
   resetNote?: string;
+  /** Milliseconds that `secret.list` waits before it answers, as a server
+   * whose read lands after the answer to a change. Answers at once when left
+   * out. */
+  listDelayMs?: number;
   secrets?: {
     name: string;
     version: number;
@@ -2574,6 +2578,11 @@ export async function installMockCore(
           return { key, value: fields.value };
         }
         case "secret.list":
+          if (mock.office?.secrets?.listDelayMs !== undefined) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, mock.office?.secrets?.listDelayMs),
+            );
+          }
           return {
             store: structuredClone(office.secretStore),
             secrets: structuredClone(office.secrets),

@@ -60,6 +60,9 @@
   let cancelButton = $state<HTMLButtonElement | null>(null);
   let addButton = $state<HTMLButtonElement | null>(null);
   let resetButton = $state<HTMLButtonElement | null>(null);
+  // A delete or the last grant removes the opener only when the list is read
+  // again, which can land after the dialog closed (not reactive on purpose).
+  let isOpenerCheckPending = false;
 
   const view = $derived(snapshot.view);
   const isLocked = $derived(view.store.kind === "locked");
@@ -78,6 +81,13 @@
   const nameOfAgent = (agentId: string): string =>
     agents.find((agent) => agent.id === agentId)?.name ?? "deleted agent";
 
+  $effect(() => {
+    void view.secrets;
+    if (!isOpenerCheckPending) return;
+    isOpenerCheckPending = false;
+    focusWhenOpenerIsGone();
+  });
+
   onMount(() => {
     const unsubscribe = controller.subscribe((next) => (snapshot = next));
     void controller.load();
@@ -91,6 +101,7 @@
     failure = null;
     resetNote = null;
     typedValue = "";
+    isOpenerCheckPending = false;
     if (dialog.kind === "add") newName = "";
     if (dialog.kind === "grant") {
       const secret = view.secrets.find((item) => item.name === dialog.name);
@@ -119,8 +130,10 @@
   async function actInDialog(
     work: () => Promise<string | null>,
   ): Promise<void> {
+    const listBefore = view.secrets;
     if (!(await act(work))) return;
     opened = null;
+    isOpenerCheckPending = view.secrets === listBefore;
     await tick();
     // The dialog gives focus back to its opener first; a delete or the last
     // grant removes that button, and focus would fall to the page.
@@ -148,6 +161,11 @@
     const value = typedValue;
     typedValue = "";
     await actInDialog(() => controller.save(name, value));
+  }
+
+  function grantCount(secret: Secret | null): string {
+    const count = secret?.grants.length ?? 0;
+    return count === 1 ? "1 grant" : `${count} grants`;
   }
 
   function ungranted(secret: Secret): { value: string; label: string }[] {
@@ -386,7 +404,7 @@
       </DialogFooter>
     </form>
   </Dialog>
-{:else if opened?.kind === "grant" && openedSecret !== null}
+{:else if opened?.kind === "grant"}
   {@const name = opened.name}
   <Dialog title={`Grant ${name} to an agent`} onclose={close}>
     <form
@@ -395,7 +413,7 @@
     >
       <SelectField
         label="Agent"
-        options={ungranted(openedSecret)}
+        options={openedSecret === null ? [] : ungranted(openedSecret)}
         bind:value={pickedAgentId}
       />
       {@render failureInPlace()}
@@ -411,8 +429,8 @@
   {@const name = opened.name}
   <Dialog title={`Delete ${name}?`} onclose={close} initialFocus={cancelButton}>
     <p class="text-mut">
-      This removes {name} and its {openedSecret?.grants.length ?? 0} grants. Press
-      Escape to cancel.
+      This removes {name} and its {grantCount(openedSecret)}. Press Escape to
+      cancel.
     </p>
     {@render failureInPlace()}
     <DialogFooter>

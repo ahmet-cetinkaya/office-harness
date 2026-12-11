@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import {
   installMockCore,
@@ -14,6 +14,8 @@ import { chooseOption } from "./support/choice-field";
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const MARKER = "unique-marker-value-0026";
 const NEW_MARKER = "second-marker-value-0026";
+/** A list read slower than the close of a dialog, as with the real server. */
+const LATE_LIST_MS = 300;
 
 function agent(overrides: Partial<Agent> = {}): Agent {
   return {
@@ -75,6 +77,20 @@ async function expectNoSeriousViolations(page: Page): Promise<void> {
     SERIOUS_IMPACTS.includes(violation.impact ?? ""),
   );
   expect(serious).toEqual([]);
+}
+
+/** Opens a dialog, scans the page with it open, and cancels it. */
+async function expectDialogWithoutSeriousViolations(
+  page: Page,
+  opener: Locator,
+  title: string,
+): Promise<void> {
+  await opener.click();
+  const dialog = dialogNamed(page, title);
+  await expect(dialog).toBeVisible();
+  await expectNoSeriousViolations(page);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
 }
 
 async function requestFields(page: Page, kind: string) {
@@ -414,6 +430,60 @@ test.describe("the Secrets section", () => {
           call.args.kind !== "secret.list",
       ),
     ).toEqual([]);
+  });
+
+  for (const scheme of ["dark", "light"] as const) {
+    test(`the view and each of its 6 dialogs have no serious violation in the ${scheme} theme (0049/SC-009)`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const section = await openSecrets(page, {
+        store: { state: "ready", custody: "os_keyring" },
+        secrets: [{ name: "API_KEY", version: 1 }],
+      });
+      await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+      await expectNoSeriousViolations(page);
+      const button = (name: string) => page.getByRole("button", { name });
+      const dialogs = [
+        ["Add secret…", "Add a secret"],
+        ["Replace value of API_KEY", "Replace the value of API_KEY"],
+        ["Grant API_KEY to an agent", "Grant API_KEY to an agent"],
+        ["Delete API_KEY", "Delete API_KEY?"],
+        ["Edit appearance…", "Terminal appearance"],
+      ] as const;
+      for (const [opener, title] of dialogs) {
+        await expectDialogWithoutSeriousViolations(page, button(opener), title);
+      }
+
+      // The last secret gone, the store may keep its key, and offers a reset.
+      await button("Delete API_KEY").click();
+      await dialogNamed(page, "Delete API_KEY?")
+        .getByRole("button", { name: "Delete API_KEY", exact: true })
+        .click();
+      await expectDialogWithoutSeriousViolations(
+        page,
+        section.getByRole("button", { name: "Reset…" }),
+        "Reset the store?",
+      );
+    });
+  }
+
+  test("after a delete whose list read lands late, focus goes to Add secret (0049 edge case)", async ({
+    page,
+  }) => {
+    const section = await openSecrets(page, {
+      store: { state: "ready", custody: "os_keyring" },
+      secrets: [{ name: "API_KEY", version: 1 }],
+      listDelayMs: LATE_LIST_MS,
+    });
+    await pressByKeyboard(page, section, "Delete API_KEY");
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Enter");
+
+    await expect(section.getByText("No secret is saved.")).toBeVisible();
+    await expect(
+      section.getByRole("button", { name: "Add secret…" }),
+    ).toBeFocused();
   });
 
   test("save, grant, replace, revoke, and delete work with the keyboard alone (SC-009)", async ({
