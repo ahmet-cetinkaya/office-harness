@@ -45,10 +45,20 @@ export function originOf(
   return { kind, id, element: new WeakRef(control) };
 }
 
+/** A file of an agent opened in a tab of the middle region; never stored. */
+export interface FileTab {
+  agentId: string;
+  path: string;
+}
+
 export interface WindowState {
   middleView: MiddleView;
   /** In navigation order; Office is always present. */
   openTabs: readonly MiddleView[];
+  /** File tabs in the order they opened, after the view tabs. */
+  fileTabs: readonly FileTab[];
+  /** The file tab that shows instead of the middle view, or null. */
+  shownFileTab: FileTab | null;
   /** The last of Office and Agents that was shown. */
   lastBrowseView: BrowseView;
   selectedAgentId: string | null;
@@ -71,6 +81,8 @@ export function initialWindowState(): WindowState {
   return {
     middleView: HOME_VIEW,
     openTabs: [HOME_VIEW],
+    fileTabs: [],
+    shownFileTab: null,
     lastBrowseView: HOME_VIEW,
     selectedAgentId: null,
     agentTab: DEFAULT_AGENT_TAB,
@@ -96,8 +108,41 @@ export function openView(state: WindowState, view: MiddleView): WindowState {
     ...state,
     middleView: view,
     openTabs: inNavigationOrder([...state.openTabs, view]),
+    shownFileTab: null,
     lastBrowseView: isBrowseView(view) ? view : state.lastBrowseView,
     shownRegion: "middle",
+  };
+}
+
+/** One key per agent and path; a line feed cannot appear in an agent id. */
+export function fileTabKey(tab: FileTab): string {
+  return `${tab.agentId}\n${tab.path}`;
+}
+
+export function isSameFileTab(left: FileTab, right: FileTab): boolean {
+  return fileTabKey(left) === fileTabKey(right);
+}
+
+/** Shows a file tab; the file gets its tab when it has none. */
+export function openFileTab(state: WindowState, tab: FileTab): WindowState {
+  const existing = state.fileTabs.find((open) => isSameFileTab(open, tab));
+  return {
+    ...state,
+    fileTabs:
+      existing === undefined ? [...state.fileTabs, tab] : state.fileTabs,
+    shownFileTab: existing ?? tab,
+    shownRegion: "middle",
+  };
+}
+
+/** Closes a file tab; closing the shown one shows the middle view again. */
+export function closeFileTab(state: WindowState, tab: FileTab): WindowState {
+  const isShown =
+    state.shownFileTab !== null && isSameFileTab(state.shownFileTab, tab);
+  return {
+    ...state,
+    fileTabs: state.fileTabs.filter((open) => !isSameFileTab(open, tab)),
+    shownFileTab: isShown ? null : state.shownFileTab,
   };
 }
 
@@ -150,14 +195,19 @@ export function showAgentTab(state: WindowState, tab: AgentTab): WindowState {
   return { ...state, agentTab: tab, shouldFocusTerminal: true };
 }
 
-/** Drops the selection when its agent no longer exists. */
+/** Drops the selection and the file tabs of agents that no longer exist. */
 export function forgetMissingAgent(
   state: WindowState,
   agentIds: readonly string[],
 ): WindowState {
   const isMissing =
     state.selectedAgentId !== null && !agentIds.includes(state.selectedAgentId);
-  return isMissing ? { ...state, selectedAgentId: null, origin: null } : state;
+  const withoutSelection = isMissing
+    ? { ...state, selectedAgentId: null, origin: null }
+    : state;
+  return state.fileTabs
+    .filter((tab) => !agentIds.includes(tab.agentId))
+    .reduce(closeFileTab, withoutSelection);
 }
 
 /**

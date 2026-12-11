@@ -312,6 +312,8 @@ declare global {
       push(state: ConnectionState): void;
       /** Sends a server event to the webview, as the core forwards it. */
       pushEvent(event: ServerEvent): void;
+      /** Changes a text file of the file view on disk; null deletes it. */
+      writeFile(path: string, text: string | null): void;
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
       /** Another window edits the schedule's text: its version rises and its event is sent. */
@@ -3384,6 +3386,18 @@ export async function installMockCore(
       __mockCore: {
         push,
         pushEvent,
+        writeFile: (path: string, text: string | null) => {
+          if (text === null) {
+            delete mock.files.reads[path];
+            return;
+          }
+          const bytes = new TextEncoder().encode(text);
+          mock.files.reads[path] = {
+            state: "text",
+            size: bytes.length,
+            content_base64: btoa(String.fromCharCode(...bytes)),
+          };
+        },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {
           const schedule = findSchedule(scheduleId);

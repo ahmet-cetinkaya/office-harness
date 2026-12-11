@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
@@ -8,6 +9,7 @@ import {
   AGENT_NOT_REPOSITORY,
   HOSTILE_COMMIT_IMAGE,
   HOSTILE_FILE_IMAGE,
+  REMOTE_SITE,
   SCRIPT_FLAG,
   SEEDED_COMMIT_COUNT,
 } from "./support/file-fixture";
@@ -66,6 +68,18 @@ async function openFileView(
   const fileView = page.getByRole("region", { name: "Files" });
   await expect(fileView).toBeVisible();
   return fileView;
+}
+
+/** The middle region, where a file tab shows its file. */
+function fileTab(page: Page): Locator {
+  return page.locator('main[data-region="middle"]');
+}
+
+/** The view tab of a file, by the accessible name that holds its agent. */
+function fileTabButton(page: Page, path: string): Locator {
+  return page
+    .getByRole("list", { name: "Open views" })
+    .getByRole("button", { name: `${path} of Ada`, exact: true });
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -264,10 +278,10 @@ test.describe("every visible state", () => {
   test("shows the size and the limit of a file that is too large", async ({
     page,
   }) => {
-    const dialog = await openFileView(page);
+    await openFileView(page);
     await openTreeItem(page, "big.log");
     await expect(
-      dialog.getByText(/^This file is 1,048,576 bytes/),
+      fileTab(page).getByText(/^This file is 1,048,576 bytes/),
     ).toContainText("512 KiB");
     await expect(
       page.getByRole("region", { name: "File content" }),
@@ -275,9 +289,11 @@ test.describe("every visible state", () => {
   });
 
   test("says that a binary file is not shown", async ({ page }) => {
-    const dialog = await openFileView(page);
+    await openFileView(page);
     await openTreeItem(page, "image.bin");
-    await expect(dialog.getByText("Binary file, not shown")).toBeVisible();
+    await expect(
+      fileTab(page).getByText("Binary file, not shown"),
+    ).toBeVisible();
   });
 
   test("says that a link points outside and never asks for its target", async ({
@@ -306,10 +322,14 @@ test.describe("every visible state", () => {
   test("says that a secret-looking file may hold a secret", async ({
     page,
   }) => {
-    const dialog = await openFileView(page);
+    await openFileView(page);
     await openTreeItem(page, ".env");
-    await expect(dialog.getByText("This file may hold a secret")).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Reveal" })).toBeVisible();
+    await expect(
+      fileTab(page).getByText("This file may hold a secret"),
+    ).toBeVisible();
+    await expect(
+      fileTab(page).getByRole("button", { name: "Reveal" }),
+    ).toBeVisible();
     await expect(page.getByText("API_TOKEN")).toHaveCount(0);
   });
 
@@ -389,45 +409,36 @@ test.describe("every visible state", () => {
 });
 
 test.describe("reveal", () => {
-  test("shows a secret file once and hides it again on the next open", async ({
+  test("keeps a reveal while its tab stays open and drops it when the tab closes", async ({
     page,
   }) => {
-    const dialog = await openFileView(page);
+    await openFileView(page);
     await openTreeItem(page, ".env");
     expect(await lastRevealFlag(page, ".env")).toBe(false);
     await expect(page.getByText("API_TOKEN")).toHaveCount(0);
 
-    await dialog.getByRole("button", { name: "Reveal" }).click();
+    await fileTab(page).getByRole("button", { name: "Reveal" }).click();
     await expect(page.getByText("API_TOKEN=abc")).toBeVisible();
     expect(await lastRevealFlag(page, ".env")).toBe(true);
 
     await openTreeItem(page, "notes.txt");
-    await expect(page.getByText("plain notes")).toBeVisible();
+    await expect(fileTab(page).getByText("plain notes")).toBeVisible();
     await expect(page.getByText("API_TOKEN")).toHaveCount(0);
     expect(await lastRevealFlag(page, "notes.txt")).toBe(false);
 
+    await fileTabButton(page, ".env").click();
+    await expect(page.getByText("API_TOKEN=abc")).toBeVisible();
+    expect(await lastRevealFlag(page, ".env")).toBe(true);
+
+    await page
+      .getByRole("button", { name: "Close .env of Ada", exact: true })
+      .click();
     await openTreeItem(page, ".env");
+    await expect(
+      fileTab(page).getByText("This file may hold a secret"),
+    ).toBeVisible();
     await expect(page.getByText("API_TOKEN")).toHaveCount(0);
     expect(await lastRevealFlag(page, ".env")).toBe(false);
-  });
-
-  test("hides a revealed file on a tab switch and on refresh", async ({
-    page,
-  }) => {
-    const dialog = await openFileView(page);
-    await openTreeItem(page, ".env");
-    await dialog.getByRole("button", { name: "Reveal" }).click();
-    await expect(page.getByText("API_TOKEN=abc")).toBeVisible();
-
-    await openTab(page, "Changes");
-    await partTab(page, "Files").click();
-    await expect(page.getByText("API_TOKEN")).toHaveCount(0);
-
-    await openTreeItem(page, ".env");
-    await dialog.getByRole("button", { name: "Reveal" }).click();
-    await expect(page.getByText("API_TOKEN=abc")).toBeVisible();
-    await dialog.getByRole("button", { name: "Refresh", exact: true }).click();
-    await expect(page.getByText("API_TOKEN")).toHaveCount(0);
   });
 
   test("treats a rename of a secret-looking file as secret until revealed", async ({
@@ -463,14 +474,16 @@ test.describe("hostile text", () => {
   }) => {
     const requests: string[] = [];
     page.on("request", (request) => requests.push(request.url()));
-    const dialog = await openFileView(page);
+    await openFileView(page);
     await openTreeItem(page, "hostile.txt");
     const content = page.getByRole("region", { name: "File content" });
     await expect(content).toContainText(`<script>window.${SCRIPT_FLAG} = true`);
     await expect(content).toContainText("<img src=");
     await expect(content).toContainText("␛");
     await expect(content).toContainText("\\u202E");
-    await expect(dialog.locator("img, script, a")).toHaveCount(0);
+    await expect(fileTab(page).locator("img, script, a, iframe")).toHaveCount(
+      0,
+    );
     expect(await page.evaluate((flag) => flag in window, SCRIPT_FLAG)).toBe(
       false,
     );
@@ -581,10 +594,6 @@ test.describe("reflow", () => {
   }) => {
     const dialog = await openFileView(page);
     await page.setViewportSize(ZOOMED_200_PERCENT);
-    await openTreeItem(page, "hostile.txt");
-    await expect(
-      page.getByRole("region", { name: "File content" }),
-    ).toBeVisible();
     expect(await overflowsSideways(dialog)).toBe(false);
     await openTab(page, "Changes");
     await page.getByRole("button", { name: /src\/main\.txt/ }).click();
@@ -593,5 +602,203 @@ test.describe("reflow", () => {
     await openTab(page, "History");
     await expect(dialog.getByRole("list", { name: "Commits" })).toBeVisible();
     expect(await overflowsSideways(dialog)).toBe(false);
+
+    // One region at a time: the file tab takes the window, and its heading
+    // takes the focus (0039 A5).
+    await partTab(page, "Files").click();
+    await openTreeItem(page, "hostile.txt");
+    await expect(
+      fileTab(page).getByRole("heading", { name: "hostile.txt" }),
+    ).toBeFocused();
+    await expect(
+      page.getByRole("region", { name: "File content" }),
+    ).toBeVisible();
+    expect(await overflowsSideways(fileTab(page))).toBe(false);
   });
+});
+
+/** The content policy of the packaged app, which its webview applies to every page. */
+const APP_POLICY = (
+  JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")) as {
+    app: { security: { csp: string } };
+  }
+).app.security.csp;
+const LIVE_LIMIT_MS = 4_000;
+const QUIET_MS = 3_000;
+
+/** Serves the app with the policy of the packaged app, as its webview does. */
+async function applyAppPolicy(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === "/" || url.pathname === "/index.html",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        headers: {
+          ...response.headers(),
+          "content-security-policy": APP_POLICY,
+        },
+      });
+    },
+  );
+}
+
+async function readCount(page: Page, path: string): Promise<number> {
+  const reads = await sentFields(page, "agent.files.read");
+  return reads.filter((fields) => fields.path === path).length;
+}
+
+test.describe("file types and sizes (0039)", () => {
+  test("shows an icon of its type and a readable size on each row", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    const types: Record<string, string> = {
+      src: "folder",
+      "doc.md": "markdown",
+      "hostile.html": "html",
+      "notes.txt": "text",
+      "image.bin": "unknown",
+    };
+    for (const [path, type] of Object.entries(types)) {
+      await expect(
+        treeItem(page, path).locator("svg[data-file-type]"),
+      ).toHaveAttribute("data-file-type", type);
+      await expect(treeItem(page, path).locator("svg")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+    }
+    await expect(treeItem(page, "notes.txt")).toContainText("12 B");
+    await expect(treeItem(page, "big.log")).toContainText("1.0 MiB");
+    await expect(treeItem(page, "notes.txt")).toContainText(", file");
+    await expectNoSeriousViolations(page);
+  });
+});
+
+test.describe("file tabs (0039)", () => {
+  test("opens a file in one tab of the middle region and closes it", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await openTreeItem(page, "src");
+    await openTreeItem(page, "src/main.txt");
+    await expect(treeItem(page, "src/main.txt")).toBeFocused();
+    await expect(fileTabButton(page, "src/main.txt")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(
+      fileTab(page).getByRole("heading", { name: "main.txt" }),
+    ).toBeVisible();
+    await expect(fileTab(page).getByText("second line")).toBeVisible();
+    await expect(fileTab(page).getByText(/^Loaded at /)).toBeVisible();
+
+    await treeItem(page, "src/main.txt").click();
+    await page.keyboard.press(" ");
+    await expect(fileTabButton(page, "src/main.txt")).toHaveCount(1);
+    await expectNoSeriousViolations(page);
+
+    await page
+      .getByRole("button", { name: "Close src/main.txt of Ada", exact: true })
+      .click();
+    await expect(fileTabButton(page, "src/main.txt")).toHaveCount(0);
+    await expect(fileTab(page).getByText("second line")).toHaveCount(0);
+  });
+
+  test("shows a markdown file rendered", async ({ page }) => {
+    await openFileView(page);
+    await openTreeItem(page, "doc.md");
+    const frame = page.frameLocator('iframe[title="Preview of doc.md"]');
+    await expect(
+      frame.getByRole("heading", { name: "First heading" }),
+    ).toBeVisible();
+    await expect(
+      frame.getByRole("heading", { name: "Second heading" }),
+    ).toBeVisible();
+    await expect(frame.getByRole("cell", { name: "cell" })).toBeVisible();
+    await expect(frame.locator("pre code")).toHaveText("code block");
+    await expect(frame.locator("body")).not.toContainText("# First");
+  });
+
+  test("follows the file on disk while its tab shows, and only then", async ({
+    page,
+  }) => {
+    await openFileView(page);
+    await openTreeItem(page, "notes.txt");
+    await expect(fileTab(page).getByText("plain notes")).toBeVisible();
+
+    await page.evaluate(() =>
+      window.__mockCore.writeFile("notes.txt", "changed on disk\n"),
+    );
+    await expect(fileTab(page).getByText("changed on disk")).toBeVisible({
+      timeout: LIVE_LIMIT_MS,
+    });
+
+    await page.evaluate(() => window.__mockCore.writeFile("notes.txt", null));
+    await expect(fileTab(page).getByRole("alert")).toContainText(
+      "no such file",
+      { timeout: LIVE_LIMIT_MS },
+    );
+    await page.evaluate(() =>
+      window.__mockCore.writeFile("notes.txt", "back again\n"),
+    );
+    await expect(fileTab(page).getByText("back again")).toBeVisible({
+      timeout: LIVE_LIMIT_MS,
+    });
+
+    await openView(page, "Office");
+    const before = await readCount(page, "notes.txt");
+    await page.waitForTimeout(QUIET_MS);
+    expect(await readCount(page, "notes.txt")).toBe(before);
+  });
+
+  for (const name of ["hostile.html", "doc.md"]) {
+    test(`renders ${name} in a frame that runs, loads, submits, and navigates nothing`, async ({
+      page,
+    }) => {
+      const remote: string[] = [];
+      page.on("request", (request) => {
+        if (request.url().startsWith(REMOTE_SITE)) remote.push(request.url());
+      });
+      page.on("popup", (popup) => remote.push(popup.url()));
+      await applyAppPolicy(page);
+      await openFileView(page);
+      const appUrl = page.url();
+      await openTreeItem(page, name);
+      const frameElement = fileTab(page).locator(
+        `iframe[title="Preview of ${name}"]`,
+      );
+      await expect(frameElement).toHaveAttribute("sandbox", "");
+      const frame = page.frameLocator(`iframe[title="Preview of ${name}"]`);
+      await expect(frame.getByText("Styled inline")).toHaveCSS(
+        "font-style",
+        "italic",
+      );
+      await expect
+        .poll(() =>
+          frame
+            .getByRole("img", { name: "Embedded" })
+            .evaluate((image: HTMLImageElement) => image.naturalWidth),
+        )
+        .toBe(1);
+
+      await frame.getByRole("button", { name: "Send the form" }).click();
+      for (const link of [
+        "Leave by link",
+        "Leave in the frame",
+        "Leave the window",
+      ]) {
+        await frame.getByRole("link", { name: link }).click();
+      }
+      await page.waitForTimeout(QUIET_MS);
+
+      expect(remote).toEqual([]);
+      expect(page.url()).toBe(appUrl);
+      expect(await page.evaluate((flag) => flag in window, SCRIPT_FLAG)).toBe(
+        false,
+      );
+      await expect(frame.getByText("Styled inline")).toBeVisible();
+    });
+  }
 });

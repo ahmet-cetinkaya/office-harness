@@ -3,20 +3,41 @@
   import { tabIndexAfterKey } from "./focus/tab-keys";
   import { VIEW_ICON_PATHS } from "./view-icons";
   import { VIEW_NAMES } from "./view-names";
-  import type { MiddleView } from "./window-state";
+  import { FileIcon, fileTypeOfName } from "../modules/files";
+  import { fileTabKey, type FileTab, type MiddleView } from "./window-state";
+
+  /** A file tab with its label and the accessible name that holds its agent. */
+  export interface FileTabItem {
+    tab: FileTab;
+    name: string;
+    label: string;
+    isShown: boolean;
+  }
 
   interface Props {
     openTabs: readonly MiddleView[];
-    shownView: MiddleView;
+    fileTabs: readonly FileTabItem[];
+    /** Null while a file tab shows. */
+    shownView: MiddleView | null;
     onshow: (view: MiddleView) => void;
     onclose: (view: MiddleView) => void;
+    onshowfile: (tab: FileTab) => void;
+    onclosefile: (tab: FileTab) => void;
   }
 
   const VIEW_TAB = "[data-view-tab]";
   // The share of the strip's width that one scroll button moves.
   const SCROLL_STEP_SHARE = 0.6;
 
-  let { openTabs, shownView, onshow, onclose }: Props = $props();
+  let {
+    openTabs,
+    fileTabs,
+    shownView,
+    onshow,
+    onclose,
+    onshowfile,
+    onclosefile,
+  }: Props = $props();
 
   let list = $state<HTMLElement | null>(null);
   let hasOverflow = $state(false);
@@ -35,6 +56,7 @@
 
   $effect(() => {
     void openTabs;
+    void fileTabs;
     if (list === null) return;
     const observer = new ResizeObserver(measureOverflow);
     observer.observe(list);
@@ -52,6 +74,7 @@
   // With many tabs open the strip scrolls, so the shown tab is brought in.
   $effect(() => {
     void shownView;
+    void fileTabs;
     list
       ?.querySelector("[aria-current='page']")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -59,7 +82,11 @@
 
   // Left and Right move focus between the tabs; Enter or Space shows one.
   function moveBetweenTabs(event: KeyboardEvent, index: number): void {
-    const next = tabIndexAfterKey(event.key, index, openTabs.length);
+    const next = tabIndexAfterKey(
+      event.key,
+      index,
+      openTabs.length + fileTabs.length,
+    );
     if (next === null) return;
     event.preventDefault();
     list?.querySelectorAll<HTMLElement>(VIEW_TAB)[next]?.focus();
@@ -132,6 +159,36 @@
               <span aria-hidden="true">×</span>
             </button>
           {/if}
+        </li>
+      {/each}
+      {#each fileTabs as item, index (fileTabKey(item.tab))}
+        <li
+          class="flex h-[26px] shrink-0 items-center rounded-md data-[shown=true]:bg-s2"
+          data-shown={item.isShown}
+        >
+          <button
+            type="button"
+            data-view-tab
+            data-file-tab={item.tab.path}
+            aria-label={item.label}
+            aria-current={item.isShown ? "page" : undefined}
+            onclick={() => onshowfile(item.tab)}
+            onkeydown={(event) =>
+              moveBetweenTabs(event, openTabs.length + index)}
+            class="flex h-full max-w-48 items-center gap-1.5 rounded-md pr-1 pl-2.5 text-[12.5px] text-mut hover:text-fg aria-[current=page]:text-fg"
+          >
+            <FileIcon type={fileTypeOfName(item.name)} /><span class="truncate"
+              >{item.name}</span
+            >
+          </button>
+          <button
+            type="button"
+            aria-label={`Close ${item.label}`}
+            onclick={() => onclosefile(item.tab)}
+            class="h-6 w-6 rounded-md text-[12.5px] text-mut hover:text-fg"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </li>
       {/each}
     </ul>

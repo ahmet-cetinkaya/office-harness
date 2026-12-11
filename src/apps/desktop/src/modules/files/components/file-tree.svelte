@@ -2,13 +2,15 @@
 <script lang="ts">
   import {
     childPath,
-    formatByteCount,
+    fileTypeOf,
+    formatFileSize,
     isFolderEntry,
     ROOT_PATH,
     visibleLine,
     type FileEntry,
   } from "../models/file-view";
   import type { FileViewState } from "../state/file-view.svelte";
+  import FileIcon from "./file-icon.svelte";
 
   interface Props {
     fileView: FileViewState;
@@ -129,12 +131,13 @@
           <span aria-hidden="true" class="w-3 shrink-0 text-mut">
             {row.isFolder ? (row.isExpanded ? "▾" : "▸") : ""}
           </span>
+          <FileIcon type={fileTypeOf(row.entry)} />
           <span class="min-w-0 break-all">{visibleLine(row.entry.name)}</span>
           {#if row.entry.kind === "file"}
             <span class="sr-only">, file</span>
             {#if row.entry.size !== null}
               <span class="shrink-0 text-xs text-mut">
-                {formatByteCount(row.entry.size)}
+                {formatFileSize(row.entry.size)}
               </span>
             {/if}
           {:else if row.entry.kind === "folder"}

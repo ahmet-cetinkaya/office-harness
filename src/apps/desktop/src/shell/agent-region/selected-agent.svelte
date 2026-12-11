@@ -50,6 +50,8 @@
     hasDescendants: boolean;
     /** The agent's Needs you item as a row, or null. */
     needsYouRow: NeedsYouRow | null;
+    /** Opens a file of this agent in a tab of the window (0039). */
+    onopenfile: (path: string) => void;
   }
 
   let {
@@ -63,6 +65,7 @@
     hierarchyController,
     hasDescendants,
     needsYouRow,
+    onopenfile,
   }: Props = $props();
 
   const NO_PROJECT_TEXT = "none";
@@ -230,7 +233,11 @@
         <SettingsTab {store} {agent} bind:isDirty={isSettingsDirty} />
       {/key}
     {:else}
-      <FileBrowser client={store.office.client} agentId={agent.id} />
+      <FileBrowser
+        client={store.office.client}
+        agentId={agent.id}
+        {onopenfile}
+      />
     {/if}
   </div>
 </div>

@@ -225,6 +225,139 @@ export function formatByteCount(size: number): string {
 
 const LIMIT_TEXT = `${SIZE_LIMIT_BYTES / KIBIBYTE} KiB`;
 
+const MEBIBYTE = KIBIBYTE * KIBIBYTE;
+
+const TENTHS = 10;
+
+/** One decimal rounded down, so a size never reads larger than it is. */
+function tenthsDown(value: number): string {
+  return (Math.floor(value * TENTHS) / TENTHS).toFixed(1);
+}
+
+/**
+ * A file size for a tree row (0039/FR-002): whole bytes below 1 KiB, else
+ * KiB or MiB with one decimal rounded down, so a non-empty file never shows 0.
+ */
+export function formatFileSize(size: number): string {
+  if (size < KIBIBYTE) return `${size} B`;
+  if (size < MEBIBYTE) return `${tenthsDown(size / KIBIBYTE)} KiB`;
+  return `${tenthsDown(size / MEBIBYTE)} MiB`;
+}
+
+export type FileType =
+  "folder" | "markdown" | "html" | "code" | "image" | "text" | "unknown";
+
+const EXTENSION_TYPES: Record<string, FileType> = {
+  ...Object.fromEntries(
+    ["md", "markdown", "mdx"].map((extension) => [extension, "markdown"]),
+  ),
+  ...Object.fromEntries(
+    ["html", "htm", "xhtml"].map((extension) => [extension, "html"]),
+  ),
+  ...Object.fromEntries(
+    ["png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "avif"].map(
+      (extension) => [extension, "image"],
+    ),
+  ),
+  ...Object.fromEntries(
+    [
+      "txt",
+      "log",
+      "csv",
+      "tsv",
+      "rst",
+      "adoc",
+      "org",
+      "lock",
+      "env",
+      "gitignore",
+      "gitattributes",
+      "editorconfig",
+    ].map((extension) => [extension, "text"]),
+  ),
+  ...Object.fromEntries(
+    [
+      "ts",
+      "tsx",
+      "js",
+      "jsx",
+      "mjs",
+      "cjs",
+      "svelte",
+      "vue",
+      "rs",
+      "py",
+      "go",
+      "java",
+      "kt",
+      "c",
+      "h",
+      "cc",
+      "cpp",
+      "hpp",
+      "cs",
+      "rb",
+      "php",
+      "swift",
+      "sh",
+      "bash",
+      "zsh",
+      "fish",
+      "ps1",
+      "css",
+      "scss",
+      "sass",
+      "less",
+      "json",
+      "jsonc",
+      "toml",
+      "yaml",
+      "yml",
+      "xml",
+      "sql",
+      "nix",
+      "lua",
+      "dart",
+      "zig",
+      "ex",
+      "exs",
+      "hs",
+      "ml",
+      "scala",
+      "gradle",
+      "ini",
+      "conf",
+    ].map((extension) => [extension, "code"]),
+  ),
+};
+
+/**
+ * The type of a file by its name's extension. A name without an extension,
+ * such as `README` or `Makefile`, reads as text.
+ */
+export function fileTypeOfName(name: string): FileType {
+  const dot = name.lastIndexOf(".");
+  if (dot === -1) return "text";
+  return EXTENSION_TYPES[name.slice(dot + 1).toLowerCase()] ?? "unknown";
+}
+
+/**
+ * The icon type of a tree row (0039/FR-001): a folder, or a link to one, is a
+ * folder; a special file is unknown; every other entry goes by its name.
+ */
+export function fileTypeOf(entry: FileEntry): FileType {
+  if (isFolderEntry(entry)) return "folder";
+  return entry.kind === "other" ? "unknown" : fileTypeOfName(entry.name);
+}
+
+export type PreviewKind = "markdown" | "html" | "plain";
+
+/** How a file tab shows a text file: markdown and html render, the rest is plain. */
+export function previewKindOf(path: string): PreviewKind {
+  const type = fileTypeOfName(path.slice(path.lastIndexOf("/") + 1));
+  return type === "markdown" || type === "html" ? type : "plain";
+}
+
 /** The "too large" text: the size when known, and the limit (FR-002, FR-005). */
 export function tooLargeText(subject: string, size: number | null): string {
   const sizeText =
