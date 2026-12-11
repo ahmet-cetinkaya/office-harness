@@ -260,6 +260,7 @@
     isBusy={office.isBusy}
     initialProjectId={createAgentInProject}
     onsubmit={controller.createAgent}
+    oncreateproject={controller.createProject}
     onworktreeinfo={controller.worktreeInfo}
     onclose={closeAgentForm}
   />

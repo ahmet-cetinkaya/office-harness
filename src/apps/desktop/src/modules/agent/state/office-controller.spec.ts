@@ -280,6 +280,31 @@ describe("office controller", () => {
     expect(state().projects).toEqual([created]);
   });
 
+  test("a create whose change event reloaded the list first lists the project once", async () => {
+    const created = { id: "p", name: "Api", folder: "/api" };
+    let projects: unknown[] = [];
+    let push: (event: ServerEvent) => void = () => {};
+    const fake = fakeClient((kind, fields) => {
+      if (kind === "project.list") return projects;
+      if (kind !== "project.create") return officeHandler([])(kind, fields);
+      projects = [created];
+      push({ type: "project.changed", cause: "created", project_id: "p" });
+      return created;
+    });
+    push = fake.push;
+    const { controller, state } = observe(fake.client);
+    await controller.watch();
+    await controller.load();
+
+    expect(
+      await controller.createProject({ name: "Api", folder: "/api" }),
+    ).toBeNull();
+    await settle();
+
+    expect(state().projects).toEqual([created]);
+    expect(state().isBusy).toBe(false);
+  });
+
   test("a deleted agent that is open closes its details and says why", async () => {
     const { client, push } = fakeClient(officeHandler([agent("a")]));
     const { controller, state } = observe(client);

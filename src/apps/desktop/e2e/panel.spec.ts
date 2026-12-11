@@ -190,10 +190,9 @@ test("the agent form opens with the empty project's project chosen", async ({
 
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Project", { exact: true })).toHaveAttribute(
-    "data-value",
-    "project-api",
-  );
+  await expect(
+    dialog.getByRole("combobox", { name: "Project", exact: true }),
+  ).toHaveText("Api");
 });
 
 test("the header's New agent forgets the empty project's preselection (LOW-3)", async ({
@@ -206,10 +205,9 @@ test("the header's New agent forgets the empty project's preselection (LOW-3)", 
     .getByRole("button", { name: "Create an agent in this project" })
     .click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
-  await expect(dialog.getByLabel("Project", { exact: true })).toHaveAttribute(
-    "data-value",
-    "project-api",
-  );
+  await expect(
+    dialog.getByRole("combobox", { name: "Project", exact: true }),
+  ).toHaveText("Api");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
@@ -217,8 +215,8 @@ test("the header's New agent forgets the empty project's preselection (LOW-3)", 
   await expect(
     page
       .getByRole("dialog", { name: "New agent" })
-      .getByLabel("Project", { exact: true }),
-  ).toHaveAttribute("data-value", "");
+      .getByRole("combobox", { name: "Project", exact: true }),
+  ).toHaveText("No project");
 });
 
 test("a row names the agent, its project, its status, and its role and team", async ({

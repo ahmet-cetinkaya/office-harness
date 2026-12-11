@@ -92,6 +92,8 @@ test("an agent is created and started from the keyboard alone", async ({
   await page.keyboard.type("Ada");
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
+  // Past the command preset.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.type("/work/ada");
   // Past the choose-folder button of the working folder.

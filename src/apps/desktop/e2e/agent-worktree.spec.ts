@@ -87,6 +87,8 @@ async function fillFormByKeyboard(page: Page, folder: string): Promise<void> {
   await page.keyboard.type("Ada");
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
+  // Past the command preset.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.type(folder);
 }
@@ -98,7 +100,7 @@ test("the choice is not offered outside a repository", async ({ page }) => {
   await expect
     .poll(async () => (await sentFields(page, "agent.worktree_info")).length)
     .toBeGreaterThan(0);
-  await expect(page.getByLabel("Own worktree")).toHaveCount(0);
+  await expect(page.getByLabel("Git worktree isolation")).toHaveCount(0);
   await expect(page.getByText("Untracked files such as")).toHaveCount(0);
 });
 
@@ -108,7 +110,7 @@ test("inside a repository the choice is off and shows base, branch name, and the
   await openOffice(page);
   await fillFormByKeyboard(page, REPOSITORY);
 
-  const checkbox = page.getByLabel("Own worktree");
+  const checkbox = page.getByLabel("Git worktree isolation");
   await expect(checkbox).not.toBeChecked();
   await expect(page.getByLabel("Base")).toHaveAttribute("data-value", "main");
   await expect(page.getByText("office-harness/ada")).toBeVisible();
@@ -132,7 +134,7 @@ test("turning the choice on sends the base and the branch name, and the details 
   await openOffice(page);
   await fillFormByKeyboard(page, REPOSITORY);
 
-  await page.getByLabel("Own worktree").focus();
+  await page.getByLabel("Git worktree isolation").focus();
   await page.keyboard.press("Space");
   await chooseOption(page.getByLabel("Base"), "develop");
   await pressOn(page, "Create agent");

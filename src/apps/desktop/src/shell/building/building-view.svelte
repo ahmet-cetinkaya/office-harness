@@ -295,6 +295,7 @@
     projects={office.projects}
     isBusy={office.isBusy}
     onsubmit={controller.createAgent}
+    oncreateproject={controller.createProject}
     onworktreeinfo={controller.worktreeInfo}
     onclose={() => (isCreatingAgent = false)}
   />

@@ -36,7 +36,10 @@
   }: Props = $props();
 
   const LOOKUP_DELAY_MS = 300;
+  const hintId = $props.id();
   let info = $state<RepositoryInfo | null>(null);
+  /** True when the server said the folder is outside a git repository. */
+  let isOutsideRepository = $state(false);
   let isOwn = $state(false);
   let base = $state("");
 
@@ -51,6 +54,7 @@
 
   function show(answer: WorktreeInfo): void {
     info = answer.in_repository ? answer : null;
+    isOutsideRepository = !answer.in_repository;
     if (info === null) return;
     const isKnown = baseOptions(info).some((option) => option.value === base);
     if (!isKnown) base = info.base;
@@ -63,13 +67,18 @@
     const query = readQuery();
     if (query === null) {
       info = null;
+      isOutsideRepository = false;
       return;
     }
     let isStale = false;
     const timer = setTimeout(() => {
       lookup(query).then(
         (answer) => !isStale && show(answer),
-        () => !isStale && (info = null),
+        () => {
+          if (isStale) return;
+          info = null;
+          isOutsideRepository = false;
+        },
       );
     }, LOOKUP_DELAY_MS);
     return () => {
@@ -92,10 +101,15 @@
 
 {#if info !== null}
   <div class="flex flex-col gap-3">
-    <label class="flex items-center gap-2 text-sm font-medium text-fg">
-      <input type="checkbox" bind:checked={isOwn} />
-      Own worktree
-    </label>
+    <div class="flex flex-col gap-1">
+      <label class="flex items-center gap-2 text-sm font-medium text-fg">
+        <input type="checkbox" aria-describedby={hintId} bind:checked={isOwn} />
+        Git worktree isolation
+      </label>
+      <p id={hintId} class="text-xs text-mut">
+        Works on its own worktree of the project.
+      </p>
+    </div>
     <SelectField label="Base" options={baseOptions(info)} bind:value={base} />
     <p class="text-sm text-fg">
       Branch to create: <strong class="break-all">{info.branch_name}</strong>
@@ -105,4 +119,9 @@
       {info.shares_dependencies ? SHARED_PACKAGES_NOTE : UNSHARED_PACKAGES_NOTE}
     </p>
   </div>
+{:else if isOutsideRepository}
+  <p class="text-xs text-mut">
+    Git worktree isolation needs a git repository: the working folder, or the
+    project folder when the working folder is empty.
+  </p>
 {/if}
