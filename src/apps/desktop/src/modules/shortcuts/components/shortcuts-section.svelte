@@ -17,6 +17,7 @@
   import {
     changeKeys,
     resetKeys,
+    shortcutsSummary,
     turnOff,
     type ShortcutChange,
   } from "../models/shortcut-change";
@@ -147,85 +148,97 @@
     <FailureMessage lead="The shortcut did not change." message={problem} />
   {/if}
   <p role="status" class="text-ui text-fg">{savedText ?? ""}</p>
-  <table class="w-full text-left text-ui text-fg">
-    <thead>
-      <tr>
-        <th scope="col" class="py-1 pr-4 font-semibold">Action</th>
-        <th scope="col" class="py-1 pr-4 font-semibold">Keys</th>
-        <th scope="col" class="py-1 font-semibold">Change</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each bindings as binding (binding.action.id)}
-        {@const action = binding.action}
-        {@const lostText = lostKeysText(binding)}
-        <tr class="border-t border-hair align-top">
-          <th scope="row" class="py-2 pr-4 font-normal">{action.title}</th>
-          <td class="py-2 pr-4">
-            {#if binding.shortcut === null}
-              <span class="text-mut">None</span>
-            {:else}
-              <kbd class="font-mono font-medium">{binding.label}</kbd>
-            {/if}
-            {#if lostText !== null}
-              <p class="text-mut">{lostText}</p>
-            {/if}
-          </td>
-          <td class="flex flex-wrap gap-2 py-2">
-            {#if recordingId === action.id}
-              <button
-                bind:this={recorder}
-                type="button"
-                class="rounded border border-pri px-3 py-1 text-fg"
-                onkeydown={(event) => record(event, action)}
-                onblur={() => (recordingId = null)}
-              >
-                Press the new keys for {action.title}, or Esc to cancel
-              </button>
-            {:else}
-              <Button
-                variant="secondary"
-                disabled={isSaving}
-                describedby={HELP_ID}
-                bind:element={changeButtons[action.id]}
-                onclick={() => void startRecording(action.id)}
-              >
-                Change<span class="sr-only"> {action.title}</span>
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={isSaving || binding.isDefault}
-                onclick={() =>
-                  void apply(
-                    action,
-                    resetKeys(action.id, bindings, overrides, isMac),
-                  )}
-              >
-                Reset<span class="sr-only"> {action.title}</span>
-              </Button>
-              {#if action.kind !== "focus"}
+  <!-- Closed when the view opens, so the long list does not fill the page (0049). -->
+  <details
+    class="flex flex-col gap-3"
+    ontoggle={(event) => {
+      // Closing the list ends a recording, as Esc does (0036/FR-003).
+      if (!event.currentTarget.open) recordingId = null;
+    }}
+  >
+    <summary class="w-fit cursor-pointer text-ui text-fg underline">
+      {shortcutsSummary(bindings)}
+    </summary>
+    <table class="mt-3 w-full text-left text-ui text-fg">
+      <thead>
+        <tr>
+          <th scope="col" class="py-1 pr-4 font-semibold">Action</th>
+          <th scope="col" class="py-1 pr-4 font-semibold">Keys</th>
+          <th scope="col" class="py-1 font-semibold">Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each bindings as binding (binding.action.id)}
+          {@const action = binding.action}
+          {@const lostText = lostKeysText(binding)}
+          <tr class="border-t border-hair align-top">
+            <th scope="row" class="py-2 pr-4 font-normal">{action.title}</th>
+            <td class="py-2 pr-4">
+              {#if binding.shortcut === null}
+                <span class="text-mut">None</span>
+              {:else}
+                <kbd class="font-mono font-medium">{binding.label}</kbd>
+              {/if}
+              {#if lostText !== null}
+                <p class="text-mut">{lostText}</p>
+              {/if}
+            </td>
+            <td class="flex flex-wrap gap-2 py-2">
+              {#if recordingId === action.id}
+                <button
+                  bind:this={recorder}
+                  type="button"
+                  class="rounded border border-pri px-3 py-1 text-fg"
+                  onkeydown={(event) => record(event, action)}
+                  onblur={() => (recordingId = null)}
+                >
+                  Press the new keys for {action.title}, or Esc to cancel
+                </button>
+              {:else}
                 <Button
                   variant="secondary"
-                  disabled={isSaving || binding.shortcut === null}
-                  onclick={() =>
-                    void apply(action, turnOff(action.id, overrides))}
+                  disabled={isSaving}
+                  describedby={HELP_ID}
+                  bind:element={changeButtons[action.id]}
+                  onclick={() => void startRecording(action.id)}
                 >
-                  Turn off<span class="sr-only"> {action.title}</span>
+                  Change<span class="sr-only"> {action.title}</span>
                 </Button>
+                <Button
+                  variant="secondary"
+                  disabled={isSaving || binding.isDefault}
+                  onclick={() =>
+                    void apply(
+                      action,
+                      resetKeys(action.id, bindings, overrides, isMac),
+                    )}
+                >
+                  Reset<span class="sr-only"> {action.title}</span>
+                </Button>
+                {#if action.kind !== "focus"}
+                  <Button
+                    variant="secondary"
+                    disabled={isSaving || binding.shortcut === null}
+                    onclick={() =>
+                      void apply(action, turnOff(action.id, overrides))}
+                  >
+                    Turn off<span class="sr-only"> {action.title}</span>
+                  </Button>
+                {/if}
               {/if}
-            {/if}
-          </td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-  <div class="flex justify-end">
-    <Button
-      variant="secondary"
-      disabled={isSaving || Object.keys(overrides).length === 0}
-      onclick={() => void resetAll()}
-    >
-      Reset all shortcuts
-    </Button>
-  </div>
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <div class="flex justify-end">
+      <Button
+        variant="secondary"
+        disabled={isSaving || Object.keys(overrides).length === 0}
+        onclick={() => void resetAll()}
+      >
+        Reset all shortcuts
+      </Button>
+    </div>
+  </details>
 </SettingsCard>

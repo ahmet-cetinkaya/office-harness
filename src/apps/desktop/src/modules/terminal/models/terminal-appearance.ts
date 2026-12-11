@@ -155,3 +155,10 @@ export function appearanceFromForm(
     cursorStyle,
   };
 }
+
+/** The one line that names a look without its form (0049). */
+export function appearanceSummary(appearance: TerminalAppearance): string {
+  const font =
+    appearance.fontFamily === "" ? "App monospace font" : appearance.fontFamily;
+  return `${font}, ${appearance.fontSize} px, line height ${appearance.lineHeight}, ${appearance.cursorStyle} cursor.`;
+}

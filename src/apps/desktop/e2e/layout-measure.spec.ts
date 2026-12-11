@@ -54,7 +54,6 @@ const VIEWS = [
   "Temps",
   "Schedules",
   "Notifications",
-  "Safety",
   "Settings",
 ];
 const AGENT_TABS = ["Terminal", "Details", "Settings", "Files"] as const;

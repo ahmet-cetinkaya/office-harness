@@ -49,7 +49,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
 
 async function openSafety(page: Page, office: OfficeSeed = {}): Promise<void> {
   await openPanel(page, office);
-  await openView(page, "Safety");
+  await openView(page, "Settings");
   await expect(page.getByRole("button", { name: "Hold office" })).toBeVisible();
 }
 
@@ -120,7 +120,7 @@ test.describe("office hold", () => {
     });
     await page.goto("/");
     await openView(page, "Agents");
-    await openView(page, "Safety");
+    await openView(page, "Settings");
 
     await expect(page.getByText(OFFICE_ON_HOLD, { exact: true })).toBeVisible();
     await expect(
@@ -155,21 +155,25 @@ test.describe("office hold", () => {
     await expect(region).toHaveAttribute("aria-atomic", "true");
   });
 
-  test("one key press, Ctrl+Shift+H, holds the office from the panel (SC-005)", async ({
+  test("one key press, Ctrl+Shift+H, holds the office from the panel (SC-005, 0049/SC-011)", async ({
     page,
   }) => {
     await openPanel(page);
     await page.getByRole("heading", { name: "Agents", level: 1 }).click();
 
     const status = page.getByRole("contentinfo");
+    const settingsRow = navigationRow(page, /^Settings/);
+    await expect(settingsRow).not.toContainText("On hold");
     await page.keyboard.press("Control+Shift+H");
 
     await expect(status).toContainText("Office hold: on");
+    await expect(settingsRow).toContainText("On hold");
     expect(await requestFields(page, "hold.set")).toHaveLength(1);
 
     await page.keyboard.press("Control+Shift+H");
 
     await expect(status).toContainText("Office hold: off");
+    await expect(settingsRow).not.toContainText("On hold");
   });
 
   test("Ctrl+Shift+H holds the office while focus is in a terminal (D9 = b)", async ({
@@ -388,7 +392,7 @@ test.describe("live region", () => {
 
 test.describe("limits", () => {
   async function openLimits(page: Page) {
-    await openView(page, "Safety");
+    await openView(page, "Settings");
     const dialog = page.getByRole("region", { name: "Limits" });
     await expect(
       dialog.getByLabel("Directives sent by one agent"),
@@ -426,8 +430,13 @@ test.describe("limits", () => {
     await expect(
       dialog.getByLabel("Schedule changes by one agent"),
     ).toHaveValue("10");
-    // Focus lands on the view's heading.
-    await expect(page.getByRole("heading", { name: "Safety" })).toBeFocused();
+    // Focus lands on the view's heading; Safety is a group of Settings (0049).
+    await expect(
+      page.getByRole("heading", { name: "Settings", level: 1 }),
+    ).toBeFocused();
+    await expect(
+      page.getByRole("heading", { name: "Safety", level: 2 }),
+    ).toBeVisible();
     await expectNoSeriousViolations(page);
 
     await dialog.getByLabel("Directives sent to one target agent").fill("7");

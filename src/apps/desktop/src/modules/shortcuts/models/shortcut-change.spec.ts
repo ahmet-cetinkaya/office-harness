@@ -6,7 +6,12 @@ import {
   resolveBindings,
   type Shortcut,
 } from "../../../core/shortcuts";
-import { changeKeys, resetKeys, turnOff } from "./shortcut-change";
+import {
+  changeKeys,
+  resetKeys,
+  shortcutsSummary,
+  turnOff,
+} from "./shortcut-change";
 
 function keys(text: string): Shortcut {
   const shortcut = parseShortcut(text);
@@ -79,5 +84,19 @@ describe("turnOff", () => {
 
   test("keeps the focus shortcut", () => {
     expect(turnOff("focus", {}).kind).toBe("refused");
+  });
+});
+
+describe("shortcutsSummary", () => {
+  test("says none changed for the defaults (0049/SC-002)", () => {
+    expect(shortcutsSummary(defaults)).toBe("Show all shortcuts, none changed");
+  });
+
+  test("counts a changed and a turned-off action (0049/SC-002)", () => {
+    const bindings = resolveBindings(
+      { agent_1: "Ctrl+Alt+Q", agent_2: "" },
+      false,
+    );
+    expect(shortcutsSummary(bindings)).toBe("Show all shortcuts, 2 changed");
   });
 });

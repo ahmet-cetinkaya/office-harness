@@ -47,7 +47,7 @@ const DIALOG_KINDS: DialogKind[] = [
     title: "Office record",
     requestKind: "hold.set",
     opener: async (page) => {
-      await openView(page, "Safety");
+      await openView(page, "Settings");
       return page
         .getByRole("region", { name: "Office hold" })
         .getByRole("button", { name: "Office record" });

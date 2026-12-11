@@ -38,7 +38,7 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 
 ## Keyboard shortcuts
 
-Every shortcut can be changed in Settings, under Shortcuts. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+digit` defaults take the digit-argument keys (`Alt+0` to `Alt+9`) away from shells such as bash inside agents; you can change them in Settings > Shortcuts.
+Every shortcut can be changed in Settings, under Shortcuts. Open "Show all shortcuts", which also says how many shortcuts you changed, choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+digit` defaults take the digit-argument keys (`Alt+0` to `Alt+9`) away from shells such as bash inside agents; you can change them in Settings > Shortcuts.
 
 | Action                               | Linux and Windows  | macOS              |
 | ------------------------------------ | ------------------ | ------------------ |
@@ -82,7 +82,7 @@ The server stores the changes as the setting `app_shortcuts`: a JSON object from
 
 A selection starts at the terminal cursor. While a CLI shows a full-screen view, `Shift` with the arrows goes to the CLI. `Ctrl+C` stays the interrupt key. These keys cannot be an app shortcut. Copy and paste use the system clipboard through the app, so the webview asks no paste question. On Windows, `cmd.exe` and the default PowerShell edit mode can ignore `^W`; there `Ctrl+Backspace` deletes nothing.
 
-**Appearance.** Settings, under Terminal appearance, sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
+**Appearance.** Settings, under Terminal appearance, shows the current values. "Edit appearance…" opens a dialog that sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
 
 ## Needs you
 
@@ -145,7 +145,7 @@ A template holds only definitions of office-harness. The office never writes the
 
 An agent can create agents, start and stop them, start new tasks, and send directives without you. If one agent loops, it can flood a terminal or churn agents faster than you can read. A hold stops these agent-made actions. The limits slow an agent that acts too fast.
 
-**Hold the office.** Open the "Safety" view and choose "Hold office". The view then says "Office on hold" as text and offers "Release office". The shortcut is `Ctrl+Shift+H` (`Cmd+Shift+H` on macOS) while the keyboard focus is anywhere in the window. It also works inside a focused terminal: every key of the shortcut table leaves a terminal and is not sent to the CLI.
+**Hold the office.** Open the "Safety" group of the "Settings" view and choose "Hold office". The group then says "Office on hold" as text and offers "Release office". The shortcut is `Ctrl+Shift+H` (`Cmd+Shift+H` on macOS) while the keyboard focus is anywhere in the window. It also works inside a focused terminal: every key of the shortcut table leaves a terminal and is not sent to the CLI.
 
 **Hold one agent.** Select the agent and choose "Hold agent" in the header of the agent region. The agent and every agent under it are held. The agent's row says "on hold" as text. Choose "Release agent" in the same place to end it. Releasing the office does not release agent holds.
 
@@ -168,11 +168,11 @@ An agent can create agents, start and stop them, start new tasks, and send direc
 | Board changes by one agent                | 20      |
 | Schedule changes by one agent             | 10      |
 
-A limit is a whole number from 1 to 1000. The "Limits" section of the "Safety" view shows each limit with its default and lets you change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, `limit_reports_per_agent`, `limit_secret_reads_per_agent`, `limit_board_changes_per_agent`, and `limit_schedule_changes_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
+A limit is a whole number from 1 to 1000. The "Limits" section of the "Safety" group in the "Settings" view shows each limit with its default and lets you change it. A client can also change a limit with `settings.set` and the keys `limit_directives_per_agent`, `limit_directives_per_target`, `limit_creates_per_agent`, `limit_lifecycle_per_agent`, `limit_reports_per_agent`, `limit_secret_reads_per_agent`, `limit_board_changes_per_agent`, and `limit_schedule_changes_per_agent`. A new value applies to the next agent-made action. The office does not queue or retry a refused action. Rate counts start again at 0 after a server restart.
 
 **Automatic hold.** When an agent is refused by a limit 3 times within 60 seconds, the office puts that agent on hold and sends you one notification. The notification names the agent and the limit. Refusals that come from a hold do not count. You release an automatic hold the same way as any other hold.
 
-**Office record.** The "Office record" list in the "Safety" view, beside the office hold control, shows the entries that have no agent: each office hold and release. A hold or release of one agent shows in that agent's details. The user is the actor of a hold or release that you take. The office is the actor of an automatic hold.
+**Office record.** The "Office record" list in the "Safety" group of the "Settings" view, beside the office hold control, shows the entries that have no agent: each office hold and release. A hold or release of one agent shows in that agent's details. The user is the actor of a hold or release that you take. The office is the actor of an automatic hold.
 
 The holds and the limits are a brake against mistakes and loops. They are not a security boundary: an agent CLI runs as your OS user and can act outside the office. The shapes of the requests are in [the hold protocol](specs/changes/archive/0007-hold-and-limits/contracts/hold-protocol.md).
 
@@ -309,7 +309,7 @@ To end a temp, the office ends its child temps first, stops its CLI, and removes
 
 Open the **Temps** view to see every temp with its creator, parent, objective, status, run time, and quiet time, and every finished temp with its end reason, its `done` report, and the worktree folder and branch that stayed. **End** asks once and then ends the temp. **Dismiss** removes a finished entry only, never a folder or a branch. Finished entries stay across restarts until you dismiss them.
 
-At most 8 temps exist at once by default. A create over the cap is refused with the cap in the reason; the refusal counts toward no rate limit and no automatic hold. Set the **Temp cap** (1 to 100) and the **Temp idle limit** in minutes (5 to 1440) in the **Limits** section of the **Safety** view. When the office ends a temp for the idle limit, or because its CLI exited or failed, its running parent gets one line `[temp ended: <name> (<agent id>): <reason>]`; when no parent hears of an idle end, you get one notification.
+At most 8 temps exist at once by default. A create over the cap is refused with the cap in the reason; the refusal counts toward no rate limit and no automatic hold. Set the **Temp cap** (1 to 100) and the **Temp idle limit** in minutes (5 to 1440) in the **Limits** section of the **Safety** group in the **Settings** view. When the office ends a temp for the idle limit, or because its CLI exited or failed, its running parent gets one line `[temp ended: <name> (<agent id>): <reason>]`; when no parent hears of an idle end, you get one notification.
 
 The shapes of the requests are in [the temp protocol](specs/changes/archive/0020-temporary-agents/contracts/temp-protocol.md).
 
@@ -561,7 +561,7 @@ office-harnessd agent-call schedule.delete '{"schedule_id":"<schedule id>","expe
 
 The target of such a schedule, or the parent of its new temp, must be the agent or one of its descendants. A change that names an older version than the stored one is refused. An agent switches on only a schedule that an agent made. If an agent changes the target, parent, or text of one of your schedules, the schedule switches off. Before each run the office checks the maker again: when the maker is gone, is no longer a CEO or team lead, or the target left its subtree, the office switches the schedule off, says why, and notifies you. Each change adds one action record entry and one notification, and no Needs you item.
 
-Turn the "Schedules made by agents" switch of the "Safety" view off, or set `agents_manage_schedules` to `off`, to refuse all of this. The office then switches off every schedule that an agent made, and only you switch them on again. Two more settings limit it: `limit_schedule_changes_per_agent` (10 per 60 seconds by default) and `limit_schedules_per_agent` (10 by default, 1 to 50). A hold refuses these requests like any agent-made action.
+Turn the "Schedules made by agents" switch of the "Safety" group in the "Settings" view off, or set `agents_manage_schedules` to `off`, to refuse all of this. The office then switches off every schedule that an agent made, and only you switch them on again. Two more settings limit it: `limit_schedule_changes_per_agent` (10 per 60 seconds by default) and `limit_schedules_per_agent` (10 by default, 1 to 50). A hold refuses these requests like any agent-made action.
 
 ## Known limits
 

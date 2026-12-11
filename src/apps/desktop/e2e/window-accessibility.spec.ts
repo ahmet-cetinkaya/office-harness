@@ -53,7 +53,6 @@ const VIEWS = [
   "Temps",
   "Schedules",
   "Notifications",
-  "Safety",
   "Settings",
 ];
 // What xterm writes for each of the 7 keys of SC-003.

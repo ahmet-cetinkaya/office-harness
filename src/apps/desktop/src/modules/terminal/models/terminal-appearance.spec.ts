@@ -3,6 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   appearanceFromForm,
+  appearanceSummary,
   DEFAULT_APPEARANCE,
   formOf,
   readAppearance,
@@ -113,4 +114,23 @@ describe("terminal appearance form", () => {
       expect("problem" in result && result.problem).toContain("font family");
     },
   );
+});
+
+describe("appearanceSummary", () => {
+  test("names the app font when the family is empty (0049)", () => {
+    expect(appearanceSummary(DEFAULT_APPEARANCE)).toBe(
+      "App monospace font, 12 px, line height 1.5, block cursor.",
+    );
+  });
+
+  test("names a chosen family and every value", () => {
+    expect(
+      appearanceSummary({
+        fontFamily: "Test Mono",
+        fontSize: 14,
+        lineHeight: 1.2,
+        cursorStyle: "bar",
+      }),
+    ).toBe("Test Mono, 14 px, line height 1.2, bar cursor.");
+  });
 });

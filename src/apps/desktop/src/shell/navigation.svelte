@@ -20,7 +20,7 @@
     children: Snippet;
     /** True while the region shows icons: no floors and no short list. */
     isCompact: boolean;
-    /** True while the office hold is on; the Safety row then says so. */
+    /** True while the office hold is on; the Settings row, which holds Safety, then says so. */
     isOfficeHeld: boolean;
   }
 
@@ -54,7 +54,7 @@
   }
 
   const PRODUCT_NAME = "office-harness";
-  const HOLD_VIEW: MiddleView = "safety";
+  const HOLD_VIEW: MiddleView = "settings";
   const ATTENTION_VIEW: MiddleView = "needs-you";
 
   const topViews = MIDDLE_VIEWS.filter((view) => !BOTTOM_VIEWS.includes(view));

@@ -2,6 +2,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
+  import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import SettingsCard from "$shared/ui/settings-card.svelte";
@@ -9,6 +11,7 @@
   import { toCoreRequestError, type CoreClient } from "../../../core/api";
   import {
     appearanceFromForm,
+    appearanceSummary,
     CURSOR_STYLES,
     DEFAULT_APPEARANCE,
     FONT_FAMILY_MAX_CHARACTERS,
@@ -42,6 +45,8 @@
     label: style.charAt(0).toUpperCase() + style.slice(1),
   }));
 
+  let isLoaded = $state(false);
+  /** The form of the open dialog; null while the dialog is closed (0049). */
   let form = $state<AppearanceForm | null>(null);
   let failure = $state<string | null>(null);
   let isSaving = $state(false);
@@ -49,15 +54,25 @@
 
   onMount(async () => {
     await loadAppearance(client);
-    form = formOf($terminalAppearance);
+    isLoaded = true;
   });
+
+  function openEditor(): void {
+    form = formOf($terminalAppearance);
+    failure = null;
+    isSaved = false;
+  }
+
+  function closeEditor(): void {
+    form = null;
+    failure = null;
+  }
 
   async function store(appearance: TerminalAppearance): Promise<void> {
     isSaving = true;
     try {
       await saveAppearance(client, appearance);
-      form = formOf($terminalAppearance);
-      failure = null;
+      closeEditor();
       isSaved = true;
     } catch (rejection) {
       failure = toCoreRequestError(rejection).message || REQUEST_FAILED;
@@ -92,9 +107,19 @@
       terminal; the README lists them.
     </p>
   {/snippet}
-  {#if form === null}
+  {#if !isLoaded}
     <p role="status" class="text-mut">Loading the terminal appearance.</p>
   {:else}
+    <p class="text-ui text-fg">{appearanceSummary($terminalAppearance)}</p>
+    <p role="status" class="text-ui text-fg">{isSaved ? SAVED_TEXT : ""}</p>
+    <div>
+      <Button variant="secondary" onclick={openEditor}>Edit appearance…</Button>
+    </div>
+  {/if}
+</SettingsCard>
+
+{#if form !== null}
+  <Dialog title="Terminal appearance" onclose={closeEditor}>
     <form
       class="flex flex-col gap-3"
       oninput={() => (isSaved = false)}
@@ -121,7 +146,6 @@
         label="Cursor shape"
         options={CURSOR_OPTIONS}
         bind:value={form.cursorStyle}
-        onchange={() => (isSaved = false)}
       />
       {#if failure !== null}
         <FailureMessage
@@ -130,19 +154,15 @@
           message={failure}
         />
       {/if}
-      {#if isSaved}
-        <p role="status" class="text-ui text-fg">{SAVED_TEXT}</p>
-      {/if}
-      <div class="flex justify-end gap-2">
+      <DialogFooter>
+        <Button type="submit" disabled={isSaving}>Save</Button>
         <Button
-          type="button"
           variant="secondary"
-          size="compact"
           disabled={isSaving}
           onclick={() => store(DEFAULT_APPEARANCE)}>Reset to defaults</Button
         >
-        <Button type="submit" size="compact" disabled={isSaving}>Save</Button>
-      </div>
+        <Button variant="secondary" onclick={closeEditor}>Cancel</Button>
+      </DialogFooter>
     </form>
-  {/if}
-</SettingsCard>
+  </Dialog>
+{/if}

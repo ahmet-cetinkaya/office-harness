@@ -106,3 +106,10 @@ export function turnOff(
     text: "",
   };
 }
+
+/** The summary of the shortcut list, which names how many the person changed (0049). */
+export function shortcutsSummary(bindings: readonly ShortcutBinding[]): string {
+  const changedCount = bindings.filter((binding) => !binding.isDefault).length;
+  if (changedCount === 0) return "Show all shortcuts, none changed";
+  return `Show all shortcuts, ${changedCount} changed`;
+}

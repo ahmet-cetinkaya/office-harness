@@ -33,6 +33,10 @@ async function openShortcuts(page: Page, appShortcuts?: string): Promise<void> {
   });
   await openView(page, "Settings");
   await expect(shortcutsSection(page)).toBeVisible();
+  // The list is closed when the view opens (0049, 0036/FR-002 as modified).
+  await shortcutsSection(page)
+    .getByText(/^Show all shortcuts/)
+    .click();
 }
 
 async function recordKeys(
@@ -252,3 +256,21 @@ for (const { keys, expectRan } of TERMINAL_SHORTCUTS) {
     expect(await sentTerminalInputs(page)).toEqual([]);
   });
 }
+
+test("the list is closed when Settings opens, opens by the keyboard, and counts the changes (0049/SC-008)", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+  await openView(page, "Settings");
+  const section = shortcutsSection(page);
+  const summary = section.getByText(/^Show all shortcuts/);
+  await expect(summary).toHaveText("Show all shortcuts, none changed");
+  await expect(rowOf(page, "Switch agent")).toBeHidden();
+
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(rowOf(page, "Switch agent")).toBeVisible();
+
+  await recordKeys(page, "Switch agent", "Control+Shift+P");
+  await expect(summary).toHaveText("Show all shortcuts, 1 changed");
+});

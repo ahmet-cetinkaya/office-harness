@@ -169,8 +169,8 @@ test.describe("idle sleep setting", () => {
     const toggle = section.getByRole("switch");
     await expect(page.getByRole("heading", { name: "Settings" })).toBeFocused();
 
-    await page.keyboard.press("Tab");
-    await expect(section.getByText("Read more")).toBeFocused();
+    // The Safety group comes first (0049); its controls are tested apart.
+    await section.getByText("Read more").focus();
     await page.keyboard.press("Tab");
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveCSS("outline-style", "solid");
