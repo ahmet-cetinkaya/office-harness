@@ -103,7 +103,7 @@ This plan, `contracts/organization-protocol.md`. **Accept:** no product file cha
 `ProjectStore::rename` (agent infrastructure, NOCASE index, `name_key`), `project.rename` handler, `project.changed` cause `renamed` (add the server emission if absent); `HierarchyStore::rename_team` under `tree_exclusion`, `team.rename` handler, cause `team.renamed`. Name rule D3, stale check D2. **Accept:** unit and repository tests: trim, 0/1/64/65 characters, taken with other case, own name with other case passes, stale `expected_name` answers `conflict` with the current name, the event is emitted once.
 Depends on: T1.
 
-#### T3: Shortcut ids
+#### T3: Shortcut ids (done)
 
 Remove `agent_1` to `agent_9` from `SHORTCUT_ACTION_IDS`; `parse_app_shortcuts` drops them on read and refuses them on save. **Accept:** `settings.tests.rs`: a stored value with `agent_3` and `switcher` loads with `switcher` kept; a save with `agent_3` is refused; existing shortcut tests pass.
 Depends on: T1.
@@ -113,7 +113,7 @@ Depends on: T1.
 Optional `expected_name` on `agent.update`. **Accept:** handler test: a stale `expected_name` answers `conflict` with the current name and changes nothing; without the field the 0037 behaviour is unchanged. **Blocked by B2.**
 Depends on: T1, 0037 on `main`.
 
-#### T5: Place-change domain
+#### T5: Place-change domain (done)
 
 Pure functions in `hierarchy/domain`: placements for an agent move, a team move, a lead change (old lead stays or leaves), and a team delete keeping temps (D6); `kept_holds` and `covered_by` (D5). **Accept:** unit tests for each spec case: US4 scenarios 1 to 4, 8, 9; US6 scenarios 1 to 3, 5, 7, 8; the edge cases "old lead with temps", "temp's parent leaves its team", "team delete while its lead is on hold", "office hold does not change"; refusal of the CEO, a temp, a lead for `agent.move`, a lead of another team as a new lead.
 Depends on: T1.
