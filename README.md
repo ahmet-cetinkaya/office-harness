@@ -1,6 +1,6 @@
 # office-harness
 
-office-harness is a self-hosted control room for AI agent CLIs. A background server, `office-harnessd`, runs your agents in pseudo-terminals and keeps them running while the desktop app is closed. The desktop app shows every agent with its status and attaches to the live terminal of any agent. The server runs only on your machine, accepts only local clients that have the office token, and sends no office data to any outside service. It never writes the configuration files of the CLIs that it runs.
+office-harness is a self-hosted control room for AI agent CLIs. A background server, `office-harnessd`, runs your agents in pseudo-terminals and keeps them running while the desktop app is closed. The desktop app shows every agent with its status and attaches to the live terminal of any agent. The server runs only on your machine, accepts only local clients that have the office token, and sends no office data to any outside service. The only outside request of the app is the update check of the About view, which asks the GitHub releases API for the latest version while that view is open. It never writes the configuration files of the CLIs that it runs.
 
 For the product goals, see [docs/PRD.md](docs/PRD.md). For the design, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For the behavior, see the living specs in [specs/](specs/), one folder for each capability. The first two changes are [the server and terminal spec](specs/changes/archive/0001-office-server-and-terminal/SPEC.md) and [the agent hierarchy spec](specs/changes/archive/0002-agent-hierarchy/SPEC.md). For the evidence of the MVP, see [docs/mvp-readiness.md](docs/mvp-readiness.md).
 
@@ -546,7 +546,7 @@ Turn the "Schedules made by agents" switch of the "Safety" view off, or set `age
 - Windows stops an agent with `taskkill /T /F`. It can miss a child process whose parent already ended.
 - The quiet period and the output limit apply after a server restart.
 - After an unclean stop of the server, a CLI that ignores the terminal hang-up can keep running until the next server start. The `opencode` background service does. The next start ends it (see [Resume interrupted agents](#resume-interrupted-agents)). On macOS and on a Linux kernel before 5.3, no process handle exists, so a process that exits and whose id is reused in the short time before the end could be ended by mistake.
-- The app has no update check, because office-harness opens no connection to an outside service.
+- The update check of the About view only tells you about a newer release and links to its page. The app downloads and installs nothing.
 - The database upgrade is forward-only. An older program refuses a database that a newer one upgraded. To go back, use the previous program together with a copy of `office.db` that you made before the upgrade (see [Data folder](#data-folder)). The program does not make that copy for you, so copy the file before you install a new version. Restore the copy and the previous program as one step.
 
 ## Development
