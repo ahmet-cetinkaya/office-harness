@@ -8,6 +8,7 @@
 #![allow(clippy::needless_pass_by_value)]
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -236,13 +237,41 @@ fn folder_text(folder: PathBuf) -> Result<String, ApiError> {
         .map_err(|_| ApiError::new(FOLDER_PICK_FAILED, "the folder name is not valid text"))
 }
 
+/// True while a folder dialog of the app is open.
+static IS_FOLDER_DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// The app's one open folder dialog. The next dialog can open once it drops.
+struct FolderDialogTurn;
+
+impl FolderDialogTurn {
+    /// `None` while another folder dialog is open.
+    fn take() -> Option<Self> {
+        IS_FOLDER_DIALOG_OPEN
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| Self)
+    }
+}
+
+impl Drop for FolderDialogTurn {
+    fn drop(&mut self) {
+        IS_FOLDER_DIALOG_OPEN.store(false, Ordering::Release);
+    }
+}
+
 /// Takes no path and reads no file: it answers only the folder that the user
-/// picks in its own dialog, or `None` when the user closes the dialog. The
-/// dialog is modal to the window, so a second one cannot open while it shows
-/// and focus comes back to the window when it closes (0041/FR-007, FR-008).
+/// picks in its own dialog, or `None` when the user closes the dialog. Only
+/// one folder dialog opens at a time; a request while one is open answers
+/// `None` (0041/FR-008). The window is the dialog's parent, which makes it
+/// modal on Windows and macOS; the Linux dialog ignores the parent, so the
+/// one-at-a-time rule cannot rest on it.
 #[tauri::command]
 pub async fn pick_folder(window: WebviewWindow) -> Result<Option<String>, ApiError> {
+    let Some(turn) = FolderDialogTurn::take() else {
+        return Ok(None);
+    };
     tauri::async_runtime::spawn_blocking(move || {
+        let _turn = turn;
         let picked = window
             .dialog()
             .file()
