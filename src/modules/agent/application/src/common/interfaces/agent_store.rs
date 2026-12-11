@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use agent_domain::entities::Agent;
+use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::TaskText;
 use kernel::AgentId;
@@ -27,9 +27,52 @@ pub trait AgentStore: Send + Sync {
 
     /// Stores the task text, or clears it for `None`.
     ///
+    /// Sets the status only while the stored definition version is still
+    /// `version`, so a start that read the definition before a save never
+    /// runs on the old values. Returns false, changing nothing, when the
+    /// version moved or the agent does not exist.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn update_status_at_version(
+        &self,
+        id: AgentId,
+        status: AgentStatus,
+        version: u32,
+    ) -> Result<bool, PortError> {
+        // Optional capability, as `update_definition`.
+        let _ = (id, status, version);
+        Err(PortError::Storage {
+            message: "this store cannot write a status at a definition version".to_owned(),
+            is_disk_failure: false,
+        })
+    }
+
     /// # Errors
     /// `NotFound` when the agent does not exist.
     fn update_task(&self, id: AgentId, task: Option<&TaskText>) -> Result<(), PortError>;
+
+    /// Writes the definition of `next` over `current` in one step, only when
+    /// the stored version is still the one of `current`, and, for a change of
+    /// command, working folder, or project, only while the status does not
+    /// lock the definition. Before such a change, the agent's sessions from
+    /// before the origin was stored get the program and folder of `current`.
+    ///
+    /// # Errors
+    /// `Storage`. Every other result is an outcome.
+    fn update_definition(
+        &self,
+        current: &Agent,
+        next: &Agent,
+    ) -> Result<DefinitionOutcome, PortError> {
+        // Optional capability: a store that does not keep definition versions
+        // refuses the write instead of ignoring the version guard.
+        let _ = (current, next);
+        Err(PortError::Storage {
+            message: "this store cannot update a definition".to_owned(),
+            is_disk_failure: false,
+        })
+    }
 
     /// # Errors
     /// `NotFound` when the agent does not exist.

@@ -15,6 +15,8 @@ pub enum AgentError {
     TooLong { field: &'static str, max: usize },
     #[error("{field} must be an absolute path")]
     RelativePath { field: &'static str },
+    #[error("{reason}")]
+    UnreadableCommand { reason: &'static str },
     #[error("an agent needs a working folder or a project")]
     NoWorkingFolderOrProject,
     #[error("{field} is not a valid identifier: {text}")]

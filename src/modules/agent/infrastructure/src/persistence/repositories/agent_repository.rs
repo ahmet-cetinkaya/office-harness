@@ -2,14 +2,16 @@
 
 use std::path::PathBuf;
 
-use agent_domain::entities::Agent;
+use agent_domain::entities::{Agent, DefinitionField, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
+use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, DisplayName, Objective, TaskSource, TaskText, TempMark,
     creator_text, parse_creator,
 };
 use kernel::{AgentId, Timestamp};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::persistence::{PersistenceError, SharedConnection};
 
@@ -17,7 +19,7 @@ const SELECT_AGENT: &str = "SELECT id, name, command, working_folder, project_id
                             status, created_at, task_text, task_set_at, task_source, \
                             worktree_repository, worktree_base, worktree_branch, \
                             worktree_folder, temp_objective, temp_creator, \
-                            temp_creator_label, temp_creator_maker FROM agent_agents";
+                            temp_creator_label, temp_creator_maker, definition_version FROM agent_agents";
 
 pub struct AgentRepository {
     connection: SharedConnection,
@@ -35,6 +37,7 @@ struct AgentRow {
     task: StoredTask,
     worktree: StoredWorktree,
     temp: StoredTemp,
+    definition_version: u32,
 }
 
 /// The three task columns as stored; they are all set or all NULL.
@@ -138,6 +141,7 @@ impl AgentRow {
                 creator_label: row.get(17)?,
                 creator_maker: row.get(18)?,
             },
+            definition_version: row.get(19)?,
         })
     }
 
@@ -155,6 +159,7 @@ impl AgentRow {
         agent.task = self.task.into_task();
         agent.worktree = self.worktree.into_worktree();
         agent.temp = self.temp.into_temp();
+        agent.definition_version = self.definition_version;
         Ok(agent)
     }
 }
@@ -217,16 +222,8 @@ impl AgentRepository {
     /// # Errors
     /// A storage failure or a stored row that the domain rejects.
     pub fn find(&self, id: AgentId) -> Result<Option<Agent>, PersistenceError> {
-        self.connection.with(|connection| {
-            let row = connection
-                .query_row(
-                    &format!("{SELECT_AGENT} WHERE id = ?1"),
-                    [id.to_string()],
-                    AgentRow::read,
-                )
-                .optional()?;
-            row.map(AgentRow::into_agent).transpose()
-        })
+        self.connection
+            .with(|connection| read_agent(connection, id))
     }
 
     /// All agents, oldest first.
@@ -256,6 +253,26 @@ impl AgentRepository {
         })
     }
 
+    /// Sets the status only while the definition version is `version`.
+    /// Returns false when the version moved or no agent has the id.
+    ///
+    /// # Errors
+    /// A storage failure.
+    pub fn update_status_at_version(
+        &self,
+        id: AgentId,
+        status: AgentStatus,
+        version: u32,
+    ) -> Result<bool, PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE agent_agents SET status = ?2 WHERE id = ?1 AND definition_version = ?3",
+                params![id.to_string(), status.as_str(), version],
+            )?;
+            Ok(changed > 0)
+        })
+    }
+
     /// Stores the task text, or clears all three columns for `None`.
     ///
     /// # Errors
@@ -277,6 +294,47 @@ impl AgentRepository {
                 ],
             )?;
             require_one_row(changed, id)
+        })
+    }
+
+    /// Writes the definition of `next` over `current`, when the stored version
+    /// is still the one of `current` and, for a change of command, working
+    /// folder, or project, the status does not lock the definition. Those
+    /// changes first fill the agent's sessions that have no origin with what
+    /// `current` started under, in the same transaction (0037).
+    ///
+    /// # Errors
+    /// A storage failure or a stored row that the domain rejects. A refused
+    /// write is an outcome, not an error.
+    pub fn update_definition(
+        &self,
+        current: &Agent,
+        next: &Agent,
+    ) -> Result<DefinitionOutcome, PersistenceError> {
+        let locked_fields: Vec<DefinitionField> = current
+            .changed_fields(next)
+            .into_iter()
+            .filter(|field| field.is_locked_by_status())
+            .collect();
+        self.connection.with(|connection| {
+            let transaction = connection.transaction()?;
+            let written = write_definition(&transaction, current, next, !locked_fields.is_empty())?;
+            let outcome = match written {
+                Written::Row => {
+                    if !locked_fields.is_empty() {
+                        fill_session_origin(&transaction, current)?;
+                    }
+                    read_agent(&transaction, current.id)?
+                        .map_or(DefinitionOutcome::NotFound, |agent| {
+                            DefinitionOutcome::Kept(Box::new(agent))
+                        })
+                }
+                Written::NoRow => refusal_of(&transaction, current, locked_fields)?,
+                Written::Taken => DefinitionOutcome::Taken,
+                Written::UnknownProject => DefinitionOutcome::UnknownProject,
+            };
+            transaction.commit()?;
+            Ok(outcome)
         })
     }
 
@@ -311,6 +369,133 @@ impl AgentRepository {
             Ok(changed)
         })
     }
+}
+
+fn read_agent(connection: &Connection, id: AgentId) -> Result<Option<Agent>, PersistenceError> {
+    let row = connection
+        .query_row(
+            &format!("{SELECT_AGENT} WHERE id = ?1"),
+            [id.to_string()],
+            AgentRow::read,
+        )
+        .optional()?;
+    row.map(AgentRow::into_agent).transpose()
+}
+
+/// What one definition write did, before the reason of a miss is read.
+enum Written {
+    Row,
+    NoRow,
+    Taken,
+    UnknownProject,
+}
+
+/// Writes when a row matches the id, the version, and, for a change that the
+/// status can lock, a status that does not lock it. A name that another agent
+/// has is `Taken`; a project that was deleted since the check is
+/// `UnknownProject`.
+fn write_definition(
+    connection: &Connection,
+    current: &Agent,
+    next: &Agent,
+    is_status_checked: bool,
+) -> Result<Written, PersistenceError> {
+    let locking = AgentStatus::LOCKS_DEFINITION.map(AgentStatus::as_str);
+    let result = connection.execute(
+        "UPDATE agent_agents SET name = ?3, name_key = ?4, command = ?5, \
+         working_folder = ?6, project_id = ?7, definition_version = definition_version + 1 \
+         WHERE id = ?1 AND definition_version = ?2 \
+         AND (?8 = 0 OR status NOT IN (?9, ?10, ?11, ?12))",
+        params![
+            current.id.to_string(),
+            current.definition_version,
+            next.name.as_str(),
+            next.name.uniqueness_key(),
+            next.command.as_str(),
+            next.working_folder
+                .as_ref()
+                .map(|folder| folder.to_string_lossy()),
+            next.project_id.map(|id| id.to_string()),
+            is_status_checked,
+            locking[0],
+            locking[1],
+            locking[2],
+            locking[3],
+        ],
+    );
+    match result {
+        Ok(0) => Ok(Written::NoRow),
+        Ok(_) => Ok(Written::Row),
+        Err(error) => match constraint_of(&error) {
+            Some(SQLITE_CONSTRAINT_UNIQUE) => Ok(Written::Taken),
+            Some(SQLITE_CONSTRAINT_FOREIGNKEY) => Ok(Written::UnknownProject),
+            _ => Err(error.into()),
+        },
+    }
+}
+
+fn constraint_of(error: &rusqlite::Error) -> Option<i32> {
+    match error {
+        rusqlite::Error::SqliteFailure(failure, _) => Some(failure.extended_code),
+        _ => None,
+    }
+}
+
+/// Why the write matched no row: the agent is gone, another write moved the
+/// version, or the status keeps the fields.
+fn refusal_of(
+    connection: &Connection,
+    current: &Agent,
+    locked_fields: Vec<DefinitionField>,
+) -> Result<DefinitionOutcome, PersistenceError> {
+    let stored_version = connection
+        .query_row(
+            "SELECT definition_version FROM agent_agents WHERE id = ?1",
+            [current.id.to_string()],
+            |row| row.get::<_, u32>(0),
+        )
+        .optional()?;
+    Ok(match stored_version {
+        None => DefinitionOutcome::NotFound,
+        Some(version) if version != current.definition_version => DefinitionOutcome::VersionMoved,
+        Some(_) => DefinitionOutcome::Locked(locked_fields),
+    })
+}
+
+/// Gives the agent's sessions from before the origin was stored the program
+/// and effective folder that the agent had before the change, so the change
+/// cannot make them look as if they started under the new definition.
+fn fill_session_origin(connection: &Connection, current: &Agent) -> Result<(), PersistenceError> {
+    let project_folder = project_folder_of(connection, current)?;
+    let folder = current.effective_folder(project_folder.as_deref());
+    connection.execute(
+        "UPDATE agent_sessions SET program = COALESCE(program, ?2), \
+         folder = COALESCE(folder, ?3) \
+         WHERE agent_id = ?1 AND (program IS NULL OR folder IS NULL)",
+        params![
+            current.id.to_string(),
+            command_program_stem(&current.command),
+            folder.map(|folder| folder.to_string_lossy().into_owned()),
+        ],
+    )?;
+    Ok(())
+}
+
+fn project_folder_of(
+    connection: &Connection,
+    agent: &Agent,
+) -> Result<Option<PathBuf>, PersistenceError> {
+    let Some(project_id) = agent.project_id else {
+        return Ok(None);
+    };
+    let folder = connection
+        .query_row(
+            "SELECT folder FROM agent_projects WHERE id = ?1",
+            [project_id.to_string()],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(folder.map(PathBuf::from))
 }
 
 fn require_one_row(changed: usize, id: AgentId) -> Result<(), PersistenceError> {

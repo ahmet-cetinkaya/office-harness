@@ -39,11 +39,17 @@ pub fn start_folder(
     store: &dyn ProjectStore,
     agent: &Agent,
 ) -> Result<(&'static str, PathBuf), ApplicationError> {
-    match (&agent.working_folder, agent.project_id) {
-        (Some(folder), _) => Ok(("working folder", folder.clone())),
-        (None, Some(project_id)) => {
-            Ok(("project folder", require_project(store, project_id)?.folder))
-        }
-        (None, None) => Err(AgentError::NoWorkingFolderOrProject.into()),
-    }
+    let project_folder = match (&agent.working_folder, agent.project_id) {
+        (None, Some(project_id)) => Some(require_project(store, project_id)?.folder),
+        _ => None,
+    };
+    let field = if agent.working_folder.is_some() {
+        "working folder"
+    } else {
+        "project folder"
+    };
+    agent
+        .effective_folder(project_folder.as_deref())
+        .map(|folder| (field, folder))
+        .ok_or_else(|| AgentError::NoWorkingFolderOrProject.into())
 }
