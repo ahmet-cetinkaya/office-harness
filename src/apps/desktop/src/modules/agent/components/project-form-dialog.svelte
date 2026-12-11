@@ -3,7 +3,9 @@
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import FolderField from "$shared/ui/folder-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
+  import { pickFolder } from "../../../core/api";
   import type { NewProject } from "../models/agent";
   import type { FailureText } from "../state/office-controller";
 
@@ -29,9 +31,10 @@
 <Dialog title="New project" {onclose}>
   <form class="flex flex-col gap-3" onsubmit={submit}>
     <TextField label="Name" bind:value={name} />
-    <TextField
+    <FolderField
       label="Folder"
       hint="An absolute path to a folder that exists."
+      {pickFolder}
       bind:value={folder}
     />
     {#if failure !== null}

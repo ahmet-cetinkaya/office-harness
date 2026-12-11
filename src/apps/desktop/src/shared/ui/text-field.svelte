@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { FIELD_CLASS } from "./field-class";
 
   interface Props {
@@ -14,6 +15,8 @@
     isSecret?: boolean;
     /** Monospace text, for a CLI command or another literal. */
     isMono?: boolean;
+    /** A control beside a one-line input, for example a folder picker button. */
+    trailing?: Snippet;
   }
 
   let {
@@ -24,6 +27,7 @@
     isMultiline = false,
     isSecret = false,
     isMono = false,
+    trailing,
   }: Props = $props();
 
   const fieldClass = $derived(
@@ -38,6 +42,19 @@
   );
 </script>
 
+{#snippet input(inputClass: string)}
+  <input
+    {id}
+    bind:value
+    type={isSecret ? "password" : "text"}
+    autocomplete={isSecret ? "new-password" : "off"}
+    spellcheck="false"
+    aria-describedby={describedBy}
+    aria-invalid={errorId === undefined ? undefined : "true"}
+    class={inputClass}
+  />
+{/snippet}
+
 <div class="flex flex-col gap-1">
   <label for={id} class="text-ui font-semibold text-fg">{label}</label>
   {#if isMultiline}
@@ -48,17 +65,13 @@
       aria-describedby={describedBy}
       aria-invalid={errorId === undefined ? undefined : "true"}
       class={fieldClass}></textarea>
+  {:else if trailing}
+    <div class="flex gap-2">
+      {@render input(`${fieldClass} min-w-0 flex-1`)}
+      {@render trailing()}
+    </div>
   {:else}
-    <input
-      {id}
-      bind:value
-      type={isSecret ? "password" : "text"}
-      autocomplete={isSecret ? "new-password" : "off"}
-      spellcheck="false"
-      aria-describedby={describedBy}
-      aria-invalid={errorId === undefined ? undefined : "true"}
-      class={fieldClass}
-    />
+    {@render input(fieldClass)}
   {/if}
   {#if hint !== ""}
     <p id={hintId} class="text-xs text-mut">{hint}</p>

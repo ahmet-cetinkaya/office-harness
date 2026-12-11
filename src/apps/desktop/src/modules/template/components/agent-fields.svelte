@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import FolderField from "$shared/ui/folder-field.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
+  import { pickFolder } from "../../../core/api";
   import { ROLE_OPTIONS, type AgentDraft } from "../models/template-form";
   import type { TemplateRole } from "../models/template";
 
@@ -36,9 +38,10 @@
     hint="The CLI program and its fixed arguments, for example claude."
     bind:value={draft.command}
   />
-  <TextField
+  <FolderField
     label={`${title}: working folder`}
     hint="An absolute path. Leave it empty to use the project folder."
+    {pickFolder}
     bind:value={draft.workingFolder}
   />
   <TextField

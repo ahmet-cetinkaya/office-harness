@@ -61,6 +61,11 @@ export interface TemplateFilesOptions {
   exportFailure?: { code: string; message: string };
 }
 
+/** One answer of the folder dialog (0041): a picked path, null for a dialog
+ * closed without a pick, or a failure as the core words it. */
+export type FolderPick =
+  string | null | { failure: { code: string; message: string } };
+
 /** How the faked server resumes one interrupted agent (0013). */
 export interface ResumeSeed {
   /** False when the CLI cannot continue the last session. */
@@ -249,6 +254,9 @@ export interface MockCoreOptions {
   hierarchyTreeFailure?: { code: string; message: string };
   /** The save and open dialogs of the template files (0009 D6). */
   templateFiles?: TemplateFilesOptions;
+  /** The folder dialog's answers, one per "pick_folder", in order. A dialog
+   * closes without a pick once the list runs out. */
+  folderPicks?: FolderPick[];
   /** True lets the OS grant the permission to notify, so each notification
    * that the webview sends shows in `calls` as `plugin:notification|notify`.
    * Left out, the browser's own notification object stays, as before. */
@@ -551,6 +559,7 @@ export async function installMockCore(
     let nextCallbackId = 1;
     let current = mock.initialState;
     let loginStartRegistered = mock.loginStart?.registered ?? false;
+    const folderPicks = [...(mock.folderPicks ?? [])];
     let hierarchyTreeFailedOnce = false;
 
     const send = (channelId: number, message: unknown) => {
@@ -3410,6 +3419,11 @@ export async function installMockCore(
               };
             }
             return undefined;
+          }
+          case "pick_folder": {
+            const pick = folderPicks.shift() ?? null;
+            if (pick !== null && typeof pick === "object") throw pick.failure;
+            return pick;
           }
           case "machine_name":
             return mock.machineName ?? "test-machine";

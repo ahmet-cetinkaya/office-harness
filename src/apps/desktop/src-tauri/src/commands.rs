@@ -17,8 +17,9 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::api_error::{
-    ApiError, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET, LINK_OPEN_FAILED,
-    LOGIN_START_FAILED, START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
+    ApiError, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET, FOLDER_PICK_FAILED,
+    LINK_OPEN_FAILED, LOGIN_START_FAILED, START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED,
+    WINDOW_TITLE_FAILED,
 };
 use crate::channels;
 use crate::code_editor::{self, OpenEditorError};
@@ -156,12 +157,15 @@ fn template_file_failure(error: &template_files::TemplateFileError) -> ApiError 
 }
 
 /// `None` when the user closes the dialog. A path the dialog cannot name as a
-/// local path is a failure.
-fn picked_path(picked: Option<tauri_plugin_dialog::FilePath>) -> Result<Option<PathBuf>, ApiError> {
+/// local path is a failure with `code`.
+fn picked_path(
+    picked: Option<tauri_plugin_dialog::FilePath>,
+    code: &str,
+) -> Result<Option<PathBuf>, ApiError> {
     picked
         .map(|file| {
             file.into_path()
-                .map_err(|error| ApiError::new(TEMPLATE_FILE_FAILED, error.to_string()))
+                .map_err(|error| ApiError::new(code, error.to_string()))
         })
         .transpose()
 }
@@ -180,7 +184,7 @@ pub async fn export_templates_file(
             .add_filter("Template file", &["json"])
             .set_file_name(EXPORT_FILE_NAME)
             .blocking_save_file();
-        let Some(path) = picked_path(picked)? else {
+        let Some(path) = picked_path(picked, TEMPLATE_FILE_FAILED)? else {
             return Ok(ExportOutcome::Cancelled);
         };
         template_files::write_export_file(&path, &contents)
@@ -201,7 +205,7 @@ pub async fn import_templates_file(app: AppHandle) -> Result<Option<String>, Api
             .file()
             .add_filter("Template file", &["json"])
             .blocking_pick_file();
-        picked_path(picked)?
+        picked_path(picked, TEMPLATE_FILE_FAILED)?
             .map(|path| {
                 template_files::read_import_file(&path)
                     .map_err(|error| template_file_failure(&error))
@@ -221,6 +225,29 @@ pub async fn open_repository_link(url: String) -> Result<(), ApiError> {
         .await
         .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))?
         .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))
+}
+
+/// The text of a picked folder. A folder whose name is not valid text is a
+/// failure, because a lossy text would name another folder.
+fn folder_text(folder: PathBuf) -> Result<String, ApiError> {
+    folder
+        .into_os_string()
+        .into_string()
+        .map_err(|_| ApiError::new(FOLDER_PICK_FAILED, "the folder name is not valid text"))
+}
+
+/// Takes no path and reads no file: it answers only the folder that the user
+/// picks in its own dialog, or `None` when the user closes the dialog.
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, ApiError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app.dialog().file().blocking_pick_folder();
+        picked_path(picked, FOLDER_PICK_FAILED)?
+            .map(folder_text)
+            .transpose()
+    })
+    .await
+    .map_err(|error| ApiError::new(FOLDER_PICK_FAILED, error.to_string()))?
 }
 
 #[cfg(test)]

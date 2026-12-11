@@ -18,6 +18,7 @@ export {
   openInEditor,
   openRepositoryLink,
   readAppVersion,
+  pickFolder,
   readMachineName,
   setWindowTitleCount,
 } from "./tauri-core-client";

@@ -69,3 +69,22 @@ fn the_webview_capability_grants_exactly_the_listed_commands_and_plugin_permissi
             .all(|permission| !permission.starts_with("dialog:") && !permission.starts_with("fs:"))
     );
 }
+
+#[test]
+fn a_picked_folder_is_answered_as_its_exact_text() {
+    let folder = PathBuf::from("/home/person/my projects/çalışma");
+    assert_eq!(
+        folder_text(folder).expect("valid text"),
+        "/home/person/my projects/çalışma"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_name_that_is_not_valid_text_is_a_failure_and_not_a_lossy_path() {
+    use std::os::unix::ffi::OsStringExt;
+
+    let folder = PathBuf::from(std::ffi::OsString::from_vec(vec![b'/', 0xff]));
+    let failure = folder_text(folder).expect_err("not valid text");
+    assert_eq!(failure.code, FOLDER_PICK_FAILED);
+}

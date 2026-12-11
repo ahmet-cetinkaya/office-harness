@@ -22,6 +22,7 @@
     "allow-open-repository-link",
     "core:app:allow-version",
     "allow-open-in-editor",
+    "allow-pick-folder",
     "notification:default",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text"
