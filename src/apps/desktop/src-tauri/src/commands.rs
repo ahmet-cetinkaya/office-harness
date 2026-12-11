@@ -17,11 +17,12 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::api_error::{
-    ApiError, LOGIN_START_FAILED, START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED,
-    WINDOW_TITLE_FAILED,
+    ApiError, LINK_OPEN_FAILED, LOGIN_START_FAILED, START_FAILED, START_TIMEOUT,
+    TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
 };
 use crate::channels;
 use crate::connection::{Connection, ConnectionState};
+use crate::repository_links;
 use crate::server_process::{self, LoginStartError};
 use crate::template_files;
 
@@ -205,6 +206,17 @@ pub async fn import_templates_file(app: AppHandle) -> Result<Option<String>, Api
     })
     .await
     .map_err(|error| ApiError::new(TEMPLATE_FILE_FAILED, error.to_string()))?
+}
+
+/// Opens a page of the repository in the system browser (0042). The core
+/// refuses any other address, so the webview cannot open one. The launcher
+/// can wait a moment for the browser, so it runs off the main thread.
+#[tauri::command]
+pub async fn open_repository_link(url: String) -> Result<(), ApiError> {
+    tauri::async_runtime::spawn_blocking(move || repository_links::open_repository_link(&url))
+        .await
+        .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))?
+        .map_err(|error| ApiError::new(LINK_OPEN_FAILED, error.to_string()))
 }
 
 #[cfg(test)]

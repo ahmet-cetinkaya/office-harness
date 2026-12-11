@@ -187,7 +187,7 @@ These targets come from the specs. They are proposals for the owner's use, not a
 | ID | Target |
 | --- | --- |
 | NFR-01 | **Access:** a client without the office token reads no terminal and controls no agent. The server accepts connections from the same machine only (0001). |
-| NFR-02 | **No outside data:** office-harness itself sends no office data, telemetry, or update check outside the machine. Connections that agent CLIs open are theirs (0001). |
+| NFR-02 | **No outside data:** office-harness itself sends no office data or telemetry outside the machine. The one outside request is the update check of the About view, which runs only while that view is open, asks only the GitHub releases API of the repository, and sends no office data (0042, D-13). Connections that agent CLIs open are theirs (0001). |
 | NFR-03 | **Responsiveness:** 95% of typed characters appear within 100 ms. Status changes appear in the list within 2 seconds with 30 agents (0001, 0003). |
 | NFR-04 | **Durability:** agent definitions, projects, office additions, sessions, and the action record survive restarts. A full disk stops saving but not the agents (0001). |
 | NFR-05 | **Platforms:** the server and the desktop app run on Linux, macOS, and Windows (0001). |
@@ -247,6 +247,7 @@ Approving this PRD does not start development. Each change starts when its spec 
 | D-10 | Server install with Docker Compose | **Later.** The container runs `office-harnessd` and the CLIs, with configuration and project folders mounted. It needs the R5 network listener with TLS first. |
 | D-11 | R8 meeting presets and output format | **Decided:** four fixed presets (Decision, Brainstorm, Review, Status round) and one meeting record per meeting, as 0004's approved Clarifications state (2026-11-17). |
 | D-12 | macOS and Windows test machines | **Open:** which machines and who runs the tests (plan PB-3). Needed before the 0001 terminal gate. |
+| D-13 | Update check | **Decided:** the About view compares the running version with the latest GitHub release when the person opens it or presses "Check for updates". No check runs in the background, and the app installs nothing (0042, 2026-12-11). |
 
 ## 12. Non-goals
 
@@ -266,3 +267,4 @@ Approving this PRD does not start development. Each change starts when its spec 
 | 0.5 | 2026-11-30 | Section 4.1: the window is the main interface, and a later view opens in the window as a middle view (spec 0031, draft). |
 | 0.6 | 2026-12-06 | Status: specs 0001, 0002, 0003, and 0005 are shipped and archived. The MVP readiness report, [mvp-readiness.md](mvp-readiness.md), records the evidence for section 9. |
 | 0.7 | 2026-12-06 | Statuses: `asleep` added. Section 4.3 lists the capabilities shipped after the first specs. Section 5 and the data concepts describe the window of 0031 and the later features. |
+| 0.8 | 2026-12-11 | NFR-02 and D-13: the About view may check GitHub for a newer release while it is open (spec 0042). |

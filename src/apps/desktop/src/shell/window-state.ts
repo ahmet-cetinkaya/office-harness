@@ -21,6 +21,7 @@ export const MIDDLE_VIEWS = [
   "notifications",
   "safety",
   "settings",
+  "about",
 ] as const;
 export type MiddleView = (typeof MIDDLE_VIEWS)[number];
 /** The region that shows while the window lays out one region at a time. */

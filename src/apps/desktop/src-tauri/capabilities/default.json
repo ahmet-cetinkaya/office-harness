@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The webview may call only the commands that the app lists, and no built-in command but the window theme and its event.",
+  "description": "The webview may call only the commands that the app lists, and no built-in command but the window theme, its event, and the app version.",
   "windows": ["main"],
   "permissions": [
     "allow-watch-connection",
@@ -19,6 +19,8 @@
     "core:window:allow-theme",
     "allow-export-templates-file",
     "allow-import-templates-file",
+    "allow-open-repository-link",
+    "core:app:allow-version",
     "notification:default"
   ]
 }

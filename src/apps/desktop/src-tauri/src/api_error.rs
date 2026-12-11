@@ -9,6 +9,7 @@ pub const START_TIMEOUT: &str = "start_timeout";
 pub const LOGIN_START_FAILED: &str = "login_start_failed";
 pub const WINDOW_TITLE_FAILED: &str = "window_title_failed";
 pub const TEMPLATE_FILE_FAILED: &str = "template_file_failed";
+pub const LINK_OPEN_FAILED: &str = "link_open_failed";
 
 /// One failing field of an `invalid` answer and the rule it broke.
 /// The core passes `error.fields` on unchanged, so only the TypeScript type
