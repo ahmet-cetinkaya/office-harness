@@ -84,7 +84,7 @@ When no editor is set or the program cannot start, the person sees what is wrong
 - **FR-004** (US2): IF an agent asks to change any office setting, the code editor setting included, THEN THE SYSTEM SHALL refuse the request, tell the agent the reason, record the refusal, and keep the old value.
 - **FR-005** (US1): THE SYSTEM SHALL show an "Open with editor" button in the header of the file view, and WHEN the person presses it, THE SYSTEM SHALL open the editor folder: the folder of the agent's project, or the agent's root when the agent has no project, and SHALL keep the button disabled while the editor folder or the code editor setting is not known yet.
 - **FR-006** (US1): WHEN the person presses "Open with editor", THE SYSTEM SHALL read the program from the stored code editor setting at that moment, never from the page that asks, and SHALL start it as a separate process that keeps running after the app closes, with the editor folder as its one and only argument, through no shell and with no text joined to or put into the program or the folder, and SHALL NOT read the program's output.
-- **FR-007** (US1, US3): IF the editor folder is not an absolute path to an existing folder, THEN THE SYSTEM SHALL start no program and show "The folder did not open." with the reason.
+- **FR-007** (US1, US3): IF the editor folder is a network path (`\\host\share`), is not a project folder or an agent's working or worktree folder that the office records, or is not an absolute path to an existing folder, THEN THE SYSTEM SHALL start no program and show "The folder did not open." with the reason.
 - **FR-008** (US3): WHILE no code editor is set, THE SYSTEM SHALL disable the button and show the hint "Choose a code editor in Settings to open this folder." as the button's description; and IF a press finds no editor set, THEN THE SYSTEM SHALL start no program and show "no code editor is set; choose one in Settings".
 - **FR-009** (US1, US3): WHEN the program starts, THE SYSTEM SHALL show the status "The folder opened in the code editor."; IF the program is not found, THEN THE SYSTEM SHALL show an alert "The folder did not open." with "the code editor program was not found; check the Code editor setting"; IF the program fails to start for another reason, THEN THE SYSTEM SHALL show an alert "The folder did not open." with that reason.
 - **FR-010** (US1, US2): THE SYSTEM SHALL NOT write the code editor program or its arguments into any log line.
@@ -131,7 +131,7 @@ No design file exists; the section follows the existing Settings cards and the b
 - **SC-001:** Of the values longer than 1,024 bytes, with a leading space, with a trailing space, and with each kind of control character tried (tab, line feed, escape), 100% are refused with a reason and the old value stays; a value of exactly 1,024 bytes and the empty value are both stored.
 - **SC-002:** A program stored in Settings is still the stored value after 1 restart of the office.
 - **SC-003:** An agent's request to set the code editor setting is refused 1 of 1 times, appears in the action record with the reason, and the stored value is the same as before.
-- **SC-004:** With an empty program, a relative folder, or a missing folder, 0 programs start and each answer names the reason; a program that does not exist answers "not found"; a program whose name holds spaces and shell signs starts as one program with the folder as its 1 argument.
+- **SC-004:** With an empty program, a network folder, a folder that the office does not record, a relative folder, or a missing folder, 0 programs start and each answer names the reason; a program that does not exist answers "not found"; a program whose name holds spaces and shell signs starts as one program with the folder as its 1 argument.
 - **SC-005:** In Settings, a preset and another program are each stored with 1 Save, and a stored program that is not a preset shows as Another program with its text when Settings opens.
 - **SC-006:** With no editor set, the button is disabled, the hint is visible and is the button's accessible description, and a press starts 0 programs.
 - **SC-007:** With an editor set, 1 press starts the program 1 time with the project folder for an agent with a project, and with the agent's root for an agent without one, and the success status shows.
@@ -156,11 +156,12 @@ No design file exists; the section follows the existing Settings cards and the b
 ## Assumptions
 
 - The five presets are common code editors that put a program of their own name on the PATH; the plan keeps the list the implementation has.
+- On Windows, a program name without an extension is looked up on the PATH as `.exe`, then `.cmd`, then `.bat`, because some presets put a `.cmd` program on the PATH.
 - The Custom choice of the request shows as "Another program", the label the implementation uses.
 - The project folder is the folder the office records for the project; for an agent with its own worktree, the button opens the project folder, not the worktree.
 - The button reads the setting once when the file view opens; a change in another window shows in its enabled state only after the view opens again, while a press always uses the stored value.
 - The app trims spaces around a typed Program value before it saves; the office still refuses leading or trailing spaces from any other client.
-- The page names the editor folder; the trust boundary of this change is the program, which only the person's setting supplies.
+- The page names the editor folder, and the app opens it only when the office records it for a project or an agent; the program comes only from the person's setting.
 - The setting holds one program and no arguments; extra arguments are out of scope.
 
 ## Out of scope

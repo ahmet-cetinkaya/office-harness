@@ -17,8 +17,8 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::api_error::{
-    ApiError, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET, LINK_OPEN_FAILED, LOGIN_START_FAILED,
-    START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
+    ApiError, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET, LINK_OPEN_FAILED,
+    LOGIN_START_FAILED, START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
 };
 use crate::channels;
 use crate::code_editor::{self, OpenEditorError};
@@ -229,7 +229,7 @@ mod tests;
 
 /// Opens a folder in the code editor of the `code_editor` setting (0043). The
 /// program is read from the office here, never from the webview, so only a
-/// value that the person saved runs.
+/// value that the person saved runs, and only on a folder the office knows.
 #[tauri::command]
 pub async fn open_in_editor(
     connection: State<'_, Connection>,
@@ -244,11 +244,22 @@ pub async fn open_in_editor(
         .get("value")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    code_editor::open_in_editor(program, &PathBuf::from(folder)).map_err(|error| {
+    let projects = connection
+        .request("project.list".to_owned(), Map::new())
+        .await?;
+    let agents = connection
+        .request("agent.list".to_owned(), Map::new())
+        .await?;
+    let office_folders = code_editor::office_folders(&projects, &agents);
+    let folder = PathBuf::from(folder);
+    code_editor::open_in_editor(program, &folder, &office_folders).map_err(|error| {
         let code = match error {
             OpenEditorError::NotSet => EDITOR_NOT_SET,
             OpenEditorError::NotFound => EDITOR_NOT_FOUND,
-            OpenEditorError::NotAFolder | OpenEditorError::Spawn(_) => EDITOR_FAILED,
+            OpenEditorError::NetworkFolder
+            | OpenEditorError::UnknownFolder
+            | OpenEditorError::NotAFolder
+            | OpenEditorError::Spawn(_) => EDITOR_FAILED,
         };
         ApiError::new(code, error.to_string())
     })
