@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -109,7 +110,10 @@
       No template exists yet. Save an agent as a template, or build one in the
       templates view.
     </p>
-    <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
+    <DialogFooter
+      ><Button variant="secondary" onclick={onclose}>Close</Button
+      ></DialogFooter
+    >
   {:else if template !== undefined}
     <form class="flex flex-col gap-4" onsubmit={submit}>
       <SelectField
@@ -147,12 +151,12 @@
       {#if failure !== null}
         <FailureMessage lead="Nothing was created." message={failure} />
       {/if}
-      <div class="flex flex-wrap gap-3">
+      <DialogFooter>
         <Button type="submit" disabled={isBusy || !canCreate}>
           {template.kind === "team" ? "Create team" : "Create agent"}
         </Button>
         <Button variant="secondary" onclick={onclose}>Cancel</Button>
-      </div>
+      </DialogFooter>
     </form>
   {/if}
 </Dialog>

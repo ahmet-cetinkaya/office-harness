@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -268,7 +269,7 @@
       bind:value={values.assignee}
     />
 
-    <div class="flex flex-wrap gap-3">
+    <DialogFooter>
       <Button
         type="submit"
         disabled={isSaving || isNoteLoading || noteFailure !== null}
@@ -276,6 +277,6 @@
         {isEdit ? "Save changes" : "Save card"}
       </Button>
       <Button variant="secondary" onclick={onclose}>Cancel</Button>
-    </div>
+    </DialogFooter>
   </form>
 </Dialog>

@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import {
     KEEP_WORKTREES,
     changeStateText,
@@ -51,7 +52,7 @@
         {/each}
       </ul>
     </div>
-    <div class="flex flex-wrap gap-3">
+    <DialogFooter>
       <Button variant="danger" onclick={() => onanswer(removeChoice(statuses))}>
         Remove worktrees and changes
       </Button>
@@ -62,7 +63,7 @@
       >
         Cancel and keep everything
       </Button>
-    </div>
+    </DialogFooter>
   </Dialog>
 {:else}
   <Dialog {title} onclose={oncancel} initialFocus={keepButton}>
@@ -78,7 +79,7 @@
     <p class="text-ui text-mut">
       Files that git ignores are removed with the worktree.
     </p>
-    <div class="flex flex-wrap gap-3">
+    <DialogFooter>
       <Button
         onclick={() => onanswer(KEEP_WORKTREES)}
         bind:element={keepButton}
@@ -87,6 +88,6 @@
       </Button>
       <Button variant="danger" onclick={remove}>Remove worktrees</Button>
       <Button variant="secondary" onclick={oncancel}>Cancel</Button>
-    </div>
+    </DialogFooter>
   </Dialog>
 {/if}

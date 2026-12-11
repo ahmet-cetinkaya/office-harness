@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { changerText, type Card } from "../models/board";
   import type {
@@ -69,9 +70,9 @@
       {outcome.card.note}
     </p>
   {/if}
-  <div class="flex flex-wrap gap-3">
+  <DialogFooter>
     <Button onclick={onedit}>Edit</Button>
     <Button variant="danger" onclick={ondelete}>Delete</Button>
     <Button variant="secondary" onclick={onclose}>Close</Button>
-  </div>
+  </DialogFooter>
 </Dialog>

@@ -91,7 +91,11 @@ test.describe("orphan sweep (0017)", () => {
     await expect(dialog.getByRole("button", { name: "Confirm" })).toHaveCount(
       0,
     );
-    await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
+    await expect(
+      dialog
+        .locator("[data-dialog-footer]")
+        .getByRole("button", { name: "Close" }),
+    ).toBeVisible();
 
     await page.evaluate(() => window.__mockCore.setSweep("done"));
 

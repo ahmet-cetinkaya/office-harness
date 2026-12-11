@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import FolderField from "$shared/ui/folder-field.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
@@ -225,11 +226,11 @@
       Switched on
     </label>
 
-    <div class="flex flex-wrap gap-3">
+    <DialogFooter>
       <Button type="submit" disabled={isSaving || hasNoLead}>
         Save schedule
       </Button>
       <Button variant="secondary" onclick={onclose}>Cancel</Button>
-    </div>
+    </DialogFooter>
   </form>
 </Dialog>

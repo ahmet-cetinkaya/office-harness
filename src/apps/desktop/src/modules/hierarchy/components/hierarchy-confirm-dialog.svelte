@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
 
   interface ConfirmChoice {
     label: string;
@@ -61,10 +62,10 @@
       {/each}
     </fieldset>
   {/if}
-  <div class="flex flex-wrap gap-3">
+  <DialogFooter>
     <Button variant="danger" onclick={onconfirm}>{confirmLabel}</Button>
     <Button variant="secondary" onclick={oncancel} bind:element={cancelButton}>
       Cancel
     </Button>
-  </div>
+  </DialogFooter>
 </Dialog>

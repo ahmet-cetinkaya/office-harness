@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { formatTimestamp } from "$shared/utils";
   import {
@@ -54,5 +55,7 @@
       {/each}
     </ol>
   {/if}
-  <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
+  <DialogFooter
+    ><Button variant="secondary" onclick={onclose}>Close</Button></DialogFooter
+  >
 </Dialog>

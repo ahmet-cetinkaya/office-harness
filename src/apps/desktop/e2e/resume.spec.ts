@@ -146,7 +146,10 @@ test.describe("resume interrupted", () => {
     await expect(results).not.toContainText("Ada");
     await expectNoSeriousViolations(page);
 
-    await dialog.getByRole("button", { name: "Close" }).click();
+    await dialog
+      .locator("[data-dialog-footer]")
+      .getByRole("button", { name: "Close" })
+      .click();
     await expect(dialog).toHaveCount(0);
     // Ada was left alone.
     await expect(

@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { SWEEP_RUNNING_TEXT } from "../../sweep";
   import {
@@ -132,7 +133,7 @@
       </ul>
     </div>
   {/if}
-  <div class="flex flex-wrap gap-3">
+  <DialogFooter>
     {#if snapshot.phase === "choosing"}
       <Button
         disabled={block !== null || snapshot.isStarting}
@@ -145,5 +146,5 @@
     <Button variant="secondary" onclick={onclose} bind:element={closeButton}>
       Close
     </Button>
-  </div>
+  </DialogFooter>
 </Dialog>

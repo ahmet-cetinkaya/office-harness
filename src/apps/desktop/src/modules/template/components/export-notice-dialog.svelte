@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
 
   interface Props {
     onconfirm: () => void;
@@ -17,8 +18,8 @@
     written as they are, so remove a secret from them first. Press Escape to
     cancel.
   </p>
-  <div class="flex flex-wrap gap-3">
+  <DialogFooter>
     <Button onclick={onconfirm}>Choose a file and export</Button>
     <Button variant="secondary" onclick={oncancel}>Cancel</Button>
-  </div>
+  </DialogFooter>
 </Dialog>
