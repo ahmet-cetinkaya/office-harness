@@ -4,6 +4,11 @@
   import Announcer from "$shared/ui/announcer.svelte";
   import Button from "$shared/ui/button.svelte";
   import type { CoreClient } from "../../../core/api";
+  import {
+    editorFolderOf,
+    OpenInEditorButton,
+    type EditorLauncher,
+  } from "../../code-editor";
   import { formatLoadedAt, visibleLine } from "../models/file-view";
   import { createFileViewService } from "../services/file-view-service";
   import {
@@ -20,6 +25,10 @@
     agentId: string;
     /** Opens a file of this agent in a tab of the window (0039). */
     onopenfile: (path: string) => void;
+    /** The folder of the agent's project, or null for an agent without one. */
+    projectFolder: string | null;
+    /** Opens a folder in the person's code editor (0043). */
+    launchEditor: EditorLauncher;
   }
 
   const TABS: { id: FileViewTab; label: string }[] = [
@@ -28,7 +37,8 @@
     { id: "history", label: "History" },
   ];
 
-  let { client, agentId, onopenfile }: Props = $props();
+  let { client, agentId, onopenfile, projectFolder, launchEditor }: Props =
+    $props();
 
   const uid = $props.id();
   // The browser mounts for one agent, so both are first values.
@@ -75,7 +85,7 @@
     role="status"
     count={openedCount}
   />
-  <div class="flex items-center gap-x-4 text-ui text-fg">
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui text-fg">
     {#if view.root !== null}
       <p class="min-w-0 flex-1 break-all">
         <span class="font-medium">Folder</span>
@@ -88,6 +98,11 @@
     <Button size="compact" variant="secondary" onclick={fileView.refresh}
       >Refresh</Button
     >
+    <OpenInEditorButton
+      {client}
+      launch={launchEditor}
+      folder={editorFolderOf(projectFolder, view.root)}
+    />
   </div>
 
   <div

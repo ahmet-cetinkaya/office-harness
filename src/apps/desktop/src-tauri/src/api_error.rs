@@ -10,6 +10,9 @@ pub const LOGIN_START_FAILED: &str = "login_start_failed";
 pub const WINDOW_TITLE_FAILED: &str = "window_title_failed";
 pub const TEMPLATE_FILE_FAILED: &str = "template_file_failed";
 pub const LINK_OPEN_FAILED: &str = "link_open_failed";
+pub const EDITOR_NOT_SET: &str = "editor_not_set";
+pub const EDITOR_NOT_FOUND: &str = "editor_not_found";
+pub const EDITOR_FAILED: &str = "editor_failed";
 
 /// One failing field of an `invalid` answer and the rule it broke.
 /// The core passes `error.fields` on unchanged, so only the TypeScript type

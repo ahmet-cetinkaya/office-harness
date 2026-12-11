@@ -77,6 +77,14 @@ export function readMachineName(): Promise<string> {
 }
 
 /**
+ * Opens a folder in the code editor of the `code_editor` setting (0043). The
+ * core reads the program from the office, so the webview never names it.
+ */
+export function openInEditor(folder: string): Promise<void> {
+  return call("open_in_editor", { folder });
+}
+
+/**
  * Shows the count in the window title (0008 D7). A failed call is dropped:
  * the count also shows as text in the panel, and some desktops show no title.
  */

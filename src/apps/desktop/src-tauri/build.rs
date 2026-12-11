@@ -18,6 +18,7 @@ const WEBVIEW_COMMANDS: &[&str] = &[
     "export_templates_file",
     "import_templates_file",
     "open_repository_link",
+    "open_in_editor",
 ];
 
 fn main() {

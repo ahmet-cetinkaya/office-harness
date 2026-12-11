@@ -21,6 +21,7 @@
     "allow-import-templates-file",
     "allow-open-repository-link",
     "core:app:allow-version",
+    "allow-open-in-editor",
     "notification:default"
   ]
 }

@@ -17,10 +17,11 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::api_error::{
-    ApiError, LINK_OPEN_FAILED, LOGIN_START_FAILED, START_FAILED, START_TIMEOUT,
-    TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
+    ApiError, EDITOR_FAILED, EDITOR_NOT_FOUND, EDITOR_NOT_SET, LINK_OPEN_FAILED, LOGIN_START_FAILED,
+    START_FAILED, START_TIMEOUT, TEMPLATE_FILE_FAILED, WINDOW_TITLE_FAILED,
 };
 use crate::channels;
+use crate::code_editor::{self, OpenEditorError};
 use crate::connection::{Connection, ConnectionState};
 use crate::repository_links;
 use crate::server_process::{self, LoginStartError};
@@ -34,6 +35,9 @@ const START_WAIT: Duration = Duration::from_secs(15);
 
 /// The window title without a count; it is the one in `tauri.conf.json`.
 const APP_TITLE: &str = "office-harness";
+
+/// The office setting that names the code editor program (0043).
+const CODE_EDITOR_SETTING: &str = "code_editor";
 
 /// The name that the save dialog offers for the export file.
 const EXPORT_FILE_NAME: &str = "office-harness-templates.json";
@@ -222,3 +226,30 @@ pub async fn open_repository_link(url: String) -> Result<(), ApiError> {
 #[cfg(test)]
 #[path = "commands.tests.rs"]
 mod tests;
+
+/// Opens a folder in the code editor of the `code_editor` setting (0043). The
+/// program is read from the office here, never from the webview, so only a
+/// value that the person saved runs.
+#[tauri::command]
+pub async fn open_in_editor(
+    connection: State<'_, Connection>,
+    folder: String,
+) -> Result<(), ApiError> {
+    let mut fields = Map::new();
+    fields.insert("key".to_owned(), Value::from(CODE_EDITOR_SETTING));
+    let setting = connection
+        .request("settings.get".to_owned(), fields)
+        .await?;
+    let program = setting
+        .get("value")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    code_editor::open_in_editor(program, &PathBuf::from(folder)).map_err(|error| {
+        let code = match error {
+            OpenEditorError::NotSet => EDITOR_NOT_SET,
+            OpenEditorError::NotFound => EDITOR_NOT_FOUND,
+            OpenEditorError::NotAFolder | OpenEditorError::Spawn(_) => EDITOR_FAILED,
+        };
+        ApiError::new(code, error.to_string())
+    })
+}
