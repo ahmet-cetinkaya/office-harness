@@ -88,7 +88,7 @@ Tests: a session started after a command change does not continue the old one; a
 Depends on: T1.
 Done when: `cargo test -p agent-application -p agent-infrastructure` and the host tests for resume and wake (`cargo test -p office-harnessd resume`) pass.
 
-### T3 `agent.update` for the person, event, and record (D4, D8)
+### T3 `agent.update` for the person, event, and record (D4, D8) (done)
 
 Files: `M/application/src/commands/update_definition/` (handler: find, drop equal fields, check, store, record), `M/presentation` (`agent_requests.rs` `DefinitionRequest::read`, dispatch entry, handler with `fields` failures, `definition_changed_event`), `agent_action.rs`, `H/bridges/action_recorder.rs`, host wiring.
 Tests: wire tests for success (answer and event payload without `last_line`), each `invalid` rule with its `fields` entry, `refused` with `locked` per locked status and for a worktree folder, `not_found`, a request that names no field; one `definition_change` record entry per kept save naming the fields and no command value, 0 for a refused save (SC-007); two saves of different fields both kept (SC-009).

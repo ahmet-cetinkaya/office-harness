@@ -20,6 +20,7 @@ use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::{StartAgentHandler, StartOutcome};
 use agent_application::commands::start_new_task::StartNewTaskHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
+use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::continuation::fresh_session_view;
 use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
@@ -39,17 +40,18 @@ use super::handler_error::HandlerError;
 use super::role_requests::{RoleRequests, RoleResult};
 use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
-    AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DeleteAgentRequest,
-    FilesCommitRequest, FilesDiffRequest, FilesHistoryRequest, FilesListRequest, FilesReadRequest,
-    ProjectIdRequest, ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest,
-    SettingRequest, SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
-    WorktreeStatusRequest,
+    AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
+    DeleteAgentRequest, FilesCommitRequest, FilesDiffRequest, FilesHistoryRequest,
+    FilesListRequest, FilesReadRequest, ProjectIdRequest, ResumeAgentRequest, RolePlacement,
+    SessionIdRequest, SettingKeyRequest, SettingRequest, SleepAgentRequest, TaskTextRequest,
+    WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
-    agent_status_event, agent_task_event, changes_json, commit_json, content_json, diff_json,
-    history_json, listing_json, project_changed_event, project_json, session_json, setting_json,
-    worktree_info_json, worktree_outcome_json, worktree_status_json,
+    agent_status_event, agent_task_event, changes_json, commit_json, content_json,
+    definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
+    project_json, session_json, setting_json, worktree_info_json, worktree_outcome_json,
+    worktree_status_json,
 };
 
 const PROJECT_CREATED: &str = "created";
@@ -72,6 +74,7 @@ pub struct AgentUseCases {
     pub sleep_agent: SleepAgentHandler,
     pub set_office_additions: SetOfficeAdditionsHandler,
     pub set_task_text: SetTaskTextHandler,
+    pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
     pub list_sessions: ListSessionsHandler,
     pub list_agents: ListAgentsHandler,
@@ -186,7 +189,12 @@ impl AgentHandlers {
                 disk_failure: None,
             },
             Err(error) => Handled {
-                response: Response::failure(id, error.code, error.message),
+                response: Response::failure_with_fields(
+                    id,
+                    error.code,
+                    error.message,
+                    error.fields,
+                ),
                 events: Vec::new(),
                 disk_failure: error.disk_failure,
             },
@@ -218,6 +226,7 @@ impl AgentHandlers {
             "agent.additions.get" => self.get_additions(request),
             "agent.additions.set" => self.set_additions(request),
             "agent.task.set" => self.set_task_text(request),
+            "agent.update" => self.update_definition(request),
             "session.list" => self.list_sessions(request),
             "session.continue" => self.continue_session(request),
             "settings.get" => self.get_setting(request),
@@ -462,6 +471,18 @@ impl AgentHandlers {
         let agent = self.use_cases.set_task_text.handle(agent_id, &body.text)?;
         Ok(Success::result(agent_json(&agent))
             .with_event(agent_task_event(agent_id, agent.task.as_ref())))
+    }
+
+    fn update_definition(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = DefinitionRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let change = body.change().map_err(HandlerError::invalid)?;
+        let saved = self.use_cases.update_definition.handle(agent_id, &change)?;
+        let success = Success::result(agent_json(&saved.agent));
+        if saved.changed.is_empty() {
+            return Ok(success);
+        }
+        Ok(success.with_event(definition_changed_event(&saved.agent)))
     }
 
     fn continue_session(&self, request: &Request) -> Result<Success, HandlerError> {

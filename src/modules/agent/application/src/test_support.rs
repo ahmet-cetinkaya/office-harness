@@ -29,6 +29,7 @@ use crate::commands::sleep_agent::SleepAgentHandler;
 use crate::commands::start_agent::StartAgentHandler;
 use crate::commands::start_new_task::StartNewTaskHandler;
 use crate::commands::stop_agent::StopAgentHandler;
+use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{PortError, TerminalHostError};
 use crate::common::interfaces::{
@@ -1067,6 +1068,11 @@ impl Office {
     #[must_use]
     pub fn set_task_text(&self) -> SetTaskTextHandler {
         SetTaskTextHandler::new(self.agents.clone(), Arc::new(FixedClock), self.journal())
+    }
+
+    #[must_use]
+    pub fn update_definition(&self) -> UpdateDefinitionHandler {
+        UpdateDefinitionHandler::new(self.agents.clone(), self.projects.clone(), self.journal())
     }
 
     #[must_use]

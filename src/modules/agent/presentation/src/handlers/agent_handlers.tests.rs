@@ -15,6 +15,7 @@ use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::StartAgentHandler;
 use agent_application::commands::start_new_task::StartNewTaskHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
+use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::{PortError, TerminalHostError};
@@ -37,7 +38,7 @@ use agent_application::queries::get_settings::GetSettingsHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
-use agent_domain::entities::{AdditionsRecord, Agent};
+use agent_domain::entities::{AdditionsRecord, Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::RelativePath;
 use agent_domain::value_objects::{
@@ -80,6 +81,20 @@ impl FakeAgents {
         )
         .expect("agent");
         locked(&self.agents).push(Agent { status, ..agent });
+    }
+
+    fn insert_with_folder_and_project(&self, agent_id: AgentId) {
+        let agent = Agent::new(
+            agent_id,
+            DisplayName::parse("agent name", "Ana").expect("name"),
+            AgentCommand::parse("claude").expect("command"),
+            Some(std::env::temp_dir()),
+            Some(ProjectId::generate()),
+            MachineId::generate(),
+            Timestamp::from_unix_millis(0),
+        )
+        .expect("agent");
+        locked(&self.agents).push(agent);
     }
 
     fn delete_order(&self) -> Vec<AgentId> {
@@ -139,6 +154,30 @@ impl AgentStore for FakeAgents {
         Ok(())
     }
 
+    fn update_definition(
+        &self,
+        current: &Agent,
+        next: &Agent,
+    ) -> Result<DefinitionOutcome, PortError> {
+        let mut agents = locked(&self.agents);
+        let Some(stored) = agents.iter_mut().find(|agent| agent.id == current.id) else {
+            return Ok(DefinitionOutcome::NotFound);
+        };
+        let kept_fields: Vec<_> = current
+            .changed_fields(next)
+            .into_iter()
+            .filter(|field| field.is_locked_by_status())
+            .collect();
+        if stored.status.locks_definition() && !kept_fields.is_empty() {
+            return Ok(DefinitionOutcome::Locked(kept_fields));
+        }
+        stored.name = next.name.clone();
+        stored.command = next.command.clone();
+        stored.working_folder.clone_from(&next.working_folder);
+        stored.project_id = next.project_id;
+        Ok(DefinitionOutcome::Kept(Box::new(stored.clone())))
+    }
+
     fn delete(&self, agent_id: AgentId) -> Result<(), PortError> {
         locked(&self.agents).retain(|agent| agent.id != agent_id);
         locked(&self.deleted).push(agent_id);
@@ -155,7 +194,7 @@ impl ProjectStore for FakeProjects {
     }
 
     fn find(&self, _id: ProjectId) -> Result<Option<agent_domain::entities::Project>, PortError> {
-        never_called()
+        Ok(None)
     }
 
     fn list(&self) -> Result<Vec<agent_domain::entities::Project>, PortError> {
@@ -565,6 +604,11 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.clock),
             journal.clone(),
         ),
+        update_definition: UpdateDefinitionHandler::new(
+            Arc::clone(&stores.agents_trait),
+            Arc::clone(&stores.projects),
+            journal.clone(),
+        ),
         get_office_additions: GetOfficeAdditionsHandler::new(
             Arc::clone(&stores.agents_trait),
             Arc::clone(&stores.additions),
@@ -838,6 +882,181 @@ fn a_task_text_request_without_text_names_the_field() {
     assert_eq!(
         failure_of(&handled),
         ("invalid", "text is required".to_owned())
+    );
+}
+
+fn update_request(agent_id: AgentId, changes: &Value) -> Request {
+    let mut fields = agent_id_field(agent_id);
+    fields
+        .as_object_mut()
+        .expect("fields")
+        .extend(changes.as_object().expect("changes").clone());
+    request("agent.update", &fields)
+}
+
+fn failing_fields(handled: &Handled) -> Value {
+    let Response::Failure { fields, .. } = &handled.response else {
+        panic!("expected a failure, got {:?}", handled.response);
+    };
+    fields.clone().expect("fields")
+}
+
+#[test]
+fn an_update_answers_the_agent_and_publishes_a_definition_event_without_last_line() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Working);
+
+    let handled = handlers.handle(&update_request(agent_id, &json!({ "name": "Grace" })));
+
+    let Response::Success { result, .. } = &handled.response else {
+        panic!("expected success, got {:?}", handled.response);
+    };
+    assert_eq!(result["id"], agent_id.as_uuid_text());
+    assert_eq!(result["name"], "Grace");
+    assert_eq!(result["status"], "working");
+    let events = event_jsons(&handled);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["type"], "agent.definition.changed");
+    assert_eq!(events[0]["agent"]["name"], "Grace");
+    assert_eq!(events[0]["agent"]["status"], "working");
+    assert_eq!(events[0]["agent"].get("last_line"), None);
+}
+
+#[test]
+fn an_update_with_only_stored_values_answers_the_agent_and_publishes_nothing() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let handled = handlers.handle(&update_request(
+        agent_id,
+        &json!({ "name": "Ana", "command": "claude" }),
+    ));
+
+    assert!(matches!(handled.response, Response::Success { .. }));
+    assert_eq!(handled.events.len(), 0);
+}
+
+#[test]
+fn an_update_that_breaks_a_rule_is_invalid_and_names_the_field_and_rule() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let handled = handlers.handle(&update_request(
+        agent_id,
+        &json!({ "name": " ", "working_folder": "relative/path" }),
+    ));
+
+    assert_eq!(failure_of(&handled).0, "invalid");
+    let fields = failing_fields(&handled);
+    assert_eq!(fields[0]["field"], "name");
+    assert_eq!(fields[0]["rule"], "empty");
+    assert_eq!(fields[1]["field"], "working_folder");
+    assert_eq!(fields[1]["rule"], "relative");
+    assert!(fields[0]["message"].is_string());
+    assert_eq!(handled.events.len(), 0);
+}
+
+#[test]
+fn an_update_to_a_project_that_does_not_exist_is_invalid_on_the_project() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let handled = handlers.handle(&update_request(
+        agent_id,
+        &json!({ "project_id": ProjectId::generate().to_string() }),
+    ));
+
+    assert_eq!(failure_of(&handled).0, "invalid");
+    assert_eq!(failing_fields(&handled)[0]["field"], "project_id");
+    assert_eq!(failing_fields(&handled)[0]["rule"], "unknown_project");
+}
+
+#[test]
+fn a_null_project_clears_it_unless_the_agent_would_be_left_without_a_place() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let without_place = handlers.handle(&update_request(agent_id, &json!({ "project_id": null })));
+    let with_folder = handlers.handle(&update_request(
+        agent_id,
+        &json!({ "project_id": null, "working_folder": std::env::temp_dir() }),
+    ));
+
+    assert_eq!(failure_of(&without_place).0, "invalid");
+    assert_eq!(
+        failing_fields(&without_place)[0]["rule"],
+        "no_folder_or_project"
+    );
+    let Response::Success { result, .. } = &with_folder.response else {
+        panic!("expected success, got {:?}", with_folder.response);
+    };
+    assert_eq!(result["project_id"], Value::Null);
+}
+
+#[test]
+fn an_empty_working_folder_clears_the_folder_and_keeps_the_project() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_with_folder_and_project(agent_id);
+
+    let handled = handlers.handle(&update_request(agent_id, &json!({ "working_folder": "" })));
+
+    let Response::Success { result, .. } = &handled.response else {
+        panic!("expected success, got {:?}", handled.response);
+    };
+    assert_eq!(result["working_folder"], Value::Null);
+    assert!(result["project_id"].is_string());
+}
+
+#[test]
+fn an_update_of_a_locked_field_is_refused_with_the_locked_rule() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::WaitingForInput);
+
+    let handled = handlers.handle(&update_request(agent_id, &json!({ "command": "codex" })));
+
+    assert_eq!(failure_of(&handled).0, "refused");
+    assert_eq!(failing_fields(&handled)[0]["field"], "command");
+    assert_eq!(failing_fields(&handled)[0]["rule"], "locked");
+    assert_eq!(handled.events.len(), 0);
+}
+
+#[test]
+fn an_update_of_an_unknown_agent_is_not_found() {
+    let (_agents, handlers) = single_agent_office();
+
+    let handled = handlers.handle(&update_request(
+        AgentId::generate(),
+        &json!({ "name": "Grace" }),
+    ));
+
+    assert_eq!(failure_of(&handled).0, "not_found");
+}
+
+#[test]
+fn an_update_that_names_no_field_or_a_wrong_type_is_invalid() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let empty = handlers.handle(&update_request(agent_id, &json!({})));
+    let wrong_type = handlers.handle(&update_request(agent_id, &json!({ "project_id": 7 })));
+    let unknown_field = handlers.handle(&update_request(agent_id, &json!({ "task": "x" })));
+
+    assert_eq!(failure_of(&empty).0, "invalid");
+    assert_eq!(
+        failure_of(&wrong_type),
+        ("invalid", "project_id must be text or null".to_owned())
+    );
+    assert_eq!(
+        failure_of(&unknown_field),
+        ("invalid", "task is not a field of agent.update".to_owned())
     );
 }
 

@@ -40,10 +40,13 @@ pub enum ActionKind {
     /// schedule; the detail names the schedule, the kind, and the fields
     /// (0035).
     ScheduleChange,
+    /// The person changed the name, command, working folder, or project of
+    /// an agent; the detail names the fields, never a command (0037).
+    DefinitionChange,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -68,6 +71,7 @@ impl ActionKind {
         Self::SecretChange,
         Self::BoardCardDelete,
         Self::ScheduleChange,
+        Self::DefinitionChange,
     ];
 
     /// The stored and wire name.
@@ -98,6 +102,7 @@ impl ActionKind {
             Self::SecretChange => "secret_change",
             Self::BoardCardDelete => "board_card_delete",
             Self::ScheduleChange => "schedule_change",
+            Self::DefinitionChange => "definition_change",
         }
     }
 }

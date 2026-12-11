@@ -18,6 +18,7 @@ use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::StartAgentHandler;
 use agent_application::commands::start_new_task::StartNewTaskHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
+use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapters, Clock, FileView, FinishedTempStore, ProjectStore,
@@ -256,14 +257,26 @@ fn sleep_handler(wiring: &Wiring, ender: SessionEnder) -> SleepAgentHandler {
     )
 }
 
-fn use_cases(wiring: &Wiring, machine_id: MachineId) -> AgentUseCases {
-    let ender = SessionEnder::new(
+fn session_ender(wiring: &Wiring) -> SessionEnder {
+    SessionEnder::new(
         Arc::clone(&wiring.agents),
         Arc::clone(&wiring.settings),
         Arc::clone(&wiring.sessions),
         Arc::clone(&wiring.terminals),
         Arc::clone(&wiring.clock),
-    );
+    )
+}
+
+fn definition_updater(wiring: &Wiring) -> UpdateDefinitionHandler {
+    UpdateDefinitionHandler::new(
+        Arc::clone(&wiring.agents),
+        Arc::clone(&wiring.projects),
+        wiring.journal.clone(),
+    )
+}
+
+fn use_cases(wiring: &Wiring, machine_id: MachineId) -> AgentUseCases {
+    let ender = session_ender(wiring);
     let launcher = launcher_of(wiring);
     let journal = &wiring.journal;
     AgentUseCases {
@@ -326,6 +339,7 @@ fn use_cases(wiring: &Wiring, machine_id: MachineId) -> AgentUseCases {
             Arc::clone(&wiring.clock),
             journal.clone(),
         ),
+        update_definition: definition_updater(wiring),
         get_office_additions: GetOfficeAdditionsHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.additions),

@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::sync::Arc;
+
+use agent_domain::entities::{
+    Agent, DefinitionChange, DefinitionField, DefinitionOutcome, DefinitionRule, FieldFailure,
+};
+use agent_domain::value_objects::DisplayName;
+use kernel::AgentId;
+
+use crate::common::action_journal::ActionJournal;
+use crate::common::errors::{ApplicationError, PortError};
+use crate::common::interfaces::{AgentStore, ProjectStore};
+use crate::common::lookup::require_agent;
+use crate::common::models::AgentAction;
+
+const NO_FIELD_MESSAGE: &str = "name, command, working_folder, or project_id is required";
+const LOCKED_BY_STATUS_MESSAGE: &str = "an agent that is running or asleep keeps this field";
+const MOVED_TWICE_MESSAGE: &str = "the agent was changed by another save; try again";
+const STATUS_LOCKED_FIELDS: [DefinitionField; 3] = [
+    DefinitionField::Command,
+    DefinitionField::WorkingFolder,
+    DefinitionField::Project,
+];
+const FIELD_SEPARATOR: &str = ", ";
+
+/// Why a definition save did not happen.
+#[derive(Debug, PartialEq, Eq)]
+pub enum DefinitionError {
+    /// Fields that break a rule; nothing is changed.
+    Invalid(Vec<FieldFailure>),
+    /// Fields that the agent keeps now (status or worktree); nothing is
+    /// changed.
+    Refused(Vec<FieldFailure>),
+    /// A request without a field, a missing agent, a second version clash,
+    /// or a storage failure.
+    Failed(ApplicationError),
+}
+
+impl From<ApplicationError> for DefinitionError {
+    fn from(error: ApplicationError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl From<PortError> for DefinitionError {
+    fn from(error: PortError) -> Self {
+        Self::Failed(error.into())
+    }
+}
+
+/// The agent after a save and the fields it changed, by name only. No
+/// field changed when the request held only values the agent already has.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DefinitionSaved {
+    pub agent: Agent,
+    pub changed: Vec<DefinitionField>,
+}
+
+/// Changes the name, command, working folder, or project of an agent for the
+/// person (`agent.update`, 0037). One kept save writes one action record
+/// entry; a save that changes nothing writes none.
+#[derive(Clone)]
+pub struct UpdateDefinitionHandler {
+    agents: Arc<dyn AgentStore>,
+    projects: Arc<dyn ProjectStore>,
+    journal: ActionJournal,
+}
+
+impl UpdateDefinitionHandler {
+    #[must_use]
+    pub fn new(
+        agents: Arc<dyn AgentStore>,
+        projects: Arc<dyn ProjectStore>,
+        journal: ActionJournal,
+    ) -> Self {
+        Self {
+            agents,
+            projects,
+            journal,
+        }
+    }
+
+    /// Checks the change against the agent as stored and writes it. When
+    /// another save moved the version meanwhile, the agent is read again and
+    /// the change is checked once more; a second clash is a conflict. No lock
+    /// is held between the read and the write.
+    ///
+    /// # Errors
+    /// `Invalid` for every field that breaks a rule, `Refused` for every
+    /// field that the status or the worktree keeps, and `Failed` with
+    /// `Invalid` for a request without a field, or with `NotFound`,
+    /// `Conflict`, or the storage failure.
+    pub fn handle(
+        &self,
+        agent_id: AgentId,
+        change: &DefinitionChange,
+    ) -> Result<DefinitionSaved, DefinitionError> {
+        if change == &DefinitionChange::default() {
+            return Err(DefinitionError::Failed(ApplicationError::Invalid(
+                NO_FIELD_MESSAGE.to_owned(),
+            )));
+        }
+        let current = require_agent(&*self.agents, agent_id)?;
+        if let Some(saved) = self.attempt(&current, change)? {
+            return Ok(saved);
+        }
+        let reread = require_agent(&*self.agents, agent_id)?;
+        match self.attempt(&reread, change)? {
+            Some(saved) => Ok(saved),
+            None => Err(DefinitionError::Failed(ApplicationError::Conflict(
+                MOVED_TWICE_MESSAGE.to_owned(),
+            ))),
+        }
+    }
+
+    /// `None` when another save or a start moved the definition version
+    /// first.
+    fn attempt(
+        &self,
+        current: &Agent,
+        change: &DefinitionChange,
+    ) -> Result<Option<DefinitionSaved>, DefinitionError> {
+        let next = self.checked(current, change)?;
+        let changed = current.changed_fields(&next);
+        if changed.is_empty() {
+            return Ok(Some(DefinitionSaved {
+                agent: current.clone(),
+                changed,
+            }));
+        }
+        match self.agents.update_definition(current, &next)? {
+            DefinitionOutcome::Kept(agent) => {
+                self.record(current, &agent, &changed)?;
+                Ok(Some(DefinitionSaved {
+                    agent: *agent,
+                    changed,
+                }))
+            }
+            DefinitionOutcome::VersionMoved => Ok(None),
+            DefinitionOutcome::Locked(fields) => Err(DefinitionError::Refused(
+                fields.into_iter().map(locked_by_status).collect(),
+            )),
+            DefinitionOutcome::NotFound => Err(DefinitionError::Failed(
+                ApplicationError::NotFound(format!("agent {} was not found", current.id)),
+            )),
+            DefinitionOutcome::Taken => {
+                Err(DefinitionError::Invalid(vec![FieldFailure::taken_name()]))
+            }
+            DefinitionOutcome::UnknownProject => Err(DefinitionError::Invalid(vec![
+                FieldFailure::unknown_project(),
+            ])),
+        }
+    }
+
+    /// The agent as the change would leave it, or every field that fails.
+    fn checked(
+        &self,
+        current: &Agent,
+        change: &DefinitionChange,
+    ) -> Result<Agent, DefinitionError> {
+        let taken_name = self.taken_name(current, change)?;
+        let unknown_project = self.unknown_project(current, change)?;
+        let failures = match current.redefine(change) {
+            Ok(next) if taken_name.is_none() && unknown_project.is_none() => return Ok(next),
+            Ok(_) => Vec::new(),
+            Err(failures) => failures,
+        };
+        let all = taken_name
+            .into_iter()
+            .chain(failures)
+            .chain(unknown_project)
+            .collect();
+        Err(classify(current, change, all))
+    }
+
+    /// The store decides `taken` at the write; looking first lets one answer
+    /// name it beside the other failing fields. The store keeps the last word
+    /// for a name taken in between.
+    fn taken_name(
+        &self,
+        current: &Agent,
+        change: &DefinitionChange,
+    ) -> Result<Option<FieldFailure>, DefinitionError> {
+        let Some(Ok(name)) = change
+            .name
+            .as_deref()
+            .map(|text| DisplayName::parse("name", text))
+        else {
+            return Ok(None);
+        };
+        let key = name.uniqueness_key();
+        if key == current.name.uniqueness_key() {
+            return Ok(None);
+        }
+        let is_taken = self
+            .agents
+            .list()?
+            .iter()
+            .any(|other| other.id != current.id && other.name.uniqueness_key() == key);
+        Ok(is_taken.then(FieldFailure::taken_name))
+    }
+
+    fn unknown_project(
+        &self,
+        current: &Agent,
+        change: &DefinitionChange,
+    ) -> Result<Option<FieldFailure>, DefinitionError> {
+        let Some(Some(project_id)) = change.project_id else {
+            return Ok(None);
+        };
+        if Some(project_id) == current.project_id {
+            return Ok(None);
+        }
+        let is_missing = self.projects.find(project_id)?.is_none();
+        Ok(is_missing.then(FieldFailure::unknown_project))
+    }
+
+    fn record(
+        &self,
+        before: &Agent,
+        kept: &Agent,
+        changed: &[DefinitionField],
+    ) -> Result<(), ApplicationError> {
+        self.journal.record_detailed(
+            kept.id,
+            AgentAction::DefinitionChange,
+            None,
+            Some(&definition_detail(before, kept, changed)),
+        )
+    }
+}
+
+/// Rule failures win over locks: the person fixes the values first.
+fn classify(
+    current: &Agent,
+    change: &DefinitionChange,
+    failures: Vec<FieldFailure>,
+) -> DefinitionError {
+    let (locked, invalid): (Vec<_>, Vec<_>) = failures
+        .into_iter()
+        .partition(|failure| failure.rule == DefinitionRule::Locked);
+    if invalid.is_empty() {
+        DefinitionError::Refused(with_status_locks(current, change, locked))
+    } else {
+        DefinitionError::Invalid(invalid)
+    }
+}
+
+/// Every field that the status keeps and the request changes is listed, also
+/// when the worktree already locked another one, so the person sees all of
+/// them at once.
+fn with_status_locks(
+    current: &Agent,
+    change: &DefinitionChange,
+    locked: Vec<FieldFailure>,
+) -> Vec<FieldFailure> {
+    if !current.status.locks_definition() {
+        return locked;
+    }
+    let named = named_status_locked_fields(current, change);
+    STATUS_LOCKED_FIELDS
+        .into_iter()
+        .filter_map(|field| {
+            let existing = locked.iter().find(|failure| failure.field == field);
+            match existing {
+                Some(failure) => Some(failure.clone()),
+                None => named.contains(&field).then(|| locked_by_status(field)),
+            }
+        })
+        .collect()
+}
+
+/// The fields a running agent keeps that the request would change.
+fn named_status_locked_fields(current: &Agent, change: &DefinitionChange) -> Vec<DefinitionField> {
+    let command = change
+        .command
+        .as_deref()
+        .is_some_and(|text| text.trim() != current.command.as_str());
+    let folder = change.working_folder.as_ref().is_some_and(|folder| {
+        let folder = (!folder.as_os_str().is_empty()).then(|| folder.clone());
+        folder != current.working_folder
+    });
+    let project = change
+        .project_id
+        .is_some_and(|project| project != current.project_id);
+    [
+        (DefinitionField::Command, command),
+        (DefinitionField::WorkingFolder, folder),
+        (DefinitionField::Project, project),
+    ]
+    .into_iter()
+    .filter_map(|(field, is_named)| is_named.then_some(field))
+    .collect()
+}
+
+fn locked_by_status(field: DefinitionField) -> FieldFailure {
+    FieldFailure::new(field, DefinitionRule::Locked, LOCKED_BY_STATUS_MESSAGE)
+}
+
+/// Names the fields, and for a rename both names. It never holds a command.
+fn definition_detail(before: &Agent, after: &Agent, changed: &[DefinitionField]) -> String {
+    let names = changed
+        .iter()
+        .map(|field| record_name(*field))
+        .collect::<Vec<_>>()
+        .join(FIELD_SEPARATOR);
+    if changed.contains(&DefinitionField::Name) {
+        format!("fields: {names}; name: {} -> {}", before.name, after.name)
+    } else {
+        format!("fields: {names}")
+    }
+}
+
+/// The record says `project` where the wire says `project_id`.
+fn record_name(field: DefinitionField) -> &'static str {
+    match field {
+        DefinitionField::Project => "project",
+        other => other.as_str(),
+    }
+}
+
+#[cfg(test)]
+#[path = "update_definition_handler.tests.rs"]
+mod tests;
