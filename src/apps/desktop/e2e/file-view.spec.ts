@@ -757,8 +757,15 @@ test.describe("file tabs (0039)", () => {
     test(`renders ${name} in a frame that runs, loads, submits, and navigates nothing`, async ({
       page,
     }) => {
+      // A request that the content policy blocks still raises the request
+      // event in some Chromium builds, so only a request that reaches the
+      // network, completes, or opens a window counts as a leak.
       const remote: string[] = [];
-      page.on("request", (request) => {
+      await page.route(`${REMOTE_SITE}/**`, (route) => {
+        remote.push(route.request().url());
+        return route.abort();
+      });
+      page.on("requestfinished", (request) => {
         if (request.url().startsWith(REMOTE_SITE)) remote.push(request.url());
       });
       page.on("popup", (popup) => remote.push(popup.url()));
