@@ -19,6 +19,7 @@ import type {
 } from "../../src/modules/schedule/models/schedule";
 import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
+import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
 import type { Hold, HoldState } from "../../src/modules/hold/models/hold";
 import type {
   NeedsYouItem,
@@ -250,6 +251,10 @@ export interface MockCoreOptions {
   osNotifications?: boolean;
   /** The machine name that the core reports; "test-machine" when left out. */
   machineName?: string;
+  /** The app version that the build set; "0.1.0" when left out (0042). */
+  appVersion?: string;
+  /** Each `open_repository_link` call fails with this; opens when left out. */
+  linkOpenFailure?: { code: string; message: string };
   /** The login item. Not registered, and registering works, when left out. */
   loginStart?: {
     registered?: boolean;
@@ -437,6 +442,15 @@ export async function installMockCore(
   options: MockCoreOptions,
 ): Promise<void> {
   const seeded: SeededMockCore = { ...options, files: buildFileFixture() };
+  // No test reaches the internet: the About view's release check gets "no
+  // release" unless a test routes its own answer after this one (0042).
+  await page.route(LATEST_RELEASE_API_URL, (route) =>
+    route.fulfill({
+      status: 404,
+      headers: { "access-control-allow-origin": "*" },
+      json: { message: "Not Found" },
+    }),
+  );
   await page.addInitScript((mock: SeededMockCore) => {
     const callbacks = new Map<number, (message: unknown) => void>();
     const nextIndex = new Map<number, number>();
@@ -3348,6 +3362,11 @@ export async function installMockCore(
             return mock.templateFiles?.importText ?? null;
           case "machine_name":
             return mock.machineName ?? "test-machine";
+          case "plugin:app|version":
+            return mock.appVersion ?? "0.1.0";
+          case "open_repository_link":
+            if (mock.linkOpenFailure) throw mock.linkOpenFailure;
+            return undefined;
           case "login_start_status":
             if (mock.loginStart?.statusFailure) {
               throw mock.loginStart.statusFailure;

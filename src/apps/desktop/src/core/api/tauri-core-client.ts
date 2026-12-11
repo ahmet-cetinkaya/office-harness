@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { CoreClient, ServerEvent } from "./core-client";
 import { toCoreRequestError } from "./core-request-error";
@@ -85,4 +86,21 @@ export async function setWindowTitleCount(count: number): Promise<void> {
   } catch {
     // The count stays visible as text beside Needs you.
   }
+}
+
+/** The version of the running app, as the build set it (0042/FR-002). */
+export async function readAppVersion(): Promise<string> {
+  try {
+    return await getVersion();
+  } catch (rejection) {
+    throw toCoreRequestError(rejection);
+  }
+}
+
+/**
+ * Opens a page of the repository in the system browser. The core refuses any
+ * other address (0042/FR-011).
+ */
+export function openRepositoryLink(url: string): Promise<void> {
+  return call("open_repository_link", { url });
 }

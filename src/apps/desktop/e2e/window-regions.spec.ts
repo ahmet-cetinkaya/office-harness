@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { LATEST_RELEASE_API_URL } from "../src/modules/about/models/project-links";
 import {
   navigationRow,
   openAgentTab,
@@ -33,6 +34,7 @@ const NAVIGATION_ORDER = [
   "Notifications",
   "Safety",
   "Settings",
+  "About",
 ];
 
 const AGENTS = [agent("agent-ada", "Ada"), agent("agent-bo", "Bo")];
@@ -215,7 +217,7 @@ test("the Settings view holds the four sections, and showing it changes nothing"
   expect(settings.filter((setting) => setting.key !== "last_view")).toEqual([]);
 });
 
-test("showing every view makes no request outside the local preview (0031/PB-8)", async ({
+test("showing every view makes no request outside the local preview but the About release check (0031/PB-8, 0042/FR-012)", async ({
   context,
   baseURL,
 }) => {
@@ -236,7 +238,8 @@ test("showing every view makes no request outside the local preview (0031/PB-8)"
     await openView(freshPage, name);
   }
 
-  expect(foreign).toEqual([]);
+  // The About view asks for the latest release once, the only outside request.
+  expect(foreign).toEqual([LATEST_RELEASE_API_URL]);
 });
 
 test("the window is axe clean", async ({ page }) => {
@@ -257,7 +260,7 @@ test.describe("with agents", () => {
     await openWindow(page, { agents: AGENTS });
   });
 
-  test("0031/SC-001: each of the 11 views shows with 1 action from the navigation, 11 of 11 with the pointer", async ({
+  test("0031/SC-001: each of the 12 views shows with 1 action from the navigation, 12 of 12 with the pointer", async ({
     page,
   }) => {
     for (const name of NAVIGATION_ORDER.slice(1)) {
@@ -276,7 +279,7 @@ test.describe("with agents", () => {
     }
   });
 
-  test("0031/SC-001: each of the 11 views shows with 1 action from the navigation, 11 of 11 with the keyboard", async ({
+  test("0031/SC-001: each of the 12 views shows with 1 action from the navigation, 12 of 12 with the keyboard", async ({
     page,
   }) => {
     for (const name of NAVIGATION_ORDER.slice(1)) {
@@ -291,7 +294,7 @@ test.describe("with agents", () => {
     }
   });
 
-  test("the navigation lists the 11 views in the fixed order, and the Office view shows at the start", async ({
+  test("the navigation lists the 12 views in the fixed order, and the Office view shows at the start", async ({
     page,
   }) => {
     const rows = page
@@ -347,7 +350,7 @@ test.describe("with agents", () => {
     ).toBeVisible();
   });
 
-  test("every region is axe clean: each of the 11 views and each of the 4 agent tabs", async ({
+  test("every region is axe clean: each of the 12 views and each of the 4 agent tabs", async ({
     page,
   }) => {
     await page.getByRole("button", { name: /^Ada,/ }).click();

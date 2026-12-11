@@ -14,6 +14,7 @@ export const VIEW_NAMES: Record<MiddleView, string> = {
   notifications: "Notifications",
   safety: "Safety",
   settings: "Settings",
+  about: "About",
 };
 
 /** The views that sit apart at the bottom of the navigation region. */
@@ -21,4 +22,5 @@ export const BOTTOM_VIEWS: readonly MiddleView[] = [
   "notifications",
   "safety",
   "settings",
+  "about",
 ];

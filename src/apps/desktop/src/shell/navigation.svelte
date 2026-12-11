@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import AppMark from "$shared/ui/app-mark.svelte";
   import type { Floor } from "./building/building";
   import FloorsList from "./building/floors-list.svelte";
   import { VIEW_ICON_PATHS } from "./view-icons";
@@ -143,13 +144,7 @@
   >
     <div class="flex flex-col gap-px">
       <div class="flex items-center gap-2 px-1.5 pt-1 pb-2.5">
-        <!-- A token colour, not the mockup's orange: 0032/FR-001 allows no
-             vendor brand colour in the app's own art. -->
-        <span
-          aria-hidden="true"
-          class="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[5px] bg-acc text-xs font-bold text-acc-ink"
-          >oh</span
-        >
+        <AppMark />
         {#if !isCompact}
           <span class="min-w-0 truncate text-ui font-semibold text-fg"
             >{PRODUCT_NAME}</span

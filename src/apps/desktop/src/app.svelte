@@ -10,6 +10,7 @@
     NotReachableView,
     VersionMismatchView,
   } from "./core/connection";
+  import { AboutView } from "./modules/about";
   import { LoginStartPanel, NotAuthorizedView } from "./modules/access";
   import {
     createPanelStore,
@@ -350,6 +351,8 @@
         <NotificationsView rows={notificationRows} onopen={openNotification} />
       {:else if shownView === "safety"}
         <SafetyView controller={panel.hold} />
+      {:else if shownView === "about"}
+        <AboutView />
       {:else}
         <SettingsView store={panel} onannounce={announce} />
       {/if}
