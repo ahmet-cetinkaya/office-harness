@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: server-and-terminal
 supersedes: 0001/FR-012, 0040/FR-001, 0040/FR-007, 0002/SC-005
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-11
 ---
 
 # 0044: Archive an agent instead of deleting it
@@ -235,5 +237,18 @@ None.
 - Split: proposed 0044 archive and restore, and a later change for the Archived group and the permanent delete; kept as one, because a remove without its view and its undo must not ship alone. 7 ADDED and 3 MODIFIED requirements, 10 in all.
 
 ## Clarifications
+
+### Session 2026-12-11
+
+The owner accepted the recommended default of each open decision.
+
+- Q: Where do archived agents show? -> A: In a group row at the end of the Organization tree.
+- Q: Is a permanent delete offered only from the archive, or also on an active agent? -> A: Only from the archive.
+- Q: What happens when an agent with agents below it is archived? -> A: They are archived together, after a question that gives the count.
+- Q: What happens to the team of an archived team lead? -> A: The team goes to the archive with its lead.
+- Q: What happens to temps below an archived agent? -> A: They end as they do today and are not archived.
+- Q: What happens to a hold on an archived agent? -> A: It stays and comes back with the restore.
+- Q: Do the names of archived agents and teams stay taken? -> A: Yes, until a permanent delete.
+- Q: Are archived agents cleaned up by age or count? -> A: No; they are kept until a permanent delete.
 
 ## Deviations
