@@ -30,6 +30,9 @@ pub struct ScreenEmulator {
     parser: vt100::Parser<BellCounter>,
     scanner: QueryScanner,
     size: TerminalSize,
+    /// Every cell of the screen, text and look, as the last check of
+    /// `take_cell_change` saw it.
+    drawn_cells: String,
 }
 
 impl ScreenEmulator {
@@ -44,6 +47,7 @@ impl ScreenEmulator {
             ),
             scanner: QueryScanner::default(),
             size,
+            drawn_cells: String::new(),
         }
     }
 
@@ -67,6 +71,26 @@ impl ScreenEmulator {
     pub fn resize(&mut self, size: TerminalSize) {
         self.parser.set_size(size.rows(), size.columns());
         self.size = size;
+        // The redraw that follows a resize is measured against the resized
+        // screen, so drawing the same content again is no change.
+        self.drawn_cells = self.cells();
+    }
+
+    /// True when a cell's text or look changed since the last call: output
+    /// that only sends modes, moves the cursor, sets the title, or draws the
+    /// same content again changes nothing (0050/FR-001).
+    pub fn take_cell_change(&mut self) -> bool {
+        let cells = self.cells();
+        if cells == self.drawn_cells {
+            return false;
+        }
+        self.drawn_cells = cells;
+        true
+    }
+
+    fn cells(&self) -> String {
+        let screen = self.parser.screen();
+        screen.rows_formatted(0, screen.size().1.get()).collect()
     }
 
     #[must_use]

@@ -157,3 +157,86 @@ fn the_screen_view_holds_the_visible_rows_and_the_cursor_row() {
     assert_eq!(view.cursor_row, 2);
     assert_eq!(view.rows[view.cursor_row], "> typed");
 }
+
+/// One read of a recorded output stream, or a resize the viewer made.
+enum Recorded {
+    Output(Vec<u8>),
+    Resize(TerminalSize),
+}
+
+fn recorded_stream(text: &str) -> Vec<Recorded> {
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| match line.split(' ').collect::<Vec<_>>()[..] {
+            ["output", hex] => Recorded::Output(
+                (0..hex.len())
+                    .step_by(2)
+                    .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("hex"))
+                    .collect(),
+            ),
+            ["resize", rows, columns] => Recorded::Resize(
+                TerminalSize::new(
+                    columns.parse().expect("columns"),
+                    rows.parse().expect("rows"),
+                )
+                .expect("valid size"),
+            ),
+            _ => panic!("unknown recorded line: {line}"),
+        })
+        .collect()
+}
+
+/// Whether each read of the stream changed a cell, in order.
+fn cell_changes_of(stream: Vec<Recorded>) -> Vec<bool> {
+    let mut screen = emulator(120, 40);
+    let mut changes = Vec::new();
+    for item in stream {
+        match item {
+            Recorded::Output(bytes) => {
+                screen.process(&bytes);
+                changes.push(screen.take_cell_change());
+            }
+            Recorded::Resize(size) => screen.resize(size),
+        }
+    }
+    changes
+}
+
+#[test]
+fn an_idle_claude_answers_focus_and_pointer_without_a_change_and_a_resize_with_one() {
+    let changes = cell_changes_of(recorded_stream(include_str!(
+        "../../tests/fixtures/idle-claude.stream"
+    )));
+    // Reads 0 to 9 draw the prompt and, ten seconds after the start, clear a
+    // hint line once. Then the viewer sends focus out, focus in, and pointer
+    // moves (reads 10 to 12), resizes to 41 rows (reads 13 and 14) and back
+    // (reads 15 and 16), and sends focus out again (read 17). A resize makes
+    // the CLI lay its screen out anew: one change, which alone never makes a
+    // run of visible output (0050/FR-002).
+    let after_drawing = &changes[10..];
+    assert_eq!(
+        after_drawing,
+        [false, false, false, false, true, false, true, false],
+        "{changes:?}"
+    );
+}
+
+#[test]
+fn modes_cursor_moves_and_a_title_change_no_cell() {
+    let mut screen = emulator(80, 24);
+    screen.process(b"prompt> ");
+    assert!(screen.take_cell_change());
+    screen.process(b"\x1b[?2004h\x1b[?1004h\x1b[?25l\x1b[5;5H\x1b]0;title\x07\x1b[?25h");
+    assert!(!screen.take_cell_change());
+}
+
+#[test]
+fn drawing_the_same_text_again_changes_no_cell_but_a_new_colour_does() {
+    let mut screen = emulator(80, 24);
+    screen.process(b"\x1b[2J\x1b[Hworking");
+    assert!(screen.take_cell_change());
+    screen.process(b"\x1b[2J\x1b[Hworking");
+    assert!(!screen.take_cell_change());
+    screen.process(b"\x1b[H\x1b[31mworking\x1b[0m");
+    assert!(screen.take_cell_change());
+}

@@ -40,10 +40,11 @@ const LONG_WORK_CLI: &str = "echo ready; read line; i=0; while [ $i -lt 25 ]; do
 const SELF_WORKING_CLI: &str = "echo ready; sleep 1; i=0; while [ $i -lt 30 ]; do echo busy; \
                                 sleep 0.1; i=$((i+1)); done; sleep 30";
 const BELL_AFTER_WAIT_CLI: &str = "echo ready; sleep 1; printf '\\a'; sleep 30";
-/// Waits, redraws once, then answers a line: a line typed during the
-/// redraw's `working` reaches an agent that shows `working`.
-const REDRAW_THEN_ANSWER_CLI: &str =
-    "echo ready; sleep 1; echo redraw; read line; echo got; sleep 30";
+/// Waits, redraws three times a little apart (a run of visible output,
+/// 0050/FR-002), then answers a line: a line typed during the redraw's
+/// `working` reaches an agent that shows `working`.
+const REDRAW_THEN_ANSWER_CLI: &str = "echo ready; sleep 1; echo redraw; sleep 0.15; echo redraw; \
+                                      sleep 0.15; echo redraw; read line; echo got; sleep 30";
 /// Well under the one-second work bound, so only the input can have
 /// removed the item in this time.
 const INPUT_CLEAR_LIMIT: Duration = Duration::from_millis(300);
