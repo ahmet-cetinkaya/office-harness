@@ -203,6 +203,10 @@ fn output_after_a_quiet_period_is_reported_once_for_the_change_not_for_each_chun
     );
 }
 
+/// Unix only: the Windows pseudoconsole draws the screen itself, so a clear
+/// of the screen can reach the reader as new rows. The recorded stream test
+/// of the screen copy covers the rule on every system.
+#[cfg(unix)]
 #[test]
 fn an_idle_child_that_only_redraws_stays_quiet() {
     let folder = TempDir::new().expect("temp folder");

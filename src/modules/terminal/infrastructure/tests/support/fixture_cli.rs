@@ -103,12 +103,14 @@ fn wait_for_file(path: &str) {
     }
 }
 
-/// Writes, stays quiet until the first file exists, writes three lines a
+/// Writes, stays quiet until the first file exists, writes six lines a
 /// little apart, like a working CLI, stays quiet until the second file exists, and exits with code 0.
 fn pause_resume(first_release: &str, second_release: &str) {
     announce("ONE\n");
     wait_for_file(first_release);
-    for line in ["TWO\n", "THREE\n", "FOUR\n"] {
+    // Six lines, so a slow reader that takes two in one read still sees a
+    // run of three separate outputs.
+    for line in ["TWO\n", "THREE\n", "FOUR\n", "FIVE\n", "SIX\n", "SEVEN\n"] {
         announce(line);
         thread::sleep(WORK_LINE_GAP);
     }
