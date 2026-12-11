@@ -38,7 +38,7 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 
 ## Keyboard shortcuts
 
-Every shortcut can be changed in Settings, under Shortcuts. Choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+digit` defaults take the digit-argument keys (`Alt+0` to `Alt+9`) away from shells such as bash inside agents; you can change them in Settings > Shortcuts.
+Every shortcut can be changed in Settings, under Shortcuts. Open "Show all shortcuts", which also says how many shortcuts you changed, choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+digit` defaults take the digit-argument keys (`Alt+0` to `Alt+9`) away from shells such as bash inside agents; you can change them in Settings > Shortcuts.
 
 | Action                               | Linux and Windows  | macOS              |
 | ------------------------------------ | ------------------ | ------------------ |
@@ -82,7 +82,7 @@ The server stores the changes as the setting `app_shortcuts`: a JSON object from
 
 A selection starts at the terminal cursor. While a CLI shows a full-screen view, `Shift` with the arrows goes to the CLI. `Ctrl+C` stays the interrupt key. These keys cannot be an app shortcut. Copy and paste use the system clipboard through the app, so the webview asks no paste question. On Windows, `cmd.exe` and the default PowerShell edit mode can ignore `^W`; there `Ctrl+Backspace` deletes nothing.
 
-**Appearance.** Settings, under Terminal appearance, sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
+**Appearance.** Settings, under Terminal appearance, shows the current values. "Edit appearance…" opens a dialog that sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
 
 ## Needs you
 
