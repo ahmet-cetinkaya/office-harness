@@ -1,6 +1,6 @@
 # Requirements checklist: 0050
 
-Checked on 2026-12-12 against `SPEC.md` (status: draft, shape: small).
+Checked on 2026-12-12 against `SPEC.md` (status: approved, shape: small).
 
 ## Content quality
 

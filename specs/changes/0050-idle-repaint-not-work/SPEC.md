@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: small
 capability: server-and-terminal
 supersedes:
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-12
 ---
 
 # 0050: Idle repaint is not work
