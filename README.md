@@ -80,9 +80,9 @@ The server stores the changes as the setting `app_shortcuts`: a JSON object from
 | Select to line start / end     | `Shift+Home` / `Shift+End`                         | `Cmd+Shift+Left` / `Cmd+Shift+Right` too   | nothing                                             |
 | Copy / paste / select all      | `Ctrl+Shift+C` / `Ctrl+Shift+V` / `Ctrl+Shift+A`   | `Cmd+C` / `Cmd+V` / `Cmd+A`                | the pasted text only                                |
 
-A selection starts at the terminal cursor. While a CLI shows a full-screen view, `Shift` with the arrows goes to the CLI. `Ctrl+C` stays the interrupt key. These keys cannot be an app shortcut.
+A selection starts at the terminal cursor. While a CLI shows a full-screen view, `Shift` with the arrows goes to the CLI. `Ctrl+C` stays the interrupt key. These keys cannot be an app shortcut. Copy and paste use the system clipboard through the app, so the webview asks no paste question. On Windows, `cmd.exe` and the default PowerShell edit mode can ignore `^W`; there `Ctrl+Backspace` deletes nothing.
 
-**Appearance.** Settings, under Terminal appearance, sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
+**Appearance.** Settings, under Terminal appearance, sets the font family, the text size (8 to 32 px), the line height (1.0 to 2.0), and the cursor shape (block, underline, or bar) of every terminal. A saved change applies at once to the open terminals of that window; another open window uses it when it opens again. The server stores it as the setting `terminal_appearance`, for example `{"font_size": 14, "cursor_style": "bar"}`; a field that is not there keeps its default.
 
 ## Needs you
 
