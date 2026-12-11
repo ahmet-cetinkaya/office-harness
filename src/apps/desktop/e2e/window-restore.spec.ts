@@ -12,6 +12,7 @@ import {
   openWindow,
   projectSwitcher,
 } from "./support/window-fixtures";
+import { chooseOption } from "./support/choice-field";
 
 const ALPHA = { id: "project-alpha", name: "Alpha", folder: "/work/alpha" };
 const BETA = { id: "project-beta", name: "Beta", folder: "/work/beta" };
@@ -89,7 +90,7 @@ async function leaveInState(page: Page, state: ClosedState): Promise<string> {
   const browse = state.shown === "Tasks" ? state.restoredView : state.shown;
   await openView(page, browse);
   if (state.project !== null) {
-    await projectSwitcher(page).selectOption({ label: state.project.name });
+    await chooseOption(projectSwitcher(page), { label: state.project.name });
   }
   const control = itemsOf(page, browse).getByRole("button", {
     name: new RegExp(`^${state.agentName},`),
@@ -135,7 +136,8 @@ for (const [index, state] of CLOSED_STATES.entries()) {
         .getByRole("tablist", { name: "Agent parts" })
         .getByRole("tab", { name: state.tab }),
     ).toHaveAttribute("aria-selected", "true", { timeout: RESTORE_BUDGET_MS });
-    await expect(projectSwitcher(reopened)).toHaveValue(
+    await expect(projectSwitcher(reopened)).toHaveAttribute(
+      "data-value",
       state.project?.id ?? "",
       { timeout: RESTORE_BUDGET_MS },
     );

@@ -30,6 +30,7 @@ import {
   projectSwitcher,
   SECOND_MS,
 } from "./support/window-fixtures";
+import { chooseOption } from "./support/choice-field";
 
 const SAMPLES = 10;
 const NEEDS_YOU_SAMPLES = 20;
@@ -358,7 +359,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
         ceoOffice.locator(`[data-agent-id="${CEO_ID}"]`),
       ).toHaveCount(1);
 
-      await projectSwitcher(page).selectOption({ label: "Beta" });
+      await chooseOption(projectSwitcher(page), { label: "Beta" });
       await expect(ceoFloor).toContainText(
         "The CEO is outside the project choice or the search.",
       );

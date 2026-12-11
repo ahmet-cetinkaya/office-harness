@@ -8,6 +8,7 @@ import {
   expectNoViolations,
   openWindow,
 } from "./support/window-fixtures";
+import { chooseOption } from "./support/choice-field";
 
 // Spaces and letters outside ASCII, so the field shows the path unchanged.
 const PICKED = "/home/person/my projects/çalışma";
@@ -104,9 +105,10 @@ const FORMS: FolderForm[] = [
         "New schedule",
         "New schedule",
       );
-      await form
-        .getByLabel("Target kind", { exact: true })
-        .selectOption("new_temp");
+      await chooseOption(
+        form.getByLabel("Target kind", { exact: true }),
+        "new_temp",
+      );
       return form;
     },
     fillRest: async (form) => {

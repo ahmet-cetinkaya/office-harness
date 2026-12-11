@@ -9,6 +9,7 @@ import {
   type OfficeSeed,
 } from "./support/mock-core";
 import { navigationRow, openView } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const KEY = "code_editor";
@@ -96,13 +97,13 @@ test.describe("the Code editor setting (0043)", () => {
   test("saves a preset and another program", async ({ page }) => {
     const section = await openSettings(page);
     const editor = section.getByLabel("Code editor", { exact: true });
-    await expect(editor).toHaveValue("");
+    await expect(editor).toHaveAttribute("data-value", "");
 
-    await editor.selectOption("zed");
+    await chooseOption(editor, "zed");
     await section.getByRole("button", { name: "Save" }).click();
     await expect(section.getByText("Code editor was saved.")).toBeVisible();
 
-    await editor.selectOption("custom");
+    await chooseOption(editor, "custom");
     await section.getByLabel("Program").fill("/opt/edit/bin/edit");
     await section.getByRole("button", { name: "Save" }).click();
     await expect(section.getByText("Code editor was saved.")).toBeVisible();
@@ -118,7 +119,7 @@ test.describe("the Code editor setting (0043)", () => {
     });
     await expect(
       section.getByLabel("Code editor", { exact: true }),
-    ).toHaveValue("custom");
+    ).toHaveAttribute("data-value", "custom");
     await expect(section.getByLabel("Program")).toHaveValue(
       "/opt/edit/bin/edit",
     );

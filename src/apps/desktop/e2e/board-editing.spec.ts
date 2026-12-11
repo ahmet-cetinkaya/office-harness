@@ -29,6 +29,7 @@ import {
   sentFields,
   titleButton,
 } from "./support/board-page";
+import { chooseOption } from "./support/choice-field";
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
@@ -89,13 +90,13 @@ test("the keyboard alone edits the title, note, project, assignee, and column of
   await second.keyboard.press("Escape");
 
   await editByKeyboard("Fix it for good", (dialog) =>
-    dialog.getByLabel("Project").selectOption({ label: "Docs" }),
+    chooseOption(dialog.getByLabel("Project"), { label: "Docs" }),
   );
   await sendCardToSecondWindow(page, second, "Fix it for good");
   await expect(second.getByText("Project: Docs")).toBeVisible(inSecondWindow);
 
   await editByKeyboard("Fix it for good", (dialog) =>
-    dialog.getByLabel("Assignee").selectOption({ label: "Ada" }),
+    chooseOption(dialog.getByLabel("Assignee"), { label: "Ada" }),
   );
   await sendCardToSecondWindow(page, second, "Fix it for good");
   await expect(second.getByText("Assigned to: Ada")).toBeVisible(
@@ -103,7 +104,7 @@ test("the keyboard alone edits the title, note, project, assignee, and column of
   );
 
   await editByKeyboard("Fix it for good", (dialog) =>
-    dialog.getByLabel("Column").selectOption("blocked"),
+    chooseOption(dialog.getByLabel("Column"), "blocked"),
   );
   await sendCardToSecondWindow(page, second, "Fix it for good");
   await expect(
@@ -322,9 +323,9 @@ test("10 edits and 10 deletes each reach the live region with the title and the 
     await page.keyboard.press("F2");
     const dialog = page.getByRole("dialog", { name: "Edit card" });
     await dialog.getByLabel("Title").fill(`Edited ${index}`);
-    await dialog
-      .getByLabel("Assignee")
-      .selectOption({ label: index % 2 === 0 ? "Ada" : "Bob" });
+    await chooseOption(dialog.getByLabel("Assignee"), {
+      label: index % 2 === 0 ? "Ada" : "Bob",
+    });
     await dialog.getByRole("button", { name: "Save changes" }).click();
     await expect
       .poll(async () => (await announcements(page)).at(-1), {
@@ -391,23 +392,23 @@ test("with 3 projects, 10 cards in each and 5 with no project, each pick shows e
   await expect.poll(shown).toBe(cards.length);
 
   for (const projectId of projectIds) {
-    await picker.selectOption(projectId);
+    await chooseOption(picker, projectId);
     await expect.poll(shown).toBe(CARDS_PER_PROJECT);
     expect(await columnCountsSum()).toBe(CARDS_PER_PROJECT);
     await expect(page.getByRole("button", { name: /^none \d+$/ })).toHaveCount(
       0,
     );
   }
-  await picker.selectOption("");
+  await chooseOption(picker, "");
   await expect.poll(shown).toBe(cards.length);
   expect(await columnCountsSum()).toBe(cards.length);
 
-  await picker.selectOption(DOCS.id);
+  await chooseOption(picker, DOCS.id);
   for (let trial = 1; trial <= HIDDEN_TRIALS; trial += 1) {
     await page.getByRole("button", { name: "New card" }).click();
     const dialog = page.getByRole("dialog", { name: "New card" });
     await dialog.getByLabel("Title").fill(`Elsewhere ${trial}`);
-    await dialog.getByLabel("Project").selectOption(SITE.id);
+    await chooseOption(dialog.getByLabel("Project"), SITE.id);
     await dialog.getByRole("button", { name: "Save card" }).click();
     await expect(dialog).toBeHidden();
     await expect(
@@ -430,7 +431,7 @@ test("a project that is deleted while the form is open refuses the save with the
   await chooseAction(page, "Fix it", "Edit");
   const dialog = page.getByRole("dialog", { name: "Edit card" });
   await dialog.getByLabel("Title").fill("Fix it again");
-  await dialog.getByLabel("Project").selectOption(SITE.id);
+  await chooseOption(dialog.getByLabel("Project"), SITE.id);
   await page.evaluate(
     (id) => window.__mockCore.board.deleteProjectElsewhere(id),
     SITE.id,
@@ -462,7 +463,7 @@ test("an assignee that is deleted while the form is open refuses the save with t
 
   await chooseAction(page, "Fix it", "Edit");
   const dialog = page.getByRole("dialog", { name: "Edit card" });
-  await dialog.getByLabel("Assignee").selectOption(BOB.id);
+  await chooseOption(dialog.getByLabel("Assignee"), BOB.id);
   await page.evaluate(
     (id) => window.__mockCore.board.deleteAgentElsewhere(id),
     BOB.id,
@@ -530,13 +531,14 @@ test("a pick made in the scene is the board's pick (0029/FR-007)", async ({
   await openView(page, "Agents");
   await openView(page, "Office");
 
-  await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
+  await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
   await openView(page, "Tasks");
 
   await expect(
     page.getByRole("heading", { name: "Tasks", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Project", { exact: true })).toHaveAttribute(
+    "data-value",
     DOCS.id,
   );
   await expect(titleButton(page, "Docs card")).toBeVisible();
@@ -554,7 +556,7 @@ test.describe("focus", () => {
     page,
   }) => {
     await openBoard(page, THREE, { projects: PROJECTS });
-    await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
+    await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
 
     for (const [title, focused] of [
       ["Second", titleButton(page, "Third")],
@@ -564,7 +566,7 @@ test.describe("focus", () => {
       await titleButton(page, title).focus();
       await page.keyboard.press("F2");
       const dialog = page.getByRole("dialog", { name: "Edit card" });
-      await dialog.getByLabel("Project").selectOption(SITE.id);
+      await chooseOption(dialog.getByLabel("Project"), SITE.id);
       await dialog.getByRole("button", { name: "Save changes" }).click();
       await expect(titleButton(page, title)).toHaveCount(0);
       await expect(focused).toBeFocused();
@@ -763,15 +765,17 @@ test("a pick in the board is the pick of the panel's switcher and the other way 
     },
   );
 
-  await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
+  await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
   await openView(page, "Agents");
-  await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Project", { exact: true })).toHaveAttribute(
+    "data-value",
     DOCS.id,
   );
 
-  await page.getByLabel("Project", { exact: true }).selectOption(SITE.id);
+  await chooseOption(page.getByLabel("Project", { exact: true }), SITE.id);
   await openView(page, "Tasks");
-  await expect(page.getByLabel("Project", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Project", { exact: true })).toHaveAttribute(
+    "data-value",
     SITE.id,
   );
   await expect(page.getByText("This project has no cards.")).toBeVisible();
@@ -782,13 +786,16 @@ test("a new card starts in the picked project, and a card saved under another pr
 }) => {
   await openBoard(page, [], { projects: PROJECTS });
   await recordAnnouncements(page);
-  await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
+  await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
 
   await page.getByRole("button", { name: "New card" }).click();
   const dialog = page.getByRole("dialog", { name: "New card" });
-  await expect(dialog.getByLabel("Project")).toHaveValue(DOCS.id);
+  await expect(dialog.getByLabel("Project")).toHaveAttribute(
+    "data-value",
+    DOCS.id,
+  );
   await dialog.getByLabel("Title").fill("Elsewhere");
-  await dialog.getByLabel("Project").selectOption(SITE.id);
+  await chooseOption(dialog.getByLabel("Project"), SITE.id);
   await dialog.getByRole("button", { name: "Save card" }).click();
 
   await expect(dialog).toBeHidden();
@@ -810,7 +817,7 @@ test("the cap refusal says that the board holds the cap in all projects (0029/FR
     projectId: SITE.id,
   }));
   await openBoard(page, cards, { projects: PROJECTS });
-  await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
+  await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
 
   await page.getByRole("button", { name: "New card" }).click();
   const dialog = page.getByRole("dialog", { name: "New card" });

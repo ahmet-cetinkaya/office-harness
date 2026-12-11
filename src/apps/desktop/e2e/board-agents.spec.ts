@@ -17,6 +17,7 @@ import {
   titleButton,
 } from "./support/board-page";
 import { openAgentTab, openView } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
@@ -147,7 +148,7 @@ test("an agent's change that takes a card out of the picked project is not annou
   );
   await recordAnnouncements(page);
   const planId = await cardIdOf(page, "Plan");
-  await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
+  await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
 
   await page.evaluate(
     ([id, projectId]) =>

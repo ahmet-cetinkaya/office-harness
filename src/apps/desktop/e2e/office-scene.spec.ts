@@ -15,6 +15,7 @@ import {
   openView,
   shownView,
 } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -249,13 +250,13 @@ test("the switcher shows one project's desks and All projects brings the rest ba
 }) => {
   await openScene(page);
 
-  await page.getByLabel("Project", { exact: true }).selectOption({
+  await chooseOption(page.getByLabel("Project", { exact: true }), {
     label: "Site",
   });
   await expect(desks(page)).toHaveCount(2);
   await expect(desks(page).filter({ hasText: "Cy" })).toHaveCount(0);
 
-  await page.getByLabel("Project", { exact: true }).selectOption({
+  await chooseOption(page.getByLabel("Project", { exact: true }), {
     label: "All projects",
   });
   await expect(desks(page)).toHaveCount(4);
@@ -821,7 +822,7 @@ test.describe("T4: return and restore", () => {
         trial % 2 === 0
           ? ["Site", "Ada, project Site, working"]
           : ["Api", "Cy, project Api, waiting for input"];
-      await page.getByLabel("Project", { exact: true }).selectOption({
+      await chooseOption(page.getByLabel("Project", { exact: true }), {
         label: projectLabel,
       });
       const row = page
@@ -841,7 +842,9 @@ test.describe("T4: return and restore", () => {
 
       // The panel's choice and selection are exactly the scene-open ones.
       expect(
-        await page.getByLabel("Project", { exact: true }).inputValue(),
+        await page
+          .getByLabel("Project", { exact: true })
+          .getAttribute("data-value"),
       ).toBe(projectLabel === "Site" ? "project-site" : "project-api");
       await expect(
         page

@@ -12,6 +12,7 @@ import {
   type TemplateSeed,
 } from "./support/mock-core";
 import { navigationRow, openView, openAgentTab } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const WORK_FOLDER = "/work/office";
@@ -221,7 +222,7 @@ async function buildAgentTemplate(page: Page, name: string) {
   await dialog.getByLabel("Agent: name pattern").fill("ceo");
   await dialog.getByLabel("Agent: command").fill("claude");
   await dialog.getByLabel("Agent: working folder").fill(WORK_FOLDER);
-  await dialog.getByLabel("Agent: role").selectOption("ceo");
+  await chooseOption(dialog.getByLabel("Agent: role"), "ceo");
   await activate(page, dialog.getByRole("button", { name: "Save template" }));
   await expect(dialog).toBeHidden();
 }
@@ -230,7 +231,7 @@ async function buildTeamTemplate(page: Page, name: string) {
   await activateButton(page, "New template");
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill(name);
-  await dialog.getByLabel("Kind").selectOption("team");
+  await chooseOption(dialog.getByLabel("Kind"), "team");
   await dialog.getByLabel("Lead: command").fill("claude");
   await dialog.getByLabel("Lead: working folder").fill(WORK_FOLDER);
   await dialog.getByLabel("Member entry 1: command").fill("claude");
@@ -248,7 +249,7 @@ test("builds a team template with a lead and a member entry", async ({
 
   await activateButton(page, "New template");
   const dialog = page.getByRole("dialog", { name: "New template" });
-  await dialog.getByLabel("Kind").selectOption("team");
+  await chooseOption(dialog.getByLabel("Kind"), "team");
   await expect(dialog.getByLabel("Lead: name pattern")).toHaveValue(
     "{team}-lead",
   );
@@ -277,7 +278,7 @@ test("a team template over the limit is refused with its reason", async ({
   await activateButton(page, "New template");
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill("Huge");
-  await dialog.getByLabel("Kind").selectOption("team");
+  await chooseOption(dialog.getByLabel("Kind"), "team");
   await dialog.getByLabel("Lead: command").fill("claude");
   await dialog.getByLabel("Member entry 1: command").fill("claude");
   await dialog.getByLabel("Member entry 1: count").fill("50");
@@ -297,7 +298,7 @@ async function createFromTemplate(
 ) {
   await activateButton(page, "Create from template");
   const dialog = page.getByRole("dialog", { name: "Create from template" });
-  await dialog.getByLabel("Template").selectOption({ label: templateLabel });
+  await chooseOption(dialog.getByLabel("Template"), { label: templateLabel });
   if (teamName !== null) {
     await dialog.getByLabel("Team name").fill(teamName);
   }
@@ -354,9 +355,9 @@ test("a taken team name creates nothing and every reason shows as text", async (
 
   await activateButton(page, "Create from template");
   const dialog = page.getByRole("dialog", { name: "Create from template" });
-  await dialog
-    .getByLabel("Template")
-    .selectOption({ label: "Squad (Team template)" });
+  await chooseOption(dialog.getByLabel("Template"), {
+    label: "Squad (Team template)",
+  });
   await dialog.getByLabel("Team name").fill("api");
   await activate(page, dialog.getByRole("button", { name: "Create team" }));
 
@@ -699,7 +700,7 @@ test("a member entry's own worktree box is set by keyboard, saved with the templ
   await activateButton(page, "New template");
   const dialog = page.getByRole("dialog", { name: "New template" });
   await dialog.getByLabel("Template name").fill("Squad");
-  await dialog.getByLabel("Kind").selectOption("team");
+  await chooseOption(dialog.getByLabel("Kind"), "team");
   await dialog.getByLabel("Lead: command").fill("claude");
   await dialog.getByLabel("Lead: working folder").fill(WORK_FOLDER);
   await dialog.getByLabel("Member entry 1: command").fill("claude");
@@ -732,9 +733,9 @@ test("a member entry's own worktree box is set by keyboard, saved with the templ
   await openView(page, "Team");
   await activateButton(page, "Create from template");
   const create = page.getByRole("dialog", { name: "Create from template" });
-  await create
-    .getByLabel("Template")
-    .selectOption({ label: "Squad (Team template)" });
+  await chooseOption(create.getByLabel("Template"), {
+    label: "Squad (Team template)",
+  });
   await expect(create.getByText("Own worktree")).toHaveCount(2);
   await expect(create.getByText("yes", { exact: true })).toHaveCount(1);
   await expectNoSeriousViolations(page);
@@ -786,9 +787,9 @@ test("a team whose members choose an own worktree outside a repository creates n
 
   await activateButton(page, "Create from template");
   const dialog = page.getByRole("dialog", { name: "Create from template" });
-  await dialog
-    .getByLabel("Template")
-    .selectOption({ label: "Squad (Team template)" });
+  await chooseOption(dialog.getByLabel("Template"), {
+    label: "Squad (Team template)",
+  });
   await dialog.getByLabel("Team name").fill("api");
   await activate(page, dialog.getByRole("button", { name: "Create team" }));
 

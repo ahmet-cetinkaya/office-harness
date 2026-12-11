@@ -7,6 +7,18 @@ export function cn(...classValues: ClassValue[]): string {
   return twMerge(clsx(classValues));
 }
 
+/** Component props without the render-delegation snippet `child`. */
+export type WithoutChild<T> = T extends { child?: unknown }
+  ? Omit<T, "child">
+  : T;
+
+/** Component props without the `children` snippet. */
+export type WithoutChildren<T> = T extends { children?: unknown }
+  ? Omit<T, "children">
+  : T;
+
+export type WithoutChildrenOrChild<T> = WithoutChildren<WithoutChild<T>>;
+
 const TIMESTAMP_FORMAT = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeStyle: "medium",

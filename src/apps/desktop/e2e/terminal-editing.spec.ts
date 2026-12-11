@@ -9,6 +9,7 @@ import {
 } from "./support/mock-core";
 import { openView } from "./support/navigation";
 import { expectNoViolations } from "./support/window-fixtures";
+import { chooseOption } from "./support/choice-field";
 
 const AGENT_ID = "11111111-2222-4333-8444-555555555555";
 const RENDERED_ROWS = ".xterm-rows";
@@ -104,7 +105,7 @@ test("a saved appearance applies to the open terminal at once and a reset return
   await section.getByLabel("Font family").fill("Courier New");
   await section.getByLabel("Text size in pixels").fill("16");
   await section.getByLabel("Line height").fill("1");
-  await section.getByLabel("Cursor shape").selectOption("bar");
+  await chooseOption(section.getByLabel("Cursor shape"), "bar");
   await section.getByRole("button", { name: "Save" }).click();
 
   await expect(section.getByRole("status")).toHaveText(

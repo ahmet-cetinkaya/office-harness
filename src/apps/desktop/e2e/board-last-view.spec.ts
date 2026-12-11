@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { installMockCore } from "./support/mock-core";
 import { openView } from "./support/navigation";
+import { chooseOption } from "./support/choice-field";
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
 const OFFICE = {
@@ -113,7 +114,7 @@ test("a project picked in the board is stored in the last view with the view tha
   ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
-  await page.getByLabel("Project", { exact: true }).selectOption(DOCS.id);
+  await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
   await page.waitForTimeout(WRITE_WINDOW_MS);
 
   const written = await writtenLastViews(page);
