@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import type { ConfirmationText } from "../services/confirmations";
 
   interface Props {
@@ -23,7 +24,7 @@
 <Dialog title={text.title} onclose={oncancel} initialFocus={cancelButton}>
   {@render announcer?.()}
   <p class="text-mut">{text.body} Press Escape to cancel.</p>
-  <div class="flex flex-wrap gap-3">
+  <DialogFooter>
     <Button
       variant={text.isDestructive ? "danger" : "primary"}
       onclick={onconfirm}
@@ -33,5 +34,5 @@
     <Button variant="secondary" onclick={oncancel} bind:element={cancelButton}>
       Cancel
     </Button>
-  </div>
+  </DialogFooter>
 </Dialog>

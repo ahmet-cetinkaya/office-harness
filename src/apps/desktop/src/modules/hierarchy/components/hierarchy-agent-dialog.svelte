@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import FolderField from "$shared/ui/folder-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -70,9 +71,9 @@
     {#if failure !== null}
       <FailureMessage lead="The agent was not created." message={failure} />
     {/if}
-    <div class="flex flex-wrap gap-3">
+    <DialogFooter>
       <Button type="submit" disabled={isBusy}>Create agent</Button>
       <Button variant="secondary" onclick={onclose}>Cancel</Button>
-    </div>
+    </DialogFooter>
   </form>
 </Dialog>

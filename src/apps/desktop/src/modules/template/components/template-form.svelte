@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -106,8 +107,8 @@
   {#if failure !== null}
     <FailureMessage lead="The template was not saved." message={failure} />
   {/if}
-  <div class="flex flex-wrap gap-3">
+  <DialogFooter>
     <Button type="submit" disabled={isBusy}>Save template</Button>
     <Button variant="secondary" onclick={onclose}>Cancel</Button>
-  </div>
+  </DialogFooter>
 </form>

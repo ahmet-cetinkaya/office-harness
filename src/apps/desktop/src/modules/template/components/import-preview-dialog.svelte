@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { visibleText } from "../../agent";
   import type { ImportPreviewEntry } from "../models/template";
@@ -55,12 +56,12 @@
   {#if failure !== null}
     <FailureMessage lead="The templates were not saved." message={failure} />
   {/if}
-  <div class="flex flex-wrap gap-3">
+  <DialogFooter>
     <Button disabled={isBusy} onclick={onconfirm}>
       Save {entries.length === 1
         ? "this template"
         : `these ${entries.length} templates`}
     </Button>
     <Button variant="secondary" onclick={oncancel}>Cancel</Button>
-  </div>
+  </DialogFooter>
 </Dialog>

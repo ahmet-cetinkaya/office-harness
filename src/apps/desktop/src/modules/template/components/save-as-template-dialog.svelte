@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { draftOfAgentBody, type FormStart } from "../models/template-form";
   import type { TemplateController } from "../state/template-controller";
@@ -52,7 +53,10 @@
       lead="The agent could not be read."
       message={phase.message}
     />
-    <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
+    <DialogFooter
+      ><Button variant="secondary" onclick={onclose}>Close</Button
+      ></DialogFooter
+    >
   {:else}
     <TemplateForm
       start={phase.start}

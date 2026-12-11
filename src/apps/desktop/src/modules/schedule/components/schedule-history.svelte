@@ -2,6 +2,7 @@
 <script lang="ts">
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import {
     changeText,
@@ -80,6 +81,9 @@
         {/each}
       </ul>
     {/if}
-    <div><Button variant="secondary" onclick={onclose}>Close</Button></div>
+    <DialogFooter
+      ><Button variant="secondary" onclick={onclose}>Close</Button
+      ></DialogFooter
+    >
   </div>
 </Dialog>

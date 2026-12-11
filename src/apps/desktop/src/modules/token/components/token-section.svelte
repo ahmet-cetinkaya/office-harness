@@ -3,6 +3,7 @@
   import { onMount, tick } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import Dialog from "$shared/ui/dialog.svelte";
+  import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import SettingsCard from "$shared/ui/settings-card.svelte";
   import {
@@ -78,7 +79,7 @@
     initialFocus={cancelButton}
   >
     <p class="text-mut">{REGENERATE_CONSEQUENCE} Press Escape to cancel.</p>
-    <div class="flex flex-wrap gap-3">
+    <DialogFooter>
       <Button variant="danger" onclick={confirm}>Regenerate token</Button>
       <Button
         variant="secondary"
@@ -87,6 +88,6 @@
       >
         Cancel
       </Button>
-    </div>
+    </DialogFooter>
   </Dialog>
 {/if}

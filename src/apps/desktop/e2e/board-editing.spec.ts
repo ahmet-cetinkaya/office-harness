@@ -864,7 +864,10 @@ test("the edit form, the delete confirmation, and the card details are axe clean
     await expect(details.getByText("Changed by you")).toBeVisible();
     await expectNoSeriousViolations(page);
     await expectNoSidewaysScroll(page, details);
-    await details.getByRole("button", { name: "Close" }).click();
+    await details
+      .locator("[data-dialog-footer]")
+      .getByRole("button", { name: "Close" })
+      .click();
   }
 });
 

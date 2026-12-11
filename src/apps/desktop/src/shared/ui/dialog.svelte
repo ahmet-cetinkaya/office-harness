@@ -9,6 +9,7 @@
     initialFocus?: HTMLElement | null;
     /** "wide" is for a dialog that holds a working view, such as a file tree. */
     size?: "normal" | "wide";
+    /** The body; its actions go in a `DialogFooter` at its end (0045). */
     children: Snippet;
   }
 
@@ -25,10 +26,30 @@
     normal: "w-[min(32rem,calc(100vw-2rem))]",
     wide: "h-[calc(100dvh-2rem)] w-[min(72rem,calc(100vw-2rem))]",
   };
+  const CLOSE_ICON_PATH = "M5 5l10 10M15 5L5 15";
+  const FOCUSABLE =
+    "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
   const uid = $props.id();
   const titleId = `${uid}-title`;
   let dialog = $state<HTMLDialogElement | null>(null);
+  let body = $state<HTMLDivElement | null>(null);
+  /** True while the body scrolls and holds no control (0045/FR-010). */
+  let isBodyFocusable = $state(false);
+
+  function firstControl(): HTMLElement | null {
+    return body?.querySelector<HTMLElement>(FOCUSABLE) ?? null;
+  }
+
+  // The footer stays in view over the end of the body, so a control or a
+  // message that scrolls into view stops above it (0045/FR-005).
+  function fitBodyToFooter(): void {
+    if (body === null) return;
+    const footer = body.querySelector<HTMLElement>("[data-dialog-footer]");
+    body.style.scrollPaddingBottom = `${footer?.offsetHeight ?? 0}px`;
+    const isScrolling = body.scrollHeight > body.clientHeight;
+    isBodyFocusable = isScrolling && firstControl() === null;
+  }
 
   // showModal makes the page behind the dialog inert, so Tab stays inside it.
   // The component is mounted only while the dialog is open, so its removal
@@ -36,7 +57,17 @@
   onMount(() => {
     const opener = document.activeElement;
     dialog?.showModal();
+    // showModal focuses the first control, which is now Close; the first
+    // focus belongs to the body (0045/FR-009).
+    if (initialFocus === null) firstControl()?.focus();
+    fitBodyToFooter();
+    const resizes = new ResizeObserver(fitBodyToFooter);
+    if (body !== null) {
+      resizes.observe(body);
+      if (body.firstElementChild) resizes.observe(body.firstElementChild);
+    }
     return () => {
+      resizes.disconnect();
       // Later, so that the dialog has left the page by the time focus moves.
       queueMicrotask(() => {
         if (opener instanceof HTMLElement) opener.focus();
@@ -54,16 +85,48 @@
   }
 </script>
 
+<!-- When the window is too short for the header, the footer, and some body,
+the whole dialog scrolls as one (0045/FR-003). -->
 <dialog
   bind:this={dialog}
   aria-labelledby={titleId}
   oncancel={closeOnEscape}
-  class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-lg border border-line bg-s1 p-[18px] text-fg`}
+  class={`m-auto max-h-[calc(100dvh-2rem)] ${SIZE_CLASS[size]} overflow-y-auto rounded-lg border border-line bg-s1 text-fg`}
 >
-  <div class={`flex flex-col gap-3 ${size === "wide" ? "h-full" : ""}`}>
-    <h2 id={titleId} class="text-[17px] font-[650] [overflow-wrap:anywhere]">
-      {title}
-    </h2>
-    {@render children()}
+  <div class="flex h-full max-h-[calc(100dvh-2rem-2px)] flex-col">
+    <div class="flex shrink-0 items-start gap-3 px-[18px] pt-[18px] pb-3">
+      <h2
+        id={titleId}
+        class="flex-1 text-[17px] font-[650] [overflow-wrap:anywhere]"
+      >
+        {title}
+      </h2>
+      <button
+        type="button"
+        class="-mt-0.5 -mr-1 grid size-7 shrink-0 place-items-center rounded-md text-mut hover:bg-s2 hover:text-fg"
+        onclick={onclose}
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          class="h-4 w-4 fill-none stroke-current stroke-[1.8]"
+          stroke-linecap="round"
+        >
+          <path d={CLOSE_ICON_PATH} />
+        </svg>
+        <span class="sr-only">Close</span>
+      </button>
+    </div>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      bind:this={body}
+      data-dialog-body
+      role={isBodyFocusable ? "region" : undefined}
+      aria-labelledby={isBodyFocusable ? titleId : undefined}
+      tabindex={isBodyFocusable ? 0 : undefined}
+      class={`flex min-h-20 flex-1 flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] ${size === "wide" ? "h-full" : ""}`}
+    >
+      {@render children()}
+    </div>
   </div>
 </dialog>
