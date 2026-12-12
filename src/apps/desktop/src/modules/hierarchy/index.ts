@@ -18,7 +18,6 @@ export {
 } from "./components/subtree-action-dialog.svelte";
 export { default as HierarchyAgentDialog } from "./components/hierarchy-agent-dialog.svelte";
 export { default as TeamFormDialog } from "./components/team-form-dialog.svelte";
-export { default as HierarchyView } from "./views/hierarchy-view.svelte";
 export type {
   HierarchyTree,
   HierarchyTreeAgent,

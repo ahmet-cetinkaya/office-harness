@@ -44,21 +44,12 @@ describe("the default keys", () => {
     },
   );
 
-  test("Linux and Windows use Alt with a digit for the agents and Ctrl+Shift for the rest", () => {
+  test("Linux and Windows use Alt+0 to leave the terminal and Ctrl+Shift for the rest", () => {
     const labels = resolveBindings({}, false).map((binding) => binding.label);
     expect(labels).toEqual([
       "Alt+0",
       "F6",
       "Shift+F6",
-      "Alt+1",
-      "Alt+2",
-      "Alt+3",
-      "Alt+4",
-      "Alt+5",
-      "Alt+6",
-      "Alt+7",
-      "Alt+8",
-      "Alt+9",
       "Ctrl+Shift+K",
       "Ctrl+Shift+J",
       "Ctrl+Shift+H",
@@ -68,7 +59,6 @@ describe("the default keys", () => {
   test("macOS uses Cmd, which never reaches a terminal", () => {
     const labels = resolveBindings({}, true).map((binding) => binding.label);
     expect(labels).toContain("Cmd+0");
-    expect(labels).toContain("Cmd+9");
     expect(labels).toContain("Cmd+K");
     expect(labels).toContain("Cmd+J");
     expect(labels).toContain("Cmd+Shift+H");
@@ -78,8 +68,7 @@ describe("the default keys", () => {
 describe("pressedAppShortcut", () => {
   const bindings = resolveBindings({}, false);
 
-  test("finds the agent, switcher, jump, and hold keys", () => {
-    expect(pressedAppShortcut(pressed("Alt+3"), bindings)?.position).toBe(3);
+  test("finds the switcher, jump, and hold keys", () => {
     expect(pressedAppShortcut(pressed("Ctrl+Shift+K"), bindings)?.kind).toBe(
       "switcher",
     );
@@ -92,7 +81,14 @@ describe("pressedAppShortcut", () => {
   });
 
   test("leaves the focus and region keys and other keys alone", () => {
-    for (const text of ["Alt+0", "F6", "Shift+F6", "Ctrl+C", "Ctrl+Shift+F1"]) {
+    for (const text of [
+      "Alt+0",
+      "F6",
+      "Shift+F6",
+      "Ctrl+C",
+      "Ctrl+Shift+F1",
+      "Alt+3",
+    ]) {
       expect(pressedAppShortcut(pressed(text), bindings)).toBeNull();
     }
   });
@@ -127,9 +123,9 @@ describe("changed keys", () => {
   });
 
   test("marks the actions the person changed", () => {
-    const bindings = resolveBindings({ agent_1: "Ctrl+Shift+1" }, false);
-    expect(bindingOf("agent_1", bindings)?.isDefault).toBe(false);
-    expect(bindingOf("agent_2", bindings)?.isDefault).toBe(true);
+    const bindings = resolveBindings({ switcher: "Ctrl+Shift+1" }, false);
+    expect(bindingOf("switcher", bindings)?.isDefault).toBe(false);
+    expect(bindingOf("jump", bindings)?.isDefault).toBe(true);
   });
 });
 
@@ -141,9 +137,24 @@ describe("stored settings", () => {
   });
 
   test("keeps the text values and drops the rest", () => {
-    expect(readOverrides('{"jump":"Ctrl+Shift+N","agent_1":5}')).toEqual({
+    expect(readOverrides('{"jump":"Ctrl+Shift+N","switcher":5}')).toEqual({
       jump: "Ctrl+Shift+N",
     });
+  });
+
+  test("drops the open agent keys that the app no longer has, and keeps the other changes (0040/SC-013)", () => {
+    expect(
+      readOverrides('{"agent_3":"Alt+3","switcher":"Ctrl+Shift+P"}'),
+    ).toEqual({ switcher: "Ctrl+Shift+P" });
+  });
+
+  test("no app shortcut opens an agent by its position (0040/SC-013)", () => {
+    const defaults = resolveBindings({}, false);
+    for (const digit of ["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
+      expect(defaults.map((binding) => binding.label)).not.toContain(
+        `Alt+${digit}`,
+      );
+    }
   });
 
   test("carries a focus_shortcut that the person chose over", () => {

@@ -68,8 +68,6 @@ test("Settings lists every shortcut with its default keys", async ({
 
   await expect(rowOf(page, "Leave the terminal")).toContainText("Alt+0");
   await expect(rowOf(page, "Next region")).toContainText("F6");
-  await expect(rowOf(page, "Open agent 1")).toContainText("Alt+1");
-  await expect(rowOf(page, "Open agent 9")).toContainText("Alt+9");
   await expect(rowOf(page, "Switch agent")).toContainText("Ctrl+Shift+K");
   await expect(rowOf(page, "Next that needs you")).toContainText(
     "Ctrl+Shift+J",

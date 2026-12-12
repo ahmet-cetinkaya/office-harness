@@ -33,31 +33,45 @@ describe("window state views", () => {
   test("opening a view adds its tab in navigation order", () => {
     let state = openView(initialWindowState(), "settings");
     state = openView(state, "tasks");
-    state = openView(state, "agents");
-    expect(state.openTabs).toEqual(["office", "agents", "tasks", "settings"]);
-    expect(state.middleView).toBe("agents");
+    state = openView(state, "organization");
+    expect(state.openTabs).toEqual([
+      "office",
+      "organization",
+      "tasks",
+      "settings",
+    ]);
+    expect(state.middleView).toBe("organization");
   });
 
   test("activating a row of an open tab adds no tab", () => {
-    const opened = openView(openView(initialWindowState(), "tasks"), "team");
+    const opened = openView(
+      openView(initialWindowState(), "tasks"),
+      "templates",
+    );
     const shown = openView(opened, "tasks");
     expect(shown.openTabs).toEqual(opened.openTabs);
     expect(shown.middleView).toBe("tasks");
   });
 
   test("closing the shown tab shows Office", () => {
-    const state = openView(openView(initialWindowState(), "agents"), "tasks");
+    const state = openView(
+      openView(initialWindowState(), "organization"),
+      "tasks",
+    );
     const closed = closeView(state, "tasks");
-    expect(closed.openTabs).toEqual(["office", "agents"]);
+    expect(closed.openTabs).toEqual(["office", "organization"]);
     expect(closed.middleView).toBe("office");
     expect(closed.lastBrowseView).toBe("office");
   });
 
   test("closing another tab keeps the shown view", () => {
-    const state = openView(openView(initialWindowState(), "tasks"), "team");
+    const state = openView(
+      openView(initialWindowState(), "tasks"),
+      "templates",
+    );
     const closed = closeView(state, "tasks");
-    expect(closed.middleView).toBe("team");
-    expect(closed.openTabs).toEqual(["office", "team"]);
+    expect(closed.middleView).toBe("templates");
+    expect(closed.openTabs).toEqual(["office", "templates"]);
   });
 
   test("Office cannot be closed", () => {
@@ -77,15 +91,6 @@ describe("window state views", () => {
     expect(state.lastBrowseView).toBe("organization");
     state = openView(state, "office");
     expect(state.lastBrowseView).toBe("office");
-  });
-
-  test("the Agents and Team views store Organization as the browse view (0040)", () => {
-    expect(openView(initialWindowState(), "agents").lastBrowseView).toBe(
-      "organization",
-    );
-    expect(openView(initialWindowState(), "team").lastBrowseView).toBe(
-      "organization",
-    );
   });
 });
 
@@ -213,7 +218,7 @@ describe("window state regions", () => {
   });
 
   test("opening an agent after showing the view keeps the agent region shown", () => {
-    const shown = openView(initialWindowState(), "agents");
+    const shown = openView(initialWindowState(), "organization");
     expect(openAgent(shown, "a").shownRegion).toBe("agent");
   });
 
