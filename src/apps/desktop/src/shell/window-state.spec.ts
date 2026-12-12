@@ -11,8 +11,11 @@ import {
   openView,
   restoreWindowState,
   selectAgent,
+  selectPlace,
   setLayoutMode,
   setSearch,
+  setStatusFilter,
+  setUnsavedSettings,
   showAgentTab,
   showMiddleRegion,
   terminalAgentId,
@@ -67,13 +70,22 @@ describe("window state views", () => {
     expect(closeView(state, "tasks")).toBe(state);
   });
 
-  test("lastBrowseView follows the last of Office and Agents", () => {
-    let state = openView(initialWindowState(), "agents");
-    expect(state.lastBrowseView).toBe("agents");
+  test("lastBrowseView follows the last of Office and Organization", () => {
+    let state = openView(initialWindowState(), "organization");
+    expect(state.lastBrowseView).toBe("organization");
     state = openView(state, "tasks");
-    expect(state.lastBrowseView).toBe("agents");
+    expect(state.lastBrowseView).toBe("organization");
     state = openView(state, "office");
     expect(state.lastBrowseView).toBe("office");
+  });
+
+  test("the Agents and Team views store Organization as the browse view (0040)", () => {
+    expect(openView(initialWindowState(), "agents").lastBrowseView).toBe(
+      "organization",
+    );
+    expect(openView(initialWindowState(), "team").lastBrowseView).toBe(
+      "organization",
+    );
   });
 });
 
@@ -148,15 +160,15 @@ describe("window state and the last view", () => {
     project: "p-site",
     agent: "agent-ada",
     terminal_open: true,
-    view: "agents" as const,
+    view: "organization" as const,
     agent_tab: "files" as const,
   };
 
   test("a stored view restores the view, the tab, and the agent", () => {
     const state = restoreWindowState(stored, PROJECTS, AGENTS);
-    expect(state.middleView).toBe("agents");
-    expect(state.openTabs).toEqual(["office", "agents"]);
-    expect(state.lastBrowseView).toBe("agents");
+    expect(state.middleView).toBe("organization");
+    expect(state.openTabs).toEqual(["office", "organization"]);
+    expect(state.lastBrowseView).toBe("organization");
     expect(state.agentTab).toBe("files");
     expect(state.selectedAgentId).toBe("agent-ada");
   });
@@ -172,14 +184,14 @@ describe("window state and the last view", () => {
 
   test("the stored value has the last browse view and the tab", () => {
     const state = showAgentTab(
-      selectAgent(openView(initialWindowState(), "agents"), "a"),
+      selectAgent(openView(initialWindowState(), "organization"), "a"),
       "details",
     );
     expect(toLastView(openView(state, "tasks"), "p-site")).toEqual({
       project: "p-site",
       agent: "a",
       terminal_open: false,
-      view: "agents",
+      view: "organization",
       agent_tab: "details",
     });
   });
@@ -275,5 +287,76 @@ describe("file tabs", () => {
   test("file tabs are never stored", () => {
     const state = openFileTab(initialWindowState(), readme);
     expect(Object.keys(toLastView(state, null))).not.toContain("fileTabs");
+  });
+});
+
+describe("window state selected item (0040/FR-003, D10)", () => {
+  const team = { kind: "team" as const, id: "team-web" };
+
+  test("a selected team takes the place of the selected agent and shows the agent region", () => {
+    const state = selectPlace(
+      openAgent(initialWindowState(), "agent-ada"),
+      team,
+    );
+    expect(state.selectedPlace).toEqual(team);
+    expect(state.selectedAgentId).toBeNull();
+    expect(state.shownRegion).toBe("agent");
+    expect(terminalAgentId(state)).toBeNull();
+  });
+
+  test("opening or selecting an agent drops the selected team or project", () => {
+    const placed = selectPlace(initialWindowState(), team);
+    expect(openAgent(placed, "agent-ada").selectedPlace).toBeNull();
+    expect(selectAgent(placed, "agent-ada").selectedPlace).toBeNull();
+  });
+
+  test("a selected team or project is not stored", () => {
+    const state = selectPlace(initialWindowState(), {
+      kind: "project",
+      id: "project-docs",
+    });
+    const stored = toLastView(state, null);
+    expect(stored.agent).toBeNull();
+    expect(JSON.stringify(stored)).not.toContain("project-docs");
+  });
+
+  test("the status filter is per window and not stored", () => {
+    const state = setStatusFilter(initialWindowState(), "running");
+    expect(state.statusFilter).toBe("running");
+    expect(initialWindowState().statusFilter).toBe("all");
+    expect(JSON.stringify(toLastView(state, null))).not.toContain("running");
+  });
+});
+
+describe("window state unsaved settings", () => {
+  test("keeps whether the Settings tab has unsaved changes, and the same state when nothing changes", () => {
+    const dirty = setUnsavedSettings(initialWindowState(), true);
+
+    expect(dirty.hasUnsavedSettings).toBe(true);
+    expect(setUnsavedSettings(dirty, true)).toBe(dirty);
+    expect(setUnsavedSettings(dirty, false).hasUnsavedSettings).toBe(false);
+  });
+
+  test("a selected team or project drops the unsaved settings, which leave with the agent's tabs", () => {
+    const dirty = setUnsavedSettings(
+      openAgent(initialWindowState(), "agent-ada"),
+      true,
+    );
+
+    expect(
+      selectPlace(dirty, { kind: "team", id: "team-web" }).hasUnsavedSettings,
+    ).toBe(false);
+  });
+
+  test("a deleted selected agent takes its unsaved settings with it", () => {
+    const dirty = setUnsavedSettings(
+      openAgent(initialWindowState(), "agent-ada"),
+      true,
+    );
+
+    expect(forgetMissingAgent(dirty, []).hasUnsavedSettings).toBe(false);
+    expect(forgetMissingAgent(dirty, ["agent-ada"]).hasUnsavedSettings).toBe(
+      true,
+    );
   });
 });

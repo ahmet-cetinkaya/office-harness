@@ -27,13 +27,13 @@ One middle view, Organization, replaces the Agents view and the Team view. It sh
 **Main risks:**
 
 - **Size.** About 60 e2e files change their way into the view, two dedicated specs are replaced, and the server gains five requests. One PR is hard to review; B1 asks whether to deliver in three phase PRs.
-- **0037 not merged.** The agent rename (T4, part of T16) needs `agent.update`. Everything else can go first.
+- **0037 not merged.** The agent rename (T4, part of T16) needs `agent.update`. Everything else can go first. Resolved: 0037 is on `main`, and T4 and the agent rename are done.
 - **Hold carry-over.** A wrong "covered before / covered after" set drops or invents a hold. It is a pure function with a case table (T5) and integration tests (T9).
 - **Menu component.** No menu exists. T11 adds the shadcn dropdown and context menus, which need bits-ui from PR #253.
 
 **Decisions made for you:** D1 to D16 below.
 
-**Blockers:** B2 (0037 merge before T4 and the agent part of T16), B3 (PR #253 merge before T11).
+**Blockers:** B2 (0037 merge before T4 and the agent part of T16) and B3 (PR #253 merge before T11), both resolved.
 
 ## Goal
 
@@ -65,7 +65,7 @@ Ship 0040 as approved: every function of the Agents view and the Team view has i
 - **D10 Window state.** `MiddleView` gets `organization` in place of `agents` and `team`, in the order of MODIFIED 0031/FR-001. `BrowseView` is `office | organization`. The last view parser maps `panel`, `agents`, and `team` to `organization`. `selectedAgentId` becomes `selectedItem: { kind: "agent" | "team" | "project", id } | null`; only an agent goes into the last view (FR-003, A-9). The status filter and the expanded rows are per window and not stored (FR-002, A-5).
 - **D11 Tree model.** A pure `organization` model builds rows from the hierarchy tree, the office snapshot, and the Needs you items: ordering of FR-001, filter and search of FR-002, counts without search and filter (A-7), flattened visible rows with level, position, set size, expanded state, typeahead, and the next focus after a row leaves (FR-008). No virtual list: SC-008 is measured at 200 agents first; a virtual list is added only if the measure fails.
 - **D12 Detail region.** The agent region renders a project or team detail while the selected item is one; the existing "Discard changes?" question of the Settings tab runs before a project or team replaces an agent (US2 scenario 5) and before another item replaces an unsaved detail rename.
-- **D13 Row action menu.** shadcn-svelte `dropdown-menu` for the menu sign and Shift+F10 or the Menu key, and `context-menu` for the secondary click, added by the CLI with exact pins at least 14 days old. The menu sign is `aria-hidden`, `tabindex="-1"`, pointer only (FR-007).
+- **D13 Row action menu.** shadcn-svelte `dropdown-menu` for the menu sign, Shift+F10 or the Menu key, and the secondary click (anchored at the pointer; T16 dropped the separate `context-menu`), added by the CLI with exact pins at least 14 days old. The menu sign is `aria-hidden`, `tabindex="-1"`, pointer only (FR-007).
 - **D14 Status filter.** A `role="group"` named "Status filter" with three buttons with `aria-pressed` and the count as text.
 - **D15 Reuse.** The create dialogs, the subtree stop and delete question, the project form, the resume action, the sweep status, and the office notice move into the Organization view as they are. `tree-row.svelte`'s character drawing is reused on agent rows.
 - **D16 Design.** `design.md` beside the spec fixes the row anatomy, spacing, glyphs, the menu sign, the filter, the detail region, and the narrow layout before any visual task (spec User experience). It uses the existing tokens and the current tree row and table as the base; no new colour token.
@@ -108,7 +108,7 @@ Depends on: T1.
 Remove `agent_1` to `agent_9` from `SHORTCUT_ACTION_IDS`; `parse_app_shortcuts` drops them on read and refuses them on save. **Accept:** `settings.tests.rs`: a stored value with `agent_3` and `switcher` loads with `switcher` kept; a save with `agent_3` is refused; existing shortcut tests pass.
 Depends on: T1.
 
-#### T4: Agent rename stale check (after 0037)
+#### T4: Agent rename stale check (done)
 
 Optional `expected_name` on `agent.update`. **Accept:** handler test: a stale `expected_name` answers `conflict` with the current name and changes nothing; without the field the 0037 behaviour is unchanged. **Blocked by B2.**
 Depends on: T1, 0037 on `main`.
@@ -140,45 +140,49 @@ Depends on: T7, T8.
 
 ### Phase B: view
 
-#### T10: Design
+#### T10: Design (done)
 
 `design.md` beside the spec (D16): row anatomy per kind, level indent, second line, marks, counts, menu sign, filter group, header actions, detail regions, empty and failure states, the narrow layout, focus and selected marks (not colour alone). **Accept:** every row of the spec's Visible states table has a design entry; no new colour token.
 Depends on: T1.
 
-#### T11: Menu components
+#### T11: Menu components (done)
 
-shadcn-svelte `dropdown-menu` and `context-menu` (D13), restyled to the app tokens; dependencies pinned, at least 14 days old. **Accept:** svelte-check clean; a bun or e2e smoke test opens each menu by keyboard and pointer, Escape returns focus. **Blocked by B3.**
+shadcn-svelte `dropdown-menu` and `context-menu` (D13), restyled to the app tokens; dependencies pinned, at least 14 days old. **Accept:** svelte-check clean; a bun or e2e smoke test opens each menu by keyboard and pointer, Escape returns focus. **Blocked by B3.** The smoke test landed with T16. T16 uses one dropdown menu for the three ways in (anchored at the row for the keys and the menu sign, at the pointer for a secondary click), so the `context-menu` component had no user and was removed.
 Depends on: T10, PR #253 on `main`.
 
-#### T12: Organization model
+#### T12: Organization model (done)
 
-`modules/organization/models/` (D11). **Accept:** bun tests for FR-001 ordering (CEO first, projects by name ignoring case, teams newest first, lead then members by creation, temps nested, cross-project member with project text, No team and No project groups), FR-002 (search ignoring case, Running and Needs you, ancestors shown and expanded, counts per choice, empty-search All shows all project and team rows, no-match state), counts without search and filter (A-7), level/position/set size, typeahead, next focus after removal, and a 200-agent build under 50 ms.
+`modules/organization/models/` (D11). **Accept:** bun tests for FR-001 ordering (CEO first, projects by name ignoring case, teams newest first, lead then members by creation, temps nested, cross-project member with project text, No team and No project groups), FR-002 (search ignoring case, Running and Needs you, ancestors shown and expanded, counts per choice, empty-search All shows all project and team rows, no-match state), counts without search and filter (A-7), level/position/set size, typeahead, next focus after removal, and a 200-agent build under 50 ms. The `hierarchy.tree` answer does not carry a temp's parent, so the model takes the agent that made the temp (`temp.creator`) as its parent; a temp that the person made, or whose maker is gone, shows in the No team group.
 Depends on: T1.
 
-#### T13: Window state
+#### T13: Window state (done)
 
 D10: `MiddleView`, `VIEW_NAMES`, `VIEW_ICON_PATHS`, navigation order and the Organization count, `VIEWS_WITH_OWN_FOCUS`, `selectedItem`, last view parse and write, notification open goes to Organization. Keep the old views reachable until T18 (phase B). **Accept:** `window-state` and `last-view-writer` unit tests: stored `agents`, `panel`, `team` open Organization; a selected team or project is not stored; the filter is per window.
 Depends on: T1.
 
-#### T14: Organization view, read side
+#### T14: Organization view, read side (done)
 
-`modules/organization/views/organization-view.svelte` and rows: header (New project, New team, New agent, Create CEO, From template, Resume interrupted), project switcher, search, filter group (D14), tree with FR-008 keys (Up, Down, Home, End, Left, Right, Escape, typeahead, Enter, Space), rows of FR-001, selection and expansion of FR-003, states (loading, failed with Try again, empty office, no match with clear action), office notice, sweep status, "row left" announcements, status announcements once. **Accept:** svelte-check, eslint, prettier clean; bun tests for the keyboard reducer; e2e smoke: open an agent by click and Enter, select by Space.
+`modules/organization/views/organization-view.svelte` and rows: header (New project, New team, New agent, Create CEO, From template, Resume interrupted), project switcher, search, filter group (D14), tree with FR-008 keys (Up, Down, Home, End, Left, Right, Escape, typeahead, Enter, Space), rows of FR-001, selection and expansion of FR-003, states (loading, failed with Try again, empty office, no match with clear action), office notice, sweep status, "row left" announcements, status announcements once. **Accept:** svelte-check, eslint, prettier clean; bun tests for the keyboard reducer; e2e smoke: open an agent by click and Enter, select by Space. The window's live region already says each status change once (0031), so the view adds no second announcer. Toggle buttons use the `pressed` prop of `Button`.
 Depends on: T10, T12, T13.
 
-#### T15: Detail region
+#### T15: Detail region (done)
 
-Project and team detail in the agent region (FR-003), Back and heading focus in the one-region layout, the discard question (D12), the deleted-in-another-window state. **Accept:** e2e: US2 scenarios 1 to 6.
+Project and team detail in the agent region (FR-003), Back and heading focus in the one-region layout, the discard question (D12), the deleted-in-another-window state. **Accept:** e2e: US2 scenarios 1 to 6. The detail offers the actions that exist today (New team, New agent, New member, Delete project); Rename and From template come with T16, Move to and Change lead with T17, and Delete team with T16. The window keeps whether the Settings tab has unsaved changes, so the discard question also runs before a project or a team replaces the agent.
 Depends on: T14.
 
-#### T16: Row actions and rename
+#### T16: Row actions and rename (done)
 
 Row action menu on all row kinds (FR-007) with the place filled in for add actions (FR-004); F2 and Delete keys; Start, Wake, Stop or End temp with 0002/FR-007, today's delete until 0044; team delete with the count question; project delete refusal text; inline rename for project, team, and agent (agent part after B2) with the reason at the field, announcement, conflict showing the newer name (FR-005). **Accept:** e2e: US3 scenarios 1 to 7; SC-005 (projects and teams; agents after B2).
 Depends on: T11, T15, T2, T8; agent rename T4.
 
-#### T17: Move to and lead dialogs
+Done: the menu (`row-action-menu.svelte`, `models/row-actions.ts`), the keys F2, Delete, Shift+F10, and the Menu key, inline rename for projects and teams in the row and in the detail region (`rename-field.svelte`), one host for the add and delete dialogs (`place-dialogs.svelte`), and `project.rename`, `team.rename`, and `team.delete` in the client. e2e: US3 scenarios 1 to 7, the FR-005 conflict, and SC-005 for projects, teams, and agents. The agent rename uses `agent.update` with `expected_name` (T4); Rename is in the agent row's menu and F2 opens the field on every row but a group.
+
+#### T17: Move to and lead dialogs (done)
 
 Move to for agents and teams, Change lead and Make lead with the old-lead question and the empty state, results naming the holds, refusals with the current targets, focus kept on the changed row (FR-006). **Accept:** e2e: US4 scenarios 1 to 4, 6, 8, 9; US6 scenarios 1 to 6, 8, 9.
 Depends on: T16, T7.
+
+Done: `agent.move`, `team.move`, and `team.change_lead` in the client with the answer's holds (`models/place-change.ts`); the choices of FR-006 (`models/place-choices.ts`); `move-dialog.svelte` and `lead-dialog.svelte` behind `place-change-dialog.svelte`, opened from the row menu and from the team detail; the result text names a kept hold and a covering hold (`models/place-result.ts`), shows above the tree or in the detail, and is spoken. A picked target or agent that leaves the tree while the choice is open stays picked, so the office refuses it and the choice shows the current targets. The team delete reads the same answer and names its holds.
 
 ### Phase C: switch-over
 

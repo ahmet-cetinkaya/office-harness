@@ -27,18 +27,31 @@
     tree: HierarchyTree;
     agents: Agent[];
     projects: Project[];
+    /** The project or team a row's From template fills in (0040/FR-004). */
+    initialProjectId?: string | null;
+    initialTeamId?: string | null;
     onclose: () => void;
   }
 
-  let { controller, templates, tree, agents, projects, onclose }: Props =
-    $props();
+  let {
+    controller,
+    templates,
+    tree,
+    agents,
+    projects,
+    initialProjectId = null,
+    initialTeamId = null,
+    onclose,
+  }: Props = $props();
 
   const NO_PROJECT = "";
   // svelte-ignore state_referenced_locally
   let templateId = $state(templates[0]?.id ?? "");
-  let teamId = $state("");
+  // svelte-ignore state_referenced_locally
+  let teamId = $state(initialTeamId ?? "");
   let teamName = $state("");
-  let projectId = $state(NO_PROJECT);
+  // svelte-ignore state_referenced_locally
+  let projectId = $state(initialProjectId ?? NO_PROJECT);
   let failure = $state<FailureText>(null);
   /** True while the create request is open, so a double Enter sends one. */
   let isBusy = $state(false);

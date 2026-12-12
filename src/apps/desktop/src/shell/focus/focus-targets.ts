@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Origin } from "../window-state";
+import type { Origin, SelectedPlace } from "../window-state";
 import {
   regionAfter,
   REGIONS,
@@ -71,13 +71,18 @@ export function focusNextRegion(direction: Direction): void {
 export function focusOrigin(
   origin: Origin | null,
   selectedAgentId: string | null,
+  selectedPlace: SelectedPlace | null = null,
 ): void {
+  const selector =
+    selectedPlace !== null
+      ? `[data-row-key="${CSS.escape(`${selectedPlace.kind}:${selectedPlace.id}`)}"]`
+      : selectedAgentId === null
+        ? null
+        : `[data-agent-id="${CSS.escape(selectedAgentId)}"]`;
   const place =
-    selectedAgentId === null
+    selector === null
       ? null
-      : document.querySelector<HTMLElement>(
-          `${MIDDLE_REGION} [data-agent-id="${CSS.escape(selectedAgentId)}"]`,
-        );
+      : document.querySelector<HTMLElement>(`${MIDDLE_REGION} ${selector}`);
   firstShown(
     [origin?.element?.deref(), place, middleHeading()],
     isShown,

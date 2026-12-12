@@ -944,7 +944,7 @@ test.describe("notifications", () => {
           project: null,
           agent: "agent-cy",
           terminal_open: true,
-          view: "agents",
+          view: "organization",
           agent_tab: "terminal",
         }),
       );

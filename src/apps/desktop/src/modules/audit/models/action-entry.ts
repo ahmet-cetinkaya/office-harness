@@ -39,6 +39,7 @@ const ACTION_TEXT: Record<string, string> = {
   board_card_delete: "Deleted a board card",
   schedule_change: "Changed a schedule",
   definition_change: "Changed the definition",
+  place_change: "Changed the place",
 };
 
 /**
@@ -53,6 +54,7 @@ const DETAIL_ACTIONS: readonly string[] = [
   "board_card_delete",
   "schedule_change",
   "definition_change",
+  "place_change",
 ];
 
 /**

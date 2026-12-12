@@ -24,6 +24,7 @@ import { installMockCore } from "./support/mock-core";
 
 const NAVIGATION_ORDER = [
   "Office",
+  "Organization",
   "Agents",
   "Needs you",
   "Tasks",
@@ -304,7 +305,7 @@ test.describe("with agents", () => {
     }
   });
 
-  test("the navigation lists the 12 views in the fixed order, and the Office view shows at the start", async ({
+  test("the navigation lists the 13 views in the fixed order, and the Office view shows at the start", async ({
     page,
   }) => {
     const rows = page

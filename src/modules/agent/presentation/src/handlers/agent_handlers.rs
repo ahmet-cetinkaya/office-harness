@@ -507,7 +507,11 @@ impl AgentHandlers {
         let body = DefinitionRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
         let change = body.change().map_err(HandlerError::invalid)?;
-        let saved = self.use_cases.update_definition.handle(agent_id, &change)?;
+        let saved = self.use_cases.update_definition.handle_if_named(
+            agent_id,
+            &change,
+            body.expected_name.as_deref(),
+        )?;
         let success = Success::result(agent_json(&saved.agent));
         if saved.changed.is_empty() {
             return Ok(success);

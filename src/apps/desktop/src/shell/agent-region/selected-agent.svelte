@@ -19,7 +19,7 @@
     type PanelStore,
   } from "../../modules/panel";
   import { TerminalView } from "../../modules/terminal";
-  import { getContext } from "svelte";
+  import { getContext, untrack } from "svelte";
   import { programOf } from "./agent-region-model";
   import AgentHeader from "./agent-header.svelte";
   import AgentTabs, {
@@ -53,6 +53,10 @@
     needsYouRow: NeedsYouRow | null;
     /** Opens a file of this agent in a tab of the window (0039). */
     onopenfile: (path: string) => void;
+    /** Says whether the Settings tab has changes that are not saved. The
+     * window state drops them when a team, a project, or a deletion takes
+     * this agent's place, so leaving says nothing here. */
+    onunsavedsettings: (hasUnsavedSettings: boolean) => void;
   }
 
   let {
@@ -67,7 +71,14 @@
     hasDescendants,
     needsYouRow,
     onopenfile,
+    onunsavedsettings,
   }: Props = $props();
+
+  let isSettingsDirty = $state(false);
+  $effect(() => {
+    const isDirty = isSettingsDirty;
+    untrack(() => onunsavedsettings(isDirty));
+  });
 
   const NO_PROJECT_TEXT = "none";
   const NO_ROLE_TEXT = "no role";
@@ -92,7 +103,6 @@
   ]);
 
   const tabsHost = getContext<AgentTabsHost | undefined>(AGENT_TABS_HOST);
-  let isSettingsDirty = $state(false);
   /** The tab the user asked for while the Settings changes wait on a answer. */
   let pendingTab = $state<AgentTab | null>(null);
   /** The server's refusal of the last hold or release, for this agent. */

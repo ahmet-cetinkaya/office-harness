@@ -6,11 +6,15 @@ import {
   type AgentTab,
   type LastView,
 } from "../modules/notification";
+import type { SelectedPlace, StatusFilter } from "../modules/organization";
 import type { LayoutMode } from "./layout-mode";
+
+export type { SelectedPlace, StatusFilter };
 
 /** The middle views, in the order of the navigation column (0031 D6). */
 export const MIDDLE_VIEWS = [
   "office",
+  "organization",
   "agents",
   "needs-you",
   "tasks",
@@ -25,7 +29,7 @@ export const MIDDLE_VIEWS = [
 export type MiddleView = (typeof MIDDLE_VIEWS)[number];
 /** The region that shows while the window lays out one region at a time. */
 export type ShownRegion = "middle" | "agent";
-export type BrowseView = Extract<MiddleView, "office" | "agents">;
+export type BrowseView = Extract<MiddleView, "office" | "organization">;
 
 const HOME_VIEW: BrowseView = "office";
 
@@ -59,9 +63,18 @@ export interface WindowState {
   fileTabs: readonly FileTab[];
   /** The file tab that shows instead of the middle view, or null. */
   shownFileTab: FileTab | null;
-  /** The last of Office and Agents that was shown. */
+  /** The last of Office and Organization that was shown. */
   lastBrowseView: BrowseView;
   selectedAgentId: string | null;
+  /**
+   * The selected project or team, or null. At most one of it and
+   * `selectedAgentId` is set, so the window has one selected item; it is
+   * never stored (0040/FR-003, D10).
+   */
+  selectedPlace: SelectedPlace | null;
+  /** True while the selected agent's Settings tab has changes not saved. */
+  hasUnsavedSettings: boolean;
+  statusFilter: StatusFilter;
   agentTab: AgentTab;
   /**
    * True when a Terminal tab that mounts takes keyboard focus. Selecting an
@@ -85,6 +98,9 @@ export function initialWindowState(): WindowState {
     shownFileTab: null,
     lastBrowseView: HOME_VIEW,
     selectedAgentId: null,
+    selectedPlace: null,
+    hasUnsavedSettings: false,
+    statusFilter: "all",
     agentTab: DEFAULT_AGENT_TAB,
     shouldFocusTerminal: true,
     search: "",
@@ -94,8 +110,14 @@ export function initialWindowState(): WindowState {
   };
 }
 
-function isBrowseView(view: MiddleView): view is BrowseView {
-  return view === "office" || view === "agents";
+/**
+ * The browse view a middle view stores as the last view. The Agents and
+ * Team views are kept until the Organization view replaces them (0040), and
+ * a stored agents or team view opens Organization, so they store it too.
+ */
+function browseViewOf(view: MiddleView): BrowseView | null {
+  if (view === "office" || view === "organization") return view;
+  return view === "agents" || view === "team" ? "organization" : null;
 }
 
 function inNavigationOrder(views: readonly MiddleView[]): MiddleView[] {
@@ -109,7 +131,7 @@ export function openView(state: WindowState, view: MiddleView): WindowState {
     middleView: view,
     openTabs: inNavigationOrder([...state.openTabs, view]),
     shownFileTab: null,
-    lastBrowseView: isBrowseView(view) ? view : state.lastBrowseView,
+    lastBrowseView: browseViewOf(view) ?? state.lastBrowseView,
     shownRegion: "middle",
   };
 }
@@ -165,6 +187,7 @@ export function openAgent(
   return {
     ...state,
     selectedAgentId: agentId,
+    selectedPlace: null,
     agentTab: "terminal",
     shouldFocusTerminal: true,
     origin,
@@ -188,7 +211,49 @@ export function setLayoutMode(
 
 /** Selects an agent and leaves the tab and the origin alone (D8). */
 export function selectAgent(state: WindowState, agentId: string): WindowState {
-  return { ...state, selectedAgentId: agentId, shouldFocusTerminal: false };
+  return {
+    ...state,
+    selectedAgentId: agentId,
+    selectedPlace: null,
+    shouldFocusTerminal: false,
+  };
+}
+
+/**
+ * Makes a project or a team the selected item: its detail takes the agent
+ * region, which no agent's terminal then shows, and the one-region layout
+ * shows that region (0040/FR-003). No agent stops; the settings that were
+ * not saved leave with the agent's tabs.
+ */
+export function selectPlace(
+  state: WindowState,
+  place: SelectedPlace,
+): WindowState {
+  return {
+    ...state,
+    selectedAgentId: null,
+    selectedPlace: place,
+    hasUnsavedSettings: false,
+    shouldFocusTerminal: false,
+    origin: null,
+    shownRegion: "agent",
+  };
+}
+
+export function setUnsavedSettings(
+  state: WindowState,
+  hasUnsavedSettings: boolean,
+): WindowState {
+  return state.hasUnsavedSettings === hasUnsavedSettings
+    ? state
+    : { ...state, hasUnsavedSettings };
+}
+
+export function setStatusFilter(
+  state: WindowState,
+  statusFilter: StatusFilter,
+): WindowState {
+  return { ...state, statusFilter };
 }
 
 export function showAgentTab(state: WindowState, tab: AgentTab): WindowState {
@@ -203,7 +268,12 @@ export function forgetMissingAgent(
   const isMissing =
     state.selectedAgentId !== null && !agentIds.includes(state.selectedAgentId);
   const withoutSelection = isMissing
-    ? { ...state, selectedAgentId: null, origin: null }
+    ? {
+        ...state,
+        selectedAgentId: null,
+        origin: null,
+        hasUnsavedSettings: false,
+      }
     : state;
   return state.fileTabs
     .filter((tab) => !agentIds.includes(tab.agentId))

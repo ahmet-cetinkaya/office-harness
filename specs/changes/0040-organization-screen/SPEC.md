@@ -354,3 +354,5 @@ None as a whole requirement. The Agents view and the Team view go with MODIFIED 
 - Q: How does the agent row remove an agent? Answer: by Archive of 0044, which the owner approved (FR-007, Context).
 
 ## Deviations
+
+- 2026-12-12, MODIFIED 0031/FR-001: the navigation has no Safety row. The Safety view was removed after this spec was approved (the hold switch moved to Settings), so the bottom rows are Notifications, Settings, and About. Owner decision: the Organization work does not add the Safety view again.

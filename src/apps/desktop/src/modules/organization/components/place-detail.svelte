@@ -1,0 +1,304 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  import Announcer from "$shared/ui/announcer.svelte";
+  import Button from "$shared/ui/button.svelte";
+  import { listStatusText } from "../../agent";
+  import type { HierarchyController, HierarchyTree } from "../../hierarchy";
+  import type { NeedsYouItem } from "../../needs-you";
+  import { effectiveChoice, type PanelStore } from "../../panel";
+  import {
+    buildOrganization,
+    type PlaceCounts,
+    type SelectedPlace,
+  } from "../models/organization-tree";
+  import { countsText } from "../models/row-text";
+  import { renameTarget } from "../state/rename-target";
+  import PlaceDialogs, { type PlaceRequest } from "./place-dialogs.svelte";
+  import RenameField from "./rename-field.svelte";
+
+  interface Props {
+    place: SelectedPlace;
+    store: PanelStore;
+    hierarchy: HierarchyController;
+    tree: HierarchyTree;
+    needsYouItems: readonly NeedsYouItem[];
+    /** True while one region shows at a time: the heading takes focus. */
+    isOneRegion: boolean;
+  }
+
+  let { place, store, hierarchy, tree, needsYouItems, isOneRegion }: Props =
+    $props();
+
+  const HEADING_ID = "agent-heading";
+  const HEADING_CLASS = "text-[13px] font-semibold text-fg";
+  const LABEL_CLASS = "text-mut";
+  /** The tab stop of the Organization tree, where focus goes when the item is gone. */
+  const TREE_TAB_STOP = '[role="tree"] [role="treeitem"][tabindex="0"]';
+
+  const office = $derived(store.office.snapshot);
+  const project = $derived(
+    place.kind === "project"
+      ? (office.projects.find((known) => known.id === place.id) ?? null)
+      : null,
+  );
+  const team = $derived(
+    place.kind === "team"
+      ? (tree.teams.find((known) => known.id === place.id) ?? null)
+      : null,
+  );
+  const isGone = $derived(project === null && team === null);
+  const agentById = $derived(
+    new Map(office.agents.map((agent) => [agent.id, agent])),
+  );
+  const projectNameOf = (projectId: string | null) =>
+    office.projects.find((known) => known.id === projectId)?.name ??
+    "No project";
+
+  /** The counts of FR-001: in the project choice, or in all projects when the choice hides the row. */
+  function countsOfPlace(): PlaceCounts | null {
+    const key = `${place.kind}:${place.id}`;
+    const countsIn = (projectChoice: string | null) =>
+      buildOrganization({
+        tree,
+        agents: office.agents,
+        projects: office.projects,
+        needsYouAgentIds: new Set(needsYouItems.map((item) => item.agent_id)),
+        projectChoice,
+        search: "",
+        statusFilter: "all",
+        collapsedKeys: new Set(),
+      }).rows.find((row) => row.key === key)?.counts ?? null;
+    return (
+      countsIn(effectiveChoice(office.projects, store.projectChoice)) ??
+      countsIn(null)
+    );
+  }
+  const counts = $derived(countsOfPlace());
+  const projectTeams = $derived(
+    project === null
+      ? []
+      : tree.teams.filter((known) => known.project_id === project.id),
+  );
+  const lead = $derived(
+    team === null ? null : (agentById.get(team.lead.id) ?? null),
+  );
+
+  let heading = $state<HTMLElement>();
+  onMount(() => {
+    if (isOneRegion) heading?.focus();
+  });
+
+  // The item's controls are gone, so focus that was here goes to the tree.
+  $effect(() => {
+    if (!isGone) return;
+    void tick().then(() => {
+      const active = document.activeElement;
+      if (active !== document.body && active !== heading) return;
+      document.querySelector<HTMLElement>(TREE_TAB_STOP)?.focus();
+    });
+  });
+
+  /** The add or delete dialog that is open, if any. */
+  let placeRequest = $state<PlaceRequest | null>(null);
+
+  let announcement = $state<string | null>(null);
+  let announcementCount = $state(0);
+  function announce(text: string): void {
+    announcement = text;
+    announcementCount += 1;
+  }
+
+  /** The text of the last done change of place, shown and spoken. */
+  let placeResult = $state<string | null>(null);
+  function showPlaceResult(text: string): void {
+    placeResult = text;
+    announce(text);
+  }
+
+  // The rename of FR-005 in the detail region; Rename takes focus back.
+  let isRenaming = $state(false);
+  let renameButton = $state<HTMLButtonElement | null>(null);
+
+  function closeRename(savedName: string | null): void {
+    isRenaming = false;
+    void tick().then(() => renameButton?.focus());
+    if (savedName !== null) announce(`Renamed to ${savedName}.`);
+  }
+
+  const placeName = $derived(team?.name ?? project?.name ?? "");
+  const projectIdOfPlace = $derived(project?.id ?? team?.project_id ?? null);
+</script>
+
+<section aria-labelledby={HEADING_ID} class="flex flex-col">
+  {#if isGone}
+    <div
+      class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-ui"
+    >
+      <h2
+        bind:this={heading}
+        id={HEADING_ID}
+        tabindex="-1"
+        class={HEADING_CLASS}
+      >
+        {place.kind === "team" ? "Team deleted" : "Project deleted"}
+      </h2>
+      <p class="text-mut">
+        It was deleted. Select a project, a team, or an agent in the
+        Organization view.
+      </p>
+    </div>
+  {:else}
+    <h2
+      bind:this={heading}
+      id={HEADING_ID}
+      tabindex="-1"
+      class="{HEADING_CLASS} px-3 pt-3"
+    >
+      {team !== null ? `Team ${team.name}` : `Project ${project?.name}`}
+    </h2>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 p-3 text-ui">
+      <dt class={LABEL_CLASS}>Name</dt>
+      <dd class="flex min-w-0">
+        {#if isRenaming}
+          <RenameField
+            label={`New name for ${place.kind} ${placeName}`}
+            currentName={placeName}
+            rename={(name, expectedName) =>
+              renameTarget(place, name, expectedName, store, hierarchy)}
+            onclose={closeRename}
+            onleave={() => (isRenaming = false)}
+          />
+        {:else}
+          {placeName}
+        {/if}
+      </dd>
+      {#if team !== null}
+        <dt class={LABEL_CLASS}>Project</dt>
+        <dd class="flex flex-wrap items-center gap-2">
+          {projectNameOf(team.project_id)}
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() =>
+              (placeRequest = { kind: "move_team", teamId: team.id })}
+          >
+            Move to
+          </Button>
+        </dd>
+        <dt class={LABEL_CLASS}>Lead</dt>
+        <dd class="flex flex-wrap items-center gap-2">
+          {lead === null
+            ? team.lead.id
+            : `${lead.name}, ${listStatusText(lead, office.stoppingAgentIds.has(lead.id))}`}
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() =>
+              (placeRequest = { kind: "change_lead", teamId: team.id })}
+          >
+            Change lead
+          </Button>
+        </dd>
+      {:else if project !== null}
+        <dt class={LABEL_CLASS}>Folder</dt>
+        <dd class="truncate font-mono" title={project.folder}>
+          {project.folder}
+        </dd>
+      {/if}
+      <dt class={LABEL_CLASS}>Agents</dt>
+      <dd>{counts === null ? "0 agents" : countsText(counts)}</dd>
+      {#if project !== null}
+        <dt class={LABEL_CLASS}>Teams</dt>
+        <dd>
+          {projectTeams.length === 0
+            ? "none"
+            : projectTeams.map((known) => known.name).join(", ")}
+        </dd>
+      {/if}
+    </dl>
+    <div class="flex flex-wrap gap-2 p-3">
+      {#if team !== null}
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() =>
+            (placeRequest = { kind: "new_member", teamId: team.id })}
+        >
+          New member
+        </Button>
+      {:else if project !== null}
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() =>
+            (placeRequest = { kind: "new_team", projectId: project.id })}
+        >
+          New team
+        </Button>
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() =>
+            (placeRequest = { kind: "new_agent", projectId: project.id })}
+        >
+          New agent
+        </Button>
+      {/if}
+      <Button
+        variant="secondary"
+        size="compact"
+        onclick={() =>
+          (placeRequest = {
+            kind: "from_template",
+            projectId: projectIdOfPlace,
+            teamId: team?.id ?? null,
+          })}
+      >
+        From template
+      </Button>
+      <Button
+        bind:element={renameButton}
+        variant="secondary"
+        size="compact"
+        onclick={() => (isRenaming = true)}
+      >
+        Rename
+      </Button>
+      {#if team !== null}
+        <Button
+          variant="outline-danger"
+          size="compact"
+          onclick={() =>
+            (placeRequest = { kind: "delete_team", teamId: team.id })}
+        >
+          Delete team
+        </Button>
+      {:else if project !== null}
+        <Button
+          variant="outline-danger"
+          size="compact"
+          onclick={() =>
+            (placeRequest = { kind: "delete_project", projectId: project.id })}
+        >
+          Delete project
+        </Button>
+      {/if}
+    </div>
+    {#if placeResult !== null}
+      <p data-place-result class="px-3 text-ui text-mut">{placeResult}</p>
+    {/if}
+  {/if}
+</section>
+
+<Announcer {announcement} count={announcementCount} />
+{#if placeRequest !== null}
+  <PlaceDialogs
+    request={placeRequest}
+    {store}
+    {hierarchy}
+    {tree}
+    onresult={showPlaceResult}
+    onclose={() => (placeRequest = null)}
+  />
+{/if}
