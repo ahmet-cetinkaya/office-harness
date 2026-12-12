@@ -43,14 +43,22 @@
     /** The projects and agents of the office, for the form and the names. */
     projects: Named[];
     agents: Named[];
+    /** The archived agents: a card keeps its link and shows "archived" (0044). */
+    archivedAgents: Named[];
     /** The project choice shared with the panel: a project id, or null for
      * All projects (0029/FR-007). */
     projectChoice: string | null;
     onprojectchoice: (choice: string | null) => void;
   }
 
-  let { controller, projects, agents, projectChoice, onprojectchoice }: Props =
-    $props();
+  let {
+    controller,
+    projects,
+    agents,
+    archivedAgents,
+    projectChoice,
+    onprojectchoice,
+  }: Props = $props();
 
   const HEADING_ID = "board-heading";
   const DEFAULT_NEW_CARD_STATUS: CardStatus = "todo";
@@ -71,8 +79,12 @@
     list.find((item) => item.id === id)?.name ?? null;
   const projectNameOf = (card: Card): string | null =>
     nameOf(projects, card.projectId);
-  const assigneeNameOf = (card: Card): string | null =>
-    nameOf(agents, card.assigneeId);
+  const assigneeNameOf = (card: Card): string | null => {
+    const archivedName = nameOf(archivedAgents, card.assigneeId);
+    return archivedName === null
+      ? nameOf(agents, card.assigneeId)
+      : `${archivedName} (archived)`;
+  };
 
   // The cards that the project choice shows; counts and places count these.
   const shownCards = $derived(visibleCards(snapshot.cards, projectChoice));

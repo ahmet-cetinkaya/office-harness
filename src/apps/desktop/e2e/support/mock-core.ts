@@ -8,6 +8,7 @@ import type {
   Project,
   Session,
 } from "../../src/modules/agent/models/agent";
+import type { ArchiveMark } from "../../src/modules/agent/models/archive";
 import type {
   FinishedTemp,
   TempRow,
@@ -40,6 +41,18 @@ export type SeededAgent = Agent & {
   /** The name of the team the agent sits in. */
   team?: string | null;
 };
+
+/** One seeded archived agent: an agent with the mark of its archive (0044). */
+export type SeededArchivedAgent = Agent & { archive: ArchiveMark };
+
+/** One seeded archived team: the team of an archived lead (0044). */
+export interface ArchivedTeamSeed {
+  id: string;
+  name: string;
+  project_id: string | null;
+  lead_id: string;
+  member_ids: string[];
+}
 
 /** One saved template, as `template.list` answers it. */
 export interface TemplateSeed {
@@ -135,6 +148,15 @@ export interface OfficeSeed {
   /** Milliseconds that `board.list` waits before it answers, as a slow office. */
   boardListDelayMs?: number;
   agents?: SeededAgent[];
+  /** The archived agents `agent.list` answers under `archived_agents` (0044). */
+  archivedAgents?: SeededArchivedAgent[];
+  /** The archived teams that a restore of their lead brings back (0044). */
+  archivedTeams?: ArchivedTeamSeed[];
+  /** True makes `agent.delete` refuse an active agent that is not a temp with
+   * `refused` `not_archived`, as the server does (0044/FR-007). Left out,
+   * `agent.delete` still deletes an active agent, as the suites that predate
+   * the archive expect. */
+  refuseDeleteOfActive?: boolean;
   projects?: Project[];
   sessions?: Record<string, Session[]>;
   /** Entries already in the action record, oldest first (0052). */
@@ -408,6 +430,21 @@ declare global {
         /** Another window changes the card just before the next move, unseen. */
         conflictNext(): void;
       };
+      /** Hooks of the agent archive (0044). */
+      archive: {
+        /** The stop of this agent fails: an archive of a set that holds it answers `refused` `stop_failed` and changes nothing. */
+        failStopOf(agentId: string): void;
+        /** The stop of this agent works again. */
+        healStopOf(agentId: string): void;
+        /** The next archive or restore answers `conflict` with the current set and changes nothing, as if another window had changed the set. */
+        staleNext(): void;
+        /** Another window archives the agent with the set that it computes. */
+        archiveElsewhere(agentId: string): Promise<void>;
+        /** Another window restores the archived agent with the set that it computes. */
+        restoreElsewhere(agentId: string): Promise<void>;
+        /** Another window deletes the archived agent permanently. */
+        deleteElsewhere(agentId: string): Promise<void>;
+      };
       /** Replaces the tree that `hierarchy.tree` answers with. */
       setHierarchy(tree: HierarchyTree): void;
       /** Sends one `agent.line` frame, as the line bridge does (0003). */
@@ -596,6 +633,12 @@ export async function installMockCore(
 
     const office = {
       agents: structuredClone(mock.office?.agents ?? []),
+      /** The archived agents, each with its mark (0044). */
+      archivedAgents: structuredClone(mock.office?.archivedAgents ?? []),
+      /** The teams that an archive took with their lead (0044). */
+      archivedTeams: [] as ArchivedTeamRow[],
+      archiveStopFailures: new Set<string>(),
+      isArchiveStaleNext: false,
       projects: structuredClone(mock.office?.projects ?? []),
       sessions: structuredClone(mock.office?.sessions ?? {}),
       /** The program and folder that each session started under (0037). */
@@ -663,6 +706,22 @@ export async function installMockCore(
       isBoardEventLost: false,
       isBoardListHungNext: false,
     };
+    for (const team of mock.office?.archivedTeams ?? []) {
+      office.archivedTeams.push({
+        created_at: 1,
+        ...structuredClone(team),
+      });
+    }
+    for (const agent of office.archivedAgents) {
+      agent.status = "stopped";
+      office.additions[agent.id] ??= {
+        flags: [],
+        env: [],
+        startup_prompt: null,
+        updated_at: 1,
+        applies_next_session: false,
+      };
+    }
     for (const agent of office.agents) {
       // Seeded roles and teams answer as given, or as no role at all, so
       // every existing seed keeps its old shape.
@@ -707,7 +766,8 @@ export async function installMockCore(
       fields?:
         | { field: string; rule: string; message: string }[]
         | { cap: number }[]
-        | { current: unknown },
+        | { current: unknown }
+        | { reason: string; agent_ids?: string[] },
     ): never => {
       throw fields === undefined
         ? { code, message }
@@ -857,6 +917,12 @@ export async function installMockCore(
       ["starting", "working", "waiting_for_input"].includes(status);
     const findAgent = (agentId: unknown) =>
       office.agents.find((agent) => agent.id === agentId) ??
+      refuseArchivedOrMissing(agentId);
+    /** An agent that the office keeps, active or archived: the reads that an
+     * archived agent keeps (its details, its last output). */
+    const findAnyAgent = (agentId: unknown): Agent =>
+      office.agents.find((agent) => agent.id === agentId) ??
+      office.archivedAgents.find((agent) => agent.id === agentId) ??
       refuse("not_found", "no such agent");
     const record = (
       agentId: string | null,
@@ -876,6 +942,12 @@ export async function installMockCore(
       office.actions.push(entry);
       pushEvent({ type: "action.recorded", entry });
     };
+    /** The refusal for an id that is not active: an archived agent is refused
+     * as `archived` (0044/FR-002), any other id is gone. */
+    const refuseArchivedOrMissing = (agentId: unknown): never =>
+      office.archivedAgents.some((agent) => agent.id === agentId)
+        ? refuse("refused", "refused: archived: the agent is archived")
+        : refuse("not_found", "no such agent");
     /** The server counts Unicode scalar values, not UTF-16 units. Declared
      * here because this function is serialized into the page. */
     const TASK_TEXT_MAX_CHARACTERS = 8192;
@@ -886,7 +958,7 @@ export async function installMockCore(
     };
     /** The full state after a hold change, as `hold.changed` carries it. */
     const pushHoldChanged = () => {
-      pushEvent({ type: "hold.changed", ...structuredClone(office.holds) });
+      pushEvent({ type: "hold.changed", ...structuredClone(visibleHolds()) });
     };
     const heldAgent = (agentId: string) =>
       office.holds.agents.find((hold) => hold.agent_id === agentId);
@@ -983,6 +1055,16 @@ export async function installMockCore(
       ceo: TreeAgentRow | null;
       teams: TreeTeamRow[];
       unassigned: TreeAgentRow[];
+    }
+
+    /** A team that an archive took with its lead (0044/FR-003). */
+    interface ArchivedTeamRow {
+      id: string;
+      name: string;
+      project_id: string | null;
+      created_at: number;
+      lead_id: string;
+      member_ids: string[];
     }
 
     const EMPTY_TREE: TreeRow = { ceo: null, teams: [], unassigned: [] };
@@ -1130,6 +1212,415 @@ export async function installMockCore(
       tree.unassigned = tree.unassigned.filter((agent) => !gone.has(agent.id));
     };
 
+    // The archive (0044): the set it names, the stop, the marks, and the
+    // places that a restore picks. The faked server keeps the archived agents
+    // in their own list, so every active read stays free of them (FR-002).
+    interface ArchiveSet {
+      agentIds: string[];
+      tempIds: string[];
+      teamIds: string[];
+    }
+    const isTempAgent = (agent: Agent) =>
+      agent.temp !== null && agent.temp !== undefined;
+    const sameIds = (given: unknown, current: string[]) =>
+      Array.isArray(given) &&
+      given.length === current.length &&
+      current.every((id) => given.includes(id));
+    /** The agent, its active descendants that are not temps, the temps below
+     * them, and the team of each lead (FR-001). */
+    const archiveSetOf = (agentId: string): ArchiveSet => {
+      const agentIds = [agentId, ...descendantsOf(agentId)].filter((id) => {
+        const agent = office.agents.find((known) => known.id === id);
+        return agent !== undefined && !isTempAgent(agent);
+      });
+      const parents = new Set(agentIds);
+      const tempIds: string[] = [];
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const agent of office.agents) {
+          const creator = agent.temp?.creator;
+          if (
+            isTempAgent(agent) &&
+            !tempIds.includes(agent.id) &&
+            creator !== undefined &&
+            parents.has(creator)
+          ) {
+            tempIds.push(agent.id);
+            parents.add(agent.id);
+            grew = true;
+          }
+        }
+      }
+      const teamIds = treeOf()
+        .teams.filter((team) => agentIds.includes(team.lead.id))
+        .map((team) => team.id);
+      return { agentIds, tempIds, teamIds };
+    };
+    const staleSetRefusal = (current: Record<string, unknown>): never =>
+      refuse("conflict", "conflict: the agents changed; ask again", {
+        current,
+      });
+    /** The archived agents of one set below an archived agent by last place. */
+    const archivedBelow = (agentId: string): string[] => {
+      const root = office.archivedAgents.find((known) => known.id === agentId);
+      if (root === undefined) return [];
+      const below: string[] = [];
+      const walk = (parentId: string): void => {
+        for (const row of office.archivedAgents) {
+          if (
+            row.archive.set_id === root.archive.set_id &&
+            row.archive.last_place.parent_id === parentId &&
+            !below.includes(row.id)
+          ) {
+            below.push(row.id);
+            walk(row.id);
+          }
+        }
+      };
+      walk(agentId);
+      return below;
+    };
+    const archivedTeamOf = (leadId: string) =>
+      office.archivedTeams.find((team) => team.lead_id === leadId);
+    /** The holds that the person sees: an archived agent's hold stays kept
+     * and leaves the list (FR-002). */
+    const visibleHolds = (): HoldState => ({
+      office: office.holds.office,
+      agents: office.holds.agents.filter(
+        (hold) =>
+          !office.archivedAgents.some((known) => known.id === hold.agent_id),
+      ),
+    });
+    const lastPlaceOf = (agent: Agent) => {
+      const tree = treeOf();
+      const place = placeNow(agent.id);
+      const team = tree.teams.find((known) => known.id === place.teamId);
+      const parentId = parentOf().get(agent.id) ?? null;
+      return {
+        role: place.role as "ceo" | "lead" | "member" | null,
+        parent_id: parentId,
+        parent_name: parentId === null ? null : nameOfAgent(parentId),
+        team_id: place.teamId,
+        team_name: team?.name ?? null,
+        project_id: team?.project_id ?? agent.project_id,
+      };
+    };
+    /** Ends a temp as `temp.end` does, with the reason that the entry keeps. */
+    const endTempRow = (agent: Agent, reason: string) => {
+      office.agents = office.agents.filter((known) => known.id !== agent.id);
+      office.finishedTemps.unshift({
+        id: `ended-${office.nextId++}`,
+        agent_id: agent.id,
+        name: agent.name,
+        objective: agent.temp?.objective ?? "",
+        creator: agent.temp?.creator ?? "user",
+        creator_name: "the person",
+        parent_name: null,
+        started_at: agent.created_at,
+        ended_at: Date.now(),
+        reason,
+        report: null,
+        kept_folder: null,
+        kept_branch: null,
+        removal_failure: null,
+      });
+      pushEvent({ type: "agent.deleted", agent_id: agent.id });
+      clearGoneBoardLinks();
+      pushEvent({ type: "temp.changed" });
+      record(agent.id, "end", "user", reason);
+    };
+    /** An agent with no hold of its own that an ancestor's hold covers keeps a
+     * hold of its own at the archive (FR-001). */
+    const keepHoldsOfArchive = (agentIds: string[]) => {
+      const up = parentOf();
+      const kept: { agent_id: string; set_by: string; reason: string }[] = [];
+      for (const id of agentIds) {
+        if (heldAgent(id) !== undefined) continue;
+        const holder = holderOf(id, up);
+        if (holder === null) continue;
+        const covering = heldAgent(holder);
+        const reason = [covering?.reason, "kept on an archive"]
+          .filter(Boolean)
+          .join("; ");
+        const set_by = covering?.set_by ?? "user";
+        office.holds.agents.push({
+          agent_id: id,
+          set_by,
+          reason,
+          since: Date.now(),
+        });
+        kept.push({ agent_id: id, set_by, reason });
+      }
+      return kept;
+    };
+    const archiveAgent = (fields: Record<string, unknown>) => {
+      const agentId = String(fields.agent_id);
+      if (office.archivedAgents.some((known) => known.id === agentId)) {
+        staleSetRefusal({ agent_ids: [], temp_ids: [], team_ids: [] });
+      }
+      const agent = findAgent(agentId);
+      if (isTempAgent(agent)) {
+        refuse("refused", "refused: is_temp: a temp ends, it is not archived", {
+          reason: "is_temp",
+        });
+      }
+      const set = archiveSetOf(agentId);
+      const isStale =
+        office.isArchiveStaleNext ||
+        !sameIds(fields.expected_agent_ids, set.agentIds) ||
+        !sameIds(fields.expected_temp_ids, set.tempIds) ||
+        !sameIds(fields.expected_team_ids, set.teamIds);
+      office.isArchiveStaleNext = false;
+      if (isStale) {
+        staleSetRefusal({
+          agent_ids: set.agentIds,
+          temp_ids: set.tempIds,
+          team_ids: set.teamIds,
+        });
+      }
+      const failed = set.agentIds.filter((id) =>
+        office.archiveStopFailures.has(id),
+      );
+      if (failed.length > 0) {
+        refuse(
+          "refused",
+          `refused: stop_failed: ${failed.map(nameOfAgent).join(", ")} did not stop`,
+          { reason: "stop_failed", agent_ids: failed },
+        );
+      }
+      const setId = `set-${office.nextId++}`;
+      const places = new Map(
+        set.agentIds.map((id) => [id, lastPlaceOf(findAgent(id))]),
+      );
+      const keptHolds = keepHoldsOfArchive(set.agentIds);
+      for (const id of set.tempIds)
+        endTempRow(findAgent(id), "ended by an archive");
+      const teams = treeOf().teams.filter((team) =>
+        set.teamIds.includes(team.id),
+      );
+      for (const team of teams) {
+        office.archivedTeams.push({
+          id: team.id,
+          name: team.name,
+          project_id: team.project_id,
+          created_at: team.created_at,
+          lead_id: team.lead.id,
+          member_ids: team.members.map((member) => member.id),
+        });
+      }
+      const archivedRows = set.agentIds.map((id) => {
+        const row = findAgent(id);
+        endSessions(id);
+        setStatus(row, "stopped");
+        clearNeedsYou((item) => item.agent_id === id);
+        return {
+          ...row,
+          status: "stopped",
+          archive: {
+            at: Date.now(),
+            by: "user",
+            set_id: setId,
+            last_place: places.get(id) as ArchiveMark["last_place"],
+          },
+        };
+      });
+      removeFromTree(set.agentIds);
+      office.agents = office.agents.filter(
+        (known) => !set.agentIds.includes(known.id),
+      );
+      office.archivedAgents.push(...archivedRows);
+      clearGoneBoardLinks();
+      pushEvent({
+        type: "agent.archived",
+        agent_ids: set.agentIds,
+        archived_agents: structuredClone(archivedRows),
+      });
+      treeChanged("agent.archived");
+      if (keptHolds.length > 0) pushHoldChanged();
+      for (const id of set.agentIds) {
+        const held = keptHolds.find((hold) => hold.agent_id === id);
+        const team = teams.find((known) => known.lead.id === id);
+        record(
+          id,
+          "archive",
+          "user",
+          [
+            `set: ${set.agentIds.length} agents`,
+            ...(team === undefined ? [] : [`team: ${team.name}`]),
+            ...(held === undefined ? [] : [`hold kept: ${held.reason}`]),
+          ].join("; "),
+        );
+      }
+      return {
+        archived: set.agentIds,
+        ended_temps: set.tempIds,
+        teams: set.teamIds,
+        kept_holds: keptHolds,
+      };
+    };
+    /** Puts one archived agent back where FR-006 allows, else in No team. */
+    const restoreOne = (id: string, restoredLeads: Map<string, string>) => {
+      const tree = treeOf();
+      const row = office.archivedAgents.find((known) => known.id === id);
+      if (row === undefined) return refuse("not_found", "no such agent");
+      const last = row.archive.last_place;
+      let role = last.role;
+      let parentId: string | null = null;
+      let teamId: string | null = null;
+      let reason: string | null = null;
+      if (role === "ceo") {
+        tree.ceo = { id, role: "ceo" };
+      } else if (role === "lead") {
+        const team = archivedTeamOf(id);
+        const isTaken =
+          team !== undefined &&
+          tree.teams.some(
+            (known) =>
+              known.id === team.id ||
+              known.name.toLowerCase() === team.name.toLowerCase(),
+          );
+        if (team === undefined || isTaken) {
+          reason = team === undefined ? "team_gone" : "role_taken";
+          role = null;
+        } else {
+          tree.teams.push({
+            id: team.id,
+            name: team.name,
+            project_id: team.project_id,
+            created_at: team.created_at,
+            lead: { id, role: "lead" },
+            members: [],
+          });
+          office.archivedTeams = office.archivedTeams.filter(
+            (known) => known !== team,
+          );
+          restoredLeads.set(id, team.id);
+          parentId = tree.ceo?.id ?? null;
+          teamId = team.id;
+        }
+      } else if (role === "member") {
+        const leadId = last.parent_id ?? "";
+        const isLeadActive =
+          office.agents.some((known) => known.id === leadId) ||
+          restoredLeads.has(leadId);
+        const team = tree.teams.find(
+          (known) => known.lead.id === leadId && known.id === last.team_id,
+        );
+        if (!isLeadActive || team === undefined) {
+          reason = isLeadActive ? "team_gone" : "lead_not_active";
+          role = null;
+        } else {
+          team.members.push({ id, role: "member" });
+          parentId = leadId;
+          teamId = team.id;
+        }
+      }
+      if (role === null) tree.unassigned.push({ id, role: null });
+      const restored = { ...row } as Agent & { archive?: ArchiveMark };
+      delete restored.archive;
+      restored.status = "stopped";
+      office.archivedAgents = office.archivedAgents.filter(
+        (known) => known.id !== id,
+      );
+      office.agents.push(restored);
+      return {
+        agent: restored,
+        answer: {
+          agent_id: id,
+          role,
+          parent_id: parentId,
+          team_id: teamId,
+          reason,
+        },
+        placeText:
+          reason === null
+            ? `place: ${last.team_name === null ? "no team" : `team ${last.team_name}`}`
+            : `place: no team (${reason})`,
+      };
+    };
+    const restoreAgent = (fields: Record<string, unknown>) => {
+      const agentId = String(fields.agent_id);
+      const row = office.archivedAgents.find((known) => known.id === agentId);
+      if (row === undefined) {
+        if (office.agents.some((known) => known.id === agentId)) {
+          return staleSetRefusal({ agent_ids: [] });
+        }
+        return refuse("not_found", "no such agent");
+      }
+      const order = [agentId, ...archivedBelow(agentId)];
+      const teamId = archivedTeamOf(agentId)?.id ?? null;
+      const isStale =
+        office.isArchiveStaleNext ||
+        !sameIds(fields.expected_agent_ids, order) ||
+        (fields.expected_team_id ?? null) !== teamId;
+      office.isArchiveStaleNext = false;
+      if (isStale) staleSetRefusal({ agent_ids: order, team_id: teamId });
+      if (row.archive.last_place.role === "ceo" && treeOf().ceo !== null) {
+        refuse("refused", "refused: ceo_exists: the office already has a CEO", {
+          reason: "ceo_exists",
+        });
+      }
+      const restoredLeads = new Map<string, string>();
+      const done = order.map((id) => restoreOne(id, restoredLeads));
+      pushEvent({
+        type: "agent.restored",
+        agents: structuredClone(done.map((one) => one.agent)),
+      });
+      treeChanged("agent.restored");
+      for (const one of done) {
+        record(one.agent.id, "restore", "user", one.placeText);
+      }
+      return {
+        restored: done.map((one) => one.answer),
+        team_id: teamId !== null && restoredLeads.has(agentId) ? teamId : null,
+      };
+    };
+
+    /** The permanent delete of an archived agent and the archived agents of its
+     * set below it, deepest first, with the archived team of each lead (FR-007). */
+    const deleteArchivedAgent = (
+      agentId: string,
+      fields: Record<string, unknown>,
+    ) => {
+      const below = archivedBelow(agentId);
+      const settled = settleWorktrees(
+        [...below].reverse().concat(agentId),
+        fields,
+      );
+      if (below.length > 0) {
+        const subject = below.length === 1 ? "descendant" : "descendants";
+        if (fields.include_descendants !== true) {
+          refuse(
+            "conflict",
+            `conflict: the agent still has ${below.length} ${subject}; delete them too by sending include_descendants=true and descendant_count ${below.length}`,
+          );
+        }
+        if (Number(fields.descendant_count ?? -1) !== below.length) {
+          refuse(
+            "conflict",
+            `conflict: the agent has ${below.length} ${subject} now; send descendant_count ${below.length} to confirm the delete`,
+          );
+        }
+      }
+      for (const id of [...below].reverse().concat(agentId)) {
+        office.archivedAgents = office.archivedAgents.filter(
+          (known) => known.id !== id,
+        );
+        office.archivedTeams = office.archivedTeams.filter(
+          (team) => team.lead_id !== id,
+        );
+        pushEvent({ type: "agent.deleted", agent_id: id });
+        record(id, "delete");
+      }
+      const doomed = new Set<unknown>([...below, agentId]);
+      office.holds.agents = office.holds.agents.filter(
+        (hold) => !doomed.has(hold.agent_id),
+      );
+      clearGoneBoardLinks();
+      treeChanged("agent.deleted");
+      return settled;
+    };
+
     /** The repository a folder (or a project's folder) sits in, if any. */
     const repositoryOf = (fields: Record<string, unknown>) => {
       const project = office.projects.find(
@@ -1182,7 +1673,7 @@ export async function installMockCore(
         string
       >;
       const statuses = agentIds.flatMap((id) => {
-        const status = worktreeStatusOf(findAgent(id));
+        const status = worktreeStatusOf(findAnyAgent(id));
         return status === undefined ? [] : [status];
       });
       for (const status of statuses) {
@@ -2034,7 +2525,8 @@ export async function installMockCore(
       for (const row of office.board) {
         const agentGone =
           row.assignee_id !== null &&
-          !office.agents.some((agent) => agent.id === row.assignee_id);
+          !office.agents.some((agent) => agent.id === row.assignee_id) &&
+          !office.archivedAgents.some((agent) => agent.id === row.assignee_id);
         const projectGone =
           row.project_id !== null &&
           !office.projects.some((project) => project.id === row.project_id);
@@ -2353,7 +2845,10 @@ export async function installMockCore(
               setTimeout(resolve, mock.office?.agentListDelayMs),
             );
           }
-          return office.agents;
+          return {
+            agents: office.agents,
+            archived_agents: office.archivedAgents,
+          };
         case "hierarchy.tree": {
           if (mock.hierarchyTreeFailure && !hierarchyTreeFailedOnce) {
             hierarchyTreeFailedOnce = true;
@@ -2735,7 +3230,7 @@ export async function installMockCore(
         }
         case "agent.worktree_status":
           return (fields.agent_ids as string[]).flatMap((id) => {
-            const status = worktreeStatusOf(findAgent(id));
+            const status = worktreeStatusOf(findAnyAgent(id));
             return status === undefined ? [] : [status];
           });
         case "agent.start":
@@ -2840,29 +3335,7 @@ export async function installMockCore(
         case "temp.end": {
           const agent = findAgent(fields.agent_id);
           if (!agent.temp) refuse("invalid", "the agent is not a temp");
-          office.agents = office.agents.filter(
-            (known) => known.id !== agent.id,
-          );
-          office.finishedTemps.unshift({
-            id: `ended-${office.nextId++}`,
-            agent_id: agent.id,
-            name: agent.name,
-            objective: agent.temp?.objective ?? "",
-            creator: agent.temp?.creator ?? "user",
-            creator_name: "the person",
-            parent_name: null,
-            started_at: agent.created_at,
-            ended_at: Date.now(),
-            reason: "ended by the person",
-            report: null,
-            kept_folder: null,
-            kept_branch: null,
-            removal_failure: null,
-          });
-          pushEvent({ type: "agent.deleted", agent_id: agent.id });
-          clearGoneBoardLinks();
-          pushEvent({ type: "temp.changed" });
-          record(agent.id, "end", "user", "ended by the person");
+          endTempRow(agent, "ended by the person");
           return {};
         }
         case "temp.dismiss": {
@@ -2876,9 +3349,25 @@ export async function installMockCore(
           pushEvent({ type: "temp.changed" });
           return {};
         }
+        case "agent.archive":
+          return archiveAgent(fields);
+        case "agent.restore":
+          return restoreAgent(fields);
         case "agent.delete": {
           const agentId = String(fields.agent_id);
-          findAgent(agentId);
+          if (office.archivedAgents.some((known) => known.id === agentId)) {
+            return deleteArchivedAgent(agentId, fields);
+          }
+          const target = findAgent(agentId);
+          if (mock.office?.refuseDeleteOfActive && !isTempAgent(target)) {
+            refuse(
+              "refused",
+              "refused: not_archived: archive the agent first",
+              {
+                reason: "not_archived",
+              },
+            );
+          }
           const descendants = descendantsOf(agentId);
           const settled = settleWorktrees(
             [...descendants].reverse().concat(agentId),
@@ -2917,7 +3406,7 @@ export async function installMockCore(
           return settled;
         }
         case "agent.additions.get": {
-          const agent = findAgent(fields.agent_id);
+          const agent = findAnyAgent(fields.agent_id);
           return {
             ...office.additions[agent.id],
             applies_next_session: isActive(agent.status),
@@ -3004,7 +3493,7 @@ export async function installMockCore(
           return { items: orderedNeedsYou() };
         }
         case "terminal.attach": {
-          const agent = findAgent(fields.agent_id);
+          const agent = findAnyAgent(fields.agent_id);
           if (mock.office?.neverRunAgentIds?.includes(agent.id)) {
             return refuse(
               "not_found",
@@ -3312,7 +3801,7 @@ export async function installMockCore(
             : { removed, note: office.secretsResetNote };
         }
         case "hold.list":
-          return structuredClone(office.holds);
+          return structuredClone(visibleHolds());
         case "hold.set": {
           if (fields.agent_id === undefined) {
             if (office.holds.office !== null) {
@@ -4291,6 +4780,41 @@ export async function installMockCore(
           },
           conflictNext: () => {
             office.boardOutcomes.push({ kind: "conflict" });
+          },
+        },
+        archive: {
+          failStopOf: (agentId: string) => {
+            office.archiveStopFailures.add(agentId);
+          },
+          healStopOf: (agentId: string) => {
+            office.archiveStopFailures.delete(agentId);
+          },
+          staleNext: () => {
+            office.isArchiveStaleNext = true;
+          },
+          archiveElsewhere: async (agentId: string) => {
+            const set = archiveSetOf(agentId);
+            await answer("agent.archive", {
+              agent_id: agentId,
+              expected_agent_ids: set.agentIds,
+              expected_temp_ids: set.tempIds,
+              expected_team_ids: set.teamIds,
+            });
+          },
+          restoreElsewhere: async (agentId: string) => {
+            await answer("agent.restore", {
+              agent_id: agentId,
+              expected_agent_ids: [agentId, ...archivedBelow(agentId)],
+              expected_team_id: archivedTeamOf(agentId)?.id ?? null,
+            });
+          },
+          deleteElsewhere: async (agentId: string) => {
+            const below = archivedBelow(agentId);
+            await answer("agent.delete", {
+              agent_id: agentId,
+              include_descendants: below.length > 0,
+              descendant_count: below.length,
+            });
           },
         },
         setHierarchy: (tree: HierarchyTree) => {

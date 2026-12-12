@@ -20,6 +20,16 @@ export type {
   NewAgent,
   Project,
 } from "./models/agent";
+export type {
+  AgentLists,
+  ArchiveExpectation,
+  ArchiveMark,
+  ArchiveResult,
+  ArchivedAgent,
+  LastPlace,
+  RestoreResult,
+  RestoredAgent,
+} from "./models/archive";
 export {
   creatorText,
   isActive,

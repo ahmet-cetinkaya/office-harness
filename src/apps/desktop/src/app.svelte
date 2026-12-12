@@ -330,6 +330,7 @@
           controller={panel.board}
           projects={panel.office.snapshot.projects}
           agents={panel.office.snapshot.agents}
+          archivedAgents={panel.office.snapshot.archivedAgents}
           projectChoice={effectiveChoice(
             panel.office.snapshot.projects,
             panel.projectChoice,
