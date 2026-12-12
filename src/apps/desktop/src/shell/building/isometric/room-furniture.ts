@@ -40,9 +40,14 @@ export interface RoomFrame {
   depth: number;
 }
 
-/** The lead room in the back left corner of a floor: where it ends to the right and to the front. */
+/** The lead room in the back left corner of a floor, in world units. */
 export interface LeadRoomCorner {
+  /** The inner face of the floor's left wall, where the room starts. */
+  left: number;
+  /** The outer face of its glass wall to the right. */
   right: number;
+  /** Half way between the faces inside its walls: the lead sits here, and its window is centred here. */
+  middle: number;
   front: number;
 }
 
@@ -70,7 +75,8 @@ const STRIP_WIDTH = 160;
 const MIN_STRIP_WIDTH = 90;
 const STRIP_HEIGHT = 44;
 const STRIP_GAP = 100;
-const STRIP_TOP_GAP = 9;
+/** From the top of the back wall to the top of its windows. */
+export const STRIP_TOP_GAP = 9;
 const STRIP_PANES = 3;
 const FRAME_WIDTH = 2;
 const FRAME_DEPTH = 1;
@@ -263,12 +269,12 @@ function wallPiecesStart(
 }
 
 /**
- * The own window of a lead room: one strip across its back wall, from past
- * the floor sign to the clearance before its glass wall.
+ * The own window of a lead room: one strip centred on the room, right behind
+ * the lead, the same clearance from both of its walls.
  */
-function leadRoomWindow(room: RoomFrame, leadRoom: LeadRoomCorner): WallSpan {
-  const left = room.left + FLOOR_SIGN_SPACE;
-  return { left, width: leadRoom.right - LEAD_ROOM_CLEARANCE - left };
+function leadRoomWindow(leadRoom: LeadRoomCorner): WallSpan {
+  const left = leadRoom.left + LEAD_ROOM_CLEARANCE;
+  return { left, width: 2 * (leadRoom.middle - left) };
 }
 
 /**
@@ -289,7 +295,7 @@ export function wallFurnishing(
   const spans = windowSpans(piecesStart, stripsEnd);
   const boxes = spans.flatMap((span) => windowStrip(span, room));
   if (leadRoom !== null) {
-    boxes.push(...windowStrip(leadRoomWindow(room, leadRoom), room));
+    boxes.push(...windowStrip(leadRoomWindow(leadRoom), room));
   }
   if (hasShelf) boxes.push(...shelf(room));
   const props: ScenePropPlacement[] = [];

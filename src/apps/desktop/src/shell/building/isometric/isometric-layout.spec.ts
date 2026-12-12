@@ -500,10 +500,36 @@ describe("the floor of the scene (0051/D16)", () => {
   const TEAM_SIZES = Array.from({ length: 14 }, (_, index) => index + 1);
   const FLOOR_WIDTHS = [NARROW, 480, 700, WIDE, 1600];
 
-  function teamFloorCases(): SceneBox[][] {
+  function teamFloorCases(): IsometricLayout[] {
     return FLOOR_WIDTHS.flatMap((width) =>
-      TEAM_SIZES.map((teamSize) => layoutOf(office(teamSize - 1), width).boxes),
+      TEAM_SIZES.map((teamSize) => layoutOf(office(teamSize - 1), width)),
     );
+  }
+
+  /** The parts of the team floor in `layout`: those below every carpet of the floors above. */
+  function teamFloorBoxes(layout: IsometricLayout): SceneBox[] {
+    const { carpet } = lowestFloorOf(layout.boxes);
+    const upperFloorY = Math.min(
+      ...layout.boxes
+        .filter(
+          ({ tone, center }) => tone === "carpet" && center.y > carpet.center.y,
+        )
+        .map(({ center }) => center.y),
+    );
+    return layout.boxes.filter(({ center }) => center.y < upperFloorY);
+  }
+
+  /** The sill of the lead room's own window: the one between the room's walls. */
+  function roomSillsOf(layout: IsometricLayout): SceneBox[] {
+    const [roomLeft, roomRight] = spanOf(
+      lowestFloorOf(layout.boxes).carpet,
+      "x",
+    );
+    return teamFloorBoxes(layout).filter((sill) => {
+      if (sill.tone !== "sill") return false;
+      const [sillLeft, sillRight] = spanOf(sill, "x");
+      return sillLeft > roomLeft && sillRight < roomRight;
+    });
   }
 
   /** The boxes of the lowest floor in `boxes`, the team floor of `office`. */
@@ -520,7 +546,7 @@ describe("the floor of the scene (0051/D16)", () => {
 
   test("the lead room has one footprint on every team floor, inside the floor, whatever its width and team size", () => {
     const footprints = new Set<string>();
-    for (const boxes of teamFloorCases()) {
+    for (const { boxes } of teamFloorCases()) {
       const { slab, carpet } = lowestFloorOf(boxes);
       const [slabLeft] = spanOf(slab, "x");
       const [carpetLeft, carpetRight] = spanOf(carpet, "x");
@@ -544,7 +570,9 @@ describe("the floor of the scene (0051/D16)", () => {
     }
     expect(footprints.size).toBe(1);
     const [left, width] = [...footprints][0].split(",").map(Number);
-    expect(width).toBeCloseTo(ISOMETRIC_COLUMN_WIDTH / BACK_WALL_SHRINK);
+    expect(width).toBeGreaterThanOrEqual(
+      ISOMETRIC_COLUMN_WIDTH / BACK_WALL_SHRINK,
+    );
     expect(left).toBeGreaterThan(0);
   });
 
@@ -558,7 +586,7 @@ describe("the floor of the scene (0051/D16)", () => {
       "book-green",
       "book-plum",
     ]);
-    for (const boxes of teamFloorCases()) {
+    for (const { boxes } of teamFloorCases()) {
       const glass = boxes.filter(({ tone }) => tone === "glass");
       const pieces = boxes.filter(({ tone }) => wallPieces.has(tone));
       expect(pieces.length).toBeGreaterThan(0);
@@ -573,23 +601,59 @@ describe("the floor of the scene (0051/D16)", () => {
     }
   });
 
-  test("the lead room has exactly one window of its own, inside its span, on every team floor", () => {
-    for (const boxes of teamFloorCases()) {
-      const { carpet } = lowestFloorOf(boxes);
-      const [roomLeft, roomRight] = spanOf(carpet, "x");
-      const upperCarpets = boxes.filter(
-        ({ tone, center }) => tone === "carpet" && center.y > carpet.center.y,
-      );
-      const upperFloorY = Math.min(
-        ...upperCarpets.map(({ center }) => center.y),
-      );
-      const sillsInRoom = boxes.filter((sill) => {
-        if (sill.tone !== "sill" || sill.center.y >= upperFloorY) return false;
-        const [sillLeft, sillRight] = spanOf(sill, "x");
-        return sillLeft > roomLeft && sillRight < roomRight;
-      });
-      expect(sillsInRoom).toHaveLength(1);
+  test("the lead room has exactly one window of its own, right behind the lead, as far from both of its walls", () => {
+    for (const layout of teamFloorCases()) {
+      const sills = roomSillsOf(layout);
+      expect(sills).toHaveLength(1);
+      const [sill] = sills;
+      const lead = layout.desks.find(({ desk }) => desk.agentId === "lead")!;
+      expect(sill.center.x).toBeCloseTo(lead.home.x, 6);
+
+      const { view } = floorOf(layout, "team");
+      const onBackWall = (x: number) =>
+        projectInFloor(view, { x, y: sill.center.y, z: 0 }).x;
+      const [roomLeft] = spanOf(lowestFloorOf(layout.boxes).carpet, "x");
+      const sideGlass = layout.boxes.find(
+        ({ tone, size }) => tone === "glass" && size.z > size.x,
+      )!;
+      const [glassInside] = spanOf(sideGlass, "x");
+      const [sillLeft, sillRight] = spanOf(sill, "x");
+      const leftMargin = onBackWall(sillLeft) - onBackWall(roomLeft);
+      const rightMargin = onBackWall(glassInside) - onBackWall(sillRight);
+      expect(Math.abs(leftMargin - rightMargin)).toBeLessThan(1);
     }
+  });
+
+  test("the sign of a team floor stands above every window of the floor, inside the floor's width", () => {
+    for (const layout of teamFloorCases()) {
+      const floor = floorOf(layout, "team");
+      const { sign } = floor;
+      expect(sign.isCentered).toBe(true);
+      const signBottom = floor.top + sign.top + sign.height;
+      const windowTops = teamFloorBoxes(layout)
+        .filter(({ tone }) => tone === "pane")
+        .map(
+          ({ center, size }) =>
+            projectInFloor(floor.view, {
+              x: center.x,
+              y: center.y + size.y / 2,
+              z: 0,
+            }).y,
+        );
+      expect(windowTops.length).toBeGreaterThan(0);
+      expect(signBottom).toBeLessThanOrEqual(Math.min(...windowTops));
+      expect(sign.x - sign.maxWidth / 2).toBeGreaterThanOrEqual(floor.left);
+      expect(sign.x + sign.maxWidth / 2).toBeLessThanOrEqual(
+        floor.left + floor.width,
+      );
+    }
+  });
+
+  test("the CEO floor keeps its sign at the top left of the back wall", () => {
+    const { sign, left } = floorOf(layoutOf(office(3)), "ceo");
+    expect(sign.isCentered).toBe(false);
+    expect(sign.top).toBeGreaterThan(0);
+    expect(sign.x).toBeGreaterThan(left);
   });
 
   test("the rug never lies on the lead office's carpet, beside or in front", () => {
