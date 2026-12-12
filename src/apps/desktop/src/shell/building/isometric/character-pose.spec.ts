@@ -6,6 +6,7 @@ import { lookOf } from "../../assets/characters/character-eyes";
 import { motionTimingOf } from "../motion";
 import {
   characterPose,
+  DRIFT_LIFT_PX,
   isMoving,
   nextPoseChangeAt,
   REST_POSE,
@@ -15,6 +16,8 @@ import { BOB_LIFT_PX } from "./isometric-layout";
 const WORKING = lookOf("working");
 const WAITING = lookOf("waiting_for_input");
 const STOPPED = lookOf("stopped");
+const ASLEEP = lookOf("asleep");
+const DRIFT_SECONDS = 4;
 const BREATHE_SECONDS = 6;
 const BLINK_SECONDS = 5;
 /** Far from the clock's start, so no phase is near zero by accident. */
@@ -92,6 +95,21 @@ describe("characterPose (0051/D7)", () => {
       expect(characterPose(now, "agent", WORKING, true)).toEqual(REST_POSE);
       expect(characterPose(now, "agent", WAITING, true)).toEqual(REST_POSE);
     }
+  });
+
+  test("the sleep sign drifts up for the second half of its period, as in Flat", () => {
+    const agentId = "agent-asleep";
+    const signLiftAt = (phase: number) =>
+      characterPose(
+        timeAt(agentId, DRIFT_SECONDS, phase),
+        agentId,
+        ASLEEP,
+        false,
+      ).signLift;
+    expect(isMoving(ASLEEP)).toBe(true);
+    expect(signLiftAt(0.25)).toBe(0);
+    expect(signLiftAt(0.75)).toBe(DRIFT_LIFT_PX);
+    expect(characterPose(5_000, agentId, WORKING, false).signLift).toBe(0);
   });
 
   test("a still character never changes pose", () => {

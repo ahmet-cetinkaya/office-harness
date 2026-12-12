@@ -14,7 +14,10 @@ import { BOB_LIFT_PX } from "./isometric-layout";
 const MS_PER_SECOND = 1000;
 const BREATHE_PERIOD_SECONDS = 6;
 const BLINK_PERIOD_SECONDS = 5;
+const DRIFT_PERIOD_SECONDS = 4;
 const BREATHE_SCALE = 1.03;
+/** How far the sleep sign rises in its drift, in CSS px on screen. */
+export const DRIFT_LIFT_PX = 2;
 /** The two steps of the bob and the breathe: rest, then the moved pose. */
 const HALF_STEPS = [0, 0.5] as const;
 /** The blink closes the eyes from 96 to 98 percent of its period. */
@@ -23,19 +26,25 @@ const BLINK_CLOSED_UNTIL = 0.98;
 const BLINK_STEPS = [BLINK_CLOSED_FROM, BLINK_CLOSED_UNTIL] as const;
 
 /** The part of a character's look that its motion reads. */
-export type MotionLook = Pick<CharacterLook, "movement" | "blinks">;
+export type MotionLook = Pick<
+  CharacterLook,
+  "movement" | "blinks" | "hasSleepSign"
+>;
 
 export interface CharacterPose {
   /** How far the character rises, in CSS px on screen. */
   lift: number;
   scale: number;
   areEyesClosed: boolean;
+  /** How far the sleep sign rises, in CSS px on screen. */
+  signLift: number;
 }
 
 export const REST_POSE: CharacterPose = {
   lift: 0,
   scale: 1,
   areEyesClosed: false,
+  signLift: 0,
 };
 
 /** Where in its cycle a motion of `periodSeconds` is, from 0 up to 1. */
@@ -67,6 +76,9 @@ export function characterPose(
     look.movement === "breathe" &&
     isSecondHalf(phaseOf(nowMs, agentId, BREATHE_PERIOD_SECONDS));
   const blinkPhase = phaseOf(nowMs, agentId, BLINK_PERIOD_SECONDS);
+  const isSignUp =
+    look.hasSleepSign &&
+    isSecondHalf(phaseOf(nowMs, agentId, DRIFT_PERIOD_SECONDS));
   return {
     lift: isBobUp ? BOB_LIFT_PX : 0,
     scale: isBreathIn ? BREATHE_SCALE : 1,
@@ -74,12 +86,13 @@ export function characterPose(
       look.blinks &&
       blinkPhase >= BLINK_CLOSED_FROM &&
       blinkPhase < BLINK_CLOSED_UNTIL,
+    signLift: isSignUp ? DRIFT_LIFT_PX : 0,
   };
 }
 
 /** True when the character of `look` changes pose while motion is on. */
 export function isMoving(look: MotionLook): boolean {
-  return look.movement !== "still" || look.blinks;
+  return look.movement !== "still" || look.blinks || look.hasSleepSign;
 }
 
 /** Milliseconds from `phase` to the next of `steps` in a cycle of `periodSeconds`. */
@@ -109,6 +122,9 @@ function cyclesOf(agentId: string, look: MotionLook): Cycle[] {
   }
   if (look.blinks) {
     cycles.push({ periodSeconds: BLINK_PERIOD_SECONDS, steps: BLINK_STEPS });
+  }
+  if (look.hasSleepSign) {
+    cycles.push({ periodSeconds: DRIFT_PERIOD_SECONDS, steps: HALF_STEPS });
   }
   return cycles;
 }
