@@ -27,6 +27,9 @@ import {
   type SceneBox,
   type WorldPoint,
 } from "./isometric-layout";
+import { chairAt, deskFurniture } from "./desk-furniture";
+import { propGeometry } from "./furniture";
+import { boxShapeOf, meshGroupsOf } from "./solid-shapes";
 
 const WIDE = 1200;
 /** The narrowest middle region, 360 CSS px, less the view's padding. */
@@ -362,20 +365,94 @@ describe("the desks of the scene (0051/D16)", () => {
     return center.y + size.y / 2;
   }
 
-  test("a working agent's laptop glows; a waiting one's does not", () => {
+  test("a working agent's laptop is open and glows; a waiting one's is open and dark", () => {
     expect(deskTopsOf("working").map(({ tone }) => tone)).toEqual([
+      "laptop",
       "laptop",
       "screen-lit",
     ]);
     expect(deskTopsOf("waiting_for_input").map(({ tone }) => tone)).toEqual([
       "laptop",
+      "laptop",
     ]);
   });
 
-  test("an exited agent's laptop is closed, lower than an open one", () => {
-    const [closed] = deskTopsOf("exited");
-    const [open] = deskTopsOf("waiting_for_input");
-    expect(topOf(closed)).toBeLessThan(topOf(open));
+  test("an exited agent's laptop is one closed slab, lower than an open lid", () => {
+    const closed = deskTopsOf("exited");
+    const open = deskTopsOf("waiting_for_input");
+    expect(closed).toHaveLength(1);
+    expect(topOf(closed[0])).toBeLessThan(Math.max(...open.map(topOf)));
+  });
+});
+
+describe("the solid scene (0051/FR-008, D18)", () => {
+  const DESK_BOX = {
+    center: { x: 100, y: 12, z: 80 },
+    size: { x: 84, y: 24, z: 40 },
+  };
+
+  function isInside(inner: SceneBox, outer: Omit<SceneBox, "tone">): boolean {
+    return (["x", "y", "z"] as const).every(
+      (axis) =>
+        inner.center[axis] - inner.size[axis] / 2 >=
+          outer.center[axis] - outer.size[axis] / 2 &&
+        inner.center[axis] + inner.size[axis] / 2 <=
+          outer.center[axis] + outer.size[axis] / 2,
+    );
+  }
+
+  test("glass is drawn see-through and every other part solid", () => {
+    const { boxes } = sceneContentOf(layoutOf(office(6)));
+    for (const box of boxes) {
+      expect(boxShapeOf(box)).toBe(
+        box.tone === "glass" ? "see-through" : "solid",
+      );
+    }
+  });
+
+  test("a floor of 30 desks needs the same meshes as a floor of 1", () => {
+    const meshesOf = (memberCount: number) => {
+      const groups = meshGroupsOf(
+        sceneContentOf(layoutOf(office(memberCount))),
+      );
+      return [...groups.boxes.keys(), ...groups.props.keys()].sort();
+    };
+    expect(meshesOf(30)).toEqual(meshesOf(1));
+  });
+
+  test("a desk's top and panels fill its box; its laptop stands on the top", () => {
+    const parts = deskFurniture(DESK_BOX, "lit");
+    const deskParts = parts.filter(({ tone }) => tone === "desk");
+    expect(deskParts.length).toBeGreaterThan(1);
+    for (const part of deskParts) expect(isInside(part, DESK_BOX)).toBe(true);
+    const deskTop = DESK_BOX.center.y + DESK_BOX.size.y / 2;
+    for (const part of parts.filter(({ tone }) => tone !== "desk")) {
+      expect(part.center.y - part.size.y / 2).toBeGreaterThanOrEqual(deskTop);
+    }
+  });
+
+  test("an empty desk has no laptop", () => {
+    expect(
+      deskFurniture(DESK_BOX, null).every(({ tone }) => tone === "desk"),
+    ).toBe(true);
+  });
+
+  test("a chair stands on the floor behind the front of its seat", () => {
+    const seat = { x: 100, y: 0, z: 50 };
+    for (const part of chairAt(seat)) {
+      expect(part.center.z + part.size.z / 2).toBeLessThanOrEqual(seat.z);
+      expect(part.center.y - part.size.y / 2).toBeGreaterThanOrEqual(seat.y);
+    }
+  });
+
+  test("every prop shape has a normal for each vertex, so the light shades it", () => {
+    for (const kind of ["plant", "hill"] as const) {
+      const geometry = propGeometry(kind);
+      const count = geometry.getAttribute("position").count;
+      expect(count).toBeGreaterThan(0);
+      expect(geometry.getAttribute("normal").count).toBe(count);
+      geometry.dispose();
+    }
   });
 });
 

@@ -206,7 +206,7 @@ Independent test: leave the scene with 30 agents and no change for 10 seconds wi
 
 ## Amendment 1: solid objects and the agents' own mascots
 
-The owner asked for this on 2026-12-12, after he saw the first build of the Isometric style: "Objects in the scene and the mascots must also be 3D; right now it feels like a 2D canvas. Offices are seen straight from the front and from above at an angle. Each mascot must be the agent's own mascot as known on the internet. For custom, create a general mascot." This section is a draft until it is approved (OD-7 of the plan). The sections above stay as approved; where they differ from this section, this section applies.
+The owner asked for this on 2026-12-12, after he saw the first build of the Isometric style: "Objects in the scene and the mascots must also be 3D; right now it feels like a 2D canvas. Offices are seen straight from the front and from above at an angle. Each mascot must be the agent's own mascot as known on the internet. For custom, create a general mascot." This section was approved on 2026-12-12 (OD-7 of the plan). The sections above stay as approved; where they differ from this section, this section applies.
 
 ### Terms (MODIFIED and ADDED)
 

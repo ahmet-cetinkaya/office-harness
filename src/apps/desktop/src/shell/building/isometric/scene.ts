@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  AmbientLight,
+  BoxGeometry,
   Color,
-  DoubleSide,
+  DirectionalLight,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
-  MeshBasicMaterial,
+  MeshLambertMaterial,
   OrthographicCamera,
   PlaneGeometry,
   Quaternion,
@@ -15,13 +17,12 @@ import {
   WebGLRenderer,
   type BufferGeometry,
   type Material,
-  type ShaderMaterial,
 } from "three";
 import {
   lookOf,
   type CharacterLook,
 } from "../../assets/characters/character-eyes";
-import type { CharacterKind } from "../../assets/characters/character-kind";
+import type { ArtKind } from "../../assets/characters/character-kind";
 import {
   cellIndexOf,
   eyeVariantOf,
@@ -37,9 +38,10 @@ import {
 } from "./floor-perspective";
 import { propGeometry } from "./furniture";
 import {
-  characterQuadAt,
   EMPTY_DEPTH,
+  eyesQuadAt,
   floorViewAt,
+  liftToWorld,
   sleepSignQuadAt,
   viewMatrix,
   type FloorView,
@@ -50,8 +52,10 @@ import {
   type ViewWindow,
   type WorldPoint,
 } from "./isometric-layout";
+import { mascotGeometry } from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
-import type { FaceColors, SceneColors } from "./scene-colors";
+import type { SceneColors } from "./scene-colors";
+import { meshGroupsOf, type BoxShape } from "./solid-shapes";
 import {
   atlasTexture,
   CELL_RECT_ATTRIBUTE,
@@ -61,15 +65,16 @@ import {
 } from "./sprite-material";
 
 /*
- * The drawn building of the Isometric style (0051/D2, D7, D16). It draws only
+ * The drawn building of the Isometric style (0051/D2, D7, D18). It draws only
  * when asked: the view calls `draw` on a scroll frame, a data change, a
- * resize, or a motion tick, and never on its own. The faces of all rooms,
- * desks, and furniture share a few instanced meshes, and the characters are
- * instances of a picture mesh, so a frame is a handful of draw calls at any
+ * resize, or a motion tick, and never on its own. All rooms, desks, and
+ * furniture are solid boxes and props in a few instanced meshes, lit by one
+ * fixed light, and the characters are solid mascots in one more mesh with
+ * their eyes on a picture mesh, so a frame is a handful of draw calls at any
  * office size.
  */
 
-/** A faded character shows at the opacity of the Flat style. */
+/** A faded mascot shows at the opacity of the faded Flat art. */
 const FADED_OPACITY = 0.55;
 const SOLID_OPACITY = 1;
 /** The glass walls of an office, as the design copy draws them. */
@@ -78,17 +83,18 @@ const GLASS_OPACITY = 0.25;
 const SEE_THROUGH_RENDER_ORDER = 1;
 const MAX_PIXEL_RATIO = 2;
 const RGBA_CHANNELS = 4;
-const QUARTER_TURN = Math.PI / 2;
-const PROP_KINDS: readonly PropKind[] = ["plant", "hill"];
-/** A side face shows the front color in a little shade. */
-const SIDE_SHADE = 0.9;
 
-/**
- * The faces of a box that a floor's perspective shows: the top, the front,
- * and the side that turns toward the middle of the floor.
+/*
+ * One light from above, in front, and a little from the left, and a soft light
+ * from all sides, with no cast shadows (0051/D18, A16). On screen a top shows
+ * the full color of its part, a front about 80 percent of it, a left side
+ * about 70, and a right side about 62, so the faces in view differ clearly.
  */
-type Face = keyof FaceColors | "side";
-const FACES: readonly Face[] = ["top", "front", "side"];
+const LIGHT_DIRECTION = new Vector3(-0.163, 1, 0.4);
+const DIRECT_LIGHT_SHARE = 0.708;
+const AMBIENT_LIGHT_SHARE = 0.35;
+/** A lit surface reflects its color over pi, so a light of pi shows it in full. */
+const FULL_LIGHT = Math.PI;
 
 export interface SceneFrame {
   /** The part of the building that the canvas shows. */
@@ -115,50 +121,6 @@ export interface OfficeScene {
   dispose(): void;
 }
 
-/** A unit square at the origin that faces out of a box on the given face. */
-function faceGeometry(face: Face): BufferGeometry {
-  const square = new PlaneGeometry(1, 1);
-  if (face === "top") return square.rotateX(-QUARTER_TURN);
-  if (face === "side") return square.rotateY(QUARTER_TURN);
-  return square;
-}
-
-/**
- * The direction from a box to the middle of its floor, where the eye stands,
- * along x: +1 when the box lies wholly to the left, -1 wholly to the right,
- * and 0 when the box spans it, so that the eye sees neither side.
- */
-function sideTowardEye(box: SceneBox, view: FloorView): number {
-  const { center, size } = box;
-  if (center.x + size.x / 2 <= view.aim.x) return 1;
-  if (center.x - size.x / 2 >= view.aim.x) return -1;
-  return 0;
-}
-
-/** Sets `position` to the centre of a face of the box and `scale` to its size. */
-function placeFace(
-  face: Face,
-  box: SceneBox,
-  view: FloorView,
-  position: Vector3,
-  scale: Vector3,
-): void {
-  const { center, size } = box;
-  if (face === "side") {
-    const toward = sideTowardEye(box, view);
-    position.set(center.x + (toward * size.x) / 2, center.y, center.z);
-    scale.set(1, size.y, size.z);
-    return;
-  }
-  if (face === "top") {
-    position.set(center.x, center.y + size.y / 2, center.z);
-    scale.set(size.x, 1, size.z);
-    return;
-  }
-  position.set(center.x, center.y, center.z + size.z / 2);
-  scale.set(size.x, size.y, 1);
-}
-
 /** A unit square that faces the viewer, with a cell rectangle per instance. */
 function spriteGeometry(count: number): BufferGeometry {
   const geometry = new PlaneGeometry(1, 1);
@@ -181,23 +143,34 @@ function setCell(mesh: InstancedMesh, index: number, cell: number): void {
   rects.needsUpdate = true;
 }
 
-interface SpriteSlot {
+/** One instance of a mesh. */
+interface InstanceSlot {
   mesh: InstancedMesh;
   index: number;
 }
 
 interface PlacedCharacter {
   agentId: string;
-  kind: CharacterKind;
   look: CharacterLook;
   home: WorldPoint;
-  picture: SpriteSlot;
-  sign: SpriteSlot | null;
+  body: InstanceSlot;
+  eyes: InstanceSlot;
+  sign: InstanceSlot | null;
   pose: CharacterPose | null;
 }
 
-interface FaceMesh {
-  face: Face;
+interface MascotGroup {
+  kind: ArtKind;
+  isFaded: boolean;
+  homes: WorldPoint[];
+}
+
+/** The mesh of a mascot: one for each kind, and its faded ones apart. */
+function mascotKeyOf(kind: ArtKind, isFaded: boolean): string {
+  return `${kind}:${isFaded ? "faded" : "solid"}`;
+}
+
+interface BoxMesh {
   boxes: readonly SceneBox[];
   mesh: InstancedMesh;
 }
@@ -211,15 +184,19 @@ function isSamePose(first: CharacterPose, second: CharacterPose): boolean {
   );
 }
 
-function isGlass(box: SceneBox): boolean {
-  return box.tone === "glass";
+function lightsOf(): (AmbientLight | DirectionalLight)[] {
+  const direct = new DirectionalLight(
+    0xffffff,
+    DIRECT_LIGHT_SHARE * FULL_LIGHT,
+  );
+  direct.position.copy(LIGHT_DIRECTION);
+  return [new AmbientLight(0xffffff, AMBIENT_LIGHT_SHARE * FULL_LIGHT), direct];
 }
 
 /**
- * The rooms are not lit: each face shows the color of its tone, as the design
- * copy does (0051/D16). The canvas is clear where nothing is drawn, so the
- * background of the view shows through it in either theme. `atlas` holds the
- * painted pictures of the characters.
+ * The canvas is clear where nothing is drawn, so the background of the view
+ * shows through it in either theme. `atlas` holds the painted eyes and the
+ * sleep sign.
  */
 export function createOfficeScene(
   canvas: HTMLCanvasElement,
@@ -228,30 +205,45 @@ export function createOfficeScene(
 ): OfficeScene {
   const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true });
   const scene = new Scene();
+  scene.add(...lightsOf());
   const camera = new OrthographicCamera();
 
-  // A side face turns either way, so both of its sides are drawn.
-  const material = new MeshBasicMaterial({ side: DoubleSide });
-  const glassMaterial = new MeshBasicMaterial({
+  const material = new MeshLambertMaterial();
+  const glassMaterial = new MeshLambertMaterial({
     transparent: true,
     opacity: GLASS_OPACITY,
     depthWrite: false,
-    side: DoubleSide,
   });
-  const propMaterial = new MeshBasicMaterial({ vertexColors: true });
-  for (const each of [material, glassMaterial, propMaterial]) {
-    seeInFloorView(each);
-  }
+  const propMaterial = new MeshLambertMaterial({ vertexColors: true });
+  const mascotMaterial = new MeshLambertMaterial({ vertexColors: true });
+  const fadedMascotMaterial = new MeshLambertMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: FADED_OPACITY,
+  });
+  const boxMaterials: Record<BoxShape, MeshLambertMaterial> = {
+    solid: material,
+    "see-through": glassMaterial,
+  };
+  const litMaterials = [
+    material,
+    glassMaterial,
+    propMaterial,
+    mascotMaterial,
+    fadedMascotMaterial,
+  ];
+  for (const each of litMaterials) seeInFloorView(each);
   const texture = atlasTexture(atlas);
-  const pictureMaterial = spriteMaterial(texture, SOLID_OPACITY);
-  const fadedMaterial = spriteMaterial(texture, FADED_OPACITY);
+  const eyesMaterial = spriteMaterial(texture, SOLID_OPACITY);
+  const fadedEyesMaterial = spriteMaterial(texture, FADED_OPACITY);
   const signMaterial = spriteMaterial(texture, SOLID_OPACITY);
-  const faceGeometries = new Map(
-    FACES.map((face) => [face, faceGeometry(face)]),
-  );
-  const propGeometries = new Map(
-    PROP_KINDS.map((kind) => [kind, propGeometry(kind)]),
-  );
+  const boxGeometry = new BoxGeometry(1, 1, 1);
+  /** The geometry of each kind's mascot, faded or not, made when first drawn. */
+  const mascotGeometries = new Map<string, BufferGeometry>();
+  const propGeometries: Record<PropKind, BufferGeometry> = {
+    plant: propGeometry("plant"),
+    hill: propGeometry("hill"),
+  };
 
   const matrix = new Matrix4();
   const position = new Vector3();
@@ -263,7 +255,7 @@ export function createOfficeScene(
   let meshes: InstancedMesh[] = [];
   let meshGeometries: BufferGeometry[] = [];
   let floorViews: readonly FloorView[] = [];
-  let faceMeshes: FaceMesh[] = [];
+  let boxMeshes: BoxMesh[] = [];
   let characters: PlacedCharacter[] = [];
   let depth = EMPTY_DEPTH;
   let drawnSize = { width: 0, height: 0, pixelRatio: 0 };
@@ -303,13 +295,15 @@ export function createOfficeScene(
     return mesh;
   }
 
-  function newSpriteMesh(
+  /** A mesh with one instance on each home, or none when there is no home. */
+  function newMeshOn(
     homes: readonly WorldPoint[],
-    meshMaterial: ShaderMaterial,
+    geometryFor: (count: number) => BufferGeometry,
+    meshMaterial: Material,
   ): InstancedMesh | null {
     if (homes.length === 0) return null;
     return newMesh(
-      spriteGeometry(homes.length),
+      geometryFor(homes.length),
       homes.map(({ y }) => viewOfPartAt(y)),
       meshMaterial,
     );
@@ -323,82 +317,97 @@ export function createOfficeScene(
     for (const geometry of meshGeometries) geometry.dispose();
     meshes = [];
     meshGeometries = [];
-    faceMeshes = [];
+    boxMeshes = [];
     characters = [];
   }
 
-  function placeFaces(
-    boxes: readonly SceneBox[],
-    meshMaterial: MeshBasicMaterial,
-  ): void {
-    const placed = boxes.map((box) => ({
-      box,
-      view: viewOfPartAt(box.center.y),
-    }));
-    for (const [face, geometry] of faceGeometries) {
-      const shown = placed.filter(
-        ({ box, view }) => face !== "side" || sideTowardEye(box, view) !== 0,
-      );
-      if (shown.length === 0) continue;
-      const mesh = newMesh(
-        geometry.clone(),
-        shown.map(({ view }) => view),
-        meshMaterial,
-      );
-      shown.forEach(({ box, view }, index) => {
-        placeFace(face, box, view, position, scale);
-        mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
-      });
-      faceMeshes.push({ face, boxes: shown.map(({ box }) => box), mesh });
-    }
-  }
-
-  function placeBoxes(boxes: readonly SceneBox[]): void {
-    placeFaces(
-      boxes.filter((box) => !isGlass(box)),
-      material,
+  function placeBoxes(boxes: readonly SceneBox[], shape: BoxShape): void {
+    const mesh = newMesh(
+      boxGeometry.clone(),
+      boxes.map(({ center }) => viewOfPartAt(center.y)),
+      boxMaterials[shape],
     );
-    placeFaces(boxes.filter(isGlass), glassMaterial);
+    boxes.forEach(({ center, size }, index) => {
+      position.set(center.x, center.y, center.z);
+      scale.set(size.x, size.y, size.z);
+      mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
+    });
+    boxMeshes.push({ boxes, mesh });
   }
 
-  function placeProps(props: readonly ScenePropPlacement[]): void {
+  function placeProps(
+    props: readonly ScenePropPlacement[],
+    kind: PropKind,
+  ): void {
+    const mesh = newMesh(
+      propGeometries[kind].clone(),
+      props.map(({ base }) => viewOfPartAt(base.y)),
+      propMaterial,
+    );
     scale.set(1, 1, 1);
-    for (const [kind, geometry] of propGeometries) {
-      const ofKind = props.filter((prop) => prop.kind === kind);
-      if (ofKind.length === 0) continue;
-      const mesh = newMesh(
-        geometry.clone(),
-        ofKind.map(({ base }) => viewOfPartAt(base.y)),
-        propMaterial,
-      );
-      ofKind.forEach(({ base }, index) => {
-        position.set(base.x, base.y, base.z);
-        mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
-      });
-    }
+    props.forEach(({ base }, index) => {
+      position.set(base.x, base.y, base.z);
+      mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
+    });
   }
 
-  /** The faded and the solid characters each share a mesh; the asleep ones also have a sign. */
+  function mascotGeometryOf(kind: ArtKind, isFaded: boolean): BufferGeometry {
+    const key = mascotKeyOf(kind, isFaded);
+    const known = mascotGeometries.get(key);
+    if (known !== undefined) return known;
+    const made = mascotGeometry(kind, isFaded);
+    mascotGeometries.set(key, made);
+    return made;
+  }
+
+  /** One mesh for the mascots of each kind, solid or faded, by `mascotKeyOf`. */
+  function placeMascots(
+    sceneCharacters: readonly SceneCharacter[],
+    looks: readonly CharacterLook[],
+  ): Map<string, InstancedMesh> {
+    const groups = new Map<string, MascotGroup>();
+    sceneCharacters.forEach(({ kind, home }, order) => {
+      const { isFaded } = looks[order];
+      const key = mascotKeyOf(kind, isFaded);
+      const group = groups.get(key) ?? { kind, isFaded, homes: [] };
+      group.homes.push(home);
+      groups.set(key, group);
+    });
+    const meshes = new Map<string, InstancedMesh>();
+    for (const [key, { kind, isFaded, homes }] of groups) {
+      const mesh = newMeshOn(
+        homes,
+        () => mascotGeometryOf(kind, isFaded).clone(),
+        isFaded ? fadedMascotMaterial : mascotMaterial,
+      );
+      if (mesh !== null) meshes.set(key, mesh);
+    }
+    return meshes;
+  }
+
+  /**
+   * The mascots of each kind share a mesh, the solid and the faded ones apart,
+   * and the solid and the faded ones share a mesh for their eyes; the asleep
+   * ones also have a sign.
+   */
   function placeCharacters(sceneCharacters: readonly SceneCharacter[]): void {
     const looks = sceneCharacters.map((entry) => lookOf(entry.status));
     const homesWhere = (matches: (look: CharacterLook) => boolean) =>
       sceneCharacters
         .filter((_, order) => matches(looks[order]))
         .map(({ home }) => home);
-    const solid = newSpriteMesh(
-      homesWhere((look) => !look.isFaded),
-      pictureMaterial,
-    );
-    const faded = newSpriteMesh(
-      homesWhere((look) => look.isFaded),
-      fadedMaterial,
-    );
-    const signs = newSpriteMesh(
+    const solidHomes = homesWhere((look) => !look.isFaded);
+    const fadedHomes = homesWhere((look) => look.isFaded);
+    const bodies = placeMascots(sceneCharacters, looks);
+    const eyes = newMeshOn(solidHomes, spriteGeometry, eyesMaterial);
+    const fadedEyes = newMeshOn(fadedHomes, spriteGeometry, fadedEyesMaterial);
+    const signs = newMeshOn(
       homesWhere((look) => look.hasSleepSign),
+      spriteGeometry,
       signMaterial,
     );
     const nextIndex = new Map<InstancedMesh | null, number>();
-    const slotIn = (mesh: InstancedMesh | null): SpriteSlot | null => {
+    const slotIn = (mesh: InstancedMesh | null): InstanceSlot | null => {
       if (mesh === null) return null;
       const index = nextIndex.get(mesh) ?? 0;
       nextIndex.set(mesh, index + 1);
@@ -406,32 +415,46 @@ export function createOfficeScene(
     };
     sceneCharacters.forEach((entry, order) => {
       const look = looks[order];
-      const picture = slotIn(look.isFaded ? faded : solid) as SpriteSlot;
+      const bodyMesh =
+        bodies.get(mascotKeyOf(entry.kind, look.isFaded)) ?? null;
+      const body = slotIn(bodyMesh) as InstanceSlot;
+      const face = slotIn(look.isFaded ? fadedEyes : eyes) as InstanceSlot;
       const sign = look.hasSleepSign ? slotIn(signs) : null;
       if (sign !== null) setCell(sign.mesh, sign.index, SLEEP_SIGN_CELL);
-      characters.push({ ...entry, look, picture, sign, pose: null });
+      characters.push({ ...entry, look, body, eyes: face, sign, pose: null });
     });
   }
 
-  function placeQuad(slot: SpriteSlot, quad: Omit<SceneBox, "tone">): void {
+  function placeQuad(slot: InstanceSlot, quad: Omit<SceneBox, "tone">): void {
     position.set(quad.center.x, quad.center.y, quad.center.z);
     scale.set(quad.size.x, quad.size.y, 1);
     slot.mesh.setMatrixAt(slot.index, matrix.compose(position, noTurn, scale));
     slot.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** Breathing grows a character from the bottom of its picture, as the Flat style does. */
-  function breathe(
+  /** A mascot stands on `base` and breathes by growing from it, as the Flat style does. */
+  function placeBody(slot: InstanceSlot, base: WorldPoint, factor: number) {
+    position.set(base.x, base.y, base.z);
+    scale.set(factor, factor, factor);
+    slot.mesh.setMatrixAt(slot.index, matrix.compose(position, noTurn, scale));
+    slot.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** A picture on a mascot grows with it from the mascot's base. */
+  function breatheFrom(
+    base: WorldPoint,
     quad: Omit<SceneBox, "tone">,
     factor: number,
   ): Omit<SceneBox, "tone"> {
-    const bottom = quad.center.y - quad.size.y / 2;
-    const size = {
-      ...quad.size,
-      x: quad.size.x * factor,
-      y: quad.size.y * factor,
+    const { center, size } = quad;
+    return {
+      center: {
+        x: base.x + (center.x - base.x) * factor,
+        y: base.y + (center.y - base.y) * factor,
+        z: center.z,
+      },
+      size: { ...size, x: size.x * factor, y: size.y * factor },
     };
-    return { center: { ...quad.center, y: bottom + size.y / 2 }, size };
   }
 
   function poseCharacters(nowMs: number, isMotionOff: boolean): void {
@@ -444,15 +467,17 @@ export function createOfficeScene(
       );
       if (character.pose !== null && isSamePose(pose, character.pose)) continue;
       character.pose = pose;
-      const { home, picture, sign } = character;
-      placeQuad(picture, breathe(characterQuadAt(home, pose.lift), pose.scale));
+      const { home, body, eyes, sign } = character;
+      const base = { ...home, y: home.y + liftToWorld(pose.lift) };
+      placeBody(body, base, pose.scale);
+      placeQuad(
+        eyes,
+        breatheFrom(base, eyesQuadAt(home, pose.lift), pose.scale),
+      );
       setCell(
-        picture.mesh,
-        picture.index,
-        cellIndexOf(
-          character.kind,
-          eyeVariantOf(character.look, pose.areEyesClosed),
-        ),
+        eyes.mesh,
+        eyes.index,
+        cellIndexOf(eyeVariantOf(character.look, pose.areEyesClosed)),
       );
       if (sign !== null) {
         placeQuad(sign, sleepSignQuadAt(home, pose.lift, pose.signLift));
@@ -460,20 +485,14 @@ export function createOfficeScene(
     }
   }
 
-  function faceColorOf(box: SceneBox, face: Face): Color {
-    const tone = colors[box.tone];
-    if (face !== "side") return color.set(tone[face]);
-    return color.set(tone.front).multiplyScalar(SIDE_SHADE);
-  }
-
   function paint(): void {
-    for (const { face, boxes, mesh } of faceMeshes) {
+    for (const { boxes, mesh } of boxMeshes) {
       boxes.forEach((box, index) =>
-        mesh.setColorAt(index, faceColorOf(box, face)),
+        mesh.setColorAt(index, color.set(colors[box.tone])),
       );
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
     }
-    setSpriteTint(signMaterial, colors["sleep-sign"].top);
+    setSpriteTint(signMaterial, colors["sleep-sign"]);
   }
 
   function resize(frame: SceneFrame): void {
@@ -503,8 +522,9 @@ export function createOfficeScene(
       clearContent();
       depth = content.depth;
       floorViews = content.floorViews;
-      placeBoxes(content.boxes);
-      placeProps(content.props);
+      const groups = meshGroupsOf(content);
+      for (const [shape, boxes] of groups.boxes) placeBoxes(boxes, shape);
+      for (const [kind, props] of groups.props) placeProps(props, kind);
       placeCharacters(content.characters);
       paint();
     },
@@ -552,14 +572,13 @@ export function createOfficeScene(
 
     dispose() {
       clearContent();
-      for (const geometry of faceGeometries.values()) geometry.dispose();
-      for (const geometry of propGeometries.values()) geometry.dispose();
+      boxGeometry.dispose();
+      for (const geometry of mascotGeometries.values()) geometry.dispose();
+      for (const geometry of Object.values(propGeometries)) geometry.dispose();
       for (const each of [
-        material,
-        glassMaterial,
-        propMaterial,
-        pictureMaterial,
-        fadedMaterial,
+        ...litMaterials,
+        eyesMaterial,
+        fadedEyesMaterial,
         signMaterial,
       ]) {
         each.dispose();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { MeshBasicMaterial } from "three";
+import type { Material } from "three";
 import {
   DEPTH_TO_SCREEN,
   HEIGHT_TO_SCREEN,
@@ -57,8 +57,8 @@ export const FLOOR_VIEW_GLSL = /* glsl */ `
   }
 `;
 
-/** Makes a basic material draw every vertex in its floor's perspective. */
-export function seeInFloorView(material: MeshBasicMaterial): void {
+/** Makes a built-in material draw every vertex in its floor's perspective. */
+export function seeInFloorView(material: Material): void {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace("void main() {", `${FLOOR_VIEW_GLSL}\nvoid main() {`)

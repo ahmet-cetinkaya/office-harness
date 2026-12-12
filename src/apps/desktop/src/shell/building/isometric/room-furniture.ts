@@ -14,9 +14,9 @@ import type { SceneTone } from "./scene-colors";
 /** A shape the scene draws from its own geometry, standing on `base`. */
 export type PropKind = "plant" | "hill";
 
-/** The size of each prop in world units: upright shapes, one unit thick. */
+/** The size of each prop in world units: the leaves of a plant, and a painting one unit thick. */
 export const PROP_SIZES: Record<PropKind, WorldPoint> = {
-  plant: { x: 34, y: 46, z: 1 },
+  plant: { x: 34, y: 46, z: 20 },
   hill: { x: 32, y: 14, z: 1 },
 };
 
@@ -72,15 +72,15 @@ const FRAME_DEPTH = 1;
 const PANE_DEPTH = 1.5;
 const SILL_OVERHANG = 4;
 const SILL_HEIGHT = 6;
-const SILL_DEPTH = 5;
+const SILL_DEPTH = 9;
 
 const SHELF_WIDTH = 70;
 const SHELF_RIGHT_GAP = 30;
-const SHELF_BOARD_HEIGHT = 6;
-const SHELF_DEPTH = 10;
+const SHELF_BOARD_HEIGHT = 16;
+const SHELF_DEPTH = 18;
 const BOOK_WIDTH = 7;
 const BOOK_GAP = 2;
-const BOOK_DEPTH = 8;
+const BOOK_DEPTH = 14;
 const BOOK_INSET = 6;
 /** The spines from the left, with their heights in world units. */
 const BOOKS: readonly { tone: DecorTone; height: number }[] = [

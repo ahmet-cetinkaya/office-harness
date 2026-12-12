@@ -22,41 +22,29 @@ export type TokenTone =
 /** What a box of the scene shows; the scene picks its colors. */
 export type SceneTone = TokenTone | DecorTone;
 
-/** The colors of the two faces of a box that the fixed view shows. */
-export interface FaceColors {
-  top: string;
-  front: string;
-}
-
-interface FaceTokens {
-  top: string;
-  front: string;
-}
-
-const same = (token: string): FaceTokens => ({ top: token, front: token });
-
 /**
- * The theme tokens of each part, so the scene follows the light and the dark
- * theme; the Flat art uses the same tokens where a part exists in both.
+ * The theme token of each part, so the scene follows the light and the dark
+ * theme; the Flat art uses the same tokens where a part exists in both. Each
+ * part has one color, and the light of the scene shades its faces (0051/D18).
  */
-export const TONE_TOKENS: Record<TokenTone, FaceTokens> = {
-  floor: { top: "--iso-floor", front: "--iso-slab" },
-  plank: same("--iso-plank"),
-  wall: { top: "--iso-wall-t", front: "--iso-wall" },
-  frame: same("--iso-frame"),
-  sill: { top: "--iso-slab", front: "--iso-frame" },
-  pane: same("--pane"),
-  rug: same("--iso-rug"),
-  carpet: same("--iso-carpet"),
-  glass: same("--iso-glass"),
-  desk: { top: "--desk-t", front: "--desk-f" },
-  shadow: same("--iso-shadow"),
-  laptop: { top: "--lap-k", front: "--lap-b" },
-  pot: { top: "--pot-t", front: "--pot-f" },
-  "sleep-sign": same("--fg"),
+export const TONE_TOKENS: Record<TokenTone, string> = {
+  floor: "--iso-floor",
+  plank: "--iso-plank",
+  wall: "--iso-wall",
+  frame: "--iso-frame",
+  sill: "--iso-frame",
+  pane: "--pane",
+  rug: "--iso-rug",
+  carpet: "--iso-carpet",
+  glass: "--iso-glass",
+  desk: "--desk-t",
+  shadow: "--iso-shadow",
+  laptop: "--lap-k",
+  pot: "--pot-t",
+  "sleep-sign": "--fg",
 };
 
-export type SceneColors = Record<SceneTone, FaceColors>;
+export type SceneColors = Record<SceneTone, string>;
 
 /** The part of the computed style that holds the theme tokens. */
 export type TokenSource = Pick<CSSStyleDeclaration, "getPropertyValue">;
@@ -67,15 +55,14 @@ function entriesOf<Key extends string, Value>(
   return Object.entries(record) as [Key, Value][];
 }
 
-/** The colors of every tone in the theme that applies to an element's computed style. */
+/** The color of every tone in the theme that applies to an element's computed style. */
 export function sceneColorsOf(style: TokenSource): SceneColors {
-  const valueOf = (token: string) => style.getPropertyValue(token).trim();
   const colors = {} as SceneColors;
-  for (const [tone, tokens] of entriesOf(TONE_TOKENS)) {
-    colors[tone] = { top: valueOf(tokens.top), front: valueOf(tokens.front) };
+  for (const [tone, token] of entriesOf(TONE_TOKENS)) {
+    colors[tone] = style.getPropertyValue(token).trim();
   }
   for (const [tone, color] of entriesOf(DECOR_COLORS)) {
-    colors[tone] = { top: color, front: color };
+    colors[tone] = color;
   }
   return colors;
 }
