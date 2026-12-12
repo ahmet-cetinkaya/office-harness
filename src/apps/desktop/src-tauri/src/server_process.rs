@@ -73,6 +73,35 @@ pub fn start_detached() -> Result<(), StartServerError> {
     Ok(())
 }
 
+/// Brings the login copy up to date, then starts the sidecar. On Windows the
+/// app start cannot replace a copy that a server runs from, so an older build
+/// would start again at the next login; once that server has stopped, for
+/// example after a Restart, the copy is free (0048). A failed refresh is
+/// logged and the start goes on.
+pub fn start_with_fresh_login_copy() -> Result<(), StartServerError> {
+    start_after_refresh(refresh_login_start, start_detached)
+}
+
+fn start_after_refresh(
+    refresh: impl FnOnce() -> Result<(), LoginStartError>,
+    start: impl FnOnce() -> Result<(), StartServerError>,
+) -> Result<(), StartServerError> {
+    report_login_start_failure(refresh());
+    start()
+}
+
+/// A failure here must not stop the app; the access panel shows the state
+/// and offers the action again.
+pub fn refresh_login_start_quietly() {
+    report_login_start_failure(refresh_login_start());
+}
+
+fn report_login_start_failure(outcome: Result<(), LoginStartError>) {
+    if let Err(error) = outcome {
+        eprintln!("office-harness could not register the server for login: {error}");
+    }
+}
+
 /// Asks the sidecar to copy itself to a stable place and start that copy at
 /// login. It is safe to repeat, and a new app version makes a new copy.
 pub fn register_login_start() -> Result<(), LoginStartError> {

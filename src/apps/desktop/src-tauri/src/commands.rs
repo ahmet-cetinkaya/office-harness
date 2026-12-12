@@ -85,10 +85,16 @@ pub fn retry_connection(connection: State<'_, Connection>) {
     connection.retry_now();
 }
 
+fn start_failed(error: impl std::fmt::Display) -> ApiError {
+    ApiError::new(START_FAILED, error.to_string())
+}
+
 #[tauri::command]
 pub async fn start_server(connection: State<'_, Connection>) -> Result<(), ApiError> {
-    server_process::start_detached()
-        .map_err(|error| ApiError::new(START_FAILED, error.to_string()))?;
+    tokio::task::spawn_blocking(server_process::start_with_fresh_login_copy)
+        .await
+        .map_err(start_failed)?
+        .map_err(start_failed)?;
     connection.retry_now();
     if connection.wait_until_settled(START_WAIT).await {
         return Ok(());
