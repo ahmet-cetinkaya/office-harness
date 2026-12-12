@@ -9,13 +9,16 @@ use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::ports::AgentSeed;
 use hierarchy_application::queries::tree::TreeAgent;
 use hierarchy_application::{
-    CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler, SubtreeHandler,
-    TreeQuery,
+    ArchiveError, ArchiveService, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService,
+    RenameTeamHandler, SubtreeHandler, TreeQuery,
 };
 use kernel::AgentId;
 use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
+use super::archive_requests::{
+    AGENT_ARCHIVE, agent_texts, archive_json, archive_set_json, read_archive,
+};
 use super::place_change_requests::{
     AGENT_MOVE, TEAM_CHANGE_LEAD, TEAM_DELETE, TEAM_MOVE, outcome_json, read_place_change,
 };
@@ -25,7 +28,7 @@ pub const REQUEST_PREFIXES: [&str; 2] = ["team.", "hierarchy."];
 
 /// The requests of the `agent.` family that this module answers, because
 /// they change the tree (0040 contract).
-pub const AGENT_REQUESTS: [&str; 1] = [AGENT_MOVE];
+pub const AGENT_REQUESTS: [&str; 2] = [AGENT_MOVE, AGENT_ARCHIVE];
 
 /// The tree event every client gets after a change (D6).
 pub const TREE_EVENT: &str = "hierarchy.changed";
@@ -41,6 +44,7 @@ pub const CAUSE_AGENT_PLACED: &str = "agent.placed";
 pub const CAUSE_AGENT_UNPLACED: &str = "agent.unplaced";
 pub const CAUSE_SUBTREE_STOPPED: &str = "subtree.stopped";
 pub const CAUSE_SUBTREE_DELETED: &str = "subtree.deleted";
+pub const CAUSE_AGENT_ARCHIVED: &str = "agent.archived";
 
 /// The use cases the hierarchy handlers call.
 pub struct HierarchyUseCases {
@@ -50,6 +54,7 @@ pub struct HierarchyUseCases {
     pub rename_team: RenameTeamHandler,
     pub place_agent: PlaceAgentHandler,
     pub subtree: SubtreeHandler,
+    pub archive: ArchiveService,
 }
 
 /// The answer to one request, with the events that every client gets.
@@ -99,6 +104,7 @@ impl HierarchyHandlers {
             TEAM_MOVE => self.change_place(request, CAUSE_TEAM_MOVED),
             TEAM_CHANGE_LEAD => self.change_place(request, CAUSE_LEAD_CHANGED),
             AGENT_MOVE => self.change_place(request, CAUSE_AGENT_MOVED),
+            AGENT_ARCHIVE => self.archive(request),
             "team.rename" => self.rename_team(request),
             "hierarchy.descendants" => self.descendants(request),
             other => Err(HandlerError::not_found(format!(
@@ -161,6 +167,16 @@ impl HierarchyHandlers {
             .handle(change)
             .map_err(|error| handler_error(&error))?;
         Ok(Success::result(outcome_json(&outcome)).with_event(tree_event(cause)))
+    }
+
+    fn archive(&self, request: &Request) -> Result<Success, HandlerError> {
+        let archive = read_archive(&request.fields).map_err(HandlerError::invalid)?;
+        let outcome = self
+            .use_cases
+            .archive
+            .handle(&archive)
+            .map_err(|error| archive_refusal(&error))?;
+        Ok(Success::result(archive_json(&outcome)).with_event(tree_event(CAUSE_AGENT_ARCHIVED)))
     }
 
     fn rename_team(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -379,6 +395,37 @@ fn handler_error(error: &HierarchyApplicationError) -> HandlerError {
         code,
         message: error.to_string(),
         fields: None,
+    }
+}
+
+/// The wire answer of an archive that changed nothing (0044 contract): a
+/// stale set is a `conflict` with the current ids, and a refusal names its
+/// reason, with the agents whose stop failed.
+fn archive_refusal(error: &ArchiveError) -> HandlerError {
+    let message = error.to_string();
+    let (code, fields) = match error {
+        ArchiveError::NotFound(_) => (wire::ErrorCode::NotFound, None),
+        ArchiveError::Conflict(_) => (wire::ErrorCode::Conflict, None),
+        ArchiveError::Stale(current) => {
+            (wire::ErrorCode::Conflict, Some(archive_set_json(current)))
+        }
+        ArchiveError::IsTemp(_) => (
+            wire::ErrorCode::Refused,
+            Some(json!({ "reason": "is_temp" })),
+        ),
+        ArchiveError::StopFailed(failures) => {
+            let agent_ids: Vec<AgentId> = failures.iter().map(|failure| failure.agent_id).collect();
+            (
+                wire::ErrorCode::Refused,
+                Some(json!({ "reason": "stop_failed", "agent_ids": agent_texts(&agent_ids) })),
+            )
+        }
+        ArchiveError::Storage(_) => (wire::ErrorCode::Internal, None),
+    };
+    HandlerError {
+        code,
+        message,
+        fields,
     }
 }
 

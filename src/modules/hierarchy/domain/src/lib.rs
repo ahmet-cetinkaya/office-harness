@@ -10,7 +10,7 @@ pub mod value_objects;
 
 pub use entities::{Team, TeamId};
 pub use errors::HierarchyError;
-pub use services::archive::ArchivedRow;
+pub use services::archive::{ArchiveSet, ArchivedRow, archive_kept_holds, archive_set};
 pub use services::auto_hold_tracker::{AUTO_HOLD_REFUSAL_COUNT, AutoHoldTracker};
 pub use services::call_rules::{
     DIRECTIVE_MAX_CHARS, check_descendant, creation_parent, validate_directive_text,

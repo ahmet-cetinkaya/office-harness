@@ -13,14 +13,17 @@ use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::commands::send_directive::{DirectivePorts, SendDirectiveHandler};
 use hierarchy_application::commands::send_report::{ReportPorts, SendReportHandler};
 use hierarchy_application::commands::subtree::SubtreeHandler;
-use hierarchy_application::common::interfaces::{HierarchyStore, HoldStore, PlaceChangeStore};
+use hierarchy_application::common::interfaces::{
+    ArchiveStore, HierarchyStore, HoldStore, PlaceChangeStore,
+};
 use hierarchy_application::common::ports::{
-    AgentCreator, DirectiveJournal, DirectiveTarget, HoldClock, HoldJournal, HoldNotifier,
-    PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder,
-    SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
+    AgentCreator, ArchivePorts, DirectiveJournal, DirectiveTarget, HoldClock, HoldJournal,
+    HoldNotifier, PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError,
+    SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };
 use hierarchy_application::{
-    CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler, TreeQuery,
+    ArchiveService, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler,
+    TreeQuery,
 };
 use hierarchy_infrastructure::persistence::migrations::{LEDGER_TABLE, SCRIPTS};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
@@ -34,12 +37,13 @@ use super::{
     AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices, run_migrations,
 };
 use crate::bridges::{
-    AgentCreatorBridge, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
-    DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
-    NotificationBridge, OpenerServices, PersonReportsBridge, PlaceChangeJournalBridge,
-    ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
-    SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
-    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge,
+    AgentCreatorBridge, ArchiveAgentsBridge, ArchiveJournalBridge, DirectiveJournalBridge,
+    DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge, HoldJournalBridge,
+    HoldNotifierBridge, NeedsYouBridge, NotificationBridge, OpenerServices, PersonReportsBridge,
+    PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge, ScheduleLabels,
+    ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
+    TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
+    TempAgentsBridge,
 };
 use crate::server::EventHub;
 
@@ -176,6 +180,7 @@ pub fn build_hierarchy_services(
         tree: Arc::clone(&tree),
         create_team: team_creation(&store, &creator),
         place_change: place_change_service(&repository, &holds, &agents, agent, events, alerts),
+        archive: archive_service(&repository, &holds, &agents, agent, events, alerts),
         rename_team: RenameTeamHandler::new(Arc::clone(&store), repository),
         place_agent: PlaceAgentHandler::new(Arc::clone(&store)),
         subtree: subtree(),
@@ -281,6 +286,35 @@ fn place_change_service(
             journal: Arc::new(PlaceChangeJournalBridge::new(
                 agent.record_action.clone(),
                 projects,
+                events.clone(),
+                alerts.clone(),
+            )),
+        },
+    )
+}
+
+/// The archive use case (0044 D5): the same repository and holds as the place
+/// change, the agent module's stop, and the person's entries in the record.
+fn archive_service(
+    repository: &Arc<HierarchyRepository>,
+    holds: &Arc<HoldService>,
+    agents: &Arc<dyn AgentStore>,
+    agent: &AgentServices,
+    events: &EventHub,
+    alerts: &StorageAlerts,
+) -> ArchiveService {
+    ArchiveService::new(
+        Arc::clone(repository) as Arc<dyn HierarchyStore>,
+        Arc::clone(repository) as Arc<dyn ArchiveStore>,
+        Arc::clone(holds),
+        ArchivePorts {
+            agents: Arc::new(ArchiveAgentsBridge::new(
+                Arc::clone(agents),
+                agent.handlers.use_cases().stop_agent.clone(),
+            )),
+            temps: Arc::new(TempAgentsBridge::new(Arc::clone(agents))),
+            journal: Arc::new(ArchiveJournalBridge::new(
+                agent.record_action.clone(),
                 events.clone(),
                 alerts.clone(),
             )),

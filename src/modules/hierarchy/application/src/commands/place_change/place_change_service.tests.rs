@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use hierarchy_domain::value_objects::TeamName;
-use hierarchy_domain::{HoldSetter, LimitRefusal, RateLimits};
+use hierarchy_domain::{Hold, HoldScope, HoldSetter, LimitRefusal, RateLimits};
 use kernel::Timestamp;
 
 use super::*;

@@ -8,6 +8,10 @@ pub mod queries;
 
 pub use common::errors::HierarchyApplicationError;
 
+pub use commands::archive::{
+    ArchiveError, ArchiveOutcome, ArchiveRequest, ArchiveService, ArchivingGuard, ArchivingList,
+    StopFailure,
+};
 pub use commands::create_role_agent::{CreateRoleAgentHandler, CreateRoleAgentRequest};
 pub use commands::create_team::CreateTeamHandler;
 pub use commands::hold::{

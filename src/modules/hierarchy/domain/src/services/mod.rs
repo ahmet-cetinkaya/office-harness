@@ -10,7 +10,7 @@ pub mod rate_windows;
 pub mod report_rules;
 pub mod tree_rules;
 
-pub use archive::ArchivedRow;
+pub use archive::{ArchiveSet, ArchivedRow, archive_kept_holds, archive_set};
 pub use auto_hold_tracker::{AUTO_HOLD_REFUSAL_COUNT, AutoHoldTracker};
 pub use call_rules::{
     DIRECTIVE_MAX_CHARS, check_descendant, creation_parent, validate_directive_text,
