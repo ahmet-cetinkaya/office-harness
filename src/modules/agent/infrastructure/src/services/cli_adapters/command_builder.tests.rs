@@ -8,6 +8,7 @@ fn plan<'a>(fixed: &'a [String], flags: &'a [String], prompt: Option<&'a str>) -
         flags,
         startup_prompt: prompt,
         proposed_cli_session_id: "id-1",
+        session_name: None,
     }
 }
 

@@ -41,8 +41,8 @@ use crate::common::interfaces::{
 };
 use crate::common::models::{
     AgentActionEntry, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionCommand,
-    SessionPlan, SessionProcess, SignIn, StartTerminal, StatusCommand, StatusRun, StatusRunResult,
-    StoredProcess, TrackedSession, TrackingRequest,
+    SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal, StatusCommand, StatusRun,
+    StatusRunResult, StoredProcess, TrackedSession, TrackingRequest,
 };
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -473,8 +473,12 @@ pub const FAKE_SIGN_IN: SignIn = SignIn {
     screen_words: &["please sign in"],
 };
 
+/// The longest session name of the program named `named`.
+pub const FAKE_NAME_LIMIT: usize = 200;
+
 struct FakeAdapter {
     supports_continue: bool,
+    naming: SessionNaming,
     tracked_id: Option<&'static str>,
     sign_in: SignIn,
 }
@@ -491,6 +495,9 @@ fn command_line(plan: &SessionPlan<'_>, middle: &[&str], with_prompt: bool) -> S
     let mut arguments: Vec<String> = plan.fixed_arguments.to_vec();
     arguments.extend(plan.flags.iter().cloned());
     arguments.extend(middle.iter().map(|word| (*word).to_owned()));
+    if let Some(name) = plan.session_name {
+        arguments.extend(["--name".to_owned(), name.to_owned()]);
+    }
     let typed_input = plan
         .startup_prompt
         .filter(|_| with_prompt)
@@ -536,6 +543,10 @@ impl CliAdapter for FakeAdapter {
     fn sign_in(&self) -> SignIn {
         self.sign_in
     }
+
+    fn session_naming(&self) -> SessionNaming {
+        self.naming
+    }
 }
 
 /// A status command runner that runs nothing: it keeps each run and gives
@@ -579,6 +590,13 @@ impl CliAdapters for FakeAdapters {
     fn for_program(&self, program: &str) -> Arc<dyn CliAdapter> {
         Arc::new(FakeAdapter {
             supports_continue: program != "generic",
+            naming: if program == "named" {
+                SessionNaming::StartOption {
+                    max_chars: FAKE_NAME_LIMIT,
+                }
+            } else {
+                SessionNaming::OfficeOnly
+            },
             tracked_id: (program == "tracked").then_some("tracked-id"),
             sign_in: if program == "signin" {
                 FAKE_SIGN_IN
@@ -638,6 +656,7 @@ pub struct FakeTerminals {
     unstartable: Mutex<Vec<String>>,
     batch_programs: Mutex<Vec<String>>,
     hook_arguments: Mutex<Vec<String>>,
+    programs_without_name_option: Mutex<Vec<String>>,
     ended_on_its_own: Mutex<bool>,
     ignores_stop_requests: Mutex<bool>,
     refuses_stop_requests: Mutex<bool>,
@@ -688,6 +707,12 @@ impl FakeTerminals {
         locked(&self.batch_programs).push(program.to_owned());
     }
 
+    /// The program's version does not take the session name as a start
+    /// option, as `claude` before 2.1.76 (0052 D2).
+    pub fn take_no_name_option(&self, program: &str) {
+        locked(&self.programs_without_name_option).push(program.to_owned());
+    }
+
     /// From now on a prepared launch names these hook arguments, as for a
     /// CLI that gets the office settings file.
     pub fn give_hook_arguments(&self, arguments: &[&str]) {
@@ -710,6 +735,8 @@ impl TerminalHost for FakeTerminals {
             is_batch_script: locked(&self.batch_programs).contains(&request.program),
             hook_arguments: locked(&self.hook_arguments).clone(),
             hook_note: None,
+            takes_name_option: request.wants_name_option
+                && !locked(&self.programs_without_name_option).contains(&request.program),
         })
     }
 

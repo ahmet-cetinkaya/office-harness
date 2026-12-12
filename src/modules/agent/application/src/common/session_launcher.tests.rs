@@ -585,3 +585,6 @@ fn a_failed_insert_of_a_session_that_never_started_does_not_leave_the_agent_star
     assert!(result.is_err());
     assert_eq!(office.agents.status_of(agent.id), Some(AgentStatus::Failed));
 }
+
+#[path = "session_launcher_task.tests.rs"]
+mod task_runs;

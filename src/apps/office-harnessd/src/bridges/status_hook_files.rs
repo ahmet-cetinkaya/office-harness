@@ -26,6 +26,10 @@ pub const SETTINGS_OPTION: &str = "--settings";
 /// The first version of `claude` known to have `http` hooks (0024 D5).
 const MIN_HOOK_VERSION: [u32; 3] = [2, 1, 295];
 
+/// The first version of `claude` that takes `--name` (0052 D2). It is older
+/// than `MIN_HOOK_VERSION`, so a program with hooks takes it too.
+const MIN_NAME_VERSION: [u32; 3] = [2, 1, 76];
+
 /// How long `<program> --version` may run.
 const VERSION_PROBE_LIMIT: Duration = Duration::from_secs(5);
 const VERSION_PROBE_POLL: Duration = Duration::from_millis(25);
@@ -312,7 +316,26 @@ impl StatusHookFiles {
         }
     }
 
+    /// Whether `program` takes the session name as a start option (0052
+    /// D2), by the same probe as the hooks.
+    #[must_use]
+    pub fn takes_name_option(&self, program: &str, environment: &[(String, String)]) -> bool {
+        self.version_at_least(program, environment, MIN_NAME_VERSION)
+    }
+
     fn supports_hooks(&self, program: &str, environment: &[(String, String)]) -> bool {
+        self.version_at_least(program, environment, MIN_HOOK_VERSION)
+    }
+
+    /// Whether `program` answers `minimum` or a later version. A program
+    /// known to have hooks is not asked again, because `MIN_HOOK_VERSION` is
+    /// the latest minimum asked.
+    fn version_at_least(
+        &self,
+        program: &str,
+        environment: &[(String, String)],
+        minimum: [u32; 3],
+    ) -> bool {
         if self.hook_programs().contains(program) {
             return true;
         }
@@ -320,16 +343,18 @@ impl StatusHookFiles {
             return false;
         }
         match probe_version(program, environment) {
-            Probe::Version(version) if has_hooks(version) => {
-                self.hook_programs().insert(program.to_owned());
-                true
+            Probe::Version(version) => {
+                if has_hooks(version) {
+                    self.hook_programs().insert(program.to_owned());
+                }
+                version >= minimum
             }
             Probe::TimedOut => {
                 self.slow_programs()
                     .insert(program.to_owned(), Instant::now());
                 false
             }
-            Probe::Version(_) | Probe::NoVersion => false,
+            Probe::NoVersion => false,
         }
     }
 

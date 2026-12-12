@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use agent_domain::entities::{Agent, Session};
 use agent_domain::enums::StatusEvent;
-use agent_domain::value_objects::{AgentWorktree, ExitResult, OfficeAdditions, SessionId};
+use agent_domain::value_objects::{
+    AgentWorktree, ExitResult, OfficeAdditions, SessionId, SessionName, TaskSessionId,
+};
 
 use crate::common::command_line::split_command;
 use crate::common::continuation::{SessionOrigin, adapter_of};
@@ -18,8 +21,8 @@ use crate::common::interfaces::{
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
-    PrepareLaunch, PreparedLaunch, SessionCommand, SessionPlan, StartTerminal, StatusHooksRequest,
-    TrackedSession, TrackingRequest,
+    PrepareLaunch, PreparedLaunch, SessionCommand, SessionNaming, SessionPlan, StartTerminal,
+    StatusHooksRequest, TrackedSession, TrackingRequest,
 };
 use crate::common::session_process_recorder::SessionProcessRecorder;
 use crate::common::sign_in_checker::{SignInChecker, environment_pairs};
@@ -36,6 +39,18 @@ pub enum LaunchKind<'a> {
         from: &'a Session,
         cli_session_id: &'a str,
     },
+    /// A new CLI session that holds a task session (0052 D7): started like
+    /// `NewTask`, with the session name as a start option where the CLI
+    /// takes one, and with nothing typed at the first output, because the
+    /// submit step types the startup prompt with the task.
+    TaskSession {
+        task_session_id: TaskSessionId,
+        session_name: &'a SessionName,
+        /// The CLI session id to start again with, for a run that had no
+        /// input (0052 D5); absent for a new id. Only a CLI that takes its
+        /// session id at the start (`claude`, `gemini`) keeps it.
+        cli_session_id: Option<&'a str>,
+    },
 }
 
 /// The agent after a start that was accepted, and its new session.
@@ -49,6 +64,8 @@ pub struct StartOutcome {
     /// Why the sign-in check gave no answer, for the action record (0019
     /// FR-004).
     pub sign_in_note: Option<String>,
+    /// The start passed the session name as a start option (0052 D11).
+    pub named_at_start: bool,
 }
 
 /// Starts one session of an agent's CLI: finds the program, builds the
@@ -67,7 +84,11 @@ pub struct SessionLauncher {
     failures: Arc<dyn FailureReporter>,
     processes: SessionProcessRecorder,
     sign_in: SignInChecker,
+    /// The tracking of each agent's task run that waits for its submit.
+    held_tracking: Arc<Mutex<HeldTracking>>,
 }
+
+type HeldTracking = HashMap<kernel::AgentId, (SessionId, Box<dyn SessionTracking>)>;
 
 /// What a launcher needs besides the stores.
 pub struct LauncherServices {
@@ -110,6 +131,8 @@ struct Prepared {
     launch: PreparedLaunch,
     command: SessionCommand,
     adapter: Arc<dyn CliAdapter>,
+    /// The command line carries the session name (0052 D11).
+    named_at_start: bool,
 }
 
 impl SessionLauncher {
@@ -136,6 +159,7 @@ impl SessionLauncher {
             clock: services.clock,
             failures: services.failures,
             processes: services.processes,
+            held_tracking: Arc::default(),
         }
     }
 
@@ -276,9 +300,14 @@ impl SessionLauncher {
             }
         };
         let cli_session_id = match kind {
-            LaunchKind::NewTask => launch.command.cli_session_id.clone(),
+            LaunchKind::NewTask | LaunchKind::TaskSession { .. } => {
+                launch.command.cli_session_id.clone()
+            }
             LaunchKind::Continue { cli_session_id, .. } => Some((*cli_session_id).to_owned()),
         };
+        // The agent's earlier run ended, so its held tracking has nothing to
+        // wait for.
+        self.held_tracking().remove(&agent.id);
         // Taken after the running session ended, so its files are not new.
         let tracking = launch.adapter.track_new_session(&TrackingRequest {
             working_folder: &launch.folder,
@@ -295,6 +324,7 @@ impl SessionLauncher {
         .with_origin(origin.program, origin.folder);
         let mut outcome = self.begin_terminal(agent, kind, session, &launch, tracking)?;
         outcome.sign_in_note = sign_in_note;
+        outcome.named_at_start = outcome.failure.is_none() && launch.named_at_start;
         Ok(outcome)
     }
 
@@ -345,6 +375,7 @@ impl SessionLauncher {
         let (program, fixed_arguments) =
             split_command(&agent.command).map_err(PrepareError::Refused)?;
         let adapter = adapter_of(&*self.adapters, &agent.command).map_err(PrepareError::Refused)?;
+        let name = name_at_start(&*adapter, kind);
         let mut launch = self
             .terminals
             .prepare(&PrepareLaunch {
@@ -354,31 +385,44 @@ impl SessionLauncher {
                 agent_id: agent.id,
                 session_id,
                 status_hooks: status_hooks_request(&*adapter, &fixed_arguments, additions.flags()),
+                wants_name_option: name.is_some(),
             })
             .map_err(|error| match error {
                 TerminalHostError::Failed(text) => PrepareError::NotStartable(text),
                 other => PrepareError::Refused(host_failure(other)),
             })?;
-        let proposed_cli_session_id = session_id.to_string();
-        let plan = SessionPlan {
+        let proposed_cli_session_id = match kind {
+            LaunchKind::TaskSession {
+                cli_session_id: Some(cli_session_id),
+                ..
+            } => (*cli_session_id).to_owned(),
+            _ => session_id.to_string(),
+        };
+        let is_task_session = matches!(kind, LaunchKind::TaskSession { .. });
+        let mut plan = SessionPlan {
             fixed_arguments: &fixed_arguments,
             flags: additions.flags(),
-            startup_prompt: additions.startup_prompt(),
+            // A task run types its startup prompt with the task (0052 D7).
+            startup_prompt: additions.startup_prompt().filter(|_| !is_task_session),
             proposed_cli_session_id: &proposed_cli_session_id,
+            session_name: name.filter(|_| launch.takes_name_option),
         };
-        let mut command = match kind {
-            LaunchKind::NewTask => adapter.new_session(&plan),
-            LaunchKind::Continue { cli_session_id, .. } => adapter
-                .continue_session(&plan, cli_session_id)
-                .ok_or_else(|| {
-                    PrepareError::Refused(ApplicationError::Refused(
-                        "the agent's command does not support continuing a session".to_owned(),
-                    ))
-                })?,
-        };
-        self.validate_with_hooks(&mut launch, &mut command)?;
+        let unchecked = launch.clone();
+        let mut command = session_command(&*adapter, &plan, kind)?;
+        if let Err(refused) = self.validate_with_hooks(&mut launch, &mut command) {
+            if plan.session_name.is_none() {
+                return Err(refused);
+            }
+            // A batch script cannot take some characters of a name: the name
+            // stays in the office and the task run still starts (FR-007).
+            plan.session_name = None;
+            launch = unchecked;
+            command = session_command(&*adapter, &plan, kind)?;
+            self.validate_with_hooks(&mut launch, &mut command)?;
+        }
         Ok(Prepared {
             folder: folder.to_path_buf(),
+            named_at_start: plan.session_name.is_some(),
             launch,
             command,
             adapter,
@@ -444,7 +488,10 @@ impl SessionLauncher {
         self.processes.record_cli(&session);
         if let Some(tracking) = tracking {
             match kind {
-                LaunchKind::NewTask => self.follow(session.id, tracking),
+                LaunchKind::NewTask => self.follow(session.id, tracking, None),
+                LaunchKind::TaskSession { .. } => {
+                    self.hold_until_submit(agent.id, session.id, tracking);
+                }
                 LaunchKind::Continue { .. } => Self::hold_attribution_window(tracking),
             }
         }
@@ -453,6 +500,7 @@ impl SessionLauncher {
             session,
             failure: None,
             sign_in_note: None,
+            named_at_start: false,
         })
     }
 
@@ -470,22 +518,74 @@ impl SessionLauncher {
         Err(insert_error.into())
     }
 
-    /// Learns the CLI's session id in the background. A session that is not
-    /// matched keeps no id, so it cannot be continued, which is safe.
-    fn follow(&self, session_id: SessionId, tracking: Box<dyn SessionTracking>) {
+    /// Learns the CLI's session id in the background and tells `then` what
+    /// the tracking found. A session that is not matched keeps no id, so it
+    /// cannot be continued, which is safe.
+    fn follow(
+        &self,
+        session_id: SessionId,
+        tracking: Box<dyn SessionTracking>,
+        then: Option<Box<dyn FnOnce(TrackedSession) + Send>>,
+    ) {
         let sessions = Arc::clone(&self.sessions);
         let failures = Arc::clone(&self.failures);
         tracking.follow(Box::new(move |tracked| {
-            let TrackedSession::Found(cli_session_id) = tracked else {
-                return;
-            };
-            match sessions.set_cli_session_id(session_id, &cli_session_id) {
-                // A deleted agent takes its sessions along, so nothing is
-                // left to report to.
-                Ok(()) | Err(PortError::NotFound { .. }) => {}
-                Err(error) => failures.report(&error),
+            if let TrackedSession::Found(cli_session_id) = &tracked {
+                match sessions.set_cli_session_id(session_id, cli_session_id) {
+                    // A deleted agent takes its sessions along, so nothing is
+                    // left to report to.
+                    Ok(()) | Err(PortError::NotFound { .. }) => {}
+                    Err(error) => failures.report(&error),
+                }
+            }
+            if let Some(then) = then {
+                then(tracked);
             }
         }));
+    }
+
+    /// A CLI that writes its session only at the first submit (`codex`,
+    /// amendment A1): the tracking of a task run starts its time at the
+    /// submit. A later start of the same agent drops a tracking that never
+    /// started, which frees its folder for other starts.
+    fn hold_until_submit(
+        &self,
+        agent_id: kernel::AgentId,
+        session_id: SessionId,
+        tracking: Box<dyn SessionTracking>,
+    ) {
+        self.held_tracking()
+            .insert(agent_id, (session_id, tracking));
+    }
+
+    /// Starts the tracking that a task run of `session_id` holds, after its
+    /// task was submitted, and tells `then` what it found. Answers false
+    /// when the run holds none: its CLI fixed the id at the start.
+    #[must_use]
+    pub fn follow_after_submit(
+        &self,
+        agent_id: kernel::AgentId,
+        session_id: SessionId,
+        then: Box<dyn FnOnce(TrackedSession) + Send>,
+    ) -> bool {
+        let held = {
+            let mut held = self.held_tracking();
+            match held.get(&agent_id) {
+                Some((held_session, _)) if *held_session == session_id => held.remove(&agent_id),
+                _ => None,
+            }
+        };
+        let Some((_, tracking)) = held else {
+            return false;
+        };
+        self.follow(session_id, tracking, Some(then));
+        true
+    }
+
+    fn held_tracking(&self) -> MutexGuard<'_, HeldTracking> {
+        self.held_tracking
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// A continued session keeps the id it has. The tracking still runs, so
@@ -534,6 +634,7 @@ impl SessionLauncher {
             session,
             failure: Some(text),
             sign_in_note: None,
+            named_at_start: false,
         })
     }
 
@@ -549,7 +650,7 @@ impl SessionLauncher {
             .load(agent.id)?
             .map_or_default(|record| record.additions);
         match kind {
-            LaunchKind::NewTask => Ok(stored),
+            LaunchKind::NewTask | LaunchKind::TaskSession { .. } => Ok(stored),
             LaunchKind::Continue { .. } => Ok(OfficeAdditions::new(
                 stored.flags().to_vec(),
                 stored.env().to_vec(),
@@ -638,6 +739,35 @@ fn status_hooks_request(
     StatusHooksRequest::Wanted
 }
 
+/// The command line of the start that `kind` asks for.
+fn session_command(
+    adapter: &dyn CliAdapter,
+    plan: &SessionPlan<'_>,
+    kind: &LaunchKind<'_>,
+) -> Result<SessionCommand, PrepareError> {
+    match kind {
+        LaunchKind::NewTask | LaunchKind::TaskSession { .. } => Ok(adapter.new_session(plan)),
+        LaunchKind::Continue { cli_session_id, .. } => adapter
+            .continue_session(plan, cli_session_id)
+            .ok_or_else(|| {
+                PrepareError::Refused(ApplicationError::Refused(
+                    "the agent's command does not support continuing a session".to_owned(),
+                ))
+            }),
+    }
+}
+
+/// The session name that a task run passes as a start option, for a CLI that
+/// takes one (0052 D2).
+fn name_at_start<'a>(adapter: &dyn CliAdapter, kind: &LaunchKind<'a>) -> Option<&'a str> {
+    match (kind, adapter.session_naming()) {
+        (LaunchKind::TaskSession { session_name, .. }, SessionNaming::StartOption { .. }) => {
+            Some(session_name.as_str())
+        }
+        _ => None,
+    }
+}
+
 fn host_failure(error: TerminalHostError) -> ApplicationError {
     match error {
         TerminalHostError::Refused(text) => ApplicationError::Invalid(text),
@@ -653,18 +783,25 @@ fn begin_session(
     additions: OfficeAdditions,
     started_at: kernel::Timestamp,
 ) -> Session {
-    let continued_from = match kind {
-        LaunchKind::NewTask => None,
-        LaunchKind::Continue { from, .. } => Some(from.id),
+    let (continued_from, task_session_id) = match kind {
+        LaunchKind::NewTask => (None, None),
+        LaunchKind::Continue { from, .. } => (Some(from.id), from.task_session_id),
+        LaunchKind::TaskSession {
+            task_session_id, ..
+        } => (None, Some(*task_session_id)),
     };
-    Session::begin(
+    let session = Session::begin(
         id,
         agent.id,
         cli_session_id,
         continued_from,
         additions,
         started_at,
-    )
+    );
+    match task_session_id {
+        Some(task_session_id) => session.holding_task_session(task_session_id),
+        None => session,
+    }
 }
 
 #[cfg(test)]

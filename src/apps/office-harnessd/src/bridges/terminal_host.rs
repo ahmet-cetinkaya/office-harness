@@ -166,12 +166,17 @@ impl TerminalHost for TerminalHostBridge {
             &program,
             &prepared.environment,
         );
+        let takes_name_option = request.wants_name_option
+            && self
+                .hook_files
+                .takes_name_option(&program, &prepared.environment);
         Ok(PreparedLaunch {
             is_batch_script: is_batch_script(&program),
             program,
             environment: prepared.environment,
             hook_arguments: hooks.arguments,
             hook_note: Some(hooks.note),
+            takes_name_option,
         })
     }
 

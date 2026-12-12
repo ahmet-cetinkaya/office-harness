@@ -15,7 +15,9 @@ pub use file_view::{
     ChangeKind, ChangeList, ChangedFile, CommitDetail, CommitPage, CommitSummary, ContentState,
     DiffState, EntryKind, FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
 };
-pub use session_command::{SessionCommand, SessionPlan, TrackedSession, TrackingRequest};
+pub use session_command::{
+    SessionCommand, SessionNaming, SessionPlan, TrackedSession, TrackingRequest,
+};
 pub use session_process::{
     ProbeError, ProcessKind, SessionProcess, StoredProcess, SweepOutcome, SweepSummary,
 };

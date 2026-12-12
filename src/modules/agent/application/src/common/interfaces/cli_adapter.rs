@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use crate::common::models::{SessionCommand, SessionPlan, SignIn, TrackedSession, TrackingRequest};
+use crate::common::models::{
+    SessionCommand, SessionNaming, SessionPlan, SignIn, TrackedSession, TrackingRequest,
+};
 
 /// Follows a started CLI until its own session id is known.
 pub trait SessionTracking: Send {
@@ -41,6 +43,12 @@ pub trait CliAdapter: Send + Sync {
     /// status hooks (0024). The default is no.
     fn status_hooks(&self) -> bool {
         false
+    }
+
+    /// How the CLI shows the session name of a task session (0052 D2). The
+    /// default keeps the name in the office.
+    fn session_naming(&self) -> SessionNaming {
+        SessionNaming::OfficeOnly
     }
 
     /// How the office tells whether the CLI is signed in (0019). The

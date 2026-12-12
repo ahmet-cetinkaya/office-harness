@@ -20,6 +20,7 @@ fn a_version_below_the_minimum_does_not_support_hooks() {
     assert!([2, 1, 294] < MIN_HOOK_VERSION);
     assert!([2, 1, 295] >= MIN_HOOK_VERSION);
     assert!([3, 0, 0] >= MIN_HOOK_VERSION);
+    assert!(MIN_NAME_VERSION <= MIN_HOOK_VERSION);
 }
 
 #[test]
@@ -186,6 +187,27 @@ mod files {
                 .files
                 .plan(&StatusHooksRequest::Wanted, "s1", "/no/such/program", &[]);
         assert_eq!(missing.note, NOTE_OLD_VERSION);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_version_from_2_1_76_takes_the_name_option_and_an_older_or_silent_one_does_not() {
+        let fixture = fixture();
+        for (text, takes) in [
+            ("2.1.76 (Claude Code)", true),
+            ("2.1.100 (Claude Code)", true),
+            ("2.1.75 (Claude Code)", false),
+            ("no version", false),
+        ] {
+            let folder = tempfile::tempdir().expect("folder");
+            let program = program_answering(&folder, text);
+            assert_eq!(
+                fixture.files.takes_name_option(&program, &[]),
+                takes,
+                "{text}"
+            );
+        }
+        assert!(!fixture.files.takes_name_option("/no/such/program", &[]));
     }
 
     #[cfg(unix)]

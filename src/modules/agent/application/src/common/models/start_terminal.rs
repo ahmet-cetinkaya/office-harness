@@ -35,6 +35,9 @@ pub struct PrepareLaunch {
     pub agent_id: AgentId,
     pub session_id: SessionId,
     pub status_hooks: StatusHooksRequest,
+    /// The start would pass the session name as a start option, so the host
+    /// checks that the CLI version takes one (0052 D2).
+    pub wants_name_option: bool,
 }
 
 /// The program found on the login `PATH`, and the complete environment the
@@ -52,6 +55,9 @@ pub struct PreparedLaunch {
     /// What the agent's details say of the status source until the first
     /// report arrives, or why the session runs without hooks (0024/FR-019).
     pub hook_note: Option<String>,
+    /// The CLI version takes the session name as a start option; false when
+    /// the start did not ask (0052 D2).
+    pub takes_name_option: bool,
 }
 
 /// What the terminal host needs to start one session. The host adds the size.

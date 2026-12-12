@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use agent_application::common::models::SessionPlan;
+use agent_application::common::models::{SessionCommand, SessionNaming, SessionPlan};
 
 use super::*;
 
@@ -15,6 +15,7 @@ fn new_session_arguments(program: &str, prompt: Option<&str>) -> Vec<String> {
         flags: &flags,
         startup_prompt: prompt,
         proposed_cli_session_id: "id-1",
+        session_name: None,
     };
     registry().for_program(program).new_session(&plan).arguments
 }
@@ -25,6 +26,7 @@ fn continue_arguments(program: &str) -> Option<Vec<String>> {
         flags: &[],
         startup_prompt: Some("ignored"),
         proposed_cli_session_id: "id-2",
+        session_name: None,
     };
     registry()
         .for_program(program)
@@ -62,6 +64,7 @@ fn opencode_starts_and_records_a_session_id_in_its_own_ses_shape() {
         flags: &[],
         startup_prompt: None,
         proposed_cli_session_id: "c54938eb-c04e-4ff7-bd9c-06f1c9375f91",
+        session_name: None,
     };
 
     let command = registry().for_program("opencode").new_session(&plan);
@@ -84,6 +87,7 @@ fn every_adapter_types_the_prompt_in() {
             flags: &[],
             startup_prompt: Some("say hi"),
             proposed_cli_session_id: "id-1",
+            session_name: None,
         };
 
         let command = registry().for_program(program).new_session(&plan);
@@ -120,6 +124,7 @@ fn the_generic_adapter_cannot_continue_and_types_the_prompt() {
         flags: &[],
         startup_prompt: Some("say hi"),
         proposed_cli_session_id: "id-1",
+        session_name: None,
     };
 
     assert!(!generic.supports_continue());
@@ -185,5 +190,71 @@ fn every_word_is_lower_case_so_a_case_free_match_finds_it() {
         for word in sign_in.screen_words.iter().chain(status_words) {
             assert_eq!(*word, word.to_lowercase(), "{program}: {word}");
         }
+    }
+}
+
+/// The plan of a task run: no startup prompt, which the submit types, and
+/// the session name (0052 D7).
+fn task_run_command(program: &str, session_name: &str) -> SessionCommand {
+    let plan = SessionPlan {
+        fixed_arguments: &[],
+        flags: &[],
+        startup_prompt: None,
+        proposed_cli_session_id: "id-3",
+        session_name: Some(session_name),
+    };
+    registry().for_program(program).new_session(&plan)
+}
+
+#[test]
+fn a_task_run_of_claude_passes_each_name_as_one_argument_and_types_nothing() {
+    for name in [
+        "web fix login T-1",
+        "web a/b \"quoted\" 'single' T-2",
+        "web --resume other T-3",
+        "web ; rm -rf ~ $(touch x) T-4",
+        "-x --resume other T-5",
+    ] {
+        let command = task_run_command("claude", name);
+
+        assert_eq!(
+            command.arguments,
+            ["--session-id", "id-3", "--name", name],
+            "{name}"
+        );
+        assert_eq!(command.typed_input, None);
+    }
+}
+
+#[test]
+fn a_task_run_of_a_cli_without_a_name_option_has_its_new_session_line_and_types_nothing() {
+    for (program, expected) in [
+        ("codex", vec![]),
+        ("gemini", vec!["--session-id", "id-3"]),
+        ("some-tool", vec![]),
+    ] {
+        let command = task_run_command(program, "web fix login T-1");
+
+        assert_eq!(command.arguments, expected, "{program}");
+        assert_eq!(command.typed_input, None, "{program}");
+    }
+    let opencode = task_run_command("opencode", "web fix login T-1");
+    assert_eq!(opencode.arguments.len(), 2, "{:?}", opencode.arguments);
+    assert_eq!(opencode.arguments[0], "--session");
+    assert!(opencode.arguments[1].starts_with("ses_"));
+    assert_eq!(opencode.typed_input, None);
+}
+
+#[test]
+fn each_adapter_says_how_its_cli_shows_the_session_name() {
+    let naming = |program: &str| registry().for_program(program).session_naming();
+
+    assert_eq!(
+        naming("claude"),
+        SessionNaming::StartOption { max_chars: 200 }
+    );
+    assert_eq!(naming("opencode"), SessionNaming::ServerTitle);
+    for program in ["codex", "gemini", "some-tool"] {
+        assert_eq!(naming(program), SessionNaming::OfficeOnly, "{program}");
     }
 }
