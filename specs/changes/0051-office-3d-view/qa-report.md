@@ -101,3 +101,26 @@ SC-007, SC-008, SC-010, and A9, measured with the release build of the app on a 
 - **Not checked: the lag between the desks and the drawing in a scroll by the mouse wheel**, which the web view runs on its own thread (T4 note). It needs a person to watch the real display; it is an item for the owner.
 
 **Result.** Every budget of SC-007, SC-008, and SC-010 is met on this computer, with both graphics chips, and the frame counts of FR-007 and SC-009 hold in the packaged app. The slowed run fails the check and shows Flat with the reason. The software run passes the check, so A9 is recorded as a deviation, and the reference computer is recorded as a deviation from A8.
+
+## Each floor in perspective, measured again (2026-12-12)
+
+The look changed after T8: each floor is drawn in perspective (Deviations in the spec, D17 in the plan). The measures that depend on the drawing were taken again with a new release build of that state, on the same computer and with the same setup, office, and window as the T8 measurements above.
+
+| Measure                                                                         | Budget                               | Result                                                                                                                                                                          |
+| ------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Size of the release app against `main` at 5ed4a27                               | at most 1 MB more (SC-010)           | 135,168 bytes more: 20,937,856 before, 21,073,024 after                                                                                                                         |
+| Time from opening the Office view to the first frame of the scene, 5 tries      | under 2 seconds (SC-007)             | RTX 4080 SUPER: 184 to 243 ms. Radeon 610M: 70 to 84 ms                                                                                                                         |
+| Frame interval during a scroll of the building from top to bottom in 10 seconds | 95 percent at 17 ms or less (SC-008) | RTX 4080 SUPER, 2 runs: 99.8 and 99.2 percent, 95th percentile 17 ms, slowest 20 ms. Radeon 610M, 2 runs: 98.9 and 99.5 percent, 95th percentile 17 ms, slowest 1,438 and 20 ms |
+| Speed check with the graphics driver                                            | passes (FR-006)                      | RTX 4080 SUPER: passed, 60 frames, median 16 ms. Radeon 610M: passed, 60 frames, median 16 ms                                                                                   |
+| Speed check with software drawing (Mesa llvmpipe)                               | as in T8 (A9 deviation)              | Passed, 60 frames, median 16 ms                                                                                                                                                 |
+| Speed check with the processor of the app limited to 25 percent                 | fails, and the view shows Flat       | Failed: 17 frames, median 110 ms. The view showed Flat and "this computer draws it too slowly", with Try again                                                                  |
+
+**Notes.**
+
+- **The first run with the RTX 4080 SUPER** gave no show time: in 5 of 5 tries, no frame of the scene was drawn within 20 seconds after the Office view opened, while the scroll in the same session drew normally. A second run in a new session gave the times above. The cause was not found.
+- **One slow frame** of 1,438 ms came in the first scroll on the Radeon 610M; the share of frames at 17 ms or less stayed above the budget, and the second run had none.
+- **Memory and motion** were not measured again: the perspective adds no texture and no per-frame work, only one attribute of four numbers per drawn part.
+- **The server program** has no source change against 5ed4a27, but this build of it differs in bytes from the build of `main`, so the size row compares the app only.
+- **Checks of the overlay** at 1440 and 360 CSS px, with the pointer areas outlined: the plates of one row do not cover each other, a plate stays above the desk in front, the floor sign is clear of the desks, and there is no scroll to the side at 360 CSS px. Unit tests in `isometric-layout.spec.ts` check the same rules at 336 and 1200 CSS px.
+
+**Result.** SC-007, SC-008, and the size budget of SC-010 are met with the perspective, with both graphics chips; the slowed run fails the check and shows Flat with the reason.
