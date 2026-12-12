@@ -21,7 +21,8 @@ import {
  * The atlas of 0051/D19: every eye form, and the sleep sign, is one cell of
  * one texture. A solid mascot shows its eyes on a small panel in front of its
  * face that picks its cell, so a blink or a new status changes one number,
- * and the eyes stay the ones of the Flat style (`eye-shapes.ts`).
+ * and the eyes stay the ones of the Flat style (`eye-shapes.ts`). Each form
+ * comes in two inks: dark for a light face, light for a dark one.
  */
 
 export type EyeVariant =
@@ -45,8 +46,15 @@ export const EYE_VARIANTS: readonly EyeVariant[] = [
   "faded-open-forward",
 ];
 
+/** The color of the lines of the eyes: dark on a light face, light on a dark one. */
+export type EyeInk = "dark" | "light";
+
+const EYE_INKS: readonly EyeInk[] = ["dark", "light"];
+
+const STROKE_OF_INK: Record<EyeInk, string> = { dark: INK, light: WHITE };
+
 export type AtlasCell =
-  { type: "eyes"; variant: EyeVariant } | { type: "sleep-sign" };
+  { type: "eyes"; variant: EyeVariant; ink: EyeInk } | { type: "sleep-sign" };
 
 /** A status whose look is the look of a variant; a blink is its own case. */
 const STATUS_OF_VARIANT: Record<Exclude<EyeVariant, "blink">, string> = {
@@ -99,17 +107,21 @@ export function eyeVariantOf(
   return isBlinking ? "blink" : variant;
 }
 
-/** Every cell: each eye form, then the one sleep sign. */
+/** Every cell: each eye form in each ink, then the one sleep sign. */
 export const ATLAS_CELLS: readonly AtlasCell[] = [
-  ...EYE_VARIANTS.map((variant): AtlasCell => ({ type: "eyes", variant })),
+  ...EYE_INKS.flatMap((ink) =>
+    EYE_VARIANTS.map((variant): AtlasCell => ({ type: "eyes", variant, ink })),
+  ),
   { type: "sleep-sign" },
 ];
 
-export function cellIndexOf(variant: EyeVariant): number {
-  return EYE_VARIANTS.indexOf(variant);
+export function cellIndexOf(variant: EyeVariant, ink: EyeInk): number {
+  return (
+    EYE_INKS.indexOf(ink) * EYE_VARIANTS.length + EYE_VARIANTS.indexOf(variant)
+  );
 }
 
-export const SLEEP_SIGN_CELL = EYE_VARIANTS.length;
+export const SLEEP_SIGN_CELL = EYE_INKS.length * EYE_VARIANTS.length;
 
 /** A box in art units. */
 export interface ArtBox {
@@ -215,7 +227,7 @@ function blinkTransformOf(eye: Point): string {
 }
 
 /** The eyes of the general art: every mascot wears them (0051/A17). */
-function eyesSvgOf(variant: EyeVariant): string {
+function eyesSvgOf(variant: EyeVariant, ink: EyeInk): string {
   const anchors = EYE_ANCHORS.general;
   const isBlink = variant === "blink";
   const drawnVariant = variant === "blink" ? BLINK_SOURCE_VARIANT : variant;
@@ -228,7 +240,7 @@ function eyesSvgOf(variant: EyeVariant): string {
       ? `<g transform="${blinkTransformOf(eye)}">${marks}</g>`
       : marks;
   });
-  return `<g fill="none" stroke="${INK}" stroke-width="${EYE_STROKE_WIDTH}" stroke-linecap="round">${eyes.join("")}</g>`;
+  return `<g fill="none" stroke="${STROKE_OF_INK[ink]}" stroke-width="${EYE_STROKE_WIDTH}" stroke-linecap="round">${eyes.join("")}</g>`;
 }
 
 function wrapSvg(box: ArtBox, content: string): string {
@@ -254,5 +266,5 @@ export function cellSvg(cell: AtlasCell): string {
   if (cell.type === "sleep-sign") {
     return wrapSvg(SLEEP_SIGN_BOX, sleepSignSvgOf());
   }
-  return wrapSvg(EYES_BOX, eyesSvgOf(cell.variant));
+  return wrapSvg(EYES_BOX, eyesSvgOf(cell.variant, cell.ink));
 }

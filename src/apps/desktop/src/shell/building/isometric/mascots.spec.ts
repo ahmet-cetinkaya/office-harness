@@ -16,8 +16,8 @@ import {
   project,
   type ScreenPoint,
 } from "./isometric-layout";
-import { MASCOT_COLORS } from "./art/mascot-colors";
-import { mascotGeometry } from "./mascots";
+import { BLOCKY_CREATURE_COLOR, MASCOT_COLORS } from "./art/mascot-colors";
+import { eyeInkOf, mascotGeometry } from "./mascots";
 
 const ART_FOLDER = join(import.meta.dir, "../../assets/characters");
 const ART_KINDS: readonly ArtKind[] = [...CHARACTER_KINDS, PLACEHOLDER_KIND];
@@ -32,6 +32,9 @@ const SHOWN_KINDS: readonly ArtKind[] = [
   "general",
 ];
 const ON_SCREEN_SLACK = 0.5;
+const FACE_DEPTH_DIGITS = 6;
+/** The provider mascots with a dark face, where the eyes are drawn light. */
+const DARK_FACED_KINDS: readonly ArtKind[] = ["opencode", "general"];
 
 function artOf(kind: ArtKind): string {
   return readFileSync(join(ART_FOLDER, `${kind}.svg`), "utf8");
@@ -75,6 +78,38 @@ describe("the kind mascots (0051/FR-009, D19)", () => {
       return signature;
     });
     expect(new Set(signatures).size).toBe(SHOWN_KINDS.length);
+  });
+
+  test("the claude kind shows the provider mascot that the owner allowed, in its brand color (A15)", () => {
+    const geometry = mascotGeometry("claude", false);
+    expect(firstColorOf(geometry).getHexString()).toBe(
+      new Color(BLOCKY_CREATURE_COLOR).getHexString(),
+    );
+    geometry.dispose();
+  });
+
+  test("the face of each provider mascot is at z = 0, right behind the eye panel", () => {
+    for (const kind of SHOWN_KINDS) {
+      const geometry = mascotGeometry(kind, false);
+      geometry.computeBoundingBox();
+      expect(geometry.boundingBox?.max.z).toBeCloseTo(0, FACE_DEPTH_DIGITS);
+      geometry.dispose();
+    }
+  });
+
+  test("the placeholder shows its kind mascot, in the body color of its art", () => {
+    const geometry = mascotGeometry(PLACEHOLDER_KIND, false);
+    expect(firstColorOf(geometry).getHexString()).toBe(
+      new Color(MASCOT_COLORS[PLACEHOLDER_KIND].body).getHexString(),
+    );
+    geometry.dispose();
+  });
+
+  test("a mascot with a dark face wears light eyes, every other mascot dark eyes", () => {
+    for (const kind of ART_KINDS) {
+      const ink = DARK_FACED_KINDS.includes(kind) ? "light" : "dark";
+      expect(eyeInkOf(kind)).toBe(ink);
+    }
   });
 
   test("a faded mascot keeps less of its color", () => {
