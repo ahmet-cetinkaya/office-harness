@@ -11,7 +11,7 @@ use agent_application::common::models::{ProcessKind, SessionProcess, StoredProce
 use agent_domain::entities::{AdditionsRecord, Agent, FinishedTemp, Project, Session};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    ExitResult, FinishedTempId, ProjectId, SessionId, Settings, TaskText,
+    DisplayName, ExitResult, FinishedTempId, ProjectId, SessionId, Settings, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -26,9 +26,7 @@ impl From<PersistenceError> for PortError {
         match error {
             PersistenceError::Duplicate { what } => Self::Duplicate { what },
             PersistenceError::NotFound { what } => Self::NotFound { what },
-            PersistenceError::ProjectInUse { project, agents } => {
-                Self::ProjectInUse { project, agents }
-            }
+            PersistenceError::ProjectInUse(in_use) => Self::ProjectInUse(in_use),
             PersistenceError::Invalid(_)
             | PersistenceError::InvalidAgentId(_)
             | PersistenceError::InvalidProjectId(_)
@@ -96,8 +94,12 @@ impl ProjectStore for ProjectRepository {
         Ok(Self::list(self)?)
     }
 
-    fn delete(&self, id: ProjectId) -> Result<(), PortError> {
-        Ok(Self::delete(self, id)?)
+    fn rename(&self, id: ProjectId, name: &DisplayName) -> Result<(), PortError> {
+        Ok(Self::rename(self, id, name)?)
+    }
+
+    fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError> {
+        Ok(Self::delete(self, id, team_names)?)
     }
 }
 

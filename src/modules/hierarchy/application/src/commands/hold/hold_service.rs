@@ -141,6 +141,31 @@ impl HoldService {
         HoldsView::from_holds(&self.locked().holds)
     }
 
+    /// Runs one change of place under the hold lock, so no hold is set or
+    /// lifted between the holds the change reads and the holds it keeps
+    /// (0040 D5). `change` gets the holds and the wall time, writes the
+    /// places and the kept holds in its own transaction, and returns its
+    /// outcome with the kept holds; they then join the holds in memory and
+    /// each goes to the action record.
+    ///
+    /// # Errors
+    /// What `change` fails with; the holds in memory then stay as they were.
+    pub fn change_place<T>(
+        &self,
+        change: impl FnOnce(&[Hold], Timestamp) -> Result<(T, Vec<Hold>), HierarchyApplicationError>,
+    ) -> Result<T, HierarchyApplicationError> {
+        let (outcome, kept) = {
+            let mut state = self.locked();
+            let (outcome, kept) = change(&state.holds, self.clock.now())?;
+            state.holds.extend(kept.iter().cloned());
+            (outcome, kept)
+        };
+        for hold in &kept {
+            self.journal.held(hold);
+        }
+        Ok(outcome)
+    }
+
     /// Puts a hold on the office or one agent, set by the user. Returns the
     /// holds as they are now, for `hold.changed`.
     ///

@@ -4,13 +4,15 @@ use std::sync::{Arc, OnceLock};
 
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_presentation::mappings::agent_changed_event;
-use hierarchy_presentation::{HierarchyHandlers, REQUEST_PREFIXES};
+use hierarchy_application::HoldService;
+use hierarchy_presentation::{AGENT_REQUESTS, HierarchyHandlers, REQUEST_PREFIXES};
 use kernel::AgentId;
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Event, Request, Response};
 
 use super::event_hub::EventHub;
+use super::hold_requests::hold_changed_event;
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{ScheduleBridge, take_recorded_events};
 
@@ -21,13 +23,14 @@ const TEAM_CREATE_REQUEST: &str = "team.create";
 /// other way, a new lead of a placed member included, shows in its events.
 const TEAM_DELETE_REQUEST: &str = "team.delete";
 
-/// Runs the `team.*` and `hierarchy.*` requests. The use cases block, so
-/// each call runs on a blocking thread. The events that a request causes go
-/// to every client.
+/// Runs the `team.*` and `hierarchy.*` requests, and the `agent.*` requests
+/// that change the tree. The use cases block, so each call runs on a
+/// blocking thread. The events that a request causes go to every client.
 #[derive(Clone)]
 pub struct HierarchyGateway {
     handlers: Arc<HierarchyHandlers>,
     agents: ListAgentsHandler,
+    holds: Arc<HoldService>,
     events: EventHub,
     storage_alerts: StorageAlerts,
     schedules: Arc<OnceLock<ScheduleBridge>>,
@@ -38,12 +41,14 @@ impl HierarchyGateway {
     pub fn new(
         handlers: Arc<HierarchyHandlers>,
         agents: ListAgentsHandler,
+        holds: Arc<HoldService>,
         events: EventHub,
         storage_alerts: StorageAlerts,
     ) -> Self {
         Self {
             handlers,
             agents,
+            holds,
             events,
             storage_alerts,
             schedules: Arc::default(),
@@ -59,12 +64,13 @@ impl HierarchyGateway {
     }
 
     /// True for the requests that this gateway answers: the whole of
-    /// `team.` and `hierarchy.`.
+    /// `team.` and `hierarchy.`, and `agent.move`.
     #[must_use]
     pub fn accepts(kind: &str) -> bool {
-        REQUEST_PREFIXES
-            .iter()
-            .any(|prefix| kind.starts_with(prefix))
+        AGENT_REQUESTS.contains(&kind)
+            || REQUEST_PREFIXES
+                .iter()
+                .any(|prefix| kind.starts_with(prefix))
     }
 
     pub async fn handle(&self, request: Request) -> Response {
@@ -98,9 +104,11 @@ impl HierarchyGateway {
             self.forget_unplaced_makers();
         }
         let new_lead = self.new_lead_event(request, &handled.response);
+        let kept_holds = kept_holds_event(&self.holds, &handled.response);
         for event in new_lead
             .iter()
             .chain(&handled.events)
+            .chain(&kept_holds)
             .chain(&take_recorded_events())
         {
             self.events.publish(event);
@@ -132,4 +140,17 @@ impl HierarchyGateway {
             }
         }
     }
+}
+
+/// `hold.changed` after a change of place that gave agents holds of their
+/// own (0040 contract), so every client shows them.
+fn kept_holds_event(holds: &HoldService, response: &Response) -> Option<Event> {
+    let Response::Success { result, .. } = response else {
+        return None;
+    };
+    let kept_any = result
+        .get("kept_holds")
+        .and_then(Value::as_array)
+        .is_some_and(|kept| !kept.is_empty());
+    kept_any.then(|| hold_changed_event(&holds.list()))
 }

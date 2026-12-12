@@ -8,6 +8,7 @@ pub mod delete_agent;
 pub mod delete_project;
 pub mod end_session;
 pub mod interrupt_agents;
+pub mod rename_project;
 pub mod resume_agent;
 pub mod set_office_additions;
 pub mod set_setting;

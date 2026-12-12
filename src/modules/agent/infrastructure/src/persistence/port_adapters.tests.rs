@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use agent_application::common::errors::ProjectInUse;
 use agent_domain::errors::AgentError;
 
 use super::*;
@@ -26,16 +27,18 @@ fn each_persistence_error_has_a_port_error() {
         }
     );
 
-    let in_use = PersistenceError::ProjectInUse {
+    let in_use = PersistenceError::ProjectInUse(ProjectInUse {
         project: "Docs".to_owned(),
         agents: vec!["Ana".to_owned()],
-    };
+        teams: vec![],
+    });
     assert_eq!(
         PortError::from(in_use),
-        PortError::ProjectInUse {
+        PortError::ProjectInUse(ProjectInUse {
             project: "Docs".to_owned(),
-            agents: vec!["Ana".to_owned()]
-        }
+            agents: vec!["Ana".to_owned()],
+            teams: vec![],
+        })
     );
 }
 

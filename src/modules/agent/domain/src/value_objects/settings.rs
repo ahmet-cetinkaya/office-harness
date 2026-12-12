@@ -78,22 +78,19 @@ const APP_SHORTCUTS_MAX_BYTES: usize = 4_096;
 const CODE_EDITOR_MAX_BYTES: usize = 1_024;
 
 /// The actions of the desktop's shortcut table that `app_shortcuts` may change.
-const SHORTCUT_ACTION_IDS: [&str; 15] = [
+const SHORTCUT_ACTION_IDS: [&str; 6] = [
     "focus",
     "region_next",
     "region_previous",
-    "agent_1",
-    "agent_2",
-    "agent_3",
-    "agent_4",
-    "agent_5",
-    "agent_6",
-    "agent_7",
-    "agent_8",
-    "agent_9",
     "switcher",
     "jump",
     "office_hold",
+];
+
+/// The retired actions of earlier shortcut tables that may appear in stored settings.
+const RETIRED_SHORTCUT_ACTION_IDS: [&str; 9] = [
+    "agent_1", "agent_2", "agent_3", "agent_4", "agent_5", "agent_6", "agent_7", "agent_8",
+    "agent_9",
 ];
 
 /// The largest `terminal_appearance` text; every field at its longest fits.
@@ -488,6 +485,10 @@ impl Settings {
             text.clone_into(&mut self.focus_shortcut);
             return Ok(());
         }
+        if key == SettingKey::AppShortcuts {
+            self.app_shortcuts = parse_stored_app_shortcuts(key, text)?;
+            return Ok(());
+        }
         self.set_from_text(key, text)
     }
 }
@@ -604,9 +605,41 @@ fn parse_code_editor(key: SettingKey, text: &str) -> Result<String, AgentError> 
 }
 
 fn parse_app_shortcuts(key: SettingKey, text: &str) -> Result<String, AgentError> {
+    let Some(changes) = read_shortcut_changes(key, text)? else {
+        return Ok(String::new());
+    };
+    validate_shortcuts(key.as_str(), &changes)?;
+    Ok(text.to_owned())
+}
+
+/// A stored `app_shortcuts` text without the retired actions, whose changes
+/// are dropped on load while the other changes stay (0040 modifies 0036/FR-001).
+fn parse_stored_app_shortcuts(key: SettingKey, text: &str) -> Result<String, AgentError> {
+    let Some(changes) = read_shortcut_changes(key, text)? else {
+        return Ok(String::new());
+    };
+    let kept: serde_json::Map<String, serde_json::Value> = changes
+        .into_iter()
+        .filter(|(action, _)| !RETIRED_SHORTCUT_ACTION_IDS.contains(&action.as_str()))
+        .collect();
+    validate_shortcuts(key.as_str(), &kept)?;
+    if kept.is_empty() {
+        return Ok(String::new());
+    }
+    serde_json::to_string(&kept).map_err(|error| AgentError::InvalidShortcuts {
+        field: key.as_str(),
+        problem: error.to_string(),
+    })
+}
+
+/// The changes of an `app_shortcuts` text, or `None` for an empty text.
+fn read_shortcut_changes(
+    key: SettingKey,
+    text: &str,
+) -> Result<Option<serde_json::Map<String, serde_json::Value>>, AgentError> {
     let field = key.as_str();
     if text.is_empty() {
-        return Ok(String::new());
+        return Ok(None);
     }
     if text.len() > APP_SHORTCUTS_MAX_BYTES {
         return Err(AgentError::TooLarge {
@@ -614,11 +647,21 @@ fn parse_app_shortcuts(key: SettingKey, text: &str) -> Result<String, AgentError
             max: APP_SHORTCUTS_MAX_BYTES,
         });
     }
+    serde_json::from_str(text)
+        .map(Some)
+        .map_err(|error| AgentError::InvalidShortcuts {
+            field,
+            problem: error.to_string(),
+        })
+}
+
+fn validate_shortcuts(
+    field: &'static str,
+    changes: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), AgentError> {
     let invalid = |problem: String| AgentError::InvalidShortcuts { field, problem };
-    let changes: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(text).map_err(|error| invalid(error.to_string()))?;
     let mut taken: Vec<(String, &str)> = Vec::new();
-    for (action, value) in &changes {
+    for (action, value) in changes {
         if !SHORTCUT_ACTION_IDS.contains(&action.as_str()) {
             return Err(invalid(format!("{action:?} is not a shortcut action")));
         }
@@ -640,7 +683,7 @@ fn parse_app_shortcuts(key: SettingKey, text: &str) -> Result<String, AgentError
         }
         taken.push((combination, action.as_str()));
     }
-    Ok(text.to_owned())
+    Ok(())
 }
 
 /// The person's terminal look: a JSON object with any of `font_family`,

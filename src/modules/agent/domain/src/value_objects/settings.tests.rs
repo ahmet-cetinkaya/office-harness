@@ -684,6 +684,27 @@ fn app_shortcuts_refuses_a_value_over_the_size_limit() {
 }
 
 #[test]
+fn app_shortcuts_drops_retired_agent_shortcuts_on_load_and_refuses_them_on_save() {
+    let mut settings = Settings::default();
+    let stored = r#"{"agent_3": "Ctrl+Shift+F3", "switcher": "Ctrl+Shift+P"}"#;
+    settings
+        .set_from_stored_text(SettingKey::AppShortcuts, stored)
+        .expect("valid load dropping agent_3");
+    let loaded_map: serde_json::Value =
+        serde_json::from_str(&settings.value_of(SettingKey::AppShortcuts)).unwrap();
+    assert_eq!(loaded_map.get("switcher").unwrap(), "Ctrl+Shift+P");
+    assert!(loaded_map.get("agent_3").is_none());
+
+    assert!(matches!(
+        settings.set_from_text(SettingKey::AppShortcuts, r#"{"agent_3": "Ctrl+Shift+F3"}"#),
+        Err(AgentError::InvalidShortcuts {
+            field: "app_shortcuts",
+            ..
+        })
+    ));
+}
+
+#[test]
 fn shortcut_spellings_that_the_desktop_reads_alike_normalize_alike() {
     assert_eq!(normalized_shortcut("Cmd+K"), normalized_shortcut("meta+k"));
     assert_eq!(

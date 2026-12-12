@@ -326,6 +326,26 @@ impl CreateProjectRequest {
 }
 
 #[derive(Debug)]
+pub struct RenameProjectBody {
+    pub project_id: String,
+    pub name: String,
+    pub expected_name: String,
+}
+
+impl RenameProjectBody {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            project_id: fields.required_text("project_id")?,
+            name: fields.required_text("name")?,
+            expected_name: fields.required_text("expected_name")?,
+        })
+    }
+}
+
+#[derive(Debug)]
 pub struct ProjectIdRequest {
     pub project_id: String,
 }

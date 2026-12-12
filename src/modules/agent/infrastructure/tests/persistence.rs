@@ -178,6 +178,29 @@ fn stored_shortcut_changes_this_version_cannot_read_fall_back_to_none() {
 }
 
 #[test]
+fn stored_shortcut_changes_with_retired_agent_actions_drop_them_and_keep_others() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    drop(open_office(&database));
+    Connection::open(&database)
+        .expect("open database")
+        .execute(
+            "INSERT INTO agent_settings (key, value) VALUES ('app_shortcuts', '{\"agent_3\": \"Ctrl+Shift+F3\", \"switcher\": \"Ctrl+Shift+P\"}')",
+            [],
+        )
+        .expect("store the changes");
+
+    let loaded = open_office(&database)
+        .settings
+        .load()
+        .expect("settings load");
+
+    let map: serde_json::Value = serde_json::from_str(&loaded.app_shortcuts).unwrap();
+    assert_eq!(map.get("switcher").unwrap(), "Ctrl+Shift+P");
+    assert!(map.get("agent_3").is_none());
+}
+
+#[test]
 fn a_stored_terminal_appearance_this_version_cannot_read_falls_back_to_the_defaults() {
     let folder = tempfile::tempdir().expect("folder");
     let database = database_in(&folder);
@@ -316,14 +339,17 @@ fn deleting_a_project_in_use_is_refused_and_names_the_agents() {
     let agent = agent_named(&office, "Ana", Some(project.id));
     office.agents.insert(&agent).expect("agent");
 
-    let error = office.projects.delete(project.id).expect_err("in use");
+    let error = office.projects.delete(project.id, &[]).expect_err("in use");
 
     assert_eq!(
         error.to_string(),
         "project Website is still used by the agents Ana"
     );
     office.agents.delete(agent.id).expect("delete agent");
-    office.projects.delete(project.id).expect("delete project");
+    office
+        .projects
+        .delete(project.id, &[])
+        .expect("delete project");
     assert!(office.projects.find(project.id).expect("find").is_none());
 }
 
@@ -1265,4 +1291,38 @@ fn the_sweep_summary_of_a_session_without_rows_is_empty() {
     let summary = office.processes.sweep_summary(session.id).expect("summary");
 
     assert_eq!(summary, SweepSummary::default());
+}
+
+#[test]
+fn a_project_rename_keeps_its_own_name_in_another_case_and_refuses_a_taken_one() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let docs = project_named("Docs");
+    office.projects.insert(&docs).expect("project");
+    office
+        .projects
+        .insert(&project_named("Site"))
+        .expect("project");
+    let name = |text: &str| DisplayName::parse("project name", text).expect("name");
+
+    office
+        .projects
+        .rename(docs.id, &name("DOCS"))
+        .expect("own name in another case");
+    let taken = office
+        .projects
+        .rename(docs.id, &name("site"))
+        .expect_err("taken");
+    let gone = office
+        .projects
+        .rename(ProjectId::generate(), &name("Gone"))
+        .expect_err("gone");
+
+    assert!(
+        matches!(taken, PersistenceError::Duplicate { .. }),
+        "{taken}"
+    );
+    assert!(matches!(gone, PersistenceError::NotFound { .. }), "{gone}");
+    let stored = office.projects.find(docs.id).expect("find").expect("docs");
+    assert_eq!(stored.name.as_str(), "DOCS");
 }

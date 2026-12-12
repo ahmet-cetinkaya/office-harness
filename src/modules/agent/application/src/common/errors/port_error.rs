@@ -2,6 +2,8 @@
 
 use thiserror::Error;
 
+use super::project_in_use::ProjectInUse;
+
 /// A failure of a store or of the action recorder, as the host app reports it.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum PortError {
@@ -9,11 +11,8 @@ pub enum PortError {
     Duplicate { what: String },
     #[error("{what} was not found")]
     NotFound { what: String },
-    #[error("project {project} is still used by the agents {}", .agents.join(", "))]
-    ProjectInUse {
-        project: String,
-        agents: Vec<String>,
-    },
+    #[error(transparent)]
+    ProjectInUse(#[from] ProjectInUse),
     /// A stored row that the domain rules refuse, so the store is damaged.
     #[error("stored data is invalid: {message}")]
     InvalidData { message: String },

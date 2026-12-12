@@ -5,7 +5,7 @@
 pub mod handlers;
 
 pub use handlers::hierarchy_handlers::{
-    CAUSE_AGENT_PLACED, CAUSE_AGENT_UNPLACED, CAUSE_SUBTREE_DELETED, CAUSE_SUBTREE_STOPPED,
-    CAUSE_TEAM_CREATED, HierarchyHandlers, HierarchyUseCases, REQUEST_PREFIXES, TREE_EVENT,
-    subtree_request, tree_event,
+    AGENT_REQUESTS, CAUSE_AGENT_PLACED, CAUSE_AGENT_UNPLACED, CAUSE_SUBTREE_DELETED,
+    CAUSE_SUBTREE_STOPPED, CAUSE_TEAM_CREATED, HierarchyHandlers, HierarchyUseCases,
+    REQUEST_PREFIXES, TREE_EVENT, subtree_request, tree_event,
 };
