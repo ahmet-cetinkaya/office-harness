@@ -1,6 +1,6 @@
 # Requirements checklist: 0054-usage-and-plan-limits
 
-Spec: `specs/changes/0054-usage-and-plan-limits/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after the review round below; items that need a hands-on run (the Context table facts) are marked for the plan, not passed here. 0 `[NEEDS CLARIFICATION]` markers: the owner was not asked, and every open question was decided on the owner's behalf (Clarifications).
+Spec: `specs/changes/0054-usage-and-plan-limits/SPEC.md` · Status: approved · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after the review round below; items that need a hands-on run (the Context table facts) are marked for the plan, not passed here. 0 `[NEEDS CLARIFICATION]` markers: the owner was not asked, and every open question was decided on the owner's behalf (Clarifications).
 
 ## Checklist
 
