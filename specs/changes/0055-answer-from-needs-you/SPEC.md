@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: needs-you-queue
 supersedes: 0008/FR-004, 0008/FR-005, 0018/FR-002
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-13
 ---
 
 # 0055: Answer a report from Needs you
