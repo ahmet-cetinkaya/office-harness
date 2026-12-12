@@ -25,6 +25,7 @@
   // The README's first sentence, without the product name.
   const TAGLINE = "A self-hosted control room for AI agent CLIs.";
   const UNKNOWN_VERSION = "unknown";
+  const MIDDLE_BUTTON = 1;
 
   // Read once per opening; an empty text fails a check that finds a release.
   const versionReading: Promise<string> = readAppVersion().catch(() => "");
@@ -75,6 +76,17 @@
     void openLink(url, card);
   }
 
+  function openLinkFromAuxClick(
+    event: MouseEvent,
+    url: string,
+    card: LinkCard,
+  ): void {
+    // A middle click would ask the webview for a new window; it opens the
+    // page in the system browser instead. Other buttons keep their default.
+    if (event.button !== MIDDLE_BUTTON) return;
+    openLinkFrom(event, url, card);
+  }
+
   void versionReading.then((text) => {
     version = text === "" ? UNKNOWN_VERSION : text;
   });
@@ -85,6 +97,7 @@
   <a
     href={url}
     onclick={(event) => openLinkFrom(event, url, card)}
+    onauxclick={(event) => openLinkFromAuxClick(event, url, card)}
     class="text-ui text-pri underline hover:no-underline">{label}</a
   >
 {/snippet}
