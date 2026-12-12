@@ -26,7 +26,7 @@ Spec: `specs/changes/0054-usage-and-plan-limits/SPEC.md` · Status: draft · Sha
 - **CLI data in Context:** the table names where `claude` gives each number, with its documentation source, read on 2026-12-13. The record format is internal and can change; what the context share is relative to is not checked. The plan checks each row on the installed version.
 - **Shared terms with 0056, 0060, and 0065:** "counted tokens", "context share", "usage reading", and "plan" are defined here and used unchanged by 0056 (loop and spend breaker), 0060 (context compaction rule), and 0065 (plan limits).
 - **Size rule:** 5 ADDED and 3 MODIFIED (0024/FR-002, 0024/FR-003, 0024/FR-009), 8 in all; 7 PRESERVED; one new capability (`usage-limits`). The plan readings and the plan state are split into 0065.
-- **Living spec texts at merge:** the 0024 Term "Office settings file" and the entity "Report" change with MODIFIED 0024/FR-002 and 0024/FR-009 (Context).
+- **Living spec texts at merge:** the 0024 Term "Office settings file", its entity row, and the entity "Report" change with MODIFIED 0024/FR-002 and 0024/FR-009 (Context).
 - **Text rules:** 0 em dashes, 0 en dashes, 0 arrows, 0 zero-width characters (checked by a character search). Company and product names show only in source links.
 
 ## Review round (independent gate, 2026-12-13)
@@ -34,7 +34,7 @@ Spec: `specs/changes/0054-usage-and-plan-limits/SPEC.md` · Status: draft · Sha
 Each finding and how this version closes it (decided on the owner's behalf; the owner may overturn it):
 
 - **M1, plan items changed 0008 and 0031 without MODIFIED:** closed by M2. No Needs you item kind is added; 0008 and 0031/FR-002 keep their text (Context, PB-5).
-- **M2, the split was needed:** split as proposed. This change keeps FR-001 to FR-005 and MODIFIED 0024/FR-002, FR-003, FR-009 (8 entries). Plan readings, the near level, and the plan state move to 0065, which shows the plan state in the status bar (one MODIFIED 0031/FR-006) instead of a Needs you item.
+- **M2, the split was needed:** split as proposed. This change keeps FR-001 to FR-005 and MODIFIED 0024/FR-002, FR-003, FR-009 (8 entries). Plan readings, the near level, and the plan state move to 0065, which shows the plan state in the status bar (two MODIFIED: 0024/FR-009 and 0031/FR-006) instead of a Needs you item.
 - **M3, the file guard allowed sign-in and account files:** FR-001 reads only the record in the CLI's conversation-record location whose name is the reporting session's id, and never a sign-in, credential, or account file; SC-006 forges reports that name the sign-in file, the account file, and another session's record.
 - **M4, a continued session double-counted old calls:** FR-004 counts only calls timed at or after the session start and puts each call into the hour of its own time; US1 scenario 5, SC-007, and an edge case cover continue, resume, and wake.
 - **M5, record reads against 0008/PB-2:** FR-001 parses a record only for the token counts, ids, and times of model calls and keeps no prompt, answer, or tool text; PB-7 preserves it.
@@ -44,3 +44,22 @@ Each finding and how this version closes it (decided on the owner's behalf; the 
 - **L9:** Context names the 0024 Term and entity texts that change at merge.
 - **L10:** the period is "last 6 clock hours", the current clock hour and the 5 before it, which always covers the last 5 hours.
 - **NIT:** this checklist cites current ids; "latest" against "highest" moves to 0065; Out of scope no longer names a CLI kind that is not on the main line.
+
+## Review round 2 (independent re-gate, 2026-12-13)
+
+Each finding and how this version closes it (decided on the owner's behalf; the owner may overturn it). No id of FR, SC, A, or PB changed or moved; A8 and OD-1 to OD-3 are new.
+
+- **M1, the record guard can be steered:** FR-001 now names the record by a session id that a report of this session carried and that no other running session carried, in the configuration folder that the office gave the session at its start (resolved once, never a path that a report names), as a regular file with no other hard link and no symbolic link below the location, with the checks holding for the file that is opened. SC-006 adds a hard link to the sign-in file, a symbolic link to another session's record, a report with another running session's id, a path in another folder, and a swap during the read. The unauthorized edge row now says what a forged id can still do (count a record that no running session carries, for that one agent, no text kept), and a new concurrent row covers the swap (OD-1).
+- **L1, a project's status line command copied into the office settings file:** FR-002 copies a command only from the user settings; project and local project settings are read only to find a status line, and then the office adds none. New scenario 5 of US2, an edge row, an SC-003 case, A8 (not checked on the CLI), and OD-3.
+- **L2, settings files that FR-002 reads:** FR-002, Context, and Out of scope name user, project, local project, and readable managed settings files.
+- **L3, MODIFIED 0024/FR-003:** "in effect, except the status line, which SHALL be ..." (0056 copies this text).
+- **L4, sub-agent records:** not counted in this change; the usage list says so (FR-005), A4, an edge row, SC-001, Out of scope, and OD-2.
+- **L5, calls after the last read:** FR-001 and A2 read each record once more when the session ends; A1 says that a continued or copied record keeps the original call times.
+- **L6, SC-003 and SC-006 oracles:** the status line prints a value of its input; SC-006 puts a marker text in the unknown-form lines and needs 0 in logs and reasons.
+- **NIT:** the 0024 entity row "Office settings file" is in the merge texts; MODIFIED 0024/FR-002 names the status line command that it holds; the "for example" reason text is the same in FR-002, the edge row, and the states table; 0008/PB-2 text in Context no longer says "keeps its text"; FR-005 and an edge row cover an agent with counted and no-reading sessions; the 0065 line says two MODIFIED.
+
+## Entries that changed for specs that copy them
+
+- **0024/FR-002 (MODIFIED):** now says that the source of usage readings holds the status line command that 0054/FR-002 copies from the user settings. 0056 copies this entry word for word and needs the same clause.
+- **0024/FR-003 (MODIFIED):** now "in effect, except the status line, which SHALL be the one that the CLI would show ... (0054/FR-002), and every hook of the person SHALL run as without it". 0056 copies this entry and needs the same "except the status line" wording next to its own exception.
+- **0024/FR-009 (MODIFIED):** unchanged, so 0056 and 0065 stay in sync.
