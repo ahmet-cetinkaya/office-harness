@@ -6,7 +6,12 @@ import type {
   HierarchyTree,
   HierarchyTreeTeam,
 } from "../../src/modules/hierarchy/models/hierarchy";
-import { agent, officeScene } from "./window-fixtures";
+import {
+  storedOfficeView,
+  type MockCoreOptions,
+  type OfficeSeed,
+} from "./mock-core";
+import { agent, officeScene, openWindow } from "./window-fixtures";
 
 /** The full word of each status of 0001/FR-014, as the plate shows it. */
 export const STATUS_WORDS: Record<string, string> = {
@@ -103,5 +108,22 @@ export function pushStatus(
         status: next,
       }),
     { agentId: id, next: status },
+  );
+}
+
+/**
+ * Opens the window with the Office in the Flat style, for the specs of the
+ * Flat building, which keeps its behavior (0051/PB-1). A spec's own stored
+ * view still wins.
+ */
+export function openFlatWindow(
+  page: Page,
+  office: OfficeSeed = {},
+  options: Partial<MockCoreOptions> = {},
+): Promise<void> {
+  return openWindow(
+    page,
+    { lastView: storedOfficeView("flat"), ...office },
+    options,
   );
 }

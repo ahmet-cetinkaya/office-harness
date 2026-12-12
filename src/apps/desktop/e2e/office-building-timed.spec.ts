@@ -15,13 +15,13 @@ import {
   EYE_SHAPES,
   pushStatus,
   STATUS_WORDS,
+  openFlatWindow,
 } from "./support/building-fixtures";
 import { openView } from "./support/navigation";
 import {
   agentsList,
   ITEM_UPDATE_BUDGET_MS,
   officeScene,
-  openWindow,
   searchField,
   SECOND_MS,
   terminalInput,
@@ -41,7 +41,7 @@ test("0005/SC-001: from the Agents view, one of 12 agents is found and opened in
   page,
 }) => {
   const { agents, hierarchy } = company(TWELVE_AGENTS);
-  await openWindow(page, { agents, projects: [], hierarchy });
+  await openFlatWindow(page, { agents, projects: [], hierarchy });
   await openView(page, "Agents");
 
   const startedAt = Date.now();
@@ -56,7 +56,7 @@ test("0005/SC-002: 50 changes of status show on the plate, and 50 changes of lin
   page,
 }) => {
   const { agents, hierarchy } = company(TWELVE_AGENTS);
-  await openWindow(page, { agents, projects: [], hierarchy });
+  await openFlatWindow(page, { agents, projects: [], hierarchy });
   await expect(allDesks(page)).toHaveCount(AGENT_COUNT);
   const changesOfAgent = new Map<number, number>();
 
@@ -117,7 +117,7 @@ test("0005/SC-003: the Office and Agents views show the same status and last lin
   page,
 }) => {
   const { agents, hierarchy } = company(TWELVE_AGENTS);
-  await openWindow(page, { agents, projects: [], hierarchy });
+  await openFlatWindow(page, { agents, projects: [], hierarchy });
   let samples = 0;
 
   for (let round = 0; round < SAMPLE_ROUNDS; round += 1) {
@@ -165,7 +165,7 @@ test("0005/SC-004: 100 agents in 10 teams show in under 2 seconds, and one is fo
     looseAgents: 9,
   });
   expect(agents).toHaveLength(100);
-  await openWindow(page, { agents, projects: [], hierarchy });
+  await openFlatWindow(page, { agents, projects: [], hierarchy });
   await openView(page, "Agents");
 
   // The clock runs in the page, so the test's own round trips do not count.
@@ -199,7 +199,7 @@ test.describe("0005/SC-007: reduce motion", () => {
     page,
   }) => {
     const { agents, hierarchy } = company(TWELVE_AGENTS);
-    await openWindow(page, { agents, projects: [], hierarchy });
+    await openFlatWindow(page, { agents, projects: [], hierarchy });
     await expect(allDesks(page)).toHaveCount(AGENT_COUNT);
 
     const changed = agents.map((entry, index) => ({

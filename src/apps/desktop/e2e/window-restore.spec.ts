@@ -168,7 +168,7 @@ test("0031 edge case: a last view that names a deleted agent selects none and as
 test("0031/US1 scenario 1: with no last view the app shows the Office view and asks for a selection", async ({
   page,
 }) => {
-  await openWindow(page, OFFICE);
+  await openWindow(page, { ...OFFICE, lastView: null });
 
   await expect(shownView(page, "Office")).toBeVisible();
   await expect(
