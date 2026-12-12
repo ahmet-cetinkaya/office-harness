@@ -188,27 +188,63 @@ fn output_after_a_quiet_period_is_reported_once_for_the_change_not_for_each_chun
     );
     wait_until("the first quiet period", || quiet_periods(&sink) == 1);
     resume.signal();
-    wait_until("the second quiet period", || quiet_periods(&sink) == 2);
+    wait_until("the last work line", || {
+        runtime
+            .screen(agent)
+            .is_some_and(|screen| screen.rows.iter().any(|row| row.contains("SEVEN")))
+    });
+    // The quiet time rules out a quiet period from before the last line,
+    // whose resume the runtime may not have published yet.
+    wait_until("the quiet after the work", || {
+        runtime
+            .quiet_for(agent)
+            .is_some_and(|silent| silent >= QUIET_PERIOD)
+            && sink.events().last() == Some(&TerminalEvent::QuietPeriod)
+    });
     exit.signal();
     wait_until("the exit", || sink.has_exited());
-    assert_eq!(
-        without_exit_output_on_windows(sink.events()),
-        [
+    let events = without_exit_output_on_windows(sink.events());
+    assert!(
+        events.starts_with(&[
             TerminalEvent::FirstOutput,
             TerminalEvent::QuietPeriod,
             TerminalEvent::OutputResumed,
+        ]),
+        "{events:?}"
+    );
+    assert!(
+        events.ends_with(&[
             TerminalEvent::QuietPeriod,
             TerminalEvent::Exited { exit_code: 0 }
-        ]
+        ]),
+        "{events:?}"
+    );
+    // A runner that stalls longer than the quiet period can split the work
+    // into two runs, but no run is reported more than once.
+    assert!(
+        events.windows(2).all(|pair| pair[0] != pair[1]),
+        "{events:?}"
     );
 }
 
 /// Unix only: the Windows pseudoconsole draws the screen itself, so a clear
 /// of the screen can reach the reader as new rows. The recorded stream test
-/// of the screen copy covers the rule on every system.
+/// of the screen copy and the in-place variant below cover the rule on every
+/// system.
 #[cfg(unix)]
 #[test]
 fn an_idle_child_that_only_redraws_stays_quiet() {
+    assert_redraws_stay_quiet("idle-redraw");
+}
+
+/// Draws over the same screen without a clear, which the Windows
+/// pseudoconsole renders as no change too.
+#[test]
+fn an_idle_child_that_redraws_in_place_stays_quiet() {
+    assert_redraws_stay_quiet("idle-redraw-in-place");
+}
+
+fn assert_redraws_stay_quiet(fixture_mode: &str) {
     let folder = TempDir::new().expect("temp folder");
     let (runtime, sink) = runtime_in(folder.path(), limits(1000));
     let agent = AgentId::generate();
@@ -218,7 +254,7 @@ fn an_idle_child_that_only_redraws_stays_quiet() {
     spawn_fixture(
         &runtime,
         agent,
-        &["idle-redraw", redraw.argument(), exit.argument()],
+        &[fixture_mode, redraw.argument(), exit.argument()],
     );
     wait_until("the quiet period", || quiet_periods(&sink) == 1);
     let released = Instant::now();

@@ -25,3 +25,24 @@ fn a_key_after_a_report_is_typing() {
     assert!(is_typing(b"\x1b[I\r"));
     assert!(is_typing(b"\x1b[<35;10;10Mx"));
 }
+
+#[test]
+fn query_answers_are_not_typing() {
+    assert!(!is_typing(b"\x1b]10;rgb:ffff/ffff/ffff\x1b\\"));
+    assert!(!is_typing(b"\x1b]11;rgb:1e1e/1e1e/1e1e\x07"));
+    assert!(!is_typing(b"\x1b]4;1;rgb:cdcd/0000/0000\x1b\\"));
+    assert!(!is_typing(b"\x1b[?1;2c\x1b[>0;276;0c"));
+    assert!(!is_typing(b"\x1b[?2004;1$y\x1b[4;2$y"));
+    assert!(!is_typing(b"\x1b[I\x1b]11;rgb:0000/0000/0000\x07"));
+}
+
+#[test]
+fn cut_or_unknown_answers_are_typing() {
+    assert!(is_typing(b"\x1b]11;rgb:0000/0000/0000"));
+    assert!(is_typing(b"\x1b]0;title\x07"));
+    assert!(is_typing(b"\x1b]"));
+    assert!(is_typing(b"\x1b[1;5R"));
+    assert!(is_typing(b"\x1b[c"));
+    assert!(is_typing(b"\x1b[>1$y"));
+    assert!(is_typing(b"\x1b[?1;2cx"));
+}
