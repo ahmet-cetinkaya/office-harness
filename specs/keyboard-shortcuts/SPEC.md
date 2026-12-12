@@ -17,6 +17,12 @@ Archived change specs merged here:
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
 
+Modified requirements:
+
+| Requirement | Modified by | Final text is under |
+|---|---|---|
+| 0036/FR-001 | 0040 | Change 0036, Requirements |
+
 Changes of other capabilities that this file names:
 
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
@@ -24,6 +30,7 @@ Changes of other capabilities that this file names:
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)
+- 0040: [Organization view](../organization-view/SPEC.md)
 
 ## Change 0036: Easy, configurable keyboard shortcuts
 
@@ -54,7 +61,7 @@ Common conventions shaped the choice: tabbed apps and terminal emulators open ta
 
 ### Requirements
 
-- **0036/FR-001:** The app uses the defaults above, by the operating system it runs on.
+- **0036/FR-001:** The app uses the defaults above, by the operating system it runs on, without the row "Open agent 1 to 9": no app shortcut opens an agent by its position. A stored change for an open agent action is dropped when the app loads it, and the other stored changes stay. (modified by 0040)
 - **0036/FR-002:** Settings has a Shortcuts section that lists every action with its current keys. For each action the person can change the keys by pressing them, reset them to the default, and turn them off. The focus shortcut cannot be turned off, so a terminal always has a way out. One button resets every shortcut.
 - **0036/FR-003:** While the person presses new keys, no app shortcut runs. `Esc` alone cancels, and `Tab` alone leaves the control and cancels.
 - **0036/FR-004:** The app refuses keys that a CLI reads, that the system or the desktop takes first, or that a screen reader uses, and says why in text. The README lists the rules.

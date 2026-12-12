@@ -33,6 +33,7 @@ Modified requirements:
 | 0003 Key entities, Notification | 0025 | Change 0003, Key entities |
 | 0003 Key entities, Last view | 0005, 0031 | Change 0003, Key entities |
 | 0031/FR-005 | layout fix after 0031 shipped (#206) | Change 0031, Requirements |
+| 0031/FR-001, 0031/SC-001 | 0040 | Change 0031 |
 
 Changes of other capabilities that this file names:
 
@@ -49,6 +50,7 @@ Changes of other capabilities that this file names:
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 - 0036: [Keyboard shortcuts](../keyboard-shortcuts/SPEC.md)
+- 0040: [Organization view](../organization-view/SPEC.md). Since 0040, "the Agents view", "the agent list", "a row of the Agents view", "the hierarchy view", and "the Team view" mean the Organization view or an agent row of its tree.
 
 ## Change 0003: Panel practicality
 
@@ -196,7 +198,7 @@ The window replaces the panel (0031). The meanings below apply wherever an earli
 
 ### Requirements
 
-- **0031/FR-001** (US2): THE SYSTEM SHALL show a navigation region with one row for each middle view, in the fixed order Office, Agents, Needs you, Tasks, Team, Templates, Temps, Schedules, and, apart at the bottom of the region, Notifications, Safety, and Settings, each row with the view's name as text, the Agents row with the number of agents in the project choice, the Needs you row with the number of items, and the Notifications row with the number of unread notifications, each number as text; and WHEN the user activates a row, THE SYSTEM SHALL show that middle view.
+- **0031/FR-001** (US1): THE SYSTEM SHALL show a navigation region with one row for each middle view, in the fixed order Office, Organization, Needs you, Tasks, Templates, Temps, Schedules, and, apart at the bottom of the region, Notifications, Settings, and About (0042), each row with the view's name as text, the Organization row with the number of agents in the project choice, the Needs you row with the number of items, and the Notifications row with the number of unread notifications, each number as text; and WHEN the user activates a row, THE SYSTEM SHALL show that middle view. (The Agents row and the Team row are gone. The Organization view replaces both, 0040.) (modified by 0040)
 - **0031/FR-002** (US3): WHILE Needs you has items and the navigation region shows its rows with labels (not in the icon layout of 0033/FR-004), THE SYSTEM SHALL show in the navigation region a short Needs you list, with the items grouped by latest event in the order of 0008/FR-003, each group under a heading with the group's name and its number of items, no heading for a group with no items, and each item with the agent's name and its wait time as text and with the agent's project and the latest event in its accessible name; WHILE Needs you has no items, THE SYSTEM SHALL say there that no agent needs the user; and WHEN the user activates an item, THE SYSTEM SHALL open that agent.
 - **0031/FR-003** (US2): WHEN the user shows a middle view, THE SYSTEM SHALL show a view tab for it above the middle region, keep the view tabs in the order of the navigation region, give every view tab except Office a close control, show above the middle view its name, the project switcher of 0003/FR-005 for the Office, Agents, and Tasks views (the board filter of 0029), and the search for an agent by name for the Office and Agents views; and WHEN the user closes the view tab of the middle view that shows, THE SYSTEM SHALL show the Office view.
 - **0031/FR-004** (US1): WHEN the user opens an agent by a click or Enter on its row or desk, by a short Needs you item, by its agent shortcut, by the switcher, by the jump shortcut, or by "Next that needs you", THE SYSTEM SHALL make it the selected agent, show it in the agent region on the Terminal tab with keyboard focus in its live terminal, keep the middle view that shows and the project choice, and, WHILE the middle view shows the agent's row or desk, show the row or desk as selected and scroll it into view; and WHEN the user presses Space on an agent's row in the Agents view or on its desk in the Office view, THE SYSTEM SHALL select the agent, show it in the agent region on the agent tab that shows, and keep keyboard focus on the row or desk.
@@ -222,7 +224,7 @@ The window replaces the panel (0031). The meanings below apply wherever an earli
 
 ### Success criteria
 
-- **0031/SC-001:** From the Office view, the user shows each of the 11 middle views with 1 action from the navigation region, 11 of 11 times with the keyboard and 11 of 11 times with the pointer, and each view shows its content as before.
+- **0031/SC-001:** From the Office view, the user shows each of the 10 middle views with 1 action from the navigation region, 10 of 10 times with the keyboard and 10 of 10 times with the pointer, and each view shows its content as before. (modified by 0040)
 - **0031/SC-002:** With 30 agents running, from the Office view, the user opens any agent with 1 click or 1 key press, its terminal shows live output in the agent region within 1 second, and the Office view stays, in 20 of 20 trials.
 - **0031/SC-003:** Over 20 switches between middle views, the project choice, the search, the selected agent, and its agent tab keep their values 20 of 20 times.
 - **0031/SC-004:** With 5 items in 3 groups, the short Needs you list shows 3 headings in the order of 0008/FR-003 with the right counts, and 5 names with their wait times; activating each item opens its agent with keyboard focus in the terminal and removes the item within 2 seconds, 5 of 5 times.

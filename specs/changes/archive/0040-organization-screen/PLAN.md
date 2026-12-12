@@ -1,8 +1,8 @@
 ---
-status: in_progress
+status: completed
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-12
-spec: specs/changes/0040-organization-screen/SPEC.md
+spec: specs/changes/archive/0040-organization-screen/SPEC.md
 commits: per-task
 ---
 

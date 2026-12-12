@@ -28,7 +28,7 @@ import {
 } from "./support/window-fixtures";
 
 // Every test of this file shows one row of the capability table of
-// specs/changes/0040-organization-screen/inventory.md in the place that the
+// specs/changes/archive/0040-organization-screen/inventory.md in the place that the
 // last column of the row names (0040/SC-001).
 
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
