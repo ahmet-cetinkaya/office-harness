@@ -11,7 +11,11 @@ export type {
   KeptHold,
   PlaceChangeResult,
 } from "./models/place-change";
-export { descendantIdsOf, roleText } from "./models/hierarchy";
+export {
+  descendantIdsOf,
+  HIERARCHY_REFUSAL_LEAD,
+  roleText,
+} from "./models/hierarchy";
 export {
   default as SubtreeActionDialog,
   type SubtreeActionResult,

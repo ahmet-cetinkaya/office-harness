@@ -15,6 +15,7 @@
     type WorktreeSelection,
   } from "../../agent";
   import type { FailureText } from "../state/hierarchy-controller";
+  import { HIERARCHY_REFUSAL_LEAD } from "../models/hierarchy";
 
   interface Props {
     /** The row the dialog is about, as the title shows it. */
@@ -69,7 +70,7 @@
       bind:selection={worktree}
     />
     {#if failure !== null}
-      <FailureMessage lead="The agent was not created." message={failure} />
+      <FailureMessage lead={HIERARCHY_REFUSAL_LEAD} message={failure} />
     {/if}
     <DialogFooter>
       <Button type="submit" disabled={isBusy}>Create agent</Button>

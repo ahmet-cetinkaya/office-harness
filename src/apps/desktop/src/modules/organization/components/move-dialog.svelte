@@ -12,6 +12,7 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import type { PlaceChoice } from "../models/place-choices";
   import RadioChoices from "./radio-choices.svelte";
+  import { HIERARCHY_REFUSAL_LEAD } from "../../hierarchy";
 
   interface Props {
     /** The moved row, such as "Cy" or "team Web". */
@@ -46,7 +47,7 @@
     <RadioChoices legend="Move to" {choices} bind:value />
   {/if}
   {#if failure !== null}
-    <FailureMessage lead="The move was refused." message={failure} />
+    <FailureMessage lead={HIERARCHY_REFUSAL_LEAD} message={failure} />
   {/if}
   <DialogFooter>
     {#if choices.length > 0}

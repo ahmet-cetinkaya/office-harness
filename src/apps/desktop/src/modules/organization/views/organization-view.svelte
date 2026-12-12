@@ -8,10 +8,11 @@
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
   import { taskRowText, type Agent } from "../../agent";
   import {
+    HIERARCHY_REFUSAL_LEAD,
+    type HierarchyController,
     INITIAL_HIERARCHY,
     roleText,
     SubtreeActionDialog,
-    type HierarchyController,
     type SubtreeActionResult,
   } from "../../hierarchy";
   import { INITIAL_HOLD, type HoldSnapshot } from "../../hold";
@@ -455,7 +456,7 @@
   function finishAgentQuestion(result: SubtreeActionResult): void {
     if (!result.asksAgain) closeAgentQuestion();
     if (result.refusal !== null) {
-      controller.showNotice("The request was refused.", result.refusal);
+      controller.showNotice(HIERARCHY_REFUSAL_LEAD, result.refusal);
     } else if (result.deleteResult !== null) {
       showPlaceResult(result.deleteResult);
     }

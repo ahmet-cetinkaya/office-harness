@@ -28,10 +28,11 @@
     ProjectFormDialog,
   } from "../../agent";
   import {
+    HIERARCHY_REFUSAL_LEAD,
     HierarchyAgentDialog,
-    TeamFormDialog,
     type HierarchyController,
     type HierarchyTree,
+    TeamFormDialog,
   } from "../../hierarchy";
   import type { PanelStore } from "../../panel";
   import { CreateFromTemplateDialog } from "../../template";
@@ -128,7 +129,7 @@
         placeResultText(`Team ${target.name} deleted.`, outcome.result, nameOf),
       );
     } else {
-      officeController.showNotice("The team was not deleted.", outcome.reason);
+      officeController.showNotice(HIERARCHY_REFUSAL_LEAD, outcome.reason);
     }
   }
 
