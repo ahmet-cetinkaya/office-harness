@@ -214,4 +214,7 @@ Independent test: leave the scene with 30 agents and no change for 10 seconds wi
 
 ## Deviations
 
-None.
+Recorded by task T8 (reference measurements) of the plan. The requirements did not change.
+
+- **The reference computer is not of the A8 class.** Requirement (A8): SC-007, SC-008, and SC-010 are measured on a laptop made in the last five years with integrated graphics and 8 GB of memory. Measured on: a desktop computer, ASUS PRIME X670-P board, AMD Ryzen 7 7800X3D (8 cores, 16 threads), 30.5 GiB of memory, an NVIDIA GeForce RTX 4080 SUPER that drives a 2560 by 1440 display, and the AMD Radeon 610M integrated graphics of the processor. Reason: no computer of the A8 class was available, and the owner allowed the measurements on his own computer. To come near the graphics of A8, each measure of the scene was also taken with the scene drawn on the Radeon 610M. The processor and the memory are stronger than those of A8. Every budget is met with both graphics chips (see the QA report). Owner's decision: not yet recorded. Recorded 2026-12-12.
+- **A9: the speed check passes a scene drawn in software on this computer.** Requirement (A9): a check of 50 ms per frame catches a scene drawn in software. Measured: with software drawing forced (Mesa llvmpipe, no graphics device open), the check passed with a median frame of 16 ms. The processor of this computer draws the scene in software fast enough. The check therefore catches a slow scene whatever the cause, not software drawing as such: with the processor of the app limited to 25 percent, the median frame was 110 ms, the check failed, and the view showed Flat with the reason "draws it too slowly". The owner is told. Recorded 2026-12-12.

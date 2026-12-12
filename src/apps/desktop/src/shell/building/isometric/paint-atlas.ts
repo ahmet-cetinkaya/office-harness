@@ -10,21 +10,25 @@ import {
   type AtlasCell,
 } from "./character-atlas";
 
-const SVG_TYPE = "image/svg+xml";
+const SVG_DATA_URL_PREFIX = "data:image/svg+xml;charset=utf-8,";
+
+/**
+ * The image source of an SVG text. The app's content security policy lets
+ * images come only from the app and from `data:` URLs, so a `blob:` URL
+ * would not load in the packaged app.
+ */
+export function svgImageSource(svg: string): string {
+  return SVG_DATA_URL_PREFIX + encodeURIComponent(svg);
+}
 
 function loadSvgImage(svg: string): Promise<HTMLImageElement> {
-  const url = URL.createObjectURL(new Blob([svg], { type: SVG_TYPE }));
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.addEventListener("load", () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    });
-    image.addEventListener("error", () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("A character cell did not load as an image"));
-    });
-    image.src = url;
+    image.addEventListener("load", () => resolve(image));
+    image.addEventListener("error", () =>
+      reject(new Error("A character cell did not load as an image")),
+    );
+    image.src = svgImageSource(svg);
   });
 }
 
