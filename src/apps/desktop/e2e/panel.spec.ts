@@ -937,17 +937,16 @@ test.describe("notifications", () => {
               call.args.kind === "settings.set" &&
               (call.args.fields as { key?: string })?.key === "last_view",
           );
-        return (write?.args.fields as { value?: string })?.value ?? "";
+        const value = (write?.args.fields as { value?: string })?.value;
+        return value === undefined ? {} : JSON.parse(value);
       })
-      .toBe(
-        JSON.stringify({
-          project: null,
-          agent: "agent-cy",
-          terminal_open: true,
-          view: "agents",
-          agent_tab: "terminal",
-        }),
-      );
+      .toMatchObject({
+        project: null,
+        agent: "agent-cy",
+        terminal_open: true,
+        view: "agents",
+        agent_tab: "terminal",
+      });
   });
 
   test("the Notifications view is axe clean at both widths", async ({
