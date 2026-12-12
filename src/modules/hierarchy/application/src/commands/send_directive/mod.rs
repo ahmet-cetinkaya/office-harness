@@ -2,11 +2,14 @@
 
 mod directive_queue;
 mod send_directive_handler;
+mod task_choice;
 
 pub use directive_queue::{
-    Origin, QUEUE_LIMIT, REPORT_SHARE, SETTLE_AFTER_TYPING, Sender, WAIT_LIMIT,
+    Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE, SETTLE_AFTER_TYPING, Sender, WAIT_LIMIT,
 };
 pub use send_directive_handler::{
     DirectiveOutcome, DirectivePorts, ParentReport, ScheduledDirective, SendDirectiveHandler,
+    TaskDirectiveAnswer,
 };
 pub(crate) use send_directive_handler::{UNSUBMITTED, not_running_error};
+pub use task_choice::TaskRequest;

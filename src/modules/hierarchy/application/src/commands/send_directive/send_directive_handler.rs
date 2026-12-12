@@ -10,15 +10,16 @@ use hierarchy_domain::{
 use kernel::{Actor, AgentId, ScheduleId};
 
 use super::directive_queue::{
-    DirectivePush, DirectiveQueue, Origin, QUEUE_LIMIT, REPORT_SHARE, ReportPush, ReportRoom,
-    Sender, WaitingDirective,
+    DirectivePush, DirectiveQueue, Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE, ReportPush,
+    ReportRoom, Sender, WaitingDirective,
 };
+use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
 use crate::commands::hold::{DirectiveSlot, HoldService};
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    Readiness, ReportJournal, ScheduledOutcome, ScheduledOutcomes,
+    Readiness, ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry,
 };
 
 /// Why a target that does not run refuses a directive or a report: asleep
@@ -83,6 +84,35 @@ pub enum DirectiveOutcome {
     Unsubmitted,
 }
 
+/// The answer of an accepted task directive (0052/FR-001): the task id as
+/// stored, and the delivery answer of 0012/FR-004.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskDirectiveAnswer {
+    pub task_id: String,
+    pub outcome: DirectiveOutcome,
+}
+
+/// The refusal of a task directive to a host that keeps no tasks.
+const NO_TASKS: &str = "this office keeps no tasks";
+
+/// Stores the chosen task and the delivery of its directive (0052 D13).
+fn accept_task(
+    registry: &dyn TaskRegistry,
+    choice: TaskChoice,
+    sender: AgentId,
+    target: AgentId,
+) -> Result<QueuedTask, HierarchyApplicationError> {
+    let task = register(choice, registry)?;
+    let delivery_id = registry
+        .accepted(&task.task_id, sender, target)
+        .map_err(HierarchyApplicationError::Storage)?;
+    Ok(QueuedTask {
+        task_id: task.task_id,
+        name: task.name,
+        delivery_id,
+    })
+}
+
 /// Whether a directive that waited may still be typed: the tree and the
 /// holds can change while it waits (0012/FR-005).
 enum Recheck {
@@ -109,6 +139,7 @@ pub struct SendDirectiveHandler {
     hold_guard: Option<Arc<HoldService>>,
     report_journal: Option<Arc<dyn ReportJournal>>,
     scheduled_outcomes: Option<Arc<dyn ScheduledOutcomes>>,
+    task_registry: Option<Arc<dyn TaskRegistry>>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -143,7 +174,16 @@ impl SendDirectiveHandler {
             hold_guard: None,
             report_journal: None,
             scheduled_outcomes: None,
+            task_registry: None,
         }
+    }
+
+    /// Takes task directives (0052): their tasks and deliveries are kept in
+    /// the registry. Without it a task directive is refused.
+    #[must_use]
+    pub fn with_task_registry(mut self, task_registry: Arc<dyn TaskRegistry>) -> Self {
+        self.task_registry = Some(task_registry);
+        self
     }
 
     /// Records the reports that share the queue (0015/FR-009): a report that
@@ -186,6 +226,62 @@ impl SendDirectiveHandler {
         target: AgentId,
         text: &str,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
+        let rows = self.admitted(sender, target, text)?;
+        let slot = self.reserve_slot(sender, target, text, &rows)?;
+        self.accept(sender, target, text, slot)
+    }
+
+    /// Sends a directive as a task (0052/FR-001): the rules of `handle`,
+    /// then the task rules, then one hold and rate-limit slot, as for any
+    /// directive (PB-5). A new task is stored only once every rule passed.
+    /// The task directive always waits in the queue, because its task
+    /// session opens first (0052 D8), so the answer is `Waiting`.
+    ///
+    /// # Errors
+    /// The errors of `handle`; `Invalid` naming the task rule the fields
+    /// break, or saying that an id names no task or another task; `Storage`
+    /// when the task cannot be read or stored; `Refused` by a host that keeps
+    /// no tasks.
+    pub fn handle_task(
+        &self,
+        sender: AgentId,
+        target: AgentId,
+        text: &str,
+        request: &TaskRequest,
+    ) -> Result<TaskDirectiveAnswer, HierarchyApplicationError> {
+        let rows = self.admitted(sender, target, text)?;
+        let Some(registry) = &self.task_registry else {
+            let refusal = HierarchyApplicationError::Refused(NO_TASKS.to_owned());
+            return Err(self.journaled(sender, target, text, refusal));
+        };
+        let choice = choose_task(request, registry.as_ref())
+            .map_err(|error| self.journaled(sender, target, text, error))?;
+        let slot = self.reserve_slot(sender, target, text, &rows)?;
+        let task = match accept_task(registry.as_ref(), choice, sender, target) {
+            Ok(task) => task,
+            Err(error) => {
+                self.release_slot(slot);
+                return Err(self.journaled(sender, target, text, error));
+            }
+        };
+        let task_id = task.task_id.clone();
+        let position =
+            self.push_directive(sender, target, text, Origin::TaskDirective(task), slot)?;
+        Ok(TaskDirectiveAnswer {
+            task_id,
+            outcome: DirectiveOutcome::Waiting { position },
+        })
+    }
+
+    /// The rules every directive passes before it takes a slot: the target
+    /// sits in the sender's subtree, the text passes the directive rules,
+    /// the target runs, and its queue has room. Answers the tree it read.
+    fn admitted(
+        &self,
+        sender: AgentId,
+        target: AgentId,
+        text: &str,
+    ) -> Result<Vec<TreeRow>, HierarchyApplicationError> {
         let snapshot = self
             .store
             .snapshot()
@@ -216,8 +312,7 @@ impl SendDirectiveHandler {
         if self.queue.waiting_count(target) >= QUEUE_LIMIT {
             return Err(self.journaled(sender, target, text, self.queue_full(target)));
         }
-        let slot = self.reserve_slot(sender, target, text, &snapshot.rows)?;
-        self.accept(sender, target, text, slot)
+        Ok(snapshot.rows)
     }
 
     /// Takes the hold and rate-limit slots of a directive, when a hold
@@ -585,12 +680,27 @@ impl SendDirectiveHandler {
             }
             self.queue.release(target);
         }
+        let position = self.push_directive(sender, target, text, Origin::Directive, slot)?;
+        Ok(DirectiveOutcome::Waiting { position })
+    }
+
+    /// Puts an accepted directive at the end of its target's queue and
+    /// journals it once (PB-2); answers its place.
+    fn push_directive(
+        &self,
+        sender: AgentId,
+        target: AgentId,
+        text: &str,
+        origin: Origin,
+        slot: Option<DirectiveSlot>,
+    ) -> Result<usize, HierarchyApplicationError> {
+        let task = origin.task().cloned();
         let pushed = self.queue.push(WaitingDirective {
             sender: Sender::Agent(sender),
             target,
             text: text.to_owned(),
             accepted_at: self.clock.steady_now(),
-            origin: Origin::Directive,
+            origin,
             from_temp: false,
         });
         // The count above was read under another lock; a second sender may
@@ -600,10 +710,32 @@ impl SendDirectiveHandler {
             if pushed == DirectivePush::Full {
                 self.release_slot(slot);
             }
+            if let Some(task) = task {
+                self.task_withdrawn(&task);
+            }
             return Err(self.journaled(sender, target, text, self.push_refusal(target, pushed)));
         };
         self.journal.record(sender, target, text, None);
-        Ok(DirectiveOutcome::Waiting { position })
+        Ok(position)
+    }
+
+    /// Ends the delivery of a task directive that left the queue untyped.
+    fn task_withdrawn(&self, task: &QueuedTask) {
+        if let Some(registry) = &self.task_registry {
+            registry.withdrawn(&task.delivery_id);
+        }
+    }
+
+    /// Ends the delivery of a task directive whose text was typed: submitted
+    /// when the Enter followed, otherwise as untyped.
+    fn task_typed(&self, task: &QueuedTask, delivery: Delivery) {
+        let Some(registry) = &self.task_registry else {
+            return;
+        };
+        match delivery {
+            Delivery::Submitted => registry.submitted(&task.delivery_id),
+            Delivery::Unsubmitted => registry.withdrawn(&task.delivery_id),
+        }
     }
 
     /// The fast path: types a directive that never waited.
@@ -703,7 +835,11 @@ impl SendDirectiveHandler {
                     self.queue.release(target);
                     return;
                 }
-                match self.type_claimed(target, &head.text, head.origin.report_text()) {
+                let typed = self.type_claimed(target, &head.text, head.origin.report_text());
+                if let (Some(task), Ok(delivery)) = (head.origin.task(), &typed) {
+                    self.task_typed(task, *delivery);
+                }
+                match typed {
                     Ok(Delivery::Submitted) => self.settle(head, ScheduledOutcome::Submitted),
                     Ok(Delivery::Unsubmitted) => {
                         self.record_failure(head, UNSUBMITTED);
@@ -765,9 +901,11 @@ impl SendDirectiveHandler {
         };
         match head.origin {
             Origin::Objective { .. } | Origin::Scheduled { .. } => None,
-            Origin::Directive => check_descendant(rows, sender, head.target)
-                .err()
-                .map(|error| error.to_string()),
+            Origin::Directive | Origin::TaskDirective(_) => {
+                check_descendant(rows, sender, head.target)
+                    .err()
+                    .map(|error| error.to_string())
+            }
             Origin::Report { .. } | Origin::EndNotice { .. } => {
                 let is_child =
                     report_receiver(rows, sender, false) == ReportReceiver::Parent(head.target);
@@ -786,6 +924,9 @@ impl SendDirectiveHandler {
     /// Records a directive that left the queue untyped, in the sender's and
     /// the target's records (0012/FR-005).
     fn withdrawn(&self, directive: &WaitingDirective, reason: &str) {
+        if let Some(task) = directive.origin.task() {
+            self.task_withdrawn(task);
+        }
         self.record_failure(directive, &format!("withdrawn before typing: {reason}"));
         self.settle(directive, ScheduledOutcome::Withdrawn(reason.to_owned()));
     }

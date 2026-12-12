@@ -12,6 +12,9 @@ use crate::commands::send_directive::{QUEUE_LIMIT, SETTLE_AFTER_TYPING, WAIT_LIM
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
 use crate::common::ports::DirectiveReceipt;
 
+#[path = "send_directive_task.tests.rs"]
+mod task_directives;
+
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
@@ -1384,6 +1387,33 @@ mod hold_guard {
             Some("the office is on hold")
         );
         assert_eq!(guarded.counting.storage_failures.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_held_target_refuses_a_task_directive_and_stores_no_task() {
+        let family = family();
+        let mut guarded = guarded(&family, ToggledTargets::all_running());
+        let (harness, registry) = super::task_directives::with_registry(guarded.harness);
+        guarded.harness = harness;
+        guarded.service.set_hold(HoldScope::Office).expect("hold");
+
+        let error = guarded
+            .harness
+            .handler
+            .handle_task(
+                family.lead,
+                family.member,
+                "fix it",
+                &super::task_directives::named("fix login"),
+            )
+            .expect_err("the office is on hold");
+
+        assert_eq!(
+            error,
+            HierarchyApplicationError::Refused("the office is on hold".to_owned())
+        );
+        assert_eq!(registry.task_ids(), Vec::<String>::new());
+        assert_eq!(guarded.harness.journal.attempts().len(), 1);
     }
 
     #[test]

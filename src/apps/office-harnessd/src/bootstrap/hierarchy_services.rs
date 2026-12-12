@@ -37,7 +37,7 @@ use crate::bridges::{
     DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
     NotificationBridge, PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge,
     RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock,
-    SubtreeRequestsBridge, SystemClock, TempAgentsBridge,
+    SubtreeRequestsBridge, SystemClock, TaskRegistryBridge, TempAgentsBridge,
 };
 use crate::server::EventHub;
 
@@ -112,7 +112,8 @@ fn team_creation(
 /// A migration failure, or holds that cannot be read.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the hierarchy joins the agent, terminal, notification, and queue services"
+    clippy::too_many_lines,
+    reason = "the hierarchy joins the agent, terminal, notification, and queue services, and each step builds what the next one needs"
 )]
 pub fn build_hierarchy_services(
     connection: &SharedConnection,
@@ -200,7 +201,12 @@ pub fn build_hierarchy_services(
         })
         .with_hold_guard(Arc::clone(&holds))
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
-        .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone())),
+        .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
+        .with_task_registry(Arc::new(TaskRegistryBridge::new(
+            Arc::clone(&agent.tasks),
+            Arc::new(SystemClock),
+            alerts.clone(),
+        ))),
     );
     spawn_directive_delivery(&send_directive, events.clone());
     let send_report = Arc::new(

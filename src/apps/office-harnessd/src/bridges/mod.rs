@@ -41,6 +41,7 @@ mod status_command_bridge;
 mod status_hook_files;
 mod subtree_requests;
 mod system_clock;
+mod task_bridges;
 mod temp_ender;
 mod temp_endings;
 mod temp_hooks;
@@ -99,6 +100,7 @@ pub use subtree_requests::{
     SubtreeRequestsBridge, delete_worktrees, subtree_worktrees, worktree_report,
 };
 pub use system_clock::{SteadyClock, SystemClock};
+pub use task_bridges::TaskRegistryBridge;
 pub use temp_ender::{EndOrder, EndOutcome, EndReason, TempEnder};
 pub use temp_endings::{CreatingGuard, END_CHECK_REQUEST, ENDING_MESSAGE, TempEndings};
 pub use temp_hooks::TempHooks;

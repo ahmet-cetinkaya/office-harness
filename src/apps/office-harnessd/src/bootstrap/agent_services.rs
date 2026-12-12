@@ -23,8 +23,8 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapters, Clock, FileView, FinishedTempStore, LateProjectTeams,
-    ProjectStore, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost,
-    WorktreeManager,
+    ProjectStore, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore,
+    TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -41,6 +41,7 @@ use agent_domain::value_objects::MachineId;
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, ProjectRepository,
     SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
+    TaskRepository,
 };
 use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry};
 use agent_presentation::{AgentHandlers, AgentUseCases};
@@ -107,6 +108,8 @@ pub struct AgentServices {
     /// The entries of the temps that ended (0020).
     pub finished_temps: Arc<dyn FinishedTempStore>,
     pub project_teams: Arc<LateProjectTeams>,
+    /// The tasks, task sessions, and task deliveries (0052).
+    pub tasks: Arc<dyn TaskStore>,
 }
 
 /// The stores and services that the use cases share.
@@ -227,6 +230,7 @@ pub fn build_agent_services(
         ),
         sessions: Arc::clone(&wiring.sessions),
         finished_temps: Arc::new(FinishedTempRepository::new(connection.clone())),
+        tasks: Arc::new(TaskRepository::new(connection.clone())),
         process_recorder: wiring.process_recorder.clone(),
         saved_outputs: SavedOutputs::new(wiring.sessions),
         status_order: StatusOrder::default(),
