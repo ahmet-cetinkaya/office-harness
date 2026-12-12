@@ -19,7 +19,7 @@ The office reads this from the output of a Pi session's pseudo terminal. The out
 | More than 50 reports of one session in one second | Reports beyond 50 are dropped. |
 | A report while the session's status channel is not `program status` (another kind, hook status off, reports turned off by the person, below the minimum version) | No event. |
 
-The scanner keeps its state across reads, so a report split over two reads counts once. It runs only for a run whose start request asks for it (D7).
+A report that is cut (an `ESC` not followed by a backslash, or a `CAN` or `SUB` byte inside the body) ends with no event. The scanner keeps its state across reads, so a report split over two reads counts once. It runs only for a run whose start request asks for it (D7).
 
 ## 2. Agent session note on the hook wire (D12)
 
@@ -30,7 +30,7 @@ The `hook.changed` message and the agent's hook object gain one optional field:
 ```
 
 - `note` is a string or `null`. It says why the office cannot continue the current session, or did not continue it as expected: the command chooses its own session, the command holds `--`, a continue that the office could not check, or a new session after an office continue found no stored session. The adapter returns it in `SessionCommand.note`, or the continue gate sets it.
-- `reason` keeps its meaning: why the status is not exact. For Pi this also covers a version below the minimum, a mode without the terminal interface, status reports turned off by the person, and Windows without pass-through. A Pi session can have both.
+- `reason` keeps its meaning: why the status is not exact. For Pi this also covers a version below the minimum, a mode without the terminal interface, status reports turned off by the person, and Windows when no report arrived within one quiet period after the first output. A Pi session can have both.
 - A client that does not know `note` ignores it.
 
 ## 3. Office-chosen Pi start options (FR-002, FR-003, FR-004, FR-006)
@@ -44,4 +44,4 @@ The office adds to a Pi command line only these arguments, placed after the pers
 | Continue | `--session-id <recorded id>` |
 | Command that chooses its own session, holds `--`, or below the minimum version | none |
 
-The office adds to the environment only `PI_PROGRAM_STATUS=1`, and only when the hook status is on and neither the login environment nor the additions set `PI_PROGRAM_STATUS`. It never adds `-a`, `--approve`, `-na`, `--no-approve`, any `--no-*` option, `--tools`, `-t`, `--offline`, `--session`, `--continue`, `--resume`, `--fork`, `--session-dir`, `--agent-dir`, or any message.
+The office adds to the environment only `PI_PROGRAM_STATUS=1`, on top of the values that every office start already gets (`OFFICE_HARNESS_*`, `TERM`, `COLORTERM`), which a general agent has too; so a Pi start differs from a general agent started with the same inputs only by `PI_PROGRAM_STATUS=1`. It adds it only when the hook status is on and neither the login environment nor the additions set `PI_PROGRAM_STATUS`. It never adds `-a`, `--approve`, `-na`, `--no-approve`, any `--no-*` option, `--tools`, `-t`, `--offline`, `--session`, `--continue`, `--resume`, `--fork`, `--session-dir`, `--agent-dir`, or any message.
