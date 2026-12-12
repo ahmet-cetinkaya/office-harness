@@ -10,6 +10,7 @@ import {
   isMoving,
   nextPoseChangeAt,
   REST_POSE,
+  type CharacterPose,
 } from "./character-pose";
 import { BOB_LIFT_PX } from "./isometric-layout";
 
@@ -141,5 +142,81 @@ describe("nextPoseChangeAt (0051/D7)", () => {
     const now = 77_000;
     const changeAt = nextPoseChangeAt(now, "agent", WAITING) as number;
     expect(changeAt - now).toBeLessThanOrEqual((BREATHE_SECONDS / 2) * 1000);
+  });
+});
+
+/*
+ * The scene draws each character in the pose of `characterPose` and changes
+ * nothing else over time (0051/D7), so a scan of the poses is the scan of
+ * 0032/SC-006 in the Isometric style. The floors and the ids are those of the
+ * Flat scan in the e2e suite: 30 working agents.
+ */
+const SCAN_MS = 60_000;
+const SAMPLE_MS = 50;
+const WINDOW_MS = 1_000;
+const MAX_CHANGES_PER_WINDOW = 3;
+const FLOOR_SIZES = [8, 8, 8, 5];
+const SCAN_START_MS = 1_000_000;
+/** A pose holds a place, a size, and the eyes: no colour or light that could flash. */
+const POSE_FIELDS = ["areEyesClosed", "lift", "scale", "signLift"];
+
+function floorsOfAgentIds(): string[][] {
+  let next = 0;
+  return FLOOR_SIZES.map((size) =>
+    Array.from({ length: size }, () => `agent-${next++}`),
+  );
+}
+
+const scanTimes = Array.from(
+  { length: SCAN_MS / SAMPLE_MS },
+  (_, step) => SCAN_START_MS + step * SAMPLE_MS,
+);
+
+const poseAt = (nowMs: number, agentId: string): CharacterPose =>
+  characterPose(nowMs, agentId, WORKING, false);
+
+function mostChangesInOneWindow(changeTimes: number[]): number {
+  return Math.max(
+    0,
+    ...changeTimes.map(
+      (start) =>
+        changeTimes.filter((time) => time >= start && time - start < WINDOW_MS)
+          .length,
+    ),
+  );
+}
+
+describe("0032/SC-006 in the Isometric style: a 60-second scan of 30 agents", () => {
+  test("no character flashes or changes more than 3 times in one second", () => {
+    for (const agentId of floorsOfAgentIds().flat()) {
+      const changeTimes: number[] = [];
+      let last = poseAt(SCAN_START_MS, agentId);
+      for (const now of scanTimes) {
+        const pose = poseAt(now, agentId);
+        expect(Object.keys(pose).sort()).toEqual(POSE_FIELDS);
+        if (!Bun.deepEquals(pose, last)) changeTimes.push(now);
+        last = pose;
+      }
+      expect(changeTimes.length).toBeGreaterThan(0);
+      expect(mostChangesInOneWindow(changeTimes)).toBeLessThanOrEqual(
+        MAX_CHANGES_PER_WINDOW,
+      );
+    }
+  });
+
+  test("on no floor do all desks blink at the same moment", () => {
+    const floors = floorsOfAgentIds();
+    for (const floor of floors) {
+      const blinksSeen = scanTimes.some((now) =>
+        floor.some((agentId) => poseAt(now, agentId).areEyesClosed),
+      );
+      expect(blinksSeen).toBe(true);
+    }
+    const floorsBlinkingTogether = floors.filter((floor) =>
+      scanTimes.some((now) =>
+        floor.every((agentId) => poseAt(now, agentId).areEyesClosed),
+      ),
+    );
+    expect(floorsBlinkingTogether).toEqual([]);
   });
 });
