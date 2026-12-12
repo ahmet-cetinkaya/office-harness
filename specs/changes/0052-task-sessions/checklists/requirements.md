@@ -1,6 +1,6 @@
 # Requirements checklist: 0052-task-sessions
 
-Spec: `specs/changes/0052-task-sessions/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-12 · Result: 14 of 16 items pass (after one independent review round). 1 open `[NEEDS CLARIFICATION]` marker (A8); the Size item waits on the owner. A search checked every qualified id that SPEC.md cites against the living specs on this branch: 0 are missing.
+Spec: `specs/changes/0052-task-sessions/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-12 · Result: 16 of 16 items pass (after two review rounds and one quality gate). 0 `[NEEDS CLARIFICATION]` markers: the owner answered Q1 to Q6 (Clarifications). A search checked every qualified id that SPEC.md cites against the living specs on this branch: 0 are missing.
 
 ## Checklist
 
@@ -16,19 +16,19 @@ Spec: `specs/changes/0052-task-sessions/SPEC.md` · Status: draft · Shape: full
 - [x] Changes to existing behavior include `PRESERVED` statements (at least two).
 - [x] Assumptions and dependencies are listed; no silent guess remains in the requirement text.
 - [x] Scope is bounded by explicit out-of-scope entries.
-- [ ] At most three `[NEEDS CLARIFICATION]` markers; none inside an approved spec.
+- [x] At most three `[NEEDS CLARIFICATION]` markers; none inside an approved spec.
 - [x] No vague words and no placeholders without an observable.
 - [x] Terminology is consistent across stories, requirements, entities, and criteria.
-- [ ] The spec meets the spec contract's Size rule, or Out of scope records the declined split.
+- [x] The spec meets the spec contract's Size rule, or Out of scope records the declined split.
 
 ## Notes
 
-- **Open marker:** A8, the source of the task name and id (sender, board card, or both) and the scope of a task id (office, project, or team). The item passes the count (1 of at most 3) but stays unchecked until the owner answers, because the spec stays `draft` with an open marker.
-- **CLI commands in Context:** the CLI support table names the commands and options of each CLI with a source. It is external product fact that shapes FR-003 to FR-005, not a design choice; the requirements name no command. The plan decides, for each CLI, whether a new task session starts inside the running CLI or by the new task start (0001/FR-024).
+- **Markers:** the A8 marker is gone. Q1 answered it: the sender gives the task name and id, and task ids are unique in the office.
+- **CLI commands in Context:** the CLI support table names the commands and options of each CLI with a source, checked again against the primary documentation on 2026-12-12. Two rows of `opencode` rest on issues, not on the documentation (`/rename`, `session.created`); the table says so, and FR-003 names a session only with a command known at the installed version. It is external product fact that shapes FR-003 to FR-005, not a design choice; the requirements name no command. The plan decides, for each CLI, whether a new task session starts inside the running CLI or by the new task start (0001/FR-024).
 - **Patterns, not placeholders:** `<project> <task name> <task id>` and `T-<number>` are formats that FR-001 and FR-003 define, each with an observable result in US1.
-- **Size rule:** 10 ADDED and 1 MODIFIED (0012/FR-002) requirements, 11 in all, over the limit of 10; 0 REMOVED, 6 PRESERVED; one capability (`agent-hierarchy`). Out of scope proposes a split into task sessions and session names and keeps it as one until the owner decides, because the owner asked for both in one step. The item stays unchecked until the owner confirms or splits.
-- **Terms of earlier changes:** "previous session" and "last session" in 0001/FR-025, 0013/FR-003, 0018/FR-003, and 0018/FR-007 now mean a task session when a run holds task sessions (Terms, FR-008). As 0040 did with its terms, these entries keep their text. 0011/PB-2 does not hold for a reopened task session (FR-009).
-- **Text rules:** 0 em dashes, 0 en dashes, 0 arrows, 0 zero-width characters (checked by a character search).
+- **Size rule:** 10 ADDED and 3 MODIFIED (0012/FR-002, 0019/PB-3, 0011/PB-2) entries, 13 in all, over the limit of 10; 0 REMOVED, 6 PRESERVED; one capability (`agent-hierarchy`). Out of scope records the declined split: the owner keeps one change (Q5).
+- **Terms of earlier changes:** "previous session" and "last session" in 0001/FR-025, 0013/FR-003, 0018/FR-003, and 0018/FR-007 now mean a task session when a run holds task sessions (Terms, FR-008). As 0040 did with its terms, these entries keep their text. 0019/PB-3 and 0011/PB-2 change their rule, so both are MODIFIED entries and in `supersedes`.
+- **Text rules:** 0 em dashes, 0 en dashes, 0 arrows, 0 zero-width characters (checked by a character search). Company names show only inside source links, as citations.
 
 ## Hostile-reader pass
 
@@ -53,3 +53,14 @@ Round 2 (independent advisor read). Findings fixed in place:
 - **Steps as one unit.** FR-002 blocks every office input between the steps, keeps the task session before the task, and counts the 10 minutes until the task is submitted; FR-010 and US4 scenario 7 record a task cut off by a crash.
 - **Task text after a reopen.** FR-009 sets it to that task's last submitted text; a reopen that the person picks acts at once (FR-008).
 - **SC-006 passed a system that withdraws every task.** It now counts arrivals by path. A6 now says that a measured change is a spec change.
+
+Round 3 (quality gate). Findings fixed in place:
+
+- **Two CLI rows were wrong.** `gemini` gives the session id to every hook, and `SessionStart` runs after `/clear`; `opencode` gives it to a plugin (`session.created`) and its server lists sessions. Context now gives the true reason that a new run is the main path for both: the hook and the plugin need the CLI's own configuration, which PB-3 forbids, unless the plan finds a way inside PB-3. The `codex` id-over-name rule, the `codex` `/clear` limit, the `gemini` `/resume` browser and checkpoints, and the `opencode` `/rename` source are worded as the sources say.
+- **Two earlier rules changed without a MODIFIED entry.** MODIFIED 0019/PB-3 (the startup prompt of a new task session is submitted) and MODIFIED 0011/PB-2 (a reopened task session gets its own task text) added, and both are in `supersedes`.
+- **The owner's answers were not in the spec.** Clarifications records Q1 to Q6, the A8 marker is gone, and Out of scope records the declined split (Q5).
+- **FR-001 needed the task name on every task directive.** The name can now be left out for an existing task id; the office uses that task's name (US2 scenario 2, Edge cases).
+- **FR-006 and US4 scenario 3 asked for a fact that the office cannot always see.** The record now says yes, no, or unknown.
+- **`claude` notes.** The table says that a name after `/clear` names the earlier session, that `/rename` with no name makes a name, and that the name limits need version 2.1.221 or later.
+- **A name command without a name** makes `claude` and `opencode` choose a name. FR-003 never types a name command without the name, and leaves out a project name that is empty after cleaning.
+- **Company names in source links** stay as citations.
