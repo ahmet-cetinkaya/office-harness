@@ -10,6 +10,8 @@ export {
   type OrganizationRow,
   type PlaceCounts,
   type RowKind,
+  type SelectedPlace,
   type StatusFilter,
 } from "./models/organization-tree";
 export { nextFocusKey, typeaheadKey } from "./models/tree-focus";
+export { default as OrganizationView } from "./views/organization-view.svelte";

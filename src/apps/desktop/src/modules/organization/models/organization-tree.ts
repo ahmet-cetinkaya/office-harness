@@ -7,6 +7,12 @@ import { matchesAgentName } from "../../panel";
 /** The status filter above the tree (FR-002). */
 export type StatusFilter = "all" | "running" | "needs_you";
 
+/** A project or a team that is the selected item in place of an agent (FR-003). */
+export interface SelectedPlace {
+  kind: "project" | "team";
+  id: string;
+}
+
 export type RowKind = "agent" | "project" | "team" | "no_project" | "no_team";
 
 /** What an agent row says about the agent's place (FR-001). */
@@ -39,8 +45,10 @@ export interface OrganizationRow {
   place: AgentPlace | null;
   /** A lead or member whose own project differs from its team's project. */
   isCrossProject: boolean;
+  /** The agent above an agent in the hierarchy (0002/FR-004): a lead's CEO, a member's lead, a temp's maker. */
+  parentAgentId: string | null;
   needsYou: boolean;
-  /** Set on project and team rows only. */
+  /** Set on every row that is not an agent row. */
   counts: PlaceCounts | null;
 }
 
@@ -81,6 +89,7 @@ interface TreeNode {
   agent: Agent | null;
   place: AgentPlace | null;
   isCrossProject: boolean;
+  parentAgentId: string | null;
   /** A project or team row of the project choice, shown while browsing. */
   isKeptWhileBrowsing: boolean;
   children: TreeNode[];
@@ -158,8 +167,17 @@ function filterCountsOf(
   };
 }
 
+/** How an agent row ties to the rows around it. */
+interface AgentLink {
+  parentAgentId: string | null;
+  isCrossProject: boolean;
+}
+
+const NO_PARENT: AgentLink = { parentAgentId: null, isCrossProject: false };
+
 /** What the tree builders read: the agents, the temps by parent, the known projects. */
 interface Places {
+  ceoId: string | null;
   agentsById: ReadonlyMap<string, Agent>;
   tempsByParent: ReadonlyMap<string, Agent[]>;
   projectIds: ReadonlySet<string>;
@@ -172,6 +190,7 @@ function treeNodes(
 ): TreeNode[] {
   const agentsById = new Map(input.agents.map((agent) => [agent.id, agent]));
   const places: Places = {
+    ceoId: input.tree.ceo?.id ?? null,
     agentsById,
     tempsByParent: tempsByParentId(input.agents, agentsById),
     projectIds: new Set(input.projects.map((project) => project.id)),
@@ -208,7 +227,7 @@ function treeNodes(
     });
   const noProjectChildren = placeChildren(null, false);
   return [
-    ...(ceo === null ? [] : [agentNode(ceo, "ceo", places)]),
+    ...(ceo === null ? [] : [agentNode(ceo, "ceo", places, NO_PARENT)]),
     ...projectNodes,
     ...(noProjectChildren.length === 0
       ? []
@@ -226,15 +245,18 @@ function agentNode(
   agent: Agent,
   place: AgentPlace,
   places: Places,
-  isCrossProject = false,
+  link: AgentLink,
 ): TreeNode {
   return {
     ...baseNode(`agent:${agent.id}`, "agent", agent.id, agent.name),
     agent,
     place,
-    isCrossProject,
+    ...link,
     children: (places.tempsByParent.get(agent.id) ?? []).map((temp) =>
-      agentNode(temp, "temp", places),
+      agentNode(temp, "temp", places, {
+        parentAgentId: agent.id,
+        isCrossProject: false,
+      }),
     ),
   };
 }
@@ -250,8 +272,15 @@ function teamNode(
   isKept: boolean,
   places: Places,
 ): TreeNode {
-  const teamAgentNode = (agent: Agent, place: AgentPlace) =>
-    agentNode(agent, place, places, agent.project_id !== team.project_id);
+  const teamAgentNode = (
+    agent: Agent,
+    place: AgentPlace,
+    parentAgentId: string | null,
+  ) =>
+    agentNode(agent, place, places, {
+      parentAgentId,
+      isCrossProject: agent.project_id !== team.project_id,
+    });
   const lead = placedAgent(team.lead.id, places);
   const members = team.members
     .map((member) => placedAgent(member.id, places))
@@ -261,8 +290,8 @@ function teamNode(
     ...baseNode(`team:${team.id}`, "team", team.id, team.name),
     isKeptWhileBrowsing: isKept,
     children: [
-      ...(lead === null ? [] : [teamAgentNode(lead, "lead")]),
-      ...members.map((member) => teamAgentNode(member, "member")),
+      ...(lead === null ? [] : [teamAgentNode(lead, "lead", places.ceoId)]),
+      ...members.map((member) => teamAgentNode(member, "member", team.lead.id)),
     ],
   };
 }
@@ -299,7 +328,7 @@ function noTeamGroup(
         NO_TEAM_NAME,
       ),
       children: agents.map((agent) =>
-        agentNode(agent, agent.temp ? "temp" : "none", places),
+        agentNode(agent, agent.temp ? "temp" : "none", places, NO_PARENT),
       ),
     },
   ];
@@ -362,11 +391,10 @@ function evaluate(node: TreeNode, rules: Rules): ShownNode | null {
     (node.agent !== null && rules.matches(node.agent)) ||
     (rules.isBrowsing && node.isKeptWhileBrowsing);
   if (!isShown) return null;
-  const hasCounts = node.kind === "project" || node.kind === "team";
   return {
     node,
     children,
-    counts: hasCounts ? countsOf(node, rules) : null,
+    counts: node.agent === null ? countsOf(node, rules) : null,
   };
 }
 
@@ -412,6 +440,7 @@ function flatten(
       agent: node.agent,
       place: node.place,
       isCrossProject: node.isCrossProject,
+      parentAgentId: node.parentAgentId,
       needsYou:
         node.agent !== null && rules.needsYouAgentIds.has(node.agent.id),
       counts: shown.counts,
@@ -436,6 +465,7 @@ function baseNode(
     agent: null,
     place: null,
     isCrossProject: false,
+    parentAgentId: null,
     isKeptWhileBrowsing: false,
     children: [],
   };

@@ -28,6 +28,7 @@
     opensSchedules,
     rowText,
   } from "./modules/notification";
+  import { OrganizationView } from "./modules/organization";
   import { SchedulesView } from "./modules/schedule";
   import { TempsView } from "./modules/temps";
   import {
@@ -250,7 +251,7 @@
     } else if (row.agent_id !== null && isKnownAgent(row.agent_id)) {
       // The view shows the middle region, so the agent opens after it and
       // keeps the one-region layout on the agent (0033/FR-004).
-      windowStore.openView("agents");
+      windowStore.openView("organization");
       actions.open(row.agent_id);
     }
   }
@@ -292,6 +293,23 @@
       selectedAgentId={windowStore.state.selectedAgentId}
       onopen={openFrom("desk")}
       onselect={actions.select}
+      onannounce={announce}
+      bind:searchText={() => windowStore.state.search, windowStore.setSearch}
+    />
+  {:else if shownView === "organization"}
+    <OrganizationView
+      store={panel}
+      {hierarchy}
+      needsYouItems={needsYouSnapshot.items}
+      {character}
+      selectedAgentId={windowStore.state.selectedAgentId}
+      selectedPlace={windowStore.state.selectedPlace}
+      statusFilter={windowStore.state.statusFilter}
+      onstatusfilter={windowStore.setStatusFilter}
+      onopen={openFrom("row")}
+      onselect={actions.select}
+      onselectplace={windowStore.selectPlace}
+      oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
       onannounce={announce}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />

@@ -168,6 +168,18 @@ describe("organization tree order (FR-001)", () => {
     expect(placeOf("agent:lw")).toBe("none");
   });
 
+  test("names the agent above each agent: the CEO for a lead, the lead for a member, the maker for a temp", () => {
+    const { rows } = build();
+    const parentOf = (key: string) => rowOf(rows, key).parentAgentId;
+
+    expect(parentOf("agent:ceo")).toBeNull();
+    expect(parentOf("agent:wl")).toBe("ceo");
+    expect(parentOf("agent:wm1")).toBe("wl");
+    expect(parentOf("agent:tt")).toBe("tm");
+    expect(parentOf("agent:lw")).toBeNull();
+    expect(parentOf("agent:tu")).toBeNull();
+  });
+
   test("marks a team agent from another project and no one else", () => {
     const crossKeys = build()
       .rows.filter((row) => row.isCrossProject)
@@ -282,7 +294,8 @@ describe("organization counts (FR-001, A-7)", () => {
       running: 0,
       needsYou: 0,
     });
-    expect(rowOf(rows, "no-team:p-web").counts).toBeNull();
+    expect(rowOf(rows, "no-team:p-web").counts?.agents).toBe(1);
+    expect(rowOf(rows, "agent:wl").counts).toBeNull();
     expect(rowOf(rows, "agent:tt").needsYou).toBe(true);
   });
 

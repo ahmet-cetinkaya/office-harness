@@ -19,6 +19,8 @@
     describedby?: string;
     /** The hover text, for a button that shows only an icon. */
     title?: string;
+    /** Set on a toggle button: its pressed state, shown by a fill and a bar. */
+    pressed?: boolean;
   }
 
   let {
@@ -31,6 +33,7 @@
     element = $bindable(null),
     describedby,
     title,
+    pressed,
   }: Props = $props();
 
   // The primary colour marks the main action and the bad colour marks one that
@@ -53,6 +56,8 @@
     // dialog that follows.
     "outline-danger": "border-bad bg-card text-bad hover:bg-bad-bg",
   };
+  // The bar is a shape, so the pressed state is not colour alone.
+  const PRESSED = "bg-s2 shadow-[inset_0_-2px_0_var(--acc)]";
 </script>
 
 <button
@@ -62,7 +67,8 @@
   {disabled}
   aria-describedby={describedby}
   {title}
-  class={cn(base, sizes[size], variants[variant])}
+  aria-pressed={pressed}
+  class={cn(base, sizes[size], variants[variant], pressed && PRESSED)}
 >
   {@render children()}
 </button>

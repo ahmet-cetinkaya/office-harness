@@ -51,26 +51,26 @@ async function writtenViews(page: Page): Promise<string[]> {
   return (await writtenLastViews(page)).map((written) => written.view);
 }
 
-test("the Agents view shows again after the board, and the board is never stored as the last view (PB-7)", async ({
+test("the Organization view shows again after the board, and the board is never stored as the last view (PB-7)", async ({
   page,
 }) => {
   await openOffice(page);
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Tasks");
   await expect(
     page.getByRole("heading", { name: "Tasks", level: 1 }),
   ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
-    page.getByRole("heading", { name: "Agents", level: 1 }),
+    page.getByRole("heading", { name: "Organization", level: 1 }),
   ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
   const views = await writtenViews(page);
   expect(views).not.toContain("board");
-  expect(views.at(-1)).toBe("agents");
+  expect(views.at(-1)).toBe("organization");
 });
 
 test("the Office view shows again after the board, and the board is never stored as the last view (PB-7)", async ({
@@ -107,7 +107,7 @@ test("a project picked in the board is stored in the last view with the view tha
   page,
 }) => {
   await openOffice(page);
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Tasks");
   await expect(
     page.getByRole("heading", { name: "Tasks", level: 1 }),
@@ -118,7 +118,10 @@ test("a project picked in the board is stored in the last view with the view tha
   await page.waitForTimeout(WRITE_WINDOW_MS);
 
   const written = await writtenLastViews(page);
-  expect(written.at(-1)).toMatchObject({ project: DOCS.id, view: "agents" });
+  expect(written.at(-1)).toMatchObject({
+    project: DOCS.id,
+    view: "organization",
+  });
   expect(written.map((entry) => entry.view)).not.toContain("board");
 });
 
@@ -145,7 +148,7 @@ for (const storedView of ["board", "tasks"]) {
   });
 }
 
-test("the app opens the Agents view when the last view says so, never the board (0027/PB-7)", async ({
+test("the app opens the Organization view when the last view says agents, never the board (0027/PB-7, 0040)", async ({
   page,
 }) => {
   await openOffice(
@@ -158,7 +161,9 @@ test("the app opens the Agents view when the last view says so, never the board 
     }),
   );
 
-  await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Organization", level: 1 }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Tasks", level: 1 }),
   ).toHaveCount(0);

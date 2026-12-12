@@ -6,10 +6,10 @@ import {
   type AgentTab,
   type LastView,
 } from "../modules/notification";
-import type { StatusFilter } from "../modules/organization";
+import type { SelectedPlace, StatusFilter } from "../modules/organization";
 import type { LayoutMode } from "./layout-mode";
 
-export type { StatusFilter };
+export type { SelectedPlace, StatusFilter };
 
 /** The middle views, in the order of the navigation column (0031 D6). */
 export const MIDDLE_VIEWS = [
@@ -30,11 +30,6 @@ export type MiddleView = (typeof MIDDLE_VIEWS)[number];
 /** The region that shows while the window lays out one region at a time. */
 export type ShownRegion = "middle" | "agent";
 export type BrowseView = Extract<MiddleView, "office" | "organization">;
-/** A project or a team that is the selected item in place of an agent. */
-export interface SelectedPlace {
-  kind: "project" | "team";
-  id: string;
-}
 
 const HOME_VIEW: BrowseView = "office";
 
@@ -112,8 +107,14 @@ export function initialWindowState(): WindowState {
   };
 }
 
-function isBrowseView(view: MiddleView): view is BrowseView {
-  return view === "office" || view === "organization";
+/**
+ * The browse view a middle view stores as the last view. The Agents and
+ * Team views are kept until the Organization view replaces them (0040), and
+ * a stored agents or team view opens Organization, so they store it too.
+ */
+function browseViewOf(view: MiddleView): BrowseView | null {
+  if (view === "office" || view === "organization") return view;
+  return view === "agents" || view === "team" ? "organization" : null;
 }
 
 function inNavigationOrder(views: readonly MiddleView[]): MiddleView[] {
@@ -127,7 +128,7 @@ export function openView(state: WindowState, view: MiddleView): WindowState {
     middleView: view,
     openTabs: inNavigationOrder([...state.openTabs, view]),
     shownFileTab: null,
-    lastBrowseView: isBrowseView(view) ? view : state.lastBrowseView,
+    lastBrowseView: browseViewOf(view) ?? state.lastBrowseView,
     shownRegion: "middle",
   };
 }

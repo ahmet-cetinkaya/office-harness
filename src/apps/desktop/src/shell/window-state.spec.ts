@@ -77,6 +77,15 @@ describe("window state views", () => {
     state = openView(state, "office");
     expect(state.lastBrowseView).toBe("office");
   });
+
+  test("the Agents and Team views store Organization as the browse view (0040)", () => {
+    expect(openView(initialWindowState(), "agents").lastBrowseView).toBe(
+      "organization",
+    );
+    expect(openView(initialWindowState(), "team").lastBrowseView).toBe(
+      "organization",
+    );
+  });
 });
 
 describe("window state agents", () => {

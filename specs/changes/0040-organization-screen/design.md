@@ -13,7 +13,7 @@ The fixed design of the Organization view (plan D16). It uses only the existing 
 ### Controls row
 
 - Under the header, `flex flex-wrap items-end gap-3 p-3`: the project switcher, the search (the search of the Agents view, the label "Search by name"), and the status filter.
-- **Status filter:** a `role="group"` with the label "Status filter" and three toggle buttons, All, Running, and Needs you. Each button text is the choice and its count, for example "Running 9". The pressed button has `aria-pressed="true"`, the `bg-s2` fill, and a `font-medium` label; the fill is not the only sign, as the pressed state is in the name for assistive technology and the weight changes. The group uses `Button size="compact" variant="secondary"` and sits on one line at widths of 360 px and up.
+- **Status filter:** a `role="group"` with the label "Status filter" and three toggle buttons, All, Running, and Needs you. Each button text is the choice and its count, for example "Running 9". The pressed button has `aria-pressed="true"`, the `bg-s2` fill, and a 2 px bar on its bottom edge (`shadow-[inset_0_-2px_0_var(--acc)]`, the `pressed` prop of `Button`); the fill is not the only sign, as the bar is a shape and the pressed state is in the name for assistive technology. The group uses `Button size="compact" variant="secondary"` and sits on one line at widths of 360 px and up.
 - The sweep status and the office notice show under the controls row, as the Agents view shows them today.
 
 ### Tree

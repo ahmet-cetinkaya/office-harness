@@ -147,7 +147,7 @@ Depends on: T1.
 
 #### T11: Menu components
 
-shadcn-svelte `dropdown-menu` and `context-menu` (D13), restyled to the app tokens; dependencies pinned, at least 14 days old. **Accept:** svelte-check clean; a bun or e2e smoke test opens each menu by keyboard and pointer, Escape returns focus. **Blocked by B3.**
+shadcn-svelte `dropdown-menu` and `context-menu` (D13), restyled to the app tokens; dependencies pinned, at least 14 days old. **Accept:** svelte-check clean; a bun or e2e smoke test opens each menu by keyboard and pointer, Escape returns focus. **Blocked by B3.** The components are in; the smoke test lands with T16, the first view that uses the menus.
 Depends on: T10, PR #253 on `main`.
 
 #### T12: Organization model (done)
@@ -160,9 +160,9 @@ Depends on: T1.
 D10: `MiddleView`, `VIEW_NAMES`, `VIEW_ICON_PATHS`, navigation order and the Organization count, `VIEWS_WITH_OWN_FOCUS`, `selectedItem`, last view parse and write, notification open goes to Organization. Keep the old views reachable until T18 (phase B). **Accept:** `window-state` and `last-view-writer` unit tests: stored `agents`, `panel`, `team` open Organization; a selected team or project is not stored; the filter is per window.
 Depends on: T1.
 
-#### T14: Organization view, read side
+#### T14: Organization view, read side (done)
 
-`modules/organization/views/organization-view.svelte` and rows: header (New project, New team, New agent, Create CEO, From template, Resume interrupted), project switcher, search, filter group (D14), tree with FR-008 keys (Up, Down, Home, End, Left, Right, Escape, typeahead, Enter, Space), rows of FR-001, selection and expansion of FR-003, states (loading, failed with Try again, empty office, no match with clear action), office notice, sweep status, "row left" announcements, status announcements once. **Accept:** svelte-check, eslint, prettier clean; bun tests for the keyboard reducer; e2e smoke: open an agent by click and Enter, select by Space.
+`modules/organization/views/organization-view.svelte` and rows: header (New project, New team, New agent, Create CEO, From template, Resume interrupted), project switcher, search, filter group (D14), tree with FR-008 keys (Up, Down, Home, End, Left, Right, Escape, typeahead, Enter, Space), rows of FR-001, selection and expansion of FR-003, states (loading, failed with Try again, empty office, no match with clear action), office notice, sweep status, "row left" announcements, status announcements once. **Accept:** svelte-check, eslint, prettier clean; bun tests for the keyboard reducer; e2e smoke: open an agent by click and Enter, select by Space. The window's live region already says each status change once (0031), so the view adds no second announcer. Toggle buttons use the `pressed` prop of `Button`.
 Depends on: T10, T12, T13.
 
 #### T15: Detail region

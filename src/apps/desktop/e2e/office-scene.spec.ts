@@ -633,11 +633,11 @@ test("view switches write last_view with the view field, throttled", async ({
       agent_tab: "terminal",
     });
 
-  // Back to the Agents view: the newest write carries view "agents".
-  await openView(page, "Agents");
+  // Back to the Organization view: the newest write carries view "organization".
+  await openView(page, "Organization");
   await expect
     .poll(async () => (await writes()).at(-1))
-    .toMatchObject({ view: "agents" });
+    .toMatchObject({ view: "organization" });
 
   // One step each way, so at most a handful of writes ever go out (D6's
   // at-most-once-per-second throttle; the whole test runs in well under 1s
@@ -899,8 +899,10 @@ test.describe("T4: return and restore", () => {
       page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
-    await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await openView(page, "Organization");
+    await expect(
+      page.getByRole("heading", { name: "Organization", level: 1 }),
+    ).toBeVisible();
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -910,7 +912,7 @@ test.describe("T4: return and restore", () => {
             : JSON.parse(String(writes.at(-1)?.value));
         }),
       )
-      .toMatchObject({ view: "agents" });
+      .toMatchObject({ view: "organization" });
   });
 
   for (const { tab, isRead } of [
@@ -1279,7 +1281,7 @@ test.describe("T4: return and restore", () => {
       office: { agents: OFFICE_AGENTS, projects: PROJECTS },
     });
     await page.goto("/");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     const lastWrite = async () =>
       page.evaluate(() => {
         const writes = window.__mockCore.calls.filter(
@@ -1303,11 +1305,11 @@ test.describe("T4: return and restore", () => {
       agent_tab: "terminal",
     });
 
-    // The Details tab shows, and the Agents view keeps the same agent.
+    // The Details tab shows, and the Organization view keeps the same agent.
     await openAgentTab(page, "Details");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await expect.poll(lastWrite).toMatchObject({
-      view: "agents",
+      view: "organization",
       agent: "agent-cy",
       terminal_open: false,
       agent_tab: "details",
@@ -1352,21 +1354,25 @@ test.describe("T4: return and restore", () => {
           ) as Array<{ args: { fields?: { value?: string } } }>
         ).map((call) => JSON.parse(String(call.args.fields?.value))),
       );
-    await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await openView(page, "Organization");
+    await expect(
+      page.getByRole("heading", { name: "Organization", level: 1 }),
+    ).toBeVisible();
     await expect
       .poll(async () => (await writes()).at(-1))
-      .toMatchObject({ view: "agents" });
+      .toMatchObject({ view: "organization" });
 
     // Once the delayed answer lands, the user's view still stands.
     await page.waitForTimeout(3_500);
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Organization", level: 1 }),
+    ).toBeVisible();
     expect(
       await page.getByRole("region", { name: "Office building" }).count(),
     ).toBe(0);
     await expect
       .poll(async () => (await writes()).at(-1))
-      .toMatchObject({ view: "agents" });
+      .toMatchObject({ view: "organization" });
   });
 
   test("a scene round trip during the restore read starts no second restore", async ({
@@ -1478,8 +1484,8 @@ test.describe("T4: return and restore", () => {
     ).toBeVisible();
 
     // A later switch is recorded, and no second restore starts.
-    await openView(page, "Agents");
-    await expect.poll(lastWrite).toMatchObject({ view: "agents" });
+    await openView(page, "Organization");
+    await expect.poll(lastWrite).toMatchObject({ view: "organization" });
     expect(await lastViewReads()).toBe(1);
   });
 });
