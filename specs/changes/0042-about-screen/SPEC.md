@@ -3,7 +3,7 @@ status: draft
 shape: lean
 capability: agent-panel
 plan:
-supersedes:
+supersedes: 0031/FR-001, 0031/SC-001, 0031/PB-8, PRD NFR-02
 ---
 
 # 0042: About view with an update check
