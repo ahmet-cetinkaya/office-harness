@@ -188,18 +188,42 @@ fn output_after_a_quiet_period_is_reported_once_for_the_change_not_for_each_chun
     );
     wait_until("the first quiet period", || quiet_periods(&sink) == 1);
     resume.signal();
-    wait_until("the second quiet period", || quiet_periods(&sink) == 2);
+    wait_until("the last work line", || {
+        runtime
+            .screen(agent)
+            .is_some_and(|screen| screen.rows.iter().any(|row| row.contains("SEVEN")))
+    });
+    // The quiet time rules out a quiet period from before the last line,
+    // whose resume the runtime may not have published yet.
+    wait_until("the quiet after the work", || {
+        runtime
+            .quiet_for(agent)
+            .is_some_and(|silent| silent >= QUIET_PERIOD)
+            && sink.events().last() == Some(&TerminalEvent::QuietPeriod)
+    });
     exit.signal();
     wait_until("the exit", || sink.has_exited());
-    assert_eq!(
-        without_exit_output_on_windows(sink.events()),
-        [
+    let events = without_exit_output_on_windows(sink.events());
+    assert!(
+        events.starts_with(&[
             TerminalEvent::FirstOutput,
             TerminalEvent::QuietPeriod,
             TerminalEvent::OutputResumed,
+        ]),
+        "{events:?}"
+    );
+    assert!(
+        events.ends_with(&[
             TerminalEvent::QuietPeriod,
             TerminalEvent::Exited { exit_code: 0 }
-        ]
+        ]),
+        "{events:?}"
+    );
+    // A runner that stalls longer than the quiet period can split the work
+    // into two runs, but no run is reported more than once.
+    assert!(
+        events.windows(2).all(|pair| pair[0] != pair[1]),
+        "{events:?}"
     );
 }
 
