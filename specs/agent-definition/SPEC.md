@@ -15,7 +15,7 @@ Archived change specs merged here:
 - An id such as `0037/FR-004` names the requirement `FR-004` of change 0037.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: none in this file. Change 0037 modified 0001/FR-011 and 0002/FR-008; their final text is in the files named below.
+- Modified requirements: none in this file. Change 0037 modified 0001/FR-011, 0002/FR-008, 0007/FR-007, and 0007/FR-009; their final text is in the files named below.
 - The preserved behaviors, the user stories, and the Clarifications are in the archived spec.
 
 Changes of other capabilities that this file names:

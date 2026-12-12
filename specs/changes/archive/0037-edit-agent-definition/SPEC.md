@@ -2,7 +2,7 @@
 status: shipped
 shape: full
 capability: agent-definition
-supersedes: 0001/FR-011 (as modified by 0030 and 0035), 0002/FR-008 (as modified by 0014, 0015, 0026, 0030, and 0035)
+supersedes: 0001/FR-011 (as modified by 0030 and 0035), 0002/FR-008 (as modified by 0014, 0015, 0026, 0030, and 0035), 0007/FR-007 (as modified by 0026, 0030, and 0035), 0007/FR-009 (as modified by 0026, 0030, and 0035)
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-11
 ---
@@ -97,6 +97,10 @@ Independent test: with the agent switch on, a team lead asks to change the comma
 - **0001/FR-011** (US1): THE SYSTEM SHALL record each create, start, stop, and delete action with its actor, its target agent, and its time, and each delete of a board card by an agent with the agent as actor, the card's title, and its time, and each schedule change by an agent with the agent as actor, the schedule's name and id, the kind of change, the names of the fields that changed, and its time, and each definition change with its actor, its target agent, the names of the fields that changed, for a rename the old and the new name, and its time, and no command value, and SHALL show these entries in the details of the target agent, or of the actor agent for a card or a schedule. (modified by 0030, 0035, 0037)
 
 - **0002/FR-008** (US1, US2, US4): THE SYSTEM SHALL let a running agent, from inside its own session, create, start, and stop agents, start new tasks, send directives, and read the state of agents only within its own descendants and only for the roles that FR-001 allows, send reports only to its own parent or to the person, read only the secrets that the person granted to that agent, and, for an agent whose role is CEO or team lead, read the board and make, edit, move, and delete cards of the board of the office ([0030/FR-001](../../../task-board/SPEC.md)), read schedules and make, edit, switch, and delete schedules of its own subtree ([0035/FR-001](../../../scheduled-directives/SPEC.md)), and change the definition of an agent of its own subtree ([0037/FR-008](../../../agent-definition/SPEC.md)). (modified by 0014, 0015, 0026, 0030, 0035, 0037)
+
+- **0007/FR-007** (US4): counting each kept board change by an agent, each kept schedule change by an agent, and each kept definition change of an agent by an agent (0037) as one action, and a read of the board or of schedules as none.
+
+- **0007/FR-009** (US4): THE SYSTEM SHALL let the user change each rate limit in the office settings, the limit of reads of secrets by one agent (`limit_secret_reads_per_agent`) and the limit of board changes by one agent (`limit_board_changes_per_agent`), the limit of schedule changes by one agent (`limit_schedule_changes_per_agent`), and the cap of agent-made schedules per agent (`limit_schedules_per_agent`, 1 to 50) included, and SHALL apply a changed value to the next agent-made action, the limit of creates by one agent included, which also counts each kept definition change of an agent by an agent (0037).
 
 ### PRESERVED
 
