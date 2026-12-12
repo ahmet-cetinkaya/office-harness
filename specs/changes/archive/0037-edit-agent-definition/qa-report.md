@@ -120,6 +120,7 @@ These are not proven by any check. A reader of this report should not count them
 - **A real start and a real save at the same moment (FR-005):** the version guard is tested, not a race with threads.
 - **A rename and an older record (PB-3):** no test reads a schedule, card, or temp entry after a rename.
 - **A real git worktree branch after a rename (FR-006):** the tests check that the worktree value is kept, not the branch in a real repository.
+- **A grant or an environment variable added between the secret-holder check and the write (FR-008):** the check and the write are not one step, so a grant that lands in that gap does not stop the change. It is the same class as the accepted risk of A3, and the action record and the notification show the change to the person.
 - **The 25th kind of the action record and the 12th notification event** are counted by the tests of `audit-domain` and `notification-domain`; no test counts them for this change alone.
 
 ## Docs gate

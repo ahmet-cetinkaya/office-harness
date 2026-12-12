@@ -2,7 +2,7 @@
 status: completed
 spec: specs/changes/archive/0037-edit-agent-definition/SPEC.md
 commits: per-task
-approved_by: ahmet-cetinkaya (owner: "continue on approval", spec and plan passed review by Efe on 2026-12-11)
+approved_by: ahmet-cetinkaya (owner: "continue on approval", spec and plan passed an independent review on 2026-12-11)
 approved_at: 2026-12-11
 ---
 
@@ -172,5 +172,5 @@ Done when: the living specs hold the entries, no PRESERVED line is carried over,
 - **OD-1 Spec approval.** The owner approved the spec on 2026-12-11. The review then changed FR-006 and FR-008 (OD-5); the owner is told and may overturn the change.
 - **OD-2 Spec A1.** Closed 2026-12-11: no objection in the owner's reply; name in any status, other fields only while not running.
 - **OD-3 Spec A2.** Closed 2026-12-11: no objection; no own-worktree toggle.
-- **OD-5 Secret holders (Efe HIGH-1).** Decided 2026-12-11 by the office lead as the safest answer, the owner may overturn it: an agent may not change command, working folder, or project of a secret holder; a rename stays allowed; the person is not limited (spec FR-008; D9; T4).
+- **OD-5 Secret holders (independent review, high finding).** Decided 2026-12-11 as the safest answer, the owner may overturn it: an agent may not change command, working folder, or project of a secret holder; a rename stays allowed; the person is not limited (spec FR-008; D9; T4).
 - **OD-4 Spec A3.** Closed 2026-12-11: the owner decided that CEO and team lead agents edit definitions too, under a setting (spec FR-008, FR-010, US4; plan D9, D15, D16, T4).
