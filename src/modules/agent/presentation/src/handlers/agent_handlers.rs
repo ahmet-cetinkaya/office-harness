@@ -46,9 +46,9 @@ use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
     AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
     DeleteAgentRequest, FilesCommitRequest, FilesDiffRequest, FilesHistoryRequest,
-    FilesListRequest, FilesReadRequest, ProjectIdRequest, RenameProjectBody, ResumeAgentRequest, RolePlacement,
-    SessionIdRequest, SettingKeyRequest, SettingRequest, SleepAgentRequest, TaskTextRequest,
-    WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
+    FilesListRequest, FilesReadRequest, ProjectIdRequest, RenameProjectBody, ResumeAgentRequest,
+    RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest, SleepAgentRequest,
+    TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
