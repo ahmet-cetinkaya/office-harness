@@ -155,7 +155,7 @@ Depends on: T10, PR #253 on `main`.
 `modules/organization/models/` (D11). **Accept:** bun tests for FR-001 ordering (CEO first, projects by name ignoring case, teams newest first, lead then members by creation, temps nested, cross-project member with project text, No team and No project groups), FR-002 (search ignoring case, Running and Needs you, ancestors shown and expanded, counts per choice, empty-search All shows all project and team rows, no-match state), counts without search and filter (A-7), level/position/set size, typeahead, next focus after removal, and a 200-agent build under 50 ms.
 Depends on: T1.
 
-#### T13: Window state
+#### T13: Window state (done)
 
 D10: `MiddleView`, `VIEW_NAMES`, `VIEW_ICON_PATHS`, navigation order and the Organization count, `VIEWS_WITH_OWN_FOCUS`, `selectedItem`, last view parse and write, notification open goes to Organization. Keep the old views reachable until T18 (phase B). **Accept:** `window-state` and `last-view-writer` unit tests: stored `agents`, `panel`, `team` open Organization; a selected team or project is not stored; the filter is per window.
 Depends on: T1.

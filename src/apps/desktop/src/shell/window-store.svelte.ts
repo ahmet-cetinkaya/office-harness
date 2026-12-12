@@ -11,14 +11,18 @@ import {
   openFileTab as openFileTabIn,
   openView as openViewIn,
   selectAgent as selectAgentIn,
+  selectPlace as selectPlaceIn,
   setLayoutMode as setLayoutModeIn,
   setSearch as setSearchIn,
+  setStatusFilter as setStatusFilterIn,
   showAgentTab as showAgentTabIn,
   showMiddleRegion as showMiddleRegionIn,
   terminalAgentId,
   type FileTab,
   type MiddleView,
   type Origin,
+  type SelectedPlace,
+  type StatusFilter,
   type WindowState,
 } from "./window-state";
 
@@ -65,6 +69,12 @@ export function createWindowStore() {
     },
     selectAgent(agentId: string): void {
       state = selectAgentIn(state, agentId);
+    },
+    selectPlace(place: SelectedPlace): void {
+      state = selectPlaceIn(state, place);
+    },
+    setStatusFilter(statusFilter: StatusFilter): void {
+      state = setStatusFilterIn(state, statusFilter);
     },
     /** The one search for an agent by name, for Office and Agents (0031/A5). */
     setSearch(search: string): void {

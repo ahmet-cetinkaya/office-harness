@@ -9,6 +9,9 @@ import type { MiddleView } from "./window-state";
 export const VIEW_ICON_PATHS: Record<MiddleView, string> = {
   office:
     "M4 18V3h8v15M12 8h4v10M2 18h16M6.5 6h1M9 6h1M6.5 9h1M9 9h1M6.5 12h1M9 12h1M14 11h.5M14 14h.5",
+  // A root over three rows that step in, as the tree of the view does.
+  organization:
+    "M3 3h5v3H3zM5.5 6v11M5.5 9.5h3M9 8h8v3H9zM5.5 15.5h3M9 14h8v3H9z",
   agents: "M7 5h10M7 10h10M7 15h10M3 5h.5M3 10h.5M3 15h.5",
   "needs-you": "M5 14v-4.5a5 5 0 0 1 10 0V14l1.5 2h-13zM8.5 18h3",
   tasks:
