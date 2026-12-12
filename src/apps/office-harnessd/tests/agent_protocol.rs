@@ -577,6 +577,36 @@ async fn a_missing_working_folder_refuses_the_start_and_names_it() {
 }
 
 #[tokio::test]
+async fn a_start_that_cannot_store_its_session_tells_every_client_the_agent_failed() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let mut observer = office.client().await;
+    office.clis.add("fake-cli", "exit 0");
+    let agent_id = create_agent(&office, &mut client, "Ana", "fake-cli").await;
+    let database =
+        rusqlite::Connection::open(office.serving.office.config.database_path()).expect("database");
+    database
+        .execute_batch(
+            "CREATE TRIGGER refuse_session BEFORE INSERT ON agent_sessions \
+             BEGIN SELECT RAISE(ABORT, 'no room for the session'); END",
+        )
+        .expect("trigger");
+
+    let refused = call(&mut client, 2, "agent.start", json!({"agent_id": agent_id})).await;
+
+    assert_eq!(refused["ok"], false, "{refused}");
+    let announced = loop {
+        let event = next_event(&mut observer, "agent.status", &agent_id).await;
+        if event["status"] == "failed" {
+            break event;
+        }
+    };
+    assert_eq!(announced["status"], "failed", "{announced}");
+    assert_eq!(status_of(&mut client, &agent_id).await, "failed");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn each_action_adds_one_entry_for_the_user_and_agent_actions_returns_it() {
     let office = Office::open().await;
     office.clis.add("fake-cli", "echo hello; sleep 30");
