@@ -64,3 +64,11 @@ Each finding and how this version closes it (decided on the owner's behalf; the 
 - **NIT, 0011/FR-002:** MODIFIED text carries "when the office submits it".
 - **NIT, SC-006:** names the queue-full skip of 0012/FR-004 as the one entry of that run.
 - **NIT, FR-003:** "or, with none, since the current session started".
+
+## Review round 2 re-gate at 1dce715 (LOW-1 to LOW-5)
+
+- **LOW-1:** FR-002 no longer lists "each new task session" as a moment to ask for a run; it only arms the level there.
+- **LOW-2:** FR-002 asks only at a moment with no hold or pause, in both the first ask and the ask after a run, so a hold causes no withdrawn record per prompted change (SC-008).
+- **LOW-3:** FR-002 makes the share level wait at a compaction ended report or a run ended `done`, `sent`, `failed`, or skipped as "already compacted", and arms it again at a reading below the level; Terms define `waits`; "or a Compact now" is dropped.
+- **LOW-4:** FR-005 ends a run that waits or runs when the background server ends as `withdrawn` or `failed` with "background server ended", never kept (0063); the Context merge-order bullet says the same.
+- **LOW-5:** FR-002 arms the level at each new or reopened task session, FR-004 withdraws a waiting run when one opens or is reopened, and the session edge case says so.
