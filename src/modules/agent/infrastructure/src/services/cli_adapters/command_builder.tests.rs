@@ -35,6 +35,39 @@ fn fixed_arguments_come_before_flags_then_the_adapter_arguments() {
 }
 
 #[test]
+fn the_adapter_arguments_go_before_a_double_dash_in_the_flags() {
+    let fixed = words(&["run", "nixpkgs#claude", "--"]);
+    let flags = words(&["--verbose", "--", "hello"]);
+
+    let command = new_session_command(
+        &plan(&fixed, &flags, None),
+        &["--session-id", "id-1", "--name", "web fix login T-1"],
+        Some("id-1".to_owned()),
+    );
+
+    assert_eq!(
+        command.arguments,
+        [
+            "run",
+            "nixpkgs#claude",
+            "--",
+            "--verbose",
+            "--session-id",
+            "id-1",
+            "--name",
+            "web fix login T-1",
+            "--",
+            "hello"
+        ]
+    );
+    let resumed = continue_command(&plan(&[], &flags, None), &["--resume", "id-1"]);
+    assert_eq!(
+        resumed.arguments,
+        ["--verbose", "--resume", "id-1", "--", "hello"]
+    );
+}
+
+#[test]
 fn every_prompt_is_typed_in_and_never_an_argument() {
     for prompt in ["go", "logout", "go now", "--dangerously-skip"] {
         let command = new_session_command(&plan(&[], &[], Some(prompt)), &[], None);

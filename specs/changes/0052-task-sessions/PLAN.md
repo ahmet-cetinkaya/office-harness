@@ -164,7 +164,7 @@ Depends on: none.
 Done when: `cargo test -p hierarchy-domain -p agent-domain -p agent-application -p agent-infrastructure` and `scripts/check-boundaries.sh` pass.
 Migration rules (this change and 0044 (agent archive) both add a migration 0014):
 - (a) Migration 0014 is provisional. Of 0044 and 0052, the one that merges to `main` second renames its migration to 0015, adds it to the end of `SCRIPTS`, and its migration test starts from a version 14 database that holds the rows of the first change.
-- (b) No hands-on or QA run uses the owner's real office database. Until this change is on `main`, each such run uses a scratch data folder.
+- (b) No hands-on or QA run uses the owner's real office database. Until this change is on `main`, each such run uses a scratch data folder, and any database that ran a branch script 14 is thrown away.
 
 ### T3 Launch of a task run (D2, D3, D5 `claude` restart, D7)
 
