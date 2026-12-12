@@ -16,7 +16,7 @@ use kernel::Timestamp;
 use super::*;
 use crate::commands::place_change::{PlaceChangeRequest, PlaceChangeService};
 use crate::common::interfaces::{
-    ArchivedSnapshot, HoldStore, PlaceChangeStore, PlaceChangeWrite, TreeExclusion,
+    ArchivedSnapshot, HoldStore, PlaceChangeStore, PlaceChangeWrite, RestoreWrite, TreeExclusion,
 };
 use crate::common::ports::{
     ArchiveAgents, ArchiveJournal, HoldClock, HoldJournal, HoldNotifier, KnownProjects,
@@ -207,6 +207,14 @@ impl ArchiveStore for MemoryOffice {
         locked(&self.holds).extend(write.kept_holds.iter().cloned());
         locked(&self.archive_writes).push(write.clone());
         Ok(())
+    }
+
+    fn write_restore_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &RestoreWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
     }
 }
 

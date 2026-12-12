@@ -25,6 +25,9 @@ pub use services::report_rules::{
     REPORT_MAX_CHARS, ReportKind, ReportReceiver, end_notice_line, report_line, report_receiver,
     report_record_text, validate_report_text,
 };
+pub use services::restore::{
+    NoPlaceReason, RestoreRefusal, RestoredPlace, restore_places, restore_set,
+};
 pub use services::tree_rules::{
     Placement, TreeRow, check_placement, descendants_in_tree_order, descendants_of,
     is_descendant_of, resolved_parent,

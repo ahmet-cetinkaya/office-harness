@@ -17,13 +17,13 @@ use hierarchy_application::common::interfaces::{
     ArchiveStore, HierarchyStore, HoldStore, PlaceChangeStore,
 };
 use hierarchy_application::common::ports::{
-    AgentCreator, ArchivePorts, DirectiveJournal, DirectiveTarget, HoldClock, HoldJournal,
-    HoldNotifier, PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError,
-    SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
+    AgentCreator, ArchiveAgents, ArchiveJournal, ArchivePorts, DirectiveJournal, DirectiveTarget,
+    HoldClock, HoldJournal, HoldNotifier, PlaceChangePorts, RateLimitSource, ReportJournal,
+    SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };
 use hierarchy_application::{
     ArchiveService, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler,
-    TreeQuery,
+    RestoreService, TreeQuery,
 };
 use hierarchy_infrastructure::persistence::migrations::{LEDGER_TABLE, SCRIPTS};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
@@ -181,6 +181,7 @@ pub fn build_hierarchy_services(
         create_team: team_creation(&store, &creator),
         place_change: place_change_service(&repository, &holds, &agents, agent, events, alerts),
         archive: archive_service(&repository, &holds, &agents, agent, events, alerts),
+        restore: restore_service(&repository, &agents, agent, events, alerts),
         rename_team: RenameTeamHandler::new(Arc::clone(&store), repository),
         place_agent: PlaceAgentHandler::new(Arc::clone(&store)),
         subtree: subtree(),
@@ -308,17 +309,46 @@ fn archive_service(
         Arc::clone(repository) as Arc<dyn ArchiveStore>,
         Arc::clone(holds),
         ArchivePorts {
-            agents: Arc::new(ArchiveAgentsBridge::new(
-                Arc::clone(agents),
-                agent.handlers.use_cases().stop_agent.clone(),
-            )),
+            agents: archive_agents(agents, agent),
             temps: Arc::new(TempAgentsBridge::new(Arc::clone(agents))),
-            journal: Arc::new(ArchiveJournalBridge::new(
-                agent.record_action.clone(),
-                events.clone(),
-                alerts.clone(),
-            )),
+            journal: archive_journal(agent, events, alerts),
         },
+    )
+}
+
+fn archive_agents(agents: &Arc<dyn AgentStore>, agent: &AgentServices) -> Arc<dyn ArchiveAgents> {
+    Arc::new(ArchiveAgentsBridge::new(
+        Arc::clone(agents),
+        agent.handlers.use_cases().stop_agent.clone(),
+    ))
+}
+
+fn archive_journal(
+    agent: &AgentServices,
+    events: &EventHub,
+    alerts: &StorageAlerts,
+) -> Arc<dyn ArchiveJournal> {
+    Arc::new(ArchiveJournalBridge::new(
+        agent.record_action.clone(),
+        events.clone(),
+        alerts.clone(),
+    ))
+}
+
+/// The restore use case (0044 D8): the same repository and agent reads as the
+/// archive, with no stop and no hold.
+fn restore_service(
+    repository: &Arc<HierarchyRepository>,
+    agents: &Arc<dyn AgentStore>,
+    agent: &AgentServices,
+    events: &EventHub,
+    alerts: &StorageAlerts,
+) -> RestoreService {
+    RestoreService::new(
+        Arc::clone(repository) as Arc<dyn HierarchyStore>,
+        Arc::clone(repository) as Arc<dyn ArchiveStore>,
+        archive_agents(agents, agent),
+        archive_journal(agent, events, alerts),
     )
 }
 

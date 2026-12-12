@@ -10,7 +10,7 @@ pub use common::errors::HierarchyApplicationError;
 
 pub use commands::archive::{
     ArchiveError, ArchiveOutcome, ArchiveRequest, ArchiveService, ArchivingGuard, ArchivingList,
-    StopFailure,
+    RestoreError, RestoreOutcome, RestoreRequest, RestoreService, StopFailure,
 };
 pub use commands::create_role_agent::{CreateRoleAgentHandler, CreateRoleAgentRequest};
 pub use commands::create_team::CreateTeamHandler;

@@ -8,15 +8,17 @@ use std::sync::{Arc, Mutex};
 
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::interfaces::{
-    ArchiveStore, HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TeamNameStore,
+    ArchiveStore, HierarchyStore, HoldStore, PlaceChangeStore, PlaceChangeWrite, RestoreWrite,
+    TeamNameStore,
 };
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::Role;
-use hierarchy_domain::{Hold, HoldScope, HoldSetter, TreeRow};
+use hierarchy_domain::{Hold, HoldScope, HoldSetter, RestoredPlace, TreeRow};
 use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::hierarchy_repository::HierarchyRepository;
+use super::hold_repository::HoldRepository;
 use crate::persistence::migrations::SCRIPTS;
 use crate::services::agent_places::AgentPlaces;
 
@@ -804,4 +806,87 @@ fn the_archive_marks_stop_the_status_and_clearing_them_brings_the_agent_back_sto
     assert_eq!(store.snapshot().expect("snapshot").teams.len(), 1);
     assert_eq!(store.archived().expect("archived").agents.len(), 0);
     assert_eq!(status_of(&member), "stopped");
+}
+
+fn restored_place(
+    agent_id: AgentId,
+    role: Option<Role>,
+    parent: Option<AgentId>,
+    team: Option<TeamId>,
+) -> RestoredPlace {
+    RestoredPlace {
+        agent_id,
+        role,
+        parent_agent_id: parent,
+        team_id: team,
+        reason: None,
+    }
+}
+
+#[test]
+fn a_restore_clears_the_marks_and_writes_the_places_in_one_transaction() {
+    let shared = database();
+    let (lead, member, team_id) = lead_with_member(&shared);
+    archive(&shared, &[lead, member], ArchiveSetId::generate());
+    let store = repository(&shared);
+    let exclusion = store.tree_exclusion();
+
+    store
+        .write_restore_held(
+            &exclusion,
+            &RestoreWrite {
+                places: vec![
+                    restored_place(lead, Some(Role::Lead), None, Some(team_id)),
+                    restored_place(member, None, None, None),
+                ],
+            },
+        )
+        .expect("the restore");
+
+    assert_eq!(store.archived().expect("archived").agents.len(), 0);
+    let snapshot = store.snapshot().expect("snapshot");
+    assert_eq!(snapshot.teams.len(), 1, "the team is active with its lead");
+    assert_eq!(snapshot.rows.len(), 1, "the member has no role now");
+    assert_eq!(snapshot.rows[0].agent_id, lead);
+}
+
+#[test]
+fn a_restore_keeps_the_status_stopped_and_every_hold_of_the_agent() {
+    let shared = database();
+    let (lead, member, team_id) = lead_with_member(&shared);
+    let store = repository(&shared);
+    HoldRepository::new(Arc::clone(&shared))
+        .save_hold(&Hold {
+            scope: HoldScope::Agent(member),
+            set_by: HoldSetter::User,
+            since: Timestamp::from_unix_millis(CREATED_AT),
+            reason: Some("check first".to_owned()),
+        })
+        .expect("the hold");
+    archive(&shared, &[lead, member], ArchiveSetId::generate());
+    let exclusion = store.tree_exclusion();
+
+    store
+        .write_restore_held(
+            &exclusion,
+            &RestoreWrite {
+                places: vec![
+                    restored_place(lead, Some(Role::Lead), None, Some(team_id)),
+                    restored_place(member, Some(Role::Member), Some(lead), Some(team_id)),
+                ],
+            },
+        )
+        .expect("the restore");
+
+    assert_eq!(hold_count(&shared), 1);
+    let status: String = shared
+        .lock()
+        .expect("database")
+        .query_row(
+            "SELECT status FROM agent_agents WHERE id = ?1",
+            params![member.as_uuid_text()],
+            |row| row.get(0),
+        )
+        .expect("status");
+    assert_eq!(status, "stopped");
 }

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::interfaces::{
     ArchiveStore, ArchiveWrite, ArchivedSnapshot, HierarchyStore, PlaceChangeStore,
-    PlaceChangeWrite, TeamNameStore, TreeExclusion, TreeSnapshot,
+    PlaceChangeWrite, RestoreWrite, TeamNameStore, TreeExclusion, TreeSnapshot,
 };
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::{Role, TeamName};
@@ -318,6 +318,30 @@ impl ArchiveStore for HierarchyRepository {
             }
             for hold in &write.kept_holds {
                 write_hold(&transaction, hold).map_err(|error| error.to_string())?;
+            }
+            transaction.commit().map_err(|error| error.to_string())
+        })
+    }
+
+    fn write_restore_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        write: &RestoreWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        let places = &self.places;
+        self.locked(|connection| {
+            let transaction = connection
+                .transaction()
+                .map_err(|error| error.to_string())?;
+            for place in &write.places {
+                places.clear_archive_marks(&transaction, place.agent_id)?;
+                places.write_place(
+                    &transaction,
+                    place.agent_id,
+                    place.role,
+                    place.parent_agent_id,
+                    place.team_id,
+                )?;
             }
             transaction.commit().map_err(|error| error.to_string())
         })

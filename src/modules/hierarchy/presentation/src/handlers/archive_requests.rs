@@ -3,14 +3,15 @@
 //! The wire side of `agent.archive` (0044 contract): reading the request,
 //! and the answer of an archive that worked.
 
-use hierarchy_application::{ArchiveOutcome, ArchiveRequest};
-use hierarchy_domain::{ArchiveSet, TeamId};
+use hierarchy_application::{ArchiveOutcome, ArchiveRequest, RestoreOutcome, RestoreRequest};
+use hierarchy_domain::{ArchiveSet, RestoredPlace, TeamId};
 use kernel::AgentId;
 use serde_json::{Map, Value, json};
 
 use super::place_change_requests::kept_json;
 
 pub const AGENT_ARCHIVE: &str = "agent.archive";
+pub const AGENT_RESTORE: &str = "agent.restore";
 
 type Fields = Map<String, Value>;
 
@@ -25,6 +26,31 @@ pub fn read_archive(fields: &Fields) -> Result<ArchiveRequest, String> {
             agent_ids: id_list(fields, "expected_agent_ids", AgentId::from_uuid_text)?,
             temp_ids: id_list(fields, "expected_temp_ids", AgentId::from_uuid_text)?,
             team_ids: id_list(fields, "expected_team_ids", TeamId::from_uuid_text)?,
+        },
+    })
+}
+
+/// Reads one `agent.restore` request. `expected_team_id` is `null` when no
+/// team comes back, and must still be there.
+///
+/// # Errors
+/// The text names the field that is missing or not valid.
+pub fn read_restore(fields: &Fields) -> Result<RestoreRequest, String> {
+    let expected_team = match fields.get("expected_team_id") {
+        None => return Err("expected_team_id is missing".to_owned()),
+        Some(Value::Null) => None,
+        Some(_) => Some(id_field(
+            fields,
+            "expected_team_id",
+            TeamId::from_uuid_text,
+        )?),
+    };
+    Ok(RestoreRequest {
+        agent_id: id_field(fields, "agent_id", AgentId::from_uuid_text)?,
+        expected: ArchiveSet {
+            agent_ids: id_list(fields, "expected_agent_ids", AgentId::from_uuid_text)?,
+            temp_ids: Vec::new(),
+            team_ids: expected_team.into_iter().collect(),
         },
     })
 }
@@ -71,6 +97,29 @@ pub fn archive_json(outcome: &ArchiveOutcome) -> Value {
     })
 }
 
+/// `{ restored: [{ agent_id, role, parent_id, team_id, reason }], team_id }`
+/// (0044 contract).
+#[must_use]
+pub fn restore_json(outcome: &RestoreOutcome) -> Value {
+    json!({
+        "restored": outcome.restored.iter().map(restored_json).collect::<Vec<_>>(),
+        "team_id": outcome.team_id.map(|team| team.as_uuid_text()),
+    })
+}
+
+fn restored_json(place: &RestoredPlace) -> Value {
+    json!({
+        "agent_id": place.agent_id.as_uuid_text(),
+        "role": place.role.map(hierarchy_domain::Role::as_str),
+        "parent_id": place.parent_agent_id.map(|parent| parent.as_uuid_text()),
+        "team_id": place.team_id.map(|team| team.as_uuid_text()),
+        "reason": place.reason.map(|reason| json!({
+            "code": reason.as_str(),
+            "text": reason.text(),
+        })),
+    })
+}
+
 /// The current set of a stale archive, as the `conflict` answer carries it.
 #[must_use]
 pub fn archive_set_json(set: &ArchiveSet) -> Value {
@@ -91,6 +140,8 @@ pub(super) fn agent_texts(agent_ids: &[AgentId]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use hierarchy_domain::NoPlaceReason;
+
     use serde_json::json;
 
     use super::*;
@@ -145,5 +196,53 @@ mod tests {
         .expect_err("a bad entry");
 
         assert_eq!(error, "expected_agent_ids holds an entry that is not valid");
+    }
+
+    #[test]
+    fn a_restore_request_reads_a_null_team_as_no_team() {
+        let agent = AgentId::generate().as_uuid_text();
+
+        let read = read_restore(&fields(&json!({
+            "agent_id": agent,
+            "expected_agent_ids": [agent],
+            "expected_team_id": null,
+        })))
+        .expect("a request");
+
+        assert_eq!(read.expected.team_ids, Vec::<TeamId>::new());
+    }
+
+    #[test]
+    fn a_restore_request_without_the_team_field_names_it() {
+        let agent = AgentId::generate().as_uuid_text();
+
+        let error = read_restore(&fields(&json!({
+            "agent_id": agent,
+            "expected_agent_ids": [agent],
+        })))
+        .expect_err("a missing field");
+
+        assert_eq!(error, "expected_team_id is missing");
+    }
+
+    #[test]
+    fn a_restored_agent_without_a_place_carries_its_reason_code_and_text() {
+        let agent = AgentId::generate();
+        let outcome = RestoreOutcome {
+            restored: vec![RestoredPlace {
+                agent_id: agent,
+                role: None,
+                parent_agent_id: None,
+                team_id: None,
+                reason: Some(NoPlaceReason::LeadNotActive),
+            }],
+            team_id: None,
+        };
+
+        let answer = restore_json(&outcome);
+
+        assert_eq!(answer["restored"][0]["reason"]["code"], "lead_not_active");
+        assert_eq!(answer["restored"][0]["role"], Value::Null);
+        assert_eq!(answer["team_id"], Value::Null);
     }
 }
