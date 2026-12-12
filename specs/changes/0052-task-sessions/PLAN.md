@@ -124,6 +124,15 @@ Reopen with an id that the CLI no longer has (a session deleted outside the offi
 - **D16 Constitution check.** Module boundaries: hierarchy and agent modules meet only through ports that the host implements (`H/bridges/task_bridges.rs`); no new dependency. Public text: program names in code style only, no vendor or internal names. The CLI facts above are recorded with sources; a CLI whose fact fails T1 takes the stated fallback. Builds and tests run one at a time.
 - **D17 Commits.** `per-task`, as for earlier multi-task changes: approval of this plan authorizes one local signed commit per task on `feat/0052-task-sessions`, nothing more. Push and PR need their own go-ahead. One PR, as in 0037; if the owner wants two, T1 to T7 (server) and T8 to T10 (desktop and docs) split cleanly.
 
+## Amendments after T1
+
+Accepted on the owner's behalf on 2026-12-12 (the owner may overturn them), from the T1 findings in the spec's Deviations:
+
+- **A1 `codex` (D8, D9, FR-004).** `codex` writes its session id only at the first submit. Step 2 does not wait for the id: the office submits, then finds the id with `CodexTracking` within 15 seconds after the submit. If the id is not found, the task session is stored with `can_reopen = 0` ("cannot be reopened") and the reason goes into the sender's and the target's action records. The FR-006 retry of D9 covers only a run that fails to start; a `codex` id not found is not retried, because the task is already submitted.
+- **A2 `opencode` (D11, FR-002 order).** The session exists only after the first input. The office submits first, waits until the session shows in `opencode session list --format json`, then sets the title with `opencode api` and checks it, all within 10 seconds; on failure or time out it records "name kept in the office".
+- **A3 `gemini` (D5, D10).** A `gemini` run that never had a submit has no session that can be reopened, so it is used only by D5 (the task is submitted right away). The presence check reads the chats folder (`<GEMINI_CLI_HOME or home>/.gemini/tmp/*/chats/session-*.jsonl`, first line `sessionId`) and never runs `gemini --list-sessions`, which sends a model request and deletes empty sessions.
+- **A4 `codex` archived sessions (D10).** A `rollout-` file only in `archived_sessions/` counts as Missing, because `codex resume` on it stops at a confirm prompt.
+
 ## Scope
 
 In: D1 to D17, the tests named per task, the living spec merge, and the archive move at ship.
