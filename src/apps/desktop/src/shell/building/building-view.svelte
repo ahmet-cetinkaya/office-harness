@@ -5,13 +5,17 @@
   A desk opens or selects an agent in the agent region and embeds no terminal.
 -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import AgentSearch from "$shared/ui/agent-search.svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { AgentFormDialog, type OfficeStore } from "../../modules/agent";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
-  import type { OfficeStyle } from "../../modules/notification";
+  import {
+    currentSceneCheck,
+    type OfficeStyle,
+    type SceneCheck,
+  } from "../../modules/notification";
   import {
     effectiveChoice,
     projectNameOf,
@@ -29,6 +33,14 @@
   import FloorView from "./floor.svelte";
   import IsometricBuilding from "./isometric/isometric-building.svelte";
   import { isometricLayout } from "./isometric/isometric-layout";
+  import SceneCheckCanvas from "./isometric/scene-check-canvas.svelte";
+  import {
+    nextSceneState,
+    sceneStateAtStart,
+    type SceneEvent,
+    type SceneState,
+    type UnavailableReason,
+  } from "./isometric/scene-state";
   import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
   import OfficeStyleControl from "./office-style-control.svelte";
   import { revealDesk } from "./show-floor";
@@ -56,6 +68,17 @@
     onOfficeStyle: (style: OfficeStyle) => void;
     /** False until the stored last view is read, so the style is not known yet. */
     isLastViewRestored: boolean;
+    /** The stored result of the scene's speed check, or null (0051/FR-006). */
+    sceneCheck: SceneCheck | null;
+    /** The version of the running app, or null until it is read. */
+    appVersion: string | null;
+    onSceneCheck: (check: SceneCheck) => void;
+    /**
+     * Whether this computer shows the scene, or null before the first show.
+     * The window keeps it across views, so a loss of this session holds
+     * until "Try again" (0051/FR-005).
+     */
+    sceneState: SceneState | null;
   }
 
   let {
@@ -71,6 +94,10 @@
     officeStyle,
     onOfficeStyle,
     isLastViewRestored,
+    sceneCheck,
+    appVersion,
+    onSceneCheck,
+    sceneState = $bindable(),
     searchText = $bindable(),
   }: Props = $props();
 
@@ -127,25 +154,79 @@
     );
     return [...lead, ...members];
   }
-  // The Isometric style shows once the stored style is read, and gives way
-  // to the Flat style when its scene cannot start (0051/FR-005).
+  // The Isometric style shows once the stored style and the app version are
+  // read, after a speed check of this computer, and gives way to the Flat
+  // style with a notice when the scene is not available (0051/FR-005, D8).
+  const SCENE_NOTICES: Record<UnavailableReason, string> = {
+    cannot_start:
+      "The isometric view is not available: it cannot start on this computer.",
+    too_slow:
+      "The isometric view is not available: this computer draws it too slowly.",
+    lost: "The isometric view is not available: its drawing stopped.",
+  };
   let buildingWidth = $state(0);
-  let hasSceneFailed = $state(false);
-  function showFlatAfterSceneFailure(error: unknown): void {
-    console.warn("office-harness could not draw the isometric office:", error);
-    hasSceneFailed = true;
+  const isIsometricChosen = $derived(
+    isLastViewRestored && officeStyle === "isometric" && appVersion !== null,
+  );
+  $effect(() => {
+    if (!isIsometricChosen || appVersion === null || sceneState !== null)
+      return;
+    sceneState = sceneStateAtStart(
+      currentSceneCheck(
+        untrack(() => sceneCheck),
+        appVersion,
+      ),
+    );
+  });
+  function onSceneEvent(event: SceneEvent): void {
+    if (sceneState === null) return;
+    const step = nextSceneState(sceneState, event);
+    sceneState = step.state;
+    if (step.outcome !== null && appVersion !== null) {
+      onSceneCheck({ ...step.outcome, app_version: appVersion });
+    }
+  }
+  // The scene and its check report here; a failure carries its error.
+  function onSceneReport(event: SceneEvent, error?: unknown): void {
+    if (error !== undefined) {
+      console.warn(
+        "office-harness could not draw the isometric office:",
+        event,
+        error,
+      );
+    }
+    onSceneEvent(event);
   }
   const isIsometric = $derived(
-    isLastViewRestored && officeStyle === "isometric" && !hasSceneFailed,
+    isIsometricChosen && sceneState?.kind === "available",
   );
+  const isCheckingScene = $derived(
+    isIsometricChosen && sceneState?.kind === "preparing",
+  );
+  const sceneNotice = $derived(
+    isIsometricChosen && sceneState?.kind === "unavailable"
+      ? SCENE_NOTICES[sceneState.reason]
+      : null,
+  );
+  // The notice is said once each time it shows.
+  $effect(() => {
+    const notice = sceneNotice;
+    if (notice !== null) untrack(() => onannounce(notice));
+  });
   const isometric = $derived(
-    isIsometric
+    isIsometric || isCheckingScene
       ? isometricLayout({ building, width: buildingWidth, floorAreaHeight })
       : null,
   );
+  const checkViewHeight = $derived(
+    isometric === null
+      ? 0
+      : Math.max(0, Math.min(floorAreaHeight - headerHeight, isometric.height)),
+  );
   const floorRows = $derived(
-    isometric?.rows ??
-      building.floors.map(rowsOf).filter((rows) => rows.length > 0),
+    isIsometric && isometric !== null
+      ? isometric.rows
+      : building.floors.map(rowsOf).filter((rows) => rows.length > 0),
   );
   const shownDeskIds = $derived(floorRows.flat(2));
 
@@ -358,25 +439,40 @@
           </Button>
         </div>
       {/if}
+      {#if sceneNotice !== null}
+        <div class="flex flex-wrap items-center gap-3" data-scene-notice>
+          <p class="text-fg">{sceneNotice}</p>
+          <Button variant="secondary" onclick={() => onSceneEvent("try-again")}>
+            Try again
+          </Button>
+        </div>
+      {:else if isCheckingScene}
+        <p class="text-mut" data-scene-preparing>Preparing the scene.</p>
+      {/if}
       <div
-        class="flex flex-col gap-5"
+        class="relative flex flex-col gap-5"
         bind:clientWidth={buildingWidth}
         {onfocusout}
       >
-        {#if isometric !== null}
-          <IsometricBuilding
-            layout={isometric}
-            {headerHeight}
-            {floorAreaHeight}
-            {factsOf}
-            {selectedAgentId}
-            {tabStopAgentId}
-            onkey={ondeskkey}
-            {onopen}
-            onfocusdesk={ondeskfocus}
-            oncreateagent={() => (isCreatingAgent = true)}
-            onfailure={showFlatAfterSceneFailure}
-          />
+        {#if isIsometric && isometric !== null}
+          <!-- An error while the overlay renders shows the Flat style (0051/D8). -->
+          <svelte:boundary
+            onerror={(error) => onSceneReport("draw-failed", error)}
+          >
+            <IsometricBuilding
+              layout={isometric}
+              {headerHeight}
+              {floorAreaHeight}
+              {factsOf}
+              {selectedAgentId}
+              {tabStopAgentId}
+              onkey={ondeskkey}
+              {onopen}
+              onfocusdesk={ondeskfocus}
+              oncreateagent={() => (isCreatingAgent = true)}
+              onfailure={onSceneReport}
+            />
+          </svelte:boundary>
         {:else}
           {#each building.floors as floor (floor.id)}
             <FloorView
@@ -393,6 +489,14 @@
               oncreateagent={() => (isCreatingAgent = true)}
             />
           {/each}
+        {/if}
+        {#if isCheckingScene && isometric !== null && buildingWidth > 0 && checkViewHeight > 0}
+          <SceneCheckCanvas
+            layout={isometric}
+            width={buildingWidth}
+            height={checkViewHeight}
+            onresult={onSceneReport}
+          />
         {/if}
       </div>
     {/if}

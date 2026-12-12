@@ -1,7 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { createTauriCoreClient, setWindowTitleCount } from "./core/api";
+  import {
+    createTauriCoreClient,
+    readAppVersion,
+    setWindowTitleCount,
+  } from "./core/api";
   import { loadShortcuts } from "./core/shortcuts";
   import {
     createConnectionStore,
@@ -44,6 +48,7 @@
   import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
+  import type { SceneState } from "./shell/building/isometric/scene-state";
   import { createLastViewWriter } from "./shell/last-view-writer";
   import { restoreLastView } from "./shell/restore-last-view";
   import { createShowOpenedAgent } from "./shell/show-opened-agent";
@@ -80,6 +85,18 @@
   }
 
   const lastView = createLastViewWriter(client);
+  // The scene's speed check holds for one app version (0051/FR-006). An
+  // unknown version stores no result that a later start can use, so the
+  // check runs at each start.
+  const UNKNOWN_APP_VERSION = "";
+  let appVersion = $state<string | null>(null);
+  // Whether this computer shows the scene; the window keeps it across views,
+  // so a loss of this session holds until "Try again" (0051/FR-005).
+  let sceneState = $state<SceneState | null>(null);
+  readAppVersion().then(
+    (version) => (appVersion = version),
+    () => (appVersion = UNKNOWN_APP_VERSION),
+  );
   let isLastViewRestoring = false;
   let isLastViewRestored = $state(false);
   $effect(() => {
@@ -296,6 +313,10 @@
       officeStyle={windowStore.state.officeStyle}
       onOfficeStyle={windowStore.setOfficeStyle}
       {isLastViewRestored}
+      sceneCheck={windowStore.state.sceneCheck}
+      {appVersion}
+      onSceneCheck={windowStore.setSceneCheck}
+      bind:sceneState
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "agents"}
