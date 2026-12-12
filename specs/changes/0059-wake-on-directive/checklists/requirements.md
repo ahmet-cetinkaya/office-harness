@@ -45,7 +45,7 @@ Round 1 (spec writer). Findings fixed in place:
 - **The 10-minute limit could withdraw an entry during a slow wake.** FR-003 now counts it from the wake result `continued` or `new session`; SC-008 tests it.
 - **A sleep that fails left entries waiting for a wake that never comes.** FR-002 now delivers them under 0012 when the receiver does not become asleep.
 - **Idle sleep off with agents still asleep.** It was unclear whether a directive wakes them. A3 and a Clarifications line now say yes; PB-6 keeps the rule that the office puts nothing to sleep while idle sleep is off.
-- **A server stop between acceptance and the wake.** An automatic wake at the next start would break 0018/PB-1. PB-1 and Edge cases now say that the office starts nothing at a server start, and the kept entries wait under 0058/FR-007.
+- **A server stop between acceptance and the wake.** An automatic wake at the next start would break 0018/PB-1. PB-1 and Edge cases now say that the office starts nothing at a server start, and the kept entries wait under 0063/FR-002.
 - **Wake all could start agents that went to sleep after the confirm, or wake ones already awake.** FR-005 now wakes only agents still asleep at the confirm and skips the others with the reason; an agent that goes to sleep later is not part of that use.
 
 Round 2 (independent advisor read). Findings fixed in place:
@@ -60,12 +60,12 @@ Round 2 (independent advisor read). Findings fixed in place:
 - **Other wakes during a wake on directive.** FR-001 now says that a schedule run, the person's Wake, or an answer (0055) starts no wake and joins the waiting entries, and that the person's Wake shows that wake's result. 0025/FR-010 would have woken the target a second time, so it is a MODIFIED entry that joins the running wake and records the run result under 0025/FR-009; the schedule edge case now gives the run results.
 - **US1 scenario 6 assumed the continued task session takes the new task.** A continued run is not a run with no input under 0052/FR-002, so the task for T-3 opens a new task session that holds none of the conversation of T-2. A8 says that the task-directive rows apply once 0052 has shipped.
 - **SC-003 and SC-007 broke the rate limits** (3 directives per target per 60 seconds, one waiting report per sender). SC-003 now uses 3 directives and 2 reports; SC-007 uses 1 directive per round in 10 rounds. SC-001 and SC-002 now send one entry to each receiver.
-- **Kept entries across a server end.** FR-003 now counts no time toward the 10-minute limit for a receiver that was asleep or being woken until a later wake succeeds, and applies the 24 hours of 0058/FR-007. An edge case says which actions make that wake.
+- **Kept entries across a server end.** FR-003 now counts no time toward the 10-minute limit for a receiver that was asleep or being woken until a later wake succeeds, and applies the 24 hours of 0063/FR-002. An edge case says which actions make that wake.
 - **A failed wake gave no notification.** FR-004 now notifies the person once per receiver until a wake of it succeeds, as 0025/FR-011 does, with no second notification when 0013/FR-005 or 0019/FR-005 already notified.
 - **SC-008 did not test the upper bound.** It now also requires that 5 of 5 entries that cannot be typed are withdrawn between 10 and 11 minutes after the wake result.
 - **Wake all details.** FR-005 now places the action beside "Resume interrupted" or in its place, keeps the confirm list current and wakes the agents it lists at the confirm, wakes agents with no role after the CEO in name order, announces one summary, and handles a failed request (US3 scenarios 4 and 6). The User experience states focus after Confirm, Cancel, and close.
 - **Smaller text fixes.** A5 includes the check period; FR-001 cites the rate limits by id (0007/FR-007, 0015/FR-006); FR-004 records withdrawals as the rules of each entry kind do (0012/FR-005, 0015/FR-009, 0058/FR-003).
-- **Final 0058 and 0055 texts.** Context now says that a wake is not a start under the 0058 term "runs again", that the wait reasons are open to later changes, and that 0055 modifies 0018/FR-002 (d); PB-1 cites 0058/PB-7 (a kept entry starts and wakes no agent).
+- **Final 0058 and 0055 texts.** Context now says that a wake is not a start under the 0058 term "runs again", that the wait reasons are open to later changes, and that 0055 modifies 0018/FR-002 (d); PB-1 cites 0063/PB-2 (a kept entry starts and wakes no agent).
 
 Gate round (independent review). Findings fixed in place:
 
