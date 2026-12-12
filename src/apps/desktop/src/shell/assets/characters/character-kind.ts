@@ -19,11 +19,17 @@ export type ArtKind = CharacterKind | typeof PLACEHOLDER_KIND;
 
 const GENERAL_KIND: CharacterKind = "general";
 const SVG_START = "<svg";
+/** A program that shows the kind of the program it follows (0065/FR-001). */
+const KIND_OF_SUCCESSOR = new Map<string, CharacterKind>([["agy", "gemini"]]);
 
 /** The kind of the program that `command` runs: its basename, any case. */
 export function characterKindOf(command: string): CharacterKind {
   const program = programOf(command).toLowerCase();
-  return CHARACTER_KINDS.find((kind) => kind === program) ?? GENERAL_KIND;
+  return (
+    KIND_OF_SUCCESSOR.get(program) ??
+    CHARACTER_KINDS.find((kind) => kind === program) ??
+    GENERAL_KIND
+  );
 }
 
 export interface CharacterArt {

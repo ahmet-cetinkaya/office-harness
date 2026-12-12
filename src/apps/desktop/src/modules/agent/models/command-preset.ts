@@ -18,7 +18,7 @@ export const CUSTOM_PRESET: CommandPreset = {
 export const COMMAND_PRESETS: readonly CommandPreset[] = [
   { id: "claude", label: "Claude Code", program: "claude" },
   { id: "codex", label: "Codex", program: "codex" },
-  { id: "gemini", label: "Gemini CLI", program: "gemini" },
+  { id: "antigravity", label: "Antigravity CLI", program: "agy" },
   { id: "opencode", label: "OpenCode", program: "opencode" },
   { id: "aider", label: "Aider", program: "aider" },
   CUSTOM_PRESET,

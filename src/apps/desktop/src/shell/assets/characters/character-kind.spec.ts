@@ -37,6 +37,17 @@ describe("character kind of a command", () => {
 
   test("a folder that is named like a kind does not count", () => {
     expect(characterKindOf("/opt/claude/run")).toBe("general");
+    expect(characterKindOf("/opt/agy/run")).toBe("general");
+  });
+
+  test.each([
+    "agy",
+    "agy --flag",
+    "/home/user/.local/bin/agy",
+    "AGY",
+    "gemini",
+  ])("%s shows the kind of gemini (0065/SC-002)", (command) => {
+    expect(characterKindOf(command)).toBe("gemini");
   });
 });
 

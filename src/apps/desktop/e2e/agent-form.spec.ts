@@ -18,7 +18,7 @@ const DOCS: Project = {
 const PRESET_LABELS = [
   "Claude Code",
   "Codex",
-  "Gemini CLI",
+  "Antigravity CLI",
   "OpenCode",
   "Aider",
   "Custom",
@@ -134,6 +134,15 @@ test.describe("command presets", () => {
     expect(await createdAgent(page)).toMatchObject({
       command: "codex --model m1",
     });
+  });
+
+  test("Antigravity CLI starts agy (0065/SC-001)", async ({ page }) => {
+    const dialog = await openForm(page);
+    await chooseOption(dialog.getByLabel("Command preset"), {
+      label: "Antigravity CLI",
+    });
+
+    expect(await createdAgent(page)).toMatchObject({ command: "agy" });
   });
 
   test("a pasted full command does not repeat the program", async ({
