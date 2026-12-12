@@ -1,0 +1,4385 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Isometric style design copy</title>
+    <!--
+      The design copy of the Isometric style (0051/D13): mockup B, the warm
+      office. It fixes the room look, the furniture, and the character shapes.
+      One change from this drawing: the view is straight from the front and
+      above at one fixed tilt, so the rooms do not slant to the side, and the
+      desks stand in a grid whose column count follows the width and whose
+      rows grow downward (OD-2).
+    -->
+    <style>
+      :root {
+        --bg: #f3f3f2;
+        --s1: #ebebea;
+        --s2: #dcdcda;
+        --card: #fff;
+        --line: #7a7a7a;
+        --hair: #d6d6d4;
+        --fg: #1c1c1c;
+        --mut: #5c5c5c;
+        --acc: #8a5300;
+        --acc-ink: #fff;
+        --pri: #1a58c4;
+        --pri-ink: #fff;
+        --foc: #1c1c1c;
+        --plate: #fff;
+        --plate-line: #b8b8b6;
+        --ok: #25783f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          12.5px/1.45 Inter,
+          system-ui,
+          "Segoe UI",
+          "Noto Sans",
+          Arial,
+          sans-serif;
+        width: 1440px;
+      }
+      .window {
+        width: 1440px;
+        height: 900px;
+        position: relative;
+        overflow: hidden;
+        background: var(--card);
+        border-bottom: 1px solid var(--hair);
+      }
+      .top {
+        height: 60px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 0 16px;
+        border-bottom: 1px solid var(--hair);
+        background: var(--card);
+        position: relative;
+        z-index: 50;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 8px 0 0;
+      }
+      .field {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--mut);
+      }
+      .btn {
+        font: inherit;
+        font-size: 13px;
+        color: var(--fg);
+        background: var(--s1);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 5px 11px;
+        cursor: pointer;
+      }
+      .btn kbd {
+        font:
+          11px ui-monospace,
+          monospace;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 0 4px;
+        margin-left: 6px;
+        background: var(--card);
+      }
+      .search {
+        font: inherit;
+        font-size: 13px;
+        width: 240px;
+        padding: 5px 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: #fff;
+        color: var(--fg);
+      }
+      .spacer {
+        flex: 1;
+      }
+      .seg {
+        display: flex;
+        align-items: center;
+        gap: 0;
+      }
+      .seg .lbl {
+        margin-right: 8px;
+        color: var(--mut);
+      }
+      .seg label {
+        font-size: 13px;
+        padding: 5px 12px;
+        border: 1px solid var(--line);
+        margin-left: -1px;
+        cursor: pointer;
+        background: var(--card);
+      }
+      .seg label:first-of-type {
+        border-radius: 6px 0 0 6px;
+      }
+      .seg label:last-of-type {
+        border-radius: 0 6px 6px 0;
+      }
+      .seg label.on {
+        background: var(--pri);
+        color: var(--pri-ink);
+        border-color: var(--pri);
+        font-weight: 600;
+      }
+      .seg input {
+        margin: 0 4px 0 0;
+        vertical-align: -1px;
+      }
+      .scroll {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 60px;
+        bottom: 0;
+        overflow: hidden;
+        background: var(--bg);
+      }
+      .canvas {
+        position: relative;
+        margin: 0 0 0 24px;
+        width: 1380px;
+        padding-top: 0;
+      }
+      .canvas .floor {
+        margin-top: 12px;
+      }
+      .track {
+        position: absolute;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        width: 10px;
+        background: var(--s1);
+      }
+      .thumb {
+        margin: 60px 2px;
+        height: 300px;
+        border-radius: 5px;
+        background: #c4c4c2;
+      }
+      .floor {
+        position: absolute;
+        z-index: 1;
+      }
+      .room {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      .flabel {
+        position: absolute;
+        left: 6px;
+        top: 8px;
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 20px;
+        background: var(--plate);
+        border: 1px solid var(--plate-line);
+        border-radius: 5px;
+        padding: 1px 9px;
+        color: var(--fg);
+      }
+      .olabel {
+        position: absolute;
+        left: 96px;
+        top: var(--olt, 255px);
+        font-size: 12px;
+        line-height: 16px;
+        color: var(--mut);
+        background: var(--plate);
+        border: 1px solid var(--plate-line);
+        border-radius: 4px;
+        padding: 0 6px;
+      }
+      .pinned {
+        position: absolute;
+        left: 8px;
+        top: 34px;
+        font-size: 12px;
+        line-height: 14px;
+        color: var(--mut);
+      }
+      .unit {
+        position: absolute;
+        width: 160px;
+        height: 150px;
+      }
+      .desk {
+        all: unset;
+        display: block;
+        position: relative;
+        width: 160px;
+        height: 150px;
+        cursor: pointer;
+        border-radius: 8px;
+      }
+      .art {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: block;
+      }
+      .plate {
+        position: absolute;
+        left: 50%;
+        top: 116px;
+        transform: translateX(-50%);
+        min-width: 91px;
+        height: 34px;
+        width: max-content;
+        max-width: 152px;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--plate-line);
+        border-radius: 5px;
+        padding: 0 8px;
+        background: var(--plate);
+        color: var(--fg);
+        text-align: left;
+        line-height: 16px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .l1 {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        font:
+          600 12px/16px "JetBrains Mono",
+          "DejaVu Sans Mono",
+          ui-monospace,
+          monospace;
+        padding-top: 0;
+      }
+      .l1 .nm {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .l2 {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        font-size: 12px;
+        line-height: 16px;
+      }
+      .sel .plate {
+        background: var(--pri);
+        color: var(--pri-ink);
+        border-color: var(--pri);
+      }
+      .need .plate {
+        outline: 2px dashed var(--acc);
+        outline-offset: 2px;
+      }
+      .need .l2 {
+        color: var(--acc);
+        font-weight: 600;
+      }
+      .need.sel .l2 {
+        color: inherit;
+      }
+      .foc {
+        outline: 3px solid var(--foc);
+        outline-offset: -1px;
+        background: rgba(255, 255, 255, 0.45);
+        box-shadow: 0 0 0 5px #fff;
+      }
+      .card {
+        position: absolute;
+        left: 70px;
+        top: 156px;
+        width: 262px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 10px 12px;
+        font-size: 13px;
+        line-height: 18px;
+        z-index: 60;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .card p {
+        margin: 0;
+      }
+      .card .m,
+      .card span {
+        color: var(--mut);
+      }
+      .card .need-t {
+        color: var(--acc);
+        font-weight: 600;
+      }
+      .states {
+        padding: 16px 24px 24px;
+        background: var(--bg);
+      }
+      .states h2 {
+        font-size: 15px;
+        margin: 0 0 10px;
+      }
+      .row {
+        display: flex;
+        gap: 24px;
+      }
+      figure {
+        margin: 0;
+      }
+      figcaption {
+        font-weight: 600;
+        margin-bottom: 6px;
+      }
+      .flatframe {
+        position: relative;
+        width: 690px;
+        height: 330px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--bg);
+      }
+      .flatroom {
+        position: absolute;
+        inset: 0;
+        background: var(--flatfloor, #e6e5e2);
+      }
+      .flatroom::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        height: 110px;
+        background: var(--flatwall, #efeeeb);
+        border-bottom: 1px solid var(--plate-line);
+      }
+      .banner {
+        position: absolute;
+        left: 50%;
+        top: 14px;
+        transform: translateX(-50%);
+        width: max-content;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 14px 20px;
+        font-size: 14px;
+        text-align: center;
+        max-width: 520px;
+        z-index: 500;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        align-items: center;
+      }
+      .banner p {
+        margin: 0;
+      }
+      .spin {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border: 2px solid var(--mut);
+        border-top-color: transparent;
+        border-radius: 50%;
+        margin-right: 8px;
+        vertical-align: -1px;
+      }
+      .banner:has(.spin) {
+        flex-direction: row;
+      }
+      :root {
+        --flatfloor: #e3c8a0;
+        --flatwall: #f3e6cf;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="window">
+      <header class="top">
+        <h1>Office</h1>
+        <label class="field"
+          >Project
+          <button type="button" class="btn sel-btn">
+            All projects <span aria-hidden="true">&#9662;</span>
+          </button></label
+        >
+        <input
+          class="search"
+          type="search"
+          placeholder="Search agents"
+          aria-label="Search agents"
+        />
+        <span class="spacer"></span>
+        <div class="seg" role="radiogroup" aria-label="Style">
+          <span class="lbl">Style</span>
+          <label class="on"
+            ><input type="radio" name="style" checked /> Isometric</label
+          ><label><input type="radio" name="style" /> Flat</label>
+        </div>
+        <button type="button" class="btn next">
+          Next waiting <kbd>N</kbd>
+        </button>
+      </header>
+      <div class="scroll" data-building-view>
+        <div class="canvas" style="height: 1133px">
+          <section
+            class="floor"
+            data-top="0"
+            aria-label="Floor CEO"
+            style="top: 0px; left: 324px; width: 760px; height: 212px"
+          >
+            <svg
+              class="room"
+              width="760"
+              height="204"
+              viewBox="0 0 760 204"
+              aria-hidden="true"
+            >
+              <polygon points="0,190 670,190 670,202 0,202" fill="#a98660" />
+              <polygon points="90,0 90,60 0,190 0,130" fill="#e6d3b6" />
+              <rect x="90" y="0" width="670" height="60" fill="#f3e6cf" />
+              <rect
+                x="240"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="307"
+                y1="8"
+                x2="307"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="373"
+                y1="8"
+                x2="373"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M244 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="236" y="46" width="208" height="5" fill="#a98660" />
+              <rect x="610" y="54" width="70" height="5" fill="#8a6446" />
+              <rect x="616" y="30" width="7" height="24" fill="#c46a4a" />
+              <rect x="625" y="33" width="7" height="21" fill="#4f7fa8" />
+              <rect x="634" y="36" width="7" height="18" fill="#d8b24a" />
+              <rect x="643" y="30" width="7" height="24" fill="#6a9a6f" />
+              <rect x="652" y="33" width="7" height="21" fill="#9a6aa8" />
+              <rect x="661" y="36" width="7" height="18" fill="#c46a4a" />
+              <polygon points="90,60 760,60 670,190 0,190" fill="#e3c8a0" />
+              <line
+                x1="150"
+                y1="60"
+                x2="60"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="210"
+                y1="60"
+                x2="120"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="270"
+                y1="60"
+                x2="180"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="330"
+                y1="60"
+                x2="240"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="390"
+                y1="60"
+                x2="300"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="450"
+                y1="60"
+                x2="360"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="510"
+                y1="60"
+                x2="420"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="570"
+                y1="60"
+                x2="480"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="630"
+                y1="60"
+                x2="540"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="690"
+                y1="60"
+                x2="600"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="750"
+                y1="60"
+                x2="660"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="810"
+                y1="60"
+                x2="720"
+                y2="190"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <polygon
+                points="64,185 604,185 686,65 146,65"
+                fill="#cfa982"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="604,185 604,139 686,19 686,65"
+                fill="rgba(160,200,215,.25)"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="146,65 146,19 686,19 686,65"
+                fill="rgba(160,200,215,.25)"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <g transform="translate(630 100) scale(1)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+            </svg>
+            <h2 class="flabel">CEO</h2>
+            <span class="olabel">CEO office</span
+            ><span class="pinned">CEO · pinned</span
+            ><style>
+              .floor:first-child .olabel {
+                --olt: 170px;
+              }
+            </style>
+            <div class="unit" style="left: 276px; top: 42px; z-index: 152">
+              <button class="desk" type="button" aria-label="summit">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#b08a2c"
+                      />
+                      <g>
+                        <path
+                          d="M17 19C17 8 24 6 32 6s15 2 15 13z"
+                          fill="#5b4a22"
+                        />
+                        <rect
+                          x="15"
+                          y="18"
+                          width="34"
+                          height="3"
+                          rx="1.5"
+                          fill="#3a2f14"
+                        />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#d8b24a"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#b08a2c"
+                        stroke="none"
+                      />
+                    </g>
+                    <circle
+                      cx="25"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                    <circle
+                      cx="39"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect
+                    x="66"
+                    y="82"
+                    width="26"
+                    height="2"
+                    fill="#f4e9a8"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"
+                    ><span class="nm">summit</span> <span>CEO</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="5" cy="5" r="4" /></svg
+                    >working</span
+                  ></span
+                >
+              </button>
+            </div>
+          </section>
+          <section
+            class="floor"
+            data-top="226"
+            aria-label="Floor 3 · mobile"
+            style="
+              top: 226px;
+              left: 0px;
+              width: 1380px;
+              height: 297px;
+              z-index: 5;
+            "
+          >
+            <svg
+              class="room"
+              width="1380"
+              height="289"
+              viewBox="0 0 1380 289"
+              aria-hidden="true"
+            >
+              <polygon points="0,275 1290,275 1290,287 0,287" fill="#a98660" />
+              <polygon points="90,0 90,60 0,275 0,215" fill="#e6d3b6" />
+              <rect x="90" y="0" width="1290" height="60" fill="#f3e6cf" />
+              <rect
+                x="240"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="307"
+                y1="8"
+                x2="307"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="373"
+                y1="8"
+                x2="373"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M244 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="236" y="46" width="208" height="5" fill="#a98660" />
+              <rect
+                x="570"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="637"
+                y1="8"
+                x2="637"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="703"
+                y1="8"
+                x2="703"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M574 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="566" y="46" width="208" height="5" fill="#a98660" />
+              <rect
+                x="900"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="967"
+                y1="8"
+                x2="967"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="1033"
+                y1="8"
+                x2="1033"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M904 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="896" y="46" width="208" height="5" fill="#a98660" />
+              <rect x="1230" y="54" width="70" height="5" fill="#8a6446" />
+              <rect x="1236" y="30" width="7" height="24" fill="#c46a4a" />
+              <rect x="1245" y="33" width="7" height="21" fill="#4f7fa8" />
+              <rect x="1254" y="36" width="7" height="18" fill="#d8b24a" />
+              <rect x="1263" y="30" width="7" height="24" fill="#6a9a6f" />
+              <rect x="1272" y="33" width="7" height="21" fill="#9a6aa8" />
+              <rect x="1281" y="36" width="7" height="18" fill="#c46a4a" />
+              <rect
+                x="610"
+                y="8"
+                width="44"
+                height="32"
+                fill="#f7efe0"
+                stroke="#8a6446"
+                stroke-width="3"
+              />
+              <path d="M616 36l12-14 8 8 8-6 6 12z" fill="#7ea58a" />
+              <polygon points="90,60 1380,60 1290,275 0,275" fill="#e3c8a0" />
+              <line
+                x1="150"
+                y1="60"
+                x2="60"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="210"
+                y1="60"
+                x2="120"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="270"
+                y1="60"
+                x2="180"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="330"
+                y1="60"
+                x2="240"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="390"
+                y1="60"
+                x2="300"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="450"
+                y1="60"
+                x2="360"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="510"
+                y1="60"
+                x2="420"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="570"
+                y1="60"
+                x2="480"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="630"
+                y1="60"
+                x2="540"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="690"
+                y1="60"
+                x2="600"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="750"
+                y1="60"
+                x2="660"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="810"
+                y1="60"
+                x2="720"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="870"
+                y1="60"
+                x2="780"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="930"
+                y1="60"
+                x2="840"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="990"
+                y1="60"
+                x2="900"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1050"
+                y1="60"
+                x2="960"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1110"
+                y1="60"
+                x2="1020"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1170"
+                y1="60"
+                x2="1080"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1230"
+                y1="60"
+                x2="1140"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1290"
+                y1="60"
+                x2="1200"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1350"
+                y1="60"
+                x2="1260"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1410"
+                y1="60"
+                x2="1320"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <polygon
+                points="44,266 274,266 356,69 126,69"
+                fill="#cfa982"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="274,266 274,220 356,23 356,69"
+                fill="rgba(160,200,215,.25)"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="126,69 126,23 356,23 356,69"
+                fill="rgba(160,200,215,.25)"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="367,258 907,258 981,82 441,82"
+                fill="#b9a07f"
+                opacity=".45"
+              />
+              <g transform="translate(1250 104) scale(1.1)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+              <g transform="translate(114 90) scale(0.9)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+              <g transform="translate(1190 251) scale(0.85)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+            </svg>
+            <h2 class="flabel">3 · mobile</h2>
+            <span class="olabel">Lead office</span>
+            <div class="unit" style="left: 97px; top: 100px; z-index: 210">
+              <button class="desk" type="button" aria-label="quartz">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#8f72b5"
+                      />
+                      <g>
+                        <path d="M32 12V5" fill="none" />
+                        <circle cx="32" cy="4" r="2.8" fill="#e6d8f5" />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#b69ad8"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#8f72b5"
+                        stroke="none"
+                      />
+                    </g>
+                    <circle
+                      cx="25"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                    <circle
+                      cx="39"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect
+                    x="66"
+                    y="82"
+                    width="26"
+                    height="2"
+                    fill="#f4e9a8"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"
+                    ><span class="nm">quartz</span> <span>lead</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="5" cy="5" r="4" /></svg
+                    >working</span
+                  ></span
+                >
+              </button>
+            </div>
+            <div class="unit" style="left: 304px; top: 36px; z-index: 146">
+              <button class="desk sel" type="button" aria-label="pine">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#3f817d"
+                      />
+                      <g>
+                        <path d="M19 18L21 5l9 8z" fill="#5aa7a3" />
+                        <path d="M45 18L43 5l-9 8z" fill="#5aa7a3" />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#5aa7a3"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#3f817d"
+                        stroke="none"
+                      />
+                    </g>
+                    <circle
+                      cx="25"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                    <circle
+                      cx="39"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect
+                    x="66"
+                    y="82"
+                    width="26"
+                    height="2"
+                    fill="#f4e9a8"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"
+                    ><svg
+                      class="mark"
+                      width="10"
+                      height="10"
+                      viewBox="0 0 12 12"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M2 1l9 5-9 5z" /></svg
+                    ><span class="nm">pine</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="5" cy="5" r="4" /></svg
+                    >working</span
+                  ></span
+                >
+              </button>
+            </div>
+            <div class="unit" style="left: 714px; top: 36px; z-index: 146">
+              <button class="desk" type="button" aria-label="sable">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#8c95a4"
+                      />
+                      <g>
+                        <circle cx="15" cy="28" r="4" fill="#8c95a4" />
+                        <circle cx="49" cy="28" r="4" fill="#8c95a4" />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#b4bcc8"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#8c95a4"
+                        stroke="none"
+                      />
+                    </g>
+                    <path
+                      d="M21 27Q25 31 29 27"
+                      fill="none"
+                      stroke="#1d1d22"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                    <path
+                      d="M35 27Q39 31 43 27"
+                      fill="none"
+                      stroke="#1d1d22"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                    <text
+                      x="46"
+                      y="14"
+                      font-size="13"
+                      font-weight="700"
+                      fill="#4a4a55"
+                      font-family="system-ui,sans-serif"
+                    >
+                      z
+                    </text>
+                    <text
+                      x="52"
+                      y="6"
+                      font-size="9"
+                      font-weight="700"
+                      fill="#4a4a55"
+                      font-family="system-ui,sans-serif"
+                    >
+                      z
+                    </text>
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"><span class="nm">sable</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M7 0.5a4.6 4.6 0 1 0 2.5 7.6A4 4 0 0 1 7 0.5z"
+                      /></svg
+                    >asleep</span
+                  ></span
+                >
+              </button>
+            </div>
+            <div class="unit" style="left: 495px; top: 128px; z-index: 400">
+              <button class="desk foc need" type="button" aria-label="reef">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#835a40"
+                      />
+                      <g><path d="M32 12c-2-5 0-8 4-8" fill="none" /></g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#a8795a"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#835a40"
+                        stroke="none"
+                      />
+                    </g>
+                    <circle
+                      cx="25"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="27" r="2" fill="#1d1d22" />
+                    <circle
+                      cx="39"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="27" r="2" fill="#1d1d22" />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect x="66" y="82" width="26" height="2" fill="#f4e9a8" />
+                  <circle
+                    cx="116"
+                    cy="30"
+                    r="10"
+                    fill="var(--acc)"
+                    stroke="#fff"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    transform="translate(109.5 23.5) scale(0.54)"
+                    fill="var(--acc-ink)"
+                    d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm0 18a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"><span class="nm">reef</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 0.5L9.5 9H0.5z" /></svg
+                    >waiting for input</span
+                  ></span
+                >
+              </button>
+              <div class="card" aria-hidden="true">
+                <p class="cn"><b>reef</b> <span>member</span></p>
+                <p class="m">team mobile</p>
+                <p>waiting for input</p>
+                <p class="need-t">needs you, waiting for input, 4 min</p>
+                <p class="m">Apply the migration to staging? (y/n)</p>
+              </div>
+            </div>
+          </section>
+          <section
+            class="floor"
+            data-top="531"
+            aria-label="Floor 2 · web"
+            style="top: 531px; left: 0px; width: 1380px; height: 297px"
+          >
+            <svg
+              class="room"
+              width="1380"
+              height="289"
+              viewBox="0 0 1380 289"
+              aria-hidden="true"
+            >
+              <polygon points="0,275 1290,275 1290,287 0,287" fill="#a98660" />
+              <polygon points="90,0 90,60 0,275 0,215" fill="#e6d3b6" />
+              <rect x="90" y="0" width="1290" height="60" fill="#f3e6cf" />
+              <rect
+                x="240"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="307"
+                y1="8"
+                x2="307"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="373"
+                y1="8"
+                x2="373"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M244 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="236" y="46" width="208" height="5" fill="#a98660" />
+              <rect
+                x="570"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="637"
+                y1="8"
+                x2="637"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="703"
+                y1="8"
+                x2="703"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M574 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="566" y="46" width="208" height="5" fill="#a98660" />
+              <rect
+                x="900"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="967"
+                y1="8"
+                x2="967"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="1033"
+                y1="8"
+                x2="1033"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M904 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="896" y="46" width="208" height="5" fill="#a98660" />
+              <rect x="1230" y="54" width="70" height="5" fill="#8a6446" />
+              <rect x="1236" y="30" width="7" height="24" fill="#c46a4a" />
+              <rect x="1245" y="33" width="7" height="21" fill="#4f7fa8" />
+              <rect x="1254" y="36" width="7" height="18" fill="#d8b24a" />
+              <rect x="1263" y="30" width="7" height="24" fill="#6a9a6f" />
+              <rect x="1272" y="33" width="7" height="21" fill="#9a6aa8" />
+              <rect x="1281" y="36" width="7" height="18" fill="#c46a4a" />
+              <rect
+                x="610"
+                y="8"
+                width="44"
+                height="32"
+                fill="#f7efe0"
+                stroke="#8a6446"
+                stroke-width="3"
+              />
+              <path d="M616 36l12-14 8 8 8-6 6 12z" fill="#7ea58a" />
+              <polygon points="90,60 1380,60 1290,275 0,275" fill="#e3c8a0" />
+              <line
+                x1="150"
+                y1="60"
+                x2="60"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="210"
+                y1="60"
+                x2="120"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="270"
+                y1="60"
+                x2="180"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="330"
+                y1="60"
+                x2="240"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="390"
+                y1="60"
+                x2="300"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="450"
+                y1="60"
+                x2="360"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="510"
+                y1="60"
+                x2="420"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="570"
+                y1="60"
+                x2="480"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="630"
+                y1="60"
+                x2="540"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="690"
+                y1="60"
+                x2="600"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="750"
+                y1="60"
+                x2="660"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="810"
+                y1="60"
+                x2="720"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="870"
+                y1="60"
+                x2="780"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="930"
+                y1="60"
+                x2="840"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="990"
+                y1="60"
+                x2="900"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1050"
+                y1="60"
+                x2="960"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1110"
+                y1="60"
+                x2="1020"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1170"
+                y1="60"
+                x2="1080"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1230"
+                y1="60"
+                x2="1140"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1290"
+                y1="60"
+                x2="1200"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1350"
+                y1="60"
+                x2="1260"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1410"
+                y1="60"
+                x2="1320"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <polygon
+                points="44,266 274,266 356,69 126,69"
+                fill="#cfa982"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="274,266 274,220 356,23 356,69"
+                fill="rgba(160,200,215,.25)"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="126,69 126,23 356,23 356,69"
+                fill="rgba(160,200,215,.25)"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="367,258 907,258 981,82 441,82"
+                fill="#b9a07f"
+                opacity=".45"
+              />
+              <g transform="translate(1250 104) scale(1.1)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+              <g transform="translate(114 90) scale(0.9)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+              <g transform="translate(1190 251) scale(0.85)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+            </svg>
+            <h2 class="flabel">2 · web</h2>
+            <span class="olabel">Lead office</span>
+            <div class="unit" style="left: 97px; top: 100px; z-index: 210">
+              <button class="desk" type="button" aria-label="umber">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#b08a2c"
+                      />
+                      <g>
+                        <path
+                          d="M17 19C17 8 24 6 32 6s15 2 15 13z"
+                          fill="#5b4a22"
+                        />
+                        <rect
+                          x="15"
+                          y="18"
+                          width="34"
+                          height="3"
+                          rx="1.5"
+                          fill="#3a2f14"
+                        />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#d8b24a"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#b08a2c"
+                        stroke="none"
+                      />
+                    </g>
+                    <path
+                      d="M21 27a4 4 0 0 0 8 0z"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="28.4" r="1.7" fill="#1d1d22" />
+                    <path
+                      d="M20.4 27h9.2"
+                      stroke="#1d1d22"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                    <path
+                      d="M35 27a4 4 0 0 0 8 0z"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="28.4" r="1.7" fill="#1d1d22" />
+                    <path
+                      d="M34.4 27h9.2"
+                      stroke="#1d1d22"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect
+                    x="66"
+                    y="82"
+                    width="26"
+                    height="2"
+                    fill="#f4e9a8"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"
+                    ><span class="nm">umber</span> <span>lead</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M1 5.5l3 3 5-7"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      /></svg
+                    >finished its turn</span
+                  ></span
+                >
+              </button>
+            </div>
+            <div class="unit" style="left: 304px; top: 36px; z-index: 146">
+              <button class="desk need" type="button" aria-label="wren">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#8f72b5"
+                      />
+                      <g>
+                        <path d="M32 12V5" fill="none" />
+                        <circle cx="32" cy="4" r="2.8" fill="#e6d8f5" />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#b69ad8"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#8f72b5"
+                        stroke="none"
+                      />
+                    </g>
+                    <circle
+                      cx="25"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="27" r="2" fill="#1d1d22" />
+                    <circle
+                      cx="39"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="27" r="2" fill="#1d1d22" />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect x="66" y="82" width="26" height="2" fill="#f4e9a8" />
+                  <circle
+                    cx="116"
+                    cy="30"
+                    r="10"
+                    fill="var(--acc)"
+                    stroke="#fff"
+                    stroke-width="1.5"
+                  />
+                  <path
+                    transform="translate(109.5 23.5) scale(0.54)"
+                    fill="var(--acc-ink)"
+                    d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm0 18a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"><span class="nm">wren</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path d="M5 0.5L9.5 9H0.5z" /></svg
+                    >waiting for input</span
+                  ></span
+                >
+              </button>
+            </div>
+            <div class="unit" style="left: 714px; top: 36px; z-index: 146">
+              <button class="desk" type="button" aria-label="tide">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)" opacity="0.55">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#8c95a4"
+                      />
+                      <g>
+                        <circle cx="15" cy="28" r="4" fill="#8c95a4" />
+                        <circle cx="49" cy="28" r="4" fill="#8c95a4" />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#b4bcc8"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#8c95a4"
+                        stroke="none"
+                      />
+                    </g>
+                    <circle
+                      cx="25"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="27" r="2" fill="#1d1d22" />
+                    <circle
+                      cx="39"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="27" r="2" fill="#1d1d22" />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"
+                    ><span class="nm">tide</span> <span>temp</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <rect x="1" y="1" width="8" height="8" /></svg
+                    >stopped</span
+                  ></span
+                >
+              </button>
+            </div>
+            <div class="unit" style="left: 435px; top: 128px; z-index: 238">
+              <button class="desk" type="button" aria-label="yarrow">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#3f817d"
+                      />
+                      <g>
+                        <path d="M19 18L21 5l9 8z" fill="#5aa7a3" />
+                        <path d="M45 18L43 5l-9 8z" fill="#5aa7a3" />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#5aa7a3"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#3f817d"
+                        stroke="none"
+                      />
+                    </g>
+                    <circle
+                      cx="25"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                    <circle
+                      cx="39"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect
+                    x="66"
+                    y="82"
+                    width="26"
+                    height="2"
+                    fill="#f4e9a8"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"><span class="nm">yarrow</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="5" cy="5" r="4" /></svg
+                    >working</span
+                  ></span
+                >
+              </button>
+            </div>
+          </section>
+          <section
+            class="floor"
+            data-top="836"
+            aria-label="Floor 1 · core"
+            style="top: 836px; left: 0px; width: 1380px; height: 297px"
+          >
+            <svg
+              class="room"
+              width="1380"
+              height="289"
+              viewBox="0 0 1380 289"
+              aria-hidden="true"
+            >
+              <polygon points="0,275 1290,275 1290,287 0,287" fill="#a98660" />
+              <polygon points="90,0 90,60 0,275 0,215" fill="#e6d3b6" />
+              <rect x="90" y="0" width="1290" height="60" fill="#f3e6cf" />
+              <rect
+                x="240"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="307"
+                y1="8"
+                x2="307"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="373"
+                y1="8"
+                x2="373"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M244 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="236" y="46" width="208" height="5" fill="#a98660" />
+              <rect
+                x="570"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="637"
+                y1="8"
+                x2="637"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="703"
+                y1="8"
+                x2="703"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M574 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="566" y="46" width="208" height="5" fill="#a98660" />
+              <rect
+                x="900"
+                y="8"
+                width="200"
+                height="38"
+                fill="#cfe3ee"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="967"
+                y1="8"
+                x2="967"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <line
+                x1="1033"
+                y1="8"
+                x2="1033"
+                y2="46"
+                stroke="#8a6f4d"
+                stroke-width="2"
+              />
+              <path d="M904 44l30-18 30 18z" fill="#e8f2f7" />
+              <rect x="896" y="46" width="208" height="5" fill="#a98660" />
+              <rect x="1230" y="54" width="70" height="5" fill="#8a6446" />
+              <rect x="1236" y="30" width="7" height="24" fill="#c46a4a" />
+              <rect x="1245" y="33" width="7" height="21" fill="#4f7fa8" />
+              <rect x="1254" y="36" width="7" height="18" fill="#d8b24a" />
+              <rect x="1263" y="30" width="7" height="24" fill="#6a9a6f" />
+              <rect x="1272" y="33" width="7" height="21" fill="#9a6aa8" />
+              <rect x="1281" y="36" width="7" height="18" fill="#c46a4a" />
+              <rect
+                x="610"
+                y="8"
+                width="44"
+                height="32"
+                fill="#f7efe0"
+                stroke="#8a6446"
+                stroke-width="3"
+              />
+              <path d="M616 36l12-14 8 8 8-6 6 12z" fill="#7ea58a" />
+              <polygon points="90,60 1380,60 1290,275 0,275" fill="#e3c8a0" />
+              <line
+                x1="150"
+                y1="60"
+                x2="60"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="210"
+                y1="60"
+                x2="120"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="270"
+                y1="60"
+                x2="180"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="330"
+                y1="60"
+                x2="240"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="390"
+                y1="60"
+                x2="300"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="450"
+                y1="60"
+                x2="360"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="510"
+                y1="60"
+                x2="420"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="570"
+                y1="60"
+                x2="480"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="630"
+                y1="60"
+                x2="540"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="690"
+                y1="60"
+                x2="600"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="750"
+                y1="60"
+                x2="660"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="810"
+                y1="60"
+                x2="720"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="870"
+                y1="60"
+                x2="780"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="930"
+                y1="60"
+                x2="840"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="990"
+                y1="60"
+                x2="900"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1050"
+                y1="60"
+                x2="960"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1110"
+                y1="60"
+                x2="1020"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1170"
+                y1="60"
+                x2="1080"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1230"
+                y1="60"
+                x2="1140"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1290"
+                y1="60"
+                x2="1200"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1350"
+                y1="60"
+                x2="1260"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <line
+                x1="1410"
+                y1="60"
+                x2="1320"
+                y2="275"
+                stroke="#c7a67c"
+                stroke-width="1"
+              />
+              <polygon
+                points="44,266 274,266 356,69 126,69"
+                fill="#cfa982"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="274,266 274,220 356,23 356,69"
+                fill="rgba(160,200,215,.25)"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="126,69 126,23 356,23 356,69"
+                fill="rgba(160,200,215,.25)"
+                stroke="#8a6f4d"
+                stroke-width="1.5"
+              />
+              <polygon
+                points="367,258 907,258 981,82 441,82"
+                fill="#b9a07f"
+                opacity=".45"
+              />
+              <g transform="translate(1250 104) scale(1.1)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+              <g transform="translate(114 90) scale(0.9)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+              <g transform="translate(1190 251) scale(0.85)">
+                <ellipse
+                  cx="0"
+                  cy="2"
+                  rx="14"
+                  ry="4"
+                  fill="#8a6c55"
+                  opacity=".35"
+                />
+                <polygon points="-10,-18 10,-18 8,0 -8,0" fill="#b8825a" />
+                <ellipse cx="0" cy="-18" rx="10" ry="3" fill="#8a5a3a" />
+                <path
+                  d="M0 -18C-14 -34 -16 -46 -8 -50C-4 -40 0 -30 0 -18z"
+                  fill="#4f8a5b"
+                />
+                <path
+                  d="M0 -18C14 -32 16 -44 9 -50C4 -40 0 -30 0 -18z"
+                  fill="#5f9d6b"
+                />
+                <path
+                  d="M0 -18C-2 -36 2 -46 0 -56C6 -44 6 -30 0 -18z"
+                  fill="#3f7a4d"
+                />
+              </g>
+            </svg>
+            <h2 class="flabel">1 · core</h2>
+            <span class="olabel">Lead office</span>
+            <div class="unit" style="left: 97px; top: 100px; z-index: 210">
+              <button class="desk" type="button" aria-label="zinc">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#835a40"
+                      />
+                      <g><path d="M32 12c-2-5 0-8 4-8" fill="none" /></g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#a8795a"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#835a40"
+                        stroke="none"
+                      />
+                    </g>
+                    <circle
+                      cx="25"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                    <circle
+                      cx="39"
+                      cy="27"
+                      r="4.2"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect
+                    x="66"
+                    y="82"
+                    width="26"
+                    height="2"
+                    fill="#f4e9a8"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"
+                    ><span class="nm">zinc</span> <span>lead</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <circle cx="5" cy="5" r="4" /></svg
+                    >working</span
+                  ></span
+                >
+              </button>
+            </div>
+            <div class="unit" style="left: 304px; top: 36px; z-index: 146">
+              <button class="desk" type="button" aria-label="opal">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#8f72b5"
+                      />
+                      <g>
+                        <path d="M32 12V5" fill="none" />
+                        <circle cx="32" cy="4" r="2.8" fill="#e6d8f5" />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#b69ad8"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#8f72b5"
+                        stroke="none"
+                      />
+                    </g>
+                    <path
+                      d="M21 27Q25 31 29 27"
+                      fill="none"
+                      stroke="#1d1d22"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                    <path
+                      d="M35 27Q39 31 43 27"
+                      fill="none"
+                      stroke="#1d1d22"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                    <text
+                      x="46"
+                      y="14"
+                      font-size="13"
+                      font-weight="700"
+                      fill="#4a4a55"
+                      font-family="system-ui,sans-serif"
+                    >
+                      z
+                    </text>
+                    <text
+                      x="52"
+                      y="6"
+                      font-size="9"
+                      font-weight="700"
+                      fill="#4a4a55"
+                      font-family="system-ui,sans-serif"
+                    >
+                      z
+                    </text>
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"><span class="nm">opal</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M7 0.5a4.6 4.6 0 1 0 2.5 7.6A4 4 0 0 1 7 0.5z"
+                      /></svg
+                    >asleep</span
+                  ></span
+                >
+              </button>
+            </div>
+            <div class="unit" style="left: 435px; top: 128px; z-index: 238">
+              <button class="desk" type="button" aria-label="juniper">
+                <svg
+                  class="art"
+                  viewBox="0 0 160 112"
+                  width="160"
+                  height="112"
+                  aria-hidden="true"
+                >
+                  <ellipse
+                    cx="86"
+                    cy="108"
+                    rx="52"
+                    ry="5"
+                    fill="#6e5a44"
+                    opacity="0.3"
+                  />
+                  <g transform="translate(40 24) scale(1.12)">
+                    <g
+                      stroke="#1d1d22"
+                      stroke-width="1.2"
+                      stroke-linejoin="round"
+                      stroke-linecap="round"
+                    >
+                      <rect
+                        x="21"
+                        y="7"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#b08a2c"
+                      />
+                      <g>
+                        <path
+                          d="M17 19C17 8 24 6 32 6s15 2 15 13z"
+                          fill="#5b4a22"
+                        />
+                        <rect
+                          x="15"
+                          y="18"
+                          width="34"
+                          height="3"
+                          rx="1.5"
+                          fill="#3a2f14"
+                        />
+                      </g>
+                      <rect
+                        x="17"
+                        y="12"
+                        width="30"
+                        height="34"
+                        rx="13"
+                        fill="#d8b24a"
+                      />
+                      <path
+                        d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                        fill="#b08a2c"
+                        stroke="none"
+                      />
+                    </g>
+                    <path
+                      d="M21 27a4 4 0 0 0 8 0z"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="25" cy="28.4" r="1.7" fill="#1d1d22" />
+                    <path
+                      d="M20.4 27h9.2"
+                      stroke="#1d1d22"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                    <path
+                      d="M35 27a4 4 0 0 0 8 0z"
+                      fill="#fff"
+                      stroke="#1d1d22"
+                      stroke-width="1"
+                    />
+                    <circle cx="39" cy="28.4" r="1.7" fill="#1d1d22" />
+                    <path
+                      d="M34.4 27h9.2"
+                      stroke="#1d1d22"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                    />
+                  </g>
+                  <polygon
+                    points="114,94 125,70 125,86 114,110"
+                    fill="#835a37"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <polygon
+                    points="30,94 114,94 125,70 41,70"
+                    fill="#c9935f"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="30"
+                    y="94"
+                    width="84"
+                    height="16"
+                    fill="#9a6a40"
+                    stroke="#6e4f36"
+                    stroke-width="1"
+                  />
+                  <rect
+                    x="64"
+                    y="80"
+                    width="30"
+                    height="7"
+                    rx="2"
+                    fill="#3a3a3a"
+                  />
+                  <rect
+                    x="66"
+                    y="82"
+                    width="26"
+                    height="2"
+                    fill="#f4e9a8"
+                  /></svg
+                ><span class="plate"
+                  ><span class="l1"><span class="nm">juniper</span></span
+                  ><span class="l2"
+                    ><svg
+                      width="10"
+                      height="10"
+                      viewBox="0 0 10 10"
+                      fill="currentColor"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M1 5.5l3 3 5-7"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                      /></svg
+                    >finished its turn</span
+                  ></span
+                >
+              </button>
+            </div>
+          </section>
+        </div>
+        <div class="track"><div class="thumb"></div></div>
+      </div>
+    </div>
+    <section class="states">
+      <h2>Other states</h2>
+      <div class="row">
+        <figure>
+          <figcaption>Preparing the scene</figcaption>
+          <div class="flatframe">
+            <div class="flatroom">
+              <div class="unit" style="left: 30px; top: 140px; z-index: 250">
+                <button class="desk" type="button" aria-label="quartz">
+                  <svg
+                    class="art"
+                    viewBox="0 0 160 112"
+                    width="160"
+                    height="112"
+                    aria-hidden="true"
+                  >
+                    <ellipse
+                      cx="80"
+                      cy="108"
+                      rx="52"
+                      ry="5"
+                      fill="#6e5a44"
+                      opacity="0.3"
+                    />
+                    <g transform="translate(40 24) scale(1.12)">
+                      <g
+                        stroke="#1d1d22"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      >
+                        <rect
+                          x="21"
+                          y="7"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#8f72b5"
+                        />
+                        <g>
+                          <path d="M32 12V5" fill="none" />
+                          <circle cx="32" cy="4" r="2.8" fill="#e6d8f5" />
+                        </g>
+                        <rect
+                          x="17"
+                          y="12"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#b69ad8"
+                        />
+                        <path
+                          d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                          fill="#8f72b5"
+                          stroke="none"
+                        />
+                      </g>
+                      <circle
+                        cx="25"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                      <circle
+                        cx="39"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                    </g>
+                    <rect
+                      x="30"
+                      y="72"
+                      width="84"
+                      height="22"
+                      rx="2"
+                      fill="#c9935f"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="30"
+                      y="94"
+                      width="84"
+                      height="16"
+                      rx="2"
+                      fill="#9a6a40"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="64"
+                      y="76"
+                      width="30"
+                      height="7"
+                      rx="2"
+                      fill="#3a3a3a"
+                    />
+                    <rect
+                      x="66"
+                      y="78"
+                      width="26"
+                      height="2"
+                      fill="#f4e9a8"
+                    /></svg
+                  ><span class="plate"
+                    ><span class="l1"
+                      ><span class="nm">quartz</span> <span>lead</span></span
+                    ><span class="l2"
+                      ><svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <circle cx="5" cy="5" r="4" /></svg
+                      >working</span
+                    ></span
+                  >
+                </button>
+              </div>
+              <div class="unit" style="left: 200px; top: 140px; z-index: 250">
+                <button class="desk" type="button" aria-label="pine">
+                  <svg
+                    class="art"
+                    viewBox="0 0 160 112"
+                    width="160"
+                    height="112"
+                    aria-hidden="true"
+                  >
+                    <ellipse
+                      cx="80"
+                      cy="108"
+                      rx="52"
+                      ry="5"
+                      fill="#6e5a44"
+                      opacity="0.3"
+                    />
+                    <g transform="translate(40 24) scale(1.12)">
+                      <g
+                        stroke="#1d1d22"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      >
+                        <rect
+                          x="21"
+                          y="7"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#3f817d"
+                        />
+                        <g>
+                          <path d="M19 18L21 5l9 8z" fill="#5aa7a3" />
+                          <path d="M45 18L43 5l-9 8z" fill="#5aa7a3" />
+                        </g>
+                        <rect
+                          x="17"
+                          y="12"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#5aa7a3"
+                        />
+                        <path
+                          d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                          fill="#3f817d"
+                          stroke="none"
+                        />
+                      </g>
+                      <circle
+                        cx="25"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                      <circle
+                        cx="39"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                    </g>
+                    <rect
+                      x="30"
+                      y="72"
+                      width="84"
+                      height="22"
+                      rx="2"
+                      fill="#c9935f"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="30"
+                      y="94"
+                      width="84"
+                      height="16"
+                      rx="2"
+                      fill="#9a6a40"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="64"
+                      y="76"
+                      width="30"
+                      height="7"
+                      rx="2"
+                      fill="#3a3a3a"
+                    />
+                    <rect
+                      x="66"
+                      y="78"
+                      width="26"
+                      height="2"
+                      fill="#f4e9a8"
+                    /></svg
+                  ><span class="plate"
+                    ><span class="l1"><span class="nm">pine</span></span
+                    ><span class="l2"
+                      ><svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <circle cx="5" cy="5" r="4" /></svg
+                      >working</span
+                    ></span
+                  >
+                </button>
+              </div>
+              <div class="unit" style="left: 370px; top: 140px; z-index: 250">
+                <button class="desk" type="button" aria-label="sable">
+                  <svg
+                    class="art"
+                    viewBox="0 0 160 112"
+                    width="160"
+                    height="112"
+                    aria-hidden="true"
+                  >
+                    <ellipse
+                      cx="80"
+                      cy="108"
+                      rx="52"
+                      ry="5"
+                      fill="#6e5a44"
+                      opacity="0.3"
+                    />
+                    <g transform="translate(40 24) scale(1.12)">
+                      <g
+                        stroke="#1d1d22"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      >
+                        <rect
+                          x="21"
+                          y="7"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#8c95a4"
+                        />
+                        <g>
+                          <circle cx="15" cy="28" r="4" fill="#8c95a4" />
+                          <circle cx="49" cy="28" r="4" fill="#8c95a4" />
+                        </g>
+                        <rect
+                          x="17"
+                          y="12"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#b4bcc8"
+                        />
+                        <path
+                          d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                          fill="#8c95a4"
+                          stroke="none"
+                        />
+                      </g>
+                      <path
+                        d="M21 27Q25 31 29 27"
+                        fill="none"
+                        stroke="#1d1d22"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                      />
+                      <path
+                        d="M35 27Q39 31 43 27"
+                        fill="none"
+                        stroke="#1d1d22"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                      />
+                      <text
+                        x="46"
+                        y="14"
+                        font-size="13"
+                        font-weight="700"
+                        fill="#4a4a55"
+                        font-family="system-ui,sans-serif"
+                      >
+                        z
+                      </text>
+                      <text
+                        x="52"
+                        y="6"
+                        font-size="9"
+                        font-weight="700"
+                        fill="#4a4a55"
+                        font-family="system-ui,sans-serif"
+                      >
+                        z
+                      </text>
+                    </g>
+                    <rect
+                      x="30"
+                      y="72"
+                      width="84"
+                      height="22"
+                      rx="2"
+                      fill="#c9935f"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="30"
+                      y="94"
+                      width="84"
+                      height="16"
+                      rx="2"
+                      fill="#9a6a40"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="64"
+                      y="76"
+                      width="30"
+                      height="7"
+                      rx="2"
+                      fill="#3a3a3a"
+                    /></svg
+                  ><span class="plate"
+                    ><span class="l1"><span class="nm">sable</span></span
+                    ><span class="l2"
+                      ><svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M7 0.5a4.6 4.6 0 1 0 2.5 7.6A4 4 0 0 1 7 0.5z"
+                        /></svg
+                      >asleep</span
+                    ></span
+                  >
+                </button>
+              </div>
+              <div class="unit" style="left: 540px; top: 140px; z-index: 250">
+                <button class="desk" type="button" aria-label="reef">
+                  <svg
+                    class="art"
+                    viewBox="0 0 160 112"
+                    width="160"
+                    height="112"
+                    aria-hidden="true"
+                  >
+                    <ellipse
+                      cx="80"
+                      cy="108"
+                      rx="52"
+                      ry="5"
+                      fill="#6e5a44"
+                      opacity="0.3"
+                    />
+                    <g transform="translate(40 24) scale(1.12)">
+                      <g
+                        stroke="#1d1d22"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      >
+                        <rect
+                          x="21"
+                          y="7"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#835a40"
+                        />
+                        <g><path d="M32 12c-2-5 0-8 4-8" fill="none" /></g>
+                        <rect
+                          x="17"
+                          y="12"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#a8795a"
+                        />
+                        <path
+                          d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                          fill="#835a40"
+                          stroke="none"
+                        />
+                      </g>
+                      <circle
+                        cx="25"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="25" cy="27" r="2" fill="#1d1d22" />
+                      <circle
+                        cx="39"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="39" cy="27" r="2" fill="#1d1d22" />
+                    </g>
+                    <rect
+                      x="30"
+                      y="72"
+                      width="84"
+                      height="22"
+                      rx="2"
+                      fill="#c9935f"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="30"
+                      y="94"
+                      width="84"
+                      height="16"
+                      rx="2"
+                      fill="#9a6a40"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="64"
+                      y="76"
+                      width="30"
+                      height="7"
+                      rx="2"
+                      fill="#3a3a3a"
+                    />
+                    <rect
+                      x="66"
+                      y="78"
+                      width="26"
+                      height="2"
+                      fill="#f4e9a8"
+                    /></svg
+                  ><span class="plate"
+                    ><span class="l1"><span class="nm">reef</span></span
+                    ><span class="l2"
+                      ><svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 0.5L9.5 9H0.5z" /></svg
+                      >waiting for input</span
+                    ></span
+                  >
+                </button>
+              </div>
+            </div>
+            <div class="banner" role="status">
+              <span class="spin"></span>Preparing the scene
+            </div>
+          </div>
+        </figure>
+        <figure>
+          <figcaption>Unavailable</figcaption>
+          <div class="flatframe">
+            <div class="flatroom">
+              <div class="unit" style="left: 30px; top: 140px; z-index: 250">
+                <button class="desk" type="button" aria-label="quartz">
+                  <svg
+                    class="art"
+                    viewBox="0 0 160 112"
+                    width="160"
+                    height="112"
+                    aria-hidden="true"
+                  >
+                    <ellipse
+                      cx="80"
+                      cy="108"
+                      rx="52"
+                      ry="5"
+                      fill="#6e5a44"
+                      opacity="0.3"
+                    />
+                    <g transform="translate(40 24) scale(1.12)">
+                      <g
+                        stroke="#1d1d22"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      >
+                        <rect
+                          x="21"
+                          y="7"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#8f72b5"
+                        />
+                        <g>
+                          <path d="M32 12V5" fill="none" />
+                          <circle cx="32" cy="4" r="2.8" fill="#e6d8f5" />
+                        </g>
+                        <rect
+                          x="17"
+                          y="12"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#b69ad8"
+                        />
+                        <path
+                          d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                          fill="#8f72b5"
+                          stroke="none"
+                        />
+                      </g>
+                      <circle
+                        cx="25"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                      <circle
+                        cx="39"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                    </g>
+                    <rect
+                      x="30"
+                      y="72"
+                      width="84"
+                      height="22"
+                      rx="2"
+                      fill="#c9935f"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="30"
+                      y="94"
+                      width="84"
+                      height="16"
+                      rx="2"
+                      fill="#9a6a40"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="64"
+                      y="76"
+                      width="30"
+                      height="7"
+                      rx="2"
+                      fill="#3a3a3a"
+                    />
+                    <rect
+                      x="66"
+                      y="78"
+                      width="26"
+                      height="2"
+                      fill="#f4e9a8"
+                    /></svg
+                  ><span class="plate"
+                    ><span class="l1"
+                      ><span class="nm">quartz</span> <span>lead</span></span
+                    ><span class="l2"
+                      ><svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <circle cx="5" cy="5" r="4" /></svg
+                      >working</span
+                    ></span
+                  >
+                </button>
+              </div>
+              <div class="unit" style="left: 200px; top: 140px; z-index: 250">
+                <button class="desk" type="button" aria-label="pine">
+                  <svg
+                    class="art"
+                    viewBox="0 0 160 112"
+                    width="160"
+                    height="112"
+                    aria-hidden="true"
+                  >
+                    <ellipse
+                      cx="80"
+                      cy="108"
+                      rx="52"
+                      ry="5"
+                      fill="#6e5a44"
+                      opacity="0.3"
+                    />
+                    <g transform="translate(40 24) scale(1.12)">
+                      <g
+                        stroke="#1d1d22"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      >
+                        <rect
+                          x="21"
+                          y="7"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#3f817d"
+                        />
+                        <g>
+                          <path d="M19 18L21 5l9 8z" fill="#5aa7a3" />
+                          <path d="M45 18L43 5l-9 8z" fill="#5aa7a3" />
+                        </g>
+                        <rect
+                          x="17"
+                          y="12"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#5aa7a3"
+                        />
+                        <path
+                          d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                          fill="#3f817d"
+                          stroke="none"
+                        />
+                      </g>
+                      <circle
+                        cx="25"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="25" cy="28.3" r="2" fill="#1d1d22" />
+                      <circle
+                        cx="39"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="39" cy="28.3" r="2" fill="#1d1d22" />
+                    </g>
+                    <rect
+                      x="30"
+                      y="72"
+                      width="84"
+                      height="22"
+                      rx="2"
+                      fill="#c9935f"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="30"
+                      y="94"
+                      width="84"
+                      height="16"
+                      rx="2"
+                      fill="#9a6a40"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="64"
+                      y="76"
+                      width="30"
+                      height="7"
+                      rx="2"
+                      fill="#3a3a3a"
+                    />
+                    <rect
+                      x="66"
+                      y="78"
+                      width="26"
+                      height="2"
+                      fill="#f4e9a8"
+                    /></svg
+                  ><span class="plate"
+                    ><span class="l1"><span class="nm">pine</span></span
+                    ><span class="l2"
+                      ><svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <circle cx="5" cy="5" r="4" /></svg
+                      >working</span
+                    ></span
+                  >
+                </button>
+              </div>
+              <div class="unit" style="left: 370px; top: 140px; z-index: 250">
+                <button class="desk" type="button" aria-label="sable">
+                  <svg
+                    class="art"
+                    viewBox="0 0 160 112"
+                    width="160"
+                    height="112"
+                    aria-hidden="true"
+                  >
+                    <ellipse
+                      cx="80"
+                      cy="108"
+                      rx="52"
+                      ry="5"
+                      fill="#6e5a44"
+                      opacity="0.3"
+                    />
+                    <g transform="translate(40 24) scale(1.12)">
+                      <g
+                        stroke="#1d1d22"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      >
+                        <rect
+                          x="21"
+                          y="7"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#8c95a4"
+                        />
+                        <g>
+                          <circle cx="15" cy="28" r="4" fill="#8c95a4" />
+                          <circle cx="49" cy="28" r="4" fill="#8c95a4" />
+                        </g>
+                        <rect
+                          x="17"
+                          y="12"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#b4bcc8"
+                        />
+                        <path
+                          d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                          fill="#8c95a4"
+                          stroke="none"
+                        />
+                      </g>
+                      <path
+                        d="M21 27Q25 31 29 27"
+                        fill="none"
+                        stroke="#1d1d22"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                      />
+                      <path
+                        d="M35 27Q39 31 43 27"
+                        fill="none"
+                        stroke="#1d1d22"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                      />
+                      <text
+                        x="46"
+                        y="14"
+                        font-size="13"
+                        font-weight="700"
+                        fill="#4a4a55"
+                        font-family="system-ui,sans-serif"
+                      >
+                        z
+                      </text>
+                      <text
+                        x="52"
+                        y="6"
+                        font-size="9"
+                        font-weight="700"
+                        fill="#4a4a55"
+                        font-family="system-ui,sans-serif"
+                      >
+                        z
+                      </text>
+                    </g>
+                    <rect
+                      x="30"
+                      y="72"
+                      width="84"
+                      height="22"
+                      rx="2"
+                      fill="#c9935f"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="30"
+                      y="94"
+                      width="84"
+                      height="16"
+                      rx="2"
+                      fill="#9a6a40"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="64"
+                      y="76"
+                      width="30"
+                      height="7"
+                      rx="2"
+                      fill="#3a3a3a"
+                    /></svg
+                  ><span class="plate"
+                    ><span class="l1"><span class="nm">sable</span></span
+                    ><span class="l2"
+                      ><svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M7 0.5a4.6 4.6 0 1 0 2.5 7.6A4 4 0 0 1 7 0.5z"
+                        /></svg
+                      >asleep</span
+                    ></span
+                  >
+                </button>
+              </div>
+              <div class="unit" style="left: 540px; top: 140px; z-index: 250">
+                <button class="desk" type="button" aria-label="reef">
+                  <svg
+                    class="art"
+                    viewBox="0 0 160 112"
+                    width="160"
+                    height="112"
+                    aria-hidden="true"
+                  >
+                    <ellipse
+                      cx="80"
+                      cy="108"
+                      rx="52"
+                      ry="5"
+                      fill="#6e5a44"
+                      opacity="0.3"
+                    />
+                    <g transform="translate(40 24) scale(1.12)">
+                      <g
+                        stroke="#1d1d22"
+                        stroke-width="1.2"
+                        stroke-linejoin="round"
+                        stroke-linecap="round"
+                      >
+                        <rect
+                          x="21"
+                          y="7"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#835a40"
+                        />
+                        <g><path d="M32 12c-2-5 0-8 4-8" fill="none" /></g>
+                        <rect
+                          x="17"
+                          y="12"
+                          width="30"
+                          height="34"
+                          rx="13"
+                          fill="#a8795a"
+                        />
+                        <path
+                          d="M18.5 36a13 13 0 0 0 13 8.5h1a13 13 0 0 0 13-8.5z"
+                          fill="#835a40"
+                          stroke="none"
+                        />
+                      </g>
+                      <circle
+                        cx="25"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="25" cy="27" r="2" fill="#1d1d22" />
+                      <circle
+                        cx="39"
+                        cy="27"
+                        r="4.2"
+                        fill="#fff"
+                        stroke="#1d1d22"
+                        stroke-width="1"
+                      />
+                      <circle cx="39" cy="27" r="2" fill="#1d1d22" />
+                    </g>
+                    <rect
+                      x="30"
+                      y="72"
+                      width="84"
+                      height="22"
+                      rx="2"
+                      fill="#c9935f"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="30"
+                      y="94"
+                      width="84"
+                      height="16"
+                      rx="2"
+                      fill="#9a6a40"
+                      stroke="#6e4f36"
+                      stroke-width="1"
+                    />
+                    <rect
+                      x="64"
+                      y="76"
+                      width="30"
+                      height="7"
+                      rx="2"
+                      fill="#3a3a3a"
+                    />
+                    <rect
+                      x="66"
+                      y="78"
+                      width="26"
+                      height="2"
+                      fill="#f4e9a8"
+                    /></svg
+                  ><span class="plate"
+                    ><span class="l1"><span class="nm">reef</span></span
+                    ><span class="l2"
+                      ><svg
+                        width="10"
+                        height="10"
+                        viewBox="0 0 10 10"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 0.5L9.5 9H0.5z" /></svg
+                      >waiting for input</span
+                    ></span
+                  >
+                </button>
+              </div>
+            </div>
+            <div class="banner" role="alert">
+              <p>
+                The isometric view is not available: this computer draws it too
+                slowly.
+              </p>
+              <button type="button" class="btn">Try again</button>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+  </body>
+</html>

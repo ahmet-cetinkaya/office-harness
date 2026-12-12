@@ -9,6 +9,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { lookOf } from "../../assets/characters/character-eyes";
+  import { SOURCE_BY_KIND } from "../../assets/characters/character-sources";
   import Button from "$shared/ui/button.svelte";
   import {
     floorCaption,
@@ -73,7 +74,9 @@
    * (`focus-within:z-1001`) still come over the selected one.
    */
   const SELECTED_LAYER = 900;
+  /** The floor sign hangs at the top left of the back wall, clear of the windows. */
   const WALL_LABEL_TOP = 12;
+  const WALL_LABEL_INSET = 12;
   const NOTE_INSET = 12;
   /** Far past the sides, so a desk card that opens past the floors stays whole. */
   const CLIP_OUTSET = "-100vmax";
@@ -193,18 +196,21 @@
     );
   }
 
-  // The scene module loads on demand, so Flat users never load it.
+  // The scene module loads on demand, so Flat users never load it, and the
+  // character pictures are painted before the first drawing.
   $effect(() => {
     const target = canvas;
     if (target === null) return;
     let isGone = false;
     let created: OfficeScene | null = null;
-    import("./scene")
-      .then(({ createOfficeScene }) => {
+    Promise.all([import("./scene"), import("./paint-atlas")])
+      .then(async ([{ createOfficeScene }, { paintAtlas }]) => {
+        const atlas = await paintAtlas(SOURCE_BY_KIND, document);
         if (isGone) return;
         created = createOfficeScene(
           target,
           sceneColorsOf(getComputedStyle(target)),
+          atlas,
         );
         scene = created;
       })
@@ -310,9 +316,9 @@
     <h2
       id="floor-{floor.id}"
       tabindex="-1"
-      class="absolute h-[22px] -translate-x-1/2 rounded-[4px] border border-sign-line bg-sign px-3 text-xs leading-5 font-[650] whitespace-nowrap text-fg"
+      class="absolute h-[22px] rounded-[4px] border border-sign-line bg-sign px-3 text-xs leading-5 font-[650] whitespace-nowrap text-fg"
       style:top="{WALL_LABEL_TOP}px"
-      style:left="{placed.left + placed.width / 2}px"
+      style:left="{placed.left + WALL_LABEL_INSET}px"
     >
       {floor.label}
     </h2>
@@ -322,7 +328,11 @@
         style:top="{placed.groundTop - placed.top + NOTE_INSET}px"
         style:left="{placed.left + NOTE_INSET}px"
       >
-        <p class="text-ui text-mut">{floorNoteText(floor.note)}</p>
+        <p
+          class="rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
+        >
+          {floorNoteText(floor.note)}
+        </p>
         {#if floor.note === "no-agents"}
           <Button size="compact" onclick={oncreateagent}>New agent</Button>
         {/if}

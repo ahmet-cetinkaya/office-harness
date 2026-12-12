@@ -41,3 +41,28 @@ The gate of PLAN D11, measured before any art, with placeholder shapes for the r
 | fflate                    | 0.8.3   | 2026-05-16 | through @types/three, pinned by `overrides` in the root `package.json` |
 
 **Result.** Every D11 budget is met on this computer. T5 can start once the design is picked (OD-2).
+
+## T5 with the full art (2026-12-12)
+
+The D11 measures again, with the look of the design copy (mockup B): the wood floor and the walls, the window strips, the shelf, the picture, the plants, the rug, the laptops, and the characters as pictures of the 0032 art. Same computer, browser, setup, and offices as T4.
+
+| Measure                                                                          | Budget                                | Result                                                                                 |
+| -------------------------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------- |
+| Size of the frontend files, brotli at quality 9 as the release build embeds them | at most 1 MB more (SC-010)            | 134,718 bytes more: 295,366 before, 430,084 after                                      |
+| Scene chunk, loaded only for the Isometric style                                 | none                                  | 557,983 bytes, 137,955 gzip, 124,614 brotli                                            |
+| Chunk that paints the character pictures, loaded with the scene                  | none                                  | 755 bytes, 498 gzip, 422 brotli                                                        |
+| Main chunk                                                                       | none                                  | 22,660 bytes more than before 0051, 9,508 brotli                                       |
+| Memory after 60 seconds: proportional set size of all browser processes          | at most 50 MB more than Flat (SC-010) | Flat 382.7 MB, Isometric 397.8 MB (15.1 MB more); script heap 11.2 MB and 19.3 MB      |
+| Frames drawn in 10 seconds with "reduce motion" on, nothing changing             | 0 (FR-007)                            | 0                                                                                      |
+| Frames drawn per second with motion on                                           | at most 12 (SC-009)                   | 6.1                                                                                    |
+| Frame interval while scrolling 180 frames of 24 px                               | trend for SC-008                      | Flat: median 16.7 ms, 95th percentile 16.7 ms. Isometric: median 16.7 ms, 95th 16.8 ms |
+| Frames between a scroll event and the scene's redraw                             | 0 (PLAN D5)                           | 0 in 179 of 179 redraws                                                                |
+| Scroll to the side at a 360 CSS px wide window                                   | none (FR-002)                         | none, page and floor area                                                              |
+
+**Notes.**
+
+- The Isometric style now uses 15.1 MB more than Flat; with the placeholder shapes of T4 it used 21.3 MB less. The texture of the character pictures (936 by 978 px) and the furniture make the difference. The budget is met with room to spare.
+- Motion draws 6.1 frames per second, up from 5.8: the sleep sign now drifts as in Flat, so asleep characters also move.
+- The script heap is the same as in T4 because the browser rounds it unless precise memory is turned on; the proportional set size is the measure of the budget.
+
+**Result.** Every D11 budget is still met with the full art on this computer.

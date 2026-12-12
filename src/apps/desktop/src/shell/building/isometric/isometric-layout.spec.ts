@@ -196,6 +196,72 @@ describe("isometricLayout (0051/D4)", () => {
   });
 });
 
+describe("the desks of the scene (0051/D16)", () => {
+  function deskTopsOf(status: string): SceneBox[] {
+    const building = buildBuilding({
+      agents: [agent("ceo", { status })],
+      tree: { ceo: { id: "ceo", role: "ceo" }, teams: [], unassigned: [] },
+      projectChoice: null,
+      search: "",
+      needsYou: [],
+    });
+    return layoutOf(building).boxes.filter(({ tone }) =>
+      ["laptop", "screen-lit"].includes(tone),
+    );
+  }
+
+  function topOf({ center, size }: SceneBox): number {
+    return center.y + size.y / 2;
+  }
+
+  test("a working agent's laptop glows; a waiting one's does not", () => {
+    expect(deskTopsOf("working").map(({ tone }) => tone)).toEqual([
+      "laptop",
+      "screen-lit",
+    ]);
+    expect(deskTopsOf("waiting_for_input").map(({ tone }) => tone)).toEqual([
+      "laptop",
+    ]);
+  });
+
+  test("an exited agent's laptop is closed, lower than an open one", () => {
+    const [closed] = deskTopsOf("exited");
+    const [open] = deskTopsOf("waiting_for_input");
+    expect(topOf(closed)).toBeLessThan(topOf(open));
+  });
+});
+
+describe("the floor of the scene (0051/D16)", () => {
+  function spanOf(
+    { center, size }: SceneBox,
+    axis: "x" | "z",
+  ): [number, number] {
+    return [center[axis] - size[axis] / 2, center[axis] + size[axis] / 2];
+  }
+
+  function overlaps([lowA, highA]: number[], [lowB, highB]: number[]) {
+    return Math.min(highA, highB) - Math.max(lowA, lowB) > 0;
+  }
+
+  test("the rug never lies on the lead office's carpet, beside or in front", () => {
+    for (const width of [NARROW, WIDE]) {
+      const { boxes } = layoutOf(office(6), width);
+      const rugs = boxes.filter(({ tone }) => tone === "rug");
+      const carpets = boxes.filter(({ tone }) => tone === "carpet");
+      expect(rugs.length).toBeGreaterThan(0);
+      for (const rug of rugs) {
+        for (const carpet of carpets) {
+          const isSameFloor = rug.center.y === carpet.center.y;
+          const isShared =
+            overlaps(spanOf(rug, "x"), spanOf(carpet, "x")) &&
+            overlaps(spanOf(rug, "z"), spanOf(carpet, "z"));
+          expect(isSameFloor && isShared).toBe(false);
+        }
+      }
+    }
+  });
+});
+
 describe("viewMatrix (0051/D4)", () => {
   const view = { top: 300, width: 800, height: 500 };
   const depth = { near: 400, far: -900 };
