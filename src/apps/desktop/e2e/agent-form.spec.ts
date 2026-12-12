@@ -256,6 +256,32 @@ test.describe("project combobox", () => {
     expect(await createdAgent(page)).not.toHaveProperty("project_id");
   });
 
+  test("a project named like the Add project action is a plain project option", async ({
+    page,
+  }) => {
+    const namedLikeAction: Project = {
+      id: "project-add",
+      name: "Add project",
+      folder: "/work/add",
+    };
+    const dialog = await openForm(page, { projects: [SITE, namedLikeAction] });
+    await projectField(dialog).click();
+    await expect
+      .poll(() => projectOptions(dialog))
+      .toEqual(["No project", "Site", "Add project", "Add project…"]);
+    await dialog
+      .getByRole("option", { name: "Add project", exact: true })
+      .click();
+
+    await expect(projectField(dialog)).toHaveText("Add project");
+    await expect(page.getByRole("dialog", { name: "New project" })).toHaveCount(
+      0,
+    );
+    expect(await createdAgent(page)).toMatchObject({
+      project_id: namedLikeAction.id,
+    });
+  });
+
   test("Add project creates a project and chooses it, and the form keeps its fields", async ({
     page,
   }) => {

@@ -1,7 +1,7 @@
 ---
-status: draft
-approved_by:
-approved_at:
+status: approved
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-12
 shape: full
 capability: agent-panel
 plan:

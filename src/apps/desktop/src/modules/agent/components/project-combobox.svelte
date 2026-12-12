@@ -20,6 +20,10 @@
   const NO_PROJECT_LABEL = "No project";
   const CHECK_ICON_PATH = "M4 10.5l4 4 8-9";
   const CHEVRON_ICON_PATH = "M6 8l4 4 4-4";
+  // Item values are ids in their own spaces, so a project named like an
+  // action, or two projects with one name, stay distinct options.
+  const ADD_PROJECT_ITEM = "add-project";
+  const itemValue = (projectId: string): string => `project:${projectId}`;
   const id = $props.id();
   let isOpen = $state(false);
   let trigger = $state<HTMLButtonElement | null>(null);
@@ -74,7 +78,11 @@
 {/snippet}
 
 {#snippet option(projectId: string, label: string)}
-  <Command.Item value={label} onSelect={() => choose(projectId)}>
+  <Command.Item
+    value={itemValue(projectId)}
+    keywords={[label]}
+    onSelect={() => choose(projectId)}
+  >
     <span class="min-w-0 flex-1 truncate">{label}</span>
     {@render icon(
       CHECK_ICON_PATH,
@@ -119,7 +127,12 @@
           </Command.Group>
           <Command.Separator />
           <Command.Group>
-            <Command.Item value="Add project" forceMount onSelect={addProject}>
+            <Command.Item
+              value={ADD_PROJECT_ITEM}
+              keywords={["Add project"]}
+              forceMount
+              onSelect={addProject}
+            >
               Add project…
             </Command.Item>
           </Command.Group>
