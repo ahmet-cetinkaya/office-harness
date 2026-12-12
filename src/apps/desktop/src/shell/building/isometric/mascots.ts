@@ -25,6 +25,7 @@ import {
   BLOCKY_CREATURE_COLOR,
   CAP_BRIM_COLOR,
   CLOUD_COLORS,
+  FADED_WASH_COLOR,
   MASCOT_COLORS,
   ROBOT_COLORS,
   TILE_COLORS,
@@ -51,6 +52,8 @@ import { liftToWorld, MASCOT_SIZE } from "./isometric-layout";
 
 /** A faded mascot keeps this much of its color, as the faded Flat art does. */
 const FADED_SATURATION = 0.4;
+/** A faded mascot shows at the opacity of the faded Flat art. */
+export const FADED_OPACITY = 0.55;
 
 /** Where a mascot stands in its art: the bottom middle of the body. */
 const STAND_POINT: Point = { x: 32, y: 46 };
@@ -595,6 +598,8 @@ function robotHead(): ColoredPart[] {
 interface ChosenMascot {
   parts: () => ColoredPart[];
   eyeInk: EyeInk;
+  /** Faded, it stays opaque and is washed toward gray, so it never looks like glass. */
+  isOpaqueWhenFaded?: boolean;
 }
 
 /**
@@ -605,13 +610,18 @@ const CHOSEN_MASCOTS: Partial<Record<ArtKind, ChosenMascot>> = {
   claude: { parts: blockyCreature, eyeInk: "dark" },
   codex: { parts: cloud, eyeInk: "dark" },
   gemini: { parts: arch, eyeInk: "dark" },
-  opencode: { parts: framedTile, eyeInk: "light" },
+  opencode: { parts: framedTile, eyeInk: "light", isOpaqueWhenFaded: true },
   general: { parts: robotHead, eyeInk: "light" },
 };
 
 /** The ink of the eyes on the mascot of `kind`: light on a dark face. */
 export function eyeInkOf(kind: ArtKind): EyeInk {
   return CHOSEN_MASCOTS[kind]?.eyeInk ?? "dark";
+}
+
+/** Whether the faded mascot of `kind` lets the room show through it, as the faded Flat art does. */
+export function isSeeThroughWhenFaded(kind: ArtKind): boolean {
+  return CHOSEN_MASCOTS[kind]?.isOpaqueWhenFaded !== true;
 }
 
 /** The parts of each kind's feature, as its art draws it. */
@@ -653,9 +663,25 @@ function fadedColorOf(color: string): string {
   return hexOf(target.lerp(new Color(gray, gray, gray), 1 - FADED_SATURATION));
 }
 
-function fadedPartColorOf(color: PartColor): PartColor {
-  if (typeof color === "string") return fadedColorOf(color);
-  return (point) => fadedColorOf(color(point));
+/**
+ * The faded color of an opaque mascot: washed toward gray by as much as a
+ * see-through faded mascot lets the room through.
+ */
+function washedFadedColorOf(color: string): string {
+  return hexOf(
+    new Color(fadedColorOf(color)).lerp(
+      new Color(FADED_WASH_COLOR),
+      1 - FADED_OPACITY,
+    ),
+  );
+}
+
+function fadedPartColorOf(
+  color: PartColor,
+  fade: (color: string) => string,
+): PartColor {
+  if (typeof color === "string") return fade(color);
+  return (point) => fade(color(point));
 }
 
 /**
@@ -670,9 +696,10 @@ export function mascotGeometry(
   const parts = chosenMascot
     ? chosenMascot.parts()
     : [body(MASCOT_COLORS[kind].body), ...featureOf(kind)];
+  const fade = isSeeThroughWhenFaded(kind) ? fadedColorOf : washedFadedColorOf;
   const colored = parts.map(({ geometry, color }) => ({
     geometry,
-    color: isFaded ? fadedPartColorOf(color) : color,
+    color: isFaded ? fadedPartColorOf(color, fade) : color,
   }));
   const geometry = mergedParts(colored);
   for (const part of parts) part.geometry.dispose();
