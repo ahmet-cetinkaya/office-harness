@@ -222,7 +222,8 @@ export function selectAgent(state: WindowState, agentId: string): WindowState {
 /**
  * Makes a project or a team the selected item: its detail takes the agent
  * region, which no agent's terminal then shows, and the one-region layout
- * shows that region (0040/FR-003). No agent stops.
+ * shows that region (0040/FR-003). No agent stops; the settings that were
+ * not saved leave with the agent's tabs.
  */
 export function selectPlace(
   state: WindowState,
@@ -232,6 +233,7 @@ export function selectPlace(
     ...state,
     selectedAgentId: null,
     selectedPlace: place,
+    hasUnsavedSettings: false,
     shouldFocusTerminal: false,
     origin: null,
     shownRegion: "agent",
@@ -266,7 +268,12 @@ export function forgetMissingAgent(
   const isMissing =
     state.selectedAgentId !== null && !agentIds.includes(state.selectedAgentId);
   const withoutSelection = isMissing
-    ? { ...state, selectedAgentId: null, origin: null }
+    ? {
+        ...state,
+        selectedAgentId: null,
+        origin: null,
+        hasUnsavedSettings: false,
+      }
     : state;
   return state.fileTabs
     .filter((tab) => !agentIds.includes(tab.agentId))

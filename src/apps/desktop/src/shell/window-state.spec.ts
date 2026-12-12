@@ -336,4 +336,27 @@ describe("window state unsaved settings", () => {
     expect(setUnsavedSettings(dirty, true)).toBe(dirty);
     expect(setUnsavedSettings(dirty, false).hasUnsavedSettings).toBe(false);
   });
+
+  test("a selected team or project drops the unsaved settings, which leave with the agent's tabs", () => {
+    const dirty = setUnsavedSettings(
+      openAgent(initialWindowState(), "agent-ada"),
+      true,
+    );
+
+    expect(
+      selectPlace(dirty, { kind: "team", id: "team-web" }).hasUnsavedSettings,
+    ).toBe(false);
+  });
+
+  test("a deleted selected agent takes its unsaved settings with it", () => {
+    const dirty = setUnsavedSettings(
+      openAgent(initialWindowState(), "agent-ada"),
+      true,
+    );
+
+    expect(forgetMissingAgent(dirty, []).hasUnsavedSettings).toBe(false);
+    expect(forgetMissingAgent(dirty, ["agent-ada"]).hasUnsavedSettings).toBe(
+      true,
+    );
+  });
 });

@@ -79,14 +79,6 @@
     focusMiddleHeading();
   }
 
-  // The window asks before a project or a team replaces unsaved settings.
-  let isSettingsDirty = $state(false);
-  $effect(() => {
-    const isDirty = isSettingsDirty;
-    untrack(() => windowStore.setUnsavedSettings(isDirty));
-    return () => untrack(() => windowStore.setUnsavedSettings(false));
-  });
-
   const needsYouRows = $derived(
     needsYouRowsOf(
       needsYouSnapshot.items,
@@ -126,7 +118,7 @@
         needsYouRow={needsYouRows.find((row) => row.agentId === agent.id) ??
           null}
         onopenfile={(path) => void openFile(agent.id, path)}
-        bind:isSettingsDirty
+        onunsavedsettings={windowStore.setUnsavedSettings}
       />
     {/key}
   {:else if view.kind === "deleted"}
