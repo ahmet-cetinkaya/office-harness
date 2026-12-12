@@ -53,3 +53,5 @@ Carried from the 0058 reviews (the restart part), with the 0058 gate findings fi
 - **A normal stop during a task directive (low).** FR-004 starts no new step and lets the current one end; SC-006 and an edge row cover it.
 - **Record list per kind, rate limit, and kept runs (low).** FR-002 uses the list of 0058/FR-003 and the kinds that the descendant check covers; SC-001 spreads the entries to stay within 0007/FR-007; Context splits the reversal of the 0034 row from the run that stays `failed`.
 - **Nits:** archive edge row, "typing had not begun" in FR-004, one pause end (runs again), both skip reasons of 0034/FR-003, the Concurrent and Invalid rows, and SC-009 for owner-only reads (A5).
+- **Archive while kept (low, plan time).** The archive edge row now says that the archive ends the exception of FR-002 and withdraws the entries with "archived" (0044/FR-002).
+- **Merge order with 0060 (low, plan time).** Context states that whichever of 0060 and 0063 merges second carries the clauses of the other into 0012/FR-005 and 0012/FR-003.

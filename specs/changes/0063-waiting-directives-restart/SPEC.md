@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: agent-hierarchy
 supersedes: 0012/FR-005, 0025/FR-011
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-13
 ---
 
 # 0063: Keep waiting directives across a restart
@@ -20,6 +22,7 @@ A crash of the background server drops every entry that waits in an agent's queu
 - After a server stop, the agents that ran show `interrupted`, and nothing starts without an explicit action (0001/FR-004). The target then runs again by the person's start, a resume in bulk (0013/FR-003), a continue of a session (0001/FR-025), a new task (0001/FR-024), or an agent-made start (0002/FR-008). An `interrupted` agent is not asleep, so a wake does not apply to it.
 - A start in a new session shows the agent's startup prompt unsubmitted (0019/PB-3), which is pending office text (0012/FR-002), so the kept entries of a target that starts in a new session wait until the person submits or clears that prompt. A continue gets no startup prompt. A continue that a bulk resume made can end within its check period, and then 0013/FR-004 starts the agent in a new session; in between, the target shows `exited` or `failed`, and it is not a target that stopped for 0012/FR-005 (FR-002).
 - Each way that this change ends an entry settles the run result of a schedule (0025/FR-009): a cut-off (FR-001), a loss (FR-003), and the 24-hour bound (FR-002).
+- Merge order: change 0060 (context compaction rule) also modifies 0012/FR-005, and modifies 0012/FR-003, on which FR-001 and FR-004 build. Whichever change merges second carries the clauses of the other into both requirements: the count, `interrupted`, check-period, sleep, and normal-stop clauses of this change, and the hold rule of a rule run, the compaction-run exception, and the compaction-run record of 0060. A compaction run of 0060 is not a kept entry: it ends at a stop or a crash as 0060/FR-005 says.
 - Agents never get events from the office (0015/PB-7). A kept, cut-off, or lost entry reaches the sender only as an entry in its action record.
 
 ## Terms
@@ -138,7 +141,7 @@ When the background server stops, crashes, or the machine restarts, the waiting 
 | A resume in bulk continues a target, the CLI refuses the continue within the check period, and 0013/FR-004 starts a new session. | Concurrent | The kept entries stay, nothing is typed until the new session runs, and none is withdrawn for the reason that the target stopped running (FR-002, US1 scenario 11). |
 | A hold is set, or the sender is moved, while the target shows `interrupted`. | Concurrent | The entries that the hold or the move now refuses are withdrawn at once with that reason; only the condition that the target stopped running and the 10-minute count are paused (FR-002, US1 scenario 12). |
 | A new directive goes to a target whose kept entries total the cap of 20. | Invalid | Refused with the reason that the queue is full (0012/FR-001); the kept entries stay. |
-| The target or the sender is archived while entries are kept. | Boundary | The archive (0044/FR-002) is decided by 0012/FR-005 as for any target that does not run, with the reason that the target was archived; this change adds no rule for it. |
+| The target or the sender is archived while entries are kept. | Boundary | The archive ends the exception of FR-002 for those entries: they are withdrawn at once with the reason "archived" and recorded (0044/FR-002); this change adds no other rule for it. |
 | A normal stop begins during a step of a task directive. | Boundary | No new step begins; the current step ends; the entry stays kept if its text was not typed (FR-004, SC-006). |
 
 ## Assumptions
