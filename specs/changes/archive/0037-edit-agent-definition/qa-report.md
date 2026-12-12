@@ -4,7 +4,7 @@
 
 - **Date:** 2026-12-12.
 - **Build under test:** branch `feat/0037-edit-agent-definition`, rebased on `main` at `cf1a814`, one commit per task (T1 to T6), and the docs and ship commit of T7 on top.
-- **Overall status:** every FR, SC, and PB has automated evidence that names a test or a check, except the rows marked PARTIAL or GAP below. The hands-on check on Linux is not in this file yet: the section "Hands-on" is empty until the verify run fills it. Nothing in this report was checked by hand on the real desktop app, with a real agent CLI, or with a screen reader.
+- **Overall status:** every FR, SC, and PB has automated evidence that names a test or a check, except the rows marked PARTIAL or GAP below. The hands-on run on Linux against the real daemon is in the section "Hands-on". Nothing in this report was checked by hand on the real desktop app, with a real agent CLI of a vendor, or with a screen reader.
 - **Status of this file:** the counts come from the runs of the task commits and the final run on this branch (ledger `.agents/work/0037-edit-agent-definition/ledger.jsonl` and its reports). The test names in the tables were read from the sources of this branch. The CI result of the pull request is not in this file.
 
 ### Verdict words
@@ -91,19 +91,30 @@
 
 ## Hands-on
 
-To be filled by the verify run (Linux, a built app): create an agent with command `cc`, fix it to the real CLI in the Settings tab, start it, see the CLI in the terminal; rename it while working and see the same session; try to change its command while working and see the lock. Screenshots go to the evidence folder.
+Run on Linux against the real daemon (`office-harnessd` built from this branch, real SQLite, real WebSocket server, real PTY terminals and child processes), in a private temporary office with a clean environment and a loopback port, driven by a script over the client protocol. No agent CLI of a vendor and no desktop window were used: the agent programs were `cat` and harmless stand-in scripts. The screens of the desktop app are covered by the Playwright tests above, not by this run. The driver and the full transcript are kept with the run, outside the repository.
 
-| Check                                         | Verdict | Evidence                       |
-| --------------------------------------------- | ------- | ------------------------------ |
-| Fix the command, start, see the CLI (SC-001)  | not run | to be filled by the verify run |
-| Rename a working agent, same session (SC-002) | not run | to be filled by the verify run |
-| Locked fields while working (SC-004)          | not run | to be filled by the verify run |
+| Check                                                                   | Verdict | What was observed                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fix a wrong command while stopped, start it (SC-001)                    | PASS    | An agent with a command that does not exist ended as failed. After `agent.update {command}` and `agent.start`, `ps` showed the new program as a child of the daemon, and text typed into the terminal came back.                                                                         |
+| Rename a working agent: same session, other window told (SC-002)        | PASS    | Both clients got one `agent.definition.changed` without `last_line` and no `agent.changed`. The session id and the child process id did not change.                                                                                                                                      |
+| Locked fields while working (SC-004)                                    | PASS    | Command, working folder, and project were each refused with `locked` and kept their values. A rename sent in the same request was not applied.                                                                                                                                           |
+| Two broken fields at once; a name taken in another letter case (SC-003) | PASS    | `invalid` with two `fields` entries and nothing changed; `taken` for the name.                                                                                                                                                                                                           |
+| A session from before a command or folder change (SC-005, FR-007)       | PASS    | The session list showed the reason "Started with another command or folder; it cannot be continued." and `session.continue` was refused with it, starting no session and no process.                                                                                                     |
+| The action record (SC-007)                                              | PASS    | One `definition_change` entry per kept save, none for an unchanged or refused save, and no entry holds a command.                                                                                                                                                                        |
+| An office database of an older build (migration)                        | PASS    | The new daemon read it. The first definition change filled the program and folder of the old sessions.                                                                                                                                                                                   |
+| A restart on the same data folder                                       | PASS    | Name, command, sessions, the version counter, and the session origin were unchanged.                                                                                                                                                                                                     |
+| An agent route: lead and members (FR-008)                               | PASS    | The lead's rename answered only `{agent_id, name, changed}`. A command change of a plain member was kept. A member with a secret grant and a member with an environment variable were refused as `secret_holder`, recorded, and unchanged. Two notifications were sent, with no command. |
+
+Notes:
+
+- For a program whose CLI does not support continuing (for example `cat`), the session list gives the reason "the agent's command does not support continuing a session" and never reaches the origin reason. The origin reason shows for programs that can continue; the run used stand-in scripts named like such programs for that check.
+- The session list does not carry the program on the wire, so the program stem was read from the database.
 
 ## Unproven items
 
 These are not proven by any check. A reader of this report should not count them as passed.
 
-- **Hands-on on Linux:** the section above is empty.
+- **Hands-on with a real agent CLI of a vendor and the built desktop app:** not done. The run above used the real daemon with stand-in programs.
 - **Owner-only checks, not done:** the real desktop app with a screen reader, and the macOS and Windows runs. The desktop tests use the mock core and a headless browser; macOS and Windows are checked by CI only.
 - **The resume list before the confirm (SC-005):** the text for an agent that starts in a new session after a folder change is proven on the server side, not in a Playwright test.
 - **A real start and a real save at the same moment (FR-005):** the version guard is tested, not a race with threads.
