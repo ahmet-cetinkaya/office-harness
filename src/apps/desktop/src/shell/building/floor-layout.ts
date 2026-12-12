@@ -34,8 +34,12 @@ export interface FloorLayout {
   isCeoPinned: boolean;
 }
 
-function columnsIn(width: number): number {
-  return Math.max(1, Math.floor(width / MEMBER_COLUMN_WIDTH));
+/** The desk columns that fit a width, at least one. */
+export function columnsIn(
+  width: number,
+  columnWidth = MEMBER_COLUMN_WIDTH,
+): number {
+  return Math.max(1, Math.floor(width / columnWidth));
 }
 
 /** The layout rules of 0005/FR-003 for one region width and floor area height. */

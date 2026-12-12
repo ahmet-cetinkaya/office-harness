@@ -1,0 +1,410 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!--
+  The building in the Isometric style (0051): a canvas that stays in the
+  visible part and draws the scene, and over it the same floors and desks as
+  the Flat style, placed where the scene draws them. The desks keep every
+  behavior of the Flat desks: the button, the plate, the signs, the card, and
+  the keys. The scene loads on its own, so the app does not wait for it.
+-->
+<script lang="ts">
+  import { untrack } from "svelte";
+  import { lookOf } from "../../assets/characters/character-eyes";
+  import Button from "$shared/ui/button.svelte";
+  import {
+    floorCaption,
+    floorNoteText,
+    type Desk as DeskModel,
+    type Floor,
+  } from "../building";
+  import Desk from "../desk.svelte";
+  import type { DeskFacts } from "../desk-text";
+  import { isMotionOff, REDUCED_MOTION_QUERY } from "../motion";
+  import { isMoving } from "./character-pose";
+  import {
+    sceneContentKey,
+    sceneContentOf,
+    type IsometricFloor,
+    type IsometricLayout,
+    type ViewWindow,
+  } from "./isometric-layout";
+  import {
+    createMotionTick,
+    nextMotionAt,
+    type MovingCharacter,
+  } from "./motion-tick";
+  import type { OfficeScene } from "./scene";
+  import { sceneColorsOf } from "./scene-colors";
+
+  interface Props {
+    layout: IsometricLayout;
+    /** The height of the sticky card header, which covers the top of the scroll area. */
+    headerHeight: number;
+    /** The height of the area in which the floors scroll. */
+    floorAreaHeight: number;
+    factsOf: (desk: DeskModel, floor: Floor) => DeskFacts;
+    selectedAgentId: string | null;
+    tabStopAgentId: string | null;
+    onkey: (event: KeyboardEvent, desk: DeskModel) => void;
+    onopen: (agentId: string, control: HTMLElement) => void;
+    onfocusdesk: (agentId: string) => void;
+    oncreateagent: () => void;
+    /** The scene could not start; the view shows the Flat style instead (0051/FR-005). */
+    onfailure: (error: unknown) => void;
+  }
+
+  let {
+    layout,
+    headerHeight,
+    floorAreaHeight,
+    factsOf,
+    selectedAgentId,
+    tabStopAgentId,
+    onkey,
+    onopen,
+    onfocusdesk,
+    oncreateagent,
+    onfailure,
+  }: Props = $props();
+
+  /** The desk button's padding, which lies around the room for the art. */
+  const DESK_PADDING = 4;
+  /**
+   * Over every row; the hovered desk (`hover:z-1000`) and the focused desk
+   * (`focus-within:z-1001`) still come over the selected one.
+   */
+  const SELECTED_LAYER = 900;
+  const WALL_LABEL_TOP = 12;
+  const NOTE_INSET = 12;
+  /** Far past the sides, so a desk card that opens past the floors stays whole. */
+  const CLIP_OUTSET = "-100vmax";
+  /** The attribute of the root that `followSystemTheme` sets. */
+  const THEME_ATTRIBUTE = "data-theme";
+
+  let root = $state<HTMLElement | null>(null);
+  let canvas = $state<HTMLCanvasElement | null>(null);
+  let scrollingFloors = $state<HTMLElement | null>(null);
+  let scene = $state.raw<OfficeScene | null>(null);
+
+  // The CEO floor, the top floor, keeps one place in the page whether it is
+  // pinned or not, so a focused desk on it keeps the focus when the pin changes.
+  const ceoFloor = $derived(
+    layout.floors.find(({ floor }) => floor.kind === "ceo"),
+  );
+  const ceoHeight = $derived(ceoFloor?.height ?? 0);
+  const otherFloors = $derived(
+    layout.floors.filter((placed) => placed !== ceoFloor),
+  );
+  const canvasHeight = $derived(
+    Math.max(0, Math.min(floorAreaHeight - headerHeight, layout.height)),
+  );
+  const movingCharacters = $derived<MovingCharacter[]>(
+    layout.floors.flatMap(({ desks, isPinned }) =>
+      desks
+        .map(({ desk, artBox }) => ({
+          agentId: desk.agentId,
+          look: lookOf(desk.agent.status),
+          artBox,
+          isPinned,
+        }))
+        .filter(({ look }) => isMoving(look)),
+    ),
+  );
+
+  function isMotionOffNow(): boolean {
+    return isMotionOff({
+      prefersReducedMotion: window.matchMedia(REDUCED_MOTION_QUERY).matches,
+      isHidden: document.hidden,
+    });
+  }
+
+  // One frame at a time: scrolls, resizes, data changes, and motion ticks
+  // that come before the next display frame share one drawing.
+  let frameRequest: number | null = null;
+  const motionTick = createMotionTick(
+    {
+      now: () => performance.now(),
+      setTimer: (callback, delayMs) => window.setTimeout(callback, delayMs),
+      clearTimer: (timer) => window.clearTimeout(timer),
+    },
+    requestFrame,
+  );
+
+  function requestFrame(): void {
+    if (frameRequest !== null) return;
+    frameRequest = requestAnimationFrame(drawFrame);
+  }
+
+  let drawnContentKey: string | null = null;
+  let drawnMotionOff: boolean | null = null;
+
+  function drawFrame(nowMs: number): void {
+    frameRequest = null;
+    if (root === null || canvas === null || document.hidden) return;
+    const view = {
+      top:
+        canvas.getBoundingClientRect().top - root.getBoundingClientRect().top,
+      width: root.clientWidth,
+      height: canvasHeight,
+    };
+    clipUnderPinnedFloor(view.top);
+    if (view.width === 0 || view.height === 0) return;
+    drawScene(view, nowMs);
+  }
+
+  // The floors that scroll under the pinned CEO floor hide there, as the
+  // scene hides them under its band.
+  function clipUnderPinnedFloor(viewTop: number): void {
+    if (scrollingFloors === null) return;
+    if (layout.pinnedHeight === 0) {
+      scrollingFloors.style.removeProperty("clip-path");
+      return;
+    }
+    const top = `${Math.max(0, viewTop)}px`;
+    scrollingFloors.style.setProperty(
+      "clip-path",
+      `inset(${top} ${CLIP_OUTSET} ${CLIP_OUTSET} ${CLIP_OUTSET})`,
+    );
+  }
+
+  // A drawing runs in a display frame, where no error boundary catches it,
+  // so a failed drawing shows the Flat style here (0051/FR-005).
+  function drawScene(view: ViewWindow, nowMs: number): void {
+    if (scene === null) return;
+    const isOff = isMotionOffNow();
+    try {
+      scene.draw({
+        view,
+        pinnedHeight: layout.pinnedHeight,
+        pixelRatio: window.devicePixelRatio,
+        nowMs,
+        isMotionOff: isOff,
+      });
+    } catch (error) {
+      motionTick.stop();
+      onfailure(error);
+      return;
+    }
+    drawnMotionOff = isOff;
+    motionTick.update(
+      nextMotionAt(nowMs, isOff, movingCharacters, {
+        window: view,
+        pinnedHeight: layout.pinnedHeight,
+      }),
+    );
+  }
+
+  // The scene module loads on demand, so Flat users never load it.
+  $effect(() => {
+    const target = canvas;
+    if (target === null) return;
+    let isGone = false;
+    let created: OfficeScene | null = null;
+    import("./scene")
+      .then(({ createOfficeScene }) => {
+        if (isGone) return;
+        created = createOfficeScene(
+          target,
+          sceneColorsOf(getComputedStyle(target)),
+        );
+        scene = created;
+      })
+      .catch((error: unknown) => {
+        if (!isGone) onfailure(error);
+      });
+    return () => {
+      isGone = true;
+      motionTick.stop();
+      if (frameRequest !== null) cancelAnimationFrame(frameRequest);
+      frameRequest = null;
+      created?.dispose();
+      scene = null;
+      drawnContentKey = null;
+    };
+  });
+
+  // The scene gets new content, and draws, only when its drawing changes.
+  const sceneContent = $derived(sceneContentOf(layout));
+  const contentKey = $derived(sceneContentKey(sceneContent));
+  $effect(() => {
+    if (scene === null || contentKey === drawnContentKey) return;
+    drawnContentKey = contentKey;
+    scene.setContent(untrack(() => sceneContent));
+    requestFrame();
+  });
+
+  // The theme sets `data-theme` on the root; the scene takes its new colors.
+  $effect(() => {
+    const target = canvas;
+    const current = scene;
+    if (target === null || current === null) return;
+    const observer = new MutationObserver(() => {
+      current.setColors(sceneColorsOf(getComputedStyle(target)));
+      requestFrame();
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: [THEME_ATTRIBUTE],
+    });
+    return () => observer.disconnect();
+  });
+
+  // The size observer does not see a change of the view height or of the
+  // pinned band alone, so these draw on their own.
+  const viewKey = $derived(
+    `${canvasHeight} ${headerHeight} ${layout.pinnedHeight}`,
+  );
+  $effect(() => {
+    void viewKey;
+    requestFrame();
+  });
+
+  // A hidden window draws nothing; a scroll of the area that holds the
+  // building, a change of the motion setting, or of the view size draws once
+  // and sets the motion tick again.
+  $effect(() => {
+    const building = root;
+    if (building === null) return;
+    const query = window.matchMedia(REDUCED_MOTION_QUERY);
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && event.target.contains(building)) {
+        requestFrame();
+      }
+    };
+    // Some web views send no change event when the system setting turns off
+    // again, so the setting is read again on focus (0032/FR-005).
+    const onFocus = () => {
+      if (isMotionOffNow() !== drawnMotionOff) requestFrame();
+    };
+    const onVisibility = () => {
+      if (document.hidden) motionTick.stop();
+      else requestFrame();
+    };
+    const resizeObserver = new ResizeObserver(requestFrame);
+    resizeObserver.observe(building);
+    const listening = { passive: true, capture: true } as const;
+    window.addEventListener("scroll", onScroll, listening);
+    window.addEventListener("focus", onFocus);
+    query.addEventListener("change", requestFrame);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("scroll", onScroll, listening);
+      window.removeEventListener("focus", onFocus);
+      query.removeEventListener("change", requestFrame);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  });
+</script>
+
+{#snippet floorGroup(placed: IsometricFloor, offset: number)}
+  {@const floor = placed.floor}
+  {@const caption = floorCaption(floor)}
+  <div
+    role="group"
+    aria-label="Floor {floor.label}"
+    data-floor={floor.id}
+    class="absolute inset-x-0 scroll-mt-(--pinned-height)"
+    style:top="{placed.top - offset}px"
+    style:height="{placed.height}px"
+  >
+    <h2
+      id="floor-{floor.id}"
+      tabindex="-1"
+      class="absolute h-[22px] -translate-x-1/2 rounded-[4px] border border-sign-line bg-sign px-3 text-xs leading-5 font-[650] whitespace-nowrap text-fg"
+      style:top="{WALL_LABEL_TOP}px"
+      style:left="{placed.left + placed.width / 2}px"
+    >
+      {floor.label}
+    </h2>
+    {#if floor.note !== null}
+      <div
+        class="absolute flex flex-col items-start gap-2"
+        style:top="{placed.groundTop - placed.top + NOTE_INSET}px"
+        style:left="{placed.left + NOTE_INSET}px"
+      >
+        <p class="text-ui text-mut">{floorNoteText(floor.note)}</p>
+        {#if floor.note === "no-agents"}
+          <Button size="compact" onclick={oncreateagent}>New agent</Button>
+        {/if}
+      </div>
+    {/if}
+    {#each placed.desks as placedDesk (placedDesk.desk.agentId)}
+      {@const desk = placedDesk.desk}
+      {@const isSelected = desk.agentId === selectedAgentId}
+      <div
+        class="absolute z-(--layer) -translate-x-1/2 focus-within:z-1001 hover:z-1000"
+        style:--layer={isSelected ? SELECTED_LAYER : placedDesk.row + 1}
+        style:left="{placedDesk.artBox.left + placedDesk.artBox.width / 2}px"
+        style:top="{placedDesk.artBox.top - placed.top - DESK_PADDING}px"
+      >
+        <Desk
+          {desk}
+          facts={factsOf(desk, floor)}
+          {isSelected}
+          isTabStop={desk.agentId === tabStopAgentId}
+          {onkey}
+          {onopen}
+          {onfocusdesk}
+          sceneArt={{
+            width: placedDesk.artBox.width,
+            height: placedDesk.artBox.height,
+          }}
+        />
+      </div>
+    {/each}
+    <p
+      class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-none font-semibold text-mut"
+      style:left="{placed.left}px"
+      style:width="{placed.width}px"
+      data-floor-caption
+    >
+      {caption.summary}
+      {#if caption.needsYou !== null}
+        <span aria-hidden="true">·</span>
+        <span class="text-fg" data-floor-needs-you>{caption.needsYou}</span>
+      {/if}
+    </p>
+  </div>
+{/snippet}
+
+<!-- The overlay layers stay under the sticky card header. -->
+<div
+  bind:this={root}
+  class="relative isolate"
+  style:height="{layout.height}px"
+  data-isometric-building
+>
+  <canvas
+    bind:this={canvas}
+    aria-hidden="true"
+    class="pointer-events-none sticky block w-full"
+    style:top="{headerHeight}px"
+    style:height="{canvasHeight}px"
+    style:margin-bottom="-{canvasHeight}px"
+  ></canvas>
+  {#if ceoFloor !== undefined}
+    <div
+      class={ceoFloor.isPinned ? "sticky z-10" : "relative"}
+      style:top={ceoFloor.isPinned ? `${headerHeight}px` : undefined}
+      style:height="{ceoHeight}px"
+      style:--pinned-height="{headerHeight}px"
+    >
+      {@render floorGroup(ceoFloor, ceoFloor.top)}
+    </div>
+  {/if}
+  <!--
+    While the CEO floor is pinned, the floors below scroll under it; when it is
+    not, a card that opens up from a lower floor may cover the CEO desks.
+  -->
+  <div
+    bind:this={scrollingFloors}
+    class="relative"
+    class:isolate={layout.pinnedHeight > 0}
+    style:height="{layout.height - ceoHeight}px"
+    style:--pinned-height="{headerHeight + layout.pinnedHeight}px"
+  >
+    {#each otherFloors as placed (placed.floor.id)}
+      {@render floorGroup(placed, ceoHeight)}
+    {/each}
+  </div>
+</div>

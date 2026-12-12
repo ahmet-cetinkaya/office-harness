@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, test } from "bun:test";
+
+import type { Agent } from "../../../modules/agent";
+import type { HierarchyTreeTeam } from "../../../modules/hierarchy";
+import { CEO_PIN_MIN_HEIGHT } from "../../layout-mode";
+import { buildBuilding, type Building } from "../building";
+import {
+  boxCorners,
+  characterBoxAt,
+  isometricLayout,
+  project,
+  sceneContentKey,
+  sceneContentOf,
+  screenBoundsOf,
+  viewMatrix,
+  type IsometricLayout,
+  type ScreenBox,
+  type SceneBox,
+  type WorldPoint,
+} from "./isometric-layout";
+
+const WIDE = 1200;
+/** The narrowest middle region, 360 CSS px, less the view's padding. */
+const NARROW = 336;
+const TALL_AREA = CEO_PIN_MIN_HEIGHT;
+const SHORT_AREA = CEO_PIN_MIN_HEIGHT - 1;
+const WIDEST_PLATE = 140;
+
+function agent(id: string, extra: Partial<Agent> = {}): Agent {
+  return {
+    id,
+    name: id,
+    command: "claude",
+    working_folder: null,
+    project_id: null,
+    machine_id: "m",
+    status: "working",
+    created_at: 0,
+    last_line: null,
+    ...extra,
+  };
+}
+
+function team(id: string, lead: string, members: string[]): HierarchyTreeTeam {
+  return {
+    id,
+    name: id,
+    project_id: null,
+    created_at: 0,
+    lead: { id: lead, role: "lead" },
+    members: members.map((member) => ({ id: member, role: "member" })),
+  };
+}
+
+function idsOf(prefix: string, count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+}
+
+/** A CEO, one team of a lead and `memberCount` members, and `temps` temps of the CEO. */
+function office(memberCount: number, temps = 0): Building {
+  const members = idsOf("m", memberCount);
+  const tempIds = idsOf("t", temps);
+  return buildBuilding({
+    agents: [
+      agent("ceo"),
+      agent("lead"),
+      ...members.map((id) => agent(id)),
+      ...tempIds.map((id) =>
+        agent(id, { temp: { objective: "job", creator: "ceo" } }),
+      ),
+    ],
+    tree: {
+      ceo: { id: "ceo", role: "ceo" },
+      teams: [team("team", "lead", members)],
+      unassigned: [],
+    },
+    projectChoice: null,
+    search: "",
+    needsYou: [],
+  });
+}
+
+function layoutOf(
+  building: Building,
+  width = WIDE,
+  floorAreaHeight = SHORT_AREA,
+): IsometricLayout {
+  return isometricLayout({ building, width, floorAreaHeight });
+}
+
+function cornersOfBox(box: Omit<SceneBox, "tone">): WorldPoint[] {
+  return boxCorners(box.center, box.size);
+}
+
+function holds(outer: ScreenBox, inner: ScreenBox): boolean {
+  const slack = 1e-6;
+  return (
+    inner.left >= outer.left - slack &&
+    inner.top >= outer.top - slack &&
+    inner.left + inner.width <= outer.left + outer.width + slack &&
+    inner.top + inner.height <= outer.top + outer.height + slack
+  );
+}
+
+function centerX(box: ScreenBox): number {
+  return box.left + box.width / 2;
+}
+
+describe("isometricLayout (0051/D4)", () => {
+  test("the floors keep the building's order, from the top, without overlap", () => {
+    const layout = layoutOf(office(3));
+    expect(layout.floors.map(({ floor }) => floor.kind)).toEqual([
+      "ceo",
+      "team",
+    ]);
+    const [ceo, teamFloor] = layout.floors;
+    expect(ceo.top).toBe(0);
+    expect(teamFloor.top).toBeGreaterThan(ceo.top + ceo.height);
+    expect(layout.height).toBeCloseTo(teamFloor.top + teamFloor.height);
+  });
+
+  test("the keys follow the lead's row, then the member rows from the back", () => {
+    const layout = layoutOf(office(10));
+    const teamRows = layout.rows[1];
+    expect(teamRows[0]).toEqual(["lead"]);
+    expect(teamRows.slice(1).flat()).toEqual(idsOf("m", 10));
+    expect(teamRows.length).toBeGreaterThan(2);
+  });
+
+  test("rows further back stand higher on screen", () => {
+    const layout = layoutOf(office(10), NARROW);
+    const members = layout.desks.filter(({ floorId }) => floorId === "team");
+    for (const [index, desk] of members.entries()) {
+      const next = members[index + 1];
+      if (next === undefined || next.row === desk.row) continue;
+      expect(next.row).toBe(desk.row + 1);
+      expect(next.artBox.top).toBeGreaterThan(desk.artBox.top);
+    }
+  });
+
+  test("at 360 CSS px nothing reaches past the width, plates included", () => {
+    const layout = layoutOf(office(12, 4), NARROW);
+    for (const floor of layout.floors) {
+      expect(floor.left).toBeGreaterThanOrEqual(0);
+      expect(floor.left + floor.width).toBeLessThanOrEqual(NARROW);
+    }
+    for (const { artBox } of layout.desks) {
+      expect(centerX(artBox) - WIDEST_PLATE / 2).toBeGreaterThanOrEqual(0);
+      expect(centerX(artBox) + WIDEST_PLATE / 2).toBeLessThanOrEqual(NARROW);
+    }
+  });
+
+  test("desks in one row do not share their plate's width", () => {
+    const layout = layoutOf(office(12));
+    const members = layout.desks.filter(
+      ({ floorId, desk }) => floorId === "team" && desk.tag === null,
+    );
+    for (const [index, desk] of members.entries()) {
+      const next = members[index + 1];
+      if (next === undefined || next.row !== desk.row) continue;
+      expect(
+        centerX(next.artBox) - centerX(desk.artBox),
+      ).toBeGreaterThanOrEqual(WIDEST_PLATE);
+    }
+  });
+
+  test("the CEO floor is pinned in a tall area while it has no temps", () => {
+    const pinned = layoutOf(office(3), WIDE, TALL_AREA);
+    expect(pinned.floors[0].isPinned).toBe(true);
+    expect(pinned.pinnedHeight).toBe(pinned.floors[0].height);
+
+    expect(layoutOf(office(3), WIDE, SHORT_AREA).pinnedHeight).toBe(0);
+    expect(layoutOf(office(3, 1), WIDE, TALL_AREA).pinnedHeight).toBe(0);
+  });
+
+  test("a desk's box holds its drawn desk and its character at the highest pose", () => {
+    const layout = layoutOf(office(5));
+    const drawnDesks = layout.boxes.filter(({ tone }) => tone === "desk");
+    for (const { home, artBox } of layout.desks) {
+      const ownDesk = drawnDesks.find(
+        ({ center }) =>
+          center.x === home.x && Math.abs(center.z - home.z) < 100,
+      );
+      expect(ownDesk).toBeDefined();
+      expect(holds(artBox, screenBoundsOf(cornersOfBox(ownDesk!)))).toBe(true);
+      expect(
+        holds(artBox, screenBoundsOf(cornersOfBox(characterBoxAt(home)))),
+      ).toBe(true);
+      const seat = project(home);
+      expect(
+        holds(artBox, { left: seat.x, top: seat.y, width: 0, height: 0 }),
+      ).toBe(true);
+    }
+  });
+});
+
+describe("viewMatrix (0051/D4)", () => {
+  const view = { top: 300, width: 800, height: 500 };
+  const depth = { near: 400, far: -900 };
+
+  function clip(point: WorldPoint) {
+    const rows = viewMatrix(view, depth);
+    const [x, y, z] = rows.map(
+      (row) => row[0] * point.x + row[1] * point.y + row[2] * point.z + row[3],
+    );
+    return { x, y, z };
+  }
+
+  test("the canvas puts a point where project puts it, less the scroll", () => {
+    for (const point of [
+      { x: 0, y: -400, z: 0 },
+      { x: 640, y: -500, z: 250 },
+      { x: 120, y: -700, z: 600 },
+    ]) {
+      const onScreen = project(point);
+      const { x, y } = clip(point);
+      expect(((x + 1) / 2) * view.width).toBeCloseTo(onScreen.x);
+      expect(view.top + ((1 - y) / 2) * view.height).toBeCloseTo(onScreen.y);
+    }
+  });
+
+  test("a nearer point wins the depth test", () => {
+    const back = clip({ x: 100, y: -600, z: 10 });
+    const front = clip({ x: 100, y: -600, z: 200 });
+    expect(front.z).toBeLessThan(back.z);
+    expect(front.z).toBeGreaterThanOrEqual(-1);
+    expect(back.z).toBeLessThanOrEqual(1);
+  });
+
+  test("the whole building lies inside the depth range", () => {
+    const layout = layoutOf(office(10));
+    const rows = viewMatrix(view, layout.depth);
+    for (const box of layout.boxes) {
+      for (const corner of cornersOfBox(box)) {
+        const z = rows[2][1] * corner.y + rows[2][2] * corner.z + rows[2][3];
+        expect(Math.abs(z)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe("sceneContentKey (0051/FR-007)", () => {
+  function keyOf(building: Building): string {
+    return sceneContentKey(sceneContentOf(layoutOf(building)));
+  }
+
+  function withStatus(building: Building, agentId: string, status: string) {
+    const floors = building.floors.map((floor) => ({
+      ...floor,
+      others: floor.others.map((desk) =>
+        desk.agentId === agentId
+          ? { ...desk, agent: { ...desk.agent, status } }
+          : desk,
+      ),
+    }));
+    return { ...building, floors };
+  }
+
+  test("a building built again the same way keeps the key", () => {
+    expect(keyOf(office(6))).toBe(keyOf(office(6)));
+  });
+
+  test("a sign that only the plate shows keeps the key", () => {
+    const building = office(6);
+    const signed = {
+      ...building,
+      floors: building.floors.map((floor) => ({
+        ...floor,
+        others: floor.others.map((desk) => ({ ...desk, hasNeedsYou: true })),
+      })),
+    };
+    expect(keyOf(signed)).toBe(keyOf(building));
+  });
+
+  test("a status, an agent, or the width changes the key", () => {
+    const building = office(6);
+    expect(keyOf(withStatus(building, "m2", "stopped"))).not.toBe(
+      keyOf(building),
+    );
+    expect(keyOf(office(7))).not.toBe(keyOf(building));
+    expect(
+      sceneContentKey(sceneContentOf(layoutOf(building, NARROW))),
+    ).not.toBe(keyOf(building));
+  });
+});
