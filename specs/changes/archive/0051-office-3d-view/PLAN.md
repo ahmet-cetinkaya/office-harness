@@ -1,6 +1,6 @@
 ---
 status: in_progress
-spec: specs/changes/0051-office-3d-view/SPEC.md
+spec: specs/changes/archive/0051-office-3d-view/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya (approved on his behalf, under his delegation, after an independent review on 2026-12-12; the owner chose three.js on 2026-12-12)
 approved_at: 2026-12-12
@@ -28,7 +28,7 @@ The Office view gets a second look for the same building: Isometric, the new def
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0051-office-3d-view/SPEC.md`, proven by unit and e2e tests and by measurements, with CI green, and the change merged into the living spec `specs/office-scene/SPEC.md`.
+Every FR, SC, and PB of `specs/changes/archive/0051-office-3d-view/SPEC.md`, proven by unit and e2e tests and by measurements, with CI green, and the change merged into the living spec `specs/office-scene/SPEC.md`.
 
 ## Context
 
@@ -90,7 +90,7 @@ Done when: `bun test src`, `svelte-check`, eslint, prettier, and the building, p
 
 ### T3 Design copy (D13)
 
-Files: `specs/changes/0051-office-3d-view/design/` (three mockups now; after the pick, only `isometric.html`, its screenshot, and the README).
+Files: `specs/changes/archive/0051-office-3d-view/design/` (three mockups now; after the pick, only `isometric.html`, its screenshot, and the README).
 Depends on: none.
 Done when: the owner's pick is recorded under Owner decisions and the chosen copy is committed.
 
@@ -104,7 +104,7 @@ Done when: the unit tests, `svelte-check`, eslint, prettier pass; the measuremen
 
 ### T5 Isometric look (D4, D6, D13)
 
-Files: `src/apps/desktop/src/styles/tokens.css` (`--iso-*` in both themes), `shell/assets/characters/eye-shapes.ts` (+ spec; the eye forms, shared with `character.svelte`, whose markup stays the same), `shell/assets/characters/character-sources.ts` (the art files by kind, shared with `character.svelte`), `B/isometric/character-atlas.ts` (+ spec; the cells, the eye form per status and kind, the picture of a cell, the texture rectangles), `B/isometric/paint-atlas.ts` (draws the cells into a canvas), `B/isometric/sprite-material.ts` (the material that picks a cell per instance), `B/isometric/room-furniture.ts` (+ spec; where the window strips, the shelf, the picture, the rug, and the plants go), `B/isometric/furniture.ts` (the shapes of the plants and of the hill in the picture), `B/isometric/art/decor-colors.ts`, `B/isometric/art/character-colors.ts` (removed: the pictures carry the colors), `B/isometric/scene.ts`, `B/isometric/scene-colors.ts` (+ spec), `B/isometric/isometric-layout.ts` (furniture, the rug, the laptop, the character picture size), `B/isometric/character-pose.ts` (the drift of the sleep sign), `B/isometric/isometric-building.svelte` (plates, signs, the note and the caption placed per the design copy), `specs/changes/0051-office-3d-view/design/isometric.html` and `isometric.png` (the design copy, D13).
+Files: `src/apps/desktop/src/styles/tokens.css` (`--iso-*` in both themes), `shell/assets/characters/eye-shapes.ts` (+ spec; the eye forms, shared with `character.svelte`, whose markup stays the same), `shell/assets/characters/character-sources.ts` (the art files by kind, shared with `character.svelte`), `B/isometric/character-atlas.ts` (+ spec; the cells, the eye form per status and kind, the picture of a cell, the texture rectangles), `B/isometric/paint-atlas.ts` (draws the cells into a canvas), `B/isometric/sprite-material.ts` (the material that picks a cell per instance), `B/isometric/room-furniture.ts` (+ spec; where the window strips, the shelf, the picture, the rug, and the plants go), `B/isometric/furniture.ts` (the shapes of the plants and of the hill in the picture), `B/isometric/art/decor-colors.ts`, `B/isometric/art/character-colors.ts` (removed: the pictures carry the colors), `B/isometric/scene.ts`, `B/isometric/scene-colors.ts` (+ spec), `B/isometric/isometric-layout.ts` (furniture, the rug, the laptop, the character picture size), `B/isometric/character-pose.ts` (the drift of the sleep sign), `B/isometric/isometric-building.svelte` (plates, signs, the note and the caption placed per the design copy), `specs/changes/archive/0051-office-3d-view/design/isometric.html` and `isometric.png` (the design copy, D13).
 Tests: unit tests for the eyes per status and per kind; the art review of 0032/SC-007 for the new shapes.
 Depends on: T3 (pick), T4.
 Done when: the unit tests, `svelte-check`, eslint, prettier pass; a screenshot of the e2e fixture with 12 agents matches the design copy by review; and the T4 measurements (D11), taken again with the full art, stay within their budgets, with the new numbers in `qa-report.md`.

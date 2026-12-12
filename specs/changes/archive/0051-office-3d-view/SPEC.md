@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: office-scene
 supersedes:
