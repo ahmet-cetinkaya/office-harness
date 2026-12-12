@@ -4,7 +4,13 @@ export {
   createHierarchyController,
   INITIAL_HIERARCHY,
   type HierarchyController,
+  type PlaceChangeOutcome,
 } from "./state/hierarchy-controller";
+export type {
+  CoveredAgent,
+  KeptHold,
+  PlaceChangeResult,
+} from "./models/place-change";
 export { descendantIdsOf, roleText } from "./models/hierarchy";
 export {
   default as SubtreeActionDialog,

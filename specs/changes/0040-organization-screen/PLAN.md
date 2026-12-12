@@ -177,10 +177,12 @@ Depends on: T11, T15, T2, T8; agent rename T4.
 
 Done: the menu (`row-action-menu.svelte`, `models/row-actions.ts`), the keys F2, Delete, Shift+F10, and the Menu key, inline rename for projects and teams in the row and in the detail region (`rename-field.svelte`), one host for the add and delete dialogs (`place-dialogs.svelte`), and `project.rename`, `team.rename`, and `team.delete` in the client. e2e: US3 scenarios 1, 2, 4 to 7, the FR-005 conflict, and SC-005 for projects and teams. Open until B2: the agent rename (US3 scenario 3 and SC-005 for agents).
 
-#### T17: Move to and lead dialogs
+#### T17: Move to and lead dialogs (done)
 
 Move to for agents and teams, Change lead and Make lead with the old-lead question and the empty state, results naming the holds, refusals with the current targets, focus kept on the changed row (FR-006). **Accept:** e2e: US4 scenarios 1 to 4, 6, 8, 9; US6 scenarios 1 to 6, 8, 9.
 Depends on: T16, T7.
+
+Done: `agent.move`, `team.move`, and `team.change_lead` in the client with the answer's holds (`models/place-change.ts`); the choices of FR-006 (`models/place-choices.ts`); `move-dialog.svelte` and `lead-dialog.svelte` behind `place-change-dialog.svelte`, opened from the row menu and from the team detail; the result text names a kept hold and a covering hold (`models/place-result.ts`), shows above the tree or in the detail, and is spoken. A picked target or agent that leaves the tree while the choice is open stays picked, so the office refuses it and the choice shows the current targets. The team delete reads the same answer and names its holds.
 
 ### Phase C: switch-over
 

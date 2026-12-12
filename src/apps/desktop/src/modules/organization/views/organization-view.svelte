@@ -42,6 +42,7 @@
     type MenuAnchor,
     type RowActionId,
   } from "../models/row-actions";
+  import { agentPlaceIn } from "../models/place-choices";
   import { holdMark, type AgentRowExtras } from "../models/row-text";
   import { nextFocusKey, typeaheadKey } from "../models/tree-focus";
   import { treeKeyAction } from "../models/tree-keys";
@@ -364,6 +365,34 @@
 
   /** The add or delete dialog that is open, if any. */
   let placeRequest = $state<PlaceRequest | null>(null);
+  /** The row whose action opened the dialog; focus goes back to it. */
+  let actionRowKey: string | null = null;
+  /** The text of the last done change of place, shown and spoken. */
+  let placeResult = $state<string | null>(null);
+
+  function openPlaceRequest(request: PlaceRequest, row: OrganizationRow): void {
+    actionRowKey = row.key;
+    placeResult = null;
+    placeRequest = request;
+  }
+
+  /** The window's live region speaks it; the text stays above the tree. */
+  function showPlaceResult(text: string): void {
+    placeResult = text;
+    onannounce(text);
+  }
+
+  // A row that stays in the tree keeps focus, also at a new place, and
+  // scrolls into view (FR-006, FR-008).
+  function closePlaceRequest(): void {
+    placeRequest = null;
+    const key = actionRowKey;
+    actionRowKey = null;
+    if (key === null || !rowIndexByKey.has(key)) return;
+    void focusRow(key).then(() =>
+      rowElement(key)?.scrollIntoView({ block: "nearest" }),
+    );
+  }
 
   // The row action menu (FR-007): one menu, opened at a row or the pointer.
   let menu = $state<{ row: OrganizationRow; anchor: MenuAnchor } | null>(null);
@@ -408,24 +437,51 @@
         break;
       }
       case "new_team":
-        placeRequest = {
-          kind: "new_team",
-          projectId: row.kind === "project" ? rowId : choice,
-        };
+        openPlaceRequest(
+          {
+            kind: "new_team",
+            projectId: row.kind === "project" ? rowId : choice,
+          },
+          row,
+        );
         break;
       case "new_agent":
-        placeRequest = { kind: "new_agent", projectId: rowId };
+        openPlaceRequest({ kind: "new_agent", projectId: rowId }, row);
         break;
       case "new_member":
-        placeRequest = { kind: "new_member", teamId: rowId };
+        openPlaceRequest({ kind: "new_member", teamId: rowId }, row);
         break;
       case "from_template":
-        placeRequest = {
-          kind: "from_template",
-          projectId: row.kind === "project" ? rowId : null,
-          teamId: row.kind === "team" ? rowId : null,
-        };
+        openPlaceRequest(
+          {
+            kind: "from_template",
+            projectId: row.kind === "project" ? rowId : null,
+            teamId: row.kind === "team" ? rowId : null,
+          },
+          row,
+        );
         break;
+      case "move_to":
+        openPlaceRequest(
+          row.kind === "team"
+            ? { kind: "move_team", teamId: rowId }
+            : { kind: "move_agent", agentId: rowId },
+          row,
+        );
+        break;
+      case "make_lead":
+        openPlaceRequest({ kind: "make_lead", agentId: rowId }, row);
+        break;
+      case "change_lead": {
+        const teamId =
+          row.kind === "team"
+            ? rowId
+            : agentPlaceIn(treeSnapshot.tree, rowId).teamId;
+        if (teamId !== null) {
+          openPlaceRequest({ kind: "change_lead", teamId }, row);
+        }
+        break;
+      }
       case "rename":
         startRename(row);
         break;
@@ -444,10 +500,10 @@
         agentQuestion = { kind: "delete", agentId: rowId, agentName: row.name };
         break;
       case "delete_team":
-        placeRequest = { kind: "delete_team", teamId: rowId };
+        openPlaceRequest({ kind: "delete_team", teamId: rowId }, row);
         break;
       case "delete_project":
-        placeRequest = { kind: "delete_project", projectId: rowId };
+        openPlaceRequest({ kind: "delete_project", projectId: rowId }, row);
         break;
     }
   }
@@ -560,6 +616,9 @@
     {/if}
 
     <SweepStatus controller={store.sweep} />
+    {#if placeResult !== null}
+      <p data-place-result class="text-mut">{placeResult}</p>
+    {/if}
     {#if office.notice !== null}
       <FailureMessage
         lead={office.notice.lead}
@@ -684,8 +743,8 @@
     {store}
     {hierarchy}
     tree={treeSnapshot.tree}
-    {onannounce}
-    onclose={() => (placeRequest = null)}
+    onresult={showPlaceResult}
+    onclose={closePlaceRequest}
   />
 {/if}
 {#if menu !== null}

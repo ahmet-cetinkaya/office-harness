@@ -12,6 +12,9 @@ export type RowActionId =
   | "new_member"
   | "from_template"
   | "rename"
+  | "move_to"
+  | "make_lead"
+  | "change_lead"
   | "start"
   | "wake"
   | "stop"
@@ -44,6 +47,9 @@ const LABEL: Record<RowActionId, string> = {
   new_member: "New member",
   from_template: "From template",
   rename: "Rename",
+  move_to: "Move to",
+  make_lead: "Make lead",
+  change_lead: "Change lead",
   start: "Start",
   wake: "Wake",
   stop: "Stop",
@@ -60,6 +66,9 @@ const GROUP: Record<RowActionId, RowActionGroup> = {
   stop: "run",
   end_temp: "run",
   rename: "place",
+  move_to: "place",
+  make_lead: "place",
+  change_lead: "place",
   new_team: "add",
   new_agent: "add",
   new_member: "add",
@@ -83,8 +92,7 @@ function actionsOf(ids: readonly RowActionId[]): RowAction[] {
 }
 
 /**
- * The actions of a row's menu, in menu order (FR-007). Move to, Make lead,
- * and Change lead come with the place-change dialogs; an agent's Rename
+ * The actions of a row's menu, in menu order (FR-007). An agent's Rename
  * comes with the agent edit request.
  */
 export function rowActions(row: ActionRow): RowAction[] {
@@ -99,9 +107,11 @@ export function rowActions(row: ActionRow): RowAction[] {
       ]);
     case "team":
       return actionsOf([
+        "rename",
+        "move_to",
+        "change_lead",
         "new_member",
         "from_template",
-        "rename",
         "delete_team",
       ]);
     case "agent":
@@ -116,6 +126,10 @@ function agentActionIds(row: ActionRow): RowActionId[] {
   if (agent === null) return [];
   const isTemp = row.place === "temp";
   const ids: RowActionId[] = ["open"];
+  if (row.place === "member" || row.place === "none") {
+    ids.push("move_to", "make_lead");
+  }
+  if (row.place === "lead") ids.push("change_lead");
   if (row.place === "ceo") ids.push("new_team");
   if (isActive(agent.status)) ids.push(isTemp ? "end_temp" : "stop");
   else if (agent.status === ASLEEP_STATUS) ids.push("wake");

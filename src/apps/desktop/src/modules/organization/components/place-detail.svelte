@@ -109,6 +109,13 @@
     announcementCount += 1;
   }
 
+  /** The text of the last done change of place, shown and spoken. */
+  let placeResult = $state<string | null>(null);
+  function showPlaceResult(text: string): void {
+    placeResult = text;
+    announce(text);
+  }
+
   // The rename of FR-005 in the detail region; Rename takes focus back.
   let isRenaming = $state(false);
   let renameButton = $state<HTMLButtonElement | null>(null);
@@ -167,12 +174,30 @@
       </dd>
       {#if team !== null}
         <dt class={LABEL_CLASS}>Project</dt>
-        <dd>{projectNameOf(team.project_id)}</dd>
+        <dd class="flex flex-wrap items-center gap-2">
+          {projectNameOf(team.project_id)}
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() =>
+              (placeRequest = { kind: "move_team", teamId: team.id })}
+          >
+            Move to
+          </Button>
+        </dd>
         <dt class={LABEL_CLASS}>Lead</dt>
-        <dd>
+        <dd class="flex flex-wrap items-center gap-2">
           {lead === null
             ? team.lead.id
             : `${lead.name}, ${listStatusText(lead, office.stoppingAgentIds.has(lead.id))}`}
+          <Button
+            variant="secondary"
+            size="compact"
+            onclick={() =>
+              (placeRequest = { kind: "change_lead", teamId: team.id })}
+          >
+            Change lead
+          </Button>
         </dd>
       {:else if project !== null}
         <dt class={LABEL_CLASS}>Folder</dt>
@@ -259,6 +284,9 @@
         </Button>
       {/if}
     </div>
+    {#if placeResult !== null}
+      <p data-place-result class="px-3 text-ui text-mut">{placeResult}</p>
+    {/if}
   {/if}
 </section>
 
@@ -269,7 +297,7 @@
     {store}
     {hierarchy}
     {tree}
-    onannounce={announce}
+    onresult={showPlaceResult}
     onclose={() => (placeRequest = null)}
   />
 {/if}

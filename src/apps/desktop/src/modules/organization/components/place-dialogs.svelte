@@ -1,12 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!--
-  The dialog of one add or delete action on a place, from the view header,
-  a row action menu, or the detail region. The place of a row fills in the
-  form (FR-004); a team delete asks with the number of agents that lose
-  their team (FR-007).
+  The dialog of one add, delete, or place-change action, from the view
+  header, a row action menu, or the detail region. The place of a row fills
+  in the form (FR-004); a team delete asks with the number of agents that
+  lose their team (FR-007).
 -->
 <script lang="ts" module>
+  import type { PlaceChangeRequest } from "./place-change-dialog.svelte";
+
   export type PlaceRequest =
+    | PlaceChangeRequest
     | { kind: "new_project" }
     | { kind: "new_ceo" }
     | { kind: "new_team"; projectId: string | null }
@@ -31,18 +34,20 @@
   } from "../../hierarchy";
   import type { PanelStore } from "../../panel";
   import { CreateFromTemplateDialog, INITIAL_TEMPLATES } from "../../template";
+  import { placeResultText } from "../models/place-result";
+  import PlaceChangeDialog from "./place-change-dialog.svelte";
 
   interface Props {
     request: PlaceRequest;
     store: PanelStore;
     hierarchy: HierarchyController;
     tree: HierarchyTree;
-    onannounce: (text: string) => void;
+    /** The text of a done change of place, which the window shows and speaks. */
+    onresult: (text: string) => void;
     onclose: () => void;
   }
 
-  let { request, store, hierarchy, tree, onannounce, onclose }: Props =
-    $props();
+  let { request, store, hierarchy, tree, onresult, onclose }: Props = $props();
 
   const office = $derived(store.office.snapshot);
   let templateSnapshot = $state(INITIAL_TEMPLATES);
@@ -91,9 +96,16 @@
     const officeController = controller;
     onclose();
     if (target === null) return;
-    const failure = await hierarchy.deleteTeam(target.id);
-    if (failure === null) onannounce(`Team ${target.name} deleted.`);
-    else officeController.showNotice("The team was not deleted.", failure);
+    const nameOf = (agentId: string) =>
+      office.agents.find((agent) => agent.id === agentId)?.name ?? agentId;
+    const outcome = await hierarchy.deleteTeam(target.id);
+    if (outcome.kind === "done") {
+      onresult(
+        placeResultText(`Team ${target.name} deleted.`, outcome.result, nameOf),
+      );
+    } else {
+      officeController.showNotice("The team was not deleted.", outcome.reason);
+    }
   }
 
   function deleteProject(): void {
@@ -108,7 +120,16 @@
   }
 </script>
 
-{#if request.kind === "new_project"}
+{#if request.kind === "move_agent" || request.kind === "move_team" || request.kind === "change_lead" || request.kind === "make_lead"}
+  <PlaceChangeDialog
+    {request}
+    {store}
+    {hierarchy}
+    {tree}
+    {onresult}
+    {onclose}
+  />
+{:else if request.kind === "new_project"}
   <ProjectFormDialog
     isBusy={office.isBusy}
     onsubmit={controller.createProject}

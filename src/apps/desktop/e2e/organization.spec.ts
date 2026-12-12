@@ -282,6 +282,8 @@ test("0040 smoke: the row menu opens by Shift+F10, the Menu key, a secondary cli
   const teamMenu = menu(page, "Actions for team Web");
   await expect(teamMenu.getByRole("menuitem")).toHaveText([
     "Rename",
+    "Move to",
+    "Change lead",
     "New member",
     "From template",
     "Delete team",
@@ -298,7 +300,7 @@ test("0040 smoke: the row menu opens by Shift+F10, the Menu key, a secondary cli
   await page.keyboard.press("ContextMenu");
   await expect(
     menu(page, "Actions for agent Bo").getByRole("menuitem"),
-  ).toHaveText(["Open", "Start", "Archive"]);
+  ).toHaveText(["Open", "Start", "Change lead", "Archive"]);
   await page.keyboard.press("Escape");
   await expect(lead).toBeFocused();
 
@@ -495,4 +497,323 @@ test("0040/US3 scenario 7: Stop on a running agent with 2 agents below asks whet
   await expect(
     question.getByRole("radio", { name: /^Stop Bo and 2 agents / }),
   ).toBeVisible();
+});
+
+const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
+
+/** Web (lead Bo, member Cy) in Site, API (lead Eve) in Site, Di without a
+ * role in Site, and a temp of Bo. */
+const PLACES_TREE: HierarchyTree = {
+  ...TREE,
+  teams: [
+    ...TREE.teams,
+    {
+      id: "team-api",
+      name: "API",
+      project_id: SITE.id,
+      created_at: 2,
+      lead: { id: "agent-eve", role: "lead" },
+      members: [],
+    },
+  ],
+  unassigned: [{ id: "agent-di", role: null }],
+};
+
+const PLACES_AGENTS = [
+  ...AGENTS,
+  agent("agent-eve", "Eve", "working", { project_id: SITE.id }),
+  agent("agent-di", "Di", "stopped", { project_id: SITE.id }),
+  agent("agent-tim", "Tim", "working", {
+    project_id: SITE.id,
+    temp: { objective: "Check", creator: "agent-lead" },
+  }),
+];
+
+async function openPlaces(
+  page: Page,
+  holds: {
+    agent_id: string;
+    set_by: "user";
+    reason: null;
+    since: number;
+  }[] = [],
+): Promise<void> {
+  await openWindow(page, {
+    agents: PLACES_AGENTS,
+    projects: [SITE, DOCS],
+    hierarchy: PLACES_TREE,
+    holds: { office: null, agents: holds },
+  });
+  await openView(page, "Organization");
+  await expect(tree(page)).toBeVisible();
+}
+
+async function pickFromMenu(page: Page, rowName: RegExp, action: string) {
+  await row(page, rowName).focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}
+
+const placeResult = (page: Page): Locator =>
+  page.locator("[data-place-result]");
+
+const radioLabels = (dialog: Locator, legend: string) =>
+  dialog.getByRole("group", { name: legend }).getByRole("radio");
+
+/** The labels of a radio group, in order. */
+const radioNames = (dialog: Locator, legend: string): Promise<string[]> =>
+  radioLabels(dialog, legend).evaluateAll((inputs) =>
+    inputs.map(
+      (input) =>
+        (input as HTMLInputElement).labels?.[0]?.textContent?.trim() ?? "",
+    ),
+  );
+
+test("0040/US4 scenario 1: Move to on a member offers the other teams and No team of its project, not its place", async ({
+  page,
+}) => {
+  await openPlaces(page);
+
+  await pickFromMenu(page, /^Cy,/, "Move to");
+
+  const dialog = page.getByRole("dialog", { name: "Move Cy" });
+  await expect(radioLabels(dialog, "Move to")).toHaveCount(2);
+  await expect(
+    dialog.getByRole("radio", { name: "Team API, parent Eve" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("radio", { name: "No team of project Site, no parent" }),
+  ).toBeVisible();
+  await expectNoViolations(page);
+});
+
+test("0040/US4 scenario 2: a member moved to team API is its member under Eve, stays selected, and keeps focus", async ({
+  page,
+}) => {
+  await openPlaces(page);
+  await row(page, /^Cy,/).focus();
+  await page.keyboard.press("Space");
+
+  await pickFromMenu(page, /^Cy,/, "Move to");
+  const dialog = page.getByRole("dialog", { name: "Move Cy" });
+  await dialog.getByRole("radio", { name: "Team API, parent Eve" }).check();
+  await dialog.getByRole("button", { name: "Move" }).click();
+
+  const moved = row(page, /^Cy,/);
+  await expect(moved).toHaveAccessibleName(/member, parent Eve$/);
+  await expect(moved).toBeFocused();
+  await expect(moved).toHaveAttribute("aria-selected", "true");
+  await expect(placeResult(page)).toHaveText("Cy moved to team API.");
+  const order = await tree(page)
+    .getByRole("treeitem")
+    .evaluateAll((items) =>
+      items.map((item) => item.getAttribute("aria-label")?.split(",")[0]),
+    );
+  expect(order.indexOf("Cy")).toBe(order.indexOf("Eve") + 1);
+});
+
+test("0040/US4 scenario 3: a team moved to another project shows there with its agents, who keep their own project", async ({
+  page,
+}) => {
+  await openPlaces(page);
+
+  await pickFromMenu(page, /^Team Web,/, "Move to");
+  const dialog = page.getByRole("dialog", { name: "Move team Web" });
+  await expect(dialog.getByRole("radio", { name: "Project Site" })).toHaveCount(
+    0,
+  );
+  await dialog.getByRole("radio", { name: "Project Docs" }).check();
+  await dialog.getByRole("button", { name: "Move" }).click();
+
+  await expect(row(page, /^Team Web,/)).toHaveAttribute("aria-level", "2");
+  const order = await tree(page)
+    .getByRole("treeitem")
+    .evaluateAll((items) =>
+      items.map((item) => item.getAttribute("aria-label")?.split(",")[0]),
+    );
+  expect(order.indexOf("Team Web")).toBe(order.indexOf("Project Docs") + 1);
+  await expect(row(page, /^Bo,/)).toHaveAccessibleName(/project: Site/);
+});
+
+test("0040/US4 scenario 4 and US6 scenario 6: the CEO, a lead, and a temp have no Move to, and the CEO and a temp no lead change", async ({
+  page,
+}) => {
+  await openPlaces(page);
+
+  for (const [name, label] of [
+    [/^Ada,/, "Actions for agent Ada"],
+    [/^Bo,/, "Actions for agent Bo"],
+    [/^Tim,/, "Actions for agent Tim"],
+  ] as const) {
+    await row(page, name).focus();
+    await page.keyboard.press("Shift+F10");
+    const actions = menu(page, label).getByRole("menuitem");
+    await expect(actions.first()).toBeVisible();
+    await expect(actions.filter({ hasText: "Move to" })).toHaveCount(0);
+    await expect(actions.filter({ hasText: "Make lead" })).toHaveCount(0);
+    if (label !== "Actions for agent Bo") {
+      await expect(actions.filter({ hasText: "Change lead" })).toHaveCount(0);
+    }
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("0040/US4 scenario 6: a target team deleted in another window is refused with the reason and the current teams", async ({
+  page,
+}) => {
+  await openPlaces(page);
+  await pickFromMenu(page, /^Cy,/, "Move to");
+  const dialog = page.getByRole("dialog", { name: "Move Cy" });
+  await dialog.getByRole("radio", { name: "Team API, parent Eve" }).check();
+
+  await page.evaluate(() => window.__mockCore.deleteTeamElsewhere("team-api"));
+  await expect(
+    dialog.getByRole("radio", { name: "Team API, parent Eve" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Move" }).click();
+
+  await expect(dialog).toContainText("the team does not exist");
+  await expect(radioLabels(dialog, "Move to")).toHaveCount(1);
+  await expect(row(page, /^Cy,/)).toHaveAccessibleName(/member, parent Bo$/);
+});
+
+test("0040/US4 scenario 8: a member moved away from its held lead keeps a hold of its own, named in the result", async ({
+  page,
+}) => {
+  await openPlaces(page, [
+    { agent_id: "agent-lead", set_by: "user", reason: null, since: 1 },
+  ]);
+
+  await pickFromMenu(page, /^Cy,/, "Move to");
+  const dialog = page.getByRole("dialog", { name: "Move Cy" });
+  await dialog.getByRole("radio", { name: "Team API, parent Eve" }).check();
+  await dialog.getByRole("button", { name: "Move" }).click();
+
+  await expect(placeResult(page)).toHaveText(
+    "Cy moved to team API. Cy keeps a hold of its own.",
+  );
+  await expect(row(page, /^Cy,/)).toHaveAccessibleName(/, On hold,/);
+});
+
+test("0040/US4 scenario 9: an agent moved under a held lead is covered by that hold, named in the result", async ({
+  page,
+}) => {
+  await openPlaces(page, [
+    { agent_id: "agent-eve", set_by: "user", reason: null, since: 1 },
+  ]);
+
+  await pickFromMenu(page, /^Di,/, "Move to");
+  const dialog = page.getByRole("dialog", { name: "Move Di" });
+  await dialog.getByRole("radio", { name: "Team API, parent Eve" }).check();
+  await dialog.getByRole("button", { name: "Move" }).click();
+
+  await expect(placeResult(page)).toHaveText(
+    "Di moved to team API. The hold on Eve now covers Di.",
+  );
+});
+
+test("0040/US6 scenarios 1 and 2: Change lead offers the members and the agents without a role, and a member that takes the lead keeps the old lead as its member", async ({
+  page,
+}) => {
+  await openPlaces(page);
+
+  await pickFromMenu(page, /^Team Web,/, "Change lead");
+  const dialog = page.getByRole("dialog", {
+    name: "Change the lead of team Web",
+  });
+  expect(await radioNames(dialog, "New lead")).toEqual([
+    "Cy, member",
+    "Di, no role",
+  ]);
+  await expect(
+    dialog.getByRole("radio", { name: "Bo stays in the team as a member" }),
+  ).toBeChecked();
+  await dialog.getByRole("radio", { name: "Cy, member" }).check();
+  await dialog.getByRole("button", { name: "Change lead" }).click();
+
+  await expect(row(page, /^Cy,/)).toHaveAccessibleName(
+    /^Cy, lead, .*parent Ada$/,
+  );
+  await expect(row(page, /^Bo,/)).toHaveAccessibleName(/member, parent Cy$/);
+  await expect(placeResult(page)).toHaveText("Cy is the lead of team Web.");
+});
+
+test("0040/US6 scenario 3: an old lead that leaves shows without a role in the No team group of its project", async ({
+  page,
+}) => {
+  await openPlaces(page);
+
+  await pickFromMenu(page, /^Team Web,/, "Change lead");
+  const dialog = page.getByRole("dialog", {
+    name: "Change the lead of team Web",
+  });
+  await dialog.getByRole("radio", { name: "Cy, member" }).check();
+  await dialog
+    .getByRole("radio", { name: "Bo leaves the team, without a role" })
+    .check();
+  await dialog.getByRole("button", { name: "Change lead" }).click();
+
+  await expect(row(page, /^Bo,/)).toHaveAccessibleName(/no role/);
+  await expect(row(page, /^Bo,/)).toHaveAttribute("aria-level", "3");
+});
+
+test("0040/US6 scenarios 4 and 5: Make lead on an agent without a role makes it the lead of the picked team, and Move to No team takes a member's role", async ({
+  page,
+}) => {
+  await openPlaces(page);
+
+  await pickFromMenu(page, /^Di,/, "Make lead");
+  const dialog = page.getByRole("dialog", { name: "Make Di a lead" });
+  await dialog.getByRole("radio", { name: "Team API, lead Eve" }).check();
+  await expect(
+    dialog.getByRole("radio", { name: "Eve stays in the team as a member" }),
+  ).toBeChecked();
+  await dialog.getByRole("button", { name: "Change lead" }).click();
+  await expect(row(page, /^Di,/)).toHaveAccessibleName(/^Di, lead,/);
+
+  await pickFromMenu(page, /^Cy,/, "Move to");
+  const move = page.getByRole("dialog", { name: "Move Cy" });
+  await move
+    .getByRole("radio", { name: "No team of project Site, no parent" })
+    .check();
+  await move.getByRole("button", { name: "Move" }).click();
+  await expect(row(page, /^Cy,/)).toHaveAccessibleName(/no role/);
+});
+
+test("0040/US6 scenario 8: a team with no member and no agent without a role says that no agent can take the lead", async ({
+  page,
+}) => {
+  await openOrganization(page, teamOf(0));
+
+  await pickFromMenu(page, /^Team Web,/, "Change lead");
+  const dialog = page.getByRole("dialog", {
+    name: "Change the lead of team Web",
+  });
+  await expect(radioLabels(dialog, "New lead")).toHaveCount(0);
+  await expect(dialog).toContainText(
+    "No agent can take the lead of this team.",
+  );
+});
+
+test("0040/US6 scenario 9: an agent moved in another window while the choice is open is refused with the reason and the current agents", async ({
+  page,
+}) => {
+  await openPlaces(page);
+  await pickFromMenu(page, /^Team Web,/, "Change lead");
+  const dialog = page.getByRole("dialog", {
+    name: "Change the lead of team Web",
+  });
+  await dialog.getByRole("radio", { name: "Cy, member" }).check();
+
+  await page.evaluate(() =>
+    window.__mockCore.moveAgentElsewhere("agent-member", "team-api"),
+  );
+  await expect(dialog.getByRole("radio", { name: "Cy, member" })).toHaveCount(
+    0,
+  );
+  await dialog.getByRole("button", { name: "Change lead" }).click();
+
+  await expect(dialog).toContainText("Cy can no longer take the lead");
+  expect(await radioNames(dialog, "New lead")).toEqual(["Di, no role"]);
+  await expect(row(page, /^Bo,/)).toHaveAccessibleName(/^Bo, lead,/);
 });

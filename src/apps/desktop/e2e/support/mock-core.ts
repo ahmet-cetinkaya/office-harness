@@ -351,6 +351,10 @@ declare global {
       changeScheduleElsewhere(scheduleId: string): void;
       /** Another window renames a team: the tree changes and its event is sent. */
       renameTeamElsewhere(teamId: string, name: string): void;
+      /** Another window deletes a team; its agents lose their team. */
+      deleteTeamElsewhere(teamId: string): void;
+      /** Another window moves an agent into a team as a member. */
+      moveAgentElsewhere(agentId: string, teamId: string): void;
       /** The faked board: what a person's other window does, and the next outcomes. */
       board: {
         /** The cards now held, in board order, with their notes. */
@@ -1003,6 +1007,97 @@ export async function installMockCore(
       for (const agent of tree.unassigned) up.set(agent.id, null);
       return up;
     };
+
+    /** An agent's role and team as the tree holds them (0040). */
+    const placeNow = (
+      agentId: string,
+    ): { role: string | null; teamId: string | null } => {
+      const tree = treeOf();
+      if (tree.ceo?.id === agentId) return { role: "ceo", teamId: null };
+      for (const team of tree.teams) {
+        if (team.lead.id === agentId) return { role: "lead", teamId: team.id };
+        if (team.members.some((member) => member.id === agentId)) {
+          return { role: "member", teamId: team.id };
+        }
+      }
+      return { role: null, teamId: null };
+    };
+    const removeFromPlace = (agentId: string): void => {
+      const tree = treeOf();
+      for (const team of tree.teams) {
+        team.members = team.members.filter((member) => member.id !== agentId);
+      }
+      tree.unassigned = tree.unassigned.filter((row) => row.id !== agentId);
+    };
+    const nameOfAgent = (agentId: string): string =>
+      office.agents.find((agent) => agent.id === agentId)?.name ?? agentId;
+    /** The agent whose hold covers this one: its own, else the nearest held
+     * ancestor's (0007/FR-004), or null. */
+    const holderOf = (
+      agentId: string,
+      up: Map<string, string | null>,
+    ): string | null => {
+      let current: string | null = agentId;
+      while (current !== null) {
+        if (heldAgent(current) !== undefined) return current;
+        current = up.get(current) ?? null;
+      }
+      return null;
+    };
+    /** Applies one change of place as the server does: an agent that a hold
+     * covered before and that no held ancestor covers after keeps a hold of
+     * its own; one that comes under a held ancestor is named (0040/FR-006). */
+    const changePlaces = (cause: string, change: () => void) => {
+      const before = parentOf();
+      const coveredBefore = new Map(
+        office.agents.map((agent) => [agent.id, holderOf(agent.id, before)]),
+      );
+      change();
+      const after = parentOf();
+      const keptHolds: { agent_id: string; set_by: string; reason: string }[] =
+        [];
+      const coveredBy: { agent_id: string; holder_id: string }[] = [];
+      for (const agent of office.agents) {
+        const holderBefore = coveredBefore.get(agent.id) ?? null;
+        const holderAfter = holderOf(agent.id, after);
+        if (holderBefore !== null && holderAfter === null) {
+          const covering = heldAgent(holderBefore);
+          const reason = [covering?.reason, "kept on a change of place"]
+            .filter(Boolean)
+            .join("; ");
+          office.holds.agents.push({
+            agent_id: agent.id,
+            set_by: covering?.set_by ?? "user",
+            reason,
+            since: Date.now(),
+          });
+          keptHolds.push({
+            agent_id: agent.id,
+            set_by: covering?.set_by ?? "user",
+            reason,
+          });
+        } else if (
+          holderBefore === null &&
+          holderAfter !== null &&
+          holderAfter !== agent.id
+        ) {
+          coveredBy.push({ agent_id: agent.id, holder_id: holderAfter });
+        }
+      }
+      pushEvent({ type: "hierarchy.changed", cause });
+      if (keptHolds.length > 0) pushHoldChanged();
+      return { changed: [], kept_holds: keptHolds, covered_by: coveredBy };
+    };
+
+    /** Deletes a team: its lead and members stay, without a role. */
+    const deleteTeamRow = (team: TreeTeamRow) =>
+      changePlaces("team.deleted", () => {
+        const tree = treeOf();
+        tree.teams = tree.teams.filter((known) => known !== team);
+        for (const row of [team.lead, ...team.members]) {
+          tree.unassigned.push({ id: row.id, role: null });
+        }
+      });
 
     /** The agents that sit below one agent, in tree order (FR-006, FR-007). */
     const descendantsOf = (agentId: string): string[] => {
@@ -2300,11 +2395,87 @@ export async function installMockCore(
           if (team === undefined) {
             return refuse("not_found", "not found: the team does not exist");
           }
-          tree.teams = tree.teams.filter((known) => known !== team);
-          tree.unassigned.push(team.lead, ...team.members);
-          pushEvent({ type: "hierarchy.changed", cause: "team.deleted" });
+          const answer = deleteTeamRow(team);
           record(team.lead.id, "team_delete");
-          return null;
+          return answer;
+        }
+        case "agent.move": {
+          const tree = treeOf();
+          const agentId = String(fields.agent_id);
+          const now = placeNow(agentId);
+          if (
+            now.teamId !== (fields.expected_team_id ?? null) ||
+            now.role !== (fields.expected_role ?? null)
+          ) {
+            refuse("conflict", "the agent is no longer at that place");
+          }
+          if (now.role === "ceo" || now.role === "lead") {
+            refuse("refused", `refused: is_${now.role}`);
+          }
+          const target =
+            fields.team_id == null
+              ? null
+              : tree.teams.find((team) => team.id === fields.team_id);
+          if (target === undefined) {
+            refuse("not_found", "not found: the team does not exist");
+          }
+          return changePlaces("agent.moved", () => {
+            removeFromPlace(agentId);
+            if (target === null || target === undefined) {
+              tree.unassigned.push({ id: agentId, role: null });
+            } else {
+              target.members.push({ id: agentId, role: "member" });
+            }
+          });
+        }
+        case "team.move": {
+          const team = treeOf().teams.find(
+            (known) => known.id === fields.team_id,
+          );
+          if (team === undefined) {
+            return refuse("not_found", "not found: the team does not exist");
+          }
+          if (team.project_id !== (fields.expected_project_id ?? null)) {
+            refuse("conflict", "the team is no longer in that project");
+          }
+          return changePlaces("team.moved", () => {
+            team.project_id = (fields.project_id as string | null) ?? null;
+          });
+        }
+        case "team.change_lead": {
+          const team = treeOf().teams.find(
+            (known) => known.id === fields.team_id,
+          );
+          if (team === undefined) {
+            return refuse("not_found", "not found: the team does not exist");
+          }
+          if (team.lead.id !== fields.expected_lead_id) {
+            refuse(
+              "conflict",
+              `the team's lead is now ${nameOfAgent(team.lead.id)}`,
+            );
+          }
+          const newLeadId = String(fields.new_lead_id);
+          const now = placeNow(newLeadId);
+          const isCandidate =
+            (now.role === "member" && now.teamId === team.id) ||
+            now.role === null;
+          if (!isCandidate) {
+            refuse(
+              "conflict",
+              `${nameOfAgent(newLeadId)} can no longer take the lead`,
+            );
+          }
+          return changePlaces("lead.changed", () => {
+            removeFromPlace(newLeadId);
+            const oldLeadId = team.lead.id;
+            team.lead = { id: newLeadId, role: "lead" };
+            if (fields.old_lead_stays === true) {
+              team.members.unshift({ id: oldLeadId, role: "member" });
+            } else {
+              treeOf().unassigned.push({ id: oldLeadId, role: null });
+            }
+          });
         }
         case "agent.create": {
           // The agent-module refusal kinds (invalid, not_found, conflict) are
@@ -3887,6 +4058,18 @@ export async function installMockCore(
           schedule.text = "edited in another window";
           recordScheduleChange(schedule, "edited", ["text"]);
           pushEvent({ type: "schedule.changed", schedule });
+        },
+        deleteTeamElsewhere: (teamId: string) => {
+          const team = treeOf().teams.find((known) => known.id === teamId);
+          if (team !== undefined) deleteTeamRow(team);
+        },
+        moveAgentElsewhere: (agentId: string, teamId: string) => {
+          const team = treeOf().teams.find((known) => known.id === teamId);
+          if (team === undefined) return;
+          changePlaces("agent.moved", () => {
+            removeFromPlace(agentId);
+            team.members.push({ id: agentId, role: "member" });
+          });
         },
         renameTeamElsewhere: (teamId: string, name: string) => {
           const team = treeOf().teams.find((known) => known.id === teamId);

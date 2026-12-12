@@ -18,9 +18,13 @@ import {
 } from "../../agent";
 import { EMPTY_TREE, type HierarchyTree } from "../models/hierarchy";
 import { placeOf, type CreatePlace } from "../models/placement";
+import type { PlaceChangeResult } from "../models/place-change";
 import {
   createHierarchyService,
+  type AgentMove,
+  type LeadChange,
   type NewTeam,
+  type TeamMove,
 } from "../services/hierarchy-service";
 
 export interface HierarchySnapshot {
@@ -42,6 +46,12 @@ const EVENT_TREE_CHANGED = "hierarchy.changed";
 
 /** A form's refusal, or null when the request went through. */
 export type FailureText = string | null;
+
+/** A change of place that was done, with its holds, or the office's reason
+ * for refusing it (0040/FR-006). */
+export type PlaceChangeOutcome =
+  | { kind: "done"; result: PlaceChangeResult }
+  | { kind: "refused"; reason: string };
 
 /**
  * Owns the tree snapshot and the create flows. It reads `hierarchy.tree` and
@@ -93,6 +103,16 @@ export function createHierarchyController(client: CoreClient) {
       return null;
     } catch (rejection) {
       return explain(rejection);
+    }
+  }
+
+  async function changePlace(
+    work: () => Promise<PlaceChangeResult>,
+  ): Promise<PlaceChangeOutcome> {
+    try {
+      return { kind: "done", result: await work() };
+    } catch (rejection) {
+      return { kind: "refused", reason: describe(rejection) };
     }
   }
 
@@ -160,8 +180,20 @@ export function createHierarchyController(client: CoreClient) {
       ),
 
     /** Deletes a team after its question (0040/FR-007). */
-    deleteTeam: (teamId: string): Promise<FailureText> =>
-      submit(() => service.deleteTeam(teamId)),
+    deleteTeam: (teamId: string): Promise<PlaceChangeOutcome> =>
+      changePlace(() => service.deleteTeam(teamId)),
+
+    /** Moves a member or an agent without a role (0040/FR-006). */
+    moveAgent: (move: AgentMove): Promise<PlaceChangeOutcome> =>
+      changePlace(() => service.moveAgent(move)),
+
+    /** Moves a team to a project or No project (0040/FR-006). */
+    moveTeam: (move: TeamMove): Promise<PlaceChangeOutcome> =>
+      changePlace(() => service.moveTeam(move)),
+
+    /** Gives a team a new lead (0040/FR-006). */
+    changeLead: (change: LeadChange): Promise<PlaceChangeOutcome> =>
+      changePlace(() => service.changeLead(change)),
 
     /** The agents that sit below this one (FR-006, FR-007). */
     countDescendants: (agentId: string): Promise<number> =>

@@ -27,6 +27,8 @@ describe("rowActions", () => {
   test("a team row offers the team actions", () => {
     expect(labelsOf({ kind: "team", agent: null, place: null })).toEqual([
       "Rename",
+      "Move to",
+      "Change lead",
       "New member",
       "From template",
       "Delete team",
@@ -43,16 +45,21 @@ describe("rowActions", () => {
     expect(labelsOf(agentRow("member", "stopped"))).toEqual([
       "Open",
       "Start",
+      "Move to",
+      "Make lead",
       "Archive",
     ]);
-    expect(labelsOf(agentRow("member", "working"))).toEqual([
+    expect(labelsOf(agentRow("none", "working"))).toEqual([
       "Open",
       "Stop",
+      "Move to",
+      "Make lead",
       "Archive",
     ]);
     expect(labelsOf(agentRow("lead", "asleep"))).toEqual([
       "Open",
       "Wake",
+      "Change lead",
       "Archive",
     ]);
   });
@@ -64,6 +71,17 @@ describe("rowActions", () => {
       "New team",
       "Archive",
     ]);
+  });
+
+  test("the CEO and a temp get no Move to, Make lead, or Change lead (FR-006)", () => {
+    for (const place of ["ceo", "temp"] as const) {
+      const ids = rowActions(agentRow(place, "working")).map(
+        (action) => action.id,
+      );
+      expect(ids).not.toContain("move_to");
+      expect(ids).not.toContain("make_lead");
+      expect(ids).not.toContain("change_lead");
+    }
   });
 
   test("a running temp offers End temp and no Archive", () => {

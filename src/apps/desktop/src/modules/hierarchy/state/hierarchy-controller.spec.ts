@@ -371,10 +371,54 @@ describe("hierarchy controller", () => {
     const client = fakeClient(TREE);
     const controller = createHierarchyController(client);
 
-    expect(await controller.deleteTeam("team-1")).toBeNull();
+    expect(await controller.deleteTeam("team-1")).toEqual({
+      kind: "done",
+      result: { keptHolds: [], coveredBy: [] },
+    });
     expect(client.sentFields("team.delete")).toEqual({
       team_id: "team-1",
       confirm: true,
+    });
+  });
+
+  test("a move sends the place the choice opened with (0040/FR-006)", async () => {
+    const client = fakeClient(TREE);
+    const controller = createHierarchyController(client);
+
+    await controller.moveAgent({
+      agentId: "a",
+      teamId: "team-2",
+      expectedTeamId: "team-1",
+      expectedRole: "member",
+    });
+
+    expect(client.sentFields("agent.move")).toEqual({
+      agent_id: "a",
+      team_id: "team-2",
+      expected_team_id: "team-1",
+      expected_role: "member",
+    });
+  });
+
+  test("a refused lead change names the office's reason", async () => {
+    const client = fakeClient((kind: string) => {
+      if (kind === "team.change_lead") {
+        throw { code: "conflict", message: "the team's lead is now Eve" };
+      }
+      return TREE;
+    });
+    const controller = createHierarchyController(client);
+
+    const outcome = await controller.changeLead({
+      teamId: "team-1",
+      newLeadId: "a",
+      oldLeadStays: true,
+      expectedLeadId: "lead-1",
+    });
+
+    expect(outcome).toEqual({
+      kind: "refused",
+      reason: "the team's lead is now Eve",
     });
   });
 
