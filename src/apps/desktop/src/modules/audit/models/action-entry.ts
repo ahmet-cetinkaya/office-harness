@@ -38,6 +38,7 @@ const ACTION_TEXT: Record<string, string> = {
   secret_change: "Changed a secret",
   board_card_delete: "Deleted a board card",
   schedule_change: "Changed a schedule",
+  definition_change: "Changed the definition",
 };
 
 /**
@@ -51,6 +52,7 @@ const DETAIL_ACTIONS: readonly string[] = [
   "secret_change",
   "board_card_delete",
   "schedule_change",
+  "definition_change",
 ];
 
 /**

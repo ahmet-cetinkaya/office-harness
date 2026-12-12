@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use kernel::{AgentId, Timestamp};
 
@@ -10,6 +10,9 @@ use crate::services::next_status;
 use crate::value_objects::{
     AgentCommand, AgentWorktree, DisplayName, MachineId, ProjectId, TaskText, TempMark,
 };
+
+/// The version of a definition that was never changed.
+pub const FIRST_DEFINITION_VERSION: u32 = 1;
 
 /// An agent definition and its status.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +33,9 @@ pub struct Agent {
     pub worktree: Option<AgentWorktree>,
     /// Present for a temp agent: its objective and who made it (0020).
     pub temp: Option<TempMark>,
+    /// Rises by one with each kept definition change, so a start and a save
+    /// never mix old and new values (0037).
+    pub definition_version: u32,
 }
 
 impl Agent {
@@ -70,7 +76,17 @@ impl Agent {
             task: None,
             worktree: None,
             temp: None,
+            definition_version: FIRST_DEFINITION_VERSION,
         })
+    }
+
+    /// The folder the agent's CLI starts in: its working folder, else the
+    /// folder of its project, which the caller reads (0010/FR-002).
+    #[must_use]
+    pub fn effective_folder(&self, project_folder: Option<&Path>) -> Option<PathBuf> {
+        self.working_folder
+            .clone()
+            .or_else(|| project_folder.map(Path::to_path_buf))
     }
 
     /// Moves the agent along the status state machine.

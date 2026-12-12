@@ -45,3 +45,16 @@ fn the_schedule_event_has_its_own_wire_name() {
         Ok(NotificationEvent::Schedule)
     );
 }
+
+#[test]
+fn the_definition_changed_event_has_its_own_wire_name() {
+    assert_eq!(
+        NotificationEvent::DefinitionChanged.as_str(),
+        "definition_changed"
+    );
+    assert_eq!(
+        "definition_changed".parse::<NotificationEvent>(),
+        Ok(NotificationEvent::DefinitionChanged)
+    );
+    assert_eq!(NotificationEvent::ALL.len(), 12);
+}

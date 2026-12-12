@@ -815,3 +815,44 @@ fn terminal_appearance_refuses_a_value_over_the_size_limit() {
         })
     ));
 }
+
+#[test]
+fn agents_edit_definitions_is_on_by_default_and_takes_on_or_off() {
+    let mut settings = Settings::default();
+    assert!(settings.agents_edit_definitions);
+    assert_eq!(settings.value_of(SettingKey::AgentsEditDefinitions), "on");
+    settings
+        .set_from_text(SettingKey::AgentsEditDefinitions, "off")
+        .expect("valid");
+    assert!(!settings.agents_edit_definitions);
+    assert_eq!(settings.value_of(SettingKey::AgentsEditDefinitions), "off");
+    settings
+        .set_from_text(SettingKey::AgentsEditDefinitions, "on")
+        .expect("valid");
+    assert!(settings.agents_edit_definitions);
+}
+
+#[test]
+fn agents_edit_definitions_refuses_other_text_and_keeps_the_stored_value() {
+    for value in ["", "ON", "true", "1", "yes", " off"] {
+        let mut settings = Settings::default();
+        settings
+            .set_from_text(SettingKey::AgentsEditDefinitions, "off")
+            .expect("valid");
+        assert!(
+            settings
+                .set_from_text(SettingKey::AgentsEditDefinitions, value)
+                .is_err(),
+            "{value}"
+        );
+        assert!(!settings.agents_edit_definitions, "{value}");
+    }
+}
+
+#[test]
+fn agents_edit_definitions_has_its_own_key_name() {
+    assert_eq!(
+        SettingKey::parse("agents_edit_definitions"),
+        Ok(SettingKey::AgentsEditDefinitions)
+    );
+}

@@ -31,6 +31,9 @@ pub enum AgentAction {
     Dismiss,
     /// An agent changed a schedule of its subtree (0035).
     ScheduleChange,
+    /// The person, or a CEO or team lead agent for its subtree, changed the
+    /// name, command, folder, or project of an agent (0037).
+    DefinitionChange,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

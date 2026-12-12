@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::PathBuf;
+
 use agent_domain::entities::Session;
 use agent_domain::value_objects::{ExitResult, SessionId};
 use kernel::{AgentId, Timestamp};
@@ -10,8 +12,8 @@ use crate::persistence::additions_document::AdditionsDocument;
 use crate::persistence::{PersistenceError, SharedConnection};
 
 const SELECT_SESSION: &str = "SELECT id, agent_id, cli_session_id, continued_from, \
-                              additions_snapshot, started_at, ended_at, exit_result \
-                              FROM agent_sessions";
+                              additions_snapshot, started_at, ended_at, exit_result, \
+                              program, folder FROM agent_sessions";
 
 pub struct SessionRepository {
     connection: SharedConnection,
@@ -26,6 +28,8 @@ struct SessionRow {
     started_at: i64,
     ended_at: Option<i64>,
     exit_result: Option<String>,
+    program: Option<String>,
+    folder: Option<String>,
 }
 
 impl SessionRow {
@@ -39,6 +43,8 @@ impl SessionRow {
             started_at: row.get(5)?,
             ended_at: row.get(6)?,
             exit_result: row.get(7)?,
+            program: row.get(8)?,
+            folder: row.get(9)?,
         })
     }
 
@@ -52,6 +58,8 @@ impl SessionRow {
             started_at: Timestamp::from_unix_millis(self.started_at),
             ended_at: self.ended_at.map(Timestamp::from_unix_millis),
             exit_result: self.exit_result.map(|text| text.parse()).transpose()?,
+            program: self.program,
+            folder: self.folder.map(PathBuf::from),
         })
     }
 }
@@ -74,8 +82,8 @@ impl SessionRepository {
             delete_ended_rows_of_lost_sessions(&transaction, session.agent_id)?;
             transaction.execute(
                 "INSERT INTO agent_sessions (id, agent_id, cli_session_id, continued_from, \
-                 additions_snapshot, started_at, ended_at, exit_result) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 additions_snapshot, started_at, ended_at, exit_result, program, folder) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
                     session.id.to_string(),
                     session.agent_id.to_string(),
@@ -85,6 +93,11 @@ impl SessionRepository {
                     session.started_at.as_unix_millis(),
                     session.ended_at.map(Timestamp::as_unix_millis),
                     session.exit_result.as_ref().map(ToString::to_string),
+                    session.program.as_deref(),
+                    session
+                        .folder
+                        .as_ref()
+                        .map(|folder| folder.to_string_lossy()),
                 ],
             )?;
             transaction.commit()?;

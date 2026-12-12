@@ -11,7 +11,10 @@ use hierarchy_application::queries::tree::TreeQuery;
 use kernel::TextRedactor;
 use tokio::sync::{Semaphore, watch};
 
-use crate::bridges::{BoardJournal, DirectiveJournalBridge, ScheduleAgentSettings};
+use crate::bridges::{
+    BoardJournal, DefinitionAgentSettings, DirectiveJournalBridge, NotificationBridge,
+    ScheduleAgentSettings,
+};
 
 use super::agent_requests::AgentGateway;
 use super::board_requests::BoardGateway;
@@ -84,6 +87,11 @@ pub struct ServerState {
     /// The office settings that decide what an agent may do with schedules
     /// (0035).
     pub schedule_agent_settings: Arc<ScheduleAgentSettings>,
+    /// The office setting that decides whether an agent edits definitions
+    /// (0037).
+    pub definition_agent_settings: Arc<DefinitionAgentSettings>,
+    /// Tells the person of a definition change by an agent (0037/FR-008).
+    pub notifications: Arc<NotificationBridge>,
     /// The `board.*` requests (0027). The user's connection routes them here;
     /// the agent connection reaches it only through the agent board path
     /// (0030), after the role, hold, and limit checks.

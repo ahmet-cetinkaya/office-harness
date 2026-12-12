@@ -29,6 +29,9 @@ const DEFAULT_HOOK_STATUS: bool = true;
 /// An agent may read and change schedules unless the person turns it off
 /// (0035 D5).
 const DEFAULT_AGENTS_MANAGE_SCHEDULES: bool = true;
+/// An agent may change the definition of an agent of its subtree unless the
+/// person turns it off (0037 D15).
+const DEFAULT_AGENTS_EDIT_DEFINITIONS: bool = true;
 
 /// The stored texts of an on or off setting (0021 D10).
 const SWITCH_ON: &str = "on";
@@ -194,6 +197,10 @@ fn normalized_shortcut(text: &str) -> Option<String> {
 /// the limit fields (written before 0007) reads their defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "each switch is one stored setting row"
+)]
 pub struct Settings {
     pub quiet_period_ms: u64,
     pub output_line_limit: u64,
@@ -215,6 +222,7 @@ pub struct Settings {
     pub hook_status: bool,
     pub schedule_cap: u32,
     pub agents_manage_schedules: bool,
+    pub agents_edit_definitions: bool,
     pub limit_schedules_per_agent: u32,
     /// The person's shortcut changes as JSON, action id to keys; "" holds none.
     pub app_shortcuts: String,
@@ -247,6 +255,7 @@ pub enum SettingKey {
     HookStatus,
     ScheduleCap,
     AgentsManageSchedules,
+    AgentsEditDefinitions,
     LimitSchedulesPerAgent,
     AppShortcuts,
     CodeEditor,
@@ -254,7 +263,7 @@ pub enum SettingKey {
 }
 
 impl SettingKey {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::QuietPeriodMs,
         Self::OutputLineLimit,
         Self::FocusShortcut,
@@ -275,6 +284,7 @@ impl SettingKey {
         Self::HookStatus,
         Self::ScheduleCap,
         Self::AgentsManageSchedules,
+        Self::AgentsEditDefinitions,
         Self::LimitSchedulesPerAgent,
         Self::AppShortcuts,
         Self::CodeEditor,
@@ -304,6 +314,7 @@ impl SettingKey {
             Self::HookStatus => "hook_status",
             Self::ScheduleCap => "schedule_cap",
             Self::AgentsManageSchedules => "agents_manage_schedules",
+            Self::AgentsEditDefinitions => "agents_edit_definitions",
             Self::LimitSchedulesPerAgent => "limit_schedules_per_agent",
             Self::AppShortcuts => "app_shortcuts",
             Self::CodeEditor => "code_editor",
@@ -344,6 +355,7 @@ impl Default for Settings {
             hook_status: DEFAULT_HOOK_STATUS,
             schedule_cap: DEFAULT_SCHEDULE_CAP,
             agents_manage_schedules: DEFAULT_AGENTS_MANAGE_SCHEDULES,
+            agents_edit_definitions: DEFAULT_AGENTS_EDIT_DEFINITIONS,
             limit_schedules_per_agent: DEFAULT_LIMIT_SCHEDULES_PER_AGENT,
             app_shortcuts: String::new(),
             code_editor: String::new(),
@@ -383,6 +395,9 @@ impl Settings {
             SettingKey::ScheduleCap => self.schedule_cap.to_string(),
             SettingKey::AgentsManageSchedules => {
                 switch_text(self.agents_manage_schedules).to_owned()
+            }
+            SettingKey::AgentsEditDefinitions => {
+                switch_text(self.agents_edit_definitions).to_owned()
             }
             SettingKey::LimitSchedulesPerAgent => self.limit_schedules_per_agent.to_string(),
             SettingKey::AppShortcuts => self.app_shortcuts.clone(),
@@ -464,6 +479,9 @@ impl Settings {
             }
             SettingKey::AgentsManageSchedules => {
                 self.agents_manage_schedules = parse_switch(key, text)?;
+            }
+            SettingKey::AgentsEditDefinitions => {
+                self.agents_edit_definitions = parse_switch(key, text)?;
             }
             SettingKey::LimitSchedulesPerAgent => {
                 self.limit_schedules_per_agent = parse_whole_number(

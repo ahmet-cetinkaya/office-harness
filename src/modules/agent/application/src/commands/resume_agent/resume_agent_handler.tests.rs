@@ -100,6 +100,64 @@ fn a_cli_that_cannot_continue_gets_a_new_session_with_the_reason_in_the_record()
     );
 }
 
+const OTHER_ORIGIN_REASON: &str = "Started with another command or folder; it cannot be continued.";
+
+fn change_command(office: &Office, agent: &Agent, command: &str) {
+    office.change_definition(
+        agent.id,
+        &agent_domain::entities::DefinitionChange {
+            command: Some(command.to_owned()),
+            ..agent_domain::entities::DefinitionChange::default()
+        },
+    );
+}
+
+#[test]
+fn a_resume_after_a_command_change_starts_a_new_session_with_the_reason_in_the_record() {
+    let office = Office::new();
+    let (agent, _) = agent_after(
+        &office,
+        "claude",
+        &ExitResult::Interrupted,
+        AgentStatus::Interrupted,
+    );
+    change_command(&office, &agent, "tracked");
+
+    let outcome = office.resume_agent().resume(agent.id).expect("resume");
+
+    assert!(!outcome.continued);
+    assert_eq!(outcome.reason.as_deref(), Some(OTHER_ORIGIN_REASON));
+    assert_eq!(outcome.start.session.continued_from, None);
+    let entry = last_entry(&office);
+    assert_eq!(entry.action, AgentAction::Start);
+    assert_eq!(
+        entry.detail.as_deref(),
+        Some(format!("new session: {OTHER_ORIGIN_REASON}").as_str())
+    );
+}
+
+#[test]
+fn a_wake_after_a_command_change_starts_a_new_session_with_the_reason_in_the_record() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "claude", &ExitResult::Signal, AgentStatus::Stopped);
+    change_command(&office, &agent, "tracked");
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Asleep)
+        .expect("status");
+
+    let outcome = office.resume_agent().wake(agent.id).expect("wake");
+
+    assert!(!outcome.continued);
+    assert_eq!(outcome.reason.as_deref(), Some(OTHER_ORIGIN_REASON));
+    let entry = last_entry(&office);
+    assert_eq!(entry.action, AgentAction::Wake);
+    assert_eq!(
+        entry.detail.as_deref(),
+        Some(format!("new session: {OTHER_ORIGIN_REASON}").as_str())
+    );
+}
+
 #[test]
 fn an_agent_without_a_session_gets_a_new_one() {
     let office = Office::new();

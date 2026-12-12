@@ -18,6 +18,18 @@ const ACTIVE_STATUSES: readonly string[] = [
   "waiting_for_input",
 ];
 
+const DEFINITION_LOCKING_STATUSES: readonly string[] = [
+  "starting",
+  "working",
+  "waiting_for_input",
+  "asleep",
+];
+
+/** True while the command, working folder, and project cannot change (0037, FR-003); the same set as the server's `locks_definition`. */
+export function locksDefinition(status: string): boolean {
+  return DEFINITION_LOCKING_STATUSES.includes(status);
+}
+
 /** The last task the office gave an agent, or a user set (0011). */
 export interface AgentTask {
   text: string;

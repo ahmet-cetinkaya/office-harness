@@ -58,3 +58,20 @@ fn applies_events_through_the_state_machine() {
     assert!(agent.apply(StatusEvent::Start).is_err());
     assert_eq!(agent.status, AgentStatus::Working);
 }
+
+#[test]
+fn the_effective_folder_is_the_working_folder_else_the_project_folder() {
+    let project_folder = PathBuf::from(ABSOLUTE_FOLDER).join("project");
+    let mut agent = agent_with(Some(PathBuf::from(ABSOLUTE_FOLDER)), None).expect("valid");
+
+    assert_eq!(
+        agent.effective_folder(Some(&project_folder)),
+        Some(PathBuf::from(ABSOLUTE_FOLDER))
+    );
+    agent.working_folder = None;
+    assert_eq!(
+        agent.effective_folder(Some(&project_folder)),
+        Some(project_folder)
+    );
+    assert_eq!(agent.effective_folder(None), None);
+}

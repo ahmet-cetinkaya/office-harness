@@ -283,7 +283,11 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "agent_sessions.cli_session_id",
     "agent_sessions.continued_from",
     "agent_sessions.exit_result",
+    // The folder the session started in, like `agent_agents.working_folder`,
+    // and the lower-cased file stem of the command's first word (0037).
+    "agent_sessions.folder",
     "agent_sessions.id",
+    "agent_sessions.program",
     "agent_settings.key",
     "agent_settings.value",
     "audit_actions.action",
