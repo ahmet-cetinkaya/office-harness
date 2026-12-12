@@ -140,6 +140,30 @@ async fn next_changed_where(watcher: &mut Client, matches: impl Fn(&Value) -> bo
     .expect("needs_you.changed within the deadline")
 }
 
+/// Reads events from a client that only listens until the agent's item has
+/// shown every kind in `kinds`, and returns the item as it first showed each
+/// one, in the order of `kinds`. The item keeps only its latest event, and
+/// the quiet period counts from the last visible output, which a bell is not,
+/// so a loaded runner can deliver a bell and its wait in either order.
+async fn items_of_kinds(watcher: &mut Client, agent: &str, kinds: &[&str]) -> Vec<Value> {
+    tokio::time::timeout(WAIT_LIMIT, async {
+        let mut shown: Vec<Option<Value>> = vec![None; kinds.len()];
+        while shown.iter().any(Option::is_none) {
+            let event = watcher.next_event("needs_you.changed").await;
+            let items = event["items"].as_array().expect("items");
+            let Some(item) = items.iter().find(|item| item["agent_id"] == agent) else {
+                continue;
+            };
+            if let Some(index) = kinds.iter().position(|kind| item["kind"] == *kind) {
+                shown[index].get_or_insert_with(|| item.clone());
+            }
+        }
+        shown.into_iter().flatten().collect()
+    })
+    .await
+    .expect("the item showed every kind within the limit")
+}
+
 /// An office with one connected client and the named agents.
 async fn office_with_agents(names: &[&str]) -> (Office, Client, Vec<String>) {
     let office = Office::open().await;
@@ -296,18 +320,13 @@ async fn a_bell_makes_a_bell_item() {
         .clis
         .add("bell-cli", "echo hi; sleep 0.1; printf '\\a'; sleep 30");
     let mut client = office.client().await;
+    let mut watcher = office.client().await;
     let agent = client.create_agent(&office, "Ana", "bell-cli", None).await;
     client.start(&agent).await;
 
-    // The first change is the bell: the quiet period ends after it, so the
-    // wait can only come as a later change.
-    let event = tokio::time::timeout(WAIT_LIMIT, client.next_event("needs_you.changed"))
-        .await
-        .expect("needs_you.changed within the limit");
+    let shown = items_of_kinds(&mut watcher, &agent, &["bell"]).await;
 
-    assert_eq!(event["items"][0]["agent_id"], agent.as_str());
-    assert_eq!(event["items"][0]["kind"], "bell");
-    assert_eq!(event["items"][0]["detail"], Value::Null);
+    assert_eq!(shown[0]["detail"], Value::Null);
     office.serving.stop().await;
 }
 
@@ -539,6 +558,7 @@ async fn needs_you_writes_nothing_in_a_cli_configuration_or_the_project_folder()
     let fake_folders = office.clis.tool_folder().parent().expect("fake folders");
     let watched = [fake_folders, office.work_folder.path()];
     let mut client = office.client().await;
+    let mut listener = office.client().await;
     let bell = client.create_agent(&office, "Ana", "bell-cli", None).await;
     let failing = client
         .create_agent(&office, "Raj", "failing-cli", None)
@@ -547,6 +567,9 @@ async fn needs_you_writes_nothing_in_a_cli_configuration_or_the_project_folder()
 
     client.start(&bell).await;
     client.start(&failing).await;
+    // The wait after the bell starts a new item when it comes after the
+    // dismiss, so the dismiss waits until the bell agent is quiet.
+    items_of_kinds(&mut listener, &bell, &["bell", "waiting_for_input"]).await;
     let items = wait_for_items(&mut client, 2).await;
     assert_eq!(kinds_of(&items).len(), 2);
     let dismissed = client
