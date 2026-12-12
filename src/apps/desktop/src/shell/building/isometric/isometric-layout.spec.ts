@@ -7,16 +7,23 @@ import type { HierarchyTreeTeam } from "../../../modules/hierarchy";
 import { CEO_PIN_MIN_HEIGHT } from "../../layout-mode";
 import { buildBuilding, type Building } from "../building";
 import {
+  BACK_WALL_SHRINK,
   boxCorners,
   characterBoxAt,
+  floorViewAt,
   isometricLayout,
   project,
+  projectInFloor,
   sceneContentKey,
   sceneContentOf,
   screenBoundsOf,
+  shrinkIn,
   viewMatrix,
+  type IsometricDesk,
+  type IsometricFloor,
   type IsometricLayout,
   type ScreenBox,
+  type ScreenPoint,
   type SceneBox,
   type WorldPoint,
 } from "./isometric-layout";
@@ -108,6 +115,10 @@ function centerX(box: ScreenBox): number {
   return box.left + box.width / 2;
 }
 
+function floorOf(layout: IsometricLayout, floorId: string): IsometricFloor {
+  return layout.floors.find(({ floor }) => floor.id === floorId)!;
+}
+
 describe("isometricLayout (0051/D4)", () => {
   test("the floors keep the building's order, from the top, without overlap", () => {
     const layout = layoutOf(office(3));
@@ -178,21 +189,158 @@ describe("isometricLayout (0051/D4)", () => {
   test("a desk's box holds its drawn desk and its character at the highest pose", () => {
     const layout = layoutOf(office(5));
     const drawnDesks = layout.boxes.filter(({ tone }) => tone === "desk");
-    for (const { home, artBox } of layout.desks) {
+    for (const { home, artBox, floorId } of layout.desks) {
+      const { view } = floorOf(layout, floorId);
       const ownDesk = drawnDesks.find(
         ({ center }) =>
           center.x === home.x && Math.abs(center.z - home.z) < 100,
       );
       expect(ownDesk).toBeDefined();
-      expect(holds(artBox, screenBoundsOf(cornersOfBox(ownDesk!)))).toBe(true);
+      expect(holds(artBox, screenBoundsOf(view, cornersOfBox(ownDesk!)))).toBe(
+        true,
+      );
       expect(
-        holds(artBox, screenBoundsOf(cornersOfBox(characterBoxAt(home)))),
+        holds(artBox, screenBoundsOf(view, cornersOfBox(characterBoxAt(home)))),
       ).toBe(true);
-      const seat = project(home);
+      const seat = projectInFloor(view, home);
       expect(
         holds(artBox, { left: seat.x, top: seat.y, width: 0, height: 0 }),
       ).toBe(true);
     }
+  });
+});
+
+describe("the perspective of a floor (0051/A2, as changed)", () => {
+  const SLACK = 1e-6;
+
+  interface FloorPart {
+    corners: WorldPoint[];
+    floor: IsometricFloor;
+  }
+
+  /** Every drawn part of a layout, with the floor whose perspective draws it. */
+  function partsOf(layout: IsometricLayout): FloorPart[] {
+    const views = layout.floors.map(({ view }) => view);
+    const parts = [
+      ...layout.boxes,
+      ...layout.desks.map(({ home }) => characterBoxAt(home)),
+    ];
+    return parts.map((part) => {
+      const view = floorViewAt(views, part.center.y);
+      const floor = layout.floors.find((each) => each.view === view);
+      expect(floor).toBeDefined();
+      return { corners: cornersOfBox(part), floor: floor! };
+    });
+  }
+
+  /** The desks of the team floor in the column at `x`, from the back. */
+  function columnAt(layout: IsometricLayout, x: number): IsometricDesk[] {
+    return layout.desks.filter(
+      ({ floorId, home }) => floorId === "team" && home.x === x,
+    );
+  }
+
+  /** Where the line through `a` and `b` meets the line through `c` and `d`. */
+  function meetingPoint(
+    [a, b]: ScreenPoint[],
+    [c, d]: ScreenPoint[],
+  ): ScreenPoint {
+    const denominator = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
+    const first = a.x * b.y - a.y * b.x;
+    const second = c.x * d.y - c.y * d.x;
+    return {
+      x: (first * (c.x - d.x) - (a.x - b.x) * second) / denominator,
+      y: (first * (c.y - d.y) - (a.y - b.y) * second) / denominator,
+    };
+  }
+
+  test("every part shrinks, a desk and its character no more than the back wall's foot", () => {
+    const layout = layoutOf(office(12, 4));
+    for (const { corners, floor } of partsOf(layout)) {
+      for (const corner of corners) {
+        expect(shrinkIn(floor.view, corner)).toBeLessThanOrEqual(1 + SLACK);
+      }
+    }
+    for (const { home, floorId } of layout.desks) {
+      const { view } = floorOf(layout, floorId);
+      for (const corner of cornersOfBox(characterBoxAt(home))) {
+        expect(shrinkIn(view, corner)).toBeGreaterThanOrEqual(BACK_WALL_SHRINK);
+      }
+    }
+  });
+
+  test("a floor's drawing stays inside the room's width and does not reach the floor above", () => {
+    for (const width of [NARROW, WIDE]) {
+      const layout = layoutOf(office(12, 4), width);
+      for (const { corners, floor } of partsOf(layout)) {
+        const index = layout.floors.indexOf(floor);
+        const above = layout.floors[index - 1];
+        for (const corner of corners) {
+          const shown = projectInFloor(floor.view, corner);
+          expect(shown.x).toBeGreaterThanOrEqual(floor.left - SLACK);
+          expect(shown.x).toBeLessThanOrEqual(floor.left + floor.width + SLACK);
+          expect(shown.y).toBeLessThanOrEqual(floor.top + floor.height);
+          if (above !== undefined) {
+            expect(shown.y).toBeGreaterThan(above.top + above.height);
+          }
+        }
+      }
+    }
+  });
+
+  test("the top of the back wall stays where its floor starts on screen", () => {
+    const layout = layoutOf(office(12));
+    for (const floor of layout.floors) {
+      const wallTop = { ...floor.view.aim, x: floor.left };
+      expect(projectInFloor(floor.view, wallTop).y).toBeCloseTo(floor.top);
+    }
+  });
+
+  test("the desk columns run toward one point above the middle of the back wall", () => {
+    const layout = layoutOf(office(12));
+    const teamFloor = floorOf(layout, "team");
+    const members = layout.desks.filter(
+      ({ floorId, desk }) => floorId === "team" && desk.tag === null,
+    );
+    const [first, last] = [members[0], members.at(-1)!].map(({ home }) =>
+      columnAt(layout, home.x).map(({ home: seat }) =>
+        projectInFloor(teamFloor.view, seat),
+      ),
+    );
+    expect(first.length).toBeGreaterThan(1);
+    expect(last.length).toBeGreaterThan(1);
+    const meeting = meetingPoint(first, last);
+    expect(meeting.x).toBeCloseTo(project(teamFloor.view.aim).x);
+    expect(meeting.y).toBeLessThan(teamFloor.top);
+  });
+
+  test("a desk's plate stays above the desk in front, at any width", () => {
+    /** Below a desk's art in the overlay: a 2 px gap, the 34 px plate, and the 4 px padding of the desk. */
+    const PLATE_BELOW_ART = 40;
+    /** The overlay of a desk starts this far above its art. */
+    const DESK_PADDING = 4;
+    for (const width of [NARROW, WIDE]) {
+      const layout = layoutOf(office(12), width);
+      for (const desk of layout.desks) {
+        const front = columnAt(layout, desk.home.x).find(
+          ({ row }) => row === desk.row + 1,
+        );
+        if (front === undefined) continue;
+        const plateBottom =
+          desk.artBox.top + desk.artBox.height + PLATE_BELOW_ART;
+        expect(plateBottom).toBeLessThanOrEqual(
+          front.artBox.top - DESK_PADDING,
+        );
+      }
+    }
+  });
+
+  test("a desk further back shows smaller", () => {
+    const layout = layoutOf(office(12));
+    const column = columnAt(layout, layout.desks.at(-1)!.home.x);
+    const [back, front] = [column[0], column.at(-1)!];
+    expect(back.row).toBeLessThan(front.row);
+    expect(back.artBox.width).toBeLessThan(front.artBox.width);
   });
 });
 
