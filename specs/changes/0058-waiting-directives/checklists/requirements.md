@@ -26,6 +26,7 @@ Spec: `specs/changes/0058-waiting-directives/SPEC.md` · Status: draft · Shape:
 - **Markers:** none. Eight decisions are recorded in Clarifications, each with "(decided on the owner's behalf; the owner may overturn it)".
 - **Patterns, not placeholders:** "waits behind <n> entries" is a format that FR-002 defines (n is the place minus 1), with an observable result in the US1 independent test.
 - **Size rule and split:** the gate asked for MODIFIED 0025/FR-011, which made 11 entries. The earlier US3 (keeping entries across a restart: the earlier FR-006 to FR-009, the MODIFIED 0012/FR-005, and their criteria) moved to change 0063 (`spec/0063-waiting-directives-restart`). This change now has 5 ADDED and 1 MODIFIED (0025/FR-011) entries, 6 in all; 0 REMOVED, 6 PRESERVED, 7 success criteria; one capability (`agent-hierarchy`). FR-001 to FR-005 keep the numbers that 0055 and 0059 cite.
+- **MODIFIED 0025/FR-012:** the living text word for word, plus one exception: the run result that a withdrawal by the person settles is recorded with the person as actor (0058/FR-003), once, as the action record entry of that run result. Supersedes lists 0025/FR-011 and 0025/FR-012. The spec holds 5 ADDED and 2 MODIFIED entries.
 - **MODIFIED 0025/FR-011:** the text keeps every condition of the living text and adds one exception: no notification for a run that the person withdrew (0058/FR-003). It keeps the exception for a stop of the background server, because a stop still withdraws until 0063 ships; 0063 changes that part. It is in `supersedes`.
 - **Earlier text that this change reverses:** 0012 A7 and one line of 0012 Out of scope (the view and the withdraw by hand). Context names them. 0012 A4 still holds until 0063.
 - **Open lists for later kinds:** the "Entry kind" term says that later changes may add kinds; FR-003 records a withdrawal of a later kind in the action records that the later change names; FR-004 lets a later change name a kind as editable and keeps the attributes that a later change adds. 0055 adds the kind `answer` through these openings with no MODIFIED entry.
@@ -33,7 +34,6 @@ Spec: `specs/changes/0058-waiting-directives/SPEC.md` · Status: draft · Shape:
 - **Agent requests:** an agent request for the queue is refused and recorded as 0002/FR-009 requires (PB-3, the Unauthorized edge row, SC-006).
 - **Schedules:** a withdrawal by the person settles the run result as `withdrawn` (FR-003), so 0025/FR-008 does not skip the later runs, and MODIFIED 0025/FR-011 sends no notification for it (SC-002).
 - **0018/FR-005:** PB-6 says that this change does not change it, without restating its text, so a later change to 0018/FR-005 (0059) does not contradict this spec.
-- **Office record:** no living spec holds its rule; the spec cites the archived 0007 A11.
 - **Dependency:** the task directive kind comes from 0052, which is approved and not shipped (A3).
 - **Text rules:** 0 em dashes (U+2014), 0 en dashes (U+2013), 0 arrows (U+2190 to U+21FF, U+2192 included), 0 zero-width characters, checked by a character search over both files. No names of team members or agents, no ticket keys, no product names.
 
