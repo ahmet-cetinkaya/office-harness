@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use agent_domain::entities::Session;
-use agent_domain::value_objects::{ExitResult, SessionId};
+use agent_domain::value_objects::{ExitResult, SessionId, TaskSessionId};
 use kernel::{AgentId, Timestamp};
 
 use crate::common::errors::PortError;
@@ -35,6 +35,16 @@ pub trait SessionStore: Send + Sync {
     /// # Errors
     /// `NotFound` when the session does not exist.
     fn set_cli_session_id(&self, id: SessionId, cli_session_id: &str) -> Result<(), PortError>;
+
+    /// Makes a run that had no input the run of a task session (0052 D5).
+    ///
+    /// # Errors
+    /// `NotFound` when the session does not exist.
+    fn set_task_session_id(
+        &self,
+        id: SessionId,
+        task_session_id: TaskSessionId,
+    ) -> Result<(), PortError>;
 
     /// Ends the agent's running session. Returns false when it has none, so
     /// a second call for the same end changes nothing.

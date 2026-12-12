@@ -15,7 +15,7 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId,
-    Settings, TaskText,
+    Settings, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -404,6 +404,22 @@ impl SessionStore for MemorySessions {
         Ok(())
     }
 
+    fn set_task_session_id(
+        &self,
+        id: SessionId,
+        task_session_id: TaskSessionId,
+    ) -> Result<(), PortError> {
+        let mut sessions = locked(&self.rows);
+        let session = sessions
+            .iter_mut()
+            .find(|session| session.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("session {id}"),
+            })?;
+        session.task_session_id = Some(task_session_id);
+        Ok(())
+    }
+
     fn running(&self) -> Result<Vec<Session>, PortError> {
         Ok(locked(&self.rows)
             .iter()
@@ -480,10 +496,21 @@ struct FakeAdapter {
     supports_continue: bool,
     naming: SessionNaming,
     tracked_id: Option<&'static str>,
+    /// A CLI whose session the tracking never finds (`codex` before its
+    /// first submit).
+    is_untracked: bool,
     sign_in: SignIn,
 }
 
 struct ImmediateTracking(&'static str);
+
+struct UnmatchedTracking;
+
+impl SessionTracking for UnmatchedTracking {
+    fn follow(self: Box<Self>, report: Box<dyn FnOnce(TrackedSession) + Send>) {
+        report(TrackedSession::Unmatched("no session file".to_owned()));
+    }
+}
 
 impl SessionTracking for ImmediateTracking {
     fn follow(self: Box<Self>, report: Box<dyn FnOnce(TrackedSession) + Send>) {
@@ -515,7 +542,7 @@ impl CliAdapter for FakeAdapter {
     }
 
     fn new_session(&self, plan: &SessionPlan<'_>) -> SessionCommand {
-        if self.tracked_id.is_some() {
+        if self.tracked_id.is_some() || self.is_untracked {
             return command_line(plan, &[], true);
         }
         let mut command = command_line(plan, &["--session-id", plan.proposed_cli_session_id], true);
@@ -536,6 +563,9 @@ impl CliAdapter for FakeAdapter {
         &self,
         _request: &TrackingRequest<'_>,
     ) -> Option<Box<dyn SessionTracking>> {
+        if self.is_untracked {
+            return Some(Box::new(UnmatchedTracking));
+        }
         self.tracked_id
             .map(|id| Box::new(ImmediateTracking(id)) as Box<dyn SessionTracking>)
     }
@@ -598,6 +628,7 @@ impl CliAdapters for FakeAdapters {
                 SessionNaming::OfficeOnly
             },
             tracked_id: (program == "tracked").then_some("tracked-id"),
+            is_untracked: program == "untracked",
             sign_in: if program == "signin" {
                 FAKE_SIGN_IN
             } else {
@@ -699,6 +730,10 @@ impl FakeTerminals {
 
     pub fn make_unstartable(&self, program: &str) {
         locked(&self.unstartable).push(program.to_owned());
+    }
+
+    pub fn make_startable(&self, program: &str) {
+        locked(&self.unstartable).retain(|unstartable| unstartable != program);
     }
 
     /// The program counts as a Windows batch script: arguments with `%` are
@@ -964,6 +999,8 @@ pub struct Office {
     pub agents: Arc<MemoryAgents>,
     pub projects: Arc<MemoryProjects>,
     pub sessions: Arc<MemorySessions>,
+    pub tasks: Arc<MemoryTasks>,
+    pub presence: Arc<FakePresence>,
     pub additions: Arc<MemoryAdditions>,
     pub settings: Arc<MemorySettings>,
     pub recorder: Arc<RecordingRecorder>,
@@ -983,6 +1020,8 @@ impl Office {
             projects: Arc::new(MemoryProjects::new(agents.clone())),
             agents,
             sessions: Arc::new(MemorySessions::default()),
+            tasks: Arc::new(MemoryTasks::default()),
+            presence: Arc::new(FakePresence::default()),
             additions: Arc::new(MemoryAdditions::default()),
             settings: Arc::new(MemorySettings::default()),
             recorder: Arc::new(RecordingRecorder::default()),
@@ -1042,7 +1081,8 @@ impl Office {
         )
     }
 
-    fn ender(&self) -> SessionEnder {
+    #[must_use]
+    pub fn ender(&self) -> SessionEnder {
         SessionEnder::new(
             self.agents.clone(),
             self.settings.clone(),
@@ -1092,6 +1132,8 @@ impl Office {
             self.agents.clone(),
             self.sessions.clone(),
             Arc::new(FakeAdapters),
+            self.tasks.clone(),
+            self.presence.clone(),
             self.ender(),
             self.launcher(),
             self.journal(),
@@ -1160,6 +1202,7 @@ impl Office {
             self.projects.clone(),
             self.sessions.clone(),
             Arc::new(FakeAdapters),
+            self.tasks.clone(),
         )
     }
 
@@ -1323,5 +1366,167 @@ impl WorktreeManager for FakeWorktrees {
 
     fn discard(&self, _worktree: &AgentWorktree) {
         self.record("discard");
+    }
+}
+
+/// A CLI that has every session, or none after `lose_every_session` (0052
+/// D10).
+#[derive(Default)]
+pub struct FakePresence {
+    missing: Mutex<Option<String>>,
+}
+
+impl FakePresence {
+    pub fn lose_every_session(&self, reason: &str) {
+        *locked(&self.missing) = Some(reason.to_owned());
+    }
+}
+
+impl crate::common::interfaces::SessionPresence for FakePresence {
+    fn check(
+        &self,
+        _query: &crate::common::interfaces::PresenceQuery<'_>,
+    ) -> crate::common::interfaces::Presence {
+        locked(&self.missing).clone().map_or(
+            crate::common::interfaces::Presence::Present,
+            crate::common::interfaces::Presence::Missing,
+        )
+    }
+}
+
+/// Tasks and task sessions in memory (0052). The fake keeps no deliveries:
+/// the tests that use it read the session list and the agent's current task.
+#[derive(Default)]
+pub struct MemoryTasks {
+    tasks: Mutex<Vec<agent_domain::entities::Task>>,
+    task_sessions: Mutex<Vec<agent_domain::entities::TaskSession>>,
+}
+
+impl crate::common::interfaces::TaskStore for MemoryTasks {
+    fn find_task(&self, task_id: &str) -> Result<Option<agent_domain::entities::Task>, PortError> {
+        Ok(locked(&self.tasks)
+            .iter()
+            .find(|task| task.task_id.eq_ignore_ascii_case(task_id))
+            .cloned())
+    }
+
+    fn insert_or_find_task(
+        &self,
+        task_id: &str,
+        name: &str,
+        at: Timestamp,
+    ) -> Result<agent_domain::entities::Task, PortError> {
+        if let Some(task) = self.find_task(task_id)? {
+            return Ok(task);
+        }
+        let task = agent_domain::entities::Task {
+            task_id: task_id.to_owned(),
+            name: name.to_owned(),
+            first_sent_at: at,
+        };
+        locked(&self.tasks).push(task.clone());
+        Ok(task)
+    }
+
+    fn insert_numbered_task(
+        &self,
+        name: &str,
+        at: Timestamp,
+    ) -> Result<agent_domain::entities::Task, PortError> {
+        let next = locked(&self.tasks)
+            .iter()
+            .filter_map(|task| task.task_id.strip_prefix("T-")?.parse::<u64>().ok())
+            .max()
+            .map_or(1, |largest| largest + 1);
+        self.insert_or_find_task(&format!("T-{next}"), name, at)
+    }
+
+    fn insert_task_session(
+        &self,
+        session: &agent_domain::entities::TaskSession,
+    ) -> Result<(), PortError> {
+        locked(&self.task_sessions).push(session.clone());
+        Ok(())
+    }
+
+    fn find_task_session(
+        &self,
+        id: agent_domain::value_objects::TaskSessionId,
+    ) -> Result<Option<agent_domain::entities::TaskSession>, PortError> {
+        Ok(locked(&self.task_sessions)
+            .iter()
+            .find(|session| session.id == id)
+            .cloned())
+    }
+
+    fn reopenable_task_session(
+        &self,
+        agent_id: AgentId,
+        task_id: &str,
+    ) -> Result<Option<agent_domain::entities::TaskSession>, PortError> {
+        Ok(locked(&self.task_sessions)
+            .iter()
+            .find(|session| {
+                session.agent_id == agent_id
+                    && session.can_reopen
+                    && session.task_id.eq_ignore_ascii_case(task_id)
+            })
+            .cloned())
+    }
+
+    fn task_sessions_of_agent(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Vec<agent_domain::entities::TaskSession>, PortError> {
+        let mut sessions: Vec<_> = locked(&self.task_sessions)
+            .iter()
+            .filter(|session| session.agent_id == agent_id)
+            .cloned()
+            .collect();
+        sessions.reverse();
+        Ok(sessions)
+    }
+
+    fn update_task_session(
+        &self,
+        session: &agent_domain::entities::TaskSession,
+    ) -> Result<(), PortError> {
+        let mut sessions = locked(&self.task_sessions);
+        let stored = sessions
+            .iter_mut()
+            .find(|stored| stored.id == session.id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("task session {}", session.id),
+            })?;
+        *stored = session.clone();
+        Ok(())
+    }
+
+    fn insert_delivery(
+        &self,
+        _delivery: &agent_domain::entities::TaskDelivery,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn set_delivery_session(
+        &self,
+        _id: agent_domain::value_objects::TaskDeliveryId,
+        _task_session_id: agent_domain::value_objects::TaskSessionId,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn end_delivery(
+        &self,
+        _id: agent_domain::value_objects::TaskDeliveryId,
+        _reason: agent_domain::entities::DeliveryEnd,
+        _at: Timestamp,
+    ) -> Result<bool, PortError> {
+        Ok(false)
+    }
+
+    fn open_deliveries(&self) -> Result<Vec<agent_domain::entities::TaskDelivery>, PortError> {
+        Ok(Vec::new())
     }
 }

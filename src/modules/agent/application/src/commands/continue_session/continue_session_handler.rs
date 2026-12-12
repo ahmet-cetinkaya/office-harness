@@ -2,26 +2,33 @@
 
 use std::sync::Arc;
 
-use agent_domain::entities::{Agent, Session};
-use agent_domain::value_objects::SessionId;
+use agent_domain::entities::{Agent, Session, TaskSession};
+use agent_domain::value_objects::{SessionId, TaskSource, TaskText};
 
 use crate::common::action_journal::ActionJournal;
+use crate::common::command_line::split_command;
 use crate::common::continuation::{adapter_of, continuation_of};
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{AgentStore, CliAdapters, SessionStore};
+use crate::common::interfaces::{
+    AgentStore, CliAdapters, Presence, PresenceQuery, SessionPresence, SessionStore, TaskStore,
+};
 use crate::common::lookup::require_agent;
 use crate::common::models::AgentAction;
 use crate::common::session_ender::SessionEnder;
-use crate::common::session_launcher::{LaunchKind, SessionLauncher, StartOutcome};
+use crate::common::session_launcher::{LaunchKind, PreparedStart, SessionLauncher, StartOutcome};
 
 /// Starts the CLI so that it continues a previous session
 /// (`session.continue`, FR-025). The new session records which one it
-/// continued. A running session of the agent ends first.
+/// continued. A running session of the agent ends first. A run that holds a
+/// task session is checked in the CLI first, and after the continue the
+/// agent's task text is the task session's last text (0052 D10, US2).
 #[derive(Clone)]
 pub struct ContinueSessionHandler {
     agents: Arc<dyn AgentStore>,
     sessions: Arc<dyn SessionStore>,
     adapters: Arc<dyn CliAdapters>,
+    tasks: Arc<dyn TaskStore>,
+    presence: Arc<dyn SessionPresence>,
     ender: SessionEnder,
     launcher: SessionLauncher,
     journal: ActionJournal,
@@ -29,10 +36,16 @@ pub struct ContinueSessionHandler {
 
 impl ContinueSessionHandler {
     #[must_use]
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one store or service per port, wired once at startup"
+    )]
     pub fn new(
         agents: Arc<dyn AgentStore>,
         sessions: Arc<dyn SessionStore>,
         adapters: Arc<dyn CliAdapters>,
+        tasks: Arc<dyn TaskStore>,
+        presence: Arc<dyn SessionPresence>,
         ender: SessionEnder,
         launcher: SessionLauncher,
         journal: ActionJournal,
@@ -41,6 +54,8 @@ impl ContinueSessionHandler {
             agents,
             sessions,
             adapters,
+            tasks,
+            presence,
             ender,
             launcher,
             journal,
@@ -74,10 +89,92 @@ impl ContinueSessionHandler {
             cli_session_id,
         };
         let prepared = self.launcher.prepare_replacing(&agent, &kind)?;
+        let mut task_session = self.task_session_of(session)?;
+        if let Some(task_session) = task_session.as_mut() {
+            self.require_in_cli(&agent, &prepared, cli_session_id, task_session)?;
+        }
         if agent.status.is_running() {
             self.ender.stop_for_restart(&mut agent)?;
         }
-        self.launcher.start(&mut agent, &kind, prepared)
+        let mut outcome = self.launcher.start(&mut agent, &kind, prepared)?;
+        if let (Some(task_session), None) = (task_session, &outcome.failure) {
+            self.adopt_task_text(&mut outcome, &task_session)?;
+        }
+        Ok(outcome)
+    }
+
+    fn task_session_of(&self, session: &Session) -> Result<Option<TaskSession>, ApplicationError> {
+        let Some(task_session_id) = session.task_session_id else {
+            return Ok(None);
+        };
+        Ok(self.tasks.find_task_session(task_session_id)?)
+    }
+
+    /// The CLI must still have the task session (0052 D10): a missing one
+    /// starts no run, is listed as "cannot be reopened", and the person's
+    /// record says why.
+    fn require_in_cli(
+        &self,
+        agent: &Agent,
+        prepared: &PreparedStart,
+        cli_session_id: &str,
+        task_session: &mut TaskSession,
+    ) -> Result<(), ApplicationError> {
+        let Some(place) = prepared.launch_place() else {
+            return Ok(());
+        };
+        let (_, fixed_arguments) = split_command(&agent.command)?;
+        let presence = self.presence.check(&PresenceQuery {
+            program: place.program,
+            fixed_arguments: &fixed_arguments,
+            cli_session_id,
+            working_folder: place.working_folder,
+            environment: place.environment,
+        });
+        let Presence::Missing(reason) = presence else {
+            return Ok(());
+        };
+        task_session.can_reopen = false;
+        self.tasks.update_task_session(task_session)?;
+        let detail = format!(
+            "task {}: session \"{}\" cannot be reopened",
+            task_session.task_id, task_session.session_name
+        );
+        self.journal.record_detailed(
+            agent.id,
+            AgentAction::TaskSessionReopened,
+            Some(&reason),
+            Some(&detail),
+        )?;
+        Err(ApplicationError::Refused(format!(
+            "The task session \"{}\" cannot be reopened: {reason}",
+            task_session.session_name
+        )))
+    }
+
+    /// The reopened task session's last text becomes the agent's task text
+    /// (0011/PB-2 as modified by 0052).
+    fn adopt_task_text(
+        &self,
+        outcome: &mut StartOutcome,
+        task_session: &TaskSession,
+    ) -> Result<(), ApplicationError> {
+        if let Some(last_text) = &task_session.last_text {
+            let task =
+                TaskText::from_input(last_text, outcome.session.started_at, TaskSource::Directive)?;
+            self.agents.update_task(outcome.agent.id, task.as_ref())?;
+            outcome.agent.task = task;
+        }
+        let detail = format!(
+            "task {}: session \"{}\" reopened",
+            task_session.task_id, task_session.session_name
+        );
+        self.journal.record_detailed(
+            outcome.agent.id,
+            AgentAction::TaskSessionReopened,
+            None,
+            Some(&detail),
+        )
     }
 }
 

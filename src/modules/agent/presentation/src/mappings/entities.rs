@@ -2,7 +2,7 @@
 
 use agent_application::commands::delete_agent::WorktreeOutcome;
 use agent_application::common::interfaces::WorktreeInfo;
-use agent_application::common::models::{AdditionsView, SessionView};
+use agent_application::common::models::{AdditionsView, SessionLine, SessionView, TaskSessionLine};
 use agent_application::queries::worktrees::WorktreeStatusView;
 use agent_domain::entities::{Agent, FinishedTemp, Project};
 use agent_domain::value_objects::{
@@ -10,8 +10,17 @@ use agent_domain::value_objects::{
 };
 use serde_json::{Value, json};
 
+/// The agent with no task session: a new agent holds none.
 #[must_use]
 pub fn agent_json(agent: &Agent) -> Value {
+    agent_json_with_task(agent, None)
+}
+
+/// The agent with `task_id` and `task_name` of its current task session, the
+/// one its latest run holds; both are null when that run holds none
+/// (0052 D14).
+#[must_use]
+pub fn agent_json_with_task(agent: &Agent, task: Option<&TaskSessionLine>) -> Value {
     // `last_line` stays null here because the entity holds no terminal line;
     // the key is present so the client reads one shape (panel-protocol.md),
     // and `agent.list` answers overwrite it with the terminal's real line.
@@ -26,6 +35,8 @@ pub fn agent_json(agent: &Agent) -> Value {
         "created_at": agent.created_at.as_unix_millis(),
         "last_line": Value::Null,
         "task": task_json(agent.task.as_ref()),
+        "task_id": task.map(|task| task.task_session.task_id.as_str()),
+        "task_name": task.map(|task| task.task_name.as_str()),
         "worktree": agent.worktree.as_ref().map_or(Value::Null, worktree_json),
         "temp": agent.temp.as_ref().map_or(Value::Null, temp_json),
     })
@@ -192,6 +203,29 @@ pub fn session_json(view: &SessionView) -> Value {
         body["reason"] = json!(reason);
     }
     body
+}
+
+/// One `session.list` line: a run as `session_json` shows it, and for a run
+/// that holds a task session the fields of that task session, with its start
+/// as `started_at` (0052 D14).
+#[must_use]
+pub fn session_line_json(line: &SessionLine) -> Value {
+    let mut body = session_json(&line.view);
+    if let Some(task) = &line.task {
+        add_task_session_fields(&mut body, task);
+    }
+    body
+}
+
+fn add_task_session_fields(body: &mut Value, task: &TaskSessionLine) {
+    let task_session = &task.task_session;
+    body["session_name"] = json!(task_session.session_name);
+    body["task_id"] = json!(task_session.task_id);
+    body["task_name"] = json!(task.task_name);
+    body["started_at"] = json!(task_session.started_at.as_unix_millis());
+    body["last_used_at"] = json!(task_session.last_used_at.as_unix_millis());
+    body["name_in_cli"] = json!(task_session.name_in_cli);
+    body["can_reopen"] = json!(task_session.can_reopen);
 }
 
 #[cfg(test)]

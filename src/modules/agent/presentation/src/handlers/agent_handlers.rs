@@ -26,6 +26,7 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::continuation::fresh_session_view;
+use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::{DiffQuestion, FileViewHandler};
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
@@ -33,7 +34,7 @@ use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
 use agent_application::queries::worktrees::{WorktreeInfoHandler, WorktreeStatusHandler};
-use agent_domain::entities::DefinitionField;
+use agent_domain::entities::{Agent, DefinitionField};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{ProjectId, SessionId, SettingKey};
 use kernel::AgentId;
@@ -52,10 +53,10 @@ use crate::contracts::{
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
-    agent_status_event, agent_task_event, changes_json, commit_json, content_json,
-    definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
-    project_json, session_json, setting_json, worktree_info_json, worktree_outcome_json,
-    worktree_status_json,
+    agent_json_with_task, agent_status_event, agent_task_event, changes_json, commit_json,
+    content_json, definition_changed_event, diff_json, history_json, listing_json,
+    project_changed_event, project_json, session_json, session_line_json, setting_json,
+    worktree_info_json, worktree_outcome_json, worktree_status_json,
 };
 
 const PROJECT_CREATED: &str = "created";
@@ -82,6 +83,8 @@ pub struct AgentUseCases {
     pub update_definition: UpdateDefinitionHandler,
     pub get_office_additions: GetOfficeAdditionsHandler,
     pub list_sessions: ListSessionsHandler,
+    /// The task session of an agent's latest run, for the agent wire (0052 D14).
+    pub current_task: CurrentTaskHandler,
     pub list_agents: ListAgentsHandler,
     pub create_project: CreateProjectHandler,
     pub delete_project: DeleteProjectHandler,
@@ -292,7 +295,10 @@ impl AgentHandlers {
 
     fn list_agents(&self) -> Result<Success, HandlerError> {
         let agents = self.use_cases.list_agents.handle()?;
-        let agents = agents.iter().map(agent_json).collect();
+        let agents = agents
+            .iter()
+            .map(|agent| self.agent_wire(agent))
+            .collect::<Result<_, _>>()?;
         Ok(Success::result(Value::Array(agents)))
     }
 
@@ -499,7 +505,7 @@ impl AgentHandlers {
         let body = TaskTextRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
         let agent = self.use_cases.set_task_text.handle(agent_id, &body.text)?;
-        Ok(Success::result(agent_json(&agent))
+        Ok(Success::result(self.agent_wire(&agent)?)
             .with_event(agent_task_event(agent_id, agent.task.as_ref())))
     }
 
@@ -512,13 +518,14 @@ impl AgentHandlers {
             &change,
             body.expected_name.as_deref(),
         )?;
-        let success = Success::result(agent_json(&saved.agent));
+        let task = self.use_cases.current_task.handle(agent_id)?;
+        let success = Success::result(agent_json_with_task(&saved.agent, task.as_ref()));
         if saved.changed.is_empty() {
             return Ok(success);
         }
         Ok(Success {
             changed: saved.changed,
-            ..success.with_event(definition_changed_event(&saved.agent))
+            ..success.with_event(definition_changed_event(&saved.agent, task.as_ref()))
         })
     }
 
@@ -529,10 +536,17 @@ impl AgentHandlers {
         Ok(started_session(outcome))
     }
 
+    /// The agent as `agent.list` shows it, with the task session of its
+    /// latest run (0052 D14).
+    fn agent_wire(&self, agent: &Agent) -> Result<Value, HandlerError> {
+        let task = self.use_cases.current_task.handle(agent.id)?;
+        Ok(agent_json_with_task(agent, task.as_ref()))
+    }
+
     fn list_sessions(&self, request: &Request) -> Result<Success, HandlerError> {
         let agent_id = parse_agent_id(request)?;
         let views = self.use_cases.list_sessions.handle(agent_id)?;
-        let sessions = views.iter().map(session_json).collect();
+        let sessions = views.iter().map(session_line_json).collect();
         Ok(Success::result(Value::Array(sessions)))
     }
 

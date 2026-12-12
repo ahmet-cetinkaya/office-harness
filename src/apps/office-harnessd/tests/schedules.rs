@@ -138,7 +138,7 @@ impl World {
     }
 
     async fn open_with(clis: FakeClis, options: ServerOptions, time: &'static FakeTime) -> Self {
-        let office = Office::open_with_options(clis, options).await;
+        let office = Box::pin(Office::open_with_options(clis, options)).await;
         let client = office.client().await;
         Self {
             office,

@@ -58,6 +58,17 @@ pub trait DirectiveTarget: Send + Sync {
     /// The store's own failure when the target cannot be read; the caller
     /// then keeps the directive waiting.
     fn readiness(&self, agent_id: AgentId) -> Result<Readiness, String>;
+
+    /// As `readiness`, for a task directive at the head of the queue: the
+    /// startup prompt that the office typed into a run that had no other
+    /// input does not hold it, because the task joins that prompt (0052 D5,
+    /// D8). A host without task sessions answers `readiness`.
+    ///
+    /// # Errors
+    /// As `readiness`.
+    fn readiness_for_task(&self, agent_id: AgentId) -> Result<Readiness, String> {
+        self.readiness(agent_id)
+    }
 }
 
 /// Delivers one directive to a target agent's session: the text as one

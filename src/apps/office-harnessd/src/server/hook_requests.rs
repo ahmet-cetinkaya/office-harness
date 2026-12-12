@@ -48,13 +48,16 @@ impl HookEventKind {
 
 /// What the server keeps of one report: the agent and the session it
 /// belongs to, the event kind, and whether a helper sub-agent of the CLI
-/// sent it (0024/FR-009, FR-023). Nothing else of the body survives.
+/// sent it (0024/FR-009, FR-023), and the session title of a prompt report,
+/// which the task name check compares and drops (0052 D11). Nothing else of
+/// the body survives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HookReport {
     pub agent_id: AgentId,
     pub session: String,
     pub kind: HookEventKind,
     pub from_helper: bool,
+    pub session_title: Option<String>,
 }
 
 /// Takes the reports that passed the checks of the endpoint.
@@ -68,6 +71,21 @@ pub trait HookReportSink: Send + Sync {
 struct ReportBody {
     hook_event_name: Option<String>,
     agent_id: Option<serde_json::Value>,
+}
+
+/// The one field of a prompt report that the task name check reads.
+#[derive(Deserialize)]
+struct TitleBody {
+    session_title: Option<String>,
+}
+
+/// The session title that the CLI shows, from a `UserPromptSubmit` body
+/// (0052 D11); `None` when the body has none.
+#[must_use]
+pub fn read_session_title(body: &[u8]) -> Option<String> {
+    serde_json::from_slice::<TitleBody>(body)
+        .ok()?
+        .session_title
 }
 
 /// The kind and the helper flag of a body, or `None` for a body that is not
@@ -157,11 +175,15 @@ impl HookGateway {
         let Some((kind, from_helper)) = read_report_body(body) else {
             return;
         };
+        let session_title = (kind == HookEventKind::TurnStarted)
+            .then(|| read_session_title(body))
+            .flatten();
         self.sink.accept(HookReport {
             agent_id,
             session: session.to_owned(),
             kind,
             from_helper,
+            session_title,
         });
     }
 }

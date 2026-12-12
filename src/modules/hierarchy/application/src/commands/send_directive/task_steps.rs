@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! The two delivery steps of a task directive (0052 D8): open its task
+//! session, then submit the task into it. The directive stays at the head of
+//! its target's queue between the steps, so no other office input reaches
+//! the target before the submit (FR-002).
+
+use std::collections::HashMap;
+use std::sync::{MutexGuard, PoisonError};
+
+use kernel::AgentId;
+
+use super::{QueuedTask, SendDirectiveHandler, Sender, WaitingDirective};
+use crate::common::ports::{Delivery, OpenRequest, OpenedTaskSession, Opening, TaskSessionOpener};
+
+/// The withdrawal reason when the target's run changed between the steps.
+const RUN_CHANGED: &str = "another session started in the target before the task was submitted";
+
+/// Where a task directive stands between its steps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum TaskStep {
+    /// Its task session is open and waits for the submit.
+    Opened(OpenedTaskSession),
+    /// The first task run did not start; the next round tries one more
+    /// (FR-006, D9).
+    RetryAfter(String),
+}
+
+impl SendDirectiveHandler {
+    /// Whether the head goes through the two steps.
+    pub(super) fn delivers_in_steps(&self, head: &WaitingDirective) -> bool {
+        self.task_opener.is_some() && head.origin.task().is_some()
+    }
+
+    /// Whether the head is a task directive whose first task run did not
+    /// start, so the next round tries one more run (FR-006, D9).
+    pub(super) fn retries_start(&self, head: &WaitingDirective) -> bool {
+        head.origin
+            .task()
+            .is_some_and(|task| matches!(self.task_step(task), Some(TaskStep::RetryAfter(_))))
+    }
+
+    /// Runs the next step of the task directive at the head: the open step
+    /// first, the submit step once its task session is open.
+    pub(super) fn deliver_task_step(
+        &self,
+        head: &WaitingDirective,
+        task: &QueuedTask,
+        task_opener: &dyn TaskSessionOpener,
+    ) {
+        match self.task_step(task) {
+            Some(TaskStep::Opened(opened)) => self.submit_task(head, task, &opened, task_opener),
+            Some(TaskStep::RetryAfter(reason)) => {
+                self.open_task(head, task, task_opener, Some(&reason));
+            }
+            None => self.open_task(head, task, task_opener, None),
+        }
+    }
+
+    fn open_task(
+        &self,
+        head: &WaitingDirective,
+        task: &QueuedTask,
+        task_opener: &dyn TaskSessionOpener,
+        retry_after: Option<&str>,
+    ) {
+        let Sender::Agent(sender) = head.sender else {
+            return self.withdraw_head(head, "a task directive needs an agent as sender");
+        };
+        let opening = task_opener.open(&OpenRequest {
+            delivery_id: &task.delivery_id,
+            task_id: &task.task_id,
+            task_name: &task.name,
+            sender,
+            target: head.target,
+            retry_after,
+        });
+        match opening {
+            Opening::Opened(opened) => {
+                self.keep_task_step(task, TaskStep::Opened(opened));
+                self.queue.release(head.target);
+            }
+            Opening::StartFailed(reason) if retry_after.is_none() => {
+                self.keep_task_step(task, TaskStep::RetryAfter(reason));
+                self.queue.release(head.target);
+            }
+            Opening::StartFailed(reason) | Opening::Refused(reason) => {
+                self.withdraw_head(head, &reason);
+            }
+        }
+    }
+
+    /// Types the input before the task and the task as one input into the
+    /// run that holds the task session, when that run is still current.
+    fn submit_task(
+        &self,
+        head: &WaitingDirective,
+        task: &QueuedTask,
+        opened: &OpenedTaskSession,
+        task_opener: &dyn TaskSessionOpener,
+    ) {
+        if !task_opener.holds(head.target, opened) {
+            return self.withdraw_head(head, RUN_CHANGED);
+        }
+        // Not taken: a server stop withdrew it, so it stays untyped.
+        if !self.queue.take_head(head) {
+            self.queue.release(head.target);
+            return;
+        }
+        self.forget_task_step(task);
+        let input = format!("{}{}", opened.input_before_task, head.text);
+        let typed = self.type_claimed(head.target, &input, Some(&head.text));
+        if typed == Ok(Delivery::Submitted) {
+            task_opener.submitted(head.target, opened, &head.text);
+        } else {
+            task_opener.abandoned(head.target, opened);
+        }
+        self.settle_typed(head, typed);
+    }
+
+    fn task_step(&self, task: &QueuedTask) -> Option<TaskStep> {
+        self.task_steps().get(&task.delivery_id).cloned()
+    }
+
+    fn keep_task_step(&self, task: &QueuedTask, step: TaskStep) {
+        self.task_steps().insert(task.delivery_id.clone(), step);
+    }
+
+    fn forget_task_step(&self, task: &QueuedTask) {
+        self.task_steps().remove(&task.delivery_id);
+    }
+
+    /// Forgets the step of a task directive that left the queue untyped; an
+    /// opened task session of it gets no submit.
+    pub(super) fn abandon_task_step(&self, target: AgentId, task: &QueuedTask) {
+        let step = self.task_steps().remove(&task.delivery_id);
+        if let (Some(TaskStep::Opened(opened)), Some(task_opener)) = (step, &self.task_opener) {
+            task_opener.abandoned(target, &opened);
+        }
+    }
+
+    fn task_steps(&self) -> MutexGuard<'_, HashMap<String, TaskStep>> {
+        self.task_steps
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}

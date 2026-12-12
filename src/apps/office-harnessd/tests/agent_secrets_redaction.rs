@@ -194,11 +194,31 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     // texts, and the queue answers, built from replaced names and fixed words
     // (0025).
     ("schedule_runs.reason", "derived"),
+    // The task name, the task id, and the text of a task directive are
+    // fields of `directive.send`; the copies of the id and the session name
+    // are built from them and the project name (0052).
+    ("agent_tasks.name", "frame"),
+    ("agent_tasks.task_id", "frame"),
+    ("agent_task_sessions.last_text", "frame"),
+    ("agent_task_sessions.session_name", "derived"),
+    ("agent_task_sessions.task_id", "derived"),
+    ("agent_task_deliveries.task_id", "derived"),
 ];
 
 /// Columns that hold ids, fixed words, paths, numbers as text, settings, and
 /// what the person typed: no agent-supplied text.
 const OTHER_TEXT_COLUMNS: &[&str] = &[
+    // The ids of a task session, its runs and deliveries, the CLI's own
+    // session id, and the fixed words of a delivery end (0052).
+    "agent_sessions.task_session_id",
+    "agent_task_deliveries.end_reason",
+    "agent_task_deliveries.id",
+    "agent_task_deliveries.sender_agent_id",
+    "agent_task_deliveries.target_agent_id",
+    "agent_task_deliveries.task_session_id",
+    "agent_task_sessions.agent_id",
+    "agent_task_sessions.cli_session_id",
+    "agent_task_sessions.id",
     // What the person typed or set in a schedule, and its fixed words and ids (0025).
     "audit_actions.actor_label",
     "schedule_runs.queue_entry",

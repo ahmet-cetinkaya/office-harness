@@ -88,5 +88,14 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::Dismiss => ActionKind::Dismiss,
         AgentAction::ScheduleChange => ActionKind::ScheduleChange,
         AgentAction::DefinitionChange => ActionKind::DefinitionChange,
+        AgentAction::TaskSessionOpened => ActionKind::TaskSessionOpened,
+        AgentAction::TaskSessionNamed => ActionKind::TaskSessionNamed,
+        AgentAction::TaskNameInOffice => ActionKind::TaskNameInOffice,
+        AgentAction::TaskSessionReopened => ActionKind::TaskSessionReopened,
+        AgentAction::TaskCutOff => ActionKind::TaskCutOff,
     }
 }
+
+#[cfg(test)]
+#[path = "action_recorder.tests.rs"]
+mod tests;

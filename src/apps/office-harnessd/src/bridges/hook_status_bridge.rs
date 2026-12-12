@@ -12,9 +12,10 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use super::agent_status_bridge::StatusOrder;
 use super::hook_sessions::HookSessions;
 use super::notification_bridge::NotificationBridge;
+use super::task_session_names::TaskNameChecks;
 use super::wait_tracker::WaitTracker;
 use crate::bootstrap::StorageAlerts;
-use crate::server::{EventHub, HookReport, HookReportSink};
+use crate::server::{EventHub, HookEventKind, HookReport, HookReportSink};
 
 /// One thing that moves the status of an exact session (0024 D7).
 enum HookWork {
@@ -48,6 +49,9 @@ pub struct HookStatusBridge {
     pub hooks: HookSessions,
     /// Records an ask that no status frame carries (0024 D7).
     pub notifications: NotificationBridge,
+    /// Compares the session title of a task submit with its name (0052
+    /// D11).
+    pub name_checks: TaskNameChecks,
 }
 
 impl HookStatusBridge {
@@ -86,6 +90,13 @@ impl HookStatusBridge {
     }
 
     fn apply_report(&self, report: &HookReport) {
+        if report.kind == HookEventKind::TurnStarted && !report.from_helper {
+            self.name_checks.prompt_submitted(
+                report.agent_id,
+                &report.session,
+                report.session_title.as_deref(),
+            );
+        }
         let Some(run) = self.runtime.current_run(report.agent_id) else {
             return;
         };

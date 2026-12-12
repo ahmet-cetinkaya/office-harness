@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Whether the CLI shows a task session's name (0052 D11): the `claude`
+//! hook check of the session title after the task submit, and the result of
+//! a title command, each with its record (D12).
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use agent_application::commands::start_task_session::TitlePlace;
+use agent_application::common::action_journal::ActionJournal;
+use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::interfaces::{AgentStore, Clock, SessionStore, TaskStore};
+use agent_application::common::models::AgentAction;
+use agent_domain::entities::TaskSession;
+use agent_domain::value_objects::{SessionId, TaskSessionId};
+use kernel::{Actor, AgentId};
+
+use super::take_recorded_events;
+use crate::bootstrap::StorageAlerts;
+use crate::server::EventHub;
+
+const NAMED_AFTER_SUBMIT: &str = "named after the submit";
+const KEPT_IN_OFFICE: &str = "name kept in the office";
+/// The check never writes what the CLI shows: a title that the CLI made
+/// itself can come from the prompt.
+const OTHER_TITLE: &str = "the CLI shows another title";
+const NO_TITLE: &str = "the CLI shows no title";
+
+/// The stores, the records, and the events of the task session steps.
+#[derive(Clone)]
+pub struct TaskSessionStores {
+    pub agents: Arc<dyn AgentStore>,
+    pub sessions: Arc<dyn SessionStore>,
+    pub tasks: Arc<dyn TaskStore>,
+    pub clock: Arc<dyn Clock>,
+    pub journal: ActionJournal,
+    pub events: EventHub,
+    pub alerts: StorageAlerts,
+    /// Held while one thread reads, changes, and writes back a task
+    /// session row, so the submit, the title step, and the id found after
+    /// the submit never write over each other's fields.
+    pub row_changes: Arc<Mutex<()>>,
+}
+
+impl TaskSessionStores {
+    /// The scope that names the sender of the task directive as the actor
+    /// of the records (D12).
+    pub(super) fn sender_scope(sender: AgentId) -> ActorScope {
+        ActorScope::enter(Actor::Agent(sender))
+    }
+
+    pub(super) fn report(&self, error: &str) {
+        self.alerts
+            .report_disk_failure(&format!("a task session step failed: {error}"));
+    }
+
+    pub(super) fn change_task_session(
+        &self,
+        id: TaskSessionId,
+        change: impl FnOnce(&mut TaskSession),
+    ) {
+        let _row = self
+            .row_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut task_session = match self.tasks.find_task_session(id) {
+            Ok(Some(task_session)) => task_session,
+            Ok(None) => return,
+            Err(error) => return self.report(&error.to_string()),
+        };
+        change(&mut task_session);
+        if let Err(error) = self.tasks.update_task_session(&task_session) {
+            self.report(&error.to_string());
+        }
+    }
+
+    /// Writes one entry into the record of each of `agents`, with `sender`
+    /// as the actor, and tells every client. It runs on a thread of its own
+    /// or after a request, so it publishes its own recorded events.
+    pub(super) fn record(
+        &self,
+        sender: AgentId,
+        agents: &[AgentId],
+        action: AgentAction,
+        failure: Option<&str>,
+        detail: &str,
+    ) {
+        let _actor = Self::sender_scope(sender);
+        drop(take_recorded_events());
+        for agent_id in agents {
+            if let Err(error) =
+                self.journal
+                    .record_detailed(*agent_id, action, failure, Some(detail))
+            {
+                self.report(&error.to_string());
+            }
+        }
+        for event in take_recorded_events() {
+            self.events.publish(&event);
+        }
+    }
+
+    /// Stores and records whether the CLI shows the name: `kept_in_office`
+    /// says why it does not.
+    pub(super) fn settle_name(
+        &self,
+        target: AgentId,
+        check: &NameCheck,
+        kept_in_office: Option<&str>,
+    ) {
+        let shown = kept_in_office.is_none();
+        self.change_task_session(check.task_session_id, |task_session| {
+            task_session.name_in_cli = shown;
+        });
+        let (action, outcome) = if shown {
+            (AgentAction::TaskSessionNamed, NAMED_AFTER_SUBMIT)
+        } else {
+            (AgentAction::TaskNameInOffice, KEPT_IN_OFFICE)
+        };
+        let detail = format!(
+            "task {}: session \"{}\", {outcome}",
+            check.task_id, check.expected
+        );
+        self.record(check.sender, &[target], action, kept_in_office, &detail);
+    }
+}
+
+/// A task session whose name the CLI should show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameCheck {
+    pub task_session_id: TaskSessionId,
+    /// The run that holds the task session: only its prompt report counts.
+    pub run_id: SessionId,
+    pub sender: AgentId,
+    pub task_id: String,
+    pub expected: String,
+}
+
+/// The title step of a task session that exists only after its first
+/// input: a title command names it once the task is submitted (`opencode`,
+/// A2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleStep {
+    pub check: NameCheck,
+    pub place: TitlePlace,
+    pub cli_session_id: String,
+}
+
+/// The hook checks that wait for the first prompt report of the run that
+/// holds a task session named at its start, one per agent. A check waits
+/// from the open, so a report that comes before the submit returns is not
+/// missed. With hooks off no report comes, and a start with the name option
+/// counts as shown (D11).
+#[derive(Clone)]
+pub struct TaskNameChecks {
+    stores: TaskSessionStores,
+    waiting: Arc<Mutex<HashMap<AgentId, NameCheck>>>,
+}
+
+impl TaskNameChecks {
+    #[must_use]
+    pub fn new(stores: TaskSessionStores) -> Self {
+        Self {
+            stores,
+            waiting: Arc::default(),
+        }
+    }
+
+    pub(super) fn expect(&self, agent_id: AgentId, check: NameCheck) {
+        self.waiting().insert(agent_id, check);
+    }
+
+    /// Drops the check of a task session that will get no submit.
+    pub(super) fn forget(&self, agent_id: AgentId, task_session_id: TaskSessionId) {
+        let mut waiting = self.waiting();
+        if waiting
+            .get(&agent_id)
+            .is_some_and(|check| check.task_session_id == task_session_id)
+        {
+            waiting.remove(&agent_id);
+        }
+    }
+
+    /// The first prompt report of the run that holds the task session
+    /// carries the session title that the CLI shows. A title that differs,
+    /// or none, keeps the name in the office (D11). A report of another run
+    /// of the agent, which `session` names, is not about this name; later
+    /// reports find no check.
+    pub fn prompt_submitted(&self, agent_id: AgentId, session: &str, session_title: Option<&str>) {
+        let check = {
+            let mut waiting = self.waiting();
+            let is_its_run = waiting
+                .get(&agent_id)
+                .is_some_and(|check| check.run_id.to_string() == session);
+            if !is_its_run {
+                return;
+            }
+            waiting.remove(&agent_id)
+        };
+        let Some(check) = check else {
+            return;
+        };
+        let why_not = match session_title {
+            Some(title) if title == check.expected => return,
+            Some(_) => OTHER_TITLE,
+            None => NO_TITLE,
+        };
+        self.stores.settle_name(agent_id, &check, Some(why_not));
+    }
+
+    fn waiting(&self) -> MutexGuard<'_, HashMap<AgentId, NameCheck>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+#[path = "task_session_names.tests.rs"]
+mod tests;

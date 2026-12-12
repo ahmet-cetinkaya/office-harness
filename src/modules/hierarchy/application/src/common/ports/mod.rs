@@ -22,5 +22,7 @@ pub use report_ports::{PersonReports, ReportJournal};
 pub use subtree_ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };
-pub use task_ports::{RegisteredTask, TaskRegistry};
+pub use task_ports::{
+    OpenRequest, OpenedTaskSession, Opening, RegisteredTask, TaskRegistry, TaskSessionOpener,
+};
 pub use team_ports::TeamClock;

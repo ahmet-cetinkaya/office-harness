@@ -117,6 +117,30 @@ pub struct PreparedStart {
     sign_in_note: Option<String>,
 }
 
+/// Where and how a prepared start would run the CLI.
+#[derive(Debug, Clone, Copy)]
+pub struct LaunchPlace<'a> {
+    pub program: &'a str,
+    pub working_folder: &'a Path,
+    pub environment: &'a [(String, String)],
+}
+
+impl PreparedStart {
+    /// Where and how the start would run the CLI, when it can run: a reopen
+    /// checks the CLI's own data there first (0052 D10).
+    #[must_use]
+    pub fn launch_place(&self) -> Option<LaunchPlace<'_>> {
+        let Readiness::Ready(prepared) = &self.readiness else {
+            return None;
+        };
+        Some(LaunchPlace {
+            program: &prepared.launch.program,
+            working_folder: &prepared.folder,
+            environment: &prepared.launch.environment,
+        })
+    }
+}
+
 enum Readiness {
     Ready(Prepared),
     /// The program cannot start: the start stores a session that never ran.
@@ -580,6 +604,18 @@ impl SessionLauncher {
         };
         self.follow(session_id, tracking, Some(then));
         true
+    }
+
+    /// Drops the tracking that a task run of `session_id` holds for a submit
+    /// that will not come, which frees its folder for other starts.
+    pub fn release_held(&self, agent_id: kernel::AgentId, session_id: SessionId) {
+        let mut held = self.held_tracking();
+        if held
+            .get(&agent_id)
+            .is_some_and(|(held_session, _)| *held_session == session_id)
+        {
+            held.remove(&agent_id);
+        }
     }
 
     fn held_tracking(&self) -> MutexGuard<'_, HeldTracking> {

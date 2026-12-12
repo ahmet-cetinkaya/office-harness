@@ -4,7 +4,11 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::ExitResult;
 use tempfile::TempDir;
 
-use agent_domain::entities::DefinitionChange;
+use agent_domain::entities::{DefinitionChange, Session, TaskSession};
+use agent_domain::value_objects::{OfficeAdditions, SessionId, TaskSessionId};
+use kernel::{AgentId, Timestamp};
+
+use crate::common::interfaces::{SessionStore, TaskStore};
 
 use super::*;
 use crate::test_support::{Office, agent_in_project};
@@ -57,9 +61,9 @@ fn a_session_started_before_a_command_change_cannot_be_continued() {
 
     let views = office.list_sessions().handle(agent.id).expect("list");
 
-    assert!(!views[0].can_continue());
+    assert!(!views[0].view.can_continue());
     assert_eq!(
-        views[0].cannot_continue_reason.as_deref(),
+        views[0].view.cannot_continue_reason.as_deref(),
         Some(OTHER_ORIGIN_REASON)
     );
 }
@@ -72,7 +76,7 @@ fn a_change_of_flags_only_keeps_the_session_continuable() {
 
     let views = office.list_sessions().handle(agent.id).expect("list");
 
-    assert!(views[0].can_continue());
+    assert!(views[0].view.can_continue());
 }
 
 #[test]
@@ -92,9 +96,9 @@ fn a_session_started_after_a_command_change_does_not_continue_the_old_one() {
 
     let views = office.list_sessions().handle(agent.id).expect("list");
 
-    assert_eq!(views[0].session.program.as_deref(), Some("tracked"));
+    assert_eq!(views[0].view.session.program.as_deref(), Some("tracked"));
     assert_eq!(
-        views[1].cannot_continue_reason.as_deref(),
+        views[1].view.cannot_continue_reason.as_deref(),
         Some(OTHER_ORIGIN_REASON)
     );
 }
@@ -118,7 +122,11 @@ fn a_project_change_for_an_agent_without_a_folder_blocks_the_old_session() {
         .agents
         .update_status(agent.id, AgentStatus::Exited)
         .expect("status");
-    assert!(office.list_sessions().handle(agent.id).expect("list")[0].can_continue());
+    assert!(
+        office.list_sessions().handle(agent.id).expect("list")[0]
+            .view
+            .can_continue()
+    );
 
     office.change_definition(
         agent.id,
@@ -130,7 +138,7 @@ fn a_project_change_for_an_agent_without_a_folder_blocks_the_old_session() {
 
     let views = office.list_sessions().handle(agent.id).expect("list");
     assert_eq!(
-        views[0].cannot_continue_reason.as_deref(),
+        views[0].view.cannot_continue_reason.as_deref(),
         Some(OTHER_ORIGIN_REASON)
     );
 }
@@ -193,11 +201,11 @@ fn sessions_come_newest_first_and_an_ended_one_with_an_id_can_continue() {
     let views = office.list_sessions().handle(agent.id).expect("list");
 
     assert_eq!(views.len(), 2);
-    assert_eq!(views[0].session.id, second.id);
-    assert_eq!(views[1].session.id, first.id);
-    assert!(views[1].can_continue());
+    assert_eq!(views[0].view.session.id, second.id);
+    assert_eq!(views[1].view.session.id, first.id);
+    assert!(views[1].view.can_continue());
     assert_eq!(
-        views[0].cannot_continue_reason.as_deref(),
+        views[0].view.cannot_continue_reason.as_deref(),
         Some("the session is still running")
     );
 }
@@ -215,9 +223,10 @@ fn a_generic_command_never_can_continue_and_says_why() {
 
     let views = office.list_sessions().handle(agent.id).expect("list");
 
-    assert!(!views[0].can_continue());
+    assert!(!views[0].view.can_continue());
     assert!(
         views[0]
+            .view
             .cannot_continue_reason
             .as_deref()
             .is_some_and(|reason| reason.contains("does not support"))
@@ -273,4 +282,157 @@ fn a_lost_session_can_be_continued() {
         continuation_of(&lost, &*tracked, &any_origin()),
         Ok("cli-1")
     );
+}
+
+const FIRST_RUN_SECONDS: i64 = 1_000;
+const CLI_SESSION_ID: &str = "cli-id";
+
+fn at(seconds: i64) -> Timestamp {
+    Timestamp::from_unix_millis(seconds * 1_000)
+}
+
+/// The agent of the task tests, with a CLI that can continue a session.
+fn claude_agent(office: &Office) -> agent_domain::entities::Agent {
+    let folder = TempDir::new().expect("folder");
+    office.add_agent(
+        "Ana",
+        "claude",
+        folder.keep().as_path(),
+        AgentStatus::Stopped,
+    )
+}
+
+fn add_task_session(
+    office: &Office,
+    agent_id: AgentId,
+    task_id: &str,
+    task_name: &str,
+) -> TaskSession {
+    office
+        .tasks
+        .insert_or_find_task(task_id, task_name, at(0))
+        .expect("task");
+    let task_session = TaskSession {
+        id: TaskSessionId::generate(),
+        agent_id,
+        task_id: task_id.to_owned(),
+        session_name: format!("{task_name} {task_id}"),
+        name_in_cli: true,
+        cli_session_id: Some(CLI_SESSION_ID.to_owned()),
+        can_reopen: true,
+        started_at: at(FIRST_RUN_SECONDS),
+        last_used_at: at(FIRST_RUN_SECONDS),
+        last_text: None,
+        submitted_at: None,
+    };
+    office
+        .tasks
+        .insert_task_session(&task_session)
+        .expect("insert");
+    task_session
+}
+
+/// An ended run at `started_seconds`, holding the task session when given.
+fn add_run(
+    office: &Office,
+    agent_id: AgentId,
+    started_seconds: i64,
+    task_session: Option<&TaskSession>,
+) -> Session {
+    let mut run = Session::begin(
+        SessionId::generate(),
+        agent_id,
+        Some(CLI_SESSION_ID.to_owned()),
+        None,
+        OfficeAdditions::default(),
+        at(started_seconds),
+    );
+    if let Some(task_session) = task_session {
+        run = run.holding_task_session(task_session.id);
+    }
+    run.end(ExitResult::Code(0), at(started_seconds + 1));
+    office.sessions.insert(&run).expect("insert run");
+    run
+}
+
+#[test]
+fn a_task_session_with_two_runs_is_one_line_built_from_its_latest_run() {
+    let office = Office::new();
+    let agent = claude_agent(&office);
+    let first_task = add_task_session(&office, agent.id, "T-1", "Fix login");
+    let second_task = add_task_session(&office, agent.id, "T-2", "Write docs");
+    add_run(&office, agent.id, 10, Some(&first_task));
+    add_run(&office, agent.id, 20, Some(&second_task));
+    add_run(&office, agent.id, 30, Some(&first_task));
+    let latest_second = add_run(&office, agent.id, 40, Some(&second_task));
+
+    let lines = office.list_sessions().handle(agent.id).expect("list");
+
+    assert_eq!(lines.len(), 2);
+    let newest = lines[0].task.as_ref().expect("task line");
+    assert_eq!(lines[0].view.session.id, latest_second.id);
+    assert_eq!(newest.task_session, second_task);
+    assert_eq!(newest.task_name, "Write docs");
+    assert!(lines[0].view.can_continue());
+    let older = lines[1].task.as_ref().expect("task line");
+    assert_eq!(older.task_session.task_id, "T-1");
+    assert_eq!(older.task_name, "Fix login");
+}
+
+#[test]
+fn a_run_without_a_task_session_stays_its_own_line() {
+    let office = Office::new();
+    let agent = claude_agent(&office);
+    let task_session = add_task_session(&office, agent.id, "T-1", "Fix login");
+    let plain = add_run(&office, agent.id, 10, None);
+    add_run(&office, agent.id, 20, Some(&task_session));
+    add_run(&office, agent.id, 30, Some(&task_session));
+
+    let lines = office.list_sessions().handle(agent.id).expect("list");
+
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].task.is_some());
+    assert_eq!(lines[1].view.session.id, plain.id);
+    assert!(lines[1].task.is_none());
+    assert!(lines[1].view.can_continue());
+}
+
+#[test]
+fn a_task_session_that_cannot_be_reopened_says_so_on_its_line() {
+    let office = Office::new();
+    let agent = claude_agent(&office);
+    let mut task_session = add_task_session(&office, agent.id, "T-1", "Fix login");
+    task_session.can_reopen = false;
+    office
+        .tasks
+        .update_task_session(&task_session)
+        .expect("update");
+    add_run(&office, agent.id, 10, Some(&task_session));
+
+    let lines = office.list_sessions().handle(agent.id).expect("list");
+
+    assert!(
+        !lines[0]
+            .task
+            .as_ref()
+            .expect("task line")
+            .task_session
+            .can_reopen
+    );
+}
+
+#[test]
+fn a_run_that_points_to_a_missing_task_session_fails_the_list() {
+    let office = Office::new();
+    let agent = claude_agent(&office);
+    let missing = TaskSession {
+        id: TaskSessionId::generate(),
+        ..add_task_session(&office, agent.id, "T-1", "Fix login")
+    };
+    add_run(&office, agent.id, 10, Some(&missing));
+
+    assert!(matches!(
+        office.list_sessions().handle(agent.id),
+        Err(ApplicationError::NotFound(_))
+    ));
 }

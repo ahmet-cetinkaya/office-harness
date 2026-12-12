@@ -7,6 +7,7 @@ use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::common::interfaces::AgentStore;
 use agent_infrastructure::persistence::{AgentRepository, SharedConnection};
+use agent_infrastructure::services::CliSessionTitler;
 use hierarchy_application::commands::create_role_agent::CreateRoleAgentHandler;
 use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::commands::send_directive::{DirectivePorts, SendDirectiveHandler};
@@ -35,9 +36,10 @@ use super::{
 use crate::bridges::{
     AgentCreatorBridge, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
     DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
-    NotificationBridge, PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge,
-    RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock,
-    SubtreeRequestsBridge, SystemClock, TaskRegistryBridge, TempAgentsBridge,
+    NotificationBridge, OpenerServices, PersonReportsBridge, PlaceChangeJournalBridge,
+    ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
+    SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
+    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge,
 };
 use crate::server::EventHub;
 
@@ -68,6 +70,9 @@ pub struct HierarchyServices {
     /// Where the queue tells what became of a scheduled directive; the
     /// schedule bridge connects it (0025 D10).
     pub scheduled_outcomes: ScheduledOutcomeRelay,
+    /// The hook checks of task session names (0052 D11); the hook status
+    /// bridge hands them the prompt reports.
+    pub task_name_checks: TaskNameChecks,
 }
 
 /// One target bridge for directives and reports: both read whether the
@@ -182,6 +187,17 @@ pub fn build_hierarchy_services(
             .with_schedule_labels(schedule_labels.clone()),
     );
     let targets = directive_targets(&agents, agent, terminal);
+    let task_stores = TaskSessionStores {
+        agents: Arc::clone(&agents),
+        sessions: Arc::clone(&agent.sessions),
+        tasks: Arc::clone(&agent.tasks),
+        clock: Arc::new(SystemClock),
+        journal: agent.journal.clone(),
+        events: events.clone(),
+        alerts: alerts.clone(),
+        row_changes: Arc::default(),
+    };
+    let task_name_checks = TaskNameChecks::new(task_stores.clone());
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -192,7 +208,7 @@ pub fn build_hierarchy_services(
             )),
             journal: Arc::clone(&directive_journal) as Arc<dyn DirectiveJournal>,
             receipt: Arc::new(DirectiveReceiptBridge::new(
-                agents,
+                Arc::clone(&agents),
                 events.clone(),
                 alerts.clone(),
                 Arc::clone(&agent.task_order),
@@ -206,6 +222,17 @@ pub fn build_hierarchy_services(
             Arc::clone(&agent.tasks),
             Arc::new(SystemClock),
             alerts.clone(),
+        )))
+        .with_task_opener(Arc::new(TaskSessionOpenerBridge::new(
+            agent.start_task_session.clone(),
+            task_stores,
+            OpenerServices {
+                person_input: terminal.person_input.clone(),
+                status_order: Arc::clone(&agent.status_order),
+                stopping: Arc::clone(&agent.stopping),
+                titler: Arc::new(CliSessionTitler::new()),
+                name_checks: task_name_checks.clone(),
+            },
         ))),
     );
     spawn_directive_delivery(&send_directive, events.clone());
@@ -230,6 +257,7 @@ pub fn build_hierarchy_services(
         creator,
         schedule_labels,
         scheduled_outcomes,
+        task_name_checks,
     })
 }
 

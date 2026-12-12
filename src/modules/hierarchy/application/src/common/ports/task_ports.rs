@@ -47,3 +47,66 @@ pub trait TaskRegistry: Send + Sync {
     /// The task directive of the delivery left the queue untyped.
     fn withdrawn(&self, delivery_id: &str);
 }
+
+/// What the open step of one task directive needs (0052 D8 step 1).
+#[derive(Debug, Clone, Copy)]
+pub struct OpenRequest<'a> {
+    pub delivery_id: &'a str,
+    pub task_id: &'a str,
+    pub task_name: &'a str,
+    pub sender: AgentId,
+    pub target: AgentId,
+    /// Why the first task run did not start, for the one more run of
+    /// FR-006 (D9); absent for a first try.
+    pub retry_after: Option<&'a str>,
+}
+
+/// A task session that is open in a run of the target and waits for the
+/// submit step (0052 D8 step 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedTaskSession {
+    pub task_session_id: String,
+    /// The sender of the task directive, the actor of the submit's records.
+    pub sender: AgentId,
+    /// The run that holds the task session; the submit goes only into it.
+    pub run_id: String,
+    /// The input that the submit step types before the task text: the
+    /// startup prompt and one empty line for a new run, an empty line after
+    /// a startup prompt that already waits in the input line, or nothing.
+    pub input_before_task: String,
+}
+
+/// What the open step did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Opening {
+    Opened(OpenedTaskSession),
+    /// A task run did not start; the text says why. The office tries one
+    /// more run (FR-006).
+    StartFailed(String),
+    /// The task session cannot be opened at all; the text says why, and
+    /// the directive is withdrawn.
+    Refused(String),
+}
+
+/// Opens task sessions in a target's CLI and keeps them up to date, through
+/// the agent module (0052 D5, D8, D10). The host bridge owns the stores and
+/// records every step in the action records.
+pub trait TaskSessionOpener: Send + Sync {
+    /// Reopens the task's session on the target, uses the target's run, or
+    /// starts a task run.
+    fn open(&self, request: &OpenRequest<'_>) -> Opening;
+
+    /// Whether the target's current run is still the one that holds the
+    /// opened task session: a person may start or continue another session
+    /// between the two steps (US4 scenarios 5 and 6).
+    fn holds(&self, target: AgentId, opened: &OpenedTaskSession) -> bool;
+
+    /// The submit step typed the task: keeps its text and times, and finds
+    /// what a CLI shows only after a submit (amendments A1, A2).
+    fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str);
+
+    /// The opened task session gets no submit: the directive was withdrawn,
+    /// or its text was typed without the Enter. What waited for the submit
+    /// is dropped.
+    fn abandoned(&self, target: AgentId, opened: &OpenedTaskSession);
+}

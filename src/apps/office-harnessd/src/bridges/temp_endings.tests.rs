@@ -93,6 +93,14 @@ impl SessionStore for FakeSessions {
         Ok(())
     }
 
+    fn set_task_session_id(
+        &self,
+        _id: SessionId,
+        _task_session_id: agent_domain::value_objects::TaskSessionId,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
     fn end_running(
         &self,
         _agent_id: AgentId,

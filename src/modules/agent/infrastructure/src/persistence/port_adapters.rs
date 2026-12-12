@@ -166,6 +166,14 @@ impl SessionStore for SessionRepository {
         Ok(Self::set_cli_session_id(self, id, cli_session_id)?)
     }
 
+    fn set_task_session_id(
+        &self,
+        id: SessionId,
+        task_session_id: TaskSessionId,
+    ) -> Result<(), PortError> {
+        Ok(Self::set_task_session_id(self, id, task_session_id)?)
+    }
+
     fn running(&self) -> Result<Vec<Session>, PortError> {
         Ok(Self::running(self)?)
     }

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use agent_domain::entities::Session;
-use agent_domain::value_objects::{ExitResult, SessionId};
+use agent_domain::value_objects::{ExitResult, SessionId, TaskSessionId};
 use kernel::{AgentId, Timestamp};
 use rusqlite::{OptionalExtension, Row, params};
 
@@ -170,6 +170,29 @@ impl SessionRepository {
             let changed = connection.execute(
                 "UPDATE agent_sessions SET cli_session_id = ?2 WHERE id = ?1",
                 params![id.to_string(), cli_session_id],
+            )?;
+            if changed == 0 {
+                return Err(PersistenceError::NotFound {
+                    what: format!("session {id}"),
+                });
+            }
+            Ok(())
+        })
+    }
+
+    /// Links the session to the task session it holds.
+    ///
+    /// # Errors
+    /// `NotFound` when the session does not exist; a storage failure.
+    pub fn set_task_session_id(
+        &self,
+        id: SessionId,
+        task_session_id: TaskSessionId,
+    ) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE agent_sessions SET task_session_id = ?2 WHERE id = ?1",
+                params![id.to_string(), task_session_id.to_string()],
             )?;
             if changed == 0 {
                 return Err(PersistenceError::NotFound {

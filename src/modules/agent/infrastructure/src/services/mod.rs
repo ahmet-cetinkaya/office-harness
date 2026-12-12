@@ -19,7 +19,9 @@ mod program_lookup;
 mod registry_environment;
 mod status_command;
 
-pub use cli_adapters::{AttributionTiming, CliAdapterRegistry};
+pub use cli_adapters::{
+    AttributionTiming, CliAdapterRegistry, CliSessionPresence, CliSessionTitler,
+};
 pub use git_runner::{GitRunner, LazyGitRunner};
 pub use git_worktrees::GitWorktrees;
 pub use local_file_view::LocalFileView;

@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
+use agent_domain::entities::Session;
 use kernel::AgentId;
 
 use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{AgentStore, CliAdapters, ProjectStore, SessionStore};
+use crate::common::interfaces::{
+    AgentStore, CliAdapter, CliAdapters, ProjectStore, SessionStore, TaskStore,
+};
 use crate::common::lookup::require_agent;
-use crate::common::models::SessionView;
+use crate::common::models::{SessionLine, SessionView};
+use crate::queries::list_sessions::task_session_line;
 
-/// The sessions of an agent, newest first, each with `can_continue` and the
-/// reason when it is false (`session.list`, FR-025).
+/// The lines of an agent's session list, newest first, each with
+/// `can_continue` and the reason when it is false (`session.list`, FR-025).
+/// A task session is one line, built from its latest run (0052 D14).
 #[derive(Clone)]
 pub struct ListSessionsHandler {
     agents: Arc<dyn AgentStore>,
     projects: Arc<dyn ProjectStore>,
     sessions: Arc<dyn SessionStore>,
     adapters: Arc<dyn CliAdapters>,
+    tasks: Arc<dyn TaskStore>,
 }
 
 impl ListSessionsHandler {
@@ -27,29 +34,47 @@ impl ListSessionsHandler {
         projects: Arc<dyn ProjectStore>,
         sessions: Arc<dyn SessionStore>,
         adapters: Arc<dyn CliAdapters>,
+        tasks: Arc<dyn TaskStore>,
     ) -> Self {
         Self {
             agents,
             projects,
             sessions,
             adapters,
+            tasks,
         }
     }
 
     /// # Errors
-    /// `NotFound` for an unknown agent, or `Storage`.
-    pub fn handle(&self, agent_id: AgentId) -> Result<Vec<SessionView>, ApplicationError> {
+    /// `NotFound` for an unknown agent or a run that points to a missing task
+    /// session, or `Storage`.
+    pub fn handle(&self, agent_id: AgentId) -> Result<Vec<SessionLine>, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
         let adapter = adapter_of(&*self.adapters, &agent.command)?;
         let origin = SessionOrigin::current(&*self.projects, &agent)?;
-        let sessions = self.sessions.list_for_agent(agent_id)?;
-        Ok(sessions
-            .into_iter()
-            .map(|session| SessionView {
-                cannot_continue_reason: continuation_of(&session, &*adapter, &origin).err(),
-                session,
-            })
-            .collect())
+        let mut listed_task_sessions = HashSet::new();
+        let mut lines = Vec::new();
+        for session in self.sessions.list_for_agent(agent_id)? {
+            // The runs come newest first, so the first run of a task session
+            // is its latest; the older runs of it add no line.
+            let task = match session.task_session_id {
+                Some(id) if !listed_task_sessions.insert(id) => continue,
+                Some(id) => Some(task_session_line(&*self.tasks, id)?),
+                None => None,
+            };
+            lines.push(SessionLine {
+                view: view_of(session, &*adapter, &origin),
+                task,
+            });
+        }
+        Ok(lines)
+    }
+}
+
+fn view_of(session: Session, adapter: &dyn CliAdapter, origin: &SessionOrigin) -> SessionView {
+    SessionView {
+        cannot_continue_reason: continuation_of(&session, adapter, origin).err(),
+        session,
     }
 }
 

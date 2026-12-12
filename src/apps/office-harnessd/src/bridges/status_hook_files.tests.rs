@@ -112,7 +112,25 @@ mod files {
         let path = folder.path().join("fake-cli");
         std::fs::write(&path, format!("#!/bin/sh\necho '{text}'\n")).expect("script");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        wait_until_runnable(&path);
         path.display().to_string()
+    }
+
+    /// A test thread that forks while the script is open for writing keeps
+    /// it open in the child until that child runs its own program, so the
+    /// first start can fail with "Text file busy" and read as no version.
+    fn wait_until_runnable(path: &std::path::Path) {
+        const TRIES: usize = 100;
+        const PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
+        for _ in 0..TRIES {
+            match std::process::Command::new(path).output() {
+                Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(PAUSE);
+                }
+                _ => return,
+            }
+        }
+        panic!("{} stays busy", path.display());
     }
 
     #[test]

@@ -22,8 +22,9 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::{PortError, TerminalHostError};
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, DiffRequest,
-    FailureReporter, FileView, FileViewError, ProcessProbe, ProjectStore, SessionProcessStore,
-    SessionStore, SettingsStore, SleepGate, TerminalHost,
+    FailureReporter, FileView, FileViewError, Presence, PresenceQuery, ProcessProbe, ProjectStore,
+    SessionPresence, SessionProcessStore, SessionStore, SettingsStore, SleepGate, TaskStore,
+    TerminalHost,
 };
 use agent_application::common::models::{
     AgentActionEntry, ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
@@ -33,17 +34,21 @@ use agent_application::common::models::{
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
+use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::FileViewHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
-use agent_domain::entities::{AdditionsRecord, Agent, DefinitionOutcome};
+use agent_domain::entities::{
+    AdditionsRecord, Agent, DefinitionOutcome, DeliveryEnd, Task, TaskDelivery, TaskSession,
+};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::RelativePath;
 use agent_domain::value_objects::{
     AgentCommand, DisplayName, ExitResult, MachineId, ProjectId, SessionId, Settings,
+    TaskDeliveryId, TaskSessionId,
 };
 use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Value, json};
@@ -265,10 +270,18 @@ impl SessionStore for FakeSessions {
         &self,
         _agent_id: AgentId,
     ) -> Result<Option<agent_domain::entities::Session>, PortError> {
-        never_called()
+        Ok(None)
     }
 
     fn set_cli_session_id(&self, _id: SessionId, _cli_session_id: &str) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn set_task_session_id(
+        &self,
+        _id: SessionId,
+        _task_session_id: agent_domain::value_objects::TaskSessionId,
+    ) -> Result<(), PortError> {
         never_called()
     }
 
@@ -283,6 +296,86 @@ impl SessionStore for FakeSessions {
         _at: Timestamp,
     ) -> Result<bool, PortError> {
         Ok(true)
+    }
+}
+
+/// The task store that no test of these handlers reaches.
+/// A CLI that still has every session.
+struct EverySessionPresent;
+
+impl SessionPresence for EverySessionPresent {
+    fn check(&self, _query: &PresenceQuery<'_>) -> Presence {
+        Presence::Present
+    }
+}
+
+struct FakeTasks;
+
+impl TaskStore for FakeTasks {
+    fn find_task(&self, _task_id: &str) -> Result<Option<Task>, PortError> {
+        never_called()
+    }
+
+    fn insert_or_find_task(
+        &self,
+        _task_id: &str,
+        _name: &str,
+        _at: Timestamp,
+    ) -> Result<Task, PortError> {
+        never_called()
+    }
+
+    fn insert_numbered_task(&self, _name: &str, _at: Timestamp) -> Result<Task, PortError> {
+        never_called()
+    }
+
+    fn insert_task_session(&self, _session: &TaskSession) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn find_task_session(&self, _id: TaskSessionId) -> Result<Option<TaskSession>, PortError> {
+        never_called()
+    }
+
+    fn reopenable_task_session(
+        &self,
+        _agent_id: AgentId,
+        _task_id: &str,
+    ) -> Result<Option<TaskSession>, PortError> {
+        never_called()
+    }
+
+    fn task_sessions_of_agent(&self, _agent_id: AgentId) -> Result<Vec<TaskSession>, PortError> {
+        never_called()
+    }
+
+    fn update_task_session(&self, _session: &TaskSession) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn insert_delivery(&self, _delivery: &TaskDelivery) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn set_delivery_session(
+        &self,
+        _id: TaskDeliveryId,
+        _task_session_id: TaskSessionId,
+    ) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn end_delivery(
+        &self,
+        _id: TaskDeliveryId,
+        _reason: DeliveryEnd,
+        _at: Timestamp,
+    ) -> Result<bool, PortError> {
+        never_called()
+    }
+
+    fn open_deliveries(&self) -> Result<Vec<TaskDelivery>, PortError> {
+        never_called()
     }
 }
 
@@ -487,6 +580,7 @@ struct FakeStores {
     settings: Arc<dyn SettingsStore>,
     additions: Arc<dyn AdditionsStore>,
     sessions: Arc<dyn SessionStore>,
+    tasks: Arc<dyn TaskStore>,
     projects: Arc<dyn ProjectStore>,
     terminals: Arc<dyn TerminalHost>,
     adapters: Arc<dyn CliAdapters>,
@@ -501,6 +595,7 @@ fn stores() -> FakeStores {
         settings: Arc::new(FakeSettings),
         additions: Arc::new(FakeAdditions),
         sessions: Arc::new(FakeSessions),
+        tasks: Arc::new(FakeTasks),
         projects: Arc::new(FakeProjects),
         terminals: Arc::new(FakeTerminals),
         adapters: Arc::new(FakeAdapters),
@@ -543,6 +638,10 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
             sign_in_timeout: agent_application::common::sign_in_check::SIGN_IN_TIMEOUT,
         },
     )
+}
+
+fn current_task_handler(stores: &FakeStores) -> CurrentTaskHandler {
+    CurrentTaskHandler::new(Arc::clone(&stores.sessions), Arc::clone(&stores.tasks))
 }
 
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
@@ -591,6 +690,8 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.agents_trait),
             Arc::clone(&stores.sessions),
             Arc::clone(&stores.adapters),
+            Arc::clone(&stores.tasks),
+            Arc::new(EverySessionPresent),
             ender.clone(),
             launcher.clone(),
             journal.clone(),
@@ -627,7 +728,9 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.projects),
             Arc::clone(&stores.sessions),
             Arc::clone(&stores.adapters),
+            Arc::clone(&stores.tasks),
         ),
+        current_task: current_task_handler(stores),
         list_agents: ListAgentsHandler::new(Arc::clone(&stores.agents_trait)),
         create_project: CreateProjectHandler::new(Arc::clone(&stores.projects)),
         rename_project: RenameProjectHandler::new(Arc::clone(&stores.projects)),
