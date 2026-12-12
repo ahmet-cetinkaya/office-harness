@@ -59,13 +59,13 @@ function expectInside(room: RoomFrame, { boxes, props }: Furnishing): void {
 
 describe("wallFurnishing (0051/D16)", () => {
   test("a wide wall gets two window strips with a picture between them", () => {
-    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM);
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
     expect(panesOf(wall)).toHaveLength(6);
     expect(wall.props.map(({ kind }) => kind)).toEqual(["hill"]);
   });
 
   test("a wall at 360 CSS px still gets one window strip, without a picture", () => {
-    const wall = wallFurnishing(roomOf(NARROW_ROOM_WIDTH), TEAM_ROOM);
+    const wall = wallFurnishing(roomOf(NARROW_ROOM_WIDTH), TEAM_ROOM, null);
     expect(panesOf(wall)).toHaveLength(3);
     expect(wall.props).toEqual([]);
   });
@@ -73,7 +73,9 @@ describe("wallFurnishing (0051/D16)", () => {
   test("the windows keep clear of the floor sign at the top left", () => {
     for (const width of [NARROW_ROOM_WIDTH, WIDE_ROOM_WIDTH]) {
       const room = roomOf(width);
-      for (const { center, size } of panesOf(wallFurnishing(room, TEAM_ROOM))) {
+      for (const { center, size } of panesOf(
+        wallFurnishing(room, TEAM_ROOM, null),
+      )) {
         expect(center.x - size.x / 2).toBeGreaterThan(
           room.left + FLOOR_SIGN_SPACE,
         );
@@ -84,10 +86,10 @@ describe("wallFurnishing (0051/D16)", () => {
   test("everything on the wall stays inside the room", () => {
     for (const width of [NARROW_ROOM_WIDTH, WIDE_ROOM_WIDTH]) {
       const room = roomOf(width);
-      expectInside(room, wallFurnishing(room, TEAM_ROOM));
+      expectInside(room, wallFurnishing(room, TEAM_ROOM, null));
       expectInside(
         room,
-        wallFurnishing(room, { hasPicture: false, hasShelf: false }),
+        wallFurnishing(room, { hasPicture: false, hasShelf: false }, null),
       );
     }
   });

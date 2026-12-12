@@ -99,6 +99,8 @@ const BOOKS: readonly { tone: DecorTone; height: number }[] = [
 ];
 /** Room between the shelf and the window strips. */
 const SHELF_CLEARANCE = 24;
+/** Room between the side wall of a lead room and the first piece on the back wall past it. */
+const LEAD_ROOM_CLEARANCE = 24;
 
 const PICTURE_WIDTH = 44;
 const PICTURE_HEIGHT = 37;
@@ -152,10 +154,9 @@ interface WallSpan {
  */
 function windowSpans(from: number, to: number): WallSpan[] {
   const space = to - from;
+  if (space < MIN_STRIP_WIDTH) return [];
   const count = Math.floor((space + STRIP_GAP) / (STRIP_WIDTH + STRIP_GAP));
-  if (count === 0) {
-    return space >= MIN_STRIP_WIDTH ? [{ left: from, width: space }] : [];
-  }
+  if (count === 0) return [{ left: from, width: space }];
   const groupWidth = count * STRIP_WIDTH + (count - 1) * STRIP_GAP;
   const first = from + (space - groupWidth) / 2;
   return Array.from({ length: count }, (_, index) => ({
@@ -248,17 +249,37 @@ function picture(middle: number, room: RoomFrame): Furnishing {
   };
 }
 
-/** The back wall: window strips, a picture between the first two, and the shelf. */
+/**
+ * Where the pieces on the back wall may start: past the floor sign, and past
+ * the side wall of a lead room, so that no piece crosses a wall of the room.
+ */
+function wallPiecesStart(
+  room: RoomFrame,
+  leadRoom: LeadRoomCorner | null,
+): number {
+  const pastSign = room.left + FLOOR_SIGN_SPACE;
+  if (leadRoom === null) return pastSign;
+  return Math.max(pastSign, leadRoom.right + LEAD_ROOM_CLEARANCE);
+}
+
+/**
+ * The back wall: window strips, a picture between the first two, and the
+ * shelf, all to the right of a lead room; a wall too short for the shelf
+ * there has none.
+ */
 export function wallFurnishing(
   room: RoomFrame,
   choice: FurnishingChoice,
+  leadRoom: LeadRoomCorner | null,
 ): Furnishing {
-  const stripsEnd = choice.hasShelf
+  const piecesStart = wallPiecesStart(room, leadRoom);
+  const hasShelf = choice.hasShelf && shelfLeftOf(room) >= piecesStart;
+  const stripsEnd = hasShelf
     ? shelfLeftOf(room) - SHELF_CLEARANCE
     : room.right - WALL_MARGIN;
-  const spans = windowSpans(room.left + FLOOR_SIGN_SPACE, stripsEnd);
+  const spans = windowSpans(piecesStart, stripsEnd);
   const boxes = spans.flatMap((span) => windowStrip(span, room));
-  if (choice.hasShelf) boxes.push(...shelf(room));
+  if (hasShelf) boxes.push(...shelf(room));
   const props: ScenePropPlacement[] = [];
   if (choice.hasPicture && spans.length >= 2) {
     const [first, second] = spans;
