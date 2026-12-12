@@ -46,7 +46,7 @@ Project and team renames have no agent record entry; FR-005 records only an agen
 
 ## Project delete
 
-`project.delete` refuses with `in_use`, and the message names the agents and the teams that use the project (FR-007).
+`project.delete` refuses with `conflict`, and the message names the agents and the teams that use the project (FR-007).
 
 ## Shortcuts
 

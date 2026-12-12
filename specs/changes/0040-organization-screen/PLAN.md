@@ -49,7 +49,7 @@ Ship 0040 as approved: every function of the Agents view and the Team view has i
 - Withdrawal: `send_directive_handler.rs` `recheck` and `tree_refusal` re-check the tree before typing; no sweep is needed on a place change.
 - Desktop today: Agents view `modules/panel/views/panel-view.svelte` (+ `agent-table.svelte`, `agent/components/project-list.svelte`); Team view `modules/hierarchy/views/hierarchy-view.svelte` (+ `tree-row.svelte`, keyboard at lines 297-360, focus-on-removal at 189-227, dialogs `hierarchy-agent-dialog`, `team-form-dialog`, `subtree-action-dialog`); window state `shell/window-state.ts` (`MIDDLE_VIEWS`, `BrowseView`, `selectedAgentId`, `toLastView`), `shell/view-names.ts`, `shell/view-icons.ts`, `shell/navigation.svelte`, `shell/window.svelte` (`VIEWS_WITH_OWN_FOCUS`, Back), last view parse `modules/notification/models/last-view.ts`; agent region `shell/agent-region/{agent-region,selected-agent}.svelte` with the unsaved Settings question; shortcuts `core/shortcuts/{actions,shortcut-store,bindings}.ts`, `shell/agent-shortcuts.svelte`; live region `shell/live-announcer.svelte`.
 - e2e: `e2e/support/navigation.ts` (`openView`), mock core `e2e/support/mock-core.ts`; `agents-view.spec.ts` (7 tests) and `hierarchy.spec.ts` (29) are replaced; about 40 other specs open "Agents" or "Team".
-- Floor rules: heavy builds and tests through `hive/locks/heavy.sh`; ts-rs output under `src/apps/desktop/src/core/api/generated` is reverted before a commit when a test rewrites it; no ticket keys or agent names in commits.
+- Working rules: heavy builds and tests run one at a time through the heavy-run lock; ts-rs output under `src/apps/desktop/src/core/api/generated` is reverted before a commit when a test rewrites it; no ticket keys or agent names in commits.
 
 ## Decisions
 
@@ -88,7 +88,7 @@ Recommended: three phase PRs into an umbrella branch `feat/0040-organization-vie
 | B View        | T10 to T17 | The Organization view is added beside the old views behind its own navigation row; the old views keep working. |
 | C Switch-over | T18 to T21 | Old views and rows removed, e2e migrated, living specs and archive.                                            |
 
-Decided 2026-12-12 (god, on the owner's behalf): phased. Each phase PR targets the umbrella branch and gets its own gate; the umbrella PR to `main` follows Phase C.
+Decided 2026-12-12 by the maintainer: phased. Each phase PR targets the umbrella branch and gets its own gate; the umbrella PR to `main` follows Phase C.
 
 ## Tasks
 
@@ -96,7 +96,7 @@ Decided 2026-12-12 (god, on the owner's behalf): phased. Each phase PR targets t
 
 #### T1: Plan artifacts
 
-This plan, `contracts/organization-protocol.md`. **Accept:** no product file changes; the plan passes `/ac:plan-review` or god's review.
+This plan, `contracts/organization-protocol.md`. **Accept:** no product file changes; the plan passes `/ac:plan-review` or the maintainer's review.
 
 #### T2: Rename of projects and teams (done)
 
@@ -223,7 +223,7 @@ T1 → T2, T3, T5, T8, T10, T12, T13. T5 → T6 → T7 → T9. T10 + T12 + T13 �
 2. Full Rust, desktop, and Playwright runs green on the final head.
 3. CI 4/4 on the PR head.
 4. `/ac:verify` READY.
-5. Efe's gate at the exact head sha.
+5. The review gate at the exact head sha.
 
 ## Traceability
 
