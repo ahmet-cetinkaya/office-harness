@@ -133,7 +133,7 @@ Depends on: T6, T2.
 Host composes the refusal (D8). **Accept:** a project used by 2 agents and 1 team is refused with all 3 names; nothing changes.
 Depends on: T1.
 
-#### T9: Server integration tests
+#### T9: Server integration tests (done)
 
 `src/apps/office-harnessd/tests/`: a running member moved to another team keeps its process id, session, and terminal output and gets 0 bytes typed (SC-004 server part); a lead change with a running lead and 3 members (SC-012 server part); a team delete with 5 running agents (SC-010 server part); a waiting directive and a waiting report are withdrawn and recorded after a move and the next report goes to the new lead (US4 scenarios 5 and 7); an agent-made schedule is switched off when its maker loses the target (0035); hold carry-over 5 of 5 (SC-004, SC-012 hold parts). **Accept:** all pass; `cargo clippy -D warnings` clean.
 Depends on: T7, T8.
