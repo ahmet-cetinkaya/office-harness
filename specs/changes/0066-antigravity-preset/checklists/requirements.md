@@ -1,4 +1,4 @@
-# Requirements checklist: 0065
+# Requirements checklist: 0066
 
 Checked on 2026-12-13 against `SPEC.md` (status: approved, shape: small).
 

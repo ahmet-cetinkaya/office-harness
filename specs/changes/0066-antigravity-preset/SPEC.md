@@ -7,7 +7,7 @@ approved_by: ahmet-cetinkaya (decided on his behalf on 2026-12-13; he may overtu
 approved_at: 2026-12-13
 ---
 
-# 0065: Antigravity CLI preset
+# 0066: Antigravity CLI preset
 
 ## Intent
 
@@ -21,19 +21,19 @@ The owner wants the app to name the agent kind that follows Gemini CLI as Antigr
 
 ### ADDED
 
-- **0065/FR-001**: THE SYSTEM SHALL show an agent whose command runs the program `agy` with the character kind of `gemini` (0032/FR-001), in every place that shows a character.
+- **0066/FR-001**: THE SYSTEM SHALL show an agent whose command runs the program `agy` with the character kind of `gemini` (0032/FR-001), in every place that shows a character.
 
 ### PRESERVED
 
-- **0065/PB-1:** An agent whose command runs `gemini` keeps its command, starts, continues its sessions, and is checked for the sign-in screen as before, and shows the character kind of `gemini`.
-- **0065/PB-2:** The command of an existing agent is never changed by this change; the form only shows it under the preset that 0047/FR-006 picks.
-- **0065/PB-3:** The kind of every other program, and the general kind for unknown programs, stays as before (0032/FR-001).
+- **0066/PB-1:** An agent whose command runs `gemini` keeps its command, starts, continues its sessions, and is checked for the sign-in screen as before, and shows the character kind of `gemini`.
+- **0066/PB-2:** The command of an existing agent is never changed by this change; the form only shows it under the preset that 0047/FR-006 picks.
+- **0066/PB-3:** The kind of every other program, and the general kind for unknown programs, stays as before (0032/FR-001).
 
 ## Success criteria
 
-- **0065/SC-001:** In the new agent form, the preset list shows the 6 presets of 0047/FR-001 in its order, and choosing Antigravity CLI with no arguments gives the command `agy` (1 of 1).
-- **0065/SC-002:** Agents with the commands `agy`, `agy --flag`, `/home/user/.local/bin/agy`, `AGY`, and `gemini` show the character kind of `gemini` (5 of 5).
-- **0065/SC-003:** The Command field of an agent with the command `gemini --model m1` shows the Custom preset with the whole command `gemini --model m1` (1 of 1).
+- **0066/SC-001:** In the new agent form, the preset list shows the 6 presets of 0047/FR-001 in its order, and choosing Antigravity CLI with no arguments gives the command `agy` (1 of 1).
+- **0066/SC-002:** Agents with the commands `agy`, `agy --flag`, `/home/user/.local/bin/agy`, `AGY`, and `gemini` show the character kind of `gemini` (5 of 5).
+- **0066/SC-003:** The Command field of an agent with the command `gemini --model m1` shows the Custom preset with the whole command `gemini --model m1` (1 of 1).
 
 ## Edge cases
 

@@ -136,7 +136,7 @@ test.describe("command presets", () => {
     });
   });
 
-  test("Antigravity CLI starts agy (0065/SC-001)", async ({ page }) => {
+  test("Antigravity CLI starts agy (0066/SC-001)", async ({ page }) => {
     const dialog = await openForm(page);
     await chooseOption(dialog.getByLabel("Command preset"), {
       label: "Antigravity CLI",

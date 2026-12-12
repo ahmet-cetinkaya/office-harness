@@ -25,7 +25,7 @@ describe("command presets", () => {
     expect(DEFAULT_PRESET.program).toBe("claude");
   });
 
-  test("Antigravity CLI runs agy (0065/SC-001)", () => {
+  test("Antigravity CLI runs agy (0066/SC-001)", () => {
     const preset = presetById("antigravity");
     expect(preset.label).toBe("Antigravity CLI");
     expect(composeCommand(preset.program ?? "", "")).toBe("agy");
@@ -49,7 +49,7 @@ describe("presetOfCommand", () => {
     expect(presetOfCommand("npx codex")).toBe(CUSTOM_PRESET);
   });
 
-  test("a gemini command, with no preset of its own, is Custom with the whole command (0065/SC-003)", () => {
+  test("a gemini command, with no preset of its own, is Custom with the whole command (0066/SC-003)", () => {
     expect(presetOfCommand("gemini --model m1")).toBe(CUSTOM_PRESET);
     expect(presetOfCommand("agy --model m1").id).toBe("antigravity");
   });

@@ -46,7 +46,7 @@ describe("character kind of a command", () => {
     "/home/user/.local/bin/agy",
     "AGY",
     "gemini",
-  ])("%s shows the kind of gemini (0065/SC-002)", (command) => {
+  ])("%s shows the kind of gemini (0066/SC-002)", (command) => {
     expect(characterKindOf(command)).toBe("gemini");
   });
 });
