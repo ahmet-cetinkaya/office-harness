@@ -1,7 +1,9 @@
 ---
-status: draft
+status: in_progress
 spec: specs/changes/0052-task-sessions/SPEC.md
 commits: per-task
+approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at 899fc14 on 2026-12-12; the owner may overturn it)
+approved_at: 2026-12-12
 ---
 
 # Plan: A new, named CLI session for each delegated task (0052)

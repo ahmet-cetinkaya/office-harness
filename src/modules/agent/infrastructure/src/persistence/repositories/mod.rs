@@ -9,6 +9,7 @@ mod project_repository;
 mod session_process_repository;
 mod session_repository;
 mod settings_repository;
+mod task_repository;
 
 pub use additions_repository::AdditionsRepository;
 pub use agent_repository::AgentRepository;
@@ -19,3 +20,4 @@ pub use project_repository::ProjectRepository;
 pub use session_process_repository::SessionProcessRepository;
 pub use session_repository::SessionRepository;
 pub use settings_repository::SettingsRepository;
+pub use task_repository::TaskRepository;

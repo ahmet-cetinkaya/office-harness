@@ -13,7 +13,7 @@ use crate::persistence::{PersistenceError, SharedConnection};
 
 const SELECT_SESSION: &str = "SELECT id, agent_id, cli_session_id, continued_from, \
                               additions_snapshot, started_at, ended_at, exit_result, \
-                              program, folder FROM agent_sessions";
+                              program, folder, task_session_id FROM agent_sessions";
 
 pub struct SessionRepository {
     connection: SharedConnection,
@@ -30,6 +30,7 @@ struct SessionRow {
     exit_result: Option<String>,
     program: Option<String>,
     folder: Option<String>,
+    task_session_id: Option<String>,
 }
 
 impl SessionRow {
@@ -45,6 +46,7 @@ impl SessionRow {
             exit_result: row.get(7)?,
             program: row.get(8)?,
             folder: row.get(9)?,
+            task_session_id: row.get(10)?,
         })
     }
 
@@ -60,6 +62,7 @@ impl SessionRow {
             exit_result: self.exit_result.map(|text| text.parse()).transpose()?,
             program: self.program,
             folder: self.folder.map(PathBuf::from),
+            task_session_id: self.task_session_id.map(|id| id.parse()).transpose()?,
         })
     }
 }
@@ -82,8 +85,9 @@ impl SessionRepository {
             delete_ended_rows_of_lost_sessions(&transaction, session.agent_id)?;
             transaction.execute(
                 "INSERT INTO agent_sessions (id, agent_id, cli_session_id, continued_from, \
-                 additions_snapshot, started_at, ended_at, exit_result, program, folder) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 additions_snapshot, started_at, ended_at, exit_result, program, folder, \
+                 task_session_id) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     session.id.to_string(),
                     session.agent_id.to_string(),
@@ -98,6 +102,7 @@ impl SessionRepository {
                         .folder
                         .as_ref()
                         .map(|folder| folder.to_string_lossy()),
+                    session.task_session_id.map(|id| id.to_string()),
                 ],
             )?;
             transaction.commit()?;

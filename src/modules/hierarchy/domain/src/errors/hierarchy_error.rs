@@ -14,6 +14,12 @@ pub enum HierarchyError {
     TooLong { field: &'static str, max: usize },
     #[error("{field} must not contain control characters")]
     ControlCharacter { field: &'static str },
+    #[error("{field} must not contain control, format, or line break characters")]
+    ForbiddenCharacter { field: &'static str },
+    #[error("{field} must not start or end with a space")]
+    EdgeSpace { field: &'static str },
+    #[error("task id must be 1 to {max} ASCII letters, digits, '.', '_', or '-'")]
+    TaskIdRule { max: usize },
     #[error("{field} is not a valid identifier: {text}")]
     InvalidId { field: &'static str, text: String },
     #[error("kind is not one of done, question, blocked, info: {text}")]

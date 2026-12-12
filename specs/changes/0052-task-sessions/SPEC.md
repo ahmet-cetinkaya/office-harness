@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in_progress
 shape: full
 capability: agent-hierarchy
 supersedes: 0012/FR-002, 0019/PB-3, 0011/PB-2

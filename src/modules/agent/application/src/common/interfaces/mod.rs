@@ -16,6 +16,7 @@ mod session_store;
 mod settings_store;
 mod sleep_gate;
 mod status_command_runner;
+mod task_store;
 mod terminal_host;
 mod worktree_manager;
 
@@ -35,6 +36,7 @@ pub use session_store::SessionStore;
 pub use settings_store::SettingsStore;
 pub use sleep_gate::SleepGate;
 pub use status_command_runner::StatusCommandRunner;
+pub use task_store::TaskStore;
 pub use terminal_host::TerminalHost;
 pub use worktree_manager::{
     CreatedWorktree, DEPENDENCY_LINKS_SUPPORTED, WorktreeCreate, WorktreeError, WorktreeInfo,

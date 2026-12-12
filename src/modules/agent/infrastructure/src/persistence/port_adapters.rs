@@ -5,21 +5,24 @@
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, FinishedTempStore, ProjectStore, SessionProcessStore, SessionStore,
-    SettingsStore,
+    SettingsStore, TaskStore,
 };
 use agent_application::common::models::{ProcessKind, SessionProcess, StoredProcess};
 use agent_domain::entities::{
-    AdditionsRecord, Agent, DefinitionOutcome, FinishedTemp, Project, Session,
+    AdditionsRecord, Agent, DefinitionOutcome, DeliveryEnd, FinishedTemp, Project, Session, Task,
+    TaskDelivery, TaskSession,
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    DisplayName, ExitResult, FinishedTempId, ProjectId, SessionId, Settings, TaskText,
+    DisplayName, ExitResult, FinishedTempId, ProjectId, SessionId, Settings, TaskDeliveryId,
+    TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
 use crate::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, PersistenceError,
     ProjectRepository, SessionProcessRepository, SessionRepository, SettingsRepository,
+    TaskRepository,
 };
 
 impl From<PersistenceError> for PortError {
@@ -174,6 +177,74 @@ impl SessionStore for SessionRepository {
         at: Timestamp,
     ) -> Result<bool, PortError> {
         Ok(Self::end_running(self, agent_id, result, at)?)
+    }
+}
+
+impl TaskStore for TaskRepository {
+    fn find_task(&self, task_id: &str) -> Result<Option<Task>, PortError> {
+        Ok(Self::find_task(self, task_id)?)
+    }
+
+    fn insert_or_find_task(
+        &self,
+        task_id: &str,
+        name: &str,
+        at: Timestamp,
+    ) -> Result<Task, PortError> {
+        Ok(Self::insert_or_find_task(self, task_id, name, at)?)
+    }
+
+    fn insert_numbered_task(&self, name: &str, at: Timestamp) -> Result<Task, PortError> {
+        Ok(Self::insert_numbered_task(self, name, at)?)
+    }
+
+    fn insert_task_session(&self, session: &TaskSession) -> Result<(), PortError> {
+        Ok(Self::insert_task_session(self, session)?)
+    }
+
+    fn find_task_session(&self, id: TaskSessionId) -> Result<Option<TaskSession>, PortError> {
+        Ok(Self::find_task_session(self, id)?)
+    }
+
+    fn reopenable_task_session(
+        &self,
+        agent_id: AgentId,
+        task_id: &str,
+    ) -> Result<Option<TaskSession>, PortError> {
+        Ok(Self::reopenable_task_session(self, agent_id, task_id)?)
+    }
+
+    fn task_sessions_of_agent(&self, agent_id: AgentId) -> Result<Vec<TaskSession>, PortError> {
+        Ok(Self::task_sessions_of_agent(self, agent_id)?)
+    }
+
+    fn update_task_session(&self, session: &TaskSession) -> Result<(), PortError> {
+        Ok(Self::update_task_session(self, session)?)
+    }
+
+    fn insert_delivery(&self, delivery: &TaskDelivery) -> Result<(), PortError> {
+        Ok(Self::insert_delivery(self, delivery)?)
+    }
+
+    fn set_delivery_session(
+        &self,
+        id: TaskDeliveryId,
+        task_session_id: TaskSessionId,
+    ) -> Result<(), PortError> {
+        Ok(Self::set_delivery_session(self, id, task_session_id)?)
+    }
+
+    fn end_delivery(
+        &self,
+        id: TaskDeliveryId,
+        reason: DeliveryEnd,
+        at: Timestamp,
+    ) -> Result<bool, PortError> {
+        Ok(Self::end_delivery(self, id, reason, at)?)
+    }
+
+    fn open_deliveries(&self) -> Result<Vec<TaskDelivery>, PortError> {
+        Ok(Self::open_deliveries(self)?)
     }
 }
 
