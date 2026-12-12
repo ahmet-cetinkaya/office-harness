@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { expect, type Locator, type Page } from "@playwright/test";
+import { deskOf, openFlatWindow } from "./building-fixtures";
+import type { OfficeSeed, StoredOfficeStyle } from "./mock-core";
+import { openWindow } from "./window-fixtures";
+
+/** How long a test waits for the scene to load and its check to end. */
+const CHECK_WAIT_MS = 30_000;
+/** Fake time per step while a test waits on the paused clock. */
+const CLOCK_STEP_MS = 250;
+/**
+ * A pause starts a moment after the page's own time, which must not go back.
+ * Under parallel workers the page's time can pass 100 ms before the pause call
+ * reaches it; a check that already runs sees the jump as one long frame.
+ */
+const CLOCK_PAUSE_AHEAD_MS = 1_000;
+/** A second announcement of a text would come within this time. */
+const SECOND_ANNOUNCEMENT_MS = 1_000;
+
+export const sceneCanvas = (page: Page): Locator =>
+  page.locator("[data-isometric-building] canvas");
+export const sceneNotice = (page: Page): Locator =>
+  page.locator("[data-scene-notice]");
+export const preparingText = (page: Page): Locator =>
+  page.locator("[data-scene-preparing]");
+export const sceneCheckCanvas = (page: Page): Locator =>
+  page.locator("[data-scene-check]");
+export const styleChoice = (page: Page, name: "Isometric" | "Flat"): Locator =>
+  page.getByRole("radio", { name });
+
+/** Opens the window with the Office in the given style, the scene checked. */
+export function openStyledWindow(
+  page: Page,
+  style: StoredOfficeStyle,
+  office: OfficeSeed,
+): Promise<void> {
+  return style === "flat"
+    ? openFlatWindow(page, office)
+    : openWindow(page, office);
+}
+
+export const focusedDeskId = (page: Page): Promise<string | null> =>
+  page.evaluate(
+    () => document.activeElement?.getAttribute("data-agent-id") ?? null,
+  );
+
+/** The plate of the desk is inside the window and nothing covers its middle. */
+export function isPlateShown(page: Page, id: string): Promise<boolean> {
+  return deskOf(page, id).evaluate((desk) => {
+    const plate = desk.querySelector("[data-plate-name]");
+    if (plate === null) return false;
+    const box = plate.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2,
+    );
+    return hit !== null && desk.contains(hit);
+  });
+}
+
+/** Loses the drawing context of the scene, as a driver reset does. */
+export function loseSceneContext(page: Page): Promise<void> {
+  return sceneCanvas(page).evaluate((canvas: HTMLCanvasElement) => {
+    canvas
+      .getContext("webgl2")
+      ?.getExtension("WEBGL_lose_context")
+      ?.loseContext();
+  });
+}
+
+/** Sets whether the page counts as hidden, as a minimized window does. */
+export function setPageHidden(page: Page, isHidden: boolean): Promise<void> {
+  return page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, isHidden);
+}
+
+/**
+ * Stops the page's clock, so the speed check counts fake frames of a fixed
+ * length: the result then does not depend on how fast this computer draws in
+ * software. Call after `page.clock.install()` and the first view.
+ */
+export async function pauseClock(page: Page): Promise<void> {
+  const pageNow = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(pageNow + CLOCK_PAUSE_AHEAD_MS);
+}
+
+/** Moves the paused clock on in steps until `isDone` holds. */
+export async function runClockUntil(
+  page: Page,
+  isDone: () => Promise<boolean>,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        await page.clock.runFor(CLOCK_STEP_MS);
+        return isDone();
+      },
+      { timeout: CHECK_WAIT_MS },
+    )
+    .toBe(true);
+}
+
+/** Records every text that a polite live region gets. */
+export async function recordLiveTexts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const said: string[] = [];
+    (window as unknown as { said: string[] }).said = said;
+    new MutationObserver((records) => {
+      for (const record of records) {
+        const region = record.target as Element;
+        if (region.closest?.("[aria-live='polite']") === null) continue;
+        for (const node of record.addedNodes) said.push(node.textContent ?? "");
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+
+async function timesSaid(page: Page, text: string): Promise<number> {
+  const said = await page.evaluate(
+    () => (window as unknown as { said: string[] }).said,
+  );
+  return said.filter((entry) => entry.includes(text)).length;
+}
+
+/** The live regions said `text` once, and no second time a moment later. */
+export async function expectSaidOnce(page: Page, text: string): Promise<void> {
+  await expect.poll(() => timesSaid(page, text)).toBe(1);
+  await page.waitForTimeout(SECOND_ANNOUNCEMENT_MS);
+  expect(await timesSaid(page, text)).toBe(1);
+}

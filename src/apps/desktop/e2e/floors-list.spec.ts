@@ -4,12 +4,12 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { CEO_PIN_MIN_HEIGHT } from "../src/shell/layout-mode";
 import { openView } from "./support/navigation";
+import { openFlatWindow } from "./support/building-fixtures";
 import {
   agent,
   expectNoViolations,
   item,
   officeScene,
-  openWindow,
 } from "./support/window-fixtures";
 
 const SECOND_MS = 1_000;
@@ -69,7 +69,7 @@ function floor(page: Page, label: string): Locator {
 }
 
 async function openCompany(page: Page): Promise<void> {
-  await openWindow(page, {
+  await openFlatWindow(page, {
     agents: AGENTS,
     projects: [],
     hierarchy: TREE,
@@ -128,7 +128,7 @@ test("a row shows the Office view when another view shows", async ({
 test("a floor with no desk sends focus to the first desk below it", async ({
   page,
 }) => {
-  await openWindow(page, {
+  await openFlatWindow(page, {
     agents: [agent("agent-dee", "Dee")],
     projects: [],
   });
@@ -143,7 +143,7 @@ test("a floor with no desk sends focus to the first desk below it", async ({
 test("a floor with no desk and none below leaves focus on the row", async ({
   page,
 }) => {
-  await openWindow(page, { agents: [], projects: [] });
+  await openFlatWindow(page, { agents: [], projects: [] });
 
   const row = floorRow(page, /^1 · CEO office/);
   await row.click();

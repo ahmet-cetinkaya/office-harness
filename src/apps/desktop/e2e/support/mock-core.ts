@@ -193,8 +193,12 @@ export interface OfficeSeed {
   wakeCheckMs?: number;
   /** Limit settings that differ from the server's defaults, by key. */
   limits?: Record<string, string>;
-  /** The stored `last_view` JSON text, as `settings.get` answers with it. */
-  lastView?: string;
+  /**
+   * The stored `last_view` JSON text, as `settings.get` answers with it; null
+   * stores none. Left out, the Office in the Isometric style with the scene
+   * checked, so no speed check runs (0051 spec A12).
+   */
+  lastView?: string | null;
   /** Milliseconds the `last_view` read waits before it answers, as a slow
    * server. Answers at once when left out. */
   lastViewDelayMs?: number;
@@ -274,7 +278,7 @@ export interface MockCoreOptions {
   clipboardRefused?: boolean;
   /** The machine name that the core reports; "test-machine" when left out. */
   machineName?: string;
-  /** The app version that the build set; "0.1.0" when left out (0042). */
+  /** The app version that the build set; `MOCK_APP_VERSION` when left out (0042). */
   appVersion?: string;
   /** Each `open_repository_link` call fails with this; opens when left out. */
   linkOpenFailure?: { code: string; message: string };
@@ -475,6 +479,44 @@ type SeededMockCore = MockCoreOptions & {
   missingEditor: string;
 };
 
+/** The app version of the mock build when a test sets none (0042). */
+export const MOCK_APP_VERSION = "0.1.0";
+
+export type StoredOfficeStyle = "isometric" | "flat";
+
+/** A stored result of the scene's speed check (0051 data model). */
+export interface StoredSceneCheck {
+  result: "available" | "unavailable";
+  reason: "cannot_start" | "too_slow" | null;
+  app_version: string;
+}
+
+/** A check that passed on the app version, so no speed check runs (0051 spec A12). */
+export function checkedAvailable(
+  appVersion = MOCK_APP_VERSION,
+): StoredSceneCheck {
+  return { result: "available", reason: null, app_version: appVersion };
+}
+
+/**
+ * The stored `last_view` of a window on the Office view. A null style or
+ * check leaves the field out, as an app from before 0051 stored it.
+ */
+export function storedOfficeView(
+  style: StoredOfficeStyle | null,
+  sceneCheck: StoredSceneCheck | null = checkedAvailable(),
+): string {
+  return JSON.stringify({
+    project: null,
+    agent: null,
+    terminal_open: false,
+    view: "office",
+    agent_tab: "terminal",
+    ...(style === null ? {} : { office_style: style }),
+    ...(sceneCheck === null ? {} : { scene_check: sceneCheck }),
+  });
+}
+
 /**
  * Stands in for the Tauri IPC the webview talks to, so the real client code
  * runs against a scripted core. The mock never holds a token, as the real
@@ -484,8 +526,20 @@ export async function installMockCore(
   page: Page,
   options: MockCoreOptions,
 ): Promise<void> {
+  const appVersion = options.appVersion ?? MOCK_APP_VERSION;
   const seeded: SeededMockCore = {
     ...options,
+    office:
+      options.office === undefined
+        ? undefined
+        : {
+            ...options.office,
+            lastView:
+              options.office.lastView === undefined
+                ? storedOfficeView("isometric", checkedAvailable(appVersion))
+                : options.office.lastView,
+          },
+    appVersion,
     files: buildFileFixture(),
     missingEditor: MISSING_EDITOR,
   };
@@ -4006,7 +4060,7 @@ export async function installMockCore(
           case "machine_name":
             return mock.machineName ?? "test-machine";
           case "plugin:app|version":
-            return mock.appVersion ?? "0.1.0";
+            return mock.appVersion;
           case "open_repository_link":
             if (mock.linkOpenFailure) throw mock.linkOpenFailure;
             return undefined;
