@@ -48,6 +48,7 @@ Changes of other capabilities that this file names:
 - 0025: [Scheduled directives](../scheduled-directives/SPEC.md)
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
+- 0036: [Keyboard shortcuts](../keyboard-shortcuts/SPEC.md)
 
 ## Change 0003: Panel practicality
 
