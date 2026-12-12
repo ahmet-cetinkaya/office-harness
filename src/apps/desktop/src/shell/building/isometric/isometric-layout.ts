@@ -66,9 +66,6 @@ export const ISOMETRIC_COLUMN_WIDTH = 144;
  * wide, so the plates of one row never share their width.
  */
 const COLUMN_WORLD_WIDTH = ISOMETRIC_COLUMN_WIDTH / BACK_WALL_SHRINK;
-/** The office of the floor's lead, beside the desks when the room is wide. */
-const OFFICE_SCREEN_WIDTH = 176;
-const OFFICE_WIDTH = OFFICE_SCREEN_WIDTH / BACK_WALL_SHRINK;
 const ROOM_PADDING = 12;
 const FLOOR_GAP = 20;
 
@@ -80,6 +77,8 @@ const CAPTION_SPACE_PX = 21;
 const GLASS_HEIGHT = 46;
 const GLASS_THICKNESS = 2;
 const RAIL_SIZE = 3;
+/** The door of a lead room in the corner: an opening at the front of its side wall. */
+const DOOR_WIDTH = 90;
 const CARPET_THICKNESS = 1;
 
 export const DESK_SIZE = { width: 84, height: 24, depth: 40 } as const;
@@ -522,18 +521,31 @@ function artBoxOf(
 }
 
 /**
- * How a floor's desks sit: the lead office beside the member rows when both
- * fit, else as the row at the back; the CEO floor is compact and keeps its
- * office as the back row; the No team floor has no office.
+ * How a floor's desks sit. A team floor wide enough for two desk columns has
+ * the lead office as a room in its back left corner, one desk wide and one row
+ * deep, and the member desks fill the rest of the grid in reading order: the
+ * back row beside the room, then the rows in front, under the room too
+ * (0051/FR-002). A narrower team floor and the compact CEO floor have the
+ * office as the row at the back; the No team floor has no office.
  */
 interface FloorPlan {
   roomWidth: number;
   officeWidth: number;
-  isOfficeBeside: boolean;
+  isCornerRoom: boolean;
   hasOffice: boolean;
   columns: number;
   memberRows: string[][];
   firstMemberRow: number;
+}
+
+/** The member desks in rows of `columns`, the first row short by the corner room. */
+function rowsAroundCornerRoom(
+  agentIds: readonly string[],
+  columns: number,
+): string[][] {
+  const besideRoom = agentIds.slice(0, columns - 1);
+  if (besideRoom.length === 0) return [];
+  return [besideRoom, ...memberRows(agentIds.slice(columns - 1), columns)];
 }
 
 function floorPlanOf(floor: Floor, width: number): FloorPlan {
@@ -544,25 +556,38 @@ function floorPlanOf(floor: Floor, width: number): FloorPlan {
     ? Math.min(width, CEO_FLOOR_COLUMNS * COLUMN_WORLD_WIDTH + 2 * ROOM_PADDING)
     : width;
   const inside = roomWidth - 2 * ROOM_PADDING;
-  const isOfficeBeside =
-    hasOffice && !isCeo && inside >= OFFICE_WIDTH + COLUMN_WORLD_WIDTH;
-  const officeWidth = isOfficeBeside ? OFFICE_WIDTH : inside;
   const columns = Math.min(
-    columnsIn(
-      isOfficeBeside ? inside - OFFICE_WIDTH : inside,
-      COLUMN_WORLD_WIDTH,
-    ),
+    columnsIn(inside, COLUMN_WORLD_WIDTH),
     isCeo ? CEO_FLOOR_COLUMNS : Number.POSITIVE_INFINITY,
   );
+  const isCornerRoom = hasOffice && !isCeo && columns >= 2;
   return {
     roomWidth,
-    officeWidth,
-    isOfficeBeside,
+    officeWidth: isCornerRoom ? COLUMN_WORLD_WIDTH : inside,
+    isCornerRoom,
     hasOffice,
     columns,
-    memberRows: memberRows(memberIds, columns),
-    firstMemberRow: hasOffice && !isOfficeBeside ? 1 : 0,
+    memberRows: isCornerRoom
+      ? rowsAroundCornerRoom(memberIds, columns)
+      : memberRows(memberIds, columns),
+    firstMemberRow: hasOffice && !isCornerRoom ? 1 : 0,
   };
+}
+
+/** The first column of a member row: the back row starts past a corner room. */
+function firstColumnOf(plan: FloorPlan, memberRow: number): number {
+  return plan.isCornerRoom && memberRow === 0 ? 1 : 0;
+}
+
+/** The rows of desks for the keys: the lead first, in the back row with the members beside a corner room. */
+function keyRowsOf(plan: FloorPlan, leadId: string | null): string[][] {
+  const leadRow = leadId === null ? [] : [leadId];
+  if (!plan.isCornerRoom) {
+    return leadId === null ? plan.memberRows : [leadRow, ...plan.memberRows];
+  }
+  const [besideRoom = [], ...frontRows] = plan.memberRows;
+  const backRow = [...leadRow, ...besideRoom];
+  return backRow.length === 0 ? frontRows : [backRow, ...frontRows];
 }
 
 function roomDepthOf(plan: FloorPlan): number {
@@ -605,10 +630,72 @@ function shellBoxes(room: RoomFrame): SceneBox[] {
   ];
 }
 
+/** The front of the lead office across the back row: half way to the next row. */
+const OFFICE_FRONT = FIRST_DESK_FRONT + FRONT_GAP / 2;
+/** The front wall of a lead room in the corner stands past the lead's plate. */
+const PLATE_CLEARANCE = 24;
+const CORNER_ROOM_FRONT = FIRST_DESK_FRONT + FRONT_GAP + PLATE_CLEARANCE;
+
 /**
- * The lead office: a carpet, with a glass wall and a frame rail at its side
- * when it lies beside the member rows, else a low rail at its front, which
- * leaves the lead's desk in view.
+ * The walls of a lead room in the corner: glass to its right and at its front
+ * in a frame of rails at the top and the foot, with a post at the corner, and
+ * a door at the front of the right wall, where the first member desk stands.
+ */
+function cornerRoomWalls(room: RoomFrame, roomRight: number): SceneBox[] {
+  const { floorY } = room;
+  const front = CORNER_ROOM_FRONT;
+  const roomLeft = room.left + WALL_THICKNESS;
+  const sideWall = roomRight - GLASS_THICKNESS;
+  const glassFoot = floorY + RAIL_SIZE;
+  const glassTop = floorY + GLASS_HEIGHT;
+  const railTop = glassTop + RAIL_SIZE;
+  const railBack = front - RAIL_SIZE;
+  const doorBack = railBack - DOOR_WIDTH;
+  const post = (z: number) =>
+    box(
+      "frame",
+      { x: roomRight - RAIL_SIZE, y: glassFoot, z: z - RAIL_SIZE },
+      { x: roomRight, y: glassTop, z },
+    );
+  return [
+    box(
+      "glass",
+      { x: sideWall, y: glassFoot, z: 0 },
+      { x: roomRight, y: glassTop, z: doorBack - RAIL_SIZE },
+    ),
+    box(
+      "glass",
+      { x: roomLeft, y: glassFoot, z: front - GLASS_THICKNESS },
+      { x: roomRight - RAIL_SIZE, y: glassTop, z: front },
+    ),
+    box(
+      "frame",
+      { x: sideWall, y: glassTop, z: 0 },
+      { x: roomRight, y: railTop, z: railBack },
+    ),
+    box(
+      "frame",
+      { x: roomLeft, y: glassTop, z: railBack },
+      { x: roomRight, y: railTop, z: front },
+    ),
+    box(
+      "frame",
+      { x: sideWall, y: floorY, z: 0 },
+      { x: roomRight, y: glassFoot, z: doorBack },
+    ),
+    box(
+      "frame",
+      { x: roomLeft, y: floorY, z: railBack },
+      { x: roomRight, y: glassFoot, z: front },
+    ),
+    post(doorBack),
+    post(front),
+  ];
+}
+
+/**
+ * The lead office: a carpet, as a walled room in the corner, else across the
+ * back row with a low rail at its front, which leaves the lead's desk in view.
  */
 function officeBoxes(
   plan: FloorPlan,
@@ -618,37 +705,21 @@ function officeBoxes(
   if (!plan.hasOffice) return [];
   const { floorY } = room;
   const officeRight = officeLeft + plan.officeWidth;
-  const officeFront = plan.isOfficeBeside
-    ? room.depth
-    : deskFrontOf(0) + FRONT_GAP / 2;
+  const officeFront = plan.isCornerRoom ? CORNER_ROOM_FRONT : OFFICE_FRONT;
   const carpet = box(
     "carpet",
     { x: officeLeft, y: floorY, z: 0 },
     { x: officeRight, y: floorY + CARPET_THICKNESS, z: officeFront },
   );
-  if (!plan.isOfficeBeside) {
-    return [
-      carpet,
-      box(
-        "frame",
-        { x: officeLeft, y: floorY, z: officeFront - RAIL_SIZE },
-        { x: officeRight, y: floorY + RAIL_SIZE, z: officeFront },
-      ),
-    ];
+  if (plan.isCornerRoom) {
+    return [carpet, ...cornerRoomWalls(room, officeRight)];
   }
-  const wallLeft = officeRight - GLASS_THICKNESS;
-  const glassTop = floorY + GLASS_HEIGHT;
   return [
     carpet,
     box(
-      "glass",
-      { x: wallLeft, y: floorY, z: 0 },
-      { x: officeRight, y: glassTop, z: officeFront },
-    ),
-    box(
       "frame",
-      { x: wallLeft, y: glassTop, z: 0 },
-      { x: officeRight, y: glassTop + RAIL_SIZE, z: officeFront },
+      { x: officeLeft, y: floorY, z: OFFICE_FRONT - RAIL_SIZE },
+      { x: officeRight, y: floorY + RAIL_SIZE, z: OFFICE_FRONT },
     ),
   ];
 }
@@ -681,19 +752,17 @@ function deskBoxes(
 }
 
 /** The space of the member desks, from the back of their characters to their front row. */
-function memberAreaOf(
-  plan: FloorPlan,
-  room: RoomFrame,
-  membersLeft: number,
-): MemberArea | null {
+function memberAreaOf(plan: FloorPlan, gridLeft: number): MemberArea | null {
   if (plan.memberRows.length === 0) return null;
   const lastRow = plan.firstMemberRow + plan.memberRows.length - 1;
   return {
-    floorLeft: plan.isOfficeBeside ? membersLeft : room.left,
-    left: membersLeft,
-    right: membersLeft + plan.columns * COLUMN_WORLD_WIDTH,
+    left: gridLeft,
+    right: gridLeft + plan.columns * COLUMN_WORLD_WIDTH,
     back: deskFrontOf(plan.firstMemberRow) - FIRST_DESK_FRONT + BACK_GAP,
     front: deskFrontOf(lastRow),
+    leadRoom: plan.isCornerRoom
+      ? { right: gridLeft + plan.officeWidth, front: CORNER_ROOM_FRONT }
+      : null,
   };
 }
 
@@ -720,22 +789,19 @@ function placeFloor(
     depth: roomDepthOf(plan),
   };
   const view = floorViewOf(room);
-  const officeLeft = left + ROOM_PADDING;
-  const membersLeft = plan.isOfficeBeside
-    ? officeLeft + plan.officeWidth
-    : officeLeft;
+  const gridLeft = left + ROOM_PADDING;
   const choice = {
     hasPicture: floor.kind === "team",
     hasShelf: floor.kind !== "no-team",
   };
   const wall = wallFurnishing(room, choice);
-  const ground = floorFurnishing(room, memberAreaOf(plan, room, membersLeft));
+  const ground = floorFurnishing(room, memberAreaOf(plan, gridLeft));
   const desks: IsometricDesk[] = [];
   const boxes = [
     ...shellBoxes(room),
     ...wall.boxes,
     ...ground.boxes,
-    ...officeBoxes(plan, room, officeLeft),
+    ...officeBoxes(plan, room, gridLeft),
   ];
 
   const placeDesk = (desk: Desk | null, x: number, row: number) => {
@@ -752,12 +818,13 @@ function placeFloor(
   };
 
   if (plan.hasOffice) {
-    placeDesk(floor.lead, officeLeft + plan.officeWidth / 2, 0);
+    placeDesk(floor.lead, gridLeft + plan.officeWidth / 2, 0);
   }
   const deskById = new Map(floor.others.map((desk) => [desk.agentId, desk]));
   plan.memberRows.forEach((rowIds, rowIndex) => {
+    const firstColumn = firstColumnOf(plan, rowIndex);
     rowIds.forEach((agentId, column) => {
-      const x = membersLeft + (column + 0.5) * COLUMN_WORLD_WIDTH;
+      const x = gridLeft + (firstColumn + column + 0.5) * COLUMN_WORLD_WIDTH;
       placeDesk(
         deskById.get(agentId) ?? null,
         x,
@@ -766,7 +833,6 @@ function placeFloor(
     });
   });
 
-  const lead = floor.lead === null ? [] : [[floor.lead.agentId]];
   const wallFoot = projectInFloor(view, {
     x: left + WALL_THICKNESS,
     y: floorY,
@@ -792,7 +858,7 @@ function placeFloor(
     },
     boxes,
     props: [...wall.props, ...ground.props],
-    rows: [...lead, ...plan.memberRows],
+    rows: keyRowsOf(plan, floor.lead?.agentId ?? null),
   };
 }
 
