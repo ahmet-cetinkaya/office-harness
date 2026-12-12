@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/0037-edit-agent-definition/SPEC.md
+status: completed
+spec: specs/changes/archive/0037-edit-agent-definition/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya (owner: "continue on approval", spec and plan passed review by Efe on 2026-12-11)
 approved_at: 2026-12-11
@@ -116,7 +116,7 @@ Tests: change the command of a stopped agent and start it (SC-001); rename a wor
 Depends on: T5.
 Done when: the new spec, `E/office.spec.ts`, `E/agent-region.spec.ts`, and `E/terminal.spec.ts` pass locally, and the full Playwright suite passes in CI.
 
-### T7 Docs and ship step
+### T7 Docs and ship step (done)
 
 Files: `specs/agent-definition/SPEC.md` (new living spec from the ADDED entries, User experience, Key entities, Success criteria, Edge cases, Assumptions, Out of scope, `## History` with `- 0037-edit-agent-definition - <date>` (the repository uses a hyphen, not a dash)), `specs/server-and-terminal/SPEC.md` (replace 0001/FR-011 with the MODIFIED text, `(modified by 0030, 0035, 0037)`, History line), `specs/agent-hierarchy/SPEC.md` (replace 0002/FR-008 with the MODIFIED text, History line), the change spec `status: shipped`, move `specs/changes/0037-edit-agent-definition/` to `specs/changes/archive/`, `README.md` only if it lists what the Settings tab can change (check first), a `qa-report.md` with the evidence.
 Depends on: T1 to T6 and the final verification below.

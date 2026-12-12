@@ -21,7 +21,7 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
-| 0001/FR-011 | 0030, 0035 | Change 0001, Requirements |
+| 0001/FR-011 | 0030, 0035, 0037 | Change 0001, Requirements |
 | 0001/FR-014 | 0018, 0024 | Change 0001, Requirements |
 | 0001/FR-017 | 0003, 0008 | [Change 0008](../needs-you-queue/SPEC.md), Requirements (the entry under Change 0001 is read with it) |
 | 0001/FR-020 | 0024 | Change 0001, Requirements |
@@ -35,6 +35,7 @@ Changes of other capabilities that this file names:
 - 0018: [Idle sleep](../idle-sleep/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0017: [Leftover processes and ended commands](../process-cleanup/SPEC.md)
+- 0037: [Agent definition](../agent-definition/SPEC.md)
 
 ## Change 0001: Office server and terminal
 
@@ -54,7 +55,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 - **0001/FR-008** (US1): THE SYSTEM SHALL accept client connections only from the same machine.
 - **0001/FR-009** (US1): THE SYSTEM SHALL make the office token and the stored terminal output readable only by the OS user who owns the office.
 - **0001/FR-010** (US1): WHEN the user regenerates the office token, THE SYSTEM SHALL reject the old token and close every open connection that used it.
-- **0001/FR-011** (US1): THE SYSTEM SHALL record each create, start, stop, and delete action with its actor, its target agent, and its time, and each delete of a board card by an agent with the agent as actor, the card's title, and its time, and each schedule change by an agent with the agent as actor, the schedule's name and id, the kind of change, the names of the fields that changed, and its time, and SHALL show these entries in the details of the target agent, or of the actor agent for a card or a schedule. (modified by 0030, 0035)
+- **0001/FR-011** (US1): THE SYSTEM SHALL record each create, start, stop, and delete action with its actor, its target agent, and its time, and each delete of a board card by an agent with the agent as actor, the card's title, and its time, and each schedule change by an agent with the agent as actor, the schedule's name and id, the kind of change, the names of the fields that changed, and its time, and each definition change with its actor, its target agent, the names of the fields that changed, for a rename the old and the new name, and its time, and no command value, and SHALL show these entries in the details of the target agent, or of the actor agent for a card or a schedule. (modified by 0030, 0035, 0037)
 - **0001/FR-012** (US1): THE SYSTEM SHALL let the user create an agent with a name, a CLI command, a working folder, and an optional project, and start, stop, and delete it from the desktop app.
 - **0001/FR-013** (US1): THE SYSTEM SHALL let the user create a project with a name and a folder, and assign each agent to at most one project.
 - **0001/FR-014** (US1): THE SYSTEM SHALL show every agent of the office with its name and its status as text, where the status is one of `starting`, `working`, `waiting for input`, `exited`, `failed`, `stopped`, `interrupted`, or `asleep`; for an estimated or late session, `waiting for input` means that the CLI runs and produced no output during the quiet period; for an exact session it means that no turn runs and no compaction runs, or that a permission ask is open (0024/FR-011, 0024/FR-013); and `asleep` means that the office ended the CLI after an idle time and keeps its last session for a wake (0018/FR-003). (modified by 0018, 0024)
@@ -99,7 +100,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 
 ### Notes from Deviations
 
-- **FR-011 lists four actions; the record holds more.** Requirement: record each create, start, stop, and delete action. Shipped: the record also holds `new_task` and `continue` (0001, T7), `team_create`, `team_delete`, `directive`, and `refused` (0002), `hold` and `release` (0007), and `task_text` (0011), 13 kinds at that time. `ActionKind` in `src/modules/audit/domain/src/action_kind.rs` now holds 24 kinds, and `ActionKind::ALL` lists them. Reason: each later change records its own actions in the same record, and the user sees them in the same details. The data model lists them. Recorded 2026-11-23. Changed by 0017: two more kinds, `end_leftover` and `helper_limit`, are in `specs/changes/archive/0017-orphan-sweep/contracts/sweep-protocol.md`.
+- **FR-011 lists four actions; the record holds more.** Requirement: record each create, start, stop, and delete action. Shipped: the record also holds `new_task` and `continue` (0001, T7), `team_create`, `team_delete`, `directive`, and `refused` (0002), `hold` and `release` (0007), and `task_text` (0011), 13 kinds at that time. `ActionKind` in `src/modules/audit/domain/src/action_kind.rs` now holds 24 kinds, and `ActionKind::ALL` lists them. Reason: each later change records its own actions in the same record, and the user sees them in the same details. The data model lists them. Recorded 2026-11-23. Changed by 0037: one more kind, `definition_change`, so `ActionKind::ALL` holds 25. Changed by 0017: two more kinds, `end_leftover` and `helper_limit`, are in `specs/changes/archive/0017-orphan-sweep/contracts/sweep-protocol.md`.
 - **Status wire value is `waiting_for_input` (FR-014).** The display text is `waiting for input`. The server stores and sends `waiting_for_input` (`src/modules/agent/domain/src/enums/agent_status.rs:48`). Reason: the wire value is one token. Recorded 2026-11-23.
 - **A clean server stop sets running agents to `interrupted` at once (FR-004).** A signal and `server.restart` stop each child, set the agent and its session to `interrupted`, and tell the connected clients before they close. FR-004 still covers an unclean stop, where the status changes at the next server start.
 - **Windows stop uses `taskkill`, not a Job Object (FR-006, SC-002).** The server ends the process tree with `taskkill /PID <pid> /T /F`, because a Job Object needs `unsafe` code and the workspace forbids it outside `private-fs`. `/T` follows parent links, so it misses a descendant whose parent already exited. The Windows checks stay open until someone runs them on a Windows machine. Accepted on 2026-11-15; the project owner may revisit it.
@@ -113,4 +114,5 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0001-office-server-and-terminal - 2026-11-23
+- 0037-edit-agent-definition - 2026-12-12
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
