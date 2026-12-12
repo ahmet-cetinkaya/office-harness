@@ -22,3 +22,15 @@ fn a_space_a_slash_a_non_ascii_letter_or_33_characters_are_refused() {
         );
     }
 }
+
+#[test]
+fn only_t_dash_and_digits_have_the_office_form() {
+    let has_office_form = |text: &str| TaskId::parse(text).expect(text).has_office_form();
+
+    for text in ["T-1", "t-5000", "T-007"] {
+        assert!(has_office_form(text), "{text}");
+    }
+    for text in ["T-", "T-1a", "T1", "TT-1", "issue-318", "T-1.2"] {
+        assert!(!has_office_form(text), "{text}");
+    }
+}

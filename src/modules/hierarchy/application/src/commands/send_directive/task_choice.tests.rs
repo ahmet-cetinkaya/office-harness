@@ -163,13 +163,14 @@ fn an_id_with_another_name_is_refused_without_naming_that_task() {
 #[test]
 fn an_id_another_sender_stored_meanwhile_with_another_name_is_refused() {
     let registry = MemoryRegistry::default();
-    let choice = choose_task(&request(Some("fix login"), Some("T-1")), &registry).expect("choice");
-    registry.register("t-1", "other work").expect("race");
+    let choice =
+        choose_task(&request(Some("fix login"), Some("issue-318")), &registry).expect("choice");
+    registry.register("ISSUE-318", "other work").expect("race");
 
     assert_eq!(
         register(choice, &registry),
         Err(invalid(HierarchyError::TaskIdNamesAnotherTask {
-            task_id: "T-1".to_owned()
+            task_id: "issue-318".to_owned()
         }))
     );
 }
@@ -190,4 +191,35 @@ fn an_invalid_name_or_id_is_refused_before_any_lookup() {
         choose_task(&request(Some(""), None), &registry),
         Err(invalid(HierarchyError::Empty { field: "task name" }))
     );
+}
+
+#[test]
+fn a_new_task_under_an_id_of_the_office_form_is_refused_and_numbering_stays_next_free() {
+    let registry = MemoryRegistry::default();
+    let thirty_nines = format!("T-{}", "9".repeat(30));
+
+    for task_id in [thirty_nines.as_str(), "T-5000", "t-2"] {
+        assert_eq!(
+            choose_task(&request(Some("fix login"), Some(task_id)), &registry),
+            Err(invalid(HierarchyError::OfficeTaskIdForm {
+                task_id: task_id.to_owned()
+            }))
+        );
+    }
+
+    let choice = choose_task(&request(Some("fix login"), None), &registry).expect("choice");
+    assert_eq!(
+        register(choice, &registry).expect("stored"),
+        stored("T-1", "fix login")
+    );
+}
+
+#[test]
+fn an_existing_task_under_an_id_of_the_office_form_can_be_continued() {
+    let registry = MemoryRegistry::with(&[("T-5000", "fix login")]);
+
+    let choice =
+        choose_task(&request(Some("fix login"), Some("T-5000")), &registry).expect("choice");
+
+    assert_eq!(choice, TaskChoice::Stored(stored("T-5000", "fix login")));
 }

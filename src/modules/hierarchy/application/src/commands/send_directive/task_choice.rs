@@ -26,8 +26,9 @@ pub(crate) enum TaskChoice {
 }
 
 /// Checks the task fields and chooses the task (0052/FR-001): an id with no
-/// name must name a stored task, and an id with a name must not name a task
-/// with another name. Reads only, so a refused directive stores nothing.
+/// name must name a stored task, an id with a name must not name a task
+/// with another name, and a new task never gets an id of the office's form
+/// `T-<number>`. Reads only, so a refused directive stores nothing.
 ///
 /// # Errors
 /// `Invalid` naming the broken rule; `Storage` when the task cannot be read.
@@ -48,6 +49,10 @@ pub(crate) fn choose_task(
         (Some(task), None) => Ok(TaskChoice::Stored(task)),
         (Some(task), Some(name)) if task.name == name.as_str() => Ok(TaskChoice::Stored(task)),
         (Some(_), Some(_)) => Err(names_another_task(&task_id)),
+        (None, Some(_)) if task_id.has_office_form() => Err(HierarchyError::OfficeTaskIdForm {
+            task_id: task_id.as_str().to_owned(),
+        }
+        .into()),
         (None, Some(name)) => Ok(TaskChoice::NewWithId { task_id, name }),
         (None, None) => Err(HierarchyError::NewTaskNeedsName {
             task_id: task_id.as_str().to_owned(),

@@ -23,6 +23,10 @@ pub enum HierarchyError {
     /// A task id with no task name names no stored task (0052/FR-001).
     #[error("no task has the id {task_id}: a new task needs a task name")]
     NewTaskNeedsName { task_id: String },
+    /// A sender may continue a task under an id of the office's form, but
+    /// never make one: the office gives those ids (0052/FR-001).
+    #[error("the task id {task_id} is refused: the form T-<number> is given by the office")]
+    OfficeTaskIdForm { task_id: String },
     /// The id names a task with another name; the answer never names that
     /// task (0052/FR-001).
     #[error("the task id {task_id} names another task")]
