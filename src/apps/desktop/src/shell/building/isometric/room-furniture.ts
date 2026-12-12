@@ -263,9 +263,18 @@ function wallPiecesStart(
 }
 
 /**
- * The back wall: window strips, a picture between the first two, and the
- * shelf, all to the right of a lead room; a wall too short for the shelf
- * there has none.
+ * The own window of a lead room: one strip across its back wall, from past
+ * the floor sign to the clearance before its glass wall.
+ */
+function leadRoomWindow(room: RoomFrame, leadRoom: LeadRoomCorner): WallSpan {
+  const left = room.left + FLOOR_SIGN_SPACE;
+  return { left, width: leadRoom.right - LEAD_ROOM_CLEARANCE - left };
+}
+
+/**
+ * The back wall: the own window of a lead room, and to the right of the room
+ * window strips, a picture between the first two, and the shelf; a wall too
+ * short for the shelf there has none.
  */
 export function wallFurnishing(
   room: RoomFrame,
@@ -279,6 +288,9 @@ export function wallFurnishing(
     : room.right - WALL_MARGIN;
   const spans = windowSpans(piecesStart, stripsEnd);
   const boxes = spans.flatMap((span) => windowStrip(span, room));
+  if (leadRoom !== null) {
+    boxes.push(...windowStrip(leadRoomWindow(room, leadRoom), room));
+  }
   if (hasShelf) boxes.push(...shelf(room));
   const props: ScenePropPlacement[] = [];
   if (choice.hasPicture && spans.length >= 2) {
