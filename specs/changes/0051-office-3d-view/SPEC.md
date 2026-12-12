@@ -204,6 +204,57 @@ Independent test: leave the scene with 30 agents and no change for 10 seconds wi
 - Saving a picture or a video of the scene.
 - Removing or changing the Flat style (A4).
 
+## Amendment 1: solid objects and the agents' own mascots
+
+The owner asked for this on 2026-12-12, after he saw the first build of the Isometric style: "Objects in the scene and the mascots must also be 3D; right now it feels like a 2D canvas. Offices are seen straight from the front and from above at an angle. Each mascot must be the agent's own mascot as known on the internet. For custom, create a general mascot." This section is a draft until it is reviewed. The sections above stay as approved; where they differ from this section, this section applies.
+
+### Terms (MODIFIED and ADDED)
+
+| Term            | Meaning                                                                                                                                                                                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Isometric       | MODIFIED. The building drawn as solid rooms with solid objects: each floor a room with a floor, a back wall, two side walls, its furniture, and its mascots, seen straight from the front and from above at one fixed angle, so that the tops and the fronts of objects show, each floor in perspective (Deviations). It is the default style. |
+| Solid object    | ADDED. An object of the scene with a volume: it shows its top, its front, and the sides that face the viewer, and one fixed light gives each of those faces its own shade. A flat picture, or a picture that turns to face the viewer, is not a solid object.                                                                                  |
+| Mascot          | ADDED. The character of a desk in the Isometric style: a solid figure. Its kind follows the program of the agent's command, as the character kind of 0032/FR-001 does.                                                                                                                                                                         |
+| Provider mascot | ADDED. The mascot of a kind whose provider has a public mascot or character, made by office-harness itself in its likeness.                                                                                                                                                                                                                    |
+| General mascot  | ADDED. The mascot of office-harness. It shows for every other program, and for every kind whose provider mascot is not used (A15).                                                                                                                                                                                                             |
+
+### Requirements
+
+#### MODIFIED
+
+- **FR-002** (US1): WHILE the Office view shows the Isometric style, THE SYSTEM SHALL show every floor and every desk that the Flat style shows for the same project choice and search, in the same order and with the same labels; SHALL show on each plate the same two lines as 0032 (name and role word on line 1, the full status word on line 2) with text at least 11 CSS px tall on screen; SHALL draw each character as its mascot (FR-009) with the eyes that the table "Eyes by status" of 0032 gives for its status, and the sleep sign, the Needs you signs, and the selected mark as 0032 does; SHALL keep one fixed view, straight from the front and from above at one angle so that the tops and the fronts of objects show, which the user scrolls up and down as he scrolls the Flat building, with no turn, tilt, or zoom of the view and no scroll to the side WHILE the middle region is 360 CSS px wide or wider; SHALL give a pointer hover or click to the desk whose mascot, desk, or plate is in front at that point; and, WHEN plates cover one another, SHALL show on top the plate of the desk that has keyboard focus, else of the desk under the pointer, else of the selected agent's desk, and else of the front desk.
+- **0032/FR-001, in the Isometric style only:** the rule that the art uses no logo, mascot, or brand color of a CLI vendor holds for the Flat style. In the Isometric style, FR-009 and A15 decide which mascot shows. The Flat style does not change (PB-1).
+
+#### ADDED
+
+- **FR-008** (US1): WHILE the Isometric style shows, THE SYSTEM SHALL draw every object of the scene (the floors, the walls, the windows, the desks, the chairs, the laptops, the shelves and their books, the plants, the picture, and the mascots) as a solid object, lit by one fixed light so that its top, its front, and its sides show in different shades; and SHALL draw no object as a flat picture or as a picture that turns to face the viewer, except the sleep sign of 0032 and the eyes and marks painted on a solid object.
+- **FR-009** (US1): WHILE the Isometric style shows, THE SYSTEM SHALL draw each agent's character as the mascot of its kind: the provider mascot of the kind WHERE A15 allows it, and else the general mascot; SHALL make each mascot itself, in code or in a model file of its own, and SHALL ship no image or model file taken from a provider; SHALL use no provider logo, wordmark, or icon on a mascot; SHALL show on each mascot the eyes of the agent's status, the sleep sign, and the faded look as 0032 does; and IF the model of a mascot cannot be made, THEN THE SYSTEM SHALL draw the general mascot and leave the plate unchanged.
+
+### Success criteria
+
+- **SC-007 to SC-010 (restated):** the solid scene keeps every budget: it shows in under 2 seconds; 95 percent of the frames of the 10-second scroll take 17 ms or less; it draws 0 frames in 10 seconds with "reduce motion" on or with the window hidden, and at most 12 frames per second with motion on; and it uses at most 50 MB more memory than Flat and adds at most 1 MB to the installed app.
+- **SC-012 (ADDED):** With 5 agents with the commands `claude`, `codex`, `gemini`, `opencode`, and another command, the Isometric style shows for each the mascot that FR-009 and A15 give its kind (5 of 5); each mascot and each piece of furniture shows its top, its front, and one side in 3 different shades; a review of the scene finds 0 objects drawn as flat pictures other than the sleep sign; and the app holds 0 image or model files taken from a provider.
+
+### Edge cases
+
+| Case                                                                 | Kind     | Required behavior                                                                                             |
+| -------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| The provider mascot of a kind is not allowed (A15).                  | Boundary | The general mascot shows for that kind (FR-009).                                                              |
+| The command runs the program through another name, such as a script. | Boundary | The kind follows the name of the program in the command, as in 0032; an unknown name gets the general mascot. |
+| The model of a mascot cannot be made.                                | Failure  | The general mascot shows, and the plate does not change (FR-009).                                             |
+
+### Assumptions
+
+- **A15:** A provider mascot is the trademark or the character of its provider, and the repository is public. The owner decides for each provider whether office-harness draws its own likeness of that mascot, and the decision is recorded here. Until he decides, and for each provider that he does not allow, the general mascot shows. Open question, 2026-12-12.
+- **A16:** One fixed light from above and in front and a soft ambient light, with no cast shadows, keep the scene inside the budgets of SC-007 to SC-010; the dark shape under each desk stands in for a shadow.
+- **A17:** A mascot shows the status of its agent with the same eyes as the characters of 0032, also where the original character has other eyes, so that a status looks the same in every kind; the plate still shows the status as text (0005/PB-3).
+
+### Out of scope
+
+- Movement of a mascot other than the breathing, the blink, and the sleep sign of 0032: no walking, waving, or typing.
+- Provider logos, wordmarks, and icons, on a mascot or anywhere in the scene.
+- Shadows cast by objects.
+
 ## Clarifications
 
 ### Session 2026-12-12
@@ -211,6 +262,7 @@ Independent test: leave the scene with 30 agents and no change for 10 seconds wi
 - Q: Which style is the default? → A: Isometric, seen from the front. Recorded in FR-001 and A1.
 - Q: Which interactions beyond the list? → A: Basic ones are enough: scroll down through the building, information on hover, and click. No camera moves. Add "go to the next agent that needs me". No camera that follows an agent, because the agents stay at their desks for now. Recorded in FR-002, FR-003, A3, A14, and Out of scope; the 3D style with a free camera is removed.
 - Q: Which reference computer? → A: The default is accepted, and the view must be highly optimized and light. Recorded in A8, SC-008, SC-010, and A6.
+- Q (owner, after the first build): the scene feels like a flat canvas. → A: Objects and mascots are solid, the view is straight from the front and from above at an angle, and each kind shows its provider's mascot, with a general mascot for any other program. Recorded in Amendment 1 (FR-002 and 0032/FR-001 modified, FR-008, FR-009, SC-012, A15 to A17).
 
 ## Deviations
 
