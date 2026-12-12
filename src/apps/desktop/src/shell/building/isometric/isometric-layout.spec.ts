@@ -573,6 +573,25 @@ describe("the floor of the scene (0051/D16)", () => {
     }
   });
 
+  test("the lead room has exactly one window of its own, inside its span, on every team floor", () => {
+    for (const boxes of teamFloorCases()) {
+      const { carpet } = lowestFloorOf(boxes);
+      const [roomLeft, roomRight] = spanOf(carpet, "x");
+      const upperCarpets = boxes.filter(
+        ({ tone, center }) => tone === "carpet" && center.y > carpet.center.y,
+      );
+      const upperFloorY = Math.min(
+        ...upperCarpets.map(({ center }) => center.y),
+      );
+      const sillsInRoom = boxes.filter((sill) => {
+        if (sill.tone !== "sill" || sill.center.y >= upperFloorY) return false;
+        const [sillLeft, sillRight] = spanOf(sill, "x");
+        return sillLeft > roomLeft && sillRight < roomRight;
+      });
+      expect(sillsInRoom).toHaveLength(1);
+    }
+  });
+
   test("the rug never lies on the lead office's carpet, beside or in front", () => {
     for (const width of [NARROW, WIDE]) {
       const { boxes } = layoutOf(office(6), width);
