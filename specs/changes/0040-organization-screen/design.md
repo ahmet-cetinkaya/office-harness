@@ -50,7 +50,7 @@ Every row: `min-h-7`, `rounded-md`, `pr-2`, `text-ui text-fg`, `hover:bg-s2`. Th
 
 ### Row action menu
 
-- The menu of D13 (`dropdown-menu` from the menu sign, Shift+F10 and the Menu key; `context-menu` on a secondary click), restyled to `bg-card`, `border border-line`, `rounded-md`, `text-ui`, items `min-h-7 px-2`, the active item `bg-s2`.
+- The menu of D13 (one `dropdown-menu` from the menu sign, Shift+F10, the Menu key, and a secondary click, which opens it at the pointer), restyled to `bg-card`, `border border-line`, `rounded-md`, `text-ui`, items `min-h-7 px-2`, the active item `bg-s2`.
 - Groups, divided by a `border-hair` separator: open and run actions (Open, Start or Wake, Stop or End temp); place actions (Rename, Move to, Make lead, Change lead); add actions (New team, New agent, New member, From template); remove actions (Archive, Delete team, Delete project) last, in `text-bad`, with the word as the only sign needed.
 - Escape closes the menu and returns focus to the row.
 

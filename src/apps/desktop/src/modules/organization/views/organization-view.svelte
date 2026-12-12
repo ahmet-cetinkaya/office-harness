@@ -6,18 +6,13 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
+  import { taskRowText, type Agent } from "../../agent";
   import {
-    AgentFormDialog,
-    ProjectFormDialog,
-    taskRowText,
-    type Agent,
-  } from "../../agent";
-  import {
-    HierarchyAgentDialog,
     INITIAL_HIERARCHY,
     roleText,
-    TeamFormDialog,
+    SubtreeActionDialog,
     type HierarchyController,
+    type SubtreeActionResult,
   } from "../../hierarchy";
   import { INITIAL_HOLD, type HoldSnapshot } from "../../hold";
   import { eventText, type NeedsYouItem } from "../../needs-you";
@@ -29,6 +24,11 @@
   import { interruptedCount, ResumeAction } from "../../resume";
   import { SweepStatus } from "../../sweep";
   import OrganizationRowView from "../components/organization-row.svelte";
+  import PlaceDialogs, {
+    type PlaceRequest,
+  } from "../components/place-dialogs.svelte";
+  import RenameField from "../components/rename-field.svelte";
+  import RowActionMenu from "../components/row-action-menu.svelte";
   import {
     buildOrganization,
     type OrganizationInput,
@@ -36,9 +36,16 @@
     type SelectedPlace,
     type StatusFilter,
   } from "../models/organization-tree";
+  import {
+    removeAction,
+    rowActions,
+    type MenuAnchor,
+    type RowActionId,
+  } from "../models/row-actions";
   import { holdMark, type AgentRowExtras } from "../models/row-text";
   import { nextFocusKey, typeaheadKey } from "../models/tree-focus";
   import { treeKeyAction } from "../models/tree-keys";
+  import { renamePlace } from "../state/rename-place";
 
   interface Props {
     store: PanelStore;
@@ -55,7 +62,6 @@
     onselect: (agentId: string) => void;
     /** Click or Space on a project or team row (FR-003). */
     onselectplace: (place: SelectedPlace) => void;
-    oncreatefromtemplate: () => void;
     onannounce: (text: string) => void;
     /** The search for an agent by name; the window keeps it across views. */
     searchText: string;
@@ -73,7 +79,6 @@
     onopen,
     onselect,
     onselectplace,
-    oncreatefromtemplate,
     onannounce,
     searchText = $bindable(),
   }: Props = $props();
@@ -208,15 +213,19 @@
       : (rows[0]?.key ?? null),
   );
 
+  function rowElement(key: string): HTMLElement | null {
+    return (
+      treeElement?.querySelector<HTMLElement>(
+        `[data-row-key="${CSS.escape(key)}"]`,
+      ) ?? null
+    );
+  }
+
   async function focusRow(key: string | null): Promise<void> {
     focusedKey = key;
     await tick();
     const target =
-      key === null
-        ? document.getElementById(HEADING_ID)
-        : treeElement?.querySelector<HTMLElement>(
-            `[data-row-key="${CSS.escape(key)}"]`,
-          );
+      key === null ? document.getElementById(HEADING_ID) : rowElement(key);
     target?.focus();
   }
 
@@ -252,9 +261,7 @@
         ancestor = parentByKey.get(ancestor) ?? null;
       }
       void tick().then(() =>
-        treeElement
-          ?.querySelector(`[data-row-key="${CSS.escape(key)}"]`)
-          ?.scrollIntoView({ block: "nearest" }),
+        rowElement(key)?.scrollIntoView({ block: "nearest" }),
       );
     });
   });
@@ -297,6 +304,7 @@
   function onkeydown(event: KeyboardEvent): void {
     const index = rowIndexByKey.get(focusedKey ?? "") ?? -1;
     const action = treeKeyAction(event, rows, index);
+    const row = rows[index];
     switch (action.kind) {
       case "none":
         return;
@@ -318,6 +326,17 @@
         break;
       case "typeahead":
         typeahead(action.text);
+        break;
+      case "rename":
+        if (row !== undefined) startRename(row);
+        break;
+      case "remove": {
+        const remove = row === undefined ? null : removeAction(row);
+        if (row !== undefined && remove !== null) runAction(remove, row);
+        break;
+      }
+      case "menu":
+        if (row !== undefined) openMenu(row, rowElement(row.key));
         break;
     }
     event.preventDefault();
@@ -343,25 +362,111 @@
     return { name: nameOf(agentId), role: roleText(role) };
   }
 
-  let isCreatingAgent = $state(false);
-  let isCreatingProject = $state(false);
-  let isCreatingTeam = $state(false);
-  let isCreatingCeo = $state(false);
-  /** A create request is in flight, so a double press sends one create. */
-  let isHierarchyBusy = $state(false);
+  /** The add or delete dialog that is open, if any. */
+  let placeRequest = $state<PlaceRequest | null>(null);
 
-  async function submitHierarchyCreate(
-    work: () => Promise<string | null>,
-    close: () => void,
-  ): Promise<string | null> {
-    isHierarchyBusy = true;
-    try {
-      const failure = await work();
-      if (failure === null) close();
-      return failure;
-    } finally {
-      isHierarchyBusy = false;
+  // The row action menu (FR-007): one menu, opened at a row or the pointer.
+  let menu = $state<{ row: OrganizationRow; anchor: MenuAnchor } | null>(null);
+  function openMenu(row: OrganizationRow, anchor: MenuAnchor | null): void {
+    if (anchor === null || rowActions(row).length === 0) return;
+    focusedKey = row.key;
+    menu = { row, anchor };
+  }
+
+  function closeMenu(isPicked: boolean): void {
+    const key = menu?.row.key ?? null;
+    menu = null;
+    // A picked action places focus itself: a dialog, a field, or the agent.
+    if (!isPicked && key !== null) void focusRow(key);
+  }
+
+  // The stop and archive question for an agent and the agents below it
+  // (0002/FR-007); Archive is today's delete until the archive lands.
+  let agentQuestion = $state<{
+    kind: "delete" | "stop";
+    agentId: string;
+    agentName: string;
+  } | null>(null);
+
+  function finishAgentQuestion(result: SubtreeActionResult): void {
+    if (!result.asksAgain) agentQuestion = null;
+    if (result.refusal !== null) {
+      controller.showNotice("The request was refused.", result.refusal);
+    } else if (result.deleteResult !== null) {
+      onannounce(result.deleteResult);
     }
+  }
+
+  /** Runs one row action (FR-007) on the row it was picked for. */
+  function runAction(id: RowActionId, row: OrganizationRow): void {
+    const rowId = row.id;
+    if (rowId === null) return;
+    switch (id) {
+      case "open": {
+        const element = rowElement(row.key);
+        if (element !== null) onopen(rowId, element);
+        break;
+      }
+      case "new_team":
+        placeRequest = {
+          kind: "new_team",
+          projectId: row.kind === "project" ? rowId : choice,
+        };
+        break;
+      case "new_agent":
+        placeRequest = { kind: "new_agent", projectId: rowId };
+        break;
+      case "new_member":
+        placeRequest = { kind: "new_member", teamId: rowId };
+        break;
+      case "from_template":
+        placeRequest = {
+          kind: "from_template",
+          projectId: row.kind === "project" ? rowId : null,
+          teamId: row.kind === "team" ? rowId : null,
+        };
+        break;
+      case "rename":
+        startRename(row);
+        break;
+      case "start":
+        void controller.startAgent(rowId).then(() => focusRow(row.key));
+        break;
+      case "wake":
+        void store.sleep.wake(rowId);
+        void focusRow(row.key);
+        break;
+      case "stop":
+      case "end_temp":
+        agentQuestion = { kind: "stop", agentId: rowId, agentName: row.name };
+        break;
+      case "archive":
+        agentQuestion = { kind: "delete", agentId: rowId, agentName: row.name };
+        break;
+      case "delete_team":
+        placeRequest = { kind: "delete_team", teamId: rowId };
+        break;
+      case "delete_project":
+        placeRequest = { kind: "delete_project", projectId: rowId };
+        break;
+    }
+  }
+
+  // The inline rename of a project or a team (FR-005).
+  let renaming = $state<{ key: string; place: SelectedPlace } | null>(null);
+
+  function startRename(row: OrganizationRow): void {
+    if (row.id === null) return;
+    if (row.kind !== "project" && row.kind !== "team") return;
+    focusedKey = row.key;
+    renaming = { key: row.key, place: { kind: row.kind, id: row.id } };
+  }
+
+  function closeRename(savedName: string | null): void {
+    const key = renaming?.key ?? null;
+    renaming = null;
+    if (key !== null) void focusRow(key);
+    if (savedName !== null) onannounce(`Renamed to ${savedName}.`);
   }
 </script>
 
@@ -377,7 +482,7 @@
         <Button
           variant="secondary"
           size="compact"
-          onclick={() => (isCreatingProject = true)}
+          onclick={() => (placeRequest = { kind: "new_project" })}
         >
           New project
         </Button>
@@ -389,7 +494,12 @@
         <Button
           variant="secondary"
           size="compact"
-          onclick={oncreatefromtemplate}
+          onclick={() =>
+            (placeRequest = {
+              kind: "from_template",
+              projectId: choice,
+              teamId: null,
+            })}
         >
           From template
         </Button>
@@ -397,7 +507,7 @@
           <Button
             variant="secondary"
             size="compact"
-            onclick={() => (isCreatingCeo = true)}
+            onclick={() => (placeRequest = { kind: "new_ceo" })}
           >
             Create CEO
           </Button>
@@ -405,11 +515,16 @@
         <Button
           variant="secondary"
           size="compact"
-          onclick={() => (isCreatingTeam = true)}
+          onclick={() =>
+            (placeRequest = { kind: "new_team", projectId: choice })}
         >
           New team
         </Button>
-        <Button size="compact" onclick={() => (isCreatingAgent = true)}>
+        <Button
+          size="compact"
+          onclick={() =>
+            (placeRequest = { kind: "new_agent", projectId: choice })}
+        >
           New agent
         </Button>
       </div>
@@ -479,13 +594,17 @@
           in a folder that you choose.
         </p>
         <div class="flex flex-wrap gap-2">
-          <Button size="compact" onclick={() => (isCreatingAgent = true)}>
+          <Button
+            size="compact"
+            onclick={() =>
+              (placeRequest = { kind: "new_agent", projectId: choice })}
+          >
             Create the first agent
           </Button>
           <Button
             variant="secondary"
             size="compact"
-            onclick={() => (isCreatingProject = true)}
+            onclick={() => (placeRequest = { kind: "new_project" })}
           >
             New project
           </Button>
@@ -493,7 +612,7 @@
             <Button
               variant="secondary"
               size="compact"
-              onclick={() => (isCreatingCeo = true)}
+              onclick={() => (placeRequest = { kind: "new_ceo" })}
             >
               Create CEO
             </Button>
@@ -530,56 +649,64 @@
             isTabStop={row.key === tabStopKey}
             isFocused={hasTreeFocus && row.key === focusedKey}
             {character}
+            renameField={renaming?.key === row.key ? renameField : undefined}
             onactivate={activate}
             ontoggle={toggle}
             onfocus={(focused) => (focusedKey = focused.key)}
+            onmenu={openMenu}
           />
+          {#snippet renameField()}
+            <RenameField
+              label={`New name for ${row.kind} ${row.name}`}
+              currentName={row.name}
+              rename={(name, expectedName) =>
+                renaming === null
+                  ? Promise.resolve(null)
+                  : renamePlace(
+                      renaming.place,
+                      name,
+                      expectedName,
+                      store,
+                      hierarchy,
+                    )}
+              onclose={closeRename}
+            />
+          {/snippet}
         {/each}
       </div>
     {/if}
   </div>
 </div>
 
-{#if isCreatingAgent}
-  <AgentFormDialog
-    projects={office.projects}
-    isBusy={office.isBusy}
-    initialProjectId={choice}
-    onsubmit={controller.createAgent}
-    oncreateproject={controller.createProject}
-    onworktreeinfo={controller.worktreeInfo}
-    onclose={() => (isCreatingAgent = false)}
+{#if placeRequest !== null}
+  <PlaceDialogs
+    request={placeRequest}
+    {store}
+    {hierarchy}
+    tree={treeSnapshot.tree}
+    {onannounce}
+    onclose={() => (placeRequest = null)}
   />
 {/if}
-{#if isCreatingProject}
-  <ProjectFormDialog
-    isBusy={office.isBusy}
-    onsubmit={controller.createProject}
-    onclose={() => (isCreatingProject = false)}
+{#if menu !== null}
+  <RowActionMenu
+    label={`Actions for ${menu.row.kind} ${menu.row.name}`}
+    actions={rowActions(menu.row)}
+    anchor={menu.anchor}
+    onpick={(id) => menu !== null && runAction(id, menu.row)}
+    onclose={closeMenu}
   />
 {/if}
-{#if isCreatingTeam}
-  <TeamFormDialog
-    projects={office.projects}
-    isBusy={isHierarchyBusy}
-    onsubmit={(team) =>
-      submitHierarchyCreate(
-        () => hierarchy.createTeam(team),
-        () => (isCreatingTeam = false),
-      )}
-    onclose={() => (isCreatingTeam = false)}
-  />
-{/if}
-{#if isCreatingCeo}
-  <HierarchyAgentDialog
-    subject="New CEO"
-    isBusy={isHierarchyBusy}
-    onsubmit={(agent) =>
-      submitHierarchyCreate(
-        () => hierarchy.createCeo(agent),
-        () => (isCreatingCeo = false),
-      )}
-    onworktreeinfo={hierarchy.worktreeInfo}
-    onclose={() => (isCreatingCeo = false)}
-  />
+{#if agentQuestion !== null}
+  {#key agentQuestion}
+    <SubtreeActionDialog
+      controller={hierarchy}
+      agents={office.agents}
+      kind={agentQuestion.kind}
+      agentId={agentQuestion.agentId}
+      agentName={agentQuestion.agentName}
+      onfinish={finishAgentQuestion}
+      oncancel={() => (agentQuestion = null)}
+    />
+  {/key}
 {/if}

@@ -39,6 +39,16 @@ export function createAgentService(client: CoreClient) {
     deleteProject: async (projectId: string) => {
       await send("project.delete", { project_id: projectId });
     },
+    renameProject: async (
+      projectId: string,
+      name: string,
+      expectedName: string,
+    ) =>
+      (await send("project.rename", {
+        project_id: projectId,
+        name,
+        expected_name: expectedName,
+      })) as Project,
     startAgent: async (agentId: string) => {
       await send("agent.start", { agent_id: agentId });
     },

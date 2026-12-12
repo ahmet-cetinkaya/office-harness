@@ -5,6 +5,7 @@
   import { GLYPH_SIZE, statusGlyphPath } from "$shared/ui/status-glyph";
   import { statusToneClass } from "$shared/ui/status-tone";
   import type { OrganizationRow } from "../models/organization-tree";
+  import type { MenuAnchor } from "../models/row-actions";
   import {
     agentRowName,
     countsText,
@@ -23,9 +24,13 @@
     isTabStop: boolean;
     isFocused: boolean;
     character: Snippet<[Agent]>;
+    /** The inline rename field, shown in place of the name (FR-005). */
+    renameField?: Snippet;
     onactivate: (row: OrganizationRow, element: HTMLElement) => void;
     ontoggle: (row: OrganizationRow) => void;
     onfocus: (row: OrganizationRow) => void;
+    /** Opens the row action menu at this anchor (FR-007). */
+    onmenu: (row: OrganizationRow, anchor: MenuAnchor) => void;
   }
 
   let {
@@ -35,9 +40,11 @@
     isTabStop,
     isFocused,
     character,
+    renameField,
     onactivate,
     ontoggle,
     onfocus,
+    onmenu,
   }: Props = $props();
 
   const isGroup = $derived(row.kind === "no_project" || row.kind === "no_team");
@@ -55,6 +62,23 @@
   function toggleFromSign(event: MouseEvent): void {
     event.stopPropagation();
     ontoggle(row);
+  }
+
+  function openMenuFromSign(event: MouseEvent): void {
+    event.stopPropagation();
+    if (event.currentTarget instanceof HTMLElement) {
+      onmenu(row, event.currentTarget);
+    }
+  }
+
+  /** A secondary click opens the menu at the pointer. */
+  function openMenuAtPointer(event: MouseEvent): void {
+    if (isGroup) return;
+    event.preventDefault();
+    const { clientX, clientY } = event;
+    onmenu(row, {
+      getBoundingClientRect: () => new DOMRect(clientX, clientY, 0, 0),
+    });
   }
 </script>
 
@@ -85,6 +109,7 @@
   ]}
   onclick={() => element !== undefined && onactivate(row, element)}
   onfocus={() => onfocus(row)}
+  oncontextmenu={openMenuAtPointer}
 >
   <div class="flex min-w-0 items-stretch gap-1.5">
     {#each { length: guideCount }, guide (guide)}
@@ -139,6 +164,8 @@
             >needs you</span
           >
         {/if}
+      {:else if renameField !== undefined}
+        {@render renameField()}
       {:else}
         <span class={["truncate", isGroup ? "text-mut" : "font-medium"]}
           >{row.name}</span
@@ -154,6 +181,7 @@
       {#if !isGroup}
         <span
           aria-hidden="true"
+          onclick={openMenuFromSign}
           class={[
             "ml-auto shrink-0 text-mut opacity-0 group-hover:opacity-100",
             (isFocused || isSelected) && "opacity-100",

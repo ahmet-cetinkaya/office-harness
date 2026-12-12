@@ -13,15 +13,24 @@
   interface Props {
     projects: Project[];
     isBusy: boolean;
+    /** The project a row's New team fills in (0040/FR-004). */
+    initialProjectId?: string | null;
     onsubmit: (team: NewTeam) => Promise<FailureText>;
     onclose: () => void;
   }
 
-  let { projects, isBusy, onsubmit, onclose }: Props = $props();
+  let {
+    projects,
+    isBusy,
+    initialProjectId = null,
+    onsubmit,
+    onclose,
+  }: Props = $props();
 
   const NO_PROJECT = "";
   let name = $state("");
-  let projectId = $state(NO_PROJECT);
+  // svelte-ignore state_referenced_locally
+  let projectId = $state(initialProjectId ?? NO_PROJECT);
   let leadName = $state("");
   let leadCommand = $state("");
   let failure = $state<FailureText>(null);

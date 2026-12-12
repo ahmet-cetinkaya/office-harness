@@ -1,14 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import Announcer from "$shared/ui/announcer.svelte";
   import Button from "$shared/ui/button.svelte";
-  import { AgentFormDialog, ConfirmDialog, listStatusText } from "../../agent";
-  import {
-    HierarchyAgentDialog,
-    TeamFormDialog,
-    type HierarchyController,
-    type HierarchyTree,
-  } from "../../hierarchy";
+  import { listStatusText } from "../../agent";
+  import type { HierarchyController, HierarchyTree } from "../../hierarchy";
   import type { NeedsYouItem } from "../../needs-you";
   import { effectiveChoice, type PanelStore } from "../../panel";
   import {
@@ -17,6 +13,9 @@
     type SelectedPlace,
   } from "../models/organization-tree";
   import { countsText } from "../models/row-text";
+  import { renamePlace } from "../state/rename-place";
+  import PlaceDialogs, { type PlaceRequest } from "./place-dialogs.svelte";
+  import RenameField from "./rename-field.svelte";
 
   interface Props {
     place: SelectedPlace;
@@ -38,7 +37,6 @@
   const TREE_TAB_STOP = '[role="tree"] [role="treeitem"][tabindex="0"]';
 
   const office = $derived(store.office.snapshot);
-  const controller = $derived(store.office.controller);
   const project = $derived(
     place.kind === "project"
       ? (office.projects.find((known) => known.id === place.id) ?? null)
@@ -101,30 +99,28 @@
     });
   });
 
-  let isCreatingAgent = $state(false);
-  let isCreatingTeam = $state(false);
-  let isCreatingMember = $state(false);
-  let isDeletingProject = $state(false);
-  let isHierarchyBusy = $state(false);
+  /** The add or delete dialog that is open, if any. */
+  let placeRequest = $state<PlaceRequest | null>(null);
 
-  async function submitHierarchyCreate(
-    work: () => Promise<string | null>,
-    close: () => void,
-  ): Promise<string | null> {
-    isHierarchyBusy = true;
-    try {
-      const failure = await work();
-      if (failure === null) close();
-      return failure;
-    } finally {
-      isHierarchyBusy = false;
-    }
+  let announcement = $state<string | null>(null);
+  let announcementCount = $state(0);
+  function announce(text: string): void {
+    announcement = text;
+    announcementCount += 1;
   }
 
-  function deleteProject(): void {
-    isDeletingProject = false;
-    if (project !== null) void controller.deleteProject(project.id);
+  // The rename of FR-005 in the detail region; Rename takes focus back.
+  let isRenaming = $state(false);
+  let renameButton = $state<HTMLButtonElement | null>(null);
+
+  function closeRename(savedName: string | null): void {
+    isRenaming = false;
+    void tick().then(() => renameButton?.focus());
+    if (savedName !== null) announce(`Renamed to ${savedName}.`);
   }
+
+  const placeName = $derived(team?.name ?? project?.name ?? "");
+  const projectIdOfPlace = $derived(project?.id ?? team?.project_id ?? null);
 </script>
 
 <section aria-labelledby={HEADING_ID} class="flex flex-col">
@@ -156,7 +152,19 @@
     </h2>
     <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 p-3 text-ui">
       <dt class={LABEL_CLASS}>Name</dt>
-      <dd>{team?.name ?? project?.name}</dd>
+      <dd class="flex min-w-0">
+        {#if isRenaming}
+          <RenameField
+            label={`New name for ${place.kind} ${placeName}`}
+            currentName={placeName}
+            rename={(name, expectedName) =>
+              renamePlace(place, name, expectedName, store, hierarchy)}
+            onclose={closeRename}
+          />
+        {:else}
+          {placeName}
+        {/if}
+      </dd>
       {#if team !== null}
         <dt class={LABEL_CLASS}>Project</dt>
         <dd>{projectNameOf(team.project_id)}</dd>
@@ -188,29 +196,64 @@
         <Button
           variant="secondary"
           size="compact"
-          onclick={() => (isCreatingMember = true)}
+          onclick={() =>
+            (placeRequest = { kind: "new_member", teamId: team.id })}
         >
           New member
         </Button>
-      {:else}
+      {:else if project !== null}
         <Button
           variant="secondary"
           size="compact"
-          onclick={() => (isCreatingTeam = true)}
+          onclick={() =>
+            (placeRequest = { kind: "new_team", projectId: project.id })}
         >
           New team
         </Button>
         <Button
           variant="secondary"
           size="compact"
-          onclick={() => (isCreatingAgent = true)}
+          onclick={() =>
+            (placeRequest = { kind: "new_agent", projectId: project.id })}
         >
           New agent
         </Button>
+      {/if}
+      <Button
+        variant="secondary"
+        size="compact"
+        onclick={() =>
+          (placeRequest = {
+            kind: "from_template",
+            projectId: projectIdOfPlace,
+            teamId: team?.id ?? null,
+          })}
+      >
+        From template
+      </Button>
+      <Button
+        bind:element={renameButton}
+        variant="secondary"
+        size="compact"
+        onclick={() => (isRenaming = true)}
+      >
+        Rename
+      </Button>
+      {#if team !== null}
         <Button
           variant="outline-danger"
           size="compact"
-          onclick={() => (isDeletingProject = true)}
+          onclick={() =>
+            (placeRequest = { kind: "delete_team", teamId: team.id })}
+        >
+          Delete team
+        </Button>
+      {:else if project !== null}
+        <Button
+          variant="outline-danger"
+          size="compact"
+          onclick={() =>
+            (placeRequest = { kind: "delete_project", projectId: project.id })}
         >
           Delete project
         </Button>
@@ -219,51 +262,14 @@
   {/if}
 </section>
 
-{#if isCreatingAgent}
-  <AgentFormDialog
-    projects={office.projects}
-    isBusy={office.isBusy}
-    initialProjectId={project?.id ?? null}
-    onsubmit={controller.createAgent}
-    oncreateproject={controller.createProject}
-    onworktreeinfo={controller.worktreeInfo}
-    onclose={() => (isCreatingAgent = false)}
-  />
-{/if}
-{#if isCreatingTeam}
-  <TeamFormDialog
-    projects={office.projects}
-    isBusy={isHierarchyBusy}
-    onsubmit={(newTeam) =>
-      submitHierarchyCreate(
-        () => hierarchy.createTeam(newTeam),
-        () => (isCreatingTeam = false),
-      )}
-    onclose={() => (isCreatingTeam = false)}
-  />
-{/if}
-{#if isCreatingMember && team !== null}
-  <HierarchyAgentDialog
-    subject={`New member of team ${team.name}`}
-    isBusy={isHierarchyBusy}
-    onsubmit={(agent) =>
-      submitHierarchyCreate(
-        () => hierarchy.createMember(agent, team.lead.id),
-        () => (isCreatingMember = false),
-      )}
-    onworktreeinfo={hierarchy.worktreeInfo}
-    onclose={() => (isCreatingMember = false)}
-  />
-{/if}
-{#if isDeletingProject && project !== null}
-  <ConfirmDialog
-    text={{
-      title: `Delete project ${project.name}?`,
-      body: "The server refuses this while an agent or a team still uses the project, and names them.",
-      confirmLabel: "Delete project",
-      isDestructive: true,
-    }}
-    onconfirm={deleteProject}
-    oncancel={() => (isDeletingProject = false)}
+<Announcer {announcement} count={announcementCount} />
+{#if placeRequest !== null}
+  <PlaceDialogs
+    request={placeRequest}
+    {store}
+    {hierarchy}
+    {tree}
+    onannounce={announce}
+    onclose={() => (placeRequest = null)}
   />
 {/if}

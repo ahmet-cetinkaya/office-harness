@@ -66,6 +66,12 @@ export function fieldFailures(error: CoreRequestError): FieldFailure[] {
   return Array.isArray(error.fields) ? error.fields.filter(isFieldFailure) : [];
 }
 
+/** The reason to show for a refusal: the first failing field's message,
+ * which names the rule, else the error's own message. */
+export function reasonText(error: CoreRequestError): string {
+  return fieldFailures(error)[0]?.message ?? error.message;
+}
+
 /** The card the office keeps now, from a `conflict` answer, or undefined when
  * the answer carries none. The caller reads the card with its own model. */
 export function conflictCurrent(

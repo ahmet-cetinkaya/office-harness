@@ -45,7 +45,14 @@ const ROWS: Row[] = [
 ];
 
 function press(key: string, modifiers: Partial<KeyboardEvent> = {}) {
-  return { key, ctrlKey: false, metaKey: false, altKey: false, ...modifiers };
+  return {
+    key,
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    ...modifiers,
+  };
 }
 
 const at = (key: string, index: number) =>
@@ -96,5 +103,28 @@ describe("organization tree keys (FR-008)", () => {
       kind: "none",
     });
     expect(at("F5", 0)).toEqual({ kind: "none" });
+  });
+
+  test("starts a rename with F2 on a project or team row only (FR-005)", () => {
+    expect(at("F2", 0)).toEqual({ kind: "rename", row: ROWS[0] });
+    expect(at("F2", 1)).toEqual({ kind: "rename", row: ROWS[1] });
+    expect(at("F2", 2)).toEqual({ kind: "none" });
+    expect(at("F2", 3)).toEqual({ kind: "none" });
+  });
+
+  test("asks the remove question with Delete on any row but a group", () => {
+    expect(at("Delete", 3)).toEqual({ kind: "remove", row: ROWS[3] });
+    expect(at("Delete", 1)).toEqual({ kind: "remove", row: ROWS[1] });
+    expect(at("Delete", 2)).toEqual({ kind: "none" });
+  });
+
+  test("opens the row menu with Shift+F10 and the Menu key (FR-007)", () => {
+    expect(at("ContextMenu", 3)).toEqual({ kind: "menu", row: ROWS[3] });
+    expect(treeKeyAction(press("F10", { shiftKey: true }), ROWS, 0)).toEqual({
+      kind: "menu",
+      row: ROWS[0],
+    });
+    expect(at("F10", 0)).toEqual({ kind: "none" });
+    expect(at("ContextMenu", 2)).toEqual({ kind: "none" });
   });
 });

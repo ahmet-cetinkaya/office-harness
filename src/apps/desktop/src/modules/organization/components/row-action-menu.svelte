@@ -1,0 +1,71 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!--
+  The action menu of one tree row (FR-007). It opens at the row for the keys
+  and the menu sign, and at the pointer for a secondary click, so one menu
+  serves the three ways in. The view hands focus back when it closes.
+-->
+<script lang="ts">
+  import * as DropdownMenu from "$shared/ui/dropdown-menu";
+  import type {
+    MenuAnchor,
+    RowAction,
+    RowActionId,
+  } from "../models/row-actions";
+
+  interface Props {
+    /** The accessible name of the menu, such as "Actions for team Web". */
+    label: string;
+    actions: readonly RowAction[];
+    anchor: MenuAnchor;
+    onpick: (id: RowActionId) => void;
+    /** Called once the menu closed; `isPicked` is false for Escape or a
+     * click outside. */
+    onclose: (isPicked: boolean) => void;
+  }
+
+  let { label, actions, anchor, onpick, onclose }: Props = $props();
+
+  let isOpen = $state(true);
+  let isPicked = false;
+  let content = $state<HTMLElement | null>(null);
+
+  // The menu opens from a row, not from a trigger, so its first item takes
+  // focus here, as a menu opened by a key does (WAI-ARIA menu pattern).
+  function focusFirstItem(event: Event): void {
+    event.preventDefault();
+    content?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }
+
+  function pick(id: RowActionId): void {
+    isPicked = true;
+    onpick(id);
+  }
+</script>
+
+<DropdownMenu.Root
+  bind:open={isOpen}
+  onOpenChange={(open) => {
+    if (!open) onclose(isPicked);
+  }}
+>
+  <DropdownMenu.Content
+    bind:ref={content}
+    aria-label={label}
+    customAnchor={anchor}
+    align="start"
+    onOpenAutoFocus={focusFirstItem}
+    onCloseAutoFocus={(event) => event.preventDefault()}
+  >
+    {#each actions as action, index (action.id)}
+      {#if index > 0 && actions[index - 1].group !== action.group}
+        <DropdownMenu.Separator />
+      {/if}
+      <DropdownMenu.Item
+        isDanger={action.isDanger}
+        onSelect={() => pick(action.id)}
+      >
+        {action.label}
+      </DropdownMenu.Item>
+    {/each}
+  </DropdownMenu.Content>
+</DropdownMenu.Root>

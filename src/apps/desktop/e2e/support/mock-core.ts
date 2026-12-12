@@ -349,6 +349,8 @@ declare global {
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
       /** Another window edits the schedule's text: its version rises and its event is sent. */
       changeScheduleElsewhere(scheduleId: string): void;
+      /** Another window renames a team: the tree changes and its event is sent. */
+      renameTeamElsewhere(teamId: string, name: string): void;
       /** The faked board: what a person's other window does, and the next outcomes. */
       board: {
         /** The cards now held, in board order, with their notes. */
@@ -704,6 +706,24 @@ export async function installMockCore(
       throw fields === undefined
         ? { code, message }
         : { code, message, fields };
+    };
+    /** The name rule of a rename (0040/FR-005): 1 to 64 characters after
+     * the trim, unique without regard to case. */
+    const refuseTakenName = (
+      name: string,
+      otherNames: string[],
+      takenMessage: string,
+    ): void => {
+      const failure = (rule: string, message: string): never =>
+        refuse("invalid", message, [{ field: "name", rule, message }]);
+      if (name === "") failure("empty", "the name must not be empty");
+      if ([...name].length > 64) {
+        failure("too_long", "the name must be at most 64 characters");
+      }
+      const key = name.toLowerCase();
+      if (otherNames.some((other) => other.toLowerCase() === key)) {
+        failure("taken", takenMessage);
+      }
     };
     /** One new notification row, as the bridge makes it, with its event. */
     const createNotification = (
@@ -2136,12 +2156,56 @@ export async function installMockCore(
           });
           return project;
         }
-        case "project.delete": {
-          const inUse = office.agents.filter(
-            (agent) => agent.project_id === fields.project_id,
+        case "project.rename": {
+          const project = office.projects.find(
+            (known) => known.id === fields.project_id,
           );
-          if (inUse.length > 0) {
-            refuse("conflict", `agents still use it: ${inUse[0].name}`);
+          if (project === undefined) {
+            return refuse("not_found", "not found: the project does not exist");
+          }
+          const name = String(fields.name ?? "").trim();
+          refuseTakenName(
+            name,
+            office.projects
+              .filter((known) => known !== project)
+              .map((known) => known.name),
+            `project name ${name} is already used`,
+          );
+          if (project.name !== fields.expected_name) {
+            refuse("conflict", `the project is now named ${project.name}`);
+          }
+          project.name = name;
+          pushEvent({
+            type: "project.changed",
+            cause: "renamed",
+            project_id: project.id,
+          });
+          return project;
+        }
+        case "project.delete": {
+          const usingAgents = office.agents
+            .filter((agent) => agent.project_id === fields.project_id)
+            .map((agent) => agent.name);
+          const usingTeams = treeOf()
+            .teams.filter((team) => team.project_id === fields.project_id)
+            .map((team) => team.name);
+          if (usingAgents.length > 0 || usingTeams.length > 0) {
+            const users = [
+              ["agents", usingAgents],
+              ["teams", usingTeams],
+            ]
+              .filter(([, names]) => names.length > 0)
+              .map(
+                ([kind, names]) =>
+                  `the ${kind} ${(names as string[]).join(", ")}`,
+              );
+            const project = office.projects.find(
+              (known) => known.id === fields.project_id,
+            );
+            refuse(
+              "conflict",
+              `project ${project?.name} is still used by ${users.join(" and ")}`,
+            );
           }
           office.projects = office.projects.filter(
             (project) => project.id !== fields.project_id,
@@ -2205,6 +2269,27 @@ export async function installMockCore(
             name: team.name,
             lead_agent_id: leadAgent.id,
           };
+        }
+        case "team.rename": {
+          const tree = treeOf();
+          const team = tree.teams.find((known) => known.id === fields.team_id);
+          if (team === undefined) {
+            return refuse("not_found", "not found: the team does not exist");
+          }
+          const name = String(fields.name ?? "").trim();
+          refuseTakenName(
+            name,
+            tree.teams
+              .filter((known) => known !== team)
+              .map((known) => known.name),
+            `a team named ${name} already exists`,
+          );
+          if (team.name !== fields.expected_name) {
+            refuse("conflict", `the team is now named ${team.name}`);
+          }
+          team.name = name;
+          pushEvent({ type: "hierarchy.changed", cause: "team.renamed" });
+          return { id: team.id, name: team.name };
         }
         case "team.delete": {
           if (fields.confirm !== true) {
@@ -3802,6 +3887,12 @@ export async function installMockCore(
           schedule.text = "edited in another window";
           recordScheduleChange(schedule, "edited", ["text"]);
           pushEvent({ type: "schedule.changed", schedule });
+        },
+        renameTeamElsewhere: (teamId: string, name: string) => {
+          const team = treeOf().teams.find((known) => known.id === teamId);
+          if (team === undefined) return;
+          team.name = name;
+          pushEvent({ type: "hierarchy.changed", cause: "team.renamed" });
         },
         pushAgentLine,
         pushNotificationCreated,

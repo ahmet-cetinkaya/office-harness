@@ -333,7 +333,6 @@
       onopen={openFrom("row")}
       onselect={actions.select}
       onselectplace={selectPlace}
-      oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
       onannounce={announce}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />

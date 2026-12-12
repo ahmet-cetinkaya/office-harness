@@ -69,6 +69,25 @@ export function createHierarchyService(client: CoreClient) {
     createTeam: async (input: NewTeam): Promise<string> =>
       readTeamAnswer(await send("team.create", { ...input })),
 
+    /** Renames a team; `expectedName` is the name the field opened with,
+     * so a rename from another window answers `conflict` (0040/FR-005). */
+    renameTeam: async (
+      teamId: string,
+      name: string,
+      expectedName: string,
+    ): Promise<void> => {
+      await send("team.rename", {
+        team_id: teamId,
+        name,
+        expected_name: expectedName,
+      });
+    },
+
+    /** Deletes a team; its agents keep running without a team (0040/FR-007). */
+    deleteTeam: async (teamId: string): Promise<void> => {
+      await send("team.delete", { team_id: teamId, confirm: true });
+    },
+
     /** The agents that sit below this one (FR-006, FR-007). */
     countDescendants: async (agentId: string): Promise<number> => {
       const answer = await send("hierarchy.descendants", {

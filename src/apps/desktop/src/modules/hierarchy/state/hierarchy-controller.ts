@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  reasonText,
   toCoreRequestError,
   type CoreClient,
   type ServerEvent,
@@ -77,13 +78,21 @@ export function createHierarchyController(client: CoreClient) {
     }
   }
 
+  /** The reason a name field shows: the rule the name broke (0040/FR-005). */
+  function describeName(rejection: unknown): string {
+    return reasonText(toCoreRequestError(rejection)) || REQUEST_FAILED;
+  }
+
   /** Runs one form request, which shows the failure itself (FR-003). */
-  async function submit(work: () => Promise<unknown>): Promise<FailureText> {
+  async function submit(
+    work: () => Promise<unknown>,
+    explain: (rejection: unknown) => string = describe,
+  ): Promise<FailureText> {
     try {
       await work();
       return null;
     } catch (rejection) {
-      return describe(rejection);
+      return explain(rejection);
     }
   }
 
@@ -138,6 +147,21 @@ export function createHierarchyController(client: CoreClient) {
     /** Creates a team with its lead, in one request (FR-002). */
     createTeam: (input: NewTeam): Promise<FailureText> =>
       submit(() => service.createTeam(input)),
+
+    /** Renames a team from its inline field (0040/FR-005). */
+    renameTeam: (
+      teamId: string,
+      name: string,
+      expectedName: string,
+    ): Promise<FailureText> =>
+      submit(
+        () => service.renameTeam(teamId, name, expectedName),
+        describeName,
+      ),
+
+    /** Deletes a team after its question (0040/FR-007). */
+    deleteTeam: (teamId: string): Promise<FailureText> =>
+      submit(() => service.deleteTeam(teamId)),
 
     /** The agents that sit below this one (FR-006, FR-007). */
     countDescendants: (agentId: string): Promise<number> =>

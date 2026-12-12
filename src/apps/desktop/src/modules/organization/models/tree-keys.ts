@@ -17,10 +17,17 @@ export type TreeKeyAction =
   /** Space on an agent, project, or team row makes it the selected item. */
   | { kind: "select"; row: KeyRow }
   | { kind: "typeahead"; text: string }
+  /** F2 on a project or team row starts its inline rename (FR-005). */
+  | { kind: "rename"; row: KeyRow }
+  /** Delete asks the remove question of the row (FR-008). */
+  | { kind: "remove"; row: KeyRow }
+  /** Shift+F10 or the Menu key opens the row action menu (FR-007). */
+  | { kind: "menu"; row: KeyRow }
   | { kind: "none" };
 
 export interface KeyPress {
   key: string;
+  shiftKey: boolean;
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
@@ -62,12 +69,25 @@ export function treeKeyAction(
     case "Enter":
       return enterAction(row);
     case " ":
-      return row.kind === "no_project" || row.kind === "no_team"
-        ? NONE
-        : { kind: "select", row };
+      return isGroup(row) ? NONE : { kind: "select", row };
+    case "F2":
+      return row.kind === "project" || row.kind === "team"
+        ? { kind: "rename", row }
+        : NONE;
+    case "Delete":
+      return isGroup(row) ? NONE : { kind: "remove", row };
+    case "ContextMenu":
+      return isGroup(row) ? NONE : { kind: "menu", row };
+    case "F10":
+      return press.shiftKey && !isGroup(row) ? { kind: "menu", row } : NONE;
     default:
       return isTypeahead(press) ? { kind: "typeahead", text: press.key } : NONE;
   }
+}
+
+/** A No project or No team group: it has no menu and no selection. */
+function isGroup(row: KeyRow): boolean {
+  return row.kind === "no_project" || row.kind === "no_team";
 }
 
 function enterAction(row: KeyRow): TreeKeyAction {
