@@ -17,6 +17,8 @@ const CLOCK_STEP_MS = 250;
 const CLOCK_PAUSE_AHEAD_MS = 1_000;
 /** A second announcement of a text would come within this time. */
 const SECOND_ANNOUNCEMENT_MS = 1_000;
+/** The size of a canvas that no drawing context has sized yet (HTML default). */
+const UNSIZED_CANVAS = { width: 300, height: 150 };
 
 export const sceneCanvas = (page: Page): Locator =>
   page.locator("[data-isometric-building] canvas");
@@ -59,9 +61,23 @@ export function isPlateShown(page: Page, id: string): Promise<boolean> {
   });
 }
 
-/** Loses the drawing context of the scene, as a driver reset does. */
-export function loseSceneContext(page: Page): Promise<void> {
-  return sceneCanvas(page).evaluate((canvas: HTMLCanvasElement) => {
+/**
+ * Loses the drawing context of the scene, as a driver reset does. The canvas
+ * shows before the scene loads, and a context asked for before the scene has
+ * one would be the test's own; the scene sizes its canvas only once it holds
+ * the context, so the test waits for that size first.
+ */
+export async function loseSceneContext(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      sceneCanvas(page).evaluate(
+        (canvas: HTMLCanvasElement, unsized) =>
+          canvas.width !== unsized.width || canvas.height !== unsized.height,
+        UNSIZED_CANVAS,
+      ),
+    )
+    .toBe(true);
+  await sceneCanvas(page).evaluate((canvas: HTMLCanvasElement) => {
     canvas
       .getContext("webgl2")
       ?.getExtension("WEBGL_lose_context")
