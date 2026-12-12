@@ -212,21 +212,51 @@ pub fn apply_place_change<S: BuildHasher>(
     change: &PlaceChange,
     temps: &HashSet<AgentId, S>,
 ) -> Result<(Vec<TreeRow>, Vec<Team>), HierarchyError> {
-    match change {
+    let (mut new_rows, new_teams) = match change {
         PlaceChange::AgentMove { agent, to_team } => {
             let new_rows = move_agent(rows, teams, *agent, *to_team, temps)?;
-            Ok((new_rows, teams.to_vec()))
+            (new_rows, teams.to_vec())
         }
         PlaceChange::TeamMove { team, to_project } => {
             let new_teams = move_team(teams, *team, *to_project)?;
-            Ok((rows.to_vec(), new_teams))
+            (rows.to_vec(), new_teams)
         }
         PlaceChange::LeadChange {
             team,
             new_lead,
             old_lead_stays,
-        } => change_lead(rows, teams, *team, *new_lead, *old_lead_stays, temps),
-        PlaceChange::TeamDelete { team } => delete_team(rows, teams, *team),
+        } => change_lead(rows, teams, *team, *new_lead, *old_lead_stays, temps)?,
+        PlaceChange::TeamDelete { team } => delete_team(rows, teams, *team, temps)?,
+    };
+    temps_follow_parents(&mut new_rows, temps);
+    Ok((new_rows, new_teams))
+}
+
+/// A temp keeps its parent through every change of place and is stored in its
+/// parent's team (0040/A-13), so each temp takes its parent's team after the
+/// change. A temp of a temp follows on the next pass; the passes stop once
+/// nothing changes, which a hand-made cycle of temps also reaches.
+fn temps_follow_parents<S: BuildHasher>(rows: &mut [TreeRow], temps: &HashSet<AgentId, S>) {
+    loop {
+        let mut is_changed = false;
+        for index in 0..rows.len() {
+            if !temps.contains(&rows[index].agent_id) {
+                continue;
+            }
+            let parent_team = rows[index]
+                .parent_agent_id
+                .and_then(|parent| rows.iter().find(|row| row.agent_id == parent))
+                .map(|parent| parent.team_id);
+            if let Some(team_id) = parent_team
+                && rows[index].team_id != team_id
+            {
+                rows[index].team_id = team_id;
+                is_changed = true;
+            }
+        }
+        if !is_changed {
+            return;
+        }
     }
 }
 
@@ -323,7 +353,11 @@ fn change_lead<S: BuildHasher>(
     );
     let members = new_rows
         .iter()
-        .filter(|row| row.team_id == Some(team_id) && row.role == Some(Role::Member))
+        .filter(|row| {
+            row.team_id == Some(team_id)
+                && row.role == Some(Role::Member)
+                && !temps.contains(&row.agent_id)
+        })
         .map(|row| row.agent_id)
         .collect::<Vec<_>>();
     for member in members {
@@ -348,16 +382,17 @@ fn change_lead<S: BuildHasher>(
 
 /// The lead and the members lose their place; each temp keeps its parent
 /// (0040/A-13).
-fn delete_team(
+fn delete_team<S: BuildHasher>(
     rows: &[TreeRow],
     teams: &[Team],
     team_id: TeamId,
+    temps: &HashSet<AgentId, S>,
 ) -> Result<(Vec<TreeRow>, Vec<Team>), HierarchyError> {
     team_of(teams, team_id)?;
     let mut new_rows = rows.to_vec();
     let placed_in_team = rows
         .iter()
-        .filter(|row| row.team_id == Some(team_id))
+        .filter(|row| row.team_id == Some(team_id) && !temps.contains(&row.agent_id))
         .map(|row| row.agent_id)
         .collect::<Vec<_>>();
     for agent_id in placed_in_team {

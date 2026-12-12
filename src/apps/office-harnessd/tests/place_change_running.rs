@@ -19,7 +19,7 @@ use std::time::Duration;
 use agent_infrastructure::persistence::SharedConnection;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
 use hierarchy_application::common::interfaces::HierarchyStore;
-use hierarchy_domain::Role;
+use hierarchy_domain::{Role, TreeRow};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use serde_json::{Value, json};
@@ -681,5 +681,69 @@ async fn a_move_withdraws_what_waited_on_the_old_lead_and_the_next_report_goes_t
         let typed = fs::read(records.join(format!("{name}.typed"))).unwrap_or_default();
         assert_eq!(typed, Vec::<u8>::new(), "{name}");
     }
+    office.serving.stop().await;
+}
+
+/// The stored place of an agent: its role, parent, and team.
+fn stored_row(office: &Office, agent_id: &str) -> TreeRow {
+    let agent_id = agent_id.parse().expect("agent id");
+    store_of(office)
+        .snapshot()
+        .expect("tree")
+        .rows
+        .into_iter()
+        .find(|row| row.agent_id == agent_id)
+        .expect("the agent has a place")
+}
+
+#[tokio::test]
+async fn a_temp_stays_under_its_parent_through_a_lead_change_and_a_team_delete() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let records = office.records_path().to_owned();
+    ceo(&office, &mut client).await;
+    let lead = agent(
+        &office,
+        &mut client,
+        "web-lead",
+        &watched_body(&records, "web-lead"),
+    )
+    .await;
+    let member = agent(&office, &mut client, "member", "sleep 60").await;
+    let team_id = team(&mut client, "Web", &lead).await;
+    place(&office, &member, Role::Member, Some(&lead));
+    client.start(&lead).await;
+    let lead_session = sender_of(&records, "web-lead").await;
+    office.clis.add("helper", "sleep 60");
+    let created = call(
+        &lead_session,
+        "agent.create",
+        &json!({"name": "helper", "command": "helper", "working_folder": office.work_path(),
+               "temp": true, "objective": "check the build"}),
+    )
+    .await;
+    assert_eq!(created["ok"], true, "{created}");
+    let temp = created["result"]["id"]
+        .as_str()
+        .expect("temp id")
+        .to_owned();
+    let temp_place = stored_row(&office, &temp);
+    assert_eq!(
+        temp_place.parent_agent_id,
+        Some(lead.parse().expect("agent id"))
+    );
+
+    change_lead(&mut client, &team_id, &lead, &member).await;
+    assert_eq!(stored_row(&office, &temp), temp_place);
+    ok(
+        &mut client,
+        "team.delete",
+        json!({"team_id": team_id, "confirm": true}),
+    )
+    .await;
+
+    let after_delete = stored_row(&office, &temp);
+    assert_eq!(after_delete.parent_agent_id, temp_place.parent_agent_id);
+    assert_eq!(after_delete.team_id, None);
     office.serving.stop().await;
 }

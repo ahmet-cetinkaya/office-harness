@@ -47,6 +47,16 @@ pub struct PlaceMove {
     pub after: TreeRow,
 }
 
+impl PlaceMove {
+    /// True when the agent got a new role or a new parent, which its action
+    /// record names; a team that changed alone does not count.
+    #[must_use]
+    pub fn changes_role_or_parent(&self) -> bool {
+        self.before.role != self.after.role
+            || self.before.parent_agent_id != self.after.parent_agent_id
+    }
+}
+
 /// What a change of place did, for its answer and its records.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlaceChangeOutcome {
@@ -159,7 +169,13 @@ impl PlaceChangeService {
     /// moved team (0040 D7).
     fn journal(&self, snapshot: &TreeSnapshot, change: &PlaceChange, outcome: &PlaceChangeOutcome) {
         let journal = &self.ports.journal;
-        for moved in &outcome.changed {
+        // A temp that only followed its parent into another team changed
+        // neither role nor parent, so it has no entry (0040 D7).
+        for moved in outcome
+            .changed
+            .iter()
+            .filter(|moved| moved.changes_role_or_parent())
+        {
             let kept = outcome
                 .kept_holds
                 .iter()

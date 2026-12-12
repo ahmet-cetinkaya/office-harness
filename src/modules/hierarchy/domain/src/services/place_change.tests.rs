@@ -76,11 +76,12 @@ fn fixture() -> Fixture {
         row(w_lead, "WLead", Some(Role::Lead), Some(ceo), Some(web_team)),
         row(w1, "W1", Some(Role::Member), Some(w_lead), Some(web_team)),
         row(w2, "W2", Some(Role::Member), Some(w_lead), Some(web_team)),
-        row(t, "T", None, Some(w1), None),
+        // A temp is stored as a member of its parent's team.
+        row(t, "T", Some(Role::Member), Some(w1), Some(web_team)),
         row(a_lead, "ALead", Some(Role::Lead), Some(ceo), Some(api_team)),
         row(a1, "A1", Some(Role::Member), Some(a_lead), Some(api_team)),
         row(u, "U", None, None, None),
-        row(tu, "TU", None, Some(u), None),
+        row(tu, "TU", Some(Role::Member), Some(u), None),
     ];
 
     let teams = vec![
@@ -400,6 +401,53 @@ fn team_delete_keeps_rows_and_temps() {
 
     let rt = new_rows.iter().find(|r| r.agent_id == f.t).unwrap();
     assert_eq!(rt.parent_agent_id, Some(f.w1)); // Temp T keeps parent W1
+    assert_eq!(rt.team_id, None); // and its parent's team, which is gone
+}
+
+#[test]
+fn a_lead_change_keeps_a_temp_under_its_parent_in_the_team() {
+    let f = fixture();
+    let change = PlaceChange::LeadChange {
+        team: f.web_team,
+        new_lead: f.w2,
+        old_lead_stays: true,
+    };
+    let (new_rows, _) = apply_place_change(&f.rows, &f.teams, &change, &f.temps).unwrap();
+
+    let rt = new_rows.iter().find(|r| r.agent_id == f.t).unwrap();
+    assert_eq!(
+        (rt.role, rt.parent_agent_id, rt.team_id),
+        (Some(Role::Member), Some(f.w1), Some(f.web_team))
+    );
+}
+
+#[test]
+fn a_moved_member_takes_its_temp_into_the_new_team() {
+    let f = fixture();
+    let change = PlaceChange::AgentMove {
+        agent: f.w1,
+        to_team: Some(f.api_team),
+    };
+    let (new_rows, _) = apply_place_change(&f.rows, &f.teams, &change, &f.temps).unwrap();
+
+    let rt = new_rows.iter().find(|r| r.agent_id == f.t).unwrap();
+    assert_eq!(
+        (rt.parent_agent_id, rt.team_id),
+        (Some(f.w1), Some(f.api_team))
+    );
+}
+
+#[test]
+fn a_member_moved_to_no_team_takes_its_temp_out_of_the_team() {
+    let f = fixture();
+    let change = PlaceChange::AgentMove {
+        agent: f.w1,
+        to_team: None,
+    };
+    let (new_rows, _) = apply_place_change(&f.rows, &f.teams, &change, &f.temps).unwrap();
+
+    let rt = new_rows.iter().find(|r| r.agent_id == f.t).unwrap();
+    assert_eq!((rt.parent_agent_id, rt.team_id), (Some(f.w1), None));
 }
 
 #[test]

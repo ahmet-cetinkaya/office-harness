@@ -67,7 +67,8 @@ fn stored_team(id: u128, name: &str, project_id: u128, lead: u128) -> Team {
 }
 
 /// A CEO; the team web with its lead, two members, and a temp under the
-/// first member; the team api with its lead; one agent without a place.
+/// first member (stored, like every temp, as a member of its parent's
+/// team); the team api with its lead; one agent without a place.
 fn office() -> TreeSnapshot {
     TreeSnapshot {
         rows: vec![
@@ -75,7 +76,7 @@ fn office() -> TreeSnapshot {
             row(WEB_LEAD, Some(Role::Lead), Some(CEO), Some(WEB)),
             row(WEB_MEMBER, Some(Role::Member), Some(WEB_LEAD), Some(WEB)),
             row(WEB_OTHER, Some(Role::Member), Some(WEB_LEAD), Some(WEB)),
-            row(TEMP, None, Some(WEB_MEMBER), None),
+            row(TEMP, Some(Role::Member), Some(WEB_MEMBER), Some(WEB)),
             row(API_LEAD, Some(Role::Lead), Some(CEO), Some(API)),
             row(LOOSE, None, None, None),
         ],
@@ -371,12 +372,16 @@ fn an_agent_move_places_the_member_under_the_new_lead_and_keeps_its_temp() {
         f.office.row(WEB_MEMBER),
         row(WEB_MEMBER, Some(Role::Member), Some(API_LEAD), Some(API))
     );
-    assert_eq!(f.office.row(TEMP), row(TEMP, None, Some(WEB_MEMBER), None));
-    assert_eq!(outcome.changed.len(), 1);
+    assert_eq!(
+        f.office.row(TEMP),
+        row(TEMP, Some(Role::Member), Some(WEB_MEMBER), Some(API))
+    );
+    assert_eq!(outcome.changed.len(), 2);
     assert_eq!(
         outcome.changed[0].before,
         row(WEB_MEMBER, Some(Role::Member), Some(WEB_LEAD), Some(WEB))
     );
+    assert_eq!(outcome.changed[1].after, f.office.row(TEMP));
 }
 
 #[test]
@@ -435,7 +440,7 @@ fn an_agent_move_of_a_lead_the_ceo_or_a_temp_is_refused() {
     let refusals = [
         (WEB_LEAD, Some(WEB), Some(Role::Lead)),
         (CEO, None, Some(Role::Ceo)),
-        (TEMP, None, None),
+        (TEMP, Some(WEB), Some(Role::Member)),
     ]
     .map(|(agent_id, expected_team, expected_role)| {
         f.service.handle(PlaceChangeRequest::AgentMove {
@@ -570,7 +575,10 @@ fn a_lead_change_puts_the_members_and_the_staying_old_lead_under_the_new_lead() 
         f.office.row(WEB_OTHER),
         row(WEB_OTHER, Some(Role::Member), new_lead, Some(WEB))
     );
-    assert_eq!(f.office.row(TEMP), row(TEMP, None, Some(WEB_MEMBER), None));
+    assert_eq!(
+        f.office.row(TEMP),
+        row(TEMP, Some(Role::Member), Some(WEB_MEMBER), Some(WEB))
+    );
     assert_eq!(f.office.tree().teams[0].lead_agent_id(), agent(WEB_MEMBER));
 }
 
@@ -615,7 +623,10 @@ fn a_team_delete_unplaces_the_lead_and_the_members_and_keeps_the_temp_under_its_
     for unplaced in [WEB_LEAD, WEB_MEMBER, WEB_OTHER] {
         assert_eq!(f.office.row(unplaced), row(unplaced, None, None, None));
     }
-    assert_eq!(f.office.row(TEMP), row(TEMP, None, Some(WEB_MEMBER), None));
+    assert_eq!(
+        f.office.row(TEMP),
+        row(TEMP, Some(Role::Member), Some(WEB_MEMBER), None)
+    );
     assert_eq!(f.office.writes()[0].deleted_team, Some(team(WEB)));
     assert_eq!(f.office.tree().teams.len(), 1);
 }
