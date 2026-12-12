@@ -26,9 +26,7 @@ impl From<PersistenceError> for PortError {
         match error {
             PersistenceError::Duplicate { what } => Self::Duplicate { what },
             PersistenceError::NotFound { what } => Self::NotFound { what },
-            PersistenceError::ProjectInUse { project, agents } => {
-                Self::ProjectInUse { project, agents }
-            }
+            PersistenceError::ProjectInUse(in_use) => Self::ProjectInUse(in_use),
             PersistenceError::Invalid(_)
             | PersistenceError::InvalidAgentId(_)
             | PersistenceError::InvalidProjectId(_)
@@ -96,8 +94,8 @@ impl ProjectStore for ProjectRepository {
         Ok(Self::list(self)?)
     }
 
-    fn delete(&self, id: ProjectId) -> Result<(), PortError> {
-        Ok(Self::delete(self, id)?)
+    fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError> {
+        Ok(Self::delete(self, id, team_names)?)
     }
 }
 

@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use agent_application::common::errors::ProjectInUse;
 use agent_domain::entities::Project;
 use agent_domain::value_objects::{DisplayName, ProjectId};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
@@ -93,20 +94,21 @@ impl ProjectRepository {
         })
     }
 
-    /// Deletes the project unless agents still use it.
+    /// Deletes the project unless agents or teams still use it.
     ///
     /// # Errors
-    /// `ProjectInUse` naming those agents, or `NotFound`.
-    pub fn delete(&self, id: ProjectId) -> Result<(), PersistenceError> {
+    /// `ProjectInUse` naming those agents and teams, or `NotFound`.
+    pub fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PersistenceError> {
         self.connection.with(|connection| {
             let transaction = connection.transaction()?;
             let name = project_name(&transaction, id)?;
             let agents = agent_names_using(&transaction, id)?;
-            if !agents.is_empty() {
-                return Err(PersistenceError::ProjectInUse {
+            if !agents.is_empty() || !team_names.is_empty() {
+                return Err(PersistenceError::ProjectInUse(ProjectInUse {
                     project: name,
                     agents,
-                });
+                    teams: team_names.to_vec(),
+                }));
             }
             transaction.execute("DELETE FROM agent_projects WHERE id = ?1", [id.to_string()])?;
             Ok(transaction.commit()?)

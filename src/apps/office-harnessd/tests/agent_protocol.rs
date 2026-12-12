@@ -395,6 +395,51 @@ async fn a_project_in_use_cannot_be_deleted_and_the_refusal_names_its_agents() {
 }
 
 #[tokio::test]
+async fn a_project_used_by_a_team_cannot_be_deleted_and_the_refusal_names_the_team() {
+    let office = Office::open().await;
+    office.clis.add("fake-cli", "echo up; sleep 30");
+    let mut client = office.client().await;
+    let project = call(
+        &mut client,
+        1,
+        "project.create",
+        json!({"name": "Docs", "folder": office.work_path()}),
+    )
+    .await;
+    let project_id = project["result"]["id"].as_str().expect("id").to_owned();
+
+    let team = call(
+        &mut client,
+        2,
+        "team.create",
+        json!({
+            "name": "Web",
+            "project_id": project_id,
+            "lead": {"name": "Lea", "command": "fake-cli", "working_folder": office.work_path()}
+        }),
+    )
+    .await;
+    assert_eq!(team["ok"], true, "{team}");
+
+    let refused = call(
+        &mut client,
+        3,
+        "project.delete",
+        json!({"project_id": project_id}),
+    )
+    .await;
+
+    assert_eq!(
+        error_text(&refused),
+        (
+            "conflict",
+            "project Docs is still used by the agents Lea and the teams Web"
+        )
+    );
+    office.serving.stop().await;
+}
+
+#[tokio::test]
 async fn settings_are_read_and_changed_and_bad_ones_name_the_setting() {
     let office = Office::open().await;
     let mut client = office.client().await;

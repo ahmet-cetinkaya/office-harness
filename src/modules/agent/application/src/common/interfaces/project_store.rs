@@ -20,7 +20,7 @@ pub trait ProjectStore: Send + Sync {
     fn list(&self) -> Result<Vec<Project>, PortError>;
 
     /// # Errors
-    /// `ProjectInUse`, naming the agents, when agents still use the project,
+    /// `ProjectInUse`, naming the agents and teams, when agents or teams still use the project,
     /// and `NotFound` when it does not exist.
-    fn delete(&self, id: ProjectId) -> Result<(), PortError>;
+    fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError>;
 }

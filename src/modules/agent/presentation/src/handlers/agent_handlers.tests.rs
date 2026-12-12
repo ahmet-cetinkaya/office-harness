@@ -162,7 +162,7 @@ impl ProjectStore for FakeProjects {
         never_called()
     }
 
-    fn delete(&self, _id: ProjectId) -> Result<(), PortError> {
+    fn delete(&self, _id: ProjectId, _team_names: &[String]) -> Result<(), PortError> {
         never_called()
     }
 }

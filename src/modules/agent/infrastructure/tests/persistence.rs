@@ -339,14 +339,17 @@ fn deleting_a_project_in_use_is_refused_and_names_the_agents() {
     let agent = agent_named(&office, "Ana", Some(project.id));
     office.agents.insert(&agent).expect("agent");
 
-    let error = office.projects.delete(project.id).expect_err("in use");
+    let error = office.projects.delete(project.id, &[]).expect_err("in use");
 
     assert_eq!(
         error.to_string(),
         "project Website is still used by the agents Ana"
     );
     office.agents.delete(agent.id).expect("delete agent");
-    office.projects.delete(project.id).expect("delete project");
+    office
+        .projects
+        .delete(project.id, &[])
+        .expect("delete project");
     assert!(office.projects.find(project.id).expect("find").is_none());
 }
 

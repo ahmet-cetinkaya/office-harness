@@ -41,7 +41,7 @@ use super::{
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
-    StatusHookFiles, SystemClock,
+    ProjectTeamsBridge, StatusHookFiles, SystemClock,
 };
 use crate::config::Config;
 use crate::server::EventHub;
@@ -246,6 +246,11 @@ pub fn start_with(
         &notification_bridge,
         &needs_you_bridge,
     )?;
+    agent
+        .project_teams
+        .connect(Arc::new(ProjectTeamsBridge::new(Arc::clone(
+            &hierarchy.tree,
+        ))));
     let template = build_template_services(
         &connection,
         Arc::clone(&agent_bridge_store),

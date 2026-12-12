@@ -28,7 +28,7 @@ use crate::commands::start_agent::StartAgentHandler;
 use crate::commands::start_new_task::StartNewTaskHandler;
 use crate::commands::stop_agent::StopAgentHandler;
 use crate::common::action_journal::ActionJournal;
-use crate::common::errors::{PortError, TerminalHostError};
+use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
     FailureReporter, ProcessProbe, ProjectStore, SessionProcessStore, SessionStore,
@@ -210,7 +210,7 @@ impl ProjectStore for MemoryProjects {
         Ok(self.all())
     }
 
-    fn delete(&self, id: ProjectId) -> Result<(), PortError> {
+    fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError> {
         let users: Vec<String> = self
             .agents
             .all()
@@ -226,11 +226,12 @@ impl ProjectStore for MemoryProjects {
             .ok_or_else(|| PortError::NotFound {
                 what: format!("project {id}"),
             })?;
-        if !users.is_empty() {
-            return Err(PortError::ProjectInUse {
+        if !users.is_empty() || !team_names.is_empty() {
+            return Err(PortError::ProjectInUse(ProjectInUse {
                 project: name,
                 agents: users,
-            });
+                teams: team_names.to_vec(),
+            }));
         }
         projects.retain(|project| project.id != id);
         Ok(())

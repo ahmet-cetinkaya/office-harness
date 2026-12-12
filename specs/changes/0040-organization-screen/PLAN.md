@@ -128,7 +128,7 @@ Depends on: T5.
 `ActionKind::PlaceChange` (wire `place_change`), the bridge mapping, the detail text (D7), `hold` records for kept holds; host routes for the new requests; `forget_removed_targets` runs after them (it does through `hierarchy.changed`). **Accept:** host tests: one `place_change` entry per changed agent with the person as actor; a kept hold has a `hold` entry and shows in `hold.list`; an agent session's `agent.move`, `team.move`, `team.change_lead`, `team.rename`, `project.rename` are refused and recorded (PB-3).
 Depends on: T6, T2.
 
-#### T8: Project delete refusal names teams
+#### T8: Project delete refusal names teams (done)
 
 Host composes the refusal (D8). **Accept:** a project used by 2 agents and 1 team is refused with all 3 names; nothing changes.
 Depends on: T1.
