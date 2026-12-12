@@ -43,10 +43,10 @@ test("a busy server is shown as busy and the app retries on its own", async ({
 
 test("the connected state shows the office shell", async ({ page }) => {
   await openWith(page, { initialState: { status: "connected" } });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 
   await expect(
-    page.getByRole("heading", { name: "Agents", level: 1 }),
+    page.getByRole("heading", { name: "Organization", level: 1 }),
   ).toBeVisible();
   await expectNoAccessibilityViolations(page);
 });
@@ -68,10 +68,10 @@ test.describe("not reachable", () => {
 
     await page.getByRole("button", { name: "Start server" }).focus();
     await page.keyboard.press("Enter");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
 
     await expect(
-      page.getByRole("heading", { name: "Agents", level: 1 }),
+      page.getByRole("heading", { name: "Organization", level: 1 }),
     ).toBeVisible();
   });
 

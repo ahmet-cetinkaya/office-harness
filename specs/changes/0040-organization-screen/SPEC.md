@@ -356,3 +356,4 @@ None as a whole requirement. The Agents view and the Team view go with MODIFIED 
 ## Deviations
 
 - 2026-12-12, MODIFIED 0031/FR-001: the navigation has no Safety row. The Safety view was removed after this spec was approved (the hold switch moved to Settings), so the bottom rows are Notifications, Settings, and About. Owner decision: the Organization work does not add the Safety view again.
+- 2026-12-12, MODIFIED 0031/SC-001 and 0033/SC-004: with no Safety row, the window has 10 middle views, not 11. The tests count 10 of 10 views. This follows from the owner decision above.

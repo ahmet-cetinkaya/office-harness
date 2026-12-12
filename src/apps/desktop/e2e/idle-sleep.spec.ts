@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { navigationRow, openView, openAgentTab } from "./support/navigation";
+import { agentTreeRowWithStatus } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const AGENT_ID = "11111111-2222-4333-8444-555555555555";
@@ -42,7 +43,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("button", { name: "New agent" }).first(),
   ).toBeVisible();
@@ -53,7 +54,7 @@ async function openAsleepTerminal(
   office: OfficeSeed = {},
 ): Promise<void> {
   await openPanel(page, office);
-  await page.getByRole("button", { name: "Ada, asleep" }).click();
+  await agentTreeRowWithStatus(page, "Ada", "asleep").click();
   // Below the fold, xterm pauses its rendering.
   await page.locator(".xterm").scrollIntoViewIfNeeded();
   await expect(page.locator(RENDERED_ROWS)).toContainText(LAST_OUTPUT);
@@ -112,7 +113,7 @@ test.describe("idle sleep setting", () => {
 
     await expect(section.getByText("Idle sleep was saved.")).toBeVisible();
     expect(await idleSleepWrites(page)).toEqual(["30"]);
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     const again = await openSection(page);
     await expect(again.getByRole("switch")).toBeChecked();
     await expect(again.getByLabel("Idle time in minutes")).toHaveValue("30");
@@ -128,7 +129,7 @@ test.describe("idle sleep setting", () => {
     await section.getByRole("button", { name: "Save" }).click();
     await expect(section.getByText("Idle sleep was saved.")).toBeVisible();
 
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     section = await openSection(page);
     const minutes = section.getByLabel("Idle time in minutes");
     for (const text of ["4", "1441", "abc"]) {
@@ -138,7 +139,7 @@ test.describe("idle sleep setting", () => {
       await expect(minutes).toHaveAttribute("aria-invalid", "true");
     }
     await expectNoSeriousViolations(page);
-    await openView(page, "Agents");
+    await openView(page, "Organization");
 
     expect(await idleSleepWrites(page)).toEqual(["45"]);
     const again = await openSection(page);
@@ -186,9 +187,7 @@ test.describe("idle sleep setting", () => {
 test.describe("an asleep agent", () => {
   test("shows asleep in the list and the scene", async ({ page }) => {
     await openPanel(page);
-    await expect(
-      page.getByRole("button", { name: "Ada, asleep" }),
-    ).toBeVisible();
+    await expect(agentTreeRowWithStatus(page, "Ada", "asleep")).toBeVisible();
 
     await openView(page, "Office");
     await expect(
@@ -221,9 +220,7 @@ test.describe("an asleep agent", () => {
 
     await expect(wakeResult(page)).toHaveText(/Waking|Checking|Continued/);
     await expect(wakeResult(page)).toHaveText("Continued");
-    await expect(
-      page.getByRole("button", { name: "Ada, working" }),
-    ).toBeVisible();
+    await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
     expect(await requests(page, "wake.start")).toEqual([
       { agent_id: AGENT_ID },
     ]);
@@ -254,9 +251,7 @@ test.describe("an asleep agent", () => {
 
     expect(await requests(page, "terminal.input")).toEqual([]);
     expect(await requests(page, "wake.start")).toEqual([]);
-    await expect(
-      page.getByRole("button", { name: "Ada, asleep" }),
-    ).toBeVisible();
+    await expect(agentTreeRowWithStatus(page, "Ada", "asleep")).toBeVisible();
   });
 
   test("Wake in the details wakes the agent", async ({ page }) => {

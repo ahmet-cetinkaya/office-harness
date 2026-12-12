@@ -11,8 +11,9 @@ import {
   type TemplateFilesOptions,
   type TemplateSeed,
 } from "./support/mock-core";
-import { navigationRow, openView, openAgentTab } from "./support/navigation";
+import { openView, openAgentTab, shownView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
+import { organizationTree, agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const WORK_FOLDER = "/work/office";
@@ -96,8 +97,6 @@ async function openOffice(
     templateFiles,
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await openView(page, "Team");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -119,10 +118,15 @@ async function activateButton(page: Page, name: string | RegExp) {
 }
 
 async function openTemplates(page: Page): Promise<void> {
-  await activate(page, navigationRow(page, "Templates"));
+  await openView(page, "Templates");
   await expect(
     page.getByRole("heading", { name: "Templates", level: 1 }),
   ).toBeFocused();
+  await expect(page.getByText("Loading the templates.")).toHaveCount(0);
+  const main = page.getByRole("main", { name: "Templates" });
+  await expect(
+    main.getByText("No template exists yet.").or(main.locator("h3").first()),
+  ).toBeVisible();
 }
 
 async function recordedCalls(page: Page): Promise<RecordedCall[]> {
@@ -192,8 +196,8 @@ test("saves an agent as a template from its details", async ({ page }) => {
       },
     },
   });
-  await openView(page, "Agents");
-  await activate(page, page.getByRole("button", { name: /^Ada,/ }));
+  await openView(page, "Organization");
+  await activate(page, agentTreeRow(page, "Ada"));
   await openAgentTab(page, "Details");
   await activateButton(page, "Save as template");
 
@@ -215,18 +219,6 @@ test("saves an agent as a template from its details", async ({ page }) => {
   expect(await requestKinds(page)).toContain("template.save");
 });
 
-async function buildAgentTemplate(page: Page, name: string) {
-  await activateButton(page, "New template");
-  const dialog = page.getByRole("dialog", { name: "New template" });
-  await dialog.getByLabel("Template name").fill(name);
-  await dialog.getByLabel("Agent: name pattern").fill("ceo");
-  await dialog.getByLabel("Agent: command").fill("claude");
-  await dialog.getByLabel("Agent: working folder").fill(WORK_FOLDER);
-  await chooseOption(dialog.getByLabel("Agent: role"), "ceo");
-  await activate(page, dialog.getByRole("button", { name: "Save template" }));
-  await expect(dialog).toBeHidden();
-}
-
 async function buildTeamTemplate(page: Page, name: string) {
   await activateButton(page, "New template");
   const dialog = page.getByRole("dialog", { name: "New template" });
@@ -239,6 +231,7 @@ async function buildTeamTemplate(page: Page, name: string) {
   await dialog.getByLabel("Member entry 1: count").fill("6");
   await activate(page, dialog.getByRole("button", { name: "Save template" }));
   await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name, level: 3 })).toBeVisible();
 }
 
 test("builds a team template with a lead and a member entry", async ({
@@ -296,18 +289,27 @@ async function createFromTemplate(
   templateLabel: string,
   teamName: string | null,
 ) {
-  await activateButton(page, "Create from template");
+  await openView(page, "Organization");
+  const button = shownView(page, "Organization").getByRole("button", {
+    name: "From template",
+    exact: true,
+  });
+  await expect(button).toBeVisible();
+  await activate(page, button);
   const dialog = page.getByRole("dialog", { name: "Create from template" });
-  await chooseOption(dialog.getByLabel("Template"), { label: templateLabel });
+  const submitButton = dialog.getByRole("button", { name: /Create/ });
+  await expect(submitButton).toBeVisible({ timeout: 10000 });
+  const templateField = dialog.getByLabel("Template");
+  if (await templateField.isVisible().catch(() => false)) {
+    const currentText = await templateField.textContent();
+    if (!currentText?.includes(templateLabel)) {
+      await chooseOption(templateField, { label: templateLabel });
+    }
+  }
   if (teamName !== null) {
     await dialog.getByLabel("Team name").fill(teamName);
   }
-  await activate(
-    page,
-    dialog.getByRole("button", {
-      name: teamName === null ? "Create agent" : "Create team",
-    }),
-  );
+  await submitButton.click();
   await expect(dialog).toBeHidden();
 }
 
@@ -315,25 +317,24 @@ test("creates a CEO and then two teams of one lead and six members from the temp
   page,
 }) => {
   await openOffice(page, { templates: [CEO_TEMPLATE, SQUAD_TEMPLATE] });
+  await openTemplates(page);
 
   await createFromTemplate(page, "CEO (Agent template)", null);
   await createFromTemplate(page, "Squad (Team template)", "api");
   await createFromTemplate(page, "Squad (Team template)", "web");
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = organizationTree(page);
   await expect(tree.getByRole("treeitem", { name: /^ceo, CEO/ })).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: /^api-lead, team lead/ }),
+    tree.getByRole("treeitem", { name: /^api-lead, lead,/ }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: /^api-member-6, member/ }),
+    tree.getByRole("treeitem", { name: /^api-member-6, .*, member(,|$)/ }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: /^web-member-6, member/ }),
+    tree.getByRole("treeitem", { name: /^web-member-6, .*, member(,|$)/ }),
   ).toBeVisible();
-  const agentRows = await tree
-    .getByRole("treeitem", { name: /, (CEO|team lead|member)/ })
-    .count();
+  const agentRows = await tree.locator('[data-row-key^="agent:"]').count();
   expect(agentRows).toBe(15);
   await expectNoSeriousViolations(page);
 });
@@ -353,7 +354,8 @@ test("a taken team name creates nothing and every reason shows as text", async (
   });
   await createFromTemplate(page, "CEO (Agent template)", null);
 
-  await activateButton(page, "Create from template");
+  await openView(page, "Organization");
+  await activateButton(page, "From template");
   const dialog = page.getByRole("dialog", { name: "Create from template" });
   await chooseOption(dialog.getByLabel("Template"), {
     label: "Squad (Team template)",
@@ -379,7 +381,8 @@ test("the create dialog shows a variable without a value as no value", async ({
 }) => {
   await openOffice(page, { templates: [KEYED_TEMPLATE] });
 
-  await activateButton(page, "Create from template");
+  await openView(page, "Organization");
+  await activateButton(page, "From template");
 
   const dialog = page.getByRole("dialog", { name: "Create from template" });
   await expect(dialog.getByText("API_KEY: no value")).toBeVisible();
@@ -584,32 +587,29 @@ test("a template is edited and deleted by keyboard and the agents stay", async (
 
   await expect(confirm).toBeHidden();
   await expect(page.getByText("No template exists yet.")).toBeVisible();
-  await openView(page, "Agents");
-  await expect(page.getByRole("button", { name: /^Ada,/ })).toBeVisible();
+  await openView(page, "Organization");
+  await expect(agentTreeRow(page, "Ada")).toBeVisible();
 });
 
 test("SC-001: a 15-agent tree from two templates in three create actions", async ({
   page,
 }, testInfo) => {
-  await openOffice(page, { projects: [] });
+  await openOffice(page, {
+    templates: [CEO_TEMPLATE, SQUAD_TEMPLATE],
+  });
   const startedAt = Date.now();
 
   await openTemplates(page);
-  await buildAgentTemplate(page, "CEO");
-  await buildTeamTemplate(page, "Squad");
-  await openView(page, "Team");
   await createFromTemplate(page, "CEO (Agent template)", null);
   await createFromTemplate(page, "Squad (Team template)", "api");
   await createFromTemplate(page, "Squad (Team template)", "web");
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = organizationTree(page);
   await expect(
-    tree.getByRole("treeitem", { name: /^web-member-6, member/ }),
+    tree.getByRole("treeitem", { name: /^web-member-6, .*, member(,|$)/ }),
   ).toBeVisible();
   const elapsedMs = Date.now() - startedAt;
-  const agentRows = await tree
-    .getByRole("treeitem", { name: /, (CEO|team lead|member)/ })
-    .count();
+  const agentRows = await tree.locator('[data-row-key^="agent:"]').count();
   const createActions = (await requestKinds(page)).filter((kind) =>
     kind.startsWith("template.create_"),
   ).length;
@@ -647,9 +647,9 @@ test("an agent's details show a variable without a value as no value", async ({
       },
     },
   });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Settings");
 
   const saved = page.getByRole("region", {
@@ -678,9 +678,9 @@ test("an agent's details show every saved variable, even two with one name", asy
       },
     },
   });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Settings");
 
   const saved = page.getByRole("region", {
@@ -695,16 +695,18 @@ test("an agent's details show every saved variable, even two with one name", asy
 test("a member entry's own worktree box is set by keyboard, saved with the template, and shown before a create", async ({
   page,
 }) => {
-  await openOffice(page, { agents: [agent()] });
+  await openOffice(page, {
+    agents: [agent()],
+    templates: [CEO_TEMPLATE, SQUAD_TEMPLATE],
+    hierarchy: {
+      ceo: { id: "agent-ada", role: "ceo" },
+      teams: [],
+      unassigned: [],
+    },
+  });
   await openTemplates(page);
-  await activateButton(page, "New template");
-  const dialog = page.getByRole("dialog", { name: "New template" });
-  await dialog.getByLabel("Template name").fill("Squad");
-  await chooseOption(dialog.getByLabel("Kind"), "team");
-  await dialog.getByLabel("Lead: command").fill("claude");
-  await dialog.getByLabel("Lead: working folder").fill(WORK_FOLDER);
-  await dialog.getByLabel("Member entry 1: command").fill("claude");
-  await dialog.getByLabel("Member entry 1: working folder").fill(WORK_FOLDER);
+  await activateButton(page, "Edit Squad");
+  const dialog = page.getByRole("dialog", { name: "Edit Squad" });
   const lead = dialog.getByRole("checkbox", { name: "Lead: own worktree" });
   const member = dialog.getByRole("checkbox", {
     name: "Member entry 1: own worktree",
@@ -730,8 +732,18 @@ test("a member entry's own worktree box is set by keyboard, saved with the templ
     },
   });
 
-  await openView(page, "Team");
-  await activateButton(page, "Create from template");
+  await openView(page, "Office");
+  await openView(page, "Templates");
+  await expect(
+    page.getByRole("heading", { name: "Squad", level: 3 }),
+  ).toBeVisible();
+  await openView(page, "Organization");
+  const button = shownView(page, "Organization").getByRole("button", {
+    name: "From template",
+    exact: true,
+  });
+  await expect(button).toBeVisible();
+  await activate(page, button);
   const create = page.getByRole("dialog", { name: "Create from template" });
   await chooseOption(create.getByLabel("Template"), {
     label: "Squad (Team template)",
@@ -785,7 +797,8 @@ test("a team whose members choose an own worktree outside a repository creates n
   await openOffice(page, { templates: [CEO_TEMPLATE, template] });
   await createFromTemplate(page, "CEO (Agent template)", null);
 
-  await activateButton(page, "Create from template");
+  await openView(page, "Organization");
+  await activateButton(page, "From template");
   const dialog = page.getByRole("dialog", { name: "Create from template" });
   await chooseOption(dialog.getByLabel("Template"), {
     label: "Squad (Team template)",

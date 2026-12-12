@@ -99,7 +99,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, ...office },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("button", { name: "New agent" }).first(),
   ).toBeVisible();

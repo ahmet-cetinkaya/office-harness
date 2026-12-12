@@ -46,15 +46,15 @@ const BRIEF = {
 
 const VIEWS = [
   "Office",
-  "Agents",
+  "Organization",
   "Needs you",
   "Tasks",
-  "Team",
   "Templates",
   "Temps",
   "Schedules",
   "Notifications",
   "Settings",
+  "About",
 ];
 const AGENT_TABS = ["Terminal", "Details", "Settings", "Files"] as const;
 
@@ -241,6 +241,8 @@ async function scanWindow(page: Page): Promise<string[]> {
       if (text === "" || element === null) continue;
       if (!element.checkVisibility({ visibilityProperty: true })) continue;
       if (element.closest(".xterm") !== null) continue;
+      // Screen-reader-only text is cut on purpose and never seen.
+      if (element.closest(".sr-only") !== null) continue;
       const own = element.getBoundingClientRect();
       if (own.width <= 1 && own.height <= 1) continue;
       const style = getComputedStyle(element);
@@ -293,7 +295,7 @@ async function reachAgentRegion(page: Page, mode: string): Promise<void> {
 
 for (const size of SIZES) {
   const mode = layoutModeOf(size.width);
-  test(`${size.width} by ${size.height}: ${mode} layout, 11 of 11 views and the agent region, no sideways scroll, no clipped text, no text under 12 px`, async ({
+  test(`${size.width} by ${size.height}: ${mode} layout, ${VIEWS.length} of ${VIEWS.length} views and the agent region, no sideways scroll, no clipped text, no text under 12 px`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -337,12 +339,12 @@ test.describe("the layouts", () => {
   }) => {
     await page.setViewportSize({ width: 1100, height: 900 });
     await openOffice(page);
-    const row = navigationRow(page, "Agents");
+    const row = navigationRow(page, "Organization");
     const label = page
       .getByRole("navigation")
-      .locator("[aria-hidden='true']", { hasText: "Agents" });
+      .locator("[aria-hidden='true']", { hasText: "Organization" });
 
-    await expect(row).toHaveAccessibleName(/^Agents \d+$/);
+    await expect(row).toHaveAccessibleName(/^Organization \d+$/);
     await expect(label).toBeHidden();
 
     await row.hover();

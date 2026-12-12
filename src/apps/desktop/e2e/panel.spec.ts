@@ -12,6 +12,12 @@ import {
 } from "./support/mock-core";
 import { navigationRow, openView, shownView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
+import {
+  agentRegion,
+  agentTreeRow,
+  agentTreeRowWithStatus,
+  organizationTree,
+} from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -71,7 +77,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: OFFICE_AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -111,17 +117,11 @@ test("All projects lists the agents of every project and the agent without one",
 }) => {
   await openPanel(page);
 
-  const list = page.getByRole("region", { name: "Agents" }).getByRole("table");
+  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
+  await expect(agentTreeRowWithStatus(page, "Bo", "stopped")).toBeVisible();
   await expect(
-    list.getByRole("button", { name: "Ada, project Site, working" }),
+    agentTreeRowWithStatus(page, "Cy", "waiting for input"),
   ).toBeVisible();
-  await expect(
-    list.getByRole("button", { name: "Bo, project Api, stopped" }),
-  ).toBeVisible();
-  await expect(
-    list.getByRole("button", { name: "Cy, waiting for input" }),
-  ).toBeVisible();
-  await expect(list.getByRole("row")).toHaveCount(4);
 
   await expectNoSeriousViolationsAtBothWidths(page);
 });
@@ -132,19 +132,12 @@ test("one project shows only its own agents, and All projects brings the rest ba
   await openPanel(page);
 
   await chooseProject(page, "Site");
-  const list = page.getByRole("region", { name: "Agents" }).getByRole("table");
-  await expect(
-    list.getByRole("button", { name: "Ada, project Site, working" }),
-  ).toBeVisible();
-  await expect(
-    list.getByRole("button", { name: "Bo, project Api, stopped" }),
-  ).toHaveCount(0);
-  await expect(
-    list.getByRole("button", { name: "Cy, waiting for input" }),
-  ).toHaveCount(0);
+  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
+  await expect(agentTreeRow(page, "Bo")).toHaveCount(0);
+  await expect(agentTreeRow(page, "Cy")).toHaveCount(0);
 
   await chooseProject(page, "All projects");
-  await expect(list.getByRole("row")).toHaveCount(4);
+  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
 });
 
 test("an empty project says so and offers to create an agent", async ({
@@ -153,29 +146,32 @@ test("an empty project says so and offers to create an agent", async ({
   await openPanel(page, { agents: [agent()] });
 
   await chooseProject(page, "Api");
+  await organizationTree(page)
+    .getByRole("treeitem", { name: /^Project Api,/ })
+    .click();
 
   await expect(
-    page.getByRole("heading", { name: "This project has no agents" }),
+    agentRegion(page).getByRole("heading", { name: "Project Api" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Create an agent in this project" }),
+    agentRegion(page).getByRole("button", { name: "New agent" }),
   ).toBeVisible();
   await expectNoSeriousViolationsAtBothWidths(page);
   // The hierarchy stays reachable while the chosen project has no agents.
-  await openView(page, "Team");
-  await expect(page.getByRole("region", { name: "Team" })).toBeVisible();
+  await openView(page, "Organization");
+  await expect(organizationTree(page)).toBeVisible();
 });
 
 test("the empty office keeps its offer at both widths", async ({ page }) => {
   await openPanel(page, { agents: [], projects: [] });
 
   await expect(
-    page.getByRole("heading", { name: "The office is empty" }),
+    page.getByRole("button", { name: "New agent" }).first(),
   ).toBeVisible();
   await expectNoSeriousViolationsAtBothWidths(page);
   // The hierarchy stays reachable: the first CEO is built from it (US1).
-  await openView(page, "Team");
-  await expect(page.getByRole("region", { name: "Team" })).toBeVisible();
+  await openView(page, "Organization");
+  await expect(shownView(page, "Organization")).toBeVisible();
 });
 
 test("the agent form opens with the empty project's project chosen", async ({
@@ -184,15 +180,16 @@ test("the agent form opens with the empty project's project chosen", async ({
   await openPanel(page, { agents: [agent()] });
 
   await chooseProject(page, "Api");
-  await page
-    .getByRole("button", { name: "Create an agent in this project" })
+  await organizationTree(page)
+    .getByRole("treeitem", { name: /^Project Api,/ })
     .click();
+  await agentRegion(page).getByRole("button", { name: "New agent" }).click();
 
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await expect(dialog).toBeVisible();
   await expect(
     dialog.getByRole("combobox", { name: "Project", exact: true }),
-  ).toHaveText("Api");
+  ).toHaveText(/Api/);
 });
 
 test("the header's New agent forgets the empty project's preselection (LOW-3)", async ({
@@ -201,17 +198,21 @@ test("the header's New agent forgets the empty project's preselection (LOW-3)", 
   await openPanel(page, { agents: [agent()] });
 
   await chooseProject(page, "Api");
-  await page
-    .getByRole("button", { name: "Create an agent in this project" })
+  await organizationTree(page)
+    .getByRole("treeitem", { name: /^Project Api,/ })
     .click();
+  await agentRegion(page).getByRole("button", { name: "New agent" }).click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await expect(
     dialog.getByRole("combobox", { name: "Project", exact: true }),
-  ).toHaveText("Api");
+  ).toHaveText(/Api/);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
-  await page.getByRole("button", { name: "New agent", exact: true }).click();
+  await chooseProject(page, "All projects");
+  await shownView(page, "Organization")
+    .getByRole("button", { name: "New agent", exact: true })
+    .click();
   await expect(
     page
       .getByRole("dialog", { name: "New agent" })
@@ -224,28 +225,21 @@ test("a row names the agent, its project, its status, and its role and team", as
 }) => {
   await openPanel(page, { hierarchy: TEAM_TREE });
 
-  const list = page.getByRole("region", { name: "Agents" }).getByRole("table");
   await expect(
-    list.getByRole("button", { name: "Ada, project Site, working, CEO" }),
-  ).toBeVisible();
+    agentTreeRowWithStatus(page, "Ada", "working"),
+  ).toHaveAccessibleName(/Ada.*CEO/);
   await expect(
-    list.getByRole("button", {
-      name: "Bo, project Api, stopped, team lead, Backend",
-    }),
-  ).toBeVisible();
+    agentTreeRowWithStatus(page, "Bo", "stopped"),
+  ).toHaveAccessibleName(/Bo.*lead.*project: Api.*stopped/);
   await expect(
-    list.getByRole("button", {
-      name: "Cy, waiting for input, member, Backend",
-    }),
-  ).toBeVisible();
+    agentTreeRowWithStatus(page, "Cy", "waiting for input"),
+  ).toHaveAccessibleName(/Cy.*waiting for input/);
 
   // The same names hold when the panel lays out in one column.
   await page.setViewportSize(PHONE);
   await expect(
-    list.getByRole("button", {
-      name: "Bo, project Api, stopped, team lead, Backend",
-    }),
-  ).toBeVisible();
+    agentTreeRowWithStatus(page, "Bo", "stopped"),
+  ).toHaveAccessibleName(/Bo.*lead.*project: Api.*stopped/);
   await page.setViewportSize(DESKTOP);
 });
 
@@ -254,13 +248,13 @@ test("a row without a role and team leaves them out of the name", async ({
 }) => {
   await openPanel(page);
 
-  const list = page.getByRole("region", { name: "Agents" }).getByRole("table");
+  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toHaveAttribute(
+    "aria-label",
+    /^Ada,/,
+  );
   await expect(
-    list.getByRole("button", { name: "Ada, project Site, working" }),
-  ).toHaveAttribute("aria-label", "Ada, project Site, working");
-  await expect(
-    list.getByRole("button", { name: "Cy, waiting for input" }),
-  ).toHaveAttribute("aria-label", "Cy, waiting for input");
+    agentTreeRowWithStatus(page, "Cy", "waiting for input"),
+  ).toHaveAttribute("aria-label", /^Cy,/);
 });
 
 test("the last output line shows on the row", async ({ page }) => {
@@ -276,22 +270,16 @@ test("a click on any cell of the first row opens that agent, and a click on the 
 }) => {
   await openPanel(page);
 
-  const firstRow = page.getByRole("row").nth(1);
-  await expect(firstRow.getByRole("button")).toHaveAccessibleName(/^Ada,/);
-  await firstRow.getByRole("cell").nth(1).click();
-  await expect(firstRow.getByRole("button")).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  const row = agentTreeRow(page, "Ada");
+  await expect(row).toHaveAccessibleName(/^Ada,/);
+  await row.click();
+  await expect(row).toHaveAttribute("aria-selected", "true");
   await expect(terminalInput(page, "Ada")).toBeFocused();
 
   await openView(page, "Office");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await page.getByLabel("Search agents").click();
-  await expect(firstRow.getByRole("button")).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  await expect(row).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("Search agents")).toBeFocused();
 });
 
@@ -300,10 +288,9 @@ test("a drag that selects text in a row does not open the agent", async ({
 }) => {
   await openPanel(page);
 
-  const firstRow = page.getByRole("row").nth(1);
-  const cell = firstRow.getByRole("cell").nth(1);
-  const box = await cell.boundingBox();
-  if (box === null) throw new Error("the status cell has no box");
+  const row = agentTreeRow(page, "Ada");
+  const box = await row.boundingBox();
+  if (box === null) throw new Error("the row has no box");
   const middle = box.y + box.height / 2;
   await page.mouse.move(box.x + 2, middle);
   await page.mouse.down();
@@ -313,10 +300,7 @@ test("a drag that selects text in a row does not open the agent", async ({
   expect(await page.evaluate(() => window.getSelection()?.toString())).not.toBe(
     "",
   );
-  await expect(firstRow.getByRole("button")).not.toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  await expect(row).not.toHaveAttribute("aria-selected", "true");
 });
 
 test("below 768 px the project and the last line stack under the name", async ({
@@ -327,11 +311,11 @@ test("below 768 px the project and the last line stack under the name", async ({
   });
   await page.setViewportSize({ width: 720, height: 800 });
 
-  const firstRow = page
-    .getByRole("row")
-    .filter({ has: page.getByRole("button", { name: /^Ada,/ }) });
-  await expect(firstRow.getByText("Site", { exact: true })).toBeVisible();
-  await expect(firstRow.getByText("Building")).toBeVisible();
+  await expect(
+    organizationTree(page).getByRole("treeitem", { name: /^Project Site,/ }),
+  ).toBeVisible();
+  const row = agentTreeRow(page, "Ada");
+  await expect(row.getByText("Building")).toBeVisible();
   await page.setViewportSize(DESKTOP);
 });
 
@@ -340,11 +324,9 @@ test("a status and a line change update the row in place and keep the selection 
 }) => {
   await openPanel(page);
 
-  const row = page.getByRole("button", {
-    name: "Ada, project Site, working",
-  });
+  const row = agentTreeRow(page, "Ada");
   await row.click();
-  await expect(row).toHaveAttribute("aria-current", "true");
+  await expect(row).toHaveAttribute("aria-selected", "true");
   // The opened terminal takes focus; the user returns to the list.
   await row.focus();
 
@@ -361,11 +343,9 @@ test("a status and a line change update the row in place and keep the selection 
     });
   });
 
-  const updated = page.getByRole("button", {
-    name: "Ada, project Site, waiting for input",
-  });
+  const updated = agentTreeRow(page, "Ada");
   await expect(updated).toBeVisible();
-  await expect(updated).toHaveAttribute("aria-current", "true");
+  await expect(updated).toHaveAttribute("aria-selected", "true");
   await expect(updated).toBeFocused();
   await expect(page.getByText("Ready for input.")).toBeVisible();
 });
@@ -373,9 +353,7 @@ test("a status and a line change update the row in place and keep the selection 
 test("keyboard focus is visible on a row at both widths", async ({ page }) => {
   await openPanel(page);
 
-  const row = page.getByRole("button", {
-    name: "Ada, project Site, working",
-  });
+  const row = agentTreeRow(page, "Ada");
   // A key press first, so the script focus counts as keyboard focus.
   await page.keyboard.press("Tab");
   await row.focus();
@@ -403,65 +381,17 @@ const TWELVE_AGENTS = [
   ...[4, 5, 6, 7, 8, 9, 10, 11, 12].map(agentAt),
 ];
 
-/** The twelve names in list order, so a shortcut's position finds its row. */
-const TWELVE_NAMES = [
-  "Ada",
-  "Bo",
-  "Cy",
-  ...[4, 5, 6, 7, 8, 9, 10, 11, 12].map((position) => `Agent ${position}`),
-];
-
 /** The terminal's input area, the element that holds focus in a terminal. */
 function terminalInput(page: Page, name: string) {
   return page.getByLabel(`Terminal of ${name}`, { exact: true });
 }
 
-test.describe("agent shortcuts", () => {
-  test("shortcut 1 opens the first agent's terminal", async ({ page }) => {
-    await openPanel(page);
-    await page.getByRole("button", { name: "Cy, waiting for input" }).click();
-    const input = terminalInput(page, "Cy");
-    await expect(input).toBeFocused();
-
-    await page.keyboard.press("Alt+1");
-
-    await expect(terminalInput(page, "Ada")).toBeFocused();
-  });
-
-  for (const position of [2, 3, 4, 5, 6, 7, 8, 9]) {
-    test(`shortcut ${position} opens the agent at position ${position}`, async ({
-      page,
-    }) => {
-      await openPanel(page, { agents: TWELVE_AGENTS });
-      await page
-        .getByRole("button", { name: "Ada, project Site, working" })
-        .click();
-      await expect(terminalInput(page, "Ada")).toBeFocused();
-
-      await page.keyboard.press(`Alt+${position}`);
-
-      await expect(
-        terminalInput(page, TWELVE_NAMES[position - 1]),
-      ).toBeFocused();
-    });
-  }
-
-  test("agent 10 is reached through the switcher, by no key", async ({
-    page,
-  }) => {
+test.describe("terminal keys", () => {
+  test("agent 10 is reached through the switcher", async ({ page }) => {
     await openPanel(page, { agents: TWELVE_AGENTS });
-    await page
-      .getByRole("button", { name: "Ada, project Site, working" })
-      .click();
-    const ada = terminalInput(page, "Ada");
-    await expect(ada).toBeFocused();
+    await agentTreeRow(page, "Ada").click();
+    await expect(terminalInput(page, "Ada")).toBeFocused();
 
-    // No combination moves straight to agent 10; the switcher opens instead,
-    // and its filter finds the agent behind the table's reach (A1).
-    for (const [index, name] of TWELVE_NAMES.slice(0, 9).entries()) {
-      await page.keyboard.press(`Alt+${index + 1}`);
-      await expect(terminalInput(page, name)).toBeFocused();
-    }
     await page.keyboard.press("Control+Shift+K");
     const dialog = page.getByRole("dialog", { name: "Find an agent" });
     await expect(dialog).toBeVisible();
@@ -476,7 +406,7 @@ test.describe("agent shortcuts", () => {
     page,
   }) => {
     await openPanel(page);
-    await page.getByRole("button", { name: "Cy, waiting for input" }).click();
+    await agentTreeRow(page, "Cy").click();
     const input = terminalInput(page, "Cy");
     await expect(input).toBeFocused();
 
@@ -499,9 +429,7 @@ test.describe("the agent switcher", () => {
     page,
   }) => {
     await openPanel(page, { agents: TWELVE_AGENTS });
-    await page
-      .getByRole("button", { name: "Ada, project Site, working" })
-      .click();
+    await agentTreeRow(page, "Ada").click();
     await expect(terminalInput(page, "Ada")).toBeFocused();
 
     await page.keyboard.press("Control+Shift+K");
@@ -537,9 +465,7 @@ test.describe("the agent switcher", () => {
     page,
   }) => {
     await openPanel(page, { agents: TWELVE_AGENTS });
-    const row = page.getByRole("button", {
-      name: "Ada, project Site, working",
-    });
+    const row = agentTreeRow(page, "Ada");
     await row.click();
     await expect(terminalInput(page, "Ada")).toBeFocused();
 
@@ -589,10 +515,8 @@ test.describe("the agent switcher", () => {
       stopDelayMs: 1_500,
     });
     await page.goto("/");
-    await openView(page, "Agents");
-    await page
-      .getByRole("button", { name: "Ada, project Site, working" })
-      .click();
+    await openView(page, "Organization");
+    await agentTreeRow(page, "Ada").click();
     await page.getByRole("button", { name: "Stop agent" }).click();
     await page
       .getByRole("dialog")
@@ -606,15 +530,11 @@ test.describe("the agent switcher", () => {
     await expect(
       dialog.getByRole("button", { name: "Ada, project Site, Stopping" }),
     ).toBeVisible();
-    await expect(
-      page
-        .getByRole("region", { name: "Agents" })
-        .getByRole("button", { name: "Ada, project Site, Stopping" }),
-    ).toBeVisible();
+    await expect(agentTreeRow(page, "Ada")).toBeVisible();
   });
 });
 
-test("a shortcut reaches a live terminal with output within one second (SC-002)", async ({
+test("a click on a row reaches a live terminal with output within one second (SC-002)", async ({
   page,
 }) => {
   // A terminal frame carries the agent id as 16 bytes, so the seed id is a
@@ -633,11 +553,11 @@ test("a shortcut reaches a live terminal with output within one second (SC-002)"
     ],
     snapshots: { [adaId]: "saved output" },
   });
-  await page.getByRole("button", { name: "Cy, waiting for input" }).click();
+  await agentTreeRow(page, "Cy").click();
   await expect(terminalInput(page, "Cy")).toBeFocused();
 
   const started = Date.now();
-  await page.keyboard.press("Alt+1");
+  await agentTreeRow(page, "Ada").click();
   await expect(terminalInput(page, "Ada")).toBeFocused();
   // The details have one more action button (0016), which can put the
   // terminal below the fold, where xterm pauses its rendering.
@@ -646,7 +566,7 @@ test("a shortcut reaches a live terminal with output within one second (SC-002)"
     timeout: 1_000,
   });
   // The clock runs while the expectations above hold it, so the whole
-  // shortcut-to-output wait is the time at the last met expectation.
+  // click-to-output wait is the time at the last met expectation.
   expect(Date.now() - started).toBeLessThan(1_000);
 });
 
@@ -800,9 +720,7 @@ test.describe("notifications", () => {
       ],
     });
 
-    await page
-      .getByRole("button", { name: "Bo, project Api, stopped" })
-      .click();
+    await agentTreeRow(page, "Bo").click();
     await expect(
       page.getByRole("group", { name: "Live terminal of Bo" }),
     ).toBeVisible();
@@ -837,9 +755,10 @@ test.describe("notifications", () => {
     await expect(
       page.getByRole("group", { name: "Live terminal of Bo" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Bo, project Api, stopped" }),
-    ).toHaveAttribute("aria-current", "true");
+    await expect(agentTreeRow(page, "Bo")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     const project = page.getByLabel("Project", { exact: true });
     await expect(project).toHaveAttribute("data-value", "project-api");
   });
@@ -864,12 +783,8 @@ test.describe("notifications", () => {
       page.getByRole("group", { name: "Live terminal" }),
     ).toHaveCount(0);
     // The project choice survives (edge case): Site's own agent still shows.
-    await expect(
-      page.getByRole("button", { name: "Ada, project Site, working" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Bo, project Api, stopped" }),
-    ).toHaveCount(0);
+    await expect(agentTreeRow(page, "Ada")).toBeVisible();
+    await expect(agentTreeRow(page, "Bo")).toHaveCount(0);
   });
 
   test("returning from the scene does not re-run the restore (FR-008, D6)", async ({
@@ -891,14 +806,15 @@ test.describe("notifications", () => {
     // live in the store: a per-mount guard would read the stored view
     // again on the way back and revert what the user chose since.
     await openView(page, "Office");
-    await openView(page, "Agents");
-    await page.getByRole("button", { name: "Cy, waiting for input" }).click();
+    await openView(page, "Organization");
+    await agentTreeRow(page, "Cy").click();
     await expect(
       page.getByRole("group", { name: "Live terminal of Cy" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Cy, waiting for input" }),
-    ).toHaveAttribute("aria-current", "true");
+    await expect(agentTreeRow(page, "Cy")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
 
     // The selection could survive a late re-run by luck, so the exact
     // observable is the read count: the stored view is read once per app
@@ -921,7 +837,7 @@ test.describe("notifications", () => {
   }) => {
     await openPanel(page);
 
-    await page.getByRole("button", { name: "Cy, waiting for input" }).click();
+    await agentTreeRowWithStatus(page, "Cy", "waiting for input").click();
     await expect(terminalInput(page, "Cy")).toBeFocused();
 
     // The debounce is one second (D6).

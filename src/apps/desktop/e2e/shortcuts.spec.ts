@@ -192,7 +192,7 @@ const listedNames = Array.from(
   (_, index) => `Agent ${index + 1}`,
 );
 
-/** The ten agents: nine that Alt+1 to Alt+9 open, and a last one to start in. */
+/** The ten agents: nine listed ones, and a last one to start in. */
 const TEN_AGENTS = [...listedNames, STARTING_AGENT].map((name, index) =>
   agent(`agent-${index + 1}`, name, "working", {
     created_at: 1_700_000_000_000 + index,
@@ -215,10 +215,6 @@ const TERMINAL_SHORTCUTS: TerminalShortcut[] = [
     expectRan: (page) =>
       expect(terminalInput(page, STARTING_AGENT)).not.toBeFocused(),
   },
-  ...listedNames.map((name, index) => ({
-    keys: `Alt+${index + 1}`,
-    expectRan: openedAgent(name),
-  })),
   {
     keys: "Control+Shift+K",
     expectRan: (page) =>

@@ -12,8 +12,9 @@ import {
   agent,
   agentHeading,
   agentRegion,
-  agentsList,
+  agentTreeRow,
   officeScene,
+  organizationTree,
   openWindow,
   projectSwitcher,
   searchField,
@@ -37,7 +38,7 @@ const SHARED_AGENTS = [
 const OTHER_VIEWS = [
   "Needs you",
   "Tasks",
-  "Team",
+  "Temps",
   "Templates",
   "Temps",
   "Schedules",
@@ -46,8 +47,8 @@ const OTHER_VIEWS = [
   "Tasks",
   "Templates",
 ];
-const BROWSE_VIEWS = ["Office", "Agents"] as const;
-const VIEWS_WITH_THE_PROJECT_SWITCHER = ["Office", "Agents", "Tasks"];
+const BROWSE_VIEWS = ["Office", "Organization"] as const;
+const VIEWS_WITH_THE_PROJECT_SWITCHER = ["Office", "Organization", "Tasks"];
 const SEARCH_TEXT = "b";
 
 async function chooseBeta(page: Page): Promise<void> {
@@ -56,10 +57,10 @@ async function chooseBeta(page: Page): Promise<void> {
 
 /** Beta chosen, the search "b", and Bea selected with Space on the Details tab. */
 async function prepareKeptValues(page: Page): Promise<void> {
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await chooseBeta(page);
   await searchField(page).fill(SEARCH_TEXT);
-  const row = agentsList(page).getByRole("button", { name: /^Bea,/ });
+  const row = agentTreeRow(page, "Bea");
   await row.focus();
   await page.keyboard.press("Space");
   await openAgentTab(page, "Details");
@@ -101,7 +102,7 @@ test("0031/SC-003: over 20 switches between middle views the project, the search
   }
 });
 
-test("0005/SC-005 as modified: with only the keyboard, the Agents view, the Office view, a desk, the Agents view, and Space on a row keep focus on the row", async ({
+test("0005/SC-005 as modified: with only the keyboard, the Organization view, the Office view, a desk, the Organization view, and Space on a row keep focus on the row", async ({
   page,
 }) => {
   await openWindow(page, { agents: SHARED_AGENTS, projects: [ALPHA, BETA] });
@@ -124,22 +125,22 @@ test("0005/SC-005 as modified: with only the keyboard, the Agents view, the Offi
     await page.keyboard.press("Enter");
   };
 
-  await pressOnRow("Agents");
-  await expect(agentsList(page)).toBeVisible();
+  await pressOnRow("Organization");
+  await expect(organizationTree(page)).toBeVisible();
   await pressOnRow("Office");
   await expect(officeScene(page)).toBeVisible();
   const desk = officeScene(page).getByRole("button", { name: /^Ada,/ });
   await desk.focus();
   await page.keyboard.press("Enter");
   await expect(terminalInput(page, "Ada")).toBeFocused();
-  await pressOnRow("Agents");
-  await expect(agentsList(page)).toBeVisible();
-  const row = agentsList(page).getByRole("button", { name: /^Bo,/ });
+  await pressOnRow("Organization");
+  await expect(organizationTree(page)).toBeVisible();
+  const row = agentTreeRow(page, "Bo");
   await row.focus();
   await page.keyboard.press("Space");
 
   await expect(row).toBeFocused();
-  await expect(row).toHaveAttribute("aria-current", "true");
+  await expect(row).toHaveAttribute("aria-selected", "true");
   await expect(agentHeading(page)).toHaveText(/Bo/);
   const pointerEvents = await page.evaluate(
     () => (window as unknown as { pointerEvents: string[] }).pointerEvents,
@@ -147,30 +148,52 @@ test("0005/SC-005 as modified: with only the keyboard, the Agents view, the Offi
   expect(pointerEvents).toEqual([]);
 });
 
-test("0005/SC-006 as modified: after 20 round trips from the Agents view to the Office view and back the project choice and the selected agent equal their earlier values", async ({
+test("0005/SC-006 as modified: after 20 round trips from the Organization view to the Office view and back the project choice and the selected agent equal their earlier values", async ({
   page,
 }) => {
   await openWindow(page, { agents: SHARED_AGENTS, projects: [ALPHA, BETA] });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await chooseBeta(page);
-  const row = agentsList(page).getByRole("button", { name: /^Bo,/ });
+  const row = agentTreeRow(page, "Bo");
   await row.focus();
   await page.keyboard.press("Space");
 
   for (let trip = 0; trip < ROUND_TRIPS; trip += 1) {
     await openView(page, "Office");
     await expect(officeScene(page)).toBeVisible();
-    await openView(page, "Agents");
+    await openView(page, "Organization");
 
-    await expect(agentsList(page)).toBeVisible();
+    await expect(organizationTree(page)).toBeVisible();
     await expect(projectSwitcher(page)).toHaveAttribute("data-value", BETA.id);
-    await expect(row).toHaveAttribute("aria-current", "true");
+    await expect(row).toHaveAttribute("aria-selected", "true");
     await expect(agentHeading(page)).toHaveText(/Bo/);
   }
 });
 
-/** A check of one function, run on the list of rows or desks of a view. */
-type FunctionCheck = (page: Page, items: Locator) => Promise<void>;
+/** The agent items of a view: its tree rows or its desks. */
+interface AgentItems {
+  named: (name: string) => Locator;
+  /** The attribute that marks the selected item. */
+  selectedAttribute: "aria-current" | "aria-selected";
+}
+
+/** A check of one function, run on the agent items of a view. */
+type FunctionCheck = (page: Page, items: AgentItems) => Promise<void>;
+
+function organizationItems(page: Page): AgentItems {
+  return {
+    named: (name) => agentTreeRow(page, name),
+    selectedAttribute: "aria-selected",
+  };
+}
+
+function officeItems(page: Page): AgentItems {
+  return {
+    named: (name) =>
+      officeScene(page).getByRole("button", { name: new RegExp(`^${name},`) }),
+    selectedAttribute: "aria-current",
+  };
+}
 
 const FUNCTION_TREE: HierarchyTree = {
   ceo: null,
@@ -190,30 +213,30 @@ const FUNCTION_TREE: HierarchyTree = {
 const ITEM_FUNCTIONS: Record<string, FunctionCheck> = {
   "choose a project": async (page, items) => {
     await chooseOption(projectSwitcher(page), { label: BETA.name });
-    await expect(items.getByRole("button", { name: /^Bo,/ })).toBeVisible();
-    await expect(items.getByRole("button", { name: /^Ada,/ })).toHaveCount(0);
+    await expect(items.named("Bo")).toBeVisible();
+    await expect(items.named("Ada")).toHaveCount(0);
   },
   "search an agent by name": async (page, items) => {
     await searchField(page).fill("bo");
-    await expect(items.getByRole("button", { name: /^Bo,/ })).toBeVisible();
-    await expect(items.getByRole("button", { name: /^Ada,/ })).toHaveCount(0);
+    await expect(items.named("Bo")).toBeVisible();
+    await expect(items.named("Ada")).toHaveCount(0);
   },
   "open an agent": async (page, items) => {
-    await items.getByRole("button", { name: /^Ada,/ }).click();
+    await items.named("Ada").click();
     await expect(terminalInput(page, "Ada")).toBeFocused();
     await expect(agentHeading(page)).toHaveText(/Ada/);
   },
   "select an agent without opening it": async (page, items) => {
-    const item = items.getByRole("button", { name: /^Ada,/ });
+    const item = items.named("Ada");
     await item.focus();
     await page.keyboard.press("Space");
     await expect(item).toBeFocused();
-    await expect(item).toHaveAttribute("aria-current", "true");
+    await expect(item).toHaveAttribute(items.selectedAttribute, "true");
     await expect(agentHeading(page)).toHaveText(/Ada/);
   },
 };
 
-/** The functions of the Office view, each by the name of the same function of the Agents view. */
+/** The functions of the Office view, each by the name of the same function of the Organization view. */
 const OFFICE_FUNCTIONS = [
   "choose a project",
   "search an agent by name",
@@ -222,17 +245,19 @@ const OFFICE_FUNCTIONS = [
 ];
 
 const AGENTS_ONLY_FUNCTIONS: Record<string, (page: Page) => Promise<void>> = {
-  "show the name, project, status, role, team, last line, and task of each agent":
+  "show the name, role, project, status, task, last line, and team of each agent":
     async (page) => {
-      const row = agentsList(page).getByRole("button", { name: /^Ada,/ });
+      const row = agentTreeRow(page, "Ada");
       await expect(row).toHaveAccessibleName(
-        /^Ada, project Alpha, working, team lead, Backend, compiling the parser, Task given \d+ min ago: Fix the login form$/,
+        /^Ada, lead, project: Alpha, working, Task given \d+ min ago: Fix the login form · compiling the parser$/,
       );
+      // The team is the row above the lead in the tree.
+      const team = organizationTree(page).getByRole("treeitem", {
+        name: /^Team Backend,/,
+      });
+      const teamLevel = Number(await team.getAttribute("aria-level"));
+      await expect(row).toHaveAttribute("aria-level", String(teamLevel + 1));
     },
-  "open an agent by its agent shortcut": async (page) => {
-    await page.keyboard.press("Alt+1");
-    await expect(terminalInput(page, "Ada")).toBeFocused();
-  },
   "create an agent": async (page) => {
     await page.getByRole("button", { name: "New agent" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -265,32 +290,32 @@ async function openFunctionWindow(page: Page, view: string): Promise<void> {
   await openView(page, view);
 }
 
-test.describe("0005/PB-2 as changed: the Agents view keeps every function of the agent list, and the Office view adds none that it lacks", () => {
-  test("every function of the Office view is a function of the Agents view", () => {
+test.describe("0005/PB-2 as changed: the Organization view keeps every function of the agent list, and the Office view adds none that it lacks", () => {
+  test("every function of the Office view is a function of the Organization view", () => {
     for (const name of OFFICE_FUNCTIONS) {
       expect(Object.keys(ITEM_FUNCTIONS)).toContain(name);
     }
   });
 
   for (const [name, check] of Object.entries(ITEM_FUNCTIONS)) {
-    test(`the Agents view can ${name}`, async ({ page }) => {
-      await openFunctionWindow(page, "Agents");
-      await check(page, agentsList(page));
+    test(`the Organization view can ${name}`, async ({ page }) => {
+      await openFunctionWindow(page, "Organization");
+      await check(page, organizationItems(page));
     });
   }
 
   for (const name of OFFICE_FUNCTIONS) {
-    test(`the Office view can ${name}, as the Agents view does`, async ({
+    test(`the Office view can ${name}, as the Organization view does`, async ({
       page,
     }) => {
       await openFunctionWindow(page, "Office");
-      await ITEM_FUNCTIONS[name](page, officeScene(page));
+      await ITEM_FUNCTIONS[name](page, officeItems(page));
     });
   }
 
   for (const [name, check] of Object.entries(AGENTS_ONLY_FUNCTIONS)) {
-    test(`the Agents view can ${name}`, async ({ page }) => {
-      await openFunctionWindow(page, "Agents");
+    test(`the Organization view can ${name}`, async ({ page }) => {
+      await openFunctionWindow(page, "Organization");
       await check(page);
     });
   }

@@ -11,12 +11,13 @@ import {
 import {
   agent,
   agentRegion,
-  agentsList,
+  agentTreeRow,
   expectNoViolations,
   item,
   JUMP_KEY,
   officeScene,
   openWindow,
+  organizationTree,
   shortList,
   statusBar,
 } from "./support/window-fixtures";
@@ -25,10 +26,8 @@ import { installMockCore } from "./support/mock-core";
 const NAVIGATION_ORDER = [
   "Office",
   "Organization",
-  "Agents",
   "Needs you",
   "Tasks",
-  "Team",
   "Templates",
   "Temps",
   "Schedules",
@@ -88,7 +87,7 @@ test("the navigation counts and the status bar show as text", async ({
 }) => {
   const navigation = page.getByRole("navigation", { name: "Navigation" });
   await expect(
-    navigation.getByRole("link", { name: "Agents 0" }),
+    navigation.getByRole("link", { name: "Organization 0" }),
   ).toBeVisible();
   const status = page.getByRole("contentinfo");
   await expect(status).toContainText("0 agents");
@@ -98,7 +97,6 @@ test("the navigation counts and the status bar show as text", async ({
 
 const VIEWS_WITH_A_HEADING = [
   "Needs you",
-  "Team",
   "Templates",
   "Temps",
   "Schedules",
@@ -119,7 +117,7 @@ for (const name of VIEWS_WITH_A_HEADING) {
   });
 }
 
-test("the Tasks and Team views name themselves as their tab and region do (0031/FR-003)", async ({
+test("the Tasks and Organization views name themselves as their tab and region do (0031/FR-003)", async ({
   page,
 }) => {
   await openView(page, "Tasks");
@@ -127,16 +125,19 @@ test("the Tasks and Team views name themselves as their tab and region do (0031/
     shownView(page, "Tasks").getByRole("heading", { name: "Tasks", level: 1 }),
   ).toBeVisible();
 
-  await openView(page, "Team");
+  await openView(page, "Organization");
   await expect(
-    shownView(page, "Team").getByRole("heading", { name: "Team", level: 1 }),
+    shownView(page, "Organization").getByRole("heading", {
+      name: "Organization",
+      level: 1,
+    }),
   ).toBeVisible();
 });
 
-test("the Office and Agents views each have one h1", async ({ page }) => {
+test("the Office and Organization views each have one h1", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 });
 
@@ -260,7 +261,7 @@ test("the window is axe clean", async ({ page }) => {
 /** The content that proves each view shows, beyond its main landmark. */
 function viewContent(page: Page, name: string): Locator {
   if (name === "Office") return officeScene(page);
-  if (name === "Agents") return agentsList(page);
+  if (name === "Organization") return organizationTree(page);
   if (name === "Tasks")
     return page.getByRole("heading", { name: "Tasks", level: 1 });
   return shownView(page, name).getByRole("heading", { level: 1 }).first();
@@ -386,7 +387,7 @@ test.describe("edge cases", () => {
         .getByRole("group", { name: "Floor 1 · CEO office" })
         .getByText("The office has no agents yet."),
     ).toBeVisible();
-    await expect(navigationRow(page, "Agents 0")).toBeVisible();
+    await expect(navigationRow(page, "Organization 0")).toBeVisible();
     await expect(agentRegion(page).getByText("Select an agent")).toBeVisible();
     await expect(
       agentRegion(page).getByRole("button", { name: "Next that needs you" }),
@@ -443,22 +444,23 @@ test.describe("edge cases", () => {
     await openWindow(first, { agents: AGENTS });
     await openWindow(second, { agents: AGENTS });
 
-    await first.getByRole("button", { name: /^Ada,/ }).click();
+    await openView(first, "Organization");
+    await agentTreeRow(first, "Ada").click();
     await openView(first, "Templates");
-    await openView(second, "Agents");
-    await second.getByRole("button", { name: /^Bo,/ }).click();
+    await openView(second, "Organization");
+    await agentTreeRow(second, "Bo").click();
 
     await expect(shownView(first, "Templates")).toBeVisible();
     await expect(agentRegion(first).locator("#agent-heading")).toHaveText(
       /Ada/,
     );
-    await expect(shownView(second, "Agents")).toBeVisible();
+    await expect(shownView(second, "Organization")).toBeVisible();
     await expect(agentRegion(second).locator("#agent-heading")).toHaveText(
       /Bo/,
     );
     await expect(
       second.getByRole("list", { name: "Open views" }).getByRole("listitem"),
-    ).toHaveText([/^Office/, /^Agents/]);
+    ).toHaveText([/^Office/, /^Organization/]);
     await expect(statusBar(first)).toContainText("2 agents");
   });
 });

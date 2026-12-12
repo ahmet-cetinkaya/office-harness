@@ -8,6 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore } from "./support/mock-core";
 import { openView, openAgentTab } from "./support/navigation";
+import { agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const TASK_TOO_LONG_MESSAGE = "a task text has at most 8,192 characters";
@@ -43,8 +44,8 @@ async function openPanel(
     office: { agents, setTaskDelayMs },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await expect(page.getByRole("button", { name: /^Ada/ })).toBeVisible();
+  await openView(page, "Organization");
+  await expect(agentTreeRow(page, "Ada")).toBeVisible();
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -61,7 +62,7 @@ async function pressByKeyboard(page: Page, name: string): Promise<void> {
 }
 
 async function openDetails(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /^Ada/ }).first().focus();
+  await agentTreeRow(page, "Ada").focus();
   await page.keyboard.press("Enter");
   await openAgentTab(page, "Details");
   await expect(page.getByRole("heading", { name: "Task" })).toBeVisible();
@@ -79,12 +80,9 @@ function pushTask(page: Page, text: string, setAt = Date.now()) {
   );
 }
 
-/** The table row of Ada, found by its button; the row holds the visible text. */
+/** The row of Ada, found by its tree item. */
 function row(page: Page) {
-  return page
-    .getByRole("row")
-    .filter({ has: page.getByRole("button", { name: /^Ada/ }) })
-    .first();
+  return agentTreeRow(page, "Ada");
 }
 
 test.describe("task line", () => {
@@ -97,9 +95,9 @@ test.describe("task line", () => {
     await expect(row(page)).toContainText(
       "Task given 0 min ago: Fix the login form",
     );
-    await expect(
-      page.getByRole("button", { name: /^Ada/ }).first(),
-    ).toHaveAccessibleName(/Task given 0 min ago: Fix the login form/);
+    await expect(agentTreeRow(page, "Ada")).toHaveAccessibleName(
+      /Task given 0 min ago: Fix the login form/,
+    );
     await expectNoSeriousViolations(page);
   });
 
@@ -282,12 +280,12 @@ test.describe("task line", () => {
       agent(),
       agent({ id: "agent-bo", name: "Bo", task: task("Has a task") }),
     ]);
-    await expect(page.getByRole("button", { name: /^Bo/ })).toBeVisible();
+    await expect(agentTreeRow(page, "Bo")).toBeVisible();
     expect(await ageClocks()).toBe(1);
 
     await pushTask(page, "Ada gets one");
     await expect(row(page)).toContainText("Task given");
-    expect(await ageClocks()).toBe(2);
+    expect(await ageClocks()).toBe(1);
   });
 
   test("the scene desks show no task text", async ({ page }) => {

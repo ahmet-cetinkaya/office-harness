@@ -5,6 +5,11 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Agent, Session } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openAgentTab, openView } from "./support/navigation";
+import {
+  agentTreeRow,
+  agentTreeRowWithStatus,
+  organizationTree,
+} from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 
@@ -44,7 +49,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office,
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -107,15 +112,11 @@ test("an agent is created and started from the keyboard alone", async ({
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Ada, stopped" }),
-  ).toBeVisible();
+  await expect(agentTreeRowWithStatus(page, "Ada", "stopped")).toBeVisible();
   await openAgentTab(page, "Details");
   await pressOn(page, "Start agent");
 
-  await expect(
-    page.getByRole("button", { name: "Ada, starting" }),
-  ).toBeVisible();
+  await expect(agentTreeRowWithStatus(page, "Ada", "starting")).toBeVisible();
   expect(await requestKinds(page)).toContain("agent.start");
 });
 
@@ -131,9 +132,7 @@ test("a form says in text why the server refused it", async ({ page }) => {
 
 test("a status event changes the text without a reload", async ({ page }) => {
   await openOffice(page, { agents: [agent({ status: "starting" })] });
-  await expect(
-    page.getByRole("button", { name: "Ada, starting" }),
-  ).toBeVisible();
+  await expect(agentTreeRowWithStatus(page, "Ada", "starting")).toBeVisible();
 
   await page.evaluate(() =>
     window.__mockCore.pushEvent({
@@ -144,7 +143,7 @@ test("a status event changes the text without a reload", async ({ page }) => {
   );
 
   await expect(
-    page.getByRole("button", { name: "Ada, waiting for input" }),
+    agentTreeRowWithStatus(page, "Ada", "waiting for input"),
   ).toBeVisible();
 });
 
@@ -153,7 +152,7 @@ test("a running agent's additions edit applies to the next session, and another 
 }) => {
   await openOffice(page, { agents: [agent({ status: "working" })] });
 
-  await page.getByRole("button", { name: "Ada, working" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Settings");
   await page.getByText("Edit additions").click();
   await expect(page.getByText("Applies to the next session.")).toBeVisible();
@@ -190,7 +189,7 @@ test("a running agent's additions edit applies to the next session, and another 
 test("a malformed environment line is named and not sent", async ({ page }) => {
   await openOffice(page, { agents: [agent()] });
 
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Settings");
   await page.getByText("Edit additions").click();
   await page
@@ -221,7 +220,7 @@ test("continue is offered only for a session that can continue", async ({
     },
   });
 
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
   await expect(
@@ -258,7 +257,7 @@ test("a session that ended for a missing sign-in says so in words", async ({
     },
   });
 
-  await page.getByRole("button", { name: "Ada, failed" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
   const sessions = page.getByRole("region", { name: "Sessions" });
@@ -274,7 +273,7 @@ test("a new task on a running agent asks first, and Escape cancels", async ({
   page,
 }) => {
   await openOffice(page, { agents: [agent({ status: "working" })] });
-  await page.getByRole("button", { name: "Ada, working" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
   await pressOn(page, "Start new task");
@@ -295,7 +294,7 @@ test("a new task on a running agent asks first, and Escape cancels", async ({
 
 test("deleting an agent asks first and then removes it", async ({ page }) => {
   await openOffice(page, { agents: [agent()] });
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
   await pressOn(page, "Delete agent");
@@ -306,26 +305,26 @@ test("deleting an agent asks first and then removes it", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("after deleting an agent focus moves to the agents heading", async ({
+test("after deleting an agent focus moves to the organization heading", async ({
   page,
 }) => {
   await openOffice(page, {
     agents: [agent(), agent({ id: "agent-bob", name: "Bob" })],
   });
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
   await pressOn(page, "Delete agent");
   await page.getByRole("button", { name: "Delete agent" }).last().click();
 
   await expect(
-    page.getByRole("heading", { name: "Agents", exact: true }),
+    page.getByRole("heading", { name: "Organization", exact: true }),
   ).toBeFocused();
 });
 
 test("the action record shows what was done to the agent", async ({ page }) => {
   await openOffice(page, { agents: [agent()] });
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
   await pressOn(page, "Start agent");
@@ -343,6 +342,9 @@ test("a project is created from its dialog", async ({ page }) => {
   await page.getByLabel("Folder", { exact: true }).fill("/work/site");
   await page.getByRole("button", { name: "Create project" }).click();
 
+  await organizationTree(page)
+    .getByRole("treeitem", { name: /^Project Site,/ })
+    .click();
   await expect(page.getByText("/work/site")).toBeVisible();
   await expectNoSeriousViolations(page);
 });
@@ -358,7 +360,7 @@ test.describe("accessibility", () => {
     });
     await expectNoSeriousViolations(page);
 
-    await page.getByRole("button", { name: "Ada, working" }).click();
+    await agentTreeRow(page, "Ada").click();
     await expectNoSeriousViolations(page);
 
     await openAgentTab(page, "Details");
@@ -395,8 +397,8 @@ test("the agent shows Stopping at once and the stop is disabled until the answer
     stopDelayMs,
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: "Ada, working" }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
 
   await page.getByRole("button", { name: "Stop agent" }).click();
   await page
@@ -404,18 +406,14 @@ test("the agent shows Stopping at once and the stop is disabled until the answer
     .getByRole("button", { name: "Stop agent" })
     .click();
 
-  await expect(
-    page.getByRole("button", { name: "Ada, Stopping" }),
-  ).toBeVisible();
+  await expect(agentTreeRowWithStatus(page, "Ada", "Stopping")).toBeVisible();
   await expect(
     page.getByRole("status").filter({ hasText: "Stopping" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Stop agent" })).toBeDisabled();
   await expectNoSeriousViolations(page);
 
-  await expect(
-    page.getByRole("button", { name: "Ada, stopped" }),
-  ).toBeVisible();
+  await expect(agentTreeRowWithStatus(page, "Ada", "stopped")).toBeVisible();
   await openAgentTab(page, "Details");
   await expect(page.getByRole("button", { name: "Start agent" })).toBeEnabled();
 });

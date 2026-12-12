@@ -7,6 +7,7 @@ import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openView, openAgentTab } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
+import { organizationTree, agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const REPOSITORY = "/work/repo";
@@ -53,7 +54,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { repositories: REPOSITORIES, ...office },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -162,7 +163,7 @@ test("a delete asks keep or remove, keep is focused, and keeping lists the kept 
     agents: [agent(withWorktree("agent-ada", "office-harness/ada"))],
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
   await pressOn(page, "Delete agent");
@@ -193,7 +194,7 @@ test("removing a worktree with changes asks again with the counts, and cancel ke
     agents: [agent(withWorktree("agent-ada", "office-harness/ada"))],
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
   await pressOn(page, "Delete agent");
@@ -276,11 +277,18 @@ test("a subtree delete shows one question listing every worktree", async ({
       "agent-dee": { reachable: false },
     },
   });
-  await openView(page, "Team");
-  const tree = page.getByRole("tree", { name: "Team" });
-  await tree.getByRole("treeitem", { name: /^Bo, team lead/ }).click();
-
-  await pressOn(page, "Delete Bo");
+  await openView(page, "Organization");
+  const backend = organizationTree(page).getByRole("treeitem", {
+    name: /^Team Backend,/,
+  });
+  if (
+    (await backend.isVisible().catch(() => false)) &&
+    (await backend.getAttribute("aria-expanded")) === "false"
+  ) {
+    await backend.press("ArrowRight");
+  }
+  await agentTreeRow(page, "Bo").focus();
+  await page.keyboard.press("Delete");
   await expect(page.getByRole("dialog")).toHaveCount(1);
   const dialog = page.getByRole("dialog", { name: "Delete Bo?" });
   await expect(dialog).toContainText("2 agents below Bo");
@@ -303,7 +311,11 @@ test("a subtree delete shows one question listing every worktree", async ({
     descendant_count: 2,
     worktrees: "keep",
   });
-  await expect(
-    page.getByRole("status").filter({ hasText: "Kept branches" }),
-  ).toContainText("b-dee, b-cy, b-bo");
+  // The result shows above the tree and the window's live region says it.
+  await expect(page.locator("[data-place-result]")).toContainText(
+    "Kept branches",
+  );
+  await expect(page.locator("[data-place-result]")).toContainText(
+    "b-dee, b-cy, b-bo",
+  );
 });

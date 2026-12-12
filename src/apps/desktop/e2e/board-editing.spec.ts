@@ -528,7 +528,7 @@ test("a pick made in the scene is the board's pick (0029/FR-007)", async ({
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Office");
 
   await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
@@ -766,7 +766,7 @@ test("a pick in the board is the pick of the panel's switcher and the other way 
   );
 
   await chooseOption(page.getByLabel("Project", { exact: true }), DOCS.id);
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(page.getByLabel("Project", { exact: true })).toHaveAttribute(
     "data-value",
     DOCS.id,

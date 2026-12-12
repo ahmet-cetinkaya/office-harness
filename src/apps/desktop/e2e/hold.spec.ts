@@ -10,6 +10,7 @@ import {
   shownView,
   openAgentTab,
 } from "./support/navigation";
+import { agentTreeRowWithStatus } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const INVALID_LIMIT_MESSAGE =
@@ -41,7 +42,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, ...office },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("button", { name: "New agent" }).first(),
   ).toBeVisible();
@@ -119,7 +120,7 @@ test.describe("office hold", () => {
       },
     });
     await page.goto("/");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await openView(page, "Settings");
 
     await expect(page.getByText(OFFICE_ON_HOLD, { exact: true })).toBeVisible();
@@ -159,7 +160,7 @@ test.describe("office hold", () => {
     page,
   }) => {
     await openPanel(page);
-    await page.getByRole("heading", { name: "Agents", level: 1 }).click();
+    await page.getByRole("heading", { name: "Organization", level: 1 }).click();
 
     const status = page.getByRole("contentinfo");
     const settingsRow = navigationRow(page, /^Settings/);
@@ -180,7 +181,7 @@ test.describe("office hold", () => {
     page,
   }) => {
     await openPanel(page);
-    await page.getByRole("button", { name: "Ada, working" }).click();
+    await agentTreeRowWithStatus(page, "Ada", "working").click();
     const input = page.getByLabel("Terminal of Ada", { exact: true });
     await expect(input).toBeFocused();
 
@@ -260,15 +261,13 @@ test.describe("agent hold", () => {
     page,
   }) => {
     await openPanel(page);
-    await page.getByRole("button", { name: "Ada, working" }).click();
+    await agentTreeRowWithStatus(page, "Ada", "working").click();
     const details = page.getByRole("complementary", { name: "Agent" });
 
     await pressByKeyboard(page, "Hold agent");
 
     // The row's accessible name carries the hold (FR-011).
-    await expect(
-      page.getByRole("button", { name: "Ada, working, on hold" }),
-    ).toBeVisible();
+    await expect(agentTreeRowWithStatus(page, "Ada", "On hold")).toBeVisible();
     await expect(details.getByText("on hold", { exact: true })).toBeVisible();
     expect(await requestFields(page, "hold.set")).toEqual([
       { agent_id: "agent-ada" },
@@ -281,9 +280,7 @@ test.describe("agent hold", () => {
 
     await pressByKeyboard(page, "Release agent");
 
-    await expect(
-      page.getByRole("button", { name: "Ada, working", exact: true }),
-    ).toBeVisible();
+    await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
     await expect(details.getByText("on hold", { exact: true })).toHaveCount(0);
     expect(await requestFields(page, "hold.release")).toEqual([
       { agent_id: "agent-ada" },
@@ -299,7 +296,7 @@ test.describe("agent hold", () => {
         },
       },
     });
-    await page.getByRole("button", { name: "Ada, working" }).click();
+    await agentTreeRowWithStatus(page, "Ada", "working").click();
 
     await pressByKeyboard(page, "Hold agent");
 
@@ -312,7 +309,7 @@ test.describe("agent hold", () => {
     page,
   }) => {
     await openPanel(page);
-    await page.getByRole("button", { name: "Ada, working" }).click();
+    await agentTreeRowWithStatus(page, "Ada", "working").click();
 
     await page.evaluate(() =>
       window.__mockCore.autoHold("agent-ada", "directives sent by one agent"),
@@ -320,9 +317,7 @@ test.describe("agent hold", () => {
 
     await openAgentTab(page, "Details");
     const details = page.getByRole("region", { name: "Details" });
-    await expect(
-      page.getByRole("button", { name: "Ada, working, on hold" }),
-    ).toBeVisible();
+    await expect(agentTreeRowWithStatus(page, "Ada", "On hold")).toBeVisible();
     await expect(details).toContainText(
       'Held automatically: the limit "directives sent by one agent"',
     );
@@ -345,7 +340,7 @@ test.describe("agent hold", () => {
     page,
   }) => {
     await openPanel(page);
-    await page.getByRole("button", { name: "Ada, working" }).click();
+    await agentTreeRowWithStatus(page, "Ada", "working").click();
 
     await page.evaluate(() =>
       window.__mockCore.attention("agent-ada", "resume_hold", "ended at once"),
@@ -379,7 +374,7 @@ test.describe("live region", () => {
 
     // Selecting an agent marks its notifications read, which publishes the
     // notification snapshot again with its old announcement.
-    await page.getByRole("button", { name: /^Ada, working/ }).click();
+    await agentTreeRowWithStatus(page, "Ada", "working").click();
     await expect(
       page.getByRole("complementary", { name: "Agent" }).getByRole("heading", {
         name: "Ada",
@@ -449,7 +444,7 @@ test.describe("limits", () => {
       value: "7",
     });
     // The new value shows when the view opens again.
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     const again = await openLimits(page);
     await expect(
       again.getByLabel("Directives sent to one target agent"),

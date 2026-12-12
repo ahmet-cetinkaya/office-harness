@@ -10,6 +10,7 @@ import {
 } from "./support/mock-core";
 import { navigationRow, openView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
+import { agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const KEY = "code_editor";
@@ -68,8 +69,8 @@ async function openFiles(
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: /^Ada/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
   await page
     .getByRole("tablist", { name: "Agent parts" })
     .getByRole("tab", { name: "Files" })

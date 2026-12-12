@@ -7,6 +7,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
+import { agentTreeRow } from "./support/window-fixtures";
+import { openView } from "./support/navigation";
 import { installMockCore } from "./support/mock-core";
 
 const LEAD_ID = "agent-lead";
@@ -70,8 +72,8 @@ async function openLeadWithStaleTree(page: Page): Promise<void> {
     },
   });
   await page.goto("/");
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Lena, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Lena").click();
   await page.evaluate(
     (tree) => window.__mockCore.setHierarchy(tree),
     LEAD_WITH_MEMBERS,
@@ -134,8 +136,8 @@ test("a temp with agents below says End temp in the stop question", async ({
     },
   });
   await page.goto("/");
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Tia, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Tia").click();
   await page.evaluate(
     (tree) => window.__mockCore.setHierarchy(tree),
     LEAD_WITH_MEMBERS,
