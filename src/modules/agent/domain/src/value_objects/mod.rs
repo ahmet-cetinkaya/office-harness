@@ -2,6 +2,7 @@
 
 mod agent_command;
 mod agent_worktree;
+mod archive_mark;
 mod display_name;
 mod entity_ids;
 mod env_entry;
@@ -18,6 +19,7 @@ pub use agent_worktree::{
     AgentWorktree, BRANCH_PREFIX, base_ref, branch_slug, free_branch_name, is_commit_id,
     is_office_branch_name,
 };
+pub use archive_mark::ArchiveMark;
 pub use display_name::DisplayName;
 pub use entity_ids::{FinishedTempId, MachineId, SessionId, TaskDeliveryId, TaskSessionId};
 pub use env_entry::{EnvEntry, RESERVED_ENV_PREFIX};

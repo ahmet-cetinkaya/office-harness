@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+pub mod archive;
 pub mod auto_hold_tracker;
 pub mod call_rules;
 pub mod hold;
@@ -9,6 +10,7 @@ pub mod rate_windows;
 pub mod report_rules;
 pub mod tree_rules;
 
+pub use archive::ArchivedRow;
 pub use auto_hold_tracker::{AUTO_HOLD_REFUSAL_COUNT, AutoHoldTracker};
 pub use call_rules::{
     DIRECTIVE_MAX_CHARS, check_descendant, creation_parent, validate_directive_text,

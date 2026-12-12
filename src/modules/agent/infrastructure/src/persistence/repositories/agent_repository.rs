@@ -6,10 +6,10 @@ use agent_domain::entities::{Agent, DefinitionField, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, Objective, TaskSource, TaskText, TempMark,
-    creator_text, parse_creator,
+    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, Objective, TaskSource, TaskText,
+    TempMark, creator_text, parse_creator,
 };
-use kernel::{AgentId, Timestamp};
+use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::ffi::{SQLITE_CONSTRAINT_FOREIGNKEY, SQLITE_CONSTRAINT_UNIQUE};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -19,7 +19,8 @@ const SELECT_AGENT: &str = "SELECT id, name, command, working_folder, project_id
                             status, created_at, task_text, task_set_at, task_source, \
                             worktree_repository, worktree_base, worktree_branch, \
                             worktree_folder, temp_objective, temp_creator, \
-                            temp_creator_label, temp_creator_maker, definition_version FROM agent_agents";
+                            temp_creator_label, temp_creator_maker, definition_version, \
+                            archived_at, archived_by, archive_set_id FROM agent_agents";
 
 pub struct AgentRepository {
     connection: SharedConnection,
@@ -38,6 +39,30 @@ struct AgentRow {
     worktree: StoredWorktree,
     temp: StoredTemp,
     definition_version: u32,
+    archive: StoredArchive,
+}
+
+/// The three archive columns as stored; they are all set or all NULL.
+struct StoredArchive {
+    at: Option<i64>,
+    by: Option<String>,
+    set_id: Option<String>,
+}
+
+impl StoredArchive {
+    /// A row with only some of the columns set, or one the domain cannot read,
+    /// reads as active: the agent still lists, and the next archive overwrites
+    /// the columns.
+    fn into_mark(self) -> Option<ArchiveMark> {
+        let (Some(at), Some(by), Some(set_id)) = (self.at, self.by, self.set_id) else {
+            return None;
+        };
+        Some(ArchiveMark {
+            at: Timestamp::from_unix_millis(at),
+            by: parse_creator(&by)?,
+            set_id: ArchiveSetId::from_uuid_text(&set_id)?,
+        })
+    }
 }
 
 /// The three task columns as stored; they are all set or all NULL.
@@ -142,6 +167,11 @@ impl AgentRow {
                 creator_maker: row.get(18)?,
             },
             definition_version: row.get(19)?,
+            archive: StoredArchive {
+                at: row.get(20)?,
+                by: row.get(21)?,
+                set_id: row.get(22)?,
+            },
         })
     }
 
@@ -160,6 +190,7 @@ impl AgentRow {
         agent.worktree = self.worktree.into_worktree();
         agent.temp = self.temp.into_temp();
         agent.definition_version = self.definition_version;
+        agent.archive = self.archive.into_mark();
         Ok(agent)
     }
 }

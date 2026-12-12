@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::interfaces::{
-    HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TeamNameStore, TreeExclusion, TreeSnapshot,
+    ArchiveStore, ArchivedSnapshot, HierarchyStore, PlaceChangeStore, PlaceChangeWrite,
+    TeamNameStore, TreeExclusion, TreeSnapshot,
 };
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::{Role, TeamName};
@@ -13,7 +14,7 @@ use kernel::{AgentId, Timestamp};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::hold_repository::write_hold;
-use crate::services::agent_places::AgentPlaces;
+use crate::services::agent_places::{ARCHIVED_AGENT_IDS, AgentPlaces};
 
 /// SQLite storage of the hierarchy: the team tables this module owns, and
 /// the place columns of the agent module, written through `AgentPlaces`. The
@@ -63,6 +64,24 @@ impl HierarchyRepository {
         self.locked(|connection| places.adopt_parentless_leads_into_the_only_ceo(connection))
     }
 
+    /// The teams of the active tree (`archived` false) or the archived teams,
+    /// those whose lead is archived (0044 D2), in creation order.
+    fn read_teams(connection: &Connection, archived: bool) -> Result<Vec<Team>, String> {
+        let membership = if archived { "IN" } else { "NOT IN" };
+        connection
+            .prepare(&format!(
+                "SELECT id, name, project_id, lead_agent_id, created_at \
+                 FROM hierarchy_teams WHERE lead_agent_id {membership} ({ARCHIVED_AGENT_IDS}) \
+                 ORDER BY rowid"
+            ))
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], Self::read_team)
+                    .and_then(std::iter::Iterator::collect)
+            })
+            .map_err(|error| error.to_string())
+    }
+
     fn read_team(row: &Row<'_>) -> rusqlite::Result<Team> {
         let id: String = row.get(0)?;
         let name: String = row.get(1)?;
@@ -88,17 +107,7 @@ impl HierarchyStore for HierarchyRepository {
         let places = &self.places;
         self.locked(|connection| {
             let rows = places.read_tree(connection)?;
-            let teams = connection
-                .prepare(
-                    "SELECT id, name, project_id, lead_agent_id, created_at \
-                     FROM hierarchy_teams ORDER BY rowid",
-                )
-                .and_then(|mut statement| {
-                    statement
-                        .query_map([], Self::read_team)
-                        .and_then(std::iter::Iterator::collect)
-                })
-                .map_err(|error| error.to_string())?;
+            let teams = Self::read_teams(connection, false)?;
             Ok(TreeSnapshot { rows, teams })
         })
     }
@@ -274,6 +283,18 @@ impl HierarchyStore for HierarchyRepository {
                     name.map(|text| TeamName::parse(&text).map_err(|error| error.to_string()))
                         .transpose()
                 })
+        })
+    }
+}
+
+impl ArchiveStore for HierarchyRepository {
+    fn archived(&self) -> Result<ArchivedSnapshot, HierarchyApplicationError> {
+        let places = &self.places;
+        self.locked(|connection| {
+            Ok(ArchivedSnapshot {
+                agents: places.read_archived(connection)?,
+                teams: Self::read_teams(connection, true)?,
+            })
         })
     }
 }

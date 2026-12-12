@@ -8,7 +8,7 @@ use crate::enums::{AgentStatus, StatusEvent};
 use crate::errors::AgentError;
 use crate::services::next_status;
 use crate::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, MachineId, ProjectId, TaskText, TempMark,
+    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, MachineId, ProjectId, TaskText, TempMark,
 };
 
 /// The version of a definition that was never changed.
@@ -36,6 +36,9 @@ pub struct Agent {
     /// Rises by one with each kept definition change, so a start and a save
     /// never mix old and new values (0037).
     pub definition_version: u32,
+    /// Present while the agent is archived (0044): the office keeps its row
+    /// but does not run it or count it.
+    pub archive: Option<ArchiveMark>,
 }
 
 impl Agent {
@@ -77,7 +80,13 @@ impl Agent {
             worktree: None,
             temp: None,
             definition_version: FIRST_DEFINITION_VERSION,
+            archive: None,
         })
+    }
+
+    #[must_use]
+    pub const fn is_archived(&self) -> bool {
+        self.archive.is_some()
     }
 
     /// The folder the agent's CLI starts in: its working folder, else the
