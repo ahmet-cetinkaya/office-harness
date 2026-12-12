@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::interfaces::{
-    HierarchyStore, PlaceChangeStore, PlaceChangeWrite,
+    HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TeamNameStore,
 };
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::Role;
@@ -634,4 +634,19 @@ fn a_place_change_deletes_the_team_and_rewrites_a_moved_team() {
     assert_eq!(teams.len(), 1);
     assert_eq!(teams[0].lead_agent_id(), member);
     assert_eq!(member_teams(&shared, member), Vec::<String>::new());
+}
+
+#[test]
+fn a_team_rename_writes_the_name_and_its_case_free_key() {
+    let shared = database();
+    let (_member, _second_lead, first, _second) = two_teams(&shared);
+    let store = repository(&shared);
+    let name = hierarchy_domain::value_objects::TeamName::parse("Frontend").expect("name");
+
+    store
+        .rename_team_held(&store.tree_exclusion(), first, &name)
+        .expect("the rename");
+
+    assert_eq!(store.team_name_of(first).expect("the name"), Some(name));
+    assert!(store.team_name_taken("frontend").expect("the key"));
 }

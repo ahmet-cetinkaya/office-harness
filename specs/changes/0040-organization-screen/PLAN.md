@@ -98,7 +98,7 @@ Decided 2026-12-12 (god, on the owner's behalf): phased. Each phase PR targets t
 
 This plan, `contracts/organization-protocol.md`. **Accept:** no product file changes; the plan passes `/ac:plan-review` or god's review.
 
-#### T2: Rename of projects and teams
+#### T2: Rename of projects and teams (done)
 
 `ProjectStore::rename` (agent infrastructure, NOCASE index, `name_key`), `project.rename` handler, `project.changed` cause `renamed` (add the server emission if absent); `HierarchyStore::rename_team` under `tree_exclusion`, `team.rename` handler, cause `team.renamed`. Name rule D3, stale check D2. **Accept:** unit and repository tests: trim, 0/1/64/65 characters, taken with other case, own name with other case passes, stale `expected_name` answers `conflict` with the current name, the event is emitted once.
 Depends on: T1.

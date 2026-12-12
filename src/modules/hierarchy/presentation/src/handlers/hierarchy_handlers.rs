@@ -3,12 +3,14 @@
 use std::sync::Arc;
 
 use hierarchy_application::commands::create_team::{CreateTeamRequest, CreateTeamWithLeadRequest};
+use hierarchy_application::commands::rename_team::{RenameTeamRequest, TeamRenameRefusal};
 use hierarchy_application::commands::subtree::SubtreeRequest;
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::ports::AgentSeed;
 use hierarchy_application::queries::tree::TreeAgent;
 use hierarchy_application::{
-    CreateTeamHandler, DeleteTeamHandler, PlaceAgentHandler, SubtreeHandler, TreeQuery,
+    CreateTeamHandler, DeleteTeamHandler, PlaceAgentHandler, RenameTeamHandler, SubtreeHandler,
+    TreeQuery,
 };
 use kernel::AgentId;
 use serde_json::{Value, json};
@@ -23,6 +25,7 @@ pub const TREE_EVENT: &str = "hierarchy.changed";
 /// The causes of `hierarchy.changed` (0002 contract).
 pub const CAUSE_TEAM_CREATED: &str = "team.created";
 pub const CAUSE_TEAM_DELETED: &str = "team.deleted";
+pub const CAUSE_TEAM_RENAMED: &str = "team.renamed";
 pub const CAUSE_AGENT_PLACED: &str = "agent.placed";
 pub const CAUSE_AGENT_UNPLACED: &str = "agent.unplaced";
 pub const CAUSE_SUBTREE_STOPPED: &str = "subtree.stopped";
@@ -33,6 +36,7 @@ pub struct HierarchyUseCases {
     pub tree: Arc<TreeQuery>,
     pub create_team: CreateTeamHandler,
     pub delete_team: DeleteTeamHandler,
+    pub rename_team: RenameTeamHandler,
     pub place_agent: PlaceAgentHandler,
     pub subtree: SubtreeHandler,
 }
@@ -65,7 +69,12 @@ impl HierarchyHandlers {
                 events: success.events,
             },
             Err(error) => Handled {
-                response: Response::failure(id, error.code, error.message),
+                response: Response::failure_with_fields(
+                    id,
+                    error.code,
+                    error.message,
+                    error.fields,
+                ),
                 events: Vec::new(),
             },
         }
@@ -76,6 +85,7 @@ impl HierarchyHandlers {
             "hierarchy.tree" => self.tree(),
             "team.create" => self.create_team(request),
             "team.delete" => self.delete_team(request),
+            "team.rename" => self.rename_team(request),
             "hierarchy.descendants" => self.descendants(request),
             other => Err(HandlerError::not_found(format!(
                 "no request of the type {other}"
@@ -145,6 +155,23 @@ impl HierarchyHandlers {
             )
             .map_err(|error| handler_error(&error))?;
         Ok(Success::done().with_event(tree_event(CAUSE_TEAM_DELETED)))
+    }
+
+    fn rename_team(&self, request: &Request) -> Result<Success, HandlerError> {
+        let team_id = read_team_id(&request.fields, "team_id").ok_or_else(missing("team_id"))?;
+        let name = read_string(&request.fields, "name").ok_or_else(missing("name"))?;
+        let expected_name =
+            read_string(&request.fields, "expected_name").ok_or_else(missing("expected_name"))?;
+        let team = self
+            .use_cases
+            .rename_team
+            .handle(&RenameTeamRequest {
+                team_id,
+                name,
+                expected_name,
+            })
+            .map_err(rename_refusal)?;
+        Ok(Success::result(team_json(&team)).with_event(tree_event(CAUSE_TEAM_RENAMED)))
     }
 
     fn descendants(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -308,6 +335,9 @@ fn missing(field: &'static str) -> impl Fn() -> HandlerError {
 struct HandlerError {
     code: wire::ErrorCode,
     message: String,
+    /// The failing fields of an `invalid` answer, when the request names
+    /// them.
+    fields: Option<Value>,
 }
 
 impl HandlerError {
@@ -315,6 +345,7 @@ impl HandlerError {
         Self {
             code: wire::ErrorCode::NotFound,
             message,
+            fields: None,
         }
     }
 
@@ -322,6 +353,7 @@ impl HandlerError {
         Self {
             code: wire::ErrorCode::Invalid,
             message,
+            fields: None,
         }
     }
 }
@@ -344,6 +376,26 @@ fn handler_error(error: &HierarchyApplicationError) -> HandlerError {
     HandlerError {
         code,
         message: error.to_string(),
+        fields: None,
+    }
+}
+
+/// A broken name rule answers `invalid` with the failing field (0040
+/// contract); a stale name answers `conflict` with the current name.
+fn rename_refusal(refusal: TeamRenameRefusal) -> HandlerError {
+    match refusal {
+        TeamRenameRefusal::Name { rule, message } => HandlerError {
+            fields: Some(json!([
+                { "field": "name", "rule": rule.as_str(), "message": message }
+            ])),
+            ..HandlerError::invalid(message)
+        },
+        TeamRenameRefusal::Stale { .. } => HandlerError {
+            code: wire::ErrorCode::Conflict,
+            message: refusal.to_string(),
+            fields: None,
+        },
+        TeamRenameRefusal::Other(error) => handler_error(&error),
     }
 }
 

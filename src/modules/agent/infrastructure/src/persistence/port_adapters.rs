@@ -11,7 +11,7 @@ use agent_application::common::models::{ProcessKind, SessionProcess, StoredProce
 use agent_domain::entities::{AdditionsRecord, Agent, FinishedTemp, Project, Session};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    ExitResult, FinishedTempId, ProjectId, SessionId, Settings, TaskText,
+    DisplayName, ExitResult, FinishedTempId, ProjectId, SessionId, Settings, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -92,6 +92,10 @@ impl ProjectStore for ProjectRepository {
 
     fn list(&self) -> Result<Vec<Project>, PortError> {
         Ok(Self::list(self)?)
+    }
+
+    fn rename(&self, id: ProjectId, name: &DisplayName) -> Result<(), PortError> {
+        Ok(Self::rename(self, id, name)?)
     }
 
     fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError> {

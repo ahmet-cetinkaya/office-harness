@@ -10,6 +10,7 @@ use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::end_session::EndSessionHandler;
 use agent_application::commands::interrupt_agents::InterruptAgentsHandler;
+use agent_application::commands::rename_project::RenameProjectHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
@@ -264,18 +265,22 @@ fn sleep_handler(wiring: &Wiring, ender: SessionEnder) -> SleepAgentHandler {
     )
 }
 
-fn use_cases(
-    wiring: &Wiring,
-    machine_id: MachineId,
-    project_teams: Arc<LateProjectTeams>,
-) -> AgentUseCases {
-    let ender = SessionEnder::new(
+fn ender_of(wiring: &Wiring) -> SessionEnder {
+    SessionEnder::new(
         Arc::clone(&wiring.agents),
         Arc::clone(&wiring.settings),
         Arc::clone(&wiring.sessions),
         Arc::clone(&wiring.terminals),
         Arc::clone(&wiring.clock),
-    );
+    )
+}
+
+fn use_cases(
+    wiring: &Wiring,
+    machine_id: MachineId,
+    project_teams: Arc<LateProjectTeams>,
+) -> AgentUseCases {
+    let ender = ender_of(wiring);
     let launcher = launcher_of(wiring);
     let journal = &wiring.journal;
     AgentUseCases {
@@ -349,6 +354,7 @@ fn use_cases(
         ),
         list_agents: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
         create_project: CreateProjectHandler::new(Arc::clone(&wiring.projects)),
+        rename_project: RenameProjectHandler::new(Arc::clone(&wiring.projects)),
         delete_project: DeleteProjectHandler::new(Arc::clone(&wiring.projects))
             .with_teams(project_teams),
         list_projects: ListProjectsHandler::new(Arc::clone(&wiring.projects)),

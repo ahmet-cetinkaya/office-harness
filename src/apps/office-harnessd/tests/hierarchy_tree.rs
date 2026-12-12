@@ -110,3 +110,54 @@ async fn the_tree_carries_the_creation_time_of_each_team_and_keeps_it_over_a_res
     assert_eq!(created_at_of(&tree_after_restart, &team_ids[1]), second);
     serving.stop().await;
 }
+
+#[tokio::test]
+async fn a_team_rename_tells_every_client_and_refuses_a_taken_or_stale_name() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let mut watcher = office.client().await;
+    let ceo = create_ceo(&mut client, &office).await;
+    let template_id = save(&mut client, "Squad", "team", team_body(&office, 1)).await;
+    let mut team_ids = Vec::new();
+    for team_name in ["Web", "Api"] {
+        let created = ok(
+            &mut client,
+            "template.create_team",
+            json!({"template_id": template_id, "team_name": team_name, "parent_agent_id": ceo}),
+        )
+        .await;
+        team_ids.push(created["team"]["id"].as_str().expect("id").to_owned());
+    }
+    let web = &team_ids[0];
+
+    let renamed = ok(
+        &mut client,
+        "team.rename",
+        json!({"team_id": web, "name": " Frontend ", "expected_name": "Web"}),
+    )
+    .await;
+    let taken = client
+        .ask(
+            "team.rename",
+            json!({"team_id": web, "name": "API", "expected_name": "Frontend"}),
+        )
+        .await;
+    let stale = client
+        .ask(
+            "team.rename",
+            json!({"team_id": web, "name": "Ui", "expected_name": "Web"}),
+        )
+        .await;
+
+    assert_eq!(renamed["name"], "Frontend", "{renamed}");
+    // The team creates come first on the watcher; the rename follows them.
+    while watcher.next_event("hierarchy.changed").await["cause"] != "team.renamed" {}
+    assert_eq!(
+        taken["error"]["fields"],
+        json!([{"field": "name", "rule": "taken", "message": "a team named API already exists"}]),
+        "{taken}"
+    );
+    assert_eq!(stale["error"]["code"], "conflict", "{stale}");
+    assert_eq!(stale["error"]["message"], "the team is now named Frontend");
+    office.serving.stop().await;
+}

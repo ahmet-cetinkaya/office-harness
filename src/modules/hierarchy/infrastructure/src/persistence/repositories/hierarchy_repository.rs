@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::interfaces::{
-    HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TreeExclusion, TreeSnapshot,
+    HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TeamNameStore, TreeExclusion, TreeSnapshot,
 };
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::{Role, TeamName};
@@ -309,6 +309,25 @@ impl PlaceChangeStore for HierarchyRepository {
                 write_hold(&transaction, hold).map_err(|error| error.to_string())?;
             }
             transaction.commit().map_err(|error| error.to_string())
+        })
+    }
+}
+
+impl TeamNameStore for HierarchyRepository {
+    fn rename_team_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        team_id: TeamId,
+        name: &TeamName,
+    ) -> Result<(), HierarchyApplicationError> {
+        self.locked(|connection| {
+            connection
+                .execute(
+                    "UPDATE hierarchy_teams SET name = ?1, name_key = ?2 WHERE id = ?3",
+                    params![name.display(), name.key(), team_id.as_uuid_text()],
+                )
+                .map(|_| ())
+                .map_err(|error| error.to_string())
         })
     }
 }

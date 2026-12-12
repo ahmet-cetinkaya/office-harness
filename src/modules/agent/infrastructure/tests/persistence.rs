@@ -1292,3 +1292,37 @@ fn the_sweep_summary_of_a_session_without_rows_is_empty() {
 
     assert_eq!(summary, SweepSummary::default());
 }
+
+#[test]
+fn a_project_rename_keeps_its_own_name_in_another_case_and_refuses_a_taken_one() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let docs = project_named("Docs");
+    office.projects.insert(&docs).expect("project");
+    office
+        .projects
+        .insert(&project_named("Site"))
+        .expect("project");
+    let name = |text: &str| DisplayName::parse("project name", text).expect("name");
+
+    office
+        .projects
+        .rename(docs.id, &name("DOCS"))
+        .expect("own name in another case");
+    let taken = office
+        .projects
+        .rename(docs.id, &name("site"))
+        .expect_err("taken");
+    let gone = office
+        .projects
+        .rename(ProjectId::generate(), &name("Gone"))
+        .expect_err("gone");
+
+    assert!(
+        matches!(taken, PersistenceError::Duplicate { .. }),
+        "{taken}"
+    );
+    assert!(matches!(gone, PersistenceError::NotFound { .. }), "{gone}");
+    let stored = office.projects.find(docs.id).expect("find").expect("docs");
+    assert_eq!(stored.name.as_str(), "DOCS");
+}

@@ -94,6 +94,29 @@ impl ProjectRepository {
         })
     }
 
+    /// Gives the project a new name and the key its uniqueness ignores case
+    /// on, in one statement.
+    ///
+    /// # Errors
+    /// `Duplicate` when another project has the name, ignoring case, and
+    /// `NotFound` when the project does not exist.
+    pub fn rename(&self, id: ProjectId, name: &DisplayName) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection
+                .execute(
+                    "UPDATE agent_projects SET name = ?1, name_key = ?2 WHERE id = ?3",
+                    params![name.as_str(), name.uniqueness_key(), id.to_string()],
+                )
+                .map_err(|error| PersistenceError::from_insert(error, format!("project {name}")))?;
+            if changed == 0 {
+                return Err(PersistenceError::NotFound {
+                    what: format!("project {id}"),
+                });
+            }
+            Ok(())
+        })
+    }
+
     /// Deletes the project unless agents or teams still use it.
     ///
     /// # Errors

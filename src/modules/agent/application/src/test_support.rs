@@ -210,6 +210,27 @@ impl ProjectStore for MemoryProjects {
         Ok(self.all())
     }
 
+    fn rename(&self, id: ProjectId, name: &DisplayName) -> Result<(), PortError> {
+        let mut projects = locked(&self.projects);
+        let key = name.uniqueness_key();
+        if projects
+            .iter()
+            .any(|other| other.id != id && other.name.uniqueness_key() == key)
+        {
+            return Err(PortError::Duplicate {
+                what: format!("project {name}"),
+            });
+        }
+        let project = projects
+            .iter_mut()
+            .find(|project| project.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("project {id}"),
+            })?;
+        project.name = name.clone();
+        Ok(())
+    }
+
     fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError> {
         let users: Vec<String> = self
             .agents

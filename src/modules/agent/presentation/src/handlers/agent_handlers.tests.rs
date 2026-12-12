@@ -7,6 +7,7 @@ use agent_application::commands::create_agent::{CreateAgentHandler, NewTemp};
 use agent_application::commands::create_project::CreateProjectHandler;
 use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
+use agent_application::commands::rename_project::RenameProjectHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
@@ -159,6 +160,14 @@ impl ProjectStore for FakeProjects {
     }
 
     fn list(&self) -> Result<Vec<agent_domain::entities::Project>, PortError> {
+        never_called()
+    }
+
+    fn rename(
+        &self,
+        _id: ProjectId,
+        _name: &agent_domain::value_objects::DisplayName,
+    ) -> Result<(), PortError> {
         never_called()
     }
 
@@ -576,6 +585,7 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
         ),
         list_agents: ListAgentsHandler::new(Arc::clone(&stores.agents_trait)),
         create_project: CreateProjectHandler::new(Arc::clone(&stores.projects)),
+        rename_project: RenameProjectHandler::new(Arc::clone(&stores.projects)),
         delete_project: DeleteProjectHandler::new(Arc::clone(&stores.projects)),
         list_projects: ListProjectsHandler::new(Arc::clone(&stores.projects)),
         set_setting: SetSettingHandler::new(Arc::clone(&stores.settings)),

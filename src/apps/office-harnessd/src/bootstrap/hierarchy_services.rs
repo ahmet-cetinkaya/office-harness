@@ -18,7 +18,9 @@ use hierarchy_application::common::ports::{
     RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover,
     SubtreeWorktrees, WorktreeReport,
 };
-use hierarchy_application::{CreateTeamHandler, DeleteTeamHandler, PlaceAgentHandler, TreeQuery};
+use hierarchy_application::{
+    CreateTeamHandler, DeleteTeamHandler, PlaceAgentHandler, RenameTeamHandler, TreeQuery,
+};
 use hierarchy_infrastructure::persistence::migrations::{LEDGER_TABLE, SCRIPTS};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::persistence::repositories::hold_repository::HoldRepository;
@@ -121,17 +123,8 @@ pub fn build_hierarchy_services(
     notifications: &NotificationBridge,
     needs_you: &NeedsYouBridge,
 ) -> Result<HierarchyServices, StartupError> {
-    let handle = connection.handle();
-    let mut guard = handle
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // The hierarchy ledger guards no hand-edited data, so it needs no checks.
-    run_migrations(&mut guard, LEDGER_TABLE, SCRIPTS, &[])?;
-    drop(guard);
-    let places = AgentPlaces::new();
-    let repository = HierarchyRepository::new(connection.handle(), places);
-    repair_parentless_leads(&repository, log);
-    let store: Arc<dyn HierarchyStore> = Arc::new(repository);
+    let repository = open_repository(connection, log)?;
+    let store: Arc<dyn HierarchyStore> = Arc::clone(&repository) as Arc<dyn HierarchyStore>;
     // The agent handlers and the hierarchy handlers each hold a subtree use
     // case over the same store and the same agent ports, so both answers
     // read the same tree and end agents the same way.
@@ -165,6 +158,7 @@ pub fn build_hierarchy_services(
         tree: Arc::clone(&tree),
         create_team: team_creation(&store, &creator),
         delete_team: DeleteTeamHandler::new(Arc::clone(&store)),
+        rename_team: RenameTeamHandler::new(Arc::clone(&store), repository),
         place_agent: PlaceAgentHandler::new(Arc::clone(&store)),
         subtree: subtree(),
     }));
@@ -230,6 +224,24 @@ pub fn build_hierarchy_services(
         schedule_labels,
         scheduled_outcomes,
     })
+}
+
+/// Runs the hierarchy migrations and opens the repository over the shared
+/// connection, with the parentless leads of an old office repaired.
+fn open_repository(
+    connection: &SharedConnection,
+    log: &ServerLog,
+) -> Result<Arc<HierarchyRepository>, StartupError> {
+    let handle = connection.handle();
+    let mut guard = handle
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // The hierarchy ledger guards no hand-edited data, so it needs no checks.
+    run_migrations(&mut guard, LEDGER_TABLE, SCRIPTS, &[])?;
+    drop(guard);
+    let repository = HierarchyRepository::new(connection.handle(), AgentPlaces::new());
+    repair_parentless_leads(&repository, log);
+    Ok(Arc::new(repository))
 }
 
 fn build_hold_service(

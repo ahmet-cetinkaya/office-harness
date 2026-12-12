@@ -16,6 +16,7 @@ pub use commands::place_agent::PlaceAgentHandler;
 pub use commands::place_change::{
     PlaceChangeOutcome, PlaceChangeRequest, PlaceChangeService, PlaceMove,
 };
+pub use commands::rename_team::RenameTeamHandler;
 pub use commands::send_directive::SendDirectiveHandler;
 pub use commands::subtree::SubtreeHandler;
 pub use queries::tree::TreeQuery;

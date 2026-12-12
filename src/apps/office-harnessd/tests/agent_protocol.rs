@@ -1141,3 +1141,65 @@ async fn a_project_create_and_delete_tell_every_client_the_projects_changed() {
     assert_eq!(refused["ok"], false, "{refused}");
     office.serving.stop().await;
 }
+
+#[tokio::test]
+async fn a_project_rename_tells_every_client_and_refuses_a_taken_or_stale_name() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let mut watcher = office.client().await;
+    let created = call(
+        &mut client,
+        1,
+        "project.create",
+        json!({"name": "Docs", "folder": office.work_path()}),
+    )
+    .await;
+    let project_id = created["result"]["id"].as_str().expect("id").to_owned();
+    call(
+        &mut client,
+        2,
+        "project.create",
+        json!({"name": "Site", "folder": office.work_path()}),
+    )
+    .await;
+    for _created in 0..2 {
+        next_event_of(&mut watcher, "project.changed").await;
+    }
+
+    let renamed = call(
+        &mut client,
+        3,
+        "project.rename",
+        json!({"project_id": project_id, "name": " Guides ", "expected_name": "Docs"}),
+    )
+    .await;
+    let taken = call(
+        &mut client,
+        4,
+        "project.rename",
+        json!({"project_id": project_id, "name": "SITE", "expected_name": "Guides"}),
+    )
+    .await;
+    let stale = call(
+        &mut client,
+        5,
+        "project.rename",
+        json!({"project_id": project_id, "name": "Manuals", "expected_name": "Docs"}),
+    )
+    .await;
+
+    assert_eq!(renamed["result"]["name"], "Guides", "{renamed}");
+    let renamed_event = next_event_of(&mut watcher, "project.changed").await;
+    assert_eq!(renamed_event["cause"], "renamed", "{renamed_event}");
+    assert_eq!(renamed_event["project_id"], project_id.as_str());
+    assert_eq!(
+        taken["error"]["fields"],
+        json!([{"field": "name", "rule": "taken", "message": "project name SITE is already used"}]),
+        "{taken}"
+    );
+    assert_eq!(
+        error_text(&stale),
+        ("conflict", "the project is now named Guides")
+    );
+    office.serving.stop().await;
+}
