@@ -1,6 +1,6 @@
 # Requirements checklist: 0060-context-compaction-rule
 
-Spec: `specs/changes/0060-context-compaction-rule/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after the review round below; the compaction commands of the CLIs and the meaning of the context share need a hands-on run in the plan. 0 `[NEEDS CLARIFICATION]` markers: the owner was not asked, and every open question was decided on the owner's behalf (Clarifications).
+Spec: `specs/changes/0060-context-compaction-rule/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after the two review rounds below; the compaction commands of the CLIs and the meaning of the context share need a hands-on run in the plan. 0 `[NEEDS CLARIFICATION]` markers: the owner was not asked, and every open question was decided on the owner's behalf (Clarifications).
 
 ## Checklist
 
@@ -28,9 +28,10 @@ Spec: `specs/changes/0060-context-compaction-rule/SPEC.md` · Status: draft · S
 - **Shared terms:** "context share" is as in 0054; "exact session" and the compaction reports are as in 0024; the queue and the delivery conditions are as in 0012.
 - **Needs you item kinds:** this change adds no item kind and no attention event. A run is office text, so the 0022 wait end applies as for a directive.
 - **Size rule:** 6 ADDED and 4 MODIFIED (0024/FR-020, 0012/FR-003, 0012/FR-005, 0011/FR-002), 10 in all; 6 PRESERVED; one new capability (`context-compaction`). Compact now joined FR-004 to stay at 10.
+- **Counts:** 6 FR in ADDED, 4 MODIFIED, 6 PRESERVED, 12 SC (SC-012 joined in round 2).
 - **Text rules:** 0 em dashes, 0 en dashes, 0 arrows, 0 zero-width characters (checked by a character search).
 
-## Review round (independent gate, 2026-12-13)
+## Review round 1 (independent gate, 2026-12-13)
 
 Each finding and how this version closes it (decided on the owner's behalf; the owner may overturn it):
 
@@ -49,3 +50,17 @@ Each finding and how this version closes it (decided on the owner's behalf; the 
 - **L13:** FR-003 skips a daily-time run when the agent has not shown `working` since its last compaction; US2 scenario 4 tests it.
 - **L14:** SC-003 says "waits for input within 10 minutes of the daily time".
 - **L15:** this checklist states what passed and the real count, 10 entries, after Compact now joined FR-004.
+
+## Review round 2 (re-gate, 2026-12-13)
+
+Each finding and how this version closes it (decided on the owner's behalf; the owner may overturn it):
+
+- **M1, the due state had no exit outside a run:** FR-002 arms the share level again on a reading below the level while it is due, lets the first later reading decide after a compaction ended report or a run skipped as "already compacted", and keeps it due only after withdrawn, unsubmitted, or skipped for another reason; FR-004 measures a share-level run from the moment the share level became due; US1 scenarios 9 and 10 and SC-009 test it.
+- **M2, a new run right after a run that did not settle the level:** FR-002 asks for a run only when none waits or runs, and after a run ended while the level stays due, only at the next prompted change to waiting for input, a new task session, or the end of a hold or a pause that delayed it; US1 scenario 11, SC-012, and the unsubmitted edge case test it.
+- **L3, merge order with 0063:** a Context bullet says that whichever change merges second carries the clauses of the other, and that a compaction run is not a kept entry of 0063.
+- **L4, 0053 reversed without saying so:** Context says that only a run that the office sent shows `compacting` for `pi`.
+- **L5, a new task session of 0052 is not a session end:** FR-004 withdraws a waiting run when one opens, FR-002 arms the level at each, and the edge case says so.
+- **NIT, the pause text:** Context says that a pause comes with an agent hold and refuses tool calls.
+- **NIT, 0011/FR-002:** MODIFIED text carries "when the office submits it".
+- **NIT, SC-006:** names the queue-full skip of 0012/FR-004 as the one entry of that run.
+- **NIT, FR-003:** "or, with none, since the current session started".
