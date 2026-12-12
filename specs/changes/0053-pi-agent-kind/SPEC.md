@@ -1,10 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: server-and-terminal
 supersedes: 0001/FR-020, 0024/FR-021, 0047/FR-001, 0051/FR-009
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-13
 ---
 
 # 0053: Pi as an agent CLI
