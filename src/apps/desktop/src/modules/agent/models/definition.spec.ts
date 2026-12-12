@@ -8,6 +8,7 @@ import {
   editableChanges,
   lockReason,
   mergeDraft,
+  STATUS_LOCK_TEXT,
   WORKTREE_LOCK_TEXT,
 } from "./definition";
 
@@ -79,13 +80,11 @@ describe("lockReason and editableChanges", () => {
     expect(lockReason(agent({ status: "working" }), "name")).toBeNull();
   });
 
-  test("a locking status locks command, folder, and project with the status word", () => {
+  test("a locking status locks command, folder, and project with one reason", () => {
     const working = agent({ status: "waiting_for_input" });
 
     for (const field of ["command", "working_folder", "project_id"] as const) {
-      expect(lockReason(working, field)).toBe(
-        "Locked while the agent is waiting for input.",
-      );
+      expect(lockReason(working, field)).toBe(STATUS_LOCK_TEXT);
     }
   });
 

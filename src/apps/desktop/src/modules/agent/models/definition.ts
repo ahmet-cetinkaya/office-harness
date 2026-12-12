@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { locksDefinition, statusText, type Agent } from "./agent";
+import { locksDefinition, type Agent } from "./agent";
 
 /** The wire names of the fields that `agent.update` changes (0037). */
 export type DefinitionField =
@@ -23,6 +23,9 @@ export interface DefinitionDraft {
   workingFolder: string;
   projectId: string;
 }
+
+export const STATUS_LOCK_TEXT =
+  "Stop the agent to change its command, folder, or project.";
 
 export const WORKTREE_LOCK_TEXT =
   "Locked because this agent has its own worktree.";
@@ -96,7 +99,7 @@ export function lockReason(
 ): string | null {
   if (field === "name") return null;
   if (locksDefinition(agent.status)) {
-    return `Locked while the agent is ${statusText(agent.status)}.`;
+    return STATUS_LOCK_TEXT;
   }
   const isFolderOrProject = field !== "command";
   return isFolderOrProject && agent.worktree ? WORKTREE_LOCK_TEXT : null;

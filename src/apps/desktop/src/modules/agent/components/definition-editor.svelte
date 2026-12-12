@@ -137,7 +137,7 @@
     const first = FIELD_ORDER.find((field) => problemOf(field) !== undefined);
     const control = first
       ? form?.querySelector<HTMLElement>(
-          `[data-field="${first}"] input, [data-field="${first}"] select`,
+          `[data-field="${first}"] input, [data-field="${first}"] [role="combobox"]`,
         )
       : null;
     (control ?? summary)?.focus();

@@ -109,7 +109,7 @@ Tests: unit tests for `withDefinition` (status, task, last line kept), `locksDef
 Depends on: T3 and T4 (wire shape, setting).
 Done when: `bun test src`, `svelte-check` (0 errors), eslint, and prettier pass.
 
-### T6 e2e and mock (D12; SC-001, SC-002, SC-004, SC-005, SC-008)
+### T6 e2e and mock (D12; SC-001, SC-002, SC-004, SC-005, SC-008) (done)
 
 Files: `E/support/mock-core.ts`, a new `E/agent-definition.spec.ts`.
 Tests: change the command of a stopped agent and start it (SC-001); rename a working agent with a second page open and see the new name in the agent list, header, terminal label, team view, and office view of both within 2 seconds (SC-002); each refused input shows its field error (SC-003, desktop side); each locked status shows locked fields with the reason, and the unsaved values beside them when a lock arrives (SC-004, FR-003); a session from before a command change shows the reason and no Continue (SC-005); another window's save shows the note and keeps the draft (FR-009); axe on the form in default, locked, refused, and saved states, and a keyboard-only rename (SC-008); the discard guard covers the definition form (PB-4).
