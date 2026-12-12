@@ -15,7 +15,7 @@ Today the person reads the agents in two middle views: the Agents view lists eve
 
 ## Context
 
-- This change extends the capability `agent-panel` ([living spec](../../../agent-panel/SPEC.md)). It also modifies 0002/FR-004 of [Agent hierarchy and directives](../../../agent-hierarchy/SPEC.md) and 0036/FR-001 of [Configurable shortcuts](../0036-configurable-shortcuts/SPEC.md).
+- This change extends the capability `agent-panel` ([living spec](../../../agent-panel/SPEC.md)). It shipped as the new capability `organization-view` (see Deviations). It also modifies 0002/FR-004 of [Agent hierarchy and directives](../../../agent-hierarchy/SPEC.md) and 0036/FR-001 of [Configurable shortcuts](../0036-configurable-shortcuts/SPEC.md).
 - The open agent shortcuts 1 to 9 of 0036 (`Alt+1` to `Alt+9`, `Cmd+1` to `Cmd+9` on macOS) exist today. They open the Nth agent of the office's agent list. With many agents a position key does not help, so this change removes them (MODIFIED 0036/FR-001). The switcher and the jump stay. 0003/FR-004 keeps its text: no agent has its own shortcut after this change, so its shortcut clause applies to no key.
 - 0044 (agent archive) turns the delete of an agent into an archive. The agent row offers Archive as 0044 defines it, in place of Delete (FR-007). Until 0044 ships, the row offers the delete of today in its place, with its questions (0002/FR-006, 0010/FR-005).
 - 0037 (agent definition edit) changes an agent's name, command, folder, and project, and leaves the role and the parent out. This change owns the role and lead changes (FR-006), so the two do not overlap. The inline rename of an agent (FR-005) uses the name rules of 0037/FR-004; FR-005 adds the inline field and the rename of projects and teams.
