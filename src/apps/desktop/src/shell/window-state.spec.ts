@@ -15,6 +15,7 @@ import {
   setLayoutMode,
   setSearch,
   setStatusFilter,
+  setUnsavedSettings,
   showAgentTab,
   showMiddleRegion,
   terminalAgentId,
@@ -324,5 +325,15 @@ describe("window state selected item (0040/FR-003, D10)", () => {
     expect(state.statusFilter).toBe("running");
     expect(initialWindowState().statusFilter).toBe("all");
     expect(JSON.stringify(toLastView(state, null))).not.toContain("running");
+  });
+});
+
+describe("window state unsaved settings", () => {
+  test("keeps whether the Settings tab has unsaved changes, and the same state when nothing changes", () => {
+    const dirty = setUnsavedSettings(initialWindowState(), true);
+
+    expect(dirty.hasUnsavedSettings).toBe(true);
+    expect(setUnsavedSettings(dirty, true)).toBe(dirty);
+    expect(setUnsavedSettings(dirty, false).hasUnsavedSettings).toBe(false);
   });
 });

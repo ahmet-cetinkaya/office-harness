@@ -53,6 +53,8 @@
     needsYouRow: NeedsYouRow | null;
     /** Opens a file of this agent in a tab of the window (0039). */
     onopenfile: (path: string) => void;
+    /** True while the Settings tab has changes that are not saved. */
+    isSettingsDirty?: boolean;
   }
 
   let {
@@ -67,6 +69,7 @@
     hasDescendants,
     needsYouRow,
     onopenfile,
+    isSettingsDirty = $bindable(false),
   }: Props = $props();
 
   const NO_PROJECT_TEXT = "none";
@@ -92,7 +95,6 @@
   ]);
 
   const tabsHost = getContext<AgentTabsHost | undefined>(AGENT_TABS_HOST);
-  let isSettingsDirty = $state(false);
   /** The tab the user asked for while the Settings changes wait on a answer. */
   let pendingTab = $state<AgentTab | null>(null);
   /** The server's refusal of the last hold or release, for this agent. */

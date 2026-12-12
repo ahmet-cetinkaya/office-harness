@@ -72,6 +72,8 @@ export interface WindowState {
    * never stored (0040/FR-003, D10).
    */
   selectedPlace: SelectedPlace | null;
+  /** True while the selected agent's Settings tab has changes not saved. */
+  hasUnsavedSettings: boolean;
   statusFilter: StatusFilter;
   agentTab: AgentTab;
   /**
@@ -97,6 +99,7 @@ export function initialWindowState(): WindowState {
     lastBrowseView: HOME_VIEW,
     selectedAgentId: null,
     selectedPlace: null,
+    hasUnsavedSettings: false,
     statusFilter: "all",
     agentTab: DEFAULT_AGENT_TAB,
     shouldFocusTerminal: true,
@@ -233,6 +236,15 @@ export function selectPlace(
     origin: null,
     shownRegion: "agent",
   };
+}
+
+export function setUnsavedSettings(
+  state: WindowState,
+  hasUnsavedSettings: boolean,
+): WindowState {
+  return state.hasUnsavedSettings === hasUnsavedSettings
+    ? state
+    : { ...state, hasUnsavedSettings };
 }
 
 export function setStatusFilter(

@@ -19,7 +19,7 @@
     PanelView,
     SettingsView,
   } from "./modules/panel";
-  import { isActive, type Agent } from "./modules/agent";
+  import { ConfirmDialog, isActive, type Agent } from "./modules/agent";
   import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import {
@@ -28,7 +28,7 @@
     opensSchedules,
     rowText,
   } from "./modules/notification";
-  import { OrganizationView } from "./modules/organization";
+  import { OrganizationView, type SelectedPlace } from "./modules/organization";
   import { SchedulesView } from "./modules/schedule";
   import { TempsView } from "./modules/temps";
   import {
@@ -162,6 +162,30 @@
   // buttons (0009 D8). The controllers' snapshots are plain values, so each
   // subscribes into runes state.
   let isCreatingFromTemplate = $state(false);
+
+  // A project or a team waits here while the window asks whether unsaved
+  // settings of the selected agent may go (0040 US2 scenario 5).
+  let pendingPlace = $state<SelectedPlace | null>(null);
+  const unsavedAgentName = $derived(
+    panel.office.snapshot.agents.find(
+      (agent) => agent.id === windowStore.state.selectedAgentId,
+    )?.name ?? "the agent",
+  );
+
+  function selectPlace(place: SelectedPlace): void {
+    if (windowStore.state.hasUnsavedSettings) {
+      pendingPlace = place;
+      return;
+    }
+    windowStore.selectPlace(place);
+  }
+
+  function discardSettingsAndSelectPlace(): void {
+    if (pendingPlace === null) return;
+    const place = pendingPlace;
+    pendingPlace = null;
+    windowStore.selectPlace(place);
+  }
   let templateSnapshot = $state(INITIAL_TEMPLATES);
   $effect(() => panel.templates.subscribe((next) => (templateSnapshot = next)));
   let treeSnapshot = $state(INITIAL_HIERARCHY);
@@ -308,7 +332,7 @@
       onstatusfilter={windowStore.setStatusFilter}
       onopen={openFrom("row")}
       onselect={actions.select}
-      onselectplace={windowStore.selectPlace}
+      onselectplace={selectPlace}
       oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
       onannounce={announce}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
@@ -391,6 +415,18 @@
       <LoginStartPanel {client} />
     {/snippet}
   </Window>
+  {#if pendingPlace !== null}
+    <ConfirmDialog
+      text={{
+        title: "Discard changes?",
+        body: `The settings of ${unsavedAgentName} have changes that are not saved.`,
+        confirmLabel: "Discard changes",
+        isDestructive: true,
+      }}
+      onconfirm={discardSettingsAndSelectPlace}
+      oncancel={() => (pendingPlace = null)}
+    />
+  {/if}
   {#if isCreatingFromTemplate}
     <CreateFromTemplateDialog
       controller={panel.templates}

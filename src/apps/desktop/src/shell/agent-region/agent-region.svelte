@@ -14,6 +14,7 @@
     needsYouRowsOf,
     type PanelStore,
   } from "../../modules/panel";
+  import { PlaceDetail } from "../../modules/organization";
   import type { AgentActions } from "../agent-actions";
   import type { WindowStore } from "../window-store.svelte";
   import { regionViewOf, type ShownAgent } from "./agent-region-model";
@@ -78,6 +79,14 @@
     focusMiddleHeading();
   }
 
+  // The window asks before a project or a team replaces unsaved settings.
+  let isSettingsDirty = $state(false);
+  $effect(() => {
+    const isDirty = isSettingsDirty;
+    untrack(() => windowStore.setUnsavedSettings(isDirty));
+    return () => untrack(() => windowStore.setUnsavedSettings(false));
+  });
+
   const needsYouRows = $derived(
     needsYouRowsOf(
       needsYouSnapshot.items,
@@ -89,7 +98,19 @@
 </script>
 
 <div bind:this={root} class="h-full min-h-0">
-  {#if view.kind === "selected"}
+  {#if windowStore.state.selectedPlace !== null}
+    {@const place = windowStore.state.selectedPlace}
+    {#key `${place.kind}:${place.id}`}
+      <PlaceDetail
+        {place}
+        {store}
+        {hierarchy}
+        tree={treeSnapshot.tree}
+        needsYouItems={needsYouSnapshot.items}
+        isOneRegion={windowStore.state.layoutMode === "one"}
+      />
+    {/key}
+  {:else if view.kind === "selected"}
     {@const { agent } = view}
     {#key agent.id}
       <SelectedAgent
@@ -105,6 +126,7 @@
         needsYouRow={needsYouRows.find((row) => row.agentId === agent.id) ??
           null}
         onopenfile={(path) => void openFile(agent.id, path)}
+        bind:isSettingsDirty
       />
     {/key}
   {:else if view.kind === "deleted"}

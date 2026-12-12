@@ -70,6 +70,7 @@
   bind:this={element}
   role="treeitem"
   data-row-key={row.key}
+  data-agent-id={row.kind === "agent" ? row.id : undefined}
   aria-label={label}
   aria-level={row.level}
   aria-posinset={row.position}

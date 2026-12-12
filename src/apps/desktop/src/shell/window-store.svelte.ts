@@ -15,6 +15,7 @@ import {
   setLayoutMode as setLayoutModeIn,
   setSearch as setSearchIn,
   setStatusFilter as setStatusFilterIn,
+  setUnsavedSettings as setUnsavedSettingsIn,
   showAgentTab as showAgentTabIn,
   showMiddleRegion as showMiddleRegionIn,
   terminalAgentId,
@@ -72,6 +73,9 @@ export function createWindowStore() {
     },
     selectPlace(place: SelectedPlace): void {
       state = selectPlaceIn(state, place);
+    },
+    setUnsavedSettings(hasUnsavedSettings: boolean): void {
+      state = setUnsavedSettingsIn(state, hasUnsavedSettings);
     },
     setStatusFilter(statusFilter: StatusFilter): void {
       state = setStatusFilterIn(state, statusFilter);

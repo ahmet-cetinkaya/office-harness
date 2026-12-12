@@ -165,9 +165,9 @@ Depends on: T1.
 `modules/organization/views/organization-view.svelte` and rows: header (New project, New team, New agent, Create CEO, From template, Resume interrupted), project switcher, search, filter group (D14), tree with FR-008 keys (Up, Down, Home, End, Left, Right, Escape, typeahead, Enter, Space), rows of FR-001, selection and expansion of FR-003, states (loading, failed with Try again, empty office, no match with clear action), office notice, sweep status, "row left" announcements, status announcements once. **Accept:** svelte-check, eslint, prettier clean; bun tests for the keyboard reducer; e2e smoke: open an agent by click and Enter, select by Space. The window's live region already says each status change once (0031), so the view adds no second announcer. Toggle buttons use the `pressed` prop of `Button`.
 Depends on: T10, T12, T13.
 
-#### T15: Detail region
+#### T15: Detail region (done)
 
-Project and team detail in the agent region (FR-003), Back and heading focus in the one-region layout, the discard question (D12), the deleted-in-another-window state. **Accept:** e2e: US2 scenarios 1 to 6.
+Project and team detail in the agent region (FR-003), Back and heading focus in the one-region layout, the discard question (D12), the deleted-in-another-window state. **Accept:** e2e: US2 scenarios 1 to 6. The detail offers the actions that exist today (New team, New agent, New member, Delete project); Rename and From template come with T16, Move to and Change lead with T17, and Delete team with T16. The window keeps whether the Settings tab has unsaved changes, so the discard question also runs before a project or a team replaces the agent.
 Depends on: T14.
 
 #### T16: Row actions and rename
