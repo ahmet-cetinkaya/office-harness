@@ -6,7 +6,10 @@ import {
   type AgentTab,
   type LastView,
 } from "../modules/notification";
+import type { StatusFilter } from "../modules/organization";
 import type { LayoutMode } from "./layout-mode";
+
+export type { StatusFilter };
 
 /** The middle views, in the order of the navigation column (0031 D6). */
 export const MIDDLE_VIEWS = [
@@ -27,8 +30,6 @@ export type MiddleView = (typeof MIDDLE_VIEWS)[number];
 /** The region that shows while the window lays out one region at a time. */
 export type ShownRegion = "middle" | "agent";
 export type BrowseView = Extract<MiddleView, "office" | "organization">;
-/** The status filter of the Organization view, per window (0040/FR-002). */
-export type StatusFilter = "all" | "running" | "needs_you";
 /** A project or a team that is the selected item in place of an agent. */
 export interface SelectedPlace {
   kind: "project" | "team";

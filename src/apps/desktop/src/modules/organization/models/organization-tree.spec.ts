@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, test } from "bun:test";
+import type { Agent, Project } from "../../agent";
+import type { HierarchyTree, HierarchyTreeTeam } from "../../hierarchy";
+import {
+  buildOrganization,
+  type OrganizationInput,
+  type OrganizationRow,
+} from "./organization-tree";
+
+let nextCreatedAt = 1;
+
+function agent(
+  id: string,
+  projectId: string | null,
+  overrides: Partial<Agent> = {},
+): Agent {
+  return {
+    id,
+    name: id,
+    command: "claude",
+    working_folder: "/work",
+    project_id: projectId,
+    machine_id: "m",
+    status: "stopped",
+    created_at: nextCreatedAt++,
+    last_line: null,
+    ...overrides,
+  };
+}
+
+function temp(id: string, projectId: string | null, creator: string): Agent {
+  return agent(id, projectId, { temp: { objective: "check", creator } });
+}
+
+function team(
+  id: string,
+  projectId: string | null,
+  createdAt: number,
+  leadId: string,
+  memberIds: string[] = [],
+): HierarchyTreeTeam {
+  return {
+    id,
+    name: id,
+    project_id: projectId,
+    created_at: createdAt,
+    lead: { id: leadId, role: "lead" },
+    members: memberIds.map((memberId) => ({ id: memberId, role: "member" })),
+  };
+}
+
+const PROJECTS: Project[] = [
+  { id: "p-web", name: "web", folder: "/web" },
+  { id: "p-api", name: "Api", folder: "/api" },
+  { id: "p-docs", name: "docs", folder: "/docs" },
+];
+
+/** In order of creation; see the expected tree in the first test. */
+const AGENTS: Agent[] = [
+  agent("ceo", null),
+  agent("wl", "p-web"),
+  agent("wm1", "p-web"),
+  agent("wm2", "p-web"),
+  agent("w2l", "p-web"),
+  agent("al", "p-api"),
+  agent("am", "p-web"),
+  agent("lw", "p-web"),
+  agent("ln", null),
+  temp("tm", "p-web", "wm1"),
+  temp("tt", "p-web", "tm"),
+  temp("tu", "p-api", "user"),
+  temp("tl", "p-web", "wl"),
+  agent("fl", null),
+];
+
+/** The tree answer lists a temp under a lead as a member, as the server does. */
+const TREE: HierarchyTree = {
+  ceo: { id: "ceo", role: "ceo" },
+  teams: [
+    team("t-web", "p-web", 100, "wl", ["wm2", "wm1", "tl"]),
+    team("t-web2", "p-web", 200, "w2l"),
+    team("t-api", "p-api", 50, "al", ["am"]),
+    team("t-free", null, 10, "fl"),
+  ],
+  unassigned: [
+    { id: "lw", role: null },
+    { id: "ln", role: null },
+    { id: "tu", role: null },
+  ],
+};
+
+function build(overrides: Partial<OrganizationInput> = {}) {
+  return buildOrganization({
+    tree: TREE,
+    agents: AGENTS,
+    projects: PROJECTS,
+    needsYouAgentIds: new Set(),
+    projectChoice: null,
+    search: "",
+    statusFilter: "all",
+    collapsedKeys: new Set(),
+    ...overrides,
+  });
+}
+
+function shape(rows: OrganizationRow[]): string[] {
+  return rows.map((row) => `${"  ".repeat(row.level - 1)}${row.key}`);
+}
+
+function rowOf(rows: OrganizationRow[], key: string): OrganizationRow {
+  const row = rows.find((candidate) => candidate.key === key);
+  if (row === undefined) throw new Error(`no row ${key}`);
+  return row;
+}
+
+function withStatus(
+  agents: readonly Agent[],
+  statusById: Record<string, string>,
+): Agent[] {
+  return agents.map((known) => ({
+    ...known,
+    status: statusById[known.id] ?? known.status,
+  }));
+}
+
+describe("organization tree order (FR-001)", () => {
+  test("shows the CEO, the projects by name, the teams newest first, temps nested, and the groups last", () => {
+    expect(shape(build().rows)).toEqual([
+      "agent:ceo",
+      "project:p-api",
+      "  team:t-api",
+      "    agent:al",
+      "    agent:am",
+      "  no-team:p-api",
+      "    agent:tu",
+      "project:p-docs",
+      "project:p-web",
+      "  team:t-web2",
+      "    agent:w2l",
+      "  team:t-web",
+      "    agent:wl",
+      "      agent:tl",
+      "    agent:wm1",
+      "      agent:tm",
+      "        agent:tt",
+      "    agent:wm2",
+      "  no-team:p-web",
+      "    agent:lw",
+      "no-project",
+      "  team:t-free",
+      "    agent:fl",
+      "  no-team:none",
+      "    agent:ln",
+    ]);
+  });
+
+  test("says the place of each agent row", () => {
+    const { rows } = build();
+    const placeOf = (key: string) => rowOf(rows, key).place;
+
+    expect(placeOf("agent:ceo")).toBe("ceo");
+    expect(placeOf("agent:wl")).toBe("lead");
+    expect(placeOf("agent:wm1")).toBe("member");
+    expect(placeOf("agent:tl")).toBe("temp");
+    expect(placeOf("agent:tu")).toBe("temp");
+    expect(placeOf("agent:lw")).toBe("none");
+  });
+
+  test("marks a team agent from another project and no one else", () => {
+    const crossKeys = build()
+      .rows.filter((row) => row.isCrossProject)
+      .map((row) => row.key);
+
+    expect(crossKeys).toEqual(["agent:am"]);
+  });
+
+  test("puts a temp whose maker is gone, or whose makers loop, in the No team group", () => {
+    const agents = [
+      ...AGENTS,
+      temp("orphan", "p-web", "gone"),
+      temp("loop-a", "p-web", "loop-b"),
+      temp("loop-b", "p-web", "loop-a"),
+      temp("under-loop", "p-web", "loop-a"),
+    ];
+
+    const { rows } = build({ agents });
+    const noTeam = rows.filter((row) => row.parentKey === "no-team:p-web");
+
+    expect(noTeam.map((row) => row.key)).toEqual([
+      "agent:lw",
+      "agent:orphan",
+      "agent:loop-a",
+      "agent:loop-b",
+    ]);
+    expect(rowOf(rows, "agent:under-loop").parentKey).toBe("agent:loop-a");
+  });
+
+  test("shows an agent the tree answer does not hold yet in the No team group", () => {
+    const { rows } = build({ agents: [...AGENTS, agent("new", "p-api")] });
+
+    expect(rowOf(rows, "agent:new").parentKey).toBe("no-team:p-api");
+  });
+
+  test("leaves out a tree entry whose agent is gone", () => {
+    const agents = AGENTS.filter((known) => known.id !== "wm2");
+
+    expect(build({ agents }).rows.some((row) => row.key === "agent:wm2")).toBe(
+      false,
+    );
+  });
+
+  test("shows no No project group while it holds no rows", () => {
+    const tree = { ...TREE, teams: TREE.teams.slice(0, 3) };
+    const agents = AGENTS.filter(
+      (known) => known.id !== "ln" && known.id !== "fl",
+    );
+
+    expect(build({ tree, agents }).rows.map((row) => row.key)).not.toContain(
+      "no-project",
+    );
+  });
+});
+
+describe("organization tree for one project (FR-001)", () => {
+  test("shows another project only above an agent of the choice and counts only the choice", () => {
+    const { rows } = build({ projectChoice: "p-web" });
+
+    expect(shape(rows)).toEqual([
+      "project:p-api",
+      "  team:t-api",
+      "    agent:am",
+      "project:p-web",
+      "  team:t-web2",
+      "    agent:w2l",
+      "  team:t-web",
+      "    agent:wl",
+      "      agent:tl",
+      "    agent:wm1",
+      "      agent:tm",
+      "        agent:tt",
+      "    agent:wm2",
+      "  no-team:p-web",
+      "    agent:lw",
+    ]);
+    expect(rowOf(rows, "project:p-api").counts?.agents).toBe(1);
+    expect(rowOf(rows, "team:t-api").counts?.agents).toBe(1);
+  });
+
+  test("treats a chosen project that is gone as all projects", () => {
+    expect(shape(build({ projectChoice: "p-gone" }).rows)).toEqual(
+      shape(build().rows),
+    );
+  });
+});
+
+describe("organization counts (FR-001, A-7)", () => {
+  const agents = withStatus(AGENTS, {
+    wl: "working",
+    tm: "waiting_for_input",
+    al: "starting",
+    lw: "asleep",
+  });
+  const needsYouAgentIds = new Set(["tt", "am"]);
+
+  test("counts the agents, the running agents, and the agents with an item under each place", () => {
+    const { rows } = build({ agents, needsYouAgentIds });
+
+    expect(rowOf(rows, "project:p-web").counts).toEqual({
+      agents: 8,
+      running: 2,
+      needsYou: 1,
+    });
+    expect(rowOf(rows, "team:t-web").counts).toEqual({
+      agents: 6,
+      running: 2,
+      needsYou: 1,
+    });
+    expect(rowOf(rows, "project:p-docs").counts).toEqual({
+      agents: 0,
+      running: 0,
+      needsYou: 0,
+    });
+    expect(rowOf(rows, "no-team:p-web").counts).toBeNull();
+    expect(rowOf(rows, "agent:tt").needsYou).toBe(true);
+  });
+
+  test("keeps the counts while the person searches and filters", () => {
+    const { rows } = build({
+      agents,
+      needsYouAgentIds,
+      search: "tt",
+      statusFilter: "needs_you",
+    });
+
+    expect(rowOf(rows, "project:p-web").counts?.agents).toBe(8);
+    expect(rowOf(rows, "team:t-web").counts?.running).toBe(2);
+  });
+
+  test("counts each filter choice with the search", () => {
+    expect(build({ agents, needsYouAgentIds }).filterCounts).toEqual({
+      all: 14,
+      running: 3,
+      needs_you: 2,
+    });
+    expect(
+      build({ agents, needsYouAgentIds, search: "T" }).filterCounts,
+    ).toEqual({ all: 4, running: 1, needs_you: 1 });
+    expect(
+      build({ agents, needsYouAgentIds, projectChoice: "p-api" }).filterCounts,
+    ).toEqual({ all: 2, running: 1, needs_you: 0 });
+  });
+});
+
+describe("organization search and filter (FR-002)", () => {
+  test("shows the agents whose name holds the search, ignoring case, with the rows above them", () => {
+    const { rows, isNoMatch } = build({ search: " TM " });
+
+    expect(shape(rows)).toEqual([
+      "project:p-web",
+      "  team:t-web",
+      "    agent:wm1",
+      "      agent:tm",
+    ]);
+    expect(isNoMatch).toBe(false);
+  });
+
+  test("shows the running agents for Running and the agents with an item for Needs you", () => {
+    const agents = withStatus(AGENTS, { ceo: "working", ln: "starting" });
+
+    expect(shape(build({ agents, statusFilter: "running" }).rows)).toEqual([
+      "agent:ceo",
+      "no-project",
+      "  no-team:none",
+      "    agent:ln",
+    ]);
+    expect(
+      shape(
+        build({ needsYouAgentIds: new Set(["fl"]), statusFilter: "needs_you" })
+          .rows,
+      ),
+    ).toEqual(["no-project", "  team:t-free", "    agent:fl"]);
+  });
+
+  test("shows the CEO row by the same rule as other agent rows", () => {
+    expect(build({ search: "ceo" }).rows.map((row) => row.key)).toEqual([
+      "agent:ceo",
+    ]);
+    expect(build({ search: "wl" }).rows.map((row) => row.key)).not.toContain(
+      "agent:ceo",
+    );
+  });
+
+  test("shows every project and team row of the choice while the search is empty and the filter is All", () => {
+    const keys = (input: Partial<OrganizationInput>) =>
+      build(input).rows.map((row) => row.key);
+
+    expect(keys({})).toContain("project:p-docs");
+    expect(keys({ projectChoice: "p-docs" })).toEqual(["project:p-docs"]);
+    expect(keys({ search: "wl" })).not.toContain("project:p-docs");
+  });
+
+  test("expands every row above a match whatever its collapsed state, and keeps the person's state after", () => {
+    const collapsedKeys = new Set(["project:p-web", "agent:wm1"]);
+
+    const searched = build({ search: "tt", collapsedKeys }).rows;
+    const cleared = build({ collapsedKeys }).rows;
+
+    expect(searched.every((row) => !row.hasRows || row.isExpanded)).toBe(true);
+    expect(rowOf(searched, "agent:tt").level).toBe(5);
+    expect(rowOf(cleared, "project:p-web").isExpanded).toBe(false);
+    expect(cleared.some((row) => row.parentKey === "project:p-web")).toBe(
+      false,
+    );
+  });
+
+  test("says that no agent matches while the search and the filter hide every agent", () => {
+    expect(build({ search: "nobody" }).isNoMatch).toBe(true);
+    expect(build({ search: "nobody" }).rows).toEqual([]);
+    expect(build({ statusFilter: "running" }).isNoMatch).toBe(true);
+    expect(build({ projectChoice: "p-docs" }).isNoMatch).toBe(false);
+  });
+});
+
+describe("organization tree item state (FR-008)", () => {
+  test("gives each row its true level, its position among its shown siblings, and the set size", () => {
+    const { rows } = build();
+    const position = (key: string) => {
+      const row = rowOf(rows, key);
+      return [row.level, row.position, row.setSize];
+    };
+
+    expect(position("agent:ceo")).toEqual([1, 1, 5]);
+    expect(position("no-project")).toEqual([1, 5, 5]);
+    expect(position("team:t-web")).toEqual([2, 2, 3]);
+    expect(position("agent:wm2")).toEqual([3, 3, 3]);
+    expect(position("agent:tt")).toEqual([5, 1, 1]);
+  });
+
+  test("gives an expanded state only to rows with shown rows below them", () => {
+    const { rows } = build({ collapsedKeys: new Set(["team:t-api"]) });
+
+    expect(rowOf(rows, "team:t-api")).toMatchObject({
+      hasRows: true,
+      isExpanded: false,
+    });
+    expect(rowOf(rows, "agent:wm1")).toMatchObject({
+      hasRows: true,
+      isExpanded: true,
+    });
+    expect(rowOf(rows, "project:p-docs")).toMatchObject({
+      hasRows: false,
+      isExpanded: false,
+    });
+  });
+});
+
+describe("organization build time (SC-008)", () => {
+  test("builds 200 agents in under 50 ms", () => {
+    const projects = Array.from({ length: 5 }, (_, index) => ({
+      id: `p${index}`,
+      name: `Project ${index}`,
+      folder: `/p${index}`,
+    }));
+    const agents: Agent[] = [agent("big-ceo", null)];
+    const teams: HierarchyTreeTeam[] = [];
+    for (let teamIndex = 0; teamIndex < 18; teamIndex += 1) {
+      const projectId = `p${teamIndex % 5}`;
+      const lead = agent(`lead${teamIndex}`, projectId);
+      const members = Array.from({ length: 7 }, (_, memberIndex) =>
+        agent(`m${teamIndex}-${memberIndex}`, projectId),
+      );
+      const temps = members
+        .slice(0, 2)
+        .map((member) => temp(`t-${member.id}`, projectId, member.id));
+      agents.push(lead, ...members, ...temps);
+      teams.push(
+        team(
+          `team${teamIndex}`,
+          projectId,
+          teamIndex,
+          lead.id,
+          members.map((member) => member.id),
+        ),
+      );
+    }
+    agents.push(
+      ...Array.from({ length: 19 }, (_, index) => agent(`loose${index}`, null)),
+    );
+    expect(agents.length).toBe(200);
+
+    const started = performance.now();
+    const { rows } = buildOrganization({
+      tree: { ceo: { id: "big-ceo", role: "ceo" }, teams, unassigned: [] },
+      agents,
+      projects,
+      needsYouAgentIds: new Set(["m3-3"]),
+      projectChoice: null,
+      search: "",
+      statusFilter: "all",
+      collapsedKeys: new Set(),
+    });
+    const elapsed = performance.now() - started;
+
+    expect(rows.filter((row) => row.kind === "agent").length).toBe(200);
+    expect(elapsed).toBeLessThan(50);
+  });
+});

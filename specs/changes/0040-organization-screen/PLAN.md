@@ -150,9 +150,9 @@ Depends on: T1.
 shadcn-svelte `dropdown-menu` and `context-menu` (D13), restyled to the app tokens; dependencies pinned, at least 14 days old. **Accept:** svelte-check clean; a bun or e2e smoke test opens each menu by keyboard and pointer, Escape returns focus. **Blocked by B3.**
 Depends on: T10, PR #253 on `main`.
 
-#### T12: Organization model
+#### T12: Organization model (done)
 
-`modules/organization/models/` (D11). **Accept:** bun tests for FR-001 ordering (CEO first, projects by name ignoring case, teams newest first, lead then members by creation, temps nested, cross-project member with project text, No team and No project groups), FR-002 (search ignoring case, Running and Needs you, ancestors shown and expanded, counts per choice, empty-search All shows all project and team rows, no-match state), counts without search and filter (A-7), level/position/set size, typeahead, next focus after removal, and a 200-agent build under 50 ms.
+`modules/organization/models/` (D11). **Accept:** bun tests for FR-001 ordering (CEO first, projects by name ignoring case, teams newest first, lead then members by creation, temps nested, cross-project member with project text, No team and No project groups), FR-002 (search ignoring case, Running and Needs you, ancestors shown and expanded, counts per choice, empty-search All shows all project and team rows, no-match state), counts without search and filter (A-7), level/position/set size, typeahead, next focus after removal, and a 200-agent build under 50 ms. The `hierarchy.tree` answer does not carry a temp's parent, so the model takes the agent that made the temp (`temp.creator`) as its parent; a temp that the person made, or whose maker is gone, shows in the No team group.
 Depends on: T1.
 
 #### T13: Window state (done)
