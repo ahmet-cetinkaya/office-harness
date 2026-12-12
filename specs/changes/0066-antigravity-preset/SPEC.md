@@ -2,7 +2,7 @@
 status: approved
 shape: small
 capability: agent-panel
-supersedes:
+supersedes: 0047/FR-001
 approved_by: ahmet-cetinkaya (decided on his behalf on 2026-12-13; he may overturn it)
 approved_at: 2026-12-13
 ---
@@ -37,7 +37,7 @@ The owner wants the app to name the agent kind that follows Gemini CLI as Antigr
 
 ## Edge cases
 
-- A command with arguments: the kind follows its first word only, as 0032/FR-001 says (`agy --flag` is the kind of `gemini`; `codex --model m1` is the kind of `codex`).
+- A command with arguments: the kind follows the program, which is the first word of the command, without its folder (this change reads 0032/FR-001 so; `agy --flag` is the kind of `gemini`; `codex --model m1` is the kind of `codex`).
 - A folder named `agy` in the path of another program (`/opt/agy/run`) does not count; the program is `run`, so the kind is general.
 - An existing agent with the command `gemini`: the form shows Custom, because no preset has the program `gemini` (0047/FR-006); the agent keeps working (PB-1, PB-2).
 
