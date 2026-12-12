@@ -634,10 +634,10 @@ test("0040/US3 scenario 7: Stop on a running agent with 2 agents below asks whet
   ).toBeVisible();
 });
 
-test("0040/FR-008: focus goes back to the row after the stop question, and to a row of the tree after a delete", async ({
+test("0040/FR-008: focus goes back to the row after the stop question, and to the next row of the tree after a delete", async ({
   page,
 }) => {
-  await openOrganization(page);
+  await openPlaces(page);
   await row(page, /^Cy,/).focus();
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Stop" }).click();
@@ -646,6 +646,15 @@ test("0040/FR-008: focus goes back to the row after the stop question, and to a 
     .getByRole("button", { name: "Cancel" })
     .click();
   await expect(row(page, /^Cy,/)).toBeFocused();
+
+  const keysBefore = await tree(page)
+    .getByRole("treeitem")
+    .evaluateAll((items) =>
+      items.map((item) => item.getAttribute("data-row-key")),
+    );
+  const cyKey = await row(page, /^Cy,/).getAttribute("data-row-key");
+  const nextKey = keysBefore[keysBefore.indexOf(cyKey) + 1];
+  expect(nextKey).toBeDefined();
 
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -657,9 +666,9 @@ test("0040/FR-008: focus goes back to the row after the stop question, and to a 
   await expect(row(page, /^Cy,/)).toHaveCount(0);
   await expect
     .poll(() =>
-      page.evaluate(() => document.activeElement?.getAttribute("role")),
+      page.evaluate(() => document.activeElement?.getAttribute("data-row-key")),
     )
-    .toBe("treeitem");
+    .toBe(nextKey);
 });
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };

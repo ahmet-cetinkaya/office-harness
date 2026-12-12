@@ -10,10 +10,9 @@ const HELD_OFFICE = {
 };
 const SUBPIXEL_SLACK = 1;
 const ALL_VIEWS = [
-  "Agents",
+  "Organization",
   "Needs you",
   "Tasks",
-  "Team",
   "Templates",
   "Temps",
   "Schedules",

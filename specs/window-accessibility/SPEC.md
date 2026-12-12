@@ -18,7 +18,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
-- Modified requirements: none. 0033 modified no requirement of an earlier change.
+- Modified requirements: 0033/SC-004, by 0040; its final text is under Change 0033, Success criteria. 0033 modified no requirement of an earlier change.
 
 Changes of other capabilities that this file names:
 
@@ -26,6 +26,7 @@ Changes of other capabilities that this file names:
 - 0003, 0031: [Agent panel](../agent-panel/SPEC.md)
 - 0005, 0032: [Office scene](../office-scene/SPEC.md)
 - 0027: [Task board](../task-board/SPEC.md)
+- 0040: [Organization view](../organization-view/SPEC.md)
 
 ## Change 0033: Window accessibility
 
@@ -74,7 +75,7 @@ The new window of 0031 and 0032 must work for a user who uses only the keyboard,
 - **0033/SC-001:** With the keyboard alone, from the app start, the user reaches each of the 3 regions with F6 and with Shift+F6, 3 of 3 each way, with 0 pointer actions.
 - **0033/SC-002:** The focus shortcut puts focus back on the origin in 10 of 10 trials (4 desks, 3 rows of the Agents view, and 3 short Needs you items), and, when the origin no longer shows, on the agent's desk or row or on the heading of the middle view in 3 of 3 trials.
 - **0033/SC-003:** In a focused terminal, F6, Shift+F6, the 4 arrow keys, and Escape reach the CLI 7 of 7 times, and the window does 0 actions.
-- **0033/SC-004:** At widths of 1440, 1300, 1299, 960, 959, and 360 CSS px, and at 1440 by 900 px with 200% zoom, the window shows 0 sideways scrolling and 0 clipped texts, the user reaches 11 of 11 middle views and the agent region, and 0 texts are smaller than 12 CSS px.
+- **0033/SC-004:** At widths of 1440, 1300, 1299, 960, 959, and 360 CSS px, and at 1440 by 900 px with 200% zoom, the window shows 0 sideways scrolling and 0 clipped texts, the user reaches 10 of 10 middle views and the agent region, and 0 texts are smaller than 12 CSS px. (modified by 0040)
 - **0033/SC-005:** In each theme, a check of every text, control part, plate sign, Needs you sign, and focus mark against the color directly behind it finds 0 pairs below the thresholds of FR-007 and FR-008.
 - **0033/SC-006:** When the system setting changes from dark to light and back while the window shows, the window shows the new theme within 2 seconds, 2 of 2 times.
 - **0033/SC-007:** In 10 of 10 tries with the pointer and 10 of 10 with the arrow keys, the agent region width changes, and the middle region and the agent region each stay at least 360 CSS px wide.

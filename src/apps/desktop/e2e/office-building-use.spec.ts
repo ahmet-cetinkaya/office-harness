@@ -122,7 +122,7 @@ test("SC-005: 20 status changes give exactly 20 announcements with the Office an
 }) => {
   const { agents } = company({ teamSizes: [], looseAgents: 3 });
   await openWindow(page, { agents, projects: [] });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Office");
   await recordAnnouncements(page);
 

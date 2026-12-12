@@ -14,6 +14,7 @@ import {
   openView,
   shownView,
 } from "./support/navigation";
+import { agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const SECOND_MS = 1_000;
@@ -76,7 +77,7 @@ async function openWindow(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, projects: [], ...office },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 }
 
 const shortList = (page: Page) =>
@@ -159,31 +160,29 @@ test.describe("the short Needs you list (0031/FR-002)", () => {
       ).toHaveCount(0, { timeout: ITEM_UPDATE_BUDGET_MS });
       await expect(shortList(page).getByRole("button")).toHaveCount(4 - index);
     }
-    await expect(shownView(page, "Agents")).toBeVisible();
+    await expect(shownView(page, "Organization")).toBeVisible();
   });
 });
 
 /** Shows the Details tab of Zed, who has no item, so the tab is not the default. */
 async function showDetailsTab(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /^Zed,/ }).first().click();
+  await agentTreeRow(page, "Zed").click();
   await openAgentTab(page, "Details");
 }
 
 test.describe("select with Space and open with Enter", () => {
-  test("Space on an Agents row selects it, keeps focus and the item, and shows the banner", async ({
+  test("Space on an agent row selects it, keeps focus and the item, and shows the banner", async ({
     page,
   }) => {
     await openWindow(page, { needsYou: fiveItems() });
     await showDetailsTab(page);
-    const row = page
-      .getByRole("region", { name: "Agents" })
-      .getByRole("button", { name: /^Bo,/ });
+    const row = agentTreeRow(page, "Bo");
 
     await row.focus();
     await page.keyboard.press("Space");
 
     await expect(row).toBeFocused();
-    await expect(row).toHaveAttribute("aria-current", "true");
+    await expect(row).toHaveAttribute("aria-selected", "true");
     await expect(
       agentRegion(page).getByRole("tab", { name: "Details" }),
     ).toHaveAttribute("aria-selected", "true");
@@ -203,9 +202,7 @@ test.describe("select with Space and open with Enter", () => {
   }) => {
     await openWindow(page, { needsYou: fiveItems() });
     await showDetailsTab(page);
-    const row = page
-      .getByRole("region", { name: "Agents" })
-      .getByRole("button", { name: /^Bo,/ });
+    const row = agentTreeRow(page, "Bo");
     await row.focus();
     await page.keyboard.press("Space");
 
@@ -250,7 +247,7 @@ test.describe("the attention rule reads the window", () => {
     page,
   }) => {
     await openWindow(page);
-    await page.getByRole("button", { name: /^Zed,/ }).click();
+    await agentTreeRow(page, "Zed").click();
     await expect(terminalInput(page, "Zed")).toBeFocused();
 
     await page.evaluate(() =>
@@ -276,7 +273,7 @@ test.describe("the attention rule reads the window", () => {
     page,
   }) => {
     await openWindow(page);
-    await page.getByRole("button", { name: /^Zed,/ }).click();
+    await agentTreeRow(page, "Zed").click();
     await openAgentTab(page, "Details");
 
     await page.evaluate(() =>
@@ -321,7 +318,7 @@ test.describe("the status bar hints and the terminal line", () => {
     page,
   }) => {
     await openWindow(page, { focusShortcut: "Ctrl+Alt+K" });
-    await page.getByRole("button", { name: /^Zed,/ }).click();
+    await agentTreeRow(page, "Zed").click();
 
     const line = agentRegion(page).getByText("Typing goes to Zed.");
     await expect(line).toBeVisible();

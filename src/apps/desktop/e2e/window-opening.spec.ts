@@ -7,7 +7,7 @@ import { openAgentTab, openView, shownView } from "./support/navigation";
 import {
   agent,
   agentRegion,
-  agentsList,
+  agentTreeRow,
   ITEM_UPDATE_BUDGET_MS,
   item,
   JUMP_KEY,
@@ -27,7 +27,7 @@ const OPEN_BUDGET_MS = 1_000;
 const TRIAL_COUNT = 20;
 const AGENT_COUNT = 30;
 const POINTER_TRIALS = 10;
-const SHORTCUT_TRIALS = 9;
+const KEYBOARD_TRIALS = 9;
 
 function numbered(index: number): string {
   return String(index).padStart(2, "0");
@@ -98,10 +98,15 @@ test("0031/SC-002: with 30 agents, 1 click or 1 key press opens an agent, its te
       });
       startedAt = Date.now();
       await desk.click();
-    } else if (trial < POINTER_TRIALS + SHORTCUT_TRIALS) {
+    } else if (trial < POINTER_TRIALS + KEYBOARD_TRIALS) {
       openedNumber = trial - POINTER_TRIALS + 1;
+      await officeScene(page)
+        .getByRole("button", {
+          name: new RegExp(`^Agent ${numbered(openedNumber)},`),
+        })
+        .focus();
       startedAt = Date.now();
-      await page.keyboard.press(`Alt+${openedNumber}`);
+      await page.keyboard.press("Enter");
     } else {
       openedNumber = AGENT_COUNT;
       startedAt = Date.now();
@@ -118,7 +123,7 @@ test("0031/SC-002: with 30 agents, 1 click or 1 key press opens an agent, its te
   }
 });
 
-const FIVE_VIEWS = ["Office", "Agents", "Tasks", "Team", "Settings"];
+const FIVE_VIEWS = ["Office", "Organization", "Tasks", "Templates", "Settings"];
 const FIVE_RUNNING = ["Ada", "Bo", "Cy", "Di", "Ed"];
 const KINDS: NeedsYouKind[] = [
   "waiting_for_input",
@@ -152,7 +157,7 @@ test("0031/SC-006: the jump shortcut, pressed once from each of 5 middle views, 
     needsYou: fiveItemsOf(KINDS),
     board: [],
   });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await chooseOption(projectSwitcher(page), { label: BETA.name });
 
   for (const view of FIVE_VIEWS) {
@@ -168,7 +173,7 @@ test("0031/SC-006: the jump shortcut, pressed once from each of 5 middle views, 
     });
     expect(Date.now() - startedAt).toBeLessThan(OPEN_BUDGET_MS);
     await expect(shownView(page, view)).toBeVisible();
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await expect(projectSwitcher(page)).toHaveAttribute("data-value", BETA.id);
   }
   await expect(shortList(page)).toHaveText("No agent needs you");
@@ -206,14 +211,12 @@ test.describe("0031/SC-009 select, open, and the attention rule", () => {
       projects: [BETA],
       needsYou: fiveItemsOf(KINDS),
     });
-    await openView(page, "Agents");
-    await page.getByRole("button", { name: /^Zed,/ }).first().click();
+    await openView(page, "Organization");
+    await agentTreeRow(page, "Zed").click();
     await openAgentTab(page, "Details");
 
     for (const name of FIVE_RUNNING) {
-      const row = agentsList(page).getByRole("button", {
-        name: new RegExp(`^${name},`),
-      });
+      const row = agentTreeRow(page, name);
       await row.focus();
       await page.keyboard.press("Space");
 
@@ -270,14 +273,12 @@ test.describe("0031/SC-009 select, open, and the attention rule", () => {
       agents: [...runningAgents(), agent("agent-zed", "Zed")],
       projects: [BETA],
     });
-    await openView(page, "Agents");
-    await page.getByRole("button", { name: /^Zed,/ }).first().click();
+    await openView(page, "Organization");
+    await agentTreeRow(page, "Zed").click();
     await openAgentTab(page, "Details");
 
     for (const [index, name] of FIVE_RUNNING.entries()) {
-      const row = agentsList(page).getByRole("button", {
-        name: new RegExp(`^${name},`),
-      });
+      const row = agentTreeRow(page, name);
       await row.focus();
       await page.keyboard.press("Space");
       await page.evaluate(

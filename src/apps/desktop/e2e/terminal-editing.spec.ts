@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { agentTreeRow } from "./support/window-fixtures";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import {
@@ -44,8 +45,8 @@ async function openTerminal(
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: "Ada, working" }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
   await page.locator(".xterm").scrollIntoViewIfNeeded();
   await expect(page.locator(RENDERED_ROWS)).toContainText("saved output");
   await expect(terminalInput(page)).toBeFocused();

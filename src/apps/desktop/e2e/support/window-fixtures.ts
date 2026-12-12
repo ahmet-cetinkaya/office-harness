@@ -83,8 +83,27 @@ export const agentHeading = (page: Page): Locator =>
 export const statusBar = (page: Page): Locator => page.getByRole("contentinfo");
 export const officeScene = (page: Page): Locator =>
   page.getByRole("region", { name: "Office building" });
-export const agentsList = (page: Page): Locator =>
-  page.getByRole("region", { name: "Agents" });
+const escapeRegExp = (text: string): string =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export const organizationTree = (page: Page): Locator =>
+  page.getByRole("tree", { name: "Organization" });
+/** An agent's row in the Organization tree, whose name starts with the agent's name. */
+export const agentTreeRow = (page: Page, name: string): Locator =>
+  organizationTree(page).getByRole("treeitem", {
+    name: new RegExp(`^${escapeRegExp(name)},`),
+  });
+/** An agent's tree row whose name says this status among its parts. */
+export const agentTreeRowWithStatus = (
+  page: Page,
+  name: string,
+  status: string,
+): Locator =>
+  organizationTree(page).getByRole("treeitem", {
+    name: new RegExp(
+      `^${escapeRegExp(name)}, (?:[^,]*, )*${escapeRegExp(status)}(?:,|$)`,
+    ),
+  });
 export const projectSwitcher = (page: Page): Locator =>
   page.getByLabel("Project", { exact: true });
 export const searchField = (page: Page): Locator =>

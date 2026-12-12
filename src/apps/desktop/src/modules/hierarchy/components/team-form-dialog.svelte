@@ -9,6 +9,7 @@
   import type { Project } from "../../agent";
   import type { NewTeam } from "../services/hierarchy-service";
   import type { FailureText } from "../state/hierarchy-controller";
+  import { HIERARCHY_REFUSAL_LEAD } from "../models/hierarchy";
 
   interface Props {
     projects: Project[];
@@ -71,7 +72,7 @@
       bind:value={leadCommand}
     />
     {#if failure !== null}
-      <FailureMessage lead="The team was not created." message={failure} />
+      <FailureMessage lead={HIERARCHY_REFUSAL_LEAD} message={failure} />
     {/if}
     <DialogFooter>
       <Button type="submit" disabled={isBusy}>Create team</Button>

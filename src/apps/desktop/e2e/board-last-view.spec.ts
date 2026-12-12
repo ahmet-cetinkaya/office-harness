@@ -91,7 +91,7 @@ test("the Office view shows again after the board, and the board is never stored
   ).toBeVisible();
 
   await page.waitForTimeout(WRITE_WINDOW_MS);
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Office");
   await expect(
     page.getByRole("heading", { name: "Office building" }),

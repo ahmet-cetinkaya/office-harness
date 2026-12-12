@@ -268,12 +268,11 @@
     };
   }
 
-  // Office and Agents keep the focus where it is; every other view takes it
-  // at its heading, which is the first focus target of the view.
+  // Office and Organization keep the focus where it is; every other view
+  // takes it at its heading, which is the first focus target of the view.
   const VIEWS_WITH_OWN_FOCUS: readonly MiddleView[] = [
     "office",
     "organization",
-    "agents",
   ];
   const VIEW_HEADING = "h1[tabindex='-1']";
   let main = $state<HTMLElement | null>(null);

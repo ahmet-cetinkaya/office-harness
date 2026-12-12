@@ -4,6 +4,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { FinishedTemp } from "../src/modules/temps/models/temps";
+import { agentTreeRowWithStatus } from "./support/window-fixtures";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import {
   navigationRow,
@@ -75,7 +76,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { repositories: REPOSITORIES, ...office },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("button", { name: "New agent" }).first(),
   ).toBeVisible();
@@ -380,7 +381,7 @@ test.describe("temp details", () => {
     page,
   }) => {
     await openOffice(page, seededTemps);
-    await page.getByRole("button", { name: /^Scout, working/ }).click();
+    await agentTreeRowWithStatus(page, "Scout", "working").click();
     await openAgentTab(page, "Details");
 
     const details = page.getByRole("region", { name: "Details" });
@@ -393,7 +394,7 @@ test.describe("temp details", () => {
     page,
   }) => {
     await openOffice(page, seededTemps);
-    await page.getByRole("button", { name: /^Scout, working/ }).click();
+    await agentTreeRowWithStatus(page, "Scout", "working").click();
     const details = page.getByRole("complementary", { name: "Agent" });
 
     await details.getByRole("button", { name: "Stop agent" }).click();

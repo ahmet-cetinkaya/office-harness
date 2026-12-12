@@ -27,7 +27,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 }
 
 async function pressSave(page: Page): Promise<void> {
@@ -98,7 +98,7 @@ test("the setting is on by default, and turning it off by keyboard stores off", 
     dialog.getByText("Worktree dependencies was saved."),
   ).toBeVisible();
   expect(await storedSettings(page)).toEqual([{ key: KEY, value: "off" }]);
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   const reopened = await openDialog(page);
   await expect(reopened.getByRole("switch")).not.toBeChecked();
 });
@@ -110,7 +110,7 @@ test("leaving the view without Save stores nothing", async ({ page }) => {
   await page.keyboard.press("Space");
   await expect(dialog.getByRole("switch")).not.toBeChecked();
 
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   const reopened = await openDialog(page);
 
   await expect(reopened.getByRole("switch")).toBeChecked();
@@ -153,7 +153,7 @@ test("the create form note says whether the packages are shared", async ({
   await expect(
     page.getByText("Worktree dependencies was saved."),
   ).toBeVisible();
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openCreateForm(page);
 
   await expect(page.getByText(UNSHARED_NOTE)).toBeVisible();

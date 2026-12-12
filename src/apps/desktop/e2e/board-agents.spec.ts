@@ -3,6 +3,7 @@
 // What a board agent does to the board (0030) as the window shows it, on the
 // mock core. The mock's own helpers change the board the way an agent would.
 
+import { agentTreeRow } from "./support/window-fixtures";
 import { expect, test, type Page } from "@playwright/test";
 import {
   ADA,
@@ -177,7 +178,7 @@ test("an agent's delete is announced in a window that shows another view (0030/F
 }) => {
   await openBoard(page, [{ title: "Ship", status: "todo" }]);
   const shipId = await cardIdOf(page, "Ship");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 
   await page.evaluate(
     (id) => window.__mockCore.board.deleteAsAgent(id, "Ada"),
@@ -199,10 +200,8 @@ test("a board card that an agent deleted shows in the details of that agent as a
     (id) => window.__mockCore.board.deleteAsAgent(id, "Ada"),
     shipId,
   );
-  await openView(page, "Agents");
-  await page
-    .getByRole("button", { name: new RegExp(`^${ADA.name}, `) })
-    .click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, ADA.name).click();
   await openAgentTab(page, "Details");
 
   const record = page.getByRole("region", { name: "Action record" });
@@ -233,7 +232,7 @@ test("the same delete text twice in a row is announced twice in a window that sh
   page,
 }) => {
   await openBoard(page, [{ title: "Keep", status: "todo" }]);
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await recordSpokenDeletes(page);
 
   for (let round = 0; round < 2; round += 1) {
@@ -252,7 +251,7 @@ test("an agent's delete right after the window mounted is announced, and nothing
 }) => {
   await openBoard(page, [{ title: "Ship", status: "todo" }]);
   const shipId = await cardIdOf(page, "Ship");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await recordSpokenDeletes(page);
   expect(await spokenDeletes(page)).toBe(0);
 

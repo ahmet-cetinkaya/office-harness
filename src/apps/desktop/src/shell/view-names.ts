@@ -5,10 +5,8 @@ import type { MiddleView } from "./window-state";
 export const VIEW_NAMES: Record<MiddleView, string> = {
   office: "Office",
   organization: "Organization",
-  agents: "Agents",
   "needs-you": "Needs you",
   tasks: "Tasks",
-  team: "Team",
   templates: "Templates",
   temps: "Temps",
   schedules: "Schedules",

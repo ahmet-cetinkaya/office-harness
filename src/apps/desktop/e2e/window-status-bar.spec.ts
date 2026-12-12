@@ -4,11 +4,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { openView, shownView } from "./support/navigation";
 import {
   agent,
-  agentsList,
   ITEM_UPDATE_BUDGET_MS,
   item,
   JUMP_KEY,
   openWindow,
+  organizationTree,
   SECOND_MS,
   statusBar,
 } from "./support/window-fixtures";
@@ -32,9 +32,10 @@ async function statusValue(page: Page, label: RegExp): Promise<string> {
 }
 
 async function agentCountOfAgentsView(page: Page): Promise<number> {
-  await openView(page, "Agents");
-  await expect(agentsList(page)).toBeVisible();
-  return agentsList(page).getByRole("button").count();
+  await openView(page, "Organization");
+  const tree = organizationTree(page);
+  await expect(tree).toBeVisible();
+  return tree.locator('[data-row-key^="agent:"]').count();
 }
 
 async function itemCountOfNeedsYouView(page: Page): Promise<number> {

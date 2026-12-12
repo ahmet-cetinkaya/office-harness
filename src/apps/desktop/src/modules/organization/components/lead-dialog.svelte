@@ -21,6 +21,7 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import type { PlaceChoice } from "../models/place-choices";
   import RadioChoices from "./radio-choices.svelte";
+  import { HIERARCHY_REFUSAL_LEAD } from "../../hierarchy";
 
   interface Props {
     title: string;
@@ -117,7 +118,7 @@
     {/if}
   {/if}
   {#if failure !== null}
-    <FailureMessage lead="The lead change was refused." message={failure} />
+    <FailureMessage lead={HIERARCHY_REFUSAL_LEAD} message={failure} />
   {/if}
   <DialogFooter>
     {#if canConfirm}

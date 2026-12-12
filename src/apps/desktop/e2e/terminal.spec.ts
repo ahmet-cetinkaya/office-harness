@@ -2,6 +2,10 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
+import {
+  agentTreeRow,
+  agentTreeRowWithStatus,
+} from "./support/window-fixtures";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openView } from "./support/navigation";
 
@@ -38,8 +42,8 @@ async function openTerminal(
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: "Ada, working" }).click();
+  await openView(page, "Organization");
+  await agentTreeRowWithStatus(page, "Ada", "working").click();
   // The details have one more action button (0016), which can put the
   // terminal below the fold, where xterm pauses its rendering.
   await page.locator(".xterm").scrollIntoViewIfNeeded();
@@ -113,9 +117,7 @@ test("the focus shortcut leaves the terminal and is the only key held back", asy
   await page.keyboard.press("Alt+0");
 
   await expect(input).not.toBeFocused();
-  await expect(
-    page.getByRole("button", { name: "Ada, working" }),
-  ).toBeFocused();
+  await expect(agentTreeRow(page, "Ada")).toBeFocused();
   const sent = (await terminalRequests(page)).filter(
     (request) => request.kind === "terminal.input",
   );
@@ -168,8 +170,8 @@ test("a stopped agent shows its last output and takes no input", async ({
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openView(page, "Organization");
+  await agentTreeRowWithStatus(page, "Ada", "stopped").click();
   // As in openTerminal: below the fold xterm pauses its rendering, and the
   // rows stay blank on a short viewport.
   await page.locator(".xterm").scrollIntoViewIfNeeded();
@@ -190,8 +192,8 @@ test("a stopped agent that never ran says so instead of a terminal problem", asy
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openView(page, "Organization");
+  await agentTreeRowWithStatus(page, "Ada", "stopped").click();
 
   await expect(
     page.getByText("The agent has not run yet. Start it to see its terminal."),
@@ -211,8 +213,8 @@ test("a resize keeps the last output of a stopped agent without a problem", asyn
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openView(page, "Organization");
+  await agentTreeRowWithStatus(page, "Ada", "stopped").click();
   await page.locator(".xterm").scrollIntoViewIfNeeded();
   await expect(page.locator(RENDERED_ROWS)).toContainText("saved output");
   const rowsBefore = await page.locator(`${RENDERED_ROWS} > div`).count();
@@ -241,8 +243,8 @@ test("Tab moves past the terminal of a stopped agent", async ({ page }) => {
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: "Ada, stopped" }).click();
+  await openView(page, "Organization");
+  await agentTreeRowWithStatus(page, "Ada", "stopped").click();
   const input = page.getByLabel("Terminal of Ada", { exact: true });
   await input.focus();
 

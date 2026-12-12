@@ -47,6 +47,10 @@
   const NO_PROJECT = "";
   // svelte-ignore state_referenced_locally
   let templateId = $state(templates[0]?.id ?? "");
+  // Templates that arrive after the dialog opened give it a first choice.
+  $effect(() => {
+    if (templateId === "" && templates.length > 0) templateId = templates[0].id;
+  });
   // svelte-ignore state_referenced_locally
   let teamId = $state(initialTeamId ?? "");
   let teamName = $state("");

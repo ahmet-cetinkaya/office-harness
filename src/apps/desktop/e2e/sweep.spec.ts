@@ -3,6 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
+import { agentTreeRowWithStatus } from "./support/window-fixtures";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openAgentTab, openView } from "./support/navigation";
 
@@ -38,7 +39,7 @@ async function openPanel(page: Page, office: OfficeSeed): Promise<void> {
     office,
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("button", { name: "New agent" }).first(),
   ).toBeVisible();
@@ -202,7 +203,7 @@ test.describe("orphan sweep (0017)", () => {
       { longCommand },
     );
 
-    await page.getByRole("button", { name: /^Ada, interrupted/ }).click();
+    await agentTreeRowWithStatus(page, "Ada", "interrupted").click();
     await openAgentTab(page, "Details");
     const record = page.getByRole("region", { name: "Action record" });
 
