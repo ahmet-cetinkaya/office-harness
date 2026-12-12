@@ -421,7 +421,9 @@ impl AdditionsRequest {
 
 /// `agent.update`: the fields a save names. A field left out does not
 /// change; an empty `working_folder` means "use the project"; a `null`
-/// `project_id` clears the project.
+/// `project_id` clears the project. `expected_name`, when given, is the name
+/// the window showed: the save goes through only while the agent still has
+/// it (0040 FR-005).
 #[derive(Debug)]
 pub struct DefinitionRequest {
     pub agent_id: String,
@@ -429,6 +431,7 @@ pub struct DefinitionRequest {
     pub command: Option<String>,
     pub working_folder: Option<String>,
     pub project: ProjectEdit,
+    pub expected_name: Option<String>,
 }
 
 /// What `project_id` asks for: a left-out field and a `null` differ.
@@ -452,6 +455,7 @@ impl DefinitionRequest {
                 "command",
                 "working_folder",
                 "project_id",
+                "expected_name",
             ],
         )?;
         Ok(Self {
@@ -460,6 +464,7 @@ impl DefinitionRequest {
             command: fields.optional_text("command")?,
             working_folder: fields.optional_text("working_folder")?,
             project: read_project_edit(body)?,
+            expected_name: fields.optional_text("expected_name")?,
         })
     }
 

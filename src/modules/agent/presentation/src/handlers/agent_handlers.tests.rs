@@ -1038,6 +1038,49 @@ fn an_update_of_a_locked_field_is_refused_with_the_locked_rule() {
 }
 
 #[test]
+fn a_stale_expected_name_is_a_conflict_with_the_current_name_and_changes_nothing() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let stale = handlers.handle(&update_request(
+        agent_id,
+        &json!({ "name": "Grace", "expected_name": "Bo" }),
+    ));
+    let current = handlers.handle(&update_request(
+        agent_id,
+        &json!({ "name": "Grace", "expected_name": "Ana" }),
+    ));
+
+    assert_eq!(
+        failure_of(&stale),
+        ("conflict", "the agent is now named Ana".to_owned())
+    );
+    assert_eq!(stale.events.len(), 0);
+    let Response::Success { result, .. } = &current.response else {
+        panic!("expected success, got {:?}", current.response);
+    };
+    assert_eq!(result["name"], "Grace");
+}
+
+#[test]
+fn an_expected_name_that_is_not_text_is_invalid() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let handled = handlers.handle(&update_request(
+        agent_id,
+        &json!({ "name": "Grace", "expected_name": 7 }),
+    ));
+
+    assert_eq!(
+        failure_of(&handled),
+        ("invalid", "expected_name must be text".to_owned())
+    );
+}
+
+#[test]
 fn an_update_of_an_unknown_agent_is_not_found() {
     let (_agents, handlers) = single_agent_office();
 
