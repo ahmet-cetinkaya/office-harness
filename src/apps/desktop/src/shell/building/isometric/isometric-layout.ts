@@ -29,6 +29,7 @@ import {
   box,
   floorFurnishing,
   PROP_SIZES,
+  STRIP_TOP_GAP,
   wallFurnishing,
   type LeadRoomCorner,
   type MemberArea,
@@ -197,8 +198,21 @@ export interface IsometricFloor {
   groundTop: number;
   /** Where a note stands on screen: the left end of the back wall, past a lead room. */
   backLeft: number;
+  sign: FloorSign;
   view: FloorView;
   desks: IsometricDesk[];
+}
+
+/** Where the floor sign stands, in CSS px. */
+export interface FloorSign {
+  /** From the floor's top; a negative top lifts the sign above the back wall. */
+  top: number;
+  height: number;
+  /** The sign's left edge on screen, or its middle WHILE `isCentered`. */
+  x: number;
+  isCentered: boolean;
+  /** The widest the sign may be; a longer name ends in an ellipsis. */
+  maxWidth: number;
 }
 
 /** The nearest and farthest view depth of the building, for the depth test. */
@@ -648,10 +662,67 @@ const CORNER_ROOM_FRONT = FIRST_DESK_FRONT + FRONT_GAP + PLATE_CLEARANCE;
 /** The floor that a floor of one row keeps in front of its corner room. */
 const FLOOR_BEFORE_CORNER_ROOM = FRONT_GAP / 2;
 
-/** The lead room in the corner of the grid that starts at `gridLeft`, if the floor has one. */
-function leadRoomOf(plan: FloorPlan, gridLeft: number): LeadRoomCorner | null {
+/**
+ * The lead room in the corner of the grid that starts at `gridLeft`, if the
+ * floor has one: from the floor's left wall to the first column's end.
+ */
+function leadRoomOf(
+  plan: FloorPlan,
+  room: RoomFrame,
+  gridLeft: number,
+): LeadRoomCorner | null {
   if (!plan.isCornerRoom) return null;
-  return { right: gridLeft + plan.officeWidth, front: CORNER_ROOM_FRONT };
+  const left = room.left + WALL_THICKNESS;
+  const right = gridLeft + plan.officeWidth;
+  return {
+    left,
+    right,
+    middle: (left + right - GLASS_THICKNESS) / 2,
+    front: CORNER_ROOM_FRONT,
+  };
+}
+
+/** The floor sign in the view: its height, and its inset from the floor's top left. */
+const SIGN_HEIGHT_PX = 22;
+const SIGN_INSET_PX = 12;
+/** Between the sign over a lead room and the top of the room's window. */
+const SIGN_WINDOW_GAP_PX = 2;
+
+/**
+ * The floor sign. Over a lead room it stands centred above the room's window,
+ * on the top of the back wall, so that it covers no window; elsewhere it
+ * hangs at the top left of the back wall, before the windows.
+ */
+function floorSignOf(
+  room: RoomFrame,
+  view: FloorView,
+  top: number,
+  leadRoom: LeadRoomCorner | null,
+): FloorSign {
+  const floorLeft = room.left + SIGN_INSET_PX;
+  const floorRight = room.right - SIGN_INSET_PX;
+  if (leadRoom === null) {
+    return {
+      top: SIGN_INSET_PX,
+      height: SIGN_HEIGHT_PX,
+      x: floorLeft,
+      isCentered: false,
+      maxWidth: floorRight - floorLeft,
+    };
+  }
+  const windowTop = projectInFloor(view, {
+    x: leadRoom.middle,
+    y: room.wallTop - STRIP_TOP_GAP,
+    z: 0,
+  });
+  const halfWidth = Math.min(windowTop.x - floorLeft, floorRight - windowTop.x);
+  return {
+    top: windowTop.y - top - SIGN_WINDOW_GAP_PX - SIGN_HEIGHT_PX,
+    height: SIGN_HEIGHT_PX,
+    x: windowTop.x,
+    isCentered: true,
+    maxWidth: 2 * halfWidth,
+  };
 }
 
 /**
@@ -659,10 +730,12 @@ function leadRoomOf(plan: FloorPlan, gridLeft: number): LeadRoomCorner | null {
  * in a frame of rails at the top and the foot, with a post at the corner, and
  * a door at the front of the right wall, where the first member desk stands.
  */
-function cornerRoomWalls(room: RoomFrame, roomRight: number): SceneBox[] {
+function cornerRoomWalls(
+  room: RoomFrame,
+  leadRoom: LeadRoomCorner,
+): SceneBox[] {
   const { floorY } = room;
-  const front = CORNER_ROOM_FRONT;
-  const roomLeft = room.left + WALL_THICKNESS;
+  const { left: roomLeft, right: roomRight, front } = leadRoom;
   const sideWall = roomRight - GLASS_THICKNESS;
   const glassFoot = floorY + RAIL_SIZE;
   const glassTop = floorY + GLASS_HEIGHT;
@@ -711,6 +784,18 @@ function cornerRoomWalls(room: RoomFrame, roomRight: number): SceneBox[] {
   ];
 }
 
+function officeCarpet(
+  room: RoomFrame,
+  [left, right]: readonly number[],
+  front: number,
+): SceneBox {
+  return box(
+    "carpet",
+    { x: left, y: room.floorY, z: 0 },
+    { x: right, y: room.floorY + CARPET_THICKNESS, z: front },
+  );
+}
+
 /**
  * The lead office: a carpet, as a walled room in the corner, else across the
  * back row with a low rail at its front, which leaves the lead's desk in view.
@@ -718,25 +803,23 @@ function cornerRoomWalls(room: RoomFrame, roomRight: number): SceneBox[] {
 function officeBoxes(
   plan: FloorPlan,
   room: RoomFrame,
-  officeLeft: number,
+  gridLeft: number,
+  leadRoom: LeadRoomCorner | null,
 ): SceneBox[] {
   if (!plan.hasOffice) return [];
-  const { floorY } = room;
-  const officeRight = officeLeft + plan.officeWidth;
-  const officeFront = plan.isCornerRoom ? CORNER_ROOM_FRONT : OFFICE_FRONT;
-  const carpet = box(
-    "carpet",
-    { x: officeLeft, y: floorY, z: 0 },
-    { x: officeRight, y: floorY + CARPET_THICKNESS, z: officeFront },
-  );
-  if (plan.isCornerRoom) {
-    return [carpet, ...cornerRoomWalls(room, officeRight)];
+  if (leadRoom !== null) {
+    return [
+      officeCarpet(room, [leadRoom.left, leadRoom.right], leadRoom.front),
+      ...cornerRoomWalls(room, leadRoom),
+    ];
   }
+  const { floorY } = room;
+  const officeRight = gridLeft + plan.officeWidth;
   return [
-    carpet,
+    officeCarpet(room, [gridLeft, officeRight], OFFICE_FRONT),
     box(
       "frame",
-      { x: officeLeft, y: floorY, z: OFFICE_FRONT - RAIL_SIZE },
+      { x: gridLeft, y: floorY, z: OFFICE_FRONT - RAIL_SIZE },
       { x: officeRight, y: floorY + RAIL_SIZE, z: OFFICE_FRONT },
     ),
   ];
@@ -814,7 +897,7 @@ function placeFloor(
     hasPicture: floor.kind === "team",
     hasShelf: floor.kind !== "no-team",
   };
-  const leadRoom = leadRoomOf(plan, gridLeft);
+  const leadRoom = leadRoomOf(plan, room, gridLeft);
   const wall = wallFurnishing(room, choice, leadRoom);
   const ground = floorFurnishing(room, memberAreaOf(plan, gridLeft, leadRoom));
   const desks: IsometricDesk[] = [];
@@ -822,7 +905,7 @@ function placeFloor(
     ...shellBoxes(room),
     ...wall.boxes,
     ...ground.boxes,
-    ...officeBoxes(plan, room, gridLeft),
+    ...officeBoxes(plan, room, gridLeft, leadRoom),
   ];
 
   const placeDesk = (desk: Desk | null, x: number, row: number) => {
@@ -839,7 +922,8 @@ function placeFloor(
   };
 
   if (plan.hasOffice) {
-    placeDesk(floor.lead, gridLeft + plan.officeWidth / 2, 0);
+    const leadX = leadRoom?.middle ?? gridLeft + plan.officeWidth / 2;
+    placeDesk(floor.lead, leadX, 0);
   }
   const deskById = new Map(floor.others.map((desk) => [desk.agentId, desk]));
   plan.memberRows.forEach((rowIds, rowIndex) => {
@@ -874,6 +958,7 @@ function placeFloor(
       isPinned,
       groundTop: wallFoot.y,
       backLeft: wallFoot.x,
+      sign: floorSignOf(room, view, top, leadRoom),
       view,
       desks,
     },

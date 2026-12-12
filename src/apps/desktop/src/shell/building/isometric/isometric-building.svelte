@@ -75,9 +75,6 @@
    * (`focus-within:z-1001`) still come over the selected one.
    */
   const SELECTED_LAYER = 900;
-  /** The floor sign hangs at the top left of the back wall, clear of the windows. */
-  const WALL_LABEL_TOP = 12;
-  const WALL_LABEL_INSET = 12;
   const NOTE_INSET = 12;
   /** Far past the sides, so a desk card that opens past the floors stays whole. */
   const CLIP_OUTSET = "-100vmax";
@@ -309,20 +306,27 @@
 {#snippet floorGroup(placed: IsometricFloor, offset: number)}
   {@const floor = placed.floor}
   {@const caption = floorCaption(floor)}
+  {@const signRise = Math.max(0, -placed.sign.top)}
   <div
     role="group"
     aria-label="Floor {floor.label}"
     data-floor={floor.id}
-    class="absolute inset-x-0 scroll-mt-(--pinned-height)"
+    class="absolute inset-x-0"
     style:top="{placed.top - offset}px"
     style:height="{placed.height}px"
+    style:scroll-margin-top="calc(var(--pinned-height) + {signRise}px)"
   >
     <h2
       id="floor-{floor.id}"
       tabindex="-1"
-      class="absolute h-[22px] rounded-[4px] border border-sign-line bg-sign px-3 text-xs leading-5 font-[650] whitespace-nowrap text-fg"
-      style:top="{WALL_LABEL_TOP}px"
-      style:left="{placed.left + WALL_LABEL_INSET}px"
+      class={[
+        "absolute truncate rounded-[4px] border border-sign-line bg-sign px-3 text-xs leading-5 font-[650] text-fg",
+        placed.sign.isCentered && "-translate-x-1/2",
+      ]}
+      style:top="{placed.sign.top}px"
+      style:left="{placed.sign.x}px"
+      style:height="{placed.sign.height}px"
+      style:max-width="{placed.sign.maxWidth}px"
     >
       {floor.label}
     </h2>
