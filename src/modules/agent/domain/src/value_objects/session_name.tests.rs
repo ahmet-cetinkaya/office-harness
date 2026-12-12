@@ -53,9 +53,25 @@ fn a_name_that_fits_is_not_shortened() {
 }
 
 #[test]
-fn the_task_name_keeps_at_least_one_character() {
+fn the_task_name_keeps_one_character_and_the_project_is_shortened_after_it() {
     let project = "p".repeat(64);
     let id = "i".repeat(32);
     let name = SessionName::form(Some(&project), "fix", &id, Some(50));
-    assert_eq!(name.as_str(), format!("{project} f {id}"));
+    assert_eq!(name.as_str(), format!("{} f {id}", "p".repeat(15)));
+}
+
+#[test]
+fn a_long_project_and_the_longest_id_stay_within_100_characters() {
+    let project = "p".repeat(120);
+    let id = "i".repeat(32);
+    let name = SessionName::form(Some(&project), "fix login", &id, CLAUDE_LIMIT);
+    assert_eq!(name.as_str().chars().count(), 100);
+    assert!(name.as_str().ends_with(&format!(" f {id}")));
+}
+
+#[test]
+fn a_project_with_no_room_left_is_left_out() {
+    let id = "i".repeat(32);
+    let name = SessionName::form(Some("web"), "fix", &id, Some(35));
+    assert_eq!(name.as_str(), format!("f {id}"));
 }

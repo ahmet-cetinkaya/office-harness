@@ -14,10 +14,11 @@ pub struct SessionName(String);
 impl SessionName {
     /// Forms the session name. A project character that a task name may not
     /// hold becomes a space, the project's end spaces go, and an agent with no
-    /// project, or a project that is then empty, leaves the project out. Only
-    /// the task name is shortened, so the whole name fits the CLI's limit or
-    /// 100 characters, whichever is shorter; the project and the id stay
-    /// whole. `cli_limit` is `None` for a CLI that keeps no name.
+    /// project, or a project that is then empty, leaves the project out. The
+    /// whole name fits the CLI's limit or 100 characters, whichever is
+    /// shorter: the task name is shortened first, down to one character, then
+    /// the project, which goes when no character of it fits. The id is never
+    /// shortened. `cli_limit` is `None` for a CLI that keeps no name.
     #[must_use]
     pub fn form(
         project: Option<&str>,
@@ -29,11 +30,16 @@ impl SessionName {
             cli.min(SESSION_NAME_MAX_CHARS)
         });
         let project = project.map(clean_project).filter(|text| !text.is_empty());
+        let id_room = task_id.chars().count() + 1;
         let project_room = project.as_ref().map_or(0, |text| text.chars().count() + 1);
-        let fixed = project_room + 1 + task_id.chars().count();
-        let task_room = limit.saturating_sub(fixed).max(1);
+        let task_room = limit.saturating_sub(id_room + project_room).max(1);
         let short_task = shortened(task_name, task_room);
-        let parts = [project.as_deref(), Some(short_task), Some(task_id)];
+        let room_left = limit.saturating_sub(id_room + short_task.chars().count());
+        let short_project = project
+            .as_deref()
+            .map(|text| shortened(text, room_left.saturating_sub(1)))
+            .filter(|text| !text.is_empty());
+        let parts = [short_project, Some(short_task), Some(task_id)];
         Self(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
     }
 
@@ -57,14 +63,14 @@ fn clean_project(project: &str) -> String {
     spaced.trim().to_owned()
 }
 
-/// The first `room` characters of the task name, with no space left at its
-/// end, so the parts stay one space apart.
-fn shortened(task_name: &str, room: usize) -> &str {
-    let end = task_name
+/// The first `room` characters of a part, with no space left at its end, so
+/// the parts stay one space apart.
+fn shortened(part: &str, room: usize) -> &str {
+    let end = part
         .char_indices()
         .nth(room)
-        .map_or(task_name.len(), |(index, _)| index);
-    task_name[..end].trim_end()
+        .map_or(part.len(), |(index, _)| index);
+    part[..end].trim_end()
 }
 
 #[cfg(test)]
