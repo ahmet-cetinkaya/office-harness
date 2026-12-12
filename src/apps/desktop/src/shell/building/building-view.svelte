@@ -11,6 +11,7 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { AgentFormDialog, type OfficeStore } from "../../modules/agent";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
+  import type { OfficeStyle } from "../../modules/notification";
   import {
     effectiveChoice,
     projectNameOf,
@@ -26,6 +27,9 @@
   import { deskFacts } from "./desk-text";
   import { columnsFor, floorLayout, memberRows } from "./floor-layout";
   import FloorView from "./floor.svelte";
+  import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
+  import OfficeStyleControl from "./office-style-control.svelte";
+  import { revealDesk } from "./show-floor";
 
   interface Props {
     store: OfficeStore;
@@ -45,6 +49,11 @@
     searchText: string;
     /** Says a text through the window's one live region. */
     onannounce: (text: string) => void;
+    /** The style of the building, stored with the last view (0051/FR-001). */
+    officeStyle: OfficeStyle;
+    onOfficeStyle: (style: OfficeStyle) => void;
+    /** False until the stored last view is read, so the style is not known yet. */
+    isLastViewRestored: boolean;
   }
 
   let {
@@ -57,10 +66,15 @@
     onopen,
     onselect,
     onannounce,
+    officeStyle,
+    onOfficeStyle,
+    isLastViewRestored,
     searchText = $bindable(),
   }: Props = $props();
 
   const HEADING_ID = "building-heading";
+  const NEXT_WAITING_HINT_ID = "next-waiting-hint";
+  const NO_WAITING_SHOWN_MS = 5_000;
 
   let isCreatingAgent = $state(false);
 
@@ -145,11 +159,21 @@
     );
   }
 
+  function revealDeskOf(agentId: string): void {
+    const desk = deskElement(agentId);
+    if (desk !== null) revealDesk(desk);
+  }
+
   function ondeskkey(event: KeyboardEvent, desk: Desk): void {
+    if (isNextWaitingKey(event)) {
+      event.preventDefault();
+      goToNextWaiting();
+      return;
+    }
     const result = deskKey(floorRows, desk.agentId, event.key);
     if (result === null) return;
     event.preventDefault();
-    if (result.action === "focus") deskElement(result.agentId)?.focus();
+    if (result.action === "focus") revealDeskOf(result.agentId);
     else if (result.action === "open")
       onopen(result.agentId, event.currentTarget as HTMLElement);
     else onselect(result.agentId);
@@ -192,6 +216,32 @@
     );
   }
 
+  // Next waiting starts from the desk that has, or last had, keyboard focus,
+  // so a press of the header button counts from the desk it left.
+  let noWaitingMessage = $state<string | null>(null);
+  let noWaitingTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function goToNextWaiting(): void {
+    const order = needsYou.items.map((item) => item.agent_id);
+    const next = nextWaiting(order, shownDeskIds, focusedDeskId);
+    if (next.kind === "desk") revealDeskOf(next.agentId);
+    else showNoWaiting(noWaitingText(next.reason));
+  }
+
+  function showNoWaiting(text: string): void {
+    noWaitingMessage = text;
+    onannounce(text);
+    if (noWaitingTimer !== null) clearTimeout(noWaitingTimer);
+    noWaitingTimer = setTimeout(
+      () => (noWaitingMessage = null),
+      NO_WAITING_SHOWN_MS,
+    );
+  }
+
+  $effect(() => () => {
+    if (noWaitingTimer !== null) clearTimeout(noWaitingTimer);
+  });
+
   function onfocusout(event: FocusEvent): void {
     if (buildingRoot?.contains(event.relatedTarget as Node | null)) return;
     void moveFocusFromGoneDesk();
@@ -209,6 +259,7 @@
   bind:this={buildingRoot}
   bind:clientWidth={regionWidth}
   data-building-view
+  data-office-style={isLastViewRestored ? officeStyle : undefined}
   role="region"
   aria-labelledby={HEADING_ID}
   style:--header-height="{headerHeight}px"
@@ -233,8 +284,27 @@
         value={choice}
         onchange={onProjectChoice}
       />
-      <div class="ml-auto">
+      <div class="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
         <AgentSearch bind:value={searchText} />
+        <!-- A choice made before the stored style is read would be lost to it. -->
+        {#if isLastViewRestored}
+          <OfficeStyleControl value={officeStyle} onchange={onOfficeStyle} />
+        {/if}
+        <Button
+          variant="secondary"
+          size="compact"
+          describedby={NEXT_WAITING_HINT_ID}
+          onclick={goToNextWaiting}
+        >
+          Next waiting
+        </Button>
+        <span id={NEXT_WAITING_HINT_ID} class="sr-only">
+          Moves focus to the desk of the next agent that needs you. N on a desk
+          does the same.
+        </span>
+        {#if noWaitingMessage !== null}
+          <p class="text-xs text-mut" data-no-waiting>{noWaitingMessage}</p>
+        {/if}
       </div>
     {/if}
   </div>

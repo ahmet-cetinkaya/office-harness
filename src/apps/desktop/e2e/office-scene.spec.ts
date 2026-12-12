@@ -271,6 +271,13 @@ test("the search filters desks, keeps focus in the field, and says when nothing 
   await search.fill("bo");
   await expect(desks(page)).toHaveCount(1);
   await expect(search).toBeFocused();
+  // The style control and Next waiting follow the search in the header (0051).
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { checked: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Next waiting" }),
+  ).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(desks(page).filter({ hasText: "Bo" })).toBeFocused();
 

@@ -293,6 +293,9 @@
       onopen={openFrom("desk")}
       onselect={actions.select}
       onannounce={announce}
+      officeStyle={windowStore.state.officeStyle}
+      onOfficeStyle={windowStore.setOfficeStyle}
+      {isLastViewRestored}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else if shownView === "agents"}

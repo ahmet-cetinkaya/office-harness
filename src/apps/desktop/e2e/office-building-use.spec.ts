@@ -25,6 +25,8 @@ import {
 
 const THIRTY_AGENTS = { teamSizes: [8, 8, 8], looseAgents: 5 };
 const MIN_FOCUS_OUTLINE_PX = 2;
+/** Tab passes the style control and Next waiting, then reaches the first desk. */
+const TABS_FROM_SEARCH_TO_DESK = 3;
 
 const focusedDeskId = (page: Page): Promise<string | null> =>
   page.evaluate(
@@ -55,8 +57,12 @@ test("SC-004: the keys reach each of 30 desks, Enter opens, Space selects, and n
   await openWindow(page, { agents, projects: [], hierarchy });
   await expect(allDesks(page)).toHaveCount(30);
 
+  // The style control and Next waiting follow the search in the header (0051).
+  await expect(page.getByRole("radio", { checked: true })).toBeVisible();
   await searchField(page).focus();
-  await page.keyboard.press("Tab");
+  for (let stop = 0; stop < TABS_FROM_SEARCH_TO_DESK; stop += 1) {
+    await page.keyboard.press("Tab");
+  }
   expect(await focusedDeskId(page)).toBe(agentId(0));
   const outline = await deskOf(page, agentId(0)).evaluate((desk) => {
     const style = getComputedStyle(desk);
