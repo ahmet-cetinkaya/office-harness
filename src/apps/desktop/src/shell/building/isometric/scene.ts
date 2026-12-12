@@ -52,7 +52,7 @@ import {
   type ViewWindow,
   type WorldPoint,
 } from "./isometric-layout";
-import { mascotGeometry } from "./mascots";
+import { eyeInkOf, mascotGeometry } from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
 import type { SceneColors } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
@@ -151,6 +151,7 @@ interface InstanceSlot {
 
 interface PlacedCharacter {
   agentId: string;
+  kind: ArtKind;
   look: CharacterLook;
   home: WorldPoint;
   body: InstanceSlot;
@@ -477,7 +478,10 @@ export function createOfficeScene(
       setCell(
         eyes.mesh,
         eyes.index,
-        cellIndexOf(eyeVariantOf(character.look, pose.areEyesClosed)),
+        cellIndexOf(
+          eyeVariantOf(character.look, pose.areEyesClosed),
+          eyeInkOf(character.kind),
+        ),
       );
       if (sign !== null) {
         placeQuad(sign, sleepSignQuadAt(home, pose.lift, pose.signLift));

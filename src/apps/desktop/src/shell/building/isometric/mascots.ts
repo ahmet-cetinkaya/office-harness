@@ -1,22 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  BoxGeometry,
   CapsuleGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
+  ExtrudeGeometry,
   IcosahedronGeometry,
+  MathUtils,
+  Path,
   Quaternion,
+  Shape,
   SphereGeometry,
+  Vector2,
   Vector3,
   type BufferGeometry,
 } from "three";
 import type { ArtKind } from "../../assets/characters/character-kind";
 import { INK } from "../../assets/characters/eye-shapes";
 import type { Point } from "../../assets/characters/eye-anchors";
-import { CAP_BRIM_COLOR, MASCOT_COLORS } from "./art/mascot-colors";
-import { CSS_PX_PER_ART_UNIT } from "./character-atlas";
-import { mergedParts, type ColoredPart } from "./colored-parts";
+import {
+  ARCH_COLOR_ROWS,
+  BLOCKY_CREATURE_COLOR,
+  CAP_BRIM_COLOR,
+  CLOUD_COLORS,
+  MASCOT_COLORS,
+  ROBOT_COLORS,
+  TILE_COLORS,
+} from "./art/mascot-colors";
+import {
+  CSS_PX_PER_ART_UNIT,
+  type ArtBox,
+  type EyeInk,
+} from "./character-atlas";
+import { mergedParts, type ColoredPart, type PartColor } from "./colored-parts";
 import { liftToWorld, MASCOT_SIZE } from "./isometric-layout";
 
 /*
@@ -24,8 +42,11 @@ import { liftToWorld, MASCOT_SIZE } from "./isometric-layout";
  * here from simple shapes, with no file, logo, or mark of a provider. Each
  * kind has its kind mascot, the solid form of its 0032 character: the same
  * body color and the same feature, read from its art in art units. The
- * general mascot is the kind mascot of the general character. A provider's
- * own mascot waits for the owner's decision (A15).
+ * general mascot is the kind mascot of the general character. A kind whose
+ * look the owner chose (A15, OD-6) shows that one instead: for a tool, a
+ * look-alike of a public look of the tool, and for the general kind a robot
+ * head, each made here in the shape and colors of a reference picture,
+ * without a logo or name.
  */
 
 /** A faded mascot keeps this much of its color, as the faded Flat art does. */
@@ -54,6 +75,38 @@ function worldOf({ x, y }: Point): Vector3 {
 
 function worldLength(artUnits: number): number {
   return artUnits * CSS_PX_PER_ART_UNIT;
+}
+
+/** The point of the art, in art units, that a world point stands in front of. */
+function artPointOf({ x, y }: Vector3): Point {
+  return {
+    x: x / CSS_PX_PER_ART_UNIT + STAND_POINT.x,
+    y: STAND_POINT.y - y / liftToWorld(CSS_PX_PER_ART_UNIT),
+  };
+}
+
+function hexOf(color: Color): string {
+  return `#${color.getHexString()}`;
+}
+
+/** The color at `share` (0 to 1) of `colors`, spread evenly from the first to the last. */
+function colorAlong(colors: readonly string[], share: number): Color {
+  const position = MathUtils.clamp(share, 0, 1) * (colors.length - 1);
+  const index = Math.min(Math.floor(position), colors.length - 2);
+  return new Color(colors[index]).lerp(
+    new Color(colors[index + 1]),
+    position - index,
+  );
+}
+
+/** Colors that run evenly down the art from the art height `top` to `bottom`. */
+function gradientDown(
+  colors: readonly string[],
+  top: number,
+  bottom: number,
+): PartColor {
+  return (point) =>
+    hexOf(colorAlong(colors, (artPointOf(point).y - top) / (bottom - top)));
 }
 
 /** A shape along +y from the origin, turned and moved to run from `from` to `to`. */
@@ -172,6 +225,395 @@ function cap(color: string): ColoredPart[] {
   ];
 }
 
+/** A box over `box` of the art, with its face at `front` and `thickness` deep. */
+function plate(
+  box: ArtBox,
+  front: number,
+  thickness: number,
+  color: PartColor,
+): ColoredPart {
+  const { x, y } = worldOf({
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+  });
+  return {
+    geometry: new BoxGeometry(
+      worldLength(box.width),
+      liftToWorld(worldLength(box.height)),
+      thickness,
+    ).translate(x, y, front - thickness / 2),
+    color,
+  };
+}
+
+/** A box of the art from `left`, `top` to `right`, `bottom`, as deep as a mascot. */
+function block(
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+  color: string,
+): ColoredPart {
+  const box = { x: left, y: top, width: right - left, height: bottom - top };
+  return plate(box, 0, MASCOT_SIZE.depth, color);
+}
+
+/** How round the edges of a slab are by default, in world units. */
+const SLAB_BEVEL = 1;
+const SLAB_BEVEL_SEGMENTS = 2;
+const CORNER_POINTS = 4;
+
+function flatPointsOf(outline: readonly Point[]): Vector2[] {
+  return outline.map((point) => {
+    const { x, y } = worldOf(point);
+    return new Vector2(x, y);
+  });
+}
+
+/** A flat solid: its outline in the art, its face at `front`, and its round edges. */
+interface Slab {
+  outline: readonly Point[];
+  holes?: readonly (readonly Point[])[];
+  front: number;
+  thickness: number;
+  bevel?: number;
+  color: PartColor;
+}
+
+function slab({
+  outline,
+  holes = [],
+  front,
+  thickness,
+  bevel = SLAB_BEVEL,
+  color,
+}: Slab): ColoredPart {
+  const shape = new Shape(flatPointsOf(outline));
+  shape.holes = holes.map((hole) => new Path(flatPointsOf(hole)));
+  const depth = thickness - 2 * bevel;
+  const geometry = new ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelOffset: -bevel,
+    bevelSegments: SLAB_BEVEL_SEGMENTS,
+  });
+  return {
+    geometry: geometry.translate(0, 0, front - depth - bevel),
+    color,
+  };
+}
+
+/** The outline of `box` of the art with corners rounded by `radius`. */
+function roundedBoxOutline(box: ArtBox, radius: number): Point[] {
+  const left = box.x + radius;
+  const right = box.x + box.width - radius;
+  const top = box.y + radius;
+  const bottom = box.y + box.height - radius;
+  const cornerCenters = [
+    { x: left, y: top },
+    { x: right, y: top },
+    { x: right, y: bottom },
+    { x: left, y: bottom },
+  ];
+  return cornerCenters.flatMap((center, corner) =>
+    Array.from({ length: CORNER_POINTS + 1 }, (_, step) => {
+      const angle = Math.PI + (corner + step / CORNER_POINTS) * (Math.PI / 2);
+      return {
+        x: center.x + radius * Math.cos(angle),
+        y: center.y + radius * Math.sin(angle),
+      };
+    }),
+  );
+}
+
+/**
+ * The provider mascot of the claude kind: a blocky creature with a body wider
+ * than tall, two short arms, and four short legs, in its brand color. Its face
+ * covers the eye panel, so it shows the eyes of its status like every mascot.
+ */
+function blockyCreature(): ColoredPart[] {
+  const color = BLOCKY_CREATURE_COLOR;
+  return [
+    block(14, 18, 50, 41, color),
+    block(11, 26, 14, 32, color),
+    block(50, 26, 53, 32, color),
+    block(16, 41, 20, 46, color),
+    block(22, 41, 26, 46, color),
+    block(38, 41, 42, 46, color),
+    block(44, 41, 48, 46, color),
+  ];
+}
+
+/** The cloud is a disc of this radius in art units, with its middle here. */
+const CLOUD_RADIUS = 19.5;
+const CLOUD_CENTER: Point = { x: 32, y: STAND_POINT.y - CLOUD_RADIUS };
+/**
+ * The cloud's edge is the outline of round lobes around its middle, as on the
+ * reference look: this many, the first at this angle (clockwise from the
+ * right), each this far out and this big, as shares of the cloud's radius.
+ */
+const CLOUD_LOBES = 6;
+const CLOUD_FIRST_LOBE = Math.PI / 12;
+const CLOUD_LOBE_REACH = 0.4;
+const CLOUD_LOBE_SIZE = 0.6;
+const CLOUD_EDGE_POINTS = 72;
+const CLOUD_BEVEL = 3;
+
+/** How far the edge of the cloud is from its middle at `angle`, in art units. */
+function cloudReachAt(angle: number): number {
+  const reach = CLOUD_LOBE_REACH * CLOUD_RADIUS;
+  const size = CLOUD_LOBE_SIZE * CLOUD_RADIUS;
+  const lobeAngles = Array.from(
+    { length: CLOUD_LOBES },
+    (_, lobe) => CLOUD_FIRST_LOBE + (lobe * 2 * Math.PI) / CLOUD_LOBES,
+  );
+  // The far side of each lobe along the ray; the lobes are big enough to cross every ray.
+  return Math.max(
+    ...lobeAngles.map((lobeAngle) => {
+      const across = reach * Math.sin(angle - lobeAngle);
+      return (
+        reach * Math.cos(angle - lobeAngle) +
+        Math.sqrt(size * size - across * across)
+      );
+    }),
+  );
+}
+
+function cloudOutline(): Point[] {
+  return Array.from({ length: CLOUD_EDGE_POINTS }, (_, step) => {
+    const angle = (step * 2 * Math.PI) / CLOUD_EDGE_POINTS;
+    const reach = cloudReachAt(angle);
+    return {
+      x: CLOUD_CENTER.x + reach * Math.cos(angle),
+      y: CLOUD_CENTER.y + reach * Math.sin(angle),
+    };
+  });
+}
+
+/**
+ * The provider mascot of the codex kind: a puffy cloud of round lobes,
+ * lavender at the top and blue at the bottom, with the eyes on its middle.
+ */
+function cloud(): ColoredPart[] {
+  const top = CLOUD_CENTER.y - CLOUD_RADIUS;
+  return [
+    slab({
+      outline: cloudOutline(),
+      front: 0,
+      thickness: MASCOT_SIZE.depth,
+      bevel: CLOUD_BEVEL,
+      color: gradientDown(CLOUD_COLORS, top, STAND_POINT.y),
+    }),
+  ];
+}
+
+/** One height of the arch: its half width there, in art units. */
+interface ArchRow {
+  y: number;
+  halfWidth: number;
+}
+
+/** The outer edge of the arch from its top down, after the reference look. */
+const ARCH_OUTER: readonly ArchRow[] = [
+  { y: 7, halfWidth: 0 },
+  { y: 7.7, halfWidth: 2.5 },
+  { y: 9.2, halfWidth: 4.7 },
+  { y: 10.7, halfWidth: 6.1 },
+  { y: 12.1, halfWidth: 7.1 },
+  { y: 13.6, halfWidth: 7.8 },
+  { y: 16.6, halfWidth: 9.1 },
+  { y: 19.5, halfWidth: 10 },
+  { y: 22.4, halfWidth: 10.8 },
+  { y: 25.4, halfWidth: 11.6 },
+  { y: 28.3, halfWidth: 12.5 },
+  { y: 31.3, halfWidth: 13.5 },
+  { y: 34.2, halfWidth: 14.5 },
+  { y: 37.1, halfWidth: 15.8 },
+  { y: 40.1, halfWidth: 17.6 },
+  { y: 41.5, halfWidth: 19.1 },
+  { y: 43, halfWidth: 20.3 },
+  { y: 44.5, halfWidth: 20.6 },
+  { y: 46, halfWidth: 20.6 },
+];
+/**
+ * The edge of the gap between the legs, from its top down. The gap starts
+ * below the eyes, lower than on the reference look, so the eyes sit on the arch.
+ */
+const ARCH_GAP: readonly ArchRow[] = [
+  { y: 34, halfWidth: 0 },
+  { y: 34.5, halfWidth: 2.8 },
+  { y: 35.4, halfWidth: 5 },
+  { y: 36.4, halfWidth: 6.4 },
+  { y: 38.3, halfWidth: 8.3 },
+  { y: 40.2, halfWidth: 10 },
+  { y: 42.2, halfWidth: 12 },
+  { y: 44.1, halfWidth: 14.7 },
+  { y: 45, halfWidth: 16.5 },
+  { y: 46, halfWidth: 17 },
+];
+const ARCH_TOP = ARCH_OUTER[0].y;
+/** Below this art height the arch is all in the colors of the last row. */
+const ARCH_COLOR_BOTTOM = 31;
+const ARCH_THICKNESS = 16;
+
+function halfWidthAt(rows: readonly ArchRow[], y: number): number {
+  const next = rows.findIndex((row) => row.y >= y);
+  if (next <= 0) return rows[next === 0 ? 0 : rows.length - 1].halfWidth;
+  const above = rows[next - 1];
+  const below = rows[next];
+  const share = (y - above.y) / (below.y - above.y);
+  return MathUtils.lerp(above.halfWidth, below.halfWidth, share);
+}
+
+function archSide(rows: readonly ArchRow[], side: -1 | 1): Point[] {
+  return rows.map(({ y, halfWidth }) => ({
+    x: STAND_POINT.x + side * halfWidth,
+    y,
+  }));
+}
+
+/** Up the outer left edge, down the outer right, up the gap's right edge, down its left. */
+function archOutline(): Point[] {
+  return [
+    ...archSide(ARCH_OUTER, -1).reverse(),
+    ...archSide(ARCH_OUTER, 1).slice(1),
+    ...archSide(ARCH_GAP, 1).reverse(),
+    ...archSide(ARCH_GAP, -1).slice(1),
+  ];
+}
+
+/** The color of the arch at a point: across its row from left to right, then down the rows. */
+function archColorAt(point: Vector3): string {
+  const { x, y } = artPointOf(point);
+  const side = (x - STAND_POINT.x) / halfWidthAt(ARCH_OUTER, y);
+  const rowColors = ARCH_COLOR_ROWS.map((row) =>
+    hexOf(colorAlong(row, (side + 1) / 2)),
+  );
+  return hexOf(
+    colorAlong(rowColors, (y - ARCH_TOP) / (ARCH_COLOR_BOTTOM - ARCH_TOP)),
+  );
+}
+
+/**
+ * The provider mascot of the gemini kind: an arch like a letter A without its
+ * bar, warm at the top and blue at its feet, with the eyes on its upper part.
+ */
+function arch(): ColoredPart[] {
+  return [
+    slab({
+      outline: archOutline(),
+      front: 0,
+      thickness: ARCH_THICKNESS,
+      color: archColorAt,
+    }),
+  ];
+}
+
+const TILE_BOX: ArtBox = { x: 11.5, y: 9, width: 41, height: 37 };
+const TILE_CORNER = 7;
+const TILE_FRONT = -1.5;
+const TILE_BEVEL = 2;
+const FRAME_BOX: ArtBox = { x: 17, y: 14, width: 30, height: 27 };
+const FRAME_CORNER = 1;
+const FRAME_THICKNESS = 2.5;
+const SCREEN_BOX: ArtBox = { x: 21, y: 18, width: 22, height: 17 };
+const SCREEN_TOP_HEIGHT = 8;
+const SCREEN_FRONT = -1;
+const SCREEN_THICKNESS = 1;
+
+/**
+ * The provider mascot of the opencode kind: a dark tile with round corners,
+ * a light frame on its face, and a dark screen in the frame with the eyes on it.
+ */
+function framedTile(): ColoredPart[] {
+  const { tile, frame, screenTop, screenBottom } = TILE_COLORS;
+  const tileBottom = TILE_BOX.y + TILE_BOX.height;
+  const frameBottom = FRAME_BOX.y + FRAME_BOX.height;
+  const screenTopBox = { ...SCREEN_BOX, height: SCREEN_TOP_HEIGHT };
+  const screenBottomBox = {
+    ...SCREEN_BOX,
+    y: SCREEN_BOX.y + SCREEN_TOP_HEIGHT,
+    height: SCREEN_BOX.height - SCREEN_TOP_HEIGHT,
+  };
+  return [
+    slab({
+      outline: roundedBoxOutline(TILE_BOX, TILE_CORNER),
+      front: TILE_FRONT,
+      thickness: MASCOT_SIZE.depth + TILE_FRONT,
+      bevel: TILE_BEVEL,
+      color: gradientDown(tile, TILE_BOX.y, tileBottom),
+    }),
+    slab({
+      outline: roundedBoxOutline(FRAME_BOX, FRAME_CORNER),
+      holes: [roundedBoxOutline(SCREEN_BOX, FRAME_CORNER)],
+      front: 0,
+      thickness: FRAME_THICKNESS,
+      color: gradientDown(frame, FRAME_BOX.y, frameBottom),
+    }),
+    plate(screenTopBox, SCREEN_FRONT, SCREEN_THICKNESS, screenTop),
+    plate(screenBottomBox, SCREEN_FRONT, SCREEN_THICKNESS, screenBottom),
+  ];
+}
+
+const HEAD_BOX: ArtBox = { x: 13, y: 10, width: 38, height: 36 };
+const HEAD_CORNER = 12;
+const HEAD_FRONT = -1;
+const HEAD_BEVEL = 3;
+const VISOR_BOX: ArtBox = { x: 17, y: 16, width: 30, height: 22 };
+const VISOR_CORNER = 7;
+const VISOR_THICKNESS = 2;
+const EAR_RADIUS = 3.5;
+
+/**
+ * The general mascot in the look the owner chose: a white robot head with a black
+ * visor that carries the eyes, and two small pointed ears, without arms.
+ */
+function robotHead(): ColoredPart[] {
+  const { head, visor } = ROBOT_COLORS;
+  return [
+    slab({
+      outline: roundedBoxOutline(HEAD_BOX, HEAD_CORNER),
+      front: HEAD_FRONT,
+      thickness: MASCOT_SIZE.depth + HEAD_FRONT,
+      bevel: HEAD_BEVEL,
+      color: head,
+    }),
+    slab({
+      outline: roundedBoxOutline(VISOR_BOX, VISOR_CORNER),
+      front: 0,
+      thickness: VISOR_THICKNESS,
+      color: visor,
+    }),
+    cone({ x: 21, y: 11.5 }, { x: 18.5, y: 6 }, EAR_RADIUS, head),
+    cone({ x: 43, y: 11.5 }, { x: 45.5, y: 6 }, EAR_RADIUS, head),
+  ];
+}
+
+/** A mascot in a chosen look: its parts, and the ink of the eyes that suits its face. */
+interface ChosenMascot {
+  parts: () => ColoredPart[];
+  eyeInk: EyeInk;
+}
+
+/**
+ * The mascots in the looks that the owner chose (A15, OD-6). A kind that is not
+ * listed shows its kind mascot, so taking a line out turns its kind back.
+ */
+const CHOSEN_MASCOTS: Partial<Record<ArtKind, ChosenMascot>> = {
+  claude: { parts: blockyCreature, eyeInk: "dark" },
+  codex: { parts: cloud, eyeInk: "dark" },
+  gemini: { parts: arch, eyeInk: "dark" },
+  opencode: { parts: framedTile, eyeInk: "light" },
+  general: { parts: robotHead, eyeInk: "light" },
+};
+
+/** The ink of the eyes on the mascot of `kind`: light on a dark face. */
+export function eyeInkOf(kind: ArtKind): EyeInk {
+  return CHOSEN_MASCOTS[kind]?.eyeInk ?? "dark";
+}
+
 /** The parts of each kind's feature, as its art draws it. */
 function featureOf(kind: ArtKind): ColoredPart[] {
   const { feature } = MASCOT_COLORS[kind];
@@ -208,21 +650,29 @@ function fadedColorOf(color: string): string {
   const target = new Color(color);
   const { r, g, b } = target;
   const gray = (r + g + b) / 3;
-  return `#${target.lerp(new Color(gray, gray, gray), 1 - FADED_SATURATION).getHexString()}`;
+  return hexOf(target.lerp(new Color(gray, gray, gray), 1 - FADED_SATURATION));
+}
+
+function fadedPartColorOf(color: PartColor): PartColor {
+  if (typeof color === "string") return fadedColorOf(color);
+  return (point) => fadedColorOf(color(point));
 }
 
 /**
- * The kind mascot of `kind`, standing on the origin with its face at z = 0,
+ * The mascot of `kind`, standing on the origin with its face at z = 0,
  * with its colors in the vertices; a faded one keeps less of its color.
  */
 export function mascotGeometry(
   kind: ArtKind,
   isFaded: boolean,
 ): BufferGeometry {
-  const parts = [body(MASCOT_COLORS[kind].body), ...featureOf(kind)];
+  const chosenMascot = CHOSEN_MASCOTS[kind];
+  const parts = chosenMascot
+    ? chosenMascot.parts()
+    : [body(MASCOT_COLORS[kind].body), ...featureOf(kind)];
   const colored = parts.map(({ geometry, color }) => ({
     geometry,
-    color: isFaded ? fadedColorOf(color) : color,
+    color: isFaded ? fadedPartColorOf(color) : color,
   }));
   const geometry = mergedParts(colored);
   for (const part of parts) part.geometry.dispose();

@@ -10,6 +10,7 @@ import {
   type ArtKind,
 } from "../../assets/characters/character-kind";
 import { EYE_ANCHORS } from "../../assets/characters/eye-anchors";
+import { INK } from "../../assets/characters/eye-shapes";
 import {
   ATLAS_CELLS,
   ATLAS_HEIGHT_PX,
@@ -79,8 +80,10 @@ describe("eyeVariantOf", () => {
 });
 
 describe("cells", () => {
-  test("every eye form has its own index in range", () => {
-    const indexes = EYE_VARIANTS.map(cellIndexOf);
+  test("every eye form in each ink has its own index in range", () => {
+    const indexes = (["dark", "light"] as const).flatMap((ink) =>
+      EYE_VARIANTS.map((variant) => cellIndexOf(variant, ink)),
+    );
     expect(new Set(indexes).size).toBe(indexes.length);
     expect(Math.max(...indexes)).toBeLessThan(SLEEP_SIGN_CELL);
     expect(Math.min(...indexes)).toBe(0);
@@ -89,9 +92,10 @@ describe("cells", () => {
   test("the sleep sign is the last of the cells", () => {
     expect(ATLAS_CELLS).toHaveLength(SLEEP_SIGN_CELL + 1);
     expect(ATLAS_CELLS[SLEEP_SIGN_CELL]).toEqual({ type: "sleep-sign" });
-    expect(ATLAS_CELLS[cellIndexOf("cross")]).toEqual({
+    expect(ATLAS_CELLS[cellIndexOf("cross", "light")]).toEqual({
       type: "eyes",
       variant: "cross",
+      ink: "light",
     });
   });
 
@@ -143,7 +147,7 @@ describe("uvRectOf", () => {
 });
 
 describe("cellSvg", () => {
-  const OPEN = cellSvg(ATLAS_CELLS[cellIndexOf("open-down")]);
+  const OPEN = cellSvg(ATLAS_CELLS[cellIndexOf("open-down", "dark")]);
 
   test("an eyes cell holds only the eyes, at the size of a cell", () => {
     expect(OPEN).toContain(`width="${CELL_SIZE_PX.width}"`);
@@ -165,7 +169,7 @@ describe("cellSvg", () => {
   });
 
   test("the blink squashes each eye about its own centre", () => {
-    const svg = cellSvg(ATLAS_CELLS[cellIndexOf("blink")]);
+    const svg = cellSvg(ATLAS_CELLS[cellIndexOf("blink", "dark")]);
     const squashes = svg.match(/scale\(1 0\.1\)/g);
     expect(squashes).toHaveLength(2);
     expect(svg).toContain("translate(26 27)");
@@ -173,9 +177,15 @@ describe("cellSvg", () => {
   });
 
   test("the faded form has the eyes of waiting; the mesh fades it", () => {
-    expect(cellSvg(ATLAS_CELLS[cellIndexOf("faded-open-forward")])).toBe(
-      cellSvg(ATLAS_CELLS[cellIndexOf("open-forward")]),
-    );
+    expect(
+      cellSvg(ATLAS_CELLS[cellIndexOf("faded-open-forward", "dark")]),
+    ).toBe(cellSvg(ATLAS_CELLS[cellIndexOf("open-forward", "dark")]));
+  });
+
+  test("the light eyes are the dark eyes with white lines, for a dark face", () => {
+    const light = cellSvg(ATLAS_CELLS[cellIndexOf("open-down", "light")]);
+    expect(OPEN).toContain(`stroke="${INK}"`);
+    expect(light).toBe(OPEN.replace(`stroke="${INK}"`, 'stroke="#ffffff"'));
   });
 
   test("the sleep sign is two white zeds in its own box", () => {

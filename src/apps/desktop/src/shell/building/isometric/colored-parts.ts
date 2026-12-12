@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { BufferGeometry, Color, Float32BufferAttribute } from "three";
+import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from "three";
 
-/** One part of a solid shape, in one color. */
+/** The color of a part: one color, or the color at each point of it. */
+export type PartColor = string | ((point: Vector3) => string);
+
+/** One part of a solid shape, in its color. */
 export interface ColoredPart {
   geometry: BufferGeometry;
-  color: string;
+  color: PartColor;
 }
 
 /**
@@ -17,17 +20,17 @@ export function mergedParts(parts: readonly ColoredPart[]): BufferGeometry {
   const positions: number[] = [];
   const colors: number[] = [];
   const color = new Color();
+  const point = new Vector3();
   for (const part of parts) {
     const isIndexed = part.geometry.index !== null;
     const triangles = isIndexed ? part.geometry.toNonIndexed() : part.geometry;
     const partPositions = triangles.getAttribute("position");
-    color.set(part.color);
+    const paint = part.color;
+    if (typeof paint === "string") color.set(paint);
     for (let vertex = 0; vertex < partPositions.count; vertex += 1) {
-      positions.push(
-        partPositions.getX(vertex),
-        partPositions.getY(vertex),
-        partPositions.getZ(vertex),
-      );
+      point.fromBufferAttribute(partPositions, vertex);
+      if (typeof paint !== "string") color.set(paint(point));
+      positions.push(point.x, point.y, point.z);
       colors.push(color.r, color.g, color.b);
     }
     if (isIndexed) triangles.dispose();
