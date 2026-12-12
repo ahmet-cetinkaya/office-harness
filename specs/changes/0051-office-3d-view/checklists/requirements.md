@@ -1,6 +1,6 @@
 # Requirements checklist: 0051-office-3d-view
 
-Spec: `specs/changes/0051-office-3d-view/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-12 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker is open: the owner answered A1, A3, and A8 on 2026-12-12.
+Spec: `specs/changes/0051-office-3d-view/SPEC.md` · Status: approved · Shape: full · Date: 2026-12-12 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker is open: the owner answered A1, A3, and A8 on 2026-12-12.
 
 ## Checklist
 
@@ -29,3 +29,4 @@ Spec: `specs/changes/0051-office-3d-view/SPEC.md` · Status: draft · Shape: ful
 - **Hostile-reader pass (revision):** found and fixed in place: a pointer press on the Next waiting button takes focus from the desk, so FR-003 counts from the desk that had focus last; the memory budget of SC-010 names which processes count; the speed check no longer delays every start, because its result is stored per computer and app version (FR-006, A9).
 - **Review round 1 (first draft, 2026-12-12):** M1 motion limits, M2 the speed check, L1 supersedes, L2 the reference computer and a still camera, L3 the plate overlap order, L4 the two-sentence fallback, and NIT three.js as a plan constraint. M2, L2 (A8), L3, and the NIT carry over; M1, L1, and the still-camera part of L2 no longer apply, because the camera is gone.
 - **Research basis (for the plan, not the spec):** a web view may report a working 3D context while it draws in software, so the speed check is part of FR-006.
+- **Review round 2 (revision, 2026-12-12):** PASS with 2 LOW and 2 NIT. LOW-1: PB-1 now names Next waiting (FR-003) and bring into view (FR-004) as Flat additions. LOW-2: A9 accepts a later slowdown without a loss; the user can choose Flat, and the next update checks again. NIT-1: the empty `supersedes:` key is back. NIT-2 (bundle size) is a measured risk in the plan. Also fixed: A11 named the wrong app shortcuts (an app shortcut cannot be a letter alone, 0036), and the empty office shows no style control and no Next waiting, as it shows no header.
