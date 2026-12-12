@@ -52,7 +52,12 @@ import {
   type ViewWindow,
   type WorldPoint,
 } from "./isometric-layout";
-import { eyeInkOf, mascotGeometry } from "./mascots";
+import {
+  eyeInkOf,
+  FADED_OPACITY,
+  isSeeThroughWhenFaded,
+  mascotGeometry,
+} from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
 import type { SceneColors } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
@@ -74,8 +79,6 @@ import {
  * office size.
  */
 
-/** A faded mascot shows at the opacity of the faded Flat art. */
-const FADED_OPACITY = 0.55;
 const SOLID_OPACITY = 1;
 /** The glass walls of an office, as the design copy draws them. */
 const GLASS_OPACITY = 0.25;
@@ -379,7 +382,9 @@ export function createOfficeScene(
       const mesh = newMeshOn(
         homes,
         () => mascotGeometryOf(kind, isFaded).clone(),
-        isFaded ? fadedMascotMaterial : mascotMaterial,
+        isFaded && isSeeThroughWhenFaded(kind)
+          ? fadedMascotMaterial
+          : mascotMaterial,
       );
       if (mesh !== null) meshes.set(key, mesh);
     }

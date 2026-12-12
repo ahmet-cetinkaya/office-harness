@@ -17,7 +17,7 @@ import {
   type ScreenPoint,
 } from "./isometric-layout";
 import { BLOCKY_CREATURE_COLOR, MASCOT_COLORS } from "./art/mascot-colors";
-import { eyeInkOf, mascotGeometry } from "./mascots";
+import { eyeInkOf, isSeeThroughWhenFaded, mascotGeometry } from "./mascots";
 
 const ART_FOLDER = join(import.meta.dir, "../../assets/characters");
 const ART_KINDS: readonly ArtKind[] = [...CHARACTER_KINDS, PLACEHOLDER_KIND];
@@ -117,6 +117,20 @@ describe("the kind mascots (0051/FR-009, D19)", () => {
     const faded = mascotGeometry("claude", true);
     expect(saturationOf(firstColorOf(faded))).toBeLessThan(
       saturationOf(firstColorOf(solid)),
+    );
+    solid.dispose();
+    faded.dispose();
+  });
+
+  test("the faded opencode mascot stays opaque and is washed lighter; the others let the room through", () => {
+    for (const kind of ART_KINDS) {
+      expect(isSeeThroughWhenFaded(kind)).toBe(kind !== "opencode");
+    }
+    const solid = mascotGeometry("opencode", false);
+    const faded = mascotGeometry("opencode", true);
+    const lightnessOf = (color: Color) => color.getHSL({ h: 0, s: 0, l: 0 }).l;
+    expect(lightnessOf(firstColorOf(faded))).toBeGreaterThan(
+      lightnessOf(firstColorOf(solid)),
     );
     solid.dispose();
     faded.dispose();

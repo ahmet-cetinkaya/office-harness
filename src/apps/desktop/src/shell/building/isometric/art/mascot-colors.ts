@@ -62,6 +62,9 @@ export const TILE_COLORS = {
   screenBottom: "#4d4c49",
 } as const;
 
+/** The gray that an opaque faded mascot is washed toward. */
+export const FADED_WASH_COLOR = "#b4b4b4";
+
 /** The robot head of the general kind: white, with a black visor. */
 export const ROBOT_COLORS = {
   head: "#f2f2f2",
