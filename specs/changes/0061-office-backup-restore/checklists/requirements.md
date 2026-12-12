@@ -1,6 +1,6 @@
 # Requirements checklist: 0061 Office backup and restore
 
-Checked on 2026-12-13 against `SPEC.md` (status `draft`, shape `full`).
+Checked on 2026-12-13 against `SPEC.md` (status `approved`, shape `full`).
 
 ## Content quality
 
