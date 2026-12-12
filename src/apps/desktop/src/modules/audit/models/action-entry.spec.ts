@@ -59,6 +59,18 @@ describe("schedule change entries (0035)", () => {
   });
 });
 
+describe("definition change entries (0037)", () => {
+  test("a definition change reads as text with a Detail line", () => {
+    expect(actionText("definition_change")).toBe("Changed the definition");
+    const changed = {
+      ...entry(1),
+      action: "definition_change",
+      detail: "name, command",
+    };
+    expect(detailText(changed)).toBe("Detail: name, command");
+  });
+});
+
 describe("sweep entries", () => {
   const LEFTOVER_DETAIL =
     "identity 12: ended by force: pid 4242, session s1, node server.js";

@@ -184,3 +184,28 @@ describe("schedule notifications (0025)", () => {
     expect(opensSchedules({ ...missed, event: "exited" })).toBe(false);
   });
 });
+
+describe("definition change notifications (0037)", () => {
+  const changed: NotificationRow = {
+    id: "n1",
+    agent_id: "a1",
+    agent_name: "Ada",
+    event: "definition_changed",
+    detail: "Lead changed name, command",
+    created_at: 1,
+    read_at: null,
+  };
+
+  test("the row names the target, the asker, and the fields", () => {
+    expect(rowText(changed, true)).toBe(
+      "Ada, had its definition changed: Lead changed name, command",
+    );
+    expect(announcementText(changed)).toBe(
+      "Ada had its definition changed: Lead changed name, command",
+    );
+  });
+
+  test("a row without a detail still reads", () => {
+    expect(eventText("definition_changed")).toBe("had its definition changed");
+  });
+});

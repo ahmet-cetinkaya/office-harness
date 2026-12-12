@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  fieldFailures,
   toCoreRequestError,
   type CoreClient,
+  type FieldFailure,
   type ServerEvent,
 } from "../../../core/api";
 import type { ActionEntry, ActionRecordSource } from "../../audit";
@@ -16,6 +18,7 @@ import {
   type Project,
   type Session,
 } from "../models/agent";
+import type { DefinitionChanges } from "../models/definition";
 import {
   deleteResultText,
   KEEP_WORKTREES,
@@ -36,6 +39,7 @@ import {
   EVENT_AGENT_STATUS,
   EVENT_AGENT_TASK,
   EVENT_CLIENT_RESYNC,
+  EVENT_DEFINITION_CHANGED,
   EVENT_HOOK_CHANGED,
   EVENT_PROJECT_CHANGED,
   EVENT_STORAGE_ERROR,
@@ -43,6 +47,7 @@ import {
   readAdditionsChanged,
   readAgentChanged,
   readAgentDeleted,
+  readDefinitionChanged,
   readHookEvent,
   readLineEvent,
   readStatusEvent,
@@ -51,6 +56,7 @@ import {
   namesLostNotifications,
   upsertAgent,
   withoutAgent,
+  withDefinition,
   withHook,
   withLine,
   withStatus,
@@ -88,6 +94,10 @@ export interface OfficeSnapshot {
 
 /** The text of a refused or failed request, or null when it succeeded. */
 export type FailureText = string | null;
+
+/** The answer to a definition save: kept, or refused with the failing fields and the reason. */
+export type DefinitionOutcome =
+  { saved: true } | { saved: false; problems: FieldFailure[]; message: string };
 
 export const INITIAL_OFFICE: OfficeSnapshot = {
   phase: "loading",
@@ -289,6 +299,10 @@ export function createOfficeController(
       case EVENT_AGENT_CHANGED:
         return update({
           agents: upsertAgent(snapshot.agents, readAgentChanged(event)),
+        });
+      case EVENT_DEFINITION_CHANGED:
+        return update({
+          agents: withDefinition(snapshot.agents, readDefinitionChanged(event)),
         });
       case EVENT_AGENT_LINE: {
         const agentId = event.agent_id as string;
@@ -503,6 +517,28 @@ export function createOfficeController(
         const saved = await service.setAdditions(agentId, additions);
         updateDetails(agentId, { additions: saved });
       }),
+
+    /** Saves the changed fields of the definition. A refusal comes back with its failing fields (0037, FR-004). */
+    saveDefinition: async (
+      agentId: string,
+      changes: DefinitionChanges,
+    ): Promise<DefinitionOutcome> => {
+      update({ isBusy: true, notice: null });
+      try {
+        const saved = await service.updateDefinition(agentId, changes);
+        update({ agents: withDefinition(snapshot.agents, saved) });
+        return { saved: true };
+      } catch (rejection) {
+        const error = toCoreRequestError(rejection);
+        return {
+          saved: false,
+          problems: fieldFailures(error),
+          message: error.message || REQUEST_FAILED,
+        };
+      } finally {
+        update({ isBusy: false });
+      }
+    },
 
     /** Sets the task text; blank text clears it (FR-003). */
     saveTask: (agentId: string, text: string): Promise<FailureText> =>

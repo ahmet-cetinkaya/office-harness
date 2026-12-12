@@ -102,7 +102,7 @@ Tests (host, like `H/tests/schedule_agent.rs`): with the switch on, a lead chang
 Depends on: T3.
 Done when: `cargo test -p office-harnessd` and `cargo test -p agent-domain -p notification-domain` pass, and an `advisor` review of the diff has no open blocking finding.
 
-### T5 Desktop form and events (D2 desktop, D10, D11)
+### T5 Desktop form and events (D2 desktop, D10, D11) (done)
 
 Files: `D/modules/agent/models/agent.ts` (`locksDefinition`, definition fields), `services/agent-service.ts` (`updateDefinition`), `state/office-controller.ts` (`saveDefinition`, `agent.definition.changed`), `state/office-events.ts` (`withDefinition`), `components/definition-editor.svelte`, `D/shell/agent-region/settings-tab.svelte`, `D/modules/audit/models/action-entry.ts`, the Safety view switch section (D15), the notification text (D16), `components/session-list.svelte` only if the reason text needs no change (it shows the server reason today).
 Tests: unit tests for `withDefinition` (status, task, last line kept), `locksDefinition`, the changed-fields diff, the controller save path and field failure mapping.

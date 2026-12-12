@@ -6,6 +6,7 @@ import {
   type AgentHook,
   creatorText,
   listStatusText,
+  locksDefinition,
   readHook,
   statusSourceText,
   OBJECTIVE_MAX_CHARACTERS,
@@ -120,5 +121,30 @@ describe("statusSourceText", () => {
     expect(statusSourceText(agentWith({ ...EXACT, source: "estimated" }))).toBe(
       "estimated",
     );
+  });
+});
+
+describe("locksDefinition (0037, FR-003)", () => {
+  test("starting, working, waiting for input, and asleep lock the definition", () => {
+    for (const status of [
+      "starting",
+      "working",
+      "waiting_for_input",
+      "asleep",
+    ]) {
+      expect(locksDefinition(status)).toBe(true);
+    }
+  });
+
+  test("a status without a session leaves the definition free", () => {
+    for (const status of [
+      "stopped",
+      "exited",
+      "failed",
+      "interrupted",
+      "unknown",
+    ]) {
+      expect(locksDefinition(status)).toBe(false);
+    }
   });
 });
