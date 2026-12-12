@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 
 use agent_application::common::models::{ProcessKind, SessionProcess, SweepOutcome, SweepSummary};
 use agent_domain::entities::{
-    AdditionsRecord, Agent, FinishedReport, FinishedTemp, Machine, Project, Session,
+    AdditionsRecord, Agent, DefinitionField, DefinitionOutcome, FinishedReport, FinishedTemp,
+    Machine, Project, Session,
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    AgentCommand, DisplayName, EnvEntry, ExitResult, FinishedTempId, Objective, OfficeAdditions,
-    ProjectId, SessionId, SettingKey, Settings, TaskSource, TaskText, TempMark,
+    AgentCommand, DisplayName, EnvEntry, ExitResult, FinishedTempId, MachineId, Objective,
+    OfficeAdditions, ProjectId, SessionId, SettingKey, Settings, TaskSource, TaskText, TempMark,
 };
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, MachineRepository,
@@ -1325,4 +1326,568 @@ fn a_project_rename_keeps_its_own_name_in_another_case_and_refuses_a_taken_one()
     assert!(matches!(gone, PersistenceError::NotFound { .. }), "{gone}");
     let stored = office.projects.find(docs.id).expect("find").expect("docs");
     assert_eq!(stored.name.as_str(), "DOCS");
+}
+
+fn renamed(agent: &Agent, name: &str) -> Agent {
+    let mut next = agent.clone();
+    next.name = DisplayName::parse("name", name).expect("name");
+    next
+}
+
+fn with_command(agent: &Agent, command: &str) -> Agent {
+    let mut next = agent.clone();
+    next.command = AgentCommand::parse(command).expect("command");
+    next
+}
+
+fn stored(office: &Office, agent: &Agent) -> Agent {
+    office
+        .agents
+        .find(agent.id)
+        .expect("find")
+        .expect("stored agent")
+}
+
+#[test]
+fn a_definition_change_is_kept_and_the_version_rises() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "codex"))
+        .expect("update");
+
+    let DefinitionOutcome::Kept(kept) = outcome else {
+        panic!("expected a kept change, got {outcome:?}");
+    };
+    assert_eq!(kept.command.as_str(), "codex");
+    assert_eq!(kept.definition_version, agent.definition_version + 1);
+    assert_eq!(stored(&office, &agent), *kept);
+}
+
+#[test]
+fn a_save_with_a_stale_version_changes_nothing() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "codex"))
+        .expect("first");
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "gemini"))
+        .expect("second");
+
+    assert_eq!(outcome, DefinitionOutcome::VersionMoved);
+    assert_eq!(stored(&office, &agent).command.as_str(), "codex");
+}
+
+#[test]
+fn a_locked_status_refuses_command_folder_and_project_and_keeps_the_row() {
+    for status in AgentStatus::ALL
+        .into_iter()
+        .filter(|status| status.locks_definition())
+    {
+        let folder = tempfile::tempdir().expect("folder");
+        let office = open_office(&database_in(&folder));
+        let project = project_named("Site");
+        office.projects.insert(&project).expect("project");
+        let agent = agent_named(&office, "Ana", None);
+        office.agents.insert(&agent).expect("agent");
+        office
+            .agents
+            .update_status(agent.id, status)
+            .expect("status");
+        let mut moved = with_command(&agent, "codex");
+        moved.working_folder = Some(folder.path().to_path_buf());
+        moved.project_id = Some(project.id);
+
+        let outcome = office
+            .agents
+            .update_definition(&agent, &moved)
+            .expect("update");
+
+        assert_eq!(
+            outcome,
+            DefinitionOutcome::Locked(vec![
+                DefinitionField::Command,
+                DefinitionField::WorkingFolder,
+                DefinitionField::Project,
+            ]),
+            "{status}"
+        );
+        let after = stored(&office, &agent);
+        assert_eq!(after.command, agent.command, "{status}");
+        assert_eq!(
+            after.definition_version, agent.definition_version,
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn a_rename_is_kept_in_a_locked_status() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Working)
+        .expect("status");
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &renamed(&agent, "Grace"))
+        .expect("update");
+
+    assert!(matches!(outcome, DefinitionOutcome::Kept(_)), "{outcome:?}");
+    let after = stored(&office, &agent);
+    assert_eq!(after.name.as_str(), "Grace");
+    assert_eq!(after.status, AgentStatus::Working);
+}
+
+#[test]
+fn an_unlocked_status_takes_command_folder_and_project() {
+    for status in [
+        AgentStatus::Stopped,
+        AgentStatus::Exited,
+        AgentStatus::Failed,
+        AgentStatus::Interrupted,
+    ] {
+        let folder = tempfile::tempdir().expect("folder");
+        let office = open_office(&database_in(&folder));
+        let project = project_named("Site");
+        office.projects.insert(&project).expect("project");
+        let agent = agent_named(&office, "Ana", None);
+        office.agents.insert(&agent).expect("agent");
+        office
+            .agents
+            .update_status(agent.id, status)
+            .expect("status");
+        let mut moved = with_command(&agent, "codex");
+        moved.working_folder = None;
+        moved.project_id = Some(project.id);
+
+        let outcome = office
+            .agents
+            .update_definition(&agent, &moved)
+            .expect("update");
+
+        assert!(matches!(outcome, DefinitionOutcome::Kept(_)), "{status}");
+        let after = stored(&office, &agent);
+        assert_eq!(after.working_folder, None, "{status}");
+        assert_eq!(after.project_id, Some(project.id), "{status}");
+    }
+}
+
+#[test]
+fn a_definition_of_a_missing_agent_is_not_found() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &renamed(&agent, "Grace"))
+        .expect("update");
+
+    assert_eq!(outcome, DefinitionOutcome::NotFound);
+}
+
+#[test]
+fn a_name_that_another_agent_has_in_any_case_is_taken_and_changes_nothing() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office
+        .agents
+        .insert(&agent_named(&office, "Grace", None))
+        .expect("other");
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &renamed(&agent, "GRACE"))
+        .expect("update");
+
+    assert_eq!(outcome, DefinitionOutcome::Taken);
+    assert_eq!(stored(&office, &agent), agent);
+}
+
+#[test]
+fn a_case_only_rename_of_the_same_agent_is_kept() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &renamed(&agent, "ANA"))
+        .expect("update");
+
+    assert!(matches!(outcome, DefinitionOutcome::Kept(_)), "{outcome:?}");
+    assert_eq!(stored(&office, &agent).name.as_str(), "ANA");
+}
+
+fn session_without_origin(office: &Office, agent: &Agent, millis: i64) -> Session {
+    let session = session_of(agent, millis, OfficeAdditions::default());
+    office.sessions.insert(&session).expect("session");
+    session
+}
+
+#[test]
+fn a_change_of_command_fills_the_sessions_without_origin_with_the_old_definition() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    let old = session_without_origin(&office, &agent, 10);
+    let marked = session_of(&agent, 20, OfficeAdditions::default())
+        .with_origin(Some("gemini".to_owned()), Some(PathBuf::from("/kept")));
+    office.sessions.insert(&marked).expect("marked");
+
+    office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "codex"))
+        .expect("update");
+
+    let filled = office.sessions.find(old.id).expect("find").expect("old");
+    assert_eq!(filled.program.as_deref(), Some("claude"));
+    assert_eq!(filled.folder, agent.working_folder);
+    assert_eq!(
+        office.sessions.find(marked.id).expect("find"),
+        Some(marked),
+        "a session that has an origin keeps it"
+    );
+}
+
+#[test]
+fn the_fill_uses_the_project_folder_of_an_agent_without_a_working_folder() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = project_named("Site");
+    office.projects.insert(&project).expect("project");
+    let mut agent = agent_named(&office, "Ana", Some(project.id));
+    agent.working_folder = None;
+    office.agents.insert(&agent).expect("agent");
+    let old = session_without_origin(&office, &agent, 10);
+
+    office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "codex"))
+        .expect("update");
+
+    let filled = office.sessions.find(old.id).expect("find").expect("old");
+    assert_eq!(filled.folder, Some(project.folder));
+}
+
+#[test]
+fn a_rename_leaves_the_sessions_without_origin_as_they_are() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    let old = session_without_origin(&office, &agent, 10);
+
+    office
+        .agents
+        .update_definition(&agent, &renamed(&agent, "Grace"))
+        .expect("update");
+
+    assert_eq!(office.sessions.find(old.id).expect("find"), Some(old));
+}
+
+#[test]
+fn a_refused_change_does_not_fill_the_sessions() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Working)
+        .expect("status");
+    let old = session_without_origin(&office, &agent, 10);
+
+    office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "codex"))
+        .expect("update");
+
+    assert_eq!(office.sessions.find(old.id).expect("find"), Some(old));
+}
+
+#[test]
+fn a_session_origin_survives_a_reopen() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let first = open_office(&database);
+    let agent = agent_named(&first, "Ana", None);
+    first.agents.insert(&agent).expect("agent");
+    let session = session_of(&agent, 10, OfficeAdditions::default())
+        .with_origin(Some("claude".to_owned()), Some(PathBuf::from("/work/ana")));
+    first.sessions.insert(&session).expect("session");
+    drop(first);
+
+    let second = open_office(&database);
+
+    assert_eq!(
+        second.sessions.find(session.id).expect("find"),
+        Some(session)
+    );
+}
+
+#[test]
+fn rows_of_every_kind_from_before_the_definition_columns_keep_their_values() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let connection = Connection::open(&database).expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON;")
+        .expect("pragma");
+    for script in &SCRIPTS[..12] {
+        connection.execute_batch(script).expect("migrate");
+    }
+    let machine = MachineId::generate();
+    let project = ProjectId::generate();
+    let plain = AgentId::generate();
+    let with_task = AgentId::generate();
+    let with_worktree = AgentId::generate();
+    let temp = AgentId::generate();
+    let session = SessionId::generate();
+    connection
+        .execute(
+            "INSERT INTO agent_machines (id, name) VALUES (?1, 'host')",
+            [machine.to_string()],
+        )
+        .expect("machine");
+    connection
+        .execute(
+            "INSERT INTO agent_projects (id, name, name_key, folder) VALUES (?1, 'Site', 'site', ?2)",
+            [project.to_string(), std::env::temp_dir().to_string_lossy().into_owned()],
+        )
+        .expect("project");
+    for (id, name, task, worktree, temp_objective) in [
+        (plain, "Plain", false, false, false),
+        (with_task, "Tasked", true, false, false),
+        (with_worktree, "Branched", false, true, false),
+        (temp, "Temporary", false, false, true),
+    ] {
+        connection
+            .execute(
+                "INSERT INTO agent_agents (id, name, name_key, command, working_folder, \
+                 project_id, machine_id, status, created_at, task_text, task_set_at, \
+                 task_source, worktree_repository, worktree_base, worktree_branch, \
+                 worktree_folder, temp_objective, temp_creator) \
+                 VALUES (?1, ?2, ?3, 'claude', ?4, ?5, ?6, 'stopped', 1, ?7, ?8, ?9, ?10, ?11, \
+                 ?12, ?13, ?14, ?15)",
+                rusqlite::params![
+                    id.to_string(),
+                    name,
+                    name.to_lowercase(),
+                    std::env::temp_dir().to_string_lossy(),
+                    project.to_string(),
+                    machine.to_string(),
+                    task.then_some("fix it"),
+                    task.then_some(5_i64),
+                    task.then_some("user"),
+                    worktree.then_some("/repo"),
+                    worktree.then_some("main"),
+                    worktree.then_some("office-harness/branched"),
+                    worktree.then_some("/data/worktrees/branched"),
+                    temp_objective.then_some("one job"),
+                    temp_objective.then_some("user"),
+                ],
+            )
+            .expect("agent");
+    }
+    connection
+        .execute(
+            "INSERT INTO agent_sessions (id, agent_id, cli_session_id, additions_snapshot, \
+             started_at) VALUES (?1, ?2, 'cli-1', '{\"flags\":[],\"env\":[],\"startup_prompt\":null}', 7)",
+            [session.to_string(), plain.to_string()],
+        )
+        .expect("session");
+    connection
+        .execute_batch(SCRIPTS[12])
+        .expect("definition migration");
+    drop(connection);
+
+    let office = open_office(&database);
+
+    let agents = office.agents.list().expect("agents");
+    assert_eq!(agents.len(), 4);
+    assert!(agents.iter().all(|agent| agent.definition_version == 1));
+    let tasked = agents
+        .iter()
+        .find(|agent| agent.id == with_task)
+        .expect("tasked");
+    assert_eq!(tasked.task.as_ref().map(TaskText::text), Some("fix it"));
+    let branched = agents
+        .iter()
+        .find(|agent| agent.id == with_worktree)
+        .expect("branched");
+    assert!(branched.worktree.is_some());
+    let temporary = agents
+        .iter()
+        .find(|agent| agent.id == temp)
+        .expect("temporary");
+    assert!(temporary.temp.is_some());
+    let old = office
+        .sessions
+        .find(session)
+        .expect("find")
+        .expect("session");
+    assert_eq!((old.program, old.folder), (None, None));
+    assert_eq!(old.cli_session_id.as_deref(), Some("cli-1"));
+}
+
+fn set_status(office: &Office, agent: &Agent, status: AgentStatus) {
+    office
+        .agents
+        .update_status(agent.id, status)
+        .expect("status");
+}
+
+#[test]
+fn a_rename_with_a_command_change_in_a_locked_status_is_refused_whole() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    set_status(&office, &agent, AgentStatus::Working);
+    let mut both = with_command(&agent, "codex");
+    both.name = DisplayName::parse("name", "Grace").expect("name");
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &both)
+        .expect("update");
+
+    assert_eq!(
+        outcome,
+        DefinitionOutcome::Locked(vec![DefinitionField::Command])
+    );
+    assert_eq!(stored(&office, &agent).name.as_str(), "Ana");
+}
+
+#[test]
+fn a_folder_only_and_a_project_only_change_are_each_refused_in_a_locked_status() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = project_named("Site");
+    office.projects.insert(&project).expect("project");
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    set_status(&office, &agent, AgentStatus::WaitingForInput);
+    let mut moved_folder = agent.clone();
+    moved_folder.working_folder = Some(folder.path().to_path_buf());
+    let mut moved_project = agent.clone();
+    moved_project.project_id = Some(project.id);
+
+    assert_eq!(
+        office
+            .agents
+            .update_definition(&agent, &moved_folder)
+            .expect("folder"),
+        DefinitionOutcome::Locked(vec![DefinitionField::WorkingFolder])
+    );
+    assert_eq!(
+        office
+            .agents
+            .update_definition(&agent, &moved_project)
+            .expect("project"),
+        DefinitionOutcome::Locked(vec![DefinitionField::Project])
+    );
+}
+
+#[test]
+fn a_rename_while_asleep_is_kept() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    set_status(&office, &agent, AgentStatus::Asleep);
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &renamed(&agent, "Grace"))
+        .expect("update");
+
+    assert!(matches!(outcome, DefinitionOutcome::Kept(_)), "{outcome:?}");
+    assert_eq!(stored(&office, &agent).status, AgentStatus::Asleep);
+}
+
+#[test]
+fn a_project_deleted_before_the_write_is_an_unknown_project() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = project_named("Site");
+    office.projects.insert(&project).expect("project");
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office.projects.delete(project.id, &[]).expect("delete");
+    let mut moved = agent.clone();
+    moved.project_id = Some(project.id);
+
+    let outcome = office
+        .agents
+        .update_definition(&agent, &moved)
+        .expect("update");
+
+    assert_eq!(outcome, DefinitionOutcome::UnknownProject);
+    assert_eq!(stored(&office, &agent), agent);
+}
+
+#[test]
+fn a_status_write_at_the_current_version_is_kept_and_at_a_stale_one_is_not() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    office
+        .agents
+        .update_definition(&agent, &with_command(&agent, "codex"))
+        .expect("save");
+
+    let stale = office
+        .agents
+        .update_status_at_version(agent.id, AgentStatus::Starting, agent.definition_version)
+        .expect("stale");
+    let current = office
+        .agents
+        .update_status_at_version(
+            agent.id,
+            AgentStatus::Starting,
+            agent.definition_version + 1,
+        )
+        .expect("current");
+
+    assert!(!stale);
+    assert!(current);
+    assert_eq!(stored(&office, &agent).status, AgentStatus::Starting);
+}
+
+#[test]
+fn a_stale_status_write_leaves_the_status() {
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+
+    let written = office
+        .agents
+        .update_status_at_version(agent.id, AgentStatus::Starting, 99)
+        .expect("write");
+
+    assert!(!written);
+    assert_eq!(stored(&office, &agent).status, AgentStatus::Stopped);
 }

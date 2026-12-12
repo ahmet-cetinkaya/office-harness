@@ -21,8 +21,8 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
-| 0007/FR-007 | 0026, 0030, 0035 | Change 0007, Requirements |
-| 0007/FR-009 | 0026, 0030, 0035 | Change 0007, Requirements |
+| 0007/FR-007 | 0026, 0030, 0035, 0037 | Change 0007, Requirements |
+| 0007/FR-009 | 0026, 0030, 0035, 0037 | Change 0007, Requirements |
 | 0007/FR-010 | 0025 | Change 0007, Requirements |
 
 Changes of other capabilities that this file names:
@@ -48,13 +48,13 @@ With 0002, agents create agents, start and stop them, start new tasks, and send 
 - **0007/FR-004** (US2): WHILE an agent is on hold, THE SYSTEM SHALL refuse every agent-made action taken by that agent or one of its descendants, and every agent-made action whose target is that agent or one of its descendants, with the reason that the agent is on hold.
 - **0007/FR-005** (US1, US2): WHILE the office or an agent is on hold, THE SYSTEM SHALL keep every agent's terminal and CLI running, deliver the user's typing, and carry out the user's own actions from the desktop app as without a hold.
 - **0007/FR-006** (US1, US2): THE SYSTEM SHALL keep the office hold and every agent hold across server and machine restarts until the user releases it.
-- **0007/FR-007** (US3): IF an agent's agent-made action would exceed one of the rate limits in the table under Assumption A3, with the row added by 0015, the row added by 0026, the row added by 0030, and the row added by 0035, THEN THE SYSTEM SHALL refuse the action with a reason that names the limit and its value, counting each kept board change by an agent and each kept schedule change by an agent as one action, and a read of the board or of schedules as none. (modified by 0026, 0030, 0035)
+- **0007/FR-007** (US3): IF an agent's agent-made action would exceed one of the rate limits in the table under Assumption A3, with the row added by 0015, the row added by 0026, the row added by 0030, and the row added by 0035, THEN THE SYSTEM SHALL refuse the action with a reason that names the limit and its value, counting each kept board change by an agent, each kept schedule change by an agent, and each kept definition change of an agent by an agent (0037) as one action, and a read of the board or of schedules as none. (modified by 0026, 0030, 0035, 0037)
 - **0007/FR-008** (US3): WHEN an agent is refused by a rate limit for the third time within 60 seconds, THE SYSTEM SHALL put that agent on hold and notify the user once, naming the agent.
-- **0007/FR-009** (US3): THE SYSTEM SHALL let the user change each rate limit in the office settings, the limit of reads of secrets by one agent (`limit_secret_reads_per_agent`) and the limit of board changes by one agent (`limit_board_changes_per_agent`), the limit of schedule changes by one agent (`limit_schedule_changes_per_agent`), and the cap of agent-made schedules per agent (`limit_schedules_per_agent`, 1 to 50) included, and SHALL apply a changed value to the next agent-made action. (modified by 0026, 0030, 0035)
+- **0007/FR-009** (US3): THE SYSTEM SHALL let the user change each rate limit in the office settings, the limit of reads of secrets by one agent (`limit_secret_reads_per_agent`) and the limit of board changes by one agent (`limit_board_changes_per_agent`), the limit of schedule changes by one agent (`limit_schedule_changes_per_agent`), and the cap of agent-made schedules per agent (`limit_schedules_per_agent`, 1 to 50) included, and SHALL apply a changed value to the next agent-made action, the limit of creates by one agent included, which also counts each kept definition change of an agent by an agent (0037). (modified by 0026, 0030, 0035, 0037)
 - **0007/FR-010** (US1, US2, US3): THE SYSTEM SHALL add every hold, release, and refusal of this change to the action record, with the user as the actor of a hold or release that the user takes, the office as the actor of an automatic hold, the refused agent as the actor of a refusal of an agent-made action, and the schedule (its name and its id) as the actor of a refusal of a schedule run (0025/FR-007). A refused directive of an agent appears in the action record of the sender and in the action record of the target; a refused run of a schedule appears once, in the action record of its target. (modified by 0025)
 - **0007/FR-011** (US1, US2): THE SYSTEM SHALL show in the desktop app, as text, whether the office is on hold and which agents are on hold.
 
-This change modified: 0003/FR-006, 0002/FR-009. The final text is under the change that owns each id. [Change 0026](../agent-secrets/SPEC.md), change 0030, and change 0035 later modified 0007/FR-007 and 0007/FR-009; the text above is final.
+This change modified: 0003/FR-006, 0002/FR-009. The final text is under the change that owns each id. [Change 0026](../agent-secrets/SPEC.md), change 0030, change 0035, and change 0037 later modified 0007/FR-007 and 0007/FR-009; the text above is final.
 
 ### Preserved behaviors
 
@@ -106,4 +106,5 @@ The rate limits and their defaults, each counted over a rolling 60 seconds:
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0007-hold-and-limits - 2026-11-23
+- 0037-edit-agent-definition - 2026-12-12
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

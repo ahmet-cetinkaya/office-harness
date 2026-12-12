@@ -8,7 +8,9 @@ use agent_application::common::interfaces::{
     SettingsStore,
 };
 use agent_application::common::models::{ProcessKind, SessionProcess, StoredProcess};
-use agent_domain::entities::{AdditionsRecord, Agent, FinishedTemp, Project, Session};
+use agent_domain::entities::{
+    AdditionsRecord, Agent, DefinitionOutcome, FinishedTemp, Project, Session,
+};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     DisplayName, ExitResult, FinishedTempId, ProjectId, SessionId, Settings, TaskText,
@@ -60,6 +62,23 @@ impl AgentStore for AgentRepository {
 
     fn update_task(&self, id: AgentId, task: Option<&TaskText>) -> Result<(), PortError> {
         Ok(Self::update_task(self, id, task)?)
+    }
+
+    fn update_status_at_version(
+        &self,
+        id: AgentId,
+        status: AgentStatus,
+        version: u32,
+    ) -> Result<bool, PortError> {
+        Ok(Self::update_status_at_version(self, id, status, version)?)
+    }
+
+    fn update_definition(
+        &self,
+        current: &Agent,
+        next: &Agent,
+    ) -> Result<DefinitionOutcome, PortError> {
+        Ok(Self::update_definition(self, current, next)?)
     }
 
     fn delete(&self, id: AgentId) -> Result<(), PortError> {

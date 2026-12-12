@@ -7,8 +7,9 @@ mod file_view_requests;
 
 pub use additions_body::read_additions;
 pub use agent_requests::{
-    AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DeleteAgentRequest,
-    ProjectIdRequest, RenameProjectBody, ResumeAgentRequest, RolePlacement, SessionIdRequest,
+    AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
+    DeleteAgentRequest, ProjectIdRequest, RenameProjectBody, ResumeAgentRequest, RolePlacement,
+    SessionIdRequest,
     SettingKeyRequest, SettingRequest, SleepAgentRequest, TaskTextRequest, TempDismissRequest,
     TempEndRequest, WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
 };

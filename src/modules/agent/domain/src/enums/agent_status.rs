@@ -43,6 +43,21 @@ impl AgentStatus {
         Self::RUNNING.contains(&self)
     }
 
+    /// Statuses in which the command, the working folder, and the project
+    /// cannot change: a start is under way or a session lives, and a sleeping
+    /// agent can be woken by a schedule without the person (0037).
+    pub const LOCKS_DEFINITION: [Self; 4] = [
+        Self::Starting,
+        Self::Working,
+        Self::WaitingForInput,
+        Self::Asleep,
+    ];
+
+    #[must_use]
+    pub fn locks_definition(self) -> bool {
+        Self::LOCKS_DEFINITION.contains(&self)
+    }
+
     /// The stored and wire name.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -75,3 +90,7 @@ impl FromStr for AgentStatus {
             .ok_or_else(|| AgentError::UnknownStatus(text.to_owned()))
     }
 }
+
+#[cfg(test)]
+#[path = "agent_status.tests.rs"]
+mod tests;

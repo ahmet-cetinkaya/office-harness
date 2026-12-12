@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::path::Path;
 use std::sync::Arc;
 
 use agent_application::common::interfaces::{CliAdapter, CliAdapters};
+use agent_domain::services::program_stem;
 
 use super::claude::ClaudeAdapter;
 use super::codex::CodexAdapter;
@@ -38,10 +38,7 @@ impl CliAdapterRegistry {
 
 impl CliAdapters for CliAdapterRegistry {
     fn for_program(&self, program: &str) -> Arc<dyn CliAdapter> {
-        let name = Path::new(program)
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .map(str::to_ascii_lowercase);
+        let name = program_stem(program);
         let adapter = match name.as_deref() {
             Some("claude") => &self.claude,
             Some("codex") => &self.codex,

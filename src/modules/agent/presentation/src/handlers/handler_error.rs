@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use agent_application::commands::update_definition::DefinitionError;
 use agent_application::common::errors::ApplicationError;
-use serde_json::Value;
+use agent_domain::entities::FieldFailure;
+use serde_json::{Value, json};
 use wire::ErrorCode;
 
 /// A failed request: the wire code, a message that names the field or entry,
@@ -11,6 +13,7 @@ use wire::ErrorCode;
 pub struct HandlerError {
     pub code: ErrorCode,
     pub message: String,
+    /// The failing fields of an `invalid` or `refused` answer.
     pub fields: Option<Value>,
     pub disk_failure: Option<String>,
 }
@@ -68,6 +71,41 @@ impl From<ApplicationError> for HandlerError {
             message,
             fields: None,
             disk_failure,
+        }
+    }
+}
+
+impl From<DefinitionError> for HandlerError {
+    fn from(error: DefinitionError) -> Self {
+        match error {
+            DefinitionError::Invalid(failures) => Self::with_fields(ErrorCode::Invalid, &failures),
+            DefinitionError::Refused(failures) => Self::with_fields(ErrorCode::Refused, &failures),
+            DefinitionError::Failed(error) => error.into(),
+        }
+    }
+}
+
+impl HandlerError {
+    /// An answer that names each failing field with its rule and reason.
+    fn with_fields(code: ErrorCode, failures: &[FieldFailure]) -> Self {
+        let message = failures
+            .iter()
+            .map(|failure| format!("{}: {}", failure.field.as_str(), failure.message))
+            .collect::<Vec<_>>()
+            .join("; ");
+        let fields = failures
+            .iter()
+            .map(|failure| {
+                json!({
+                    "field": failure.field.as_str(),
+                    "rule": failure.rule.as_str(),
+                    "message": failure.message,
+                })
+            })
+            .collect();
+        Self {
+            fields: Some(Value::Array(fields)),
+            ..Self::with_code(code, message)
         }
     }
 }

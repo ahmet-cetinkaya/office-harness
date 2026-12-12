@@ -296,4 +296,21 @@ describe("hold controller", () => {
     expect(stored).toEqual({ agents_manage_schedules: "off" });
     expect(await controller.readAgentsManageSchedules()).toBe(false);
   });
+
+  test("the definition switch reads on by default and saves as on or off (0037)", async () => {
+    const stored: Record<string, string> = {};
+    const { client } = fakeClient((kind, fields) => {
+      if (kind === "settings.set") {
+        stored[String(fields?.key)] = String(fields?.value);
+        return undefined;
+      }
+      return { key: fields?.key, value: stored[String(fields?.key)] ?? "" };
+    });
+    const { controller } = observe(client);
+
+    expect(await controller.readAgentsEditDefinitions()).toBe(true);
+    expect(await controller.saveAgentsEditDefinitions(false)).toBeNull();
+    expect(stored).toEqual({ agents_edit_definitions: "off" });
+    expect(await controller.readAgentsEditDefinitions()).toBe(false);
+  });
 });

@@ -31,6 +31,21 @@ pub fn agent_changed_event(agent: &Agent) -> Event {
     fields.insert("agent".to_owned(), agent_json(agent));
     Event::new("agent.changed", fields)
 }
+
+/// `agent.definition.changed`: the agent as in `agent.list`, without
+/// `last_line`, so a client patches the definition and keeps its own last
+/// line. `agent.changed` would replace the whole agent with an empty line.
+#[must_use]
+pub fn definition_changed_event(agent: &Agent) -> Event {
+    let mut fields = Map::new();
+    let mut agent = agent_json(agent);
+    if let Some(agent) = agent.as_object_mut() {
+        agent.remove("last_line");
+    }
+    fields.insert("agent".to_owned(), agent);
+    Event::new("agent.definition.changed", fields)
+}
+
 /// `agent.line`: the agent's last output line changed.
 #[must_use]
 pub fn agent_line_event(agent_id: AgentId, line: &str) -> Event {

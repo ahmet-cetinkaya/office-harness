@@ -137,6 +137,10 @@ export interface OfficeSeed {
   agents?: SeededAgent[];
   projects?: Project[];
   sessions?: Record<string, Session[]>;
+  /** Ids of seeded sessions that started under another command or folder
+   * than their agent has now (0037). Every other seeded session counts as
+   * started under the agent's definition at the seed. */
+  sessionsOfOtherOrigin?: string[];
   additions?: Record<string, AdditionsView>;
   /** The 0002 tree shape that `hierarchy.tree` answers with. Left out, the
    * office holds no tree answer at all and `hierarchy.tree` answers empty. */
@@ -439,6 +443,8 @@ declare global {
       autoHold(agentId: string, limitName: string): void;
       /** Sets the sweep state and sends `office.sweep`, as the server does (0017). */
       setSweep(state: "running" | "done"): void;
+      /** The office sets the status of an agent, as a start or a wake does: its status event is sent. */
+      setAgentStatus(agentId: string, status: string): void;
       /** Adds one action record entry of the agent, as the server writes it. */
       recordAction(
         agentId: string,
@@ -519,12 +525,16 @@ export async function installMockCore(
     const AGENTS_MANAGE_SCHEDULES_KEY = "agents_manage_schedules";
     const AGENTS_MANAGE_SCHEDULES_INVALID =
       "agents_manage_schedules is on or off";
+    const AGENTS_EDIT_DEFINITIONS_KEY = "agents_edit_definitions";
+    const AGENTS_EDIT_DEFINITIONS_INVALID =
+      "agents_edit_definitions is on or off";
     /** What `settings.get` answers for a key nobody stored. */
     const SETTING_DEFAULTS: Record<string, string> = {
       [IDLE_SLEEP_KEY]: "0",
       [DEPENDENCY_LINKS_KEY]: "on",
       [HOOK_STATUS_KEY]: "on",
       [AGENTS_MANAGE_SCHEDULES_KEY]: "on",
+      [AGENTS_EDIT_DEFINITIONS_KEY]: "on",
     };
     const IDLE_SLEEP_INVALID =
       "idle_sleep_minutes is 0 (off) or a whole number of minutes from 5 to 1440";
@@ -580,6 +590,8 @@ export async function installMockCore(
       agents: structuredClone(mock.office?.agents ?? []),
       projects: structuredClone(mock.office?.projects ?? []),
       sessions: structuredClone(mock.office?.sessions ?? {}),
+      /** The program and folder that each session started under (0037). */
+      sessionOrigins: {} as Record<string, { program: string; folder: string }>,
       additions: structuredClone(mock.office?.additions ?? {}),
       /** The 0002 hierarchy shape, kept in step with the agents. */
       hierarchy: structuredClone(mock.office?.hierarchy ?? null),
@@ -867,6 +879,38 @@ export async function installMockCore(
         session.exit_result ??= "signal";
       }
     };
+    // A session continues only under the program and the effective folder
+    // that it started under (0037, FR-007).
+    const OTHER_ORIGIN_REASON =
+      "Started with another command or folder; it cannot be continued.";
+    const programOf = (command: string) => command.trim().split(/\s+/)[0];
+    const effectiveFolderOf = (agent: Agent) =>
+      agent.worktree?.folder ??
+      agent.working_folder ??
+      office.projects.find((project) => project.id === agent.project_id)
+        ?.folder ??
+      "";
+    const originOf = (agent: Agent) => ({
+      program: programOf(agent.command),
+      folder: effectiveFolderOf(agent),
+    });
+    const hasOtherOrigin = (agent: Agent, session: Session) => {
+      if (mock.office?.sessionsOfOtherOrigin?.includes(session.id)) return true;
+      const origin = office.sessionOrigins[session.id];
+      const now = originOf(agent);
+      return (
+        origin !== undefined &&
+        (origin.program !== now.program || origin.folder !== now.folder)
+      );
+    };
+    const sessionsWithOrigin = (agentId: string): Session[] => {
+      const agent = office.agents.find((known) => known.id === agentId);
+      return (office.sessions[agentId] ?? []).map((session) =>
+        agent !== undefined && hasOtherOrigin(agent, session)
+          ? { ...session, can_continue: false, reason: OTHER_ORIGIN_REASON }
+          : session,
+      );
+    };
     const startSession = (agent: Agent, continuedFrom: string | null) => {
       endSessions(agent.id);
       const session: Session = {
@@ -884,9 +928,16 @@ export async function installMockCore(
         session,
         ...(office.sessions[agent.id] ?? []),
       ];
+      office.sessionOrigins[session.id] = originOf(agent);
       setStatus(agent, "starting");
       return session;
     };
+
+    for (const agent of office.agents) {
+      for (const session of office.sessions[agent.id] ?? []) {
+        office.sessionOrigins[session.id] = originOf(agent);
+      }
+    }
 
     // The tree the faked server keeps in step with the agents: the CEO, the
     // teams with their leads and members, and the agents without a role.
@@ -1108,6 +1159,248 @@ export async function installMockCore(
         applies_next_session: false,
       };
       return agent;
+    };
+
+    // The definition save of 0037, with the rules and the answers of the
+    // server. The fields of an `invalid` or `refused` answer are named as the
+    // contract names them.
+    const DEFINITION_NAME_MAX = 64;
+    const STATUS_LOCKED_MESSAGE =
+      "an agent that is running or asleep keeps this field";
+    const WORKTREE_LOCKED_MESSAGE =
+      "an agent with its own worktree keeps its working folder and project";
+    const DEFINITION_FIELDS = [
+      "name",
+      "command",
+      "working_folder",
+      "project_id",
+    ];
+    const STATUS_LOCKED_FIELDS = ["command", "working_folder", "project_id"];
+    const LOCKING_STATUSES = [
+      "starting",
+      "working",
+      "waiting_for_input",
+      "asleep",
+    ];
+    type DefinitionFailure = { field: string; rule: string; message: string };
+    const failure = (
+      field: string,
+      rule: string,
+      message: string,
+    ): DefinitionFailure => ({ field, rule, message });
+    const failureText = (failures: DefinitionFailure[]) =>
+      failures.map((one) => `${one.field}: ${one.message}`).join("; ");
+
+    const nameFailure = (
+      agent: Agent,
+      text: string,
+    ): DefinitionFailure | null => {
+      const name = text.trim();
+      if (name === "")
+        return failure("name", "empty", "name must not be empty");
+      if ([...name].length > DEFINITION_NAME_MAX) {
+        return failure(
+          "name",
+          "too_long",
+          `name must be at most ${DEFINITION_NAME_MAX} characters`,
+        );
+      }
+      const isTaken = office.agents.some(
+        (other) =>
+          other.id !== agent.id &&
+          other.name.toLowerCase() === name.toLowerCase(),
+      );
+      return isTaken
+        ? failure("name", "taken", "another agent already has this name")
+        : null;
+    };
+    const commandFailure = (text: string): DefinitionFailure | null => {
+      const command = text.trim();
+      if (command === "") {
+        return failure("command", "empty", "command must not be empty");
+      }
+      const quotes = command.split('"').length - 1;
+      return quotes % 2 === 0
+        ? null
+        : failure(
+            "command",
+            "unreadable",
+            "command has a double quote that is never closed",
+          );
+    };
+    const folderFailure = (folder: string): DefinitionFailure | null =>
+      folder === "" || folder.startsWith("/") || /^[A-Za-z]:[\\/]/.test(folder)
+        ? null
+        : failure(
+            "working_folder",
+            "relative",
+            "working folder must be an absolute path",
+          );
+
+    /** The rule failures of a save, each field once, or none. */
+    const definitionFailures = (
+      agent: Agent,
+      fields: Record<string, unknown>,
+    ): DefinitionFailure[] => {
+      const failures: DefinitionFailure[] = [];
+      const add = (one: DefinitionFailure | null) => {
+        if (one !== null) failures.push(one);
+      };
+      if (typeof fields.name === "string") add(nameFailure(agent, fields.name));
+      if (
+        typeof fields.command === "string" &&
+        fields.command.trim() !== agent.command
+      ) {
+        add(commandFailure(fields.command));
+      }
+      const folder =
+        typeof fields.working_folder === "string"
+          ? fields.working_folder.trim()
+          : undefined;
+      if (folder !== undefined && folder !== (agent.working_folder ?? "")) {
+        add(folderFailure(folder));
+      }
+      const projectId = fields.project_id;
+      const isNewProject =
+        typeof projectId === "string" && projectId !== agent.project_id;
+      if (
+        isNewProject &&
+        !office.projects.some((project) => project.id === projectId)
+      ) {
+        failures.push(
+          failure(
+            "project_id",
+            "unknown_project",
+            "the project does not exist",
+          ),
+        );
+      }
+      const nextFolder =
+        folder === undefined ? agent.working_folder : folder || null;
+      const nextProject =
+        "project_id" in fields
+          ? ((projectId as string | null) ?? null)
+          : agent.project_id;
+      const folderFailed = failures.some(
+        (one) => one.field === "working_folder",
+      );
+      const hasNoPlace = nextFolder === null && nextProject === null;
+      if (hasNoPlace && !folderFailed && !agent.worktree) {
+        failures.push(
+          failure(
+            "working_folder",
+            "no_folder_or_project",
+            "an agent needs a working folder or a project",
+          ),
+        );
+      }
+      return failures;
+    };
+
+    /** The fields of the save that change the command, folder, or project. */
+    const changedPlaceFields = (
+      agent: Agent,
+      fields: Record<string, unknown>,
+    ): string[] =>
+      STATUS_LOCKED_FIELDS.filter((field) => {
+        if (!(field in fields)) return false;
+        if (field === "command") {
+          return String(fields.command).trim() !== agent.command;
+        }
+        if (field === "working_folder") {
+          return (
+            (String(fields.working_folder).trim() || null) !==
+            agent.working_folder
+          );
+        }
+        return (fields.project_id ?? null) !== agent.project_id;
+      });
+
+    const lockFailures = (
+      agent: Agent,
+      fields: Record<string, unknown>,
+    ): DefinitionFailure[] =>
+      changedPlaceFields(agent, fields).flatMap((field) => {
+        const isByWorktree =
+          agent.worktree !== null &&
+          agent.worktree !== undefined &&
+          field !== "command";
+        if (isByWorktree) {
+          return [failure(field, "locked", WORKTREE_LOCKED_MESSAGE)];
+        }
+        return LOCKING_STATUSES.includes(agent.status)
+          ? [failure(field, "locked", STATUS_LOCKED_MESSAGE)]
+          : [];
+      });
+
+    /** The agent as an event carries a definition change: no last line. */
+    const definitionOf = (agent: Agent) =>
+      Object.fromEntries(
+        Object.entries(structuredClone(agent)).filter(
+          ([key]) => key !== "last_line",
+        ),
+      );
+    // Every window of the office sees a kept change; the mock reaches the
+    // other pages of the browser through one channel.
+    const otherWindows = new BroadcastChannel("mock-core-definition");
+    otherWindows.onmessage = (message) => {
+      const saved = message.data as Agent;
+      const known = office.agents.find((agent) => agent.id === saved.id);
+      if (known === undefined) return;
+      Object.assign(known, saved);
+      pushEvent({
+        type: "agent.definition.changed",
+        agent: definitionOf(known),
+      });
+    };
+
+    const updateDefinition = (fields: Record<string, unknown>) => {
+      if (!DEFINITION_FIELDS.some((field) => field in fields)) {
+        refuse(
+          "invalid",
+          "name, command, working_folder, or project_id is required",
+        );
+      }
+      const agent = findAgent(fields.agent_id);
+      const invalid = definitionFailures(agent, fields);
+      if (invalid.length > 0) refuse("invalid", failureText(invalid), invalid);
+      const locked = lockFailures(agent, fields);
+      if (locked.length > 0) refuse("refused", failureText(locked), locked);
+      const before = structuredClone(agent);
+      const changed: string[] = [];
+      if (
+        typeof fields.name === "string" &&
+        fields.name.trim() !== agent.name
+      ) {
+        agent.name = fields.name.trim();
+        changed.push("name");
+      }
+      if (
+        typeof fields.command === "string" &&
+        fields.command.trim() !== agent.command
+      ) {
+        agent.command = fields.command.trim();
+        changed.push("command");
+      }
+      if (changedPlaceFields(before, fields).includes("working_folder")) {
+        agent.working_folder = String(fields.working_folder).trim() || null;
+        changed.push("working folder");
+      }
+      if (changedPlaceFields(before, fields).includes("project_id")) {
+        agent.project_id = (fields.project_id as string | null) ?? null;
+        changed.push("project");
+      }
+      if (changed.length === 0) return structuredClone(agent);
+      const detail = changed.includes("name")
+        ? `fields: ${changed.join(", ")}; name: ${before.name} -> ${agent.name}`
+        : `fields: ${changed.join(", ")}`;
+      pushEvent({
+        type: "agent.definition.changed",
+        agent: definitionOf(agent),
+      });
+      otherWindows.postMessage(structuredClone(agent));
+      record(agent.id, "definition_change", "user", detail);
+      return structuredClone(agent);
     };
 
     /** Places one new agent by its `role` object, or refuses as the tree
@@ -2170,6 +2463,12 @@ export async function installMockCore(
             ),
           );
           const agent = findAgent(agentId);
+          const picked = office.sessions[agent.id].find(
+            (known) => known.id === fields.session_id,
+          );
+          if (picked !== undefined && hasOtherOrigin(agent, picked)) {
+            refuse("refused", OTHER_ORIGIN_REASON);
+          }
           const session = startSession(agent, String(fields.session_id));
           record(agent.id, "continue");
           return session;
@@ -2338,8 +2637,10 @@ export async function installMockCore(
           }
           return { ...agent, last_line: null };
         }
+        case "agent.update":
+          return updateDefinition(fields);
         case "session.list":
-          return office.sessions[String(fields.agent_id)] ?? [];
+          return sessionsWithOrigin(String(fields.agent_id));
         case "notification.list": {
           const unread = office.notifications.filter(
             (row) => row.read_at === null,
@@ -2572,6 +2873,12 @@ export async function installMockCore(
             !["on", "off"].includes(value)
           ) {
             refuse("invalid", AGENTS_MANAGE_SCHEDULES_INVALID);
+          }
+          if (
+            key === AGENTS_EDIT_DEFINITIONS_KEY &&
+            !["on", "off"].includes(value)
+          ) {
+            refuse("invalid", AGENTS_EDIT_DEFINITIONS_INVALID);
           }
           office.settings[key] = value;
           settings.push({ key, value: fields.value });
@@ -3705,6 +4012,9 @@ export async function installMockCore(
         setSweep: (state: "running" | "done") => {
           office.sweep = state;
           pushEvent({ type: "office.sweep", state });
+        },
+        setAgentStatus: (agentId: string, status: string) => {
+          setStatus(findAgent(agentId), status);
         },
         recordAction: (
           agentId: string,

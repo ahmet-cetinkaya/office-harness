@@ -51,6 +51,24 @@ fn a_path_cannot_climb_out_of_the_repository() {
 }
 
 #[test]
+fn refuses_an_encoded_separator_in_the_path() {
+    for address in [
+        format!("{REPOSITORY_URL}/..%2f..%2fattacker"),
+        format!("{REPOSITORY_URL}/issues%2F1"),
+        format!("{REPOSITORY_URL}/%5c..%5cattacker"),
+        format!("{REPOSITORY_URL}/issues%5C1"),
+    ] {
+        assert!(repository_link(&address).is_none(), "{address:?}");
+    }
+}
+
+#[test]
+fn an_encoded_separator_outside_the_path_is_accepted() {
+    let address = format!("{REPOSITORY_URL}/issues?q=label%2Fbug");
+    assert!(repository_link(&address).is_some(), "{address:?}");
+}
+
+#[test]
 fn an_outside_address_is_refused_before_anything_opens() {
     let refusal = open_repository_link("https://example.com").expect_err("refused");
     assert!(matches!(refusal, RepositoryLinkError::OutsideRepository));

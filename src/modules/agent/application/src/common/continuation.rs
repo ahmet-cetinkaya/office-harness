@@ -1,14 +1,63 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use agent_domain::entities::Session;
+use agent_domain::entities::{Agent, Session};
+use agent_domain::services::command_program_stem;
 use agent_domain::value_objects::{AgentCommand, ExitResult};
 
 use crate::common::command_line::split_command;
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{CliAdapter, CliAdapters};
+use crate::common::interfaces::{CliAdapter, CliAdapters, ProjectStore};
+use crate::common::lookup::start_folder;
 use crate::common::models::SessionView;
+
+const OTHER_ORIGIN_REASON: &str = "Started with another command or folder; it cannot be continued.";
+
+/// The program and the effective folder that an agent starts a session under
+/// (0037/FR-007). A missing part matches anything: a session from before the
+/// origin was kept has none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionOrigin {
+    pub program: Option<String>,
+    pub folder: Option<PathBuf>,
+}
+
+impl SessionOrigin {
+    /// The origin of a start in `folder`, for the agent's current command.
+    #[must_use]
+    pub fn of_start(agent: &Agent, folder: PathBuf) -> Self {
+        Self {
+            program: command_program_stem(&agent.command),
+            folder: Some(folder),
+        }
+    }
+
+    /// The origin that the agent's definition gives now, with the project's
+    /// folder read from the store when the agent has no folder of its own.
+    ///
+    /// # Errors
+    /// As `start_folder`.
+    pub fn current(projects: &dyn ProjectStore, agent: &Agent) -> Result<Self, ApplicationError> {
+        let (_, folder) = start_folder(projects, agent)?;
+        Ok(Self::of_start(agent, folder))
+    }
+
+    /// Whether `session` started under this program and folder.
+    #[must_use]
+    pub fn allows(&self, session: &Session) -> bool {
+        agrees(session.program.as_ref(), self.program.as_ref())
+            && agrees(session.folder.as_ref(), self.folder.as_ref())
+    }
+}
+
+fn agrees<T: PartialEq>(stored: Option<&T>, current: Option<&T>) -> bool {
+    match (stored, current) {
+        (Some(stored), Some(current)) => stored == current,
+        _ => true,
+    }
+}
 
 /// The adapter of the CLI that an agent's command starts.
 ///
@@ -23,13 +72,15 @@ pub fn adapter_of(
 }
 
 /// The CLI's own session id when the user may continue `session`, or the
-/// reason why not (FR-025). The reason is never empty.
+/// reason why not (FR-025). The reason is never empty. `origin` is what the
+/// agent starts under now.
 ///
 /// # Errors
 /// The reason, as text to show.
 pub fn continuation_of<'a>(
     session: &'a Session,
     adapter: &dyn CliAdapter,
+    origin: &SessionOrigin,
 ) -> Result<&'a str, String> {
     if !adapter.supports_continue() {
         return Err("the agent's command does not support continuing a session".to_owned());
@@ -39,6 +90,9 @@ pub fn continuation_of<'a>(
     }
     if matches!(session.exit_result, Some(ExitResult::SpawnError(_))) {
         return Err("the session never started".to_owned());
+    }
+    if !origin.allows(session) {
+        return Err(OTHER_ORIGIN_REASON.to_owned());
     }
     session.cli_session_id.as_deref().ok_or_else(|| {
         "office-harness could not tell which of the CLI's sessions belongs to this one, \

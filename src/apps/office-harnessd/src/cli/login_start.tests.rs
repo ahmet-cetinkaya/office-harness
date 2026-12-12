@@ -334,3 +334,61 @@ fn the_app_start_replaces_no_copy_while_login_start_is_off() {
         b"older build"
     );
 }
+
+fn program_of(folder: &TempDir, name: &str, content: &[u8]) -> PathBuf {
+    let path = folder.path().join(name);
+    fs::write(&path, content).expect("write a program");
+    path
+}
+
+/// Longer than one compare chunk, so a compare must read past the first one.
+fn program_bytes() -> Vec<u8> {
+    (0..COMPARE_CHUNK_BYTES * 3 + 7)
+        .map(|index| u8::try_from(index % 251).expect("below 251"))
+        .collect()
+}
+
+#[test]
+fn programs_with_the_same_bytes_over_many_chunks_are_the_same() {
+    let folder = TempDir::new().expect("folder");
+    let bytes = program_bytes();
+
+    let same = same_bytes(
+        &program_of(&folder, "first", &bytes),
+        &program_of(&folder, "second", &bytes),
+    )
+    .expect("compare");
+
+    assert!(same);
+}
+
+#[test]
+fn a_difference_after_the_first_chunk_is_found() {
+    let folder = TempDir::new().expect("folder");
+    let bytes = program_bytes();
+    let mut changed = bytes.clone();
+    let last = changed.len() - 1;
+    changed[last] ^= 1;
+
+    let same = same_bytes(
+        &program_of(&folder, "first", &bytes),
+        &program_of(&folder, "second", &changed),
+    )
+    .expect("compare");
+
+    assert!(!same);
+}
+
+#[test]
+fn a_program_that_is_the_start_of_another_is_not_the_same() {
+    let folder = TempDir::new().expect("folder");
+    let bytes = program_bytes();
+
+    let same = same_bytes(
+        &program_of(&folder, "first", &bytes[..=COMPARE_CHUNK_BYTES]),
+        &program_of(&folder, "second", &bytes),
+    )
+    .expect("compare");
+
+    assert!(!same);
+}

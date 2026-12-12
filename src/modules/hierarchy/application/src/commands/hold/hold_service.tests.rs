@@ -469,6 +469,53 @@ fn set_board_limit(fixture: &Fixture, allowed: u32) {
     locked(&fixture.limits.0).board_change = allowed;
 }
 
+fn set_create_limit(fixture: &Fixture, allowed: u32) {
+    locked(&fixture.limits.0).create = allowed;
+}
+
+#[test]
+fn a_released_definition_slot_is_free_again_and_counts_with_the_creates() {
+    let fixture = fixture();
+    set_create_limit(&fixture, 1);
+    let slot = fixture
+        .service
+        .reserve_definition_change(id(LEAD), id(MEMBER), &rows())
+        .expect("first");
+    let refusal = fixture
+        .service
+        .reserve_definition_change(id(LEAD), id(MEMBER), &rows())
+        .unwrap_err();
+    assert!(refusal.reason.contains("allows 1 per 60 seconds"));
+    fixture.service.release_definition_change(slot);
+    fixture
+        .service
+        .reserve_definition_change(id(LEAD), id(MEMBER), &rows())
+        .expect("the released slot is free");
+}
+
+#[test]
+fn a_hold_on_the_target_refuses_a_definition_change_and_counts_nothing() {
+    let fixture = fixture();
+    set_create_limit(&fixture, 1);
+    fixture
+        .service
+        .set_hold(HoldScope::Agent(id(MEMBER)))
+        .expect("hold");
+    let refusal = fixture
+        .service
+        .reserve_definition_change(id(LEAD), id(MEMBER), &rows())
+        .unwrap_err();
+    assert!(refusal.reason.contains("on hold"));
+    fixture
+        .service
+        .release_hold(HoldScope::Agent(id(MEMBER)))
+        .expect("release");
+    fixture
+        .service
+        .reserve_definition_change(id(LEAD), id(MEMBER), &rows())
+        .expect("the refused change took no slot");
+}
+
 #[test]
 fn a_board_change_passes_up_to_the_limit_and_the_next_is_refused_with_its_value() {
     let fixture = fixture();

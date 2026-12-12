@@ -1,9 +1,11 @@
 ---
-status: draft
+status: approved
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-12
 shape: lean
 capability: agent-panel
 plan:
-supersedes:
+supersedes: 0031/FR-001, 0031/SC-001, 0031/PB-8, PRD NFR-02
 ---
 
 # 0042: About view with an update check

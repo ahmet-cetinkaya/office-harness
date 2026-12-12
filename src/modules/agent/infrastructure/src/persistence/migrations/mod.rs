@@ -33,6 +33,7 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0010_agent_maintenance.sql"),
     include_str!("0011_temp_creator_label.sql"),
     include_str!("0012_temp_creator_maker.sql"),
+    include_str!("0013_agent_definition_edit.sql"),
 ];
 
 /// The data checks the server runs before it steps a database forward. Each

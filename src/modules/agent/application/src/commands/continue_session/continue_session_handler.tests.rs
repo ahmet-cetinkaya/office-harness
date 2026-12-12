@@ -82,6 +82,32 @@ fn the_startup_prompt_goes_only_to_a_new_session_and_not_to_a_continue() {
 }
 
 #[test]
+fn a_session_of_another_command_is_refused_with_the_reason_and_starts_nothing() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "claude");
+    office.change_definition(
+        agent.id,
+        &agent_domain::entities::DefinitionChange {
+            command: Some("tracked".to_owned()),
+            ..agent_domain::entities::DefinitionChange::default()
+        },
+    );
+
+    let error = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("refused");
+
+    assert!(matches!(
+        &error,
+        ApplicationError::Refused(text)
+            if text == "Started with another command or folder; it cannot be continued."
+    ));
+    assert_eq!(office.terminals.started().len(), 1);
+    assert_eq!(office.sessions.all().len(), 1);
+}
+
+#[test]
 fn a_cli_that_cannot_continue_is_refused_with_a_reason_and_starts_nothing() {
     let office = Office::new();
     let (_, first) = ended_session(&office, "Ana", "generic");

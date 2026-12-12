@@ -38,7 +38,7 @@ The app and the login start copy of the server can come from different builds of
 
 ## Edge cases
 
-- On Windows a running program file cannot be replaced. The replacement then fails, the old copy stays, the app writes the failure to its log, and the next app start tries again. The Restart action of FR-005 ends the old server, and the app starts the server next to it.
+- On Windows a running program file cannot be replaced. The replacement then fails, the old copy stays, the app writes the failure to its log, and the next app start tries again. The Restart action of FR-005 ends the old server. Before the app starts a server, it replaces the copy as in FR-001, now that no server runs from it, so the next login starts the new build.
 - A server of an earlier release of this change writes no build id: FR-005 counts it as another build.
 
 ## Assumptions

@@ -10,6 +10,7 @@ import type {
   Project,
   Session,
 } from "../models/agent";
+import type { DefinitionChanges } from "../models/definition";
 import {
   readDeleteResult,
   type DeleteResult,
@@ -71,6 +72,8 @@ export function createAgentService(client: CoreClient) {
       })) as AdditionsView,
     setTask: async (agentId: string, text: string) =>
       (await send("agent.task.set", { agent_id: agentId, text })) as Agent,
+    updateDefinition: async (agentId: string, changes: DefinitionChanges) =>
+      (await send("agent.update", { agent_id: agentId, ...changes })) as Agent,
     listSessions: async (agentId: string) =>
       asList<Session>(await send("session.list", { agent_id: agentId })),
     continueSession: async (sessionId: string) => {

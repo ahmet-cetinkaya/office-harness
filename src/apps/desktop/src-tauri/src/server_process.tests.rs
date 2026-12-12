@@ -61,3 +61,48 @@ fn status_tells_registered_from_not_registered_and_from_failure() {
     assert!(!answer_to_registered(&answer(Some(not_registered), "")).unwrap());
     assert!(answer_to_registered(&answer(Some(1), "boom")).is_err());
 }
+
+#[test]
+fn the_login_copy_is_refreshed_before_the_server_starts() {
+    let steps = std::cell::RefCell::new(Vec::new());
+
+    let started = start_after_refresh(
+        || {
+            steps.borrow_mut().push("refresh");
+            Ok(())
+        },
+        || {
+            steps.borrow_mut().push("start");
+            Ok(())
+        },
+    );
+
+    assert!(started.is_ok());
+    assert_eq!(*steps.borrow(), ["refresh", "start"]);
+}
+
+#[test]
+fn a_failed_refresh_does_not_stop_the_start() {
+    let started = std::cell::Cell::new(false);
+
+    let outcome = start_after_refresh(
+        || Err(LoginStartError::Failed("the copy is in use".to_owned())),
+        || {
+            started.set(true);
+            Ok(())
+        },
+    );
+
+    assert!(outcome.is_ok());
+    assert!(started.get());
+}
+
+#[test]
+fn a_failed_start_is_reported() {
+    let outcome = start_after_refresh(
+        || Ok(()),
+        || Err(StartServerError::Spawn(io::Error::other("no program"))),
+    );
+
+    assert!(matches!(outcome, Err(StartServerError::Spawn(_))));
+}

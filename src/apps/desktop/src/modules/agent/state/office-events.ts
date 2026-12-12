@@ -12,6 +12,7 @@ import {
 
 export const EVENT_AGENT_STATUS = "agent.status";
 export const EVENT_AGENT_CHANGED = "agent.changed";
+export const EVENT_DEFINITION_CHANGED = "agent.definition.changed";
 export const EVENT_AGENT_LINE = "agent.line";
 export const EVENT_AGENT_TASK = "agent.task";
 export const EVENT_HOOK_CHANGED = "hook.changed";
@@ -67,6 +68,26 @@ export function withTask(
   );
 }
 
+/**
+ * Patches only the definition: name, command, working folder, project, and
+ * worktree. `agent.changed` replaces the whole agent with a null last line, so
+ * a definition change never travels on it (0037, PB-5).
+ */
+export function withDefinition(agents: Agent[], changed: Agent): Agent[] {
+  return agents.map((agent) =>
+    agent.id === changed.id
+      ? {
+          ...agent,
+          name: changed.name,
+          command: changed.command,
+          working_folder: changed.working_folder,
+          project_id: changed.project_id,
+          worktree: changed.worktree,
+        }
+      : agent,
+  );
+}
+
 export function withHook(
   agents: Agent[],
   agentId: string,
@@ -108,6 +129,10 @@ export function readStatusEvent(event: ServerEvent) {
 }
 
 export function readAgentChanged(event: ServerEvent): Agent {
+  return event.agent as Agent;
+}
+
+export function readDefinitionChanged(event: ServerEvent): Agent {
   return event.agent as Agent;
 }
 

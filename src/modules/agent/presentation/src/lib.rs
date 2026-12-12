@@ -2,7 +2,8 @@
 
 //! Agent module protocol surface: the `agent.*` (except `agent.actions`, which
 //! the audit module answers), `project.*`, and `settings.*` requests, and
-//! the `agent.status`, `agent.changed`, and `agent.deleted` events.
+//! the `agent.status`, `agent.changed`, `agent.definition.changed`, and
+//! `agent.deleted` events.
 
 pub mod contracts;
 pub mod handlers;

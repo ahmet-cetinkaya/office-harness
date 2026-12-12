@@ -615,3 +615,98 @@ describe("the lost-notification classifier", () => {
     );
   });
 });
+
+describe("office controller definition (0037)", () => {
+  const RENAMED: Agent = { ...agent("a", "working"), name: "Renamed" };
+
+  test("a definition event patches the name and keeps the status and last line", async () => {
+    const working = { ...agent("a", "working"), last_line: "building" };
+    const { client, push } = fakeClient(officeHandler([working]));
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+
+    push({
+      type: "agent.definition.changed",
+      agent: { ...RENAMED, status: "stopped", last_line: null },
+    });
+
+    expect(state().agents[0]?.name).toBe("Renamed");
+    expect(state().agents[0]?.status).toBe("working");
+    expect(state().agents[0]?.last_line).toBe("building");
+  });
+
+  test("a kept save sends the changes and shows the new name", async () => {
+    const { client, requests } = fakeClient((kind, fields) =>
+      kind === "agent.update"
+        ? RENAMED
+        : officeHandler([agent("a")])(kind, fields),
+    );
+    const { controller, state } = observe(client);
+    await controller.load();
+
+    const outcome = await controller.saveDefinition("a", { name: "Renamed" });
+
+    expect(outcome).toEqual({ saved: true });
+    expect(requests.at(-1)).toEqual({
+      kind: "agent.update",
+      fields: { agent_id: "a", name: "Renamed" },
+    });
+    expect(state().agents[0]?.name).toBe("Renamed");
+    expect(state().isBusy).toBe(false);
+  });
+
+  test("an invalid answer returns its failing fields", async () => {
+    const fields = [
+      { field: "name", rule: "taken", message: "The name is taken." },
+      { field: "command", rule: "empty", message: "Enter a command." },
+    ];
+    const { client } = fakeClient(() => {
+      throw new CoreRequestError("invalid", "Two fields failed.", fields);
+    });
+    const { controller } = observe(client);
+
+    const outcome = await controller.saveDefinition("a", { name: "Bo" });
+
+    expect(outcome).toEqual({
+      saved: false,
+      problems: fields,
+      message: "Two fields failed.",
+    });
+  });
+
+  test("a locked refusal returns its fields with the rule locked", async () => {
+    const fields = [
+      { field: "command", rule: "locked", message: "The agent is working." },
+    ];
+    const { client } = fakeClient(() => {
+      throw new CoreRequestError("refused", "Locked.", fields);
+    });
+    const { controller } = observe(client);
+
+    const outcome = await controller.saveDefinition("a", { command: "cc" });
+
+    expect(outcome).toEqual({
+      saved: false,
+      problems: fields,
+      message: "Locked.",
+    });
+  });
+
+  test("conflict and not_found come back as a message with no field", async () => {
+    for (const code of ["conflict", "not_found"]) {
+      const { client } = fakeClient(() => {
+        throw new CoreRequestError(code, `answer ${code}`);
+      });
+      const { controller } = observe(client);
+
+      const outcome = await controller.saveDefinition("a", { name: "Bo" });
+
+      expect(outcome).toEqual({
+        saved: false,
+        problems: [],
+        message: `answer ${code}`,
+      });
+    }
+  });
+});

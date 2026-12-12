@@ -207,6 +207,13 @@ impl RateWindows {
             .release(caller, taken_at.as_unix_millis());
     }
 
+    /// Gives back the create slot that `try_take` took at `taken_at`, for a
+    /// definition change that kept nothing (0037 D9): an agent's change counts
+    /// in the window of creates, and the window counts kept changes only.
+    pub fn release_create(&mut self, caller: AgentId, taken_at: Timestamp) {
+        self.creates.release(caller, taken_at.as_unix_millis());
+    }
+
     /// Gives back the schedule-change slot that `try_take` took at
     /// `taken_at`, for a request that kept nothing, as `release_board_change`
     /// does for the board.

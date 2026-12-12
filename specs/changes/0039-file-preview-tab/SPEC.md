@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-12
 shape: full
 capability: file-browser
 supersedes: 0016/FR-002, 0016/FR-004, 0016/FR-009

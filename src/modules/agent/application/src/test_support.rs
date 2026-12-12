@@ -4,11 +4,14 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use agent_domain::entities::{AdditionsRecord, Agent, Project, Session};
+use agent_domain::entities::{
+    AdditionsRecord, Agent, DefinitionChange, DefinitionOutcome, Project, Session,
+};
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
     AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId,
@@ -27,6 +30,7 @@ use crate::commands::sleep_agent::SleepAgentHandler;
 use crate::commands::start_agent::StartAgentHandler;
 use crate::commands::start_new_task::StartNewTaskHandler;
 use crate::commands::stop_agent::StopAgentHandler;
+use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
@@ -148,6 +152,62 @@ impl AgentStore for MemoryAgents {
             })?;
         agent.task = task.cloned();
         Ok(())
+    }
+
+    fn update_status_at_version(
+        &self,
+        id: AgentId,
+        status: AgentStatus,
+        version: u32,
+    ) -> Result<bool, PortError> {
+        let mut agents = locked(&self.0);
+        let Some(agent) = agents
+            .iter_mut()
+            .find(|agent| agent.id == id && agent.definition_version == version)
+        else {
+            return Ok(false);
+        };
+        agent.status = status;
+        Ok(true)
+    }
+
+    /// Does not fill the sessions' missing origins: agents and sessions are
+    /// separate fakes, so only the database store covers that fill.
+    fn update_definition(
+        &self,
+        current: &Agent,
+        next: &Agent,
+    ) -> Result<DefinitionOutcome, PortError> {
+        let mut agents = locked(&self.0);
+        let Some(position) = agents.iter().position(|agent| agent.id == current.id) else {
+            return Ok(DefinitionOutcome::NotFound);
+        };
+        let stored = &agents[position];
+        if stored.definition_version != current.definition_version {
+            return Ok(DefinitionOutcome::VersionMoved);
+        }
+        let locked_fields: Vec<_> = current
+            .changed_fields(next)
+            .into_iter()
+            .filter(|field| field.is_locked_by_status())
+            .collect();
+        if stored.status.locks_definition() && !locked_fields.is_empty() {
+            return Ok(DefinitionOutcome::Locked(locked_fields));
+        }
+        let key = next.name.uniqueness_key();
+        let is_taken = agents
+            .iter()
+            .any(|other| other.id != next.id && other.name.uniqueness_key() == key);
+        if is_taken {
+            return Ok(DefinitionOutcome::Taken);
+        }
+        let kept = &mut agents[position];
+        kept.name = next.name.clone();
+        kept.command = next.command.clone();
+        kept.working_folder.clone_from(&next.working_folder);
+        kept.project_id = next.project_id;
+        kept.definition_version += 1;
+        Ok(DefinitionOutcome::Kept(Box::new(kept.clone())))
     }
 
     fn delete(&self, id: AgentId) -> Result<(), PortError> {
@@ -282,30 +342,44 @@ impl SettingsStore for MemorySettings {
 
 /// Sessions in memory.
 #[derive(Default)]
-pub struct MemorySessions(Mutex<Vec<Session>>);
+pub struct MemorySessions {
+    rows: Mutex<Vec<Session>>,
+    fails_next_insert: AtomicBool,
+}
 
 impl MemorySessions {
+    /// Makes the next `insert` fail, once.
+    pub fn fail_next_insert(&self) {
+        self.fails_next_insert.store(true, Ordering::SeqCst);
+    }
+
     #[must_use]
     pub fn all(&self) -> Vec<Session> {
-        locked(&self.0).clone()
+        locked(&self.rows).clone()
     }
 }
 
 impl SessionStore for MemorySessions {
     fn insert(&self, session: &Session) -> Result<(), PortError> {
-        locked(&self.0).push(session.clone());
+        if self.fails_next_insert.swap(false, Ordering::SeqCst) {
+            return Err(PortError::Storage {
+                message: "session insert failed".to_owned(),
+                is_disk_failure: true,
+            });
+        }
+        locked(&self.rows).push(session.clone());
         Ok(())
     }
 
     fn find(&self, id: SessionId) -> Result<Option<Session>, PortError> {
-        Ok(locked(&self.0)
+        Ok(locked(&self.rows)
             .iter()
             .find(|session| session.id == id)
             .cloned())
     }
 
     fn list_for_agent(&self, agent_id: AgentId) -> Result<Vec<Session>, PortError> {
-        let mut sessions: Vec<Session> = locked(&self.0)
+        let mut sessions: Vec<Session> = locked(&self.rows)
             .iter()
             .filter(|session| session.agent_id == agent_id)
             .cloned()
@@ -319,7 +393,7 @@ impl SessionStore for MemorySessions {
     }
 
     fn set_cli_session_id(&self, id: SessionId, cli_session_id: &str) -> Result<(), PortError> {
-        let mut sessions = locked(&self.0);
+        let mut sessions = locked(&self.rows);
         let session = sessions
             .iter_mut()
             .find(|session| session.id == id)
@@ -331,7 +405,7 @@ impl SessionStore for MemorySessions {
     }
 
     fn running(&self) -> Result<Vec<Session>, PortError> {
-        Ok(locked(&self.0)
+        Ok(locked(&self.rows)
             .iter()
             .filter(|session| session.is_running())
             .cloned()
@@ -344,7 +418,7 @@ impl SessionStore for MemorySessions {
         result: &ExitResult,
         at: Timestamp,
     ) -> Result<bool, PortError> {
-        let mut sessions = locked(&self.0);
+        let mut sessions = locked(&self.rows);
         let running = sessions
             .iter_mut()
             .find(|session| session.agent_id == agent_id && session.is_running());
@@ -1034,6 +1108,11 @@ impl Office {
     }
 
     #[must_use]
+    pub fn update_definition(&self) -> UpdateDefinitionHandler {
+        UpdateDefinitionHandler::new(self.agents.clone(), self.projects.clone(), self.journal())
+    }
+
+    #[must_use]
     pub fn set_additions(&self) -> SetOfficeAdditionsHandler {
         SetOfficeAdditionsHandler::new(
             self.agents.clone(),
@@ -1051,6 +1130,7 @@ impl Office {
     pub fn list_sessions(&self) -> ListSessionsHandler {
         ListSessionsHandler::new(
             self.agents.clone(),
+            self.projects.clone(),
             self.sessions.clone(),
             Arc::new(FakeAdapters),
         )
@@ -1064,6 +1144,20 @@ impl Office {
             self.terminals.clone(),
             self.journal(),
         )
+    }
+
+    /// Saves a definition change the way the store keeps it, so a test sees
+    /// what a start does after a save.
+    ///
+    /// # Panics
+    /// When the agent is unknown or the store does not keep the change.
+    pub fn change_definition(&self, id: AgentId, change: &DefinitionChange) -> Agent {
+        let current = self.agents.find(id).expect("find").expect("agent");
+        let next = current.redefine(change).expect("redefine");
+        match self.agents.update_definition(&current, &next) {
+            Ok(DefinitionOutcome::Kept(agent)) => *agent,
+            other => panic!("the change was not kept: {other:?}"),
+        }
     }
 
     /// Stores an agent with the command, folder, and status given.

@@ -60,6 +60,14 @@ pub struct ScheduleSlot {
     taken_at: Timestamp,
 }
 
+/// The create slot that `reserve_definition_change` took. Handing it back
+/// frees that reservation's own entry, and no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DefinitionSlot {
+    caller: AgentId,
+    taken_at: Timestamp,
+}
+
 /// The directive slots that `reserve_directive` took. Handing it back frees
 /// that reservation's own entries, and no other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -363,6 +371,34 @@ impl HoldService {
         self.locked()
             .windows
             .release_schedule_change(slot.caller, slot.taken_at);
+    }
+
+    /// Checks one definition change by an agent on `target` like `guard`
+    /// does, and returns the slot it took: the holds of the caller, the
+    /// target, and the office first, then the window of creates (0037/FR-008,
+    /// 0007). The caller hands the slot to `release_definition_change` when
+    /// the request kept nothing, so the limit counts kept changes only.
+    ///
+    /// # Errors
+    /// A `GuardRefusal` with the hold reason, or the limit and its value.
+    pub fn reserve_definition_change(
+        &self,
+        caller: AgentId,
+        target: AgentId,
+        rows: &[TreeRow],
+    ) -> Result<DefinitionSlot, GuardRefusal> {
+        match self.decide(caller, AgentAction::Create, Some(target), rows) {
+            Ok(taken_at) => Ok(DefinitionSlot { caller, taken_at }),
+            Err(refused) => Err(self.refuse(caller, refused)),
+        }
+    }
+
+    /// Gives back a slot of `reserve_definition_change` for a request that
+    /// kept nothing.
+    pub fn release_definition_change(&self, slot: DefinitionSlot) {
+        self.locked()
+            .windows
+            .release_create(slot.caller, slot.taken_at);
     }
 
     /// The reason a hold would refuse `caller` to read the board or the
