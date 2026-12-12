@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in_progress
 shape: full
 capability: server-and-terminal
 supersedes: 0001/FR-012, 0040/FR-001, 0040/FR-007, 0002/SC-005

@@ -1,5 +1,7 @@
 ---
-status: draft
+status: in_progress
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-12
 spec: specs/changes/0044-agent-archive/SPEC.md
 commits: per-task
 ---
@@ -41,7 +43,7 @@ Ship 0044 as approved: an archive keeps everything and can be undone, archived a
 ## Context
 
 - Spec: [SPEC.md](SPEC.md). Data model: [data-model.md](data-model.md). Contract: [contracts/archive-protocol.md](contracts/archive-protocol.md). Design: `design.md` (T10).
-- Builds on 0040 ([SPEC](../0040-organization-screen/SPEC.md)), which lands on `main` from the umbrella branch `feat/0040-organization-view` (phase C on `feat/0040-c-switch`). This plan names the 0040 code as it is on that branch.
+- Builds on 0040 ([SPEC](../archive/0040-organization-screen/SPEC.md)), which lands on `main` from the umbrella branch `feat/0040-organization-view` (phase C on `feat/0040-c-switch`). This plan names the 0040 code as it is on that branch.
 - Delete today, server:
   - Request: `src/modules/agent/presentation/src/handlers/agent_handlers.rs` `delete_agent` (subtree branch `subtree_delete`); use case `src/modules/agent/application/src/commands/delete_agent/delete_agent_handler.rs` (`stop_if_running` with `stop_grace_ms`, `DeleteWorktrees`, `require_confirmed`, journal `AgentAction::Delete`).
   - Subtree count and order: `src/modules/hierarchy/application/src/commands/subtree/subtree_handler.rs` (`delete_subtree`, `affected_for_delete`, `agent_last`); ports `src/apps/office-harnessd/src/bridges/subtree_requests.rs`, wiring `bootstrap/hierarchy_services.rs`.
@@ -60,7 +62,7 @@ Ship 0044 as approved: an archive keeps everything and can be undone, archived a
   - Client `modules/agent/services/agent-service.ts` (`deleteAgent`), `modules/hierarchy/services/hierarchy-service.ts` (`deleteSubtree`), `modules/agent/state/office-controller.ts`.
   - Audit labels `modules/audit/models/action-entry.ts`.
   - e2e mock core `e2e/support/mock-core.ts` (`agent.delete`, `agent.stop`), `e2e/organization.spec.ts`, `@axe-core/playwright` per spec.
-  - 0040 design: `specs/changes/0040-organization-screen/design.md` (remove group row "Delete, which becomes Archive when 0044 ships").
+  - 0040 design: `specs/changes/archive/0040-organization-screen/design.md` (remove group row "Delete, which becomes Archive when 0044 ships").
 - Working rules: heavy builds and test runs one at a time; ts-rs output under `src/apps/desktop/src/core/api/generated` is reverted before a commit when a test run rewrites it; no ticket keys or agent names in commits.
 
 ## Decisions
@@ -104,12 +106,14 @@ Recommended: two phase PRs into an umbrella branch `feat/0044-agent-archive`, th
 | A Server  | T1 to T9   | New requests, guards, and records with Rust tests. The desktop keeps today's Delete, which the server now refuses for an active agent, so Phase A does not merge to `main` alone. |
 | B Desktop | T10 to T16 | The Archived group, the questions, the read-only region, e2e, docs, and the ship step.                                                                                            |
 
-Alternative: one PR with all 16 tasks. Undecided until the owner answers; execution can start Phase A either way.
+Alternative: one PR with all 16 tasks.
+
+Decided 2026-12-12: phased, as recommended. Phase A goes to `feat/0044-a-server` and Phase B to `feat/0044-b-desktop`, both into the umbrella `feat/0044-agent-archive`. The umbrella starts from the 0040 work and moves onto `main` once 0040 lands; no 0044 pull request opens before then.
 
 ## Owner decisions and blockers
 
 - **B1 Delivery shape.** Above. Recommended: phased.
-- **B2 0040 on `main`.** Every task starts from `main` with 0040 merged (spec Context: 0044 ships after 0040). Rebase this branch when it lands.
+- **B2 0040 on `main`.** Every task starts from `main` with 0040 merged (spec Context: 0044 ships after 0040). Rebase this branch when it lands. Decided 2026-12-12: work starts stacked on the 0040 branch before 0040 is on `main`, and moves onto `main` when 0040 lands.
 - **O1 Teams left by an earlier delete.** A database used before this change can hold teams whose lead was deleted. Options: (a) leave them and file a separate fix (recommended: it is data of today's delete, not of the archive); (b) remove them in agent migration 0014 or a hierarchy migration; (c) show them as archived teams. The plan does (a) until the owner says otherwise; T5 adds a test that a permanent delete leaves no such team.
 
 ## Tasks
