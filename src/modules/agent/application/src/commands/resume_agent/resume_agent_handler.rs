@@ -114,8 +114,9 @@ impl ResumeAgentHandler {
     ) -> Result<ResumeOutcome, ApplicationError> {
         let last = self.sessions.latest_for_agent(agent.id)?;
         let adapter = adapter_of(&*self.adapters, &agent.command)?;
+        let origin = self.launcher.origin_of(agent)?;
         let continuation = match &last {
-            Some(session) => continuation_of(session, &*adapter).map(|id| (session, id)),
+            Some(session) => continuation_of(session, &*adapter, &origin).map(|id| (session, id)),
             None => Err(NO_EARLIER_SESSION.to_owned()),
         };
         match continuation {

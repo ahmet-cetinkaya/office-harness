@@ -13,6 +13,9 @@ import {
   type HoldState,
 } from "../models/hold";
 import {
+  AGENTS_EDIT_DEFINITIONS_KEY,
+  agentsEditDefinitionsOf,
+  agentsEditDefinitionsValue,
   AGENTS_MANAGE_SCHEDULES_KEY,
   agentsManageSchedulesOf,
   agentsManageSchedulesValue,
@@ -202,6 +205,21 @@ export function createHoldController(
         service.writeSetting(
           AGENTS_MANAGE_SCHEDULES_KEY,
           agentsManageSchedulesValue(isOn),
+        ),
+      ),
+
+    /** Whether agents may edit agent definitions; on when nothing is stored. */
+    readAgentsEditDefinitions: async (): Promise<boolean> =>
+      agentsEditDefinitionsOf(
+        await service.readSetting(AGENTS_EDIT_DEFINITIONS_KEY),
+      ),
+
+    /** Stores the switch; resolves to the refusal text, or null when saved. */
+    saveAgentsEditDefinitions: (isOn: boolean): Promise<FailureText> =>
+      submit(() =>
+        service.writeSetting(
+          AGENTS_EDIT_DEFINITIONS_KEY,
+          agentsEditDefinitionsValue(isOn),
         ),
       ),
 

@@ -1,5 +1,7 @@
 ---
-status: draft
+status: approved
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-12
 shape: lean
 capability: server-and-terminal
 plan:

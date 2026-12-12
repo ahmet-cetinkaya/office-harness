@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::sync::Arc;
+
+use access_application::commands::authenticate_agent_call::AgentGrant;
+use agent_domain::entities::{DefinitionChange, DefinitionField};
+use agent_presentation::contracts::DefinitionRequest;
+use hierarchy_domain::{TreeRow, check_descendant};
+use kernel::{Actor, AgentId};
+use serde_json::{Value, json};
+use tokio::task::spawn_blocking;
+use wire::{ErrorCode, Request, Response};
+
+use super::agent_board::{caller_of, record_refused_change, refuse, role_refusal, unreadable};
+use super::agent_call::{
+    MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_outside_subtree, smuggled_field, target_of,
+    truncated,
+};
+use super::agent_requests::DefinitionAnswered;
+use super::server_state::ServerState;
+
+/// The fields that an agent may not change of an agent that holds secrets:
+/// the next start would run another program, in another folder, with the
+/// grants and the environment of that agent (0037/FR-008, plan OD-5).
+const SECRET_HOLDER_FIELDS: [DefinitionField; 3] = [
+    DefinitionField::Command,
+    DefinitionField::WorkingFolder,
+    DefinitionField::Project,
+];
+
+/// The wire name of the rule. The reason names neither a grant nor an
+/// environment variable, so the asker learns nothing about which one it is.
+const SECRET_HOLDER_RULE: &str = "secret_holder";
+const SECRET_HOLDER_REASON: &str = "only the person changes this field of this agent";
+
+const FIELD_SEPARATOR: &str = ", ";
+/// Joins the per-field reasons into the top-level message of an answer.
+const REASON_SEPARATOR: &str = "; ";
+
+const MEMBER_REFUSAL: &str =
+    "agent definitions are for CEO and team lead agents; this agent is a member";
+const NO_ROLE_REFUSAL: &str =
+    "agent definitions are for CEO and team lead agents; this agent has no role";
+const SWITCH_OFF_REFUSAL: &str =
+    "agents may not edit agent definitions; the person switched this off in the office settings";
+
+/// Answers an `agent.update` of an agent connection (0037/FR-008): a CEO or a
+/// team lead changes the definition of an agent of its own subtree under the
+/// rules of the person, while the switch is on. The switch, an actor field,
+/// the role, the subtree, the secret-holder rule, the holds, and the limit of
+/// creates refuse the request with the reason, and every refusal is
+/// recorded. A change takes a create slot before it runs and gives the slot
+/// back when it kept nothing, so the limit counts kept changes only
+/// (0007/FR-007). The secret values in the name and the command are already
+/// replaced when the request arrives here (0026/FR-012).
+pub(super) async fn answer_definition_request(
+    state: &ServerState,
+    grant: &AgentGrant,
+    request: Request,
+) -> Response {
+    let caller_id = grant.agent_id;
+    if !state.definition_agent_settings.agents_edit_definitions() {
+        return refuse(state, caller_id, &request, SWITCH_OFF_REFUSAL.to_owned());
+    }
+    if let Some(field) = smuggled_field(&request.fields) {
+        let reason = format!(
+            "the request carries the field {:?}, which the server does not take",
+            truncated(&field, MAX_REFUSAL_TEXT_CHARS)
+        );
+        return refuse(state, caller_id, &request, reason);
+    }
+    let tree = Arc::clone(&state.hierarchy_tree);
+    let rows = match spawn_blocking(move || tree.store_snapshot()).await {
+        Ok(Ok(rows)) => rows,
+        Ok(Err(error)) => return unreadable(state, caller_id, &request, &error.to_string()),
+        Err(error) => return unreadable(state, caller_id, &request, &error.to_string()),
+    };
+    let caller = caller_of(&rows, caller_id);
+    if let Some(reason) = role_refusal(caller.as_ref(), MEMBER_REFUSAL, NO_ROLE_REFUSAL) {
+        return refuse(state, caller_id, &request, reason.to_owned());
+    }
+    let target = match target_of(&request, caller_id) {
+        Ok(target) => target,
+        Err(message) => return invalid(state, caller_id, &request, &message),
+    };
+    // The agent itself is no descendant of itself, so its own definition is
+    // refused here too.
+    if check_descendant(&rows, caller_id, target).is_err() {
+        return refuse_outside_subtree(state, caller_id, &request);
+    }
+    if let Some(refusal) = secret_holder_refusal(state, caller_id, &request, target).await {
+        return refusal;
+    }
+    let asker_name = caller.map_or_default(|caller| caller.name);
+    run_change(state, caller_id, &asker_name, request, target, &rows).await
+}
+
+async fn run_change(
+    state: &ServerState,
+    caller: AgentId,
+    asker_name: &str,
+    request: Request,
+    target: AgentId,
+    rows: &[TreeRow],
+) -> Response {
+    let holds = Arc::clone(&state.hold_service);
+    let rows_owned = rows.to_vec();
+    let reserved =
+        spawn_blocking(move || holds.reserve_definition_change(caller, target, &rows_owned)).await;
+    let slot = match reserved {
+        Ok(Ok(slot)) => slot,
+        Ok(Err(refusal)) => return refuse(state, caller, &request, refusal.reason),
+        Err(error) => return unreadable(state, caller, &request, &error.to_string()),
+    };
+    let kind = request.kind.clone();
+    let DefinitionAnswered { response, changed } =
+        state.agents.handle_as(request, Actor::Agent(caller)).await;
+    if changed.is_empty() {
+        state.hold_service.release_definition_change(slot);
+    }
+    match response {
+        Response::Success { id, result } => {
+            let name = result
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if !changed.is_empty() {
+                notify(state, asker_name, target, name, &changed);
+            }
+            Response::success(id, change_answer(target, name, &changed))
+        }
+        Response::Failure { ref message, .. } => {
+            record_refused_change(state, caller, &kind, message);
+            response
+        }
+    }
+}
+
+/// What an agent learns of a kept change: the target, its name, and the
+/// fields that changed, and nothing else of the target. The full record has
+/// the command, the folder, and the task, which a lead may not read from an
+/// agent that holds secrets.
+fn change_answer(target: AgentId, name: &str, changed: &[DefinitionField]) -> Value {
+    json!({
+        "agent_id": target.to_string(),
+        "name": name,
+        "changed": labels(changed),
+    })
+}
+
+fn labels(fields: &[DefinitionField]) -> Vec<&'static str> {
+    fields.iter().map(|field| field.label()).collect()
+}
+
+/// Tells the person, once for this change. It names the asker, the target,
+/// and the fields, never a value.
+fn notify(
+    state: &ServerState,
+    asker_name: &str,
+    target: AgentId,
+    target_name: &str,
+    changed: &[DefinitionField],
+) {
+    let fields = labels(changed).join(FIELD_SEPARATOR);
+    state.notifications.record_definition_changed(
+        target,
+        target_name,
+        format!("{asker_name} changed {fields}"),
+    );
+}
+
+/// The refusal of a request that names the command, the folder, or the
+/// project of a target that holds a secret grant or an additions environment
+/// variable, or `None` when it passes. The host decides, once per request,
+/// because the agent module cannot see grants. A name alone passes.
+async fn secret_holder_refusal(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    target: AgentId,
+) -> Option<Response> {
+    let named = protected_fields_named(request);
+    if named.is_empty() {
+        return None;
+    }
+    let secrets = state.secrets.clone();
+    let agents = state.agents.clone();
+    let holds = spawn_blocking(move || {
+        Ok::<bool, String>(
+            secrets.holds_grant(target)? || agents.has_environment_additions(target)?,
+        )
+    })
+    .await;
+    match holds {
+        Ok(Ok(false)) => None,
+        Ok(Ok(true)) => Some(secret_holder_answer(state, caller, request, &named)),
+        Ok(Err(error)) => Some(unreadable(state, caller, request, &error)),
+        Err(error) => Some(unreadable(state, caller, request, &error.to_string())),
+    }
+}
+
+/// The protected fields that the parsed request asks to change. A request
+/// that does not parse names none here: the handler refuses it later, and
+/// nothing is changed.
+fn protected_fields_named(request: &Request) -> Vec<DefinitionField> {
+    let Ok(change) = DefinitionRequest::read(&request.fields).and_then(|body| body.change()) else {
+        return Vec::new();
+    };
+    SECRET_HOLDER_FIELDS
+        .into_iter()
+        .filter(|field| is_named(&change, *field))
+        .collect()
+}
+
+fn is_named(change: &DefinitionChange, field: DefinitionField) -> bool {
+    match field {
+        DefinitionField::Name => change.name.is_some(),
+        DefinitionField::Command => change.command.is_some(),
+        DefinitionField::WorkingFolder => change.working_folder.is_some(),
+        DefinitionField::Project => change.project_id.is_some(),
+    }
+}
+
+/// One failing field per named field, all with the same rule and reason, and
+/// the refusal in the record of the caller.
+fn secret_holder_answer(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    named: &[DefinitionField],
+) -> Response {
+    let message = named
+        .iter()
+        .map(|field| format!("{}: {SECRET_HOLDER_REASON}", field.as_str()))
+        .collect::<Vec<_>>()
+        .join(REASON_SEPARATOR);
+    let fields: Vec<Value> = named
+        .iter()
+        .map(|field| {
+            json!({
+                "field": field.as_str(),
+                "rule": SECRET_HOLDER_RULE,
+                "message": SECRET_HOLDER_REASON,
+            })
+        })
+        .collect();
+    record_refused_change(state, caller, &request.kind, &message);
+    Response::failure_with_fields(
+        request.id,
+        ErrorCode::Invalid,
+        message,
+        Some(Value::Array(fields)),
+    )
+}
+
+fn invalid(state: &ServerState, caller: AgentId, request: &Request, message: &str) -> Response {
+    let message = truncated(message, MAX_REFUSAL_TEXT_CHARS);
+    journal_refusal(state, caller, &message);
+    Response::failure(request.id, ErrorCode::Invalid, message)
+}

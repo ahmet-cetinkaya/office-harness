@@ -15,14 +15,6 @@ mod template_files;
 use connection::{Connection, DataFolder};
 use tauri::Manager;
 
-/// A failure here must not stop the app; the access panel shows the state
-/// and offers the action again.
-fn refresh_login_start_quietly() {
-    if let Err(error) = server_process::refresh_login_start() {
-        eprintln!("office-harness could not register the server for login: {error}");
-    }
-}
-
 fn main() {
     let result = tauri::Builder::default()
         // OS notifications for the agent events (0003, D7).
@@ -39,7 +31,7 @@ fn main() {
             tauri::async_runtime::spawn(connection.run());
             // Registers on the first start and after an upgrade, unless the
             // user turned login start off (plan D13); the UI does not wait.
-            tauri::async_runtime::spawn_blocking(refresh_login_start_quietly);
+            tauri::async_runtime::spawn_blocking(server_process::refresh_login_start_quietly);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

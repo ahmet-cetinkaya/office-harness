@@ -119,9 +119,26 @@ export const AGENTS_MANAGE_SCHEDULES_ON_TEXT =
 export const AGENTS_MANAGE_SCHEDULES_OFF_TEXT =
   "Off: agents cannot manage schedules.";
 
+/** The switch that lets CEO and team lead agents edit agent definitions (0037, FR-010). */
+export const AGENTS_EDIT_DEFINITIONS_KEY = "agents_edit_definitions";
+export const AGENTS_EDIT_DEFINITIONS_HELP_TEXT =
+  "CEO and team lead agents may change the name, command, working folder, and project of agents in their own subtree, except the command, folder, and project of an agent that holds a secret. Each change adds an entry to the action record and a notification. Your own changes are not limited by this setting.";
+export const AGENTS_EDIT_DEFINITIONS_ON_TEXT =
+  "On: agents may edit agent definitions.";
+export const AGENTS_EDIT_DEFINITIONS_OFF_TEXT =
+  "Off: agents cannot edit agent definitions.";
+
 /** A stored value that is not "off" reads as on, the default. */
 export function agentsManageSchedulesOf(stored: string): boolean {
   return stored !== "off";
+}
+
+export function agentsEditDefinitionsOf(stored: string): boolean {
+  return stored !== "off";
+}
+
+export function agentsEditDefinitionsValue(isOn: boolean): string {
+  return isOn ? "on" : "off";
 }
 
 export function agentsManageSchedulesValue(isOn: boolean): string {

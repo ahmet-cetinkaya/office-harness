@@ -10,6 +10,9 @@ use thiserror::Error;
 const REPOSITORY_HOST: &str = "github.com";
 const REPOSITORY_OWNER: &str = "ahmet-cetinkaya";
 const REPOSITORY_NAME: &str = "office-harness";
+// Encoded `/` and `\` stay inside one segment here, but a server may decode
+// them into separators, so the check does not depend on how GitHub routes them.
+const ENCODED_SEPARATORS: [&str; 2] = ["%2f", "%5c"];
 
 #[derive(Debug, Error)]
 pub enum RepositoryLinkError {
@@ -21,7 +24,8 @@ pub enum RepositoryLinkError {
 
 /// The address as a parsed URL when it is an `https` page of the repository.
 /// Parsing resolves `..` and `%2e%2e` segments before the path is checked,
-/// so a path cannot climb out of the repository.
+/// so a path cannot climb out of the repository. A path with an encoded
+/// separator is refused.
 pub fn repository_link(address: &str) -> Option<Url> {
     let url = Url::parse(address).ok()?;
     let is_plain_github = url.scheme() == "https"
@@ -29,13 +33,20 @@ pub fn repository_link(address: &str) -> Option<Url> {
         && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none();
-    if !is_plain_github {
+    if !is_plain_github || has_encoded_separator(url.path()) {
         return None;
     }
     let mut segments = url.path_segments()?;
     let is_in_repository =
         segments.next() == Some(REPOSITORY_OWNER) && segments.next() == Some(REPOSITORY_NAME);
     is_in_repository.then_some(url)
+}
+
+fn has_encoded_separator(path: &str) -> bool {
+    let path = path.to_ascii_lowercase();
+    ENCODED_SEPARATORS
+        .iter()
+        .any(|separator| path.contains(separator))
 }
 
 /// Opens the checked address in the system browser without waiting for it to

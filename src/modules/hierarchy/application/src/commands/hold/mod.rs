@@ -3,4 +3,6 @@
 mod hold_service;
 
 pub(crate) use hold_service::DirectiveSlot;
-pub use hold_service::{BoardSlot, GuardRefusal, HoldService, HoldsView, ScheduleSlot};
+pub use hold_service::{
+    BoardSlot, DefinitionSlot, GuardRefusal, HoldService, HoldsView, ScheduleSlot,
+};

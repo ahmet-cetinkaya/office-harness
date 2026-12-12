@@ -32,7 +32,7 @@ fn hold_and_release_have_their_wire_names() {
     assert_eq!(ActionKind::Release.as_str(), "release");
     assert_eq!("hold".parse::<ActionKind>(), Ok(ActionKind::Hold));
     assert_eq!("release".parse::<ActionKind>(), Ok(ActionKind::Release));
-    assert_eq!(ActionKind::ALL.len(), 25);
+    assert_eq!(ActionKind::ALL.len(), 26);
 }
 
 #[test]
@@ -83,6 +83,15 @@ fn the_board_card_delete_kind_has_its_wire_name() {
     assert_eq!(
         "board_card_delete".parse::<ActionKind>(),
         Ok(ActionKind::BoardCardDelete)
+    );
+}
+
+#[test]
+fn the_definition_change_kind_has_its_wire_name() {
+    assert_eq!(ActionKind::DefinitionChange.as_str(), "definition_change");
+    assert_eq!(
+        "definition_change".parse::<ActionKind>(),
+        Ok(ActionKind::DefinitionChange)
     );
 }
 

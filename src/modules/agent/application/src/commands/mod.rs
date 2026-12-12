@@ -17,3 +17,4 @@ pub mod sleep_agent;
 pub mod start_agent;
 pub mod start_new_task;
 pub mod stop_agent;
+pub mod update_definition;

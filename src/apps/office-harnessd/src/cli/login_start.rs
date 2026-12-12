@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::fs;
-use std::io;
+use std::io::{self, BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 use super::{CliError, LoginItem};
@@ -11,6 +11,8 @@ use super::{CliError, LoginItem};
 const COPIES_FOLDER: &str = "bin";
 const PROGRAM_NAME: &str = "office-harnessd";
 const PARTIAL_EXTENSION: &str = "partial";
+/// How much of each program the compare holds in memory at a time.
+const COMPARE_CHUNK_BYTES: usize = 64 * 1024;
 /// Written by `unregister`, so that the app's start does not undo it; an
 /// explicit `register` removes it.
 const TURNED_OFF_MARKER: &str = "login-start-off";
@@ -210,7 +212,27 @@ fn already_installed(source: &Path, target: &Path) -> io::Result<bool> {
     if fs::metadata(source)?.len() != fs::metadata(target)?.len() {
         return Ok(false);
     }
-    Ok(fs::read(source)? == fs::read(target)?)
+    same_bytes(source, target)
+}
+
+/// Reads both files side by side in chunks, so an app start holds no whole
+/// program in memory and stops at the first difference.
+fn same_bytes(first: &Path, second: &Path) -> io::Result<bool> {
+    let mut first = BufReader::with_capacity(COMPARE_CHUNK_BYTES, fs::File::open(first)?);
+    let mut second = BufReader::with_capacity(COMPARE_CHUNK_BYTES, fs::File::open(second)?);
+    loop {
+        let first_chunk = first.fill_buf()?;
+        let second_chunk = second.fill_buf()?;
+        let length = first_chunk.len().min(second_chunk.len());
+        if length == 0 {
+            return Ok(first_chunk.len() == second_chunk.len());
+        }
+        if first_chunk[..length] != second_chunk[..length] {
+            return Ok(false);
+        }
+        first.consume(length);
+        second.consume(length);
+    }
 }
 
 #[cfg(test)]

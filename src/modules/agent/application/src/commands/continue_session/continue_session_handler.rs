@@ -66,8 +66,9 @@ impl ContinueSessionHandler {
         let adapter = adapter_of(&*self.adapters, &agent.command)?;
         // Checked, like the launch, before the running session ends, so a
         // refusal loses nothing.
+        let origin = self.launcher.origin_of(&agent)?;
         let cli_session_id =
-            continuation_of(session, &*adapter).map_err(ApplicationError::Refused)?;
+            continuation_of(session, &*adapter, &origin).map_err(ApplicationError::Refused)?;
         let kind = LaunchKind::Continue {
             from: session,
             cli_session_id,

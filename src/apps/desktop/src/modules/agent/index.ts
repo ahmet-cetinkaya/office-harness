@@ -6,6 +6,7 @@ export {
 } from "./state/office.store.svelte";
 export { default as AgentFormDialog } from "./components/agent-form-dialog.svelte";
 export { default as AgentDetails } from "./components/agent-details.svelte";
+export { default as DefinitionEditor } from "./components/definition-editor.svelte";
 export { default as AdditionsEditor } from "./components/additions-editor.svelte";
 export { default as WorktreeDeleteDialog } from "./components/worktree-delete-dialog.svelte";
 export { default as WorktreeField } from "./components/worktree-field.svelte";

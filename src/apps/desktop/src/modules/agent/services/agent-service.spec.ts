@@ -82,3 +82,21 @@ describe("agent service worktree calls", () => {
     });
   });
 });
+
+describe("agent service definition call", () => {
+  test("agent.update sends the agent id and only the changed fields", async () => {
+    const { client, sent } = fakeClient({ id: "a" });
+
+    await createAgentService(client).updateDefinition("a", {
+      working_folder: "",
+      project_id: null,
+    });
+
+    expect(sent).toEqual([
+      {
+        kind: "agent.update",
+        fields: { agent_id: "a", working_folder: "", project_id: null },
+      },
+    ]);
+  });
+});

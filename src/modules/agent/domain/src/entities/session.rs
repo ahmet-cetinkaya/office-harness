@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::PathBuf;
+
 use kernel::{AgentId, Timestamp};
 
 use crate::value_objects::{ExitResult, OfficeAdditions, SessionId};
@@ -19,6 +21,11 @@ pub struct Session {
     pub started_at: Timestamp,
     pub ended_at: Option<Timestamp>,
     pub exit_result: Option<ExitResult>,
+    /// The program (lower-cased file stem of the command's first word) that
+    /// the session started under. `None` for a session from before 0037.
+    pub program: Option<String>,
+    /// The effective folder that the session started in. `None` as `program`.
+    pub folder: Option<PathBuf>,
 }
 
 impl Session {
@@ -41,7 +48,17 @@ impl Session {
             started_at,
             ended_at: None,
             exit_result: None,
+            program: None,
+            folder: None,
         }
+    }
+
+    /// The same session, marked with the program and folder it started under.
+    #[must_use]
+    pub fn with_origin(mut self, program: Option<String>, folder: Option<PathBuf>) -> Self {
+        self.program = program;
+        self.folder = folder;
+        self
     }
 
     pub fn end(&mut self, result: ExitResult, at: Timestamp) {

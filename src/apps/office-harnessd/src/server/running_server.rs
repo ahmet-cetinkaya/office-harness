@@ -44,9 +44,10 @@ use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
 use crate::bootstrap::{AgentCommandCheck, ServerLog, Services, TreeParentCheck};
 use crate::bridges::{
-    AgentLineBridge, AgentStatusBridge, BoardJournal, HookStatusBridge, PersonRefusalJournal,
-    ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock,
-    SystemScheduleTime, TempEnder, TempEndings, TempHooks, TempLedger,
+    AgentLineBridge, AgentStatusBridge, BoardJournal, DefinitionAgentSettings, HookStatusBridge,
+    PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
+    SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
+    TempLedger,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -556,6 +557,11 @@ impl Server {
             temps,
             schedules,
             schedule_agent_settings: Arc::clone(&services.schedule.agent_settings),
+            definition_agent_settings: Arc::new(DefinitionAgentSettings::new(
+                Arc::clone(&services.agent.settings),
+                log.clone(),
+            )),
+            notifications: Arc::new(services.notification_bridge.clone()),
             board,
             board_journal: board_journal(services),
             events,

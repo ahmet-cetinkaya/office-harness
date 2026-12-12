@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use agent_application::commands::create_agent::OwnWorktree;
 use agent_application::commands::delete_agent::DeleteWorktrees;
 use agent_application::common::additions_input::AdditionsInput;
+use agent_domain::entities::DefinitionChange;
+use agent_domain::value_objects::ProjectId;
 use kernel::AgentId;
 use serde_json::{Map, Value};
 
@@ -413,6 +416,83 @@ impl AdditionsRequest {
             agent_id: Fields(body).required_text("agent_id")?,
             additions: read_additions(additions)?,
         })
+    }
+}
+
+/// `agent.update`: the fields a save names. A field left out does not
+/// change; an empty `working_folder` means "use the project"; a `null`
+/// `project_id` clears the project.
+#[derive(Debug)]
+pub struct DefinitionRequest {
+    pub agent_id: String,
+    pub name: Option<String>,
+    pub command: Option<String>,
+    pub working_folder: Option<String>,
+    pub project: ProjectEdit,
+}
+
+/// What `project_id` asks for: a left-out field and a `null` differ.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ProjectEdit {
+    Keep,
+    Clear,
+    Set(String),
+}
+
+impl DefinitionRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        fields.refuse_other_than(
+            "agent.update",
+            &[
+                "agent_id",
+                "name",
+                "command",
+                "working_folder",
+                "project_id",
+            ],
+        )?;
+        Ok(Self {
+            agent_id: fields.required_text("agent_id")?,
+            name: fields.optional_text("name")?,
+            command: fields.optional_text("command")?,
+            working_folder: fields.optional_text("working_folder")?,
+            project: read_project_edit(body)?,
+        })
+    }
+
+    /// The change that the request asks for.
+    ///
+    /// # Errors
+    /// The project id is not an identifier.
+    pub fn change(&self) -> Result<DefinitionChange, String> {
+        let project_id = match &self.project {
+            ProjectEdit::Keep => None,
+            ProjectEdit::Clear => Some(None),
+            ProjectEdit::Set(text) => {
+                Some(Some(text.parse::<ProjectId>().map_err(|_| {
+                    format!("project_id is not a valid identifier: {text}")
+                })?))
+            }
+        };
+        Ok(DefinitionChange {
+            name: self.name.clone(),
+            command: self.command.clone(),
+            working_folder: self.working_folder.as_ref().map(PathBuf::from),
+            project_id,
+        })
+    }
+}
+
+/// Tells a left-out `project_id` from a `null`, which `Fields` reads alike.
+fn read_project_edit(body: &Map<String, Value>) -> Result<ProjectEdit, String> {
+    match body.get("project_id") {
+        None => Ok(ProjectEdit::Keep),
+        Some(Value::Null) => Ok(ProjectEdit::Clear),
+        Some(Value::String(text)) => Ok(ProjectEdit::Set(text.clone())),
+        Some(_) => Err("project_id must be text or null".to_owned()),
     }
 }
 

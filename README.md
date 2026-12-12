@@ -38,6 +38,18 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 6. To move focus from the terminal back to the rest of the app, press `Alt+0` (`Cmd+0` on macOS).
 7. Close the app when you want. The agents keep running and the server keeps recording their output.
 
+## Edit an agent
+
+Select an agent and open the "Settings" tab of the agent region. The "Agent definition" form shows the name, the command, the working folder, the project, and the own worktree of the agent.
+
+- **Name.** You can rename an agent in any status. A running session keeps running; every view shows the new name at once, in every open window. The name must be unique when letter case is ignored and at most 64 characters.
+- **Command, working folder, and project.** These change only while the agent is not running. While the agent is starting, working, waiting for input, or asleep, they show as values that cannot change, with the reason "Stop the agent to change its command, folder, or project." If you have unsaved values when a lock arrives, they stay beside the field until you discard them. An agent with its own worktree keeps its working folder and project.
+- **Save.** "Save definition" sends only the fields that you changed. A save that breaks a rule changes nothing and names each field with the reason. A change that another window saved meanwhile shows "The definition changed in another window." and keeps your draft. The next start uses the new values.
+- **Sessions.** A session that started under another program or in another folder cannot be continued: the session list shows "Started with another command or folder; it cannot be continued." A resume or a wake then starts a new session.
+- **Action record.** Each kept save adds one "Changed the definition" entry that names the changed fields and never holds a command.
+
+The shapes of the request and the event are in [the definition protocol](specs/changes/archive/0037-edit-agent-definition/contracts/definition-protocol.md).
+
 ## Keyboard shortcuts
 
 Every shortcut can be changed in Settings, under Shortcuts. Open "Show all shortcuts", which also says how many shortcuts you changed, choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+digit` defaults take the digit-argument keys (`Alt+0` to `Alt+9`) away from shells such as bash inside agents; you can change them in Settings > Shortcuts.
@@ -255,7 +267,7 @@ Agents cannot use this view. The shapes of the requests are in [the file view pr
 
 When the background server stops while agents run (a crash, a logout, a restart of the machine), those agents show `interrupted` at the next start, and none starts by itself. The "Agents" view then offers **Resume interrupted (N)** beside "New agent".
 
-- The dialog lists the interrupted agents in start order: members first, then leads, then the CEO, so a resumed lead finds its members running. Each row says what will happen: continue the session that started at a given time, or start a new session, with the reason (for example, the CLI cannot continue a session). Agents on hold are listed unchecked.
+- The dialog lists the interrupted agents in start order: members first, then leads, then the CEO, so a resumed lead finds its members running. Each row says what will happen: continue the session that started at a given time, or start a new session, with the reason (for example, the CLI cannot continue a session, or the session started under another command or folder than the agent has now). Agents on hold are listed unchecked.
 - After an unclean stop (for example a SIGKILL of the server, a crash, or a power loss), the agents whose last session was still open are marked. A warning says that their CLI processes from before may still run, and Confirm waits until you tick that you understand that a second copy may start. The session list shows such a session as `lost`. Before this warning, the server ends the leftover processes that it can prove are its own (see below).
 - After Confirm, each agent's result shows live: checking, continued, new session (with the reason), on hold (with the reason), or skipped (with the reason). You can close the dialog; the server finishes the checks.
 - The office watches each start for 20 seconds. When a continued session ends by itself in that time, the office starts the agent once in a new session. That start is in the agent's action record with the office as actor and the reason, because the CLI's earlier context was not carried over. When that new session also ends within 20 seconds, the office does not start the agent again: it puts the agent on hold with the reason and notifies you once.
@@ -522,7 +534,7 @@ office-harnessd agent-call secret.get '{"name":"OPENAI_API_KEY"}' --value-only |
 
 `--value-only` prints the value alone, with no line break, and prints nothing to standard output on an error. Hand the value to a tool through standard input or a file descriptor, never as an argument: a command line is stored for the sweep of leftover processes and shown in the CLI's own transcript. Every read, and every refusal, is in the agent's action record with the name and the version, never the value. A hold refuses a read, and the limit `reads of secrets by one agent` (default 20 per 60 seconds) applies.
 
-What the office does with a value besides sealing it: it replaces each exact occurrence of a saved value by `[secret NAME]` in the output it stores and replays, in the stored command lines of processes, in the action record, in notifications and Needs you items, and in the text agents send in directives, reports, task texts, and the names and objectives of new agents; template exports never hold a secret. It does not change the live terminal you watch, a value that an agent changed (for example base64), or what a CLI keeps in its own transcript. A value that an agent has read is in the agent's hands: revoke the grant and save a new value. The server asks the OS not to write a memory dump of itself (Linux and macOS); Windows has no per-process switch for that. A program that runs as you can read the keyring and the key file, as it can read the office token. The full threat model is in `specs/changes/archive/0026-agent-secrets/SPEC.md`.
+What the office does with a value besides sealing it: it replaces each exact occurrence of a saved value by `[secret NAME]` in the output it stores and replays, in the stored command lines of processes, in the action record, in notifications and Needs you items, and in the text agents send in directives, reports, task texts, the names and objectives of new agents, and the name and command of an `agent.update`; template exports never hold a secret. It does not change the live terminal you watch, a value that an agent changed (for example base64), or what a CLI keeps in its own transcript. A value that an agent has read is in the agent's hands: revoke the grant and save a new value. The server asks the OS not to write a memory dump of itself (Linux and macOS); Windows has no per-process switch for that. A program that runs as you can read the keyring and the key file, as it can read the office token. The full threat model is in `specs/changes/archive/0026-agent-secrets/SPEC.md`.
 
 ## The task board
 
@@ -565,6 +577,19 @@ office-harnessd agent-call schedule.delete '{"schedule_id":"<schedule id>","expe
 The target of such a schedule, or the parent of its new temp, must be the agent or one of its descendants. A change that names an older version than the stored one is refused. An agent switches on only a schedule that an agent made. If an agent changes the target, parent, or text of one of your schedules, the schedule switches off. Before each run the office checks the maker again: when the maker is gone, is no longer a CEO or team lead, or the target left its subtree, the office switches the schedule off, says why, and notifies you. Each change adds one action record entry and one notification, and no Needs you item.
 
 Turn the "Schedules made by agents" switch of the "Safety" group in the "Settings" view off, or set `agents_manage_schedules` to `off`, to refuse all of this. The office then switches off every schedule that an agent made, and only you switch them on again. Two more settings limit it: `limit_schedule_changes_per_agent` (10 per 60 seconds by default) and `limit_schedules_per_agent` (10 by default, 1 to 50). A hold refuses these requests like any agent-made action.
+
+## Definition changes by agents
+
+An agent whose role is CEO or team lead changes the name, the command, the working folder, or the project of an agent of its own subtree with the helper. The same rules as for you apply: the command, the working folder, and the project change only while the target is not running, and every broken rule is listed with its field.
+
+```sh
+office-harnessd agent-call agent.update '{"agent_id":"<agent id>","name":"reviewer"}'
+office-harnessd agent-call agent.update '{"agent_id":"<agent id>","command":"claude --model opus"}'
+```
+
+The answer holds only the agent id, its name, and the names of the fields that changed, never the command or the folder. A member agent, an agent with no role, an agent that names itself or an agent outside its subtree is refused, and the action record keeps the refusal. An agent may not change the command, the working folder, or the project of an agent that holds a secret grant or has an environment variable in its office additions: the whole request is refused with a reason that does not say which of the two it is, and the agent may still rename it. You are not limited. Each kept change counts as one create toward the limit of creates by one agent, adds one action record entry with the agent as actor, and adds one notification that names the agent, the target, and the changed fields, with no Needs you item. A grant that you add after a change does not undo it.
+
+Turn the "Agents may edit agent definitions" switch of the "Safety" group in the "Settings" view off, or set `agents_edit_definitions` to `off`, to refuse all of this; it is on by default. A hold refuses these requests like any agent-made action.
 
 ## Known limits
 
