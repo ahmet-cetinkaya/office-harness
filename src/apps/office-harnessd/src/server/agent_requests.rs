@@ -268,12 +268,14 @@ impl AgentGateway {
     }
 
     /// True for the requests that this gateway answers: the whole of
-    /// `agent.`, `project.`, `session.`, and `settings.`.
+    /// `agent.`, `project.`, `session.`, and `settings.`, except the
+    /// `agent.` requests that change the tree, which the hierarchy answers.
     #[must_use]
     pub fn accepts(kind: &str) -> bool {
-        REQUEST_PREFIXES
-            .iter()
-            .any(|prefix| kind.starts_with(prefix))
+        !hierarchy_presentation::AGENT_REQUESTS.contains(&kind)
+            && REQUEST_PREFIXES
+                .iter()
+                .any(|prefix| kind.starts_with(prefix))
     }
 
     pub async fn handle(&self, request: Request) -> Response {

@@ -16,7 +16,7 @@ pub use directive_ports::{
     Readiness, ScheduledOutcome, ScheduledOutcomes,
 };
 pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
-pub use place_change_ports::TempAgents;
+pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};
 pub use report_ports::{PersonReports, ReportJournal};
 pub use subtree_ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,

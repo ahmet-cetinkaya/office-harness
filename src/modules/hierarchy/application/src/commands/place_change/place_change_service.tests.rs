@@ -10,7 +10,10 @@ use kernel::Timestamp;
 
 use super::*;
 use crate::common::interfaces::{HoldStore, TreeExclusion};
-use crate::common::ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
+use crate::common::ports::{
+    HoldClock, HoldJournal, HoldNotifier, KnownProjects, PlaceChangeJournal, RateLimitSource,
+    TempAgents,
+};
 
 const NOW_MILLIS: i64 = 1_700_000_000_000;
 const CEO: u128 = 1;
@@ -256,9 +259,42 @@ impl TempAgents for Temps {
     }
 }
 
+/// The projects 1 and 2 exist; the journal keeps each entry as text.
+#[derive(Default)]
+struct OfficePorts {
+    entries: Mutex<Vec<String>>,
+}
+
+impl KnownProjects for OfficePorts {
+    fn exists(&self, project_id: ProjectId) -> Result<bool, String> {
+        Ok([project(1), project(2)].contains(&project_id))
+    }
+}
+
+impl PlaceChangeJournal for OfficePorts {
+    fn agent_moved(&self, agent_id: AgentId, detail: &str) {
+        locked(&self.entries).push(format!("{agent_id}: {detail}"));
+    }
+
+    fn team_moved(
+        &self,
+        lead_agent_id: AgentId,
+        team_name: &str,
+        from: Option<ProjectId>,
+        to: Option<ProjectId>,
+    ) {
+        locked(&self.entries).push(format!(
+            "{lead_agent_id}: {team_name} {:?} -> {:?}",
+            from.is_some(),
+            to.is_some()
+        ));
+    }
+}
+
 struct Fixture {
     office: Arc<MemoryOffice>,
     ports: Arc<HoldPorts>,
+    office_ports: Arc<OfficePorts>,
     holds: Arc<HoldService>,
     service: PlaceChangeService,
 }
@@ -280,15 +316,21 @@ fn fixture_with_holds(holds: Vec<Hold>) -> Fixture {
         )
         .expect("the hold service"),
     );
+    let office_ports = Arc::new(OfficePorts::default());
     let service = PlaceChangeService::new(
         Arc::clone(&office) as Arc<dyn HierarchyStore>,
         Arc::clone(&office) as Arc<dyn PlaceChangeStore>,
         Arc::clone(&holds),
-        Arc::new(Temps(HashSet::from([agent(TEMP)]))),
+        PlaceChangePorts {
+            temps: Arc::new(Temps(HashSet::from([agent(TEMP)]))),
+            projects: Arc::clone(&office_ports) as Arc<dyn KnownProjects>,
+            journal: Arc::clone(&office_ports) as Arc<dyn PlaceChangeJournal>,
+        },
     );
     Fixture {
         office,
         ports,
+        office_ports,
         holds,
         service,
     }
@@ -597,4 +639,46 @@ fn an_unconfirmed_team_delete_and_a_gone_team_change_nothing() {
     ));
     assert!(matches!(gone, Err(HierarchyApplicationError::NotFound(_))));
     assert_eq!(f.office.writes(), Vec::new());
+}
+
+#[test]
+fn each_moved_agent_gets_one_entry_naming_its_old_and_new_place_and_its_kept_hold() {
+    let f = fixture_with_holds(vec![user_hold(WEB_LEAD, Some("lead hold"))]);
+
+    f.service
+        .handle(member_move(WEB_MEMBER, Some(API)))
+        .expect("the move");
+
+    assert_eq!(
+        *locked(&f.office_ports.entries),
+        vec![format!(
+            "{}: team: web -> api; role: member -> member; parent: agent-2 -> agent-6; \
+             hold kept: lead hold; kept on a change of place",
+            agent(WEB_MEMBER)
+        )]
+    );
+}
+
+#[test]
+fn a_team_move_to_a_gone_project_is_not_found_and_a_move_records_the_lead() {
+    let f = fixture();
+
+    let gone = f.service.handle(PlaceChangeRequest::TeamMove {
+        team_id: team(WEB),
+        project_id: Some(project(9)),
+        expected_project_id: Some(project(1)),
+    });
+    f.service
+        .handle(PlaceChangeRequest::TeamMove {
+            team_id: team(WEB),
+            project_id: Some(project(2)),
+            expected_project_id: Some(project(1)),
+        })
+        .expect("the move");
+
+    assert!(matches!(gone, Err(HierarchyApplicationError::NotFound(_))));
+    assert_eq!(
+        *locked(&f.office_ports.entries),
+        vec![format!("{}: web true -> true", agent(WEB_LEAD))]
+    );
 }

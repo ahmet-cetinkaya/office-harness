@@ -12,14 +12,14 @@ use hierarchy_application::commands::hold::HoldService;
 use hierarchy_application::commands::send_directive::{DirectivePorts, SendDirectiveHandler};
 use hierarchy_application::commands::send_report::{ReportPorts, SendReportHandler};
 use hierarchy_application::commands::subtree::SubtreeHandler;
-use hierarchy_application::common::interfaces::{HierarchyStore, HoldStore};
+use hierarchy_application::common::interfaces::{HierarchyStore, HoldStore, PlaceChangeStore};
 use hierarchy_application::common::ports::{
     AgentCreator, DirectiveJournal, DirectiveTarget, HoldClock, HoldJournal, HoldNotifier,
-    RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover,
-    SubtreeWorktrees, WorktreeReport,
+    PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder,
+    SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };
 use hierarchy_application::{
-    CreateTeamHandler, DeleteTeamHandler, PlaceAgentHandler, RenameTeamHandler, TreeQuery,
+    CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler, TreeQuery,
 };
 use hierarchy_infrastructure::persistence::migrations::{LEDGER_TABLE, SCRIPTS};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
@@ -35,8 +35,9 @@ use super::{
 use crate::bridges::{
     AgentCreatorBridge, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
     DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
-    NotificationBridge, PersonReportsBridge, RoleRequestsBridge, ScheduleLabels,
-    ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
+    NotificationBridge, PersonReportsBridge, PlaceChangeJournalBridge, ProjectsBridge,
+    RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock,
+    SubtreeRequestsBridge, SystemClock, TempAgentsBridge,
 };
 use crate::server::EventHub;
 
@@ -153,21 +154,6 @@ pub fn build_hierarchy_services(
         CreateRoleAgentHandler::new(Arc::clone(&store), Arc::clone(&creator)),
         Arc::clone(&store),
     )));
-    let tree = Arc::new(TreeQuery::new(Arc::clone(&store)));
-    let handlers = Arc::new(HierarchyHandlers::new(HierarchyUseCases {
-        tree: Arc::clone(&tree),
-        create_team: team_creation(&store, &creator),
-        delete_team: DeleteTeamHandler::new(Arc::clone(&store)),
-        rename_team: RenameTeamHandler::new(Arc::clone(&store), repository),
-        place_agent: PlaceAgentHandler::new(Arc::clone(&store)),
-        subtree: subtree(),
-    }));
-    let schedule_labels = ScheduleLabels::default();
-    let scheduled_outcomes = ScheduledOutcomeRelay::default();
-    let directive_journal = Arc::new(
-        DirectiveJournalBridge::new(agent.journal.clone(), alerts.clone())
-            .with_schedule_labels(schedule_labels.clone()),
-    );
     let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));
     let holds = build_hold_service(
         connection,
@@ -179,6 +165,21 @@ pub fn build_hierarchy_services(
         needs_you,
     )?;
     prune_holds(&holds, agents.as_ref(), log);
+    let tree = Arc::new(TreeQuery::new(Arc::clone(&store)));
+    let handlers = Arc::new(HierarchyHandlers::new(HierarchyUseCases {
+        tree: Arc::clone(&tree),
+        create_team: team_creation(&store, &creator),
+        place_change: place_change_service(&repository, &holds, &agents, agent, events, alerts),
+        rename_team: RenameTeamHandler::new(Arc::clone(&store), repository),
+        place_agent: PlaceAgentHandler::new(Arc::clone(&store)),
+        subtree: subtree(),
+    }));
+    let schedule_labels = ScheduleLabels::default();
+    let scheduled_outcomes = ScheduledOutcomeRelay::default();
+    let directive_journal = Arc::new(
+        DirectiveJournalBridge::new(agent.journal.clone(), alerts.clone())
+            .with_schedule_labels(schedule_labels.clone()),
+    );
     let targets = directive_targets(&agents, agent, terminal);
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
@@ -224,6 +225,34 @@ pub fn build_hierarchy_services(
         schedule_labels,
         scheduled_outcomes,
     })
+}
+
+/// The one use case of every change of place (0040 D4), over the same
+/// repository, holds, and agent store as the rest of the hierarchy.
+fn place_change_service(
+    repository: &Arc<HierarchyRepository>,
+    holds: &Arc<HoldService>,
+    agents: &Arc<dyn AgentStore>,
+    agent: &AgentServices,
+    events: &EventHub,
+    alerts: &StorageAlerts,
+) -> PlaceChangeService {
+    let projects = ProjectsBridge::new(agent.handlers.use_cases().list_projects.clone());
+    PlaceChangeService::new(
+        Arc::clone(repository) as Arc<dyn HierarchyStore>,
+        Arc::clone(repository) as Arc<dyn PlaceChangeStore>,
+        Arc::clone(holds),
+        PlaceChangePorts {
+            temps: Arc::new(TempAgentsBridge::new(Arc::clone(agents))),
+            projects: Arc::new(projects.clone()),
+            journal: Arc::new(PlaceChangeJournalBridge::new(
+                agent.record_action.clone(),
+                projects,
+                events.clone(),
+                alerts.clone(),
+            )),
+        },
+    )
 }
 
 /// Runs the hierarchy migrations and opens the repository over the shared

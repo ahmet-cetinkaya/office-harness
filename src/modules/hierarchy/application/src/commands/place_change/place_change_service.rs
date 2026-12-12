@@ -12,7 +12,7 @@ use kernel::{AgentId, ProjectId};
 use crate::commands::hold::HoldService;
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::{HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TreeSnapshot};
-use crate::common::ports::TempAgents;
+use crate::common::ports::PlaceChangePorts;
 
 /// One change of place as the window asks for it. Each `expected_*` value is
 /// what the window showed; a stored value that differs refuses the change
@@ -65,7 +65,7 @@ pub struct PlaceChangeService {
     store: Arc<dyn HierarchyStore>,
     writer: Arc<dyn PlaceChangeStore>,
     holds: Arc<HoldService>,
-    temps: Arc<dyn TempAgents>,
+    ports: PlaceChangePorts,
 }
 
 impl PlaceChangeService {
@@ -74,19 +74,20 @@ impl PlaceChangeService {
         store: Arc<dyn HierarchyStore>,
         writer: Arc<dyn PlaceChangeStore>,
         holds: Arc<HoldService>,
-        temps: Arc<dyn TempAgents>,
+        ports: PlaceChangePorts,
     ) -> Self {
         Self {
             store,
             writer,
             holds,
-            temps,
+            ports,
         }
     }
 
     /// # Errors
     /// `Invalid` when a team delete is not confirmed or the new place breaks
-    /// a tree rule; `NotFound` when the agent or the team is gone;
+    /// a tree rule; `NotFound` when the agent, the team, or the project is
+    /// gone;
     /// `Conflict` when an `expected_*` value is stale or the seat is taken;
     /// `Refused` when the agent keeps its place or cannot lead; `Storage`
     /// when a read or the write fails, in which case nothing changed.
@@ -102,13 +103,15 @@ impl PlaceChangeService {
         let tree = self.store.tree_exclusion();
         let snapshot = self.store.snapshot()?;
         let change = checked_change(&snapshot, request)?;
+        self.check_project(&change)?;
         let temps = self
+            .ports
             .temps
             .temp_ids()
             .map_err(HierarchyApplicationError::Storage)?;
         let (rows, teams) = apply_place_change(&snapshot.rows, &snapshot.teams, &change, &temps)
             .map_err(place_change_error)?;
-        self.holds.change_place(|holds, now| {
+        let outcome = self.holds.change_place(|holds, now| {
             let kept = kept_holds(&snapshot.rows, &rows, holds, now);
             let write = PlaceChangeWrite {
                 rows: changed_rows(&snapshot.rows, &rows)
@@ -125,8 +128,88 @@ impl PlaceChangeService {
                 kept_holds: kept,
             };
             Ok((outcome, write.kept_holds))
-        })
+        })?;
+        self.journal(&snapshot, &change, &outcome);
+        Ok(outcome)
     }
+
+    fn check_project(&self, change: &PlaceChange) -> Result<(), HierarchyApplicationError> {
+        let PlaceChange::TeamMove {
+            to_project: Some(project_id),
+            ..
+        } = change
+        else {
+            return Ok(());
+        };
+        let exists = self
+            .ports
+            .projects
+            .exists(*project_id)
+            .map_err(HierarchyApplicationError::Storage)?;
+        if exists {
+            Ok(())
+        } else {
+            Err(HierarchyApplicationError::NotFound(
+                "the project does not exist".to_owned(),
+            ))
+        }
+    }
+
+    /// One entry per agent whose place changed, and one for the lead of a
+    /// moved team (0040 D7).
+    fn journal(&self, snapshot: &TreeSnapshot, change: &PlaceChange, outcome: &PlaceChangeOutcome) {
+        let journal = &self.ports.journal;
+        for moved in &outcome.changed {
+            let kept = outcome
+                .kept_holds
+                .iter()
+                .find(|kept| kept.agent_id == moved.after.agent_id);
+            journal.agent_moved(moved.after.agent_id, &place_detail(snapshot, moved, kept));
+        }
+        if let PlaceChange::TeamMove { team, to_project } = change
+            && let Ok(moved_team) = stored_team(snapshot, *team)
+        {
+            journal.team_moved(
+                moved_team.lead_agent_id(),
+                moved_team.name().display(),
+                moved_team.project_id(),
+                *to_project,
+            );
+        }
+    }
+}
+
+/// `team: a -> b; role: x -> y; parent: p -> q`, and `hold kept: <reason>`
+/// when the agent kept a hold (0040 D7).
+fn place_detail(snapshot: &TreeSnapshot, moved: &PlaceMove, kept: Option<&KeptHold>) -> String {
+    let (before, after) = (&moved.before, &moved.after);
+    let role = |row: &TreeRow| row.role.map_or(NO_ROLE, Role::as_str);
+    let parent = |row: &TreeRow| {
+        row.parent_agent_id
+            .and_then(|id| stored_row(snapshot, id).ok())
+            .map_or(NO_PARENT, |parent| parent.name.as_str())
+    };
+    let hold = kept.map_or_else(String::new, |kept| {
+        format!(
+            "; hold kept: {}",
+            kept.reason.as_deref().unwrap_or_default()
+        )
+    });
+    format!(
+        "team: {} -> {}; role: {} -> {}; parent: {} -> {}{hold}",
+        team_name_text(snapshot, before.team_id),
+        team_name_text(snapshot, after.team_id),
+        role(before),
+        role(after),
+        parent(before),
+        parent(after),
+    )
+}
+
+fn team_name_text(snapshot: &TreeSnapshot, team_id: Option<TeamId>) -> &str {
+    team_id
+        .and_then(|id| snapshot.teams.iter().find(|team| team.id() == id))
+        .map_or(NO_TEAM, |team| team.name().display())
 }
 
 /// The domain change of a request whose targets exist and whose expected
@@ -203,6 +286,8 @@ fn checked_change(
 }
 
 const NO_ROLE: &str = "no role";
+const NO_TEAM: &str = "no team";
+const NO_PARENT: &str = "none";
 
 fn stored_row(
     snapshot: &TreeSnapshot,
@@ -230,7 +315,7 @@ fn team_text(snapshot: &TreeSnapshot, team_id: Option<TeamId>) -> String {
     team_id
         .and_then(|id| snapshot.teams.iter().find(|team| team.id() == id))
         .map_or_else(
-            || "no team".to_owned(),
+            || NO_TEAM.to_owned(),
             |team| format!("the team {}", team.name().display()),
         )
 }

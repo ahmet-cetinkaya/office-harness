@@ -123,7 +123,7 @@ Depends on: T1.
 `PlaceChange` service (D4), `agent.move`, `team.move`, `team.change_lead`, the new `team.delete`; repository writes in one transaction with the new holds; causes `agent.moved`, `team.moved`, `lead.changed`; `hold.changed`; answers per the contract. **Accept:** application tests with the in-memory stores for each request and each refusal (`not_found`, `conflict` with current values, `refused` with the rule); the transaction leaves nothing written when a check fails.
 Depends on: T5.
 
-#### T7: Records and host wiring
+#### T7: Records and host wiring (done)
 
 `ActionKind::PlaceChange` (wire `place_change`), the bridge mapping, the detail text (D7), `hold` records for kept holds; host routes for the new requests; `forget_removed_targets` runs after them (it does through `hierarchy.changed`). **Accept:** host tests: one `place_change` entry per changed agent with the person as actor; a kept hold has a `hold` entry and shows in `hold.list`; an agent session's `agent.move`, `team.move`, `team.change_lead`, `team.rename`, `project.rename` are refused and recorded (PB-3).
 Depends on: T6, T2.

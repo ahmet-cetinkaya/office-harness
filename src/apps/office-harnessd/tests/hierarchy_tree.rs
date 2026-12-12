@@ -161,3 +161,81 @@ async fn a_team_rename_tells_every_client_and_refuses_a_taken_or_stale_name() {
     assert_eq!(stale["error"]["message"], "the team is now named Frontend");
     office.serving.stop().await;
 }
+
+fn team_of<'tree>(tree: &'tree Value, team_id: &str) -> &'tree Value {
+    tree["teams"]
+        .as_array()
+        .expect("teams")
+        .iter()
+        .find(|team| team["id"] == team_id)
+        .expect("the team is in the tree")
+}
+
+#[tokio::test]
+async fn a_move_out_from_under_a_held_lead_keeps_the_hold_and_records_one_place_change() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let mut watcher = office.client().await;
+    let ceo = create_ceo(&mut client, &office).await;
+    let template_id = save(&mut client, "Squad", "team", team_body(&office, 1)).await;
+    let mut team_ids = Vec::new();
+    for team_name in ["Web", "Api"] {
+        let created = ok(
+            &mut client,
+            "template.create_team",
+            json!({"template_id": template_id, "team_name": team_name, "parent_agent_id": ceo}),
+        )
+        .await;
+        team_ids.push(created["team"]["id"].as_str().expect("id").to_owned());
+    }
+    let (web, api) = (&team_ids[0], &team_ids[1]);
+    let tree = ok(&mut client, "hierarchy.tree", json!({})).await;
+    let web_lead = team_of(&tree, web)["lead"]["id"].clone();
+    let member = team_of(&tree, web)["members"][0]["id"].clone();
+    ok(&mut client, "hold.set", json!({"agent_id": web_lead})).await;
+
+    let moved = ok(
+        &mut client,
+        "agent.move",
+        json!({"agent_id": member, "team_id": api, "expected_team_id": web, "expected_role": "member"}),
+    )
+    .await;
+
+    assert_eq!(moved["changed"][0]["agent_id"], member, "{moved}");
+    assert_eq!(moved["changed"][0]["new_team_id"], json!(api), "{moved}");
+    assert_eq!(
+        moved["kept_holds"],
+        json!([{"agent_id": member, "set_by": "user", "reason": "kept on a change of place"}]),
+        "{moved}"
+    );
+    while watcher.next_event("hierarchy.changed").await["cause"] != "agent.moved" {}
+    let changed_holds = watcher.next_event("hold.changed").await;
+    let holds = ok(&mut client, "hold.list", json!({})).await;
+    assert_eq!(changed_holds["agents"], holds["agents"], "{changed_holds}");
+    assert!(
+        holds["agents"]
+            .as_array()
+            .expect("agent holds")
+            .iter()
+            .any(|hold| hold["agent_id"] == member),
+        "{holds}"
+    );
+    let actions = ok(&mut client, "agent.actions", json!({"agent_id": member})).await;
+    let place_changes: Vec<&Value> = actions
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter(|entry| entry["action"] == "place_change")
+        .collect();
+    assert_eq!(place_changes.len(), 1, "{actions}");
+    assert_eq!(place_changes[0]["actor"], "user", "{actions}");
+    assert!(
+        actions
+            .as_array()
+            .expect("entries")
+            .iter()
+            .any(|entry| entry["action"] == "hold"),
+        "{actions}"
+    );
+    office.serving.stop().await;
+}
