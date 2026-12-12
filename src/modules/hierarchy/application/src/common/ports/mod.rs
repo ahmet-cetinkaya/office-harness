@@ -3,6 +3,7 @@
 mod agent_creator_ports;
 mod directive_ports;
 mod hold_ports;
+mod place_change_ports;
 mod report_ports;
 mod subtree_ports;
 mod team_ports;
@@ -15,6 +16,7 @@ pub use directive_ports::{
     Readiness, ScheduledOutcome, ScheduledOutcomes,
 };
 pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
+pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};
 pub use report_ports::{PersonReports, ReportJournal};
 pub use subtree_ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,

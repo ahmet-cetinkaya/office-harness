@@ -9,19 +9,29 @@
   import type { Project } from "../../agent";
   import type { NewTeam } from "../services/hierarchy-service";
   import type { FailureText } from "../state/hierarchy-controller";
+  import { HIERARCHY_REFUSAL_LEAD } from "../models/hierarchy";
 
   interface Props {
     projects: Project[];
     isBusy: boolean;
+    /** The project a row's New team fills in (0040/FR-004). */
+    initialProjectId?: string | null;
     onsubmit: (team: NewTeam) => Promise<FailureText>;
     onclose: () => void;
   }
 
-  let { projects, isBusy, onsubmit, onclose }: Props = $props();
+  let {
+    projects,
+    isBusy,
+    initialProjectId = null,
+    onsubmit,
+    onclose,
+  }: Props = $props();
 
   const NO_PROJECT = "";
   let name = $state("");
-  let projectId = $state(NO_PROJECT);
+  // svelte-ignore state_referenced_locally
+  let projectId = $state(initialProjectId ?? NO_PROJECT);
   let leadName = $state("");
   let leadCommand = $state("");
   let failure = $state<FailureText>(null);
@@ -62,7 +72,7 @@
       bind:value={leadCommand}
     />
     {#if failure !== null}
-      <FailureMessage lead="The team was not created." message={failure} />
+      <FailureMessage lead={HIERARCHY_REFUSAL_LEAD} message={failure} />
     {/if}
     <DialogFooter>
       <Button type="submit" disabled={isBusy}>Create team</Button>

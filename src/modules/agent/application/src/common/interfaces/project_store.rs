@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use agent_domain::entities::Project;
-use agent_domain::value_objects::ProjectId;
+use agent_domain::value_objects::{DisplayName, ProjectId};
 
 use crate::common::errors::PortError;
 
@@ -19,8 +19,15 @@ pub trait ProjectStore: Send + Sync {
     /// `Storage`.
     fn list(&self) -> Result<Vec<Project>, PortError>;
 
+    /// Gives the project a new name.
+    ///
     /// # Errors
-    /// `ProjectInUse`, naming the agents, when agents still use the project,
+    /// `Duplicate` when another project has the name, ignoring case, and
+    /// `NotFound` when the project does not exist.
+    fn rename(&self, id: ProjectId, name: &DisplayName) -> Result<(), PortError>;
+
+    /// # Errors
+    /// `ProjectInUse`, naming the agents and teams, when agents or teams still use the project,
     /// and `NotFound` when it does not exist.
-    fn delete(&self, id: ProjectId) -> Result<(), PortError>;
+    fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PortError>;
 }

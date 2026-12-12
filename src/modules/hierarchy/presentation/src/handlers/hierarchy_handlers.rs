@@ -3,19 +3,29 @@
 use std::sync::Arc;
 
 use hierarchy_application::commands::create_team::{CreateTeamRequest, CreateTeamWithLeadRequest};
+use hierarchy_application::commands::rename_team::{RenameTeamRequest, TeamRenameRefusal};
 use hierarchy_application::commands::subtree::SubtreeRequest;
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::ports::AgentSeed;
 use hierarchy_application::queries::tree::TreeAgent;
 use hierarchy_application::{
-    CreateTeamHandler, DeleteTeamHandler, PlaceAgentHandler, SubtreeHandler, TreeQuery,
+    CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler, SubtreeHandler,
+    TreeQuery,
 };
 use kernel::AgentId;
 use serde_json::{Value, json};
 use wire::{Event, Request, Response};
 
+use super::place_change_requests::{
+    AGENT_MOVE, TEAM_CHANGE_LEAD, TEAM_DELETE, TEAM_MOVE, outcome_json, read_place_change,
+};
+
 /// The request prefixes this module answers.
 pub const REQUEST_PREFIXES: [&str; 2] = ["team.", "hierarchy."];
+
+/// The requests of the `agent.` family that this module answers, because
+/// they change the tree (0040 contract).
+pub const AGENT_REQUESTS: [&str; 1] = [AGENT_MOVE];
 
 /// The tree event every client gets after a change (D6).
 pub const TREE_EVENT: &str = "hierarchy.changed";
@@ -23,6 +33,10 @@ pub const TREE_EVENT: &str = "hierarchy.changed";
 /// The causes of `hierarchy.changed` (0002 contract).
 pub const CAUSE_TEAM_CREATED: &str = "team.created";
 pub const CAUSE_TEAM_DELETED: &str = "team.deleted";
+pub const CAUSE_TEAM_RENAMED: &str = "team.renamed";
+pub const CAUSE_AGENT_MOVED: &str = "agent.moved";
+pub const CAUSE_TEAM_MOVED: &str = "team.moved";
+pub const CAUSE_LEAD_CHANGED: &str = "lead.changed";
 pub const CAUSE_AGENT_PLACED: &str = "agent.placed";
 pub const CAUSE_AGENT_UNPLACED: &str = "agent.unplaced";
 pub const CAUSE_SUBTREE_STOPPED: &str = "subtree.stopped";
@@ -32,7 +46,8 @@ pub const CAUSE_SUBTREE_DELETED: &str = "subtree.deleted";
 pub struct HierarchyUseCases {
     pub tree: Arc<TreeQuery>,
     pub create_team: CreateTeamHandler,
-    pub delete_team: DeleteTeamHandler,
+    pub place_change: PlaceChangeService,
+    pub rename_team: RenameTeamHandler,
     pub place_agent: PlaceAgentHandler,
     pub subtree: SubtreeHandler,
 }
@@ -65,7 +80,12 @@ impl HierarchyHandlers {
                 events: success.events,
             },
             Err(error) => Handled {
-                response: Response::failure(id, error.code, error.message),
+                response: Response::failure_with_fields(
+                    id,
+                    error.code,
+                    error.message,
+                    error.fields,
+                ),
                 events: Vec::new(),
             },
         }
@@ -75,7 +95,11 @@ impl HierarchyHandlers {
         match request.kind.as_str() {
             "hierarchy.tree" => self.tree(),
             "team.create" => self.create_team(request),
-            "team.delete" => self.delete_team(request),
+            TEAM_DELETE => self.change_place(request, CAUSE_TEAM_DELETED),
+            TEAM_MOVE => self.change_place(request, CAUSE_TEAM_MOVED),
+            TEAM_CHANGE_LEAD => self.change_place(request, CAUSE_LEAD_CHANGED),
+            AGENT_MOVE => self.change_place(request, CAUSE_AGENT_MOVED),
+            "team.rename" => self.rename_team(request),
             "hierarchy.descendants" => self.descendants(request),
             other => Err(HandlerError::not_found(format!(
                 "no request of the type {other}"
@@ -128,23 +152,32 @@ impl HierarchyHandlers {
         Ok(Success::result(team_json(&team)).with_event(tree_event(CAUSE_TEAM_CREATED)))
     }
 
-    fn delete_team(&self, request: &Request) -> Result<Success, HandlerError> {
-        let team_id = read_team_id(&request.fields, "team_id").ok_or_else(missing("team_id"))?;
-        let confirm = request
-            .fields
-            .get("confirm")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        self.use_cases
-            .delete_team
-            .handle(
-                hierarchy_application::commands::delete_team::DeleteTeamRequest {
-                    team_id,
-                    confirm,
-                },
-            )
+    fn change_place(&self, request: &Request, cause: &str) -> Result<Success, HandlerError> {
+        let change =
+            read_place_change(&request.kind, &request.fields).map_err(HandlerError::invalid)?;
+        let outcome = self
+            .use_cases
+            .place_change
+            .handle(change)
             .map_err(|error| handler_error(&error))?;
-        Ok(Success::done().with_event(tree_event(CAUSE_TEAM_DELETED)))
+        Ok(Success::result(outcome_json(&outcome)).with_event(tree_event(cause)))
+    }
+
+    fn rename_team(&self, request: &Request) -> Result<Success, HandlerError> {
+        let team_id = read_team_id(&request.fields, "team_id").ok_or_else(missing("team_id"))?;
+        let name = read_string(&request.fields, "name").ok_or_else(missing("name"))?;
+        let expected_name =
+            read_string(&request.fields, "expected_name").ok_or_else(missing("expected_name"))?;
+        let team = self
+            .use_cases
+            .rename_team
+            .handle(&RenameTeamRequest {
+                team_id,
+                name,
+                expected_name,
+            })
+            .map_err(rename_refusal)?;
+        Ok(Success::result(team_json(&team)).with_event(tree_event(CAUSE_TEAM_RENAMED)))
     }
 
     fn descendants(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -170,10 +203,6 @@ impl Success {
             result,
             events: Vec::new(),
         }
-    }
-
-    fn done() -> Self {
-        Self::result(Value::Null)
     }
 
     fn with_event(mut self, event: Event) -> Self {
@@ -308,6 +337,9 @@ fn missing(field: &'static str) -> impl Fn() -> HandlerError {
 struct HandlerError {
     code: wire::ErrorCode,
     message: String,
+    /// The failing fields of an `invalid` answer, when the request names
+    /// them.
+    fields: Option<Value>,
 }
 
 impl HandlerError {
@@ -315,6 +347,7 @@ impl HandlerError {
         Self {
             code: wire::ErrorCode::NotFound,
             message,
+            fields: None,
         }
     }
 
@@ -322,6 +355,7 @@ impl HandlerError {
         Self {
             code: wire::ErrorCode::Invalid,
             message,
+            fields: None,
         }
     }
 }
@@ -344,6 +378,26 @@ fn handler_error(error: &HierarchyApplicationError) -> HandlerError {
     HandlerError {
         code,
         message: error.to_string(),
+        fields: None,
+    }
+}
+
+/// A broken name rule answers `invalid` with the failing field (0040
+/// contract); a stale name answers `conflict` with the current name.
+fn rename_refusal(refusal: TeamRenameRefusal) -> HandlerError {
+    match refusal {
+        TeamRenameRefusal::Name { rule, message } => HandlerError {
+            fields: Some(json!([
+                { "field": "name", "rule": rule.as_str(), "message": message }
+            ])),
+            ..HandlerError::invalid(message)
+        },
+        TeamRenameRefusal::Stale { .. } => HandlerError {
+            code: wire::ErrorCode::Conflict,
+            message: refusal.to_string(),
+            fields: None,
+        },
+        TeamRenameRefusal::Other(error) => handler_error(&error),
     }
 }
 

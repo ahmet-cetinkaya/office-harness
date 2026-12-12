@@ -10,6 +10,7 @@ use agent_application::commands::delete_agent::DeleteAgentHandler;
 use agent_application::commands::delete_project::DeleteProjectHandler;
 use agent_application::commands::end_session::EndSessionHandler;
 use agent_application::commands::interrupt_agents::InterruptAgentsHandler;
+use agent_application::commands::rename_project::RenameProjectHandler;
 use agent_application::commands::resume_agent::ResumeAgentHandler;
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
@@ -21,8 +22,9 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, CliAdapters, Clock, FileView, FinishedTempStore, ProjectStore,
-    SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost, WorktreeManager,
+    AdditionsStore, AgentStore, CliAdapters, Clock, FileView, FinishedTempStore, LateProjectTeams,
+    ProjectStore, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost,
+    WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -104,6 +106,7 @@ pub struct AgentServices {
     pub sessions: Arc<dyn SessionStore>,
     /// The entries of the temps that ended (0020).
     pub finished_temps: Arc<dyn FinishedTempStore>,
+    pub project_teams: Arc<LateProjectTeams>,
 }
 
 /// The stores and services that the use cases share.
@@ -197,8 +200,13 @@ pub fn build_agent_services(
         file_view: Arc::clone(&terminal.file_view),
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
     };
+    let project_teams = Arc::new(LateProjectTeams::default());
     AgentServices {
-        handlers: Arc::new(AgentHandlers::new(use_cases(&wiring, machine_id))),
+        handlers: Arc::new(AgentHandlers::new(use_cases(
+            &wiring,
+            machine_id,
+            Arc::clone(&project_teams),
+        ))),
         audit: AuditHandlers::new(ListActionsHandler::new(Arc::clone(&action_log))),
         actions: ListActionsHandler::new(Arc::clone(&action_log)),
         office_actions: ListOfficeActionsHandler::new(action_log),
@@ -227,6 +235,7 @@ pub fn build_agent_services(
         journal: wiring.journal.clone(),
         sleep_gate,
         settings: Arc::clone(&wiring.settings),
+        project_teams,
     }
 }
 
@@ -275,7 +284,11 @@ fn definition_updater(wiring: &Wiring) -> UpdateDefinitionHandler {
     )
 }
 
-fn use_cases(wiring: &Wiring, machine_id: MachineId) -> AgentUseCases {
+fn use_cases(
+    wiring: &Wiring,
+    machine_id: MachineId,
+    project_teams: Arc<LateProjectTeams>,
+) -> AgentUseCases {
     let ender = session_ender(wiring);
     let launcher = launcher_of(wiring);
     let journal = &wiring.journal;
@@ -352,7 +365,9 @@ fn use_cases(wiring: &Wiring, machine_id: MachineId) -> AgentUseCases {
         ),
         list_agents: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
         create_project: CreateProjectHandler::new(Arc::clone(&wiring.projects)),
-        delete_project: DeleteProjectHandler::new(Arc::clone(&wiring.projects)),
+        rename_project: RenameProjectHandler::new(Arc::clone(&wiring.projects)),
+        delete_project: DeleteProjectHandler::new(Arc::clone(&wiring.projects))
+            .with_teams(project_teams),
         list_projects: ListProjectsHandler::new(Arc::clone(&wiring.projects)),
         set_setting: SetSettingHandler::new(Arc::clone(&wiring.settings)),
         get_settings: GetSettingsHandler::new(Arc::clone(&wiring.settings)),

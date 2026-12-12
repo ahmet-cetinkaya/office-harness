@@ -23,6 +23,7 @@ const STATUS_LOCKED_FIELDS: [DefinitionField; 3] = [
     DefinitionField::Project,
 ];
 const FIELD_SEPARATOR: &str = ", ";
+const STALE_NAME_MESSAGE: &str = "the agent is now named";
 
 /// Why a definition save did not happen.
 #[derive(Debug, PartialEq, Eq)]
@@ -97,17 +98,33 @@ impl UpdateDefinitionHandler {
         agent_id: AgentId,
         change: &DefinitionChange,
     ) -> Result<DefinitionSaved, DefinitionError> {
+        self.handle_if_named(agent_id, change, None)
+    }
+
+    /// As [`Self::handle`], but only while the stored name is
+    /// `expected_name`, the name the window showed when its rename field
+    /// opened (0040 FR-005). `None` skips the check.
+    ///
+    /// # Errors
+    /// As [`Self::handle`], and `Failed` with `Conflict` naming the current
+    /// name when the stored name is not `expected_name`.
+    pub fn handle_if_named(
+        &self,
+        agent_id: AgentId,
+        change: &DefinitionChange,
+        expected_name: Option<&str>,
+    ) -> Result<DefinitionSaved, DefinitionError> {
         if change == &DefinitionChange::default() {
             return Err(DefinitionError::Failed(ApplicationError::Invalid(
                 NO_FIELD_MESSAGE.to_owned(),
             )));
         }
         let current = require_agent(&*self.agents, agent_id)?;
-        if let Some(saved) = self.attempt(&current, change)? {
+        if let Some(saved) = self.attempt(&current, change, expected_name)? {
             return Ok(saved);
         }
         let reread = require_agent(&*self.agents, agent_id)?;
-        match self.attempt(&reread, change)? {
+        match self.attempt(&reread, change, expected_name)? {
             Some(saved) => Ok(saved),
             None => Err(DefinitionError::Failed(ApplicationError::Conflict(
                 MOVED_TWICE_MESSAGE.to_owned(),
@@ -121,7 +138,15 @@ impl UpdateDefinitionHandler {
         &self,
         current: &Agent,
         change: &DefinitionChange,
+        expected_name: Option<&str>,
     ) -> Result<Option<DefinitionSaved>, DefinitionError> {
+        if let Some(expected) = expected_name
+            && current.name.as_str() != expected
+        {
+            return Err(DefinitionError::Failed(ApplicationError::Conflict(
+                format!("{STALE_NAME_MESSAGE} {}", current.name),
+            )));
+        }
         let next = self.checked(current, change)?;
         let changed = current.changed_fields(&next);
         if changed.is_empty() {

@@ -16,6 +16,6 @@ export async function returnToMiddleRegion(
     windowStore.showMiddleRegion();
     await tick();
   }
-  const { origin, selectedAgentId } = windowStore.state;
-  focusOrigin(origin, selectedAgentId);
+  const { origin, selectedAgentId, selectedPlace } = windowStore.state;
+  focusOrigin(origin, selectedAgentId, selectedPlace);
 }

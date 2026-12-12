@@ -73,7 +73,8 @@ const FORMS: FolderForm[] = [
   {
     name: "new agent",
     label: "Working folder",
-    open: (page) => openDialogFrom(page, "Agents", "New agent", "New agent"),
+    open: (page) =>
+      openDialogFrom(page, "Organization", "New agent", "New agent"),
     fillRest: fillNameAndCommand,
     submit: "Create agent",
     requestKind: "agent.create",
@@ -82,7 +83,7 @@ const FORMS: FolderForm[] = [
     name: "new project",
     label: "Folder",
     open: (page) =>
-      openDialogFrom(page, "Agents", "New project", "New project"),
+      openDialogFrom(page, "Organization", "New project", "New project"),
     fillRest: (form) => form.getByLabel("Name", { exact: true }).fill("Web"),
     submit: "Create project",
     requestKind: "project.create",
@@ -90,7 +91,8 @@ const FORMS: FolderForm[] = [
   {
     name: "hierarchy agent",
     label: "Working folder",
-    open: (page) => openDialogFrom(page, "Team", "Create CEO", "New CEO"),
+    open: (page) =>
+      openDialogFrom(page, "Organization", "Create CEO", "New CEO"),
     fillRest: fillNameAndCommand,
     submit: "Create agent",
     requestKind: "agent.create",

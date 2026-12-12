@@ -565,3 +565,23 @@ fn a_retry_drops_a_field_that_the_other_save_already_set() {
     assert_eq!(saved.changed, []);
     assert_eq!(office.recorder.entries().len(), 0);
 }
+
+#[test]
+fn a_rename_expecting_another_name_is_a_conflict_and_keeps_the_agent() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+
+    let error = office
+        .update_definition()
+        .handle_if_named(agent.id, &rename("Grace"), Some("Bo"))
+        .expect_err("stale");
+
+    assert_eq!(
+        error,
+        DefinitionError::Failed(ApplicationError::Conflict(format!(
+            "the agent is now named {}",
+            agent.name
+        )))
+    );
+    assert_eq!(stored(&office, &agent).name, agent.name);
+}

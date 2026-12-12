@@ -3,6 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
+import { agentTreeRowWithStatus } from "./support/window-fixtures";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openAgentTab, openView } from "./support/navigation";
 
@@ -40,7 +41,7 @@ async function openPanel(page: Page, office: OfficeSeed): Promise<void> {
     office,
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("button", { name: "New agent" }).first(),
   ).toBeVisible();
@@ -153,11 +154,9 @@ test.describe("resume interrupted", () => {
     await expect(dialog).toHaveCount(0);
     // Ada was left alone.
     await expect(
-      page.getByRole("button", { name: "Ada, interrupted" }),
+      agentTreeRowWithStatus(page, "Ada", "interrupted"),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: /^Bo, working/ }),
-    ).toBeVisible();
+    await expect(agentTreeRowWithStatus(page, "Bo", "working")).toBeVisible();
   });
 
   test("the reason of a new session shows in the agent's action record", async ({
@@ -172,7 +171,7 @@ test.describe("resume interrupted", () => {
     await expect(dialog.getByRole("status")).toContainText("New session");
     await page.keyboard.press("Escape");
 
-    await page.getByRole("button", { name: /^Bo, working/ }).click();
+    await agentTreeRowWithStatus(page, "Bo", "working").click();
     await openAgentTab(page, "Details");
     const record = page.getByRole("region", { name: "Action record" });
     await expect(record).toContainText(`Reason: ${REFUSED_REASON}`);

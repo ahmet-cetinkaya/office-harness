@@ -8,6 +8,7 @@ export {
   capLimit,
   conflictCurrent,
   fieldFailures,
+  reasonText,
   toCoreRequestError,
 } from "./core-request-error";
 export type { ApiError } from "./generated/ApiError";

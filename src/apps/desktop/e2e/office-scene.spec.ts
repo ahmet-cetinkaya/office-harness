@@ -16,6 +16,7 @@ import {
   shownView,
 } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
+import { organizationTree, agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -71,7 +72,7 @@ async function openScene(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: OFFICE_AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Office");
 }
 
@@ -409,7 +410,7 @@ test("switching views sends no agent request (PB-4, recorded calls)", async ({
     office: { agents: OFFICE_AGENTS, projects: PROJECTS },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Office");
 
   const agentRequests = async () =>
@@ -421,8 +422,8 @@ test("switching views sends no agent request (PB-4, recorded calls)", async ({
     );
 
   const before = await agentRequests();
-  await openView(page, "Agents");
-  await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+  await openView(page, "Organization");
+  await expect(organizationTree(page)).toBeVisible();
   await openView(page, "Office");
   await expect(
     page.getByRole("region", { name: "Office building" }),
@@ -452,7 +453,7 @@ test("the empty office says so and the shell returns to the panel", async ({
     office: { agents: [], projects: [] },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Office");
 
   await expect(
@@ -467,7 +468,7 @@ test("the empty office says so and the shell returns to the panel", async ({
 
   await expectNoSeriousViolationsAtBothWidths(page);
 
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("heading", { name: "The office is empty" }),
   ).toBeVisible();
@@ -633,11 +634,11 @@ test("view switches write last_view with the view field, throttled", async ({
       agent_tab: "terminal",
     });
 
-  // Back to the Agents view: the newest write carries view "agents".
-  await openView(page, "Agents");
+  // Back to the Organization view: the newest write carries view "organization".
+  await openView(page, "Organization");
   await expect
     .poll(async () => (await writes()).at(-1))
-    .toMatchObject({ view: "agents" });
+    .toMatchObject({ view: "organization" });
 
   // One step each way, so at most a handful of writes ever go out (D6's
   // at-most-once-per-second throttle; the whole test runs in well under 1s
@@ -659,7 +660,7 @@ test("100 agents in 10 projects: the scene opens and answers a find-and-open (SC
   // The plan (T5 d) measures at 360 width.
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   // At 360 the navigation is a drawer that closes after a choice.
   await page.getByRole("button", { name: "Navigation", exact: true }).click();
   await expect(navigationRow(page, "Office")).toBeVisible();
@@ -782,7 +783,7 @@ test.describe("a desk opens the agent in the agent region (0031/FR-004)", () => 
       },
     });
     await page.goto("/");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await openView(page, "Office");
 
     await desks(page).filter({ hasText: "Ada" }).click();
@@ -814,20 +815,16 @@ test.describe("T4: return and restore", () => {
       office: { agents: OFFICE_AGENTS, projects: PROJECTS },
     });
     await page.goto("/");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
 
     for (let trial = 0; trial < 20; trial += 1) {
       // Alternate the project and the agent inside it (SC-006's mixed runs).
-      const [projectLabel, rowName] =
-        trial % 2 === 0
-          ? ["Site", "Ada, project Site, working"]
-          : ["Api", "Cy, project Api, waiting for input"];
+      const [projectLabel, agentName] =
+        trial % 2 === 0 ? ["Site", "Ada"] : ["Api", "Cy"];
       await chooseOption(page.getByLabel("Project", { exact: true }), {
         label: projectLabel,
       });
-      const row = page
-        .getByRole("region", { name: "Agents" })
-        .getByRole("button", { name: rowName });
+      const row = agentTreeRow(page, agentName);
       await row.click();
 
       await openView(page, "Office");
@@ -835,10 +832,8 @@ test.describe("T4: return and restore", () => {
         page.getByRole("region", { name: "Office building" }),
       ).toBeVisible();
 
-      await openView(page, "Agents");
-      await expect(
-        page.getByRole("region", { name: "Agents" }).getByRole("table"),
-      ).toBeVisible();
+      await openView(page, "Organization");
+      await expect(organizationTree(page)).toBeVisible();
 
       // The panel's choice and selection are exactly the scene-open ones.
       expect(
@@ -846,11 +841,10 @@ test.describe("T4: return and restore", () => {
           .getByLabel("Project", { exact: true })
           .getAttribute("data-value"),
       ).toBe(projectLabel === "Site" ? "project-site" : "project-api");
-      await expect(
-        page
-          .getByRole("region", { name: "Agents" })
-          .getByRole("button", { name: rowName }),
-      ).toHaveAttribute("aria-current", "true");
+      await expect(agentTreeRow(page, agentName)).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
     }
   });
 
@@ -875,7 +869,7 @@ test.describe("T4: return and restore", () => {
     await expect(
       page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
-    await expect(page.getByRole("region", { name: "Agents" })).toHaveCount(0);
+    await expect(organizationTree(page)).toHaveCount(0);
   });
 
   test("a switch after a scene restore writes the new view", async ({
@@ -899,8 +893,10 @@ test.describe("T4: return and restore", () => {
       page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
 
-    await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await openView(page, "Organization");
+    await expect(
+      page.getByRole("heading", { name: "Organization", level: 1 }),
+    ).toBeVisible();
     await expect
       .poll(() =>
         page.evaluate(() => {
@@ -910,7 +906,7 @@ test.describe("T4: return and restore", () => {
             : JSON.parse(String(writes.at(-1)?.value));
         }),
       )
-      .toMatchObject({ view: "agents" });
+      .toMatchObject({ view: "organization" });
   });
 
   for (const { tab, isRead } of [
@@ -1035,8 +1031,8 @@ test.describe("T4: return and restore", () => {
       }),
     );
     await expect(desks(page).filter({ hasText: "Ada" })).toHaveCount(0);
-    await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await openView(page, "Organization");
+    await expect(organizationTree(page)).toBeVisible();
     await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
 
     expect(await readAgentIds(page)).toEqual([]);
@@ -1077,8 +1073,8 @@ test.describe("T4: return and restore", () => {
     );
     await expect.poll(() => readAgentIds(page)).toEqual(["agent-cy"]);
 
-    await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await openView(page, "Organization");
+    await expect(organizationTree(page)).toBeVisible();
     await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
 
     // No read for Ada, whose Details tab showed before the tap.
@@ -1244,7 +1240,7 @@ test.describe("T4: return and restore", () => {
     await expect(
       page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
-    expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
+    expect(await organizationTree(page).count()).toBe(0);
     // The restore of the stored project and agent is 0003's reader; this
     // branch proves only the view: the scene opens.
   });
@@ -1268,7 +1264,7 @@ test.describe("T4: return and restore", () => {
     await expect(
       page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
-    expect(await page.getByRole("region", { name: "Agents" }).count()).toBe(0);
+    expect(await organizationTree(page).count()).toBe(0);
   });
 
   test("last_view follows the selected agent and its tab, in either view", async ({
@@ -1279,7 +1275,7 @@ test.describe("T4: return and restore", () => {
       office: { agents: OFFICE_AGENTS, projects: PROJECTS },
     });
     await page.goto("/");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     const lastWrite = async () =>
       page.evaluate(() => {
         const writes = window.__mockCore.calls.filter(
@@ -1303,11 +1299,11 @@ test.describe("T4: return and restore", () => {
       agent_tab: "terminal",
     });
 
-    // The Details tab shows, and the Agents view keeps the same agent.
+    // The Details tab shows, and the Organization view keeps the same agent.
     await openAgentTab(page, "Details");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await expect.poll(lastWrite).toMatchObject({
-      view: "agents",
+      view: "organization",
       agent: "agent-cy",
       terminal_open: false,
       agent_tab: "details",
@@ -1352,21 +1348,25 @@ test.describe("T4: return and restore", () => {
           ) as Array<{ args: { fields?: { value?: string } } }>
         ).map((call) => JSON.parse(String(call.args.fields?.value))),
       );
-    await openView(page, "Agents");
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await openView(page, "Organization");
+    await expect(
+      page.getByRole("heading", { name: "Organization", level: 1 }),
+    ).toBeVisible();
     await expect
       .poll(async () => (await writes()).at(-1))
-      .toMatchObject({ view: "agents" });
+      .toMatchObject({ view: "organization" });
 
     // Once the delayed answer lands, the user's view still stands.
     await page.waitForTimeout(3_500);
-    await expect(page.getByRole("region", { name: "Agents" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Organization", level: 1 }),
+    ).toBeVisible();
     expect(
       await page.getByRole("region", { name: "Office building" }).count(),
     ).toBe(0);
     await expect
       .poll(async () => (await writes()).at(-1))
-      .toMatchObject({ view: "agents" });
+      .toMatchObject({ view: "organization" });
   });
 
   test("a scene round trip during the restore read starts no second restore", async ({
@@ -1394,11 +1394,12 @@ test.describe("T4: return and restore", () => {
     await expect(
       page.getByRole("region", { name: "Office building" }),
     ).toBeVisible();
-    await openView(page, "Agents");
+    await openView(page, "Organization");
 
-    await expect(
-      page.getByRole("button", { name: "Bo, project Site, stopped" }),
-    ).toHaveAttribute("aria-current", "true");
+    await expect(agentTreeRow(page, "Bo")).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     const reads = () =>
       page.evaluate(
         () =>
@@ -1478,8 +1479,8 @@ test.describe("T4: return and restore", () => {
     ).toBeVisible();
 
     // A later switch is recorded, and no second restore starts.
-    await openView(page, "Agents");
-    await expect.poll(lastWrite).toMatchObject({ view: "agents" });
+    await openView(page, "Organization");
+    await expect.poll(lastWrite).toMatchObject({ view: "organization" });
     expect(await lastViewReads()).toBe(1);
   });
 });

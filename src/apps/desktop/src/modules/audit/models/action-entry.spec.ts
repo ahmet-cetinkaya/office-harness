@@ -71,6 +71,20 @@ describe("definition change entries (0037)", () => {
   });
 });
 
+describe("place change entries (0040)", () => {
+  test("a change of team, role, or parent reads as text with a Detail line", () => {
+    expect(actionText("place_change")).toBe("Changed the place");
+    const moved = {
+      ...entry(1),
+      action: "place_change",
+      detail: "team: Web -> API; role: member -> member; parent: Bo -> Eve",
+    };
+    expect(detailText(moved)).toBe(
+      "Detail: team: Web -> API; role: member -> member; parent: Bo -> Eve",
+    );
+  });
+});
+
 describe("sweep entries", () => {
   const LEFTOVER_DETAIL =
     "identity 12: ended by force: pid 4242, session s1, node server.js";

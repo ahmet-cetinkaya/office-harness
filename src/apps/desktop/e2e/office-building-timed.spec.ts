@@ -18,7 +18,7 @@ import {
 } from "./support/building-fixtures";
 import { openView } from "./support/navigation";
 import {
-  agentsList,
+  agentTreeRow,
   ITEM_UPDATE_BUDGET_MS,
   officeScene,
   openWindow,
@@ -42,7 +42,7 @@ test("0005/SC-001: from the Agents view, one of 12 agents is found and opened in
 }) => {
   const { agents, hierarchy } = company(TWELVE_AGENTS);
   await openWindow(page, { agents, projects: [], hierarchy });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 
   const startedAt = Date.now();
   await openView(page, "Office");
@@ -141,13 +141,11 @@ test("0005/SC-003: the Office and Agents views show the same status and last lin
       ).toContainText(line);
     }
 
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     for (let index = 0; index < AGENT_COUNT; index += 1) {
-      const row = agentsList(page).locator(
-        `button[data-agent-id="${agentId(index)}"]`,
-      );
+      const row = agentTreeRow(page, agentName(index));
       await expect(row).toHaveAccessibleName(
-        new RegExp(`, ${word}.*, round ${round} agent ${index}$`),
+        new RegExp(`, ${word}.*, round ${round} agent ${index}(?:,|$)`),
       );
       samples += 1;
     }
@@ -166,7 +164,7 @@ test("0005/SC-004: 100 agents in 10 teams show in under 2 seconds, and one is fo
   });
   expect(agents).toHaveLength(100);
   await openWindow(page, { agents, projects: [], hierarchy });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 
   // The clock runs in the page, so the test's own round trips do not count.
   const showMs = await page.evaluate(async (deskCount) => {

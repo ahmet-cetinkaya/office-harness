@@ -22,7 +22,7 @@ function harness() {
   const writer = createLastViewWriter(client as never, () => clock);
   const view = (
     overrides: Partial<{
-      view: "agents" | "office";
+      view: "organization" | "office";
       agent_tab: "terminal" | "files";
       terminal_open: boolean;
     }> = {},
@@ -59,7 +59,7 @@ describe("last-view writer", () => {
     const { writer, recorded, view, advance } = harness();
     writer.write(view());
     advance(200);
-    writer.write(view({ view: "agents" }));
+    writer.write(view({ view: "organization" }));
     expect(recorded).toHaveLength(1);
     expect(JSON.parse(recorded[0].value).view).toBe("office");
   });
@@ -68,7 +68,7 @@ describe("last-view writer", () => {
     const { writer, recorded, view, advance } = harness();
     writer.write(view({ view: "office" }));
     advance(400);
-    writer.write(view({ view: "agents" }));
+    writer.write(view({ view: "organization" }));
     advance(400);
     writer.write(view({ view: "office" }));
     writer.close();
@@ -79,12 +79,12 @@ describe("last-view writer", () => {
   test("close sends a held write at once and clears the hold", () => {
     const { writer, recorded, view } = harness();
     writer.write(view({ view: "office" }));
-    writer.write(view({ view: "agents" }));
+    writer.write(view({ view: "organization" }));
     writer.close();
     expect(recorded).toHaveLength(2);
-    expect(JSON.parse(recorded[1].value).view).toBe("agents");
+    expect(JSON.parse(recorded[1].value).view).toBe("organization");
     // After close the throttle window restarts from the flush.
-    writer.write(view({ view: "agents" }));
+    writer.write(view({ view: "organization" }));
     expect(recorded).toHaveLength(2);
   });
 
@@ -92,8 +92,8 @@ describe("last-view writer", () => {
     const { writer, recorded, view, advance } = harness();
     writer.write(view());
     advance(1_000);
-    writer.write(view({ view: "agents" }));
+    writer.write(view({ view: "organization" }));
     expect(recorded).toHaveLength(2);
-    expect(JSON.parse(recorded[1].value).view).toBe("agents");
+    expect(JSON.parse(recorded[1].value).view).toBe("organization");
   });
 });

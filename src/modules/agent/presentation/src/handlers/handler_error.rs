@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use wire::ErrorCode;
 
 /// A failed request: the wire code, a message that names the field or entry,
+/// the failing fields of an `invalid` answer when the request names them,
 /// and the disk failure text when the disk is at fault.
 #[derive(Debug, PartialEq, Eq)]
 pub struct HandlerError {

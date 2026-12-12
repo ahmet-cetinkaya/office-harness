@@ -546,6 +546,42 @@ async fn an_agent_connection_asking_for_a_hold_is_refused_as_not_allowed() {
 }
 
 #[tokio::test]
+async fn an_agent_connection_asking_to_change_a_place_or_a_name_is_refused_and_recorded() {
+    let mut setup = setup().await;
+    let member = setup.member.clone();
+    let requests = [
+        ("agent.move", json!({"agent_id": member, "team_id": null})),
+        ("team.move", json!({"team_id": member, "project_id": null})),
+        (
+            "team.change_lead",
+            json!({"team_id": member, "new_lead_id": member}),
+        ),
+        ("team.delete", json!({"team_id": member})),
+        ("team.rename", json!({"team_id": member, "name": "New"})),
+        (
+            "project.rename",
+            json!({"project_id": member, "name": "New"}),
+        ),
+    ];
+
+    for (kind, request) in &requests {
+        let answer = setup.call(kind, request).await;
+        assert!(
+            refusal_message(&answer).contains("an agent may only create, start, stop"),
+            "{kind}: {answer}"
+        );
+    }
+    let lead = setup.lead.clone();
+    let recorded = setup
+        .actions_of(&lead)
+        .await
+        .iter()
+        .filter(|entry| entry["action"] == "refused")
+        .count();
+    assert_eq!(recorded, requests.len());
+}
+
+#[tokio::test]
 async fn a_hold_set_before_a_restart_still_refuses_every_agent_action_after_it() {
     let mut setup = setup().await;
     let held = setup.ask("hold.set", json!({})).await;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  reasonText,
   toCoreRequestError,
   type CoreClient,
   type ServerEvent,
@@ -17,9 +18,13 @@ import {
 } from "../../agent";
 import { EMPTY_TREE, type HierarchyTree } from "../models/hierarchy";
 import { placeOf, type CreatePlace } from "../models/placement";
+import type { PlaceChangeResult } from "../models/place-change";
 import {
   createHierarchyService,
+  type AgentMove,
+  type LeadChange,
   type NewTeam,
+  type TeamMove,
 } from "../services/hierarchy-service";
 
 export interface HierarchySnapshot {
@@ -42,6 +47,12 @@ const EVENT_TREE_CHANGED = "hierarchy.changed";
 /** A form's refusal, or null when the request went through. */
 export type FailureText = string | null;
 
+/** A change of place that was done, with its holds, or the office's reason
+ * for refusing it (0040/FR-006). */
+export type PlaceChangeOutcome =
+  | { kind: "done"; result: PlaceChangeResult }
+  | { kind: "refused"; reason: string };
+
 /**
  * Owns the tree snapshot and the create flows. It reads `hierarchy.tree` and
  * reads it again on `hierarchy.changed`, so agents that other clients or
@@ -55,6 +66,8 @@ export function createHierarchyController(client: CoreClient) {
   // Reloads can overlap when events arrive while a read is still out; the
   // counter tells which read is the newest, and only it may publish.
   let newestRead = 0;
+  // The newest read, so a change can wait until the tree that shows has it.
+  let newestLoad: Promise<void> = Promise.resolve();
 
   function publish(changes: Partial<HierarchySnapshot>): void {
     snapshot = { ...snapshot, ...changes };
@@ -65,7 +78,12 @@ export function createHierarchyController(client: CoreClient) {
     return toCoreRequestError(rejection).message || REQUEST_FAILED;
   }
 
-  async function load(): Promise<void> {
+  function load(): Promise<void> {
+    newestLoad = read();
+    return newestLoad;
+  }
+
+  async function read(): Promise<void> {
     const readId = ++newestRead;
     try {
       const tree = await service.fetchTree();
@@ -77,14 +95,38 @@ export function createHierarchyController(client: CoreClient) {
     }
   }
 
+  /** The reason a name field shows: the rule the name broke (0040/FR-005). */
+  function describeName(rejection: unknown): string {
+    return reasonText(toCoreRequestError(rejection)) || REQUEST_FAILED;
+  }
+
   /** Runs one form request, which shows the failure itself (FR-003). */
-  async function submit(work: () => Promise<unknown>): Promise<FailureText> {
+  async function submit(
+    work: () => Promise<unknown>,
+    explain: (rejection: unknown) => string = describe,
+  ): Promise<FailureText> {
     try {
       await work();
       return null;
     } catch (rejection) {
-      return describe(rejection);
+      return explain(rejection);
     }
+  }
+
+  async function changePlace(
+    work: () => Promise<PlaceChangeResult>,
+  ): Promise<PlaceChangeOutcome> {
+    let result: PlaceChangeResult;
+    try {
+      result = await work();
+    } catch (rejection) {
+      return { kind: "refused", reason: describe(rejection) };
+    }
+    // The window moves focus to the changed row, so the tree it shows must
+    // hold the change; a read that the change's event started may be newer.
+    await load();
+    await newestLoad;
+    return { kind: "done", result };
   }
 
   function handleEvent(event: ServerEvent): void {
@@ -138,6 +180,33 @@ export function createHierarchyController(client: CoreClient) {
     /** Creates a team with its lead, in one request (FR-002). */
     createTeam: (input: NewTeam): Promise<FailureText> =>
       submit(() => service.createTeam(input)),
+
+    /** Renames a team from its inline field (0040/FR-005). */
+    renameTeam: (
+      teamId: string,
+      name: string,
+      expectedName: string,
+    ): Promise<FailureText> =>
+      submit(
+        () => service.renameTeam(teamId, name, expectedName),
+        describeName,
+      ),
+
+    /** Deletes a team after its question (0040/FR-007). */
+    deleteTeam: (teamId: string): Promise<PlaceChangeOutcome> =>
+      changePlace(() => service.deleteTeam(teamId)),
+
+    /** Moves a member or an agent without a role (0040/FR-006). */
+    moveAgent: (move: AgentMove): Promise<PlaceChangeOutcome> =>
+      changePlace(() => service.moveAgent(move)),
+
+    /** Moves a team to a project or No project (0040/FR-006). */
+    moveTeam: (move: TeamMove): Promise<PlaceChangeOutcome> =>
+      changePlace(() => service.moveTeam(move)),
+
+    /** Gives a team a new lead (0040/FR-006). */
+    changeLead: (change: LeadChange): Promise<PlaceChangeOutcome> =>
+      changePlace(() => service.changeLead(change)),
 
     /** The agents that sit below this one (FR-006, FR-007). */
     countDescendants: (agentId: string): Promise<number> =>

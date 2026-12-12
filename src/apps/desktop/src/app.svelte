@@ -16,10 +16,9 @@
     createPanelStore,
     effectiveChoice,
     NeedsYouView,
-    PanelView,
     SettingsView,
   } from "./modules/panel";
-  import { isActive, type Agent } from "./modules/agent";
+  import { ConfirmDialog, isActive, type Agent } from "./modules/agent";
   import { INITIAL_NEEDS_YOU } from "./modules/needs-you";
   import { BoardAnnouncer, BoardView, INITIAL_BOARD } from "./modules/board";
   import {
@@ -28,18 +27,14 @@
     opensSchedules,
     rowText,
   } from "./modules/notification";
+  import { OrganizationView, type SelectedPlace } from "./modules/organization";
   import { SchedulesView } from "./modules/schedule";
   import { TempsView } from "./modules/temps";
   import {
     createHierarchyController,
-    HierarchyView,
     INITIAL_HIERARCHY,
   } from "./modules/hierarchy";
-  import {
-    CreateFromTemplateDialog,
-    INITIAL_TEMPLATES,
-    TemplatesView,
-  } from "./modules/template";
+  import { TemplatesView } from "./modules/template";
   import { createAgentActions } from "./shell/agent-actions";
   import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
@@ -157,12 +152,29 @@
     panel.notifications.subscribe((next) => (notificationSnapshot = next)),
   );
 
-  // The create-from-template dialog opens beside the hierarchy's create
-  // buttons (0009 D8). The controllers' snapshots are plain values, so each
-  // subscribes into runes state.
-  let isCreatingFromTemplate = $state(false);
-  let templateSnapshot = $state(INITIAL_TEMPLATES);
-  $effect(() => panel.templates.subscribe((next) => (templateSnapshot = next)));
+  // A project or a team waits here while the window asks whether unsaved
+  // settings of the selected agent may go (0040 US2 scenario 5).
+  let pendingPlace = $state<SelectedPlace | null>(null);
+  const unsavedAgentName = $derived(
+    panel.office.snapshot.agents.find(
+      (agent) => agent.id === windowStore.state.selectedAgentId,
+    )?.name ?? "the agent",
+  );
+
+  function selectPlace(place: SelectedPlace): void {
+    if (windowStore.state.hasUnsavedSettings) {
+      pendingPlace = place;
+      return;
+    }
+    windowStore.selectPlace(place);
+  }
+
+  function discardSettingsAndSelectPlace(): void {
+    if (pendingPlace === null) return;
+    const place = pendingPlace;
+    pendingPlace = null;
+    windowStore.selectPlace(place);
+  }
   let treeSnapshot = $state(INITIAL_HIERARCHY);
   $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
   // The board's notice and live region sit here, outside the board view, so
@@ -250,7 +262,7 @@
     } else if (row.agent_id !== null && isKnownAgent(row.agent_id)) {
       // The view shows the middle region, so the agent opens after it and
       // keeps the one-region layout on the agent (0033/FR-004).
-      windowStore.openView("agents");
+      windowStore.openView("organization");
       actions.open(row.agent_id);
     }
   }
@@ -295,12 +307,20 @@
       onannounce={announce}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
-  {:else if shownView === "agents"}
-    <PanelView
+  {:else if shownView === "organization"}
+    <OrganizationView
       store={panel}
       {hierarchy}
+      needsYouItems={needsYouSnapshot.items}
+      {character}
+      selectedAgentId={windowStore.state.selectedAgentId}
+      selectedPlace={windowStore.state.selectedPlace}
+      statusFilter={windowStore.state.statusFilter}
+      onstatusfilter={windowStore.setStatusFilter}
       onopen={openFrom("row")}
       onselect={actions.select}
+      onselectplace={selectPlace}
+      onannounce={announce}
       bind:searchText={() => windowStore.state.search, windowStore.setSearch}
     />
   {:else}
@@ -322,16 +342,6 @@
           onopen={openFrom("needs-you-item")}
           {character}
           {shortWait}
-        />
-      {:else if shownView === "team"}
-        <HierarchyView
-          controller={hierarchy}
-          agents={panel.office.snapshot.agents}
-          projects={panel.office.snapshot.projects}
-          selectedAgentId={panel.office.snapshot.selectedAgentId}
-          onselect={actions.select}
-          {character}
-          oncreatefromtemplate={() => (isCreatingFromTemplate = true)}
         />
       {:else if shownView === "templates"}
         <TemplatesView controller={panel.templates} />
@@ -373,14 +383,16 @@
       <LoginStartPanel {client} />
     {/snippet}
   </Window>
-  {#if isCreatingFromTemplate}
-    <CreateFromTemplateDialog
-      controller={panel.templates}
-      templates={templateSnapshot.templates}
-      tree={treeSnapshot.tree}
-      agents={panel.office.snapshot.agents}
-      projects={panel.office.snapshot.projects}
-      onclose={() => (isCreatingFromTemplate = false)}
+  {#if pendingPlace !== null}
+    <ConfirmDialog
+      text={{
+        title: "Discard changes?",
+        body: `The settings of ${unsavedAgentName} have changes that are not saved.`,
+        confirmLabel: "Discard changes",
+        isDestructive: true,
+      }}
+      onconfirm={discardSettingsAndSelectPlace}
+      oncancel={() => (pendingPlace = null)}
     />
   {/if}
 {:else}

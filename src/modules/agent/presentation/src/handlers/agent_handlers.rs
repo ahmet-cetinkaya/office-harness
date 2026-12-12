@@ -12,6 +12,9 @@ use agent_application::commands::create_project::{
 };
 use agent_application::commands::delete_agent::{DeleteAgentHandler, DeleteWorktrees};
 use agent_application::commands::delete_project::DeleteProjectHandler;
+use agent_application::commands::rename_project::{
+    RenameProjectHandler, RenameProjectRequest as RenameProject, RenameRefusal,
+};
 use agent_application::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
 use agent_application::commands::set_office_additions::SetOfficeAdditionsHandler;
 use agent_application::commands::set_setting::SetSettingHandler;
@@ -43,9 +46,9 @@ use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
     AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
     DeleteAgentRequest, FilesCommitRequest, FilesDiffRequest, FilesHistoryRequest,
-    FilesListRequest, FilesReadRequest, ProjectIdRequest, ResumeAgentRequest, RolePlacement,
-    SessionIdRequest, SettingKeyRequest, SettingRequest, SleepAgentRequest, TaskTextRequest,
-    WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
+    FilesListRequest, FilesReadRequest, ProjectIdRequest, RenameProjectBody, ResumeAgentRequest,
+    RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest, SleepAgentRequest,
+    TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
@@ -57,6 +60,7 @@ use crate::mappings::{
 
 const PROJECT_CREATED: &str = "created";
 const PROJECT_DELETED: &str = "deleted";
+const PROJECT_RENAMED: &str = "renamed";
 
 /// The host sends every request whose type starts with one of these to
 /// `AgentHandlers`, except `agent.actions`.
@@ -81,6 +85,7 @@ pub struct AgentUseCases {
     pub list_agents: ListAgentsHandler,
     pub create_project: CreateProjectHandler,
     pub delete_project: DeleteProjectHandler,
+    pub rename_project: RenameProjectHandler,
     pub list_projects: ListProjectsHandler,
     pub set_setting: SetSettingHandler,
     pub get_settings: GetSettingsHandler,
@@ -214,6 +219,7 @@ impl AgentHandlers {
             "project.list" => self.list_projects(),
             "project.create" => self.create_project(request),
             "project.delete" => self.delete_project(request),
+            "project.rename" => self.rename_project(request),
             "agent.list" => self.list_agents(),
             "agent.create" => self.create_agent(request),
             "agent.delete" => self.delete_agent(request),
@@ -266,6 +272,22 @@ impl AgentHandlers {
         let project_id: ProjectId = parse_id("project_id", &body.project_id)?;
         self.use_cases.delete_project.handle(project_id)?;
         Ok(Success::done().with_event(project_changed_event(PROJECT_DELETED, project_id)))
+    }
+
+    fn rename_project(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = RenameProjectBody::read(&request.fields).map_err(HandlerError::invalid)?;
+        let project_id: ProjectId = parse_id("project_id", &body.project_id)?;
+        let project = self
+            .use_cases
+            .rename_project
+            .handle(&RenameProject {
+                project_id,
+                name: body.name,
+                expected_name: body.expected_name,
+            })
+            .map_err(rename_refusal)?;
+        Ok(Success::result(project_json(&project))
+            .with_event(project_changed_event(PROJECT_RENAMED, project.id)))
     }
 
     fn list_agents(&self) -> Result<Success, HandlerError> {
@@ -485,7 +507,11 @@ impl AgentHandlers {
         let body = DefinitionRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
         let change = body.change().map_err(HandlerError::invalid)?;
-        let saved = self.use_cases.update_definition.handle(agent_id, &change)?;
+        let saved = self.use_cases.update_definition.handle_if_named(
+            agent_id,
+            &change,
+            body.expected_name.as_deref(),
+        )?;
         let success = Success::result(agent_json(&saved.agent));
         if saved.changed.is_empty() {
             return Ok(success);
@@ -646,6 +672,23 @@ fn new_temp(body: &CreateAgentRequest) -> Option<NewTemp> {
 fn parse_id<T: std::str::FromStr>(field: &str, text: &str) -> Result<T, HandlerError> {
     text.parse()
         .map_err(|_| HandlerError::invalid(format!("{field} is not a valid identifier: {text}")))
+}
+
+/// A broken name rule answers `invalid` with the failing field (0040
+/// contract); a stale name answers `conflict` with the current name.
+fn rename_refusal(refusal: RenameRefusal) -> HandlerError {
+    match refusal {
+        RenameRefusal::Name { rule, message } => HandlerError {
+            fields: Some(serde_json::json!([
+                { "field": "name", "rule": rule.as_str(), "message": message }
+            ])),
+            ..HandlerError::invalid(message)
+        },
+        RenameRefusal::Stale { .. } => {
+            HandlerError::with_code(wire::ErrorCode::Conflict, refusal.to_string())
+        }
+        RenameRefusal::Other(error) => error.into(),
+    }
 }
 
 #[cfg(test)]

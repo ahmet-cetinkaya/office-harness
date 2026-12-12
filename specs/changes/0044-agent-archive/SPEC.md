@@ -15,7 +15,7 @@ Today a delete of an agent stops it and removes it for good: its row, its sessio
 
 ## Context
 
-- This change extends the capability `server-and-terminal` ([living spec](../../server-and-terminal/SPEC.md)), which owns create, start, stop, and delete of an agent (0001/FR-012). It also modifies 0002/SC-005 of [Agent hierarchy and directives](../../agent-hierarchy/SPEC.md), and 0040/FR-001 and 0040/FR-007 of the [Organization view](../0040-organization-screen/SPEC.md). 0002/FR-006 keeps its text: it now applies to the permanent delete of FR-007.
+- This change extends the capability `server-and-terminal` ([living spec](../../server-and-terminal/SPEC.md)), which owns create, start, stop, and delete of an agent (0001/FR-012). It also modifies 0002/SC-005 of [Agent hierarchy and directives](../../agent-hierarchy/SPEC.md), and 0040/FR-001 and 0040/FR-007 of the [Organization view](../archive/0040-organization-screen/SPEC.md). 0002/FR-006 keeps its text: it now applies to the permanent delete of FR-007.
 - This change builds on 0040 (the Organization view). 0040 is not shipped yet. This change ships after it, and its ship step waits for 0040 (spec contract, Requirement IDs). If 0040 changes before it ships, this spec follows its final text.
 - What a delete does today, in short (all of it stays true for the permanent delete of FR-007):
   - The office stops the agent if it runs, with the grace of a normal stop. A stop that fails keeps the agent.

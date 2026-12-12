@@ -2471,3 +2471,32 @@ async fn the_four_agent_schedule_requests_type_nothing_into_any_terminal() {
     }
     office.serving.stop().await;
 }
+
+#[tokio::test]
+async fn a_move_of_the_target_to_another_team_switches_off_the_schedule_its_old_lead_made() {
+    let (office, _time) = timed_office().await;
+    let mut fixture = fixture_on(office).await;
+    let made = made_by(&fixture.lead, "follows", &fixture.member_id).await;
+    let notices_before = schedule_notices(&mut fixture.client).await.len();
+    let tree = fixture.client.ask("hierarchy.tree", json!({})).await;
+
+    let moved = fixture
+        .client
+        .ask(
+            "agent.move",
+            json!({"agent_id": fixture.member_id, "team_id": team_named(&tree, "Another Team"),
+                   "expected_team_id": team_named(&tree, "The Team"), "expected_role": "member"}),
+        )
+        .await;
+    assert_eq!(moved["ok"], true, "{moved}");
+
+    assert_all_switched_off(
+        &mut fixture.client,
+        &[made],
+        "out_of_subtree",
+        OUT_OF_SUBTREE_NOTICE,
+        notices_before,
+    )
+    .await;
+    fixture.office.serving.stop().await;
+}

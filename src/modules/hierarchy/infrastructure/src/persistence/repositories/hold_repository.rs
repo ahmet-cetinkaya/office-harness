@@ -44,6 +44,30 @@ fn scope_text(scope: HoldScope) -> String {
     }
 }
 
+/// Saves one hold, replacing a stored hold of the same scope. A change of
+/// place calls it inside its own transaction (0040 D5).
+///
+/// # Errors
+/// A SQLite error.
+pub fn write_hold(connection: &Connection, hold: &Hold) -> rusqlite::Result<()> {
+    let set_by = match hold.set_by {
+        HoldSetter::User => USER_SETTER,
+        HoldSetter::Office => OFFICE_SETTER,
+    };
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO hierarchy_holds (scope, set_by, reason, since) \
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                scope_text(hold.scope),
+                set_by,
+                hold.reason,
+                hold.since.as_unix_millis()
+            ],
+        )
+        .map(|_| ())
+}
+
 fn read_hold(row: &Row<'_>) -> rusqlite::Result<Hold> {
     let scope: String = row.get(0)?;
     let set_by: String = row.get(1)?;
@@ -76,24 +100,7 @@ impl HoldStore for HoldRepository {
     }
 
     fn save_hold(&self, hold: &Hold) -> Result<(), HierarchyApplicationError> {
-        let set_by = match hold.set_by {
-            HoldSetter::User => USER_SETTER,
-            HoldSetter::Office => OFFICE_SETTER,
-        };
-        self.locked(|connection| {
-            connection
-                .execute(
-                    "INSERT OR REPLACE INTO hierarchy_holds (scope, set_by, reason, since) \
-                     VALUES (?1, ?2, ?3, ?4)",
-                    params![
-                        scope_text(hold.scope),
-                        set_by,
-                        hold.reason,
-                        hold.since.as_unix_millis()
-                    ],
-                )
-                .map(|_| ())
-        })
+        self.locked(|connection| write_hold(connection, hold))
     }
 
     fn delete_hold(&self, scope: HoldScope) -> Result<(), HierarchyApplicationError> {

@@ -34,6 +34,16 @@ pub enum HierarchyError {
     LeadsAnotherTeam,
     #[error("the parent is not an agent of the office")]
     ParentNotFound,
+    #[error("the agent does not exist: {name}")]
+    AgentNotFound { name: String },
+    #[error("the agent cannot be moved: {name} ({reason})")]
+    NotMovable { name: String, reason: &'static str },
+    #[error("the agent cannot be a lead: {name}")]
+    NoSuchLeadCandidate { name: String },
+    #[error("the agent is already at this place")]
+    CurrentPlace,
+    #[error("the team is already at this project")]
+    SameProject,
     /// `parent` is the role the chosen parent holds now, `None` for an agent
     /// outside the hierarchy; `allowed` lists the roles that may sit under it.
     #[error("a {child} cannot sit under {}; allowed under it: {allowed}", parent_text(*.parent))]

@@ -2,6 +2,7 @@
 
 import {
   fieldFailures,
+  reasonText,
   toCoreRequestError,
   type CoreClient,
   type FieldFailure,
@@ -227,14 +228,22 @@ export function createOfficeController(
     }
   }
 
+  /** The reason a name field shows: the rule the name broke (0040/FR-005). */
+  function describeName(rejection: unknown): string {
+    return reasonText(toCoreRequestError(rejection)) || REQUEST_FAILED;
+  }
+
   /** Runs one request for a form, which shows the failure itself. */
-  async function submit(work: () => Promise<void>): Promise<FailureText> {
+  async function submit(
+    work: () => Promise<void>,
+    explain: (rejection: unknown) => string = describe,
+  ): Promise<FailureText> {
     update({ isBusy: true, notice: null });
     try {
       await work();
       return null;
     } catch (rejection) {
-      return describe(rejection);
+      return explain(rejection);
     } finally {
       update({ isBusy: false });
     }
@@ -410,6 +419,36 @@ export function createOfficeController(
         );
         if (!isListed) update({ projects: [...snapshot.projects, project] });
       }),
+
+    /** Renames a project from its inline field (0040/FR-005). */
+    renameProject: (
+      projectId: string,
+      name: string,
+      expectedName: string,
+    ): Promise<FailureText> =>
+      submit(async () => {
+        const renamed = await service.renameProject(
+          projectId,
+          name,
+          expectedName,
+        );
+        update({
+          projects: snapshot.projects.map((project) =>
+            project.id === renamed.id ? renamed : project,
+          ),
+        });
+      }, describeName),
+
+    /** Renames an agent from its inline field (0040/FR-005). */
+    renameAgent: (
+      agentId: string,
+      name: string,
+      expectedName: string,
+    ): Promise<FailureText> =>
+      submit(async () => {
+        const renamed = await service.renameAgent(agentId, name, expectedName);
+        update({ agents: withDefinition(snapshot.agents, renamed) });
+      }, describeName),
 
     deleteProject: (projectId: string): Promise<void> =>
       perform("The project was not deleted.", async () => {

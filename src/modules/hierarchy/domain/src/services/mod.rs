@@ -3,6 +3,7 @@
 pub mod auto_hold_tracker;
 pub mod call_rules;
 pub mod hold;
+pub mod place_change;
 pub mod rate_limits;
 pub mod rate_windows;
 pub mod report_rules;
@@ -14,6 +15,9 @@ pub use call_rules::{
 };
 pub use hold::{Hold, HoldRefusal, HoldScope, HoldSetter, hold_refusal};
 pub use kernel::visible_text;
+pub use place_change::{
+    KeptHold, PlaceChange, apply_place_change, covered_by, kept_holds, lead_candidates,
+};
 pub use rate_limits::{LimitKind, LimitRefusal, RATE_WINDOW_SECONDS, RateLimits};
 pub use rate_windows::{AgentAction, RateWindows};
 pub use report_rules::{

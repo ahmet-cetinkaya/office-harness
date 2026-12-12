@@ -6,7 +6,6 @@ import {
   agent,
   agentHeading,
   agentRegion,
-  agentsList,
   lastWrittenView,
   officeScene,
   openWindow,
@@ -29,14 +28,14 @@ const OFFICE = {
   board: [],
 };
 
-type BrowseView = "Office" | "Agents";
+type BrowseView = "Office" | "Organization";
 type AgentTabName = "Terminal" | "Details" | "Settings" | "Files";
 
 /** A state to close the app in, and what the app opens with afterwards. */
 interface ClosedState {
   /** The middle view showing when the app closes. */
   shown: BrowseView | "Tasks";
-  /** The last of Office and Agents that showed. */
+  /** The last of Office and Organization that showed. */
   restoredView: BrowseView;
   agentName: string;
   tab: AgentTabName;
@@ -45,8 +44,8 @@ interface ClosedState {
 
 const CLOSED_STATES: ClosedState[] = [
   {
-    shown: "Agents",
-    restoredView: "Agents",
+    shown: "Organization",
+    restoredView: "Organization",
     agentName: "Ada",
     tab: "Details",
     project: ALPHA,
@@ -59,8 +58,8 @@ const CLOSED_STATES: ClosedState[] = [
     project: BETA,
   },
   {
-    shown: "Agents",
-    restoredView: "Agents",
+    shown: "Organization",
+    restoredView: "Organization",
     agentName: "Cy",
     tab: "Files",
     project: null,
@@ -74,15 +73,21 @@ const CLOSED_STATES: ClosedState[] = [
   },
   {
     shown: "Tasks",
-    restoredView: "Agents",
+    restoredView: "Organization",
     agentName: "Bo",
     tab: "Details",
     project: BETA,
   },
 ];
 
-function itemsOf(page: Page, view: BrowseView) {
-  return view === "Office" ? officeScene(page) : agentsList(page);
+/** The control of an agent in the view: a desk, or a row of the tree. */
+function agentControl(page: Page, view: BrowseView, agentName: string) {
+  const name = new RegExp(`^${agentName},`);
+  return view === "Office"
+    ? officeScene(page).getByRole("button", { name })
+    : page
+        .getByRole("tree", { name: "Organization" })
+        .getByRole("treeitem", { name });
 }
 
 /** Puts the window in the state, then waits for the write of the last view. */
@@ -92,9 +97,7 @@ async function leaveInState(page: Page, state: ClosedState): Promise<string> {
   if (state.project !== null) {
     await chooseOption(projectSwitcher(page), { label: state.project.name });
   }
-  const control = itemsOf(page, browse).getByRole("button", {
-    name: new RegExp(`^${state.agentName},`),
-  });
+  const control = agentControl(page, browse, state.agentName);
   await control.focus();
   await page.keyboard.press("Space");
   await openAgentTab(page, state.tab);
@@ -159,7 +162,7 @@ test("0031 edge case: a last view that names a deleted agent selects none and as
     }),
   });
 
-  await expect(shownView(page, "Agents")).toBeVisible();
+  await expect(shownView(page, "Organization")).toBeVisible();
   await expect(
     agentRegion(page).getByText("Select an agent", { exact: false }),
   ).toBeVisible();

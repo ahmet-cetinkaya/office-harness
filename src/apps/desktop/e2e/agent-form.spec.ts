@@ -40,7 +40,7 @@ async function openForm(page: Page, office: OfficeSeed = {}): Promise<Locator> {
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await page.getByRole("button", { name: "New agent", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await dialog.getByLabel("Name", { exact: true }).fill("Ada");

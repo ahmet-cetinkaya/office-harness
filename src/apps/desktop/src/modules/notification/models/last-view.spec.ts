@@ -40,9 +40,11 @@ describe("last view parse", () => {
         }),
       )?.view;
     expect(stored("scene")).toBe("office");
-    expect(stored("panel")).toBe("agents");
+    expect(stored("panel")).toBe("organization");
     expect(stored("office")).toBe("office");
-    expect(stored("agents")).toBe("agents");
+    expect(stored("agents")).toBe("organization");
+    expect(stored("team")).toBe("organization");
+    expect(stored("organization")).toBe("organization");
     expect(stored("galaxy")).toBe("office");
     expect(stored(undefined)).toBe("office");
   });
@@ -92,7 +94,7 @@ describe("last view resolve", () => {
         project: "p-site",
         agent: "agent-ada",
         terminal_open: true,
-        view: "agents",
+        view: "organization",
         agent_tab: "terminal",
       },
       PROJECTS,
@@ -108,7 +110,7 @@ describe("last view resolve", () => {
         project: "p-gone",
         agent: null,
         terminal_open: false,
-        view: "agents",
+        view: "organization",
         agent_tab: "terminal",
       },
       PROJECTS,
@@ -124,7 +126,7 @@ describe("last view resolve", () => {
         project: "p-site",
         agent: "agent-gone",
         terminal_open: true,
-        view: "agents",
+        view: "organization",
         agent_tab: "terminal",
       },
       PROJECTS,
@@ -140,7 +142,7 @@ describe("last view resolve", () => {
         project: "p-api",
         agent: null,
         terminal_open: false,
-        view: "agents",
+        view: "organization",
         agent_tab: "terminal",
       },
       PROJECTS,

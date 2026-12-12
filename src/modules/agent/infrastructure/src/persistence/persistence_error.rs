@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use agent_application::common::errors::ProjectInUse;
 use agent_domain::errors::AgentError;
 use kernel::{AgentIdError, ProjectIdError};
 use rusqlite::ffi::{ErrorCode, SQLITE_CONSTRAINT_UNIQUE};
@@ -11,11 +12,8 @@ pub enum PersistenceError {
     Duplicate { what: String },
     #[error("{what} was not found")]
     NotFound { what: String },
-    #[error("project {project} is still used by the agents {}", .agents.join(", "))]
-    ProjectInUse {
-        project: String,
-        agents: Vec<String>,
-    },
+    #[error(transparent)]
+    ProjectInUse(#[from] ProjectInUse),
     #[error("invalid data: {0}")]
     Invalid(#[from] AgentError),
     #[error("invalid data: {0}")]

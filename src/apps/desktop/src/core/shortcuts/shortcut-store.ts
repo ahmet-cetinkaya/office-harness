@@ -7,6 +7,7 @@ import {
   type ShortcutBinding,
   type ShortcutOverrides,
 } from "./bindings";
+import { shortcutAction } from "./actions";
 import { parseShortcut, sameShortcut } from "./shortcut";
 
 const SHORTCUTS_SETTING = "app_shortcuts";
@@ -49,7 +50,11 @@ export function applyOverrides(overrides: ShortcutOverrides): void {
   store.set(stateOf(overrides));
 }
 
-/** Reads a stored `app_shortcuts` text; a broken text holds no changes. */
+/**
+ * Reads a stored `app_shortcuts` text; a broken text holds no changes. An
+ * action the app no longer has, such as the open agent keys that 0040
+ * removed, is dropped, so the next save does not name it.
+ */
 export function readOverrides(text: string): ShortcutOverrides {
   if (text.trim() === "") return {};
   try {
@@ -63,7 +68,9 @@ export function readOverrides(text: string): ShortcutOverrides {
     }
     return Object.fromEntries(
       Object.entries(parsed).filter(
-        (entry): entry is [string, string] => typeof entry[1] === "string",
+        (entry): entry is [string, string] =>
+          typeof entry[1] === "string" &&
+          shortcutAction(entry[0]) !== undefined,
       ),
     );
   } catch {

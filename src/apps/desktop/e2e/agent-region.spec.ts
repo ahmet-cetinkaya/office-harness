@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { agentTreeRow } from "./support/window-fixtures";
+import { openView } from "./support/navigation";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
@@ -82,8 +84,8 @@ test("a selected agent shows its header, tabs, and terminal", async ({
     agents: [agent()],
     projects: [{ id: "p1", name: "Site", folder: "/work/site" }],
   });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
 
   await expect(
     region(page).getByRole("heading", { name: "Ada", level: 2 }),
@@ -120,8 +122,8 @@ test("the Details tab shows the agent summary line", async ({ page }) => {
     agents: [agent()],
     projects: [{ id: "p1", name: "Site", folder: "/work/site" }],
   });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
   await region(page).getByRole("tab", { name: "Details" }).click();
 
   const line = region(page).getByRole("list", { name: "Agent summary" });
@@ -137,8 +139,8 @@ test("the header is one row and the terminal tab takes most of the region", asyn
     needsYou: [waitingItem("agent-ada")],
     readAgentDelayMs: 4_000,
   });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
   await expect(
     region(page).getByRole("region", { name: "Needs you" }),
   ).toBeVisible();
@@ -165,8 +167,8 @@ test("the tab list moves with the arrow keys and shows each body", async ({
   page,
 }) => {
   await openOffice(page, { agents: [agent()] });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
 
   const terminalTab = region(page).getByRole("tab", { name: "Terminal" });
   await terminalTab.focus();
@@ -191,8 +193,8 @@ test("a long working folder is cut with a sign and read in full", async ({
 }) => {
   const folder = `/work/${"deep/".repeat(20)}ada`;
   await openOffice(page, { agents: [agent({ working_folder: folder })] });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
   await region(page).getByRole("tab", { name: "Details" }).click();
 
   const line = region(page).getByRole("list", { name: "Agent summary" });
@@ -210,8 +212,8 @@ test("an agent that needs the user shows the banner with Dismiss", async ({
     needsYou: [waitingItem("agent-ada")],
     readAgentDelayMs: 4_000,
   });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
 
   const banner = region(page).getByRole("region", { name: "Needs you" });
   await expect(banner).toContainText("waiting");
@@ -244,8 +246,8 @@ test("a stopped agent shows its output with no typing and focus on the region he
     agents: [agent({ id: FRAME_AGENT_ID, status: "stopped" })],
     snapshots: { [FRAME_AGENT_ID]: "last output" },
   });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, stopped/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
 
   await expect(region(page).getByText("The agent is stopped.")).toBeVisible();
   await page.locator(".xterm").scrollIntoViewIfNeeded();
@@ -262,8 +264,8 @@ test("a deleted selected agent shows the text and moves focus to the view headin
   await openOffice(page, {
     agents: [agent(), agent({ id: "agent-bo", name: "Bo" })],
   });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
   await region(page).getByRole("tab", { name: "Details" }).click();
 
   await region(page).getByRole("button", { name: "Delete agent" }).click();
@@ -273,15 +275,17 @@ test("a deleted selected agent shows the text and moves focus to the view headin
     .click();
 
   await expect(region(page).getByText("Ada was deleted.")).toBeVisible();
-  await expect(page.locator("#panel-agents-heading")).toBeFocused();
+  await expect(
+    page.getByRole("heading", { name: "Organization", level: 1 }),
+  ).toBeFocused();
 });
 
 test("the Settings prompt keeps the agent, the tab, and the changes on Cancel", async ({
   page,
 }) => {
   await openOffice(page, { agents: [agent()] });
-  await page.getByRole("link", { name: "Agents" }).first().click();
-  await page.getByRole("button", { name: /^Ada, working/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
   await region(page).getByRole("tab", { name: "Settings" }).click();
   await region(page).getByText("Edit additions").click();
   await region(page).getByLabel("Flags").fill("--verbose");

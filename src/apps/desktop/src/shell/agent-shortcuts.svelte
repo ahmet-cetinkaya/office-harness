@@ -3,12 +3,7 @@
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { pressedAppShortcut } from "../core/shortcuts";
   import type { FailureText } from "../modules/hold";
-  import {
-    AgentSwitcherDialog,
-    effectiveChoice,
-    visibleAgents,
-    type PanelStore,
-  } from "../modules/panel";
+  import { AgentSwitcherDialog, type PanelStore } from "../modules/panel";
   import type { AgentActions } from "./agent-actions";
 
   interface Props {
@@ -19,12 +14,6 @@
   let { store, actions }: Props = $props();
 
   const office = $derived(store.office.snapshot);
-  const shown = $derived(
-    visibleAgents(
-      office.agents,
-      effectiveChoice(office.projects, store.projectChoice),
-    ),
-  );
   let isSwitchingAgent = $state(false);
   let officeHoldFailure = $state<FailureText>(null);
 
@@ -60,11 +49,7 @@
     if (pressed.kind === "jump") {
       event.preventDefault();
       actions.openNextThatNeedsYou();
-      return;
     }
-    if (pressed.position === null) return;
-    const agent = shown[pressed.position - 1];
-    if (agent !== undefined) actions.open(agent.id);
   }
 
   $effect(() => {

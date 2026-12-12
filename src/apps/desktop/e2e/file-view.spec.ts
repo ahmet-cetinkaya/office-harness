@@ -15,6 +15,7 @@ import {
 } from "./support/file-fixture";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openView } from "./support/navigation";
+import { agentTreeRow } from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const DESKTOP = { width: 1280, height: 720 };
@@ -58,8 +59,8 @@ async function openFileView(
   });
   await page.setViewportSize(DESKTOP);
   await page.goto("/");
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: /^Ada/ }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, "Ada").click();
   await page
     .getByRole("tablist", { name: AGENT_PARTS })
     .getByRole("tab", { name: "Files" })
@@ -94,7 +95,9 @@ async function expectNoSeriousViolations(page: Page): Promise<void> {
 const MIN_TREE_SHARE = 0.3;
 
 function treeItem(page: Page, path: string): Locator {
-  return page.locator(`[role="treeitem"][data-path="${path}"]`);
+  return page
+    .getByRole("region", { name: "Files" })
+    .locator(`[role="treeitem"][data-path="${path}"]`);
 }
 
 async function openTreeItem(page: Page, path: string): Promise<void> {
@@ -203,6 +206,7 @@ test.describe("the tree", () => {
   }) => {
     await openFileView(page);
     const paths = await page
+      .getByRole("region", { name: "Files" })
       .locator('[role="treeitem"]')
       .evaluateAll((items) =>
         items.map((item) => item.getAttribute("data-path")),

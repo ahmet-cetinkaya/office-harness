@@ -33,10 +33,16 @@ describe("changeKeys", () => {
   });
 
   test("refuses keys another action has and names it", () => {
-    const change = changeKeys("switcher", keys("Alt+1"), defaults, {}, false);
+    const change = changeKeys(
+      "switcher",
+      keys("Ctrl+Shift+J"),
+      defaults,
+      {},
+      false,
+    );
     expect(change).toEqual({
       kind: "refused",
-      problem: 'Alt+1 is already used by "Open agent 1".',
+      problem: 'Ctrl+Shift+J is already used by "Next that needs you".',
     });
   });
 
@@ -94,7 +100,7 @@ describe("shortcutsSummary", () => {
 
   test("counts a changed and a turned-off action (0049/SC-002)", () => {
     const bindings = resolveBindings(
-      { agent_1: "Ctrl+Alt+Q", agent_2: "" },
+      { switcher: "Ctrl+Alt+Q", jump: "" },
       false,
     );
     expect(shortcutsSummary(bindings)).toBe("Show all shortcuts, 2 changed");

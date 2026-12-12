@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use agent_application::common::errors::ProjectInUse;
 use agent_domain::entities::Project;
 use agent_domain::value_objects::{DisplayName, ProjectId};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
@@ -93,20 +94,44 @@ impl ProjectRepository {
         })
     }
 
-    /// Deletes the project unless agents still use it.
+    /// Gives the project a new name and the key its uniqueness ignores case
+    /// on, in one statement.
     ///
     /// # Errors
-    /// `ProjectInUse` naming those agents, or `NotFound`.
-    pub fn delete(&self, id: ProjectId) -> Result<(), PersistenceError> {
+    /// `Duplicate` when another project has the name, ignoring case, and
+    /// `NotFound` when the project does not exist.
+    pub fn rename(&self, id: ProjectId, name: &DisplayName) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection
+                .execute(
+                    "UPDATE agent_projects SET name = ?1, name_key = ?2 WHERE id = ?3",
+                    params![name.as_str(), name.uniqueness_key(), id.to_string()],
+                )
+                .map_err(|error| PersistenceError::from_insert(error, format!("project {name}")))?;
+            if changed == 0 {
+                return Err(PersistenceError::NotFound {
+                    what: format!("project {id}"),
+                });
+            }
+            Ok(())
+        })
+    }
+
+    /// Deletes the project unless agents or teams still use it.
+    ///
+    /// # Errors
+    /// `ProjectInUse` naming those agents and teams, or `NotFound`.
+    pub fn delete(&self, id: ProjectId, team_names: &[String]) -> Result<(), PersistenceError> {
         self.connection.with(|connection| {
             let transaction = connection.transaction()?;
             let name = project_name(&transaction, id)?;
             let agents = agent_names_using(&transaction, id)?;
-            if !agents.is_empty() {
-                return Err(PersistenceError::ProjectInUse {
+            if !agents.is_empty() || !team_names.is_empty() {
+                return Err(PersistenceError::ProjectInUse(ProjectInUse {
                     project: name,
                     agents,
-                });
+                    teams: team_names.to_vec(),
+                }));
             }
             transaction.execute("DELETE FROM agent_projects WHERE id = ?1", [id.to_string()])?;
             Ok(transaction.commit()?)

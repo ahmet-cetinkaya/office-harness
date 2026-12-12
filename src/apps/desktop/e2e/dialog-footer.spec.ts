@@ -25,7 +25,7 @@ const DIALOG_KINDS: DialogKind[] = [
     title: "New agent",
     requestKind: "agent.create",
     opener: async (page) => {
-      await openView(page, "Agents");
+      await openView(page, "Organization");
       return page.getByRole("button", { name: "New agent" }).first();
     },
     firstFocus: (dialog) => dialog.getByLabel("Name", { exact: true }),
@@ -131,7 +131,7 @@ test.describe("0045 dialog footer and header close button", () => {
     });
 
     // 1. New agent with Temporary agent checked
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await page.getByRole("button", { name: "New agent" }).first().click();
     let dialog = page.getByRole("dialog", { name: "New agent" });
     await expect(dialog).toBeVisible();
@@ -200,8 +200,8 @@ test.describe("0045 dialog footer and header close button", () => {
 
     // 4. Create from template
     await page.setViewportSize({ width: 1280, height: 800 });
-    await openView(page, "Team");
-    await page.getByRole("button", { name: "Create from template" }).click();
+    await openView(page, "Organization");
+    await page.getByRole("button", { name: "From template" }).click();
     dialog = page.getByRole("dialog", { name: "Create from template" });
     await expect(dialog).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 360 });
@@ -254,7 +254,7 @@ test.describe("0045 dialog footer and header close button", () => {
       },
     });
 
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await page.setViewportSize({ width: 360, height: 360 });
     await page.getByRole("button", { name: "New agent" }).first().click();
     const dialog = page.getByRole("dialog", { name: "New agent" });
@@ -291,7 +291,7 @@ test.describe("0045 dialog footer and header close button", () => {
       },
     });
 
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await page.setViewportSize({ width: 1280, height: 360 });
     await page.getByRole("button", { name: "New agent" }).first().click();
     const dialog = page.getByRole("dialog", { name: "New agent" });
@@ -355,7 +355,7 @@ test.describe("0045 dialog footer and header close button", () => {
     page,
   }) => {
     await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await page.getByRole("button", { name: "New agent" }).first().click();
     const dialog = page.getByRole("dialog", { name: "New agent" });
     await dialog.getByLabel("Command", { exact: true }).fill("claude");
@@ -373,7 +373,7 @@ test.describe("0045 dialog footer and header close button", () => {
     for (const theme of ["dark", "light"] as const) {
       await page.emulateMedia({ colorScheme: theme });
       await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
-      await openView(page, "Agents");
+      await openView(page, "Organization");
       await page.getByRole("button", { name: "New agent" }).first().click();
       const dialog = page.getByRole("dialog", { name: "New agent" });
       await expect(dialog).toBeVisible();

@@ -46,7 +46,7 @@ async function openSecrets(
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Settings");
   const section = page.getByRole("region", { name: "Secrets", exact: true });
   await expect(section).toBeVisible();
@@ -495,7 +495,7 @@ test.describe("the Secrets section", () => {
       office: { agents: [agent(), agent({ id: "agent-bo", name: "Bo" })] },
     });
     await page.goto("/");
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     const section = await openByKeyboard(page, "Settings");
 
     await pressByKeyboard(page, section, "Add secret…");

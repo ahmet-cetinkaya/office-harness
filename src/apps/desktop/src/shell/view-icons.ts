@@ -9,11 +9,12 @@ import type { MiddleView } from "./window-state";
 export const VIEW_ICON_PATHS: Record<MiddleView, string> = {
   office:
     "M4 18V3h8v15M12 8h4v10M2 18h16M6.5 6h1M9 6h1M6.5 9h1M9 9h1M6.5 12h1M9 12h1M14 11h.5M14 14h.5",
-  agents: "M7 5h10M7 10h10M7 15h10M3 5h.5M3 10h.5M3 15h.5",
+  // A root over three rows that step in, as the tree of the view does.
+  organization:
+    "M3 3h5v3H3zM5.5 6v11M5.5 9.5h3M9 8h8v3H9zM5.5 15.5h3M9 14h8v3H9z",
   "needs-you": "M5 14v-4.5a5 5 0 0 1 10 0V14l1.5 2h-13zM8.5 18h3",
   tasks:
     "M3.5 3h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 3h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14.5 3h2a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
-  team: "M8.5 2h3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM3 14h3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1zM14 14h3a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1zM10 6v4M4.5 14v-4h11v4",
   templates:
     "M4.5 3h6A1.5 1.5 0 0 1 12 4.5v8a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 3 12.5v-8A1.5 1.5 0 0 1 4.5 3zM8 17h8V7",
   temps: "M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 6v4.2l2.5 1.6",
