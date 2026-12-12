@@ -47,3 +47,9 @@ Carried from the 0058 reviews (the restart part), with the 0058 gate findings fi
 - **A normal stop cut off typing that had begun.** FR-004 lets it end first, bounded by 2 seconds; SC-006 and US1 scenario 9 cover it.
 - **The hold edge row named the resume hold of 0013/FR-005**, which is set only after a resume. It now names a hold that the person set before the end of the server.
 - **The edge table had no Empty row.** Added.
+- **Check period of a resume in bulk (medium).** A refused continue ends within the check period, and 0013/FR-004 starts a new session; FR-002 and MODIFIED 0012/FR-005 keep the entries through that time and type nothing until the new session runs. US1 scenario 11, SC-008, and an edge row cover it.
+- **Scope of the interrupted exception (low).** The exception narrows only "its target stopped running" and pauses the 10-minute count; a hold or a moved sender still withdraws (US1 scenario 12, edge row).
+- **The 10-minute pause had no criterion (low).** SC-007 covers it with a tolerance for the approximate stop time of a crash.
+- **A normal stop during a task directive (low).** FR-004 starts no new step and lets the current one end; SC-006 and an edge row cover it.
+- **Record list per kind, rate limit, and kept runs (low).** FR-002 uses the list of 0058/FR-003 and the kinds that the descendant check covers; SC-001 spreads the entries to stay within 0007/FR-007; Context splits the reversal of the 0034 row from the run that stays `failed`.
+- **Nits:** archive edge row, "typing had not begun" in FR-004, one pause end (runs again), both skip reasons of 0034/FR-003, the Concurrent and Invalid rows, and SC-009 for owner-only reads (A5).
