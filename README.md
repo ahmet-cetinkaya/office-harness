@@ -30,7 +30,9 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 
 1. Start the office-harness app. If the office server is not running, the app shows "The office server is not running". Choose "Start server".
 2. The app connects to the server. A new office shows "The office is empty". Choose "Create the first agent".
-3. Enter a name, a command (the CLI to run, for example `claude`), and a working folder. You can also choose a project.
+3. Enter a name, a command, and a working folder. You can also choose a project.
+   - **Command.** "Command preset" offers Claude Code, Codex, Gemini CLI, OpenCode, Aider, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it; another preset keeps your arguments. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
+   - **Project.** The project field opens a list with a search box. It keeps the names that contain the text you type, in any letter case. "No project" clears the choice. "Add project…" opens the new project form; the project that you create there becomes the choice.
 4. Select the agent and choose "Start agent".
 5. The terminal of the agent opens in the Terminal tab of the agent region, on the right of the window. Type into it as in a normal terminal. Every key goes to the CLI, except the app shortcuts (described below), which leave the terminal for the app.
 6. To move focus from the terminal back to the rest of the app, press `Alt+0` (`Cmd+0` on macOS).
@@ -114,7 +116,7 @@ A client reaches the hierarchy over the protocol: the `team.create`, `team.delet
 
 ## Templates
 
-A template is a saved definition that you reuse. An agent template holds a name pattern, a CLI command, an optional working folder, the office additions (flags, environment variables, startup prompt), an optional role, and the [own worktree](#own-worktree-per-agent) choice, which is off by default. A team template holds one lead entry and one or more member entries. Each member entry has a count, and a team can have at most 50 agents. Templates are copies. Editing or deleting a template changes no agent or team that was made from it, and a team template keeps its own copy of each entry. The server keeps the templates in the office, so they survive a restart. Only you use templates: agents cannot.
+A template is a saved definition that you reuse. An agent template holds a name pattern, a CLI command, an optional working folder, the office additions (flags, environment variables, startup prompt), an optional role, and the [own worktree](#git-worktree-isolation) choice, which is off by default. A team template holds one lead entry and one or more member entries. Each member entry has a count, and a team can have at most 50 agents. Templates are copies. Editing or deleting a template changes no agent or team that was made from it, and a team template keeps its own copy of each entry. The server keeps the templates in the office, so they survive a restart. Only you use templates: agents cannot.
 
 Open the "Templates" view to see them. The view says "No template exists yet." when there is none. It has the buttons "New template", "Import templates", and "Export templates". Every part of the flow works from the keyboard.
 
@@ -191,13 +193,14 @@ Each agent row can show one more line under the last output line: the last task 
 
 The shapes of the request and the event are in [the task protocol](specs/changes/archive/0011-task-line/contracts/task-protocol.md).
 
-## Own worktree per agent
+## Git worktree isolation
 
-Two agents that work in one git repository folder change the same files. To keep them apart, turn on "Own worktree" when you create an agent whose working folder is inside a git repository. The office then creates a new branch and a git worktree of it for that agent, and the agent's CLI starts there. Your own repository folder does not change; the repository only gets the new branch and the worktree record.
+Two agents that work in one git repository folder change the same files. To keep them apart, turn on "Git worktree isolation" (the agent works on its own worktree of the project) when you create an agent whose working folder is inside a git repository. The office then creates a new branch and a git worktree of it for that agent, and the agent's CLI starts there. Your own repository folder does not change; the repository only gets the new branch and the worktree record.
 
 **At create.**
 
-- "Own worktree" shows only when the folder is inside a git repository, and it is off by default. It needs git 2.22 or newer on the login `PATH`.
+- "Git worktree isolation" shows right under the project, only when the folder is inside a git repository, and it is off by default. The folder is the working folder, or the project folder when the working folder is empty. It needs git 2.22 or newer on the login `PATH`.
+- When that folder is not inside a git repository, the form shows "Git worktree isolation needs a git repository: the working folder, or the project folder when the working folder is empty." instead of the checkbox.
 - The base is the branch checked out in that folder (or its commit, when no branch is checked out). You can pick another local branch.
 - The branch is named `office-harness/<agent name>`, in lower case with every other character replaced by `-`. When that name is taken, the office adds `-2`, `-3`, and so on. The form shows the name before you create the agent.
 - The worktree is in the `worktrees/` folder of the [data folder](#data-folder), never inside your repository. When you chose a subfolder of the repository, the agent starts in the same subfolder of its worktree.
@@ -370,7 +373,7 @@ The server keeps its state in your local application data folder:
 | macOS   | `~/Library/Application Support/dev.office-harness.office-harness`   |
 | Windows | `%LOCALAPPDATA%\office-harness\office-harness\data`                 |
 
-The folder holds `office.db` (the office), `token` (the office token), `server.json` (the port of the running server), `server.lock`, `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](#secrets-for-agents)), `secret-office-id` (the name of this office in the keyring), `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Own worktree per agent](#own-worktree-per-agent)), and `bin/` (the login copies). The token file, the stored output, and the key file are readable only by your OS user.
+The folder holds `office.db` (the office), `token` (the office token), `server.json` (the port of the running server), `server.lock`, `server.log`, `output/` (one capped output file for each session), `secrets.key` (the store key of your secrets, only when no OS keyring keeps it, see [Secrets for agents](#secrets-for-agents)), `secret-office-id` (the name of this office in the keyring), `hooks/` (one settings file for each running `claude` session, see [Status from CLI hooks](#status-from-cli-hooks)), `worktrees/` (the agents' own git worktrees, see [Git worktree isolation](#git-worktree-isolation)), and `bin/` (the login copies). The token file, the stored output, and the key file are readable only by your OS user.
 
 The server accepts `--data-folder <path>` to use another folder. A server started at login always uses the default folder.
 

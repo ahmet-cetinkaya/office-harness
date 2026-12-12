@@ -70,6 +70,8 @@ async function openCreateForm(page: Page): Promise<void> {
   await page.keyboard.type("Ada");
   await page.keyboard.press("Tab");
   await page.keyboard.type("claude");
+  // Past the command preset.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.type(REPOSITORY);
 }

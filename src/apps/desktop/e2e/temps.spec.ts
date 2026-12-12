@@ -119,7 +119,7 @@ async function sentFields(
 async function fillAgentForm(page: Page, folder: string): Promise<void> {
   await page.getByRole("button", { name: "New agent" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("Ada");
-  await page.getByLabel("Command").fill("claude");
+  await page.getByLabel("Command", { exact: true }).fill("claude");
   await page.getByLabel("Working folder").fill(folder);
 }
 
@@ -131,7 +131,7 @@ test.describe("create form", () => {
     await fillAgentForm(page, REPOSITORY);
 
     await page.getByLabel("Temporary agent (one job)").check();
-    await expect(page.getByLabel("Own worktree")).toBeChecked();
+    await expect(page.getByLabel("Git worktree isolation")).toBeChecked();
     const objective = page.getByLabel("Objective");
     await expect(objective).toBeVisible();
     await expect(page.getByRole("dialog")).toContainText(
@@ -156,9 +156,9 @@ test.describe("create form", () => {
     await openOffice(page);
     await fillAgentForm(page, REPOSITORY);
     await page.getByLabel("Temporary agent (one job)").check();
-    await expect(page.getByLabel("Own worktree")).toBeChecked();
+    await expect(page.getByLabel("Git worktree isolation")).toBeChecked();
 
-    await page.getByLabel("Own worktree").uncheck();
+    await page.getByLabel("Git worktree isolation").uncheck();
     await page.getByLabel("Objective").fill(OBJECTIVE);
     await page.getByRole("button", { name: "Create agent" }).click();
 

@@ -5,21 +5,26 @@
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import FolderField from "$shared/ui/folder-field.svelte";
-  import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
+  import { tick } from "svelte";
   import { pickFolder } from "../../../core/api";
   import {
     OBJECTIVE_HINT,
     objectiveProblem,
     type NewAgent,
+    type NewProject,
     type Project,
   } from "../models/agent";
+  import { DEFAULT_PRESET } from "../models/command-preset";
   import type {
     WorktreeInfo,
     WorktreeQuery,
     WorktreeSelection,
   } from "../models/worktree";
   import type { FailureText } from "../state/office-controller";
+  import CommandField from "./command-field.svelte";
+  import ProjectCombobox from "./project-combobox.svelte";
+  import ProjectFormDialog from "./project-form-dialog.svelte";
   import WorktreeField from "./worktree-field.svelte";
 
   interface Props {
@@ -28,6 +33,7 @@
     /** The project the form starts with, or null for "No project". */
     initialProjectId?: string | null;
     onsubmit: (agent: NewAgent) => Promise<FailureText>;
+    oncreateproject: (project: NewProject) => Promise<FailureText>;
     onworktreeinfo: (query: WorktreeQuery) => Promise<WorktreeInfo>;
     onclose: () => void;
   }
@@ -37,6 +43,7 @@
     isBusy,
     initialProjectId = null,
     onsubmit,
+    oncreateproject,
     onworktreeinfo,
     onclose,
   }: Props = $props();
@@ -44,7 +51,7 @@
   const NO_PROJECT = "";
   const ERROR_ID = "agent-form-error";
   let name = $state("");
-  let command = $state("");
+  let command = $state(DEFAULT_PRESET.program ?? "");
   let workingFolder = $state("");
   // The dialog mounts for one open, so the preselected project is only the
   // first value.
@@ -59,11 +66,7 @@
   // A refused create can name a branch that was taken meanwhile, so the
   // choice reads the free name again.
   let refusals = $state(0);
-
-  const projectOptions = $derived([
-    { value: NO_PROJECT, label: "No project" },
-    ...projects.map((project) => ({ value: project.id, label: project.name })),
-  ]);
+  let isAddingProject = $state(false);
 
   function readAgent(): NewAgent {
     const agent: NewAgent = { name: name.trim(), command: command.trim() };
@@ -89,27 +92,46 @@
     if (failure === null) onclose();
     else refusals += 1;
   }
+
+  // The project this form made is the new one with the typed name: project
+  // names are unique, and another window can add a project meanwhile
+  // (0047/FR-009).
+  async function createProject(project: NewProject): Promise<FailureText> {
+    const knownIds = new Set(projects.map((known) => known.id));
+    const projectFailure = await oncreateproject(project);
+    if (projectFailure !== null) return projectFailure;
+    await tick();
+    const created = projects.find(
+      (known) => !knownIds.has(known.id) && known.name === project.name,
+    );
+    if (created !== undefined) projectId = created.id;
+    return null;
+  }
 </script>
 
 <Dialog title="New agent" {onclose}>
   <form class="flex flex-col gap-3" onsubmit={submit}>
     <TextField label="Name" bind:value={name} />
-    <TextField
-      label="Command"
-      isMono
-      hint="The CLI program and its fixed arguments, for example claude."
-      bind:value={command}
-    />
+    <CommandField bind:value={command} />
     <FolderField
       label="Working folder"
       hint="An absolute path. Leave it empty to use the project folder."
       {pickFolder}
       bind:value={workingFolder}
     />
-    <SelectField
-      label="Project"
-      options={projectOptions}
+    <ProjectCombobox
+      {projects}
       bind:value={projectId}
+      onaddproject={() => (isAddingProject = true)}
+    />
+    <WorktreeField
+      startsOn={isTemp}
+      folder={workingFolder}
+      projectId={projectId === NO_PROJECT ? null : projectId}
+      {name}
+      refreshKey={refusals}
+      lookup={onworktreeinfo}
+      bind:selection={worktree}
     />
     <label class="flex items-center gap-2 text-ui font-medium text-fg">
       <input type="checkbox" bind:checked={isTemp} />
@@ -124,15 +146,6 @@
         bind:value={objective}
       />
     {/if}
-    <WorktreeField
-      startsOn={isTemp}
-      folder={workingFolder}
-      projectId={projectId === NO_PROJECT ? null : projectId}
-      {name}
-      refreshKey={refusals}
-      lookup={onworktreeinfo}
-      bind:selection={worktree}
-    />
     {#if failure !== null}
       <FailureMessage
         id={ERROR_ID}
@@ -146,3 +159,11 @@
     </DialogFooter>
   </form>
 </Dialog>
+
+{#if isAddingProject}
+  <ProjectFormDialog
+    {isBusy}
+    onsubmit={createProject}
+    onclose={() => (isAddingProject = false)}
+  />
+{/if}

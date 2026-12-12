@@ -389,7 +389,12 @@ export function createOfficeController(
     createProject: (input: NewProject): Promise<FailureText> =>
       submit(async () => {
         const project = await service.createProject(input);
-        update({ projects: [...snapshot.projects, project] });
+        // The project.changed event can reload the list before this answer
+        // arrives, and then the list holds the project already.
+        const isListed = snapshot.projects.some(
+          (known) => known.id === project.id,
+        );
+        if (!isListed) update({ projects: [...snapshot.projects, project] });
       }),
 
     deleteProject: (projectId: string): Promise<void> =>
