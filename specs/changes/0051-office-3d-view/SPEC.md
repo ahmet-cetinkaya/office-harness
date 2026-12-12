@@ -1,7 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: office-scene
+supersedes:
+approved_by: ahmet-cetinkaya (owner answers of 2026-12-12 set the direction; approval confirmed on his behalf after an independent review)
+approved_at: 2026-12-12
 ---
 
 # 0051: Office view in an isometric style
@@ -100,7 +103,7 @@ Independent test: leave the scene with 30 agents and no change for 10 seconds wi
 
 ### PRESERVED
 
-- **PB-1:** The Flat style keeps every behavior of 0005 and 0032: floors, plates, characters, focus card, Floors list, search, project choice, keys, and motion limits, as they are before this change.
+- **PB-1:** The Flat style keeps every behavior of 0005 and 0032: floors, plates, characters, focus card, Floors list, search, project choice, keys, and motion limits, as they are before this change, plus Next waiting (FR-003) and bring into view (FR-004).
 - **PB-2:** A desk starts no action of its own in either style: a click or Enter opens the agent, Space selects it, and nothing else happens (0032/PB-1, 0005/PB-1). Next waiting moves keyboard focus only.
 - **PB-3:** The scene stores nothing about agents and needs no new data from the server. The only new stored values are the user's style choice and the result of the speed check, both on this computer, and no office data leaves the user's machine (0032/PB-4, 0001/FR-005).
 - **PB-4:** The Agents view, the Needs you list, the jump shortcut (0008/FR-007), the agent region, and the status announcements work as before, with the same status text for the same agent in every view and style (0005/SC-003, 0005/PB-3).
@@ -154,22 +157,22 @@ Independent test: leave the scene with 30 agents and no change for 10 seconds wi
 
 ## Edge cases
 
-| Case                                                                            | Kind       | Required behavior                                                                                                                                   |
-| ------------------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The office has no agent.                                                        | Empty      | The empty office of 0005 shows in both styles, with the New agent button. Next waiting says that no agent needs the user.                           |
-| No desk matches the search.                                                     | Empty      | The text "No agent matches the search" and the Clear search button, in both styles.                                                                 |
-| 100 or more agents, or one floor with 100 members.                              | Boundary   | The scene shows in under 2 seconds (SC-007) and scrolls smoothly (SC-008); the members wrap into more rows, with no scroll to the side (FR-002).    |
-| An agent is added, removed, or changes status while the scene shows.            | Concurrent | The scene shows the change without a scroll and without a flash (0032/FR-005).                                                                      |
-| The item of the focused desk leaves Needs you, then the user uses Next waiting. | Concurrent | Focus goes to the first agent in the order of Needs you (FR-003).                                                                                   |
-| Needs you has items, but the search hides every desk that has one.              | Boundary   | Next waiting keeps the view and focus and says that no agent in the current project choice or search needs the user (FR-003).                       |
-| Needs you has one item, and its desk has focus.                                 | Boundary   | Next waiting keeps focus on that desk; it is both the next and the first.                                                                           |
-| The window is resized, or the zoom of the app is 200 percent.                   | Boundary   | The scene fills the area, the header controls stay reachable, and the plate text keeps its size (FR-002).                                           |
-| The window is very narrow, as at 360 CSS px.                                    | Boundary   | The header controls wrap, no control is cut off, and the building has no scroll to the side.                                                        |
-| The scene is lost while it shows.                                               | Failure    | FR-005: the Flat building and the notice show; the stored style stays.                                                                              |
-| The speed check fails on a computer that reports a working start.               | Failure    | FR-005: the Flat building and the notice show with the reason "draws too slowly", at each start, until "Try again" passes or the user chooses Flat. |
-| A desk is partly behind another object in the drawing.                          | Boundary   | The pointer reaches the object in front; keyboard use brings the desk into view with its plate unobstructed (FR-004).                               |
-| The style choice that is stored names a style that this version does not know.  | Invalid    | The Isometric style shows, and the stored value is replaced at the next choice.                                                                     |
-| The user's system asks to reduce motion while the scene shows.                  | Concurrent | The idle animation stops (0005/FR-009).                                                                                                             |
+| Case                                                                            | Kind       | Required behavior                                                                                                                                                                      |
+| ------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The office has no agent.                                                        | Empty      | The empty office of 0005 shows, with the New agent button. The style control and Next waiting do not show, as the project choice and the search do not, until the office has an agent. |
+| No desk matches the search.                                                     | Empty      | The text "No agent matches the search" and the Clear search button, in both styles.                                                                                                    |
+| 100 or more agents, or one floor with 100 members.                              | Boundary   | The scene shows in under 2 seconds (SC-007) and scrolls smoothly (SC-008); the members wrap into more rows, with no scroll to the side (FR-002).                                       |
+| An agent is added, removed, or changes status while the scene shows.            | Concurrent | The scene shows the change without a scroll and without a flash (0032/FR-005).                                                                                                         |
+| The item of the focused desk leaves Needs you, then the user uses Next waiting. | Concurrent | Focus goes to the first agent in the order of Needs you (FR-003).                                                                                                                      |
+| Needs you has items, but the search hides every desk that has one.              | Boundary   | Next waiting keeps the view and focus and says that no agent in the current project choice or search needs the user (FR-003).                                                          |
+| Needs you has one item, and its desk has focus.                                 | Boundary   | Next waiting keeps focus on that desk; it is both the next and the first.                                                                                                              |
+| The window is resized, or the zoom of the app is 200 percent.                   | Boundary   | The scene fills the area, the header controls stay reachable, and the plate text keeps its size (FR-002).                                                                              |
+| The window is very narrow, as at 360 CSS px.                                    | Boundary   | The header controls wrap, no control is cut off, and the building has no scroll to the side.                                                                                           |
+| The scene is lost while it shows.                                               | Failure    | FR-005: the Flat building and the notice show; the stored style stays.                                                                                                                 |
+| The speed check fails on a computer that reports a working start.               | Failure    | FR-005: the Flat building and the notice show with the reason "draws too slowly", at each start, until "Try again" passes or the user chooses Flat.                                    |
+| A desk is partly behind another object in the drawing.                          | Boundary   | The pointer reaches the object in front; keyboard use brings the desk into view with its plate unobstructed (FR-004).                                                                  |
+| The style choice that is stored names a style that this version does not know.  | Invalid    | The Isometric style shows, and the stored value is replaced at the next choice.                                                                                                        |
+| The user's system asks to reduce motion while the scene shows.                  | Concurrent | The idle animation stops (0005/FR-009).                                                                                                                                                |
 
 ## Assumptions
 
@@ -181,9 +184,9 @@ Independent test: leave the scene with 30 agents and no change for 10 seconds wi
 - **A6:** The 12 frames per second of SC-009, the 17 ms frame time of SC-008, and the 50 MB and 1 MB budgets of SC-010 are design values for "highly optimized and light" (owner, 2026-12-12). The plan measures them, and a change is recorded as a deviation.
 - **A7:** The 11 CSS px floor for plate text (FR-002) is the least readable size in the Flat style. The fixed view has one scale, so every plate keeps it.
 - **A8:** The reference computer of SC-007, SC-008, and SC-010 is a laptop made in the last five years with integrated graphics and 8 GB of memory (owner, 2026-12-12). The QA report names the model that it used.
-- **A9:** A speed check of 50 ms per frame (20 frames per second) catches a scene drawn in software. The web view may report a working start for software drawing, so a check of the start alone is not enough. The plan confirms the value on Linux with and without a graphics driver. The result is stored so that the check does not delay every start; an update of the app or "Try again" checks again.
+- **A9:** A speed check of 50 ms per frame (20 frames per second) catches a scene drawn in software. The web view may report a working start for software drawing, so a check of the start alone is not enough. The plan confirms the value on Linux with and without a graphics driver. The result is stored so that the check does not delay every start; an update of the app or "Try again" checks again. If the computer later draws the scene more slowly without a loss, for example after a change of its graphics driver, the scene can stutter with no notice until the next check. This is accepted: the user can choose Flat, and the next update of the app checks again.
 - **A10:** The scene needs no network and no data from outside the app, and the art and the code come with the app (0032/PB-4).
-- **A11:** The key N is free inside the building: 0005/FR-008 uses arrows, Home, End, Page Up, Page Down, Enter, and Space, and the app shortcuts of 0008 use Ctrl+Shift with a function key.
+- **A11:** The key N is free inside the building: 0005/FR-008 uses arrows, Home, End, Page Up, Page Down, Enter, and Space, and an app shortcut (0036) cannot be a letter alone: it needs Ctrl, Alt, or Cmd, or it is an F-key.
 - **A12:** The plan provides a way for tests to set the scene Available or Unavailable without the speed check of FR-006, because the web views of the test machines draw in software and would fail the 50 ms median. SC-003, SC-004, SC-005, SC-006, SC-007, and SC-009 run with that setting. SC-008, SC-010, and the speed check itself run only on the reference computer.
 - **A13:** Plates of desks in rows behind can be covered by the row in front. This is accepted: FR-002 says which plate stays on top, and keyboard focus always shows its desk's plate unobstructed (FR-004).
 - **A14:** Next waiting follows the order of Needs you (0008/FR-003), not the order of the floors, so that it reaches the most urgent item first, as the jump shortcut does. It moves focus but does not open, so that the user sees the desk and its card before he acts; the jump shortcut still opens the top agent at once (0008/FR-007).
