@@ -1,6 +1,6 @@
 # Requirements checklist: 0051-office-3d-view
 
-Spec: `specs/changes/0051-office-3d-view/SPEC.md` · Status: approved · Shape: full · Date: 2026-12-12 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker is open: the owner answered A1, A3, and A8 on 2026-12-12.
+Spec: `specs/changes/archive/0051-office-3d-view/SPEC.md` · Status: shipped · Shape: full · Date: 2026-12-12 · Result: 16 of 16 items pass. No `[NEEDS CLARIFICATION]` marker is open: the owner answered A1, A3, and A8 on 2026-12-12.
 
 ## Checklist
 
