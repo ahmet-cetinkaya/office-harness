@@ -13,7 +13,7 @@
     type SelectedPlace,
   } from "../models/organization-tree";
   import { countsText } from "../models/row-text";
-  import { renamePlace } from "../state/rename-place";
+  import { renameTarget } from "../state/rename-target";
   import PlaceDialogs, { type PlaceRequest } from "./place-dialogs.svelte";
   import RenameField from "./rename-field.svelte";
 
@@ -165,7 +165,7 @@
             label={`New name for ${place.kind} ${placeName}`}
             currentName={placeName}
             rename={(name, expectedName) =>
-              renamePlace(place, name, expectedName, store, hierarchy)}
+              renameTarget(place, name, expectedName, store, hierarchy)}
             onclose={closeRename}
           />
         {:else}

@@ -139,7 +139,11 @@
         >
           <path d={statusGlyphPath(row.agent.status)} />
         </svg>
-        <span class="truncate font-mono font-medium">{row.name}</span>
+        {#if renameField !== undefined}
+          {@render renameField()}
+        {:else}
+          <span class="truncate font-mono font-medium">{row.name}</span>
+        {/if}
         {#if placeMark !== null}
           <span class="shrink-0 text-mut">{placeMark}</span>
         {/if}

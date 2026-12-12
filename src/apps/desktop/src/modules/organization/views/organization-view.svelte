@@ -46,7 +46,7 @@
   import { holdMark, type AgentRowExtras } from "../models/row-text";
   import { nextFocusKey, typeaheadKey } from "../models/tree-focus";
   import { treeKeyAction } from "../models/tree-keys";
-  import { renamePlace } from "../state/rename-place";
+  import { renameTarget, type RenameTarget } from "../state/rename-target";
 
   interface Props {
     store: PanelStore;
@@ -508,14 +508,15 @@
     }
   }
 
-  // The inline rename of a project or a team (FR-005).
-  let renaming = $state<{ key: string; place: SelectedPlace } | null>(null);
+  // The inline rename of a project, a team, or an agent (FR-005).
+  let renaming = $state<{ key: string; target: RenameTarget } | null>(null);
 
   function startRename(row: OrganizationRow): void {
     if (row.id === null) return;
-    if (row.kind !== "project" && row.kind !== "team") return;
+    if (row.kind !== "project" && row.kind !== "team" && row.kind !== "agent")
+      return;
     focusedKey = row.key;
-    renaming = { key: row.key, place: { kind: row.kind, id: row.id } };
+    renaming = { key: row.key, target: { kind: row.kind, id: row.id } };
   }
 
   function closeRename(savedName: string | null): void {
@@ -721,8 +722,8 @@
               rename={(name, expectedName) =>
                 renaming === null
                   ? Promise.resolve(null)
-                  : renamePlace(
-                      renaming.place,
+                  : renameTarget(
+                      renaming.target,
                       name,
                       expectedName,
                       store,

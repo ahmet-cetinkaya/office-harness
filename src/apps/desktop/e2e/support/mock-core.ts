@@ -1477,6 +1477,12 @@ export async function installMockCore(
         );
       }
       const agent = findAgent(fields.agent_id);
+      if (
+        typeof fields.expected_name === "string" &&
+        fields.expected_name !== agent.name
+      ) {
+        refuse("conflict", `the agent is now named ${agent.name}`);
+      }
       const invalid = definitionFailures(agent, fields);
       if (invalid.length > 0) refuse("invalid", failureText(invalid), invalid);
       const locked = lockFailures(agent, fields);

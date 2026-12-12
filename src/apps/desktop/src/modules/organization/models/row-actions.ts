@@ -92,8 +92,7 @@ function actionsOf(ids: readonly RowActionId[]): RowAction[] {
 }
 
 /**
- * The actions of a row's menu, in menu order (FR-007). An agent's Rename
- * comes with the agent edit request.
+ * The actions of a row's menu, in menu order (FR-007).
  */
 export function rowActions(row: ActionRow): RowAction[] {
   switch (row.kind) {
@@ -125,7 +124,7 @@ function agentActionIds(row: ActionRow): RowActionId[] {
   const agent = row.agent;
   if (agent === null) return [];
   const isTemp = row.place === "temp";
-  const ids: RowActionId[] = ["open"];
+  const ids: RowActionId[] = ["open", "rename"];
   if (row.place === "member" || row.place === "none") {
     ids.push("move_to", "make_lead");
   }

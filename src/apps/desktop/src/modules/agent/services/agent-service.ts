@@ -84,6 +84,13 @@ export function createAgentService(client: CoreClient) {
       (await send("agent.task.set", { agent_id: agentId, text })) as Agent,
     updateDefinition: async (agentId: string, changes: DefinitionChanges) =>
       (await send("agent.update", { agent_id: agentId, ...changes })) as Agent,
+    /** Renames an agent only while it still has `expectedName` (0040/FR-005). */
+    renameAgent: async (agentId: string, name: string, expectedName: string) =>
+      (await send("agent.update", {
+        agent_id: agentId,
+        name,
+        expected_name: expectedName,
+      })) as Agent,
     listSessions: async (agentId: string) =>
       asList<Session>(await send("session.list", { agent_id: agentId })),
     continueSession: async (sessionId: string) => {

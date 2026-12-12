@@ -300,7 +300,7 @@ test("0040 smoke: the row menu opens by Shift+F10, the Menu key, a secondary cli
   await page.keyboard.press("ContextMenu");
   await expect(
     menu(page, "Actions for agent Bo").getByRole("menuitem"),
-  ).toHaveText(["Open", "Start", "Change lead", "Archive"]);
+  ).toHaveText(["Open", "Start", "Rename", "Change lead", "Archive"]);
   await page.keyboard.press("Escape");
   await expect(lead).toBeFocused();
 
@@ -347,6 +347,56 @@ test("0040/US3 scenario 2: New member in a team row's menu opens the member form
   ).toBeVisible();
 });
 
+test("0040/US3 scenario 3: F2 on an agent row renames the agent and it keeps running", async ({
+  page,
+}) => {
+  await openOrganization(page);
+  await row(page, /^Cy,/).focus();
+
+  await page.keyboard.press("F2");
+  const field = page.getByRole("textbox", { name: "New name for agent Cy" });
+  await expect(field).toBeFocused();
+  await page.keyboard.insertText("Dee");
+  await page.keyboard.press("Enter");
+
+  await expect(row(page, /^Dee, waiting for input/)).toBeFocused();
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  const update = calls.find(
+    (call) =>
+      call.command === "send_request" && call.args.kind === "agent.update",
+  );
+  expect(update?.args.fields).toEqual({
+    agent_id: "agent-member",
+    name: "Dee",
+    expected_name: "Cy",
+  });
+  expect(
+    calls.filter(
+      (call) =>
+        call.command === "send_request" &&
+        ["agent.start", "agent.stop"].includes(String(call.args.kind)),
+    ),
+  ).toEqual([]);
+});
+
+test("0040/SC-005: an agent renamed to another agent's name, ignoring case, shows the reason and keeps the old name", async ({
+  page,
+}) => {
+  await openOrganization(page);
+  await row(page, /^Cy,/).focus();
+
+  await page.keyboard.press("F2");
+  const field = page.getByRole("textbox", { name: "New name for agent Cy" });
+  await page.keyboard.insertText("bo");
+  await page.keyboard.press("Enter");
+
+  await expect(field).toHaveAccessibleDescription(
+    "another agent already has this name",
+  );
+  await page.keyboard.press("Escape");
+  await expect(row(page, /^Cy,/)).toBeFocused();
+});
+
 test("0040/US3 scenario 4: a team renamed to a name another team has, ignoring case, shows the reason and keeps the old name", async ({
   page,
 }) => {
@@ -378,28 +428,32 @@ test("0040/US3 scenario 4: a team renamed to a name another team has, ignoring c
   await expect(row(page, /^Team Web,/)).toBeFocused();
 });
 
-test("0040/SC-005: 10 renames of a project and of a team each show at once and leave every agent running", async ({
+test("0040/SC-005: 10 renames of a project, a team, and an agent each show at once and leave every agent running", async ({
   page,
 }) => {
   await openOrganization(page);
   const statuses = async () =>
     tree(page)
-      .getByRole("treeitem", { name: /^(Ada|Bo|Cy),/ })
+      .getByRole("treeitem", { name: /^(Ada|Bo|Cy|Agent\d+),/ })
       .evaluateAll((items) =>
-        items.map((item) => item.getAttribute("aria-label")),
+        items.map((item) =>
+          item.getAttribute("aria-label")?.replace(/^Agent\d+/, "Cy"),
+        ),
       );
   const before = await statuses();
 
   const RENAMES_PER_KIND = 10;
-  const shown = { Team: "Web", Project: "Site" };
+  const shown = { Team: "Web", Project: "Site", Agent: "Cy" };
+  const rowName = (kind: keyof typeof shown, name: string): RegExp =>
+    new RegExp(kind === "Agent" ? `^${name},` : `^${kind} ${name},`);
   for (let round = 1; round <= RENAMES_PER_KIND; round += 1) {
-    for (const kind of ["Team", "Project"] as const) {
+    for (const kind of ["Team", "Project", "Agent"] as const) {
       const to = `${kind}${round}`;
-      await row(page, new RegExp(`^${kind} ${shown[kind]},`)).focus();
+      await row(page, rowName(kind, shown[kind])).focus();
       await page.keyboard.press("F2");
       await page.keyboard.insertText(to);
       await page.keyboard.press("Enter");
-      await expect(row(page, new RegExp(`^${kind} ${to},`))).toBeFocused();
+      await expect(row(page, rowName(kind, to))).toBeFocused();
       shown[kind] = to;
     }
   }

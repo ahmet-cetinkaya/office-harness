@@ -10,7 +10,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { COMPACT_FIELD_CLASS } from "$shared/ui/field-class";
-  import type { RenameFailure } from "../state/rename-place";
+  import type { RenameFailure } from "../state/rename-target";
 
   interface Props {
     /** The accessible name, such as "New name for team Web". */

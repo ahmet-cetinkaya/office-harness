@@ -27,13 +27,13 @@ One middle view, Organization, replaces the Agents view and the Team view. It sh
 **Main risks:**
 
 - **Size.** About 60 e2e files change their way into the view, two dedicated specs are replaced, and the server gains five requests. One PR is hard to review; B1 asks whether to deliver in three phase PRs.
-- **0037 not merged.** The agent rename (T4, part of T16) needs `agent.update`. Everything else can go first.
+- **0037 not merged.** The agent rename (T4, part of T16) needs `agent.update`. Everything else can go first. Resolved: 0037 is on `main`, and T4 and the agent rename are done.
 - **Hold carry-over.** A wrong "covered before / covered after" set drops or invents a hold. It is a pure function with a case table (T5) and integration tests (T9).
 - **Menu component.** No menu exists. T11 adds the shadcn dropdown and context menus, which need bits-ui from PR #253.
 
 **Decisions made for you:** D1 to D16 below.
 
-**Blockers:** B2 (0037 merge before T4 and the agent part of T16), B3 (PR #253 merge before T11).
+**Blockers:** B2 (0037 merge before T4 and the agent part of T16) and B3 (PR #253 merge before T11), both resolved.
 
 ## Goal
 
@@ -108,7 +108,7 @@ Depends on: T1.
 Remove `agent_1` to `agent_9` from `SHORTCUT_ACTION_IDS`; `parse_app_shortcuts` drops them on read and refuses them on save. **Accept:** `settings.tests.rs`: a stored value with `agent_3` and `switcher` loads with `switcher` kept; a save with `agent_3` is refused; existing shortcut tests pass.
 Depends on: T1.
 
-#### T4: Agent rename stale check (after 0037)
+#### T4: Agent rename stale check (done)
 
 Optional `expected_name` on `agent.update`. **Accept:** handler test: a stale `expected_name` answers `conflict` with the current name and changes nothing; without the field the 0037 behaviour is unchanged. **Blocked by B2.**
 Depends on: T1, 0037 on `main`.
@@ -170,12 +170,12 @@ Depends on: T10, T12, T13.
 Project and team detail in the agent region (FR-003), Back and heading focus in the one-region layout, the discard question (D12), the deleted-in-another-window state. **Accept:** e2e: US2 scenarios 1 to 6. The detail offers the actions that exist today (New team, New agent, New member, Delete project); Rename and From template come with T16, Move to and Change lead with T17, and Delete team with T16. The window keeps whether the Settings tab has unsaved changes, so the discard question also runs before a project or a team replaces the agent.
 Depends on: T14.
 
-#### T16: Row actions and rename (done for projects and teams)
+#### T16: Row actions and rename (done)
 
 Row action menu on all row kinds (FR-007) with the place filled in for add actions (FR-004); F2 and Delete keys; Start, Wake, Stop or End temp with 0002/FR-007, today's delete until 0044; team delete with the count question; project delete refusal text; inline rename for project, team, and agent (agent part after B2) with the reason at the field, announcement, conflict showing the newer name (FR-005). **Accept:** e2e: US3 scenarios 1 to 7; SC-005 (projects and teams; agents after B2).
 Depends on: T11, T15, T2, T8; agent rename T4.
 
-Done: the menu (`row-action-menu.svelte`, `models/row-actions.ts`), the keys F2, Delete, Shift+F10, and the Menu key, inline rename for projects and teams in the row and in the detail region (`rename-field.svelte`), one host for the add and delete dialogs (`place-dialogs.svelte`), and `project.rename`, `team.rename`, and `team.delete` in the client. e2e: US3 scenarios 1, 2, 4 to 7, the FR-005 conflict, and SC-005 for projects and teams. Open until B2: the agent rename (US3 scenario 3 and SC-005 for agents).
+Done: the menu (`row-action-menu.svelte`, `models/row-actions.ts`), the keys F2, Delete, Shift+F10, and the Menu key, inline rename for projects and teams in the row and in the detail region (`rename-field.svelte`), one host for the add and delete dialogs (`place-dialogs.svelte`), and `project.rename`, `team.rename`, and `team.delete` in the client. e2e: US3 scenarios 1 to 7, the FR-005 conflict, and SC-005 for projects, teams, and agents. The agent rename uses `agent.update` with `expected_name` (T4); Rename is in the agent row's menu and F2 opens the field on every row but a group.
 
 #### T17: Move to and lead dialogs (done)
 

@@ -439,6 +439,17 @@ export function createOfficeController(
         });
       }, describeName),
 
+    /** Renames an agent from its inline field (0040/FR-005). */
+    renameAgent: (
+      agentId: string,
+      name: string,
+      expectedName: string,
+    ): Promise<FailureText> =>
+      submit(async () => {
+        const renamed = await service.renameAgent(agentId, name, expectedName);
+        update({ agents: withDefinition(snapshot.agents, renamed) });
+      }, describeName),
+
     deleteProject: (projectId: string): Promise<void> =>
       perform("The project was not deleted.", async () => {
         await service.deleteProject(projectId);

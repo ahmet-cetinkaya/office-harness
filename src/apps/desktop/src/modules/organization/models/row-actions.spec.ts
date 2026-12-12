@@ -45,6 +45,7 @@ describe("rowActions", () => {
     expect(labelsOf(agentRow("member", "stopped"))).toEqual([
       "Open",
       "Start",
+      "Rename",
       "Move to",
       "Make lead",
       "Archive",
@@ -52,6 +53,7 @@ describe("rowActions", () => {
     expect(labelsOf(agentRow("none", "working"))).toEqual([
       "Open",
       "Stop",
+      "Rename",
       "Move to",
       "Make lead",
       "Archive",
@@ -59,6 +61,7 @@ describe("rowActions", () => {
     expect(labelsOf(agentRow("lead", "asleep"))).toEqual([
       "Open",
       "Wake",
+      "Rename",
       "Change lead",
       "Archive",
     ]);
@@ -68,6 +71,7 @@ describe("rowActions", () => {
     expect(labelsOf(agentRow("ceo", "stopped"))).toEqual([
       "Open",
       "Start",
+      "Rename",
       "New team",
       "Archive",
     ]);
@@ -85,7 +89,11 @@ describe("rowActions", () => {
   });
 
   test("a running temp offers End temp and no Archive", () => {
-    expect(labelsOf(agentRow("temp", "working"))).toEqual(["Open", "End temp"]);
+    expect(labelsOf(agentRow("temp", "working"))).toEqual([
+      "Open",
+      "End temp",
+      "Rename",
+    ]);
   });
 
   test("the actions come in the menu groups, in group order (design)", () => {

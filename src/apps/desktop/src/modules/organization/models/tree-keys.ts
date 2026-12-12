@@ -17,7 +17,7 @@ export type TreeKeyAction =
   /** Space on an agent, project, or team row makes it the selected item. */
   | { kind: "select"; row: KeyRow }
   | { kind: "typeahead"; text: string }
-  /** F2 on a project or team row starts its inline rename (FR-005). */
+  /** F2 on a project, team, or agent row starts its inline rename (FR-005). */
   | { kind: "rename"; row: KeyRow }
   /** Delete asks the remove question of the row (FR-008). */
   | { kind: "remove"; row: KeyRow }
@@ -71,9 +71,7 @@ export function treeKeyAction(
     case " ":
       return isGroup(row) ? NONE : { kind: "select", row };
     case "F2":
-      return row.kind === "project" || row.kind === "team"
-        ? { kind: "rename", row }
-        : NONE;
+      return isGroup(row) ? NONE : { kind: "rename", row };
     case "Delete":
       return isGroup(row) ? NONE : { kind: "remove", row };
     case "ContextMenu":

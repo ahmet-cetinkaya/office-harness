@@ -105,11 +105,11 @@ describe("organization tree keys (FR-008)", () => {
     expect(at("F5", 0)).toEqual({ kind: "none" });
   });
 
-  test("starts a rename with F2 on a project or team row only (FR-005)", () => {
+  test("starts a rename with F2 on any row but a group (FR-005)", () => {
     expect(at("F2", 0)).toEqual({ kind: "rename", row: ROWS[0] });
     expect(at("F2", 1)).toEqual({ kind: "rename", row: ROWS[1] });
     expect(at("F2", 2)).toEqual({ kind: "none" });
-    expect(at("F2", 3)).toEqual({ kind: "none" });
+    expect(at("F2", 3)).toEqual({ kind: "rename", row: ROWS[3] });
   });
 
   test("asks the remove question with Delete on any row but a group", () => {
