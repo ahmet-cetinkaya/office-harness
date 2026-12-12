@@ -199,6 +199,23 @@ test("each link asks the core to open its repository page", async ({
   await expect(shownView(page, "About")).toBeVisible();
 });
 
+test("a middle click opens the link in the system browser, not in a new window", async ({
+  page,
+}) => {
+  await openWindow(page);
+  await answerReleases(page, NO_RELEASE);
+  await openAbout(page);
+
+  await shownView(page, "About")
+    .getByRole("link", { name: "Issues", exact: true })
+    .click({ button: "middle" });
+  await expect
+    .poll(() => openedLinks(page))
+    .toEqual([`${REPOSITORY_URL}/issues`]);
+  expect(page.context().pages()).toEqual([page]);
+  await expect(shownView(page, "About")).toBeVisible();
+});
+
 test("a link the core does not open shows the reason", async ({ page }) => {
   await openWindow(
     page,
