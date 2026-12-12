@@ -34,6 +34,12 @@ function splitFirstWord(command: string): { first: string; rest: string } {
   return { first, rest: rest.trim() };
 }
 
+/** The program of a command line: its first word without the folder. */
+export function programOf(command: string): string {
+  const { first } = splitFirstWord(command);
+  return first.split(/[\\/]/).pop() ?? first;
+}
+
 export function presetById(id: string): CommandPreset {
   return COMMAND_PRESETS.find((preset) => preset.id === id) ?? CUSTOM_PRESET;
 }

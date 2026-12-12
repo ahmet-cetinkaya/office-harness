@@ -54,12 +54,6 @@ export function tabAfterKey(tab: AgentTab, key: string): AgentTab | null {
   return target === undefined ? null : AGENT_TABS[target];
 }
 
-/** The program of a command line: its first word without the folder. */
-export function programOf(command: string): string {
-  const firstWord = command.trim().split(/\s+/)[0] ?? "";
-  return firstWord.split(/[\\/]/).pop() ?? firstWord;
-}
-
 const CUT_SIGN = "\u2026";
 
 export const LINE_TEXT_LIMIT = 48;

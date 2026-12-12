@@ -9,6 +9,7 @@ import {
   DEFAULT_PRESET,
   presetById,
   presetOfCommand,
+  programOf,
 } from "./command-preset";
 
 describe("command presets", () => {
@@ -52,6 +53,18 @@ describe("argumentsOf", () => {
     expect(argumentsOf("claude --resume  -p 'a b'")).toBe("--resume  -p 'a b'");
     expect(argumentsOf("claude")).toBe("");
     expect(argumentsOf("")).toBe("");
+  });
+});
+
+describe("programOf", () => {
+  test.each([
+    ["claude", "claude"],
+    ["/usr/bin/codex --yolo", "codex"],
+    ["  gemini  ", "gemini"],
+    ["C:\\tools\\opencode.exe run", "opencode.exe"],
+    ["", ""],
+  ])("%s gives %s", (command, program) => {
+    expect(programOf(command)).toBe(program);
   });
 });
 

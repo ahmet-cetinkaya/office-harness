@@ -28,6 +28,7 @@ export {
   statusSourceText,
   statusText,
 } from "./models/agent";
+export { programOf } from "./models/command-preset";
 export { confirmationText } from "./services/confirmations";
 export { taskRowText, visibleText } from "./models/task-text";
 export {

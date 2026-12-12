@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { programOf } from "../../../modules/agent";
+
 export const CHARACTER_KINDS = [
   "claude",
   "codex",
@@ -20,7 +22,7 @@ const SVG_START = "<svg";
 
 /** The kind of the program that `command` runs: its basename, any case. */
 export function characterKindOf(command: string): CharacterKind {
-  const program = command.slice(command.lastIndexOf("/") + 1).toLowerCase();
+  const program = programOf(command).toLowerCase();
   return CHARACTER_KINDS.find((kind) => kind === program) ?? GENERAL_KIND;
 }
 
