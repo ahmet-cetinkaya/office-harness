@@ -10,8 +10,9 @@ use agent_application::common::interfaces::Clock;
 use agent_application::common::session_launcher::SessionLauncher;
 use agent_application::common::sign_in_scope::SignInScope;
 use agent_domain::entities::DefinitionField;
+use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{SessionId, SettingKey};
-use agent_presentation::{AgentHandlers, Handled, REQUEST_PREFIXES};
+use agent_presentation::{AgentHandlers, Handled, REQUEST_PREFIXES, agent_status_event};
 use audit_presentation::{ACTIONS_REQUEST, AuditHandlers};
 use hierarchy_application::TreeQuery;
 use hierarchy_application::queries::tree::RowPlace;
@@ -25,7 +26,7 @@ use notification_presentation::NeedsYouUseCases;
 use serde_json::Value;
 use terminal_application::common::interfaces::TerminalRuntime;
 use tokio::task::spawn_blocking;
-use wire::{ErrorCode, Request, Response};
+use wire::{ErrorCode, Event, Request, Response};
 
 use super::agent_call::recorded_and_published;
 use super::board_requests::BoardGateway;
@@ -346,6 +347,33 @@ impl AgentGateway {
             .map_err(|error| error.to_string())
     }
 
+    /// The stored status of each agent. Empty when the read fails, so that a
+    /// failed read announces nothing extra.
+    fn agent_statuses(&self) -> HashMap<AgentId, AgentStatus> {
+        self.agents
+            .use_cases()
+            .list_agents
+            .handle()
+            .map_or_default(|agents| {
+                agents
+                    .into_iter()
+                    .map(|agent| (agent.id, agent.status))
+                    .collect()
+            })
+    }
+
+    /// The status events of agents whose stored status changed since
+    /// `before`. A start that fails can still leave an agent `failed`, for
+    /// example when its session cannot be stored; it has no answer to carry
+    /// the event, so a window would show `starting` until it reloads.
+    fn status_events_since(&self, before: &HashMap<AgentId, AgentStatus>) -> Vec<Event> {
+        self.agent_statuses()
+            .into_iter()
+            .filter(|(id, status)| before.get(id).is_some_and(|was| was != status))
+            .map(|(id, status)| agent_status_event(id, status, None))
+            .collect()
+    }
+
     fn run_definition_as(&self, request: &Request, actor: Actor) -> DefinitionAnswered {
         let _scope = ActorScope::enter(actor);
         let Ran {
@@ -406,13 +434,21 @@ impl AgentGateway {
         drop(take_recorded_events());
         let had_place = self.has_place(request);
         let deleting = self.temps_before_delete(request);
+        let statuses_before = STARTING_REQUESTS
+            .contains(&request.kind.as_str())
+            .then(|| self.agent_statuses());
         let Handled {
             mut response,
-            events,
+            mut events,
             disk_failure,
             changed,
         } = self.agents.handle(request);
         self.raise(disk_failure.as_deref());
+        if let Some(before) = statuses_before
+            && matches!(response, Response::Failure { .. })
+        {
+            events.extend(self.status_events_since(&before));
+        }
         if request.kind == DELETE_REQUEST {
             // A deleted agent leaves no hold behind (0007 D10); a subtree
             // delete takes the same path. It runs on failure too, because a
