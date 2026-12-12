@@ -32,6 +32,7 @@ import {
 } from "../models/worktree";
 import { createAgentService } from "../services/agent-service";
 import {
+  changesTaskSession,
   EVENT_ACTION_RECORDED,
   EVENT_ADDITIONS_CHANGED,
   EVENT_AGENT_CHANGED,
@@ -58,6 +59,7 @@ import {
   upsertAgent,
   withoutAgent,
   withDefinition,
+  withTaskLabels,
   withHook,
   withLine,
   withStatus,
@@ -194,6 +196,25 @@ export function createOfficeController(
         },
       });
     }
+  }
+
+  /**
+   * Reads the task id and name of every agent again, and the session list of
+   * the agent the entry is about when its details are open (0052/FR-009).
+   */
+  async function refreshTaskSessions(agentId: string): Promise<void> {
+    try {
+      const fresh = await service.listAgents();
+      update({ agents: withTaskLabels(snapshot.agents, fresh) });
+    } catch (rejection) {
+      update({
+        notice: {
+          lead: "The task of an agent did not load.",
+          message: describe(rejection),
+        },
+      });
+    }
+    if (snapshot.selectedAgentId === agentId) await refreshSessions(agentId);
   }
 
   /**
@@ -335,6 +356,8 @@ export function createOfficeController(
       }
       case EVENT_ACTION_RECORDED: {
         const entry = readActionRecorded(event);
+        if (entry.agent_id !== null && changesTaskSession(entry.action))
+          void refreshTaskSessions(entry.agent_id);
         const details = snapshot.details;
         if (details?.agentId !== entry.agent_id) return;
         return updateDetails(entry.agent_id, {

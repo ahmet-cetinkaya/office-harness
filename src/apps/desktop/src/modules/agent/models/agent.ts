@@ -82,6 +82,9 @@ export interface Agent {
   last_line: string | null;
   /** Absent or null when the agent has no task text. */
   task?: AgentTask | null;
+  /** The task of the current task session; null when the latest run holds none (0052). */
+  task_id?: string | null;
+  task_name?: string | null;
   /** Absent or null when the agent works in its own folder. */
   worktree?: AgentWorktree | null;
   /** Null, or absent, for an agent that is not a temp. */
@@ -125,6 +128,13 @@ export interface Session {
   exit_result: string | null;
   can_continue: boolean;
   reason?: string;
+  /** The fields of a task session; absent for a run that holds none (0052). */
+  session_name?: string;
+  task_id?: string;
+  task_name?: string;
+  last_used_at?: number;
+  name_in_cli?: boolean;
+  can_reopen?: boolean;
 }
 
 export interface NewAgent {

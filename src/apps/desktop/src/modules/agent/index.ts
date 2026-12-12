@@ -29,7 +29,7 @@ export {
   statusText,
 } from "./models/agent";
 export { confirmationText } from "./services/confirmations";
-export { taskRowText, visibleText } from "./models/task-text";
+export { taskLabel, taskRowText, visibleText } from "./models/task-text";
 export {
   environmentLineText,
   formatEnvironment,

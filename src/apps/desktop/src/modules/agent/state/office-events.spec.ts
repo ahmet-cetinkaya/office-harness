@@ -2,7 +2,12 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Agent, AgentTask } from "../models/agent";
-import { withDefinition, withTask } from "./office-events";
+import {
+  changesTaskSession,
+  withDefinition,
+  withTask,
+  withTaskLabels,
+} from "./office-events";
 
 function agent(id: string, task?: AgentTask | null): Agent {
   return {
@@ -90,5 +95,49 @@ describe("withDefinition (0037, PB-5)", () => {
     const agents = [agent("a")];
 
     expect(withDefinition(agents, agent("missing"))).toEqual(agents);
+  });
+});
+
+describe("withTaskLabels (0052)", () => {
+  test("patches only the task id and name from the fresh list", () => {
+    const agents = [agent("a"), agent("b")];
+    const fresh = [
+      { ...agent("a"), status: "stopped", last_line: "old" },
+      { ...agent("b"), task_id: "T-2", task_name: "add search" },
+    ];
+
+    const patched = withTaskLabels(agents, fresh);
+
+    expect(patched[0]).toEqual({
+      ...agents[0],
+      task_id: null,
+      task_name: null,
+    });
+    expect(patched[1]?.task_id).toBe("T-2");
+    expect(patched[1]?.task_name).toBe("add search");
+    expect(patched[1]?.last_line).toBe("building");
+  });
+
+  test("keeps an agent that the fresh list does not hold", () => {
+    const agents = [agent("a")];
+
+    expect(withTaskLabels(agents, [])[0]).toBe(agents[0]);
+  });
+});
+
+describe("changesTaskSession (0052)", () => {
+  test("is true for the entries that change a task session", () => {
+    for (const action of [
+      "task_session_opened",
+      "task_session_reopened",
+      "task_session_named",
+      "task_name_in_office",
+    ])
+      expect(changesTaskSession(action)).toBe(true);
+  });
+
+  test("is false for other entries", () => {
+    expect(changesTaskSession("task_cut_off")).toBe(false);
+    expect(changesTaskSession("start")).toBe(false);
   });
 });

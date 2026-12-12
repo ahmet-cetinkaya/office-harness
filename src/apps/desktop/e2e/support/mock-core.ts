@@ -137,6 +137,8 @@ export interface OfficeSeed {
   agents?: SeededAgent[];
   projects?: Project[];
   sessions?: Record<string, Session[]>;
+  /** Entries already in the action record, oldest first (0052). */
+  actions?: ActionEntry[];
   /** Ids of seeded sessions that started under another command or folder
    * than their agent has now (0037). Every other seeded session counts as
    * started under the agent's definition at the seed. */
@@ -601,7 +603,7 @@ export async function installMockCore(
       additions: structuredClone(mock.office?.additions ?? {}),
       /** The 0002 hierarchy shape, kept in step with the agents. */
       hierarchy: structuredClone(mock.office?.hierarchy ?? null),
-      actions: [] as ActionEntry[],
+      actions: structuredClone(mock.office?.actions ?? []) as ActionEntry[],
       notifications: structuredClone(mock.office?.notifications ?? []),
       needsYou: structuredClone(mock.office?.needsYou ?? []),
       templates: (mock.office?.templates ?? []).map((seed) => ({
@@ -2733,6 +2735,36 @@ export async function installMockCore(
           }
           const session = startSession(agent, String(fields.session_id));
           record(agent.id, "continue");
+          if (picked?.task_id !== undefined) {
+            // The server lists one line per task session, built from its
+            // latest run, and the agent's current task becomes that task (0052).
+            const {
+              session_name,
+              task_id,
+              task_name,
+              name_in_cli,
+              can_reopen,
+            } = picked;
+            Object.assign(session, {
+              session_name,
+              task_id,
+              task_name,
+              name_in_cli,
+              can_reopen,
+              started_at: picked.started_at,
+              last_used_at: session.started_at,
+            });
+            office.sessions[agent.id] = office.sessions[agent.id].filter(
+              (known) => known.id !== picked.id,
+            );
+            Object.assign(agent, { task_id, task_name });
+            record(
+              agent.id,
+              "task_session_reopened",
+              "user",
+              `task ${task_id}`,
+            );
+          }
           return session;
         }
         case "agent.stop": {

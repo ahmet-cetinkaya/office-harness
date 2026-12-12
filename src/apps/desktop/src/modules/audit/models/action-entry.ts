@@ -40,6 +40,11 @@ const ACTION_TEXT: Record<string, string> = {
   schedule_change: "Changed a schedule",
   definition_change: "Changed the definition",
   place_change: "Changed the place",
+  task_session_opened: "Opened a task session",
+  task_session_named: "Named a task session in the CLI",
+  task_name_in_office: "Kept the task session name in the office",
+  task_session_reopened: "Reopened a task session",
+  task_cut_off: "Cut off a task",
 };
 
 /**
@@ -55,6 +60,11 @@ const DETAIL_ACTIONS: readonly string[] = [
   "schedule_change",
   "definition_change",
   "place_change",
+  "task_session_opened",
+  "task_session_named",
+  "task_name_in_office",
+  "task_session_reopened",
+  "task_cut_off",
 ];
 
 /**

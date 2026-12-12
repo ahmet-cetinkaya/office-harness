@@ -3,7 +3,14 @@
   import Button from "$shared/ui/button.svelte";
   import { formatTimestamp } from "$shared/utils";
   import type { Session } from "../models/agent";
-  import { sessionResultText } from "../models/session-end";
+  import {
+    CANNOT_BE_REOPENED,
+    offersContinue,
+    sessionAccessibleName,
+    sessionLabel,
+    sessionStates,
+    sessionTimesText,
+  } from "../models/session-line";
 
   interface Props {
     sessions: Session[];
@@ -14,12 +21,6 @@
   let { sessions, isBusy, oncontinue }: Props = $props();
 
   const NO_REASON = "The CLI cannot continue this session.";
-
-  function endText(session: Session): string {
-    if (session.ended_at === null) return "Running";
-    const result = sessionResultText(session.exit_result);
-    return `Ended ${formatTimestamp(session.ended_at)}, result ${result}`;
-  }
 </script>
 
 <section aria-labelledby="sessions-heading" class="flex flex-col gap-2">
@@ -31,11 +32,20 @@
   {:else}
     <ul class="flex flex-col gap-3">
       {#each sessions as session (session.id)}
-        <li class="flex flex-wrap items-center gap-3 text-ui text-fg">
-          <span>
-            Started {formatTimestamp(session.started_at)}. {endText(session)}.
-          </span>
-          {#if session.can_continue}
+        {@const label = sessionLabel(session)}
+        {@const states = sessionStates(session)}
+        <li
+          class="flex flex-wrap items-center gap-3 text-ui text-fg"
+          aria-label={sessionAccessibleName(session)}
+        >
+          {#if label !== null}
+            <span class="break-words font-semibold">{label}</span>
+          {/if}
+          <span>{sessionTimesText(session)}</span>
+          {#each states as state (state)}
+            <span class="text-mut">{state}</span>
+          {/each}
+          {#if offersContinue(session)}
             <Button
               size="compact"
               variant="secondary"
@@ -44,7 +54,7 @@
             >
               Continue session from {formatTimestamp(session.started_at)}
             </Button>
-          {:else}
+          {:else if !states.includes(CANNOT_BE_REOPENED)}
             <span class="text-mut">
               Cannot continue: {session.reason ?? NO_REASON}
             </span>

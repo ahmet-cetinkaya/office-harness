@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { describe, expect, test } from "bun:test";
+import { formatTimestamp } from "$shared/utils";
+import type { Session } from "./agent";
+import {
+  CANNOT_BE_REOPENED,
+  NAME_NOT_IN_CLI,
+  offersContinue,
+  sessionAccessibleName,
+  sessionLabel,
+  sessionStates,
+  sessionTimesText,
+} from "./session-line";
+
+const STARTED_AT = 1_000;
+const LAST_USED_AT = 5_000;
+
+function run(changes: Partial<Session> = {}): Session {
+  return {
+    id: "s1",
+    agent_id: "a",
+    cli_session_id: "c1",
+    continued_from: null,
+    additions_snapshot: { flags: [], env: [], startup_prompt: null },
+    started_at: STARTED_AT,
+    ended_at: null,
+    exit_result: null,
+    can_continue: true,
+    ...changes,
+  };
+}
+
+function taskSession(changes: Partial<Session> = {}): Session {
+  return run({
+    session_name: "web add search T-2",
+    task_id: "T-2",
+    task_name: "add search",
+    last_used_at: LAST_USED_AT,
+    name_in_cli: true,
+    can_reopen: true,
+    ...changes,
+  });
+}
+
+describe("sessionLabel", () => {
+  test("is the session name and the task id of a task session", () => {
+    expect(sessionLabel(taskSession())).toBe("web add search T-2, task T-2");
+  });
+
+  test("is null for a run that holds no task session", () => {
+    expect(sessionLabel(run())).toBeNull();
+  });
+
+  test("shows a control character in the name as a visible symbol", () => {
+    expect(sessionLabel(taskSession({ session_name: "a\u0007" }))).toBe(
+      "a␇, task T-2",
+    );
+  });
+});
+
+describe("sessionStates", () => {
+  test("a task session the CLI names and can reopen has no state", () => {
+    expect(sessionStates(taskSession())).toEqual([]);
+  });
+
+  test("names both states as text", () => {
+    const line = taskSession({ name_in_cli: false, can_reopen: false });
+
+    expect(sessionStates(line)).toEqual([NAME_NOT_IN_CLI, CANNOT_BE_REOPENED]);
+    expect(NAME_NOT_IN_CLI).toBe("name not in the CLI");
+    expect(CANNOT_BE_REOPENED).toBe("cannot be reopened");
+  });
+
+  test("a plain run has no task session state", () => {
+    expect(sessionStates(run())).toEqual([]);
+  });
+});
+
+describe("sessionTimesText", () => {
+  test("a task session shows its start and its last use", () => {
+    expect(sessionTimesText(taskSession())).toBe(
+      `Started ${formatTimestamp(STARTED_AT)}. Last used ${formatTimestamp(LAST_USED_AT)}. Running.`,
+    );
+  });
+
+  test("a plain run shows its start and its end", () => {
+    const ended = run({ ended_at: LAST_USED_AT, exit_result: "0" });
+
+    expect(sessionTimesText(ended)).toStartWith(
+      `Started ${formatTimestamp(STARTED_AT)}. Ended ${formatTimestamp(LAST_USED_AT)}, result `,
+    );
+  });
+});
+
+describe("sessionAccessibleName", () => {
+  test("reads the session name, the times, and both states", () => {
+    const line = taskSession({ name_in_cli: false, can_reopen: false });
+
+    expect(sessionAccessibleName(line)).toBe(
+      `web add search T-2, task T-2 ${sessionTimesText(line)} name not in the CLI cannot be reopened`,
+    );
+  });
+
+  test("a plain run reads its times", () => {
+    expect(sessionAccessibleName(run())).toBe(sessionTimesText(run()));
+  });
+});
+
+describe("offersContinue", () => {
+  test("a line that cannot be reopened offers no continue action", () => {
+    expect(offersContinue(taskSession({ can_reopen: false }))).toBe(false);
+  });
+
+  test("a line that can be reopened follows can_continue", () => {
+    expect(offersContinue(taskSession())).toBe(true);
+    expect(offersContinue(taskSession({ can_continue: false }))).toBe(false);
+    expect(offersContinue(run())).toBe(true);
+  });
+});
