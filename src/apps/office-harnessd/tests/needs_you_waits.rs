@@ -25,7 +25,8 @@ const WAIT_LIMIT: Duration = Duration::from_secs(20);
 /// "hi" and Enter, as the CLI's terminal receives a person's line.
 const TYPED_LINE: &str = "aGkK";
 /// The CLI answers once, then prints a line on its own every 0.7 s: each
-/// line is a redraw that shows `working` for one quiet period.
+/// line is one visible output, too far from the next to form a run, so it
+/// leaves the status `waiting for input` (0050/FR-002).
 const REDRAWING_CLI: &str =
     "echo ready; i=0; while [ $i -lt 3 ]; do sleep 0.7; echo redraw; i=$((i+1)); done; sleep 30";
 /// How long the redrawing CLI is watched: after its last redraw has gone
