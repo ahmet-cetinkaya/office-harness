@@ -1,6 +1,6 @@
 # Requirements checklist: 0060-context-compaction-rule
 
-Spec: `specs/changes/0060-context-compaction-rule/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass (after one self-review round and one independent advisor round). 0 `[NEEDS CLARIFICATION]` markers: the owner was not asked, and every open question was decided on the owner's behalf (Clarifications).
+Spec: `specs/changes/0060-context-compaction-rule/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after the review round below; the compaction commands of the CLIs and the meaning of the context share need a hands-on run in the plan. 0 `[NEEDS CLARIFICATION]` markers: the owner was not asked, and every open question was decided on the owner's behalf (Clarifications).
 
 ## Checklist
 
@@ -19,36 +19,33 @@ Spec: `specs/changes/0060-context-compaction-rule/SPEC.md` · Status: draft · S
 - [x] At most three `[NEEDS CLARIFICATION]` markers; none inside an approved spec.
 - [x] No vague words and no placeholders without an observable.
 - [x] Terminology is consistent across stories, requirements, entities, and criteria.
-- [x] The spec meets the spec contract's Size rule, or Out of scope records the declined split.
+- [x] The spec meets the spec contract's Size rule: 6 ADDED and 4 MODIFIED, 10 in all.
 
 ## Notes
 
-- **Depends on 0054 and 0056:** the share level uses the context share of 0054; without it, only the daily time is offered. A rule run is skipped while the agent is paused (0056). Both ship first.
-- **Compaction commands in Context:** only the `claude` command was read in its documentation for this spec. The commands of `codex`, `gemini`, and `opencode` were not checked; the plan checks each on the installed version, and FR-001 offers no rule to a CLI without a known command.
-- **Shared terms:** "context share" is as in 0054; "exact session", "estimated session", and the compaction reports are as in 0024; the queue and the delivery conditions are as in 0012.
-- **Needs you item kinds:** this change adds no item kind and no attention event. A run is office text, so the 0022 wait end applies as for a directive: the agent's item ends, and its next wait adds an item and a notification (PB-5, A6). 0054 adds the plan item; 0056 adds breaker step events.
-- **Size rule:** 7 ADDED and 1 MODIFIED (0024/FR-020), 8 in all; 5 PRESERVED; one new capability (`context-compaction`).
+- **Depends on 0054 and 0056:** the share level uses the context share of 0054 and its source rule (0054/FR-001, 0054/FR-002); without it, only the daily time is offered. A daily-time run is skipped, and a share-level run delayed, while the agent is paused (0056).
+- **Compaction commands in Context:** only the `claude` command was read in its documentation for this spec, and not checked on an installed version. The commands of `codex`, `gemini`, `opencode`, and `pi` were not checked; the plan checks each, and a CLI without a confirmed command gets no rule.
+- **Shared terms:** "context share" is as in 0054; "exact session" and the compaction reports are as in 0024; the queue and the delivery conditions are as in 0012.
+- **Needs you item kinds:** this change adds no item kind and no attention event. A run is office text, so the 0022 wait end applies as for a directive.
+- **Size rule:** 6 ADDED and 4 MODIFIED (0024/FR-020, 0012/FR-003, 0012/FR-005, 0011/FR-002), 10 in all; 6 PRESERVED; one new capability (`context-compaction`). Compact now joined FR-004 to stay at 10.
 - **Text rules:** 0 em dashes, 0 en dashes, 0 arrows, 0 zero-width characters (checked by a character search).
 
-## Hostile-reader pass
+## Review round (independent gate, 2026-12-13)
 
-Round 1 (spec writer). Findings fixed in place:
+Each finding and how this version closes it (decided on the owner's behalf; the owner may overturn it):
 
-- **A compaction that does not lower the context could repeat without end.** FR-002 keeps the share level disarmed after such a run until a reading below the level or a Compact now; SC-002 counts it over 2 hours.
-- **A daily time could wake an asleep agent or catch up after a restart.** FR-003 skips it with the reason and never starts, wakes, or catches up.
-- **Two triggers in the same minute could send two commands.** FR-004 asks for no second run while one waits or runs.
-- **An estimated session gives no end report.** The run result `sent` says only that the command was submitted and the session waits again (Terms, FR-006, A5).
-- **Holds and a compaction run.** First written as not refused by a hold; round 2 changed it (below).
-- **Actor of a run.** FR-004 and FR-007 name the office for a rule run and the person for a Compact now.
-
-Round 2 (independent advisor read). Findings fixed in place:
-
-- **Blocking: a run of a session that was not exact could never end.** FR-006 ends it `sent` at the first change from `working` to `waiting for input` after the submit, `done` at a compaction ended report for a session exact at the submit, and `failed` when the session ends or after 10 minutes; MODIFIED 0024/FR-020 uses the same end.
-- **When the share level is armed.** FR-002 arms it at save and at each session start; after any run, the first reading decides, so failed runs cannot loop either.
-- **SC-001 contradicted FR-002.** It now counts each rise while armed; SC-002 and SC-003 name the share level and the days the server runs.
-- **Safety: an unsubmitted command could be followed by a directive on one line.** A run is a directive whose sender is the office for 0012 (Context), so a typed and unsubmitted command is pending office text.
-- **Holds and the pause.** A rule run is skipped under a hold or a pause, as a scheduled directive is refused (0025/FR-007), because a compaction spends tokens; Compact now passes as the person's own action (FR-004, FR-005, SC-008).
-- **Records and the hierarchy for an office sender.** Context says that each 0012 record is made once in the target's record, the descendant condition does not apply, the run counts in the 20 places, and the Details tab shows its place.
-- **The wait end of 0022.** PB-5 and A6 state that a run ends the item and notifies at the next wait; silent runs are out of scope.
-- **Offer rule.** FR-001 offers the share level only for `claude` with the hook status on and no settings option of its own.
-- **Smaller fixes:** sleep withdraws a waiting run (0018/FR-005); the person's own `/compact` and a parent's `/compact` directive are named in the edge cases and PB-3; Context says that `compacting` is text, not a status, so 0024/FR-021 keeps its text.
+- **M1, two changes to 0012 without MODIFIED:** MODIFIED 0012/FR-003 and 0012/FR-005 keep every condition, widen the scheduled exceptions to a compaction run of the office, and add the hold rule of a rule run; both are in supersedes.
+- **M2, a waiting run blocks sleep:** the clause that a waiting run does not keep the agent awake is gone; Context and an edge case say that it keeps the agent awake under 0018/FR-002 until it is typed or withdrawn after 10 minutes.
+- **M3, the task text became the compaction command:** MODIFIED 0011/FR-002 leaves out compaction runs; PB-6 covers the task line and the text that 0052 keeps; US4 scenario 5 and SC-011 test it.
+- **M4, double compaction:** FR-004 checks again just before typing and skips the run as "already compacted" when a compaction ended after the run was asked for or, for a share-level run, the latest reading is below the level; US1 scenario 9 and SC-009 test it.
+- **M5, FR-002 could disarm the share level for good:** a share-level trigger makes the level due, and the run is asked for at the next wait for input with no hold or pause; `withdrawn`, `skipped`, and `unsubmitted` keep it due; a hold or a pause delays a share-level run instead of skipping it; US1 scenarios 7 and 8, SC-008, and SC-010 test it.
+- **M6, Pi and sessions without compaction reports:** FR-005 and MODIFIED 0024/FR-020 use "a session that sends compaction reports" in place of "exact"; Context says that `pi` runs end `sent` where its command is confirmed, and that a CLI kind without a known command, custom commands included, gets no rule.
+- **L7:** Context says that no command was checked on an installed version; US1 scenario 5 offers `codex` a daily time only where the plan confirms its command.
+- **L8:** SC-006 says that the one entry of a withdrawn or unsubmitted run is the entry of 0012/FR-005 or 0012/FR-003 as modified.
+- **L9:** a session end withdraws a waiting run by FR-004, with its own edge case; a hold or a pause that starts after a run was asked for withdraws it, one answer only.
+- **L10:** the pause of 0056 refuses tool calls only, and its token cap criterion moved out with the cap; Context says that a Compact now reaches a paused agent.
+- **L11:** FR-001 lets only the person set a rule, refuses and records agent-made requests (0002/FR-009), and Context says that the rule is not part of the definition that agents edit (0037).
+- **L12:** FR-001 offers the share level only where the agent's sessions have a source of the context share and the latest session showed no reason of 0054/FR-002.
+- **L13:** FR-003 skips a daily-time run when the agent has not shown `working` since its last compaction; US2 scenario 4 tests it.
+- **L14:** SC-003 says "waits for input within 10 minutes of the daily time".
+- **L15:** this checklist states what passed and the real count, 10 entries, after Compact now joined FR-004.
