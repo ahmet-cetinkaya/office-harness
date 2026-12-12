@@ -256,7 +256,9 @@ test.describe("task line", () => {
     await expect(row(page)).not.toContainText("Task given");
   });
 
-  test("only a row with a task runs the one-minute age clock", async ({
+  // 0040 moved the clock from each row to the one Organization view, which
+  // ticks while it shows, so no clock is added for a row that gets a task.
+  test("the tree runs one one-minute age clock, not one for each row with a task", async ({
     page,
   }) => {
     await page.addInitScript((tickMs) => {

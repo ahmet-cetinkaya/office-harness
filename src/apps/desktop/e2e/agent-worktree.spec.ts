@@ -278,15 +278,10 @@ test("a subtree delete shows one question listing every worktree", async ({
     },
   });
   await openView(page, "Organization");
-  const backend = organizationTree(page).getByRole("treeitem", {
-    name: /^Team Backend,/,
-  });
-  if (
-    (await backend.isVisible().catch(() => false)) &&
-    (await backend.getAttribute("aria-expanded")) === "false"
-  ) {
-    await backend.press("ArrowRight");
-  }
+  // A team starts expanded, so Bo's row is there without a key press.
+  await expect(
+    organizationTree(page).getByRole("treeitem", { name: /^Team Backend,/ }),
+  ).toHaveAttribute("aria-expanded", "true");
   await agentTreeRow(page, "Bo").focus();
   await page.keyboard.press("Delete");
   await expect(page.getByRole("dialog")).toHaveCount(1);
@@ -311,11 +306,13 @@ test("a subtree delete shows one question listing every worktree", async ({
     descendant_count: 2,
     worktrees: "keep",
   });
-  // The result shows above the tree and the window's live region says it.
-  await expect(page.locator("[data-place-result]")).toContainText(
-    "Kept branches",
-  );
-  await expect(page.locator("[data-place-result]")).toContainText(
-    "b-dee, b-cy, b-bo",
-  );
+  // The result shows above the tree, and the window's live region says it.
+  // That region is an aria-live paragraph without a status role, so the old
+  // role=status lookup no longer finds it.
+  const result = page.locator("[data-place-result]");
+  await expect(result).toContainText("Kept branches");
+  await expect(result).toContainText("b-dee, b-cy, b-bo");
+  await expect(
+    page.locator("p[aria-live='polite']").filter({ hasText: "Kept branches" }),
+  ).toContainText("b-dee, b-cy, b-bo");
 });

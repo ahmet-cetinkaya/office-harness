@@ -1728,10 +1728,10 @@ test("0040/SC-012: in 5 lead changes with the old lead on hold, the old lead and
 // SC-013: no shortcut opens an agent by its position.
 // =========================================================================
 
-const POSITION_KEYS = Array.from(
-  { length: 9 },
-  (_, index) => `Alt+${index + 1}`,
-);
+const POSITION_DIGITS = Array.from({ length: 9 }, (_, index) => index + 1);
+const POSITION_KEYS = POSITION_DIGITS.map((digit) => `Alt+${digit}`);
+const MAC_POSITION_KEYS = POSITION_DIGITS.map((digit) => `Meta+${digit}`);
+const MAC_PLATFORM = "MacIntel";
 const SHORTCUT_TITLES = [
   "Leave the terminal",
   "Next region",
@@ -1747,25 +1747,94 @@ const POSITION_AGENTS = Array.from({ length: 10 }, (_, index) =>
 );
 const STARTING_AGENT = "Agent 10";
 const NO_AGENT_HEADING = "No agent selected";
+/** The time that an agent opened by a key may need, after the next frame. */
+const LATE_OPEN_SETTLE_MS = 500;
+const ESCAPE_CHARACTER = "\u001b";
 
-test("0040/SC-013: Alt+1 to Alt+9 open no agent from the window or from a focused terminal", async ({
+async function pressAll(page: Page, keys: string[]): Promise<void> {
+  for (const key of keys) await page.keyboard.press(key);
+}
+
+/** Waits one frame and a settle time, so that an agent that opens late shows. */
+async function waitForLateOpen(page: Page): Promise<void> {
+  await page.evaluate(
+    (settleMs) =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => setTimeout(resolve, settleMs)),
+      ),
+    LATE_OPEN_SETTLE_MS,
+  );
+}
+
+async function expectNoAgentOpened(page: Page): Promise<void> {
+  await waitForLateOpen(page);
+  await expect(agentHeading(page)).toHaveText(NO_AGENT_HEADING);
+  await expect(page.getByLabel(/^Terminal of /)).toHaveCount(0);
+}
+
+async function openStartingTerminal(page: Page): Promise<void> {
+  await officeScene(page)
+    .getByRole("button", { name: new RegExp(`^${STARTING_AGENT},`) })
+    .click();
+  await expect(terminalInput(page, STARTING_AGENT)).toBeFocused();
+}
+
+async function expectStillOnStartingAgent(page: Page): Promise<void> {
+  await waitForLateOpen(page);
+  await expect(agentHeading(page)).toHaveText(new RegExp(STARTING_AGENT));
+  await expect(page.getByLabel(/^Terminal of /)).toHaveCount(1);
+  await expect(terminalInput(page, STARTING_AGENT)).toBeFocused();
+}
+
+test("0040/SC-013: Alt+1 to Alt+9 open no agent from the window or from a focused terminal, and the keys reach the CLI", async ({
   page,
 }) => {
   await openWindow(page, { agents: POSITION_AGENTS });
   await expect(officeScene(page)).toBeVisible();
 
-  for (const keys of POSITION_KEYS) await page.keyboard.press(keys);
-  await expect(agentHeading(page)).toHaveText(NO_AGENT_HEADING);
-  await expect(page.getByLabel(/^Terminal of /)).toHaveCount(0);
+  await pressAll(page, POSITION_KEYS);
+  await expectNoAgentOpened(page);
+  expect(await sentTerminalInputs(page)).toEqual([]);
 
-  await officeScene(page)
-    .getByRole("button", { name: new RegExp(`^${STARTING_AGENT},`) })
-    .click();
-  await expect(terminalInput(page, STARTING_AGENT)).toBeFocused();
-  for (const keys of POSITION_KEYS) await page.keyboard.press(keys);
+  await openStartingTerminal(page);
+  await pressAll(page, POSITION_KEYS);
 
-  await expect(agentHeading(page)).toHaveText(new RegExp(STARTING_AGENT));
-  await expect(page.getByLabel(/^Terminal of /)).toHaveCount(1);
+  await expectStillOnStartingAgent(page);
+  // Each key is a plain terminal key now: the CLI gets Escape and the digit.
+  await expect
+    .poll(async () => (await sentTerminalInputs(page)).join(""))
+    .toBe(
+      POSITION_DIGITS.map((digit) => `${ESCAPE_CHARACTER}${digit}`).join(""),
+    );
+});
+
+test("0040/SC-013: Cmd+1 to Cmd+9 on macOS open no agent from the window or from a focused terminal", async ({
+  page,
+}) => {
+  await page.addInitScript((platform) => {
+    Object.defineProperty(navigator, "platform", { get: () => platform });
+  }, MAC_PLATFORM);
+  await openWindow(page, { agents: POSITION_AGENTS });
+  await expect(officeScene(page)).toBeVisible();
+
+  await pressAll(page, MAC_POSITION_KEYS);
+  await expectNoAgentOpened(page);
+
+  await openStartingTerminal(page);
+  await pressAll(page, MAC_POSITION_KEYS);
+
+  await expectStillOnStartingAgent(page);
+  expect(await sentTerminalInputs(page)).toEqual([]);
+
+  // The app took the platform as macOS: its shortcut list shows Cmd keys,
+  // and none of them is a position key.
+  const section = await openShortcutList(page);
+  await expect(
+    section
+      .getByRole("row")
+      .filter({ has: page.getByRole("rowheader", { name: "Switch agent" }) }),
+  ).toContainText("Cmd+K");
+  await expect(section.getByText(/Cmd\+[1-9]/)).toHaveCount(0);
 });
 
 /** Opens the list of shortcuts in Settings. */
@@ -1807,5 +1876,7 @@ test("0040/SC-013: a stored value with an open agent change loads with its other
   const titles = await section.getByRole("rowheader").allInnerTexts();
   expect(titles.map((title) => title.trim())).toEqual(SHORTCUT_TITLES);
   await page.keyboard.press("Alt+3");
+  await waitForLateOpen(page);
   await expect(agentHeading(page)).toHaveText(NO_AGENT_HEADING);
+  await expect(page.getByLabel(/^Terminal of /)).toHaveCount(0);
 });

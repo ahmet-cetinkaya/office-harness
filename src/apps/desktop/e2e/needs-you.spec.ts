@@ -249,6 +249,11 @@ test.describe("the Needs you section", () => {
   }) => {
     await openPanel(page, { needsYou: fiveItems() });
     const cyRow = agentTreeRow(page, "Cy");
+    // The row says the item as text (0040/FR-001), so the name changes by
+    // exactly that mark and the event, and the status stays.
+    await expect(cyRow).toHaveAccessibleName(
+      /^Cy, waiting for input, needs you, no role, latest event: /,
+    );
     await openNeedsYouView(page);
 
     await page.getByRole("button", { name: "Dismiss Cy" }).focus();
@@ -265,7 +270,7 @@ test.describe("the Needs you section", () => {
       needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
     ).toBeFocused();
     await openView(page, "Organization");
-    expect(await cyRow.getAttribute("aria-label")).not.toContain("needs you");
+    await expect(cyRow).toHaveAccessibleName("Cy, waiting for input, no role");
   });
 
   test("the dismiss button shows a focus ring", async ({ page }) => {
@@ -460,7 +465,10 @@ test.describe("with an empty project chosen", () => {
       .getByRole("treeitem", { name: /^Project Empty,/ })
       .click();
     await expect(
-      agentRegion(page).getByRole("heading", { name: "Empty" }),
+      agentRegion(page).getByRole("heading", { name: "Project Empty" }),
+    ).toBeVisible();
+    await expect(
+      agentRegion(page).getByText("0 agents", { exact: true }),
     ).toBeVisible();
   }
 

@@ -102,6 +102,18 @@ async function chooseProject(page: Page, label: string): Promise<void> {
   await chooseOption(page.getByLabel("Project", { exact: true }), { label });
 }
 
+/** The agent rows of the Organization tree, not the project, team, and group rows. */
+function agentRows(page: Page) {
+  return organizationTree(page).locator('[data-row-key^="agent:"]');
+}
+
+/** The tree's row keys from top to bottom, so that a test can see who sits under whom. */
+async function rowKeys(page: Page): Promise<(string | null)[]> {
+  return organizationTree(page)
+    .getByRole("treeitem")
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-row-key")));
+}
+
 /** The focus ring that the shared classes give every control. */
 async function expectFocusVisible(row: ReturnType<Page["getByRole"]>) {
   const outline = await row.evaluate((element) => {
@@ -117,11 +129,16 @@ test("All projects lists the agents of every project and the agent without one",
 }) => {
   await openPanel(page);
 
-  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
-  await expect(agentTreeRowWithStatus(page, "Bo", "stopped")).toBeVisible();
-  await expect(
-    agentTreeRowWithStatus(page, "Cy", "waiting for input"),
-  ).toBeVisible();
+  await expect(agentTreeRow(page, "Ada")).toHaveAccessibleName(
+    "Ada, working, no role",
+  );
+  await expect(agentTreeRow(page, "Bo")).toHaveAccessibleName(
+    "Bo, stopped, no role",
+  );
+  await expect(agentTreeRow(page, "Cy")).toHaveAccessibleName(
+    "Cy, waiting for input, no role",
+  );
+  await expect(agentRows(page)).toHaveCount(3);
 
   await expectNoSeriousViolationsAtBothWidths(page);
 });
@@ -132,12 +149,24 @@ test("one project shows only its own agents, and All projects brings the rest ba
   await openPanel(page);
 
   await chooseProject(page, "Site");
-  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
+  await expect(agentTreeRow(page, "Ada")).toHaveAccessibleName(
+    "Ada, working, no role",
+  );
   await expect(agentTreeRow(page, "Bo")).toHaveCount(0);
   await expect(agentTreeRow(page, "Cy")).toHaveCount(0);
+  await expect(agentRows(page)).toHaveCount(1);
 
   await chooseProject(page, "All projects");
-  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
+  await expect(agentTreeRow(page, "Ada")).toHaveAccessibleName(
+    "Ada, working, no role",
+  );
+  await expect(agentTreeRow(page, "Bo")).toHaveAccessibleName(
+    "Bo, stopped, no role",
+  );
+  await expect(agentTreeRow(page, "Cy")).toHaveAccessibleName(
+    "Cy, waiting for input, no role",
+  );
+  await expect(agentRows(page)).toHaveCount(3);
 });
 
 test("an empty project says so and offers to create an agent", async ({
@@ -154,6 +183,9 @@ test("an empty project says so and offers to create an agent", async ({
     agentRegion(page).getByRole("heading", { name: "Project Api" }),
   ).toBeVisible();
   await expect(
+    agentRegion(page).getByText("0 agents", { exact: true }),
+  ).toBeVisible();
+  await expect(
     agentRegion(page).getByRole("button", { name: "New agent" }),
   ).toBeVisible();
   await expectNoSeriousViolationsAtBothWidths(page);
@@ -166,7 +198,10 @@ test("the empty office keeps its offer at both widths", async ({ page }) => {
   await openPanel(page, { agents: [], projects: [] });
 
   await expect(
-    page.getByRole("button", { name: "New agent" }).first(),
+    page.getByRole("heading", { name: "The office is empty" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create the first agent" }),
   ).toBeVisible();
   await expectNoSeriousViolationsAtBothWidths(page);
   // The hierarchy stays reachable: the first CEO is built from it (US1).
@@ -189,7 +224,7 @@ test("the agent form opens with the empty project's project chosen", async ({
   await expect(dialog).toBeVisible();
   await expect(
     dialog.getByRole("combobox", { name: "Project", exact: true }),
-  ).toHaveText(/Api/);
+  ).toHaveText("Api");
 });
 
 test("the header's New agent forgets the empty project's preselection (LOW-3)", async ({
@@ -205,7 +240,7 @@ test("the header's New agent forgets the empty project's preselection (LOW-3)", 
   const dialog = page.getByRole("dialog", { name: "New agent" });
   await expect(
     dialog.getByRole("combobox", { name: "Project", exact: true }),
-  ).toHaveText(/Api/);
+  ).toHaveText("Api");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
@@ -225,21 +260,29 @@ test("a row names the agent, its project, its status, and its role and team", as
 }) => {
   await openPanel(page, { hierarchy: TEAM_TREE });
 
-  await expect(
-    agentTreeRowWithStatus(page, "Ada", "working"),
-  ).toHaveAccessibleName(/Ada.*CEO/);
-  await expect(
-    agentTreeRowWithStatus(page, "Bo", "stopped"),
-  ).toHaveAccessibleName(/Bo.*lead.*project: Api.*stopped/);
-  await expect(
-    agentTreeRowWithStatus(page, "Cy", "waiting for input"),
-  ).toHaveAccessibleName(/Cy.*waiting for input/);
+  await expect(agentTreeRow(page, "Ada")).toHaveAccessibleName(
+    "Ada, CEO, working",
+  );
+  await expect(agentTreeRow(page, "Bo")).toHaveAccessibleName(
+    "Bo, lead, project: Api, stopped, parent Ada",
+  );
+  await expect(agentTreeRow(page, "Cy")).toHaveAccessibleName(
+    "Cy, waiting for input, member, parent Bo",
+  );
+  // The team is the row above the lead, not a part of the name (0040/FR-008).
+  const keys = await rowKeys(page);
+  const team = keys.indexOf("team:team-backend");
+  expect(team).toBeGreaterThan(-1);
+  expect(keys.slice(team + 1, team + 3)).toEqual([
+    "agent:agent-bo",
+    "agent:agent-cy",
+  ]);
 
   // The same names hold when the panel lays out in one column.
   await page.setViewportSize(PHONE);
-  await expect(
-    agentTreeRowWithStatus(page, "Bo", "stopped"),
-  ).toHaveAccessibleName(/Bo.*lead.*project: Api.*stopped/);
+  await expect(agentTreeRow(page, "Bo")).toHaveAccessibleName(
+    "Bo, lead, project: Api, stopped, parent Ada",
+  );
   await page.setViewportSize(DESKTOP);
 });
 
@@ -248,13 +291,13 @@ test("a row without a role and team leaves them out of the name", async ({
 }) => {
   await openPanel(page);
 
-  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toHaveAttribute(
-    "aria-label",
-    /^Ada,/,
+  // An agent without a role says so; no role mark and no team is in its name.
+  await expect(agentTreeRow(page, "Ada")).toHaveAccessibleName(
+    "Ada, working, no role",
   );
-  await expect(
-    agentTreeRowWithStatus(page, "Cy", "waiting for input"),
-  ).toHaveAttribute("aria-label", /^Cy,/);
+  await expect(agentTreeRow(page, "Cy")).toHaveAccessibleName(
+    "Cy, waiting for input, no role",
+  );
 });
 
 test("the last output line shows on the row", async ({ page }) => {
@@ -324,7 +367,7 @@ test("a status and a line change update the row in place and keep the selection 
 }) => {
   await openPanel(page);
 
-  const row = agentTreeRow(page, "Ada");
+  const row = agentTreeRowWithStatus(page, "Ada", "working");
   await row.click();
   await expect(row).toHaveAttribute("aria-selected", "true");
   // The opened terminal takes focus; the user returns to the list.
@@ -343,11 +386,13 @@ test("a status and a line change update the row in place and keep the selection 
     });
   });
 
-  const updated = agentTreeRow(page, "Ada");
+  const updated = agentTreeRowWithStatus(page, "Ada", "waiting for input");
   await expect(updated).toBeVisible();
+  await expect(agentTreeRowWithStatus(page, "Ada", "working")).toHaveCount(0);
+  await expect(agentRows(page)).toHaveCount(3);
   await expect(updated).toHaveAttribute("aria-selected", "true");
   await expect(updated).toBeFocused();
-  await expect(page.getByText("Ready for input.")).toBeVisible();
+  await expect(updated.getByText("Ready for input.")).toBeVisible();
 });
 
 test("keyboard focus is visible on a row at both widths", async ({ page }) => {
@@ -530,7 +575,7 @@ test.describe("the agent switcher", () => {
     await expect(
       dialog.getByRole("button", { name: "Ada, project Site, Stopping" }),
     ).toBeVisible();
-    await expect(agentTreeRow(page, "Ada")).toBeVisible();
+    await expect(agentTreeRowWithStatus(page, "Ada", "Stopping")).toBeVisible();
   });
 });
 

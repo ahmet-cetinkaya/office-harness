@@ -49,6 +49,22 @@ function agentRow(page: Page, index: number, status?: string): Locator {
       });
 }
 
+/** Each agent's id with the key of the last project row above it, in tree order. */
+async function projectKeyOfEachAgent(page: Page): Promise<string[][]> {
+  const keys = await organizationTree(page)
+    .getByRole("treeitem")
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-row-key")));
+  let projectKey = "";
+  const pairs: string[][] = [];
+  for (const key of keys) {
+    if (key?.startsWith("project:")) projectKey = key;
+    if (key?.startsWith("agent:")) {
+      pairs.push([key.slice("agent:".length), projectKey]);
+    }
+  }
+  return pairs;
+}
+
 async function openPanelWith30Agents(page: Page): Promise<void> {
   await installMockCore(page, {
     initialState: { status: "connected" },
@@ -66,6 +82,10 @@ test("the panel lists 30 agents of 3 projects, each with its project and status"
   for (let index = 0; index < AGENT_COUNT; index += 1) {
     await expect(agentRow(page, index, "working")).toBeVisible();
   }
+  // The project of each agent is the project row above it in the tree.
+  expect(await projectKeyOfEachAgent(page)).toEqual(
+    AGENTS.map((known) => [known.id, `project:${known.project_id}`]),
+  );
   const report = await new AxeBuilder({ page }).analyze();
   expect(
     report.violations.filter((violation) =>

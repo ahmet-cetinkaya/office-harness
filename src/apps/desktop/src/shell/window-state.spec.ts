@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
+import type { CoreClient } from "../core/api";
+import { readLastView } from "../modules/notification";
 import {
   closeFileTab,
   closeView,
@@ -177,6 +179,27 @@ describe("window state and the last view", () => {
     expect(state.agentTab).toBe("files");
     expect(state.selectedAgentId).toBe("agent-ada");
   });
+
+  test.each(["agents", "team", "panel"])(
+    "a last view stored as %s restores Organization as the browse view (0040)",
+    async (storedView) => {
+      const client = {
+        sendRequest: async () => ({
+          value: JSON.stringify({
+            project: null,
+            agent: null,
+            terminal_open: false,
+            view: storedView,
+          }),
+        }),
+      } as unknown as CoreClient;
+      const parsed = await readLastView(client);
+      if (parsed === null) throw new Error("The stored view was not parsed.");
+      const state = restoreWindowState(parsed, PROJECTS, AGENTS);
+      expect(state.middleView).toBe("organization");
+      expect(state.lastBrowseView).toBe("organization");
+    },
+  );
 
   test("a deleted agent and a deleted project restore no selection", () => {
     const state = restoreWindowState(

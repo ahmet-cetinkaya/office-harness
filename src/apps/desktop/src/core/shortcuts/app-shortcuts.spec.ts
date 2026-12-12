@@ -59,6 +59,8 @@ describe("the default keys", () => {
   test("macOS uses Cmd, which never reaches a terminal", () => {
     const labels = resolveBindings({}, true).map((binding) => binding.label);
     expect(labels).toContain("Cmd+0");
+    // Cmd+9 was the last agent position key; no position key remains (0040/SC-013).
+    expect(labels).not.toContain("Cmd+9");
     expect(labels).toContain("Cmd+K");
     expect(labels).toContain("Cmd+J");
     expect(labels).toContain("Cmd+Shift+H");
@@ -149,11 +151,14 @@ describe("stored settings", () => {
   });
 
   test("no app shortcut opens an agent by its position (0040/SC-013)", () => {
-    const defaults = resolveBindings({}, false);
-    for (const digit of ["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
-      expect(defaults.map((binding) => binding.label)).not.toContain(
-        `Alt+${digit}`,
-      );
+    const positionKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+    const otherLabels = resolveBindings({}, false).map(
+      (binding) => binding.label,
+    );
+    const macLabels = resolveBindings({}, true).map((binding) => binding.label);
+    for (const digit of positionKeys) {
+      expect(otherLabels).not.toContain(`Alt+${digit}`);
+      expect(macLabels).not.toContain(`Cmd+${digit}`);
     }
   });
 

@@ -135,7 +135,7 @@ test("the person changes the command of a stopped agent, saves, and starts it (S
   await expect(form(page).getByText(STATUS_LOCK_TEXT)).toHaveCount(3);
 });
 
-test("a rename of a working agent shows in the lists, header, terminal label, team view, and office view of two windows (SC-002)", async ({
+test("a rename of a working agent shows in the lists, header, terminal label, organization tree, and office view of two windows (SC-002)", async ({
   page,
   context,
 }) => {
@@ -160,9 +160,6 @@ test("a rename of a working agent shows in the lists, header, terminal label, te
     ).toBeVisible(budget);
     await openAgentTab(window, "Terminal");
     await expect(terminalInput(window, "Ada Lovelace")).toBeAttached(budget);
-    await expect(
-      agentTreeRowWithStatus(window, "Ada Lovelace", "working"),
-    ).toBeVisible(budget);
     await openView(window, "Office");
     await expect(
       officeScene(window)

@@ -10,7 +10,10 @@ import {
   shownView,
   openAgentTab,
 } from "./support/navigation";
-import { agentTreeRowWithStatus } from "./support/window-fixtures";
+import {
+  agentTreeRowWithStatus,
+  organizationTree,
+} from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const INVALID_LIMIT_MESSAGE =
@@ -256,6 +259,11 @@ test.describe("office hold", () => {
   });
 });
 
+/** Ada's tree row by its whole accessible name. */
+function adaRow(page: Page, name: string) {
+  return organizationTree(page).getByRole("treeitem", { name, exact: true });
+}
+
 test.describe("agent hold", () => {
   test("an agent is held and released by keyboard; row and details say on hold", async ({
     page,
@@ -267,7 +275,7 @@ test.describe("agent hold", () => {
     await pressByKeyboard(page, "Hold agent");
 
     // The row's accessible name carries the hold (FR-011).
-    await expect(agentTreeRowWithStatus(page, "Ada", "On hold")).toBeVisible();
+    await expect(adaRow(page, "Ada, working, On hold, no role")).toBeVisible();
     await expect(details.getByText("on hold", { exact: true })).toBeVisible();
     expect(await requestFields(page, "hold.set")).toEqual([
       { agent_id: "agent-ada" },
@@ -280,7 +288,10 @@ test.describe("agent hold", () => {
 
     await pressByKeyboard(page, "Release agent");
 
-    await expect(agentTreeRowWithStatus(page, "Ada", "working")).toBeVisible();
+    await expect(adaRow(page, "Ada, working, no role")).toBeVisible();
+    await expect(
+      organizationTree(page).getByRole("treeitem", { name: /On hold/ }),
+    ).toHaveCount(0);
     await expect(details.getByText("on hold", { exact: true })).toHaveCount(0);
     expect(await requestFields(page, "hold.release")).toEqual([
       { agent_id: "agent-ada" },
@@ -317,7 +328,7 @@ test.describe("agent hold", () => {
 
     await openAgentTab(page, "Details");
     const details = page.getByRole("region", { name: "Details" });
-    await expect(agentTreeRowWithStatus(page, "Ada", "On hold")).toBeVisible();
+    await expect(adaRow(page, "Ada, working, On hold, no role")).toBeVisible();
     await expect(details).toContainText(
       'Held automatically: the limit "directives sent by one agent"',
     );

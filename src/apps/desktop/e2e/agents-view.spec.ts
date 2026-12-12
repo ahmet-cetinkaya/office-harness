@@ -251,10 +251,17 @@ const AGENTS_ONLY_FUNCTIONS: Record<string, (page: Page) => Promise<void>> = {
       await expect(row).toHaveAccessibleName(
         /^Ada, lead, project: Alpha, working, Task given \d+ min ago: Fix the login form · compiling the parser$/,
       );
-      // The team is the row above the lead in the tree.
-      const team = organizationTree(page).getByRole("treeitem", {
-        name: /^Team Backend,/,
-      });
+      // The team is the row right above the lead, one tree level up.
+      const rows = organizationTree(page).getByRole("treeitem");
+      const names = await rows.evaluateAll((items) =>
+        items.map((item) => item.getAttribute("aria-label") ?? ""),
+      );
+      const teamIndex = names.findIndex((name) =>
+        name.startsWith("Team Backend,"),
+      );
+      expect(teamIndex).toBeGreaterThanOrEqual(0);
+      expect(names[teamIndex + 1]).toMatch(/^Ada, lead,/);
+      const team = rows.nth(teamIndex);
       const teamLevel = Number(await team.getAttribute("aria-level"));
       await expect(row).toHaveAttribute("aria-level", String(teamLevel + 1));
     },

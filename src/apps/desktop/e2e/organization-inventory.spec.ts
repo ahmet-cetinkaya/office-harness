@@ -789,7 +789,7 @@ test("0040/SC-001 inventory Team 23: a change of the hierarchy shows in the tree
   await page.evaluate(() => window.__mockCore.deleteTeamElsewhere("team-api"));
   await expect(row(page, /^Team API,/)).toHaveCount(0, budget);
   await expect(row(page, /^Eve,/)).toHaveAccessibleName(/no role/, budget);
-  expect(await rowNames(page)).not.toContain("API");
+  expect(await rowNames(page)).not.toContain("Team API");
 });
 
 test("0040/SC-001 inventory Gaps 4: Start and Wake in a row menu run the agent", async ({
