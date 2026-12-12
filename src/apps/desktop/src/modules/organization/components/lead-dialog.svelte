@@ -60,6 +60,8 @@
   let isBusy = $state(false);
 
   const candidates = $derived(candidatesOf(teamId));
+  // Make lead names its agent, so it has a candidate even without a team.
+  const canConfirm = $derived(teams.length > 0 && candidates.length > 0);
   const leadName = $derived(leadNameOf(teamId));
   const oldLeadChoices = $derived([
     { value: STAYS, label: `${leadName} stays in the team as a member` },
@@ -76,7 +78,7 @@
   });
 
   async function confirm(): Promise<void> {
-    if (isBusy || candidates.length === 0) return;
+    if (isBusy || !canConfirm) return;
     isBusy = true;
     try {
       failure = await onconfirm({
@@ -118,7 +120,7 @@
     <FailureMessage lead="The lead change was refused." message={failure} />
   {/if}
   <DialogFooter>
-    {#if candidates.length > 0}
+    {#if canConfirm}
       <Button disabled={isBusy} onclick={() => void confirm()}>
         Change lead
       </Button>

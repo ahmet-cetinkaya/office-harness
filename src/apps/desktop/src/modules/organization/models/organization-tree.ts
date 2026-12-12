@@ -72,6 +72,9 @@ export interface Organization {
   filterCounts: Record<StatusFilter, number>;
   /** True when the search or the filter hides every agent row (FR-002). */
   isNoMatch: boolean;
+  /** False while a search or a filter holds every row open, so expanding
+   * and collapsing change nothing that stays after it (FR-002, FR-003). */
+  isBrowsing: boolean;
 }
 
 export const NO_PROJECT_NAME = "No project";
@@ -123,6 +126,7 @@ export function buildOrganization(input: OrganizationInput): Organization {
     rows,
     filterCounts,
     isNoMatch: !rules.isBrowsing && filterCounts[input.statusFilter] === 0,
+    isBrowsing: rules.isBrowsing,
   };
 }
 

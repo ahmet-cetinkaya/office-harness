@@ -21,6 +21,7 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
   import {
     AgentFormDialog,
     ConfirmDialog,
@@ -64,6 +65,26 @@
           null)
       : null,
   );
+
+  // A team or project that another window deletes takes its dialog with it:
+  // the window closes it the usual way and says why.
+  const placeKind = $derived(
+    request.kind === "delete_project"
+      ? "Project"
+      : request.kind === "new_member" || request.kind === "delete_team"
+        ? "Team"
+        : null,
+  );
+  // svelte-ignore state_referenced_locally
+  const openedPlaceName = team?.name ?? project?.name ?? "";
+  $effect(() => {
+    const kind = placeKind;
+    if (kind === null || team !== null || project !== null) return;
+    untrack(() => {
+      onclose();
+      onresult(`${kind} ${openedPlaceName} was deleted in another window.`);
+    });
+  });
 
   /** The lead and the members: temps keep their parent, not their team. */
   function agentsLosingTeam(): number {

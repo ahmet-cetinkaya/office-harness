@@ -20,9 +20,12 @@
     rename: (name: string, expectedName: string) => Promise<RenameFailure>;
     /** The saved name, or null when the old name stays. */
     onclose: (savedName: string | null) => void;
+    /** Focus left the field for another control: the old name stays, and
+     * focus stays where the person put it. */
+    onleave: () => void;
   }
 
-  let { label, currentName, rename, onclose }: Props = $props();
+  let { label, currentName, rename, onclose, onleave }: Props = $props();
 
   const FAILURE_ID = `rename-failure-${crypto.randomUUID()}`;
 
@@ -75,7 +78,7 @@
   }
 
   function onblur(): void {
-    if (!isSaving) onclose(null);
+    if (!isSaving) onleave();
   }
 </script>
 

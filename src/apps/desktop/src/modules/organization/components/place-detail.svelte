@@ -167,6 +167,7 @@
             rename={(name, expectedName) =>
               renameTarget(place, name, expectedName, store, hierarchy)}
             onclose={closeRename}
+            onleave={() => (isRenaming = false)}
           />
         {:else}
           {placeName}

@@ -251,23 +251,43 @@
     });
   });
 
+  function expandAncestorsOf(key: string): void {
+    let ancestor = parentByKey.get(key) ?? null;
+    while (ancestor !== null) {
+      collapsedKeys.delete(ancestor);
+      ancestor = parentByKey.get(ancestor) ?? null;
+    }
+  }
+
   // A new selected item shows: the rows above it expand once (FR-003).
   $effect(() => {
     const key = selectedKey;
     if (key === null) return;
     untrack(() => {
-      let ancestor = parentByKey.get(key) ?? null;
-      while (ancestor !== null) {
-        collapsedKeys.delete(ancestor);
-        ancestor = parentByKey.get(ancestor) ?? null;
-      }
+      expandAncestorsOf(key);
       void tick().then(() =>
         rowElement(key)?.scrollIntoView({ block: "nearest" }),
       );
     });
   });
 
+  /**
+   * Focus goes back to the row an action was for, at its new place with the
+   * rows above it expanded, or to the row that took its place when it left
+   * the tree (FR-006, FR-008).
+   */
+  async function returnFocusTo(key: string): Promise<void> {
+    // A row deleted in another window hands focus on once the tree updates.
+    await tick();
+    const target = parentByKey.has(key) ? key : tabStopKey;
+    if (target === null) return;
+    expandAncestorsOf(target);
+    await focusRow(target);
+    rowElement(target)?.scrollIntoView({ block: "nearest" });
+  }
+
   function setExpanded(key: string, isExpanded: boolean): void {
+    if (!organization.isBrowsing) return;
     if (isExpanded) collapsedKeys.delete(key);
     else collapsedKeys.add(key);
   }
@@ -382,16 +402,11 @@
     onannounce(text);
   }
 
-  // A row that stays in the tree keeps focus, also at a new place, and
-  // scrolls into view (FR-006, FR-008).
   function closePlaceRequest(): void {
     placeRequest = null;
     const key = actionRowKey;
     actionRowKey = null;
-    if (key === null || !rowIndexByKey.has(key)) return;
-    void focusRow(key).then(() =>
-      rowElement(key)?.scrollIntoView({ block: "nearest" }),
-    );
+    if (key !== null) void returnFocusTo(key);
   }
 
   // The row action menu (FR-007): one menu, opened at a row or the pointer.
@@ -409,16 +424,23 @@
     if (!isPicked && key !== null) void focusRow(key);
   }
 
-  // The stop and archive question for an agent and the agents below it
-  // (0002/FR-007); Archive is today's delete until the archive lands.
+  // The stop and delete question for an agent and the agents below it
+  // (0002/FR-007). The delete is today's until the archive of 0044 lands.
   let agentQuestion = $state<{
     kind: "delete" | "stop";
     agentId: string;
     agentName: string;
+    rowKey: string;
   } | null>(null);
 
+  function closeAgentQuestion(): void {
+    const key = agentQuestion?.rowKey ?? null;
+    agentQuestion = null;
+    if (key !== null) void returnFocusTo(key);
+  }
+
   function finishAgentQuestion(result: SubtreeActionResult): void {
-    if (!result.asksAgain) agentQuestion = null;
+    if (!result.asksAgain) closeAgentQuestion();
     if (result.refusal !== null) {
       controller.showNotice("The request was refused.", result.refusal);
     } else if (result.deleteResult !== null) {
@@ -494,10 +516,20 @@
         break;
       case "stop":
       case "end_temp":
-        agentQuestion = { kind: "stop", agentId: rowId, agentName: row.name };
+        agentQuestion = {
+          kind: "stop",
+          agentId: rowId,
+          agentName: row.name,
+          rowKey: row.key,
+        };
         break;
-      case "archive":
-        agentQuestion = { kind: "delete", agentId: rowId, agentName: row.name };
+      case "delete_agent":
+        agentQuestion = {
+          kind: "delete",
+          agentId: rowId,
+          agentName: row.name,
+          rowKey: row.key,
+        };
         break;
       case "delete_team":
         openPlaceRequest({ kind: "delete_team", teamId: rowId }, row);
@@ -643,7 +675,7 @@
           Try again
         </Button>
       </div>
-    {:else if office.agents.length === 0}
+    {:else if office.agents.length === 0 && office.projects.length === 0}
       <section
         aria-labelledby={EMPTY_HEADING_ID}
         class="flex flex-col items-start gap-3"
@@ -730,6 +762,7 @@
                       hierarchy,
                     )}
               onclose={closeRename}
+              onleave={() => (renaming = null)}
             />
           {/snippet}
         {/each}
@@ -766,7 +799,7 @@
       agentId={agentQuestion.agentId}
       agentName={agentQuestion.agentName}
       onfinish={finishAgentQuestion}
-      oncancel={() => (agentQuestion = null)}
+      oncancel={closeAgentQuestion}
     />
   {/key}
 {/if}

@@ -52,16 +52,21 @@
   const projectNameOf = (projectId: string | null) =>
     office.projects.find((project) => project.id === projectId)?.name ?? null;
 
-  // The place each choice opened with: the stale checks of the contract.
+  // The place the person saw when they chose: the stale checks of the
+  // contract. A refusal shows the current targets, so the next try expects
+  // the tree as it is now.
   // svelte-ignore state_referenced_locally
-  const openedTree = tree;
+  let openedTree = tree;
   const openedAgentPlace = (agentId: string) =>
     agentPlaceIn(openedTree, agentId);
   const openedLeadOf = (teamId: string) =>
     openedTree.teams.find((team) => team.id === teamId)?.lead.id ?? "";
 
   function finish(outcome: PlaceChangeOutcome, done: string): string | null {
-    if (outcome.kind === "refused") return outcome.reason;
+    if (outcome.kind === "refused") {
+      openedTree = tree;
+      return outcome.reason;
+    }
     onclose();
     onresult(placeResultText(done, outcome.result, nameOf));
     return null;

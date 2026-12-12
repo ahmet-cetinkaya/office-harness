@@ -9,6 +9,7 @@ import {
   agentRegion,
   expectNoViolations,
   openWindow,
+  searchField,
 } from "./support/window-fixtures";
 
 const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
@@ -197,6 +198,24 @@ test("0040/US2 scenario 4: an agent opened while a team is selected replaces the
   );
 });
 
+test("0040/FR-002: an office with a project and no agent shows the project, which can be shown and renamed", async ({
+  page,
+}) => {
+  await openOrganization(page, {
+    agents: [],
+    hierarchy: { ceo: null, teams: [], unassigned: [] },
+  });
+
+  await expect(page.getByText("The office is empty")).toHaveCount(0);
+  await row(page, /^Project Site,/).click();
+  await expect(agentHeading(page)).toHaveText("Project Site");
+  await row(page, /^Project Site,/).focus();
+  await page.keyboard.press("F2");
+  await expect(
+    page.getByRole("textbox", { name: "New name for project Site" }),
+  ).toBeFocused();
+});
+
 test("0040/US2 scenario 5: unsaved settings ask before a team replaces the agent, and Cancel keeps them", async ({
   page,
 }) => {
@@ -223,6 +242,13 @@ test("0040/US2 scenario 5: unsaved settings ask before a team replaces the agent
     .getByRole("button", { name: "Discard changes" })
     .click();
   await expect(agentHeading(page)).toHaveText("Team Web");
+
+  // The discarded settings left with the agent: the next place asks nothing.
+  await row(page, /^Project Site,/).click();
+  await expect(agentHeading(page)).toHaveText("Project Site");
+  await expect(
+    page.getByRole("dialog", { name: "Discard changes?" }),
+  ).toHaveCount(0);
 });
 
 test("0040/US2 scenario 6: in one region, Space on a team row shows its detail with Back and focus on the heading, and Back returns to the row", async ({
@@ -300,7 +326,7 @@ test("0040 smoke: the row menu opens by Shift+F10, the Menu key, a secondary cli
   await page.keyboard.press("ContextMenu");
   await expect(
     menu(page, "Actions for agent Bo").getByRole("menuitem"),
-  ).toHaveText(["Open", "Start", "Rename", "Change lead", "Archive"]);
+  ).toHaveText(["Open", "Start", "Rename", "Change lead", "Delete"]);
   await page.keyboard.press("Escape");
   await expect(lead).toBeFocused();
 
@@ -428,6 +454,38 @@ test("0040/US3 scenario 4: a team renamed to a name another team has, ignoring c
   await expect(row(page, /^Team Web,/)).toBeFocused();
 });
 
+test("0040/FR-005: a rename field left for another control keeps the old name and leaves focus there", async ({
+  page,
+}) => {
+  await openOrganization(page);
+  await row(page, /^Team Web,/).focus();
+  await page.keyboard.press("F2");
+  await page.keyboard.insertText("Frontend");
+
+  await searchField(page).click();
+
+  await expect(searchField(page)).toBeFocused();
+  await expect(row(page, /^Team Web,/)).toBeVisible();
+});
+
+test("0040/FR-003: a collapse key during a search changes nothing that stays after it", async ({
+  page,
+}) => {
+  await openOrganization(page);
+  await searchField(page).fill("Cy");
+  await row(page, /^Team Web,/).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row(page, /^Cy,/)).toBeVisible();
+
+  await searchField(page).fill("");
+
+  await expect(row(page, /^Team Web,/)).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(row(page, /^Cy,/)).toBeVisible();
+});
+
 test("0040/SC-005: 10 renames of a project, a team, and an agent each show at once and leave every agent running", async ({
   page,
 }) => {
@@ -510,6 +568,29 @@ test("0040/US3 scenario 5: a deleted team of 5 agents leaves them running withou
   }
 });
 
+test("0040/FR-007: a team deleted in another window closes its open delete question and says so", async ({
+  page,
+}) => {
+  await openOrganization(page);
+  await row(page, /^Team Web,/).focus();
+  await page.keyboard.press("Delete");
+  await expect(
+    page.getByRole("dialog", { name: "Delete team Web?" }),
+  ).toBeVisible();
+
+  await page.evaluate(() => window.__mockCore.deleteTeamElsewhere("team-web"));
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(placeResult(page)).toHaveText(
+    "Team Web was deleted in another window.",
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.activeElement?.getAttribute("role")),
+    )
+    .toBe("treeitem");
+});
+
 test("0040/US3 scenario 6: deleting a project that 3 agents use is refused, names them, and changes nothing", async ({
   page,
 }) => {
@@ -551,6 +632,34 @@ test("0040/US3 scenario 7: Stop on a running agent with 2 agents below asks whet
   await expect(
     question.getByRole("radio", { name: /^Stop Bo and 2 agents / }),
   ).toBeVisible();
+});
+
+test("0040/FR-008: focus goes back to the row after the stop question, and to a row of the tree after a delete", async ({
+  page,
+}) => {
+  await openOrganization(page);
+  await row(page, /^Cy,/).focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Stop" }).click();
+  await page
+    .getByRole("dialog", { name: "Stop Cy?" })
+    .getByRole("button", { name: "Cancel" })
+    .click();
+  await expect(row(page, /^Cy,/)).toBeFocused();
+
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page
+    .getByRole("dialog", { name: "Delete Cy?" })
+    .getByRole("button", { name: "Delete agent" })
+    .click();
+
+  await expect(row(page, /^Cy,/)).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.activeElement?.getAttribute("role")),
+    )
+    .toBe("treeitem");
 });
 
 const DOCS = { id: "project-docs", name: "Docs", folder: "/work/docs" };
@@ -731,6 +840,50 @@ test("0040/US4 scenario 6: a target team deleted in another window is refused wi
   await expect(row(page, /^Cy,/)).toHaveAccessibleName(/member, parent Bo$/);
 });
 
+test("0040/FR-006: an agent moved into a collapsed team keeps focus, with the team expanded", async ({
+  page,
+}) => {
+  await openPlaces(page);
+  await row(page, /^Team API,/).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row(page, /^Team API,/)).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+
+  await pickFromMenu(page, /^Cy,/, "Move to");
+  const dialog = page.getByRole("dialog", { name: "Move Cy" });
+  await dialog.getByRole("radio", { name: "Team API, parent Eve" }).check();
+  await dialog.getByRole("button", { name: "Move" }).click();
+
+  await expect(row(page, /^Cy,/)).toBeFocused();
+  await expect(row(page, /^Cy,/)).toHaveAccessibleName(/parent Eve$/);
+  await expect(row(page, /^Team API,/)).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+});
+
+test("0040/FR-006: after a refusal for a place changed in another window, a new choice goes through", async ({
+  page,
+}) => {
+  await openPlaces(page);
+  await pickFromMenu(page, /^Cy,/, "Move to");
+  const dialog = page.getByRole("dialog", { name: "Move Cy" });
+
+  await page.evaluate(() =>
+    window.__mockCore.moveAgentElsewhere("agent-member", "team-api"),
+  );
+  await dialog.getByRole("radio", { name: "Team Web, parent Bo" }).check();
+  await dialog.getByRole("button", { name: "Move" }).click();
+  await expect(dialog).toContainText("the agent is no longer at that place");
+
+  await dialog.getByRole("button", { name: "Move" }).click();
+
+  await expect(placeResult(page)).toHaveText("Cy moved to team Web.");
+  await expect(row(page, /^Cy,/)).toHaveAccessibleName(/member, parent Bo$/);
+});
+
 test("0040/US4 scenario 8: a member moved away from its held lead keeps a hold of its own, named in the result", async ({
   page,
 }) => {
@@ -846,6 +999,29 @@ test("0040/US6 scenario 8: a team with no member and no agent without a role say
   await expect(radioLabels(dialog, "New lead")).toHaveCount(0);
   await expect(dialog).toContainText(
     "No agent can take the lead of this team.",
+  );
+});
+
+test("0040/FR-006: Make lead in an office without a team offers no change", async ({
+  page,
+}) => {
+  await openOrganization(page, {
+    hierarchy: {
+      ceo: { id: "agent-ceo", role: "ceo" },
+      teams: [],
+      unassigned: [
+        { id: "agent-lead", role: null },
+        { id: "agent-member", role: null },
+      ],
+    },
+  });
+
+  await pickFromMenu(page, /^Cy,/, "Make lead");
+
+  const dialog = page.getByRole("dialog", { name: "Make Cy a lead" });
+  await expect(dialog).toContainText("No team exists yet.");
+  await expect(dialog.getByRole("button", { name: "Change lead" })).toHaveCount(
+    0,
   );
 });
 

@@ -400,6 +400,22 @@ describe("hierarchy controller", () => {
     });
   });
 
+  test("a done move answers after the tree shows it, so focus can follow the row (0040/FR-006)", async () => {
+    const client = fakeClient(TREE);
+    const controller = createHierarchyController(client);
+
+    const outcome = await controller.moveAgent({
+      agentId: "a",
+      teamId: "team-2",
+      expectedTeamId: "team-1",
+      expectedRole: "member",
+    });
+
+    expect(outcome.kind).toBe("done");
+    expect(client.requests.slice(-2)).toEqual(["agent.move", "hierarchy.tree"]);
+    expect(controller.snapshot.phase).toBe("ready");
+  });
+
   test("a refused lead change names the office's reason", async () => {
     const client = fakeClient((kind: string) => {
       if (kind === "team.change_lead") {

@@ -19,7 +19,7 @@ export type RowActionId =
   | "wake"
   | "stop"
   | "end_temp"
-  | "archive"
+  | "delete_agent"
   | "delete_team"
   | "delete_project";
 
@@ -54,7 +54,7 @@ const LABEL: Record<RowActionId, string> = {
   wake: "Wake",
   stop: "Stop",
   end_temp: "End temp",
-  archive: "Archive",
+  delete_agent: "Delete",
   delete_team: "Delete team",
   delete_project: "Delete project",
 };
@@ -73,7 +73,7 @@ const GROUP: Record<RowActionId, RowActionGroup> = {
   new_agent: "add",
   new_member: "add",
   from_template: "add",
-  archive: "remove",
+  delete_agent: "remove",
   delete_team: "remove",
   delete_project: "remove",
 };
@@ -133,7 +133,7 @@ function agentActionIds(row: ActionRow): RowActionId[] {
   if (isActive(agent.status)) ids.push(isTemp ? "end_temp" : "stop");
   else if (agent.status === ASLEEP_STATUS) ids.push("wake");
   else ids.push("start");
-  if (!isTemp) ids.push("archive");
+  if (!isTemp) ids.push("delete_agent");
   return ids;
 }
 
@@ -145,7 +145,7 @@ export function removeAction(row: ActionRow): RowActionId | null {
     case "team":
       return "delete_team";
     case "agent":
-      return row.place === "temp" ? "end_temp" : "archive";
+      return row.place === "temp" ? "end_temp" : "delete_agent";
     default:
       return null;
   }

@@ -66,6 +66,8 @@ export function createHierarchyController(client: CoreClient) {
   // Reloads can overlap when events arrive while a read is still out; the
   // counter tells which read is the newest, and only it may publish.
   let newestRead = 0;
+  // The newest read, so a change can wait until the tree that shows has it.
+  let newestLoad: Promise<void> = Promise.resolve();
 
   function publish(changes: Partial<HierarchySnapshot>): void {
     snapshot = { ...snapshot, ...changes };
@@ -76,7 +78,12 @@ export function createHierarchyController(client: CoreClient) {
     return toCoreRequestError(rejection).message || REQUEST_FAILED;
   }
 
-  async function load(): Promise<void> {
+  function load(): Promise<void> {
+    newestLoad = read();
+    return newestLoad;
+  }
+
+  async function read(): Promise<void> {
     const readId = ++newestRead;
     try {
       const tree = await service.fetchTree();
@@ -109,11 +116,17 @@ export function createHierarchyController(client: CoreClient) {
   async function changePlace(
     work: () => Promise<PlaceChangeResult>,
   ): Promise<PlaceChangeOutcome> {
+    let result: PlaceChangeResult;
     try {
-      return { kind: "done", result: await work() };
+      result = await work();
     } catch (rejection) {
       return { kind: "refused", reason: describe(rejection) };
     }
+    // The window moves focus to the changed row, so the tree it shows must
+    // hold the change; a read that the change's event started may be newer.
+    await load();
+    await newestLoad;
+    return { kind: "done", result };
   }
 
   function handleEvent(event: ServerEvent): void {

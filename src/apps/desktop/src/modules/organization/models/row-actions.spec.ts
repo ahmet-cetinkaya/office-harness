@@ -48,7 +48,7 @@ describe("rowActions", () => {
       "Rename",
       "Move to",
       "Make lead",
-      "Archive",
+      "Delete",
     ]);
     expect(labelsOf(agentRow("none", "working"))).toEqual([
       "Open",
@@ -56,14 +56,14 @@ describe("rowActions", () => {
       "Rename",
       "Move to",
       "Make lead",
-      "Archive",
+      "Delete",
     ]);
     expect(labelsOf(agentRow("lead", "asleep"))).toEqual([
       "Open",
       "Wake",
       "Rename",
       "Change lead",
-      "Archive",
+      "Delete",
     ]);
   });
 
@@ -73,7 +73,7 @@ describe("rowActions", () => {
       "Start",
       "Rename",
       "New team",
-      "Archive",
+      "Delete",
     ]);
   });
 
@@ -88,7 +88,7 @@ describe("rowActions", () => {
     }
   });
 
-  test("a running temp offers End temp and no Archive", () => {
+  test("a running temp offers End temp and no Delete", () => {
     expect(labelsOf(agentRow("temp", "working"))).toEqual([
       "Open",
       "End temp",
@@ -121,7 +121,7 @@ describe("removeAction", () => {
     expect(removeAction({ kind: "team", agent: null, place: null })).toBe(
       "delete_team",
     );
-    expect(removeAction(agentRow("member", "working"))).toBe("archive");
+    expect(removeAction(agentRow("member", "working"))).toBe("delete_agent");
     expect(removeAction(agentRow("temp", "working"))).toBe("end_temp");
     expect(removeAction({ kind: "no_project", agent: null, place: null })).toBe(
       null,

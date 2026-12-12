@@ -388,6 +388,12 @@ describe("organization search and filter (FR-002)", () => {
     );
   });
 
+  test("is browsing only without a search and with the filter on All, so collapse keys wait until then", () => {
+    expect(build({}).isBrowsing).toBe(true);
+    expect(build({ search: "ana" }).isBrowsing).toBe(false);
+    expect(build({ statusFilter: "running" }).isBrowsing).toBe(false);
+  });
+
   test("says that no agent matches while the search and the filter hide every agent", () => {
     expect(build({ search: "nobody" }).isNoMatch).toBe(true);
     expect(build({ search: "nobody" }).rows).toEqual([]);
