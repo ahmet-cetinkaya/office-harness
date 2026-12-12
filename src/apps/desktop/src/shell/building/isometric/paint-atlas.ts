@@ -26,7 +26,7 @@ function loadSvgImage(svg: string): Promise<HTMLImageElement> {
     const image = new Image();
     image.addEventListener("load", () => resolve(image));
     image.addEventListener("error", () =>
-      reject(new Error("A character cell did not load as an image")),
+      reject(new Error("A cell of the atlas did not load as an image")),
     );
     image.src = svgImageSource(svg);
   });
@@ -36,9 +36,8 @@ async function paintCell(
   context: CanvasRenderingContext2D,
   cell: AtlasCell,
   index: number,
-  sourceByKind: Readonly<Record<string, string>>,
 ): Promise<void> {
-  const image = await loadSvgImage(cellSvg(cell, sourceByKind));
+  const image = await loadSvgImage(cellSvg(cell));
   const origin = cellOriginOf(index);
   context.drawImage(
     image,
@@ -49,9 +48,8 @@ async function paintCell(
   );
 }
 
-/** Draws every cell of the character atlas into one canvas. */
+/** Draws every cell of the atlas into one canvas. */
 export async function paintAtlas(
-  sourceByKind: Readonly<Record<string, string>>,
   document: Document,
 ): Promise<HTMLCanvasElement> {
   const canvas = document.createElement("canvas");
@@ -60,9 +58,7 @@ export async function paintAtlas(
   const context = canvas.getContext("2d");
   if (context === null) throw new Error("A 2D canvas is not available");
   await Promise.all(
-    ATLAS_CELLS.map((cell, index) =>
-      paintCell(context, cell, index, sourceByKind),
-    ),
+    ATLAS_CELLS.map((cell, index) => paintCell(context, cell, index)),
   );
   return canvas;
 }

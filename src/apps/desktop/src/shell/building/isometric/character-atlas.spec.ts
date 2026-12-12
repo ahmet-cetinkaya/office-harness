@@ -4,17 +4,23 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lookOf } from "../../assets/characters/character-eyes";
+import {
+  CHARACTER_KINDS,
+  PLACEHOLDER_KIND,
+  type ArtKind,
+} from "../../assets/characters/character-kind";
 import { EYE_ANCHORS } from "../../assets/characters/eye-anchors";
 import {
-  ART_KINDS,
   ATLAS_CELLS,
   ATLAS_HEIGHT_PX,
   ATLAS_WIDTH_PX,
+  BODY_BOX,
   CELL_ANCHOR_CSS,
   CELL_SIZE_CSS,
   CELL_SIZE_PX,
   CROP_BOX,
   EYE_VARIANTS,
+  EYES_BOX,
   SLEEP_SIGN_BOX,
   SLEEP_SIGN_CELL,
   cellIndexOf,
@@ -26,6 +32,7 @@ import {
 } from "./character-atlas";
 
 const ART_FOLDER = join(import.meta.dir, "../../assets/characters");
+const ART_KINDS: readonly ArtKind[] = [...CHARACTER_KINDS, PLACEHOLDER_KIND];
 const STROKE_HALF_WIDTH = 0.75;
 const MITER_REACH = 2.2;
 const SLEEP_STROKE_REACH = 0.8 * MITER_REACH;
@@ -72,10 +79,8 @@ describe("eyeVariantOf", () => {
 });
 
 describe("cells", () => {
-  test("every kind and form has its own index in range", () => {
-    const indexes = ART_KINDS.flatMap((kind) =>
-      EYE_VARIANTS.map((variant) => cellIndexOf(kind, variant)),
-    );
+  test("every eye form has its own index in range", () => {
+    const indexes = EYE_VARIANTS.map(cellIndexOf);
     expect(new Set(indexes).size).toBe(indexes.length);
     expect(Math.max(...indexes)).toBeLessThan(SLEEP_SIGN_CELL);
     expect(Math.min(...indexes)).toBe(0);
@@ -84,9 +89,8 @@ describe("cells", () => {
   test("the sleep sign is the last of the cells", () => {
     expect(ATLAS_CELLS).toHaveLength(SLEEP_SIGN_CELL + 1);
     expect(ATLAS_CELLS[SLEEP_SIGN_CELL]).toEqual({ type: "sleep-sign" });
-    expect(ATLAS_CELLS[cellIndexOf("codex", "cross")]).toEqual({
-      type: "character",
-      kind: "codex",
+    expect(ATLAS_CELLS[cellIndexOf("cross")]).toEqual({
+      type: "eyes",
       variant: "cross",
     });
   });
@@ -111,15 +115,15 @@ describe("cells", () => {
 });
 
 describe("uvRectOf", () => {
-  test("the first cell is at the top left of the texture", () => {
+  test("the first cell covers only the eyes, at the top left of the texture", () => {
     const rect = uvRectOf(0);
     expect(rect.u0).toBe(0);
     expect(rect.v1).toBe(1);
-    expect(rect.u1).toBeCloseTo(CELL_SIZE_PX.width / ATLAS_WIDTH_PX);
-    expect(rect.v0).toBeCloseTo(1 - CELL_SIZE_PX.height / ATLAS_HEIGHT_PX);
+    expect(rect.u1).toBeCloseTo((EYES_BOX.width * 3) / ATLAS_WIDTH_PX);
+    expect(rect.v0).toBeCloseTo(1 - (EYES_BOX.height * 3) / ATLAS_HEIGHT_PX);
   });
 
-  test("the last character cell is inside the texture", () => {
+  test("the last eyes cell is inside the texture", () => {
     const rect = uvRectOf(SLEEP_SIGN_CELL - 1);
     expect(rect.u0).toBeGreaterThanOrEqual(0);
     expect(rect.u1).toBeLessThanOrEqual(1);
@@ -139,69 +143,49 @@ describe("uvRectOf", () => {
 });
 
 describe("cellSvg", () => {
-  const OPEN = cellSvg(
-    ATLAS_CELLS[cellIndexOf("claude", "open-down")],
-    sourceByKind,
-  );
+  const OPEN = cellSvg(ATLAS_CELLS[cellIndexOf("open-down")]);
 
-  test("holds the art and the eyes at the size of a cell with no laptop", () => {
+  test("an eyes cell holds only the eyes, at the size of a cell", () => {
     expect(OPEN).toContain(`width="${CELL_SIZE_PX.width}"`);
     expect(OPEN).toContain(`height="${CELL_SIZE_PX.height}"`);
     expect(OPEN).toContain(
-      `viewBox="${CROP_BOX.x} ${CROP_BOX.y} ${CROP_BOX.width} ${CROP_BOX.height}"`,
+      `viewBox="${EYES_BOX.x} ${EYES_BOX.y} ${CROP_BOX.width} ${CROP_BOX.height}"`,
     );
-    expect(OPEN).toContain('class="body"');
-    expect(OPEN).toContain(`cx="${EYE_ANCHORS.claude.left.x}"`);
-    expect(OPEN).not.toContain("laptop");
-    expect(OPEN).not.toContain("screen");
+    expect(OPEN).toContain(`cx="${EYE_ANCHORS.general.left.x}"`);
+    expect(OPEN).not.toContain("class=");
     expect(OPEN).not.toContain("var(");
     expect(OPEN).not.toContain("<text");
     expect(OPEN).not.toContain("filter");
   });
 
-  test("every cell of every kind is free of laptops and variables", () => {
+  test("every cell is a standalone picture", () => {
     for (const cell of ATLAS_CELLS) {
-      const svg = cellSvg(cell, sourceByKind);
-      expect(svg).not.toContain("laptop");
-      expect(svg).not.toContain("var(");
-      expect(svg.startsWith("<svg")).toBe(true);
+      expect(cellSvg(cell).startsWith("<svg")).toBe(true);
     }
   });
 
   test("the blink squashes each eye about its own centre", () => {
-    const svg = cellSvg(
-      ATLAS_CELLS[cellIndexOf("gemini", "blink")],
-      sourceByKind,
-    );
+    const svg = cellSvg(ATLAS_CELLS[cellIndexOf("blink")]);
     const squashes = svg.match(/scale\(1 0\.1\)/g);
     expect(squashes).toHaveLength(2);
     expect(svg).toContain("translate(26 27)");
     expect(svg).toContain("translate(38 27)");
   });
 
-  test("the faded form is desaturated and the others are not", () => {
-    const faded = cellSvg(
-      ATLAS_CELLS[cellIndexOf("claude", "faded-open-forward")],
-      sourceByKind,
+  test("the faded form has the eyes of waiting; the mesh fades it", () => {
+    expect(cellSvg(ATLAS_CELLS[cellIndexOf("faded-open-forward")])).toBe(
+      cellSvg(ATLAS_CELLS[cellIndexOf("open-forward")]),
     );
-    expect(faded).toContain(
-      '<filter id="faded"><feColorMatrix type="saturate" values="0.4"/></filter>',
-    );
-    expect(faded).toContain('filter="url(#faded)"');
   });
 
   test("the sleep sign is two white zeds in its own box", () => {
-    const svg = cellSvg(ATLAS_CELLS[SLEEP_SIGN_CELL], sourceByKind);
+    const svg = cellSvg(ATLAS_CELLS[SLEEP_SIGN_CELL]);
     expect(svg).toContain('stroke="#ffffff"');
     expect(svg.match(/<path/g)).toHaveLength(2);
     expect(svg).toContain(
       `viewBox="${SLEEP_SIGN_BOX.x} ${SLEEP_SIGN_BOX.y} ${CROP_BOX.width} ${CROP_BOX.height}"`,
     );
     expect(svg).not.toContain("class=");
-  });
-
-  test("a kind with no art is an error, not a blank cell", () => {
-    expect(() => cellSvg(ATLAS_CELLS[0], {})).toThrow("claude");
   });
 });
 
@@ -347,7 +331,7 @@ describe("crop box", () => {
     expect(CROP_BOX.y + CROP_BOX.height - maxY).toBeLessThanOrEqual(1);
   });
 
-  test("holds the eyes of every kind", () => {
+  test("holds the eyes of every kind, and the eyes box holds them too", () => {
     for (const kind of ART_KINDS) {
       const { left, right, radius } = EYE_ANCHORS[kind];
       const eyes = boundsOfPoints(
@@ -358,6 +342,23 @@ describe("crop box", () => {
         radius + 1,
       );
       expect(isInside(eyes, CROP_BOX)).toBe(true);
+      expect(isInside(eyes, EYES_BOX)).toBe(true);
+    }
+  });
+
+  test("the body box is the body of every kind's art", () => {
+    for (const kind of ART_KINDS) {
+      const body =
+        /<g class="body"[^>]*>[\s\S]*?<rect\b[^>]*width="30"[^>]*>/.exec(
+          sourceByKind[kind],
+        )?.[0];
+      const rect = body?.slice(body.lastIndexOf("<rect")) ?? "";
+      expect([
+        attributeOf(rect, "x"),
+        attributeOf(rect, "y"),
+        attributeOf(rect, "width"),
+        attributeOf(rect, "height"),
+      ]).toEqual([BODY_BOX.x, BODY_BOX.y, BODY_BOX.width, BODY_BOX.height]);
     }
   });
 

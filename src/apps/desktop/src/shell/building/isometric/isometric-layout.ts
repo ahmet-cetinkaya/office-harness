@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {
-  lookOf,
-  type LaptopState,
-} from "../../assets/characters/character-eyes";
+import { lookOf } from "../../assets/characters/character-eyes";
 import {
   characterKindOf,
   type CharacterKind,
@@ -18,13 +15,16 @@ import {
   memberRows,
 } from "../floor-layout";
 import {
+  BODY_BOX,
   CELL_ANCHOR_CSS,
   CELL_SIZE_CSS,
   CROP_BOX,
   CSS_PX_PER_ART_UNIT,
+  EYES_BOX,
   SLEEP_SIGN_BOX,
-  SLEEP_SIGN_SIZE_CSS,
+  type ArtBox,
 } from "./character-atlas";
+import { chairAt, deskFurniture } from "./desk-furniture";
 import {
   box,
   floorFurnishing,
@@ -39,11 +39,11 @@ import type { SceneTone } from "./scene-colors";
 /*
  * The building of the Isometric style in world units. x runs to the right, y
  * up, and z toward the viewer; a floor's back wall stands at z = 0. The camera
- * looks from the front and above at one fixed angle without perspective
- * (0051/A2), so the map from the world to the screen is affine: `project`
- * gives it, and `viewMatrix` hands the same numbers to the canvas, so a desk
- * button lies on its drawn desk without reading pixels back. One world unit
- * across is one CSS px; heights and depths shrink by the angle.
+ * looks from the front and above at one fixed angle: `project` gives that map,
+ * `viewMatrix` hands the same numbers to the canvas, and each floor is then
+ * drawn in its own perspective (`projectInFloor`, 0051/A2 as changed), so a
+ * desk button lies on its drawn desk without reading pixels back. One world
+ * unit across is one CSS px; heights and depths shrink by the angle.
  */
 
 /** The angle of the view down from the horizontal; the design copy fixes it. */
@@ -84,29 +84,28 @@ const CARPET_THICKNESS = 1;
 
 export const DESK_SIZE = { width: 84, height: 24, depth: 40 } as const;
 /**
- * A character is an upright picture of one atlas cell: as wide as the cell,
- * as tall as the cell on screen, and thin. It stands with the bottom of its
- * body on `home`; the rest of the cell hangs below it, behind the desk.
+ * The frame of a character: the crop box of the art, upright, as wide and as
+ * tall on screen as the Flat style draws it, and thin. It stands with the
+ * bottom of the body on `home`; the rest of the box hangs below, behind the
+ * desk. The solid mascot stands in it, and its eyes and sleep sign stand
+ * where the art draws them (0051/D19).
  */
 export const CHARACTER_SIZE = {
   width: CELL_SIZE_CSS.width,
   height: CELL_SIZE_CSS.height / HEIGHT_TO_SCREEN,
   depth: 2,
 } as const;
-export const CHARACTER_SINK =
+const CHARACTER_SINK =
   (CELL_SIZE_CSS.height - CELL_ANCHOR_CSS.y) / HEIGHT_TO_SCREEN;
+/** The solid mascot: the body of the art on screen, and this deep behind its face. */
+export const MASCOT_SIZE = {
+  width: BODY_BOX.width * CSS_PX_PER_ART_UNIT,
+  height: (BODY_BOX.height * CSS_PX_PER_ART_UNIT) / HEIGHT_TO_SCREEN,
+  depth: 20,
+} as const;
 const CHARACTER_GAP = 2;
 const SHADOW_THICKNESS = 1;
 const SHADOW_OVERHANG = 8;
-const LAPTOP_WIDTH = 30;
-const LAPTOP_OPEN_HEIGHT = 4;
-const LAPTOP_CLOSED_HEIGHT = 2;
-const LAPTOP_DEPTH = 14;
-/** From the desk front to the front of the laptop on it. */
-const LAPTOP_INSET = 6;
-const SCREEN_GLOW_HEIGHT = 0.5;
-const SCREEN_GLOW_DEPTH = 4;
-const SCREEN_GLOW_INSET = 2;
 /** Room for the breathing of a character beyond its box, in world units. */
 const DEPTH_MARGIN = 4;
 /** The depth range of a building without floors, which draws nothing. */
@@ -414,8 +413,8 @@ function homeAt(x: number, floorY: number, deskFront: number): WorldPoint {
   };
 }
 
-/** The character's picture standing on `home`, raised by `liftPx` on screen. */
-export function characterQuadAt(
+/** The frame of the character standing on `home`, raised by `liftPx` on screen. */
+function characterFrameAt(
   home: WorldPoint,
   liftPx: number,
 ): Omit<SceneBox, "tone"> {
@@ -434,8 +433,43 @@ export function characterQuadAt(
   };
 }
 
-/** The sleep sign stands just in front of its character. */
+/** The eyes stand on the face, and the sleep sign a little in front of it. */
+const EYES_IN_FRONT = 0.5;
 const SIGN_IN_FRONT = 1;
+
+/**
+ * A picture that the art draws in `box`, as an upright quad where it stands in
+ * the frame of the character on `home`, raised with the character by `liftPx`.
+ */
+function pictureInFrame(
+  home: WorldPoint,
+  liftPx: number,
+  box: ArtBox,
+  inFront: number,
+): Omit<SceneBox, "tone"> {
+  const frame = characterFrameAt(home, liftPx);
+  const frameLeft = frame.center.x - frame.size.x / 2;
+  const frameTop = frame.center.y + frame.size.y / 2;
+  const width = box.width * CSS_PX_PER_ART_UNIT;
+  const height = liftToWorld(box.height * CSS_PX_PER_ART_UNIT);
+  const offsetTop = liftToWorld((box.y - CROP_BOX.y) * CSS_PX_PER_ART_UNIT);
+  return {
+    center: {
+      x: frameLeft + (box.x - CROP_BOX.x) * CSS_PX_PER_ART_UNIT + width / 2,
+      y: frameTop - offsetTop - height / 2,
+      z: home.z + inFront,
+    },
+    size: { x: width, y: height, z: CHARACTER_SIZE.depth },
+  };
+}
+
+/** The eyes of the character on `home`, where the art draws them on the face. */
+export function eyesQuadAt(
+  home: WorldPoint,
+  liftPx: number,
+): Omit<SceneBox, "tone"> {
+  return pictureInFrame(home, liftPx, EYES_BOX, EYES_IN_FRONT);
+}
 
 /**
  * The sleep sign of the character on `home`: where the art draws it beside the
@@ -446,33 +480,30 @@ export function sleepSignQuadAt(
   liftPx: number,
   signLiftPx: number,
 ): Omit<SceneBox, "tone"> {
-  const character = characterQuadAt(home, liftPx);
-  const characterLeft = character.center.x - character.size.x / 2;
-  const characterTop = character.center.y + character.size.y / 2;
-  const offsetLeft = (SLEEP_SIGN_BOX.x - CROP_BOX.x) * CSS_PX_PER_ART_UNIT;
-  const offsetTop = (SLEEP_SIGN_BOX.y - CROP_BOX.y) * CSS_PX_PER_ART_UNIT;
-  const height = liftToWorld(SLEEP_SIGN_SIZE_CSS.height);
+  const sign = pictureInFrame(home, liftPx, SLEEP_SIGN_BOX, SIGN_IN_FRONT);
   return {
-    center: {
-      x: characterLeft + offsetLeft + SLEEP_SIGN_SIZE_CSS.width / 2,
-      y:
-        characterTop -
-        liftToWorld(offsetTop) -
-        height / 2 +
-        liftToWorld(signLiftPx),
-      z: home.z + SIGN_IN_FRONT,
-    },
-    size: { x: SLEEP_SIGN_SIZE_CSS.width, y: height, z: CHARACTER_SIZE.depth },
+    ...sign,
+    center: { ...sign.center, y: sign.center.y + liftToWorld(signLiftPx) },
   };
 }
 
-/** The space the character takes in every pose: resting and at the top of its bob. */
+/**
+ * The space the character takes in every pose: its frame, resting and at the
+ * top of its bob, from its face back to the middle of the mascot, where the
+ * features of its head stand.
+ */
 export function characterBoxAt(home: WorldPoint): Omit<SceneBox, "tone"> {
-  const resting = characterQuadAt(home, 0);
+  const resting = characterFrameAt(home, 0);
   const lift = liftToWorld(BOB_LIFT_PX);
+  const front = resting.center.z + resting.size.z / 2;
+  const back = home.z - MASCOT_SIZE.depth / 2;
   return {
-    center: { ...resting.center, y: resting.center.y + lift / 2 },
-    size: { ...resting.size, y: resting.size.y + lift },
+    center: {
+      ...resting.center,
+      y: resting.center.y + lift / 2,
+      z: (front + back) / 2,
+    },
+    size: { ...resting.size, y: resting.size.y + lift, z: front - back },
   };
 }
 
@@ -622,41 +653,6 @@ function officeBoxes(
   ];
 }
 
-/**
- * The laptop on a desk, as the design copy draws it: a low dark slab whose
- * screen glows at its back while the agent works, and a thinner one when it
- * is closed.
- */
-function laptopBoxes(
-  x: number,
-  deskTop: number,
-  deskFront: number,
-  laptop: LaptopState,
-): SceneBox[] {
-  const left = x - LAPTOP_WIDTH / 2;
-  const right = x + LAPTOP_WIDTH / 2;
-  const front = deskFront - LAPTOP_INSET;
-  const back = front - LAPTOP_DEPTH;
-  const top =
-    deskTop + (laptop === "closed" ? LAPTOP_CLOSED_HEIGHT : LAPTOP_OPEN_HEIGHT);
-  const slab = box(
-    "laptop",
-    { x: left, y: deskTop, z: back },
-    { x: right, y: top, z: front },
-  );
-  if (laptop !== "lit") return [slab];
-  const glow = box(
-    "screen-lit",
-    { x: left + SCREEN_GLOW_INSET, y: top, z: back + SCREEN_GLOW_INSET },
-    {
-      x: right - SCREEN_GLOW_INSET,
-      y: top + SCREEN_GLOW_HEIGHT,
-      z: back + SCREEN_GLOW_INSET + SCREEN_GLOW_DEPTH,
-    },
-  );
-  return [slab, glow];
-}
-
 function deskBoxes(
   x: number,
   floorY: number,
@@ -675,16 +671,13 @@ function deskBoxes(
     },
     size: { x: shadowWidth, y: SHADOW_THICKNESS, z: shadowDepth },
   };
-  const laptop =
-    desk === null
-      ? []
-      : laptopBoxes(
-          x,
-          floorY + DESK_SIZE.height,
-          deskFront,
-          lookOf(desk.agent.status).laptop,
-        );
-  return [shadow, { tone: "desk", ...deskBox }, ...laptop];
+  const home = homeAt(x, floorY, deskFront);
+  const laptop = desk === null ? null : lookOf(desk.agent.status).laptop;
+  return [
+    shadow,
+    ...deskFurniture(deskBox, laptop),
+    ...chairAt({ ...home, z: home.z - CHARACTER_SIZE.depth / 2 }),
+  ];
 }
 
 /** The space of the member desks, from the back of their characters to their front row. */

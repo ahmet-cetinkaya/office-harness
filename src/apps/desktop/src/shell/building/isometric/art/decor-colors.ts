@@ -2,8 +2,8 @@
 
 /**
  * The fixed colors of the decoration in the design copy (0051/D16): book
- * spines, the picture, the leaves, and the lit laptop screen. Like the
- * character art, they keep their color in both themes.
+ * spines, the picture, the leaves, the lit laptop screen, and the chairs.
+ * Like the character art, they keep their color in both themes.
  */
 export const DECOR_COLORS = {
   "book-red": "#c46a4a",
@@ -17,6 +17,7 @@ export const DECOR_COLORS = {
   "leaf-mid": "#4f8a5b",
   "leaf-light": "#5f9d6b",
   "screen-lit": "#f4e9a8",
+  chair: "#5d6873",
 } as const;
 
 export type DecorTone = keyof typeof DECOR_COLORS;

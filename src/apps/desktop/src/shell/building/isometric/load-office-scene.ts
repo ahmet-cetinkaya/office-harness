@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { SOURCE_BY_KIND } from "../../assets/characters/character-sources";
 import type { OfficeScene } from "./scene";
 import { sceneColorsOf } from "./scene-colors";
 
 /**
  * Loads the scene module on demand, so Flat users never load it, and paints
- * the character pictures before the first drawing. Rejects when the scene
+ * the eyes and the sleep sign before the first drawing. Rejects when the scene
  * cannot start, as when the drawing context cannot be created.
  */
 export async function loadOfficeScene(
@@ -16,7 +15,7 @@ export async function loadOfficeScene(
     import("./scene"),
     import("./paint-atlas"),
   ]);
-  const atlas = await paintAtlas(SOURCE_BY_KIND, document);
+  const atlas = await paintAtlas(document);
   return createOfficeScene(
     canvas,
     sceneColorsOf(getComputedStyle(canvas)),

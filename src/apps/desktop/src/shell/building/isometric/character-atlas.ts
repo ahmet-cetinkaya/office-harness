@@ -3,11 +3,6 @@
 import type { CharacterLook } from "../../assets/characters/character-eyes";
 import { lookOf } from "../../assets/characters/character-eyes";
 import {
-  CHARACTER_KINDS,
-  PLACEHOLDER_KIND,
-  type ArtKind,
-} from "../../assets/characters/character-kind";
-import {
   ART_SIZE,
   EYE_ANCHORS,
   type Point,
@@ -23,8 +18,10 @@ import {
 } from "../../assets/characters/eye-shapes";
 
 /*
- * The character atlas of 0051/D16: every art kind with every eye form is one
- * cell of one texture, so the scene draws all characters from one image.
+ * The atlas of 0051/D19: every eye form, and the sleep sign, is one cell of
+ * one texture. A solid mascot shows its eyes on a small panel in front of its
+ * face that picks its cell, so a blink or a new status changes one number,
+ * and the eyes stay the ones of the Flat style (`eye-shapes.ts`).
  */
 
 export type EyeVariant =
@@ -48,14 +45,8 @@ export const EYE_VARIANTS: readonly EyeVariant[] = [
   "faded-open-forward",
 ];
 
-export const ART_KINDS: readonly ArtKind[] = [
-  ...CHARACTER_KINDS,
-  PLACEHOLDER_KIND,
-];
-
 export type AtlasCell =
-  | { type: "character"; kind: ArtKind; variant: EyeVariant }
-  | { type: "sleep-sign" };
+  { type: "eyes"; variant: EyeVariant } | { type: "sleep-sign" };
 
 /** A status whose look is the look of a variant; a blink is its own case. */
 const STATUS_OF_VARIANT: Record<Exclude<EyeVariant, "blink">, string> = {
@@ -108,26 +99,17 @@ export function eyeVariantOf(
   return isBlinking ? "blink" : variant;
 }
 
-/** Every cell: each kind with each eye form, then the one sleep sign. */
+/** Every cell: each eye form, then the one sleep sign. */
 export const ATLAS_CELLS: readonly AtlasCell[] = [
-  ...ART_KINDS.flatMap((kind) =>
-    EYE_VARIANTS.map((variant): AtlasCell => ({
-      type: "character",
-      kind,
-      variant,
-    })),
-  ),
+  ...EYE_VARIANTS.map((variant): AtlasCell => ({ type: "eyes", variant })),
   { type: "sleep-sign" },
 ];
 
-export function cellIndexOf(kind: ArtKind, variant: EyeVariant): number {
-  return (
-    ART_KINDS.indexOf(kind) * EYE_VARIANTS.length +
-    EYE_VARIANTS.indexOf(variant)
-  );
+export function cellIndexOf(variant: EyeVariant): number {
+  return EYE_VARIANTS.indexOf(variant);
 }
 
-export const SLEEP_SIGN_CELL = ART_KINDS.length * EYE_VARIANTS.length;
+export const SLEEP_SIGN_CELL = EYE_VARIANTS.length;
 
 /** A box in art units. */
 export interface ArtBox {
@@ -144,6 +126,10 @@ export interface ArtBox {
 export const CROP_BOX: ArtBox = { x: 10, y: 1, width: 44, height: 46 };
 /** The sleep signs of the anchors with their strokes. */
 export const SLEEP_SIGN_BOX: ArtBox = { x: 43, y: 4, width: 16, height: 16 };
+/** Both eyes of the anchors in every form, with their strokes. */
+export const EYES_BOX: ArtBox = { x: 20, y: 21, width: 24, height: 12 };
+/** The body of the art without its feature; a solid mascot has its size on screen. */
+export const BODY_BOX: ArtBox = { x: 17, y: 12, width: 30, height: 34 };
 
 /** Where a character stands: the bottom centre of its body, in art units. */
 const STAND_POINT: Point = { x: ART_SIZE / 2, y: 46 };
@@ -165,12 +151,6 @@ export const CELL_ANCHOR_CSS: Point = {
   x: (STAND_POINT.x - CROP_BOX.x) * CSS_PX_PER_ART_UNIT,
   y: (STAND_POINT.y - CROP_BOX.y) * CSS_PX_PER_ART_UNIT,
 };
-/** The size of the sleep sign picture in CSS px. */
-export const SLEEP_SIGN_SIZE_CSS = {
-  width: SLEEP_SIGN_BOX.width * CSS_PX_PER_ART_UNIT,
-  height: SLEEP_SIGN_BOX.height * CSS_PX_PER_ART_UNIT,
-};
-
 export const CELL_SIZE_PX = {
   width: CROP_BOX.width * PIXELS_PER_ART_UNIT,
   height: CROP_BOX.height * PIXELS_PER_ART_UNIT,
@@ -197,37 +177,27 @@ export interface UvRect {
   v1: number;
 }
 
+/** The picture of a cell, drawn at the top left of the cell. */
+function boxOfCell(cell: AtlasCell): ArtBox {
+  return cell.type === "eyes" ? EYES_BOX : SLEEP_SIGN_BOX;
+}
+
 /**
  * The texture rectangle of a cell for a `CanvasTexture` with `flipY` true,
- * where the top row of the canvas is the top of the texture. The sleep sign
- * cell covers only the picture of the sign, at the top left of its cell.
+ * where the top row of the canvas is the top of the texture. It covers only
+ * the picture of the cell, at the top left of the cell.
  */
 export function uvRectOf(index: number): UvRect {
   const origin = cellOriginOf(index);
-  const isSleepSign = index === SLEEP_SIGN_CELL;
-  const width = isSleepSign
-    ? SLEEP_SIGN_BOX.width * PIXELS_PER_ART_UNIT
-    : CELL_SIZE_PX.width;
-  const height = isSleepSign
-    ? SLEEP_SIGN_BOX.height * PIXELS_PER_ART_UNIT
-    : CELL_SIZE_PX.height;
+  const box = boxOfCell(ATLAS_CELLS[index]);
+  const width = box.width * PIXELS_PER_ART_UNIT;
+  const height = box.height * PIXELS_PER_ART_UNIT;
   return {
     u0: origin.x / ATLAS_WIDTH_PX,
     v0: 1 - (origin.y + height) / ATLAS_HEIGHT_PX,
     u1: (origin.x + width) / ATLAS_WIDTH_PX,
     v1: 1 - origin.y / ATLAS_HEIGHT_PX,
   };
-}
-
-const FADED_FILTER_ID = "faded";
-const FADED_SATURATION = 0.4;
-const LAPTOP_GROUPS = /<g class="laptop-(?:closed|lit)"[\s\S]*?<\/g>/g;
-const STYLE_WITH_VARIABLE = /\sstyle="[^"]*var\([^"]*"/g;
-const SVG_CONTENT = /<svg[^>]*>([\s\S]*)<\/svg>/;
-
-function artWithoutLaptopOf(source: string): string {
-  const content = SVG_CONTENT.exec(source)?.[1] ?? "";
-  return content.replace(LAPTOP_GROUPS, "").replace(STYLE_WITH_VARIABLE, "");
 }
 
 function markSvgOf(mark: EyeMark): string {
@@ -244,8 +214,9 @@ function blinkTransformOf(eye: Point): string {
   return `translate(${eye.x} ${eye.y}) scale(1 ${BLINK_SCALE_Y}) translate(${-eye.x} ${-eye.y})`;
 }
 
-function eyesSvgOf(kind: ArtKind, variant: EyeVariant): string {
-  const anchors = EYE_ANCHORS[kind];
+/** The eyes of the general art: every mascot wears them (0051/A17). */
+function eyesSvgOf(variant: EyeVariant): string {
+  const anchors = EYE_ANCHORS.general;
   const isBlink = variant === "blink";
   const drawnVariant = variant === "blink" ? BLINK_SOURCE_VARIANT : variant;
   const look = lookOf(STATUS_OF_VARIANT[drawnVariant]);
@@ -267,13 +238,6 @@ function wrapSvg(box: ArtBox, content: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${view}">${content}</svg>`;
 }
 
-function fadedWrapperOf(content: string): string {
-  return (
-    `<defs><filter id="${FADED_FILTER_ID}"><feColorMatrix type="saturate" values="${FADED_SATURATION}"/></filter></defs>` +
-    `<g filter="url(#${FADED_FILTER_ID})">${content}</g>`
-  );
-}
-
 function sleepSignSvgOf(): string {
   const paths = sleepSignPathsOf(EYE_ANCHORS.general.sleepSign)
     .map((d) => `<path d="${d}"/>`)
@@ -282,19 +246,13 @@ function sleepSignSvgOf(): string {
 }
 
 /**
- * The standalone SVG of one cell, at the size of a cell in atlas px. The
- * faded form is desaturated here; its opacity is the mesh's job.
+ * The standalone SVG of one cell, at the size of a cell in atlas px, with its
+ * picture at the top left. A faded form has the eyes of its look; the
+ * opacity of a faded mascot is the mesh's job.
  */
-export function cellSvg(
-  cell: AtlasCell,
-  sourceByKind: Readonly<Record<string, string>>,
-): string {
-  if (cell.type === "sleep-sign")
+export function cellSvg(cell: AtlasCell): string {
+  if (cell.type === "sleep-sign") {
     return wrapSvg(SLEEP_SIGN_BOX, sleepSignSvgOf());
-  const source = sourceByKind[cell.kind];
-  if (source === undefined) throw new Error(`No art for ${cell.kind}`);
-  const content =
-    artWithoutLaptopOf(source) + eyesSvgOf(cell.kind, cell.variant);
-  const isFaded = cell.variant === "faded-open-forward";
-  return wrapSvg(CROP_BOX, isFaded ? fadedWrapperOf(content) : content);
+  }
+  return wrapSvg(EYES_BOX, eyesSvgOf(cell.variant));
 }
