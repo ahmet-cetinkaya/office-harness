@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: agent-hierarchy
 supersedes: 0012/FR-002, 0019/PB-3, 0011/PB-2
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-12
 ---
 
 # 0052: A new, named CLI session for each delegated task
