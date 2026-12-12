@@ -37,6 +37,7 @@ import {
   type SceneBox,
   type SceneCharacter,
   type SceneContent,
+  type ScreenPoint,
   type ViewWindow,
   type WorldPoint,
 } from "./isometric-layout";
@@ -67,6 +68,7 @@ const GLASS_OPACITY = 0.25;
 /** See-through parts are drawn after the solid parts, which they let show through. */
 const SEE_THROUGH_RENDER_ORDER = 1;
 const MAX_PIXEL_RATIO = 2;
+const RGBA_CHANNELS = 4;
 const QUARTER_TURN = Math.PI / 2;
 const PROP_KINDS: readonly PropKind[] = ["plant", "hill"];
 
@@ -89,6 +91,12 @@ export interface OfficeScene {
   /** Colors the rooms and the sleep signs for a new theme. */
   setColors(colors: SceneColors): void;
   draw(frame: SceneFrame): void;
+  /**
+   * The color at a point of the canvas, in CSS px from its top left, read in
+   * the same task as the drawing, since the drawing buffer is not kept.
+   * Reading back makes the graphics chip finish the frame's work.
+   */
+  readPixel(point: ScreenPoint): Uint8Array;
   /** Frees every geometry, material, texture, and the drawing context. */
   dispose(): void;
 }
@@ -428,6 +436,23 @@ export function createOfficeScene(
       drawPass(view);
       renderer.setScissor(0, view.height - pinned, view.width, pinned);
       drawPass({ ...view, top: 0 });
+    },
+
+    readPixel(point) {
+      const context = renderer.getContext();
+      const { height, pixelRatio } = drawnSize;
+      const pixel = new Uint8Array(RGBA_CHANNELS);
+      // The drawing buffer counts rows from the bottom.
+      context.readPixels(
+        Math.floor(point.x * pixelRatio),
+        Math.floor((height - point.y) * pixelRatio) - 1,
+        1,
+        1,
+        context.RGBA,
+        context.UNSIGNED_BYTE,
+        pixel,
+      );
+      return pixel;
     },
 
     dispose() {

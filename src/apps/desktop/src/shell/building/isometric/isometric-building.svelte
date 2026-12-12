@@ -9,7 +9,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { lookOf } from "../../assets/characters/character-eyes";
-  import { SOURCE_BY_KIND } from "../../assets/characters/character-sources";
   import Button from "$shared/ui/button.svelte";
   import {
     floorCaption,
@@ -33,8 +32,10 @@
     nextMotionAt,
     type MovingCharacter,
   } from "./motion-tick";
+  import { loadOfficeScene } from "./load-office-scene";
   import type { OfficeScene } from "./scene";
   import { sceneColorsOf } from "./scene-colors";
+  import type { SceneFailure } from "./scene-state";
 
   interface Props {
     layout: IsometricLayout;
@@ -49,8 +50,8 @@
     onopen: (agentId: string, control: HTMLElement) => void;
     onfocusdesk: (agentId: string) => void;
     oncreateagent: () => void;
-    /** The scene could not start; the view shows the Flat style instead (0051/FR-005). */
-    onfailure: (error: unknown) => void;
+    /** The scene stopped drawing; the view shows the Flat style instead (0051/FR-005). */
+    onfailure: (failure: SceneFailure, error: unknown) => void;
   }
 
   let {
@@ -184,7 +185,7 @@
       });
     } catch (error) {
       motionTick.stop();
-      onfailure(error);
+      onfailure("draw-failed", error);
       return;
     }
     drawnMotionOff = isOff;
@@ -196,29 +197,32 @@
     );
   }
 
-  // The scene module loads on demand, so Flat users never load it, and the
-  // character pictures are painted before the first drawing.
   $effect(() => {
     const target = canvas;
     if (target === null) return;
     let isGone = false;
     let created: OfficeScene | null = null;
-    Promise.all([import("./scene"), import("./paint-atlas")])
-      .then(async ([{ createOfficeScene }, { paintAtlas }]) => {
-        const atlas = await paintAtlas(SOURCE_BY_KIND, document);
-        if (isGone) return;
-        created = createOfficeScene(
-          target,
-          sceneColorsOf(getComputedStyle(target)),
-          atlas,
-        );
-        scene = created;
-      })
-      .catch((error: unknown) => {
-        if (!isGone) onfailure(error);
-      });
+    const onContextLost = (event: Event) => {
+      motionTick.stop();
+      onfailure("context-lost", event);
+    };
+    target.addEventListener("webglcontextlost", onContextLost);
+    loadOfficeScene(target).then(
+      (loaded) => {
+        if (isGone) {
+          loaded.dispose();
+          return;
+        }
+        created = loaded;
+        scene = loaded;
+      },
+      (error: unknown) => {
+        if (!isGone) onfailure("start-failed", error);
+      },
+    );
     return () => {
       isGone = true;
+      target.removeEventListener("webglcontextlost", onContextLost);
       motionTick.stop();
       if (frameRequest !== null) cancelAnimationFrame(frameRequest);
       frameRequest = null;

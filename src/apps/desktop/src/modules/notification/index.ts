@@ -25,6 +25,7 @@ export {
   type LastView,
   type OfficeStyle,
   type SceneCheck,
+  type SceneCheckFailure,
 } from "./models/last-view";
 export {
   createOsNotificationService,

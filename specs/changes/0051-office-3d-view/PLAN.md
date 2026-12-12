@@ -107,7 +107,7 @@ Done when: the unit tests, `svelte-check`, eslint, prettier pass; a screenshot o
 
 ### T6 Scene state, fallback, and speed check (D8)
 
-Files: `B/isometric/scene-state.ts` (+ spec), `B/isometric/scene-check.ts` (+ spec), `B/building-view.svelte` (Preparing text, notice with the reason and "Try again", `<svelte:boundary>` around the scene, Flat in its place), the writer of `scene_check`.
+Files: `B/isometric/scene-state.ts` (+ spec), `B/isometric/scene-check.ts` (+ spec), `B/isometric/scene-check-canvas.svelte` (the unseen copy that runs the check over Flat), `B/isometric/load-office-scene.ts` (the scene loader that the building and the check share), `B/isometric/scene.ts` (`readPixel`), `B/isometric/isometric-building.svelte` (reports a failed start, a failed drawing, and a lost context), `B/building-view.svelte` (Preparing text, notice with the reason and "Try again", `<svelte:boundary>` around the scene, Flat in its place), `D/app.svelte` (the app version, and the writer of `scene_check` through `setSceneCheck`), `D/modules/notification/index.ts`.
 Tests: the state machine (each start case, pass, fail on count, fail on median, `cannot_start`, a session-only loss, a context loss, "Try again", choosing Flat hides the notice, a check of another app version runs again); the check with a fake frame source, clock, and draw call (one camera step and one pixel read per frame, the copy removed at the end, the median).
 Depends on: T4.
 Done when: the unit tests, `svelte-check`, eslint, prettier pass, and an `advisor` review of the diff has no open blocking finding.
