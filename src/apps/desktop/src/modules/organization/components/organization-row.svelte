@@ -59,6 +59,22 @@
 
   let element = $state<HTMLElement>();
 
+  // A drag that selects text in the row ends in a click; it must not
+  // activate the row.
+  function hasTextSelectedIn(rowElement: HTMLElement): boolean {
+    const selection = window.getSelection();
+    return (
+      selection !== null &&
+      !selection.isCollapsed &&
+      rowElement.contains(selection.anchorNode)
+    );
+  }
+
+  function activateFromClick(): void {
+    if (element === undefined || hasTextSelectedIn(element)) return;
+    onactivate(row, element);
+  }
+
   function toggleFromSign(event: MouseEvent): void {
     event.stopPropagation();
     ontoggle(row);
@@ -107,7 +123,7 @@
     isSelected && "bg-s2 shadow-[inset_2px_0_0_var(--acc)]",
     isFocused && "outline-2 outline-offset-[-2px] outline-foc",
   ]}
-  onclick={() => element !== undefined && onactivate(row, element)}
+  onclick={activateFromClick}
   onfocus={() => onfocus(row)}
   oncontextmenu={openMenuAtPointer}
 >
