@@ -58,6 +58,17 @@ Each finding and how this version closes it (decided on the owner's behalf; the 
 - **L6, SC-003 and SC-006 oracles:** the status line prints a value of its input; SC-006 puts a marker text in the unknown-form lines and needs 0 in logs and reasons.
 - **NIT:** the 0024 entity row "Office settings file" is in the merge texts; MODIFIED 0024/FR-002 names the status line command that it holds; the "for example" reason text is the same in FR-002, the edge row, and the states table; 0008/PB-2 text in Context no longer says "keeps its text"; FR-005 and an edge row cover an agent with counted and no-reading sessions; the 0065 line says two MODIFIED.
 
+## Review round 3 (independent re-gate, 2026-12-13)
+
+Each finding and how this version closes it (decided on the owner's behalf; the owner may overturn it). No id of FR, SC, A, or PB changed or moved. MODIFIED 0024/FR-002, FR-003, and FR-009 keep their text.
+
+- **N1, SC-006 against FR-001:** SC-006 is split into (a) record tampering, where the office reads 0 bytes of any file other than a record that passes FR-001 and the agent shows "no reading", and (b) forged reports, where the office opens 0 files at a path that a report names, counts 0 calls of another running session, and the running session whose id was forged shows "no reading" while the forger runs. FR-001 now says that the checks are made on the opened file before any byte is read.
+- **N2, forged id of a running session:** the unauthorized edge row says that the forged id makes that record fail FR-001 for both sessions, that the other session shows "no reading" with its last good numbers until the forger ends, and that a write to or a link of a record can change or blank that session's numbers. FR-001 says that an id that two running sessions carried is read for neither.
+- **N3, order and share:** FR-005 puts rows without a number after the counted rows and shows "0%" in every row while the office total is 0.
+- **N4, line over 16 MiB:** a new edge row skips the line, counts it as an unknown form, and counts the whole lines after it.
+- **NIT:** Context says what MODIFIED 0024/FR-009 allows to be kept; the Report entity merge text names its key attributes; the FR-002 appositive covers project, local project, and managed settings; an unreadable project or local project settings file adds no status line and has its own reason (FR-002, states table, edge row); the no-answer edge row says "unless FR-002 names another reason"; FR-001 and A2 read the record at the end only while the background server runs, and A2 keeps the path and position until that read is done; the SC-003 oracle is what the person sees.
+- **Sibling specs:** 0056 must copy the new 0024/FR-002 and FR-003 texts, and 0065 SC-004 needs "whose plan has no other agent with a source". They are not changed here.
+
 ## Entries that changed for specs that copy them
 
 - **0024/FR-002 (MODIFIED):** now says that the source of usage readings holds the status line command that 0054/FR-002 copies from the user settings. 0056 copies this entry word for word and needs the same clause.
