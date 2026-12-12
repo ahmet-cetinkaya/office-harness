@@ -9,6 +9,7 @@ import { buildBuilding, type Building } from "../building";
 import {
   BACK_WALL_SHRINK,
   boxCorners,
+  ISOMETRIC_COLUMN_WIDTH,
   characterBoxAt,
   floorViewAt,
   isometricLayout,
@@ -29,6 +30,7 @@ import {
 } from "./isometric-layout";
 import { chairAt, deskFurniture } from "./desk-furniture";
 import { propGeometry } from "./furniture";
+import type { SceneTone } from "./scene-colors";
 import { boxShapeOf, meshGroupsOf } from "./solid-shapes";
 
 const WIDE = 1200;
@@ -156,9 +158,14 @@ describe("isometricLayout (0051/D4)", () => {
     expect(centerX(inFront.artBox)).toBeLessThan(centerX(members[0].artBox));
   });
 
-  test("on a narrow floor the lead office stays the row at the back", () => {
-    const teamRows = layoutOf(office(10), NARROW).rows[1];
-    expect(teamRows[0]).toEqual(["lead"]);
+  test("on a floor one column wide the lead room keeps its corner and the members sit in front of it", () => {
+    const layout = layoutOf(office(10), NARROW);
+    expect(layout.rows[1][0]).toEqual(["lead"]);
+    const team = layout.desks.filter(({ floorId }) => floorId === "team");
+    const lead = team.find(({ desk }) => desk.agentId === "lead")!;
+    const members = team.filter(({ desk }) => desk.agentId !== "lead");
+    expect(lead.row).toBe(0);
+    expect(members.every(({ row }) => row >= 1)).toBe(true);
   });
 
   test("rows further back stand higher on screen", () => {
@@ -477,7 +484,7 @@ describe("the solid scene (0051/FR-008, D18)", () => {
 describe("the floor of the scene (0051/D16)", () => {
   function spanOf(
     { center, size }: SceneBox,
-    axis: "x" | "z",
+    axis: "x" | "y" | "z",
   ): [number, number] {
     return [center[axis] - size[axis] / 2, center[axis] + size[axis] / 2];
   }
@@ -488,6 +495,83 @@ describe("the floor of the scene (0051/D16)", () => {
   function overlaps([lowA, highA]: number[], [lowB, highB]: number[]) {
     return Math.min(highA, highB) - Math.max(lowA, lowB) > TOUCH_SLACK;
   }
+
+  /** Team sizes 1 to 14 at widths from one desk column to many. */
+  const TEAM_SIZES = Array.from({ length: 14 }, (_, index) => index + 1);
+  const FLOOR_WIDTHS = [NARROW, 480, 700, WIDE, 1600];
+
+  function teamFloorCases(): SceneBox[][] {
+    return FLOOR_WIDTHS.flatMap((width) =>
+      TEAM_SIZES.map((teamSize) => layoutOf(office(teamSize - 1), width).boxes),
+    );
+  }
+
+  /** The boxes of the lowest floor in `boxes`, the team floor of `office`. */
+  function lowestFloorOf(boxes: SceneBox[]): {
+    slab: SceneBox;
+    carpet: SceneBox;
+  } {
+    const lowest = (tone: SceneTone) =>
+      boxes
+        .filter((box) => box.tone === tone)
+        .reduce((low, box) => (box.center.y < low.center.y ? box : low));
+    return { slab: lowest("floor"), carpet: lowest("carpet") };
+  }
+
+  test("the lead room has one footprint on every team floor, inside the floor, whatever its width and team size", () => {
+    const footprints = new Set<string>();
+    for (const boxes of teamFloorCases()) {
+      const { slab, carpet } = lowestFloorOf(boxes);
+      const [slabLeft] = spanOf(slab, "x");
+      const [carpetLeft, carpetRight] = spanOf(carpet, "x");
+      const [carpetBack, carpetFront] = spanOf(carpet, "z");
+      footprints.add(
+        [
+          carpetLeft - slabLeft,
+          carpetRight - carpetLeft,
+          carpetBack,
+          carpetFront,
+        ]
+          .map((value) => value.toFixed(6))
+          .join(),
+      );
+      const [, slabFront] = spanOf(slab, "z");
+      const glassFronts = boxes
+        .filter(({ tone }) => tone === "glass")
+        .map((glass) => spanOf(glass, "z")[1]);
+      expect(glassFronts.length).toBeGreaterThan(0);
+      expect(Math.max(...glassFronts)).toBeLessThan(slabFront);
+    }
+    expect(footprints.size).toBe(1);
+    const [left, width] = [...footprints][0].split(",").map(Number);
+    expect(width).toBeCloseTo(ISOMETRIC_COLUMN_WIDTH / BACK_WALL_SHRINK);
+    expect(left).toBeGreaterThan(0);
+  });
+
+  test("no window, sill, or shelf on the back wall crosses a wall of the lead room", () => {
+    const wallPieces = new Set<SceneTone>([
+      "pane",
+      "sill",
+      "book-red",
+      "book-blue",
+      "book-gold",
+      "book-green",
+      "book-plum",
+    ]);
+    for (const boxes of teamFloorCases()) {
+      const glass = boxes.filter(({ tone }) => tone === "glass");
+      const pieces = boxes.filter(({ tone }) => wallPieces.has(tone));
+      expect(pieces.length).toBeGreaterThan(0);
+      for (const piece of pieces) {
+        for (const pane of glass) {
+          const isCrossing = (["x", "y", "z"] as const).every((axis) =>
+            overlaps(spanOf(piece, axis), spanOf(pane, axis)),
+          );
+          expect(isCrossing).toBe(false);
+        }
+      }
+    }
+  });
 
   test("the rug never lies on the lead office's carpet, beside or in front", () => {
     for (const width of [NARROW, WIDE]) {
