@@ -7,6 +7,7 @@ import {
   ShaderMaterial,
   SRGBColorSpace,
 } from "three";
+import { FLOOR_VIEW_GLSL } from "./floor-perspective";
 
 /*
  * The pictures of the characters and their sleep signs (0051/D16): one
@@ -25,11 +26,12 @@ const CUT_OUT_ALPHA = 0.5;
 const VERTEX_SHADER = /* glsl */ `
   attribute vec4 ${CELL_RECT_ATTRIBUTE};
   varying vec2 cellUv;
+  ${FLOOR_VIEW_GLSL}
 
   void main() {
     cellUv = mix(${CELL_RECT_ATTRIBUTE}.xy, ${CELL_RECT_ATTRIBUTE}.zw, uv);
-    gl_Position =
-      projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vec4 world = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    gl_Position = inFloorView(projectionMatrix * world, world.xyz);
   }
 `;
 

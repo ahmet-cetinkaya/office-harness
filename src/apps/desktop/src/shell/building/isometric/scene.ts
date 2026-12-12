@@ -2,6 +2,7 @@
 
 import {
   Color,
+  DoubleSide,
   InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
@@ -28,12 +29,20 @@ import {
   uvRectOf,
 } from "./character-atlas";
 import { characterPose, type CharacterPose } from "./character-pose";
+import {
+  FLOOR_VIEW_ATTRIBUTE,
+  FLOOR_VIEW_SIZE,
+  floorViewValues,
+  seeInFloorView,
+} from "./floor-perspective";
 import { propGeometry } from "./furniture";
 import {
   characterQuadAt,
   EMPTY_DEPTH,
+  floorViewAt,
   sleepSignQuadAt,
   viewMatrix,
+  type FloorView,
   type SceneBox,
   type SceneCharacter,
   type SceneContent,
@@ -71,10 +80,15 @@ const MAX_PIXEL_RATIO = 2;
 const RGBA_CHANNELS = 4;
 const QUARTER_TURN = Math.PI / 2;
 const PROP_KINDS: readonly PropKind[] = ["plant", "hill"];
+/** A side face shows the front color in a little shade. */
+const SIDE_SHADE = 0.9;
 
-/** The two faces of a box that the fixed view shows: with no side slant, no side shows. */
-type Face = keyof FaceColors;
-const FACES: readonly Face[] = ["top", "front"];
+/**
+ * The faces of a box that a floor's perspective shows: the top, the front,
+ * and the side that turns toward the middle of the floor.
+ */
+type Face = keyof FaceColors | "side";
+const FACES: readonly Face[] = ["top", "front", "side"];
 
 export interface SceneFrame {
   /** The part of the building that the canvas shows. */
@@ -104,17 +118,38 @@ export interface OfficeScene {
 /** A unit square at the origin that faces out of a box on the given face. */
 function faceGeometry(face: Face): BufferGeometry {
   const square = new PlaneGeometry(1, 1);
-  return face === "top" ? square.rotateX(-QUARTER_TURN) : square;
+  if (face === "top") return square.rotateX(-QUARTER_TURN);
+  if (face === "side") return square.rotateY(QUARTER_TURN);
+  return square;
+}
+
+/**
+ * The direction from a box to the middle of its floor, where the eye stands,
+ * along x: +1 when the box lies wholly to the left, -1 wholly to the right,
+ * and 0 when the box spans it, so that the eye sees neither side.
+ */
+function sideTowardEye(box: SceneBox, view: FloorView): number {
+  const { center, size } = box;
+  if (center.x + size.x / 2 <= view.aim.x) return 1;
+  if (center.x - size.x / 2 >= view.aim.x) return -1;
+  return 0;
 }
 
 /** Sets `position` to the centre of a face of the box and `scale` to its size. */
 function placeFace(
   face: Face,
   box: SceneBox,
+  view: FloorView,
   position: Vector3,
   scale: Vector3,
 ): void {
   const { center, size } = box;
+  if (face === "side") {
+    const toward = sideTowardEye(box, view);
+    position.set(center.x + (toward * size.x) / 2, center.y, center.z);
+    scale.set(1, size.y, size.z);
+    return;
+  }
   if (face === "top") {
     position.set(center.x, center.y + size.y / 2, center.z);
     scale.set(size.x, 1, size.z);
@@ -195,13 +230,18 @@ export function createOfficeScene(
   const scene = new Scene();
   const camera = new OrthographicCamera();
 
-  const material = new MeshBasicMaterial();
+  // A side face turns either way, so both of its sides are drawn.
+  const material = new MeshBasicMaterial({ side: DoubleSide });
   const glassMaterial = new MeshBasicMaterial({
     transparent: true,
     opacity: GLASS_OPACITY,
     depthWrite: false,
+    side: DoubleSide,
   });
   const propMaterial = new MeshBasicMaterial({ vertexColors: true });
+  for (const each of [material, glassMaterial, propMaterial]) {
+    seeInFloorView(each);
+  }
   const texture = atlasTexture(atlas);
   const pictureMaterial = spriteMaterial(texture, SOLID_OPACITY);
   const fadedMaterial = spriteMaterial(texture, FADED_OPACITY);
@@ -221,18 +261,40 @@ export function createOfficeScene(
 
   let colors = initialColors;
   let meshes: InstancedMesh[] = [];
-  let spriteGeometries: BufferGeometry[] = [];
+  let meshGeometries: BufferGeometry[] = [];
+  let floorViews: readonly FloorView[] = [];
   let faceMeshes: FaceMesh[] = [];
   let characters: PlacedCharacter[] = [];
   let depth = EMPTY_DEPTH;
   let drawnSize = { width: 0, height: 0, pixelRatio: 0 };
 
+  function viewOfPartAt(y: number): FloorView {
+    const view = floorViewAt(floorViews, y);
+    if (view === undefined) {
+      throw new Error("A part of the scene stands below every floor");
+    }
+    return view;
+  }
+
+  /**
+   * A mesh with one instance per floor view. It owns `geometry`, which holds
+   * the floor of each instance, so a shared geometry is passed as a copy.
+   */
   function newMesh(
     geometry: BufferGeometry,
-    count: number,
+    views: readonly FloorView[],
     meshMaterial: Material,
   ): InstancedMesh {
-    const mesh = new InstancedMesh(geometry, meshMaterial, count);
+    const attribute = new Float32Array(views.length * FLOOR_VIEW_SIZE);
+    views.forEach((view, index) =>
+      attribute.set(floorViewValues(view), index * FLOOR_VIEW_SIZE),
+    );
+    geometry.setAttribute(
+      FLOOR_VIEW_ATTRIBUTE,
+      new InstancedBufferAttribute(attribute, FLOOR_VIEW_SIZE),
+    );
+    meshGeometries.push(geometry);
+    const mesh = new InstancedMesh(geometry, meshMaterial, views.length);
     // The bounds of all instances span the whole building, so culling saves nothing.
     mesh.frustumCulled = false;
     if (meshMaterial.transparent) mesh.renderOrder = SEE_THROUGH_RENDER_ORDER;
@@ -242,12 +304,15 @@ export function createOfficeScene(
   }
 
   function newSpriteMesh(
-    count: number,
+    homes: readonly WorldPoint[],
     meshMaterial: ShaderMaterial,
-  ): InstancedMesh {
-    const geometry = spriteGeometry(count);
-    spriteGeometries.push(geometry);
-    return newMesh(geometry, count, meshMaterial);
+  ): InstancedMesh | null {
+    if (homes.length === 0) return null;
+    return newMesh(
+      spriteGeometry(homes.length),
+      homes.map(({ y }) => viewOfPartAt(y)),
+      meshMaterial,
+    );
   }
 
   function clearContent(): void {
@@ -255,9 +320,9 @@ export function createOfficeScene(
       scene.remove(mesh);
       mesh.dispose();
     }
-    for (const geometry of spriteGeometries) geometry.dispose();
+    for (const geometry of meshGeometries) geometry.dispose();
     meshes = [];
-    spriteGeometries = [];
+    meshGeometries = [];
     faceMeshes = [];
     characters = [];
   }
@@ -266,14 +331,25 @@ export function createOfficeScene(
     boxes: readonly SceneBox[],
     meshMaterial: MeshBasicMaterial,
   ): void {
-    if (boxes.length === 0) return;
+    const placed = boxes.map((box) => ({
+      box,
+      view: viewOfPartAt(box.center.y),
+    }));
     for (const [face, geometry] of faceGeometries) {
-      const mesh = newMesh(geometry, boxes.length, meshMaterial);
-      boxes.forEach((box, index) => {
-        placeFace(face, box, position, scale);
+      const shown = placed.filter(
+        ({ box, view }) => face !== "side" || sideTowardEye(box, view) !== 0,
+      );
+      if (shown.length === 0) continue;
+      const mesh = newMesh(
+        geometry.clone(),
+        shown.map(({ view }) => view),
+        meshMaterial,
+      );
+      shown.forEach(({ box, view }, index) => {
+        placeFace(face, box, view, position, scale);
         mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
       });
-      faceMeshes.push({ face, boxes, mesh });
+      faceMeshes.push({ face, boxes: shown.map(({ box }) => box), mesh });
     }
   }
 
@@ -290,7 +366,11 @@ export function createOfficeScene(
     for (const [kind, geometry] of propGeometries) {
       const ofKind = props.filter((prop) => prop.kind === kind);
       if (ofKind.length === 0) continue;
-      const mesh = newMesh(geometry, ofKind.length, propMaterial);
+      const mesh = newMesh(
+        geometry.clone(),
+        ofKind.map(({ base }) => viewOfPartAt(base.y)),
+        propMaterial,
+      );
       ofKind.forEach(({ base }, index) => {
         position.set(base.x, base.y, base.z);
         mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
@@ -301,14 +381,22 @@ export function createOfficeScene(
   /** The faded and the solid characters each share a mesh; the asleep ones also have a sign. */
   function placeCharacters(sceneCharacters: readonly SceneCharacter[]): void {
     const looks = sceneCharacters.map((entry) => lookOf(entry.status));
-    const fadedCount = looks.filter((look) => look.isFaded).length;
-    const signCount = looks.filter((look) => look.hasSleepSign).length;
-    const solidCount = sceneCharacters.length - fadedCount;
-    const solid =
-      solidCount > 0 ? newSpriteMesh(solidCount, pictureMaterial) : null;
-    const faded =
-      fadedCount > 0 ? newSpriteMesh(fadedCount, fadedMaterial) : null;
-    const signs = signCount > 0 ? newSpriteMesh(signCount, signMaterial) : null;
+    const homesWhere = (matches: (look: CharacterLook) => boolean) =>
+      sceneCharacters
+        .filter((_, order) => matches(looks[order]))
+        .map(({ home }) => home);
+    const solid = newSpriteMesh(
+      homesWhere((look) => !look.isFaded),
+      pictureMaterial,
+    );
+    const faded = newSpriteMesh(
+      homesWhere((look) => look.isFaded),
+      fadedMaterial,
+    );
+    const signs = newSpriteMesh(
+      homesWhere((look) => look.hasSleepSign),
+      signMaterial,
+    );
     const nextIndex = new Map<InstancedMesh | null, number>();
     const slotIn = (mesh: InstancedMesh | null): SpriteSlot | null => {
       if (mesh === null) return null;
@@ -372,10 +460,16 @@ export function createOfficeScene(
     }
   }
 
+  function faceColorOf(box: SceneBox, face: Face): Color {
+    const tone = colors[box.tone];
+    if (face !== "side") return color.set(tone[face]);
+    return color.set(tone.front).multiplyScalar(SIDE_SHADE);
+  }
+
   function paint(): void {
     for (const { face, boxes, mesh } of faceMeshes) {
       boxes.forEach((box, index) =>
-        mesh.setColorAt(index, color.set(colors[box.tone][face])),
+        mesh.setColorAt(index, faceColorOf(box, face)),
       );
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
     }
@@ -408,6 +502,7 @@ export function createOfficeScene(
     setContent(content) {
       clearContent();
       depth = content.depth;
+      floorViews = content.floorViews;
       placeBoxes(content.boxes);
       placeProps(content.props);
       placeCharacters(content.characters);

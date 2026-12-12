@@ -330,7 +330,7 @@
       <div
         class="absolute flex flex-col items-start gap-2"
         style:top="{placed.groundTop - placed.top + NOTE_INSET}px"
-        style:left="{placed.left + NOTE_INSET}px"
+        style:left="{placed.backLeft + NOTE_INSET}px"
       >
         <p
           class="rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
