@@ -1,6 +1,6 @@
 # Requirements checklist: 0060-context-compaction-rule
 
-Spec: `specs/changes/0060-context-compaction-rule/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after the two review rounds below; the compaction commands of the CLIs and the meaning of the context share need a hands-on run in the plan. 0 `[NEEDS CLARIFICATION]` markers: the owner was not asked, and every open question was decided on the owner's behalf (Clarifications).
+Spec: `specs/changes/0060-context-compaction-rule/SPEC.md` · Status: approved · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after the two review rounds below; the compaction commands of the CLIs and the meaning of the context share need a hands-on run in the plan. 0 `[NEEDS CLARIFICATION]` markers: the owner was not asked, and every open question was decided on the owner's behalf (Clarifications).
 
 ## Checklist
 
@@ -72,3 +72,14 @@ Each finding and how this version closes it (decided on the owner's behalf; the 
 - **LOW-3:** FR-002 makes the share level wait at a compaction ended report or a run ended `done`, `sent`, `failed`, or skipped as "already compacted", and arms it again at a reading below the level; Terms define `waits`; "or a Compact now" is dropped.
 - **LOW-4:** FR-005 ends a run that waits or runs when the background server ends as `withdrawn` or `failed` with "background server ended", never kept (0063); the Context merge-order bullet says the same.
 - **LOW-5:** FR-002 arms the level at each new or reopened task session, FR-004 withdraws a waiting run when one opens or is reopened, and the session edge case says so.
+
+## Review round 3 at 6c57e38 (PASS, nits fixed at approval)
+
+- **NIT, Terms `waits`:** says "a compaction or a compaction run ended", as FR-002 also counts a `failed` run.
+- **NIT, Details text:** "rule waits: last compaction <run result>, armed again at a reading below <level>%" no longer states a context share before the next reading is known (FR-002, US1 s3, Visible states).
+- **NIT, server stop reason:** FR-005 says that "background server ended" takes the place of "session ended" of FR-004 for a server stop.
+- **NIT, pause:** Context says that the pause of 0056 also ends the turn.
+- **NIT, 0053 sections:** Context names User experience, edge cases, A5, and Out of scope of 0053.
+- **NIT, withdrawn clause:** FR-002 starts it with "WHILE it is due,".
+- **NIT, prompted change:** US1 s8, s11, SC-012, and the unsubmitted edge row say "prompted change", as FR-002 does.
+- **Clarification text:** the answer on a compaction that does not lower the context no longer says "or a Compact now", as round 2 dropped it from FR-002.
