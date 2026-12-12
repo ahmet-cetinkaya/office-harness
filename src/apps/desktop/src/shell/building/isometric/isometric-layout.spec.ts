@@ -135,12 +135,30 @@ describe("isometricLayout (0051/D4)", () => {
     expect(layout.height).toBeCloseTo(teamFloor.top + teamFloor.height);
   });
 
-  test("the keys follow the lead's row, then the member rows from the back", () => {
+  test("the keys follow the rows from the back: the lead first, then the members beside its room", () => {
     const layout = layoutOf(office(10));
     const teamRows = layout.rows[1];
+    expect(teamRows[0][0]).toBe("lead");
+    expect(teamRows[0].length).toBeGreaterThan(1);
+    expect(teamRows.flat()).toEqual(["lead", ...idsOf("m", 10)]);
+    expect(teamRows.length).toBeGreaterThan(1);
+  });
+
+  test("on a wide floor the lead room takes only the back left corner, and members sit beside it and in front of it", () => {
+    const layout = layoutOf(office(10));
+    const team = layout.desks.filter(({ floorId }) => floorId === "team");
+    const lead = team.find(({ desk }) => desk.agentId === "lead")!;
+    const members = team.filter(({ desk }) => desk.agentId !== "lead");
+    expect(lead.row).toBe(0);
+    expect(members[0].row).toBe(0);
+    expect(centerX(members[0].artBox)).toBeGreaterThan(centerX(lead.artBox));
+    const inFront = members.find(({ row }) => row === 1)!;
+    expect(centerX(inFront.artBox)).toBeLessThan(centerX(members[0].artBox));
+  });
+
+  test("on a narrow floor the lead office stays the row at the back", () => {
+    const teamRows = layoutOf(office(10), NARROW).rows[1];
     expect(teamRows[0]).toEqual(["lead"]);
-    expect(teamRows.slice(1).flat()).toEqual(idsOf("m", 10));
-    expect(teamRows.length).toBeGreaterThan(2);
   });
 
   test("rows further back stand higher on screen", () => {
@@ -464,8 +482,11 @@ describe("the floor of the scene (0051/D16)", () => {
     return [center[axis] - size[axis] / 2, center[axis] + size[axis] / 2];
   }
 
+  /** Boxes that only touch share no space; this absorbs the rounding of their spans. */
+  const TOUCH_SLACK = 1e-6;
+
   function overlaps([lowA, highA]: number[], [lowB, highB]: number[]) {
-    return Math.min(highA, highB) - Math.max(lowA, lowB) > 0;
+    return Math.min(highA, highB) - Math.max(lowA, lowB) > TOUCH_SLACK;
   }
 
   test("the rug never lies on the lead office's carpet, beside or in front", () => {

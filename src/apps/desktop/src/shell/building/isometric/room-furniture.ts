@@ -40,14 +40,20 @@ export interface RoomFrame {
   depth: number;
 }
 
+/** The lead room in the back left corner of a floor: where it ends to the right and to the front. */
+export interface LeadRoomCorner {
+  right: number;
+  front: number;
+}
+
 /** The space of the member desks, where the rug lies. */
 export interface MemberArea {
-  /** Where the floor free for the rug starts: past the lead office beside the rows, else the room's left. */
-  floorLeft: number;
   left: number;
   right: number;
   back: number;
   front: number;
+  /** The lead room that the rug goes around, if the members sit around it. */
+  leadRoom: LeadRoomCorner | null;
 }
 
 /** Which pieces a room gets; the CEO floor is compact and has fewer. */
@@ -278,20 +284,36 @@ function planks(room: RoomFrame): SceneBox[] {
   return lines;
 }
 
-function rug(room: RoomFrame, area: MemberArea): SceneBox {
+function rugPiece(
+  room: RoomFrame,
+  [left, right]: readonly number[],
+  [back, front]: readonly number[],
+): SceneBox {
   return box(
     "rug",
-    {
-      x: Math.max(area.floorLeft, area.left - RUG_MARGIN),
-      y: room.floorY,
-      z: Math.max(0, area.back - RUG_MARGIN),
-    },
-    {
-      x: Math.min(room.right, area.right + RUG_MARGIN),
-      y: room.floorY + RUG_HEIGHT,
-      z: Math.min(room.depth, area.front + RUG_MARGIN),
-    },
+    { x: left, y: room.floorY, z: back },
+    { x: right, y: room.floorY + RUG_HEIGHT, z: front },
   );
+}
+
+/**
+ * The rug under the member desks. Around a lead room in the corner it is an
+ * L of two pieces: one beside the room and one in front of it.
+ */
+function rugs(room: RoomFrame, area: MemberArea): SceneBox[] {
+  const left = Math.max(room.left, area.left - RUG_MARGIN);
+  const right = Math.min(room.right, area.right + RUG_MARGIN);
+  const back = Math.max(0, area.back - RUG_MARGIN);
+  const front = Math.min(room.depth, area.front + RUG_MARGIN);
+  const { leadRoom } = area;
+  if (leadRoom === null) return [rugPiece(room, [left, right], [back, front])];
+  const beside = rugPiece(
+    room,
+    [Math.max(left, leadRoom.right), right],
+    [back, Math.min(front, leadRoom.front)],
+  );
+  if (front <= leadRoom.front) return [beside];
+  return [beside, rugPiece(room, [left, right], [leadRoom.front, front])];
 }
 
 function plant(x: number, z: number, floorY: number): Furnishing {
@@ -323,7 +345,7 @@ export function floorFurnishing(
   return {
     boxes: [
       ...planks(room),
-      ...(area === null ? [] : [rug(room, area)]),
+      ...(area === null ? [] : rugs(room, area)),
       ...plants.flatMap(({ boxes }) => boxes),
     ],
     props: plants.flatMap(({ props }) => props),

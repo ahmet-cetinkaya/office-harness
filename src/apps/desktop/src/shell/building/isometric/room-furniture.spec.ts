@@ -30,11 +30,11 @@ function roomOf(width: number): RoomFrame {
 
 function membersAcross(room: RoomFrame, rightGap: number): MemberArea {
   return {
-    floorLeft: room.left,
     left: room.left + 180,
     right: room.right - rightGap,
     back: 40,
     front: 200,
+    leadRoom: null,
   };
 }
 
