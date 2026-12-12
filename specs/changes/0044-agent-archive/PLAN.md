@@ -12,7 +12,7 @@ The remove of an active agent becomes an archive. The office stops the agent and
 
 **What you get:**
 
-- Server: three columns on the agent row (migration 0014), an archive and a restore use case in the hierarchy module, `agent.archive` and `agent.restore` requests, a stricter `agent.delete` (archived agents only, archived team removed with its lead), two action record kinds `archive` and `restore`, a person snapshot that splits `agents` and `archived_agents`, and refusals of every start, wake, continue, input, and agent-made request that would reach an archived agent.
+- Server: three columns on the agent row (agent migration 0014, number provisional, T2), an archive and a restore use case in the hierarchy module, `agent.archive` and `agent.restore` requests, a stricter `agent.delete` (archived agents only, archived team removed with its lead), two action record kinds `archive` and `restore`, a person snapshot that splits `agents` and `archived_agents`, and refusals of every start, wake, continue, input, and agent-made request that would reach an archived agent.
 - Desktop, on the Organization view of 0040: an Archived group in the tree model and the view, Archive, Restore, and Delete permanently in the row action menu and the Details tab, three questions, and a read-only agent region for an archived agent.
 - Tests: Rust unit, repository, and host integration tests for every FR and edge case; bun tests for the tree model and row actions; Playwright e2e for the user stories and SC-003, SC-005, SC-006; integration tests for SC-001, SC-002, SC-004.
 
@@ -27,9 +27,10 @@ The remove of an active agent becomes an archive. The office stops the agent and
 - **0040 not on `main`.** The archive reuses 0040's kept-hold function and place-change record, and every UI task targets its Organization view. Blocker B2.
 - **A consumer that still counts archived agents.** Mitigated by filtering at the source (D3) and by the SC-003 test with 30 active and 20 archived agents.
 - **A stop that fails half way.** The archive writes nothing until every stop succeeded (D5); an agent stopped before the failure stays stopped and active, as the spec allows (US1 scenario 5).
+- **Two agent scripts with the number 14.** 0052 also adds `0014_task_sessions.sql`. The rule in T2 renumbers the second lander and keeps branch builds off the owner's real office database.
 - **Old teams with a deleted lead.** Today a lead's delete leaves its team row behind (checked: no code removes it). O1 asks what to do with the rows that exist.
 
-**Decisions made for you:** D1 to D14 below.
+**Decisions made for you:** D1 to D15 below.
 
 **Owner decisions:** B1 (delivery shape) and O1 (existing teams whose lead was deleted). Blocker B2 (0040 on `main`).
 
@@ -51,7 +52,7 @@ Ship 0044 as approved: an archive keeps everything and can be undone, archived a
 - Schedules: `bridges/schedule_bridge.rs` (`forget_removed_targets`, `has_lost_its_agent`, `switch_off_for_removed_target`, maker scan); `schedule/application/src/services/schedule_service.rs`.
 - Agent connection: `src/apps/office-harnessd/src/server/agent_call.rs` (`ALLOWED_REQUESTS`, `answer_request`, `refuse_outside_subtree`, `journal_refusal`, `guard_office_request`, `secret.get`).
 - Records: `src/modules/audit/domain/src/action_kind.rs` (`ALL`, `as_str`), `bridges/action_recorder.rs`, agent-side `AgentAction`.
-- Migrations: per module, `src/modules/<module>/infrastructure/src/persistence/migrations/NNNN_*.sql` listed in `SCRIPTS` of `mod.rs`; the agent module is at 0013. Host test `tests/migrations.rs`.
+- Migrations: per module, `src/modules/<module>/infrastructure/src/persistence/migrations/NNNN_*.sql` listed in `SCRIPTS` of `mod.rs`; the agent module is at 0013, and 0052 (branch `spec/0052-task-sessions`) also adds a script 0014 (T2). Host test `tests/migrations.rs`.
 - Desktop on `feat/0040-c-switch`, `src/apps/desktop/src/`:
   - `modules/organization/models/organization-tree.ts` (`RowKind`, `buildOrganization`, `NO_PROJECT_NAME`, `NO_TEAM_NAME`, counts), `tree-focus.ts` (`nextFocusKey`), `tree-keys.ts`, `row-text.ts`, `row-actions.ts` (`RowActionId` with `delete_agent` labelled "Delete", `removeAction`), `views/organization-view.svelte` (`agentQuestion`, `runAction`; the comment that Delete stays until 0044), `components/{organization-row, row-action-menu, place-dialogs}.svelte`.
   - Question dialog `modules/hierarchy/components/subtree-action-dialog.svelte` and `hierarchy/models/confirmations.ts`; worktree dialog of the agent module.
@@ -68,7 +69,7 @@ Ship 0044 as approved: an archive keeps everything and can be undone, archived a
 - **D2 Last place.** The place columns that the row has stay as they are while it is archived; they are the last place. An archived team is derived: a team whose lead is archived. Reason: no copy to keep in step, and the name keys stay taken by the rows that exist (FR-003, A-5).
 - **D3 Filter at the source.** `AgentPlaces::read_tree` adds `AND archived_at IS NULL` and the snapshot leaves out archived teams; a new `read_archived` returns the archived rows with their last place. The person snapshot splits `agents` (active) and `archived_agents`. The agent repository `list` keeps every row with its mark, because the prunes of holds, grants, and board links key on rows that exist. Each server consumer that acts on agents (`hold.list`, `resume.plan`, Needs you, schedules, agent connection answers) filters actives explicitly, with a test each.
 - **D4 Who writes.** The archive and the restore are hierarchy use cases (`ArchiveService`, `RestoreService`) under `tree_exclusion`, like 0040's `PlaceChangeService`. `AgentPlaces` gets `write_archive_marks` and `clear_archive_marks` beside `write_place`, so it stays the one writer of tree columns of `agent_agents` from the hierarchy side. The agent module reads the columns into its `Agent` entity (`archive: Option<ArchiveMark>`) for its guards. Modules stay independent (docs/ARCHITECTURE.md).
-- **D5 Archive order.** Take the tree exclusion; compute the set with a pure domain function (`archive_set`: the agent, its active descendants that are not temps, the temps below them, the team of each lead); compare with the expected ids and answer `conflict` with the current ids on a mismatch; put the set in an in-memory "archiving" list that the agent connection and the start, wake, continue, and directive paths check; stop each running agent of the set with the stop grace and wake no asleep one (the subtree stop port); end each temp as an ancestor stop ends it (0020/FR-005); if any stop failed, answer `refused` `stop_failed` with the names and write nothing; else write in one transaction the archive marks, status `stopped`, and the kept holds. The archiving list clears on every path out.
+- **D5 Archive order.** Take the tree exclusion; compute the set with a pure domain function (`archive_set`: the agent, its active descendants that are not temps, the temps below them, the team of each lead); compare with the expected ids and answer `conflict` with the current ids on a mismatch; put the set in an in-memory "archiving" list that the agent connection and the start, wake, continue, and directive paths check; stop each running agent of the set with the stop grace and wake no asleep one (the subtree stop port); end each temp as an ancestor stop ends it (0020/FR-005); if any stop failed, answer `refused` `stop_failed` with the names and write nothing; else write in one transaction the archive marks, status `stopped`, and the kept holds. The archiving list clears on every path out. The archive holds `tree_exclusion` across up to N stops with the stop grace each, as `SubtreeHandler::stop_subtree` does, so every other tree write (a place change, a create, a team change) waits until the archive ends: a large set delays them by up to N times the grace. This is accepted, because the set must not change while it stops, and the lock order stays the same.
 - **D6 Kept holds.** Reuse 0040's pure `kept_holds` with the "after" tree being the tree without the set, and the reason suffix "kept on an archive". Recorded as `hold` and named in the archive entry (FR-001).
 - **D7 After the archive.** The host runs, in this order: Needs you items of the set removed; `SendDirectiveHandler::withdraw_for(agent_ids, reason)` (new) withdraws and records each directive and report that waits for, or was sent by, an agent of the set (0012/FR-005, 0015/FR-005); schedules switched off with the off reason `agent_archived` for a target, a new-temp parent (0034/FR-006), or a maker (0035) in the set; `hold.changed`, `agent.archived`, and `hierarchy.changed` with cause `agent.archived`.
 - **D8 Restore.** A pure `restore_places` decides each agent's place (FR-006): a lead goes back while its team is archived with it, with the active CEO as parent or none; a member while its lead is active and leads its team; a CEO is refused while an active CEO exists; anything else becomes an agent without a role in No team with a reason. One transaction clears the marks and writes the places. The status stays `stopped`; schedules stay off.
@@ -78,6 +79,13 @@ Ship 0044 as approved: an archive keeps everything and can be undone, archived a
 - **D12 Records.** `ActionKind::Archive` and `ActionKind::Restore` (wire `archive`, `restore`) after `PlaceChange`; the bridge mapping; desktop labels "Archived" and "Restored". Detail texts in the contract.
 - **D13 Names and project refusal.** The name rules keep counting archived rows (no change); the refusal text says that an archived agent or team has the name. The project delete refusal of 0040 D8 marks each archived agent and archived team as "(archived)".
 - **D14 Desktop.** The office controller keeps `archivedAgents` beside `agents`, fed by the snapshot and the `agent.archived`, `agent.restored`, and `agent.deleted` events. Only the Organization view, the agent region, the board's assignee name, and the audit view read `archivedAgents`; every other view keeps reading `agents` and so never sees an archived agent (SC-003). The tree model gets a row kind `archived` for the group; the archive and restore questions are new components in `modules/organization/components/`; the permanent delete reuses `SubtreeActionDialog` (kind `delete`) and the worktree dialog with the text "cannot be undone".
+- **D15 Integration with 0052.** 0052 adds task directives, task sessions, and task deliveries. The change that lands on `main` second covers these items, with a test each:
+  - `withdraw_for` withdraws each item through `SendDirectiveHandler::withdrawn`, which calls `task_withdrawn`, so a task delivery to or from an agent of the set ends with the withdraw reason (T7).
+  - A task directive to or from an archived agent is refused as any directive is (D10, T8).
+  - A reopen of an archived agent's task session is refused with `archived` by the continue guard of D11 (T8).
+  - The session list of an archived agent shows its task sessions read only, without Continue (T14).
+
+  When 0044 lands second, these tests are part of T7, T8, and T14. When 0052 lands second, its plan carries this list.
 
 Constitution check (repository instructions, docs/ARCHITECTURE.md): modules never depend on one another (D4: hierarchy writes the agent row columns through `AgentPlaces` as it does for places; the host composes the project refusal); forward-only migrations per module (D1); no outside connection (PB-6); conventional commits without ticket keys; the spec and this plan ship in the same PR. Passes.
 
@@ -114,12 +122,19 @@ This plan, [data-model.md](data-model.md), [contracts/archive-protocol.md](contr
 
 #### T2: Archive columns and filtered reads
 
-Agent migration `0014_agent_archive.sql` and its `SCRIPTS` entry; `ArchiveMark` in the agent domain and the repository read; `AgentPlaces::read_tree` without archived rows, `read_archived` with the last place, `write_archive_marks`, `clear_archive_marks`; the hierarchy snapshot without archived teams and a read of archived teams. Confirm the audit `kind` column takes new text. **Accept:** `tests/migrations.rs` migrates a version 13 database with agents, teams, and holds and keeps every row; repository tests: an archived lead and its members leave `read_tree` and the snapshot, its team leaves the teams, `team_name_taken` and the agent name check still find both names; `read_archived` returns the last place.
+Agent migration `0014_agent_archive.sql` and its `SCRIPTS` entry; `ArchiveMark` in the agent domain and the repository read; `AgentPlaces::read_tree` without archived rows, `read_archived` with the last place, `write_archive_marks`, `clear_archive_marks`; the hierarchy snapshot without archived teams and a read of archived teams. Confirm the audit `kind` column takes new text.
+
+Migration number rule, shared with 0052, whose script is `0014_task_sessions.sql`. The ledger `agent_schema_version` counts how many scripts ran, not which ones, so two different scripts 14 break a database that ran both branch builds.
+
+- (a) The number 0014 is provisional until merge. Of 0044 and 0052, the change that merges to `main` second renames its script to 0015, adds it at the end of `SCRIPTS` after the other script, and starts its migration test from a version 14 database with the first change's rows. A script on `main` never changes.
+- (b) No hands-on or QA run of this branch uses the owner's real office database. Every such run uses a scratch office data folder until the change is on `main`. A database that ran a branch build's script 14 is thrown away, not carried over.
+
+**Accept:** `tests/migrations.rs` migrates a version 13 database with agents, teams, and holds and keeps every row; when 0044 lands second, it migrates a version 14 database with 0052's task, task session, and task delivery rows to version 15 and keeps every row; repository tests: an archived lead and its members leave `read_tree` and the snapshot, its team leaves the teams, `team_name_taken` and the agent name check still find both names; `read_archived` returns the last place.
 Depends on: T1, B2.
 
 #### T3: Archive use case
 
-Domain `archive_set` and the kept-hold call (D5, D6); `ArchiveService` with the stale check, the archiving list, the stops through the subtree stop port, the temp ends, and the one transaction; `agent.archive` handler and answer. **Accept:** domain tests: an agent without a role; a lead with 4 members (5 agents and the team); a CEO with leads, members, agents without a role (those stay), and temps; an agent below that is already archived (not counted); a temp below (ended, not in the set); a covered member gets an own hold with the nearest hold's actor and reason plus "kept on an archive"; an own hold is kept unchanged. Application tests: stale ids answer `conflict` with the current ids and change nothing; one failing stop answers `stop_failed` with that agent and writes nothing; an asleep agent is not woken; an archive of a temp answers `is_temp`; an archive of an archived agent answers `conflict`.
+Domain `archive_set` and the kept-hold call (D5, D6); `ArchiveService` with the stale check, the archiving list, the stops through the subtree stop port, the temp ends, and the one transaction; `agent.archive` handler and answer. **Accept:** domain tests: an agent without a role; a lead with 4 members (5 agents and the team); a CEO with leads, members, agents without a role (those stay), and temps; an agent below that is already archived (not counted); a temp below (ended, not in the set); a covered member gets an own hold with the nearest hold's actor and reason plus "kept on an archive"; an own hold is kept unchanged. Application tests: stale ids answer `conflict` with the current ids and change nothing; one failing stop answers `stop_failed` with that agent and writes nothing; an asleep agent is not woken; an archive of a temp answers `is_temp`; an archive of an archived agent answers `conflict`; a place change sent while an archive waits on a stop waits too, then succeeds after the archive ends, on the tree without the set (D5).
 Depends on: T2.
 
 #### T4: Restore use case
@@ -139,17 +154,17 @@ Depends on: T4, T5.
 
 #### T7: Side effects of an archive
 
-D7 and D3 consumers: Needs you items removed; `withdraw_for` in the directive queue with records; schedule switch-off with `agent_archived` for target, new-temp parent, and maker, and the refusal of a save or switch-on with an archived target or parent; `hold.list` and `resume.plan` without archived agents; project delete refusal marks archived agents and teams (D13); name refusal text (D13). **Accept:** tests for each: US1 scenario 6 (item gone, directive withdrawn and recorded); a waiting report to and from the set withdrawn; 3 schedule kinds off with the reason and not back on after a restore; a held archived agent missing from `hold.list` and back after the restore; `resume.plan` omits an interrupted archived agent; a project used only by archived agents refused with "(archived)" names; a new agent with an archived agent's name refused with that reason.
+D7 and D3 consumers: Needs you items removed; `withdraw_for` in the directive queue with records; schedule switch-off with `agent_archived` for target, new-temp parent, and maker, and the refusal of a save or switch-on with an archived target or parent; `hold.list` and `resume.plan` without archived agents; project delete refusal marks archived agents and teams (D13); name refusal text (D13). **Accept:** tests for each: US1 scenario 6 (item gone, directive withdrawn and recorded); a waiting report to and from the set withdrawn; 3 schedule kinds off with the reason and not back on after a restore; a held archived agent missing from `hold.list` and back after the restore; `resume.plan` omits an interrupted archived agent; a project used only by archived agents refused with "(archived)" names; a new agent with an archived agent's name refused with that reason; with 0052 on `main` (D15), a waiting task directive to an agent of the set ends its task delivery with the withdraw reason.
 Depends on: T6.
 
 #### T8: Guards for an archived agent
 
-D10 and D11. **Accept:** tests: start, wake, continue, new task, and terminal input of an archived agent refused with `archived` from the person, a schedule run, and a bulk resume; an agent's `agent.start`, directive, report, `agent.state` on an archived agent it may act on refused with the reason `archived` and recorded, and with the 0002/FR-009 reason when it may not; an agent's list and tree answers omit archived agents and teams; a request in the name of an archived agent refused and recorded, `secret.get` answering as 0026/FR-007; a board assign to an archived agent by an agent refused; a status hook post for an archived agent changes nothing.
+D10 and D11. **Accept:** tests: start, wake, continue, new task, and terminal input of an archived agent refused with `archived` from the person, a schedule run, and a bulk resume; an agent's `agent.start`, directive, report, `agent.state` on an archived agent it may act on refused with the reason `archived` and recorded, and with the 0002/FR-009 reason when it may not; an agent's list and tree answers omit archived agents and teams; a request in the name of an archived agent refused and recorded, `secret.get` answering as 0026/FR-007; a board assign to an archived agent by an agent refused; a status hook post for an archived agent changes nothing; with 0052 on `main` (D15), a task directive to or from an archived agent is refused and a reopen of an archived agent's task session is refused with `archived`.
 Depends on: T6.
 
 #### T9: Server integration tests
 
-`src/apps/office-harnessd/tests/agent_archive.rs` with the test CLI: SC-001 (10 runs: a running agent with 2 sessions, a grant, an own worktree with changes, a board link, and 12 entries is archived, the server restarts, it is restored and its last session continues); SC-002 (lead with N members, confirm and cancel, archive and restore); SC-004 (10 tries); US1 scenarios 5, 7, 8; the server stopping during an archive keeps what was written. **Accept:** all pass; `cargo clippy --all-targets -D warnings` clean; `just boundaries` clean.
+`src/apps/office-harnessd/tests/agent_archive.rs` with the test CLI: SC-001 (10 runs: a running agent with 2 sessions, a grant, an own worktree with changes, a board link, and 12 entries is archived, the server restarts, it is restored and its last session continues); SC-002 (lead with N members, confirm and cancel, archive and restore); SC-004 (10 tries); US1 scenarios 5, 7, 8; the server stopping during an archive, after some stops and before the write: after the restart, the agents that were stopped stay active and stopped, no archive mark is set, no hold changes, and no directive or report is recorded as withdrawn. **Accept:** all pass; `cargo clippy --all-targets -D warnings` clean; `just boundaries` clean.
 Depends on: T7, T8.
 
 ### Phase B: desktop
@@ -176,7 +191,7 @@ Depends on: T12.
 
 #### T14: Archived agent region
 
-Details tab (action record, sessions without Continue, last place, archive time and actor, Restore, Delete permanently), Terminal tab with the last stored output and no input, header without Start, Wake, and Stop; an open agent archived in another window turns into the archived region. **Accept:** e2e: US2 scenarios 1 to 3, US3 scenario 1.
+Details tab (action record, sessions without Continue, last place, archive time and actor, Restore, Delete permanently), Terminal tab with the last stored output and no input, header without Start, Wake, and Stop; an open agent archived in another window turns into the archived region. **Accept:** e2e: US2 scenarios 1 to 3, US3 scenario 1; with 0052 on `main` (D15), the archived agent's task sessions show in the session list without Continue.
 Depends on: T12.
 
 #### T15: Criteria e2e
@@ -186,7 +201,7 @@ Depends on: T13, T14.
 
 #### T16: Docs and ship step
 
-`docs/ARCHITECTURE.md` (archive and restore in the hierarchy module, migration 0014, the snapshot split); living specs: `specs/server-and-terminal/SPEC.md` (ADDED FRs and SCs, MODIFIED 0001/FR-012, History), `specs/agent-hierarchy/SPEC.md` (MODIFIED 0002/SC-005, History), the living spec that holds 0040/FR-001 and FR-007 after 0040 ships (MODIFIED text, History); README where it names the delete; change spec `status: shipped`; folder moved to `specs/changes/archive/`; `qa-report.md` with the evidence. **Accept:** links resolve; no em dashes; `/ac:verify` READY.
+`docs/ARCHITECTURE.md` (archive and restore in the hierarchy module, the agent migration with its final number from T2, the snapshot split); living specs: `specs/server-and-terminal/SPEC.md` (ADDED FRs and SCs, MODIFIED 0001/FR-012, History), `specs/agent-hierarchy/SPEC.md` (MODIFIED 0002/SC-005, History), the living spec that holds 0040/FR-001 and FR-007 after 0040 ships (MODIFIED text, History); README where it names the delete; change spec `status: shipped`; folder moved to `specs/changes/archive/`; `qa-report.md` with the evidence. **Accept:** links resolve; no em dashes; `/ac:verify` READY.
 Depends on: T15 and the final verification.
 
 ## Dependencies
@@ -201,7 +216,7 @@ B2 → T2. T1 → T2 → T3 → T4 → T6, T3 → T5 → T6. T6 → T7, T8 → T
 
 - Rust: `cargo test` and `cargo clippy --all-targets -D warnings` for the touched crates, `just boundaries`.
 - Desktop: `bun run check`, `bunx eslint .`, `bunx prettier --check .`, `bun test src`, `bun run build`, the full Playwright suite.
-- Hands-on in the built app: archive a lead with members, restart the server, restore, continue the last session; screenshots of the Archived group, an archived agent, and the three questions in both themes and at 360 px, checked against `design.md`.
+- Hands-on in the built app, with a scratch office data folder and never the owner's real office database (T2 rule (b)): archive a lead with members, restart the server, restore, continue the last session; screenshots of the Archived group, an archived agent, and the three questions in both themes and at 360 px, checked against `design.md`.
 - `qa-report.md` records each run with its result.
 
 ## Final verification

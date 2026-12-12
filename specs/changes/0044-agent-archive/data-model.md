@@ -4,7 +4,7 @@ What the archive stores, where it lives, and which reads see it. Every table sta
 
 ## Agent row (agent module, migration 0014)
 
-New script `src/modules/agent/infrastructure/src/persistence/migrations/0014_agent_archive.sql`, added at the end of `SCRIPTS`:
+New script `src/modules/agent/infrastructure/src/persistence/migrations/0014_agent_archive.sql`, added at the end of `SCRIPTS`. The number is provisional: 0052 also adds a script 0014, and the change that merges to `main` second takes 0015 (PLAN.md T2).
 
 | Column           | Type         | Meaning                                                                    |
 | ---------------- | ------------ | -------------------------------------------------------------------------- |
