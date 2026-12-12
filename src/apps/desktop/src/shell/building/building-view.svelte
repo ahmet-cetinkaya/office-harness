@@ -384,7 +384,7 @@
         value={choice}
         onchange={onProjectChoice}
       />
-      <div class="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div class="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1">
         <AgentSearch bind:value={searchText} />
         <!-- A choice made before the stored style is read would be lost to it. -->
         {#if isLastViewRestored}

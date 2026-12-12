@@ -22,7 +22,6 @@
 
 <fieldset class="flex items-center gap-1 text-xs" data-office-style-control>
   <legend class="sr-only">Style</legend>
-  <span aria-hidden="true" class="mr-1 text-mut">Style</span>
   {#each OFFICE_STYLES as style (style)}
     <label
       class="flex min-h-6 items-center gap-1 rounded-md border border-hair px-2 text-fg has-checked:border-pri has-checked:font-semibold"
