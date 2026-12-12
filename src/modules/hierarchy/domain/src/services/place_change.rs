@@ -234,10 +234,11 @@ pub fn apply_place_change<S: BuildHasher>(
 
 /// A temp keeps its parent through every change of place and is stored in its
 /// parent's team (0040/A-13), so each temp takes its parent's team after the
-/// change. A temp of a temp follows on the next pass; the passes stop once
-/// nothing changes, which a hand-made cycle of temps also reaches.
+/// change. A temp of a temp follows on the next pass. A chain of parents is
+/// at most as long as the rows, so the passes stop after that many, also for
+/// a hand-made cycle of temps, which never settles (as `nearest_holder`).
 fn temps_follow_parents<S: BuildHasher>(rows: &mut [TreeRow], temps: &HashSet<AgentId, S>) {
-    loop {
+    for _ in 0..=rows.len() {
         let mut is_changed = false;
         for index in 0..rows.len() {
             if !temps.contains(&rows[index].agent_id) {

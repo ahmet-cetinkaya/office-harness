@@ -451,6 +451,36 @@ fn a_member_moved_to_no_team_takes_its_temp_out_of_the_team() {
 }
 
 #[test]
+fn a_hand_made_cycle_of_temps_in_different_teams_ends_the_change() {
+    let mut f = fixture();
+    let (a, b, c) = (agent_id(30), agent_id(31), agent_id(32));
+    f.rows.extend([
+        row(a, "A", Some(Role::Member), Some(b), Some(f.web_team)),
+        row(b, "B", Some(Role::Member), Some(c), Some(f.api_team)),
+        row(c, "C", Some(Role::Member), Some(a), None),
+    ]);
+    f.temps.extend([a, b, c]);
+    let change = PlaceChange::AgentMove {
+        agent: f.w2,
+        to_team: Some(f.api_team),
+    };
+
+    let (new_rows, _) = apply_place_change(&f.rows, &f.teams, &change, &f.temps).unwrap();
+
+    let parents: Vec<_> = [a, b, c]
+        .iter()
+        .map(|id| {
+            new_rows
+                .iter()
+                .find(|r| r.agent_id == *id)
+                .unwrap()
+                .parent_agent_id
+        })
+        .collect();
+    assert_eq!(parents, vec![Some(b), Some(c), Some(a)]);
+}
+
+#[test]
 fn kept_holds_member_moved_out() {
     let f = fixture();
     let holds = vec![Hold {
