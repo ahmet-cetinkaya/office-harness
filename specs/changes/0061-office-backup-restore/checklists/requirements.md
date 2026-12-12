@@ -12,7 +12,7 @@ Checked on 2026-12-13 against `SPEC.md` (status `draft`, shape `full`).
 
 - [x] Every `FR-###` uses an EARS pattern with `SHALL` and an observable behavior (FR-001 to FR-008, and the two MODIFIED entries).
 - [x] Every `FR-###` traces to a user story; every story has a priority reason, an independent test, and Given/When/Then scenarios.
-- [x] Every `SC-###` is a count, a percentage, or a time an observer can check without the code (SC-001 to SC-015). SC-004 seeds a team directly, SC-008 needs the guard of the Test constraint, and SC-009 needs a check over the database scripts; these three need a test harness, the others only the product.
+- [x] Every `SC-###` is a count, a percentage, or a time an observer can check without the code (SC-001 to SC-017). SC-004 seeds a team directly, SC-008 needs the guard of the Test constraint, and SC-009 needs a check over the database scripts; these three need a test harness, the others only the product.
 - [x] User experience lists the flow, the visible states (each maps to an FR), the reason for no design link, and accessibility.
 - [x] Edge cases cover empty, invalid, boundary, concurrent, unauthorized, and failure inputs.
 - [x] Key entities are listed (export file, record in the file, import result).
@@ -22,7 +22,7 @@ Checked on 2026-12-13 against `SPEC.md` (status `draft`, shape `full`).
 
 ## Readiness
 
-- [x] `[NEEDS CLARIFICATION]` markers: 0. Ten open questions are decided on the owner's behalf and recorded in Clarifications ("owner may overturn").
+- [x] `[NEEDS CLARIFICATION]` markers: 0. Eleven open questions are decided on the owner's behalf and recorded in Clarifications ("owner may overturn").
 - [x] No vague words or placeholders.
 - [x] Terminology is consistent: carried, not carried, empty office, preview, export file, format version.
 - [x] Size: 8 ADDED + 2 MODIFIED (0025/FR-013, 0035/FR-003, both in `supersedes`) = 10 FR entries, within the limit of 10. The action record and the result are one entry (FR-008), and the export read of one moment is part of FR-001.
@@ -44,7 +44,7 @@ An independent read found 6 high, 12 medium, and 10 low items. All are fixed in 
 4. High: normal data has dangling links (deleted schedule target or maker, deleted lead of an archived member), so a valid export was refused by its own import. Fixed in FR-001, FR-004, FR-007, SC-011.
 5. High: the settings row was incomplete and a restore could give agents more rights. Fixed: settings carried or not by name, permission switches carried and shown first (A10, SC-012).
 6. High: no emptiness check at confirm. Fixed in FR-006, US2 scenario 7, SC-007.
-7. Medium: tasks counted in the empty office and kept their ids; 0044 holds; own worktree branch name; folder check wording (A7, PB-1); new-temp commands in the preview; which caps apply; export larger than the import limit; FRs packed with behaviors (split into FR-001, FR-001, FR-008, FR-008); uncovered kinds of data (machine, finished temps, schedule history, revision counters, creation order, data folder files); the test rule made measurable (Test constraint, SC-008); one create entry per created agent (FR-008); the off reason of imported schedules (FR-007).
+7. Medium: tasks counted in the empty office and kept their ids; 0044 holds; own worktree branch name; folder check wording (A7, PB-1); new-temp commands in the preview; which caps apply; export larger than the import limit; FRs packed with behaviors (split into FR-001, FR-002, FR-007, FR-008); uncovered kinds of data (machine, finished temps, schedule history, revision counters, creation order, data folder files); the test rule made measurable (Test constraint, SC-008); one create entry per created agent (FR-008); the off reason of imported schedules (FR-007).
 8. Low: citations, wording, pronouns, and the apostrophe in "owner's behalf".
 
 ## Gate review (fixed)
@@ -55,3 +55,12 @@ A gate review found 3 medium and 10 low items. All are fixed in `SPEC.md`:
 2. Medium: switching on an imported schedule changed 0025 and 0035 without a MODIFIED entry. Fixed: MODIFIED 0025/FR-013 and 0035/FR-003, an imported schedule counts as office-off for agents (Terms, FR-007).
 3. Medium: the folder check on an untrusted file could contact a network host. Fixed: only local absolute paths are checked, with time limits, others shown "not checked" (FR-003, PB-1, A7, SC-013, edge case).
 4. Low: the trace to a story that does not exist (FR-006 now US2); control characters follow the rule of each field; a failed overwrite leaves an existing file and the file is owner-only on every OS (SC-014); holds set by the office are carried and marked; links to temps come in empty and are named; the cap per agent is the cap per maker (0035/FR-004); the size limit is 32 MiB, based on the caps; format versions are given at merge; refusals name the field, never its value; no restore over a damaged office is a recorded known gap with a manual path; the team-only fixture is stated (SC-004); the checklist lines for MODIFIED and checkability are corrected.
+
+## Re-gate (fixed)
+
+A re-gate found 3 medium, 6 low, and 4 nit items. All are fixed in `SPEC.md`:
+
+1. Medium: an imported schedule with a missing target, parent, or maker could be switched on without an edit. Fixed: it keeps the off reason of 0025/FR-010 or 0034/FR-006 (an edit is needed), or "maker gone" and stays agent-made; "imported" only when every link came (Terms, FR-007, SC-011).
+2. Medium: "local absolute path" was undefined. Fixed: an allow-list of local paths per OS in FR-003, everything else "not checked" and never contacted (SC-013).
+3. Medium: a legal office could export a file that its import refused. Fixed: refusal only above the range tops, 200 schedules and 50 per maker (FR-004, SC-003, SC-016).
+4. Low and nit: one shape for the secret placeholder (Terms, SC-017); FR-002 limited to the store's own records; the result says that no secret or grant came; A3 no longer claims a bound; field lists corrected; duplicate names after the rewrite fail the export; one folder list; counts and references in this checklist.
