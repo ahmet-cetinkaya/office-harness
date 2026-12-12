@@ -140,7 +140,7 @@ Depends on: T7, T8.
 
 ### Phase B: view
 
-#### T10: Design
+#### T10: Design (done)
 
 `design.md` beside the spec (D16): row anatomy per kind, level indent, second line, marks, counts, menu sign, filter group, header actions, detail regions, empty and failure states, the narrow layout, focus and selected marks (not colour alone). **Accept:** every row of the spec's Visible states table has a design entry; no new colour token.
 Depends on: T1.
