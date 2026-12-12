@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: idle-sleep
 supersedes: 0018/FR-004, 0018/FR-005, 0018/FR-008, 0015/FR-005, 0012/PB-1, 0025/FR-010, 0018/SC-009, 0025/PB-6
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-13
 ---
 
 # 0059: Wake an asleep agent on a directive or a report
