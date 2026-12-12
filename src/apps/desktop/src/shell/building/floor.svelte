@@ -3,9 +3,9 @@
   import Button from "$shared/ui/button.svelte";
   import {
     floorCaption,
+    floorNoteText,
     type Desk as DeskModel,
     type Floor,
-    type FloorNote,
   } from "./building";
   import Desk from "./desk.svelte";
   import DeskArt from "./desk-art.svelte";
@@ -41,13 +41,6 @@
     oncreateagent: () => void;
   }
 
-  const NOTE_TEXT: Record<FloorNote, string> = {
-    "no-agents": "The office has no agents yet.",
-    "no-ceo": "The office has no CEO.",
-    "ceo-outside-choice":
-      "The CEO is outside the project choice or the search.",
-    "no-members": "This team has no members.",
-  };
   const OFFICE_NAME: Record<string, string> = {
     ceo: "CEO office",
     team: "Lead office",
@@ -179,7 +172,7 @@
       style:background-size={TILE_SIZE}
     >
       {#if floor.note !== null}
-        <p class="px-3 text-ui text-mut">{NOTE_TEXT[floor.note]}</p>
+        <p class="px-3 text-ui text-mut">{floorNoteText(floor.note)}</p>
       {/if}
       {#if floor.note === "no-agents"}
         <div class="px-3">

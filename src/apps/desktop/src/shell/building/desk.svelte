@@ -19,6 +19,11 @@
     /** Click: opens the agent in the agent region. */
     onopen: (agentId: string, control: HTMLElement) => void;
     onfocusdesk: (agentId: string) => void;
+    /**
+     * In the Isometric style the scene draws the desk and its character, and
+     * the desk leaves this much room for them instead of drawing its own art.
+     */
+    sceneArt?: { width: number; height: number } | null;
   }
 
   const ESCAPE = "Escape";
@@ -32,6 +37,7 @@
     onkey,
     onopen,
     onfocusdesk,
+    sceneArt = null,
   }: Props = $props();
 
   // The card shows while the desk has focus or the pointer is over the desk
@@ -93,6 +99,26 @@
 
 <svelte:window onkeydown={dismissCard} />
 
+{#snippet needsYouSign()}
+  {#if desk.hasNeedsYou}
+    <span
+      class="absolute top-0 -right-3 grid h-5 w-5 place-items-center rounded-full bg-acc text-acc-ink"
+    >
+      <svg
+        class="h-3 w-3"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+        data-sign="bell"
+      >
+        <path
+          d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm0 18a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z"
+        />
+      </svg>
+    </span>
+  {/if}
+{/snippet}
+
 <div
   bind:this={wrapper}
   class="relative"
@@ -122,33 +148,28 @@
     onkeyup={keepSpaceFromClicking}
     onclick={(event) => onopen(desk.agentId, event.currentTarget)}
   >
-    <span
-      class="relative block h-25 w-24 shrink-0"
-      style:--motion-delay="-{timing.delaySeconds}s"
-      style:--bob-period="{timing.bobSeconds}s"
-    >
-      <DeskArt />
-      <span class="absolute top-0 left-1/2 block w-24 -translate-x-1/2">
-        <Character command={desk.agent.command} status={desk.agent.status} />
-        {#if desk.hasNeedsYou}
-          <span
-            class="absolute top-0 -right-3 grid h-5 w-5 place-items-center rounded-full bg-acc text-acc-ink"
-          >
-            <svg
-              class="h-3 w-3"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-              data-sign="bell"
-            >
-              <path
-                d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm0 18a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2z"
-              />
-            </svg>
-          </span>
-        {/if}
+    {#if sceneArt === null}
+      <span
+        class="relative block h-25 w-24 shrink-0"
+        style:--motion-delay="-{timing.delaySeconds}s"
+        style:--bob-period="{timing.bobSeconds}s"
+      >
+        <DeskArt />
+        <span class="absolute top-0 left-1/2 block w-24 -translate-x-1/2">
+          <Character command={desk.agent.command} status={desk.agent.status} />
+          {@render needsYouSign()}
+        </span>
       </span>
-    </span>
+    {:else}
+      <span
+        class="relative block shrink-0"
+        style:width="{sceneArt.width}px"
+        style:height="{sceneArt.height}px"
+        data-scene-art
+      >
+        {@render needsYouSign()}
+      </span>
+    {/if}
     <span
       class="flex h-[34px] w-max max-w-full min-w-[91px] flex-col rounded-[5px] border px-2 text-left leading-4 {plateTone} {ringTone}"
       data-sign={desk.hasNeedsYou ? "ring" : undefined}

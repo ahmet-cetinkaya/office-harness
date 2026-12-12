@@ -27,6 +27,8 @@
   import { deskFacts } from "./desk-text";
   import { columnsFor, floorLayout, memberRows } from "./floor-layout";
   import FloorView from "./floor.svelte";
+  import IsometricBuilding from "./isometric/isometric-building.svelte";
+  import { isometricLayout } from "./isometric/isometric-layout";
   import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
   import OfficeStyleControl from "./office-style-control.svelte";
   import { revealDesk } from "./show-floor";
@@ -125,8 +127,25 @@
     );
     return [...lead, ...members];
   }
+  // The Isometric style shows once the stored style is read, and gives way
+  // to the Flat style when its scene cannot start (0051/FR-005).
+  let buildingWidth = $state(0);
+  let hasSceneFailed = $state(false);
+  function showFlatAfterSceneFailure(error: unknown): void {
+    console.warn("office-harness could not draw the isometric office:", error);
+    hasSceneFailed = true;
+  }
+  const isIsometric = $derived(
+    isLastViewRestored && officeStyle === "isometric" && !hasSceneFailed,
+  );
+  const isometric = $derived(
+    isIsometric
+      ? isometricLayout({ building, width: buildingWidth, floorAreaHeight })
+      : null,
+  );
   const floorRows = $derived(
-    building.floors.map(rowsOf).filter((rows) => rows.length > 0),
+    isometric?.rows ??
+      building.floors.map(rowsOf).filter((rows) => rows.length > 0),
   );
   const shownDeskIds = $derived(floorRows.flat(2));
 
@@ -339,13 +358,16 @@
           </Button>
         </div>
       {/if}
-      <div class="flex flex-col gap-5" {onfocusout}>
-        {#each building.floors as floor (floor.id)}
-          <FloorView
-            {floor}
-            {layout}
-            bind:pinnedHeight
+      <div
+        class="flex flex-col gap-5"
+        bind:clientWidth={buildingWidth}
+        {onfocusout}
+      >
+        {#if isometric !== null}
+          <IsometricBuilding
+            layout={isometric}
             {headerHeight}
+            {floorAreaHeight}
             {factsOf}
             {selectedAgentId}
             {tabStopAgentId}
@@ -353,8 +375,25 @@
             {onopen}
             onfocusdesk={ondeskfocus}
             oncreateagent={() => (isCreatingAgent = true)}
+            onfailure={showFlatAfterSceneFailure}
           />
-        {/each}
+        {:else}
+          {#each building.floors as floor (floor.id)}
+            <FloorView
+              {floor}
+              {layout}
+              bind:pinnedHeight
+              {headerHeight}
+              {factsOf}
+              {selectedAgentId}
+              {tabStopAgentId}
+              onkey={ondeskkey}
+              {onopen}
+              onfocusdesk={ondeskfocus}
+              oncreateagent={() => (isCreatingAgent = true)}
+            />
+          {/each}
+        {/if}
       </div>
     {/if}
   </div>
