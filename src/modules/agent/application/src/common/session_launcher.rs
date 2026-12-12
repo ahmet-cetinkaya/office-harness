@@ -424,7 +424,7 @@ impl SessionLauncher {
         prepared: &Prepared,
         tracking: Option<Box<dyn SessionTracking>>,
     ) -> Result<StartOutcome, ApplicationError> {
-        self.sessions.insert(&session)?;
+        self.insert_session(agent, &session)?;
         let started = self.terminals.start(&StartTerminal {
             agent_id: agent.id,
             session_id: session.id,
@@ -454,6 +454,20 @@ impl SessionLauncher {
             failure: None,
             sign_in_note: None,
         })
+    }
+
+    /// Stores the session row. `claim_starting` already wrote `starting`, so a
+    /// failed insert must not leave the agent in it with no session to end it.
+    fn insert_session(&self, agent: &mut Agent, session: &Session) -> Result<(), ApplicationError> {
+        let Err(insert_error) = self.sessions.insert(session) else {
+            return Ok(());
+        };
+        // The insert error is the one to report; a failure to release the
+        // claim adds nothing the caller can act on.
+        if agent.apply(StatusEvent::ExitedWithFailure).is_ok() {
+            let _ = self.agents.update_status(agent.id, agent.status);
+        }
+        Err(insert_error.into())
     }
 
     /// Learns the CLI's session id in the background. A session that is not
@@ -490,7 +504,7 @@ impl SessionLauncher {
         text: String,
     ) -> Result<StartOutcome, ApplicationError> {
         session.end(ExitResult::SpawnError(text.clone()), self.now());
-        self.sessions.insert(&session)?;
+        self.insert_session(agent, &session)?;
         self.fail_agent(agent, session, text)
     }
 

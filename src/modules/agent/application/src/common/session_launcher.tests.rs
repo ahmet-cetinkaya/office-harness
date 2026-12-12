@@ -550,3 +550,38 @@ fn a_save_between_prepare_and_a_continue_that_changes_the_program_refuses_the_st
     assert_eq!(office.sessions.all().len(), 1);
     assert_eq!(office.terminals.started().len(), 1);
 }
+
+#[test]
+fn a_failed_session_insert_does_not_leave_the_agent_starting() {
+    let office = Office::new();
+    let mut agent = agent_with(&office, "claude", AgentStatus::Stopped);
+    let launcher = office.launcher();
+    let prepared = launcher
+        .prepare(&agent, &LaunchKind::NewTask)
+        .expect("prepare");
+    office.sessions.fail_next_insert();
+
+    let result = launcher.start(&mut agent, &LaunchKind::NewTask, prepared);
+
+    assert!(result.is_err());
+    assert_eq!(office.sessions.all().len(), 0);
+    assert_eq!(office.terminals.started().len(), 0);
+    assert_eq!(office.agents.status_of(agent.id), Some(AgentStatus::Failed));
+}
+
+#[test]
+fn a_failed_insert_of_a_session_that_never_started_does_not_leave_the_agent_starting() {
+    let office = Office::new();
+    not_signed_in(&office);
+    let mut agent = agent_with(&office, "signin", AgentStatus::Stopped);
+    let launcher = office.launcher();
+    let prepared = launcher
+        .prepare(&agent, &LaunchKind::NewTask)
+        .expect("prepare");
+    office.sessions.fail_next_insert();
+
+    let result = launcher.start(&mut agent, &LaunchKind::NewTask, prepared);
+
+    assert!(result.is_err());
+    assert_eq!(office.agents.status_of(agent.id), Some(AgentStatus::Failed));
+}

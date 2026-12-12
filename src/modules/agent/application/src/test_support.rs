@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -319,30 +320,44 @@ impl SettingsStore for MemorySettings {
 
 /// Sessions in memory.
 #[derive(Default)]
-pub struct MemorySessions(Mutex<Vec<Session>>);
+pub struct MemorySessions {
+    rows: Mutex<Vec<Session>>,
+    fails_next_insert: AtomicBool,
+}
 
 impl MemorySessions {
+    /// Makes the next `insert` fail, once.
+    pub fn fail_next_insert(&self) {
+        self.fails_next_insert.store(true, Ordering::SeqCst);
+    }
+
     #[must_use]
     pub fn all(&self) -> Vec<Session> {
-        locked(&self.0).clone()
+        locked(&self.rows).clone()
     }
 }
 
 impl SessionStore for MemorySessions {
     fn insert(&self, session: &Session) -> Result<(), PortError> {
-        locked(&self.0).push(session.clone());
+        if self.fails_next_insert.swap(false, Ordering::SeqCst) {
+            return Err(PortError::Storage {
+                message: "session insert failed".to_owned(),
+                is_disk_failure: true,
+            });
+        }
+        locked(&self.rows).push(session.clone());
         Ok(())
     }
 
     fn find(&self, id: SessionId) -> Result<Option<Session>, PortError> {
-        Ok(locked(&self.0)
+        Ok(locked(&self.rows)
             .iter()
             .find(|session| session.id == id)
             .cloned())
     }
 
     fn list_for_agent(&self, agent_id: AgentId) -> Result<Vec<Session>, PortError> {
-        let mut sessions: Vec<Session> = locked(&self.0)
+        let mut sessions: Vec<Session> = locked(&self.rows)
             .iter()
             .filter(|session| session.agent_id == agent_id)
             .cloned()
@@ -356,7 +371,7 @@ impl SessionStore for MemorySessions {
     }
 
     fn set_cli_session_id(&self, id: SessionId, cli_session_id: &str) -> Result<(), PortError> {
-        let mut sessions = locked(&self.0);
+        let mut sessions = locked(&self.rows);
         let session = sessions
             .iter_mut()
             .find(|session| session.id == id)
@@ -368,7 +383,7 @@ impl SessionStore for MemorySessions {
     }
 
     fn running(&self) -> Result<Vec<Session>, PortError> {
-        Ok(locked(&self.0)
+        Ok(locked(&self.rows)
             .iter()
             .filter(|session| session.is_running())
             .cloned()
@@ -381,7 +396,7 @@ impl SessionStore for MemorySessions {
         result: &ExitResult,
         at: Timestamp,
     ) -> Result<bool, PortError> {
-        let mut sessions = locked(&self.0);
+        let mut sessions = locked(&self.rows);
         let running = sessions
             .iter_mut()
             .find(|session| session.agent_id == agent_id && session.is_running());
