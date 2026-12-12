@@ -8,11 +8,13 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Session } from "../src/modules/agent/models/agent";
 import { chooseOption } from "./support/choice-field";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
-import { openAgentTab, openView, shownView } from "./support/navigation";
+import { openAgentTab, openView } from "./support/navigation";
 import {
   agent,
   agentHeading,
   agentRegion,
+  agentTreeRow,
+  agentTreeRowWithStatus,
   expectNoViolations,
   ITEM_UPDATE_BUDGET_MS,
   officeScene,
@@ -88,8 +90,8 @@ async function updateRequests(page: Page): Promise<Record<string, unknown>[]> {
 }
 
 async function selectAgent(page: Page, name: string): Promise<void> {
-  await openView(page, "Agents");
-  await page.getByRole("button", { name: new RegExp(`^${name},`) }).click();
+  await openView(page, "Organization");
+  await agentTreeRow(page, name).click();
 }
 
 async function openDefinition(
@@ -152,17 +154,14 @@ test("a rename of a working agent shows in the lists, header, terminal label, te
   for (const window of [page, second]) {
     const budget = { timeout: ITEM_UPDATE_BUDGET_MS };
     await expect(agentHeading(window)).toHaveText("Ada Lovelace", budget);
-    await openView(window, "Agents");
+    await openView(window, "Organization");
     await expect(
-      window.getByRole("button", { name: /^Ada Lovelace, working/ }),
+      agentTreeRowWithStatus(window, "Ada Lovelace", "working"),
     ).toBeVisible(budget);
     await openAgentTab(window, "Terminal");
     await expect(terminalInput(window, "Ada Lovelace")).toBeAttached(budget);
-    await openView(window, "Team");
     await expect(
-      shownView(window, "Team").getByRole("treeitem", {
-        name: /^Ada Lovelace,/,
-      }),
+      agentTreeRowWithStatus(window, "Ada Lovelace", "working"),
     ).toBeVisible(budget);
     await openView(window, "Office");
     await expect(

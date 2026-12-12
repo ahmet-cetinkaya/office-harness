@@ -262,9 +262,9 @@ test("the Tasks view opens the board with four empty columns and no count while 
   await expect(column(page, "todo")).toContainText("First card");
   await expect(page.getByText(EMPTY_BOARD_TEXT)).toHaveCount(0);
 
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
-    page.getByRole("heading", { name: "Agents", level: 1 }),
+    page.getByRole("heading", { name: "Organization", level: 1 }),
   ).toBeVisible();
   await openView(page, "Office");
   await openView(page, "Tasks");
@@ -716,7 +716,7 @@ test("a result that arrives after the board view closed is spoken by one live re
   await openBoard(page, [card("Write")]);
   await page.evaluate(() => window.__mockCore.board.hangNext());
   await moveWithActions(page, "Write", "doing");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("heading", { name: "Tasks", level: 1 }),
   ).toHaveCount(0);
@@ -740,7 +740,7 @@ test("a result spoken by the board is not spoken again when the board view close
   await moveWithActions(page, "Write", "doing");
   await expectOneLiveRegionInTree(page, "Write was not moved");
 
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(
     page.getByRole("heading", { name: "Tasks", level: 1 }),
   ).toHaveCount(0);

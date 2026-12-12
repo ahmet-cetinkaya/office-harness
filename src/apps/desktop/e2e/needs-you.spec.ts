@@ -14,6 +14,11 @@ import {
 } from "./support/mock-core";
 import { openView, shownView } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
+import {
+  agentRegion,
+  agentTreeRow,
+  organizationTree,
+} from "./support/window-fixtures";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const JUMP_KEY = "Control+Shift+J";
@@ -103,7 +108,7 @@ async function openPanel(page: Page, office: OfficeSeed = {}): Promise<void> {
     office: { agents: AGENTS, projects: PROJECTS, ...office },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await expect(shortList(page)).toBeVisible();
 }
 
@@ -132,7 +137,7 @@ function terminalInput(page: Page, name: string) {
 }
 
 async function openTerminalOf(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name: new RegExp(`^${name},`) }).click();
+  await agentTreeRow(page, name).click();
   await expect(terminalInput(page, name)).toBeFocused();
 }
 
@@ -243,10 +248,7 @@ test.describe("the Needs you section", () => {
     page,
   }) => {
     await openPanel(page, { needsYou: fiveItems() });
-    const cyRow = page
-      .getByRole("region", { name: "Agents" })
-      .getByRole("button", { name: /^Cy,/ });
-    const statusBefore = await cyRow.getAttribute("aria-label");
+    const cyRow = agentTreeRow(page, "Cy");
     await openNeedsYouView(page);
 
     await page.getByRole("button", { name: "Dismiss Cy" }).focus();
@@ -262,8 +264,8 @@ test.describe("the Needs you section", () => {
     await expect(
       needsYouSection(page).getByRole("heading", { name: /^Needs you/ }),
     ).toBeFocused();
-    await openView(page, "Agents");
-    expect(await cyRow.getAttribute("aria-label")).toBe(statusBefore);
+    await openView(page, "Organization");
+    expect(await cyRow.getAttribute("aria-label")).not.toContain("needs you");
   });
 
   test("the dismiss button shows a focus ring", async ({ page }) => {
@@ -331,11 +333,7 @@ test.describe("the jump shortcut", () => {
     await chooseOption(page.getByLabel("Project", { exact: true }), {
       label: "Api",
     });
-    await expect(
-      page
-        .getByRole("region", { name: "Agents" })
-        .getByRole("button", { name: /^Ada,/ }),
-    ).toHaveCount(0);
+    await expect(agentTreeRow(page, "Ada")).toHaveCount(0);
 
     await page.keyboard.press(JUMP_KEY);
 
@@ -401,10 +399,10 @@ test.describe("the jump shortcut", () => {
     await expect(terminalInput(page, "Ada")).toHaveCount(0);
 
     // In a focused terminal it moves focus out, as the focus shortcut does.
-    await openView(page, "Agents");
+    await openView(page, "Organization");
     await openTerminalOf(page, "Zed");
     await page.keyboard.press(JUMP_KEY);
-    await expect(page.getByRole("button", { name: /^Zed,/ })).toBeFocused();
+    await expect(agentTreeRow(page, "Zed")).toBeFocused();
     expect(await readAgentIds(page)).toEqual(["agent-zed"]);
     expect(await sentTerminalInputs(page)).toEqual([]);
   });
@@ -458,8 +456,11 @@ test.describe("with an empty project chosen", () => {
     await chooseOption(page.getByLabel("Project", { exact: true }), {
       label: "Empty",
     });
+    await organizationTree(page)
+      .getByRole("treeitem", { name: /^Project Empty,/ })
+      .click();
     await expect(
-      page.getByRole("heading", { name: "This project has no agents" }),
+      agentRegion(page).getByRole("heading", { name: "Empty" }),
     ).toBeVisible();
   }
 
@@ -591,15 +592,15 @@ test.describe("announcements", () => {
 
     await openView(page, "Office");
     await expect(shownView(page, "Office")).toBeVisible();
-    await openView(page, "Agents");
-    await expect(shownView(page, "Agents")).toBeVisible();
+    await openView(page, "Organization");
+    await expect(shownView(page, "Organization")).toBeVisible();
 
     // The region stays mounted, so its text node is the one spoken before.
     expect(await spoken?.evaluate((node) => node.isConnected)).toBe(true);
     await expect(liveRegion(page)).toHaveText("Needs you: 1 agent");
   });
 
-  test("the count is announced in a view that is not Agents", async ({
+  test("the count is announced in a view that is not Organization", async ({
     page,
   }) => {
     await openPanel(page);

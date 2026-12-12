@@ -52,13 +52,12 @@ The shapes of the request and the event are in [the definition protocol](specs/c
 
 ## Keyboard shortcuts
 
-Every shortcut can be changed in Settings, under Shortcuts. Open "Show all shortcuts", which also says how many shortcuts you changed, choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+digit` defaults take the digit-argument keys (`Alt+0` to `Alt+9`) away from shells such as bash inside agents; you can change them in Settings > Shortcuts.
+Every shortcut can be changed in Settings, under Shortcuts. Open "Show all shortcuts", which also says how many shortcuts you changed, choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+0` default takes that digit-argument key away from shells such as bash inside agents; you can change it in Settings > Shortcuts.
 
 | Action                               | Linux and Windows  | macOS              |
 | ------------------------------------ | ------------------ | ------------------ |
 | Leave the terminal (focus the app)   | `Alt+0`            | `Cmd+0`            |
 | Next region / previous region        | `F6` / `Shift+F6`  | `F6` / `Shift+F6`  |
-| Open agent 1 to 9 of the list        | `Alt+1` to `Alt+9` | `Cmd+1` to `Cmd+9` |
 | Switch agent (find an agent by name) | `Ctrl+Shift+K`     | `Cmd+K`            |
 | Next that needs you (see below)      | `Ctrl+Shift+J`     | `Cmd+J`            |
 | Hold the office                      | `Ctrl+Shift+H`     | `Cmd+Shift+H`      |
@@ -75,9 +74,9 @@ The defaults avoid keys that CLIs read, keys that the system takes, and screen r
 - keys that the system takes first, such as `Alt+Tab`, `Alt+F4`, `Cmd+Q`, `Cmd+H`, `Cmd+Space`, and `Cmd+Tab`,
 - `Insert` and `Caps Lock`, which screen readers use as their own key.
 
-The app also refuses keys that another shortcut has: free them there first. The digit shortcuts follow the key, not the character it types, so `Alt+1` works on AZERTY keyboards too, and the number pad does not press them.
+The app also refuses keys that another shortcut has: free them there first. A digit shortcut follows the key, not the character it types, so `Alt+0` works on AZERTY keyboards too, and the number pad does not press it.
 
-The server stores the changes as the setting `app_shortcuts`: a JSON object from an action to its keys, for example `{"switcher": "Ctrl+Shift+P", "jump": ""}`. An empty text turns the action off; the focus shortcut always keeps keys. The action names are `focus`, `region_next`, `region_previous`, `agent_1` to `agent_9`, `switcher`, `jump`, and `office_hold`. A client can change it with the `settings.set` request (see [the client protocol](specs/changes/archive/0001-office-server-and-terminal/contracts/client-protocol.md)). The older setting `focus_shortcut` is still accepted for older clients. The app uses it as the focus keys only while `app_shortcuts` holds no focus change and `focus_shortcut` is not its old default `Ctrl+Shift+F12`, so a focus shortcut chosen before keeps working.
+The server stores the changes as the setting `app_shortcuts`: a JSON object from an action to its keys, for example `{"switcher": "Ctrl+Shift+P", "jump": ""}`. An empty text turns the action off; the focus shortcut always keeps keys. The action names are `focus`, `region_next`, `region_previous`, `switcher`, `jump`, and `office_hold`. No shortcut opens an agent by its position: the app ignores a stored `agent_1` to `agent_9` value from an older version and keeps the other changes. A client can change it with the `settings.set` request (see [the client protocol](specs/changes/archive/0001-office-server-and-terminal/contracts/client-protocol.md)). The older setting `focus_shortcut` is still accepted for older clients. The app uses it as the focus keys only while `app_shortcuts` holds no focus change and `focus_shortcut` is not its old default `Ctrl+Shift+F12`, so a focus shortcut chosen before keeps working.
 
 ## The terminal
 
@@ -116,15 +115,17 @@ A client reaches the list with the `needs_you.list` and `needs_you.dismiss` requ
 
 office-harness can organize the agents of an office as a company. The office has one CEO at the top. Under the CEO are teams, and each team has one team lead with its members under the lead. An agent without a role stays outside the hierarchy and keeps the behavior described so far.
 
-The "Team" view shows the office as a tree: the CEO, every team with its project, its lead, and its members, and the agents without a role in their own group. Each agent shows its name, its role, and its status as text. You can move in the tree with the keyboard, as in the rest of the app. When the office has no CEO and no team, the view says so in text, and when the tree cannot load, it says so and offers to try again. A team without members shows its lead and says that it has no members.
+The "Organization" view shows the office as one tree: the CEO, each project with its teams, each team with its lead and its members, and the agents without a role in the No team group of their project. Each agent row shows the agent's name, its place, its project, and its status as text. Above the tree, search for an agent by name and filter by status: All, Running, or Needs you. Move in the tree with the arrow keys, open the menu of a row with `Shift+F10`, the Menu key, or a secondary click, and press `F2` to rename. When the tree cannot load, the view says so and offers to try again.
 
-In the "Team" view you create a CEO, a team with its team lead, and a member under a lead with the "Create" buttons. The role choice offers only the roles that the chosen place allows. "Stop" and "Delete" ask for confirmation and show how many agents the action affects. The server applies the same rules: it refuses a second CEO and names the existing one, it refuses a team whose name another team already has, and it refuses a role that a place does not allow, naming the roles that are allowed there.
+A click or `Enter` on an agent row opens the agent on the right. `Space` or a click on a project or team row shows its detail there: the name, the folder or the lead, the counts, and the actions. `Enter` on a project or team row expands or collapses it.
+
+Create a project, a CEO, a team, or an agent with the buttons above the tree, or from the menu of a row: "New team" in a project's menu fills in the project, and "New member" in a team's menu fills in the team. The role choice offers only the roles that the chosen place allows. From the menu of a row you also rename a project, a team, or an agent, move a member or a team ("Move to"), and change the lead of a team ("Change lead", "Make lead"). The agents keep running through each of these changes, with the same CLI process and session. "Stop" and "Delete" ask for confirmation and show how many agents the action affects. The server applies the same rules: it refuses a second CEO and names the existing one, it refuses a name that another project, team, or agent already has (ignoring case), it refuses a role that a place does not allow, naming the roles that are allowed there, and it refuses a change to a place that another window changed first, with the reason.
 
 Stopping or deleting an agent that has agents under it affects them too. A confirmed delete removes the agent and every agent under it. A stop can stop the agent alone, or the agent together with the agents under it in one action. The server counts the agents under the deleted one again and refuses the delete when the number has changed since your confirmation.
 
-Deleting a team removes the team only. Its lead and members keep their agents and show outside the hierarchy afterwards.
+Deleting a team removes the team only. Its lead and members keep running and show without a role in the No team group of their project. The app refuses to delete a project that agents use, and names them.
 
-A client reaches the hierarchy over the protocol: the `team.create`, `team.delete`, `hierarchy.tree`, and `hierarchy.descendants` requests, and `agent.stop` and `agent.delete` extended with an `include_descendants` field; deleting an agent that has agents under it also carries `descendant_count`, the number that a confirmation showed. The shapes are in [the hierarchy protocol](specs/changes/archive/0002-agent-hierarchy/contracts/hierarchy-protocol.md).
+A client reaches the hierarchy over the protocol: the `team.create`, `team.delete`, `hierarchy.tree`, and `hierarchy.descendants` requests, and `agent.stop` and `agent.delete` extended with an `include_descendants` field; deleting an agent that has agents under it also carries `descendant_count`, the number that a confirmation showed. The shapes are in [the hierarchy protocol](specs/changes/archive/0002-agent-hierarchy/contracts/hierarchy-protocol.md). The rename, move, and lead change requests (`project.rename`, `team.rename`, `team.move`, `team.change_lead`, `agent.move`) and their events are in [the organization protocol](specs/changes/archive/0040-organization-screen/contracts/organization-protocol.md).
 
 ## Templates
 
@@ -140,7 +141,7 @@ Open the "Templates" view to see them. The view says "No template exists yet." w
 
 **Build a team template.** In the templates view, choose "New template" and pick the team kind. Fill in the lead entry and each member entry with its count. The office refuses a team template that would create more than 50 agents and names the limit.
 
-**Create from a template.** Choose "Create from template" beside the create buttons of the "Team" view, then pick a template.
+**Create from a template.** Choose "From template" above the tree of the "Organization" view, then pick a template.
 
 - For an agent template, pick the place (a team, when the template has a role) and an optional project. The office creates one agent and does not start it. When the template has no working folder, the folder of the project is the working folder.
 - For a team template, type the team name and pick an optional project. The office creates the team, its lead under the CEO, and each member under the lead in one action. A CEO and two teams of one lead and six members take three create actions.
@@ -265,7 +266,7 @@ Agents cannot use this view. The shapes of the requests are in [the file view pr
 
 ## Resume interrupted agents
 
-When the background server stops while agents run (a crash, a logout, a restart of the machine), those agents show `interrupted` at the next start, and none starts by itself. The "Agents" view then offers **Resume interrupted (N)** beside "New agent".
+When the background server stops while agents run (a crash, a logout, a restart of the machine), those agents show `interrupted` at the next start, and none starts by itself. The "Organization" view then offers **Resume interrupted (N)** beside "New agent".
 
 - The dialog lists the interrupted agents in start order: members first, then leads, then the CEO, so a resumed lead finds its members running. Each row says what will happen: continue the session that started at a given time, or start a new session, with the reason (for example, the CLI cannot continue a session, or the session started under another command or folder than the agent has now). Agents on hold are listed unchecked.
 - After an unclean stop (for example a SIGKILL of the server, a crash, or a power loss), the agents whose last session was still open are marked. A warning says that their CLI processes from before may still run, and Confirm waits until you tick that you understand that a second copy may start. The session list shows such a session as `lost`. Before this warning, the server ends the leftover processes that it can prove are its own (see below).

@@ -15,10 +15,8 @@ export type { SelectedPlace, StatusFilter };
 export const MIDDLE_VIEWS = [
   "office",
   "organization",
-  "agents",
   "needs-you",
   "tasks",
-  "team",
   "templates",
   "temps",
   "schedules",
@@ -110,14 +108,9 @@ export function initialWindowState(): WindowState {
   };
 }
 
-/**
- * The browse view a middle view stores as the last view. The Agents and
- * Team views are kept until the Organization view replaces them (0040), and
- * a stored agents or team view opens Organization, so they store it too.
- */
+/** The browse view a middle view stores as the last view. */
 function browseViewOf(view: MiddleView): BrowseView | null {
-  if (view === "office" || view === "organization") return view;
-  return view === "agents" || view === "team" ? "organization" : null;
+  return view === "office" || view === "organization" ? view : null;
 }
 
 function inNavigationOrder(views: readonly MiddleView[]): MiddleView[] {

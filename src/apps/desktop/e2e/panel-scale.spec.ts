@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import { installMockCore, sentTerminalInputs } from "./support/mock-core";
 import { openView } from "./support/navigation";
+import {
+  agentTreeRowWithStatus,
+  organizationTree,
+} from "./support/window-fixtures";
 
 // 0003/SC-001 and SC-007 name 30 agents in 3 projects: 3 projects of 10.
 const PROJECT_COUNT = 3;
@@ -36,9 +40,13 @@ const AGENTS: Agent[] = Array.from({ length: AGENT_COUNT }, (_, index) => ({
   last_line: null,
 }));
 
-function rowName(index: number, status: string): string {
-  const project = PROJECTS[Math.floor(index / AGENTS_PER_PROJECT)].name;
-  return `${agentName(index)}, project ${project}, ${status}`;
+function agentRow(page: Page, index: number, status?: string): Locator {
+  const name = agentName(index);
+  return status
+    ? agentTreeRowWithStatus(page, name, status)
+    : organizationTree(page).getByRole("treeitem", {
+        name: new RegExp(`^${name},`),
+      });
 }
 
 async function openPanelWith30Agents(page: Page): Promise<void> {
@@ -47,7 +55,7 @@ async function openPanelWith30Agents(page: Page): Promise<void> {
     office: { agents: AGENTS, projects: PROJECTS },
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
 }
 
 test("the panel lists 30 agents of 3 projects, each with its project and status", async ({
@@ -56,9 +64,7 @@ test("the panel lists 30 agents of 3 projects, each with its project and status"
   await openPanelWith30Agents(page);
 
   for (let index = 0; index < AGENT_COUNT; index += 1) {
-    await expect(
-      page.getByRole("button", { name: rowName(index, "working") }),
-    ).toBeVisible();
+    await expect(agentRow(page, index, "working")).toBeVisible();
   }
   const report = await new AxeBuilder({ page }).analyze();
   expect(
@@ -72,9 +78,9 @@ test("a burst of status changes updates the rows in place and keeps selection an
   page,
 }) => {
   await openPanelWith30Agents(page);
-  const selected = page.getByRole("button", { name: rowName(5, "working") });
+  const selected = agentRow(page, 5, "working");
   await selected.click();
-  await expect(selected).toHaveAttribute("aria-current", "true");
+  await expect(selected).toHaveAttribute("aria-selected", "true");
   await selected.focus();
 
   await page.evaluate((count) => {
@@ -89,14 +95,10 @@ test("a burst of status changes updates the rows in place and keeps selection an
 
   for (let index = 0; index < AGENT_COUNT; index += 1) {
     const status = index % 2 === 0 ? "waiting for input" : "stopped";
-    await expect(
-      page.getByRole("button", { name: rowName(index, status) }),
-    ).toBeVisible();
+    await expect(agentRow(page, index, status)).toBeVisible();
   }
-  const updated = page.getByRole("button", {
-    name: rowName(5, "stopped"),
-  });
-  await expect(updated).toHaveAttribute("aria-current", "true");
+  const updated = agentRow(page, 5, "stopped");
+  await expect(updated).toHaveAttribute("aria-selected", "true");
   await expect(updated).toBeFocused();
 });
 
@@ -113,9 +115,7 @@ test("the person finds the waiting agent among 30 and types within 10 seconds (S
       status: "waiting_for_input",
     });
   }, `agent-${WAITING_AGENT_INDEX}`);
-  const waiting = page.getByRole("button", {
-    name: rowName(WAITING_AGENT_INDEX, "waiting for input"),
-  });
+  const waiting = agentRow(page, WAITING_AGENT_INDEX, "waiting for input");
   await waiting.focus();
   await page.keyboard.press("Enter");
 

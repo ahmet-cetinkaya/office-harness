@@ -18,7 +18,7 @@ test("20 status changes give 20 announcements with the Office and Agents tabs op
   page,
 }) => {
   await openWindow(page, { agents: AGENTS, projects: [] });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Office");
   await recordAnnouncements(page);
 
@@ -47,7 +47,7 @@ test("a status change is announced with the Agents view alone shown", async ({
   page,
 }) => {
   await openWindow(page, { agents: AGENTS, projects: [] });
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await recordAnnouncements(page);
 
   await page.evaluate(() =>

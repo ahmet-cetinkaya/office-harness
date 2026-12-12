@@ -15,7 +15,7 @@ async function openSection(page: Page, office: OfficeSeed = {}) {
     office,
   });
   await page.goto("/");
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Settings");
   const section = page.getByRole("region", { name: SECTION_NAME });
   await expect(section).toBeVisible();
@@ -80,7 +80,7 @@ test("confirming sends one request and the result is shown once after the reconn
   );
   expect(await regenerateRequests(page)).toBe(1);
 
-  await openView(page, "Agents");
+  await openView(page, "Organization");
   await openView(page, "Settings");
   await expect(
     page.getByRole("region", { name: SECTION_NAME }).getByRole("status"),

@@ -21,6 +21,9 @@ const ROLE_TEXT: Record<string, string> = {
   member: "member",
 };
 
+/** The lead text of every refused change to the hierarchy; the office's reason follows it. */
+export const HIERARCHY_REFUSAL_LEAD = "The hierarchy did not change.";
+
 /** A status as text. A word that this app does not know is shown as sent. */
 export function statusText(status: string): string {
   return STATUS_TEXT[status] ?? status.replaceAll("_", " ");

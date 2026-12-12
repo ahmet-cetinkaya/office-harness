@@ -28,13 +28,14 @@
     ProjectFormDialog,
   } from "../../agent";
   import {
+    HIERARCHY_REFUSAL_LEAD,
     HierarchyAgentDialog,
-    TeamFormDialog,
     type HierarchyController,
     type HierarchyTree,
+    TeamFormDialog,
   } from "../../hierarchy";
   import type { PanelStore } from "../../panel";
-  import { CreateFromTemplateDialog, INITIAL_TEMPLATES } from "../../template";
+  import { CreateFromTemplateDialog } from "../../template";
   import { placeResultText } from "../models/place-result";
   import PlaceChangeDialog from "./place-change-dialog.svelte";
 
@@ -51,7 +52,10 @@
   let { request, store, hierarchy, tree, onresult, onclose }: Props = $props();
 
   const office = $derived(store.office.snapshot);
-  let templateSnapshot = $state(INITIAL_TEMPLATES);
+  // The dialogs mount with the templates the store already holds; the
+  // subscription keeps them current.
+  // svelte-ignore state_referenced_locally
+  let templateSnapshot = $state(store.templates.snapshot);
   $effect(() => store.templates.subscribe((next) => (templateSnapshot = next)));
   const controller = $derived(store.office.controller);
   const team = $derived(
@@ -125,7 +129,7 @@
         placeResultText(`Team ${target.name} deleted.`, outcome.result, nameOf),
       );
     } else {
-      officeController.showNotice("The team was not deleted.", outcome.reason);
+      officeController.showNotice(HIERARCHY_REFUSAL_LEAD, outcome.reason);
     }
   }
 

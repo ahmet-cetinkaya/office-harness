@@ -1,9 +1,9 @@
 ---
-status: in_progress
+status: shipped
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-12
 shape: full
-capability: agent-panel
+capability: organization-view
 supersedes: 0031/FR-001, 0002/FR-004, 0036/FR-001, 0031/SC-001, 0002/SC-002, 0033/SC-004
 ---
 
@@ -15,12 +15,12 @@ Today the person reads the agents in two middle views: the Agents view lists eve
 
 ## Context
 
-- This change extends the capability `agent-panel` ([living spec](../../agent-panel/SPEC.md)). It also modifies 0002/FR-004 of [Agent hierarchy and directives](../../agent-hierarchy/SPEC.md) and 0036/FR-001 of [Configurable shortcuts](../0036-configurable-shortcuts/SPEC.md).
+- This change extends the capability `agent-panel` ([living spec](../../../agent-panel/SPEC.md)). It also modifies 0002/FR-004 of [Agent hierarchy and directives](../../../agent-hierarchy/SPEC.md) and 0036/FR-001 of [Configurable shortcuts](../0036-configurable-shortcuts/SPEC.md).
 - The open agent shortcuts 1 to 9 of 0036 (`Alt+1` to `Alt+9`, `Cmd+1` to `Cmd+9` on macOS) exist today. They open the Nth agent of the office's agent list. With many agents a position key does not help, so this change removes them (MODIFIED 0036/FR-001). The switcher and the jump stay. 0003/FR-004 keeps its text: no agent has its own shortcut after this change, so its shortcut clause applies to no key.
 - 0044 (agent archive) turns the delete of an agent into an archive. The agent row offers Archive as 0044 defines it, in place of Delete (FR-007). Until 0044 ships, the row offers the delete of today in its place, with its questions (0002/FR-006, 0010/FR-005).
 - 0037 (agent definition edit) changes an agent's name, command, folder, and project, and leaves the role and the parent out. This change owns the role and lead changes (FR-006), so the two do not overlap. The inline rename of an agent (FR-005) uses the name rules of 0037/FR-004; FR-005 adds the inline field and the rename of projects and teams.
 - [inventory.md](inventory.md) lists every function of the Agents view and of the Team view, where it is now, and where it goes. [layout.md](layout.md) is a sketch of the regions, not a design. Both are part of this spec.
-- The window keeps the regions of [0031](../archive/0031-window-regions/SPEC.md). The tree is a middle view. The project or team detail shows in the agent region, in the place of the agent (A-1).
+- The window keeps the regions of [0031](../0031-window-regions/SPEC.md). The tree is a middle view. The project or team detail shows in the agent region, in the place of the agent (A-1).
 - Other open work changes the agent tabs: the agent definition edit in the Settings tab (0037), the dialog footer and close control, the select control, the preview in the Files tab, and the terminal settings (0038). This change does not redesign them. The agent tabs keep whatever those changes ship.
 - This change gives terms of earlier changes a new meaning (Terms): "the Agents view", "the agent list", "a row of the Agents view", "the hierarchy view", and "the Team view" mean the Organization view or an agent row of its tree. With these meanings, these entries keep their text and need no change:
   - 0003/FR-002, 0003/FR-003, 0003/FR-004, 0003/FR-005, 0003/FR-008 (as modified by 0005 and 0031: "the last of the Office view and the Agents view" is the last of the Office view and the Organization view), and 0003 Key entities, Last view (see Key entities).
@@ -356,3 +356,5 @@ None as a whole requirement. The Agents view and the Team view go with MODIFIED 
 ## Deviations
 
 - 2026-12-12, MODIFIED 0031/FR-001: the navigation has no Safety row. The Safety view was removed after this spec was approved (the hold switch moved to Settings), so the bottom rows are Notifications, Settings, and About. Owner decision: the Organization work does not add the Safety view again.
+- 2026-12-12, MODIFIED 0031/SC-001 and 0033/SC-004: with no Safety row, the window has 10 middle views, not 11. The tests count 10 of 10 views. This follows from the owner decision above.
+- 2026-12-12, capability: the change ships as the new living spec `specs/organization-view/SPEC.md`, not into `specs/agent-panel/SPEC.md`, which was at its limit of 30 requirements. Its MODIFIED entries replace the text in place in the living specs that hold them. Split approved by the maintainer.

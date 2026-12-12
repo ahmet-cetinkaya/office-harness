@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-/** The agent positions that have a direct shortcut: the first nine. */
-const AGENT_POSITIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-
 export type ShortcutKind =
-  "focus" | "region" | "agent" | "switcher" | "jump" | "office_hold";
+  "focus" | "region" | "switcher" | "jump" | "office_hold";
 
 /** One thing the app does on a key, with its default keys on each OS. */
 export interface ShortcutAction {
@@ -13,7 +10,7 @@ export interface ShortcutAction {
   /** What the action does, as the person reads it. */
   title: string;
   kind: ShortcutKind;
-  /** The agent position, or the region direction (1 or -1), else null. */
+  /** The region direction (1 or -1), else null. */
   position: number | null;
   /**
    * True when the key leaves a focused terminal for the app instead of
@@ -21,17 +18,6 @@ export interface ShortcutAction {
    */
   leavesTerminal: boolean;
   defaultKeys: { mac: string; other: string };
-}
-
-function agentAction(position: number): ShortcutAction {
-  return {
-    id: `agent_${position}`,
-    title: `Open agent ${position}`,
-    kind: "agent",
-    position,
-    leavesTerminal: true,
-    defaultKeys: { mac: `Cmd+${position}`, other: `Alt+${position}` },
-  };
 }
 
 /**
@@ -64,7 +50,6 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
     leavesTerminal: false,
     defaultKeys: { mac: "Shift+F6", other: "Shift+F6" },
   },
-  ...AGENT_POSITIONS.map(agentAction),
   {
     id: "switcher",
     title: "Switch agent",

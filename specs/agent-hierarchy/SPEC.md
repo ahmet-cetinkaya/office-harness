@@ -25,12 +25,14 @@ Modified requirements:
 | 0002/FR-008 | 0014, 0015, 0026, 0030, 0035, 0037 | Change 0002, Requirements |
 | 0002/FR-009 | 0007 | Change 0002, Requirements |
 | 0002/FR-010 | 0012 | Change 0002, Requirements |
+| 0002/FR-004, 0002/SC-002 | 0040 | Change 0002 |
 | 0012/FR-002 | 0024 | Change 0012, Requirements |
 | 0012/FR-003 | 0025 | Change 0012, Requirements |
 | 0012/FR-005 | 0025 | Change 0012, Requirements |
 
 Changes of other capabilities that this file names:
 
+- 0040: [Organization view](../organization-view/SPEC.md)
 - 0011: [Agent panel](../agent-panel/SPEC.md)
 - 0014, 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
 - 0026: [Secrets that reach running agents](../agent-secrets/SPEC.md)
@@ -51,7 +53,7 @@ With 12 or more agents, a flat set of terminals is hard to follow. This change o
 - **0002/FR-001** (US1, US2): THE SYSTEM SHALL organize agents in a tree with the roles CEO, team lead, and member, where a team lead's parent is the CEO when a CEO exists and a member's parent is its team lead. A member has no child agents in the office.
 - **0002/FR-002** (US1): THE SYSTEM SHALL let the user create a team with a name, an optional project, and one team lead.
 - **0002/FR-003** (US1): THE SYSTEM SHALL let the user create an agent with a role only at a place in the tree that FR-001 allows, and SHALL name the allowed roles when it refuses another place.
-- **0002/FR-004** (US1): THE SYSTEM SHALL show each agent under its parent in the desktop app's hierarchy view.
+- **0002/FR-004** (US1): THE SYSTEM SHALL show each agent in the tree of the desktop app's Organization view under its project and its team, with the lead first in its team, the CEO at the top, an agent without a team in the No team group of its project, and a temp under its parent (0040/FR-001), and SHALL name the parent of each agent in its row's accessible name and in its Details tab. (modified by 0040)
 - **0002/FR-005** (US1): THE SYSTEM SHALL NOT limit the number of agents in an office to a fixed maximum.
 - **0002/FR-006** (US1): WHEN the user deletes an agent that has descendants, THE SYSTEM SHALL show how many agents will stop and be deleted, and SHALL delete them only after the user confirms.
 - **0002/FR-007** (US1): WHEN the user stops an agent that has descendants, THE SYSTEM SHALL offer to stop all of its descendants in the same action.
@@ -80,7 +82,7 @@ With 12 or more agents, a flat set of terminals is hard to follow. This change o
 ### Success criteria
 
 - **0002/SC-001:** A user builds a 15-agent, 3-level hierarchy (1 CEO, 2 team leads, 12 members) from the desktop app alone, without editing any file, in under 10 minutes.
-- **0002/SC-002:** With 30 agents in 3 levels that run at the same time, the hierarchy view shows 100% of them under their correct parents.
+- **0002/SC-002:** With 30 agents in 3 levels that run at the same time, the Organization view shows 100% of them in their place of 0040/FR-001, and the accessible name of 100% of the agent rows names the correct parent. (modified by 0040)
 - **0002/SC-003:** In a test of 20 agent requests that FR-008 does not allow, 100% are refused, and 100% show in the action record with the actor and the reason.
 - **0002/SC-004:** In a test of 100 directives sent while the user types in the target terminal, 100% arrive as one unbroken input followed by Enter.
   - Amended by 0012: while the user types, or leaves typed text unsent, the directives wait in the target's queue and are typed after the user's input, each as one unbroken input followed by Enter (0012/FR-002, 0012/SC-003, 0012/SC-008).

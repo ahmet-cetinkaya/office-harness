@@ -7,6 +7,14 @@ import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { navigationRow, openView } from "./support/navigation";
 
+/** An agent row by its name and the role and status parts of its accessible name, in any order. */
+function agentRowName(name: string, ...parts: string[]): RegExp {
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(
+    `^${escape(name)},${parts.map((p) => `(?=.*\\b${escape(p)}\\b)`).join("")}`,
+  );
+}
+
 const SERIOUS_IMPACTS = ["serious", "critical"];
 
 function agent(overrides: Partial<Agent> = {}): Agent {
@@ -70,8 +78,7 @@ async function openOffice(page: Page, office: OfficeSeed = {}): Promise<void> {
     office,
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await openView(page, "Team");
+  await openView(page, "Organization");
 }
 
 async function expectNoSeriousViolations(page: Page): Promise<void> {
@@ -90,40 +97,62 @@ async function openCompany(page: Page): Promise<void> {
   });
 }
 
+async function openCompanyWithRunningBo(page: Page): Promise<void> {
+  await openOffice(page, {
+    agents: COMPANY_AGENTS.map((a) =>
+      a.id === "agent-lead-bo" ? { ...a, status: "working" } : a,
+    ),
+    projects: [{ id: "project-site", name: "Site", folder: "/work/site" }],
+    hierarchy: COMPANY_TREE,
+  });
+}
+
 test("the tree shows each agent under its parent with role and status as text", async ({
   page,
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   await expect(tree).toBeVisible();
 
-  const ceo = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
+  const ceo = tree.getByRole("treeitem", {
+    name: agentRowName("Ada", "CEO", "working"),
+  });
   await expect(ceo).toBeVisible();
   await expect(ceo).toHaveAttribute("aria-level", "1");
-  await expect(ceo).toHaveAttribute("aria-expanded", "true");
+
+  const project = tree.getByRole("treeitem", {
+    name: "Project Site, 3 agents, 1 running",
+  });
+  await expect(project).toBeVisible();
+  await expect(project).toHaveAttribute("aria-level", "1");
 
   const team = tree.getByRole("treeitem", {
-    name: "Team Backend, project Site, 2 members",
+    name: "Team Backend, 3 agents, 1 running",
   });
   await expect(team).toBeVisible();
   await expect(team).toHaveAttribute("aria-level", "2");
+
   await expect(
-    tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }),
+    tree.getByRole("treeitem", { name: agentRowName("Bo", "lead", "stopped") }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "Cy, member, waiting for input" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Cy", "member", "waiting for input"),
+    }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "Gus, member, working" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Gus", "member", "working"),
+    }),
   ).toBeVisible();
 
-  const group = tree.getByRole("group").first();
-  await expect(group).toBeAttached();
   await expectNoSeriousViolations(page);
 });
 
-test("an office without a CEO shows the teams at the top", async ({ page }) => {
+test("an office without a CEO shows a team without a project under the No project group", async ({
+  page,
+}) => {
   await openOffice(page, {
     agents: [agent({ id: "agent-lead-bo", name: "Bo", status: "stopped" })],
     hierarchy: {
@@ -142,24 +171,39 @@ test("an office without a CEO shows the teams at the top", async ({ page }) => {
     },
   });
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  const team = tree.getByRole("treeitem", { name: "Team Backend, no members" });
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const group = tree.getByRole("treeitem", {
+    name: "Group No project, 1 agent",
+  });
+  await expect(group).toBeVisible();
+  await expect(group).toHaveAttribute("aria-level", "1");
+  const team = tree.getByRole("treeitem", { name: "Team Backend, 1 agent" });
   await expect(team).toBeVisible();
-  await expect(team).toHaveAttribute("aria-level", "1");
+  await expect(team).toHaveAttribute("aria-level", "2");
   await expect(
-    tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }),
+    tree.getByRole("treeitem", { name: agentRowName("Bo", "lead", "stopped") }),
   ).toBeVisible();
 });
 
-test("an empty hierarchy says so", async ({ page }) => {
+test("an office with no CEO and no team shows its agents without a role, not the empty state", async ({
+  page,
+}) => {
   await openOffice(page, {
     agents: [agent({ id: "agent-float", name: "Dee", status: "stopped" })],
-    hierarchy: { ceo: null, teams: [], unassigned: [] },
+    hierarchy: {
+      ceo: null,
+      teams: [],
+      unassigned: [{ id: "agent-float", role: null }],
+    },
   });
 
+  const tree = page.getByRole("tree", { name: "Organization" });
   await expect(
-    page.getByText("The office has no CEO and no team."),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Dee", "no role", "stopped"),
+    }),
   ).toBeVisible();
+  await expect(page.getByText("The office is empty")).toHaveCount(0);
 });
 
 test("agents without a role sit in their own group", async ({ page }) => {
@@ -172,65 +216,69 @@ test("agents without a role sit in their own group", async ({ page }) => {
     },
   });
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   await expect(
-    tree.getByRole("treeitem", { name: "Outside the hierarchy, 1 agent" }),
+    tree.getByRole("treeitem", { name: "Group No team, 1 agent" }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "Dee, no role, stopped" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Dee", "no role", "stopped"),
+    }),
   ).toBeVisible();
 });
 
 test("Arrow keys walk the tree and Enter opens the agent", async ({ page }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  const first = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const first = tree.getByRole("treeitem", {
+    name: agentRowName("Ada", "CEO", "working"),
+  });
   await first.focus();
   await expect(first).toBeFocused();
 
   await page.keyboard.press("ArrowDown");
+  const project = tree.getByRole("treeitem", {
+    name: "Project Site, 3 agents, 1 running",
+  });
+  await expect(project).toBeFocused();
+
+  await page.keyboard.press("ArrowDown");
   const team = tree.getByRole("treeitem", {
-    name: "Team Backend, project Site, 2 members",
+    name: "Team Backend, 3 agents, 1 running",
   });
   await expect(team).toBeFocused();
 
-  // The tree starts open, so Right moves into the branch's first child.
-  await page.keyboard.press("ArrowRight");
-  const lead = tree.getByRole("treeitem", { name: "Bo, team lead, stopped" });
-  await expect(lead).toBeFocused();
-
-  await page.keyboard.press("ArrowRight");
-  await expect(
-    tree.getByRole("treeitem", { name: "Cy, member, waiting for input" }),
-  ).toBeFocused();
-
-  // Left on a leaf moves to its parent; Left on an open branch folds it.
-  await page.keyboard.press("ArrowLeft");
-  await expect(lead).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await expect(lead).toHaveAttribute("aria-expanded", "false");
-
-  // The branch is folded: its members are gone from the walk.
   await page.keyboard.press("ArrowDown");
-  const web = tree.getByRole("treeitem", { name: "Team Web, 2 members" });
-  await expect(web).toBeFocused();
+  const lead = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "stopped"),
+  });
+  await expect(lead).toBeFocused();
 
-  // Left folds the open branch in place.
+  await page.keyboard.press("ArrowDown");
+  const cy = tree.getByRole("treeitem", {
+    name: agentRowName("Cy", "member", "waiting for input"),
+  });
+  await expect(cy).toBeFocused();
+
+  // Left on team Backend folds it.
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowLeft");
-  await expect(web).toHaveAttribute("aria-expanded", "false");
+  await expect(team).toHaveAttribute("aria-expanded", "false");
+  await expect(lead).toHaveCount(0);
 
-  // Right unfolds it and keeps the focus.
+  // Right expands it and keeps the focus.
   await page.keyboard.press("ArrowRight");
-  await expect(web).toBeFocused();
-  await expect(web).toHaveAttribute("aria-expanded", "true");
+  await expect(team).toBeFocused();
+  await expect(team).toHaveAttribute("aria-expanded", "true");
+  await expect(lead).toBeVisible();
 
-  // Enter on an agent selects it, and the Agents view shows its details.
-  await page.keyboard.press("ArrowRight");
+  // Enter on an agent opens it.
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await openView(page, "Agents");
   await expect(
-    page.getByRole("heading", { name: "El", exact: true }),
+    page.getByRole("heading", { name: /Bo/, exact: true }),
   ).toBeVisible();
 
   await expectNoSeriousViolations(page);
@@ -241,17 +289,19 @@ test("Home and End jump to the first and last visible rows", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   await tree.getByRole("treeitem").first().focus();
   await page.keyboard.press("End");
 
   await expect(
-    tree.getByRole("treeitem", { name: "Gus, member, working" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Gus", "member", "working"),
+    }),
   ).toBeFocused();
 
   await page.keyboard.press("Home");
   await expect(
-    tree.getByRole("treeitem", { name: "Ada, CEO, working" }),
+    tree.getByRole("treeitem", { name: agentRowName("Ada", "CEO", "working") }),
   ).toBeFocused();
 });
 
@@ -260,20 +310,23 @@ test("a collapsed branch hides its members until it is expanded again", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   const team = tree.getByRole("treeitem", {
-    name: "Team Backend, project Site, 2 members",
+    name: "Team Backend, 3 agents, 1 running",
   });
-  await team.click();
+  await team.focus();
+  await page.keyboard.press("Enter");
   await expect(team).toHaveAttribute("aria-expanded", "false");
   await expect(
-    tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }),
+    tree.getByRole("treeitem", { name: agentRowName("Bo", "lead", "stopped") }),
   ).toHaveCount(0);
 
-  await team.click();
+  await page.keyboard.press("Enter");
   await expect(team).toHaveAttribute("aria-expanded", "true");
   await expect(
-    tree.getByRole("treeitem", { name: "Cy, member, waiting for input" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Cy", "member", "waiting for input"),
+    }),
   ).toBeVisible();
 });
 
@@ -293,18 +346,18 @@ test("a failed tree read shows the failure, and Try again loads the tree", async
     },
   });
   await page.goto("/");
-  await openView(page, "Agents");
-  await openView(page, "Team");
+  await openView(page, "Organization");
 
-  await expect(page.getByText("The hierarchy did not load.")).toBeVisible();
+  await expect(page.getByText("The office did not load.")).toBeVisible();
+  await expect(page.getByRole("tree", { name: "Organization" })).toHaveCount(0);
   await expect(page.getByText("the tree read broke")).toBeVisible();
 
   await page.getByRole("button", { name: "Try again" }).click();
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   await expect(tree).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "Ada, CEO, working" }),
+    tree.getByRole("treeitem", { name: agentRowName("Ada", "CEO", "working") }),
   ).toBeVisible();
 });
 
@@ -343,43 +396,55 @@ test("deleting the active row from elsewhere leaves outside focus alone", async 
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  const ceoRow = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const ceoRow = tree.getByRole("treeitem", {
+    name: agentRowName("Ada", "CEO", "working"),
+  });
   await ceoRow.click();
 
   // The user then moves on to the navigation, say to open another view.
-  const agentsButton = navigationRow(page, "Agents");
+  const agentsButton = navigationRow(page, "Organization");
   await agentsButton.focus();
   await expect(agentsButton).toBeFocused();
 
   // Another client deletes the CEO; the teams remain, so a first row exists.
   await deleteCeo(page);
 
-  const teamRow = tree.getByRole("treeitem", {
-    name: "Team Backend, project Site, 2 members",
+  const projectRow = tree.getByRole("treeitem", {
+    name: "Project Site, 3 agents, 1 running",
   });
-  await expect(teamRow).toBeVisible();
+  await expect(projectRow).toBeVisible();
   await expect(agentsButton).toBeFocused();
 });
 
-test("deleting the focused row hands focus back to the tree's first row", async ({
+test("deleting the focused team row from elsewhere hands focus to the next row of the tree", async ({
   page,
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  const ceoRow = tree.getByRole("treeitem", { name: "Ada, CEO, working" });
-  await ceoRow.focus();
-  await expect(ceoRow).toBeFocused();
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const webRow = tree.getByRole("treeitem", { name: /^Team Web,/ });
+  await webRow.focus();
+  await expect(webRow).toBeFocused();
 
-  // Another client deletes the CEO while the row holds keyboard focus.
-  await deleteCeo(page);
+  const keysBefore = await tree
+    .getByRole("treeitem")
+    .evaluateAll((items) =>
+      items.map((item) => item.getAttribute("data-row-key")),
+    );
+  const webKey = await webRow.getAttribute("data-row-key");
+  const nextKey = keysBefore[keysBefore.indexOf(webKey) + 1];
+  expect(nextKey).toBeDefined();
 
-  const teamRow = tree.getByRole("treeitem", {
-    name: "Team Backend, project Site, 2 members",
-  });
-  await expect(teamRow).toBeVisible();
-  await expect(teamRow).toBeFocused();
+  // Another window deletes the team while its row holds keyboard focus.
+  await page.evaluate(() => window.__mockCore.deleteTeamElsewhere("team-web"));
+
+  await expect(webRow).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.activeElement?.getAttribute("data-row-key")),
+    )
+    .toBe(nextKey);
 });
 
 /** The tree the mock holds once another client moves Cy from Backend to Web. */
@@ -442,9 +507,9 @@ test("a moved focused row keeps focus, and its later delete leaves outside focus
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   const cyRow = tree.getByRole("treeitem", {
-    name: "Cy, member, waiting for input",
+    name: agentRowName("Cy", "member", "waiting for input"),
   });
   await cyRow.focus();
   await expect(cyRow).toBeFocused();
@@ -464,7 +529,7 @@ test("a moved focused row keeps focus, and its later delete leaves outside focus
   await expect(cyRow).toBeFocused();
 
   // The user then moves on to the navigation, say to open another view.
-  const agentsButton = navigationRow(page, "Agents");
+  const agentsButton = navigationRow(page, "Organization");
   await agentsButton.focus();
   await expect(agentsButton).toBeFocused();
 
@@ -486,9 +551,9 @@ test("tabbing out of the tree keeps a later row delete from stealing focus", asy
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   const cyRow = tree.getByRole("treeitem", {
-    name: "Cy, member, waiting for input",
+    name: agentRowName("Cy", "member", "waiting for input"),
   });
   await cyRow.focus();
   await expect(cyRow).toBeFocused();
@@ -517,11 +582,15 @@ test("tabbing out of the tree keeps a later row delete from stealing focus", asy
 test("a hierarchy.changed event re-renders the tree", async ({ page }) => {
   await openOffice(page, {
     agents: [agent()],
-    hierarchy: { ceo: null, teams: [], unassigned: [] },
+    hierarchy: {
+      ceo: null,
+      teams: [],
+      unassigned: [{ id: "agent-ceo", role: null }],
+    },
   });
 
   await expect(
-    page.getByText("The office has no CEO and no team."),
+    page.getByRole("treeitem", { name: "Group No team, 1 agent" }),
   ).toBeVisible();
 
   // Another client created a CEO: the mock now holds it, and the event
@@ -540,8 +609,8 @@ test("a hierarchy.changed event re-renders the tree", async ({ page }) => {
 
   await expect(
     page
-      .getByRole("tree", { name: "Team" })
-      .getByRole("treeitem", { name: "Ada, CEO, working" }),
+      .getByRole("tree", { name: "Organization" })
+      .getByRole("treeitem", { name: agentRowName("Ada", "CEO", "working") }),
   ).toBeVisible();
 });
 
@@ -550,9 +619,11 @@ test("a status event updates the tree name without a reload", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   await expect(
-    tree.getByRole("treeitem", { name: "Fay, member, stopped" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Fay", "member", "stopped"),
+    }),
   ).toBeVisible();
 
   await page.evaluate(() =>
@@ -564,7 +635,9 @@ test("a status event updates the tree name without a reload", async ({
   );
 
   await expect(
-    tree.getByRole("treeitem", { name: "Fay, member, working" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Fay", "member", "working"),
+    }),
   ).toBeVisible();
   await expectNoSeriousViolations(page);
 });
@@ -584,7 +657,14 @@ async function sentRequestKinds(page: Page): Promise<string[]> {
 }
 
 async function pressOn(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name, exact: true }).focus();
+  const headerButton = page
+    .locator("header")
+    .getByRole("button", { name, exact: true });
+  if ((await headerButton.count()) > 0) {
+    await headerButton.focus();
+  } else {
+    await page.getByRole("button", { name, exact: true }).focus();
+  }
   await page.keyboard.press("Enter");
 }
 
@@ -593,7 +673,7 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
 }) => {
   await openOffice(page, EMPTY_OFFICE_SEED);
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
 
   // 1. The CEO, from the empty office's own create actions.
   await pressOn(page, "Create CEO");
@@ -612,14 +692,16 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  const ceoRow = tree.getByRole("treeitem", { name: "Ada, CEO, stopped" });
+  const ceoRow = tree.getByRole("treeitem", {
+    name: agentRowName("Ada", "CEO", "stopped"),
+  });
   await expect(ceoRow).toBeVisible();
 
-  // 2. Two teams with a lead each, one request per team (FR-002). The CEO
-  // row is the active one, so the toolbar offers the team lead.
-  await ceoRow.click();
+  // 2. Two teams with a lead each, one request per team (FR-002).
+  // Using row menu or header buttons.
+  await page.getByRole("button", { name: "New team" }).focus();
   for (const teamName of ["Backend", "Web"]) {
-    await pressOn(page, "Create team lead");
+    await pressOn(page, "New team");
     await expect(page.getByRole("dialog", { name: "New team" })).toBeVisible();
     await expect(page.getByLabel("Team name")).toBeFocused();
     await page.keyboard.type(teamName);
@@ -636,42 +718,26 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
   await expect(
-    tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }),
+    tree.getByRole("treeitem", { name: agentRowName("Bo", "lead", "stopped") }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "El, team lead, stopped" }),
+    tree.getByRole("treeitem", { name: agentRowName("El", "lead", "stopped") }),
   ).toBeVisible();
 
-  // 3. Two members under each lead. Selecting a lead row moves the place,
-  // so the member dialog names the lead it sits under.
+  // 3. Two members under each team using row menus.
   const members = [
-    {
-      name: "Cy",
-      leadRow: "Bo, team lead, stopped",
-      leadId: null as string | null,
-    },
-    {
-      name: "Dee",
-      leadRow: "Bo, team lead, stopped",
-      leadId: null as string | null,
-    },
-    {
-      name: "Fay",
-      leadRow: "El, team lead, stopped",
-      leadId: null as string | null,
-    },
-    {
-      name: "Gus",
-      leadRow: "El, team lead, stopped",
-      leadId: null as string | null,
-    },
+    { name: "Cy", teamName: /^Team Backend/ },
+    { name: "Dee", teamName: /^Team Backend/ },
+    { name: "Fay", teamName: /^Team Web/ },
+    { name: "Gus", teamName: /^Team Web/ },
   ];
   for (const member of members) {
-    await tree.getByRole("treeitem", { name: member.leadRow }).focus();
-    await page.keyboard.press("Enter");
-    await pressOn(page, "Create member");
+    const tRow = tree.getByRole("treeitem", { name: member.teamName });
+    await tRow.focus();
+    await page.keyboard.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "New member" }).click();
     await expect(
-      page.getByRole("dialog", { name: "New member" }),
+      page.getByRole("dialog", { name: /New member/ }),
     ).toBeVisible();
     await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
     await page.keyboard.type(member.name);
@@ -685,30 +751,29 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
     await expect(page.getByRole("dialog")).toHaveCount(0);
   }
 
-  // The company stands: the CEO, two teams with a lead each, two members
-  // per team, under their correct parents.
+  // The company stands
   await expect(
-    tree.getByRole("treeitem", { name: "Team Backend, 2 members" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Cy", "member", "stopped"),
+    }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "Cy, member, stopped" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Dee", "member", "stopped"),
+    }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "Dee, member, stopped" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Fay", "member", "stopped"),
+    }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "Team Web, 2 members" }),
-  ).toBeVisible();
-  await expect(
-    tree.getByRole("treeitem", { name: "Fay, member, stopped" }),
-  ).toBeVisible();
-  await expect(
-    tree.getByRole("treeitem", { name: "Gus, member, stopped" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Gus", "member", "stopped"),
+    }),
   ).toBeVisible();
   await expect(ceoRow).toBeVisible();
 
-  // The member requests carried the lead as the parent (FR-001): the two
-  // Backend members name one lead and the two Web members another.
   const calls = await page.evaluate(() => window.__mockCore.calls);
   const memberRoles = calls
     .filter(
@@ -723,7 +788,6 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
         (call.args.fields as { role: { parent_agent_id: string } }).role
           .parent_agent_id,
     );
-  // Cy and Dee name one lead, Fay and Gus another (SC-002: correct parents).
   expect(memberRoles).toHaveLength(4);
   expect(memberRoles[0]).toBe(memberRoles[1]);
   expect(memberRoles[2]).toBe(memberRoles[3]);
@@ -737,12 +801,14 @@ test("the delete confirmation states the counted descendants and cancel deletes 
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  const boRow = tree.getByRole("treeitem", { name: "Bo, team lead, stopped" });
-  await boRow.click();
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const boRow = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "stopped"),
+  });
+  await boRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Delete" }).click();
 
-  // The lead has 2 members, so the question counts 3 agents in all.
-  await pressOn(page, "Delete Bo");
   const dialog = page.getByRole("dialog", { name: "Delete Bo?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("2 agents below Bo");
@@ -752,9 +818,9 @@ test("the delete confirmation states the counted descendants and cancel deletes 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   for (const name of [
-    "Bo, team lead, stopped",
-    "Cy, member, waiting for input",
-    "Dee, member, exited",
+    agentRowName("Bo", "lead", "stopped"),
+    agentRowName("Cy", "member", "waiting for input"),
+    agentRowName("Dee", "member", "exited"),
   ]) {
     await expect(tree.getByRole("treeitem", { name })).toBeVisible();
   }
@@ -772,11 +838,14 @@ test("a confirmed lead delete removes the lead and its 2 members", async ({
 }) => {
   await openCompany(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  const boRow = tree.getByRole("treeitem", { name: "Bo, team lead, stopped" });
-  await boRow.click();
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const boRow = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "stopped"),
+  });
+  await boRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Delete" }).click();
 
-  await pressOn(page, "Delete Bo");
   await page
     .getByRole("dialog", { name: "Delete Bo?" })
     .getByRole("button", { name: "Delete agent" })
@@ -785,21 +854,20 @@ test("a confirmed lead delete removes the lead and its 2 members", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(boRow).toHaveCount(0);
   await expect(
-    tree.getByRole("treeitem", { name: "Cy, member, waiting for input" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Cy", "member", "waiting for input"),
+    }),
   ).toHaveCount(0);
   await expect(
-    tree.getByRole("treeitem", { name: "Dee, member, exited" }),
-  ).toHaveCount(0);
-  // The team went with its lead: the tree lists a team only while its lead
-  // row exists (SC-005 counts the agents, not the teams).
-  await expect(
-    tree.getByRole("treeitem", { name: /Team Backend/ }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Dee", "member", "exited"),
+    }),
   ).toHaveCount(0);
   await expect(
-    tree.getByRole("treeitem", { name: "Ada, CEO, working" }),
+    tree.getByRole("treeitem", { name: agentRowName("Ada", "CEO", "working") }),
   ).toBeVisible();
   await expect(
-    tree.getByRole("treeitem", { name: "El, team lead, working" }),
+    tree.getByRole("treeitem", { name: agentRowName("El", "lead", "working") }),
   ).toBeVisible();
 
   const deletes = await page.evaluate(() => window.__mockCore.calls);
@@ -817,19 +885,21 @@ test("a confirmed lead delete removes the lead and its 2 members", async ({
 test("the stop confirmation offers only-this-agent and with-descendants choices", async ({
   page,
 }) => {
-  await openCompany(page);
+  await openCompanyWithRunningBo(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const boRow = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "working"),
+  });
+  await boRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Stop" }).click();
 
-  await pressOn(page, "Stop Bo");
   const dialog = page.getByRole("dialog", { name: "Stop Bo?" });
   await expect(dialog).toBeVisible();
-  // Both outcomes are named in plain words, and only-this-agent is the
-  // default. The radios sit in a named group: the legend is the question.
   await expect(dialog).toContainText("Only Bo stops");
   await expect(dialog).toContainText("2 agents below Bo keep running");
-  await expect(dialog).toContainText("The agents below stop in the same");
+  await expect(dialog).toContainText("To stop them too in the same action");
   const choices = dialog.getByRole("group", { name: "Stop Bo?" });
   await expect(
     choices.getByRole("radio", { name: /Stop only Bo/ }),
@@ -852,12 +922,16 @@ test("the stop confirmation offers only-this-agent and with-descendants choices"
 test("a confirmed only-this-agent stop sends include_descendants false", async ({
   page,
 }) => {
-  await openCompany(page);
+  await openCompanyWithRunningBo(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const boRow = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "working"),
+  });
+  await boRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Stop" }).click();
 
-  await pressOn(page, "Stop Bo");
   await page
     .getByRole("dialog", { name: "Stop Bo?" })
     .getByRole("button", { name: "Stop only Bo" })
@@ -873,21 +947,26 @@ test("a confirmed only-this-agent stop sends include_descendants false", async (
     agent_id: "agent-lead-bo",
     include_descendants: false,
   });
-  // The members keep running.
   await expect(
-    tree.getByRole("treeitem", { name: "Cy, member, waiting for input" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Cy", "member", "waiting for input"),
+    }),
   ).toBeVisible();
 });
 
 test("a confirmed stop with descendants sends include_descendants", async ({
   page,
 }) => {
-  await openCompany(page);
+  await openCompanyWithRunningBo(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const boRow = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "working"),
+  });
+  await boRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Stop" }).click();
 
-  await pressOn(page, "Stop Bo");
   const dialog = page.getByRole("dialog", { name: "Stop Bo?" });
   await dialog.getByRole("radio", { name: /Stop Bo and 2 agents/ }).check();
   await dialog.getByRole("button", { name: "Stop Bo and 2 agents" }).click();
@@ -904,49 +983,37 @@ test("a confirmed stop with descendants sends include_descendants", async ({
   });
 });
 
-test("the create actions list only the roles the place allows (FR-003)", async ({
+test("a row menu offers only the create actions its place allows (FR-003)", async ({
   page,
 }) => {
   await openCompany(page);
 
-  // With a CEO, no second CEO is offered; the tree offers no toolbar role
-  // while the CEO row is not the active one.
-  await expect(page.getByRole("button", { name: "Create CEO" })).toHaveCount(0);
-
-  // The office without a CEO offers the CEO again.
-  await openOffice(page, {
-    agents: [],
-    hierarchy: { ceo: null, teams: [], unassigned: [] },
-  });
-  await pressOn(page, "Create CEO");
-  await expect(page.getByRole("dialog", { name: "New CEO" })).toBeVisible();
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const team = tree.getByRole("treeitem", { name: /^Team Backend,/ });
+  await team.focus();
+  await page.keyboard.press("Shift+F10");
+  const teamMenu = page.getByRole("menu", { name: "Actions for team Backend" });
+  await expect(
+    teamMenu.getByRole("menuitem", { name: "New member" }),
+  ).toBeVisible();
+  await expect(
+    teamMenu.getByRole("menuitem", { name: "New team" }),
+  ).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  // An office without a CEO but with a team offers a member once the lead's
-  // row is the active one.
-  await openOffice(page, {
-    agents: [agent({ id: "agent-lead-bo", name: "Bo", status: "stopped" })],
-    hierarchy: {
-      ceo: null,
-      teams: [
-        {
-          id: "team-backend",
-          name: "Backend",
-          project_id: null,
-          created_at: 1,
-          lead: { id: "agent-lead-bo", role: "lead" },
-          members: [],
-        },
-      ],
-      unassigned: [],
-    },
+  const project = tree.getByRole("treeitem", { name: /^Project Site,/ });
+  await project.focus();
+  await page.keyboard.press("Shift+F10");
+  const projectMenu = page.getByRole("menu", {
+    name: "Actions for project Site",
   });
-  await page
-    .getByRole("tree", { name: "Team" })
-    .getByRole("treeitem", { name: "Bo, team lead, stopped" })
-    .click();
-  await pressOn(page, "Create member");
-  await expect(page.getByRole("dialog", { name: "New member" })).toBeVisible();
+  await expect(
+    projectMenu.getByRole("menuitem", { name: "New team" }),
+  ).toBeVisible();
+  await expect(
+    projectMenu.getByRole("menuitem", { name: "New member" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("a refused create shows the server's refusal text (FR-003)", async ({
@@ -964,8 +1031,6 @@ test("a refused create shows the server's refusal text (FR-003)", async ({
     },
   });
 
-  // The office offers the CEO; the server refuses because another client
-  // took the top while the dialog was open.
   await pressOn(page, "Create CEO");
   await expect(page.getByRole("dialog", { name: "New CEO" })).toBeVisible();
   await page.keyboard.type("Bo");
@@ -980,7 +1045,6 @@ test("a refused create shows the server's refusal text (FR-003)", async ({
   await expect(page.getByRole("alert")).toContainText(
     "invalid: the office already has a CEO: Chief",
   );
-  // The dialog stays open, so the user can correct or cancel.
   await expect(page.getByRole("dialog", { name: "New CEO" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -994,8 +1058,8 @@ test("Delete in the agent region's Details asks with the descendant count (0002/
 }) => {
   await openCompany(page);
   await page
-    .getByRole("tree", { name: "Team" })
-    .getByRole("treeitem", { name: "Bo, team lead, stopped" })
+    .getByRole("tree", { name: "Organization" })
+    .getByRole("treeitem", { name: agentRowName("Bo", "lead", "stopped") })
     .click();
   await agentRegion(page).getByRole("tab", { name: "Details" }).click();
 
@@ -1023,8 +1087,8 @@ test("Stop in the agent header offers to stop the descendants too (0002/FR-007)"
 }) => {
   await openCompany(page);
   await page
-    .getByRole("tree", { name: "Team" })
-    .getByRole("treeitem", { name: "El, team lead, working" })
+    .getByRole("tree", { name: "Organization" })
+    .getByRole("treeitem", { name: agentRowName("El", "lead", "working") })
     .click();
 
   await agentRegion(page).getByRole("button", { name: "Stop agent" }).click();
@@ -1050,8 +1114,8 @@ test("Stop in the agent header of an agent without descendants keeps the plain c
 }) => {
   await openCompany(page);
   await page
-    .getByRole("tree", { name: "Team" })
-    .getByRole("treeitem", { name: "Gus, member, working" })
+    .getByRole("tree", { name: "Organization" })
+    .getByRole("treeitem", { name: agentRowName("Gus", "member", "working") })
     .click();
 
   await agentRegion(page).getByRole("button", { name: "Stop agent" }).click();
@@ -1091,9 +1155,13 @@ test("a stale counted delete shows the server's recount refusal", async ({
     },
   });
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
-  await pressOn(page, "Delete Bo");
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const boRow = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "stopped"),
+  });
+  await boRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page
     .getByRole("dialog", { name: "Delete Bo?" })
     .getByRole("button", { name: "Delete agent" })
@@ -1102,9 +1170,8 @@ test("a stale counted delete shows the server's recount refusal", async ({
   await expect(page.getByRole("alert")).toContainText(
     "the confirmation counted 2 descendants, but there are 3",
   );
-  // Nothing was deleted; the tree stands.
   await expect(
-    tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }),
+    tree.getByRole("treeitem", { name: agentRowName("Bo", "lead", "stopped") }),
   ).toBeVisible();
 });
 
@@ -1168,24 +1235,28 @@ async function changeTreeFromElsewhere(
   }, tree);
 }
 
-test("an unrelated tree change keeps the refusal of the agent it is about", async ({
+test("tree changes from elsewhere keep the refusal notice of the agent it is about", async ({
   page,
 }) => {
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
   const REFUSAL = "conflict: the agent is stopping somewhere else";
 
   // Bo's stop refuses, and the message shows under the tree.
   await openOffice(page, {
-    agents: COMPANY_AGENTS,
+    agents: COMPANY_AGENTS.map((a) =>
+      a.id === "agent-lead-bo" ? { ...a, status: "working" } : a,
+    ),
     hierarchy: COMPANY_TREE,
     refusals: { "agent.stop": { code: "conflict", message: REFUSAL } },
   });
-  await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
-  await pressOn(page, "Stop Bo");
-  await page
-    .getByRole("dialog", { name: "Stop Bo?" })
-    .getByRole("button", { name: "Stop only Bo" })
-    .click();
+  const boRow = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "working"),
+  });
+  await boRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Stop" }).click();
+  const dialog = page.getByRole("dialog", { name: "Stop Bo?" });
+  await dialog.getByRole("button", { name: "Stop only Bo" }).click();
   await expect(page.getByRole("alert")).toContainText(REFUSAL);
 
   // Another client's change to a different agent reloads the tree; the
@@ -1193,9 +1264,11 @@ test("an unrelated tree change keeps the refusal of the agent it is about", asyn
   await changeTreeFromElsewhere(page, TREE_WITHOUT_BO_MEMBERS);
   await expect(page.getByRole("alert")).toContainText(REFUSAL);
 
-  // Bo leaves the tree; the refusal no longer describes the tree and goes.
+  // Bo loses his role but stays in the tree, so the refusal still
+  // describes him.
   await changeTreeFromElsewhere(page, TREE_WITHOUT_BO);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(boRow).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText(REFUSAL);
 });
 
 test("the create flows run with the keyboard alone and axe stays clean", async ({
@@ -1203,7 +1276,7 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
 }) => {
   await openOffice(page, EMPTY_OFFICE_SEED);
 
-  const tree = page.getByRole("tree", { name: "Team" });
+  const tree = page.getByRole("tree", { name: "Organization" });
 
   // CEO by keyboard.
   await pressOn(page, "Create CEO");
@@ -1219,18 +1292,11 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
-    tree.getByRole("treeitem", { name: "Ada, CEO, stopped" }),
+    tree.getByRole("treeitem", { name: agentRowName("Ada", "CEO", "stopped") }),
   ).toBeVisible();
 
-  // Team with its lead by keyboard: the CEO row active, Shift+Tab back to
-  // the toolbar above the tree, and the team lead's dialog is the team
-  // dialog (FR-002).
-  await tree.getByRole("treeitem", { name: "Ada, CEO, stopped" }).focus();
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Shift+Tab");
-  await expect(
-    page.getByRole("button", { name: "Create team lead" }),
-  ).toBeFocused();
+  // Team with its lead by keyboard
+  await page.getByRole("button", { name: "New team" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "New team" })).toBeVisible();
   await expect(page.getByLabel("Team name")).toBeFocused();
@@ -1245,15 +1311,14 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // Member under the lead by keyboard: the lead row active, Shift+Tab back
-  // to the toolbar above the tree, Enter on the create action.
-  await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).focus();
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Shift+Tab");
-  await expect(
-    page.getByRole("button", { name: "Create member" }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
+  // Member under the team by keyboard via row menu
+  const teamRow = tree.getByRole("treeitem", {
+    name: /^Team Backend/,
+  });
+  await teamRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "New member" }).click();
+  await expect(page.getByRole("dialog", { name: /New member/ })).toBeVisible();
   await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
   await page.keyboard.type("Cy");
   await page.keyboard.press("Tab");
@@ -1265,7 +1330,9 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
-    tree.getByRole("treeitem", { name: "Cy, member, stopped" }),
+    tree.getByRole("treeitem", {
+      name: agentRowName("Cy", "member", "stopped"),
+    }),
   ).toBeVisible();
 
   await expectNoSeriousViolations(page);
@@ -1274,19 +1341,25 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
 test("the stop and delete confirmations run axe clean while open", async ({
   page,
 }) => {
-  await openCompany(page);
+  await openCompanyWithRunningBo(page);
 
-  const tree = page.getByRole("tree", { name: "Team" });
-  await tree.getByRole("treeitem", { name: "Bo, team lead, stopped" }).click();
+  const tree = page.getByRole("tree", { name: "Organization" });
+  const boRow = tree.getByRole("treeitem", {
+    name: agentRowName("Bo", "lead", "working"),
+  });
+  await boRow.focus();
 
   // The two-choice stop confirmation.
-  await pressOn(page, "Stop Bo");
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Stop" }).click();
   await expect(page.getByRole("dialog", { name: "Stop Bo?" })).toBeVisible();
   await expectNoSeriousViolations(page);
   await page.keyboard.press("Escape");
 
   // The counted delete confirmation.
-  await pressOn(page, "Delete Bo");
+  await boRow.focus();
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await expect(page.getByRole("dialog", { name: "Delete Bo?" })).toBeVisible();
   await expectNoSeriousViolations(page);
   await page.keyboard.press("Escape");

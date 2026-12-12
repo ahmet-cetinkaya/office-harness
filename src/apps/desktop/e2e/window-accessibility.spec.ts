@@ -18,6 +18,7 @@ import {
   ITEM_UPDATE_BUDGET_MS,
   officeScene,
   openWindow,
+  organizationTree,
   shortList,
   terminalInput,
 } from "./support/window-fixtures";
@@ -45,15 +46,15 @@ const WIDTHS = [
 ];
 const VIEWS = [
   "Office",
-  "Agents",
+  "Organization",
   "Needs you",
   "Tasks",
-  "Team",
   "Templates",
   "Temps",
   "Schedules",
   "Notifications",
   "Settings",
+  "About",
 ];
 // What xterm writes for each of the 7 keys of SC-003.
 const TERMINAL_KEYS: Record<string, string> = {
@@ -87,9 +88,7 @@ interface Trial {
 const desk = (page: Page, id: string): Locator =>
   officeScene(page).locator(`button[data-agent-id="${id}"]`);
 const row = (page: Page, id: string): Locator =>
-  page
-    .getByRole("region", { name: "Agents" })
-    .locator(`[data-agent-id="${id}"]`);
+  organizationTree(page).locator(`[data-agent-id="${id}"]`);
 const separator = (page: Page): Locator =>
   page.getByRole("separator", { name: "Agent region width" });
 
@@ -220,7 +219,7 @@ for (const scheme of SCHEMES) {
         ...NEEDS_YOU.map(([id]) => ({
           id,
           open: async () => {
-            await openView(page, "Agents");
+            await openView(page, "Organization");
             await row(page, id).click();
           },
           origin: () => row(page, id),
@@ -252,7 +251,7 @@ for (const scheme of SCHEMES) {
       // The desk that opened the agent is gone from view: the row takes focus.
       await openFresh(page);
       await desk(page, "agent-ada").click();
-      await openView(page, "Agents");
+      await openView(page, "Organization");
       await terminalInput(page, "Ada").focus();
       await page.keyboard.press(FOCUS_SHORTCUT);
       await expect(row(page, "agent-ada")).toBeFocused();

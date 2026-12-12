@@ -8,10 +8,11 @@
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
   import { taskRowText, type Agent } from "../../agent";
   import {
+    HIERARCHY_REFUSAL_LEAD,
+    type HierarchyController,
     INITIAL_HIERARCHY,
     roleText,
     SubtreeActionDialog,
-    type HierarchyController,
     type SubtreeActionResult,
   } from "../../hierarchy";
   import { INITIAL_HOLD, type HoldSnapshot } from "../../hold";
@@ -246,10 +247,23 @@
         } else {
           focusedKey = next;
         }
+      } else if (left !== null && hasTreeFocus) {
+        void keepFocusOnMovedRow(left);
       }
       previousRows = current;
     });
   });
+
+  // A browser drops focus from a row whose element moves to a new place in
+  // the tree; the row keeps it there (FR-008).
+  async function keepFocusOnMovedRow(key: string): Promise<void> {
+    await tick();
+    const element = rowElement(key);
+    const hasDroppedFocus =
+      document.activeElement === null ||
+      document.activeElement === document.body;
+    if (element !== null && hasDroppedFocus) element.focus();
+  }
 
   function expandAncestorsOf(key: string): void {
     let ancestor = parentByKey.get(key) ?? null;
@@ -442,9 +456,9 @@
   function finishAgentQuestion(result: SubtreeActionResult): void {
     if (!result.asksAgain) closeAgentQuestion();
     if (result.refusal !== null) {
-      controller.showNotice("The request was refused.", result.refusal);
+      controller.showNotice(HIERARCHY_REFUSAL_LEAD, result.refusal);
     } else if (result.deleteResult !== null) {
-      onannounce(result.deleteResult);
+      showPlaceResult(result.deleteResult);
     }
   }
 
@@ -671,6 +685,21 @@
           variant="secondary"
           size="compact"
           onclick={() => void controller.load()}
+        >
+          Try again
+        </Button>
+      </div>
+    {:else if treeSnapshot.phase === "failed"}
+      <!-- Without the tree every agent would show without its place. -->
+      <FailureMessage
+        lead="The office did not load."
+        message={treeSnapshot.failure ?? ""}
+      />
+      <div>
+        <Button
+          variant="secondary"
+          size="compact"
+          onclick={() => void hierarchy.load()}
         >
           Try again
         </Button>

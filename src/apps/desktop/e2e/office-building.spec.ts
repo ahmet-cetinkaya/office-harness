@@ -27,6 +27,7 @@ import {
   item,
   officeScene,
   openWindow,
+  organizationTree,
   projectSwitcher,
   SECOND_MS,
 } from "./support/window-fixtures";
@@ -72,12 +73,11 @@ const deskIdsIn = (floor: ReturnType<typeof floorOf>): Promise<string[]> =>
       desks.map((desk) => desk.getAttribute("data-agent-id") ?? ""),
     );
 
-/** The names of the agents in the order of the Agents view. */
+/** The names of the agents in the order of the Organization view. */
 async function agentsViewOrder(page: Page): Promise<string[]> {
-  await openView(page, "Agents");
-  const labels = await page
-    .getByRole("region", { name: "Agents" })
-    .locator("button[data-agent-id]")
+  await openView(page, "Organization");
+  const labels = await organizationTree(page)
+    .locator("[data-agent-id]")
     .evaluateAll((rows) =>
       rows.map((row) => row.getAttribute("data-agent-id") ?? ""),
     );
