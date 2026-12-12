@@ -30,6 +30,7 @@ use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
 use agent_application::queries::worktrees::{WorktreeInfoHandler, WorktreeStatusHandler};
+use agent_domain::entities::DefinitionField;
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{ProjectId, SessionId, SettingKey};
 use kernel::AgentId;
@@ -95,11 +96,15 @@ pub struct Handled {
     pub response: Response,
     pub events: Vec<Event>,
     pub disk_failure: Option<String>,
+    /// The fields that a kept `agent.update` changed; empty for every other
+    /// request and for a save that changed nothing.
+    pub changed: Vec<DefinitionField>,
 }
 
 struct Success {
     result: Value,
     events: Vec<Event>,
+    changed: Vec<DefinitionField>,
 }
 
 impl Success {
@@ -107,6 +112,7 @@ impl Success {
         Self {
             result,
             events: Vec::new(),
+            changed: Vec::new(),
         }
     }
 
@@ -187,6 +193,7 @@ impl AgentHandlers {
                 response: Response::success(id, success.result),
                 events: success.events,
                 disk_failure: None,
+                changed: success.changed,
             },
             Err(error) => Handled {
                 response: Response::failure_with_fields(
@@ -197,6 +204,7 @@ impl AgentHandlers {
                 ),
                 events: Vec::new(),
                 disk_failure: error.disk_failure,
+                changed: Vec::new(),
             },
         }
     }
@@ -482,7 +490,10 @@ impl AgentHandlers {
         if saved.changed.is_empty() {
             return Ok(success);
         }
-        Ok(success.with_event(definition_changed_event(&saved.agent)))
+        Ok(Success {
+            changed: saved.changed,
+            ..success.with_event(definition_changed_event(&saved.agent))
+        })
     }
 
     fn continue_session(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -609,10 +620,12 @@ fn subtree_outcome(
         SubtreeResult::Stopped(ids) => Ok(Success {
             result: Value::Null,
             events: ids.into_iter().map(event_of).collect(),
+            changed: Vec::new(),
         }),
         SubtreeResult::Deleted { agents, worktrees } => Ok(Success {
             result: worktree_outcome_json(&worktrees),
             events: agents.into_iter().map(event_of).collect(),
+            changed: Vec::new(),
         }),
     }
 }

@@ -2,6 +2,7 @@
 
 mod agent_board;
 mod agent_call;
+mod agent_definitions;
 mod agent_requests;
 mod agent_schedules;
 mod board_requests;

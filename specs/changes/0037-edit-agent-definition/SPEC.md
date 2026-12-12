@@ -200,4 +200,5 @@ Accessibility: every field has a label and its hint and error are read with it; 
 
 ## Deviations
 
-None yet.
+- **FR-008, secret holder:** a request counts as asking to change `command`, `working_folder`, or `project_id` when it names that field, even with the value the target already has. Reason: comparing values would let an agent test guesses about the command or folder of a secret holder. The reading is stricter than the text and matches the contract ("names").
+- **FR-008, answer to the agent:** the answer to an agent holds only the agent id, the name, and the changed field names. Reason: the full agent record would let a lead read the command, folder, task, and terminal line of a descendant through a request that changes nothing (0014/FR-003 keeps these out of the subtree view).

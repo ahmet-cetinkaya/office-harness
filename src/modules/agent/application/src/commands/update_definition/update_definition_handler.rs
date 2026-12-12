@@ -58,7 +58,8 @@ pub struct DefinitionSaved {
 }
 
 /// Changes the name, command, working folder, or project of an agent for the
-/// person (`agent.update`, 0037). One kept save writes one action record
+/// person or for an agent of its subtree (`agent.update`, 0037); the actor
+/// scope names who asked. One kept save writes one action record
 /// entry; a save that changes nothing writes none.
 #[derive(Clone)]
 pub struct UpdateDefinitionHandler {
@@ -302,21 +303,13 @@ fn locked_by_status(field: DefinitionField) -> FieldFailure {
 fn definition_detail(before: &Agent, after: &Agent, changed: &[DefinitionField]) -> String {
     let names = changed
         .iter()
-        .map(|field| record_name(*field))
+        .map(|field| field.label())
         .collect::<Vec<_>>()
         .join(FIELD_SEPARATOR);
     if changed.contains(&DefinitionField::Name) {
         format!("fields: {names}; name: {} -> {}", before.name, after.name)
     } else {
         format!("fields: {names}")
-    }
-}
-
-/// The record says `project` where the wire says `project_id`.
-fn record_name(field: DefinitionField) -> &'static str {
-    match field {
-        DefinitionField::Project => "project",
-        other => other.as_str(),
     }
 }
 

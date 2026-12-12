@@ -94,6 +94,18 @@ impl SecretGateway {
             .unwrap_or_else(|error| task_failed(id, &error))
     }
 
+    /// Whether `agent` holds a grant on any secret now (0037/FR-008). The
+    /// agent definition route asks it once per request.
+    ///
+    /// # Errors
+    /// The text of a failed read of the grants.
+    pub fn holds_grant(&self, agent: AgentId) -> Result<bool, String> {
+        self.service
+            .available(&agent)
+            .map(|secrets| !secrets.is_empty())
+            .map_err(|error| error.to_string())
+    }
+
     /// Drops the grants of agents that were deleted (FR-009). The user's
     /// `agent.delete` calls this after it ran, and the start calls it once.
     pub fn forget_deleted_agents(&self) {

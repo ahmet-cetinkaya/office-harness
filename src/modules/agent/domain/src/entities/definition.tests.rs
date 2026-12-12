@@ -357,3 +357,12 @@ fn an_empty_folder_for_an_agent_with_its_own_worktree_is_locked() {
         [(DefinitionField::WorkingFolder, DefinitionRule::Locked)]
     );
 }
+
+#[test]
+fn the_project_field_is_labeled_project_and_the_others_keep_their_wire_name() {
+    assert_eq!(DefinitionField::Project.label(), "project");
+    assert_eq!(DefinitionField::Project.as_str(), "project_id");
+    assert_eq!(DefinitionField::Command.label(), "command");
+    assert_eq!(DefinitionField::WorkingFolder.label(), "working_folder");
+    assert_eq!(DefinitionField::Name.label(), "name");
+}

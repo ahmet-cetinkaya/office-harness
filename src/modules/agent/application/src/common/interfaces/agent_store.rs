@@ -25,8 +25,6 @@ pub trait AgentStore: Send + Sync {
     /// `NotFound` when the agent does not exist.
     fn update_status(&self, id: AgentId, status: AgentStatus) -> Result<(), PortError>;
 
-    /// Stores the task text, or clears it for `None`.
-    ///
     /// Sets the status only while the stored definition version is still
     /// `version`, so a start that read the definition before a save never
     /// runs on the old values. Returns false, changing nothing, when the
@@ -48,6 +46,8 @@ pub trait AgentStore: Send + Sync {
         })
     }
 
+    /// Stores the task text, or clears it for `None`.
+    ///
     /// # Errors
     /// `NotFound` when the agent does not exist.
     fn update_task(&self, id: AgentId, task: Option<&TaskText>) -> Result<(), PortError>;

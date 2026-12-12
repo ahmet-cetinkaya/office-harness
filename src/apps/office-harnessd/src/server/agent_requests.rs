@@ -9,6 +9,7 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::Clock;
 use agent_application::common::session_launcher::SessionLauncher;
 use agent_application::common::sign_in_scope::SignInScope;
+use agent_domain::entities::DefinitionField;
 use agent_domain::value_objects::{SessionId, SettingKey};
 use agent_presentation::{AgentHandlers, Handled, REQUEST_PREFIXES};
 use audit_presentation::{ACTIONS_REQUEST, AuditHandlers};
@@ -101,6 +102,8 @@ const AGENT_PREFIX: &str = "agent.";
 pub(crate) struct Ran {
     pub response: Response,
     pub start: Option<Response>,
+    /// The fields that a kept `agent.update` changed.
+    pub changed: Vec<DefinitionField>,
 }
 
 impl From<Response> for Ran {
@@ -108,8 +111,16 @@ impl From<Response> for Ran {
         Self {
             response,
             start: None,
+            changed: Vec::new(),
         }
     }
+}
+
+/// The answer of a definition change by an agent, and the fields it kept:
+/// empty when the request kept nothing (0037/FR-008).
+pub(crate) struct DefinitionAnswered {
+    pub response: Response,
+    pub changed: Vec<DefinitionField>,
 }
 
 /// Runs the `agent.*`, `project.*`, `session.*`, and `settings.*` requests. The use cases
@@ -299,6 +310,48 @@ impl AgentGateway {
 }
 
 impl AgentGateway {
+    /// Runs an `agent.update` for `actor` on a blocking thread, through the
+    /// same `run` as the person's, so the handler builds
+    /// `agent.definition.changed`, the record entry names `actor`, and every
+    /// window hears the change. The agent route calls it after its own checks
+    /// (0037 D9).
+    pub(crate) async fn handle_as(&self, request: Request, actor: Actor) -> DefinitionAnswered {
+        let id = request.id;
+        let gateway = self.clone();
+        spawn_blocking(move || gateway.run_definition_as(&request, actor))
+            .await
+            .unwrap_or_else(|error| DefinitionAnswered {
+                response: Response::failure(
+                    id,
+                    ErrorCode::Internal,
+                    format!("the request task failed: {error}"),
+                ),
+                changed: Vec::new(),
+            })
+    }
+
+    /// Whether `agent` has an environment variable among its office
+    /// additions (0037/FR-008).
+    ///
+    /// # Errors
+    /// The text of a failed read of the additions.
+    pub(crate) fn has_environment_additions(&self, agent: AgentId) -> Result<bool, String> {
+        self.agents
+            .use_cases()
+            .get_office_additions
+            .handle(agent)
+            .map(|view| !view.record.additions.env().is_empty())
+            .map_err(|error| error.to_string())
+    }
+
+    fn run_definition_as(&self, request: &Request, actor: Actor) -> DefinitionAnswered {
+        let _scope = ActorScope::enter(actor);
+        let Ran {
+            response, changed, ..
+        } = self.run_detailed(request);
+        DefinitionAnswered { response, changed }
+    }
+
     /// The answer, and the events it causes, of one request on the
     /// blocking pool it always runs on. The agent-call gateway forwards a
     /// checked request here, so both entrances share one handler and one
@@ -355,6 +408,7 @@ impl AgentGateway {
             mut response,
             events,
             disk_failure,
+            changed,
         } = self.agents.handle(request);
         self.raise(disk_failure.as_deref());
         if request.kind == DELETE_REQUEST {
@@ -413,7 +467,11 @@ impl AgentGateway {
             self.events.publish(event);
         }
         let start = self.after_temp_request(request, &response, &deleting);
-        Ran { response, start }
+        Ran {
+            response,
+            start,
+            changed,
+        }
     }
 
     /// A temp create of the person that fails makes no agent, so the refusal

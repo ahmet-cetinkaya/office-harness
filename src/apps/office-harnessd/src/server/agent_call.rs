@@ -20,6 +20,7 @@ use tokio::task::spawn_blocking;
 use wire::{CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 
 use super::agent_board::answer_board_request;
+use super::agent_definitions::answer_definition_request;
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
@@ -47,6 +48,11 @@ const ALLOWED_REQUESTS: [&str; 10] = [
 /// path (0035). Run now and any other type stay the person's: an agent that
 /// sends one is told why, and the refusal is recorded (0025/FR-014, D15).
 const SCHEDULE_PREFIX: &str = "schedule.";
+
+/// The definition change goes to its own gateway path: the role, the
+/// subtree, the switch, the secret-holder rule, the hold, and the limit decide
+/// there (0037). It is not in `ALLOWED_REQUESTS`.
+const DEFINITION_UPDATE: &str = "agent.update";
 
 /// The board requests go to their own gateway path: the role, the hold, and
 /// the limit of board changes decide there (0030).
@@ -146,6 +152,8 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
                 _ => Refusal::NotYet,
             }
         }
+    } else if request.kind == DEFINITION_UPDATE {
+        return answer_definition_request(state, grant, request).await;
     } else if request.kind.starts_with(BOARD_PREFIX) {
         return answer_board_request(state, grant, request).await;
     } else if is_agent_schedule_request(&request.kind) {
@@ -729,7 +737,11 @@ fn worktree_info(
 
 /// Answers, logs, and journals a request whose target lies outside the
 /// caller's subtree (FR-008).
-fn refuse_outside_subtree(state: &ServerState, caller: AgentId, request: &Request) -> Response {
+pub(super) fn refuse_outside_subtree(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Response {
     let reason = format!(
         "the agent is not a descendant of {}",
         truncated(&caller.to_string(), MAX_REFUSAL_TEXT_CHARS)
@@ -792,7 +804,7 @@ async fn guard_office_request(
 /// other types apply to their target (FR-008); a create with no parent and
 /// no parent-naming role passes the caller itself, so an unplaced lead's
 /// create still reaches the role rules with the caller's own place.
-fn target_of(request: &Request, caller: AgentId) -> Result<AgentId, String> {
+pub(super) fn target_of(request: &Request, caller: AgentId) -> Result<AgentId, String> {
     if request.kind == "agent.create" {
         let requested = request
             .fields

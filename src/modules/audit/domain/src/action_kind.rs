@@ -40,8 +40,9 @@ pub enum ActionKind {
     /// schedule; the detail names the schedule, the kind, and the fields
     /// (0035).
     ScheduleChange,
-    /// The person changed the name, command, working folder, or project of
-    /// an agent; the detail names the fields, never a command (0037).
+    /// The person, or a CEO or team lead agent for its subtree, changed the
+    /// name, command, working folder, or project of an agent; the detail
+    /// names the fields, never a command (0037).
     DefinitionChange,
 }
 

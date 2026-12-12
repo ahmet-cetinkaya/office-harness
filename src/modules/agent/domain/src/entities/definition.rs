@@ -35,6 +35,16 @@ impl DefinitionField {
         }
     }
 
+    /// The name the record and the notification use: `project` for the
+    /// project field, the wire name for the others.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Project => "project",
+            other => other.as_str(),
+        }
+    }
+
     /// True for the fields that a running agent keeps (FR-003). The name
     /// changes in any status.
     #[must_use]

@@ -39,13 +39,18 @@ pub(super) fn caller_of(rows: &[TreeRow], agent: AgentId) -> Option<Caller> {
         })
 }
 
-/// The reason a caller may not use the board, or `None` for a CEO or a team
-/// lead. An agent that is not in the tree has no role.
-fn role_refusal(caller: Option<&Caller>) -> Option<&'static str> {
+/// The reason a caller may not use an agent path, or `None` for a CEO or a
+/// team lead: `member_refusal` for a member, `no_role_refusal` for an agent
+/// that is not in the tree.
+pub(super) fn role_refusal<'text>(
+    caller: Option<&Caller>,
+    member_refusal: &'text str,
+    no_role_refusal: &'text str,
+) -> Option<&'text str> {
     match caller.and_then(|caller| caller.role) {
         Some(Role::Ceo | Role::Lead) => None,
-        Some(Role::Member) => Some(MEMBER_REFUSAL),
-        None => Some(NO_ROLE_REFUSAL),
+        Some(Role::Member) => Some(member_refusal),
+        None => Some(no_role_refusal),
     }
 }
 
@@ -84,7 +89,7 @@ pub(super) async fn answer_board_request(
         Err(error) => return unreadable(state, caller_id, &request, &error.to_string()),
     };
     let caller = caller_of(&rows, caller_id);
-    if let Some(reason) = role_refusal(caller.as_ref()) {
+    if let Some(reason) = role_refusal(caller.as_ref(), MEMBER_REFUSAL, NO_ROLE_REFUSAL) {
         return refuse(state, caller_id, &request, reason.to_owned());
     }
     let requester = Requester::Agent {
@@ -153,6 +158,26 @@ pub(super) fn refuse(
     );
     journal_refusal(state, caller, &recorded);
     Response::failure(request.id, ErrorCode::Refused, reason)
+}
+
+/// The rules name their reasons in a sentence, so the record keeps more of
+/// them than of a client's text.
+const MAX_REFUSED_REASON_CHARS: usize = 200;
+
+/// Records a change that the service behind a path refused, in the words of
+/// every other refusal of an agent.
+pub(super) fn record_refused_change(
+    state: &ServerState,
+    caller: AgentId,
+    kind: &str,
+    reason: &str,
+) {
+    let recorded = format!(
+        "{}: {}",
+        truncated(kind, MAX_REFUSAL_TEXT_CHARS),
+        truncated(reason, MAX_REFUSED_REASON_CHARS)
+    );
+    journal_refusal(state, caller, &recorded);
 }
 
 pub(super) fn unreadable(

@@ -331,6 +331,25 @@ impl NotificationBridge {
         }
     }
 
+    /// Records that an agent changed the definition of `target` (0037/FR-008):
+    /// the target's id and its name now, and the text of the change as the
+    /// detail. It adds no Needs you item, because the change needs nothing
+    /// from the person.
+    pub fn record_definition_changed(&self, target: AgentId, target_name: &str, detail: String) {
+        let created = self.create.handle(CreateNotification {
+            agent_id: Some(target),
+            agent_name: target_name.to_owned(),
+            event: NotificationEvent::DefinitionChanged,
+            at: self.clock.now(),
+            detail: Some(detail),
+        });
+        match created {
+            Ok(Some(notification)) => self.hub.publish(&created_event(&notification)),
+            Ok(None) => {}
+            Err(error) => self.report(&error, target, NotificationEvent::DefinitionChanged),
+        }
+    }
+
     /// Records that `schedules` schedules missed runs at `at`. One
     /// notification serves a whole minute: a call in a minute that already
     /// has one adds its count to that row (0025/FR-006, D5).
@@ -622,7 +641,9 @@ const fn attention_kind_of(event: NotificationEvent) -> Option<AttentionKind> {
         NotificationEvent::LeftoverKept => AttentionKind::LeftoverKept,
         NotificationEvent::Report => AttentionKind::Report,
         NotificationEvent::PermissionAsked => AttentionKind::PermissionAsked,
-        NotificationEvent::TempEnded | NotificationEvent::Schedule => return None,
+        NotificationEvent::TempEnded
+        | NotificationEvent::Schedule
+        | NotificationEvent::DefinitionChanged => return None,
     })
 }
 
