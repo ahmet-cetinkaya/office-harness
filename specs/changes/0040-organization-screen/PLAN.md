@@ -118,7 +118,7 @@ Depends on: T1, 0037 on `main`.
 Pure functions in `hierarchy/domain`: placements for an agent move, a team move, a lead change (old lead stays or leaves), and a team delete keeping temps (D6); `kept_holds` and `covered_by` (D5). **Accept:** unit tests for each spec case: US4 scenarios 1 to 4, 8, 9; US6 scenarios 1 to 3, 5, 7, 8; the edge cases "old lead with temps", "temp's parent leaves its team", "team delete while its lead is on hold", "office hold does not change"; refusal of the CEO, a temp, a lead for `agent.move`, a lead of another team as a new lead.
 Depends on: T1.
 
-#### T6: Place-change requests
+#### T6: Place-change requests (done)
 
 `PlaceChange` service (D4), `agent.move`, `team.move`, `team.change_lead`, the new `team.delete`; repository writes in one transaction with the new holds; causes `agent.moved`, `team.moved`, `lead.changed`; `hold.changed`; answers per the contract. **Accept:** application tests with the in-memory stores for each request and each refusal (`not_found`, `conflict` with current values, `refused` with the rule); the transaction leaves nothing written when a check fails.
 Depends on: T5.

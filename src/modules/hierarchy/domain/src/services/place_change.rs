@@ -240,11 +240,10 @@ fn move_agent<S: BuildHasher>(
     temps: &HashSet<AgentId, S>,
 ) -> Result<Vec<TreeRow>, HierarchyError> {
     let row = row_of(rows, agent_id)?;
-    let is_fixed_role = matches!(row.role, Some(Role::Ceo | Role::Lead));
-    if is_fixed_role || temps.contains(&agent_id) {
+    if let Some(reason) = fixed_place_reason(row, temps) {
         return Err(HierarchyError::NotMovable {
             name: row.name.clone(),
-            reason: NOT_MOVABLE_REASON,
+            reason,
         });
     }
     if row.team_id == to_team {
@@ -372,7 +371,20 @@ fn delete_team(
     Ok((new_rows, new_teams))
 }
 
-const NOT_MOVABLE_REASON: &str = "the CEO, a team lead, and a temp keep their place";
+/// Why an agent keeps its place on `agent.move`, or `None` when it may move.
+fn fixed_place_reason<S: BuildHasher>(
+    row: &TreeRow,
+    temps: &HashSet<AgentId, S>,
+) -> Option<&'static str> {
+    if temps.contains(&row.agent_id) {
+        return Some("a temp moves with its parent");
+    }
+    match row.role {
+        Some(Role::Ceo) => Some("the CEO has no team"),
+        Some(Role::Lead) => Some("a lead leaves its team only through a lead change"),
+        Some(Role::Member) | None => None,
+    }
+}
 
 fn row_of(rows: &[TreeRow], agent_id: AgentId) -> Result<&TreeRow, HierarchyError> {
     rows.iter()

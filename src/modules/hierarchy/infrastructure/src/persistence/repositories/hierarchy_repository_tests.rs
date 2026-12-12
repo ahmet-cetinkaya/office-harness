@@ -7,9 +7,12 @@
 use std::sync::{Arc, Mutex};
 
 use hierarchy_application::common::errors::HierarchyApplicationError;
-use hierarchy_application::common::interfaces::HierarchyStore;
+use hierarchy_application::common::interfaces::{
+    HierarchyStore, PlaceChangeStore, PlaceChangeWrite,
+};
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::Role;
+use hierarchy_domain::{Hold, HoldScope, HoldSetter, TreeRow};
 use kernel::{AgentId, Timestamp};
 use rusqlite::{Connection, params};
 
@@ -471,4 +474,164 @@ fn teams_made_before_the_column_keep_their_order_and_a_new_team_sorts_last() {
     assert_eq!(time_order, ["team 0", "team 1", "team 2", "team 3"]);
     assert_eq!(teams[0].created_at().as_unix_millis(), 1);
     assert!(teams[2].created_at() < teams[3].created_at());
+}
+
+/// An agent move as the place-change service writes it: the member joins
+/// the second team under its lead and keeps a hold of its own.
+fn member_move(member: AgentId, lead: AgentId, team_id: TeamId) -> PlaceChangeWrite {
+    PlaceChangeWrite {
+        rows: vec![TreeRow {
+            agent_id: member,
+            name: "Mo".to_owned(),
+            role: Some(Role::Member),
+            parent_agent_id: Some(lead),
+            team_id: Some(team_id),
+        }],
+        teams: Vec::new(),
+        deleted_team: None,
+        kept_holds: vec![Hold {
+            scope: HoldScope::Agent(member),
+            set_by: HoldSetter::User,
+            since: Timestamp::from_unix_millis(CREATED_AT),
+            reason: Some("kept on a change of place".to_owned()),
+        }],
+    }
+}
+
+/// Two teams, each with its lead, and a member placed in the first one.
+fn two_teams(shared: &Arc<Mutex<Connection>>) -> (AgentId, AgentId, TeamId, TeamId) {
+    let first_lead = AgentId::generate();
+    let second_lead = AgentId::generate();
+    let member = AgentId::generate();
+    let first = TeamId::generate();
+    let second = TeamId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &first_lead, "Fi");
+        agent(&connection, &second_lead, "Se");
+        agent(&connection, &member, "Mo");
+        team(&connection, &first, &first_lead);
+        connection
+            .execute(
+                "INSERT INTO hierarchy_teams (id, name, name_key, lead_agent_id) \
+                 VALUES (?1, 'Second', 'second', ?2)",
+                params![second.as_uuid_text(), second_lead.as_uuid_text()],
+            )
+            .expect("second team row");
+    }
+    repository(shared)
+        .place_agent(member, Some(Role::Member), Some(first_lead), Some(first))
+        .expect("the first placement");
+    (member, second_lead, first, second)
+}
+
+fn member_teams(shared: &Arc<Mutex<Connection>>, member: AgentId) -> Vec<String> {
+    let connection = shared.lock().expect("database");
+    connection
+        .prepare("SELECT team_id FROM hierarchy_team_members WHERE agent_id = ?1")
+        .and_then(|mut statement| {
+            statement
+                .query_map(params![member.as_uuid_text()], |row| row.get(0))
+                .and_then(|ids| ids.collect())
+        })
+        .expect("the ledger rows")
+}
+
+fn hold_count(shared: &Arc<Mutex<Connection>>) -> i64 {
+    let connection = shared.lock().expect("database");
+    connection
+        .query_row("SELECT COUNT(*) FROM hierarchy_holds", [], |row| row.get(0))
+        .expect("the hold count")
+}
+
+fn member_row(store: &HierarchyRepository, member: AgentId) -> TreeRow {
+    store
+        .snapshot()
+        .expect("the snapshot")
+        .rows
+        .into_iter()
+        .find(|row| row.agent_id == member)
+        .expect("the member row")
+}
+
+#[test]
+fn a_place_change_moves_the_ledger_row_and_saves_the_kept_hold() {
+    let shared = database();
+    let (member, second_lead, _first, second) = two_teams(&shared);
+    let store = repository(&shared);
+
+    store
+        .write_place_change_held(
+            &store.tree_exclusion(),
+            &member_move(member, second_lead, second),
+        )
+        .expect("the place change");
+
+    let moved = member_row(&store, member);
+    assert_eq!(moved.parent_agent_id, Some(second_lead));
+    assert_eq!(moved.team_id, Some(second));
+    assert_eq!(member_teams(&shared, member), vec![second.as_uuid_text()]);
+    assert_eq!(hold_count(&shared), 1);
+}
+
+#[test]
+fn a_failed_kept_hold_write_leaves_the_places_as_they_were() {
+    let shared = database();
+    let (member, second_lead, first, second) = two_teams(&shared);
+    shared
+        .lock()
+        .expect("database")
+        .execute_batch(
+            "CREATE TEMP TRIGGER refuse_hold BEFORE INSERT ON hierarchy_holds \
+             BEGIN SELECT RAISE(ABORT, 'hold write refused'); END;",
+        )
+        .expect("trigger");
+    let store = repository(&shared);
+
+    let error = store
+        .write_place_change_held(
+            &store.tree_exclusion(),
+            &member_move(member, second_lead, second),
+        )
+        .expect_err("the hold write fails");
+
+    assert!(error.to_string().contains("hold write refused"), "{error}");
+    assert_eq!(member_row(&store, member).team_id, Some(first));
+    assert_eq!(member_teams(&shared, member), vec![first.as_uuid_text()]);
+    assert_eq!(hold_count(&shared), 0);
+}
+
+#[test]
+fn a_place_change_deletes_the_team_and_rewrites_a_moved_team() {
+    let shared = database();
+    let (member, _second_lead, first, second) = two_teams(&shared);
+    let store = repository(&shared);
+    let second_team = store
+        .snapshot()
+        .expect("the snapshot")
+        .teams
+        .into_iter()
+        .find(|team| team.id() == second)
+        .expect("the second team");
+    let moved_team = hierarchy_domain::Team::stored(
+        second,
+        second_team.name().clone(),
+        None,
+        member,
+        second_team.created_at(),
+    );
+    let write = PlaceChangeWrite {
+        teams: vec![moved_team],
+        deleted_team: Some(first),
+        ..PlaceChangeWrite::default()
+    };
+
+    store
+        .write_place_change_held(&store.tree_exclusion(), &write)
+        .expect("the place change");
+
+    let teams = store.snapshot().expect("the snapshot").teams;
+    assert_eq!(teams.len(), 1);
+    assert_eq!(teams[0].lead_agent_id(), member);
+    assert_eq!(member_teams(&shared, member), Vec::<String>::new());
 }

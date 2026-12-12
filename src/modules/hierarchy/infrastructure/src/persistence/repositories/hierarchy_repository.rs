@@ -3,13 +3,16 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use hierarchy_application::common::errors::HierarchyApplicationError;
-use hierarchy_application::common::interfaces::{HierarchyStore, TreeExclusion, TreeSnapshot};
-use hierarchy_domain::Team;
+use hierarchy_application::common::interfaces::{
+    HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TreeExclusion, TreeSnapshot,
+};
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::{Role, TeamName};
+use hierarchy_domain::{Team, TreeRow};
 use kernel::{AgentId, Timestamp};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+use super::hold_repository::write_hold;
 use crate::services::agent_places::AgentPlaces;
 
 /// SQLite storage of the hierarchy: the team tables this module owns, and
@@ -273,6 +276,85 @@ impl HierarchyStore for HierarchyRepository {
                 })
         })
     }
+}
+
+impl PlaceChangeStore for HierarchyRepository {
+    fn write_place_change_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        write: &PlaceChangeWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        let places = &self.places;
+        self.locked(|connection| {
+            let transaction = connection
+                .transaction()
+                .map_err(|error| error.to_string())?;
+            for row in &write.rows {
+                places.write_place(
+                    &transaction,
+                    row.agent_id,
+                    row.role,
+                    row.parent_agent_id,
+                    row.team_id,
+                )?;
+                write_membership(&transaction, row).map_err(|error| error.to_string())?;
+            }
+            for team in &write.teams {
+                write_team_place(&transaction, team).map_err(|error| error.to_string())?;
+            }
+            if let Some(team_id) = write.deleted_team {
+                delete_team_rows(&transaction, team_id).map_err(|error| error.to_string())?;
+            }
+            for hold in &write.kept_holds {
+                write_hold(&transaction, hold).map_err(|error| error.to_string())?;
+            }
+            transaction.commit().map_err(|error| error.to_string())
+        })
+    }
+}
+
+/// Keeps the membership ledger equal to the agent's new team: a ledger row
+/// of a team the agent left would unplace it again when that team is
+/// deleted.
+fn write_membership(connection: &Connection, row: &TreeRow) -> rusqlite::Result<()> {
+    let agent_id = row.agent_id.as_uuid_text();
+    let team_id = row.team_id.map(|id| id.as_uuid_text());
+    connection.execute(
+        "DELETE FROM hierarchy_team_members WHERE agent_id = ?1 AND team_id IS NOT ?2",
+        params![agent_id, team_id],
+    )?;
+    if let Some(team_id) = team_id {
+        connection.execute(
+            "INSERT OR IGNORE INTO hierarchy_team_members (agent_id, team_id, joined_at) \
+             VALUES (?1, ?2, ?3)",
+            params![agent_id, team_id, unix_now()],
+        )?;
+    }
+    Ok(())
+}
+
+fn write_team_place(connection: &Connection, team: &Team) -> rusqlite::Result<()> {
+    connection
+        .execute(
+            "UPDATE hierarchy_teams SET project_id = ?1, lead_agent_id = ?2 WHERE id = ?3",
+            params![
+                team.project_id().map(|id| id.as_uuid_text()),
+                team.lead_agent_id().as_uuid_text(),
+                team.id().as_uuid_text()
+            ],
+        )
+        .map(|_| ())
+}
+
+fn delete_team_rows(connection: &Connection, team_id: TeamId) -> rusqlite::Result<()> {
+    let id = team_id.as_uuid_text();
+    connection.execute(
+        "DELETE FROM hierarchy_team_members WHERE team_id = ?1",
+        params![id],
+    )?;
+    connection
+        .execute("DELETE FROM hierarchy_teams WHERE id = ?1", params![id])
+        .map(|_| ())
 }
 
 fn unix_now() -> i64 {
