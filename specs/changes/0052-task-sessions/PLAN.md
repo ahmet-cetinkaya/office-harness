@@ -162,6 +162,9 @@ Files: `Hi/domain` (`TaskName`, `TaskId`), `M/domain` (`Task`, `TaskSession`, `S
 Tests first: every FR-001 rule alone (empty, 81 characters, line break, `Cc`, `Cf`, leading and trailing space; id with space, `/`, non-ASCII, 33 characters); `T-<n>` after `T-1`, `T-9`, `issue-318`; same id in other case is the same task; session name for "web", "fix login", "T-1", for no project, for a project with a forbidden character, for an empty cleaned project, and shortening of only the task name to the CLI limit and 100; the partial unique index; a task first sent as `T-1` and later named `t-1` is written as `T-1` in `task_sessions` and `task_deliveries`, and a second session that can be reopened for `t-1` on the same agent is refused by the index; a row with an unknown task id is refused; a delete of an agent removes its task sessions and its deliveries as sender and as target, and keeps the `tasks` rows and every row of other agents; migration test on a database with rows of every existing kind.
 Depends on: none.
 Done when: `cargo test -p hierarchy-domain -p agent-domain -p agent-application -p agent-infrastructure` and `scripts/check-boundaries.sh` pass.
+Migration rules (this change and 0044 (agent archive) both add a migration 0014):
+- (a) Migration 0014 is provisional. Of 0044 and 0052, the one that merges to `main` second renames its migration to 0015, adds it to the end of `SCRIPTS`, and its migration test starts from a version 14 database that holds the rows of the first change.
+- (b) No hands-on or QA run uses the owner's real office database. Until this change is on `main`, each such run uses a scratch data folder.
 
 ### T3 Launch of a task run (D2, D3, D5 `claude` restart, D7)
 
