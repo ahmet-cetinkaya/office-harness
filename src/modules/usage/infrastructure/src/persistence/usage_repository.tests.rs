@@ -344,6 +344,33 @@ fn the_period_list_has_agents_with_an_overlapping_session_and_their_latest_reaso
 }
 
 #[test]
+fn a_later_session_without_a_plan_keeps_the_plan_of_the_counted_session_on_the_row() {
+    let repository = repository();
+    repository
+        .start_session(&claude_start("claude", agent(1), "/p", at(DAY)))
+        .expect("claude");
+    repository.set_had_reading("claude").expect("had reading");
+    repository
+        .end_session("claude", at(2 * DAY), None)
+        .expect("end claude");
+    repository
+        .start_session(&SessionStart {
+            plan: None,
+            no_reading: Some(ReasonRecord {
+                code: NoReading::CliUnsupported,
+                detail: None,
+            }),
+            ..claude_start("codex", agent(1), "", at(3 * DAY))
+        })
+        .expect("codex");
+
+    let usage = repository.period_usage(at(0)).expect("usage");
+
+    assert_eq!(usage[0].latest_session_id, "codex");
+    assert_eq!(usage[0].latest_plan, Some(PlanKey::claude("/p")));
+}
+
+#[test]
 fn days_group_by_local_day_newest_first_and_skip_days_without_use() {
     let repository = repository();
     let now = local(2025, 6, 15, 14, 30);

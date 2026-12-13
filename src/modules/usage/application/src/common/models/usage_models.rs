@@ -59,6 +59,7 @@ pub struct AgentPeriodUsage {
     pub latest_session_id: String,
     /// A running session has no stored reason; its current state gives it.
     pub latest_session_is_open: bool,
+    /// The plan of the latest session in the period that has one.
     pub latest_plan: Option<PlanKey>,
     pub latest_reason: Option<ReasonRecord>,
 }

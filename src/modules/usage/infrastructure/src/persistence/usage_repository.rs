@@ -236,11 +236,14 @@ fn fold_sessions(
             latest_reason,
         };
         if let Some(&index) = position.get(&agent_id) {
-            let earlier = &order[index].1;
-            order[index].1 = AgentFold {
+            let earlier = &mut order[index].1;
+            *earlier = AgentFold {
                 sessions_with_reading: earlier.sessions_with_reading + fold.sessions_with_reading,
                 sessions_without_reading: earlier.sessions_without_reading
                     + fold.sessions_without_reading,
+                // A later session of a CLI without a plan keeps the plan of
+                // the counted tokens on the row.
+                latest_plan: fold.latest_plan.or_else(|| earlier.latest_plan.take()),
                 ..fold
             };
         } else {
