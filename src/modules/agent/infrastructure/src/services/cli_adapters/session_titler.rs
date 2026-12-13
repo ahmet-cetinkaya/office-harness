@@ -206,6 +206,7 @@ fn any_session(list: &[u8], wanted: impl Fn(&Value) -> bool) -> bool {
         .unwrap_or(false)
 }
 
-#[cfg(test)]
+// The tests run fake `opencode` shell scripts.
+#[cfg(all(test, unix))]
 #[path = "session_titler.tests.rs"]
 mod tests;

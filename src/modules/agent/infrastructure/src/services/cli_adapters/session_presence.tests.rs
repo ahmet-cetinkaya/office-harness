@@ -2,6 +2,7 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 use tempfile::TempDir;
@@ -9,6 +10,7 @@ use tempfile::TempDir;
 use super::*;
 
 const SESSION_ID: &str = "11111111-2222-3333-4444-555555555555";
+#[cfg(unix)]
 const SHORT_LIMIT: Duration = Duration::from_millis(300);
 
 fn environment(pairs: &[(&str, &Path)]) -> Vec<(String, String)> {
@@ -210,6 +212,7 @@ fn gemini_is_missing_for_another_id_or_a_first_line_that_is_not_json() {
     assert!(missing_reason(missing).contains("no chat file"));
 }
 
+#[cfg(unix)]
 /// A fake `opencode` that records its arguments, one per line, in `arguments`.
 fn fake_opencode(root: &Path, body: &str) -> PathBuf {
     let program = root.join("opencode");
@@ -235,6 +238,7 @@ fn opencode_check(program: &Path, arguments: &[String], limit: Duration) -> Pres
 }
 
 #[test]
+#[cfg(unix)]
 fn opencode_is_present_when_the_export_exits_with_zero() {
     let root = root();
     let program = fake_opencode(root.path(), "echo '{}'\nexit 0");
@@ -246,6 +250,7 @@ fn opencode_is_present_when_the_export_exits_with_zero() {
 }
 
 #[test]
+#[cfg(unix)]
 fn opencode_is_missing_with_the_first_line_of_stderr() {
     let root = root();
     let body = format!("echo 'Session not found: {SESSION_ID}' >&2\necho 'second' >&2\nexit 1");
@@ -260,6 +265,7 @@ fn opencode_is_missing_with_the_first_line_of_stderr() {
 }
 
 #[test]
+#[cfg(unix)]
 fn opencode_that_does_not_finish_in_time_is_ended_and_missing() {
     let root = root();
     let program = fake_opencode(root.path(), "sleep 30");
@@ -272,6 +278,7 @@ fn opencode_that_does_not_finish_in_time_is_ended_and_missing() {
 }
 
 #[test]
+#[cfg(unix)]
 fn opencode_receives_the_server_option_as_separate_arguments() {
     let root = root();
     let program = fake_opencode(root.path(), "exit 0");
@@ -342,4 +349,28 @@ fn a_walk_before_its_deadline_lists_the_files() {
     let walked = files_under(root.path(), 1, Instant::now() + DEFAULT_TIME_LIMIT);
 
     assert_eq!(walked.expect("files").len(), 1);
+}
+
+#[test]
+fn reading_files_that_reaches_its_deadline_answers_as_a_timed_out_export() {
+    let files = [PathBuf::from("chat.json")];
+
+    let read = any_before(&files, Instant::now(), |_| true);
+
+    assert_eq!(read, Err(REASON_TIMED_OUT.to_owned()));
+}
+
+#[test]
+fn reading_files_before_the_deadline_stops_at_the_first_match() {
+    let files = [PathBuf::from("first.json"), PathBuf::from("second.json")];
+    let later = Instant::now() + DEFAULT_TIME_LIMIT;
+    let read = std::cell::RefCell::new(Vec::new());
+
+    let found = any_before(&files, later, |file| {
+        read.borrow_mut().push(file.to_path_buf());
+        true
+    });
+
+    assert_eq!(found, Ok(true));
+    assert_eq!(read.into_inner(), [PathBuf::from("first.json")]);
 }

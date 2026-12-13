@@ -431,7 +431,9 @@ const SESSION_CLI_TERMINAL: &str = "stty -icanon -icrnl -echoctl min 1 echo";
 /// The script body of a fake CLI that keeps sessions. Each start writes its
 /// arguments, `typed-<pid>` (every byte its terminal received), and, once
 /// the first input was submitted (Enter, byte 13), the session in the
-/// shape's store and the id of the start in `id-<pid>`.
+/// shape's store and the id of the start in `id-<pid>`. The terminal reader
+/// runs in the background on a copy of standard input, because `dash` gives
+/// a background job `/dev/null` as its input before `<&0` applies.
 #[cfg(unix)]
 #[must_use]
 pub fn session_store_body(shape: CliShape, records: &Path) -> String {
@@ -442,7 +444,7 @@ pub fn session_store_body(shape: CliShape, records: &Path) -> String {
     let record = recording_body(
         records,
         &format!(
-            "id=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\necho ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\ncat <&0 >> \"$typed\" &\nuntil grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\nwait\n"
+            "id=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\necho ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\nuntil grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\nwait\n"
         ),
     );
     format!("{export}{record}")

@@ -27,7 +27,9 @@ use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::fake_cli::{CliShape, FakeClis};
+use support::hook_client::HookPoster;
 use support::office_client::{Client, Office, wait_for};
+use support::running_office::{RunningOffice, serve_again_with};
 use support::without_hook_settings;
 
 /// The real server binary that the fake CLIs run as the helper.
@@ -48,7 +50,22 @@ const SHORT_TYPING_PAUSE: Duration = Duration::from_secs(1);
 /// How long a test watches a terminal to see that nothing more arrives.
 const NOTHING_MORE_WAIT: Duration = Duration::from_millis(1500);
 const WAIT_LIMIT: Duration = Duration::from_secs(45);
+const SETTINGS_OPTION: &str = "--settings";
+const HOOK_PATH_PREFIX: &str = "/v1/hook/";
+/// A quiet period long enough that a test acts between two steps of a task
+/// delivery, which wait for the quiet period, however slow the runner is.
+const SLOW_QUIET_PERIOD_MS: u64 = 2500;
 const POLL: Duration = Duration::from_millis(50);
+
+/// The quiet period that `Office::open_with_options` gives an office.
+const DEFAULT_QUIET_PERIOD_MS: u64 = 400;
+
+fn short_typing_pause() -> ServerOptions {
+    ServerOptions {
+        person_typing_pause: SHORT_TYPING_PAUSE,
+        ..ServerOptions::default()
+    }
+}
 
 /// What one fake CLI start recorded.
 #[derive(Debug)]
@@ -60,6 +77,8 @@ struct Run {
     cli_session_id: Option<String>,
     /// The call credential the start got in its environment.
     credential: Option<String>,
+    /// The status hook secret the start got in its environment.
+    hook_secret: Option<String>,
 }
 
 impl Run {
@@ -71,6 +90,15 @@ impl Run {
         self.arguments
             .windows(sequence.len())
             .any(|window| window == sequence)
+    }
+
+    /// The session that the office's settings file of this start names in
+    /// its hook URL: the run id, which the hook reports must carry.
+    fn hook_session(&self) -> Option<String> {
+        let file = fs::read_to_string(self.argument_after(SETTINGS_OPTION)?).ok()?;
+        let (_, after_prefix) = file.split_once(HOOK_PATH_PREFIX)?;
+        let (session, _) = after_prefix.split_once('"')?;
+        Some(session.to_owned())
     }
 
     fn argument_after(&self, option: &str) -> Option<&str> {
@@ -111,6 +139,7 @@ fn runs_of(records: &Path) -> Vec<Run> {
                 typed: sibling("typed"),
                 cli_session_id: sibling("id").filter(|id| !id.is_empty()),
                 credential: sibling("token").filter(|token| !token.is_empty()),
+                hook_secret: sibling("hook-secret").filter(|secret| !secret.is_empty()),
             }
         })
         .collect()
@@ -214,11 +243,21 @@ impl TaskOffice {
     /// The member is started and waits for input. `startup_prompt` is its
     /// addition, typed (not submitted) at its first start.
     async fn open(shape: CliShape, startup_prompt: Option<&str>) -> Self {
-        let options = ServerOptions {
-            person_typing_pause: SHORT_TYPING_PAUSE,
-            ..ServerOptions::default()
-        };
-        let office = Office::open_with_options(FakeClis::new(), options).await;
+        Self::open_with_quiet_period(shape, startup_prompt, DEFAULT_QUIET_PERIOD_MS).await
+    }
+
+    /// As `open`, with the quiet period of the office in milliseconds.
+    async fn open_with_quiet_period(
+        shape: CliShape,
+        startup_prompt: Option<&str>,
+        quiet_period_ms: u64,
+    ) -> Self {
+        let office = Office::open_with_options_and_quiet_period(
+            FakeClis::new(),
+            short_typing_pause(),
+            quiet_period_ms,
+        )
+        .await;
         office.clis.add_session_cli(shape, office.records_path());
         office
             .clis
@@ -325,6 +364,23 @@ impl TaskOffice {
             assert!(
                 Instant::now() < deadline,
                 "wanted {count} {action} entries; lead {lead:?}, member {member:?}"
+            );
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
+    /// Waits until the member's record holds `count` entries of `action`:
+    /// the record is written after the hook report is answered.
+    async fn wait_for_member_entries(&mut self, action: &str, count: usize) -> Vec<Value> {
+        let deadline = Instant::now() + WAIT_LIMIT;
+        loop {
+            let member = self.entries_of(&self.member.clone(), action).await;
+            if member.len() >= count {
+                return member;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "wanted {count} {action} entries; member {member:?}"
             );
             tokio::time::sleep(POLL).await;
         }
@@ -780,6 +836,23 @@ per_shape!(a_member_that_had_no_input_takes_the_task_in_its_run:
     Opencode => an_opencode_member_that_had_no_input_starts_again_and_types_the_prompt_and_the_task,
 );
 
+/// D5 for `opencode` (spec Deviation 8): it cannot start with a given id,
+/// so the run starts again with a new session id, not the run's own.
+#[tokio::test]
+async fn an_opencode_member_that_had_no_input_starts_again_with_a_new_id() {
+    let office = TaskOffice::open(CliShape::Opencode, Some(STARTUP_PROMPT)).await;
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+
+    let runs = office.wait_for_typed(1, PROMPT_AND_TASK).await;
+    let first_id = runs[0].argument_after("--session");
+    assert!(first_id.is_some(), "{runs:?}");
+    assert_ne!(runs[1].argument_after("--session"), first_id, "{runs:?}");
+    Box::pin(office.stop()).await;
+}
+
 /// D5 for `claude`: the run starts again with the same session id and the
 /// name.
 #[tokio::test]
@@ -799,10 +872,12 @@ async fn a_claude_member_that_had_no_input_keeps_its_session_id_when_it_starts_a
 }
 
 /// US4 scenario 5: a person types between the steps, so the submit waits
-/// for them to send their line, and the task follows it.
+/// for them to send their line, and the task follows it. The slow quiet
+/// period keeps the draft ahead of the submit, which waits for it.
 #[tokio::test]
 async fn a_person_who_types_between_the_steps_holds_the_submit_until_they_send_the_line() {
-    let mut office = TaskOffice::open(CliShape::Claude, None).await;
+    let mut office =
+        TaskOffice::open_with_quiet_period(CliShape::Claude, None, SLOW_QUIET_PERIOD_MS).await;
     office.person_types().await;
     office
         .send(TASK_TEXT, json!({"task_name": "fix login"}))
@@ -841,10 +916,12 @@ async fn a_person_who_types_between_the_steps_holds_the_submit_until_they_send_t
 
 /// US4 scenario 6: a person starts another session between the steps, so
 /// the office withdraws the directive, types nothing into the new run, and
-/// keeps the task session in the list.
+/// keeps the task session in the list. The slow quiet period keeps the
+/// new session ahead of the submit, which waits for it.
 #[tokio::test]
 async fn a_person_who_starts_another_session_between_the_steps_withdraws_the_directive() {
-    let mut office = TaskOffice::open(CliShape::Claude, None).await;
+    let mut office =
+        TaskOffice::open_with_quiet_period(CliShape::Claude, None, SLOW_QUIET_PERIOD_MS).await;
     office.person_types().await;
     office
         .send(TASK_TEXT, json!({"task_name": "fix login"}))
@@ -1011,4 +1088,358 @@ impl TaskOffice {
         let count = |key: &str| answer["result"][key].as_array().expect(key).len();
         (count("temps"), count("finished"))
     }
+}
+
+/// The session title that `claude` shows for the task "fix login" of T-1.
+const SHOWN_TITLE: &str = "fix login T-1";
+const OTHER_TITLE: &str = "something the CLI made itself";
+const FIRST_TASK_NAME: &str = "fix login";
+const SECOND_TASK_NAME: &str = "add search";
+/// An id that the senders of two agents give the same task name.
+const SHARED_TASK_ID: &str = "issue-318";
+
+fn title_field(title: &str) -> String {
+    format!(r#""session_title":"{title}""#)
+}
+
+impl TaskOffice {
+    /// A hook poster for the session of start `index`, as that start's CLI
+    /// would post.
+    fn hook_poster(&self, index: usize) -> HookPoster {
+        let runs = self.runs();
+        let run = runs.get(index).expect("the start");
+        HookPoster::for_launched_session(
+            &self.office,
+            &run.hook_session().expect("the hook session of the start"),
+            run.hook_secret.as_deref().expect("the hook secret"),
+        )
+    }
+
+    /// Posts a prompt report with `title` and waits until the office took
+    /// it: a prompt report brings the member to `working`.
+    async fn report_prompt(&mut self, poster: &HookPoster, title: &str) {
+        let status = poster.report("UserPromptSubmit", &title_field(title)).await;
+        assert!((200..300).contains(&status), "status {status}");
+        let member = self.member.clone();
+        self.client.wait_for_status(&member, "working").await;
+    }
+
+    /// Posts the report that ends the turn and waits for the member to wait.
+    async fn report_turn_end(&mut self, poster: &HookPoster) {
+        let status = poster.report("Stop", "").await;
+        assert!((200..300).contains(&status), "status {status}");
+        let member = self.member.clone();
+        self.client
+            .wait_for_status(&member, "waiting_for_input")
+            .await;
+    }
+
+    /// Whether the CLI shows the name of the member's session of `task_id`.
+    async fn name_in_cli_of(&mut self, task_id: &str) -> bool {
+        let member = self.member.clone();
+        let sessions = self.client.sessions(&member).await;
+        let line = sessions
+            .iter()
+            .find(|session| session["task_id"] == task_id)
+            .expect("the line of the task");
+        line["name_in_cli"].as_bool().expect("name_in_cli")
+    }
+}
+
+/// D11: the first prompt report of a `claude` task run carries another
+/// title than the name, so the office keeps the name in the office only and
+/// says so in the target's record. The URL session of the report is the
+/// run id of the start that holds the task session.
+#[tokio::test]
+async fn a_claude_task_run_whose_cli_shows_another_title_keeps_the_name_in_the_office() {
+    let mut office = TaskOffice::open(CliShape::Claude, None).await;
+    office.person_types().await;
+    office
+        .send(TASK_TEXT, json!({"task_name": FIRST_TASK_NAME}))
+        .await;
+    office.wait_for_typed(1, &format!("{TASK_TEXT}\r")).await;
+    let poster = office.hook_poster(1);
+
+    office.report_prompt(&poster, OTHER_TITLE).await;
+
+    let kept = office
+        .wait_for_member_entries("task_name_in_office", 1)
+        .await;
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(detail_of(&kept[0]).contains("T-1"), "{}", kept[0]);
+    assert!(
+        detail_of(&kept[0]).contains("kept in the office"),
+        "{}",
+        kept[0]
+    );
+    assert!(result_of(&kept[0]).contains("another title"), "{}", kept[0]);
+    assert!(!office.name_in_cli_of("T-1").await);
+    Box::pin(office.stop()).await;
+}
+
+/// D11: the title that matches the name leaves the session as named in the
+/// CLI. The check is spent by that first report, so a later report with
+/// another title changes nothing.
+#[tokio::test]
+async fn a_claude_task_run_whose_cli_shows_the_name_keeps_it_named_in_the_cli() {
+    let mut office = TaskOffice::open(CliShape::Claude, None).await;
+    office.person_types().await;
+    office
+        .send(TASK_TEXT, json!({"task_name": FIRST_TASK_NAME}))
+        .await;
+    office.wait_for_typed(1, &format!("{TASK_TEXT}\r")).await;
+    let poster = office.hook_poster(1);
+
+    office.report_prompt(&poster, SHOWN_TITLE).await;
+    office.report_turn_end(&poster).await;
+    office.report_prompt(&poster, OTHER_TITLE).await;
+
+    let member = office.member.clone();
+    let kept = office.entries_of(&member, "task_name_in_office").await;
+    assert!(kept.is_empty(), "{kept:?}");
+    assert!(office.name_in_cli_of("T-1").await);
+    Box::pin(office.stop()).await;
+}
+
+impl TaskOffice {
+    /// Places and starts one more member of the same shape under the lead,
+    /// and makes it the member that the next calls talk to. Returns its id.
+    async fn add_member(&mut self, name: &str, shape: CliShape) -> String {
+        let member = self
+            .client
+            .create_agent(&self.office, name, shape.program(), None)
+            .await;
+        place(&self.office, &member, Role::Lead, Some(&self.lead));
+        self.client.start(&member).await;
+        self.client
+            .wait_for_status(&member, "waiting_for_input")
+            .await;
+        self.member.clone_from(&member);
+        member
+    }
+
+    /// Waits for the start that continues `cli_session_id` and has received
+    /// `typed`, and returns its place among the starts.
+    async fn wait_for_continue(&self, shape: CliShape, cli_session_id: &str, typed: &str) -> usize {
+        let continues = continue_arguments(shape, cli_session_id);
+        wait_for("the continue of the session", || {
+            self.runs()
+                .iter()
+                .position(|run| run.has_arguments(&continues) && run.typed() == typed)
+        })
+        .await
+    }
+
+    /// The member's first task `task_id` named `task_name` and a second task
+    /// after it, so a follow-up for the first one has to reopen it. Returns
+    /// the CLI session id of the first task.
+    async fn two_tasks(&mut self, task_id: &str) -> String {
+        self.person_types().await;
+        let (_, first_id) = self
+            .first_task(json!({"task_name": FIRST_TASK_NAME, "task_id": task_id}))
+            .await;
+        let index = self.runs().len();
+        self.send(TASK_TEXT, json!({"task_name": SECOND_TASK_NAME}))
+            .await;
+        self.wait_for_typed(index, &format!("{TASK_TEXT}\r")).await;
+        first_id
+    }
+}
+
+/// US2 scenario 4: two `claude` agents have a task session with the same
+/// session name; a follow-up for each reopens the session of that agent by
+/// its CLI session id, never the other one's.
+#[tokio::test]
+async fn two_claude_agents_with_the_same_session_name_each_reopen_their_own_session() {
+    let shape = CliShape::Claude;
+    let mut office = TaskOffice::open(shape, None).await;
+    let first_member = office.member.clone();
+    let first_id = office.two_tasks(SHARED_TASK_ID).await;
+    let second_member = office.add_member("Second", shape).await;
+    let second_id = office.two_tasks(SHARED_TASK_ID).await;
+    assert_ne!(first_id, second_id, "each agent has its own CLI session");
+
+    for (member, own_id, other_id) in [
+        (&first_member, &first_id, &second_id),
+        (&second_member, &second_id, &first_id),
+    ] {
+        office.member.clone_from(member);
+        office
+            .send(FOLLOW_UP_TEXT, json!({"task_id": SHARED_TASK_ID}))
+            .await;
+        let index = office
+            .wait_for_continue(shape, own_id, &format!("{FOLLOW_UP_TEXT}\r"))
+            .await;
+        let runs = office.runs();
+        let other_continues = continue_arguments(shape, other_id);
+        assert!(!runs[index].has_arguments(&other_continues), "{runs:?}");
+    }
+    Box::pin(office.stop()).await;
+}
+
+/// A stopped office that keeps what a restart needs of the test office.
+struct StoppedTaskOffice {
+    stopped: RunningOffice,
+    clis: FakeClis,
+    work_folder: tempfile::TempDir,
+    records: tempfile::TempDir,
+    lead: String,
+    member: String,
+}
+
+impl TaskOffice {
+    /// Stops the server, as a restart does, and keeps the data folder.
+    async fn stop_for_restart(self) -> StoppedTaskOffice {
+        let Self {
+            office,
+            lead,
+            member,
+            ..
+        } = self;
+        let Office {
+            serving,
+            clis,
+            work_folder,
+            records,
+        } = office;
+        StoppedTaskOffice {
+            stopped: serving.stop().await,
+            clis,
+            work_folder,
+            records,
+            lead,
+            member,
+        }
+    }
+}
+
+impl StoppedTaskOffice {
+    /// Leaves the deliveries open, as a crash before the submit would.
+    fn reopen_deliveries(&self) {
+        let connection =
+            rusqlite::Connection::open(self.stopped.config.database_path()).expect("database");
+        connection
+            .execute(
+                "UPDATE agent_task_deliveries SET ended_at = NULL, end_reason = NULL",
+                [],
+            )
+            .expect("open the deliveries");
+    }
+
+    /// Starts the server again on the same data folder.
+    async fn start_again(self) -> TaskOffice {
+        let serving =
+            serve_again_with(self.stopped, self.clis.login_setup(), short_typing_pause()).await;
+        let office = Office {
+            serving,
+            clis: self.clis,
+            work_folder: self.work_folder,
+            records: self.records,
+        };
+        let client = office.client().await;
+        TaskOffice {
+            office,
+            client,
+            lead: self.lead,
+            member: self.member,
+            credential: String::new(),
+            server_file: String::new(),
+        }
+    }
+}
+
+impl TaskOffice {
+    /// Starts the lead and the member of a restarted office, and takes the
+    /// new credential of the lead.
+    async fn start_agents_again(&mut self) {
+        fs::remove_file(self.office.records_path().join("env")).expect("the old environment");
+        let (lead, member) = (self.lead.clone(), self.member.clone());
+        self.client.start(&member).await;
+        self.client
+            .wait_for_status(&member, "waiting_for_input")
+            .await;
+        self.client.start(&lead).await;
+        (self.credential, self.server_file) = lead_credential(&self.office).await;
+    }
+}
+
+/// The task sessions of the member with their task id and name, oldest
+/// first, from the session list.
+fn task_lines(sessions: &[Value]) -> Vec<(&str, &str)> {
+    sessions
+        .iter()
+        .filter_map(|session| {
+            Some((
+                session["task_id"].as_str()?,
+                session["session_name"].as_str()?,
+            ))
+        })
+        .collect()
+}
+
+/// US2 scenario 5 and SC-003: after the server restarts, the member's
+/// session list still shows each task session with its name and task id and
+/// says that the CLI can reopen it, and a follow-up reopens the stored CLI
+/// session by its id.
+#[tokio::test]
+async fn a_restart_keeps_the_task_sessions_and_a_follow_up_reopens_the_stored_one_by_id() {
+    let shape = CliShape::Claude;
+    let mut office = TaskOffice::open(shape, None).await;
+    let first_id = office.two_tasks(SHARED_TASK_ID).await;
+    let stopped = Box::pin(office.stop_for_restart()).await;
+    let mut office = Box::pin(stopped.start_again()).await;
+
+    let member = office.member.clone();
+    let sessions = office.client.sessions(&member).await;
+    let lines = task_lines(&sessions);
+    assert!(
+        lines.contains(&(SHARED_TASK_ID, "fix login issue-318")),
+        "{sessions:?}"
+    );
+    assert!(lines.contains(&("T-1", "add search T-1")), "{sessions:?}");
+    assert!(
+        sessions
+            .iter()
+            .filter(|session| session.get("task_id").is_some())
+            .all(|session| session["can_reopen"] == true),
+        "{sessions:?}"
+    );
+
+    office.start_agents_again().await;
+    office
+        .send(FOLLOW_UP_TEXT, json!({"task_id": SHARED_TASK_ID}))
+        .await;
+    office
+        .wait_for_continue(shape, &first_id, &format!("{FOLLOW_UP_TEXT}\r"))
+        .await;
+    Box::pin(office.stop()).await;
+}
+
+/// US4 scenario 7, the session list half: the server ends without a normal
+/// stop after the task session opened and before its task was submitted, so
+/// when it starts again the list shows that task session, and both records
+/// name the cut-off task directive with its task id.
+#[tokio::test]
+async fn a_restart_after_a_cut_off_delivery_lists_its_task_session_and_records_the_cut_off() {
+    let mut office = TaskOffice::open(CliShape::Claude, None).await;
+    office.person_types().await;
+    office
+        .first_task(json!({"task_name": FIRST_TASK_NAME}))
+        .await;
+    let stopped = Box::pin(office.stop_for_restart()).await;
+    stopped.reopen_deliveries();
+
+    let mut office = Box::pin(stopped.start_again()).await;
+
+    let member = office.member.clone();
+    let sessions = office.client.sessions(&member).await;
+    assert!(
+        task_lines(&sessions).contains(&("T-1", SHOWN_TITLE)),
+        "{sessions:?}"
+    );
+    let (lead_entries, member_entries) = office.wait_for_entries("task_cut_off", 1).await;
+    for entry in lead_entries.iter().chain(&member_entries) {
+        assert!(detail_of(entry).contains("T-1"), "{entry}");
+    }
+    Box::pin(office.stop()).await;
 }
