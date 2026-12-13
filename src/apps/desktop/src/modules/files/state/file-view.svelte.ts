@@ -341,10 +341,13 @@ export function createFileViewState(
     if (view.history.opened !== null) view.history.opened.selectedPath = null;
   }
 
+  /** Only a move from another tab drops what was shown; the open tab keeps it. */
   function showTab(tab: FileViewTab): void {
-    if (tab !== view.tab) clearViewed();
+    if (tab !== view.tab) {
+      clearViewed();
+      if (tab === "changes") resetChoice();
+    }
     view.tab = tab;
-    if (tab === "changes") resetChoice();
     startTab(tab);
   }
 

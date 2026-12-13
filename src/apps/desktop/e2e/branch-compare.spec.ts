@@ -185,6 +185,18 @@ test.describe("the choice", () => {
       page.getByRole("list", { name: "Changed files" }),
     ).toBeVisible();
   });
+
+  test("keeps Against base when the open Changes tab is chosen again", async ({
+    page,
+  }) => {
+    const fileView = await openAgainstBase(page, AGENT_COMPARE);
+    await partTab(page, "Changes").focus();
+    await page.keyboard.press("Enter");
+    await expect(choice(page, AGAINST_BASE)).toBeChecked();
+    await expect(
+      fileView.getByRole("list", { name: "Files changed against the base" }),
+    ).toBeVisible();
+  });
 });
 
 test.describe("the comparison", () => {
