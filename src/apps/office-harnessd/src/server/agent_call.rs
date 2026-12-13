@@ -1247,7 +1247,8 @@ fn wire_code(error: &HierarchyApplicationError) -> ErrorCode {
             | HierarchyError::NotRunning { .. }
             | HierarchyError::Asleep { .. },
         )
-        | HierarchyApplicationError::Refused(_) => ErrorCode::Refused,
+        | HierarchyApplicationError::Refused(_)
+        | HierarchyApplicationError::NotArchived(_) => ErrorCode::Refused,
         // The id is taken by a task with another name (0052/FR-001).
         HierarchyApplicationError::Invalid(HierarchyError::TaskIdNamesAnotherTask { .. })
         | HierarchyApplicationError::ConflictInput(_)

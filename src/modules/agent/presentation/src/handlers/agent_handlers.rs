@@ -62,8 +62,6 @@ use crate::mappings::{
 
 const PROJECT_CREATED: &str = "created";
 const PROJECT_DELETED: &str = "deleted";
-/// The `refused` reason of a delete of an active agent that is not a temp.
-const NOT_ARCHIVED: &str = "not_archived";
 const PROJECT_RENAMED: &str = "renamed";
 
 /// The host sends every request whose type starts with one of these to
@@ -409,12 +407,10 @@ impl AgentHandlers {
         if agent.is_archived() || agent.temp.is_some() {
             return Ok(());
         }
-        Err(HandlerError {
-            code: wire::ErrorCode::Refused,
-            message: format!("{} is active; archive it first", agent.name),
-            fields: Some(serde_json::json!({ "reason": NOT_ARCHIVED })),
-            disk_failure: None,
-        })
+        Err(HandlerError::not_archived(format!(
+            "{} is active; archive it first",
+            agent.name
+        )))
     }
 
     fn worktree_info(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -723,6 +719,7 @@ fn subtree_outcome(
 ) -> Result<Success, HandlerError> {
     match result {
         SubtreeResult::Failed { code, message } => Err(HandlerError::with_code(code, message)),
+        SubtreeResult::NotArchived(message) => Err(HandlerError::not_archived(message)),
         SubtreeResult::Stopped(ids) => Ok(Success {
             result: Value::Null,
             events: ids.into_iter().map(event_of).collect(),

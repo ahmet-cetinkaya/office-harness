@@ -32,6 +32,12 @@ pub enum HierarchyApplicationError {
     /// alone, and the wire code is `refused` (0007).
     #[error("{0}")]
     Refused(String),
+    /// A permanent delete reached an agent that is active again: a restore
+    /// took it between the caller's check and the delete. The wire code is
+    /// `refused`, and the answer names the reason `not_archived` as the
+    /// first check does (0044 D9).
+    #[error("{0}")]
+    NotArchived(String),
     #[error("storage failed: {0}")]
     Storage(String),
 }

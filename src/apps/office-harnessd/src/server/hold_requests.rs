@@ -304,7 +304,9 @@ fn error_code(error: &HierarchyApplicationError) -> ErrorCode {
         HierarchyApplicationError::Invalid(_) | HierarchyApplicationError::InvalidInput(_) => {
             ErrorCode::Invalid
         }
-        HierarchyApplicationError::Refused(_) => ErrorCode::Refused,
+        HierarchyApplicationError::Refused(_) | HierarchyApplicationError::NotArchived(_) => {
+            ErrorCode::Refused
+        }
         HierarchyApplicationError::Storage(_) => ErrorCode::Internal,
     }
 }

@@ -4,9 +4,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use hierarchy_application::HierarchyApplicationError;
 use hierarchy_application::commands::subtree::SubtreeHandler;
-use hierarchy_application::common::interfaces::{HierarchyStore, TreeExclusion, TreeSnapshot};
+use hierarchy_application::common::interfaces::{
+    ArchiveStore, ArchiveWrite, ArchivedSnapshot, HierarchyStore, RestoreWrite, TreeExclusion,
+    TreeSnapshot,
+};
 use hierarchy_application::common::ports::{
-    SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
+    SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, TempAgents,
+    WorktreeReport,
 };
 use hierarchy_domain::{Role, Team, TeamId, TeamName, TreeRow};
 use kernel::AgentId;
@@ -286,4 +290,71 @@ fn a_confirmed_delete_reports_the_deleted_agents() {
         }
     );
     assert_eq!(deleted_order(&remover), [member, lead, ceo]);
+}
+
+/// An archive that holds no agent, as after a restore took them all.
+struct EmptyArchive;
+
+impl ArchiveStore for EmptyArchive {
+    fn archived(&self) -> Result<ArchivedSnapshot, HierarchyApplicationError> {
+        Ok(ArchivedSnapshot::default())
+    }
+
+    fn write_archive_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &ArchiveWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn write_restore_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &RestoreWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+}
+
+struct NoTemps;
+
+impl TempAgents for NoTemps {
+    fn temp_ids(&self) -> Result<std::collections::HashSet<AgentId>, String> {
+        Ok(std::collections::HashSet::new())
+    }
+}
+
+#[test]
+fn a_delete_of_an_agent_a_restore_made_active_answers_not_archived() {
+    let (rows, ceo, _lead, _member) = family();
+    let remover = Arc::new(RecordingRemover::default());
+    let subtree = SubtreeRequestsBridge::new(
+        SubtreeHandler::new(
+            Arc::new(FixedRows::holding(rows)),
+            Arc::new(RecordingEnder::default()),
+            Arc::clone(&remover) as Arc<dyn SubtreeAgentRemover>,
+        )
+        .with_archive(Arc::new(EmptyArchive), Arc::new(NoTemps)),
+    );
+
+    let result = subtree.delete_subtree(
+        &request("agent.delete", &json!({})),
+        ceo,
+        &DeleteWorktrees::Keep,
+    );
+
+    assert_eq!(
+        result,
+        SubtreeResult::NotArchived(format!("the agent {ceo} is active; archive it first"))
+    );
+    assert_eq!(deleted_order(&remover), Vec::<AgentId>::new());
 }

@@ -50,6 +50,9 @@ impl SubtreeRequests for SubtreeRequestsBridge {
                 agents: deletion.deleted,
                 worktrees: worktree_outcome(deletion.worktrees),
             },
+            Err(HierarchyApplicationError::NotArchived(message)) => {
+                SubtreeResult::NotArchived(message)
+            }
             Err(error) => failed(&error),
         }
     }
@@ -112,7 +115,9 @@ fn failed(error: &HierarchyApplicationError) -> SubtreeResult {
             HierarchyApplicationError::ConflictInput(_)
             | HierarchyApplicationError::Conflict(_) => ErrorCode::Conflict,
             // A hold or a rate limit refused the action (0007).
-            HierarchyApplicationError::Refused(_) => ErrorCode::Refused,
+            HierarchyApplicationError::Refused(_) | HierarchyApplicationError::NotArchived(_) => {
+                ErrorCode::Refused
+            }
             HierarchyApplicationError::Storage(_) => ErrorCode::Internal,
         };
     SubtreeResult::Failed {

@@ -982,6 +982,24 @@ fn a_delete_of_an_active_agent_that_is_not_a_temp_is_refused_as_not_archived() {
 }
 
 #[test]
+fn a_delete_that_the_bridge_finds_active_again_names_the_same_reason_as_the_first_check() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = office(FakeSubtree::default().failing(SubtreeResult::NotArchived(
+        "the agent is active; archive it first".to_owned(),
+    )));
+    agents.insert_archived(agent_id);
+
+    let handled = handlers.handle(&request("agent.delete", &agent_id_field(agent_id)));
+
+    let Response::Failure { code, fields, .. } = &handled.response else {
+        panic!("expected a failure, got {:?}", handled.response);
+    };
+    assert_eq!(code.as_str(), "refused");
+    assert_eq!(fields.as_ref().expect("fields")["reason"], "not_archived");
+    assert_eq!(handled.events, []);
+}
+
+#[test]
 fn a_delete_of_a_temp_goes_on_as_before() {
     let (agents, handlers) = single_agent_office();
     let temp_id = AgentId::generate();
