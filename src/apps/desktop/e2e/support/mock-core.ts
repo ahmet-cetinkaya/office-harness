@@ -1796,6 +1796,15 @@ export async function installMockCore(
         content_base64: isHidden ? null : shown.content_base64,
       };
     };
+    const comparisonOf = (agentId: string): Record<string, unknown> => {
+      if (!findAgent(agentId).worktree) {
+        refuse("invalid", "this agent has no own worktree");
+      }
+      const answer = mock.files.comparisons[agentId];
+      if (answer === undefined) refuse("internal", "no comparison is seeded");
+      if (typeof answer === "string") refuse("internal", answer);
+      return answer as Record<string, unknown>;
+    };
     const answerFileView = (
       kind: string,
       fields: Record<string, unknown>,
@@ -1848,6 +1857,23 @@ export async function installMockCore(
           };
         case "agent.files.diff": {
           const path = fields.path as string;
+          return answerFileContent(files.diffs[path], fields, { path });
+        }
+        case "agent.files.compare": {
+          const comparison = comparisonOf(agentId);
+          return comparison;
+        }
+        case "agent.files.compare_diff": {
+          const comparison = comparisonOf(agentId);
+          if (comparison.state !== "compared") {
+            refuse("internal", "the comparison is not available");
+          }
+          const path = fields.path as string;
+          const isListed = (comparison.files as { path: string }[]).some(
+            (file) => file.path === path,
+          );
+          if (!isListed)
+            return { path, state: "none", size: null, content_base64: null };
           return answerFileContent(files.diffs[path], fields, { path });
         }
         case "agent.files.history": {
@@ -3344,6 +3370,8 @@ export async function installMockCore(
         case "agent.files.diff":
         case "agent.files.history":
         case "agent.files.commit":
+        case "agent.files.compare":
+        case "agent.files.compare_diff":
           await new Promise((resolve) =>
             setTimeout(resolve, mock.office?.fileViewDelayMs ?? 0),
           );
