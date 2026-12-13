@@ -879,6 +879,16 @@ describe("office controller archive (0044)", () => {
     expect(ids(office.state().archivedAgents)).toEqual(["z"]);
   });
 
+  test("load drops archived agent ids from agents if present in both lists", async () => {
+    const { state } = await loadedOffice(
+      [agent("a"), agent("z")],
+      [archived("z")],
+    );
+
+    expect(ids(state().agents)).toEqual(["a"]);
+    expect(ids(state().archivedAgents)).toEqual(["z"]);
+  });
+
   test("an archive moves the agents between the lists in one event", async () => {
     const office = await loadedOffice([agent("a"), agent("b"), agent("c")], []);
 

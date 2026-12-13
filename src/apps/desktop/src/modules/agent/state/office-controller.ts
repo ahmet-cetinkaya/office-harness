@@ -445,11 +445,13 @@ export function createOfficeController(
 
   async function load(): Promise<void> {
     try {
-      const [agents, archivedAgents, projects] = await Promise.all([
+      const [agentsRaw, archivedAgents, projects] = await Promise.all([
         service.listAgents(),
         service.listArchivedAgents(),
         service.listProjects(),
       ]);
+      const archivedIds = new Set(archivedAgents.map((agent) => agent.id));
+      const agents = agentsRaw.filter((agent) => !archivedIds.has(agent.id));
       update({
         phase: "ready",
         failure: null,
