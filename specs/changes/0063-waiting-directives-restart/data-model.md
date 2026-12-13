@@ -53,7 +53,7 @@ No foreign key: a row must outlive a deleted target or sender until the start re
 | `from_temp` | 0020/FR-007 flag. |
 | `origin` | `{ "kind": "directive" }`, `{ "kind": "report", "text": "...", "report_kind": "done" \| "question" \| "blocked" \| "info" }` (the report kind is required, FR-001), `{ "kind": "objective", "by": "<actor text>" }`, `{ "kind": "end_notice", "text": "..." }`, `{ "kind": "scheduled", "run_id": 7, "objective": false }`, `{ "kind": "task_directive", "task_id": "...", "name": "...", "delivery_id": "..." }`. The match is closed: a kind that a later change adds names its JSON form, or its start fails to compile. |
 
-A row is unreadable when any of these holds: `body` is not JSON of version 1; a field is missing or has the wrong type; `entry_id`, `target_id`, or a sender id is not a valid id; the origin kind is unknown; the text breaks `validate_directive_text`; or `run_id` or `delivery_id` disagrees with the body. The cap of 20 is applied by the start step after the cut-off step (plan D9 step 7), because a row being typed sits outside the 20 (0058 D3). The reader never panics on a row. When the table cannot be read at all, the rows stay (plan OD-14).
+A row is unreadable when any of these holds: `body` is not JSON of version 1; a field is missing or has the wrong type; `entry_id`, `target_id`, or a sender id is not a valid id; the origin kind is unknown; the text breaks `validate_directive_text`; or `run_id` or `delivery_id` disagrees with the body. The cap of 20 is applied by the start step after the cut-off step (plan D9 step 7), because a row being typed sits outside the 20 (0058 D3). The reader never panics on a row. When the table cannot be read at all, the start records an unknown count, notifies once, and clears the table (plan D9 step 1, OD-14). A readable row with `typing_begun = 0` whose run exists and is no longer `waiting`, or whose task delivery is no longer open, is counted lost at the start, not restored; a row whose run no longer exists is restored (plan D9 step 4).
 
 ## Redaction classification
 
@@ -61,15 +61,18 @@ A row is unreadable when any of these holds: `body` is not JSON of version 1; a 
 
 ## Lifecycle of a row
 
+Every write runs under the queue lock before memory changes; a failed write leaves memory unchanged (plan D3, OD-13).
+
 | Event | Write (under the queue lock) |
 |---|---|
 | `push`, `push_report` add | insert with `seq = max + 1`, `typing_begun = 0`, `counted_ms = 0`, `kept_since` null |
 | `push_report` replace | one transaction: delete the old row, insert the new one with the old `seq` |
 | `take_head` (typing begins) or `begin_steps` | `typing_begun = 1`; the take fails when the write fails |
-| typed entry settled (`settle_typed` done) | delete |
-| withdrawal of any kind, expiry, drain, `take_head_untyped`, person withdraw | delete |
-| person edit (0058) | update `body` (text, version) |
-| target runs again (plan D5) | `kept_since = null` for its rows, and its counts start |
-| checkpoint every 30 s (plan D6) | `counted_ms` of each entry whose count runs |
+| typed entry settled (`typed_settled` of 0058, last in `settle_typed`) | delete by entry id, also when `typing` holds a newer entry; a failed delete goes to the retry list (plan D3) |
+| office withdrawal, expiry, drain, `take_head_untyped` | delete; a failed delete leaves the entry in the queue for the next round |
+| person withdraw (0058) | delete; a failed delete refuses the withdraw with `not_kept` and leaves the entry |
+| person edit (0058) | update `body` (text, version); a failed update refuses the edit with `not_kept` |
+| target runs again (plan D5) | `kept_since = null` for its rows, and its counts start; only when the target has a paused entry or a `kept_since` |
+| checkpoint every 30 s (plan D6) | `counted_ms` of each entry whose count runs; after a delete since the last tick, `PRAGMA wal_checkpoint(TRUNCATE)` |
 | normal stop (plan D8) | exact `counted_ms` of every row; `typing_begun = 0` for a task directive between its steps |
-| start (plan D9) | `kept_since = start time` where null; delete each cut-off, lost, and withdrawn row |
+| start (plan D9) | delete every row when the table cannot be read at all; otherwise `kept_since = start time` where null, and delete each cut-off, lost, and withdrawn row |
