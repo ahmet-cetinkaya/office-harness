@@ -1,0 +1,146 @@
+0064-sc002
+
+# 0064 research: free space, speed baseline, and the desk top
+
+The text on the first line is the one seed of the SC-002 check. T1 (the simulation in `sc002-simulation.ts`), T3 (the guide), and T5 (the test on placed props) all use it. It was written before the first simulation run and no run changes it to pass a check.
+
+## Start gate
+
+The 0051 isometric Office view is merged: `src/apps/desktop/src/shell/building/isometric/` exists on this branch (base d423ca4). Baseline checks on the branch all pass: `bun install --frozen-lockfile`, `bun test src` (1575 pass, 0 fail, 123 files), `bun run check` (1775 files, 0 errors, 0 warnings), `bun run lint`, `bun run format:check`, and 129 Playwright building tests. T1 changes no code under `src/`.
+
+## R1: free space and slot table
+
+Result: no early stop. SC-001 and SC-002 hold with the slots below. Widths are building widths in CSS px (middle region width, capped at 1152, minus 24). A middle region of 1200 px gives a building of 1128 px, 5 desk columns. All numbers come from the throwaway layout script (`t1-layout-script.ts`, not committed) over team sizes 1 to 14.
+
+### Width map
+
+Columns = floor((width - 24) / 192). Building width ranges: 1 column 336 to 407, 2 columns 408 to 599, 3 columns 600 to 791, 4 columns 792 to 983, 5 columns 984 to 1128. A region of 1200, 1250, and 1600 px all give 1128. Measured on 411 regions from 360 to 1256 px.
+
+### Slots at the widest width of 5 columns (1128), team floor of 8 desks
+
+Centres are in world units from the left wall of the room (x) and from the back wall (z). The desk grid ends at x = 972. One column is 192 units.
+
+| Slot                                  | Centre x                         | Sub-position z     | Kinds that fit at the cap     |
+| ------------------------------------- | -------------------------------- | ------------------ | ----------------------------- |
+| margin-end:0                          | 1022                             | 140, 228, 316, 404 | cabinet, seating, water, lamp |
+| margin-end:1                          | 1022                             | 472                | cabinet, seating, water, lamp |
+| side-wall:0                           | 1088                             | 140, 228, 316, 404 | cabinet, seating, water, lamp |
+| side-wall:1                           | 1088                             | 472                | cabinet, seating, water, lamp |
+| cell:1:3 (empty cell of the last row) | 684                              | 308, 396           | cabinet, seating, water, lamp |
+| cell:1:4 (empty cell of the last row) | 876                              | 308, 396           | cabinet, seating, water, lamp |
+| lead:back-left                        | 13 to 19 from the room left face | 28 or 192          | lamp                          |
+
+The strip beside the last column is 150 units wide at 1128 (grid right edge 972, inner right wall 1122). The empty cells of a partly filled last row hold a large free area (free depth 210 to 272, free width 222 to 400).
+
+### Free size per slot family and width
+
+Largest free rectangle (obstacles up to 30 high, 4 unit grid), team floor of 8 desks: 336 px 172 x 2404; 408 px 396 x 272; 600 px 588 x 272; 792 px 580 x 272; 984 px 772 x 272; 1128 px 916 x 272. Over all team sizes 1 to 14 and all widths: team minimum 324 x 88; CEO floor minimum 324 x 48; No team minimum 284 x 88.
+
+Capacity (OD-18) by width, team floor of 8:
+
+| Family     | Narrow end of a column count (408, 600, 792, 984)              | Widest of a column count                                                            |
+| ---------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| margin-end | none (strip 6 units)                                           | all four floor kinds, 2 to 5 columns                                                |
+| side-wall  | none (strip 6 units)                                           | all four kinds at 2 to 5 columns; at 1 column only the lamp at 336, all four at 407 |
+| cell       | all four kinds at 600 and 984; where the row has an empty cell | all four kinds                                                                      |
+
+So capacity is judged at the widest width of a column count, and a family with no capacity at the narrow end is left out there (OD-18 holds).
+
+### Slot families: stay, drop, add (OD-4)
+
+- Stay: margin-end, cell, lead, ceo-office.
+- Add: side-wall (lever c, a second lane 66 units beyond the margin-end lane; it passes the cap test at the widest width of each column count).
+- Drop: back-wall. A wall board of 52, 40, 30, or 24 units wide fits 0 of 349 boundary positions: the window strips, the picture, the shelf, and the desk art, plates, and Needs you signs cover the back wall above the desks. The wall board kind is therefore not placeable and is not counted. Four floor kinds remain: cabinet, seating, water point, floor lamp. Also dropped: front (no reserved free place was found in front of the last row that kept a clear walk to the door).
+
+### Footprint caps (D4, OD-9)
+
+| Kind                  | Cap (w x d x h) | Result                                       |
+| --------------------- | --------------- | -------------------------------------------- |
+| cabinet               | 56 x 24 x 40    | confirmed (fits margin-end, side-wall, cell) |
+| seating               | 64 x 30 x 30    | confirmed                                    |
+| water or coffee point | 24 x 22 x 44    | confirmed                                    |
+| floor lamp            | 14 x 14 x 56    | confirmed                                    |
+| wall board            | 52 x 4 x 30     | no position found; kind not placed           |
+| cup                   | 10 x 10 x 9     | confirmed                                    |
+| desk lamp             | 14 x 14 x 22    | lowered to 14 x 14 x 14                      |
+| stack of paper        | 18 x 14 x 6     | confirmed                                    |
+| small plant           | 14 x 14 x 14    | confirmed                                    |
+| book                  | 18 x 13 x 4     | confirmed                                    |
+
+### Lead room corners (A13 measure)
+
+The lead room is 196 wide and about 200 deep in the back left corner. Only the lamp cap (14 x 14 x 56) fits, and only near the left wall: a corner pocket (x 13 to 30 from the left wall, z 8 to 72) and a front left pocket (x 13 to 26, z 130 to 192). Over 336 scenes (width by team size) the two spots (x 13, z 192) and (x 19, z 28) together cover every scene, so the lamp fits at every width and team size at one of them. The water point fits only in a few pockets at wide widths with at most 3 desks. Cabinet and seating do not fit at all (the window, the wall, and the reserved places leave 14 to 20 units beside the left wall).
+
+### CEO office beside the CEO desk
+
+The CEO floor holds at most 3 columns and is compact (room 600 wide at 1128). Depth is 180 with no temp agents and 532 with 1 to 3.
+
+- ceo-office:left (x about 14 from the grid left edge): water point or lamp with no temps (free 40 x 58); lamp only with 3 temps (14 x 18); none at 336.
+- ceo-office:right (x about 216 from the desk): cabinet, seating, or water with 0 to 3 temps (free width 156); sub-position z 100; none at 336.
+- With 1 or more temps the cell slots (for example cell:1:1 and cell:1:2) add capacity for all four kinds.
+
+### SC-001 count of new kinds at 1200 px (8 agents)
+
+| Floor type | Seed                                                  | Count | SC-001 | OD-13 floor |
+| ---------- | ----------------------------------------------------- | ----- | ------ | ----------- |
+| team       | minimum over the 1,000 office draws (10,000 team ids) | 4     | 4      | 3           |
+| CEO        | fixed (`ceo`)                                         | 2     | 2      | 1           |
+| No team    | fixed (`no-team`)                                     | 3     | 3      | 2           |
+
+The team floor count includes the lead room lamp; the lead room has at least 1 prop. No count is below its SC-001 target, so no Deviation is written in SPEC.md. Margin: the team floor meets 4 only because all four floor kinds are placed (there are exactly 4); the CEO floor has exactly 2 slots, so both must take different kinds.
+
+### SC-002 share (D2)
+
+The seeded simulation `sc002-simulation.ts` (seed `0064-sc002`, 1,000 offices of 10 team ids, 8 desks, 5 columns, 1200 px) gives:
+
+| Levers                                      | Share of offices with at most 1 pair that does not differ |
+| ------------------------------------------- | --------------------------------------------------------- |
+| none                                        | 0.000                                                     |
+| a: repeated kind after the SC-001 minimum   | 0.129                                                     |
+| a and b: seeded sub-positions in deep slots | 0.747                                                     |
+| a, b, and c: side-wall family               | 0.999                                                     |
+
+0.999 is at or above 0.9, so there is no early stop (OD-14). All three levers are needed. Output: `.agents/work/0064-office-furniture/evidence/t1-sim-output.txt`. Run it with `bun specs/changes/0064-office-furniture/sc002-simulation.ts`.
+
+The drafted `arrangementOf` hashes `floorKey|columns|desks` with FNV-1a and draws with mulberry32. It places the lead lamp first, then one seeded slot for each kind missing from the minimum (4, 2, or 3), then offers each remaining slot a seeded kind with chance 0.5 (lever a). Lever b picks one of the sub-positions of the slot. Lever c adds the side-wall slots.
+
+### Sub-positions of each deep slot
+
+margin-end:0 and side-wall:0: z 140, 228, 316, 404 (88 units apart; the first starts 96 units from the wall, the last keeps 36 units clear of the front). cell:1:3 and cell:1:4: z 308 and 396. margin-end:1, side-wall:1, lead, and ceo-office: one position each (ceo-office z 100).
+
+### Reserved places (judgement)
+
+Measured from the real overlay: plate 132 wide (max 140 by CSS), 34 high, gap 2; floor note 319 wide, 20 high plus a 24 button and 8 gap, inset 12 (shown on CEO floors and team floors with at most 1 desk only); focus ring 2 px with 2 px offset; Needs you sign 20 px at 12 px right; sleep sign lift 2. The mascot place includes the breathing scale 1.03 and the 2 px bob. Plant and hill obstacles of 0051 are kept.
+
+## R2: SC-006 baseline (props hidden)
+
+There are no props in the baseline: it is the 0051 final measurement of the same scene drawing code, so no new run was made and no release build was made.
+
+- Source: `office-harness/.worktrees/feat-0051/.agents/work/0051-office-3d-view/evidence/t12-30-fix/results.jsonl` and its folder, and the section "T12 solid scene and mascots, measured again" of `specs/changes/archive/0051-office-3d-view/qa-report.md`.
+- Build: 79020cc. The scene drawing code is the same as main d423ca4: `git diff a5aa1ac d423ca4 -- src/apps/desktop/src/shell/building src/apps/desktop/src/styles` is empty, and 79020cc differs from a5aa1ac only in `scene-check.ts` and its spec.
+- Computer: the development computer of 0051 (real display, release app, 100 agents): an AMD Ryzen 7 7800X3D processor (read on the same computer with `lscpu`, 2026-12-13), an RTX 4080 SUPER (driver, reported as WebGL 2.0), and the processor's integrated Radeon 610M.
+- Speed check (60 check frames): driver median 16 ms (max 19 and 20); integrated median 16 ms (max 29); software rendering median 16 ms (max 51); slowed by 25: median 16 ms (50 frames); slowed by 10: fails (2 frames, median 475 ms).
+- Scroll, 10 s, 8657 px, 623 frames, 100 agents: driver 4 runs, share of frames at or under 17 ms 0.9920, 0.9936, 0.9968, 1.0; median 16 ms, p95 17 ms, max 17 to 22 ms. Integrated 0.9872 and 0.9904 (max 20 and 29 ms). With 30 waiting agents: 0.9823 (max 30 ms, 622 frames).
+- Show time: driver 60 to 229 ms (10 runs), integrated 62 to 79 ms (5 runs).
+- Other: motion 3.2 frames per s; minimized 0; memory (PSS) 499,241 kB isometric against 482,983 kB flat in the results file (the qa-report text says 487.5 against 471.7 MB, 15.9 MB more); app size +155,648 bytes.
+- Gap: no figure for scroll frame times of the software renderer is in the evidence.
+
+## R4: desk top (OD-9)
+
+The prop base lies on the desk top. Height is the height at which the prop box stays outside the mascot screen box cut at the back edge of the desk top (all poses, breathing included), outside the sleep sign and the plate, and outside the laptop footprint (1 unit margin from the desk edge and from the laptop). Over 38 desks (team floors at 1128 with 8 and 14 desks, 336 with 8, 791 with 8) the worst desk is the lead desk of row 0 at 336 with 8 desks. Free height by side (minimum over desks, in units):
+
+| Kind (cap height)  | Left of laptop | Right of laptop | Behind laptop | In front |
+| ------------------ | -------------- | --------------- | ------------- | -------- |
+| cup (9)            | 17.0           | 17.0            | 5.3           | no room  |
+| desk lamp (22)     | 14.7           | 14.7            | 2.9           | no room  |
+| stack of paper (6) | 14.7           | 14.7            | 2.9           | no room  |
+| small plant (14)   | 14.7           | 14.7            | 2.9           | no room  |
+| book (4)           | 15.2           | 15.2            | 3.5           | no room  |
+
+Both sides of the laptop have room for every kind, so there is no early stop (OD-5). Only the desk lamp cap goes down, from 22 to 14. Do not place props behind the laptop (under 6 units) or in front of it (no room).
+
+## Gaps and judgement calls
+
+- The slot table is a draft for T2 and T3. Centres of the lead and CEO slots are relative to the room or desk, not measured in one world frame; the SC-002 simulation uses them only for distances.
+- The wall board kind has no position and is not counted toward SC-001. The T2 page shows this to the owner with the B1 question: as measured, no wall board shows on any floor.
+- Raw outputs and the command log are in `.agents/work/0064-office-furniture/evidence/` (not committed).
