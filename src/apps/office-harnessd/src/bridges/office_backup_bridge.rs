@@ -21,6 +21,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use schedule_infrastructure::persistence::backup_store as schedule_store;
 use template_infrastructure::persistence::backup_store as template_store;
 
+use super::backup_failpoints;
 use super::backup_mapping::ExportRefs;
 use super::backup_mapping::agents::{
     export_agents, export_projects, export_settings, export_tasks,
@@ -103,23 +104,13 @@ impl OfficeBackupBridge {
     /// return drops the transaction, which rolls it back.
     fn commit(&self, plan: &ImportPlan, now_ms: i64) -> Result<Committed, BackupError> {
         let mut connection = self.locked();
-        let transaction = connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(storage_error)?;
-        let kinds = present_kinds(&transaction)?;
-        if !kinds.is_empty() {
-            return Err(BackupError::OfficeNotEmpty(kinds));
+        backup_failpoints::arm_import_abort(&mut connection);
+        let committed = write_in_transaction(&mut connection, plan, now_ms);
+        backup_failpoints::disarm_import_abort(&mut connection);
+        if committed.is_ok() {
+            backup_failpoints::abort_after_commit();
         }
-        plan.write_into(&transaction)?;
-        let outcome = WriteOutcome {
-            counts: plan.counts(),
-            schedule_off_reasons: plan.schedule_off_reasons(),
-            archive_dropped_agents: plan.archive_dropped_agents().to_vec(),
-            holds_in_force: true,
-        };
-        let entries = record_import(&transaction, plan, &outcome.counts, now_ms)?;
-        transaction.commit().map_err(storage_error)?;
-        Ok(Committed { entries, outcome })
+        committed
     }
 
     /// A refused import writes one entry on its own: the transaction is gone
@@ -200,13 +191,15 @@ impl OfficeSnapshot for OfficeBackupBridge {
     fn read(&self) -> Result<OfficeRead, BackupError> {
         let (agents, hierarchy, templates, schedules, cards) = {
             let connection = self.locked();
-            (
+            let rows = (
                 agent_store::read(&connection).map_err(storage_error)?,
                 hierarchy_store::read(&connection).map_err(storage_error)?,
                 template_store::read(&connection).map_err(storage_error)?,
                 schedule_store::read(&connection).map_err(storage_error)?,
                 board_store::read(&connection).map_err(storage_error)?,
-            )
+            );
+            backup_failpoints::pause_export_read();
+            rows
         };
         let mut refs = ExportRefs::default();
         let projects = export_projects(&agents, &mut refs);
@@ -231,6 +224,31 @@ impl OfficeSnapshot for OfficeBackupBridge {
             .unwrap_or(usize::MAX),
         })
     }
+}
+
+/// The import transaction itself, on a connection that the caller holds.
+fn write_in_transaction(
+    connection: &mut Connection,
+    plan: &ImportPlan,
+    now_ms: i64,
+) -> Result<Committed, BackupError> {
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(storage_error)?;
+    let kinds = present_kinds(&transaction)?;
+    if !kinds.is_empty() {
+        return Err(BackupError::OfficeNotEmpty(kinds));
+    }
+    plan.write_into(&transaction)?;
+    let outcome = WriteOutcome {
+        counts: plan.counts(),
+        schedule_off_reasons: plan.schedule_off_reasons(),
+        archive_dropped_agents: plan.archive_dropped_agents().to_vec(),
+        holds_in_force: true,
+    };
+    let entries = record_import(&transaction, plan, &outcome.counts, now_ms)?;
+    transaction.commit().map_err(storage_error)?;
+    Ok(Committed { entries, outcome })
 }
 
 /// The `import` entry and one `create` entry for each created agent, written

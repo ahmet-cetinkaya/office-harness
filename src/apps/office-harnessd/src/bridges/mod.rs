@@ -7,6 +7,7 @@ mod action_recorder;
 mod agent_definition_bridge;
 mod agent_line_bridge;
 mod agent_status_bridge;
+mod backup_failpoints;
 pub mod backup_mapping;
 pub mod backup_rules;
 mod board_directory;

@@ -81,5 +81,10 @@ base64.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 
+# Crash and pause hooks for the backup tests (0061 SC-006). Never on by
+# default and never in a release build.
+[features]
+backup-failpoints = ["rusqlite/hooks"]
+
 [lints]
 workspace = true

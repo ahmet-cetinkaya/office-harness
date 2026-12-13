@@ -78,6 +78,16 @@ impl ScratchOffice {
     /// Starts the server binary with the scratch folder, a home and data
     /// folders that are scratch, and nothing else of the test's environment.
     pub fn spawn_server(&self, clis: &FakeClis) -> ServerProcess {
+        self.spawn_server_with(clis, &[])
+    }
+
+    /// The same, with extra variables for the server process (a failpoint of
+    /// a test build).
+    pub fn spawn_server_with(
+        &self,
+        clis: &FakeClis,
+        variables: &[(&str, &std::ffi::OsStr)],
+    ) -> ServerProcess {
         let mut command = Command::new(env!("CARGO_BIN_EXE_office-harnessd"));
         command
             .arg("--data-folder")
@@ -87,6 +97,7 @@ impl ScratchOffice {
         for (variable, folder) in ENVIRONMENT_FOLDERS {
             command.env(variable, self.root.join(folder));
         }
+        command.envs(variables.iter().copied());
         ServerProcess(
             command
                 .stdout(Stdio::null())
@@ -94,6 +105,12 @@ impl ScratchOffice {
                 .spawn()
                 .expect("spawn server"),
         )
+    }
+
+    /// A path in the scratch folder that is not the office's own, for a file
+    /// that a test shares with the server process.
+    pub fn side_file(&self, name: &str) -> PathBuf {
+        self.root.join(name)
     }
 
     /// Removes the keyring entry that a server of this folder adds under its
