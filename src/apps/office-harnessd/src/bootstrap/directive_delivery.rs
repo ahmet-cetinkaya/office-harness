@@ -28,6 +28,7 @@ pub fn spawn_directive_delivery(handler: &Arc<SendDirectiveHandler>, events: Eve
     let handler = Arc::downgrade(handler);
     thread::spawn(move || {
         while let Some(handler) = handler.upgrade() {
+            handler.retry_unremoved();
             if handler.wait_for_waiting(IDLE_CHECK) {
                 recorded_and_published(&events, || handler.deliver_waiting());
             }

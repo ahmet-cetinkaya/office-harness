@@ -10,6 +10,7 @@ use kernel::{Actor, ScheduleId, Timestamp};
 use crate::commands::send_directive::{QUEUE_LIMIT, SETTLE_AFTER_TYPING, WAIT_LIMIT};
 
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
+use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore};
 use crate::common::ports::{DirectiveReceipt, PersonChange, WaitCause};
 
 #[path = "send_directive_task.tests.rs"]
@@ -20,6 +21,9 @@ mod withdraw_by_person;
 
 #[path = "send_directive_edit.tests.rs"]
 mod edit_by_person;
+
+#[path = "send_directive_kept.tests.rs"]
+mod kept_entries;
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -387,6 +391,8 @@ struct Harness {
     journal: Arc<RecordingJournal>,
     receipt: Arc<RecordingReceipt>,
     clock: Arc<ManualClock>,
+    kept_store: Arc<FakeKeptStore>,
+    kept_alerts: Arc<FakeKeptAlerts>,
 }
 
 impl Harness {
@@ -429,6 +435,8 @@ fn harness_for(family: &Family, targets: ToggledTargets, writer: RecordingWriter
     let journal = Arc::new(RecordingJournal::default());
     let receipt = Arc::new(RecordingReceipt::default());
     let clock = Arc::new(ManualClock::new());
+    let kept_store = Arc::new(FakeKeptStore::default());
+    let kept_alerts = Arc::new(FakeKeptAlerts::default());
     let handler = SendDirectiveHandler::new(DirectivePorts {
         store: store.clone(),
         targets: targets.clone(),
@@ -436,6 +444,8 @@ fn harness_for(family: &Family, targets: ToggledTargets, writer: RecordingWriter
         journal: journal.clone(),
         receipt: receipt.clone(),
         clock: clock.clone(),
+        kept_store: kept_store.clone(),
+        kept_alerts: kept_alerts.clone(),
     });
     Harness {
         handler,
@@ -445,6 +455,8 @@ fn harness_for(family: &Family, targets: ToggledTargets, writer: RecordingWriter
         journal,
         receipt,
         clock,
+        kept_store,
+        kept_alerts,
     }
 }
 
@@ -1094,9 +1106,11 @@ fn every_push_gets_a_new_id_version_1_the_wall_time_and_the_sender_name() {
         assert_eq!(entry.sender_name, "Lead");
         assert!(!entry.typing_begun);
         assert_eq!(entry.accepted_wall, harness.clock.wall_now());
-        assert_eq!(entry.accepted_at, harness.clock.steady_now());
+        assert_eq!(entry.counted, Duration::ZERO);
+        assert_eq!(entry.count_from, Some(harness.clock.steady_now()));
+        assert_eq!(entry.kept_since, None);
     }
-    assert_ne!(entries[0].accepted_wall, entries[0].accepted_at);
+    assert_ne!(Some(entries[0].accepted_wall), entries[0].count_from);
 }
 
 #[test]
@@ -1656,6 +1670,34 @@ mod hold_guard {
             Some("the office is on hold")
         );
         assert_eq!(guarded.counting.storage_failures.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_push_the_store_could_not_keep_gives_its_rate_slot_back() {
+        let family = family();
+        let limits = RateLimits {
+            directive: 1,
+            directive_target: 1,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        guarded.harness.kept_store.fail_on("insert");
+
+        let refused = guarded
+            .harness
+            .handler
+            .handle(family.lead, family.member, "first")
+            .expect_err("not kept");
+        assert!(matches!(refused, HierarchyApplicationError::Storage(_)));
+
+        guarded.harness.kept_store.stop_failing("insert");
+        let accepted = guarded
+            .harness
+            .handler
+            .handle(family.lead, family.member, "second")
+            .expect("the slot is free again");
+        assert_eq!(accepted, DirectiveOutcome::Waiting { position: 1 });
     }
 
     #[test]

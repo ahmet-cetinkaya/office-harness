@@ -261,9 +261,11 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
             sender_name: body.sender_name,
             target,
             text: body.text,
-            // The steady accept time does not survive a restart; the entry
-            // change of the next task replaces this field with the count.
-            accepted_at: accepted_wall,
+            // The steady clock does not survive a restart, so the count
+            // starts paused; the start step lets it run (0063/D5).
+            counted: Duration::from_millis(counted_ms),
+            count_from: None,
+            kept_since: kept_since.map(Timestamp::from_unix_millis),
             accepted_wall,
             origin,
             from_temp: body.from_temp,

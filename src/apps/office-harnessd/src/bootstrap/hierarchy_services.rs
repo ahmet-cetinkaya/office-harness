@@ -16,14 +16,15 @@ use hierarchy_application::commands::subtree::SubtreeHandler;
 use hierarchy_application::common::interfaces::{HierarchyStore, HoldStore, PlaceChangeStore};
 use hierarchy_application::common::ports::{
     AgentCreator, DirectiveJournal, DirectiveTarget, HoldClock, HoldJournal, HoldNotifier,
-    PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder,
-    SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
+    KeptStoreAlerts, PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError,
+    SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };
 use hierarchy_application::{
     CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler, TreeQuery,
 };
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::persistence::repositories::hold_repository::HoldRepository;
+use hierarchy_infrastructure::persistence::repositories::kept_entry_repository::KeptEntryRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use hierarchy_presentation::{HierarchyHandlers, HierarchyUseCases};
 use kernel::AgentId;
@@ -211,6 +212,8 @@ pub fn build_hierarchy_services(
                 Arc::clone(&agent.task_order),
             )),
             clock: Arc::new(SteadyClock::default()),
+            kept_store: Arc::new(KeptEntryRepository::new(connection.handle())),
+            kept_alerts: Arc::new(KeptStoreAlertsBridge(alerts.clone())),
         })
         .with_hold_guard(Arc::clone(&holds))
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
@@ -360,6 +363,16 @@ fn prune_holds(holds: &HoldService, agents: &dyn AgentStore, log: &ServerLog) {
     };
     if let Err(error) = holds.prune(&existing) {
         log.error(&format!("the stale holds were not pruned: {error}"));
+    }
+}
+
+/// Raises a storage alert for a failed write of a kept waiting entry
+/// (0063/D3); the store message goes to the log and the alert only.
+struct KeptStoreAlertsBridge(StorageAlerts);
+
+impl KeptStoreAlerts for KeptStoreAlertsBridge {
+    fn store_failed(&self, message: &str) {
+        self.0.report_disk_failure(message);
     }
 }
 

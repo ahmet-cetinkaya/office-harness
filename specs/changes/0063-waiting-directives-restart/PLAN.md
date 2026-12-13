@@ -241,7 +241,13 @@ Done when: the living specs read as the spec says, a word diff of each MODIFIED 
 ## Deviations
 
 - Start gate: execution began stacked on the 0058 branch before it merged; that stacking ended when 0058 merged, and the branch was rebased onto `main` at `e9b835a`.
-- D14, D14a, D14c: 0060 and 0061 are not on `main` and 0044 has no code, so their conditional tests and the compaction branch are not written here; the clauses pass to those changes as the decisions say.
+- 0060 dropped by owner; D8 step 2a (compaction withdrawal at the stop) removed.
+- 0060 dropped by owner; D11 and D14 compaction routing (`Origin::Compaction`, `CompactionOutcomes`, no store call for a compaction run) removed.
+- 0060 dropped by owner; the T4 test of a compaction entry withdrawn at the stop removed.
+- 0060 dropped by owner; T8 carries no 0060 clauses into 0012/FR-005 and 0012/FR-003, and the merge-order notes of the spec on 0060 no longer apply.
+- T2: expiry in `claim_head` and `drain` remove their rows with one `remove_all`, so one alert covers the batch; a failed `mark_typing` and a refused person change also raise one alert per entry. `ReportPush::NotKept` sits next to `DirectivePush::NotKept`, because a report shares the push path. Until T4, `withdraw_all` closes the queue and drains each target through the same store-first removal.
+- T2: every queue write now commits a row with the default `synchronous = FULL`, so each one syncs the write log; host tests that wait 2 seconds for a change are slower under heavy machine load (seen in `waiting_list` at a load average above 10, passing at 8). T7 and the final gates rerun them.
+- D14a, D14c: 0061 is not on `main` and 0044 has no code, so their conditional tests are not written here; the clauses pass to those changes as the decisions say.
 - T1: the JSON body encodes the actor of a temp objective as `user`, `office`, `agent:<id>`, or `schedule:<id>`. `mark_typing`, `update_body`, and `replace` answer `Err` when the row is missing, because the table would then differ from the queue; `remove` and `save_counts` skip a missing row. The 3 to 4 migration test runs the scripts in the infrastructure crate.
 
 ## Blockers

@@ -9,7 +9,7 @@ use hierarchy_domain::{
     AgentAction, EntryId, HierarchyError, ReportKind, ReportReceiver, TreeRow, check_descendant,
     report_receiver, validate_directive_text,
 };
-use kernel::{Actor, AgentId, ScheduleId};
+use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 
 use self::task_steps::TaskStep;
 pub use self::waiting_list::{
@@ -25,8 +25,8 @@ use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    PersonChange, Readiness, ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry,
-    TaskSessionOpener, TempObjectives,
+    KeptEntryStore, KeptRow, KeptStoreAlerts, PersonChange, Readiness, ReportJournal,
+    ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener, TempObjectives,
 };
 
 /// Why a target that does not run refuses a directive or a report: asleep
@@ -54,6 +54,10 @@ const EXPIRED: &str = "not typed within 10 minutes";
 /// The refusal of a directive sent after a server stop withdrew the waiting
 /// ones (0012/FR-005).
 const STOPPING: &str = "the office server is stopping";
+
+/// The fixed words of the refusal of an entry that the store could not keep;
+/// the store's own message goes to the log and to the alerts only (0063/D3).
+const NOT_KEPT: &str = "the office could not keep the entry";
 
 /// Why a waiting report left the queue: its sender sent a newer one
 /// (0015/FR-010).
@@ -175,6 +179,11 @@ pub struct DirectivePorts {
     pub journal: Arc<dyn DirectiveJournal>,
     pub receipt: Arc<dyn DirectiveReceipt>,
     pub clock: Arc<dyn DirectiveClock>,
+    /// Where every waiting entry is kept at each change of the queue
+    /// (0063/D2).
+    pub kept_store: Arc<dyn KeptEntryStore>,
+    /// Where a failed write of the store is reported (0063/D3).
+    pub kept_alerts: Arc<dyn KeptStoreAlerts>,
 }
 
 impl SendDirectiveHandler {
@@ -187,6 +196,8 @@ impl SendDirectiveHandler {
             journal,
             receipt,
             clock,
+            kept_store,
+            kept_alerts,
         } = ports;
         Self {
             store,
@@ -195,7 +206,7 @@ impl SendDirectiveHandler {
             journal,
             receipt,
             clock,
-            queue: DirectiveQueue::default(),
+            queue: DirectiveQueue::with_store(kept_store, kept_alerts),
             hold_guard: None,
             report_journal: None,
             scheduled_outcomes: None,
@@ -471,6 +482,7 @@ impl SendDirectiveHandler {
     fn push_refusal(&self, target: AgentId, pushed: DirectivePush) -> HierarchyApplicationError {
         match pushed {
             DirectivePush::Full => self.queue_full(target),
+            DirectivePush::NotKept => HierarchyApplicationError::Storage(NOT_KEPT.to_owned()),
             DirectivePush::Added { .. } | DirectivePush::Closed => {
                 HierarchyApplicationError::Refused(STOPPING.to_owned())
             }
@@ -510,6 +522,7 @@ impl SendDirectiveHandler {
             // The queue filled between the room check and the push.
             ReportPush::Refused(room) => Err(self.no_room(report.parent, room)),
             ReportPush::Closed => Err(HierarchyApplicationError::Refused(STOPPING.to_owned())),
+            ReportPush::NotKept => Err(HierarchyApplicationError::Storage(NOT_KEPT.to_owned())),
         }
     }
 
@@ -695,6 +708,7 @@ impl SendDirectiveHandler {
     /// withdraws the ones that may no longer be typed (0012/FR-001, FR-005).
     /// A delivery thread calls it on a short period while directives wait.
     pub fn deliver_waiting(&self) {
+        self.queue.retry_unremoved();
         for target in self.queue.targets_with_waiting() {
             self.deliver_next(target);
         }
@@ -704,9 +718,50 @@ impl SendDirectiveHandler {
     /// later one, as a normal server stop does (0012/FR-005).
     pub fn withdraw_all(&self, reason: &str) {
         self.close_task_steps();
-        for directive in self.queue.close() {
-            self.withdrawn(&directive, reason);
+        self.queue.close();
+        for target in self.queue.targets_with_waiting() {
+            for directive in self.queue.drain(target) {
+                self.withdrawn(&directive, reason);
+            }
         }
+    }
+
+    /// Closes the queue for a normal stop: nothing enters or is claimed, and
+    /// every waiting entry stays kept (0063/D7).
+    pub fn close_queue(&self) {
+        self.queue.close();
+    }
+
+    /// Blocks until no delivery is in flight and no typed entry waits for
+    /// its record, or `timeout` passes; says whether the queue is idle
+    /// (0063/D8).
+    pub fn wait_until_idle(&self, timeout: Duration) -> bool {
+        self.queue.wait_until_idle(timeout)
+    }
+
+    /// The counted time of every entry whose count runs, for the checkpoint
+    /// of the stored counts (0063/D6).
+    #[must_use]
+    pub fn entries_counting(&self, now: Timestamp) -> Vec<(EntryId, Duration)> {
+        self.queue.entries_counting(now)
+    }
+
+    /// Lets the counts of `target`'s kept entries run and ends their
+    /// `kept_since`; says whether the store took it (0063/D5).
+    pub fn runs_again(&self, target: AgentId, now: Timestamp) -> bool {
+        self.queue.runs_again(target, now)
+    }
+
+    /// Puts the entries that the start step kept back into their queues
+    /// (0063/D9 step 10).
+    pub fn restore(&self, rows: Vec<KeptRow>, kept_since_default: Timestamp) {
+        self.queue.restore(rows, kept_since_default);
+    }
+
+    /// Tries again to remove the rows of typed entries whose removal failed;
+    /// every pass of the delivery thread calls it (0063/D3).
+    pub fn retry_unremoved(&self) {
+        self.queue.retry_unremoved();
     }
 
     /// Withdraws the waiting entry `entry_id` of `version` for the person
@@ -858,7 +913,7 @@ impl SendDirectiveHandler {
         // have filled the queue since (0012/FR-004). The refused directive
         // gives its slots back, so it counts toward no limit (0012/A6).
         let DirectivePush::Added { position } = pushed else {
-            if pushed == DirectivePush::Full {
+            if matches!(pushed, DirectivePush::Full | DirectivePush::NotKept) {
                 self.release_slot(slot);
             }
             if let Some(task) = task {
@@ -887,7 +942,9 @@ impl SendDirectiveHandler {
             sender_name,
             target,
             text: text.to_owned(),
-            accepted_at: self.clock.steady_now(),
+            counted: Duration::ZERO,
+            count_from: Some(self.clock.steady_now()),
+            kept_since: None,
             accepted_wall: self.clock.wall_now(),
             origin,
             from_temp,
