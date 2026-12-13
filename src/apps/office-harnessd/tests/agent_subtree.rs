@@ -206,6 +206,8 @@ async fn a_stop_and_a_delete_of_a_parent_over_the_wire_cover_the_subtree() {
     let ceo_stopped = next_event(&mut observer, "agent.status", &ceo).await;
     assert_eq!(ceo_stopped["status"], "stopped");
 
+    let archived = client.archive_agent(&ceo).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = call(
         &mut client,
         6,
@@ -239,6 +241,8 @@ async fn a_delete_of_a_parent_without_the_count_conflicts_and_deletes_nothing() 
     place(&office.serving.office, &ceo, Role::Ceo, None);
     place(&office.serving.office, &lead, Role::Lead, Some(&ceo));
 
+    let archived = client.archive_agent(&ceo).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let refused = call(
         &mut client,
         3,
@@ -735,7 +739,7 @@ async fn an_agent_create_with_a_role_tells_every_client_the_tree_changed() {
 }
 
 #[tokio::test]
-async fn a_delete_of_a_placed_agent_tells_every_client_the_tree_changed() {
+async fn an_archive_of_a_placed_agent_tells_every_client_the_tree_changed() {
     let office = Office::open().await;
     office.clis.add("fake-cli", "echo up; sleep 30");
     let mut client = office.client().await;
@@ -744,11 +748,11 @@ async fn a_delete_of_a_placed_agent_tells_every_client_the_tree_changed() {
     let placed = next_event_of(&mut watcher, "hierarchy.changed").await;
     assert_eq!(placed["cause"], "agent.placed", "{placed}");
 
-    let deleted = call(&mut client, 2, "agent.delete", json!({"agent_id": ceo})).await;
+    let archived = client.archive_agent(&ceo).await;
 
-    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(archived["ok"], true, "{archived}");
     let tree = next_event_of(&mut watcher, "hierarchy.changed").await;
-    assert_eq!(tree["cause"], "agent.unplaced", "{tree}");
+    assert_eq!(tree["cause"], "agent.archived", "{tree}");
     office.serving.stop().await;
 }
 
@@ -775,24 +779,17 @@ async fn a_subtree_stop_tells_every_client_the_tree_changed() {
 }
 
 #[tokio::test]
-async fn a_subtree_delete_tells_every_client_the_tree_changed() {
+async fn a_subtree_archive_tells_every_client_the_tree_changed() {
     let office = Office::open().await;
     office.clis.add("fake-cli", "echo up; sleep 30");
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     let (ceo, _lead) = started_ceo_with_lead(&office, &mut client, &mut watcher).await;
 
-    let deleted = call(
-        &mut client,
-        5,
-        "agent.delete",
-        json!({"agent_id": ceo, "include_descendants": true, "descendant_count": 1}),
-    )
-    .await;
-
-    assert_eq!(deleted["ok"], true, "{deleted}");
+    let archived = client.archive_agent(&ceo).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let tree = next_event_of(&mut watcher, "hierarchy.changed").await;
-    assert_eq!(tree["cause"], "subtree.deleted", "{tree}");
+    assert_eq!(tree["cause"], "agent.archived", "{tree}");
     office.serving.stop().await;
 }
 
@@ -842,6 +839,11 @@ async fn a_delete_of_an_unplaced_agent_sends_no_tree_change() {
     let mut client = office.client().await;
     let mut watcher = office.client().await;
     let agent = create_agent(&office, &mut client, 1, "Loose", "fake-cli").await;
+
+    let archived = client.archive_agent(&agent).await;
+    assert_eq!(archived["ok"], true, "{archived}");
+    let archive_tree = next_event_of(&mut watcher, "hierarchy.changed").await;
+    assert_eq!(archive_tree["cause"], "agent.archived", "{archive_tree}");
 
     let deleted = call(&mut client, 2, "agent.delete", json!({"agent_id": agent})).await;
 

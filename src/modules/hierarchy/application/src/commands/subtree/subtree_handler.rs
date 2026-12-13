@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use hierarchy_domain::{HierarchyError, descendants_of};
+use hierarchy_domain::{HierarchyError, archived_below, descendants_of};
 use kernel::AgentId;
 
 use crate::common::errors::HierarchyApplicationError;
-use crate::common::interfaces::HierarchyStore;
+use crate::common::interfaces::{ArchiveStore, HierarchyStore, TreeExclusion};
 use crate::common::ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };
@@ -40,6 +40,9 @@ pub struct SubtreeHandler {
     store: Arc<dyn HierarchyStore>,
     ender: Arc<dyn SubtreeAgentEnder>,
     remover: Arc<dyn SubtreeAgentRemover>,
+    /// Where the archived agents are read, so a permanent delete counts the
+    /// archived set below an agent and removes its team (0044 D9).
+    archive: Option<Arc<dyn ArchiveStore>>,
 }
 
 impl SubtreeHandler {
@@ -53,7 +56,15 @@ impl SubtreeHandler {
             store,
             ender,
             remover,
+            archive: None,
         }
+    }
+
+    /// Attaches the archive, which a delete of an archived agent reads.
+    #[must_use]
+    pub fn with_archive(mut self, archive: Arc<dyn ArchiveStore>) -> Self {
+        self.archive = Some(archive);
+        self
     }
 
     /// The number of descendants, for the client's confirmation question.
@@ -61,7 +72,7 @@ impl SubtreeHandler {
     /// # Errors
     /// `Storage` when the read fails.
     pub fn descendant_count(&self, agent_id: AgentId) -> Result<usize, HierarchyApplicationError> {
-        Ok(descendants_of(&self.store.snapshot()?.rows, agent_id).len())
+        Ok(self.descendants(agent_id)?.len())
     }
 
     /// Stops the agent and, when asked, its descendants: deepest first, the
@@ -106,7 +117,7 @@ impl SubtreeHandler {
         &self,
         request: &SubtreeRequest,
     ) -> Result<SubtreeDeletion, HierarchyApplicationError> {
-        let _tree = self.store.tree_exclusion();
+        let tree = self.store.tree_exclusion();
         let deleted = self.affected_for_delete(request)?;
         for agent in &deleted {
             self.remover
@@ -119,13 +130,51 @@ impl SubtreeHandler {
                 .map_err(HierarchyApplicationError::from_delete)?;
         }
         let mut worktrees = WorktreeReport::default();
+        let mut done = Vec::new();
         for agent in &deleted {
             match self.remover.delete(*agent, &request.worktrees) {
-                Ok(report) => worktrees.extend(report),
-                Err(error) => return Err(partly_deleted(error, &worktrees)),
+                Ok(report) => {
+                    worktrees.extend(report);
+                    done.push(*agent);
+                }
+                Err(error) => {
+                    let failure = partly_deleted(error, &worktrees);
+                    return Err(self.keep_failure_after_team_removal(&tree, &done, failure));
+                }
             }
         }
+        self.remove_teams_of(&tree, &done)?;
         Ok(SubtreeDeletion { deleted, worktrees })
+    }
+
+    /// The archived team of a deleted lead goes with it, so no team keeps a
+    /// lead that is gone (0044 D9).
+    fn remove_teams_of(
+        &self,
+        tree: &TreeExclusion<'_>,
+        deleted: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        match &self.archive {
+            Some(archive) if !deleted.is_empty() => archive.delete_teams_led_by_held(tree, deleted),
+            _ => Ok(()),
+        }
+    }
+
+    /// A delete that failed part way still removes the teams of the leads it
+    /// deleted; the failure of the delete stays the answer, with the failure
+    /// of the team removal named after it.
+    fn keep_failure_after_team_removal(
+        &self,
+        tree: &TreeExclusion<'_>,
+        deleted: &[AgentId],
+        failure: HierarchyApplicationError,
+    ) -> HierarchyApplicationError {
+        match self.remove_teams_of(tree, deleted) {
+            Ok(()) => failure,
+            Err(removal) => HierarchyApplicationError::Storage(format!(
+                "{failure}; the teams of the deleted leads were not removed: {removal}"
+            )),
+        }
     }
 
     /// The agents a stop affects: the agent plus its descendants when asked,
@@ -184,8 +233,14 @@ impl SubtreeHandler {
         Ok(agent_last(descendants, request.agent_id))
     }
 
-    /// The agent's descendants, as storage holds the tree now.
+    /// The agent's descendants, as storage holds the tree now. An archived
+    /// agent has the agents archived in its set below it by last place.
     fn descendants(&self, agent_id: AgentId) -> Result<Vec<AgentId>, HierarchyApplicationError> {
+        if let Some(archive) = &self.archive
+            && let Some(below) = archived_below(&archive.archived()?.agents, agent_id)
+        {
+            return Ok(below);
+        }
         let snapshot = self.store.snapshot()?;
         Ok(descendants_of(&snapshot.rows, agent_id))
     }

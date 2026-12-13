@@ -8,7 +8,7 @@ use kernel::{AgentId, ArchiveSetId, Timestamp};
 use crate::entities::{Team, TeamId};
 use crate::services::hold::Hold;
 use crate::services::place_change::{KEPT_ON_ARCHIVE, KeptHold, kept_holds_with_suffix};
-use crate::services::tree_rules::{TreeRow, descendants_in_tree_order};
+use crate::services::tree_rules::{TreeRow, descendants_in_tree_order, descendants_of};
 use crate::value_objects::Role;
 
 /// One archived agent as storage holds it: its last place (the place columns
@@ -17,6 +17,30 @@ use crate::value_objects::Role;
 pub struct ArchivedRow {
     pub row: TreeRow,
     pub set_id: ArchiveSetId,
+}
+
+/// The rows of the archive set that `agent_id` was archived in, as last
+/// places. `None` when the agent is not archived.
+pub(crate) fn rows_of_set_of(archived: &[ArchivedRow], agent_id: AgentId) -> Option<Vec<TreeRow>> {
+    let picked = archived
+        .iter()
+        .find(|entry| entry.row.agent_id == agent_id)?;
+    Some(
+        archived
+            .iter()
+            .filter(|entry| entry.set_id == picked.set_id)
+            .map(|entry| entry.row.clone())
+            .collect(),
+    )
+}
+
+/// The archived agents below `agent_id` by last place that were archived in
+/// its set, deepest first, as a permanent delete counts and orders them
+/// (0044 D9). `None` when the agent is not archived.
+#[must_use]
+pub fn archived_below(archived: &[ArchivedRow], agent_id: AgentId) -> Option<Vec<AgentId>> {
+    let same_set = rows_of_set_of(archived, agent_id)?;
+    Some(descendants_of(&same_set, agent_id))
 }
 
 /// What one archive covers (0044 FR-001): the agent and its active

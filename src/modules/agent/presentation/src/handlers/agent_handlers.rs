@@ -62,6 +62,8 @@ use crate::mappings::{
 
 const PROJECT_CREATED: &str = "created";
 const PROJECT_DELETED: &str = "deleted";
+/// The `refused` reason of a delete of an active agent that is not a temp.
+const NOT_ARCHIVED: &str = "not_archived";
 const PROJECT_RENAMED: &str = "renamed";
 
 /// The host sends every request whose type starts with one of these to
@@ -373,6 +375,7 @@ impl AgentHandlers {
     fn delete_agent(&self, request: &Request) -> Result<Success, HandlerError> {
         let body = DeleteAgentRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        self.require_archived_or_temp(agent_id)?;
         if let Some(subtree) = self.subtree.get() {
             return subtree_delete(subtree.as_ref(), request, agent_id, &body.worktrees);
         }
@@ -382,6 +385,22 @@ impl AgentHandlers {
             .handle(agent_id, &body.worktrees)?;
         Ok(Success::result(worktree_outcome_json(&outcome))
             .with_event(agent_deleted_event(agent_id)))
+    }
+
+    /// A delete is the second step of a remove: only an archived agent or a
+    /// temp reaches it (0044 D9). A temp ends through `temp.end` or its own
+    /// end, which delete it as they always did.
+    fn require_archived_or_temp(&self, agent_id: AgentId) -> Result<(), HandlerError> {
+        let agent = self.use_cases.list_agents.handle_one(agent_id)?;
+        if agent.is_archived() || agent.temp.is_some() {
+            return Ok(());
+        }
+        Err(HandlerError {
+            code: wire::ErrorCode::Refused,
+            message: format!("{} is active; archive it first", agent.name),
+            fields: Some(serde_json::json!({ "reason": NOT_ARCHIVED })),
+            disk_failure: None,
+        })
     }
 
     fn worktree_info(&self, request: &Request) -> Result<Success, HandlerError> {

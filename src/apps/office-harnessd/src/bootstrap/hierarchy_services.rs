@@ -139,6 +139,7 @@ pub fn build_hierarchy_services(
     // The agent handlers and the hierarchy handlers each hold a subtree use
     // case over the same store and the same agent ports, so both answers
     // read the same tree and end agents the same way.
+    let archive: Arc<dyn ArchiveStore> = Arc::clone(&repository) as Arc<dyn ArchiveStore>;
     let subtree = || {
         SubtreeHandler::new(
             Arc::clone(&store),
@@ -147,6 +148,7 @@ pub fn build_hierarchy_services(
                 &agent.handlers.use_cases().delete_agent,
             )),
         )
+        .with_archive(Arc::clone(&archive))
     };
     agent
         .handlers

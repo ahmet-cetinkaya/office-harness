@@ -165,6 +165,14 @@ impl ArchiveStore for MemoryOffice {
         locked(&self.writes).push(write.clone());
         Ok(())
     }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
 }
 
 /// Names of the agents that exist, active or archived. A stop is never

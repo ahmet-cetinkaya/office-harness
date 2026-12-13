@@ -3,7 +3,7 @@
 use kernel::AgentId;
 
 use crate::entities::{Team, TeamId};
-use crate::services::archive::{ArchiveSet, ArchivedRow};
+use crate::services::archive::{ArchiveSet, ArchivedRow, rows_of_set_of};
 use crate::services::tree_rules::{TreeRow, descendants_in_tree_order};
 use crate::value_objects::Role;
 
@@ -91,14 +91,8 @@ pub fn restore_set(
     archived_teams: &[Team],
     agent_id: AgentId,
 ) -> Option<ArchiveSet> {
-    let picked = archived
-        .iter()
-        .find(|entry| entry.row.agent_id == agent_id)?;
-    let same_set: Vec<TreeRow> = archived
-        .iter()
-        .filter(|entry| entry.set_id == picked.set_id)
-        .map(|entry| entry.row.clone())
-        .collect();
+    let same_set = rows_of_set_of(archived, agent_id)?;
+    let picked = same_set.iter().find(|row| row.agent_id == agent_id)?;
     let mut agent_ids = vec![agent_id];
     agent_ids.extend(
         descendants_in_tree_order(&same_set, agent_id)
@@ -108,7 +102,7 @@ pub fn restore_set(
     Some(ArchiveSet {
         agent_ids,
         temp_ids: Vec::new(),
-        team_ids: led_archived_team(&picked.row, archived_teams)
+        team_ids: led_archived_team(picked, archived_teams)
             .map(Team::id)
             .into_iter()
             .collect(),

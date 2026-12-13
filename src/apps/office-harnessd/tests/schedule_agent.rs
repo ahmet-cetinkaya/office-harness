@@ -972,6 +972,8 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
         .client
         .wait_for_status(&other_lead_id, "stopped")
         .await;
+    let archived = fixture.client.archive(&other_lead_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = fixture
         .client
         .ask(
@@ -1026,7 +1028,9 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
     let kept = schedules_of_person(&mut fixture.client).await;
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0]["text"], made["text"]);
-    assert_eq!(kept[0]["off_reason"], "maker_gone");
+    // The archive took the maker out of the tree before the delete, so the
+    // schedule went off with the role reason (0044 T7 gives it its own).
+    assert_eq!(kept[0]["off_reason"], "maker_role");
     assert_eq!(kept[0]["last_changer"], json!({"kind": "office"}));
     fixture.office.serving.stop().await;
 }
@@ -1652,7 +1656,6 @@ const RESULT_LIMIT: Duration = Duration::from_secs(60);
 const RESULT_POLL: Duration = Duration::from_millis(50);
 const SCHEDULES_PER_CASE: usize = 5;
 const AGENT_MADE_SCHEDULES: usize = 3;
-const MAKER_GONE_NOTICE: &str = "its maker was deleted, so the schedule is off";
 const MAKER_ROLE_NOTICE: &str = "its maker is no longer a CEO or team lead, so the schedule is off";
 const OUT_OF_SUBTREE_NOTICE: &str =
     "its target or parent is no longer in the subtree of its maker, so the schedule is off";
@@ -1825,7 +1828,7 @@ async fn a_hold_on_the_maker_refuses_five_of_five_runs_with_the_hold_as_reason()
 }
 
 #[tokio::test]
-async fn deleting_the_maker_switches_five_schedules_off_with_one_notice_each_and_no_run() {
+async fn archiving_the_maker_switches_five_schedules_off_with_one_notice_each_and_no_run() {
     let (office, _time) = timed_office().await;
     let mut fixture = fixture_on(office).await;
     let folder = fixture.office.work_path().to_owned();
@@ -1841,6 +1844,9 @@ async fn deleting_the_maker_switches_five_schedules_off_with_one_notice_each_and
         .await;
     assert_eq!(stopped["ok"], true, "{stopped}");
 
+    let lead_id = fixture.lead_id.clone();
+    let archived = fixture.client.archive(&lead_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let started = std::time::Instant::now();
     let deleted = fixture
         .client
@@ -1861,8 +1867,8 @@ async fn deleting_the_maker_switches_five_schedules_off_with_one_notice_each_and
     assert_all_switched_off(
         &mut fixture.client,
         &made,
-        "maker_gone",
-        MAKER_GONE_NOTICE,
+        "maker_role",
+        MAKER_ROLE_NOTICE,
         notices_before,
     )
     .await;
@@ -2181,6 +2187,9 @@ async fn a_schedule_that_lost_its_maker_keeps_that_reason_when_its_target_is_del
         .await;
     assert_eq!(stopped["ok"], true, "{stopped}");
 
+    let member_id = fixture.member_id.clone();
+    let archived = fixture.client.archive(&member_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = fixture
         .client
         .ask("agent.delete", json!({"agent_id": fixture.member_id}))
@@ -2224,6 +2233,8 @@ async fn delete_member(fixture: &mut Fixture) {
         .ask("agent.stop", json!({"agent_id": member_id}))
         .await;
     assert_eq!(stopped["ok"], true, "{stopped}");
+    let archived = fixture.client.archive(&member_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = fixture
         .client
         .ask("agent.delete", json!({"agent_id": member_id}))

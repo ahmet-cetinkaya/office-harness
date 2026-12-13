@@ -62,4 +62,17 @@ pub trait ArchiveStore: Send + Sync {
         exclusion: &TreeExclusion<'_>,
         write: &RestoreWrite,
     ) -> Result<(), HierarchyApplicationError>;
+
+    /// Removes the teams whose lead is one of `lead_agent_ids`, with their
+    /// membership rows, in one transaction: a permanent delete takes the
+    /// archived team of a deleted lead with it (0044 D9). The caller holds the
+    /// tree exclusion.
+    ///
+    /// # Errors
+    /// `Storage` when the write fails; nothing is half-written.
+    fn delete_teams_led_by_held(
+        &self,
+        exclusion: &TreeExclusion<'_>,
+        lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError>;
 }

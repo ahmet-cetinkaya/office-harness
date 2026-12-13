@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 use super::fake_cli::FakeClis;
 use super::running_office::{ServingOffice, serve_office_with};
-use super::wire_client::WireClient;
+use super::wire_client::{WireClient, archive_request};
 
 const QUIET_PERIOD_MS: u64 = 400;
 /// Generous, because a wait returns as soon as its condition holds: a cold
@@ -107,6 +107,28 @@ impl Client {
     pub async fn ask(&mut self, kind: &str, fields: Value) -> Value {
         let id = self.send(kind, fields).await;
         self.answer_of(id).await
+    }
+
+    /// Archives an agent as the person does: the first request names no set,
+    /// the stale answer carries the current one, and the second request
+    /// confirms it. Returns the answer of the archive, or the first answer
+    /// when it was not a stale one.
+    pub async fn archive(&mut self, agent_id: &str) -> Value {
+        let first = self.ask_archive(agent_id, &Value::Null).await;
+        match first["error"]["fields"].as_object() {
+            Some(current) if current.contains_key("agent_ids") => {
+                self.ask_archive(agent_id, &Value::Object(current.clone()))
+                    .await
+            }
+            _ => first,
+        }
+    }
+
+    async fn ask_archive(&mut self, agent_id: &str, current: &Value) -> Value {
+        let mut fields = archive_request(agent_id, current);
+        let kind = fields["type"].as_str().expect("a kind").to_owned();
+        fields.as_object_mut().expect("an object").remove("type");
+        self.ask(&kind, fields).await
     }
 
     /// Sends a request without waiting for its answer.

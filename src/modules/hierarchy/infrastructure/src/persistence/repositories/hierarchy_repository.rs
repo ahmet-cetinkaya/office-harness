@@ -346,6 +346,42 @@ impl ArchiveStore for HierarchyRepository {
             transaction.commit().map_err(|error| error.to_string())
         })
     }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        self.locked(|connection| {
+            let transaction = connection
+                .transaction()
+                .map_err(|error| error.to_string())?;
+            for lead_agent_id in lead_agent_ids {
+                Self::delete_teams_led_by(&transaction, *lead_agent_id)?;
+            }
+            transaction.commit().map_err(|error| error.to_string())
+        })
+    }
+}
+
+impl HierarchyRepository {
+    fn delete_teams_led_by(connection: &Connection, lead_agent_id: AgentId) -> Result<(), String> {
+        let lead = lead_agent_id.as_uuid_text();
+        connection
+            .execute(
+                "DELETE FROM hierarchy_team_members WHERE team_id IN \
+                 (SELECT id FROM hierarchy_teams WHERE lead_agent_id = ?1)",
+                params![lead],
+            )
+            .map_err(|error| error.to_string())?;
+        connection
+            .execute(
+                "DELETE FROM hierarchy_teams WHERE lead_agent_id = ?1",
+                params![lead],
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
 }
 
 impl PlaceChangeStore for HierarchyRepository {

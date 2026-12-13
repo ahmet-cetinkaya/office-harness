@@ -216,6 +216,14 @@ impl ArchiveStore for MemoryOffice {
     ) -> Result<(), HierarchyApplicationError> {
         never_called()
     }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
 }
 
 impl PlaceChangeStore for MemoryOffice {

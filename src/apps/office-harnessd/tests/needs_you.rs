@@ -496,6 +496,8 @@ async fn deleting_the_agent_clears_its_item() {
     .await;
     wait_for_items(&mut client, 2).await;
 
+    let archived = client.archive(&agents[0]).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = client
         .ask("agent.delete", json!({"agent_id": agents[0]}))
         .await;

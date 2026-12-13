@@ -869,6 +869,8 @@ async fn deleting_the_target_switches_the_schedule_off_at_once_with_one_notice_a
     let agent = world.ready_agent("Ana").await;
     let id = world.saved("hourly", &agent, "gone", every_hours(1)).await;
 
+    let archived = world.client.archive(&agent).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let answer = world
         .client
         .ask("agent.delete", json!({"agent_id": agent}))
@@ -1673,6 +1675,8 @@ async fn a_subtree_delete_switches_off_the_schedule_of_a_deleted_descendant() {
     place(&world, &member, Role::Lead, Some(&ceo));
     let id = world.saved("member", &member, "x", every_hours(1)).await;
 
+    let archived = world.client.archive(&ceo).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = world
         .client
         .ask(
@@ -2268,6 +2272,8 @@ async fn sc_006_deleting_the_parent_switches_the_schedule_off_with_one_notice_an
         .saved_temp(temp_fields("orphan", &lead, &folder, &every_hours(1)))
         .await;
 
+    let archived = world.client.archive(&lead).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = world
         .client
         .ask("agent.delete", json!({"agent_id": lead}))
@@ -2315,6 +2321,8 @@ async fn sc_006_a_subtree_delete_that_holds_the_parent_switches_the_schedule_off
         .saved_temp(temp_fields("orphan", &lead, &folder, &every_hours(1)))
         .await;
 
+    let archived = world.client.archive(&ceo).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = world
         .client
         .ask(

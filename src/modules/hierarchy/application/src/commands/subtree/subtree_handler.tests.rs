@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use hierarchy_domain::{Role, TreeRow};
 
-use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
+use crate::common::interfaces::{
+    ArchiveStore, ArchiveWrite, ArchivedSnapshot, RestoreWrite, TreeExclusion, TreeSnapshot,
+};
 use crate::common::ports::{SubtreeActionError, SubtreeWorktrees, WorktreeReport};
 
 /// The name a test row carries: the id text, since these rules do not read
@@ -544,4 +546,159 @@ fn a_delete_confirmed_on_one_tree_deletes_no_child_placed_after_its_count() {
             .iter()
             .any(|tree_row| tree_row.agent_id == late_child)
     );
+}
+
+/// An archive with a fixed content that remembers which leads' teams a delete
+/// removed.
+struct FixedArchive {
+    snapshot: ArchivedSnapshot,
+    removed_for: Mutex<Vec<AgentId>>,
+}
+
+impl ArchiveStore for FixedArchive {
+    fn archived(&self) -> Result<ArchivedSnapshot, HierarchyApplicationError> {
+        Ok(self.snapshot.clone())
+    }
+
+    fn write_archive_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &ArchiveWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn write_restore_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &RestoreWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        locked(&self.removed_for).extend_from_slice(lead_agent_ids);
+        Ok(())
+    }
+}
+
+/// An archived lead with four archived members in one set, and the active
+/// tree with nothing in it.
+struct ArchivedTeam {
+    lead: AgentId,
+    members: Vec<AgentId>,
+    archive: Arc<FixedArchive>,
+}
+
+fn archived_team() -> ArchivedTeam {
+    let lead = AgentId::generate();
+    let members: Vec<AgentId> = (0..4).map(|_| AgentId::generate()).collect();
+    let set_id = kernel::ArchiveSetId::generate();
+    let mut agents = vec![hierarchy_domain::ArchivedRow {
+        row: row(lead, None, Some(Role::Lead)),
+        set_id,
+    }];
+    agents.extend(members.iter().map(|member| hierarchy_domain::ArchivedRow {
+        row: row(*member, Some(lead), Some(Role::Member)),
+        set_id,
+    }));
+    ArchivedTeam {
+        lead,
+        members,
+        archive: Arc::new(FixedArchive {
+            snapshot: ArchivedSnapshot {
+                agents,
+                teams: Vec::new(),
+            },
+            removed_for: Mutex::new(Vec::new()),
+        }),
+    }
+}
+
+fn archived_handler(team: &ArchivedTeam, remover: Arc<dyn SubtreeAgentRemover>) -> SubtreeHandler {
+    handler(&[], Arc::new(RecordingEnder::default()), remover)
+        .with_archive(Arc::clone(&team.archive) as Arc<dyn ArchiveStore>)
+}
+
+#[test]
+fn an_archived_lead_with_four_archived_members_deletes_five_agents_and_its_team() {
+    let team = archived_team();
+    let remover = Arc::new(RecordingRemover::default());
+    let handler = archived_handler(&team, Arc::clone(&remover) as Arc<dyn SubtreeAgentRemover>);
+
+    assert_eq!(handler.descendant_count(team.lead).expect("count"), 4);
+    let deleted = handler
+        .delete_subtree(&request(team.lead, true, Some(4)))
+        .expect("the delete");
+
+    assert_eq!(deleted.deleted.len(), 5);
+    assert_eq!(
+        deleted.deleted.last(),
+        Some(&team.lead),
+        "the lead goes last"
+    );
+    assert_eq!(remover.calls.order(), deleted.deleted);
+    let removed_for = locked(&team.archive.removed_for).clone();
+    assert_eq!(removed_for.len(), 5);
+    assert!(
+        deleted
+            .deleted
+            .iter()
+            .all(|agent| removed_for.contains(agent))
+    );
+}
+
+#[test]
+fn a_wrong_count_on_an_archived_lead_deletes_nobody_and_removes_no_team() {
+    let team = archived_team();
+    let remover = Arc::new(RecordingRemover::default());
+    let handler = archived_handler(&team, Arc::clone(&remover) as Arc<dyn SubtreeAgentRemover>);
+
+    let error = handler
+        .delete_subtree(&request(team.lead, true, Some(3)))
+        .expect_err("a stale count");
+
+    assert!(matches!(error, HierarchyApplicationError::Conflict(_)));
+    assert_eq!(remover.calls.order().len(), 0);
+    assert_eq!(locked(&team.archive.removed_for).len(), 0);
+}
+
+#[test]
+fn an_archived_member_deletes_alone_while_its_lead_stays_archived() {
+    let team = archived_team();
+    let remover = Arc::new(RecordingRemover::default());
+    let handler = archived_handler(&team, Arc::clone(&remover) as Arc<dyn SubtreeAgentRemover>);
+
+    let deleted = handler
+        .delete_subtree(&request(team.members[0], false, None))
+        .expect("the delete");
+
+    assert_eq!(deleted.deleted, [team.members[0]]);
+}
+
+#[test]
+fn a_delete_that_fails_part_way_removes_the_teams_of_the_leads_it_deleted() {
+    let team = archived_team();
+    let remover = Arc::new(RecordingRemover {
+        failing: Some(team.lead),
+        ..RecordingRemover::default()
+    });
+    let handler = archived_handler(&team, Arc::clone(&remover) as Arc<dyn SubtreeAgentRemover>);
+
+    let error = handler
+        .delete_subtree(&request(team.lead, true, Some(4)))
+        .expect_err("the lead fails");
+
+    assert!(error.to_string().contains("the lead cannot be deleted"));
+    let removed_for = locked(&team.archive.removed_for).clone();
+    assert_eq!(
+        removed_for.len(),
+        4,
+        "the four members went, the lead stays"
+    );
+    assert!(!removed_for.contains(&team.lead));
 }

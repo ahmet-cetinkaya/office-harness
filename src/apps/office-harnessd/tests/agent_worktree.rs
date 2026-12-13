@@ -91,8 +91,20 @@ impl Fixture {
         answer["result"].as_array().expect("list").clone()
     }
 
+    /// Archives the agent, because only an archived agent is deleted (0044).
+    /// A second archive of the same agent is a conflict, and the agent is
+    /// archived then.
+    async fn archive(&mut self, agent_id: &str) {
+        let answer = self.client.archive(agent_id).await;
+        assert!(
+            answer["ok"] == true || answer["error"]["code"] == "conflict",
+            "{answer}"
+        );
+    }
+
     /// Deletes with `remove`, confirming the hashes of `statuses`.
     async fn remove(&mut self, agent_id: &str, statuses: &[Value], extra: Value) -> Value {
+        self.archive(agent_id).await;
         let confirmed: serde_json::Map<String, Value> = statuses
             .iter()
             .map(|status| {
@@ -360,6 +372,7 @@ async fn changes_are_removed_only_with_the_hash_the_user_confirmed() {
     let folder = folder_of(&agent);
     fs::write(folder.join("a.txt"), "changed\n").expect("write");
 
+    fixture.archive(&id_of(&agent)).await;
     let unconfirmed = fixture
         .client
         .ask(
@@ -429,6 +442,7 @@ async fn a_file_the_running_agent_writes_at_its_stop_refuses_the_removal() {
 async fn keep_and_own_commits_and_a_gone_repository_keep_and_name_what_stays() {
     let mut fixture = Fixture::open().await;
     let kept = fixture.create_with_worktree("Kept").await;
+    fixture.archive(&id_of(&kept)).await;
     let answer = fixture
         .client
         .ask("agent.delete", json!({"agent_id": id_of(&kept)}))

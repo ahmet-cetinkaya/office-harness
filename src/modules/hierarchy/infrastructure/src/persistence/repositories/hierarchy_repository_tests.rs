@@ -890,3 +890,55 @@ fn a_restore_keeps_the_status_stopped_and_every_hold_of_the_agent() {
         .expect("status");
     assert_eq!(status, "stopped");
 }
+
+fn team_row_count(shared: &Arc<Mutex<Connection>>, table: &str) -> i64 {
+    shared
+        .lock()
+        .expect("database")
+        .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })
+        .expect("the row count")
+}
+
+#[test]
+fn removing_the_teams_of_a_lead_removes_the_team_and_its_membership_rows_only() {
+    let shared = database();
+    let (lead, _member, _team) = lead_with_member(&shared);
+    let other_lead = AgentId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &other_lead, "Zed");
+        connection
+            .execute(
+                "INSERT INTO hierarchy_teams (id, name, name_key, lead_agent_id) \
+                 VALUES ('other', 'Other', 'other', ?1)",
+                params![other_lead.as_uuid_text()],
+            )
+            .expect("the other team");
+        connection
+            .execute(
+                "INSERT INTO hierarchy_team_members (agent_id, team_id, joined_at) \
+                 VALUES (?1, 'other', 0)",
+                params![other_lead.as_uuid_text()],
+            )
+            .expect("the other membership");
+    }
+    let store = repository(&shared);
+    let exclusion = store.tree_exclusion();
+
+    store
+        .delete_teams_led_by_held(&exclusion, &[lead])
+        .expect("the removal");
+
+    assert_eq!(team_row_count(&shared, "hierarchy_teams"), 1);
+    let remaining: String = shared
+        .lock()
+        .expect("database")
+        .query_row("SELECT lead_agent_id FROM hierarchy_teams", [], |row| {
+            row.get(0)
+        })
+        .expect("the other team");
+    assert_eq!(remaining, other_lead.as_uuid_text());
+    assert_eq!(team_row_count(&shared, "hierarchy_team_members"), 1);
+}
