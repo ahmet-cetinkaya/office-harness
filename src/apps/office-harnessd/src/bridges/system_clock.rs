@@ -76,6 +76,10 @@ impl DirectiveClock for SteadyClock {
     fn steady_now(&self) -> Timestamp {
         self.steady_time()
     }
+
+    fn wall_now(&self) -> Timestamp {
+        wall_now()
+    }
 }
 
 fn wall_now() -> Timestamp {

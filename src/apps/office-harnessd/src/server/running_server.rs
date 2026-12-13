@@ -42,6 +42,7 @@ use super::temp_requests::TempGateway;
 use super::temp_run::{QuietBoard, TempWatcher, WatcherParts};
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
+use super::waiting_requests::WaitingGateway;
 use crate::bootstrap::{AgentCommandCheck, ServerLog, Services, TreeParentCheck};
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, BoardJournal, DefinitionAgentSettings, HookStatusBridge,
@@ -564,6 +565,11 @@ impl Server {
             )),
             notifications: Arc::new(services.notification_bridge.clone()),
             board,
+            waiting: WaitingGateway::new(
+                Arc::clone(&services.hierarchy.send_directive),
+                Arc::clone(&services.agent_bridge_store),
+                events.clone(),
+            ),
             board_journal: board_journal(services),
             events,
             restart: RestartSignal::default(),

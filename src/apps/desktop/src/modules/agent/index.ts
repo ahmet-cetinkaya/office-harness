@@ -30,7 +30,15 @@ export {
 } from "./models/agent";
 export { programOf } from "./models/command-preset";
 export { confirmationText } from "./services/confirmations";
-export { taskLabel, taskRowText, visibleText } from "./models/task-text";
+export {
+  TASK_LINE_MAX_GRAPHEMES,
+  isBidiFormat,
+  taskAge,
+  taskLabel,
+  taskLine,
+  taskRowText,
+  visibleText,
+} from "./models/task-text";
 export {
   environmentLineText,
   formatEnvironment,

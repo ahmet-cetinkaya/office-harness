@@ -297,6 +297,25 @@ impl AgentRepository {
         })
     }
 
+    /// Replaces the objective of a temp agent.
+    ///
+    /// # Errors
+    /// `NotFound` when no temp agent has the id.
+    pub fn update_temp_objective(
+        &self,
+        id: AgentId,
+        objective: &Objective,
+    ) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE agent_agents SET temp_objective = ?2 \
+                 WHERE id = ?1 AND temp_objective IS NOT NULL",
+                params![id.to_string(), objective.as_str()],
+            )?;
+            require_one_row(changed, id)
+        })
+    }
+
     /// Writes the definition of `next` over `current`, when the stored version
     /// is still the one of `current` and, for a change of command, working
     /// folder, or project, the status does not lock the definition. Those

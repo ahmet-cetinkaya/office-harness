@@ -39,7 +39,8 @@ use crate::bridges::{
     NotificationBridge, OpenerServices, PersonReportsBridge, PlaceChangeJournalBridge,
     ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
     SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
-    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge,
+    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge,
+    spawn_waiting_list_watch,
 };
 use crate::server::EventHub;
 
@@ -217,6 +218,11 @@ pub fn build_hierarchy_services(
         .with_hold_guard(Arc::clone(&holds))
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
+        .with_temp_objectives(Arc::new(TempObjectiveBridge::new(
+            Arc::clone(&agents),
+            events.clone(),
+            alerts.clone(),
+        )))
         .with_task_registry(Arc::new(TaskRegistryBridge::new(
             Arc::clone(&agent.tasks),
             Arc::new(SystemClock),
@@ -235,6 +241,7 @@ pub fn build_hierarchy_services(
         ))),
     );
     spawn_directive_delivery(&send_directive, events.clone());
+    spawn_waiting_list_watch(&send_directive, events.clone());
     let send_report = Arc::new(
         SendReportHandler::new(ReportPorts {
             store: Arc::clone(&store),

@@ -25,6 +25,7 @@ use super::template_requests::TemplateGateway;
 use super::terminal_requests::{
     ConnectionTerminals, FRAME_BACKLOG, TERMINAL_PREFIX, TerminalAnswer,
 };
+use super::waiting_requests::WaitingGateway;
 
 /// How many answers of agent requests may wait for one connection to send them.
 const RESPONSE_BACKLOG: usize = 64;
@@ -320,6 +321,14 @@ async fn answer_request(
             spawn_answer(
                 responses.clone(),
                 async move { board.handle(request).await },
+            );
+            return Ok(());
+        }
+        Some(request) if WaitingGateway::accepts(&request.kind) => {
+            let waiting = state.waiting.clone();
+            spawn_answer(
+                responses.clone(),
+                async move { waiting.handle(request).await },
             );
             return Ok(());
         }

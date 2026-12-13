@@ -2,7 +2,7 @@
 
 use agent_domain::entities::{Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::TaskText;
+use agent_domain::value_objects::{Objective, TaskText};
 use kernel::AgentId;
 
 use crate::common::errors::PortError;
@@ -51,6 +51,13 @@ pub trait AgentStore: Send + Sync {
     /// # Errors
     /// `NotFound` when the agent does not exist.
     fn update_task(&self, id: AgentId, task: Option<&TaskText>) -> Result<(), PortError>;
+
+    /// Replaces the objective of a temp agent, which the person edited while
+    /// it waited to be typed (0058/D8).
+    ///
+    /// # Errors
+    /// `NotFound` when the agent does not exist or is no temp.
+    fn update_temp_objective(&self, id: AgentId, objective: &Objective) -> Result<(), PortError>;
 
     /// Writes the definition of `next` over `current` in one step, only when
     /// the stored version is still the one of `current`, and, for a change of

@@ -19,7 +19,7 @@ Archived change specs merged here:
 
 Changes of other capabilities that this file names:
 
-- 0012: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0012: [Directive delivery](../directive-delivery/SPEC.md)
 - 0003: [Agent panel](../agent-panel/SPEC.md)
 - 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
 - 0019: [CLI sign-in check before a start](../cli-sign-in-check/SPEC.md)

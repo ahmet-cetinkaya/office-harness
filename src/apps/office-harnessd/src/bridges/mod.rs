@@ -57,6 +57,7 @@ mod terminal_host;
 mod terminal_launcher;
 mod typed_input;
 mod wait_tracker;
+mod waiting_list_watch;
 
 pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
 pub use agent_definition_bridge::AgentDefinitionBridge;
@@ -67,18 +68,18 @@ pub use board_journal::BoardJournal;
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{
     DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge,
-    TaskOrder,
+    TaskOrder, TempObjectiveBridge,
 };
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{
     DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED, HookSessions, HookState,
-    StatusSource,
+    StatusSource, TypingBlock,
 };
 pub use hook_status_bridge::HookStatusBridge;
 pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
 pub use needs_you_bridge::{AgentNames, NeedsYouBridge};
 pub use notification_bridge::NotificationBridge;
-pub use person_input::{PERSON_TYPING_PAUSE, PersonInput};
+pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput};
 pub use person_refusal_journal::PersonRefusalJournal;
 pub use person_reports::PersonReportsBridge;
 pub use place_change_bridges::{PlaceChangeJournalBridge, ProjectsBridge, TempAgentsBridge};
@@ -120,3 +121,4 @@ pub use terminal_launcher::{
     TerminalLauncher,
 };
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
+pub use waiting_list_watch::spawn_waiting_list_watch;

@@ -8,11 +8,20 @@ use agent_application::common::interfaces::{ActionRecorder, AgentStore};
 use agent_application::common::models::{AgentAction, AgentActionEntry};
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{AgentCommand, DisplayName, MachineId, TaskSource, TaskText};
-use hierarchy_application::common::ports::{
-    Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, Readiness,
+use agent_domain::value_objects::{
+    AgentCommand, DisplayName, MachineId, Objective, TaskSource, TaskText, TempMark,
 };
-use kernel::{AgentId, Timestamp};
+use agent_infrastructure::persistence::{
+    AgentRepository, LEDGER_TABLE, PRE_MIGRATION_CHECKS, SCRIPTS, SharedConnection,
+};
+use agent_presentation::mappings::agent_json;
+use hierarchy_application::commands::send_directive::QueuedTask;
+use hierarchy_application::common::ports::{
+    Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, Readiness, WaitCause,
+};
+use hierarchy_domain::{EntryId, ReportKind, TASK_ID_MAX_CHARS};
+use kernel::{AgentId, ScheduleId, Timestamp};
+use schedule_domain::NAME_MAX_CHARS as SCHEDULE_NAME_MAX_CHARS;
 use terminal_application::common::errors::TerminalRuntimeError;
 use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_application::common::models::{
@@ -66,6 +75,14 @@ impl AgentStore for OneAgent {
         &self,
         _id: AgentId,
         _task: Option<&agent_domain::value_objects::TaskText>,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
     ) -> Result<(), PortError> {
         Ok(())
     }
@@ -306,6 +323,17 @@ impl AgentStore for BrokenStore {
         &self,
         _id: AgentId,
         _task: Option<&agent_domain::value_objects::TaskText>,
+    ) -> Result<(), PortError> {
+        Err(PortError::Storage {
+            message: "the agent store cannot be written".to_owned(),
+            is_disk_failure: true,
+        })
+    }
+
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
     ) -> Result<(), PortError> {
         Err(PortError::Storage {
             message: "the agent store cannot be written".to_owned(),
@@ -616,7 +644,10 @@ fn a_nine_thousand_character_text_is_capped_at_the_bound_with_a_hash() {
     let full = format!("too long: {text}");
     assert!(stored.ends_with(&text_hash(&full)), "{stored}");
     // The prefix is the escaped whole text's head, reason first.
-    assert!(stored.starts_with(&format!("too long: {}", "a".repeat(PREFIX_CHARS - 10))));
+    assert!(stored.starts_with(&format!(
+        "too long: {}",
+        "a".repeat(JOURNAL_MAX_CHARS - 1 - HASH_HEX_CHARS - 10)
+    )));
 }
 
 #[test]
@@ -761,6 +792,14 @@ impl AgentStore for TaskKeeper {
         Ok(())
     }
 
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
     fn delete(&self, _id: AgentId) -> Result<(), PortError> {
         Ok(())
     }
@@ -862,4 +901,795 @@ fn a_permission_ask_or_a_compaction_keeps_a_directive_in_its_queue() {
         readiness_after_reports(&[CompactionStarted, CompactionEnded]),
         Readiness::Ready
     );
+}
+
+/// The reports of an exact session of `agent_id`.
+fn hooks_after(agent_id: AgentId, kinds: &[crate::server::HookEventKind]) -> HookSessions {
+    use crate::server::HookReport;
+
+    let hooks = HookSessions::default();
+    hooks.session_started(agent_id, Some(RUN), None);
+    for kind in kinds {
+        let _ = hooks.apply_report(
+            &HookReport {
+                agent_id,
+                session: "s".to_owned(),
+                kind: *kind,
+                from_helper: false,
+                session_title: None,
+            },
+            RUN,
+        );
+    }
+    hooks
+}
+
+/// What holds the stored agent `agent_id`, with the screen of `runtime`.
+fn wait_cause_of(
+    status: AgentStatus,
+    agent_id: AgentId,
+    runtime: RecordingRuntime,
+    input: &PersonInput,
+    hooks: HookSessions,
+    for_task: bool,
+) -> WaitCause {
+    let store = Arc::new(OneAgent(agent_with_status(agent_id, "Ana", status)));
+    DirectiveTargetBridge::new(store, Arc::new(runtime), input.clone())
+        .with_hook_sessions(hooks)
+        .wait_cause(agent_id, for_task)
+        .expect("readable store")
+}
+
+/// The cause of an agent that waits for input on a clear screen, with the
+/// person input and the reports given.
+fn idle_wait_cause(input: &PersonInput, kinds: &[crate::server::HookEventKind]) -> WaitCause {
+    let agent_id = AgentId::generate();
+    wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        input,
+        hooks_after(agent_id, kinds),
+        false,
+    )
+}
+
+fn question_runtime(agent_id: AgentId) -> RecordingRuntime {
+    RecordingRuntime::showing(
+        agent_id,
+        &["Run this command?", "❯ 1. Yes", "  2. No"],
+        false,
+    )
+}
+
+/// An input whose typing pause is over at once, so only an unsent draft holds.
+fn input_with_no_pause() -> PersonInput {
+    let input = PersonInput::default();
+    input.set_typing_pause(Duration::ZERO);
+    input
+}
+
+#[test]
+fn a_starting_agent_is_not_running_but_its_queue_is_not_drained() {
+    let agent_id = AgentId::generate();
+    let cause = wait_cause_of(
+        AgentStatus::Starting,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &PersonInput::default(),
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(
+        cause,
+        WaitCause::NotRunning {
+            status_word: "starting".to_owned(),
+            drains: false
+        }
+    );
+    assert_eq!(cause.code(), "not_running");
+    assert_eq!(cause.readiness(), Readiness::Busy);
+}
+
+#[test]
+fn a_stopped_asleep_or_missing_agent_is_not_running_and_drains_the_queue() {
+    for status in [AgentStatus::Asleep, AgentStatus::Exited] {
+        let agent_id = AgentId::generate();
+        let cause = wait_cause_of(
+            status,
+            agent_id,
+            RecordingRuntime::idle(agent_id),
+            &PersonInput::default(),
+            HookSessions::default(),
+            false,
+        );
+        assert_eq!(
+            cause,
+            WaitCause::NotRunning {
+                status_word: status.as_str().to_owned(),
+                drains: true
+            }
+        );
+        assert_eq!(cause.readiness(), Readiness::Gone);
+    }
+    let missing = target_bridge(Arc::new(OneAgent(agent_with_status(
+        AgentId::generate(),
+        "Ana",
+        AgentStatus::WaitingForInput,
+    ))))
+    .wait_cause(AgentId::generate(), false);
+    assert_eq!(
+        missing,
+        Ok(WaitCause::NotRunning {
+            status_word: "stopped".to_owned(),
+            drains: true
+        })
+    );
+}
+
+#[test]
+fn a_working_agent_works_on_a_turn() {
+    let agent_id = AgentId::generate();
+    let cause = wait_cause_of(
+        AgentStatus::Working,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &PersonInput::default(),
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(
+        (cause.code(), cause.readiness()),
+        ("working_on_turn", Readiness::Busy)
+    );
+}
+
+#[test]
+fn a_person_who_typed_within_the_pause_is_the_cause() {
+    let input = PersonInput::default();
+    input.stamp(AgentId::generate(), b"y\r");
+    let agent_id = AgentId::generate();
+    input.stamp(agent_id, b"y\r");
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &input,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::PersonTyped);
+    assert_eq!(cause.code(), "person_typed");
+}
+
+#[test]
+fn an_unsent_draft_after_the_pause_is_the_cause() {
+    let agent_id = AgentId::generate();
+    let input = input_with_no_pause();
+    input.stamp(agent_id, b"hel");
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &input,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::UnsentPersonText);
+    assert_eq!(cause.code(), "unsent_person_text");
+}
+
+#[test]
+fn office_text_that_waits_is_the_cause_and_a_task_ignores_a_startup_prompt() {
+    let agent_id = AgentId::generate();
+    let input = input_with_no_pause();
+    input.office_text_left(agent_id, RUN);
+    let ask = |for_task| {
+        wait_cause_of(
+            AgentStatus::WaitingForInput,
+            agent_id,
+            RecordingRuntime::idle(agent_id),
+            &input,
+            HookSessions::default(),
+            for_task,
+        )
+    };
+    assert_eq!(ask(false), WaitCause::PendingOfficeText);
+    assert_eq!(ask(false).code(), "pending_office_text");
+    assert_eq!(ask(true), WaitCause::Ready);
+}
+
+#[test]
+fn a_question_on_the_screen_is_the_cause() {
+    let agent_id = AgentId::generate();
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        question_runtime(agent_id),
+        &PersonInput::default(),
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::QuestionOnScreen);
+    assert_eq!(cause.code(), "question_on_screen");
+}
+
+#[test]
+fn a_screen_that_cannot_be_read_is_a_question_on_the_screen() {
+    let agent_id = AgentId::generate();
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(AgentId::generate()),
+        &PersonInput::default(),
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::QuestionOnScreen);
+}
+
+#[test]
+fn an_open_permission_ask_is_the_cause() {
+    use crate::server::HookEventKind::{PermissionAsked, TurnStarted};
+    let cause = idle_wait_cause(&PersonInput::default(), &[TurnStarted, PermissionAsked]);
+    assert_eq!(cause, WaitCause::PermissionAskOpen);
+    assert_eq!(cause.code(), "permission_ask_open");
+}
+
+#[test]
+fn a_running_compaction_is_the_cause() {
+    use crate::server::HookEventKind::CompactionStarted;
+    let cause = idle_wait_cause(&PersonInput::default(), &[CompactionStarted]);
+    assert_eq!(cause, WaitCause::CompactionRuns);
+    assert_eq!(cause.code(), "compaction_runs");
+}
+
+#[test]
+fn an_agent_with_no_condition_is_ready() {
+    let cause = idle_wait_cause(&PersonInput::default(), &[]);
+    assert_eq!(
+        (cause.code(), cause.readiness()),
+        ("ready", Readiness::Ready)
+    );
+}
+
+#[test]
+fn of_two_failing_conditions_the_earlier_cause_shows() {
+    use crate::server::HookEventKind::{CompactionStarted, PermissionAsked, TurnStarted};
+    let agent_id = AgentId::generate();
+
+    let working_and_typed = PersonInput::default();
+    working_and_typed.stamp(agent_id, b"y\r");
+    let cause = wait_cause_of(
+        AgentStatus::Working,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &working_and_typed,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::WorkingOnTurn);
+
+    let typed_and_question = PersonInput::default();
+    typed_and_question.stamp(agent_id, b"y\r");
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        question_runtime(agent_id),
+        &typed_and_question,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::PersonTyped);
+
+    let unsent_and_office_text = input_with_no_pause();
+    unsent_and_office_text.stamp(agent_id, b"hel");
+    unsent_and_office_text.office_text_left(agent_id, RUN);
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &unsent_and_office_text,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::UnsentPersonText);
+
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        question_runtime(agent_id),
+        &PersonInput::default(),
+        hooks_after(agent_id, &[TurnStarted, PermissionAsked]),
+        false,
+    );
+    assert_eq!(cause, WaitCause::QuestionOnScreen);
+
+    let cause = idle_wait_cause(
+        &PersonInput::default(),
+        &[CompactionStarted, PermissionAsked],
+    );
+    assert_eq!(cause, WaitCause::PermissionAskOpen);
+}
+
+const SENDER: u128 = 11;
+const TARGET: u128 = 12;
+const SCHEDULE: u128 = 0x0123_4567_89ab_cdef_0123_4567_89ab_cdef;
+
+fn entry_of(origin: Origin, sender: Sender, text: &str) -> WaitingDirective {
+    let at = Timestamp::from_unix_millis(1_700_000_000_000);
+    WaitingDirective {
+        entry_id: EntryId::generate(),
+        version: 1,
+        sender,
+        sender_name: "Nightly".to_owned(),
+        target: AgentId::from_u128(TARGET),
+        text: text.to_owned(),
+        accepted_at: at,
+        accepted_wall: at,
+        origin,
+        from_temp: false,
+        typing_begun: false,
+    }
+}
+
+fn from_agent() -> Sender {
+    Sender::Agent(AgentId::from_u128(SENDER))
+}
+
+fn task_directive(task_id: &str) -> Origin {
+    Origin::TaskDirective(QueuedTask {
+        task_id: task_id.to_owned(),
+        name: "fix login".to_owned(),
+        delivery_id: "delivery-1".to_owned(),
+    })
+}
+
+fn scheduled(objective: bool) -> WaitingDirective {
+    entry_of(
+        Origin::Scheduled {
+            run_id: 5,
+            objective,
+        },
+        Sender::Schedule(ScheduleId::from_u128(SCHEDULE)),
+        "nightly check",
+    )
+}
+
+#[test]
+fn the_record_targets_follow_the_table_of_each_entry_kind() {
+    let sender = AgentId::from_u128(SENDER);
+    let target = AgentId::from_u128(TARGET);
+    let report = Origin::Report {
+        text: "done: built".to_owned(),
+        kind: ReportKind::Done,
+    };
+    let end_notice = Origin::EndNotice {
+        text: "[temp ended]".to_owned(),
+    };
+    let rows = [
+        (
+            entry_of(Origin::Directive, from_agent(), "t"),
+            vec![sender, target],
+        ),
+        (
+            entry_of(task_directive("T-1"), from_agent(), "t"),
+            vec![sender, target],
+        ),
+        (entry_of(report, from_agent(), "t"), vec![sender, target]),
+        (entry_of(end_notice, from_agent(), "t"), vec![target]),
+        (
+            entry_of(
+                Origin::Objective {
+                    by: Actor::Agent(sender),
+                },
+                Sender::Agent(target),
+                "t",
+            ),
+            vec![sender, target],
+        ),
+        (
+            entry_of(
+                Origin::Objective { by: Actor::User },
+                Sender::Agent(target),
+                "t",
+            ),
+            vec![target],
+        ),
+        (
+            entry_of(
+                Origin::Objective { by: Actor::Office },
+                Sender::Agent(target),
+                "t",
+            ),
+            vec![target],
+        ),
+        (scheduled(false), vec![target]),
+        (scheduled(true), vec![target]),
+    ];
+    for (entry, targets) in rows {
+        assert_eq!(entry_record_targets(&entry), targets, "{:?}", entry.origin);
+    }
+}
+
+#[test]
+fn a_sender_that_is_the_target_is_recorded_once() {
+    let target = AgentId::from_u128(TARGET);
+    let entry = entry_of(Origin::Directive, Sender::Agent(target), "t");
+
+    assert_eq!(entry_record_targets(&entry), [target]);
+}
+
+#[test]
+fn a_withdrawal_is_written_for_each_target_under_the_person() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+    let entry = entry_of(Origin::Directive, from_agent(), "please deploy");
+
+    journal.record_by_person(&entry, PersonChange::Withdrawn);
+
+    let entries = recorder.entries();
+    let written: Vec<_> = entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.agent_id,
+                entry.actor,
+                entry.action,
+                entry.failure.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        written,
+        [
+            (
+                AgentId::from_u128(SENDER),
+                Actor::User,
+                AgentAction::EntryWithdrawn,
+                None
+            ),
+            (
+                AgentId::from_u128(TARGET),
+                Actor::User,
+                AgentAction::EntryWithdrawn,
+                None
+            ),
+        ]
+    );
+    for entry in entries {
+        assert_eq!(
+            entry.detail.as_deref(),
+            Some("withdrawn by the person: directive \"please deploy\"")
+        );
+    }
+}
+
+#[test]
+fn the_detail_names_the_kind_the_task_and_the_schedule() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+    let report = Origin::Report {
+        text: "question: which one".to_owned(),
+        kind: ReportKind::Question,
+    };
+    let entries = [
+        entry_of(task_directive("T-9"), from_agent(), "fix it"),
+        entry_of(
+            report,
+            from_agent(),
+            "[report from Ana: question] which one",
+        ),
+        entry_of(
+            Origin::EndNotice {
+                text: "[temp ended: Ana]".to_owned(),
+            },
+            from_agent(),
+            "[temp ended: Ana]",
+        ),
+        entry_of(
+            Origin::Objective { by: Actor::User },
+            from_agent(),
+            "build it",
+        ),
+        scheduled(false),
+        scheduled(true),
+    ];
+
+    for entry in &entries {
+        journal.record_by_person(entry, PersonChange::Withdrawn);
+    }
+
+    let details: Vec<_> = recorder
+        .entries()
+        .into_iter()
+        .filter(|entry| entry.agent_id == AgentId::from_u128(TARGET))
+        .map(|entry| entry.detail.expect("detail"))
+        .collect();
+    assert_eq!(
+        details,
+        [
+            "task T-9: withdrawn by the person: task directive \"fix it\"",
+            "withdrawn by the person: report (question) \"which one\"",
+            "withdrawn by the person: end notice \"[temp ended: Ana]\"",
+            "withdrawn by the person: temp objective \"build it\"",
+            "withdrawn by the person: scheduled directive of schedule Nightly (01234567) \"nightly check\"",
+            "withdrawn by the person: temp objective of schedule Nightly (01234567) \"nightly check\"",
+        ]
+    );
+}
+
+#[test]
+fn a_withdrawn_text_of_8192_characters_stays_whole_beside_the_longest_words() {
+    let long_text = "x".repeat(DIRECTIVE_MAX_CHARS);
+    let long_schedule = Origin::Scheduled {
+        run_id: 5,
+        objective: false,
+    };
+    let mut entries = [
+        entry_of(
+            task_directive(&"T".repeat(TASK_ID_MAX_CHARS)),
+            from_agent(),
+            &long_text,
+        ),
+        entry_of(
+            long_schedule,
+            Sender::Schedule(ScheduleId::from_u128(SCHEDULE)),
+            &long_text,
+        ),
+    ];
+    entries[1].sender_name = "n".repeat(SCHEDULE_NAME_MAX_CHARS);
+
+    for entry in &entries {
+        let detail = withdrawn_detail(entry);
+        assert!(detail.contains(&long_text), "the text is cut");
+        assert!(!detail.contains('…'));
+        let frame = detail.chars().count() - DIRECTIVE_MAX_CHARS;
+        assert!(frame <= PERSON_CHANGE_FRAME_MAX_CHARS, "{frame}");
+    }
+}
+
+#[test]
+fn a_withdrawn_text_keeps_its_characters_but_no_control_character_reaches_the_record() {
+    let entry = entry_of(Origin::Directive, from_agent(), "a\u{7}b");
+
+    assert_eq!(
+        withdrawn_detail(&entry),
+        "withdrawn by the person: directive \"a\\u0007b\""
+    );
+}
+
+fn edit_of(old: &str, new: &str) -> PersonChange {
+    PersonChange::Edited {
+        old: old.to_owned(),
+        new: new.to_owned(),
+    }
+}
+
+#[test]
+fn an_edit_is_written_for_each_target_under_the_person_with_both_texts() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+    let entry = entry_of(Origin::Directive, from_agent(), "please deploy now");
+
+    journal.record_by_person(&entry, edit_of("please deploy", "please deploy now"));
+
+    let entries = recorder.entries();
+    let written: Vec<_> = entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.agent_id,
+                entry.actor,
+                entry.action,
+                entry.failure.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        written,
+        [
+            (
+                AgentId::from_u128(SENDER),
+                Actor::User,
+                AgentAction::EntryEdited,
+                None
+            ),
+            (
+                AgentId::from_u128(TARGET),
+                Actor::User,
+                AgentAction::EntryEdited,
+                None
+            ),
+        ]
+    );
+    for entry in entries {
+        assert_eq!(
+            entry.detail.as_deref(),
+            Some("edited by the person: directive from \"please deploy\" to \"please deploy now\"")
+        );
+    }
+}
+
+#[test]
+fn an_edit_of_a_scheduled_entry_is_written_to_the_target_with_the_schedule_named() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+
+    for objective in [false, true] {
+        journal.record_by_person(&scheduled(objective), edit_of("old", "new"));
+    }
+
+    let written: Vec<_> = recorder
+        .entries()
+        .into_iter()
+        .map(|entry| (entry.agent_id, entry.actor, entry.detail.expect("detail")))
+        .collect();
+    let target = AgentId::from_u128(TARGET);
+    assert_eq!(
+        written,
+        [
+            (
+                target,
+                Actor::User,
+                "edited by the person: scheduled directive of schedule Nightly (01234567) from \"old\" to \"new\"".to_owned()
+            ),
+            (
+                target,
+                Actor::User,
+                "edited by the person: temp objective of schedule Nightly (01234567) from \"old\" to \"new\"".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn the_edit_detail_names_the_task_and_the_temp_objective() {
+    let task = entry_of(task_directive("T-9"), from_agent(), "fix it now");
+    let objective = entry_of(
+        Origin::Objective { by: Actor::User },
+        from_agent(),
+        "build it now",
+    );
+
+    assert_eq!(
+        edited_detail(&task, "fix it", "fix it now"),
+        "task T-9: edited by the person: task directive from \"fix it\" to \"fix it now\""
+    );
+    assert_eq!(
+        edited_detail(&objective, "build it", "build it now"),
+        "edited by the person: temp objective from \"build it\" to \"build it now\""
+    );
+}
+
+#[test]
+fn two_edited_texts_of_8192_characters_stay_whole_beside_the_longest_words() {
+    let old = "o".repeat(DIRECTIVE_MAX_CHARS);
+    let new = "n".repeat(DIRECTIVE_MAX_CHARS);
+    let mut scheduled_entry = scheduled(false);
+    scheduled_entry.sender_name = "n".repeat(SCHEDULE_NAME_MAX_CHARS);
+    let entries = [
+        entry_of(
+            task_directive(&"T".repeat(TASK_ID_MAX_CHARS)),
+            from_agent(),
+            &new,
+        ),
+        scheduled_entry,
+    ];
+
+    for entry in &entries {
+        let detail = edited_detail(entry, &old, &new);
+        assert!(
+            detail.contains(&old) && detail.contains(&new),
+            "a text is cut"
+        );
+        assert!(!detail.contains('…'));
+        let frame = detail.chars().count() - 2 * DIRECTIVE_MAX_CHARS;
+        assert!(frame <= PERSON_CHANGE_FRAME_MAX_CHARS, "{frame}");
+    }
+}
+
+#[test]
+fn an_edit_keeps_its_characters_but_no_control_character_reaches_the_record() {
+    let entry = entry_of(Origin::Directive, from_agent(), "a");
+
+    assert_eq!(
+        edited_detail(&entry, "a\u{7}b", "c"),
+        "edited by the person: directive from \"a\\u0007b\" to \"c\""
+    );
+}
+
+/// An office store in memory with one temp in it, and the bridge over it.
+struct TempOffice {
+    agents: Arc<AgentRepository>,
+    bridge: TempObjectiveBridge,
+    events: EventHub,
+    alerts: StorageAlerts,
+    temp: AgentId,
+    plain: AgentId,
+}
+
+impl TempOffice {
+    fn new() -> Self {
+        let mut connection = rusqlite::Connection::open_in_memory().expect("database");
+        crate::bootstrap::run_migrations(
+            &mut connection,
+            LEDGER_TABLE,
+            SCRIPTS,
+            PRE_MIGRATION_CHECKS,
+        )
+        .expect("agent tables");
+        connection
+            .execute_batch("PRAGMA foreign_keys = OFF")
+            .expect("pragma");
+        let agents = Arc::new(AgentRepository::new(SharedConnection::new(connection)));
+        let mut temp = agent_with_status(AgentId::generate(), "Temp", AgentStatus::Stopped);
+        temp.temp = Some(TempMark {
+            objective: Objective::new("build it").expect("objective"),
+            creator: Actor::User,
+            creator_label: None,
+            creator_maker: None,
+        });
+        let plain = agent_with_status(AgentId::generate(), "Plain", AgentStatus::Stopped);
+        for agent in [&temp, &plain] {
+            AgentStore::insert(agents.as_ref(), agent).expect("agent");
+        }
+        let events = EventHub::new();
+        let alerts = StorageAlerts::new(test_log());
+        Self {
+            bridge: TempObjectiveBridge::new(agents.clone(), events.clone(), alerts.clone()),
+            agents,
+            events,
+            alerts,
+            temp: temp.id,
+            plain: plain.id,
+        }
+    }
+
+    /// The objective that the temps view shows for `id`, as `temp.list` maps
+    /// the stored agent.
+    fn objective_in_temps_view(&self, id: AgentId) -> Option<String> {
+        let agents = AgentStore::list(self.agents.as_ref()).expect("agents");
+        let agent = agents.iter().find(|agent| agent.id == id)?;
+        agent_json(agent)["temp"]["objective"]
+            .as_str()
+            .map(str::to_owned)
+    }
+}
+
+#[test]
+fn a_replaced_objective_shows_in_the_temps_view_and_publishes_agent_changed() {
+    let office = TempOffice::new();
+    let mut subscriber = office.events.subscribe();
+
+    office.bridge.replace(office.temp, "build it better");
+
+    assert_eq!(
+        office.objective_in_temps_view(office.temp).as_deref(),
+        Some("build it better")
+    );
+    let frame: serde_json::Value =
+        serde_json::from_str(&subscriber.try_recv().expect("event")).expect("json");
+    assert_eq!(frame["type"], "agent.changed");
+    assert_eq!(frame["agent"]["id"], office.temp.to_string());
+    assert_eq!(frame["agent"]["temp"]["objective"], "build it better");
+}
+
+#[test]
+fn a_replaced_objective_of_an_agent_that_is_no_temp_is_an_alert_and_publishes_nothing() {
+    let office = TempOffice::new();
+    let mut subscriber = office.events.subscribe();
+    let mut alert_feed = office.alerts.subscribe();
+
+    office.bridge.replace(office.plain, "build it better");
+
+    assert!(subscriber.try_recv().is_err());
+    assert!(
+        alert_feed
+            .try_recv()
+            .expect("alert")
+            .message
+            .contains("the temp objective failed")
+    );
+    assert_eq!(office.objective_in_temps_view(office.plain), None);
 }

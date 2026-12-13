@@ -32,6 +32,7 @@ use schedule_presentation::schedule_changed_event;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+use super::directive_bridges::{scheduled_kind_label, withdrawn_detail_of};
 use super::schedule_maker::is_loss_notice;
 use super::{
     NotificationBridge, ScheduleAgentSettings, ScheduleLabels, ScheduleTime, SleepingAgents,
@@ -42,6 +43,10 @@ use crate::server::{EventHub, ResumeContext};
 
 const TARGET_REMOVED_NOTICE: &str = "its target was deleted or removed, so the schedule is off";
 const PARENT_REMOVED_NOTICE: &str = "its parent was deleted or removed, so the schedule is off";
+
+/// The reason of the run result that the person's withdrawal of a waiting
+/// directive gives (0058/D11).
+const WITHDRAWN_BY_PERSON: &str = "withdrawn by the person";
 
 /// What the bridge reads and writes. Every field is shared state or a handle.
 #[derive(Clone)]
@@ -385,6 +390,35 @@ impl ScheduleBridge {
         }
     }
 
+    /// The run result entry of a withdrawal by the person: one entry in the
+    /// target's record with the person as actor, so the detail names the
+    /// schedule (0058/D11).
+    fn write_withdrawn_by_person(
+        &self,
+        schedule: &Schedule,
+        target: AgentId,
+        text: &str,
+        objective: bool,
+    ) {
+        let detail = withdrawn_detail_of(
+            scheduled_kind_label(objective),
+            None,
+            Some((&schedule.name, schedule.id)),
+            text,
+        );
+        let _actor = ActorScope::enter(Actor::User);
+        if let Err(error) = self.parts.journal.record_detailed(
+            target,
+            AgentAction::EntryWithdrawn,
+            None,
+            Some(&detail),
+        ) {
+            self.parts
+                .alerts
+                .report_disk_failure(&format!("the action record failed: {error}"));
+        }
+    }
+
     pub fn publish_changed(&self, schedule_id: ScheduleId) {
         if let Ok(Some(schedule)) = self.parts.store.get(schedule_id) {
             self.parts
@@ -463,21 +497,26 @@ impl ScheduledOutcomes for ScheduleBridge {
     }
 
     /// The queue's word on a scheduled directive that had waited. It runs on
-    /// the delivery thread, inside the queue's own record-and-publish.
-    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) {
+    /// the delivery thread, inside the queue's own record-and-publish, or on
+    /// the request thread of the person's withdrawal. Says whether this call
+    /// stored the run's result.
+    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) -> bool {
         let Some(WaitingRun { schedule, target }) = self.take_waiting(run_id) else {
-            return;
+            return false;
         };
         let schedule_id = schedule.id;
         let label = self.parts.labels.get(schedule_id);
         let name = label.as_deref().unwrap_or_default();
-        let (result, reason) = match outcome {
+        let (result, reason) = match &outcome {
             ScheduledOutcome::Submitted => {
                 self.write_entry(schedule_id, name, target, AgentAction::Directive, None);
                 (RunResult::Submitted, None)
             }
-            ScheduledOutcome::Unsubmitted(reason) => (RunResult::Unsubmitted, Some(reason)),
-            ScheduledOutcome::Withdrawn(reason) => (RunResult::Withdrawn, Some(reason)),
+            ScheduledOutcome::Unsubmitted(reason) => (RunResult::Unsubmitted, Some(reason.clone())),
+            ScheduledOutcome::Withdrawn(reason) => (RunResult::Withdrawn, Some(reason.clone())),
+            ScheduledOutcome::WithdrawnByPerson { .. } => {
+                (RunResult::Withdrawn, Some(WITHDRAWN_BY_PERSON.to_owned()))
+            }
         };
         let _locked = self.lock_schedules();
         let settled = RunOutcome {
@@ -490,9 +529,13 @@ impl ScheduledOutcomes for ScheduleBridge {
             if !matches!(error, ScheduleApplicationError::NotFound(_)) {
                 self.report_storage(&error);
             }
-            return;
+            return false;
+        }
+        if let ScheduledOutcome::WithdrawnByPerson { text, objective } = &outcome {
+            self.write_withdrawn_by_person(&schedule, target, text, *objective);
         }
         self.after_result(schedule_id, result, reason.as_deref(), None);
+        true
     }
 }
 
@@ -563,7 +606,9 @@ fn notifies(result: RunResult, reason: Option<&str>) -> bool {
         RunResult::Skipped | RunResult::Refused | RunResult::Unsubmitted => true,
         RunResult::Failed => reason != Some(SETTLED_AT_START_REASON),
         RunResult::Withdrawn => {
-            reason != Some(SERVER_STOPPED) && !reason.is_some_and(is_loss_notice)
+            reason != Some(SERVER_STOPPED)
+                && reason != Some(WITHDRAWN_BY_PERSON)
+                && !reason.is_some_and(is_loss_notice)
         }
         RunResult::Submitted | RunResult::Waiting | RunResult::Missed => false,
     }

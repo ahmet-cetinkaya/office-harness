@@ -129,6 +129,26 @@ export type BoardOutcome =
   | { kind: "delay"; ms: number }
   | { kind: "conflict" };
 
+/** One waiting entry that a test puts in an agent's queue (0058). */
+export interface WaitingSeed {
+  /** The kind word of the server. A directive when left out. */
+  kind?: string;
+  reportKind?: string | null;
+  taskId?: string | null;
+  taskName?: string | null;
+  sender?: { kind: string; id: string | null; name: string };
+  text: string;
+  /** Unix ms. A minute ago when left out. */
+  acceptedAt?: number;
+}
+
+/** The wait reason of the head entry, as the list answer words it. */
+export interface WaitingReason {
+  code: string;
+  status?: string;
+  count?: number;
+}
+
 export interface OfficeSeed {
   /** The cards of the board, in board order. None when left out (0027). */
   board?: BoardCardSeed[];
@@ -411,6 +431,25 @@ declare global {
         delayNext(ms: number): void;
         /** Another window changes the card just before the next move, unseen. */
         conflictNext(): void;
+      };
+      /** The faked waiting lists of 0058, one queue per agent. */
+      waiting: {
+        /** Appends an entry to the queue; its event is sent. Returns its id. */
+        add(agentId: string, seed: WaitingSeed): string;
+        /** The office begins to type the head entry. */
+        beginTyping(agentId: string): void;
+        /** The office has typed the head entry: it leaves the queue. */
+        take(agentId: string): void;
+        /** Sets the reason of the head entry while it is not being typed. */
+        setHeadReason(agentId: string, reason: WaitingReason): void;
+        /** Another window changes the text of an entry: its version rises. */
+        editElsewhere(agentId: string, entryId: string, text: string): void;
+        /** The next request of this kind is refused with this error. */
+        refuseNext(request: string, code: string, message: string): void;
+        /** The texts of the queue, in order. */
+        texts(agentId: string): string[];
+        /** The entry ids of the queue, in order. */
+        ids(agentId: string): string[];
       };
       /** Replaces the tree that `hierarchy.tree` answers with. */
       setHierarchy(tree: HierarchyTree): void;
@@ -2306,6 +2345,175 @@ export async function installMockCore(
       return { card_id: row.id };
     };
 
+    // The waiting lists of 0058: one queue per agent. The place and the wait
+    // reason come from the queue, as the server derives them.
+    interface WaitingRow {
+      entry_id: string;
+      version: number;
+      kind: string;
+      report_kind: string | null;
+      task_id: string | null;
+      task_name: string | null;
+      sender: { kind: string; id: string | null; name: string };
+      accepted_at: number;
+      text: string;
+      being_typed: boolean;
+    }
+    const WAITING_MAX_CHARACTERS = 8192;
+    const WAITING_EDITABLE_KINDS = [
+      "directive",
+      "task_directive",
+      "temp_objective",
+      "scheduled_directive",
+    ];
+    const WAITING_KIND_LABELS: Record<string, string> = {
+      directive: "directive",
+      temp_objective: "temp objective",
+      end_notice: "end notice",
+      scheduled_directive: "scheduled directive",
+    };
+    const WAITING_AGE_MS = 60_000;
+    const SCHEDULE_SHORT_ID_LENGTH = 8;
+    const waiting = {
+      queues: {} as Record<string, WaitingRow[]>,
+      headReasons: {} as Record<string, WaitingReason>,
+      refusalsNext: [] as { request: string; code: string; message: string }[],
+      nextEntry: 1,
+    };
+    const waitingQueue = (agentId: string): WaitingRow[] =>
+      (waiting.queues[agentId] ??= []);
+    const pushWaitingChanged = (agentId: string) =>
+      pushEvent({ type: "directive.waiting.changed", agent_id: agentId });
+    const waitingReason = (
+      agentId: string,
+      row: WaitingRow,
+      place: number,
+    ): WaitingReason => {
+      if (row.being_typed) return { code: "being_typed" };
+      if (place === 1) {
+        return waiting.headReasons[agentId] ?? { code: "working_on_turn" };
+      }
+      return { code: "behind", count: place - 1 };
+    };
+    const waitingList = (agentId: string) => ({
+      agent_id: agentId,
+      entries: waitingQueue(agentId).map((row, index) => ({
+        ...row,
+        place: index + 1,
+        editable: !row.being_typed && WAITING_EDITABLE_KINDS.includes(row.kind),
+        reason: waitingReason(agentId, row, index + 1),
+      })),
+    });
+    const waitingKindLabel = (row: WaitingRow): string => {
+      if (row.kind === "task_directive") return `task directive ${row.task_id}`;
+      if (row.kind === "report") return `report (${row.report_kind})`;
+      return WAITING_KIND_LABELS[row.kind] ?? row.kind;
+    };
+    /** The detail frame of contracts section 5, around the texts. */
+    const waitingDetail = (row: WaitingRow, middle: string): string => {
+      const task = row.kind === "task_directive" ? `task ${row.task_id}: ` : "";
+      const isScheduled = row.sender.kind === "schedule";
+      const shortId = (row.sender.id ?? "").slice(0, SCHEDULE_SHORT_ID_LENGTH);
+      const schedule = isScheduled
+        ? ` of schedule ${row.sender.name} (${shortId})`
+        : "";
+      return `${task}${waitingKindLabel(row)}${schedule}${middle}`;
+    };
+    const recordWaitingChange = (
+      agentId: string,
+      row: WaitingRow,
+      action: string,
+      detail: string,
+    ) => {
+      const senderId = row.sender.kind === "agent" ? row.sender.id : null;
+      if (senderId !== null && row.kind !== "end_notice") {
+        record(senderId, action, "user", detail);
+      }
+      record(agentId, action, "user", detail);
+    };
+    /** The refusal that the first three checks of contracts section 4 give. */
+    const waitingRefusal = (
+      agentId: string,
+      fields: Record<string, unknown>,
+    ): { refusal: string; row: null } | { refusal: null; row: WaitingRow } => {
+      const row = waitingQueue(agentId).find(
+        (candidate) => candidate.entry_id === fields.entry_id,
+      );
+      if (row === undefined) return { refusal: "left_queue", row: null };
+      if (row.being_typed) return { refusal: "typing_begun", row: null };
+      if (row.version !== fields.version) {
+        return { refusal: "changed", row: null };
+      }
+      return { refusal: null, row };
+    };
+    /** The rule that a new text breaks, or null. */
+    const waitingTextRule = (text: string): string | null => {
+      if (text.trim() === "") return "the text is blank";
+      if (Array.from(text).length > WAITING_MAX_CHARACTERS) {
+        return "the text is longer than 8,192 characters";
+      }
+      if (/\p{Cc}/u.test(text)) return "the text has a control character";
+      return null;
+    };
+    const takeScriptedWaitingRefusal = (request: string) => {
+      const index = waiting.refusalsNext.findIndex(
+        (scripted) => scripted.request === request,
+      );
+      if (index < 0) return;
+      const [scripted] = waiting.refusalsNext.splice(index, 1);
+      refuse(scripted.code, scripted.message);
+    };
+    const waitingWithdraw = (fields: Record<string, unknown>) => {
+      const agentId = findAgent(fields.agent_id).id;
+      const outcome = waitingRefusal(agentId, fields);
+      if (outcome.row === null) {
+        return {
+          withdrawn: false,
+          refusal: outcome.refusal,
+          list: waitingList(agentId),
+        };
+      }
+      const queue = waitingQueue(agentId);
+      queue.splice(queue.indexOf(outcome.row), 1);
+      recordWaitingChange(
+        agentId,
+        outcome.row,
+        "entry_withdrawn",
+        `withdrawn by the person: ${waitingDetail(outcome.row, ` "${outcome.row.text}"`)}`,
+      );
+      pushWaitingChanged(agentId);
+      return { withdrawn: true, list: waitingList(agentId) };
+    };
+    const waitingEdit = (fields: Record<string, unknown>) => {
+      const agentId = findAgent(fields.agent_id).id;
+      const text = String(fields.text);
+      const outcome = waitingRefusal(agentId, fields);
+      const refused = (refusal: string, rule: string | null = null) => ({
+        edited: false,
+        refusal,
+        rule,
+        list: waitingList(agentId),
+      });
+      if (outcome.row === null) return refused(outcome.refusal);
+      const row = outcome.row;
+      if (!WAITING_EDITABLE_KINDS.includes(row.kind)) {
+        return refused("not_editable");
+      }
+      const rule = waitingTextRule(text);
+      if (rule !== null) return refused("invalid", rule);
+      const oldText = row.text;
+      row.text = text;
+      row.version += 1;
+      recordWaitingChange(
+        agentId,
+        row,
+        "entry_edited",
+        `edited by the person: ${waitingDetail(row, ` from "${oldText}" to "${text}"`)}`,
+      );
+      pushWaitingChanged(agentId);
+      return { edited: true, version: row.version, list: waitingList(agentId) };
+    };
+
     // The requests that the real server answers, in the shapes of the
     // contract. Each change also sends the events that the server sends.
     const answer = async (
@@ -3057,6 +3265,15 @@ export async function installMockCore(
           clearNeedsYou((item) => item.agent_id === agentId);
           return { items: orderedNeedsYou() };
         }
+        case "directive.waiting.list":
+          takeScriptedWaitingRefusal(kind);
+          return waitingList(findAgent(fields.agent_id).id);
+        case "directive.waiting.withdraw":
+          takeScriptedWaitingRefusal(kind);
+          return waitingWithdraw(fields);
+        case "directive.waiting.edit":
+          takeScriptedWaitingRefusal(kind);
+          return waitingEdit(fields);
         case "terminal.attach": {
           const agent = findAgent(fields.agent_id);
           if (mock.office?.neverRunAgentIds?.includes(agent.id)) {
@@ -4346,6 +4563,54 @@ export async function installMockCore(
           conflictNext: () => {
             office.boardOutcomes.push({ kind: "conflict" });
           },
+        },
+        waiting: {
+          add: (agentId: string, seed: WaitingSeed) => {
+            const row: WaitingRow = {
+              entry_id: `00000000-0000-4000-8000-${String(waiting.nextEntry++).padStart(12, "0")}`,
+              version: 1,
+              kind: seed.kind ?? "directive",
+              report_kind: seed.reportKind ?? null,
+              task_id: seed.taskId ?? null,
+              task_name: seed.taskName ?? null,
+              sender: seed.sender ?? { kind: "person", id: null, name: "" },
+              accepted_at: seed.acceptedAt ?? Date.now() - WAITING_AGE_MS,
+              text: seed.text,
+              being_typed: false,
+            };
+            waitingQueue(findAgent(agentId).id).push(row);
+            pushWaitingChanged(agentId);
+            return row.entry_id;
+          },
+          beginTyping: (agentId: string) => {
+            const [head] = waitingQueue(findAgent(agentId).id);
+            head.being_typed = true;
+            pushWaitingChanged(agentId);
+          },
+          take: (agentId: string) => {
+            waitingQueue(findAgent(agentId).id).shift();
+            pushWaitingChanged(agentId);
+          },
+          setHeadReason: (agentId: string, reason: WaitingReason) => {
+            waiting.headReasons[agentId] = reason;
+            pushWaitingChanged(agentId);
+          },
+          editElsewhere: (agentId: string, entryId: string, text: string) => {
+            const row = waitingQueue(findAgent(agentId).id).find(
+              (candidate) => candidate.entry_id === entryId,
+            );
+            if (row === undefined) return;
+            row.text = text;
+            row.version += 1;
+            pushWaitingChanged(agentId);
+          },
+          refuseNext: (request: string, code: string, message: string) => {
+            waiting.refusalsNext.push({ request, code, message });
+          },
+          texts: (agentId: string) =>
+            waitingQueue(findAgent(agentId).id).map((row) => row.text),
+          ids: (agentId: string) =>
+            waitingQueue(findAgent(agentId).id).map((row) => row.entry_id),
         },
         setHierarchy: (tree: HierarchyTree) => {
           office.hierarchy = structuredClone(tree);

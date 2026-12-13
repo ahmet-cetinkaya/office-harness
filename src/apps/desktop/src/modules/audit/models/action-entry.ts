@@ -45,6 +45,8 @@ const ACTION_TEXT: Record<string, string> = {
   task_name_in_office: "Kept the task session name in the office",
   task_session_reopened: "Reopened a task session",
   task_cut_off: "Cut off a task",
+  entry_withdrawn: "Withdrew a waiting entry",
+  entry_edited: "Edited a waiting entry",
 };
 
 /**
@@ -65,6 +67,8 @@ const DETAIL_ACTIONS: readonly string[] = [
   "task_name_in_office",
   "task_session_reopened",
   "task_cut_off",
+  "entry_withdrawn",
+  "entry_edited",
 ];
 
 /**

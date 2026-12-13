@@ -2,6 +2,8 @@
 
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 
+use crate::commands::send_directive::WaitingDirective;
+
 /// Whether the office may type a directive into a target now (0012/FR-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
@@ -22,6 +24,77 @@ pub enum Delivery {
     /// The text was typed, but it did not show at the input line, so no
     /// Enter followed.
     Unsubmitted,
+}
+
+/// Why the head of a target's queue waits, in the order the office checks
+/// the conditions (0058/FR-002). The wait that a queue position causes
+/// (`being_typed`, `behind`) is not a cause of the target and has no variant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WaitCause {
+    /// The agent is not in a state that takes input. `status_word` is the word
+    /// the agent row shows. `drains` is true when the session is gone, so the
+    /// queue is emptied; a starting agent only waits.
+    NotRunning { status_word: String, drains: bool },
+    /// The agent works on a turn.
+    WorkingOnTurn,
+    /// A person typed within the typing pause.
+    PersonTyped,
+    /// The person's typed text waits unsent at the input line.
+    UnsentPersonText,
+    /// Text that the office typed without Enter waits for the person.
+    PendingOfficeText,
+    /// A question shows on the screen, or the screen cannot be read.
+    QuestionOnScreen,
+    /// A permission ask is open.
+    PermissionAskOpen,
+    /// A compaction runs.
+    CompactionRuns,
+    /// No condition holds: the office may type.
+    Ready,
+}
+
+impl WaitCause {
+    /// The word that the wire carries for this cause.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::NotRunning { .. } => "not_running",
+            Self::WorkingOnTurn => "working_on_turn",
+            Self::PersonTyped => "person_typed",
+            Self::UnsentPersonText => "unsent_person_text",
+            Self::PendingOfficeText => "pending_office_text",
+            Self::QuestionOnScreen => "question_on_screen",
+            Self::PermissionAskOpen => "permission_ask_open",
+            Self::CompactionRuns => "compaction_runs",
+            Self::Ready => "ready",
+        }
+    }
+
+    /// What the delivery loop does with this cause: only a session that is
+    /// gone drains the queue.
+    #[must_use]
+    pub fn readiness(self) -> Readiness {
+        match self {
+            Self::Ready => Readiness::Ready,
+            Self::NotRunning { drains: true, .. } => Readiness::Gone,
+            _ => Readiness::Busy,
+        }
+    }
+}
+
+#[cfg(test)]
+impl WaitCause {
+    /// The cause that a fake target stands for when a test sets a readiness.
+    pub(crate) fn standing_for(readiness: Readiness) -> Self {
+        match readiness {
+            Readiness::Ready => Self::Ready,
+            Readiness::Busy => Self::WorkingOnTurn,
+            Readiness::Gone => Self::NotRunning {
+                status_word: "stopped".to_owned(),
+                drains: true,
+            },
+        }
+    }
 }
 
 /// Whether a target agent's session can take input right now. A store
@@ -52,22 +125,31 @@ pub trait DirectiveTarget: Send + Sync {
         false
     }
 
-    /// Whether the office may type into the target now (0012/FR-002).
+    /// The first condition that keeps the office from typing into the target
+    /// now, or `Ready` when none does (0058/FR-002). With `for_task` the head
+    /// is a task directive: the startup prompt that the office typed into a
+    /// run that had no other input does not hold it, because the task joins
+    /// that prompt (0052 D5, D8).
     ///
     /// # Errors
     /// The store's own failure when the target cannot be read; the caller
     /// then keeps the directive waiting.
-    fn readiness(&self, agent_id: AgentId) -> Result<Readiness, String>;
+    fn wait_cause(&self, agent_id: AgentId, for_task: bool) -> Result<WaitCause, String>;
 
-    /// As `readiness`, for a task directive at the head of the queue: the
-    /// startup prompt that the office typed into a run that had no other
-    /// input does not hold it, because the task joins that prompt (0052 D5,
-    /// D8). A host without task sessions answers `readiness`.
+    /// Whether the office may type into the target now (0012/FR-002).
     ///
     /// # Errors
-    /// As `readiness`.
+    /// As `wait_cause`.
+    fn readiness(&self, agent_id: AgentId) -> Result<Readiness, String> {
+        self.wait_cause(agent_id, false).map(WaitCause::readiness)
+    }
+
+    /// As `readiness`, for a task directive at the head of the queue.
+    ///
+    /// # Errors
+    /// As `wait_cause`.
     fn readiness_for_task(&self, agent_id: AgentId) -> Result<Readiness, String> {
-        self.readiness(agent_id)
+        self.wait_cause(agent_id, true).map(WaitCause::readiness)
     }
 }
 
@@ -85,6 +167,20 @@ pub trait DirectiveWriter: Send + Sync {
 pub trait DirectiveClock: Send + Sync {
     #[must_use]
     fn steady_now(&self) -> Timestamp;
+
+    /// The wall clock time, which an entry keeps as the time the person
+    /// reads when it was accepted (0058/FR-001). No limit counts from it.
+    #[must_use]
+    fn wall_now(&self) -> Timestamp;
+}
+
+/// What the person did to a waiting entry (0058). An edit carries the text
+/// before and after it, because the entry that the record is written for
+/// holds the new text only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PersonChange {
+    Withdrawn,
+    Edited { old: String, new: String },
 }
 
 /// Keeps the directive attempts in the action record (FR-009, FR-011). It is
@@ -115,6 +211,20 @@ pub trait DirectiveJournal: Send + Sync {
         _failure: &str,
     ) {
     }
+
+    /// Records what the person did to a waiting entry, with the person as
+    /// actor, at the targets that the kind of the entry names (0058/D7). The
+    /// entry has left the queue or changed already; the text is the one the
+    /// person saw.
+    fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange);
+}
+
+/// Keeps the objective that a temp agent is stored with in step with the
+/// waiting entry that holds it (0058/D8), so a temps view that reads the
+/// stored objective shows what the person edited. The bridge owns a failed
+/// store write, as the other ports do.
+pub trait TempObjectives: Send + Sync {
+    fn replace(&self, temp: AgentId, text: &str);
 }
 
 /// How the queue settled a scheduled directive that had waited (0025/FR-009).
@@ -123,13 +233,24 @@ pub enum ScheduledOutcome {
     Submitted,
     Unsubmitted(String),
     Withdrawn(String),
+    /// The person withdrew the entry from the waiting list (0058/FR-003).
+    /// `text` is the text of the entry, and `objective` says it was the
+    /// objective of a temp that the run created.
+    WithdrawnByPerson {
+        text: String,
+        objective: bool,
+    },
 }
 
 /// Tells the schedule module what became of a scheduled directive that
 /// waited in a queue, keyed by the run it belongs to. The handler calls it
 /// once per entry, after the entry left the queue.
 pub trait ScheduledOutcomes: Send + Sync {
-    fn settled(&self, run_id: i64, outcome: ScheduledOutcome);
+    /// Says whether this call stored the run's result. For
+    /// `WithdrawnByPerson` it has then written the entry of the person's
+    /// action too; on `false` nothing was written and the caller records it
+    /// (0058/D7).
+    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) -> bool;
 
     /// Why the directive of a run may no longer be typed, asked before each
     /// delivery: the schedule's maker lost standing while the directive

@@ -89,6 +89,14 @@ impl AgentStore for BlockingStore {
         Ok(())
     }
 
+    fn update_temp_objective(
+        &self,
+        id: AgentId,
+        objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        self.inner.update_temp_objective(id, objective)
+    }
+
     fn delete(&self, id: AgentId) -> Result<(), PortError> {
         self.inner.delete(id)
     }

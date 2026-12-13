@@ -154,6 +154,24 @@ impl AgentStore for MemoryAgents {
         Ok(())
     }
 
+    fn update_temp_objective(
+        &self,
+        id: AgentId,
+        objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        let mut agents = locked(&self.0);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("agent {id}"),
+            })?;
+        if let Some(temp) = agent.temp.as_mut() {
+            temp.objective = objective.clone();
+        }
+        Ok(())
+    }
+
     fn update_status_at_version(
         &self,
         id: AgentId,
