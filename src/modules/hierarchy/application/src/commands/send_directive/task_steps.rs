@@ -6,6 +6,7 @@
 //! the target before the submit (FR-002).
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, PoisonError};
 
 use kernel::AgentId;
@@ -77,11 +78,11 @@ impl SendDirectiveHandler {
         });
         match opening {
             Opening::Opened(opened) => {
-                self.keep_task_step(task, TaskStep::Opened(opened));
+                self.keep_task_step(head.target, task, TaskStep::Opened(opened));
                 self.queue.release(head.target);
             }
             Opening::StartFailed(reason) if retry_after.is_none() => {
-                self.keep_task_step(task, TaskStep::RetryAfter(reason));
+                self.keep_task_step(head.target, task, TaskStep::RetryAfter(reason));
                 self.queue.release(head.target);
             }
             Opening::StartFailed(reason) | Opening::Refused(reason) => {
@@ -111,6 +112,7 @@ impl SendDirectiveHandler {
         }
         self.forget_task_step(task);
         let input = format!("{}{}", opened.input_before_task, head.text);
+        task_opener.before_submit(head.target, opened);
         let typed = self.type_claimed(head.target, &input, Some(&head.text));
         if typed == Ok(Delivery::Submitted) {
             task_opener.submitted(head.target, opened, &head.text);
@@ -124,8 +126,28 @@ impl SendDirectiveHandler {
         self.task_steps().get(&task.delivery_id).cloned()
     }
 
-    fn keep_task_step(&self, task: &QueuedTask, step: TaskStep) {
-        self.task_steps().insert(task.delivery_id.clone(), step);
+    /// Keeps the step, unless a server stop already withdrew every
+    /// directive: then no delivery is left to finish the step, so an open
+    /// task session of it is abandoned instead.
+    pub(super) fn keep_task_step(&self, target: AgentId, task: &QueuedTask, step: TaskStep) {
+        let refused = {
+            let mut steps = self.task_steps();
+            if self.task_steps_closed.load(Ordering::SeqCst) {
+                Some(step)
+            } else {
+                steps.insert(task.delivery_id.clone(), step);
+                None
+            }
+        };
+        if let (Some(TaskStep::Opened(opened)), Some(task_opener)) = (refused, &self.task_opener) {
+            task_opener.abandoned(target, &opened);
+        }
+    }
+
+    /// Refuses every later step; the lock orders it against `keep_task_step`.
+    pub(super) fn close_task_steps(&self) {
+        let _steps = self.task_steps();
+        self.task_steps_closed.store(true, Ordering::SeqCst);
     }
 
     fn forget_task_step(&self, task: &QueuedTask) {

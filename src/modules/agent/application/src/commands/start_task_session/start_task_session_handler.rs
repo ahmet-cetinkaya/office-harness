@@ -319,7 +319,7 @@ impl StartTaskSessionHandler {
             Some(run)
                 if request.run_had_no_input
                     && is_usable_without_input(&run)
-                    && self.is_current_run(agent, &run)? =>
+                    && is_current_run(agent, &run) =>
             {
                 run
             }
@@ -337,8 +337,9 @@ impl StartTaskSessionHandler {
             .set_task_session_id(run_without_input.id, task_session.id)?;
         if !matches!(naming, SessionNaming::OfficeOnly) {
             // The name goes in at a start, or by a title command that needs
-            // the launch of the run, so the run starts again with its own id
-            // (D5, D11).
+            // the launch of the run, so the run starts again (D5, D11):
+            // `claude` with its own id, `opencode` with a new one, as it
+            // cannot start with a given id (spec Deviation 8).
             let run = TaskRun {
                 session_name: &session_name,
                 naming,
@@ -385,11 +386,15 @@ impl StartTaskSessionHandler {
         reusable: Option<TaskSession>,
         can_reopen: bool,
     ) -> Result<TaskSession, ApplicationError> {
-        if let Some(mut task_session) = reusable {
-            session_name
-                .as_str()
-                .clone_into(&mut task_session.session_name);
-            return Ok(task_session);
+        if let Some(reusable) = reusable {
+            return Ok(self.services.tasks.change_task_session(
+                reusable.id,
+                &mut |task_session| {
+                    session_name
+                        .as_str()
+                        .clone_into(&mut task_session.session_name);
+                },
+            )?);
         }
         let now = self.services.clock.now();
         let task_session = TaskSession {
@@ -579,15 +584,6 @@ impl StartTaskSessionHandler {
         Ok(())
     }
 
-    /// Whether `run` still holds the agent's CLI.
-    fn is_current_run(&self, agent: &Agent, run: &Session) -> Result<bool, ApplicationError> {
-        if !agent.status.is_running() || run.ended_at.is_some() {
-            return Ok(false);
-        }
-        let latest = self.services.sessions.latest_for_agent(agent.id)?;
-        Ok(latest.is_some_and(|latest| latest.id == run.id))
-    }
-
     /// The latest run of the task session that started; a run whose start
     /// failed holds nothing of it (FR-006). The store lists runs newest
     /// first.
@@ -624,6 +620,11 @@ impl StartTaskSessionHandler {
 /// A1), so a task run with its own tracking starts instead.
 fn is_usable_without_input(run: &Session) -> bool {
     run.continued_from.is_none() && run.task_session_id.is_none() && run.cli_session_id.is_some()
+}
+
+/// Whether `run`, the agent's latest, still holds the agent's CLI.
+fn is_current_run(agent: &Agent, run: &Session) -> bool {
+    agent.status.is_running() && run.ended_at.is_none()
 }
 
 /// The detail with the reason of the failed start before this one, when

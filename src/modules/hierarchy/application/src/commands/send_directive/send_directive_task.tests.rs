@@ -310,6 +310,7 @@ struct ScriptedOpener {
     openings: Mutex<VecDeque<Opening>>,
     holding: Mutex<Result<bool, String>>,
     opens: Mutex<Vec<OpenCall>>,
+    before_submit: Mutex<Vec<OpenedTaskSession>>,
     submitted: Mutex<Vec<SubmittedCall>>,
     abandoned: Mutex<Vec<OpenedTaskSession>>,
 }
@@ -320,6 +321,7 @@ impl ScriptedOpener {
             openings: Mutex::new(openings.into()),
             holding: Mutex::new(Ok(true)),
             opens: Mutex::new(Vec::new()),
+            before_submit: Mutex::new(Vec::new()),
             submitted: Mutex::new(Vec::new()),
             abandoned: Mutex::new(Vec::new()),
         })
@@ -327,6 +329,10 @@ impl ScriptedOpener {
 
     fn abandoned(&self) -> Vec<OpenedTaskSession> {
         locked(&self.abandoned).clone()
+    }
+
+    fn announced_submits(&self) -> Vec<OpenedTaskSession> {
+        locked(&self.before_submit).clone()
     }
 
     fn opens(&self) -> Vec<OpenCall> {
@@ -359,6 +365,10 @@ impl TaskSessionOpener for ScriptedOpener {
 
     fn holds(&self, _target: AgentId, _opened: &OpenedTaskSession) -> Result<bool, String> {
         locked(&self.holding).clone()
+    }
+
+    fn before_submit(&self, _target: AgentId, opened: &OpenedTaskSession) {
+        locked(&self.before_submit).push(opened.clone());
     }
 
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
@@ -446,6 +456,7 @@ fn the_next_round_types_the_input_before_the_task_and_the_task_as_one_input() {
         [format!("{STARTUP_INPUT}{TASK_TEXT}")]
     );
     assert_eq!(opener.opens().len(), 1);
+    assert_eq!(opener.announced_submits(), std::slice::from_ref(&session));
     assert_eq!(
         opener.submitted(),
         [(family.member, session, TASK_TEXT.to_owned())]
@@ -500,6 +511,7 @@ fn a_run_that_changed_between_the_steps_withdraws_the_task_directive_untyped() {
         withdrawn_failures("another session started in the target before the task was submitted")
     );
     assert_eq!(opener.submitted(), Vec::<SubmittedCall>::new());
+    assert_eq!(opener.announced_submits(), Vec::<OpenedTaskSession>::new());
     assert_eq!(opener.abandoned(), [opened_session(&family, STARTUP_INPUT)]);
     assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
     assert_eq!(harness.handler.waiting_count(family.member), 0);
@@ -763,6 +775,32 @@ fn a_task_directive_withdrawn_by_a_server_stop_while_open_leaves_no_step_behind(
         .withdraw_all("the office server is stopping");
 
     assert_eq!(locked(&harness.handler.task_steps).len(), 0);
+}
+
+#[test]
+fn a_step_kept_after_the_server_stop_is_withdrawn_instead_of_stored() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(ready_harness(&family), Vec::new());
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    let task = QueuedTask {
+        delivery_id: "delivery-1".to_owned(),
+        task_id: "T-1".to_owned(),
+        name: "fix login".to_owned(),
+    };
+    harness
+        .handler
+        .withdraw_all("the office server is stopping");
+    let open_session = opened_session(&family, "");
+
+    harness
+        .handler
+        .keep_task_step(family.member, &task, TaskStep::Opened(open_session.clone()));
+    harness
+        .handler
+        .keep_task_step(family.member, &task, TaskStep::RetryAfter("x".to_owned()));
+
+    assert_eq!(locked(&harness.handler.task_steps).len(), 0);
+    assert_eq!(opener.abandoned(), [open_session]);
 }
 
 #[test]

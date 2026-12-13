@@ -11,6 +11,11 @@ pub trait SessionTracking: Send {
     /// Starts looking in the background and calls `report` once, when the
     /// session is matched or when matching gave up.
     fn follow(self: Box<Self>, report: Box<dyn FnOnce(TrackedSession) + Send>);
+
+    /// The task is about to be submitted: every session the CLI holds now
+    /// belongs to someone else. Only a CLI that writes its session at the
+    /// first submit needs this.
+    fn forget_earlier_sessions(&mut self) {}
 }
 
 /// What one CLI needs to start a new session or to continue one (research

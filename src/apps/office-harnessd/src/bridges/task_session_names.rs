@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use agent_application::commands::start_task_session::TitlePlace;
 use agent_application::common::action_journal::ActionJournal;
@@ -27,6 +28,9 @@ const KEPT_IN_OFFICE: &str = "name kept in the office";
 /// itself can come from the prompt.
 const OTHER_TITLE: &str = "the CLI shows another title";
 const NO_TITLE: &str = "the CLI shows no title";
+const NOT_SHOWN_IN_TIME: &str = "the CLI did not show the name within the time limit";
+/// How long the CLI has to show the name after the submit (FR-007).
+const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
 
 /// The stores, the records, and the events of the task session steps.
 #[derive(Clone)]
@@ -150,25 +154,60 @@ pub struct TitleStep {
 /// The hook checks that wait for the first prompt report of the run that
 /// holds a task session named at its start, one per agent. A check waits
 /// from the open, so a report that comes before the submit returns is not
-/// missed. With hooks off no report comes, and a start with the name option
-/// counts as shown (D11).
+/// missed. A name that the CLI does not show within the time limit after
+/// the submit stays in the office only (FR-007).
 #[derive(Clone)]
 pub struct TaskNameChecks {
     stores: TaskSessionStores,
     waiting: Arc<Mutex<HashMap<AgentId, NameCheck>>>,
+    time_limit: Duration,
 }
 
 impl TaskNameChecks {
     #[must_use]
     pub fn new(stores: TaskSessionStores) -> Self {
+        Self::with_time_limit(stores, DEFAULT_TIME_LIMIT)
+    }
+
+    #[must_use]
+    pub fn with_time_limit(stores: TaskSessionStores, time_limit: Duration) -> Self {
         Self {
             stores,
             waiting: Arc::default(),
+            time_limit,
         }
     }
 
     pub(super) fn expect(&self, agent_id: AgentId, check: NameCheck) {
         self.waiting().insert(agent_id, check);
+    }
+
+    /// Starts the time limit of the check of a task session whose task was
+    /// submitted: when no report settled it by then, the name stays in the
+    /// office only (FR-007). The wait does not hold the caller.
+    pub(super) fn start_time_limit(&self, agent_id: AgentId, task_session_id: TaskSessionId) {
+        let checks = self.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(checks.time_limit);
+            checks.expire(agent_id, task_session_id);
+        });
+    }
+
+    fn expire(&self, agent_id: AgentId, task_session_id: TaskSessionId) {
+        let check = {
+            let mut waiting = self.waiting();
+            let is_waiting = waiting
+                .get(&agent_id)
+                .is_some_and(|check| check.task_session_id == task_session_id);
+            if !is_waiting {
+                return;
+            }
+            waiting.remove(&agent_id)
+        };
+        if let Some(check) = check {
+            self.stores
+                .settle_name(agent_id, &check, Some(NOT_SHOWN_IN_TIME));
+        }
     }
 
     /// Drops the check of a task session that will get no submit.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::ActionRecorder;
@@ -230,7 +231,6 @@ fn an_id_not_found_after_the_submit_lists_the_task_session_as_cannot_be_reopened
         stores: setup.stores.clone(),
         sender: setup.check.sender,
         target: setup.target,
-        run_id: setup.check.run_id,
         task_session_id: setup.check.task_session_id,
     };
 
@@ -257,4 +257,92 @@ fn an_id_not_found_after_the_submit_lists_the_task_session_as_cannot_be_reopened
         assert!(detail.starts_with("task T-1: session"), "{detail}");
         assert!(detail.contains("cannot be reopened"), "{detail}");
     }
+}
+
+const SHORT_TIME_LIMIT: Duration = Duration::from_millis(20);
+const WAIT_FOR_EXPIRY: Duration = Duration::from_secs(10);
+
+impl Setup {
+    /// The same check, under a short time limit that runs from the submit.
+    fn with_short_time_limit(mut self) -> Self {
+        self.checks = TaskNameChecks::with_time_limit(self.stores.clone(), SHORT_TIME_LIMIT);
+        self.checks.expect(self.target, self.check.clone());
+        self
+    }
+
+    fn wait_for_entries(&self) -> Vec<AgentActionEntry> {
+        let started = Instant::now();
+        while started.elapsed() < WAIT_FOR_EXPIRY {
+            let entries = self.recorder.entries();
+            if !entries.is_empty() {
+                return entries;
+            }
+            std::thread::sleep(SHORT_TIME_LIMIT);
+        }
+        Vec::new()
+    }
+}
+
+#[test]
+fn the_name_check_waits_ten_seconds_by_default() {
+    assert_eq!(DEFAULT_TIME_LIMIT, Duration::from_secs(10));
+}
+
+#[test]
+fn a_name_that_the_cli_does_not_show_in_time_stays_in_the_office() {
+    let setup = Setup::new().with_short_time_limit();
+
+    setup
+        .checks
+        .start_time_limit(setup.target, setup.check.task_session_id);
+
+    let entries = setup.wait_for_entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].action, AgentAction::TaskNameInOffice);
+    assert_eq!(entries[0].failure.as_deref(), Some(NOT_SHOWN_IN_TIME));
+    assert!(!setup.name_in_cli());
+}
+
+#[test]
+fn a_report_before_the_time_limit_leaves_nothing_for_it_to_settle() {
+    let setup = Setup::new().with_short_time_limit();
+    setup.report(Some(EXPECTED));
+
+    setup
+        .checks
+        .expire(setup.target, setup.check.task_session_id);
+
+    assert!(setup.name_in_cli());
+    assert_eq!(setup.recorder.entries(), Vec::<AgentActionEntry>::new());
+}
+
+#[test]
+fn the_time_limit_of_another_task_session_leaves_the_check_waiting() {
+    let setup = Setup::new();
+
+    setup.checks.expire(setup.target, TaskSessionId::generate());
+
+    assert!(setup.name_in_cli());
+    assert_eq!(setup.recorder.entries(), Vec::<AgentActionEntry>::new());
+}
+
+#[test]
+fn an_id_found_after_the_submit_is_kept_on_the_task_session() {
+    let setup = Setup::new();
+    let id_after_submit = super::super::task_session_opener::IdAfterSubmit {
+        stores: setup.stores.clone(),
+        sender: setup.check.sender,
+        target: setup.target,
+        task_session_id: setup.check.task_session_id,
+    };
+
+    id_after_submit.settle(TrackedSession::Found("cli-2".to_owned()));
+
+    let stored = setup
+        .stores
+        .tasks
+        .find_task_session(setup.check.task_session_id)
+        .expect("find")
+        .expect("stored");
+    assert_eq!(stored.cli_session_id.as_deref(), Some("cli-2"));
 }

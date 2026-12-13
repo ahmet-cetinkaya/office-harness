@@ -414,18 +414,33 @@ fn a_fifo_named_like_a_session_file_is_skipped_and_never_opened() {
 }
 
 #[test]
-fn a_file_written_between_the_start_and_the_follow_is_not_taken() {
+fn a_file_written_before_the_submit_is_not_taken() {
     let fixture = fixture();
-    let tracking = begin(&fixture);
+    let mut tracking = begin(&fixture);
     write_session(&fixture, &id(7), &fixture.folder);
-    let (sender, receiver) = std::sync::mpsc::channel();
 
+    tracking.forget_earlier_sessions();
+
+    assert!(matches!(
+        follow_once(tracking),
+        TrackedSession::Unmatched(reason) if reason.contains("no new session")
+    ));
+}
+
+#[test]
+fn a_file_written_at_the_submit_before_the_follow_is_taken() {
+    let fixture = fixture();
+    let mut tracking = begin(&fixture);
+    tracking.forget_earlier_sessions();
+    write_session(&fixture, &id(8), &fixture.folder);
+
+    assert_eq!(follow_once(tracking), TrackedSession::Found(id(8)));
+}
+
+fn follow_once(tracking: CodexTracking) -> TrackedSession {
+    let (sender, receiver) = std::sync::mpsc::channel();
     Box::new(tracking).follow(Box::new(move |tracked| {
         let _ = sender.send(tracked);
     }));
-
-    assert!(matches!(
-        receiver.recv().expect("report"),
-        TrackedSession::Unmatched(reason) if reason.contains("no new session")
-    ));
+    receiver.recv().expect("report")
 }

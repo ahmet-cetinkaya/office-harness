@@ -439,6 +439,29 @@ fn a_task_session_never_submitted_gets_a_new_run_in_its_row() {
 }
 
 #[test]
+fn a_reused_task_session_keeps_its_new_name_in_the_store() {
+    let setup = Setup::new("named");
+    let first = setup.open(&setup.request());
+    setup.end_run();
+    let renamed = TaskSessionRequest {
+        task_name: "fix the login form",
+        ..setup.request()
+    };
+
+    let opened = setup.open(&renamed);
+
+    assert_eq!(opened.task_session.id, first.task_session.id);
+    assert_ne!(
+        opened.task_session.session_name,
+        first.task_session.session_name
+    );
+    assert_eq!(
+        setup.task_session(first.task_session.id).session_name,
+        opened.task_session.session_name
+    );
+}
+
+#[test]
 fn a_task_session_never_submitted_in_a_run_that_still_runs_gets_a_new_run() {
     let setup = Setup::new("claude");
     let request = TaskSessionRequest {
@@ -661,4 +684,29 @@ fn a_reopen_records_no_new_name() {
     setup.open(&setup.request());
 
     assert_eq!(naming_entries(&setup).len(), named_before);
+}
+
+#[test]
+fn a_run_holds_the_cli_only_while_it_runs_and_has_not_ended() {
+    let setup = Setup::new("claude");
+    let agent = setup
+        .office
+        .agents
+        .find(setup.target.id)
+        .expect("find")
+        .expect("agent");
+    let mut run = setup
+        .office
+        .sessions
+        .latest_for_agent(setup.target.id)
+        .expect("latest")
+        .expect("run");
+    assert!(is_current_run(&agent, &run));
+
+    let mut stopped = agent.clone();
+    stopped.status = AgentStatus::Stopped;
+    assert!(!is_current_run(&stopped, &run));
+
+    run.ended_at = Some(Timestamp::from_unix_millis(1));
+    assert!(!is_current_run(&agent, &run));
 }

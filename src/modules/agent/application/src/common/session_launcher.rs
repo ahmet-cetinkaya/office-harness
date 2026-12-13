@@ -606,6 +606,16 @@ impl SessionLauncher {
         true
     }
 
+    /// The task of the run `session_id` is about to be submitted: its held
+    /// tracking takes no session that exists before the submit.
+    pub fn before_submit(&self, agent_id: kernel::AgentId, session_id: SessionId) {
+        if let Some((held_session, tracking)) = self.held_tracking().get_mut(&agent_id)
+            && *held_session == session_id
+        {
+            tracking.forget_earlier_sessions();
+        }
+    }
+
     /// Drops the tracking that a task run of `session_id` holds for a submit
     /// that will not come, which frees its folder for other starts.
     pub fn release_held(&self, agent_id: kernel::AgentId, session_id: SessionId) {

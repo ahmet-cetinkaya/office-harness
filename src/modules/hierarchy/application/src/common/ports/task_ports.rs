@@ -105,6 +105,10 @@ pub trait TaskSessionOpener: Send + Sync {
     /// why instead of blaming another session.
     fn holds(&self, target: AgentId, opened: &OpenedTaskSession) -> Result<bool, String>;
 
+    /// The submit step types the task next: what a CLI writes from now on
+    /// belongs to this task session.
+    fn before_submit(&self, target: AgentId, opened: &OpenedTaskSession);
+
     /// The submit step typed the task: keeps its text and times, and finds
     /// what a CLI shows only after a submit (amendments A1, A2).
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str);

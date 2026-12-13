@@ -222,10 +222,6 @@ impl CodexTracking {
 
 impl SessionTracking for CodexTracking {
     fn follow(mut self: Box<Self>, report: Box<dyn FnOnce(TrackedSession) + Send>) {
-        // `begin` runs when the terminal opens, but a task is submitted later,
-        // and the first file of another agent in this folder may be written
-        // in between. Only files that appear after the submit are ours.
-        self.known_files = session_files(&self.sessions_folder).into_iter().collect();
         thread::spawn(move || {
             let tracked = self.resolve();
             let found_nothing =
@@ -235,6 +231,13 @@ impl SessionTracking for CodexTracking {
                 thread::sleep(self.timing.timeout);
             }
         });
+    }
+
+    // `begin` runs when the terminal opens, but a task is submitted later,
+    // and another agent of this folder may write its first file in between.
+    // Codex writes ours at the submit, so the files of this moment are not.
+    fn forget_earlier_sessions(&mut self) {
+        self.known_files = session_files(&self.sessions_folder).into_iter().collect();
     }
 }
 

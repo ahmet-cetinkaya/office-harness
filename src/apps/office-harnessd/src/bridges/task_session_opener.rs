@@ -230,6 +230,12 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
         Ok(run.is_some_and(|run| run.ended_at.is_none() && run.id.as_uuid_text() == opened.run_id))
     }
 
+    fn before_submit(&self, target: AgentId, opened: &OpenedTaskSession) {
+        if let Some(run_id) = SessionId::from_uuid_text(&opened.run_id) {
+            self.handler.launcher().before_submit(target, run_id);
+        }
+    }
+
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
         let (Some(task_session_id), Some(run_id)) = (
             TaskSessionId::from_uuid_text(&opened.task_session_id),
@@ -251,10 +257,12 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
             stores: self.stores.clone(),
             sender: opened.sender,
             target,
-            run_id,
             task_session_id,
         };
         // A CLI that fixed its id at the start holds no tracking (A1, A7).
+        self.services
+            .name_checks
+            .start_time_limit(target, task_session_id);
         let _ = self.handler.launcher().follow_after_submit(
             target,
             run_id,
@@ -299,7 +307,6 @@ pub(super) struct IdAfterSubmit {
     pub(super) stores: TaskSessionStores,
     pub(super) sender: AgentId,
     pub(super) target: AgentId,
-    pub(super) run_id: SessionId,
     pub(super) task_session_id: TaskSessionId,
 }
 
@@ -312,13 +319,7 @@ impl IdAfterSubmit {
     }
 
     fn keep_id(&self, cli_session_id: &str) {
-        if let Err(error) = self
-            .stores
-            .sessions
-            .set_cli_session_id(self.run_id, cli_session_id)
-        {
-            self.stores.report(&error.to_string());
-        }
+        // The launcher's tracking already stored the id on the run row.
         self.stores
             .change_task_session(self.task_session_id, |task_session| {
                 task_session.cli_session_id = Some(cli_session_id.to_owned());

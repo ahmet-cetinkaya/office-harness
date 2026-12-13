@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -146,6 +147,9 @@ pub struct SendDirectiveHandler {
     /// Where each task directive at a queue head stands between its two
     /// steps, by delivery id (0052 D8).
     task_steps: Mutex<HashMap<String, TaskStep>>,
+    /// Set under the `task_steps` lock when a server stop withdraws every
+    /// directive: a step kept after it would have no directive left.
+    task_steps_closed: AtomicBool,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -183,6 +187,7 @@ impl SendDirectiveHandler {
             task_registry: None,
             task_opener: None,
             task_steps: Mutex::default(),
+            task_steps_closed: AtomicBool::new(false),
         }
     }
 
@@ -670,6 +675,7 @@ impl SendDirectiveHandler {
     /// Withdraws every waiting directive with `reason` and refuses every
     /// later one, as a normal server stop does (0012/FR-005).
     pub fn withdraw_all(&self, reason: &str) {
+        self.close_task_steps();
         for directive in self.queue.close() {
             self.withdrawn(&directive, reason);
         }

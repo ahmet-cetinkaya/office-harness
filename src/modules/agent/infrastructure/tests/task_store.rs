@@ -543,15 +543,28 @@ fn changes_of_different_fields_by_two_writers_both_stay() {
         .tasks
         .change_task_session(session.id, &mut |row| row.name_in_cli = false)
         .expect("name");
-    let changed = office
+    office
         .tasks
         .change_task_session(session.id, &mut |row| {
             row.cli_session_id = Some("found-later".to_owned());
         })
         .expect("id");
 
+    office
+        .tasks
+        .change_task_session(session.id, &mut |row| {
+            row.session_name = "proj fix the login form T-1".to_owned();
+        })
+        .expect("rename");
+    let changed = office
+        .tasks
+        .find_task_session(session.id)
+        .expect("find")
+        .expect("stored");
+
     assert!(!changed.name_in_cli);
     assert_eq!(changed.cli_session_id.as_deref(), Some("found-later"));
+    assert_eq!(changed.session_name, "proj fix the login form T-1");
     assert_eq!(
         office.tasks.find_task_session(session.id).expect("find"),
         Some(changed)

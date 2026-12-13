@@ -148,10 +148,13 @@ fn check_gemini(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), Stri
     let temporary = home.join(GEMINI_FOLDER).join(GEMINI_TEMP_FOLDER);
     // `gemini --list-sessions` would send a model request and delete empty
     // sessions, so the chat files are read instead (A3).
-    let found = files_under(&temporary, GEMINI_DEPTH, deadline)?
-        .iter()
+    let chats: Vec<PathBuf> = files_under(&temporary, GEMINI_DEPTH, deadline)?
+        .into_iter()
         .filter(|file| is_gemini_chat(file))
-        .any(|file| first_line_names_session(file, query.cli_session_id));
+        .collect();
+    let found = any_before(&chats, deadline, |file| {
+        first_line_names_session(file, query.cli_session_id)
+    })?;
     found_or(found, || {
         format!(
             "no chat file of session {} in {}",
@@ -224,6 +227,24 @@ pub(super) fn first_line(bytes: &[u8]) -> Option<String> {
         .map(str::trim)
         .find(|line| !line.is_empty())
         .map(str::to_owned)
+}
+
+/// Whether one of `files` matches; reading stops at `deadline` and answers
+/// as a timed-out export does.
+fn any_before(
+    files: &[PathBuf],
+    deadline: Instant,
+    matches: impl Fn(&Path) -> bool,
+) -> Result<bool, String> {
+    for file in files {
+        if Instant::now() >= deadline {
+            return Err(REASON_TIMED_OUT.to_owned());
+        }
+        if matches(file) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn found_or(found: bool, reason: impl FnOnce() -> String) -> Result<(), String> {

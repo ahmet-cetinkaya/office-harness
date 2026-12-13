@@ -289,9 +289,6 @@ impl TaskRepository {
     }
 }
 
-/// The stored spelling of the task id in parameter `index`, so a row never
-/// keeps the caller's case; NULL for an unknown task, which the NOT NULL
-/// column refuses.
 fn find_task_session_in(
     connection: &Connection,
     id: TaskSessionId,
@@ -313,8 +310,8 @@ fn update_task_session_in(
     let changed = connection
         .execute(
             "UPDATE agent_task_sessions SET name_in_cli = ?2, cli_session_id = ?3, \
-             can_reopen = ?4, last_used_at = ?5, last_text = ?6, submitted_at = ?7 \
-             WHERE id = ?1",
+             can_reopen = ?4, last_used_at = ?5, last_text = ?6, submitted_at = ?7, \
+             session_name = ?8 WHERE id = ?1",
             params![
                 session.id.to_string(),
                 session.name_in_cli,
@@ -323,6 +320,7 @@ fn update_task_session_in(
                 session.last_used_at.as_unix_millis(),
                 session.last_text,
                 session.submitted_at.map(Timestamp::as_unix_millis),
+                session.session_name,
             ],
         )
         .map_err(|error| {
@@ -337,6 +335,9 @@ fn update_task_session_in(
     require_one_row(changed, || format!("task session {}", session.id))
 }
 
+/// The stored spelling of the task id in parameter `index`, so a row never
+/// keeps the caller's case; NULL for an unknown task, which the NOT NULL
+/// column refuses.
 fn stored_task_id(index: usize) -> String {
     format!("(SELECT task_id FROM agent_tasks WHERE task_id = ?{index})")
 }
