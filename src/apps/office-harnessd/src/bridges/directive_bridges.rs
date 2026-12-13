@@ -13,8 +13,8 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{TaskSource, TaskText};
 use agent_presentation::agent_task_event;
 use hierarchy_application::common::ports::{
-    Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, Readiness,
-    ReportJournal,
+    Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, ReportJournal,
+    WaitCause,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
 use kernel::{Actor, AgentId, ScheduleId};
@@ -23,7 +23,10 @@ use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_domain::services::{shows_open_question, shows_typed_text};
 use terminal_domain::value_objects::ScreenView;
 
-use super::{HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock};
+use super::{
+    DirectiveHold, HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock,
+    TypingBlock,
+};
 use crate::bootstrap::StorageAlerts;
 use crate::server::EventHub;
 
@@ -46,6 +49,10 @@ const INPUT_LINE_WAIT: Duration = Duration::from_secs(2);
 const INPUT_LINE_POLL: Duration = Duration::from_millis(50);
 
 const ENTER: &[u8] = b"\r";
+
+/// The status word of a target that no longer exists: the word the agent row
+/// shows for a session that is gone.
+const MISSING_AGENT_STATUS_WORD: &str = "stopped";
 
 /// Answers the hierarchy's target port: whether the member's session runs,
 /// the name a refusal shows, and whether a directive may be typed now
@@ -143,49 +150,63 @@ impl DirectiveTarget for DirectiveTargetBridge {
             .is_some_and(|agent| agent.temp.is_some())
     }
 
-    fn readiness(&self, agent_id: AgentId) -> Result<Readiness, String> {
-        self.readiness_of_target(agent_id, false)
-    }
-
-    fn readiness_for_task(&self, agent_id: AgentId) -> Result<Readiness, String> {
-        self.readiness_of_target(agent_id, true)
+    fn wait_cause(&self, agent_id: AgentId, for_task: bool) -> Result<WaitCause, String> {
+        self.wait_cause_of_target(agent_id, for_task)
     }
 }
 
 impl DirectiveTargetBridge {
-    /// With `ignore_waiting_startup_prompt`, the office text that waits in a
-    /// run that had no other input does not hold the target, because a task
-    /// joins that prompt (0052 D5, D8). A run that had no input has no person
-    /// typing or draft either, so nothing else of the person is skipped.
-    fn readiness_of_target(
+    /// The first condition that holds the target, in the order of the spec
+    /// (0058/FR-002), one check per cause. With `ignore_waiting_startup_prompt`,
+    /// the office text that waits in a run that had no other input does not
+    /// hold the target, because a task joins that prompt (0052 D5, D8).
+    fn wait_cause_of_target(
         &self,
         agent_id: AgentId,
         ignore_waiting_startup_prompt: bool,
-    ) -> Result<Readiness, String> {
+    ) -> Result<WaitCause, String> {
         let status = self
             .agents
             .find(agent_id)
             .map_err(|error| error.to_string())?
             .map(|agent| agent.status);
-        let Some(status) = status.filter(|status| status.is_running()) else {
-            return Ok(Readiness::Gone);
-        };
-        let held_by_person = !(ignore_waiting_startup_prompt
-            && self.person_input.had_no_input(agent_id))
-            && self
-                .person_input
-                .holds_directives(agent_id, self.runtime.current_run(agent_id));
-        if status != AgentStatus::WaitingForInput
-            || held_by_person
-            || self.hooks.blocks_typing(agent_id)
-        {
-            return Ok(Readiness::Busy);
+        match status {
+            Some(AgentStatus::WaitingForInput) => {}
+            Some(AgentStatus::Working) => return Ok(WaitCause::WorkingOnTurn),
+            _ => return Ok(not_running(status)),
         }
-        Ok(if self.screen_is_clear(agent_id) {
-            Readiness::Ready
-        } else {
-            Readiness::Busy
+        let hold = self
+            .person_input
+            .directive_hold(agent_id, self.runtime.current_run(agent_id));
+        match hold {
+            Some(DirectiveHold::PersonTyped) => return Ok(WaitCause::PersonTyped),
+            Some(DirectiveHold::UnsentPersonText) => return Ok(WaitCause::UnsentPersonText),
+            Some(DirectiveHold::PendingOfficeText)
+                if !(ignore_waiting_startup_prompt && self.person_input.had_no_input(agent_id)) =>
+            {
+                return Ok(WaitCause::PendingOfficeText);
+            }
+            _ => {}
+        }
+        if !self.screen_is_clear(agent_id) {
+            return Ok(WaitCause::QuestionOnScreen);
+        }
+        Ok(match self.hooks.typing_block(agent_id) {
+            Some(TypingBlock::PermissionAsk) => WaitCause::PermissionAskOpen,
+            Some(TypingBlock::Compaction) => WaitCause::CompactionRuns,
+            None => WaitCause::Ready,
         })
+    }
+}
+
+/// The cause for a status that takes no input and is not a turn. A session
+/// that is not running drains the queue; a starting one only waits.
+fn not_running(status: Option<AgentStatus>) -> WaitCause {
+    WaitCause::NotRunning {
+        status_word: status
+            .map_or(MISSING_AGENT_STATUS_WORD, AgentStatus::as_str)
+            .to_owned(),
+        drains: !status.is_some_and(AgentStatus::is_running),
     }
 }
 

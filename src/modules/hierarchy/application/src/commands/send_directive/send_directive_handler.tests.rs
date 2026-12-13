@@ -10,7 +10,7 @@ use kernel::{Actor, ScheduleId, Timestamp};
 use crate::commands::send_directive::{QUEUE_LIMIT, SETTLE_AFTER_TYPING, WAIT_LIMIT};
 
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
-use crate::common::ports::DirectiveReceipt;
+use crate::common::ports::{DirectiveReceipt, WaitCause};
 
 #[path = "send_directive_task.tests.rs"]
 mod task_directives;
@@ -160,8 +160,8 @@ impl DirectiveTarget for ToggledTargets {
             .map(|(_, name)| (*name).to_owned())
     }
 
-    fn readiness(&self, _agent_id: AgentId) -> Result<Readiness, String> {
-        Ok(*locked(&self.readiness))
+    fn wait_cause(&self, _agent_id: AgentId, _for_task: bool) -> Result<WaitCause, String> {
+        Ok(WaitCause::standing_for(*locked(&self.readiness)))
     }
 }
 

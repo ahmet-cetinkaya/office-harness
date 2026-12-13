@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 
 use crate::common::ports::{
     OpenRequest, OpenedTaskSession, Opening, RegisteredTask, TaskRegistry, TaskSessionOpener,
+    WaitCause,
 };
 
 /// Tasks in memory, numbered `T-<n>` as the store numbers them, and every
@@ -721,14 +722,9 @@ impl DirectiveTarget for AskedTargets {
         Some("Member".to_owned())
     }
 
-    fn readiness(&self, _agent_id: AgentId) -> Result<Readiness, String> {
-        locked(&self.asked).push("plain");
-        Ok(Readiness::Ready)
-    }
-
-    fn readiness_for_task(&self, _agent_id: AgentId) -> Result<Readiness, String> {
-        locked(&self.asked).push("task");
-        Ok(Readiness::Ready)
+    fn wait_cause(&self, _agent_id: AgentId, for_task: bool) -> Result<WaitCause, String> {
+        locked(&self.asked).push(if for_task { "task" } else { "plain" });
+        Ok(WaitCause::Ready)
     }
 }
 

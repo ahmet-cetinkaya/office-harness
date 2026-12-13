@@ -24,6 +24,77 @@ pub enum Delivery {
     Unsubmitted,
 }
 
+/// Why the head of a target's queue waits, in the order the office checks
+/// the conditions (0058/FR-002). The wait that a queue position causes
+/// (`being_typed`, `behind`) is not a cause of the target and has no variant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WaitCause {
+    /// The agent is not in a state that takes input. `status_word` is the word
+    /// the agent row shows. `drains` is true when the session is gone, so the
+    /// queue is emptied; a starting agent only waits.
+    NotRunning { status_word: String, drains: bool },
+    /// The agent works on a turn.
+    WorkingOnTurn,
+    /// A person typed within the typing pause.
+    PersonTyped,
+    /// The person's typed text waits unsent at the input line.
+    UnsentPersonText,
+    /// Text that the office typed without Enter waits for the person.
+    PendingOfficeText,
+    /// A question shows on the screen, or the screen cannot be read.
+    QuestionOnScreen,
+    /// A permission ask is open.
+    PermissionAskOpen,
+    /// A compaction runs.
+    CompactionRuns,
+    /// No condition holds: the office may type.
+    Ready,
+}
+
+impl WaitCause {
+    /// The word that the wire carries for this cause.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::NotRunning { .. } => "not_running",
+            Self::WorkingOnTurn => "working_on_turn",
+            Self::PersonTyped => "person_typed",
+            Self::UnsentPersonText => "unsent_person_text",
+            Self::PendingOfficeText => "pending_office_text",
+            Self::QuestionOnScreen => "question_on_screen",
+            Self::PermissionAskOpen => "permission_ask_open",
+            Self::CompactionRuns => "compaction_runs",
+            Self::Ready => "ready",
+        }
+    }
+
+    /// What the delivery loop does with this cause: only a session that is
+    /// gone drains the queue.
+    #[must_use]
+    pub fn readiness(self) -> Readiness {
+        match self {
+            Self::Ready => Readiness::Ready,
+            Self::NotRunning { drains: true, .. } => Readiness::Gone,
+            _ => Readiness::Busy,
+        }
+    }
+}
+
+#[cfg(test)]
+impl WaitCause {
+    /// The cause that a fake target stands for when a test sets a readiness.
+    pub(crate) fn standing_for(readiness: Readiness) -> Self {
+        match readiness {
+            Readiness::Ready => Self::Ready,
+            Readiness::Busy => Self::WorkingOnTurn,
+            Readiness::Gone => Self::NotRunning {
+                status_word: "stopped".to_owned(),
+                drains: true,
+            },
+        }
+    }
+}
+
 /// Whether a target agent's session can take input right now. A store
 /// failure is its own error: a silent "not running" would
 /// dress a broken store as a stopped member.
@@ -52,22 +123,31 @@ pub trait DirectiveTarget: Send + Sync {
         false
     }
 
-    /// Whether the office may type into the target now (0012/FR-002).
+    /// The first condition that keeps the office from typing into the target
+    /// now, or `Ready` when none does (0058/FR-002). With `for_task` the head
+    /// is a task directive: the startup prompt that the office typed into a
+    /// run that had no other input does not hold it, because the task joins
+    /// that prompt (0052 D5, D8).
     ///
     /// # Errors
     /// The store's own failure when the target cannot be read; the caller
     /// then keeps the directive waiting.
-    fn readiness(&self, agent_id: AgentId) -> Result<Readiness, String>;
+    fn wait_cause(&self, agent_id: AgentId, for_task: bool) -> Result<WaitCause, String>;
 
-    /// As `readiness`, for a task directive at the head of the queue: the
-    /// startup prompt that the office typed into a run that had no other
-    /// input does not hold it, because the task joins that prompt (0052 D5,
-    /// D8). A host without task sessions answers `readiness`.
+    /// Whether the office may type into the target now (0012/FR-002).
     ///
     /// # Errors
-    /// As `readiness`.
+    /// As `wait_cause`.
+    fn readiness(&self, agent_id: AgentId) -> Result<Readiness, String> {
+        self.wait_cause(agent_id, false).map(WaitCause::readiness)
+    }
+
+    /// As `readiness`, for a task directive at the head of the queue.
+    ///
+    /// # Errors
+    /// As `wait_cause`.
     fn readiness_for_task(&self, agent_id: AgentId) -> Result<Readiness, String> {
-        self.readiness(agent_id)
+        self.wait_cause(agent_id, true).map(WaitCause::readiness)
     }
 }
 

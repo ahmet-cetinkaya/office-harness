@@ -10,7 +10,7 @@ use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{AgentCommand, DisplayName, MachineId, TaskSource, TaskText};
 use hierarchy_application::common::ports::{
-    Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, Readiness,
+    Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, Readiness, WaitCause,
 };
 use kernel::{AgentId, Timestamp};
 use terminal_application::common::errors::TerminalRuntimeError;
@@ -862,4 +862,313 @@ fn a_permission_ask_or_a_compaction_keeps_a_directive_in_its_queue() {
         readiness_after_reports(&[CompactionStarted, CompactionEnded]),
         Readiness::Ready
     );
+}
+
+/// The reports of an exact session of `agent_id`.
+fn hooks_after(agent_id: AgentId, kinds: &[crate::server::HookEventKind]) -> HookSessions {
+    use crate::server::HookReport;
+
+    let hooks = HookSessions::default();
+    hooks.session_started(agent_id, Some(RUN), None);
+    for kind in kinds {
+        let _ = hooks.apply_report(
+            &HookReport {
+                agent_id,
+                session: "s".to_owned(),
+                kind: *kind,
+                from_helper: false,
+                session_title: None,
+            },
+            RUN,
+        );
+    }
+    hooks
+}
+
+/// What holds the stored agent `agent_id`, with the screen of `runtime`.
+fn wait_cause_of(
+    status: AgentStatus,
+    agent_id: AgentId,
+    runtime: RecordingRuntime,
+    input: &PersonInput,
+    hooks: HookSessions,
+    for_task: bool,
+) -> WaitCause {
+    let store = Arc::new(OneAgent(agent_with_status(agent_id, "Ana", status)));
+    DirectiveTargetBridge::new(store, Arc::new(runtime), input.clone())
+        .with_hook_sessions(hooks)
+        .wait_cause(agent_id, for_task)
+        .expect("readable store")
+}
+
+/// The cause of an agent that waits for input on a clear screen, with the
+/// person input and the reports given.
+fn idle_wait_cause(input: &PersonInput, kinds: &[crate::server::HookEventKind]) -> WaitCause {
+    let agent_id = AgentId::generate();
+    wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        input,
+        hooks_after(agent_id, kinds),
+        false,
+    )
+}
+
+fn question_runtime(agent_id: AgentId) -> RecordingRuntime {
+    RecordingRuntime::showing(
+        agent_id,
+        &["Run this command?", "❯ 1. Yes", "  2. No"],
+        false,
+    )
+}
+
+/// An input whose typing pause is over at once, so only an unsent draft holds.
+fn input_with_no_pause() -> PersonInput {
+    let input = PersonInput::default();
+    input.set_typing_pause(Duration::ZERO);
+    input
+}
+
+#[test]
+fn a_starting_agent_is_not_running_but_its_queue_is_not_drained() {
+    let agent_id = AgentId::generate();
+    let cause = wait_cause_of(
+        AgentStatus::Starting,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &PersonInput::default(),
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(
+        cause,
+        WaitCause::NotRunning {
+            status_word: "starting".to_owned(),
+            drains: false
+        }
+    );
+    assert_eq!(cause.code(), "not_running");
+    assert_eq!(cause.readiness(), Readiness::Busy);
+}
+
+#[test]
+fn a_stopped_asleep_or_missing_agent_is_not_running_and_drains_the_queue() {
+    for status in [AgentStatus::Asleep, AgentStatus::Exited] {
+        let agent_id = AgentId::generate();
+        let cause = wait_cause_of(
+            status,
+            agent_id,
+            RecordingRuntime::idle(agent_id),
+            &PersonInput::default(),
+            HookSessions::default(),
+            false,
+        );
+        assert_eq!(
+            cause,
+            WaitCause::NotRunning {
+                status_word: status.as_str().to_owned(),
+                drains: true
+            }
+        );
+        assert_eq!(cause.readiness(), Readiness::Gone);
+    }
+    let missing = target_bridge(Arc::new(OneAgent(agent_with_status(
+        AgentId::generate(),
+        "Ana",
+        AgentStatus::WaitingForInput,
+    ))))
+    .wait_cause(AgentId::generate(), false);
+    assert_eq!(
+        missing,
+        Ok(WaitCause::NotRunning {
+            status_word: "stopped".to_owned(),
+            drains: true
+        })
+    );
+}
+
+#[test]
+fn a_working_agent_works_on_a_turn() {
+    let agent_id = AgentId::generate();
+    let cause = wait_cause_of(
+        AgentStatus::Working,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &PersonInput::default(),
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(
+        (cause.code(), cause.readiness()),
+        ("working_on_turn", Readiness::Busy)
+    );
+}
+
+#[test]
+fn a_person_who_typed_within_the_pause_is_the_cause() {
+    let input = PersonInput::default();
+    input.stamp(AgentId::generate(), b"y\r");
+    let agent_id = AgentId::generate();
+    input.stamp(agent_id, b"y\r");
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &input,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::PersonTyped);
+    assert_eq!(cause.code(), "person_typed");
+}
+
+#[test]
+fn an_unsent_draft_after_the_pause_is_the_cause() {
+    let agent_id = AgentId::generate();
+    let input = input_with_no_pause();
+    input.stamp(agent_id, b"hel");
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &input,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::UnsentPersonText);
+    assert_eq!(cause.code(), "unsent_person_text");
+}
+
+#[test]
+fn office_text_that_waits_is_the_cause_and_a_task_ignores_a_startup_prompt() {
+    let agent_id = AgentId::generate();
+    let input = input_with_no_pause();
+    input.office_text_left(agent_id, RUN);
+    let ask = |for_task| {
+        wait_cause_of(
+            AgentStatus::WaitingForInput,
+            agent_id,
+            RecordingRuntime::idle(agent_id),
+            &input,
+            HookSessions::default(),
+            for_task,
+        )
+    };
+    assert_eq!(ask(false), WaitCause::PendingOfficeText);
+    assert_eq!(ask(false).code(), "pending_office_text");
+    assert_eq!(ask(true), WaitCause::Ready);
+}
+
+#[test]
+fn a_question_on_the_screen_is_the_cause() {
+    let agent_id = AgentId::generate();
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        question_runtime(agent_id),
+        &PersonInput::default(),
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::QuestionOnScreen);
+    assert_eq!(cause.code(), "question_on_screen");
+}
+
+#[test]
+fn a_screen_that_cannot_be_read_is_a_question_on_the_screen() {
+    let agent_id = AgentId::generate();
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(AgentId::generate()),
+        &PersonInput::default(),
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::QuestionOnScreen);
+}
+
+#[test]
+fn an_open_permission_ask_is_the_cause() {
+    use crate::server::HookEventKind::{PermissionAsked, TurnStarted};
+    let cause = idle_wait_cause(&PersonInput::default(), &[TurnStarted, PermissionAsked]);
+    assert_eq!(cause, WaitCause::PermissionAskOpen);
+    assert_eq!(cause.code(), "permission_ask_open");
+}
+
+#[test]
+fn a_running_compaction_is_the_cause() {
+    use crate::server::HookEventKind::CompactionStarted;
+    let cause = idle_wait_cause(&PersonInput::default(), &[CompactionStarted]);
+    assert_eq!(cause, WaitCause::CompactionRuns);
+    assert_eq!(cause.code(), "compaction_runs");
+}
+
+#[test]
+fn an_agent_with_no_condition_is_ready() {
+    let cause = idle_wait_cause(&PersonInput::default(), &[]);
+    assert_eq!(
+        (cause.code(), cause.readiness()),
+        ("ready", Readiness::Ready)
+    );
+}
+
+#[test]
+fn of_two_failing_conditions_the_earlier_cause_shows() {
+    use crate::server::HookEventKind::{CompactionStarted, PermissionAsked, TurnStarted};
+    let agent_id = AgentId::generate();
+
+    let working_and_typed = PersonInput::default();
+    working_and_typed.stamp(agent_id, b"y\r");
+    let cause = wait_cause_of(
+        AgentStatus::Working,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &working_and_typed,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::WorkingOnTurn);
+
+    let typed_and_question = PersonInput::default();
+    typed_and_question.stamp(agent_id, b"y\r");
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        question_runtime(agent_id),
+        &typed_and_question,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::PersonTyped);
+
+    let unsent_and_office_text = input_with_no_pause();
+    unsent_and_office_text.stamp(agent_id, b"hel");
+    unsent_and_office_text.office_text_left(agent_id, RUN);
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &unsent_and_office_text,
+        HookSessions::default(),
+        false,
+    );
+    assert_eq!(cause, WaitCause::UnsentPersonText);
+
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        question_runtime(agent_id),
+        &PersonInput::default(),
+        hooks_after(agent_id, &[TurnStarted, PermissionAsked]),
+        false,
+    );
+    assert_eq!(cause, WaitCause::QuestionOnScreen);
+
+    let cause = idle_wait_cause(
+        &PersonInput::default(),
+        &[CompactionStarted, PermissionAsked],
+    );
+    assert_eq!(cause, WaitCause::PermissionAskOpen);
 }
