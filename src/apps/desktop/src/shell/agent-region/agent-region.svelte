@@ -89,21 +89,37 @@
   // Restore). Focus stays where the person was, unless it was on a control that
   // is gone; then it goes to the region heading (0044 design). An open agent
   // that was archived says so.
-  const shownKind = $derived(
+  const currentAgentId = $derived(
+    view.kind === "selected" || view.kind === "archived" ? view.agent.id : null,
+  );
+  const currentKind = $derived(
     view.kind === "selected" || view.kind === "archived" ? view.kind : null,
   );
-  let previousShownKind: typeof shownKind = null;
+  let previousAgentId: string | null = null;
+  let previousKind: "selected" | "archived" | null = null;
   $effect(() => {
-    const kind = shownKind;
-    const previous = previousShownKind;
-    previousShownKind = kind;
-    if (kind === null || previous === null || kind === previous) return;
-    if (view.kind === "archived")
+    const id = currentAgentId;
+    const kind = currentKind;
+    const prevId = previousAgentId;
+    const prevKind = previousKind;
+    previousAgentId = id;
+    previousKind = kind;
+
+    if (id === null || kind === null) return;
+    if (
+      prevId === id &&
+      prevKind === "selected" &&
+      kind === "archived" &&
+      view.kind === "archived"
+    ) {
       onannounce(`${view.agent.name} was archived.`);
-    void tick().then(() => {
-      if (document.activeElement !== document.body) return;
-      root?.querySelector<HTMLElement>("#agent-heading")?.focus();
-    });
+    }
+    if (prevKind !== null && (prevId !== id || prevKind !== kind)) {
+      void tick().then(() => {
+        if (document.activeElement !== document.body) return;
+        root?.querySelector<HTMLElement>("#agent-heading")?.focus();
+      });
+    }
   });
 
   // In the one-region layout the agent region hides, so focus goes to the tab.
