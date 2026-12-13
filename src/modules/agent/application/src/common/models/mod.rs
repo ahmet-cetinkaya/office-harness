@@ -12,8 +12,9 @@ mod start_terminal;
 pub use additions_view::AdditionsView;
 pub use agent_action::{AgentAction, AgentActionEntry};
 pub use file_view::{
-    ChangeKind, ChangeList, ChangedFile, CommitDetail, CommitPage, CommitSummary, ContentState,
-    DiffState, EntryKind, FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
+    BaseKind, BranchComparison, CappedCount, ChangeKind, ChangeList, ChangedFile, CommitDetail,
+    CommitPage, CommitSummary, Compared, ComparedTip, ContentState, DiffState, EntryKind,
+    FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
 };
 pub use session_command::{SessionCommand, SessionPlan, TrackedSession, TrackingRequest};
 pub use session_process::{

@@ -6,6 +6,7 @@ mod dependency_links;
 #[cfg(test)]
 mod file_view_fixture;
 mod folder_reader;
+mod git_compare;
 mod git_parsing;
 mod git_reader;
 mod git_runner;

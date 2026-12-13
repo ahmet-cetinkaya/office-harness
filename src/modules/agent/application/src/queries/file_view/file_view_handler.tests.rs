@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 
+use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
 use kernel::Timestamp;
 
@@ -12,10 +13,12 @@ use crate::test_support::{Office, absolute_folder, agent_in_project, project_nam
 
 const FULL_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
-/// Records the root of every call and answers with empty results.
+/// Records the root of every call, and the worktree and path of every
+/// comparison, and answers with empty results.
 #[derive(Default)]
 struct RecordingView {
     roots: Mutex<Vec<PathBuf>>,
+    comparisons: Mutex<Vec<(AgentWorktree, Option<String>)>>,
 }
 
 impl RecordingView {
@@ -23,8 +26,20 @@ impl RecordingView {
         self.roots.lock().expect("lock").push(root.to_path_buf());
     }
 
+    fn record_comparison(&self, root: &Path, worktree: &AgentWorktree, path: Option<String>) {
+        self.record(root);
+        self.comparisons
+            .lock()
+            .expect("lock")
+            .push((worktree.clone(), path));
+    }
+
     fn roots(&self) -> Vec<PathBuf> {
         self.roots.lock().expect("lock").clone()
+    }
+
+    fn comparisons(&self) -> Vec<(AgentWorktree, Option<String>)> {
+        self.comparisons.lock().expect("lock").clone()
     }
 }
 
@@ -62,6 +77,28 @@ impl FileView for RecordingView {
     }
 
     fn commit(&self, _: &Path, _: &str) -> Result<CommitDetail, FileViewError> {
+        Err(FileViewError::Failed("unused".to_owned()))
+    }
+
+    fn compare(
+        &self,
+        root: &Path,
+        worktree: &AgentWorktree,
+    ) -> Result<BranchComparison, FileViewError> {
+        self.record_comparison(root, worktree, None);
+        Ok(BranchComparison::NoCommit {
+            read_at: Timestamp::from_unix_millis(0),
+        })
+    }
+
+    fn compare_diff(
+        &self,
+        root: &Path,
+        worktree: &AgentWorktree,
+        path: &RelativePath,
+        _: bool,
+    ) -> Result<FileDiff, FileViewError> {
+        self.record_comparison(root, worktree, Some(path.to_text()));
         Err(FileViewError::Failed("unused".to_owned()))
     }
 }
@@ -157,4 +194,94 @@ fn a_malformed_input_is_refused_before_the_view_is_asked() {
 fn a_view_refusal_keeps_its_code() {
     let error: ApplicationError = FileViewError::Refused("outside".to_owned()).into();
     assert_eq!(error, ApplicationError::Refused("outside".to_owned()));
+}
+
+fn worktree_in(folder: &Path) -> AgentWorktree {
+    AgentWorktree {
+        repository: absolute_folder("repo"),
+        base: "main".to_owned(),
+        branch: "office-harness/ana".to_owned(),
+        folder: folder.to_path_buf(),
+    }
+}
+
+fn agent_with_worktree(office: &Office, folder: &Path) -> Agent {
+    let mut agent = office.add_agent("Ana", "claude", folder, AgentStatus::Stopped);
+    office.agents.delete(agent.id).expect("delete");
+    agent.worktree = Some(worktree_in(folder));
+    office.agents.insert(&agent).expect("insert");
+    agent
+}
+
+#[test]
+fn a_comparison_gets_the_root_and_the_recorded_worktree_unchanged() {
+    let office = Office::new();
+    let folder = absolute_folder("worktree");
+    let agent = agent_with_worktree(&office, &folder);
+    let (handler, view) = handler(&office);
+
+    handler.compare(agent.id).expect("compare");
+    let _ = handler.compare_diff(agent.id, "src/a.rs", true);
+
+    assert_eq!(view.roots(), [folder.clone(), folder.clone()]);
+    assert_eq!(
+        view.comparisons(),
+        [
+            (worktree_in(&folder), None),
+            (worktree_in(&folder), Some("src/a.rs".to_owned())),
+        ]
+    );
+}
+
+#[test]
+fn an_agent_without_an_own_worktree_is_not_compared() {
+    let office = Office::new();
+    let agent = office.add_agent("Ana", "claude", &absolute_folder("w"), AgentStatus::Stopped);
+    let (handler, view) = handler(&office);
+
+    let errors = [
+        handler.compare(agent.id).expect_err("compare"),
+        handler
+            .compare_diff(agent.id, "a.txt", false)
+            .expect_err("diff"),
+    ];
+
+    for error in errors {
+        assert_eq!(
+            error,
+            ApplicationError::Invalid("this agent has no own worktree".to_owned())
+        );
+    }
+    assert_eq!(view.roots(), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn an_unknown_agent_is_not_compared() {
+    let office = Office::new();
+    let (handler, view) = handler(&office);
+
+    let errors = [
+        handler.compare(AgentId::generate()).expect_err("compare"),
+        handler
+            .compare_diff(AgentId::generate(), "a.txt", false)
+            .expect_err("diff"),
+    ];
+
+    for error in errors {
+        assert!(matches!(error, ApplicationError::NotFound(_)), "{error:?}");
+    }
+    assert_eq!(view.roots(), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_compared_path_outside_the_root_is_refused_before_the_view_is_asked() {
+    let office = Office::new();
+    let agent = agent_with_worktree(&office, &absolute_folder("worktree"));
+    let (handler, view) = handler(&office);
+
+    for path in ["..", "../x", "/abs", ""] {
+        let error = handler.compare_diff(agent.id, path, false).expect_err(path);
+        assert!(matches!(error, ApplicationError::Invalid(_)), "{error:?}");
+    }
+    assert_eq!(view.roots(), Vec::<PathBuf>::new());
 }

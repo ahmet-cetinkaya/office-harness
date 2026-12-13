@@ -134,3 +134,64 @@ pub struct CommitDetail {
     pub files: Vec<ChangedFile>,
     pub more: usize,
 }
+
+/// What the recorded base of an agent's worktree names (0062).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BaseKind {
+    Branch,
+    Commit,
+}
+
+/// A count of commits, exact up to `COUNT_CAP`; above it the count is the
+/// cap and `is_more` is set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CappedCount {
+    pub count: usize,
+    pub is_more: bool,
+}
+
+/// What the worktree has checked out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComparedTip {
+    /// A branch, by its name without `refs/heads/`.
+    Branch(String),
+    /// A commit with no branch, by its full id.
+    Detached(String),
+}
+
+/// A comparison of the agent's branch with its base that could be made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Compared {
+    pub base: String,
+    pub base_kind: BaseKind,
+    pub tip: ComparedTip,
+    pub agent_branch: String,
+    pub tip_is_agent_branch: bool,
+    pub merge_base: String,
+    pub merge_base_ambiguous: bool,
+    pub ahead: CappedCount,
+    pub behind: CappedCount,
+    pub files: Vec<ChangedFile>,
+    pub more: usize,
+    pub read_at: Timestamp,
+}
+
+/// The answer of `agent.files.compare`: the comparison, or the state that
+/// names why it cannot be made (0062 FR-005).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BranchComparison {
+    Compared(Compared),
+    BaseMissing {
+        base: String,
+        base_kind: BaseKind,
+        read_at: Timestamp,
+    },
+    NoSharedHistory {
+        base: String,
+        base_kind: BaseKind,
+        read_at: Timestamp,
+    },
+    NoCommit {
+        read_at: Timestamp,
+    },
+}

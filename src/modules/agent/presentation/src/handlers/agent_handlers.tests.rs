@@ -26,9 +26,9 @@ use agent_application::common::interfaces::{
     SessionStore, SettingsStore, SleepGate, TerminalHost,
 };
 use agent_application::common::models::{
-    AgentActionEntry, ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
-    PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionProcess, StartTerminal,
-    StoredProcess,
+    AgentActionEntry, BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent,
+    FileDiff, FolderListing, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
+    SessionProcess, StartTerminal, StoredProcess,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -43,7 +43,7 @@ use agent_domain::entities::{AdditionsRecord, Agent, DefinitionOutcome};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::RelativePath;
 use agent_domain::value_objects::{
-    AgentCommand, DisplayName, ExitResult, MachineId, ProjectId, SessionId, Settings,
+    AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId, Settings,
 };
 use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Value, json};
@@ -688,6 +688,24 @@ impl FileView for FakeFileView {
     }
 
     fn commit(&self, _: &std::path::Path, _: &str) -> Result<CommitDetail, FileViewError> {
+        Err(FileViewError::Failed("git is not available".to_owned()))
+    }
+
+    fn compare(
+        &self,
+        _: &std::path::Path,
+        _: &AgentWorktree,
+    ) -> Result<BranchComparison, FileViewError> {
+        Err(FileViewError::Failed("git is not available".to_owned()))
+    }
+
+    fn compare_diff(
+        &self,
+        _: &std::path::Path,
+        _: &AgentWorktree,
+        _: &RelativePath,
+        _: bool,
+    ) -> Result<FileDiff, FileViewError> {
         Err(FileViewError::Failed("git is not available".to_owned()))
     }
 }

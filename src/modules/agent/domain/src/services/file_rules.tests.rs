@@ -129,4 +129,5 @@ fn the_limits_are_the_specified_numbers() {
     assert_eq!(MAX_CONTENT_BYTES, 524_288);
     assert_eq!(LIST_BUDGET_BYTES, 786_432);
     assert_eq!(MAX_STATUS_OUTPUT_BYTES, 8_388_608);
+    assert_eq!(COUNT_CAP, 10_000);
 }
