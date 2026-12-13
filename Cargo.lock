@@ -3374,6 +3374,7 @@ dependencies = [
  "audit-presentation",
  "auto-launch",
  "axum",
+ "backup-domain",
  "board-application",
  "board-infrastructure",
  "board-presentation",

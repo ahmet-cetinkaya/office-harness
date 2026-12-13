@@ -14,6 +14,7 @@ agent-application = { path = "../../modules/agent/application" }
 agent-domain = { path = "../../modules/agent/domain" }
 agent-infrastructure = { path = "../../modules/agent/infrastructure" }
 agent-presentation = { path = "../../modules/agent/presentation" }
+backup-domain = { path = "../../modules/backup/domain" }
 hierarchy-application = { path = "../../modules/hierarchy/application" }
 hierarchy-domain = { path = "../../modules/hierarchy/domain" }
 hierarchy-infrastructure = { path = "../../modules/hierarchy/infrastructure" }
