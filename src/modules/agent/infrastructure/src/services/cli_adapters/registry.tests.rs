@@ -301,7 +301,7 @@ fn the_pi_adapter_asks_for_the_version_check_the_status_channel_and_the_presence
     assert!(!pi.status_hooks());
     assert_eq!(
         pi.session_naming(),
-        SessionNaming::StartOption { max_chars: 100 }
+        SessionNaming::StartOptionChecked { max_chars: 100 }
     );
 }
 

@@ -82,6 +82,9 @@ const STARTING_REQUESTS: [&str; 5] = [
     "agent.wake",
 ];
 
+/// The requests that continue the agent's latest session when its CLI can.
+const CONTINUING_REQUESTS: [&str; 2] = ["agent.resume", "agent.wake"];
+
 /// The start request that names a session instead of an agent.
 const CONTINUE_REQUEST: &str = "session.continue";
 
@@ -617,9 +620,9 @@ impl AgentGateway {
         Some(started)
     }
 
-    /// The sign-in and version checks of the agent that a start request
-    /// names, or of the session's agent for a continue. A request it cannot read gets no
-    /// check here; the start then checks in place.
+    /// The sign-in, version, and presence checks of the agent that a start
+    /// request names, or of the session's agent for a continue. A request it
+    /// cannot read gets no check here; the start then checks in place.
     fn check_starts_ahead(&self, request: &Request) -> Option<StartChecksScope> {
         let launcher = self.sign_in.as_ref()?;
         // A stopping server refuses the start anyway.
@@ -633,6 +636,13 @@ impl AgentGateway {
             return launcher.check_starts_ahead_of_session(session_id);
         }
         let agent_id = AgentId::from_str(text("agent_id")?).ok()?;
+        // The one new session after a refused continue (`after_session`)
+        // continues nothing.
+        let continues_latest = CONTINUING_REQUESTS.contains(&request.kind.as_str())
+            && !request.fields.contains_key("after_session");
+        if continues_latest {
+            return launcher.check_starts_ahead_of_latest_session(agent_id);
+        }
         launcher.check_starts_ahead(agent_id)
     }
 

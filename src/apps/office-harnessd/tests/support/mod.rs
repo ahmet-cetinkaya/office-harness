@@ -15,6 +15,7 @@ pub mod running_office;
 pub mod scratch_office;
 pub mod secret_agents;
 pub mod server_process;
+pub mod session_runs;
 pub mod wire_client;
 
 use std::collections::BTreeMap;

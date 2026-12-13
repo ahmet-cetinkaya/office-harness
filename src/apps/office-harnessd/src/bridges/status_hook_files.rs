@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use access_application::common::interfaces::HookSecretStore;
 use agent_application::common::interfaces::SettingsStore;
 use agent_application::common::models::StatusHooksRequest;
+use agent_domain::services::program_stem;
 use kernel::AgentId;
 use serde_json::{Value, json};
 use wire::HOOK_PATH_PREFIX;
@@ -29,6 +30,10 @@ const MIN_HOOK_VERSION: [u32; 3] = [2, 1, 295];
 /// The first version of `claude` that takes `--name` (0052 D2). It is older
 /// than `MIN_HOOK_VERSION`, so a program with hooks takes it too.
 const MIN_NAME_VERSION: [u32; 3] = [2, 1, 76];
+
+/// The program stem of `pi`, whose own minimum version `CliVersionGate`
+/// enforces, so the `claude` name probe does not apply to it (0053 D10).
+const PI_PROGRAM_STEM: &str = "pi";
 
 /// How long `<program> --version` may run.
 const VERSION_PROBE_LIMIT: Duration = Duration::from_secs(5);
@@ -326,9 +331,13 @@ impl StatusHookFiles {
     }
 
     /// Whether `program` takes the session name as a start option (0052
-    /// D2), by the same probe as the hooks.
+    /// D2), by the same probe as the hooks. The probe holds the `claude`
+    /// versions only, so `pi` takes the option without it.
     #[must_use]
     pub fn takes_name_option(&self, program: &str, environment: &[(String, String)]) -> bool {
+        if program_stem(program).as_deref() == Some(PI_PROGRAM_STEM) {
+            return true;
+        }
         self.version_at_least(program, environment, MIN_NAME_VERSION)
     }
 

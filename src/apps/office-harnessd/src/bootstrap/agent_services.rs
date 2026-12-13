@@ -26,8 +26,8 @@ use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapters, Clock, FailureReporter, FileView, FinishedTempStore,
-    LateProjectTeams, ProjectStore, SessionKeys, SessionStore, SettingsStore, SleepGate,
-    StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
+    LateProjectTeams, ProjectStore, SessionKeys, SessionPresence, SessionStore, SettingsStore,
+    SleepGate, StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -47,7 +47,7 @@ use agent_infrastructure::persistence::{
     SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
     TaskRepository,
 };
-use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry, CliSessionPresence};
+use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry};
 use agent_presentation::{AgentHandlers, AgentUseCases};
 use audit_application::commands::record_action::RecordActionHandler;
 use audit_application::common::interfaces::ActionLog;
@@ -119,6 +119,9 @@ pub struct AgentServices {
     pub start_task_session: StartTaskSessionHandler,
     /// Each agent's conversation, which an answer belongs to (0055 D2).
     pub current_sessions: Arc<CurrentSessions>,
+    /// Asks whether a CLI still stores a session; the task session opener
+    /// uses it after a submit (0053 D10).
+    pub presence: Arc<dyn SessionPresence>,
 }
 
 /// The stores and services that the use cases share.
@@ -140,17 +143,23 @@ struct Wiring {
     file_view: Arc<dyn FileView>,
     sleep_gate: Arc<dyn SleepGate>,
     current_sessions: Arc<CurrentSessions>,
+    presence: Arc<dyn SessionPresence>,
 }
 
 /// Joins the agent use cases to the SQLite stores, the terminal, the clock,
 /// and the action record. Every store uses the one `connection`.
 #[must_use]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one service or timing per argument, wired once at startup"
+)]
 pub fn build_agent_services(
     connection: &SharedConnection,
     machine_id: MachineId,
     terminal: &TerminalServices,
     alerts: &StorageAlerts,
     attribution: AttributionTiming,
+    presence: Arc<dyn SessionPresence>,
     log: &ServerLog,
     agent_calls: AgentCalls,
 ) -> AgentServices {
@@ -200,6 +209,7 @@ pub fn build_agent_services(
         file_view: Arc::clone(&terminal.file_view),
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
         current_sessions,
+        presence,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
     // One launcher, so every start sees the tracking that a run holds until
@@ -221,6 +231,7 @@ pub fn build_agent_services(
         record_action,
         agent_reader: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
         sign_in_checks: launcher.clone(),
+        presence: Arc::clone(&wiring.presence),
         start_task_session: task_session_handler(&wiring, launcher),
         current_sessions: Arc::clone(&wiring.current_sessions),
         change_status: ChangeAgentStatusHandler::new(Arc::clone(&wiring.agents)),
@@ -283,7 +294,6 @@ fn task_session_handler(wiring: &Wiring, launcher: SessionLauncher) -> StartTask
         adapters: Arc::clone(&wiring.adapters),
         launcher,
         ender: session_ender(wiring),
-        presence: Arc::new(CliSessionPresence::new()),
         journal: wiring.journal.clone(),
         clock: Arc::clone(&wiring.clock),
     })
@@ -304,6 +314,7 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             status_commands: Arc::clone(&wiring.status_commands),
             sign_in_timeout: SIGN_IN_TIMEOUT,
             session_keys: Arc::clone(&wiring.current_sessions) as Arc<dyn SessionKeys>,
+            presence: Arc::clone(&wiring.presence),
         },
     )
 }
@@ -335,7 +346,6 @@ fn continue_handler(
         Arc::clone(&wiring.sessions),
         Arc::clone(&wiring.adapters),
         Arc::clone(&wiring.tasks),
-        Arc::new(CliSessionPresence::new()),
         ender.clone(),
         launcher.clone(),
         journal.clone(),

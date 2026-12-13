@@ -246,3 +246,21 @@ fn for_generated_commands_the_office_adds_exactly_the_documented_arguments() {
         assert_eq!(command.arguments, expected, "{person:?}");
     }
 }
+
+#[test]
+fn a_continue_that_the_command_prevents_gives_the_note_of_the_command_as_its_reason() {
+    let refusal = |fixed: &[&str], flags: &[&str]| {
+        PiAdapter.continue_refusal(&plan(&words(fixed), &words(flags), None))
+    };
+
+    assert_eq!(
+        refusal(&["--continue"], &[]).as_deref(),
+        Some(OWN_SESSION_NOTE)
+    );
+    assert_eq!(
+        refusal(&[], &["--session=x"]).as_deref(),
+        Some(OWN_SESSION_NOTE)
+    );
+    assert_eq!(refusal(&["--"], &[]).as_deref(), Some(END_OF_OPTIONS_NOTE));
+    assert_eq!(refusal(&["--model", "x"], &[]), None);
+}

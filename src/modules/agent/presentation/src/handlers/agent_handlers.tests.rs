@@ -711,6 +711,7 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
             status_commands: Arc::new(NoStatusCommands),
             sign_in_timeout: agent_application::common::sign_in_check::SIGN_IN_TIMEOUT,
             session_keys: Arc::new(NoSessionKeys),
+            presence: Arc::new(EverySessionPresent),
         },
     )
 }
@@ -726,7 +727,6 @@ fn continue_handler(
         Arc::clone(&stores.sessions),
         Arc::clone(&stores.adapters),
         Arc::clone(&stores.tasks),
-        Arc::new(EverySessionPresent),
         ender,
         launcher,
         journal,

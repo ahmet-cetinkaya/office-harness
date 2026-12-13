@@ -23,6 +23,9 @@ pub struct SessionPlan<'a> {
 pub enum SessionNaming {
     /// A start option names the session; the name is cut to `max_chars`.
     StartOption { max_chars: usize },
+    /// As `StartOption`, but the name counts as shown only when the office
+    /// finds the stored session after the submit (0053 D10).
+    StartOptionChecked { max_chars: usize },
     /// The CLI's own server sets the title after the first submit.
     ServerTitle,
     /// The CLI cannot show the name; it stays in the office.
@@ -34,9 +37,27 @@ impl SessionNaming {
     #[must_use]
     pub fn max_chars(self) -> Option<usize> {
         match self {
-            Self::StartOption { max_chars } => Some(max_chars),
+            Self::StartOption { max_chars } | Self::StartOptionChecked { max_chars } => {
+                Some(max_chars)
+            }
             Self::ServerTitle | Self::OfficeOnly => None,
         }
+    }
+
+    /// A start option carries the name.
+    #[must_use]
+    pub fn is_start_option(self) -> bool {
+        matches!(
+            self,
+            Self::StartOption { .. } | Self::StartOptionChecked { .. }
+        )
+    }
+
+    /// The name counts as shown only after the office checked the CLI's
+    /// stored session, once the task was submitted.
+    #[must_use]
+    pub fn is_checked_after_submit(self) -> bool {
+        matches!(self, Self::StartOptionChecked { .. })
     }
 }
 

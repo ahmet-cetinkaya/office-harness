@@ -156,8 +156,12 @@ impl CliAdapter for PiAdapter {
         Some(command)
     }
 
+    fn continue_refusal(&self, plan: &SessionPlan<'_>) -> Option<String> {
+        refusal_of(plan).map(|refusal| refusal.note().to_owned())
+    }
+
     fn session_naming(&self) -> SessionNaming {
-        SessionNaming::StartOption {
+        SessionNaming::StartOptionChecked {
             max_chars: NAME_MAX_CHARS,
         }
     }

@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! What the fake CLIs that keep sessions recorded for each of their starts.
+
+use std::fs;
+use std::path::Path;
+
+pub const SETTINGS_OPTION: &str = "--settings";
+const HOOK_PATH_PREFIX: &str = "/v1/hook/";
+
+/// What one fake CLI start recorded.
+#[derive(Debug)]
+pub struct Run {
+    pub arguments: Vec<String>,
+    /// Every byte the start's terminal received; none until it was ready.
+    pub typed: Option<String>,
+    /// The session id the start stored, once its first input was submitted.
+    pub cli_session_id: Option<String>,
+    /// The call credential the start got in its environment.
+    pub credential: Option<String>,
+    /// The status hook secret the start got in its environment.
+    pub hook_secret: Option<String>,
+}
+
+impl Run {
+    pub fn typed(&self) -> &str {
+        self.typed.as_deref().unwrap_or_default()
+    }
+
+    pub fn has_arguments(&self, sequence: &[String]) -> bool {
+        self.arguments
+            .windows(sequence.len())
+            .any(|window| window == sequence)
+    }
+
+    /// The session that the office's settings file of this start names in
+    /// its hook URL: the run id, which the hook reports must carry.
+    pub fn hook_session(&self) -> Option<String> {
+        let file = fs::read_to_string(self.argument_after(SETTINGS_OPTION)?).ok()?;
+        let (_, after_prefix) = file.split_once(HOOK_PATH_PREFIX)?;
+        let (session, _) = after_prefix.split_once('"')?;
+        Some(session.to_owned())
+    }
+
+    pub fn argument_after(&self, option: &str) -> Option<&str> {
+        let at = self
+            .arguments
+            .iter()
+            .position(|argument| argument == option)?;
+        self.arguments.get(at + 1).map(String::as_str)
+    }
+}
+
+/// The starts so far, oldest first. The arguments file comes last in a
+/// record, so a listed start has them whole.
+pub fn runs_of(records: &Path) -> Vec<Run> {
+    let mut starts: Vec<_> = fs::read_dir(records)
+        .expect("records folder")
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("args-"))
+        .map(|entry| {
+            let modified = entry.metadata().and_then(|meta| meta.modified());
+            (modified.expect("mtime"), entry.path())
+        })
+        .collect();
+    starts.sort();
+    starts
+        .into_iter()
+        .map(|(_, path)| {
+            let sibling = |kind: &str| {
+                let name = path.to_string_lossy().replace("args-", &format!("{kind}-"));
+                fs::read_to_string(name).ok()
+            };
+            Run {
+                arguments: fs::read_to_string(&path)
+                    .expect("arguments")
+                    .lines()
+                    .map(str::to_owned)
+                    .collect(),
+                typed: sibling("typed"),
+                cli_session_id: sibling("id").filter(|id| !id.is_empty()),
+                credential: sibling("token").filter(|token| !token.is_empty()),
+                hook_secret: sibling("hook-secret").filter(|secret| !secret.is_empty()),
+            }
+        })
+        .collect()
+}

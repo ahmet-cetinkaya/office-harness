@@ -21,7 +21,10 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use agent_infrastructure::services::{AttributionTiming, Environment, LoginEnvironment};
+use agent_application::common::interfaces::{Presence, PresenceQuery, SessionPresence};
+use agent_infrastructure::services::{
+    AttributionTiming, CliSessionPresence, Environment, LoginEnvironment,
+};
 use office_harnessd::bootstrap::LoginSetup;
 use office_harnessd::bridges::SignInWatchTiming;
 use tempfile::TempDir;
@@ -44,6 +47,9 @@ const SCRIPT_PATH: &str = "PATH=/usr/bin:/bin";
 /// The version that every fake CLI answers to `--version`, as the office
 /// asks before it gives a `claude` session its status hooks (0024 D5).
 const DEFAULT_CLI_VERSION: &str = "2.1.322";
+/// The version that the fake `pi` answers when a test sets none, in the
+/// style of the real one (`pi --version` prints the bare number).
+const DEFAULT_PI_VERSION: &str = "1.10.0";
 /// Every fake CLI answers a sign-in status command (`claude auth status`,
 /// `codex login status`) as signed in, so a test that is not about the
 /// check sees each start as before (0019).
@@ -90,6 +96,22 @@ pub struct FakeClis {
     sign_in_watch: SignInWatchTiming,
     /// What `--version` answers.
     cli_version: String,
+    /// How long each presence check waits before it answers, as a check of
+    /// a slow folder does; none for the real check alone.
+    presence_delay: Option<Duration>,
+}
+
+/// The real presence check after a wait.
+struct SlowPresence {
+    delay: Duration,
+    real: CliSessionPresence,
+}
+
+impl SessionPresence for SlowPresence {
+    fn check(&self, query: &PresenceQuery<'_>) -> Presence {
+        std::thread::sleep(self.delay);
+        self.real.check(query)
+    }
 }
 
 impl FakeClis {
@@ -123,7 +145,16 @@ impl FakeClis {
             },
             sign_in_watch: SignInWatchTiming::default(),
             cli_version: DEFAULT_CLI_VERSION.to_owned(),
+            presence_delay: None,
         }
+    }
+
+    /// Makes every presence check of the office wait `delay` before it
+    /// answers.
+    #[must_use]
+    pub fn with_presence_delay(mut self, delay: Duration) -> Self {
+        self.presence_delay = Some(delay);
+        self
     }
 
     /// The version that the CLIs added later answer to `--version`.
@@ -210,8 +241,12 @@ impl FakeClis {
     /// sign-in check decides how the status command answers (0019).
     #[cfg(unix)]
     pub fn add_with_status_answer(&self, name: &str, status: &str, body: &str) {
+        self.add_answering_version(name, &self.cli_version, status, body);
+    }
+
+    #[cfg(unix)]
+    fn add_answering_version(&self, name: &str, version: &str, status: &str, body: &str) {
         let path = self.tool_folder.join(name);
-        let version = &self.cli_version;
         write_executable(
             &path,
             &format!(
@@ -260,8 +295,15 @@ impl FakeClis {
     /// sets through the agent's variables, or else to the fake home.
     #[cfg(unix)]
     pub fn add_pi_cli(&self, records: &Path, script: &PiScript) {
-        self.add(
+        let version = if self.cli_version == DEFAULT_CLI_VERSION {
+            DEFAULT_PI_VERSION
+        } else {
+            &self.cli_version
+        };
+        self.add_answering_version(
             CliShape::Pi.program(),
+            version,
+            SIGNED_IN_STATUS,
             &session_store_body_scripted(CliShape::Pi, records, script),
         );
     }
@@ -288,6 +330,12 @@ impl FakeClis {
             )]),
             attribution: self.attribution,
             sign_in_watch: self.sign_in_watch,
+            session_presence: self.presence_delay.map(|delay| {
+                Arc::new(SlowPresence {
+                    delay,
+                    real: CliSessionPresence::new(),
+                }) as Arc<dyn SessionPresence>
+            }),
         }
     }
 

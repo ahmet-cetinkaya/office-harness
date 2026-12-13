@@ -10,11 +10,11 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use agent_application::commands::start_task_session::{
-    OpenedIn, OpenedTaskSession as AgentOpened, StartTaskSessionHandler, TaskSessionOpening,
-    TaskSessionRequest,
+    NameStep, OpenedIn, OpenedTaskSession as AgentOpened, StartTaskSessionHandler,
+    TaskSessionOpening, TaskSessionRequest,
 };
 use agent_application::common::errors::ApplicationError;
-use agent_application::common::interfaces::SessionTitler;
+use agent_application::common::interfaces::{SessionPresence, SessionTitler};
 use agent_application::common::models::{AgentAction, TrackedSession};
 use agent_domain::value_objects::{SessionId, TaskDeliveryId, TaskSessionId};
 use agent_presentation::agent_status_event;
@@ -38,6 +38,9 @@ pub struct OpenerServices {
     pub status_order: StatusOrder,
     pub stopping: StoppingFlag,
     pub titler: Arc<dyn SessionTitler>,
+    /// Asks whether `pi` stores the session of a task run after the submit,
+    /// which decides whether its name counts as shown (0053 D10).
+    pub presence: Arc<dyn SessionPresence>,
     pub name_checks: TaskNameChecks,
 }
 
@@ -99,12 +102,18 @@ impl TaskSessionOpenerBridge {
             task_id: opened.task_session.task_id.clone(),
             expected: opened.task_session.session_name.clone(),
         };
-        match (&opened.title_place, &opened.task_session.cli_session_id) {
+        let (place, checks_stored_session) = match &opened.name_step {
+            NameStep::Title(place) => (Some(place), false),
+            NameStep::StoredSession(place) => (Some(place), true),
+            NameStep::None => (None, false),
+        };
+        match (place, &opened.task_session.cli_session_id) {
             (Some(place), Some(cli_session_id)) => {
                 let step = TitleStep {
                     check,
                     place: place.clone(),
                     cli_session_id: cli_session_id.clone(),
+                    checks_stored_session,
                 };
                 titles.insert(target, step);
             }
@@ -135,8 +144,17 @@ impl TaskSessionOpenerBridge {
     }
 
     fn run_title_step(&self, target: AgentId, step: TitleStep) {
-        let titler = Arc::clone(&self.services.titler);
         let stores = self.stores.clone();
+        if step.checks_stored_session {
+            let presence = Arc::clone(&self.services.presence);
+            // The look waits up to 10 seconds; the delivery of other
+            // directives does not wait for it.
+            std::thread::spawn(move || {
+                stores.settle_name_by_stored_session(target, &step, &*presence);
+            });
+            return;
+        }
+        let titler = Arc::clone(&self.services.titler);
         // The title command waits up to 10 seconds; the delivery of other
         // directives does not wait for it.
         std::thread::spawn(move || {
@@ -170,7 +188,9 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
         // Before the status order, as a request does (0019 D13): a status
         // command or a version check may take seconds, and the order holds
         // every agent's status.
-        let _checks = self.handler.launcher().check_starts_ahead(request.target);
+        let _checks = self
+            .handler
+            .check_starts_ahead(request.target, request.task_id);
         let _turn = self
             .services
             .status_order

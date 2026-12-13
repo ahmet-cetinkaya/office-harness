@@ -36,9 +36,8 @@ use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
     FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore,
-    SessionStore,
-    SessionTracking, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost, WorktreeCreate,
-    WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
+    SessionStore, SessionTracking, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost,
+    WorktreeCreate, WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
 };
 use crate::common::models::{
     AgentActionEntry, CliVersion, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
@@ -547,9 +546,25 @@ struct FakeAdapter {
     sign_in: SignIn,
     /// The program named `versioned` has a minimum version.
     minimum_version: Option<CliVersion>,
-    /// The adapter of `CliAdapters::general`: it starts with no session id.
-    is_general: bool,
+    quirk: Quirk,
 }
+
+/// What a fake adapter does that the plain one does not.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Quirk {
+    None,
+    /// The program named `checked` checks its stored sessions before a
+    /// continue and takes the session name at its start, as `pi` does.
+    ChecksPresence,
+    /// The program named `chooser` chooses its own session, so its continue
+    /// has no command line, and says why.
+    ChoosesOwnSession,
+    /// The adapter of `CliAdapters::general`: it starts with no session id.
+    General,
+}
+
+/// What the program named `chooser` says when it cannot continue.
+pub const FAKE_OWN_SESSION_REASON: &str = "the command chooses its own session";
 
 struct ImmediateTracking {
     id: &'static str,
@@ -599,7 +614,7 @@ impl CliAdapter for FakeAdapter {
     }
 
     fn new_session(&self, plan: &SessionPlan<'_>) -> SessionCommand {
-        if self.tracked_id.is_some() || self.is_untracked || self.is_general {
+        if self.tracked_id.is_some() || self.is_untracked || self.quirk == Quirk::General {
             return command_line(plan, &[], true);
         }
         let mut command = command_line(plan, &["--session-id", plan.proposed_cli_session_id], true);
@@ -612,8 +627,16 @@ impl CliAdapter for FakeAdapter {
         plan: &SessionPlan<'_>,
         cli_session_id: &str,
     ) -> Option<SessionCommand> {
-        self.supports_continue
+        (self.supports_continue && self.quirk != Quirk::ChoosesOwnSession)
             .then(|| command_line(plan, &["--resume", cli_session_id], false))
+    }
+
+    fn continue_refusal(&self, _plan: &SessionPlan<'_>) -> Option<String> {
+        (self.quirk == Quirk::ChoosesOwnSession).then(|| FAKE_OWN_SESSION_REASON.to_owned())
+    }
+
+    fn checks_presence_before_continue(&self) -> bool {
+        self.quirk == Quirk::ChecksPresence
     }
 
     fn track_new_session(
@@ -702,12 +725,14 @@ impl CliAdapters for FakeAdapters {
     fn for_program(&self, program: &str) -> Arc<dyn CliAdapter> {
         Arc::new(FakeAdapter {
             supports_continue: program != "generic",
-            naming: if program == "named" {
-                SessionNaming::StartOption {
+            naming: match program {
+                "named" => SessionNaming::StartOption {
                     max_chars: FAKE_NAME_LIMIT,
-                }
-            } else {
-                SessionNaming::OfficeOnly
+                },
+                "checked" => SessionNaming::StartOptionChecked {
+                    max_chars: FAKE_NAME_LIMIT,
+                },
+                _ => SessionNaming::OfficeOnly,
             },
             tracked_id: matches!(program, "tracked" | "tracked-at-submit").then_some("tracked-id"),
             is_tracked_at_first_submit: program == "tracked-at-submit",
@@ -718,7 +743,11 @@ impl CliAdapters for FakeAdapters {
                 SignIn::default()
             },
             minimum_version: (program == "versioned").then_some(FAKE_MINIMUM_VERSION),
-            is_general: false,
+            quirk: match program {
+                "checked" => Quirk::ChecksPresence,
+                "chooser" => Quirk::ChoosesOwnSession,
+                _ => Quirk::None,
+            },
         })
     }
 
@@ -731,7 +760,7 @@ impl CliAdapters for FakeAdapters {
             is_untracked: false,
             sign_in: SignIn::default(),
             minimum_version: None,
-            is_general: true,
+            quirk: Quirk::General,
         })
     }
 }
@@ -1224,6 +1253,15 @@ impl Office {
 
     #[must_use]
     pub fn launcher(&self) -> SessionLauncher {
+        self.launcher_with(self.presence.clone())
+    }
+
+    /// A launcher whose presence checks go to `presence`.
+    #[must_use]
+    pub fn launcher_with(
+        &self,
+        presence: Arc<dyn crate::common::interfaces::SessionPresence>,
+    ) -> SessionLauncher {
         SessionLauncher::new(
             self.agents.clone(),
             self.projects.clone(),
@@ -1238,6 +1276,7 @@ impl Office {
                 status_commands: self.status_commands.clone(),
                 sign_in_timeout: SIGN_IN_TIMEOUT,
                 session_keys: self.session_keys.clone(),
+                presence,
             },
         )
     }
@@ -1264,7 +1303,6 @@ impl Office {
             self.sessions.clone(),
             Arc::new(FakeAdapters),
             self.tasks.clone(),
-            self.presence.clone(),
             self.ender(),
             self.launcher(),
             self.journal(),

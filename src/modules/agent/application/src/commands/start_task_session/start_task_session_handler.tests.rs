@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
-use crate::common::interfaces::TaskStore;
+use crate::common::interfaces::{Presence, SessionPresence, TaskStore};
 use crate::common::models::{AgentActionEntry, StatusRunResult};
 use crate::test_support::{FAKE_NAME_LIMIT, FakeAdapters, Office};
 
@@ -92,9 +92,8 @@ impl Setup {
             tasks: office.tasks.clone(),
             projects: office.projects.clone(),
             adapters: Arc::new(FakeAdapters),
-            launcher: office.launcher(),
+            launcher: office.launcher_with(self.presence.clone()),
             ender: office.ender(),
-            presence: self.presence.clone(),
             journal: office.journal(),
             clock: Office::clock(),
         })
@@ -715,7 +714,7 @@ fn a_task_run_named_at_the_start_records_the_name_for_the_target_only() {
     assert_eq!(*action, AgentAction::TaskSessionNamed);
     assert_eq!(*agent_id, setup.target.id);
     assert!(detail.contains(NAMED_AT_START));
-    assert_eq!(opened.title_place, None);
+    assert_eq!(opened.name_step, NameStep::None);
 }
 
 #[test]
@@ -748,6 +747,108 @@ fn a_cli_without_session_names_keeps_the_name_in_the_office_once() {
         assert_eq!(entries[0].0, AgentAction::TaskNameInOffice);
         assert!(entries[0].2.contains(NO_SESSION_NAMES));
     }
+}
+
+#[test]
+fn a_task_run_of_a_cli_that_checks_the_name_records_nothing_until_the_check() {
+    let setup = Setup::new("checked");
+
+    let opened = setup.open(&setup.request());
+
+    let name = expected_name(Some(FAKE_NAME_LIMIT));
+    let task_run = setup.office.terminals.started().pop().expect("task run");
+    assert!(task_run.arguments.ends_with(&["--name".to_owned(), name]));
+    assert!(!opened.task_session.name_in_cli);
+    assert_eq!(naming_entries(&setup), Vec::new());
+    let NameStep::StoredSession(place) = &opened.name_step else {
+        panic!("the place to check: {:?}", opened.name_step);
+    };
+    assert_eq!(place.flags, Vec::<String>::new());
+    assert_eq!(
+        opened.task_session.cli_session_id,
+        opened.run.cli_session_id
+    );
+}
+
+#[test]
+fn a_cli_that_checks_the_name_but_took_none_keeps_it_in_the_office() {
+    let setup = Setup::new("checked");
+    setup.office.terminals.take_no_name_option("checked");
+
+    let opened = setup.open(&setup.request());
+
+    assert!(!opened.task_session.name_in_cli);
+    assert_eq!(opened.name_step, NameStep::None);
+    let entries = naming_entries(&setup);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].0, AgentAction::TaskNameInOffice);
+    assert!(entries[0].2.contains(NO_NAME_OPTION));
+}
+
+#[test]
+fn a_run_without_input_of_a_cli_that_checks_the_name_starts_again_with_its_own_id() {
+    let setup = Setup::new("checked");
+    let first = setup
+        .office
+        .sessions
+        .latest_for_agent(setup.target.id)
+        .expect("latest")
+        .expect("run");
+    let own_id = first.cli_session_id.clone().expect("own id");
+    let request = TaskSessionRequest {
+        run_had_no_input: true,
+        ..setup.request()
+    };
+
+    let opened = setup.open(&request);
+
+    assert_eq!(opened.run.cli_session_id.as_deref(), Some(own_id.as_str()));
+    let task_run = setup.office.terminals.started().pop().expect("task run");
+    assert!(task_run.arguments.contains(&own_id));
+    assert_eq!(setup.office.terminals.stopped().len(), 1);
+}
+
+#[test]
+fn a_task_run_of_a_cli_that_fell_back_to_a_general_command_is_general_in_every_record() {
+    let setup = Setup::new("versioned");
+    setup
+        .office
+        .status_commands
+        .answer_version_with(StatusRunResult::Ended {
+            exit_code: Some(0),
+            output: "1.6.0".to_owned(),
+        });
+
+    let opened = setup.open(&setup.request());
+
+    assert!(!opened.task_session.can_reopen);
+    assert!(!opened.task_session.name_in_cli);
+    assert_eq!(opened.task_session.cli_session_id, None);
+    assert_eq!(opened.name_step, NameStep::None);
+    let entries = naming_entries(&setup);
+    assert_eq!(entries.len(), 1);
+    // The record gives the reason of the fallback, not a claim that the CLI
+    // has no session names.
+    assert!(
+        entries[0].2.contains("name kept in the office: "),
+        "{entries:?}"
+    );
+    assert!(!entries[0].2.contains(NO_SESSION_NAMES), "{entries:?}");
+}
+
+#[test]
+fn a_submitted_task_session_of_a_cli_that_checks_is_checked_once_on_a_reopen() {
+    let setup = Setup::new("checked");
+    let first = setup.open(&setup.request());
+    setup.mark_submitted(&first.task_session);
+    setup.end_run();
+    setup.presence.lose_every_session();
+
+    let opened = setup.open(&setup.request());
+
+    assert_eq!(opened.opened_in, OpenedIn::NewRun);
+    assert!(!setup.task_session(first.task_session.id).can_reopen);
+    assert_eq!(setup.presence.checked().len(), 1);
 }
 
 #[test]

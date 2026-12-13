@@ -13,18 +13,20 @@ use agent_domain::value_objects::{
 
 use crate::common::cli_version_gate::{CliVersionGate, VersionDecision};
 use crate::common::command_line::split_command;
-use crate::common::continuation::{SessionOrigin, adapter_of};
+use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
 use crate::common::errors::{ApplicationError, PortError, TerminalHostError};
 use crate::common::interfaces::{
-    AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, FailureReporter, ProjectStore,
-    SessionKeys, SessionStore, SessionTracking, StatusCommandRunner, TerminalHost,
+    AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, FailureReporter, Presence,
+    PresenceQuery, ProjectStore, SessionKeys, SessionPresence, SessionStore, SessionTracking,
+    StatusCommandRunner, TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
-    PrepareLaunch, PreparedLaunch, SessionCommand, SessionNaming, SessionPlan, StartTerminal,
-    StatusHooksRequest, TrackedSession, TrackingRequest,
+    PrepareLaunch, PreparedLaunch, SessionCommand, SessionPlan, StartTerminal, StatusHooksRequest,
+    TrackedSession, TrackingRequest,
 };
+use crate::common::presence_scope::{PresenceKey, PresenceScope};
 use crate::common::session_key::session_key_of;
 use crate::common::session_process_recorder::SessionProcessRecorder;
 use crate::common::sign_in_checker::{SignInChecker, environment_pairs};
@@ -89,6 +91,7 @@ pub struct SessionLauncher {
     session_keys: Arc<dyn SessionKeys>,
     sign_in: SignInChecker,
     version_gate: CliVersionGate,
+    presence: Arc<dyn SessionPresence>,
     /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
 }
@@ -127,6 +130,9 @@ pub struct LauncherServices {
     pub sign_in_timeout: Duration,
     /// Learns each agent's conversation from its starts (0055 D2).
     pub session_keys: Arc<dyn SessionKeys>,
+    /// Asks whether a CLI still stores a session, before a continue (0053
+    /// D5) and before the reopen of a task session (0052 D10).
+    pub presence: Arc<dyn SessionPresence>,
 }
 
 /// A start that `prepare` accepted: the new session's id, the additions it
@@ -152,7 +158,70 @@ pub struct LaunchPlace<'a> {
     pub flags: &'a [String],
 }
 
+impl<'place> LaunchPlace<'place> {
+    /// The question that asks the CLI whether it still stores
+    /// `cli_session_id`, for the agent whose command has `fixed_arguments`.
+    #[must_use]
+    pub fn presence_query<'query>(
+        &self,
+        fixed_arguments: &'query [String],
+        cli_session_id: &'query str,
+    ) -> PresenceQuery<'query>
+    where
+        'place: 'query,
+    {
+        PresenceQuery {
+            program: self.program,
+            fixed_arguments,
+            flags: self.flags,
+            cli_session_id,
+            working_folder: self.working_folder,
+            environment: self.environment,
+        }
+    }
+}
+
 impl PreparedStart {
+    /// Whether the start runs as a general command, because the version
+    /// check sent it there (0053 D3).
+    #[must_use]
+    pub fn runs_as_general(&self) -> bool {
+        matches!(&self.readiness, Readiness::Ready(prepared) if prepared.general_reason.is_some())
+    }
+
+    /// Adds `note` to the session, unless the adapter already gave one: why
+    /// the office continued or started this session as it did (0053 D12).
+    #[must_use]
+    pub fn with_note(mut self, note: String) -> Self {
+        if let Readiness::Ready(prepared) = &mut self.readiness {
+            prepared.command.note.get_or_insert(note);
+        }
+        self
+    }
+
+    /// Why a task run that wanted a name starts without one: the reason of
+    /// the fallback to the general adapter, else the note that the adapter
+    /// gave when it dropped the name (0053 D4).
+    #[must_use]
+    pub fn name_kept_reason(&self) -> Option<&str> {
+        let Readiness::Ready(prepared) = &self.readiness else {
+            return None;
+        };
+        prepared.general_reason.as_deref().or(prepared
+            .command
+            .note
+            .as_deref()
+            .filter(|_| !prepared.named_at_start))
+    }
+
+    /// The note that the office put on the start, for a retry to carry.
+    fn office_note(&self) -> Option<&str> {
+        match &self.readiness {
+            Readiness::Ready(prepared) => prepared.command.note.as_deref(),
+            _ => None,
+        }
+    }
+
     /// Where and how the start would run the CLI, when it can run: a reopen
     /// checks the CLI's own data there first (0052 D10).
     #[must_use]
@@ -176,8 +245,9 @@ impl PreparedStart {
     }
 
     /// Why the start cannot continue the session: the version check sent it
-    /// to the general adapter, which cannot continue one (0053 D3). Nothing
-    /// runs for such a start; the caller refuses it or starts a new session.
+    /// to the general adapter, which cannot continue one (0053 D3), or the
+    /// command keeps the CLI from continuing it (0053 D4). Nothing runs for
+    /// such a start; the caller refuses it or starts a new session.
     #[must_use]
     pub fn cannot_continue_reason(&self) -> Option<&str> {
         match &self.readiness {
@@ -194,8 +264,9 @@ enum Readiness {
     /// The CLI is not signed in (0019/FR-002): as `NotStartable`, and a
     /// request that would replace a running session is refused instead.
     NotSignedIn(String),
-    /// The CLI fell back to the general adapter, which cannot continue the
-    /// session (0053 D3): nothing starts.
+    /// The session cannot be continued (0053 D3 and D4): the CLI fell back
+    /// to the general adapter, or the command keeps the CLI from continuing
+    /// it. Nothing starts.
     CannotContinue(String),
 }
 
@@ -234,6 +305,7 @@ impl SessionLauncher {
                 Arc::clone(&services.adapters),
                 services.status_commands,
             ),
+            presence: services.presence,
             terminals: services.terminals,
             adapters: services.adapters,
             clock: services.clock,
@@ -260,21 +332,122 @@ impl SessionLauncher {
     /// place.
     #[must_use]
     pub fn check_starts_ahead(&self, agent_id: kernel::AgentId) -> Option<StartChecksScope> {
-        let agent = require_agent(&*self.agents, agent_id).ok()?;
-        let folder = self.existing_working_folder(&agent).ok()?;
-        let additions = self.used_additions(&agent, &LaunchKind::NewTask).ok()?;
-        StartChecksScope::of(
-            self.sign_in.check_ahead(&agent, &folder, &additions),
-            self.version_gate.check_ahead(&agent, &folder, &additions),
-        )
+        self.check_ahead(agent_id, None)
     }
 
     /// As [`Self::check_starts_ahead`], for the agent of a session that a
-    /// continue names.
+    /// continue names, with the presence check of that session (0053 D5).
     #[must_use]
     pub fn check_starts_ahead_of_session(&self, session_id: SessionId) -> Option<StartChecksScope> {
         let session = self.sessions.find(session_id).ok()??;
-        self.check_starts_ahead(session.agent_id)
+        self.check_ahead(session.agent_id, Some(&session))
+    }
+
+    /// As [`Self::check_starts_ahead`], for a resume or a wake, which
+    /// continue the agent's latest session when its CLI can.
+    #[must_use]
+    pub fn check_starts_ahead_of_latest_session(
+        &self,
+        agent_id: kernel::AgentId,
+    ) -> Option<StartChecksScope> {
+        let latest = self.sessions.latest_for_agent(agent_id).ok()??;
+        self.check_ahead(agent_id, Some(&latest))
+    }
+
+    /// As [`Self::check_starts_ahead`], for the agent of `run`, which a
+    /// reopen of its task session continues.
+    #[must_use]
+    pub fn check_starts_ahead_of_run(&self, run: &Session) -> Option<StartChecksScope> {
+        self.check_ahead(run.agent_id, Some(run))
+    }
+
+    fn check_ahead(
+        &self,
+        agent_id: kernel::AgentId,
+        continuing: Option<&Session>,
+    ) -> Option<StartChecksScope> {
+        let agent = require_agent(&*self.agents, agent_id).ok()?;
+        let folder = self.existing_working_folder(&agent).ok()?;
+        let additions = self.used_additions(&agent, &LaunchKind::NewTask).ok()?;
+        let sign_in = self.sign_in.check_ahead(&agent, &folder, &additions);
+        // Before the presence check, which reads the answer that it keeps.
+        let version = self.version_gate.check_ahead(&agent, &folder, &additions);
+        let presence = continuing.and_then(|from| self.check_presence_ahead(&agent, from, &folder));
+        StartChecksScope::of(sign_in, version, presence)
+    }
+
+    /// The presence check of the continue of `from`, for a CLI that checks
+    /// it, when the continue would run on the CLI's own adapter.
+    fn check_presence_ahead(
+        &self,
+        agent: &Agent,
+        from: &Session,
+        folder: &Path,
+    ) -> Option<PresenceScope> {
+        let adapter = adapter_of(&*self.adapters, &agent.command).ok()?;
+        if !adapter.checks_presence_before_continue() {
+            return None;
+        }
+        let origin = self.origin_of(agent).ok()?;
+        let cli_session_id = continuation_of(from, &*adapter, &origin).ok()?;
+        let additions = self
+            .used_additions(
+                agent,
+                &LaunchKind::Continue {
+                    from,
+                    cli_session_id,
+                },
+            )
+            .ok()?;
+        let decision = self
+            .version_gate
+            .decision_for_start(agent, folder, &additions);
+        if !matches!(decision, Ok(VersionDecision::Supported)) {
+            return None;
+        }
+        let (program, fixed_arguments) = split_command(&agent.command).ok()?;
+        let launch = self
+            .terminals
+            .prepare(&PrepareLaunch {
+                program,
+                working_folder: folder.to_path_buf(),
+                environment_additions: environment_pairs(&additions),
+                agent_id: agent.id,
+                session_id: SessionId::generate(),
+                status_hooks: StatusHooksRequest::Unsupported,
+                wants_name_option: false,
+            })
+            .ok()?;
+        let place = LaunchPlace {
+            program: &launch.program,
+            working_folder: folder,
+            environment: &launch.environment,
+            flags: additions.flags(),
+        };
+        let query = place.presence_query(&fixed_arguments, cli_session_id);
+        let presence = self.presence.check(&query);
+        Some(PresenceScope::enter(agent.id, &query, presence))
+    }
+
+    /// Whether the CLI still stores the session that `prepared` continues:
+    /// the answer of the check that ran before the request took its turn,
+    /// else a check here (0053 D5). A start that cannot run has nothing to
+    /// check.
+    ///
+    /// # Errors
+    /// `Invalid` when the agent's command cannot be split.
+    pub fn presence_of(
+        &self,
+        agent: &Agent,
+        prepared: &PreparedStart,
+        cli_session_id: &str,
+    ) -> Result<Presence, ApplicationError> {
+        let Some(place) = prepared.launch_place() else {
+            return Ok(Presence::Present);
+        };
+        let (_, fixed_arguments) = split_command(&agent.command)?;
+        let query = place.presence_query(&fixed_arguments, cli_session_id);
+        Ok(PresenceScope::kept(agent.id, &query).unwrap_or_else(|| self.presence.check(&query)))
     }
 
     /// Checks everything that can refuse the start, and builds the command,
@@ -428,14 +601,26 @@ impl SessionLauncher {
             return Ok(prepared);
         }
         let mut fresh = require_agent(&*self.agents, agent.id)?;
-        let retried = self.prepare(&fresh, kind)?;
+        let mut retried = self.prepare(&fresh, kind)?;
         if let Some(reason) = retried.cannot_continue_reason() {
             return Err(cannot_continue(reason));
         }
-        if let LaunchKind::Continue { from, .. } = kind
-            && !retried.origin.allows(from)
+        if let LaunchKind::Continue {
+            from,
+            cli_session_id,
+        } = kind
         {
-            return Err(definition_moved(&fresh));
+            if !retried.origin.allows(from) {
+                return Err(definition_moved(&fresh));
+            }
+            // The presence gate checked the first place, so a continue
+            // that now runs elsewhere has not been checked (0053 D5).
+            if Self::checked_place_moved(agent, &prepared, &fresh, &retried, cli_session_id) {
+                return Err(definition_moved(&fresh));
+            }
+        }
+        if let Some(note) = prepared.office_note() {
+            retried = retried.with_note(note.to_owned());
         }
         fresh.apply(StatusEvent::Start).map_err(|_| {
             ApplicationError::Conflict(format!("agent {} is already running", fresh.name))
@@ -445,6 +630,24 @@ impl SessionLauncher {
         }
         *agent = fresh;
         Ok(retried)
+    }
+
+    /// Whether a continue whose adapter checks presence would now run in
+    /// another place than the one that the gate checked.
+    fn checked_place_moved(
+        before: &Agent,
+        prepared: &PreparedStart,
+        after: &Agent,
+        retried: &PreparedStart,
+        cli_session_id: &str,
+    ) -> bool {
+        let checks_presence = matches!(
+            &prepared.readiness,
+            Readiness::Ready(ready) if ready.adapter.checks_presence_before_continue()
+        );
+        checks_presence
+            && presence_key_of(before, prepared, cli_session_id)
+                != presence_key_of(after, retried, cli_session_id)
     }
 
     fn write_starting(&self, agent: &Agent, version: u32) -> Result<bool, ApplicationError> {
@@ -478,6 +681,7 @@ impl SessionLauncher {
         match self.build_launch(agent, folder, additions, session_id, kind, general_reason) {
             Ok(prepared) => Ok(Readiness::Ready(Box::new(prepared))),
             Err(PrepareError::NotStartable(text)) => Ok(Readiness::NotStartable(text)),
+            Err(PrepareError::CannotContinue(reason)) => Ok(Readiness::CannotContinue(reason)),
             Err(PrepareError::Refused(error)) => Err(error),
         }
     }
@@ -942,6 +1146,20 @@ pub fn cannot_continue(reason: &str) -> ApplicationError {
     ApplicationError::Refused(format!("{CANNOT_CONTINUE_PREFIX}{reason}"))
 }
 
+/// The question that a presence check of this start asks, `None` for a start
+/// that cannot run or whose command cannot be split.
+fn presence_key_of(
+    agent: &Agent,
+    prepared: &PreparedStart,
+    cli_session_id: &str,
+) -> Option<PresenceKey> {
+    let place = prepared.launch_place()?;
+    let (_, fixed_arguments) = split_command(&agent.command).ok()?;
+    Some(PresenceKey::of(
+        &place.presence_query(&fixed_arguments, cli_session_id),
+    ))
+}
+
 fn definition_moved(agent: &Agent) -> ApplicationError {
     ApplicationError::Conflict(format!(
         "the definition of agent {} changed during the start",
@@ -952,6 +1170,9 @@ fn definition_moved(agent: &Agent) -> ApplicationError {
 enum PrepareError {
     /// The program cannot start: the agent fails, and the request succeeds.
     NotStartable(String),
+    /// The session cannot be continued: the command keeps the CLI from
+    /// continuing it, and the text says why (0053 D4).
+    CannotContinue(String),
     /// The request is refused and nothing changes.
     Refused(ApplicationError),
 }
@@ -1005,10 +1226,11 @@ fn session_command(
         LaunchKind::NewTask | LaunchKind::TaskSession { .. } => Ok(adapter.new_session(plan)),
         LaunchKind::Continue { cli_session_id, .. } => adapter
             .continue_session(plan, cli_session_id)
-            .ok_or_else(|| {
-                PrepareError::Refused(ApplicationError::Refused(
+            .ok_or_else(|| match adapter.continue_refusal(plan) {
+                Some(reason) => PrepareError::CannotContinue(reason),
+                None => PrepareError::Refused(ApplicationError::Refused(
                     "the agent's command does not support continuing a session".to_owned(),
-                ))
+                )),
             }),
     }
 }
@@ -1017,7 +1239,7 @@ fn session_command(
 /// takes one (0052 D2).
 fn name_at_start<'a>(adapter: &dyn CliAdapter, kind: &LaunchKind<'a>) -> Option<&'a str> {
     match (kind, adapter.session_naming()) {
-        (LaunchKind::TaskSession { session_name, .. }, SessionNaming::StartOption { .. }) => {
+        (LaunchKind::TaskSession { session_name, .. }, naming) if naming.is_start_option() => {
             Some(session_name.as_str())
         }
         _ => None,

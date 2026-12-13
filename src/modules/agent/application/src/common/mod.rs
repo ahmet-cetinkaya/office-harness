@@ -11,6 +11,7 @@ pub mod errors;
 pub mod interfaces;
 pub mod lookup;
 pub mod models;
+pub mod presence_scope;
 pub mod session_ender;
 pub mod session_key;
 pub mod session_launcher;

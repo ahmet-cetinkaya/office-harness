@@ -41,6 +41,12 @@ pub trait CliAdapter: Send + Sync {
         cli_session_id: &str,
     ) -> Option<SessionCommand>;
 
+    /// Why `continue_session` gives `None` for this command, when the
+    /// command itself is the reason (0053 D4). The default has none.
+    fn continue_refusal(&self, _plan: &SessionPlan<'_>) -> Option<String> {
+        None
+    }
+
     /// For a CLI that does not accept a chosen id: starts to watch for the
     /// session that the next start creates. Called before the start.
     fn track_new_session(
