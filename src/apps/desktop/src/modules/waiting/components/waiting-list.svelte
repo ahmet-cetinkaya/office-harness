@@ -139,26 +139,28 @@
     );
   }
 
-  // The focused line left the list, so its control is gone and focus would
-  // fall to the page: it goes to the same action of the line that took its
-  // place, or to the heading when no line follows.
-  function moveFocusFromLeftLine(): void {
+  // The focused control was removed, so focus would fall to the page. When
+  // its line stays (the office began typing it, which removes Withdraw and
+  // Edit), focus goes to the same action of that line or its first control;
+  // when the line left, to the same action of the line that took its place,
+  // or to the heading when no line follows.
+  function moveFocusFromRemovedControl(): void {
     const left = focusedAction;
     if (left === null) return;
-    if (snapshot.entries.some((entry) => entry.entryId === left.entryId))
-      return;
     if (document.activeElement !== document.body) return;
     const next = snapshot.entries[left.index];
-    const line = next === undefined ? null : lineElement(next.entryId);
-    // It forgets the left line first: the focus call records the control it
-    // moves to.
+    const line =
+      lineElement(left.entryId) ??
+      (next === undefined ? null : lineElement(next.entryId));
+    // It forgets the left control first: the focus call records the control
+    // it moves to.
     focusedAction = null;
     (line === null ? heading : actionOf(line, left.action))?.focus();
   }
 
   $effect(() => {
     void snapshot.entries;
-    void tick().then(moveFocusFromLeftLine);
+    void tick().then(moveFocusFromRemovedControl);
   });
 
   async function confirmWithdraw(): Promise<void> {
@@ -167,7 +169,7 @@
     if (entry === null) return;
     await controller.withdraw(listedAgentId, entry);
     await tick();
-    moveFocusFromLeftLine();
+    moveFocusFromRemovedControl();
   }
 
   async function edit(

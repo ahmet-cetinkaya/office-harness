@@ -19,6 +19,7 @@ import {
 // holds them imports the agent module, which loads Svelte components, and
 // a test that reads the words from the code under test cannot catch a wrong word.
 const HEADING = "Waiting entries";
+const SHOW_WHOLE_TEXT = "Show whole text";
 const EMPTY = "No directives or reports wait for this agent.";
 const LOADING_ERROR = "The waiting list could not be read";
 const WORKING_ON_TURN = "the agent works on a turn";
@@ -762,6 +763,45 @@ test.describe("the keyboard and the screen reader (SC-005)", () => {
 
     await expect(section(page).getByText(EMPTY)).toBeVisible();
     await expect(heading(page)).toBeFocused();
+  });
+
+  test("when the office begins typing the focused line, focus stays on that line", async ({
+    page,
+  }) => {
+    await openOffice(page);
+    await fill(page, MEMBER.id, [directive("one"), directive("two")]);
+    await showDetails(page, "Member");
+
+    await line(page, 1)
+      .getByRole("button", { name: /^Withdraw/ })
+      .focus();
+    await page.evaluate(
+      (id) => window.__mockCore.waiting.beginTyping(id),
+      MEMBER.id,
+    );
+
+    await expect(
+      line(page, 1).getByRole("button", { name: /^Withdraw/ }),
+    ).toHaveCount(0);
+    await expect(
+      line(page, 1).getByRole("button", { name: SHOW_WHOLE_TEXT }),
+    ).toBeFocused();
+  });
+
+  test("when the office takes the focused line, focus moves to the same action of the next line", async ({
+    page,
+  }) => {
+    await openOffice(page);
+    await fill(page, MEMBER.id, [directive("one"), directive("two")]);
+    await showDetails(page, "Member");
+
+    await line(page, 1).getByRole("button", { name: /^Edit/ }).focus();
+    await page.evaluate((id) => window.__mockCore.waiting.take(id), MEMBER.id);
+
+    await expect(lines(page)).toHaveCount(1);
+    await expect(
+      line(page, 1).getByRole("button", { name: /^Edit/ }),
+    ).toBeFocused();
   });
 
   test("a status update of the agent leaves an open edit field as it is", async ({
