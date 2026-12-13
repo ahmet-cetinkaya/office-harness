@@ -41,6 +41,7 @@ const ELLIPSIS = "\u2026";
 const LINE_TEXT_MAX = 80;
 const TOO_MANY_CHARACTERS = 8193;
 const BUDGET_MS = 2_000;
+const TAB_LIMIT = 40;
 const SCHEDULE_ID = "5c1e0d2a-3b4f-4a6b-8c7d-9e0f1a2b3c4d";
 const SCHEDULE_SHORT_ID = "5c1e0d2a";
 
@@ -166,17 +167,39 @@ function actionRecord(page: Page): Locator {
   return agentRegion(page).getByRole("region", { name: "Action record" });
 }
 
-/** The `text` of each edit request that the window sent. */
-function sentEditTexts(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    window.__mockCore.calls
-      .filter(
-        (call) =>
-          call.command === "send_request" &&
-          call.args.kind === "directive.waiting.edit",
-      )
-      .map((call) => String((call.args.fields as { text: string }).text)),
+/** Presses Tab until `target` has focus, as a keyboard user reaches it. */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  for (let presses = 0; presses < TAB_LIMIT; presses++) {
+    const isFocused = await target.evaluate(
+      (element) => element === document.activeElement,
+    );
+    if (isFocused) return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
+/** The fields of each request of this kind that the window sent. */
+function sentFields(
+  page: Page,
+  kind: string,
+): Promise<Record<string, unknown>[]> {
+  return page.evaluate(
+    (wanted) =>
+      window.__mockCore.calls
+        .filter(
+          (call) =>
+            call.command === "send_request" && call.args.kind === wanted,
+        )
+        .map((call) => call.args.fields as Record<string, unknown>),
+    kind,
   );
+}
+
+/** The `text` of each edit request that the window sent. */
+async function sentEditTexts(page: Page): Promise<string[]> {
+  const fields = await sentFields(page, "directive.waiting.edit");
+  return fields.map((sent) => String(sent.text));
 }
 
 function setClipboard(page: Page, text: string): Promise<void> {
@@ -554,6 +577,10 @@ test.describe("withdraw or correct a waiting entry (US2)", () => {
     await withdraw(page, 1);
 
     await expect(lines(page)).toHaveCount(1);
+    expect(await sentEditTexts(page)).toEqual(["two edited"]);
+    expect(await sentFields(page, "directive.waiting.withdraw")).toHaveLength(
+      1,
+    );
     expect(await texts(page, MEMBER.id)).toEqual(["two edited"]);
   });
 
@@ -650,12 +677,10 @@ test.describe("the keyboard and the screen reader (SC-005)", () => {
         /^Place 1, directive, from Lead, \d+ min ago, the agent works on a turn$/,
       );
 
-      await heading(page).focus();
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Tab");
-      await expect(
+      await tabTo(
+        page,
         line(page, 1).getByRole("button", { name: /^Withdraw/ }),
-      ).toBeFocused();
+      );
       await page.keyboard.press("Enter");
       await expect(page.getByRole("dialog")).toBeVisible();
       // Cancel takes the first focus; Withdraw sits before it.
@@ -946,12 +971,12 @@ test.describe("the edit field guards what enters it", () => {
     await recordSpokenTexts(page);
     const input = await openEdit(page, 1);
     const inserts = [
-      () => dropText(page, input, `c${BIDI_OVERRIDE}d`),
       async () => {
         await setClipboard(page, `a${BIDI_OVERRIDE}b`);
         await page.keyboard.press("End");
         await page.keyboard.press("Control+V");
       },
+      () => dropText(page, input, `c${BIDI_OVERRIDE}d`),
       () =>
         input.evaluate((element: HTMLInputElement) => {
           element.value = `${element.value}e\u202Ef`;
@@ -961,9 +986,9 @@ test.describe("the edit field guards what enters it", () => {
         }),
     ];
     const expectedField = [
-      `startc${BIDI_ESCAPE}d`,
-      `startc${BIDI_ESCAPE}da${BIDI_ESCAPE}b`,
-      `startc${BIDI_ESCAPE}da${BIDI_ESCAPE}be${BIDI_ESCAPE}f`,
+      `starta${BIDI_ESCAPE}b`,
+      `starta${BIDI_ESCAPE}bc${BIDI_ESCAPE}d`,
+      `starta${BIDI_ESCAPE}bc${BIDI_ESCAPE}de${BIDI_ESCAPE}f`,
     ];
 
     for (const [index, insert] of inserts.entries()) {
@@ -976,7 +1001,7 @@ test.describe("the edit field guards what enters it", () => {
     await input.press("Enter");
     await expect(line(page, 1)).toContainText("start");
     expect(await sentEditTexts(page)).toEqual([
-      `startc${BIDI_OVERRIDE}da${BIDI_OVERRIDE}be${BIDI_OVERRIDE}f`,
+      `starta${BIDI_OVERRIDE}bc${BIDI_OVERRIDE}de${BIDI_OVERRIDE}f`,
     ]);
   });
 

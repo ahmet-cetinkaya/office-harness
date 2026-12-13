@@ -243,10 +243,14 @@ impl World {
         entries
     }
 
-    /// Waits until the status hook and the watch pass of the setup are over,
-    /// so an event that arrives later was caused by the next change.
-    async fn quiet(&self) {
-        sleep(WATCH_QUIET).await;
+    /// Reads the change events until none came for a while, so the status
+    /// hook and the watch pass of the setup are over and an event read later
+    /// was caused by the next change, not buffered before it.
+    async fn quiet(&mut self) {
+        while timeout(WATCH_QUIET, self.client.next_event(CHANGED_EVENT))
+            .await
+            .is_ok()
+        {}
     }
 
     /// Waits for the change event of `agent` for at most two seconds.
