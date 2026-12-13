@@ -135,9 +135,9 @@ fn assert_failed(answer: Result<BranchComparison, FileViewError>, reason: &str) 
     }
 }
 
-fn assert_failed_with(answer: Result<FileDiff, FileViewError>, reason: &str) {
+fn assert_failed_with(answer: &Result<FileDiff, FileViewError>, reason: &str) {
     assert!(
-        matches!(&answer, Err(FileViewError::Failed(text)) if text == reason),
+        matches!(answer, Err(FileViewError::Failed(text)) if text == reason),
         "{answer:?}"
     );
 }
@@ -1141,7 +1141,7 @@ fn a_diff_whose_headers_name_another_file_is_refused() {
         new_blob: "0".repeat(40),
     };
 
-    assert_failed_with(comparer.file_diff(&points, &record), CHANGED_FOLDER_REFUSAL);
+    assert_failed_with(&comparer.file_diff(&points, &record), CHANGED_FOLDER_REFUSAL);
 }
 
 #[test]
