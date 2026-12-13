@@ -50,7 +50,7 @@ use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, BoardJournal, DefinitionAgentSettings, HookStatusBridge,
     PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
     SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
-    TempLedger,
+    TempLedger, UsageService,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -63,6 +63,8 @@ pub struct Server {
     state: ServerState,
     shutdown: watch::Sender<bool>,
     announcement_path: PathBuf,
+    /// Stopped with the server, so its worker writes nothing after the stop.
+    usage: UsageService,
 }
 
 /// Starts the tasks that turn terminal events into statuses, lines, and
@@ -604,6 +606,7 @@ impl Server {
             state,
             shutdown,
             announcement_path,
+            usage: services.usage.clone(),
         }
     }
 
@@ -642,8 +645,10 @@ impl Server {
             state,
             shutdown,
             announcement_path,
+            usage,
             ..
         } = self;
+        let log = state.log.clone();
         let app = build_router(state).into_make_service_with_connect_info::<SocketAddr>();
         let stopping = async move {
             stop.await;
@@ -654,6 +659,11 @@ impl Server {
             .await;
         // A stale file would point clients at a port that nobody serves.
         let _ = std::fs::remove_file(&announcement_path);
+        // The bridges of a stopped server can still see a session end; its
+        // usage write must not land in the database after the stop.
+        if let Err(error) = tokio::task::spawn_blocking(move || usage.stop()).await {
+            log.error(&format!("the usage worker did not stop: {error}"));
+        }
         outcome.map_err(ServerError::Serve)
     }
 }

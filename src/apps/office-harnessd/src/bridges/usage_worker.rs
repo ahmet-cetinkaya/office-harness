@@ -417,7 +417,7 @@ impl Worker {
         }
     }
 
-    /// Runs until every handle of the service is dropped.
+    /// Runs until a stop or until every handle of the service is dropped.
     pub(super) fn run(mut self, queue: &Receiver<Input>) {
         loop {
             let waited = match self.next_deadline() {
@@ -427,9 +427,9 @@ impl Worker {
                 None => queue.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
             match waited {
+                Ok(Input::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(input) => self.handle(input),
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return,
             }
             self.run_due(Instant::now());
         }
@@ -452,6 +452,8 @@ impl Worker {
             } => self.status_line(&session_id, agent_id, data),
             Input::AgentDeleted { agent_id, name } => self.agent_deleted(agent_id, &name),
             Input::Retention => self.retention(),
+            // `run` ends at a stop before it reaches here.
+            Input::Stop => {}
             #[cfg(test)]
             Input::Flush(done) => {
                 let _ = done.send(());

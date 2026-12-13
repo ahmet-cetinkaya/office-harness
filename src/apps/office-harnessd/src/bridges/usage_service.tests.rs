@@ -1229,6 +1229,25 @@ fn a_start_the_store_refuses_shows_no_reading_and_counts_nothing() {
 }
 
 #[test]
+fn a_stop_writes_the_work_queued_before_it_and_nothing_after_it() {
+    let rig = Rig::new();
+    let ana = agent(1);
+    let now = now_millis();
+    rig.send_start(ana, "s1", now, None);
+
+    rig.service.stop();
+    rig.service.session_ended(ana, at(now + MINUTE));
+
+    // The worker has ended, so no write can still be on its way.
+    assert_eq!(rig.count("SELECT COUNT(*) FROM usage_sessions"), 1);
+    assert_eq!(
+        rig.count("SELECT COUNT(*) FROM usage_sessions WHERE ended_at IS NOT NULL"),
+        0
+    );
+    rig.assert_no_failures();
+}
+
+#[test]
 fn a_second_start_of_a_running_session_keeps_the_running_one() {
     let rig = Rig::new();
     let ana = agent(1);

@@ -11,6 +11,7 @@
 
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::Duration;
 
 use agent_application::common::interfaces::{AgentDeleteObserver, AgentStore, Clock};
@@ -120,6 +121,8 @@ pub(super) enum Input {
         name: String,
     },
     Retention,
+    /// Ends the worker after the work queued before it.
+    Stop,
     #[cfg(test)]
     Flush(Sender<()>),
 }
@@ -185,10 +188,11 @@ struct Shared {
     snapshot: SharedSnapshot,
     listeners: Listeners,
     clock: Arc<dyn Clock>,
+    worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 /// The handle of the usage service. Clones share one worker; the worker ends
-/// when the last clone is dropped.
+/// at `stop` or when the last clone is dropped.
 #[derive(Clone)]
 pub struct UsageService {
     shared: Arc<Shared>,
@@ -212,15 +216,18 @@ impl UsageService {
         let spawned = std::thread::Builder::new()
             .name("usage-worker".to_owned())
             .spawn(move || worker.run(&queue));
-        if let Err(error) = spawned {
-            report_failure(&format!("the usage worker cannot start: {error}"));
-        }
+        let worker = spawned
+            .inspect_err(|error| {
+                report_failure(&format!("the usage worker cannot start: {error}"));
+            })
+            .ok();
         Self {
             shared: Arc::new(Shared {
                 inputs,
                 snapshot,
                 listeners,
                 clock,
+                worker: Mutex::new(worker),
             }),
         }
     }
@@ -293,6 +300,24 @@ impl UsageService {
     #[must_use]
     pub fn known_plan_folders(&self) -> Vec<std::path::PathBuf> {
         self.shared.snapshot.read().known_folders()
+    }
+
+    /// Lets the worker finish the work queued before the call, then waits
+    /// until it has ended. The server stops it, so no usage write reaches the
+    /// database after the server stopped; later inputs are dropped.
+    pub fn stop(&self) {
+        self.send(Input::Stop);
+        let worker = self
+            .shared
+            .worker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(worker) = worker {
+            // A worker that panicked was reported by the panic hook and has
+            // nothing left to write.
+            let _ = worker.join();
+        }
     }
 
     fn send(&self, input: Input) {
