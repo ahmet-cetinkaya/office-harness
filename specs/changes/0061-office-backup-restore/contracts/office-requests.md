@@ -2,7 +2,7 @@
 
 The desktop talks to the server by requests over the one connection (0001). A frame is at most 1 MiB (`MAX_FRAME_BYTES`), and a file can be 32 MiB, so the file moves in chunks. The webview never holds the file text and never holds a path: the desktop core does the chunk transfer and the file work (0009 D6).
 
-The desktop socket drops any message over 1 MiB, so no answer passes `PAGE_BYTES`. The preview and the result are each serialized to one text, and a page is a byte slice of at most `PAGE_BYTES` of that text, so one record of any size spans pages. The desktop core pulls every page, joins the slices, and parses the whole text (`preview_office_import`, `confirm_office_import`). `send_request` of the core refuses the chunk and page kinds from the webview (the file text never passes it).
+The desktop socket drops any message over 1 MiB, so no answer passes `MAX_FRAME_BYTES`. The preview and the result are each serialized to one text, and a page is a slice of at most `PAGE_BYTES` raw bytes of that text (about 683 KiB as base64), so one record of any size spans pages. The desktop core pulls every page, joins the slices, and parses the whole text (`preview_office_import`, `confirm_office_import`). `send_request` of the core refuses the chunk and page kinds from the webview (the file text never passes it).
 
 All requests are for the person's connection. The agent connection offers none of them (default deny of its allowlist, PB-6, 0002/FR-008, 0002/FR-009).
 
@@ -11,12 +11,12 @@ All requests are for the person's connection. The agent connection offers none o
 | Name | Value | Where |
 |---|---|---|
 | `FORMAT_VERSION` | 1 | `backup-domain` |
-| `MAX_FILE_BYTES` | 33,554,432 (32 MiB) | `src/shared/wire/src/protocol.rs`, FR-004 |
-| `CHUNK_BYTES` | 262,144 raw bytes (342 KiB as base64) | `src/shared/wire/src/protocol.rs` |
+| `MAX_FILE_BYTES` | 33,554,432 (32 MiB) | `backup-domain` (the check) and `src/shared/wire/src/protocol.rs` (the desktop core), FR-004 |
+| `CHUNK_BYTES` | 262,144 raw bytes (342 KiB as base64) | `backup-domain` and `src/shared/wire/src/protocol.rs` |
 | `SLOT_LIFETIME` | 10 minutes | `backup-application` |
-| `PAGE_BYTES` | 524,288 (512 KiB) at most per page | `src/shared/wire/src/protocol.rs` |
+| `PAGE_BYTES` | 524,288 raw bytes (512 KiB) at most per page, about 683 KiB as base64 | `src/shared/wire/src/protocol.rs`, used in `backup-presentation` only |
 
-The three in `wire` sit beside `MAX_FRAME_BYTES`, because the desktop core needs them and may depend on a shared crate but not on a module crate (boundary rule 5).
+The three in `wire` sit beside `MAX_FRAME_BYTES`, because the desktop core needs them and may depend on a shared crate but not on a module crate (boundary rule 5). Only presentation crates may use `shared/wire`, so `backup-domain` and `backup-application` use their own two constants, and a host test fails when either differs from the wire value.
 
 ## Export
 
@@ -43,7 +43,7 @@ The three in `wire` sit beside `MAX_FRAME_BYTES`, because the desktop core needs
 | `office.import.cancel` | `upload_id` or `import_id` | none | US2 s2 |
 
 - `chunk` refuses the whole upload the moment the bytes received pass `MAX_FILE_BYTES` (`file_too_large`), so a file that is not an export file is never read to its end (A3). Chunks must arrive in order; a gap or a repeat refuses the upload.
-- `preview` parses the whole text, checks it (FR-004), and keeps the one read in an in-memory slot under `import_id`. The slot holds the parsed records, not a path, and ends at `confirm`, `cancel`, `SLOT_LIFETIME`, or a server stop. `confirm` never reads the file again (FR-006).
+- `preview` parses the whole text, checks it (FR-004), and keeps the one read in an in-memory slot under `import_id`. The slot holds the parsed records and the preview text, not a path. `confirm` drops both and keeps only the result text, which stays until its last page is served, a `cancel`, `SLOT_LIFETIME`, or a server stop; a second `confirm` of the same `import_id` answers `unknown_import`. `confirm` never reads the file again (FR-006).
 - `preview` answers the refusals of FR-004 and FR-005 as an error with `record`, `field`, `reason`, and never a value. An unknown format version names the version and the versions that this build reads.
 - `preview` is paged; the pages together hold: `agents[]` (name, command, working_folder, flags, env_names, startup_prompt shown through `visible_text`, holds, worktree_branch), `projects[]`, `schedules[]` (target, text, and for a new temp its parent, command, folder, own worktree), `templates[]` (as 0009/FR-008 shows them), `counts` (teams, cards, tasks, task sessions), `settings[]` (only keys whose value differs from the office's current value, with the two permission switches first). Every text goes through `visible_text` (0016/FR-009).
 - `confirm` result (paged the same way): `counts`, `placeholders_nameless`, `environment_variables_without_value` (agent and names), `schedules_off` (name and reason), `links_not_carried` (cards, task sessions, schedules), `agents_held` (agent, holds with `set_by`), `secrets_not_carried: true`.

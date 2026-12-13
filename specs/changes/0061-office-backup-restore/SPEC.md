@@ -263,4 +263,7 @@ The person imports the file into an empty office. The person sees what it will c
 
 ## Deviations
 
-None.
+- "OD-5: a task session whose agent is a temp is not created (FR-006, SC-015). The task comes in, and the result names the session as not carried, because a task session cannot exist without its agent. Accepted by the author of the plan on the owner's behalf on 2026-12-13, and confirmed by the owner's approval of the plan."
+- "OD-9: the keyring part of SC-008 has no test. The owner's token file and store key file are compared by size and modification time, never read, and the owner's keyring entry is not read. Accepted with the approval of the plan."
+- "OD-17 and D18: the tables and setting keys that later changes add (usage, breaker, compaction, and kept-entry tables, and their keys) are classified in `data-model.md`, not in the table of Context that SC-009 names. Each table is not carried, and the office-limit keys are carried (OD-17). Accepted with the approval of the plan."
+- "OD-4: the two actions sit in a new section of the Settings view, not in an office menu (US1, FR-001), because the app has no office menu and a menu is a larger change than this one. Accepted with the approval of the plan."
