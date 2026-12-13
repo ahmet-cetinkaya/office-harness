@@ -492,10 +492,13 @@ fn a_report_that_names_a_path_never_opens_it() {
     let gateway = HookGateway::new(Arc::new(secrets), Arc::new(ToService(rig.service.clone())));
     let outside = rig.folder.path().join("outside-record.jsonl");
     for session_id in [id.as_str(), "../../outside-record", "/etc/passwd"] {
-        let body = format!(
-            r#"{{"hook_event_name":"Stop","session_id":"{session_id}","transcript_path":"{}"}}"#,
-            outside.display()
-        );
+        // Built as JSON so a Windows path keeps its backslashes escaped.
+        let body = serde_json::json!({
+            "hook_event_name": "Stop",
+            "session_id": session_id,
+            "transcript_path": outside,
+        })
+        .to_string();
         gateway.deliver(ana, "s1", body.as_bytes());
     }
 
