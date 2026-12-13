@@ -14,8 +14,11 @@
 
 <!-- A screen-reader-only polite region that stays mounted. Each new text, or
   the same text again, is a new node, the form that a screen reader is most
-  likely to report. WebKitGTK 2.54 sent no event for this or for two other
-  markups (see 0007 QA report). -->
+  likely to report. On Linux, WebKitGTK 2.54 updates the accessibility tree
+  but sends no live-region, text-change, or announcement event to AT-SPI, so
+  Orca speaks no markup of this kind (14 markups tried, see
+  docs/mvp-readiness.md). The markup stays, because it is correct for other
+  screen readers and no other markup helps Orca. -->
 <p aria-live="polite" aria-atomic="true" {role} class="sr-only">
   {#key `${count}:${announcement}`}<span>{announcement ?? ""}</span>{/key}
 </p>
