@@ -4,17 +4,35 @@
 //! its recorded base, read again on every call, with every run a read run
 //! of the office's git runner.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use agent_application::common::interfaces::FileViewError;
-use agent_application::common::models::{BranchComparison, FileDiff};
-use agent_domain::services::RelativePath;
-use agent_domain::value_objects::AgentWorktree;
+use agent_application::common::models::{
+    BaseKind, BranchComparison, CappedCount, Compared, ComparedTip, FileDiff,
+};
+use agent_application::common::worktree_link::is_linked_worktree;
+use agent_domain::services::{COUNT_CAP, RelativePath};
+use agent_domain::value_objects::{AgentWorktree, is_commit_id};
 
-use crate::services::git_runner::LazyGitRunner;
+use crate::services::folder_reader::now;
+use crate::services::git_reader::{Repository, open_repository};
+use crate::services::git_runner::{GitFailure, LazyGitRunner, STDOUT_LIMIT_BYTES};
 
-const NOT_BUILT: &str = "the comparison is not built yet";
+const NOT_THE_WORKTREE: &str = "the folder is not the worktree that the office made for this agent";
+const HEAD_UNREADABLE: &str = "git cannot read the commit of the checkout";
+const HEAD: &str = "HEAD";
+const UNREADABLE_ANSWER: &str = "git answered in a form the office cannot read";
+const BRANCH_REF_PREFIX: &str = "refs/heads/";
+const DOT_GIT: &str = ".git";
+/// The file of a linked worktree's git folder that names the worktree's
+/// `.git` file.
+const GITDIR_FILE: &str = "gitdir";
+/// Every run of the comparison: a replace reference could make the tip
+/// read as the base and hide the agent's work (D17).
+const NO_REPLACE_OBJECTS: &str = "--no-replace-objects";
+/// One more than the cap, so a count above it shows.
+const COUNT_LIMIT: usize = COUNT_CAP + 1;
 
 /// Compares an agent's branch with its base, with git found on first use.
 pub struct GitCompare {
@@ -27,19 +45,42 @@ impl GitCompare {
         Self { runner }
     }
 
+    /// The header and the files of the comparison, or the state that names
+    /// why it cannot be made.
+    ///
     /// # Errors
-    /// `Failed` until the comparison is built.
+    /// `Failed` when the checkout is not the recorded worktree, or git is
+    /// missing or does not answer.
     pub fn compare(
         &self,
-        _root: &Path,
-        _worktree: &AgentWorktree,
+        root: &Path,
+        worktree: &AgentWorktree,
     ) -> Result<BranchComparison, FileViewError> {
-        let _ = &self.runner;
-        Err(FileViewError::Failed(NOT_BUILT.to_owned()))
+        let comparer = self.open(root, worktree)?;
+        let points = match comparer.points()? {
+            Reading::Ready(points) => points,
+            Reading::Stopped(state) => return Ok(state),
+        };
+        let ahead = comparer.count(&points.base_id, &points.tip_id)?;
+        let behind = comparer.count(&points.tip_id, &points.base_id)?;
+        Ok(BranchComparison::Compared(Compared {
+            base: worktree.base.clone(),
+            base_kind: comparer.base_kind(),
+            tip_is_agent_branch: points.tip == ComparedTip::Branch(worktree.branch.clone()),
+            tip: points.tip,
+            agent_branch: worktree.branch.clone(),
+            merge_base: points.merge_base,
+            merge_base_ambiguous: points.merge_base_ambiguous,
+            ahead,
+            behind,
+            files: Vec::new(),
+            more: 0,
+            read_at: now(),
+        }))
     }
 
     /// # Errors
-    /// `Failed` until the comparison is built.
+    /// `Failed` until the diff is built.
     #[expect(clippy::unused_self, reason = "the diff is built in a later step")]
     pub fn compare_diff(
         &self,
@@ -48,6 +89,243 @@ impl GitCompare {
         _path: &RelativePath,
         _reveal: bool,
     ) -> Result<FileDiff, FileViewError> {
-        Err(FileViewError::Failed(NOT_BUILT.to_owned()))
+        Err(FileViewError::Failed(
+            "the comparison is not built yet".to_owned(),
+        ))
+    }
+
+    /// The repository of `root`, once the checkout is known to be the
+    /// recorded worktree (D2).
+    fn open<'a>(
+        &'a self,
+        root: &'a Path,
+        worktree: &'a AgentWorktree,
+    ) -> Result<Comparer<'a>, FileViewError> {
+        if !is_linked_worktree(&worktree.folder, &worktree.repository) {
+            return Err(not_the_worktree());
+        }
+        let repository = open_repository(&self.runner, root)?.ok_or_else(not_the_worktree)?;
+        let comparer = Comparer {
+            repository,
+            worktree,
+        };
+        if !comparer.is_recorded_checkout()? {
+            return Err(not_the_worktree());
+        }
+        Ok(comparer)
     }
 }
+
+/// The commits a comparison is made between, or the state that stops it.
+enum Reading {
+    Ready(Points),
+    Stopped(BranchComparison),
+}
+
+struct Points {
+    base_id: String,
+    tip: ComparedTip,
+    tip_id: String,
+    merge_base: String,
+    merge_base_ambiguous: bool,
+}
+
+/// The checkout as git reads it: a branch with or without a commit, or a
+/// detached commit.
+enum Head {
+    Commit(ComparedTip, String),
+    Unborn,
+}
+
+/// The repository of a checked worktree, and the record it is compared by.
+struct Comparer<'a> {
+    repository: Repository<'a>,
+    worktree: &'a AgentWorktree,
+}
+
+impl Comparer<'_> {
+    /// Every run of the comparison, with replace references off.
+    fn run(&self, arguments: &[&str]) -> Result<String, GitFailure> {
+        let all: Vec<&str> = std::iter::once(NO_REPLACE_OBJECTS)
+            .chain(arguments.iter().copied())
+            .collect();
+        let output = self.repository.run_bytes(&all, STDOUT_LIMIT_BYTES)?;
+        Ok(String::from_utf8_lossy(&output).into_owned())
+    }
+
+    fn first_line(&self, arguments: &[&str]) -> Result<String, FileViewError> {
+        let output = self.run(arguments)?;
+        Ok(output.lines().next().unwrap_or_default().to_owned())
+    }
+
+    /// True when the top of the repository is the worktree folder and the
+    /// git folder names that folder's `.git` back: not a nested repository,
+    /// not a `.git` file turned to another checkout (D2).
+    fn is_recorded_checkout(&self) -> Result<bool, FileViewError> {
+        let Some(folder) = canonical(&self.worktree.folder) else {
+            return Ok(false);
+        };
+        let top = self.first_line(&["rev-parse", "--show-toplevel"])?;
+        if canonical(Path::new(&top)).as_ref() != Some(&folder) {
+            return Ok(false);
+        }
+        let git_folder = PathBuf::from(self.first_line(&["rev-parse", "--absolute-git-dir"])?);
+        let Ok(gitdir) = std::fs::read_to_string(git_folder.join(GITDIR_FILE)) else {
+            return Ok(false);
+        };
+        let named = git_folder.join(gitdir.lines().next().unwrap_or_default());
+        Ok(canonical(&named) == canonical(&folder.join(DOT_GIT)))
+    }
+
+    fn base_kind(&self) -> BaseKind {
+        if is_commit_id(&self.worktree.base) {
+            BaseKind::Commit
+        } else {
+            BaseKind::Branch
+        }
+    }
+
+    /// The tip, the base, and their merge base, in the order of the states
+    /// (D4): no commit, then a missing base, then no shared history.
+    fn points(&self) -> Result<Reading, FileViewError> {
+        let (tip, tip_id) = match self.head()? {
+            Head::Commit(tip, tip_id) => (tip, tip_id),
+            Head::Unborn => {
+                return Ok(Reading::Stopped(BranchComparison::NoCommit {
+                    read_at: now(),
+                }));
+            }
+        };
+        let Some(base_id) = self.base_id()? else {
+            return Ok(Reading::Stopped(BranchComparison::BaseMissing {
+                base: self.worktree.base.clone(),
+                base_kind: self.base_kind(),
+                read_at: now(),
+            }));
+        };
+        let merge_bases = match self.run(&["merge-base", "--all", &base_id, &tip_id]) {
+            Ok(output) => output,
+            Err(failure) if is_quiet_exit(&failure) => {
+                return Ok(Reading::Stopped(BranchComparison::NoSharedHistory {
+                    base: self.worktree.base.clone(),
+                    base_kind: self.base_kind(),
+                    read_at: now(),
+                }));
+            }
+            Err(failure) => return Err(failure.into()),
+        };
+        let mut lines = merge_bases.lines();
+        let merge_base = lines
+            .next()
+            .filter(|id| is_commit_id(id))
+            .ok_or_else(|| FileViewError::Failed(UNREADABLE_ANSWER.to_owned()))?
+            .to_owned();
+        Ok(Reading::Ready(Points {
+            base_id,
+            tip,
+            tip_id,
+            merge_base,
+            merge_base_ambiguous: lines.next().is_some(),
+        }))
+    }
+
+    /// What HEAD names, and its commit.
+    fn head(&self) -> Result<Head, FileViewError> {
+        let branch = match self.run(&["symbolic-ref", "-q", HEAD]) {
+            Ok(output) => output
+                .lines()
+                .next()
+                .and_then(|name| name.strip_prefix(BRANCH_REF_PREFIX))
+                .map(str::to_owned),
+            Err(failure) if is_quiet_exit(&failure) => None,
+            Err(failure) => return Err(failure.into()),
+        };
+        if let Some(id) = self.commit_of(HEAD)? {
+            let tip = branch.map_or_else(|| ComparedTip::Detached(id.clone()), ComparedTip::Branch);
+            return Ok(Head::Commit(tip, id));
+        }
+        // Only a branch that does not exist yet is a checkout with no
+        // commit; any other HEAD that names no commit is broken.
+        match branch {
+            Some(name) if !self.has_branch(&name)? => Ok(Head::Unborn),
+            _ => Err(FileViewError::Failed(HEAD_UNREADABLE.to_owned())),
+        }
+    }
+
+    /// The commit the recorded base names, or `None` when it names none
+    /// (D3). The name only ever follows `refs/heads/`, as an exact
+    /// reference.
+    fn base_id(&self) -> Result<Option<String>, FileViewError> {
+        let id = if is_commit_id(&self.worktree.base) {
+            self.worktree.base.clone()
+        } else {
+            let reference = format!("{BRANCH_REF_PREFIX}{}", self.worktree.base);
+            match self.run(&["show-ref", "--verify", &reference]) {
+                Ok(output) => output
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned(),
+                Err(GitFailure::Exit(_)) => return Ok(None),
+                Err(failure) => return Err(failure.into()),
+            }
+        };
+        if !is_commit_id(&id) {
+            return Ok(None);
+        }
+        self.commit_of(&id)
+    }
+
+    /// The commit `revision` peels to, or `None` when git names none.
+    fn commit_of(&self, revision: &str) -> Result<Option<String>, FileViewError> {
+        let peeled = format!("{revision}^{{commit}}");
+        match self.run(&["rev-parse", "--verify", "--quiet", &peeled]) {
+            Ok(output) => Ok(output.lines().next().map(str::to_owned)),
+            Err(GitFailure::Exit(_)) => Ok(None),
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
+    fn has_branch(&self, name: &str) -> Result<bool, FileViewError> {
+        let reference = format!("{BRANCH_REF_PREFIX}{name}");
+        match self.run(&["show-ref", "--verify", "--quiet", &reference]) {
+            Ok(_) => Ok(true),
+            Err(failure) if is_quiet_exit(&failure) => Ok(false),
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
+    /// The commits `to` holds and `from` lacks, for the whole repository
+    /// (D5).
+    fn count(&self, from: &str, to: &str) -> Result<CappedCount, FileViewError> {
+        let range = format!("{from}..{to}");
+        let limit = format!("--max-count={COUNT_LIMIT}");
+        let output = self.run(&["rev-list", "--count", &limit, &range, "--"])?;
+        let count: usize = output
+            .trim()
+            .parse()
+            .map_err(|_| FileViewError::Failed(UNREADABLE_ANSWER.to_owned()))?;
+        Ok(CappedCount {
+            count: count.min(COUNT_CAP),
+            is_more: count > COUNT_CAP,
+        })
+    }
+}
+
+/// git's exit with no reason: a quiet "no" (`-q`, `--quiet`, or
+/// `merge-base` with no common commit). A run ended by a signal is not one.
+fn is_quiet_exit(failure: &GitFailure) -> bool {
+    matches!(failure, GitFailure::Exit(reason) if reason.is_empty())
+}
+
+fn canonical(path: &Path) -> Option<PathBuf> {
+    path.canonicalize().ok()
+}
+
+fn not_the_worktree() -> FileViewError {
+    FileViewError::Failed(NOT_THE_WORKTREE.to_owned())
+}
+
+#[cfg(test)]
+#[path = "git_compare.tests.rs"]
+mod tests;

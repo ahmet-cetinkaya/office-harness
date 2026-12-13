@@ -156,16 +156,26 @@ impl GitReader {
     }
 
     fn open<'a>(&'a self, root: &'a Path) -> Result<Option<Repository<'a>>, FileViewError> {
-        let runner = self
-            .runner
-            .get()
-            .ok_or_else(|| FileViewError::Failed(GIT_MISSING.to_owned()))?;
-        Repository::open(runner, root)
+        open_repository(&self.runner, root)
     }
 }
 
+/// The repository that holds `root`, or `None` outside a repository.
+///
+/// # Errors
+/// `Failed` when git is missing or does not answer.
+pub(crate) fn open_repository<'a>(
+    runner: &'a LazyGitRunner,
+    root: &'a Path,
+) -> Result<Option<Repository<'a>>, FileViewError> {
+    let runner = runner
+        .get()
+        .ok_or_else(|| FileViewError::Failed(GIT_MISSING.to_owned()))?;
+    Repository::open(runner, root)
+}
+
 /// The repository that holds the root, and the arguments every run adds.
-struct Repository<'a> {
+pub(crate) struct Repository<'a> {
     runner: &'a GitRunner,
     root: &'a Path,
     /// The root's path below the top of the work tree, `sub/` or empty.
@@ -190,7 +200,11 @@ impl<'a> Repository<'a> {
         }))
     }
 
-    fn run_bytes(&self, arguments: &[&str], stdout_limit: usize) -> Result<Vec<u8>, GitFailure> {
+    pub(crate) fn run_bytes(
+        &self,
+        arguments: &[&str],
+        stdout_limit: usize,
+    ) -> Result<Vec<u8>, GitFailure> {
         let all: Vec<&str> = SAFE_OPTIONS
             .into_iter()
             .chain(self.filter_switches.iter().map(String::as_str))
