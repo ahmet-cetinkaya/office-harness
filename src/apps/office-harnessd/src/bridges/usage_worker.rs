@@ -235,6 +235,7 @@ impl Env {
                 started_at,
                 ended_at,
                 zone,
+                read_at: self.clock.now(),
             };
             let read = self.reader.read(&mut reading.records, &request);
             batch.changes.extend(read.changes);

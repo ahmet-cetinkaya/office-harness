@@ -34,6 +34,7 @@ struct Scratch {
     started_at: Timestamp,
     ended_at: Option<Timestamp>,
     zone: TimeZone,
+    read_at: Timestamp,
 }
 
 impl Scratch {
@@ -43,6 +44,7 @@ impl Scratch {
             started_at: millis("2026-12-13T00:00:00Z"),
             ended_at: None,
             zone: TimeZone::UTC,
+            read_at: millis("2026-12-13T12:00:00Z"),
         }
     }
 
@@ -89,6 +91,7 @@ impl Scratch {
             started_at: self.started_at,
             ended_at: self.ended_at,
             zone: &self.zone,
+            read_at: self.read_at,
         })
     }
 }
@@ -754,6 +757,24 @@ fn counts_at_the_call_ceiling_count_and_a_count_over_it_is_an_unknown_form() {
     let read = scratch.read(&mut records);
 
     assert_eq!(total(&read), (1 - 3 * ceiling, -ceiling));
+    assert_eq!(
+        read.state,
+        Some(RecordReadState::Stale(NoReading::UnknownForm))
+    );
+}
+
+#[test]
+fn a_call_timed_past_the_read_time_and_its_margin_is_an_unknown_form() {
+    let mut scratch = Scratch::new();
+    scratch.read_at = millis("2026-12-13T09:00:00Z");
+    let in_margin = assistant("msg_A", "2026-12-13T09:05:00Z", &usage(1, 0, 0, 0));
+    let past_margin = assistant("msg_B", "2026-12-13T09:05:01Z", &usage(2, 0, 0, 0));
+    scratch.write(format!("{in_margin}\n{past_margin}\n").as_bytes());
+    let mut records = SessionRecords::new();
+
+    let read = scratch.read(&mut records);
+
+    assert_eq!(total(&read), (1, 0));
     assert_eq!(
         read.state,
         Some(RecordReadState::Stale(NoReading::UnknownForm))

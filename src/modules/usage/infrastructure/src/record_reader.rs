@@ -21,11 +21,11 @@ use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use usage_domain::{NoReading, TokenCounts, hour_start, is_cli_session_id};
 
-/// The longest line that is parsed; a longer line is skipped and noted.
-pub const MAX_READ_BYTES: u64 = 16 * 1024 * 1024;
-/// One read takes one byte more than the longest line, so a line of exactly
-/// `MAX_READ_BYTES` bytes and its line feed fit in one read.
-const READ_WINDOW_BYTES: u64 = MAX_READ_BYTES + 1;
+/// One read takes at most 16 MiB.
+const READ_WINDOW_BYTES: u64 = 16 * 1024 * 1024;
+/// The longest line that is parsed, so that it and its line feed fit in one
+/// read; a longer line is skipped and noted.
+pub const MAX_READ_BYTES: u64 = READ_WINDOW_BYTES - 1;
 
 const PROJECTS_FOLDER: &str = "projects";
 const RECORD_EXTENSION: &str = "jsonl";
@@ -39,6 +39,10 @@ const PROJECT_NAME_LIMIT: usize = 200;
 const PROJECT_NAME_FILLER: char = '-';
 /// A call id is kept in memory, so its length has a bound.
 const MAX_CALL_ID_BYTES: usize = 256;
+/// How far past the read time a call may be timed, for a clock that runs a
+/// little ahead. A later time is not a time the office knows: its hour would
+/// never leave the history.
+const MAX_CALL_TIME_LEAD_MILLIS: i64 = 5 * 60 * 1000;
 /// The most tokens of one kind that one call can have: far above the context
 /// window of any model, and small enough that the sum of a call stays far
 /// from `i64::MAX`. A larger count is not a count the office knows.
@@ -97,6 +101,9 @@ pub struct RecordRequest<'a> {
     pub ended_at: Option<Timestamp>,
     /// The zone that fixes the local hour of a call seen the first time.
     pub zone: &'a TimeZone,
+    /// The time of the read: a call timed later than this by more than
+    /// `MAX_CALL_TIME_LEAD_MILLIS` is an unknown form.
+    pub read_at: Timestamp,
 }
 
 /// The reading state that one read gives.
@@ -465,6 +472,15 @@ impl LineCounter<'_, '_> {
     }
 
     fn count_call(&mut self, entry: CallEntry) {
+        let latest_known = self
+            .request
+            .read_at
+            .as_unix_millis()
+            .saturating_add(MAX_CALL_TIME_LEAD_MILLIS);
+        if entry.at.as_unix_millis() > latest_known {
+            self.unknown_form = true;
+            return;
+        }
         let counted = entry.counted;
         let cache_read = entry.cache_read;
         if self.excluded.contains(&entry.id) {
