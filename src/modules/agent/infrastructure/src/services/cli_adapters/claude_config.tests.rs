@@ -9,6 +9,12 @@ fn environment(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// `fs::canonicalize` gives `\\?\C:\x` on Windows, and a plan key is the plain form.
+fn canonical_plain(folder: &Path) -> PathBuf {
+    let canonical = fs::canonicalize(folder).expect("canonical");
+    PathBuf::from(strip_verbatim_prefix(canonical.to_str().expect("text")))
+}
+
 #[test]
 fn the_config_variable_wins_over_any_home_folder() {
     let env = environment(&[
@@ -69,10 +75,7 @@ fn a_folder_that_exists_is_canonical() {
     let folder = root.path().join("config");
     fs::create_dir(&folder).expect("folder");
 
-    assert_eq!(
-        plan_key_folder(&folder),
-        fs::canonicalize(&folder).expect("canonical")
-    );
+    assert_eq!(plan_key_folder(&folder), canonical_plain(&folder));
 }
 
 #[test]
@@ -82,8 +85,7 @@ fn a_folder_that_does_not_exist_yet_keeps_its_missing_rest_under_its_canonical_p
 
     let key = plan_key_folder(&missing);
 
-    let expected = fs::canonicalize(root.path())
-        .expect("canonical")
+    let expected = canonical_plain(root.path())
         .join("not")
         .join("yet")
         .join(".claude");
@@ -151,8 +153,7 @@ fn a_missing_rest_with_parent_parts_is_normalized_under_its_canonical_parent() {
         .join("later")
         .join(".claude");
 
-    let expected = fs::canonicalize(root.path())
-        .expect("canonical")
+    let expected = canonical_plain(root.path())
         .join("not")
         .join("later")
         .join(".claude");
