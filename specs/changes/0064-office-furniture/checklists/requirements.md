@@ -1,6 +1,6 @@
 # Requirements checklist: 0064-office-furniture
 
-Spec: `specs/changes/0064-office-furniture/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after review round 5 (one of them by the house convention for compound requirements, see Notes). No `[NEEDS CLARIFICATION]` marker is open: the direction of A1 to A4 was decided on the owner's behalf, and the owner may overturn it.
+Spec: `specs/changes/0064-office-furniture/SPEC.md` · Status: approved · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass after review round 5 (one of them by the house convention for compound requirements, see Notes). No `[NEEDS CLARIFICATION]` marker is open: the direction of A1 to A4 was decided on the owner's behalf, and the owner may overturn it.
 
 ## Checklist
 
@@ -15,7 +15,7 @@ Spec: `specs/changes/0064-office-furniture/SPEC.md` · Status: draft · Shape: f
 - [x] Key entities are listed: the arrangement and the desk prop set, both derived and not stored, with their inputs.
 - [x] Changes to existing behavior include `PRESERVED` statements (six).
 - [x] Assumptions and dependencies are listed; no silent guess remains in a requirement text.
-- [x] Scope is bounded by explicit out-of-scope entries, including the proposed living spec split.
+- [x] Scope is bounded by explicit out-of-scope entries, including the living spec split, which the Clarifications decide as option A at ship time.
 - [x] At most three `[NEEDS CLARIFICATION]` markers (none).
 - [x] No vague words and no placeholders without an observable. "Small" in the term Desk prop is bounded by FR-005 (no cover of the laptop, the mascot, the plate, or the places of the signs and marks).
 - [x] Terminology is consistent across stories, requirements, entities, and criteria (0051 set, room kinds, new kind, room prop, desk prop, desk kinds, prop, visible prop, arrangement, different arrangements, desk prop set, cover, cross, lead room, floor note).
@@ -24,7 +24,7 @@ Spec: `specs/changes/0064-office-furniture/SPEC.md` · Status: draft · Shape: f
 ## Notes
 
 - **Compound requirements (house convention):** the checklist asks for "one observable behavior" per `FR-###`. 0051 and `specs/office-scene/SPEC.md` write one requirement per behavior with several `SHALL` clauses, for example 0051/FR-002 and 0051/FR-003. This spec follows that style: for example FR-002 holds the inputs of the arrangement, its stability, and its variation in one requirement, each clause testable through SC-002 and SC-003. The item passes under that convention; a reader who wants one clause per requirement should count it as failing, and the split would push the living spec further past its limits.
-- **Living spec size (for approval and the ship step):** `specs/office-scene/SPEC.md` has 364 lines and 23 requirements. This change adds 6 requirements (29, under the limit of 30) and about 90 lines (about 450, past the limit of 400). Out of scope records the split proposal (`office-isometric` for 0051 and 0064), to be put to the owner at approval. If the split goes first, `capability:` and the Context link change before approval; otherwise the ship step stops before the merge.
+- **Living spec size (for approval and the ship step):** `specs/office-scene/SPEC.md` has 364 lines and 23 requirements. This change adds 6 requirements (29, under the limit of 30) and about 90 lines (about 450, past the limit of 400). Out of scope records the split proposal (`office-isometric` for 0051 and 0064), decided at approval as option A (Clarifications): the ship step splits the living spec when it merges this change.
 - **MODIFIED 0051/FR-008:** the first sentence keeps the 0051 text word for word, with the props added to the object list and the two themes named on purpose (Context). The props' own rules follow in a second part that adds to the rule and lowers it for no other object: the wall-prop minimum of a front and one edge, no logo or word, no file from another party, no animation, no frame of its own, and leave out a prop that cannot be made. `supersedes: 0051/FR-008` lists it, as other changes list every modified ID. 0051 is archived with `status: shipped`, so the modification does not block the ship step.
 - **Feasibility of the counts:** the counts of SC-001 for the team floor (4), the CEO floor (2), and the No team floor (3), and the count of SC-004 (5), are design values; A7 lets the plan record a lower count as a deviation. The lead room count of 1 is not waived: A13 measured the room.
 - **Review round 1 (first draft), hostile-reader pass, found and fixed:** a shift of one plant could pass "different arrangements"; FR-002 promised that every pair of teams differs while A5 accepts chance matches; FR-005 forbade desk props to cover the desk top they stand on; "cross" had no meaning.
@@ -39,7 +39,7 @@ Spec: `specs/changes/0064-office-furniture/SPEC.md` · Status: draft · Shape: f
   - L3: SC-002 reads "in 9 of 10 new offices of 10 teams of 8, at most 1 pair of team floors does not show different arrangements".
   - L4: A14 lets tests hide the props, as 0051/A12 lets tests set the scene state.
   - L5: PB-4 quotes 0051/FR-009 ("from a provider"); the broader rule for props ("from another party") moves into 0051/FR-008.
-  - L6: the split stays deferred and is put to the owner at approval; Out of scope says what changes if it goes first.
+  - L6: the split stays deferred and is put to the owner at approval; Out of scope says what changes if it goes first. (Later decided at approval as option A, see Clarifications.)
   - NITs: the agent-added edge case says "redraws once, with no flash"; PB-1 and PB-4 mark 0051/PB-1 and 0051/PB-3 as entries of the archived change, and PB-6 cites 0032/PB-1; FR-005 adds the rail of the CEO's office and the shadow under each desk; FR-006 and its edge case cite 0051/FR-002 and the rule that the pointer reaches the object in front.
 - **Hostile-reader pass, round 4 (after review round 3):** checked with no change needed: a room prop that FR-005 leaves out when a 0051 object follows the width comes back when it fits, which FR-002 allows; the lead room prop is a room prop of the arrangement, so FR-002 keeps it fixed; the rug is not a room prop, so "stands on the floor" in FR-004 cannot be met by a rug; the clearance of the floor note and the signs holds "in any state", so a floor whose team gains its first member moves no prop for the note. One gap fixed: the Context now says why the two themes in 0051/FR-008 cover the 0051 objects too.
 - **Review round 5 (gate, CHANGES NEEDED at 5029f7d9, 3 low), fixed in place:**
