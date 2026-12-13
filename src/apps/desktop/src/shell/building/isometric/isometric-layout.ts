@@ -983,13 +983,18 @@ function depthRangeOf(placed: readonly PlacedFloor[]): DepthRange {
     ...props.map(propBoxOf),
     ...floor.desks.map(({ home }) => characterBoxAt(home)),
   ]);
-  const depths = sceneBoxes
-    .flatMap(({ center, size }) => boxCorners(center, size))
-    .map(viewDepth);
-  return {
-    near: Math.max(...depths) + DEPTH_MARGIN,
-    far: Math.min(...depths) - DEPTH_MARGIN,
-  };
+  // A loop, since spreading every depth into `Math.max` fails past the
+  // argument limit of a web view on a large office.
+  let nearest = -Infinity;
+  let farthest = Infinity;
+  for (const { center, size } of sceneBoxes) {
+    for (const corner of boxCorners(center, size)) {
+      const depth = viewDepth(corner);
+      nearest = Math.max(nearest, depth);
+      farthest = Math.min(farthest, depth);
+    }
+  }
+  return { near: nearest + DEPTH_MARGIN, far: farthest - DEPTH_MARGIN };
 }
 
 /**

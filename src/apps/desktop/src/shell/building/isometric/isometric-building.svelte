@@ -111,6 +111,10 @@
     ),
   );
 
+  function densityQueryOf(): string {
+    return `(resolution: ${window.devicePixelRatio}dppx)`;
+  }
+
   function isMotionOffNow(): boolean {
     return isMotionOff({
       prefersReducedMotion: window.matchMedia(REDUCED_MOTION_QUERY).matches,
@@ -286,6 +290,16 @@
       if (document.hidden) motionTick.stop();
       else requestFrame();
     };
+    // A move to a screen of another pixel density sends no resize, and the
+    // query names one density, so it is made again for the new one.
+    let densityQuery = window.matchMedia(densityQueryOf());
+    const onDensityChange = () => {
+      densityQuery.removeEventListener("change", onDensityChange);
+      densityQuery = window.matchMedia(densityQueryOf());
+      densityQuery.addEventListener("change", onDensityChange);
+      requestFrame();
+    };
+    densityQuery.addEventListener("change", onDensityChange);
     const resizeObserver = new ResizeObserver(requestFrame);
     resizeObserver.observe(building);
     const listening = { passive: true, capture: true } as const;
@@ -298,6 +312,7 @@
       window.removeEventListener("scroll", onScroll, listening);
       window.removeEventListener("focus", onFocus);
       query.removeEventListener("change", requestFrame);
+      densityQuery.removeEventListener("change", onDensityChange);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   });

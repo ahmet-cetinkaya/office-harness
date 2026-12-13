@@ -168,15 +168,24 @@ describe("isometricLayout (0051/D4)", () => {
     expect(members.every(({ row }) => row >= 1)).toBe(true);
   });
 
+  test("an office of 1000 agents has a layout", () => {
+    const LARGE_OFFICE_MEMBERS = 1000;
+    const layout = layoutOf(office(LARGE_OFFICE_MEMBERS));
+    expect(layout.desks.length).toBeGreaterThan(LARGE_OFFICE_MEMBERS);
+  });
+
   test("rows further back stand higher on screen", () => {
     const layout = layoutOf(office(10), NARROW);
     const members = layout.desks.filter(({ floorId }) => floorId === "team");
+    let comparedPairs = 0;
     for (const [index, desk] of members.entries()) {
       const next = members[index + 1];
       if (next === undefined || next.row === desk.row) continue;
       expect(next.row).toBe(desk.row + 1);
       expect(next.artBox.top).toBeGreaterThan(desk.artBox.top);
+      comparedPairs += 1;
     }
+    expect(comparedPairs).toBeGreaterThan(0);
   });
 
   test("at 360 CSS px nothing reaches past the width, plates included", () => {
@@ -196,13 +205,16 @@ describe("isometricLayout (0051/D4)", () => {
     const members = layout.desks.filter(
       ({ floorId, desk }) => floorId === "team" && desk.tag === null,
     );
+    let comparedPairs = 0;
     for (const [index, desk] of members.entries()) {
       const next = members[index + 1];
       if (next === undefined || next.row !== desk.row) continue;
       expect(
         centerX(next.artBox) - centerX(desk.artBox),
       ).toBeGreaterThanOrEqual(WIDEST_PLATE);
+      comparedPairs += 1;
     }
+    expect(comparedPairs).toBeGreaterThan(0);
   });
 
   test("the CEO floor is pinned in a tall area while it has no temps", () => {
@@ -349,6 +361,7 @@ describe("the perspective of a floor (0051/A2, as changed)", () => {
     const DESK_PADDING = 4;
     for (const width of [NARROW, WIDE]) {
       const layout = layoutOf(office(12), width);
+      let comparedPairs = 0;
       for (const desk of layout.desks) {
         const front = columnAt(layout, desk.home.x).find(
           ({ row }) => row === desk.row + 1,
@@ -359,7 +372,9 @@ describe("the perspective of a floor (0051/A2, as changed)", () => {
         expect(plateBottom).toBeLessThanOrEqual(
           front.artBox.top - DESK_PADDING,
         );
+        comparedPairs += 1;
       }
+      expect(comparedPairs).toBeGreaterThan(0);
     }
   });
 
