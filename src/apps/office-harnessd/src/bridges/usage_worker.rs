@@ -570,6 +570,7 @@ impl Worker {
             state: ReadingState::NoSource { reason },
             context: ContextReading::None { reason },
             reading: None,
+            has_row: false,
             ..session
         }
     }
@@ -635,6 +636,7 @@ impl Worker {
             context_reason: None,
             reading,
             pending: Vec::new(),
+            has_row: true,
         }
     }
 
@@ -660,12 +662,8 @@ impl Worker {
         self.env
             .read_session(&mut session, &self.registry, Some(at));
         self.env.take_back_calls_from(&mut session, at);
-        let reason = session
-            .unread_reason()
-            .map(|code| ReasonRecord { code, detail: None });
-        if let Err(error) = self.env.store.end_session(session_id, at, reason.as_ref()) {
-            self.env
-                .fail("a usage session end cannot be stored", &error);
+        if session.has_row {
+            self.store_end(&session, at);
         }
         let ids = session.reading.map_or_default(|reading| reading.ids);
         let alone = self.registry.release(session_id, &ids);
@@ -679,6 +677,16 @@ impl Worker {
         });
         for survivor in alone {
             self.ask_read_after_clash(&survivor);
+        }
+    }
+
+    fn store_end(&self, session: &Session, at: Timestamp) {
+        let reason = session
+            .unread_reason()
+            .map(|code| ReasonRecord { code, detail: None });
+        if let Err(error) = self.env.store.end_session(&session.id, at, reason.as_ref()) {
+            self.env
+                .fail("a usage session end cannot be stored", &error);
         }
     }
 

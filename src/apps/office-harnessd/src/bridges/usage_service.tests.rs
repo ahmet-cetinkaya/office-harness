@@ -1229,6 +1229,25 @@ fn a_start_the_store_refuses_shows_no_reading_and_counts_nothing() {
 }
 
 #[test]
+fn the_end_of_a_session_the_store_refused_writes_nothing_and_reports_nothing_again() {
+    let rig = Rig::new();
+    let ana = agent(1);
+    rig.run_sql(
+        "CREATE TRIGGER store_down BEFORE INSERT ON usage_sessions \
+         BEGIN SELECT RAISE(ABORT, 'down'); END",
+    );
+    rig.start(ana, "s1", now_millis());
+    // A store still down at the end would fail any write to the sessions.
+    rig.run_sql("ALTER TABLE usage_sessions RENAME TO usage_sessions_away");
+
+    rig.service.session_ended(ana, at(now_millis()));
+    rig.service.flush();
+
+    assert!(rig.service.session_usage(ana).is_none());
+    assert_eq!(rig.failure_count(), 1, "only the refused start is reported");
+}
+
+#[test]
 fn a_stop_writes_the_work_queued_before_it_and_nothing_after_it() {
     let rig = Rig::new();
     let ana = agent(1);

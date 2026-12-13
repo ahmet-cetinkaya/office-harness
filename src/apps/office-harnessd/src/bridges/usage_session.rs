@@ -233,6 +233,8 @@ pub(super) struct Session {
     pub(super) reading: Option<Reading>,
     /// The calls the store did not take yet; the next write applies them.
     pub(super) pending: Vec<CallChange>,
+    /// False when the store refused the start, so the session has no row.
+    pub(super) has_row: bool,
 }
 
 impl Session {
