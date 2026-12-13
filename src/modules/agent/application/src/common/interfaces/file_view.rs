@@ -15,7 +15,7 @@ use crate::common::models::{
 pub enum FileViewError {
     #[error("{0}")]
     Invalid(String),
-    /// The path leaves the root.
+    /// The path leaves the root, or its diff would also hold other files.
     #[error("{0}")]
     Refused(String),
     #[error("{0}")]

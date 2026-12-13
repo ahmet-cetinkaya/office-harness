@@ -237,6 +237,65 @@ fn the_diff_holds_staged_and_unstaged_changes_without_git_headers() {
     assert!(!text.contains("diff --git"));
 }
 
+fn assert_name_diffs_whatever_the_configuration(name: &str) {
+    let repo = Repo::new();
+    repo.git(&["config", "diff.noprefix", "true"]);
+    repo.git(&["config", "core.quotePath", "false"]);
+    repo.write(name, "old\n");
+    repo.commit_all("first");
+    repo.write(name, "new\n");
+
+    let diff = reader(&repo)
+        .diff(&repo.work, &working_request(name))
+        .expect("diff");
+
+    assert_eq!(diff_text(&diff), "@@ -1 +1 @@\n-old\n+new\n");
+}
+
+#[test]
+fn a_spaced_accented_name_diffs_whatever_the_prefix_and_quoting_configuration() {
+    assert_name_diffs_whatever_the_configuration("café notes.txt");
+}
+
+// Windows forbids the double quote in a file name.
+#[cfg(unix)]
+#[test]
+fn a_double_quoted_name_diffs_whatever_the_prefix_and_quoting_configuration() {
+    assert_name_diffs_whatever_the_configuration("café \"notes\".txt");
+}
+
+#[test]
+fn a_subfolder_root_diffs_a_path_through_the_header_check() {
+    let repo = Repo::new();
+    repo.write("sub/a.txt", "old\n");
+    repo.write("other.txt", "old\n");
+    repo.commit_all("first");
+    repo.write("sub/a.txt", "new\n");
+    repo.write("other.txt", "new\n");
+
+    let diff = reader(&repo)
+        .diff(&repo.path("sub"), &working_request("a.txt"))
+        .expect("diff");
+
+    assert_eq!(diff_text(&diff), "@@ -1 +1 @@\n-old\n+new\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_type_change_diffs_through_its_two_headers() {
+    let repo = Repo::new();
+    repo.write("typed.txt", "file\n");
+    repo.commit_all("first");
+    fs::remove_file(repo.path("typed.txt")).expect("remove");
+    std::os::unix::fs::symlink("target.txt", repo.path("typed.txt")).expect("link");
+
+    let diff = reader(&repo)
+        .diff(&repo.work, &working_request("typed.txt"))
+        .expect("diff");
+
+    assert_eq!(diff.state, DiffState::Diff);
+}
+
 #[test]
 fn an_unchanged_path_has_no_diff_and_a_deleted_path_is_all_removed() {
     let repo = Repo::new();

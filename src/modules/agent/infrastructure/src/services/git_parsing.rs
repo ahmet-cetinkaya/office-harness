@@ -9,6 +9,12 @@ const FIELD_SEPARATOR: char = '\u{1f}';
 const RECORD_SEPARATOR: u8 = 0x1e;
 const HUNK_START: &[u8] = b"@@ ";
 const BINARY_LINE: &[u8] = b"Binary files ";
+const DIFF_HEADER: &[u8] = b"diff --git ";
+/// A type change diffs as the old file removed, then the new one added.
+const MAX_DIFF_HEADERS: usize = 2;
+const QUOTE: u8 = b'"';
+const BACKSLASH: u8 = b'\\';
+const DELETE: u8 = 0x7f;
 const NO_NEWLINE_NOTE: &str = "\\ No newline at end of file\n";
 const SUBMODULE_MARK: u8 = b'S';
 /// `1 XY sub mH mI mW hH hI path`: eight fields, then the path.
@@ -137,6 +143,69 @@ pub fn diff_body(output: &[u8]) -> DiffBody {
         start += line.len();
     }
     DiffBody::Empty
+}
+
+/// Whether every `diff --git` header of a diff names only `paths`, with
+/// at most two headers. The headers must come from a run with the `a/`
+/// and `b/` prefixes and `core.quotePath=true`.
+#[must_use]
+pub fn diff_names_only(output: &[u8], paths: &[&str]) -> bool {
+    let expected: Vec<Vec<u8>> = paths
+        .iter()
+        .flat_map(|old| paths.iter().map(move |new| diff_header(old, new)))
+        .collect();
+    let headers: Vec<&[u8]> = output
+        .split(|byte| *byte == b'\n')
+        .filter(|line| line.starts_with(DIFF_HEADER))
+        .collect();
+    headers.len() <= MAX_DIFF_HEADERS
+        && headers
+            .iter()
+            .all(|header| expected.iter().any(|line| line == header))
+}
+
+fn diff_header(old: &str, new: &str) -> Vec<u8> {
+    let mut header = DIFF_HEADER.to_vec();
+    header.extend(quoted_name(&format!("a/{old}")));
+    header.push(b' ');
+    header.extend(quoted_name(&format!("b/{new}")));
+    header
+}
+
+/// A name as git writes it with `core.quotePath=true`.
+fn quoted_name(name: &str) -> Vec<u8> {
+    if !name.bytes().any(needs_quoting) {
+        return name.as_bytes().to_vec();
+    }
+    let mut quoted = vec![QUOTE];
+    for byte in name.bytes() {
+        match quoting_escape(byte) {
+            Some(letter) => quoted.extend([BACKSLASH, letter]),
+            None if needs_quoting(byte) => quoted.extend(format!("\\{byte:03o}").bytes()),
+            None => quoted.push(byte),
+        }
+    }
+    quoted.push(QUOTE);
+    quoted
+}
+
+fn needs_quoting(byte: u8) -> bool {
+    !(b' '..DELETE).contains(&byte) || byte == QUOTE || byte == BACKSLASH
+}
+
+/// The letter of git's short escape for a byte, if it has one.
+fn quoting_escape(byte: u8) -> Option<u8> {
+    match byte {
+        0x07 => Some(b'a'),
+        0x08 => Some(b'b'),
+        b'\t' => Some(b't'),
+        b'\n' => Some(b'n'),
+        0x0b => Some(b'v'),
+        0x0c => Some(b'f'),
+        b'\r' => Some(b'r'),
+        QUOTE | BACKSLASH => Some(byte),
+        _ => None,
+    }
 }
 
 /// The diff of a file git does not track: every line added.
