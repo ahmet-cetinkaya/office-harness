@@ -17,6 +17,7 @@ use agent_presentation::agent_status_event;
 use office_harnessd::bootstrap;
 use office_harnessd::server::{Server, ServerOptions};
 use serde_json::{Value, json};
+use support::archive_office::mark_archived;
 use support::entries_under;
 use support::fake_cli::FakeClis;
 use support::office_client::{Client, Office, error_text};
@@ -502,6 +503,34 @@ async fn deleting_the_agent_clears_its_item() {
         .ask("agent.delete", json!({"agent_id": agents[0]}))
         .await;
     assert_eq!(deleted["ok"], true, "{deleted}");
+
+    let items = wait_for_items(&mut client, 1).await;
+    assert_eq!(agents_of(&items), [agents[1].as_str()]);
+    office.serving.stop().await;
+}
+
+/// A crash between the commit of an archive and its cleanup leaves the item
+/// of an archived agent; the cleanup of the next start drops it.
+#[tokio::test]
+async fn the_cleanup_at_start_drops_the_item_of_an_archived_agent() {
+    let (office, mut client, agents) = office_with_agents(&["Ana", "Raj"]).await;
+    publish_spaced(
+        &office,
+        &[
+            (&agents[0], AgentStatus::Failed),
+            (&agents[1], AgentStatus::Failed),
+        ],
+    )
+    .await;
+    wait_for_items(&mut client, 2).await;
+    mark_archived(&office, &agents[0]);
+
+    office
+        .serving
+        .office
+        .services
+        .needs_you_bridge
+        .forget_deleted_agents();
 
     let items = wait_for_items(&mut client, 1).await;
     assert_eq!(agents_of(&items), [agents[1].as_str()]);
