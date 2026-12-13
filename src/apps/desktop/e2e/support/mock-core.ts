@@ -354,6 +354,7 @@ export interface NotificationSeed {
     | "auto_hold"
     | "resume_hold"
     | "leftover_kept"
+    | "waiting_entries_lost"
     | "report";
   detail?: string | null;
   created_at: number;

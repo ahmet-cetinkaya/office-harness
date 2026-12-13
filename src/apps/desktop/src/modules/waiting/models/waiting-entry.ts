@@ -99,6 +99,7 @@ const FIXED_REASON_TEXTS: ReadonlyMap<string, string> = new Map([
   ["question_on_screen", "a question shows on the screen"],
   ["permission_ask_open", "a permission ask is open"],
   ["compaction_runs", "a compaction runs"],
+  ["resume_check", "a resume checks the agent"],
   ["ready", "ready to be typed"],
 ]);
 
@@ -108,6 +109,7 @@ const REFUSAL_TEXTS: ReadonlyMap<string, string> = new Map([
   ["left_queue", "The entry has left the queue."],
   ["changed", "The entry changed after the list showed it."],
   ["not_editable", "This kind of entry can only be withdrawn."],
+  ["not_kept", "The office could not save the change."],
 ]);
 const REFUSAL_INVALID = "invalid";
 const INVALID_PREFIX = "Not saved: ";

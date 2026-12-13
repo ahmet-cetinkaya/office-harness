@@ -47,6 +47,8 @@ const ACTION_TEXT: Record<string, string> = {
   task_cut_off: "Cut off a task",
   entry_withdrawn: "Withdrew a waiting entry",
   entry_edited: "Edited a waiting entry",
+  entries_kept: "Kept across restart",
+  entries_lost: "Lost at start",
 };
 
 /**
