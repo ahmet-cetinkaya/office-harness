@@ -704,28 +704,29 @@ fn a_later_good_entry_after_an_unknown_form_entry_of_the_same_call_updates_the_n
 }
 
 #[test]
-fn counts_at_the_i64_limit_give_exact_deltas_and_a_sum_over_it_is_an_unknown_form() {
+fn counts_at_the_call_ceiling_count_and_a_count_over_it_is_an_unknown_form() {
     let scratch = Scratch::new();
-    let limit = assistant(
+    let ceiling = i64::try_from(MAX_CALL_TOKENS).expect("the ceiling fits in i64");
+    let at_ceiling = assistant(
         "msg_L",
         "2026-12-13T09:00:02Z",
-        &usage(i64::MAX, 0, 0, i64::MAX),
+        &usage(ceiling, ceiling, ceiling, ceiling),
     );
     let back = assistant("msg_L", "2026-12-13T09:00:03Z", &usage(1, 0, 0, 0));
-    let over = assistant("msg_O", "2026-12-13T09:00:04Z", &usage(i64::MAX, 1, 0, 0));
-    let over_all = assistant(
-        "msg_P",
-        "2026-12-13T09:00:05Z",
-        &usage(i64::MAX, i64::MAX, i64::MAX, 0),
+    let over = assistant(
+        "msg_O",
+        "2026-12-13T09:00:04Z",
+        &usage(ceiling + 1, 0, 0, 0),
     );
-    scratch.write(format!("{limit}\n").as_bytes());
+    let forged = assistant("msg_P", "2026-12-13T09:00:05Z", &usage(0, 0, 0, i64::MAX));
+    scratch.write(format!("{at_ceiling}\n").as_bytes());
     let mut records = SessionRecords::new();
-    assert_eq!(total(&scratch.read(&mut records)), (i64::MAX, i64::MAX));
+    assert_eq!(total(&scratch.read(&mut records)), (3 * ceiling, ceiling));
 
-    scratch.append(format!("{back}\n{over}\n{over_all}\n").as_bytes());
+    scratch.append(format!("{back}\n{over}\n{forged}\n").as_bytes());
     let read = scratch.read(&mut records);
 
-    assert_eq!(total(&read), (1 - i64::MAX, -i64::MAX));
+    assert_eq!(total(&read), (1 - 3 * ceiling, -ceiling));
     assert_eq!(
         read.state,
         Some(RecordReadState::Stale(NoReading::UnknownForm))

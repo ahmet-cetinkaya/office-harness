@@ -39,6 +39,10 @@ const PROJECT_NAME_LIMIT: usize = 200;
 const PROJECT_NAME_FILLER: char = '-';
 /// A call id is kept in memory, so its length has a bound.
 const MAX_CALL_ID_BYTES: usize = 256;
+/// The most tokens of one kind that one call can have: far above the context
+/// window of any model, and small enough that the sum of a call stays far
+/// from `i64::MAX`. A larger count is not a count the office knows.
+const MAX_CALL_TOKENS: u64 = 1_000_000_000;
 
 /// The name that the CLI gives the project folder of a session: its working
 /// folder path with every character that is not an ASCII letter or digit
@@ -513,7 +517,8 @@ enum ParsedLine {
 struct CallEntry {
     id: String,
     at: Timestamp,
-    /// Input, output, and cache write tokens; at most `i64::MAX`.
+    /// Input, output, and cache write tokens; at most three times
+    /// `MAX_CALL_TOKENS`.
     counted: i64,
     cache_read: i64,
 }
@@ -589,19 +594,25 @@ fn call_entry(line: AssistantLine) -> Option<CallEntry> {
     let usage = message.usage?.0;
     let at = line.timestamp?.parse::<jiff::Timestamp>().ok()?;
     let counts = TokenCounts {
-        input: u64::try_from(usage.input).ok()?,
-        output: u64::try_from(usage.output).ok()?,
-        cache_write: u64::try_from(usage.cache_write).ok()?,
-        cache_read: u64::try_from(usage.cache_read).ok()?,
+        input: call_tokens(usage.input)?,
+        output: call_tokens(usage.output)?,
+        cache_write: call_tokens(usage.cache_write)?,
+        cache_read: call_tokens(usage.cache_read)?,
     };
-    // A sum over `i64::MAX` is not a count the office knows, and keeping
-    // every count inside `i64` makes each delta exact.
     Some(CallEntry {
         id,
         at: Timestamp::from_unix_millis(at.as_millisecond()),
         counted: i64::try_from(counts.counted()).ok()?,
         cache_read: usage.cache_read,
     })
+}
+
+/// One count of a call, when it is a count the office knows: not negative
+/// and at most `MAX_CALL_TOKENS`.
+fn call_tokens(count: i64) -> Option<u64> {
+    u64::try_from(count)
+        .ok()
+        .filter(|tokens| *tokens <= MAX_CALL_TOKENS)
 }
 
 /// A value that must be a JSON object: serde would read an array of the

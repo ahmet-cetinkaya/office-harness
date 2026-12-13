@@ -193,6 +193,40 @@ fn an_hour_is_upserted_by_delta_and_a_negative_delta_lowers_it() {
 }
 
 #[test]
+fn hours_and_sums_past_the_largest_integer_stay_at_it() {
+    let repository = repository();
+    let now = local(2025, 6, 15, 14, 30);
+    let plan = repository
+        .start_session(&claude_start(
+            "s1",
+            agent(1),
+            "/p",
+            local(2025, 6, 15, 8, 0),
+        ))
+        .expect("start")
+        .expect("plan");
+    let same_hour = local(2025, 6, 15, 9, 0);
+    let later_hours = [local(2025, 6, 15, 10, 0), local(2025, 6, 15, 11, 0)];
+    for hour_start in [same_hour, same_hour, later_hours[0], later_hours[1]] {
+        repository
+            .add_hour_delta(agent(1), plan, &hour(hour_start, i64::MAX, i64::MAX))
+            .expect("added");
+    }
+
+    assert_eq!(hour_cells(&repository, same_hour), (i64::MAX, i64::MAX));
+    let start = Period::Today.start(now, &zone()).expect("start");
+    let usage = repository.period_usage(start).expect("usage");
+    assert_eq!(
+        (usage[0].counted, usage[0].cache_read),
+        (i64::MAX.unsigned_abs(), i64::MAX.unsigned_abs())
+    );
+    let days = repository
+        .days_of_agent(agent(1), now, &zone())
+        .expect("days");
+    assert_eq!(days[0].counted, u64::MAX, "three full hours pass u64");
+}
+
+#[test]
 fn a_batch_of_hours_and_the_session_time_are_applied_together() {
     let repository = repository();
     let plan = repository

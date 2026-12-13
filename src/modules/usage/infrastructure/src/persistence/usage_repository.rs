@@ -39,18 +39,24 @@ const END_SESSION: &str = "UPDATE usage_sessions SET ended_at = ?2, last_at = MA
      WHERE session_id = ?1";
 const END_SESSION_REASON: &str = "UPDATE usage_sessions SET reason_code = ?2, reason_detail = ?3 \
      WHERE session_id = ?1";
+/// An addition that passes the largest integer turns into a real number in
+/// SQLite; `MIN` with that integer keeps every stored hour an integer.
 const UPSERT_HOUR: &str = "INSERT INTO usage_hours (agent_id, plan_id, hour_start, counted, cache_read) \
      VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (agent_id, plan_id, hour_start) DO UPDATE SET \
-     counted = counted + excluded.counted, cache_read = cache_read + excluded.cache_read";
+     counted = MIN(counted + excluded.counted, 9223372036854775807), \
+     cache_read = MIN(cache_read + excluded.cache_read, 9223372036854775807)";
 const SELECT_PERIOD_SESSIONS: &str = "SELECT s.agent_id, s.session_id, s.ended_at, s.had_reading, \
      s.reason_code, s.reason_detail, p.cli, p.folder \
      FROM usage_sessions s LEFT JOIN usage_plans p ON p.id = s.plan_id \
      WHERE s.ended_at IS NULL OR s.ended_at >= ?1 ORDER BY s.started_at, s.session_id";
 const SELECT_SESSION_REASON: &str =
     "SELECT reason_code, reason_detail FROM usage_sessions WHERE session_id = ?1";
-const SELECT_PERIOD_SUMS: &str = "SELECT agent_id, SUM(counted), SUM(cache_read) \
-     FROM usage_hours WHERE hour_start >= ?1 GROUP BY agent_id";
-const SELECT_AGENT_HOURS: &str = "SELECT hour_start, SUM(counted), SUM(cache_read) \
+/// `SUM` fails on an integer overflow; `TOTAL` adds as real numbers, and the
+/// cast turns a sum past the largest integer into that integer.
+const SELECT_PERIOD_SUMS: &str = "SELECT agent_id, CAST(TOTAL(counted) AS INTEGER), \
+     CAST(TOTAL(cache_read) AS INTEGER) FROM usage_hours WHERE hour_start >= ?1 GROUP BY agent_id";
+const SELECT_AGENT_HOURS: &str = "SELECT hour_start, CAST(TOTAL(counted) AS INTEGER), \
+     CAST(TOTAL(cache_read) AS INTEGER) \
      FROM usage_hours WHERE agent_id = ?1 AND hour_start >= ?2 \
      GROUP BY hour_start ORDER BY hour_start DESC";
 const UPSERT_DELETED_AGENT: &str = "INSERT INTO usage_deleted_agents (agent_id, last_name, deleted_at) \
@@ -439,8 +445,8 @@ impl UsageStore for UsageRepository {
                 .ok_or_else(|| invalid("a stored hour is out of range".to_owned()))?;
             match days.last_mut() {
                 Some(day) if day.date == date => {
-                    day.counted += non_negative(counted);
-                    day.cache_read += non_negative(cache_read);
+                    day.counted = day.counted.saturating_add(non_negative(counted));
+                    day.cache_read = day.cache_read.saturating_add(non_negative(cache_read));
                 }
                 _ => days.push(DayUsage {
                     date,
