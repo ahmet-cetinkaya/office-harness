@@ -1,0 +1,6 @@
+[install]
+# A package version must be 14 days old before `bun install` or `bun add`
+# picks it, so a version that is pulled soon after its release does not get
+# into the lockfile. Bun reads this file from the workspace packages too.
+# Versions already in bun.lock are not checked again.
+minimumReleaseAge = 1209600 # 14 days, in seconds
