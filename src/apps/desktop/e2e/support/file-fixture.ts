@@ -10,12 +10,29 @@ import type {
 export const AGENT_NOT_REPOSITORY = "agent-plain";
 /** The agent whose repository has no change and no commit. */
 export const AGENT_CLEAN = "agent-clean";
+/** The agents of the branch comparison (0062); each one reads one answer. */
+export const AGENT_COMPARE = "agent-compare";
+export const AGENT_COMPARE_EMPTY = "agent-compare-empty";
+export const AGENT_COMPARE_NET_ZERO = "agent-compare-net-zero";
+export const AGENT_COMPARE_OTHER_TIP = "agent-compare-other-tip";
+export const AGENT_COMPARE_MANY = "agent-compare-many";
+export const AGENT_COMPARE_MORE = "agent-compare-more";
+export const AGENT_BASE_MISSING = "agent-base-missing";
+export const AGENT_BASE_HOSTILE = "agent-base-hostile";
+export const AGENT_NO_SHARED_HISTORY = "agent-no-shared-history";
+export const AGENT_NO_COMMIT = "agent-no-commit";
+export const AGENT_COMPARE_ERROR = "agent-compare-error";
+/** The reason that the error state of the comparison shows. */
+export const COMPARE_ERROR_TEXT = "git did not answer within 10 seconds";
 /** The number of commits of the seeded history: more than two pages. */
 export const SEEDED_COMMIT_COUNT = 120;
 /** The script flag that a hostile text would set if anything ran it. */
 export const SCRIPT_FLAG = "__fileViewScriptRan";
 export const HOSTILE_FILE_IMAGE = "/hostile-file-image.png";
 export const HOSTILE_COMMIT_IMAGE = "/hostile-commit-image.png";
+export const HOSTILE_BASE_IMAGE = "/hostile-base-image.png";
+/** A base name with a script, an image, an escape, and a bidirectional override. */
+export const HOSTILE_BASE = `<img src="${HOSTILE_BASE_IMAGE}" onerror="window.${SCRIPT_FLAG} = true">\u001b[31m\u202e`;
 /** The site that a rendered file tries to reach; nothing may reach it. */
 export const REMOTE_SITE = "https://remote.example";
 /** A 1 by 1 PNG embedded as data: the one image a rendered file may show. */
@@ -85,6 +102,8 @@ export interface FileFixture {
   diffs: Record<string, FixtureContent>;
   commits: Commit[];
   commitMessages: Record<string, string>;
+  /** What `agent.files.compare` answers for each comparison agent; a string is the reason of an error. */
+  comparisons: Record<string, Record<string, unknown> | string>;
 }
 
 const ROOT_READ_AT = 1_700_000_100_000;
@@ -171,6 +190,63 @@ function seededCommits(): Commit[] {
   }));
 }
 
+const MERGE_BASE = "a".repeat(HEX_ID_LENGTH);
+const BASE_TIP = "b".repeat(HEX_ID_LENGTH);
+const COUNT_CAP = 10_000;
+
+function comparedAnswer(
+  changes: ChangedFile[],
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    state: "compared",
+    base: "main",
+    base_kind: "branch",
+    tip: { kind: "branch", name: "agent/ada" },
+    agent_branch: "agent/ada",
+    tip_is_agent_branch: true,
+    merge_base: MERGE_BASE,
+    merge_base_ambiguous: false,
+    ahead: 3,
+    ahead_more: false,
+    behind: 2,
+    behind_more: false,
+    files: changes.filter((change) => change.kind !== "untracked"),
+    more: 0,
+    read_at: ROOT_READ_AT,
+    ...overrides,
+  };
+}
+
+function stoppedAnswer(state: string, base: string): Record<string, unknown> {
+  return { state, base, base_kind: "branch", read_at: ROOT_READ_AT };
+}
+
+function seededComparisons(changes: ChangedFile[]): FileFixture["comparisons"] {
+  return {
+    [AGENT_COMPARE]: comparedAnswer(changes),
+    [AGENT_COMPARE_EMPTY]: comparedAnswer([], { ahead: 0, behind: 0 }),
+    [AGENT_COMPARE_NET_ZERO]: comparedAnswer([], { ahead: 2, behind: 0 }),
+    [AGENT_COMPARE_OTHER_TIP]: comparedAnswer(changes, {
+      tip: { kind: "detached", commit: BASE_TIP },
+      tip_is_agent_branch: false,
+      merge_base_ambiguous: true,
+    }),
+    [AGENT_COMPARE_MANY]: comparedAnswer(changes, {
+      ahead: COUNT_CAP,
+      ahead_more: true,
+      behind: COUNT_CAP,
+      behind_more: true,
+    }),
+    [AGENT_COMPARE_MORE]: comparedAnswer(changes, { more: 1 }),
+    [AGENT_BASE_MISSING]: stoppedAnswer("base_missing", "gone-branch"),
+    [AGENT_BASE_HOSTILE]: stoppedAnswer("base_missing", HOSTILE_BASE),
+    [AGENT_NO_SHARED_HISTORY]: stoppedAnswer("no_shared_history", "main"),
+    [AGENT_NO_COMMIT]: { state: "no_commit", read_at: ROOT_READ_AT },
+    [AGENT_COMPARE_ERROR]: COMPARE_ERROR_TEXT,
+  };
+}
+
 /**
  * The folder that the mock lists for the file view: folders, a text file, a
  * secret-looking file, a file that is too large, a binary file, links, an
@@ -181,6 +257,16 @@ export function buildFileFixture(): FileFixture {
   const hostile = HOSTILE_LINES.join("\n") + "\n";
   const mainText = "first line\nsecond line\nthird line\n";
   const commits = seededCommits();
+  const changes: ChangedFile[] = [
+    { path: "gone.txt", kind: "deleted", old_path: null, secret: false },
+    { path: "hostile.txt", kind: "added", old_path: null, secret: false },
+    { path: "huge.txt", kind: "modified", old_path: null, secret: false },
+    { path: "image.bin", kind: "modified", old_path: null, secret: false },
+    { path: "new.txt", kind: "untracked", old_path: null, secret: false },
+    { path: "notes.txt", kind: "renamed", old_path: ".env", secret: true },
+    { path: "quiet.txt", kind: "modified", old_path: null, secret: false },
+    { path: "src/main.txt", kind: "modified", old_path: null, secret: false },
+  ];
   return {
     notRepositoryAgentId: AGENT_NOT_REPOSITORY,
     cleanAgentId: AGENT_CLEAN,
@@ -215,16 +301,7 @@ export function buildFileFixture(): FileFixture {
       "notes.txt": text("plain notes\n"),
       "src/main.txt": text(mainText),
     },
-    changes: [
-      { path: "gone.txt", kind: "deleted", old_path: null, secret: false },
-      { path: "hostile.txt", kind: "added", old_path: null, secret: false },
-      { path: "huge.txt", kind: "modified", old_path: null, secret: false },
-      { path: "image.bin", kind: "modified", old_path: null, secret: false },
-      { path: "new.txt", kind: "untracked", old_path: null, secret: false },
-      { path: "notes.txt", kind: "renamed", old_path: ".env", secret: true },
-      { path: "quiet.txt", kind: "modified", old_path: null, secret: false },
-      { path: "src/main.txt", kind: "modified", old_path: null, secret: false },
-    ],
+    changes,
     diffs: {
       "gone.txt": text("@@ -1 +0,0 @@\n-removed content\n"),
       "hostile.txt": text(addedDiff(HOSTILE_LINES)),
@@ -236,6 +313,7 @@ export function buildFileFixture(): FileFixture {
       "src/main.txt": text(MAIN_DIFF),
     },
     commits,
+    comparisons: seededComparisons(changes),
     commitMessages: {
       [commits[0].id]: [
         commits[0].subject,

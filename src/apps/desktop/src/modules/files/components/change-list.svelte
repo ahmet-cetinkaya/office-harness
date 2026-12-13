@@ -1,12 +1,10 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import {
-    changeKindText,
-    NO_CHANGES_TEXT,
-    NOT_REPOSITORY_TEXT,
-    visibleLine,
-  } from "../models/file-view";
+  import { NO_CHANGES_TEXT, NOT_REPOSITORY_TEXT } from "../models/file-view";
   import type { FileViewState } from "../state/file-view.svelte";
+  import ChangeChoice from "./change-choice.svelte";
+  import ChangeRow from "./change-row.svelte";
+  import ComparisonView from "./comparison-view.svelte";
   import DiffView from "./diff-view.svelte";
   import PartMessage from "./part-message.svelte";
 
@@ -17,55 +15,53 @@
   let { fileView }: Props = $props();
 
   const changes = $derived(fileView.view.changes);
+  const isAgainstBase = $derived(fileView.view.choice === "against_base");
 </script>
 
-{#if changes.phase === "ready"}
-  <div
-    class="grid min-h-0 flex-1 grid-rows-[minmax(8rem,40%)_minmax(0,1fr)] gap-4 md:grid-cols-[minmax(14rem,22rem)_minmax(0,1fr)] md:grid-rows-1"
-  >
-    <div class="flex min-h-0 flex-col gap-2">
-      <ul
-        aria-label="Changed files"
-        class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card"
-      >
-        {#each changes.files as file (file.path)}
-          <li>
-            <button
-              type="button"
-              aria-current={changes.selectedPath === file.path}
-              class="flex min-h-7 w-full flex-col items-start justify-center px-3 py-1 text-left text-ui text-fg hover:bg-s2 aria-[current=true]:bg-pri/15"
-              onclick={() => fileView.openChange(file)}
-            >
-              <span class="break-all">
-                <span class="font-medium">{changeKindText(file.kind)}</span>
-                {visibleLine(file.path)}
-              </span>
-              {#if file.old_path !== null}
-                <span class="text-xs break-all text-mut">
-                  from {visibleLine(file.old_path)}
-                </span>
-              {/if}
-            </button>
-          </li>
-        {/each}
-      </ul>
-      {#if changes.more > 0}
-        <p class="text-ui text-mut">{changes.more} more not shown</p>
-      {/if}
-    </div>
-    <DiffView
-      viewed={changes.viewedDiff}
-      idleText="Choose a changed file to see its diff."
-      onreveal={fileView.revealDiff}
+<div class="flex min-h-0 flex-1 flex-col gap-3">
+  {#if fileView.canCompare}
+    <ChangeChoice
+      selected={fileView.view.choice}
+      onchoose={fileView.chooseChanges}
     />
-  </div>
-{:else}
-  <PartMessage
-    phase={changes.phase}
-    failure={changes.failure}
-    loadingText="Loading the changes."
-    failureLead="The changes did not load."
-    emptyText={changes.repository ? NO_CHANGES_TEXT : NOT_REPOSITORY_TEXT}
-    onrefresh={fileView.refresh}
-  />
-{/if}
+  {/if}
+  {#if isAgainstBase}
+    <ComparisonView {fileView} />
+  {:else if changes.phase === "ready"}
+    <div
+      class="grid min-h-0 flex-1 grid-rows-[minmax(8rem,40%)_minmax(0,1fr)] gap-4 md:grid-cols-[minmax(14rem,22rem)_minmax(0,1fr)] md:grid-rows-1"
+    >
+      <div class="flex min-h-0 flex-col gap-2">
+        <ul
+          aria-label="Changed files"
+          class="min-h-0 flex-1 overflow-auto rounded-md border border-hair bg-card"
+        >
+          {#each changes.files as file (file.path)}
+            <ChangeRow
+              {file}
+              isSelected={changes.selectedPath === file.path}
+              onopen={fileView.openChange}
+            />
+          {/each}
+        </ul>
+        {#if changes.more > 0}
+          <p class="text-ui text-mut">{changes.more} more not shown</p>
+        {/if}
+      </div>
+      <DiffView
+        viewed={changes.viewedDiff}
+        idleText="Choose a changed file to see its diff."
+        onreveal={fileView.revealDiff}
+      />
+    </div>
+  {:else}
+    <PartMessage
+      phase={changes.phase}
+      failure={changes.failure}
+      loadingText="Loading the changes."
+      failureLead="The changes did not load."
+      emptyText={changes.repository ? NO_CHANGES_TEXT : NOT_REPOSITORY_TEXT}
+      onrefresh={fileView.refresh}
+    />
+  {/if}
+</div>

@@ -41,6 +41,7 @@ export {
 } from "./services/additions-text";
 export {
   KEEP_WORKTREES,
+  SHORT_COMMIT_LENGTH,
   deleteResultText,
   failedOutcome,
   readDeleteResult,

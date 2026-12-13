@@ -1,9 +1,9 @@
 ---
-status: draft
-spec: specs/changes/0062-branch-compare/SPEC.md
+status: completed
+spec: specs/changes/archive/0062-branch-compare/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at 88e4da4 on 2026-12-13; the owner may overturn it)
+approved_at: 2026-12-13
 ---
 
 # Plan: Compare an agent's branch with its base (0062)
@@ -29,7 +29,7 @@ The Changes part of the file view gets a second choice, "Against base", for an a
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0062-branch-compare/SPEC.md`, proven by unit, host, and e2e tests and a hands-on run in scratch repositories, with CI green on Linux, macOS, and Windows, and the change merged into the living spec of `file-browser`.
+Every FR, SC, and PB of `specs/changes/archive/0062-branch-compare/SPEC.md`, proven by unit, host, and e2e tests and a hands-on run in scratch repositories, with CI green on Linux, macOS, and Windows, and the change merged into the living spec of `file-browser`.
 
 ## Context
 

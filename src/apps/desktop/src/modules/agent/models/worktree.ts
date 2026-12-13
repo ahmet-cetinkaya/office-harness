@@ -73,7 +73,7 @@ export const KEEP_WORKTREES: WorktreeChoice = { worktrees: "keep" };
 
 /** The server's words for a worktree that changed after the question. */
 const CONFIRM_AGAIN = "confirm again";
-const SHORT_COMMIT_LENGTH = 7;
+export const SHORT_COMMIT_LENGTH = 7;
 const REQUEST_FAILED = "The request failed.";
 
 function asStrings(value: unknown): string[] {

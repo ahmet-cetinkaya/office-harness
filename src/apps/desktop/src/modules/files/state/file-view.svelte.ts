@@ -2,6 +2,11 @@
 
 import { toCoreRequestError } from "../../../core/api";
 import {
+  DEFAULT_CHANGES_CHOICE,
+  type BranchComparison,
+  type ChangesChoice,
+} from "../models/branch-compare";
+import {
   decodeContent,
   hasInvalidName,
   isFolderEntry,
@@ -76,6 +81,16 @@ interface ChangesPart {
   readAt: number | null;
 }
 
+/** The "Against base" half of the Changes part (0062). */
+interface ComparisonPart {
+  phase: "loading" | "ready" | "failed";
+  failure: string | null;
+  answer: BranchComparison | null;
+  selectedPath: string | null;
+  viewedDiff: ViewedDiff | null;
+  readAt: number | null;
+}
+
 interface HistoryPart {
   phase: Phase;
   failure: string | null;
@@ -120,6 +135,17 @@ function emptyChangesPart(): ChangesPart {
   };
 }
 
+function emptyComparisonPart(): ComparisonPart {
+  return {
+    phase: "loading",
+    failure: null,
+    answer: null,
+    selectedPath: null,
+    viewedDiff: null,
+    readAt: null,
+  };
+}
+
 function emptyHistoryPart(): HistoryPart {
   return {
     phase: "loading",
@@ -156,16 +182,21 @@ export function createFileViewState(
   service: FileViewService,
   agentId: string,
   onopenfile: (path: string) => void,
+  hasOwnWorktree: boolean,
 ) {
   const view = $state({
     tab: "files" as FileViewTab,
     root: null as string | null,
     files: emptyFilesPart(),
+    choice: DEFAULT_CHANGES_CHOICE as ChangesChoice,
     changes: emptyChangesPart(),
+    comparison: emptyComparisonPart(),
     history: emptyHistoryPart(),
   });
   let loadGeneration = 0;
   let diffRequest = 0;
+  let changesRequest = 0;
+  let comparisonRequest = 0;
   let commitRequest = 0;
   const startedTabs: Record<FileViewTab, boolean> = {
     files: false,
@@ -201,11 +232,11 @@ export function createFileViewState(
   }
 
   async function loadChanges(): Promise<void> {
-    const generation = loadGeneration;
+    const request = ++changesRequest;
     view.changes = emptyChangesPart();
     try {
       const set = await service.changes(agentId);
-      if (generation !== loadGeneration) return;
+      if (request !== changesRequest) return;
       view.changes = {
         ...emptyChangesPart(),
         phase: set.files.length === 0 ? "empty" : "ready",
@@ -215,9 +246,28 @@ export function createFileViewState(
         readAt: set.read_at,
       };
     } catch (rejection) {
-      if (generation !== loadGeneration) return;
+      if (request !== changesRequest) return;
       view.changes.phase = "failed";
       view.changes.failure = describe(rejection);
+    }
+  }
+
+  async function loadComparison(): Promise<void> {
+    const request = ++comparisonRequest;
+    view.comparison = emptyComparisonPart();
+    try {
+      const answer = await service.compare(agentId);
+      if (request !== comparisonRequest) return;
+      view.comparison = {
+        ...emptyComparisonPart(),
+        phase: "ready",
+        answer,
+        readAt: answer.read_at,
+      };
+    } catch (rejection) {
+      if (request !== comparisonRequest) return;
+      view.comparison.phase = "failed";
+      view.comparison.failure = describe(rejection);
     }
   }
 
@@ -264,8 +314,19 @@ export function createFileViewState(
     if (startedTabs[tab]) return;
     startedTabs[tab] = true;
     if (tab === "files") void loadFolder(ROOT_PATH);
-    else if (tab === "changes") void loadChanges();
+    else if (tab === "changes") void loadChangesChoice();
     else void loadHistory();
+  }
+
+  function loadChangesChoice(): Promise<void> {
+    return view.choice === "against_base" ? loadComparison() : loadChanges();
+  }
+
+  /** The Changes part opens on "Since last commit" each time (0062/FR-001). */
+  function resetChoice(): void {
+    if (view.choice === DEFAULT_CHANGES_CHOICE) return;
+    view.choice = DEFAULT_CHANGES_CHOICE;
+    if (startedTabs.changes) void loadChanges();
   }
 
   /** Drops what the user was reading, and with it every reveal. */
@@ -275,12 +336,18 @@ export function createFileViewState(
     view.files.viewed = null;
     view.changes.selectedPath = null;
     view.changes.viewedDiff = null;
+    view.comparison.selectedPath = null;
+    view.comparison.viewedDiff = null;
     view.history.viewedDiff = null;
     if (view.history.opened !== null) view.history.opened.selectedPath = null;
   }
 
+  /** Only a move from another tab drops what was shown; the open tab keeps it. */
   function showTab(tab: FileViewTab): void {
-    if (tab !== view.tab) clearViewed();
+    if (tab !== view.tab) {
+      clearViewed();
+      if (tab === "changes") resetChoice();
+    }
     view.tab = tab;
     startTab(tab);
   }
@@ -291,12 +358,15 @@ export function createFileViewState(
     );
     loadGeneration += 1;
     commitRequest += 1;
+    changesRequest += 1;
+    comparisonRequest += 1;
     clearViewed();
     for (const tab of Object.keys(startedTabs) as FileViewTab[]) {
       startedTabs[tab] = false;
     }
     view.files = emptyFilesPart();
     view.changes = emptyChangesPart();
+    view.comparison = emptyComparisonPart();
     view.history = emptyHistoryPart();
     startTab(view.tab);
     if (view.tab !== "files") return;
@@ -330,12 +400,23 @@ export function createFileViewState(
     else onopenfile(path);
   }
 
+  function isAgainstBase(): boolean {
+    return view.tab === "changes" && view.choice === "against_base";
+  }
+
+  /** The part that shows diffs now: History, Against base, or Since last commit. */
+  function diffPart(): HistoryPart | ComparisonPart | ChangesPart {
+    if (view.tab === "history") return view.history;
+    return isAgainstBase() ? view.comparison : view.changes;
+  }
+
   async function requestDiff(
     target: DiffTarget,
     reveal: boolean,
   ): Promise<void> {
     const request = ++diffRequest;
-    const part = view.tab === "history" ? view.history : view.changes;
+    const part = diffPart();
+    const isComparison = isAgainstBase();
     part.viewedDiff = {
       target,
       phase: "loading",
@@ -345,7 +426,9 @@ export function createFileViewState(
       revealed: reveal,
     };
     try {
-      const diff = await service.diff(agentId, target, reveal);
+      const diff = isComparison
+        ? await service.compareDiff(agentId, target.path, reveal)
+        : await service.diff(agentId, target, reveal);
       if (request !== diffRequest) return;
       part.viewedDiff = {
         target,
@@ -377,6 +460,23 @@ export function createFileViewState(
       { path: file.path, oldPath: file.old_path, commit: null },
       false,
     );
+  }
+
+  function openComparisonFile(file: ChangedFile): void {
+    view.comparison.selectedPath = file.path;
+    void requestDiff(
+      { path: file.path, oldPath: file.old_path, commit: null },
+      false,
+    );
+  }
+
+  /** Picks a value of the choice and reads it again, hiding every reveal (0062/FR-004). */
+  function chooseChanges(choice: ChangesChoice): void {
+    if (choice === "against_base" && !hasOwnWorktree) return;
+    clearViewed();
+    comparisonRequest += 1;
+    view.choice = choice;
+    void loadChangesChoice();
   }
 
   async function openCommit(id: string): Promise<void> {
@@ -423,21 +523,23 @@ export function createFileViewState(
   }
 
   /** Asks again for the one file or diff on show, with the user's reveal. */
-
   function revealDiff(): void {
-    const part = view.tab === "history" ? view.history : view.changes;
+    const part = diffPart();
     if (part.viewedDiff !== null)
       void requestDiff(part.viewedDiff.target, true);
   }
 
   return {
     view,
+    canCompare: hasOwnWorktree,
     showTab,
     refresh,
     toggleFolder,
     setExpanded,
     openEntry,
     openChange,
+    openComparisonFile,
+    chooseChanges,
     openCommit,
     openCommitFile,
     showMoreCommits,

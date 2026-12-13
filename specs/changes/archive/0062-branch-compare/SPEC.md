@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-13
 shape: full
@@ -15,10 +15,10 @@ The owner reviews what an agent did before he merges its branch. The Changes par
 
 ## Context
 
-- This change extends the capability `file-browser` ([living spec](../../file-browser/SPEC.md)): the Changes part (0016/FR-005) and its states (0016/FR-008). It reads the base that 0010 keeps for each agent with an own worktree (0010/FR-003, 0010/A2).
+- This change extends the capability `file-browser` ([living spec](../../../file-browser/SPEC.md)): the Changes part (0016/FR-005) and its states (0016/FR-008). It reads the base that 0010 keeps for each agent with an own worktree (0010/FR-003, 0010/A2).
 - The 0016 out-of-scope line "branch comparison" stops applying to this one comparison. Blame, search in files, and seeing staged and unstaged changes apart stay out of scope.
 - Every file name, file content, diff, and branch name that the comparison shows was written by an agent or comes from the repository, so it is untrusted data, as in 0016.
-- 0039 (approved) also modified 0016/FR-004 and 0016/FR-009. This change cites them as 0039 left them. 0016/A2, A3, A10 and the Deviations are in the [archived 0016 spec](../archive/0016-agent-file-browser/SPEC.md).
+- 0039 (approved) also modified 0016/FR-004 and 0016/FR-009. This change cites them as 0039 left them. 0016/A2, A3, A10 and the Deviations are in the [archived 0016 spec](../0016-agent-file-browser/SPEC.md).
 - Today the base that 0010 shows in the agent's details is a name or a commit that the owner chose when he made the agent. The branch may be gone later, the base may have moved on, and the agent may have switched to another branch. FR-005 and the edge cases give the visible result of each.
 - The requirements describe behavior only. The plan decides how to build them.
 

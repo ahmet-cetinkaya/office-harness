@@ -256,6 +256,7 @@
           (project) => project.id === agent.project_id,
         )?.folder ?? null}
         launchEditor={openInEditor}
+        worktree={agent.worktree ?? null}
       />
     {/if}
   </div>
