@@ -61,14 +61,14 @@
         message={viewed.failure ?? ""}
       />
     {:else if viewed.diff?.state === "secret"}
-      <p class="text-fg">{SECRET_DIFF_TEXT}</p>
+      <p role="status" class="text-fg">{SECRET_DIFF_TEXT}</p>
       <div><Button onclick={onreveal}>Reveal</Button></div>
     {:else if viewed.diff?.state === "too_large"}
-      <p class="text-fg">
+      <p role="status" class="text-fg">
         {tooLargeText("This change", viewed.diff.size)}
       </p>
     {:else if viewed.diff?.state === "binary"}
-      <p class="text-fg">{BINARY_FILE_TEXT}</p>
+      <p role="status" class="text-fg">{BINARY_FILE_TEXT}</p>
     {:else if viewed.diff?.state === "none" || viewed.lines.length === 0}
       <p role="status" class="text-mut">{noChangeText}</p>
     {:else}
