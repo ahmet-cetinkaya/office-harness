@@ -251,14 +251,14 @@ The shapes of the requests are in [the worktree protocol](specs/changes/archive/
 To review what an agent did, open the Files tab of the agent region. A read-only view of the folder the agent starts in (its working folder, its own worktree, or its project's folder) opens with three tabs:
 
 - **Files:** the folder as a tree, folders first. Open a file to read it with line numbers.
-- **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed.
+- **Changes:** the files that differ from the last commit, staged and unstaged together, with what kind of change each is. Open one to see its diff. Ignored files are not listed. For an agent with its own worktree, the choice **Against base** shows the files that the agent's branch changed since it left its base, with a header that names the base, the tip, the merge base, and how many commits the branch is ahead and behind. It shows committed work only, never contacts a remote, and says why when the base is gone, no history is shared, or the checkout has no commit. The Changes tab opens on **Since last commit** each time.
 - **History:** the commits that changed this folder, 50 at a time ("Show more" adds the next 50). Open a commit to see its message and its files, and a file to see its diff against the commit's first parent.
 
 **What it shows and what it does not.**
 
 - Only the agent's folder: a path that leads outside it, also through a link, is refused. The repository's `.git` folder is never listed or opened.
 - Files and diffs up to 512 KiB; a larger one shows its size only. Binary files are not shown. A folder lists at most 1,000 entries and the Changes tab at most 1,000 files; the rest is counted.
-- Files with names that often hold secrets, such as `.env`, `*.pem`, `*.key`, `id_rsa`, or names containing `secret` or `credential`, show their content or diff only after you choose "Reveal". The reveal lasts until you open another file, switch tabs, or refresh.
+- Files with names that often hold secrets, such as `.env`, `*.pem`, `*.key`, `id_rsa`, or names containing `secret` or `credential`, show their content or diff only after you choose "Reveal". The reveal lasts until you open another file, switch tabs or the Changes choice, or refresh.
 - Everything shows as plain text: no markup is rendered, no image loads, and control characters show as visible symbols.
 - The view writes nothing. It changes no file, takes no git lock, and runs no git hook, filter, external diff, text conversion, or signature program that a repository configures. It shows the state at the time of the last load; choose "Refresh" to load again.
 
