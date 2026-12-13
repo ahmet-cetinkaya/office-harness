@@ -6,7 +6,7 @@ Spec: `specs/changes/0064-office-furniture/SPEC.md` · Status: approved · Shape
 
 - [x] No implementation detail: no language, framework, storage, API, or file names. The room kinds and the desk kinds are closed lists of categories, not models; the owner picks the look from a mockup page (A9). The lead room measurement of A13 is in scene units, with no code names.
 - [x] Focused on user value and business need, readable by a non-technical stakeholder.
-- [x] Sections that do not apply are removed, not left as "N/A," except User experience. Clarifications and Deviations are present and empty, as the contract keeps them until a later run or execution fills them.
+- [x] Sections that do not apply are removed, not left as "N/A," except User experience. Clarifications holds the living spec split decided at approval (option A); Deviations is present and empty until the plan records one (A7).
 - [x] Every `FR-###` uses an EARS pattern with `SHALL` and one observable behavior. House convention: like 0051 and the living spec, a requirement joins several `SHALL` clauses about one behavior, each clause with its own observable (see Notes).
 - [x] Every `FR-###` traces to a user story; every story has a priority reason, an independent test, and at least one scenario. The MODIFIED 0051/FR-008 traces to 0051 US1 and to US1, US2, and US3 of this change.
 - [x] Every `SC-###` meets the success-criteria rules: a count, a share, or a budget, checked from the screen, the accessibility tree, a comparison with the props hidden (A14), or the measures of the 0051 QA report. Widths are middle-region widths in CSS px.
