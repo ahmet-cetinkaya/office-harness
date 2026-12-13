@@ -28,7 +28,8 @@ Modified requirements:
 
 Changes of other capabilities that this file names:
 
-- 0002, 0012: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0012: [Directive delivery](../directive-delivery/SPEC.md)
 - 0003, 0011: [Agent panel](../agent-panel/SPEC.md)
 - 0013: [Resume all interrupted agents](../bulk-resume/SPEC.md)
 - 0019: [CLI sign-in check before a start](../cli-sign-in-check/SPEC.md)
