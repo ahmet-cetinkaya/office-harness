@@ -6,13 +6,12 @@ import { lookOf } from "../../assets/characters/character-eyes";
 import { motionTimingOf } from "../motion";
 import {
   characterPose,
-  DRIFT_LIFT_PX,
   isMoving,
   nextPoseChangeAt,
   REST_POSE,
   type CharacterPose,
 } from "./character-pose";
-import { BOB_LIFT_PX } from "./isometric-layout";
+import { BOB_LIFT_PX, DRIFT_LIFT_PX } from "./isometric-layout";
 
 const WORKING = lookOf("working");
 const WAITING = lookOf("waiting_for_input");

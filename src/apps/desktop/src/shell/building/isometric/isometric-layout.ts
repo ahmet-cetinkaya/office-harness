@@ -113,6 +113,10 @@ const DEPTH_MARGIN = 4;
 export const EMPTY_DEPTH: DepthRange = { near: 1, far: -1 };
 /** The highest a character rises in its bob, in CSS px on screen (0032/A11). */
 export const BOB_LIFT_PX = 2;
+/** How much a breathing character grows, from its base. */
+export const BREATHE_SCALE = 1.03;
+/** How far the sleep sign rises in its drift, in CSS px on screen. */
+export const DRIFT_LIFT_PX = 2;
 
 /** From the back wall to the back of the first character. */
 const BACK_GAP = 40;
@@ -201,6 +205,29 @@ export interface IsometricFloor {
   sign: FloorSign;
   view: FloorView;
   desks: IsometricDesk[];
+  /** What the overlay and the scene can use on screen, whatever the state (0064/D3). */
+  reservedPlaces: ReservedPlace[];
+}
+
+export type ReservedPlaceKind =
+  | "plate"
+  | "needs-you-sign"
+  | "selected-mark"
+  | "focus-mark"
+  | "sleep-sign"
+  | "mascot"
+  | "floor-sign"
+  | "floor-note";
+
+/**
+ * A place on screen that a prop must stay clear of: the largest place that
+ * `kind` takes in any state. `agentId` names the desk it belongs to, or is
+ * null for a place of the floor.
+ */
+export interface ReservedPlace {
+  kind: ReservedPlaceKind;
+  agentId: string | null;
+  box: ScreenBox;
 }
 
 /** Where the floor sign stands, in CSS px. */
@@ -869,6 +896,221 @@ function memberAreaOf(
   };
 }
 
+/*
+ * The sizes of the overlay, in CSS px. The components keep them as Tailwind
+ * classes (`desk.svelte`) and as a local inset (`isometric-building.svelte`);
+ * an e2e probe fails when a class and its constant drift apart (0064/OD-16).
+ */
+/** `p-1` of the desk button. */
+const DESK_BUTTON_PADDING_PX = 4;
+/** `max-w-35` and `min-w-24` of the desk button. */
+const DESK_BUTTON_MAX_WIDTH_PX = 140;
+const DESK_BUTTON_MIN_WIDTH_PX = 96;
+/** `gap-0.5` between the art and the plate. */
+const ART_PLATE_GAP_PX = 2;
+/** `h-[34px]` and `min-w-[91px]` of the plate. */
+const PLATE_HEIGHT_PX = 34;
+const PLATE_MIN_WIDTH_PX = 91;
+/** The plate fills the button's content box at the most. */
+const PLATE_MAX_WIDTH_PX =
+  DESK_BUTTON_MAX_WIDTH_PX - 2 * DESK_BUTTON_PADDING_PX;
+/** `border` and `px-2` of the plate, and `leading-4` of its lines. */
+const PLATE_BORDER_PX = 1;
+const PLATE_PADDING_X_PX = 8;
+const PLATE_LINE_HEIGHT_PX = 16;
+/** `outline-2 outline-offset-2` of the Needs you ring around the plate. */
+const NEEDS_YOU_RING_OUTSET_PX = 4;
+/** `h-5 w-5` and `-right-3` of the Needs you sign over the art. */
+const NEEDS_YOU_SIGN_SIZE_PX = 20;
+const NEEDS_YOU_SIGN_OUTSET_PX = 12;
+/** `h-3 w-3` of the selected mark in the plate. */
+const SELECTED_MARK_SIZE_PX = 12;
+/** The focus mark of `app.css`: 2 px wide, set off by 2 px. */
+const FOCUS_MARK_WIDTH_PX = 2;
+const FOCUS_MARK_OFFSET_PX = 2;
+/** `NOTE_INSET` of the building view: from the back wall's left end and from the ground. */
+const NOTE_INSET_PX = 12;
+/**
+ * The longest note text, which says that the CEO is outside the project
+ * choice (318.4 px measured), and the height of one line of it (20.1 px).
+ */
+const NOTE_LONGEST_WIDTH_PX = 320;
+const NOTE_TEXT_HEIGHT_PX = 21;
+/** The New agent button under the note, and the gap before it. */
+const NOTE_BUTTON_HEIGHT_PX = 24;
+const NOTE_BUTTON_GAP_PX = 8;
+
+function centerXOf(box: ScreenBox): number {
+  return box.left + box.width / 2;
+}
+
+function plateTopOf(art: ScreenBox): number {
+  return art.top + art.height + ART_PLATE_GAP_PX;
+}
+
+/** The plate in its widest state, with the room of its Needs you ring. */
+function plateBoxOf(art: ScreenBox): ScreenBox {
+  return {
+    left: centerXOf(art) - PLATE_MAX_WIDTH_PX / 2 - NEEDS_YOU_RING_OUTSET_PX,
+    top: plateTopOf(art) - NEEDS_YOU_RING_OUTSET_PX,
+    width: PLATE_MAX_WIDTH_PX + 2 * NEEDS_YOU_RING_OUTSET_PX,
+    height: PLATE_HEIGHT_PX + 2 * NEEDS_YOU_RING_OUTSET_PX,
+  };
+}
+
+function needsYouSignBoxOf(art: ScreenBox): ScreenBox {
+  return {
+    left:
+      art.left + art.width + NEEDS_YOU_SIGN_OUTSET_PX - NEEDS_YOU_SIGN_SIZE_PX,
+    top: art.top,
+    width: NEEDS_YOU_SIGN_SIZE_PX,
+    height: NEEDS_YOU_SIGN_SIZE_PX,
+  };
+}
+
+/** The mark stands at the left of the plate, which is as wide as its text needs. */
+function selectedMarkBoxOf(art: ScreenBox): ScreenBox {
+  const inset = PLATE_BORDER_PX + PLATE_PADDING_X_PX;
+  const widest = centerXOf(art) - PLATE_MAX_WIDTH_PX / 2 + inset;
+  const narrowest = centerXOf(art) - PLATE_MIN_WIDTH_PX / 2 + inset;
+  return {
+    left: widest,
+    top:
+      plateTopOf(art) +
+      PLATE_BORDER_PX +
+      (PLATE_LINE_HEIGHT_PX - SELECTED_MARK_SIZE_PX) / 2,
+    width: narrowest - widest + SELECTED_MARK_SIZE_PX,
+    height: SELECTED_MARK_SIZE_PX,
+  };
+}
+
+/**
+ * The four bands of the focus mark around the desk button, from the narrowest
+ * button to the widest, so that one box holds the mark at any width.
+ */
+function focusMarkBoxesOf(art: ScreenBox): ScreenBox[] {
+  const reach = FOCUS_MARK_OFFSET_PX + FOCUS_MARK_WIDTH_PX;
+  const center = centerXOf(art);
+  const widest = DESK_BUTTON_MAX_WIDTH_PX / 2;
+  const narrowest = DESK_BUTTON_MIN_WIDTH_PX / 2;
+  const buttonTop = art.top - DESK_BUTTON_PADDING_PX;
+  const buttonBottom =
+    plateTopOf(art) + PLATE_HEIGHT_PX + DESK_BUTTON_PADDING_PX;
+  const sideBand = (left: number): ScreenBox => ({
+    left,
+    top: buttonTop - reach,
+    width: widest - narrowest + FOCUS_MARK_WIDTH_PX,
+    height: buttonBottom - buttonTop + 2 * reach,
+  });
+  const crossBand = (top: number): ScreenBox => ({
+    left: center - widest - reach,
+    top,
+    width: 2 * (widest + reach),
+    height: FOCUS_MARK_WIDTH_PX,
+  });
+  return [
+    sideBand(center - widest - reach),
+    sideBand(center + narrowest + FOCUS_MARK_OFFSET_PX),
+    crossBand(buttonTop - reach),
+    crossBand(buttonBottom + FOCUS_MARK_OFFSET_PX),
+  ];
+}
+
+/** The sleep sign at rest and at the top of its drift, on a character at rest and at the top of its bob. */
+function sleepSignBoxOf(view: FloorView, home: WorldPoint): ScreenBox {
+  const quads = [0, BOB_LIFT_PX].flatMap((liftPx) =>
+    [0, DRIFT_LIFT_PX].map((signLiftPx) =>
+      sleepSignQuadAt(home, liftPx, signLiftPx),
+    ),
+  );
+  return screenBoundsOf(
+    view,
+    quads.flatMap(({ center, size }) => boxCorners(center, size)),
+  );
+}
+
+/**
+ * The mascot of every kind in every pose: each stays inside the character's
+ * box (checked in `mascots.spec.ts`), at rest and at the top of its
+ * bob, and a breath grows it from its base.
+ */
+function mascotBoxOf(view: FloorView, home: WorldPoint): ScreenBox {
+  const { center, size } = characterBoxAt(home);
+  const grown = (value: number, base: number) =>
+    base + (value - base) * BREATHE_SCALE;
+  const grownCenter = {
+    x: grown(center.x, home.x),
+    y: grown(center.y, home.y),
+    z: grown(center.z, home.z),
+  };
+  const grownSize = {
+    x: size.x * BREATHE_SCALE,
+    y: size.y * BREATHE_SCALE,
+    z: size.z * BREATHE_SCALE,
+  };
+  return screenBoundsOf(view, [
+    ...boxCorners(center, size),
+    ...boxCorners(grownCenter, grownSize),
+  ]);
+}
+
+function deskPlacesOf(view: FloorView, placed: IsometricDesk): ReservedPlace[] {
+  const { artBox, home } = placed;
+  const agentId = placed.desk.agentId;
+  return [
+    { kind: "plate", agentId, box: plateBoxOf(artBox) },
+    { kind: "needs-you-sign", agentId, box: needsYouSignBoxOf(artBox) },
+    { kind: "selected-mark", agentId, box: selectedMarkBoxOf(artBox) },
+    ...focusMarkBoxesOf(artBox).map((box): ReservedPlace => ({
+      kind: "focus-mark",
+      agentId,
+      box,
+    })),
+    { kind: "sleep-sign", agentId, box: sleepSignBoxOf(view, home) },
+    { kind: "mascot", agentId, box: mascotBoxOf(view, home) },
+  ];
+}
+
+function floorSignBoxOf(sign: FloorSign, floorTop: number): ScreenBox {
+  return {
+    left: sign.isCentered ? sign.x - sign.maxWidth / 2 : sign.x,
+    top: floorTop + sign.top,
+    width: sign.maxWidth,
+    height: sign.height,
+  };
+}
+
+/** The note at its longest text, with the button that only one note has. */
+function floorNoteBoxOf(groundTop: number, backLeft: number): ScreenBox {
+  return {
+    left: backLeft + NOTE_INSET_PX,
+    top: groundTop + NOTE_INSET_PX,
+    width: NOTE_LONGEST_WIDTH_PX,
+    height: NOTE_TEXT_HEIGHT_PX + NOTE_BUTTON_GAP_PX + NOTE_BUTTON_HEIGHT_PX,
+  };
+}
+
+/**
+ * Every place of a floor that the overlay and the scene can use, in every
+ * state. Every floor but the No team floor can show a note, and the note
+ * comes and goes with the agents and the search, so its place is kept always.
+ */
+function reservedPlacesOf(floor: IsometricFloor): ReservedPlace[] {
+  const places = floor.desks.flatMap((desk) => deskPlacesOf(floor.view, desk));
+  places.push({
+    kind: "floor-sign",
+    agentId: null,
+    box: floorSignBoxOf(floor.sign, floor.top),
+  });
+  if (floor.floor.kind === "no-team") return places;
+  places.push({
+    kind: "floor-note",
+    agentId: null,
+    box: floorNoteBoxOf(floor.groundTop, floor.backLeft),
+  });
+  return places;
+}
+
 interface PlacedFloor {
   floor: IsometricFloor;
   boxes: SceneBox[];
@@ -948,20 +1190,23 @@ function placeFloor(
     y: floorY - SLAB_HEIGHT,
     z: room.depth,
   });
+  const placedFloor: IsometricFloor = {
+    floor,
+    top,
+    height: slabFoot.y - top + CAPTION_SPACE_PX,
+    left,
+    width: plan.roomWidth,
+    isPinned,
+    groundTop: wallFoot.y,
+    backLeft: wallFoot.x,
+    sign: floorSignOf(room, view, top, leadRoom),
+    view,
+    desks,
+    reservedPlaces: [],
+  };
+  placedFloor.reservedPlaces = reservedPlacesOf(placedFloor);
   return {
-    floor: {
-      floor,
-      top,
-      height: slabFoot.y - top + CAPTION_SPACE_PX,
-      left,
-      width: plan.roomWidth,
-      isPinned,
-      groundTop: wallFoot.y,
-      backLeft: wallFoot.x,
-      sign: floorSignOf(room, view, top, leadRoom),
-      view,
-      desks,
-    },
+    floor: placedFloor,
     boxes,
     props: [...wall.props, ...ground.props],
     rows: keyRowsOf(plan, floor.lead?.agentId ?? null),

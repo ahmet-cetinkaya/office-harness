@@ -2,7 +2,7 @@
 
 import type { CharacterLook } from "../../assets/characters/character-eyes";
 import { motionTimingOf } from "../motion";
-import { BOB_LIFT_PX } from "./isometric-layout";
+import { BOB_LIFT_PX, BREATHE_SCALE, DRIFT_LIFT_PX } from "./isometric-layout";
 
 /*
  * The poses of the Flat characters' CSS motion, as pure functions of the time
@@ -15,9 +15,6 @@ const MS_PER_SECOND = 1000;
 const BREATHE_PERIOD_SECONDS = 6;
 const BLINK_PERIOD_SECONDS = 5;
 const DRIFT_PERIOD_SECONDS = 4;
-const BREATHE_SCALE = 1.03;
-/** How far the sleep sign rises in its drift, in CSS px on screen. */
-export const DRIFT_LIFT_PX = 2;
 /** The two steps of the bob and the breathe: rest, then the moved pose. */
 const HALF_STEPS = [0, 0.5] as const;
 /** The blink closes the eyes from 96 to 98 percent of its period. */

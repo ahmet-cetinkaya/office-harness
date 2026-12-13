@@ -1,0 +1,6022 @@
+{
+  "empty 336 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "empty 336 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "empty 520 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "empty 520 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "empty 791 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "empty 791 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "empty 1128 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "empty 1128 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "empty 1152 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "empty 1152 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      }
+    ],
+    "desks": [],
+    "rows": [],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "ceo 336 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 132.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "ceo 336 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 132.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "ceo 520 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 224.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "ceo 520 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 224.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "ceo 791 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 360.0673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "ceo 791 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 360.0673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "ceo 1128 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 528.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "ceo 1128 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 528.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "ceo 1152 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 540.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 0
+  },
+  "ceo 1152 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 540.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]]],
+    "height": 176.7066,
+    "pinnedHeight": 176.7066
+  },
+  "lead 336 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 118.5099,
+          "isCentered": true,
+          "maxWidth": 213.0197
+        },
+        "groundTop": 242.173,
+        "backLeft": 195
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 132.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 81.2416,
+          "top": 202.0246,
+          "width": 69.6135,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "lead 336 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 118.5099,
+          "isCentered": true,
+          "maxWidth": 213.0197
+        },
+        "groundTop": 242.173,
+        "backLeft": 195
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 132.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 81.2416,
+          "top": 202.0246,
+          "width": 69.6135,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "lead 520 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 242.173,
+        "backLeft": 218
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 224.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 97.9418,
+          "top": 202.0246,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "lead 520 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 242.173,
+        "backLeft": 218
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 224.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 97.9418,
+          "top": 202.0246,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "lead 791 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 242.173,
+        "backLeft": 251.875
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 360.0673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 122.5384,
+          "top": 202.0246,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "lead 791 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 242.173,
+        "backLeft": 251.875
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 360.0673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 122.5384,
+          "top": 202.0246,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "lead 1128 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 242.173,
+        "backLeft": 294
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 528.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 153.1252,
+          "top": 202.0246,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "lead 1128 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 242.173,
+        "backLeft": 294
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 528.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 153.1252,
+          "top": 202.0246,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "lead 1152 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 242.173,
+        "backLeft": 297
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 540.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 155.3035,
+          "top": 202.0246,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "lead 1152 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      },
+      {
+        "id": "team-0",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 242.173,
+        "backLeft": 297
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 540.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 155.3035,
+          "top": 202.0246,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-0"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "team 336 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 118.5099,
+          "isCentered": true,
+          "maxWidth": 213.0197
+        },
+        "groundTop": 242.173,
+        "backLeft": 195
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 132.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 81.2416,
+          "top": 202.0246,
+          "width": 69.6135,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "team 336 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 118.5099,
+          "isCentered": true,
+          "maxWidth": 213.0197
+        },
+        "groundTop": 242.173,
+        "backLeft": 195
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 132.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 81.2416,
+          "top": 202.0246,
+          "width": 69.6135,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "team 520 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 242.173,
+        "backLeft": 218
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 224.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 97.9418,
+          "top": 202.0246,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "team 520 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 242.173,
+        "backLeft": 218
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 224.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 97.9418,
+          "top": 202.0246,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "team 791 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 242.173,
+        "backLeft": 251.875
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 360.0673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 122.5384,
+          "top": 202.0246,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "team 791 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 242.173,
+        "backLeft": 251.875
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 360.0673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 122.5384,
+          "top": 202.0246,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "team 1128 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 242.173,
+        "backLeft": 294
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 528.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 153.1252,
+          "top": 202.0246,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "team 1128 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 242.173,
+        "backLeft": 294
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 528.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 153.1252,
+          "top": 202.0246,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "team 1152 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 242.173,
+        "backLeft": 297
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 540.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 155.3035,
+          "top": 202.0246,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 0
+  },
+  "team 1152 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 176.7066,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      },
+      {
+        "id": "team-7",
+        "top": 196.7066,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 242.173,
+        "backLeft": 297
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 540.5673,
+          "top": 5.4438,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "lead-7",
+        "artBox": {
+          "left": 155.3035,
+          "top": 202.0246,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -297.1372, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"]], [["lead-7"]]],
+    "height": 410.2444,
+    "pinnedHeight": 176.7066
+  },
+  "wide 336 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 707.625,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      },
+      {
+        "id": "team-13",
+        "top": 727.625,
+        "height": 213.5378,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 118.5099,
+          "isCentered": true,
+          "maxWidth": 213.0197
+        },
+        "groundTop": 773.0914,
+        "backLeft": 195
+      },
+      {
+        "id": "no-team",
+        "top": 961.1628,
+        "height": 354.8407,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 1006.6291,
+        "backLeft": 46.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 135.8845,
+          "top": 5.0427,
+          "width": 64.2311,
+          "height": 73.2111
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 84.1084,
+          "top": 149.5412,
+          "width": 69.2565,
+          "height": 78.936
+        },
+        "home": { "x": 108, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 77.247,
+          "top": 317.5641,
+          "width": 74.9357,
+          "height": 85.6308
+        },
+        "home": { "x": 108, "y": -70, "z": 745 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 69.1633,
+          "top": 515.365,
+          "width": 81.6294,
+          "height": 93.5641
+        },
+        "home": { "x": 108, "y": -70, "z": 1097 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 81.2416,
+          "top": 732.943,
+          "width": 69.6135,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -910.189, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 88.0845,
+          "top": 966.3027,
+          "width": 66.151,
+          "height": 74.7576
+        },
+        "home": { "x": 108, "y": -1179.8552, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 72.7947,
+          "top": 1129.7388,
+          "width": 78.8822,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1179.8552, "z": 393 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"], ["t1"], ["t2"]],
+      [["lead-13"]],
+      [["n0"], ["n1"]]
+    ],
+    "height": 1316.0035,
+    "pinnedHeight": 0
+  },
+  "wide 336 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 707.625,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      },
+      {
+        "id": "team-13",
+        "top": 727.625,
+        "height": 213.5378,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 118.5099,
+          "isCentered": true,
+          "maxWidth": 213.0197
+        },
+        "groundTop": 773.0914,
+        "backLeft": 195
+      },
+      {
+        "id": "no-team",
+        "top": 961.1628,
+        "height": 354.8407,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 1006.6291,
+        "backLeft": 46.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 135.8845,
+          "top": 5.0427,
+          "width": 64.2311,
+          "height": 73.2111
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 84.1084,
+          "top": 149.5412,
+          "width": 69.2565,
+          "height": 78.936
+        },
+        "home": { "x": 108, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 77.247,
+          "top": 317.5641,
+          "width": 74.9357,
+          "height": 85.6308
+        },
+        "home": { "x": 108, "y": -70, "z": 745 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 69.1633,
+          "top": 515.365,
+          "width": 81.6294,
+          "height": 93.5641
+        },
+        "home": { "x": 108, "y": -70, "z": 1097 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 81.2416,
+          "top": 732.943,
+          "width": 69.6135,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -910.189, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 88.0845,
+          "top": 966.3027,
+          "width": 66.151,
+          "height": 74.7576
+        },
+        "home": { "x": 108, "y": -1179.8552, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 72.7947,
+          "top": 1129.7388,
+          "width": 78.8822,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1179.8552, "z": 393 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"], ["t1"], ["t2"]],
+      [["lead-13"]],
+      [["n0"], ["n1"]]
+    ],
+    "height": 1316.0035,
+    "pinnedHeight": 0
+  },
+  "wide 520 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 531.3794,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      },
+      {
+        "id": "team-13",
+        "top": 551.3794,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 596.8458,
+        "backLeft": 218
+      },
+      {
+        "id": "no-team",
+        "top": 784.9172,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 830.3835,
+        "backLeft": 69.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 227.6437,
+          "top": 5.0724,
+          "width": 64.7126,
+          "height": 73.683
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 94.3466,
+          "top": 154.9585,
+          "width": 73.2583,
+          "height": 81.9413
+        },
+        "home": { "x": 108, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 258.2922,
+          "top": 154.9585,
+          "width": 71.7262,
+          "height": 81.9413
+        },
+        "home": { "x": 300, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 74.2106,
+          "top": 341.027,
+          "width": 82.3683,
+          "height": 92.2806
+        },
+        "home": { "x": 108, "y": -70, "z": 745 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 97.9418,
+          "top": 556.6974,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -706.6781, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 96.3346,
+          "top": 790.361,
+          "width": 76.8319,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -976.3443, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 258.3127,
+          "top": 790.361,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -976.3443, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"], ["t0", "t1"], ["t2"]], [["lead-13"]], [["n0", "n1"]]],
+    "height": 961.6238,
+    "pinnedHeight": 0
+  },
+  "wide 520 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 531.3794,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      },
+      {
+        "id": "team-13",
+        "top": 551.3794,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 596.8458,
+        "backLeft": 218
+      },
+      {
+        "id": "no-team",
+        "top": 784.9172,
+        "height": 176.7066,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 830.3835,
+        "backLeft": 69.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 227.6437,
+          "top": 5.0724,
+          "width": 64.7126,
+          "height": 73.683
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 94.3466,
+          "top": 154.9585,
+          "width": 73.2583,
+          "height": 81.9413
+        },
+        "home": { "x": 108, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 258.2922,
+          "top": 154.9585,
+          "width": 71.7262,
+          "height": 81.9413
+        },
+        "home": { "x": 300, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 74.2106,
+          "top": 341.027,
+          "width": 82.3683,
+          "height": 92.2806
+        },
+        "home": { "x": 108, "y": -70, "z": 745 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 97.9418,
+          "top": 556.6974,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -706.6781, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 96.3346,
+          "top": 790.361,
+          "width": 76.8319,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -976.3443, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 258.3127,
+          "top": 790.361,
+          "width": 70.8655,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -976.3443, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"], ["t0", "t1"], ["t2"]], [["lead-13"]], [["n0", "n1"]]],
+    "height": 961.6238,
+    "pinnedHeight": 0
+  },
+  "wide 791 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      },
+      {
+        "id": "team-13",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 420.307,
+        "backLeft": 251.875
+      },
+      {
+        "id": "no-team",
+        "top": 608.3785,
+        "height": 176.7066,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 767
+        },
+        "groundTop": 653.8448,
+        "backLeft": 103.375
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 362.5936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 177.0879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 203.5, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 356.2978,
+          "top": 168.576,
+          "width": 78.4044,
+          "height": 89.5414
+        },
+        "home": { "x": 395.5, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 531.5259,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 587.5, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 122.5384,
+          "top": 380.1586,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 117.5218,
+          "top": 613.8223,
+          "width": 84.1816,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 279.5,
+          "top": 613.8223,
+          "width": 73.7673,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"], ["t0", "t1", "t2"]], [["lead-13"]], [["n0", "n1"]]],
+    "height": 785.0851,
+    "pinnedHeight": 0
+  },
+  "wide 791 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      },
+      {
+        "id": "team-13",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 420.307,
+        "backLeft": 251.875
+      },
+      {
+        "id": "no-team",
+        "top": 608.3785,
+        "height": 176.7066,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 767
+        },
+        "groundTop": 653.8448,
+        "backLeft": 103.375
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 362.5936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 177.0879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 203.5, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 356.2978,
+          "top": 168.576,
+          "width": 78.4044,
+          "height": 89.5414
+        },
+        "home": { "x": 395.5, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 531.5259,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 587.5, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 122.5384,
+          "top": 380.1586,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 117.5218,
+          "top": 613.8223,
+          "width": 84.1816,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 279.5,
+          "top": 613.8223,
+          "width": 73.7673,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"], ["t0", "t1", "t2"]], [["lead-13"]], [["n0", "n1"]]],
+    "height": 785.0851,
+    "pinnedHeight": 0
+  },
+  "wide 1128 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      },
+      {
+        "id": "team-13",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 420.307,
+        "backLeft": 294
+      },
+      {
+        "id": "no-team",
+        "top": 608.3785,
+        "height": 176.7066,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 1104
+        },
+        "groundTop": 653.8448,
+        "backLeft": 145.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 531.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 345.5879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 372, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 524.7978,
+          "top": 168.576,
+          "width": 78.4044,
+          "height": 89.5414
+        },
+        "home": { "x": 564, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 700.0259,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 756, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 153.1252,
+          "top": 380.1586,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 143.8691,
+          "top": 613.8223,
+          "width": 93.3211,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 305.8473,
+          "top": 613.8223,
+          "width": 82.9069,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"], ["t0", "t1", "t2"]], [["lead-13"]], [["n0", "n1"]]],
+    "height": 785.0851,
+    "pinnedHeight": 0
+  },
+  "wide 1128 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      },
+      {
+        "id": "team-13",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 420.307,
+        "backLeft": 294
+      },
+      {
+        "id": "no-team",
+        "top": 608.3785,
+        "height": 176.7066,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 1104
+        },
+        "groundTop": 653.8448,
+        "backLeft": 145.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 531.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 345.5879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 372, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 524.7978,
+          "top": 168.576,
+          "width": 78.4044,
+          "height": 89.5414
+        },
+        "home": { "x": 564, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 700.0259,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 756, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 153.1252,
+          "top": 380.1586,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 143.8691,
+          "top": 613.8223,
+          "width": 93.3211,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 305.8473,
+          "top": 613.8223,
+          "width": 82.9069,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"], ["t0", "t1", "t2"]], [["lead-13"]], [["n0", "n1"]]],
+    "height": 785.0851,
+    "pinnedHeight": 0
+  },
+  "wide 1152 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      },
+      {
+        "id": "team-13",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 420.307,
+        "backLeft": 297
+      },
+      {
+        "id": "no-team",
+        "top": 608.3785,
+        "height": 176.7066,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 1128
+        },
+        "groundTop": 653.8448,
+        "backLeft": 148.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 543.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 357.5879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 384, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 536.7978,
+          "top": 168.576,
+          "width": 78.4044,
+          "height": 89.5414
+        },
+        "home": { "x": 576, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 712.0259,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 768, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 155.3035,
+          "top": 380.1586,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 145.7455,
+          "top": 613.8223,
+          "width": 93.972,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 307.7236,
+          "top": 613.8223,
+          "width": 83.5578,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"], ["t0", "t1", "t2"]], [["lead-13"]], [["n0", "n1"]]],
+    "height": 785.0851,
+    "pinnedHeight": 0
+  },
+  "wide 1152 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      },
+      {
+        "id": "team-13",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 420.307,
+        "backLeft": 297
+      },
+      {
+        "id": "no-team",
+        "top": 608.3785,
+        "height": 176.7066,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 1128
+        },
+        "groundTop": 653.8448,
+        "backLeft": 148.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 543.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 357.5879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 384, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t1",
+        "artBox": {
+          "left": 536.7978,
+          "top": 168.576,
+          "width": 78.4044,
+          "height": 89.5414
+        },
+        "home": { "x": 576, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "t2",
+        "artBox": {
+          "left": 712.0259,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 768, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-13",
+        "artBox": {
+          "left": 155.3035,
+          "top": 380.1586,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 145.7455,
+          "top": 613.8223,
+          "width": 93.972,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 307.7236,
+          "top": 613.8223,
+          "width": 83.5578,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      }
+    ],
+    "rows": [[["ceo"], ["t0", "t1", "t2"]], [["lead-13"]], [["n0", "n1"]]],
+    "height": 785.0851,
+    "pinnedHeight": 0
+  },
+  "teams 336 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 354.8407,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 119.2502,
+          "isCentered": true,
+          "maxWidth": 214.5003
+        },
+        "groundTop": 420.307,
+        "backLeft": 195
+      },
+      {
+        "id": "team-3",
+        "top": 749.6814,
+        "height": 354.8407,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 119.2502,
+          "isCentered": true,
+          "maxWidth": 214.5003
+        },
+        "groundTop": 795.1477,
+        "backLeft": 195
+      },
+      {
+        "id": "team-2",
+        "top": 1124.5221,
+        "height": 531.3794,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -18.0981,
+          "height": 22,
+          "x": 119.5384,
+          "isCentered": true,
+          "maxWidth": 215.0769
+        },
+        "groundTop": 1169.9885,
+        "backLeft": 195
+      },
+      {
+        "id": "team-0",
+        "top": 1675.9016,
+        "height": 707.625,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -18.1137,
+          "height": 22,
+          "x": 119.6666,
+          "isCentered": true,
+          "maxWidth": 215.3332
+        },
+        "groundTop": 1721.3679,
+        "backLeft": 195
+      },
+      {
+        "id": "no-team",
+        "top": 2403.5266,
+        "height": 883.7655,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 2448.9929,
+        "backLeft": 46.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 135.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 72.7947,
+          "top": 168.576,
+          "width": 78.8822,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 84.9506,
+          "top": 379.9806,
+          "width": 66.2261,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 72.7947,
+          "top": 543.4167,
+          "width": 78.8822,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -502.8288, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 84.9506,
+          "top": 754.8213,
+          "width": 66.2261,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -935.6575, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 72.7947,
+          "top": 918.2574,
+          "width": 78.8822,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -935.6575, "z": 393 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 86.3389,
+          "top": 1129.5945,
+          "width": 64.9624,
+          "height": 73.683
+        },
+        "home": { "x": 104, "y": -1368.4863, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 80.9039,
+          "top": 1279.4806,
+          "width": 71.9769,
+          "height": 81.9413
+        },
+        "home": { "x": 108, "y": -1368.4863, "z": 393 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 70.3169,
+          "top": 1465.5491,
+          "width": 80.7596,
+          "height": 92.2806
+        },
+        "home": { "x": 108, "y": -1368.4863, "z": 745 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 86.9465,
+          "top": 1680.9443,
+          "width": 64.4101,
+          "height": 73.2111
+        },
+        "home": { "x": 104, "y": -2005.1644, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 84.1084,
+          "top": 1825.4428,
+          "width": 69.2565,
+          "height": 78.936
+        },
+        "home": { "x": 108, "y": -2005.1644, "z": 393 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 77.247,
+          "top": 1993.4656,
+          "width": 74.9357,
+          "height": 85.6308
+        },
+        "home": { "x": 108, "y": -2005.1644, "z": 745 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 69.1633,
+          "top": 2191.2665,
+          "width": 81.6294,
+          "height": 93.5641
+        },
+        "home": { "x": 108, "y": -2005.1644, "z": 1097 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 90.3332,
+          "top": 2408.5526,
+          "width": 64.075,
+          "height": 72.9459
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 85.8247,
+          "top": 2550.1578,
+          "width": 67.8015,
+          "height": 77.326
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 393 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 80.7605,
+          "top": 2709.1538,
+          "width": 71.9881,
+          "height": 82.2649
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 745 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 75.0311,
+          "top": 2888.9541,
+          "width": 76.7258,
+          "height": 87.8767
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 1097 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 68.4963,
+          "top": 3093.9276,
+          "width": 82.1311,
+          "height": 94.3087
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 1449 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3"], ["m3-0"]],
+      [["lead-3"], ["m3-0"]],
+      [["lead-2"], ["m2-0"], ["m2-1"]],
+      [["lead-0"], ["m0-0"], ["m0-1"], ["m0-2"]],
+      [["n0"], ["n1"], ["n2"], ["n3"], ["n4"]]
+    ],
+    "height": 3287.2921,
+    "pinnedHeight": 0
+  },
+  "teams 336 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 45.4663,
+        "backLeft": 46.5
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 354.8407,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 119.2502,
+          "isCentered": true,
+          "maxWidth": 214.5003
+        },
+        "groundTop": 420.307,
+        "backLeft": 195
+      },
+      {
+        "id": "team-3",
+        "top": 749.6814,
+        "height": 354.8407,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 119.2502,
+          "isCentered": true,
+          "maxWidth": 214.5003
+        },
+        "groundTop": 795.1477,
+        "backLeft": 195
+      },
+      {
+        "id": "team-2",
+        "top": 1124.5221,
+        "height": 531.3794,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -18.0981,
+          "height": 22,
+          "x": 119.5384,
+          "isCentered": true,
+          "maxWidth": 215.0769
+        },
+        "groundTop": 1169.9885,
+        "backLeft": 195
+      },
+      {
+        "id": "team-0",
+        "top": 1675.9016,
+        "height": 707.625,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": -18.1137,
+          "height": 22,
+          "x": 119.6666,
+          "isCentered": true,
+          "maxWidth": 215.3332
+        },
+        "groundTop": 1721.3679,
+        "backLeft": 195
+      },
+      {
+        "id": "no-team",
+        "top": 2403.5266,
+        "height": 883.7655,
+        "left": 0,
+        "width": 336,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 312
+        },
+        "groundTop": 2448.9929,
+        "backLeft": 46.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 135.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 168, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 72.7947,
+          "top": 168.576,
+          "width": 78.8822,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 84.9506,
+          "top": 379.9806,
+          "width": 66.2261,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 72.7947,
+          "top": 543.4167,
+          "width": 78.8822,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -502.8288, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 84.9506,
+          "top": 754.8213,
+          "width": 66.2261,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -935.6575, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 72.7947,
+          "top": 918.2574,
+          "width": 78.8822,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -935.6575, "z": 393 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 86.3389,
+          "top": 1129.5945,
+          "width": 64.9624,
+          "height": 73.683
+        },
+        "home": { "x": 104, "y": -1368.4863, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 80.9039,
+          "top": 1279.4806,
+          "width": 71.9769,
+          "height": 81.9413
+        },
+        "home": { "x": 108, "y": -1368.4863, "z": 393 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 70.3169,
+          "top": 1465.5491,
+          "width": 80.7596,
+          "height": 92.2806
+        },
+        "home": { "x": 108, "y": -1368.4863, "z": 745 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 86.9465,
+          "top": 1680.9443,
+          "width": 64.4101,
+          "height": 73.2111
+        },
+        "home": { "x": 104, "y": -2005.1644, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 84.1084,
+          "top": 1825.4428,
+          "width": 69.2565,
+          "height": 78.936
+        },
+        "home": { "x": 108, "y": -2005.1644, "z": 393 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 77.247,
+          "top": 1993.4656,
+          "width": 74.9357,
+          "height": 85.6308
+        },
+        "home": { "x": 108, "y": -2005.1644, "z": 745 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 69.1633,
+          "top": 2191.2665,
+          "width": 81.6294,
+          "height": 93.5641
+        },
+        "home": { "x": 108, "y": -2005.1644, "z": 1097 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 90.3332,
+          "top": 2408.5526,
+          "width": 64.075,
+          "height": 72.9459
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 85.8247,
+          "top": 2550.1578,
+          "width": 67.8015,
+          "height": 77.326
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 393 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 80.7605,
+          "top": 2709.1538,
+          "width": 71.9881,
+          "height": 82.2649
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 745 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 75.0311,
+          "top": 2888.9541,
+          "width": 76.7258,
+          "height": 87.8767
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 1097 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 68.4963,
+          "top": 3093.9276,
+          "width": 82.1311,
+          "height": 94.3087
+        },
+        "home": { "x": 108, "y": -2845.3534, "z": 1449 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3"], ["m3-0"]],
+      [["lead-3"], ["m3-0"]],
+      [["lead-2"], ["m2-0"], ["m2-1"]],
+      [["lead-0"], ["m0-0"], ["m0-1"], ["m0-2"]],
+      [["n0"], ["n1"], ["n2"], ["n3"], ["n4"]]
+    ],
+    "height": 3287.2921,
+    "pinnedHeight": 0
+  },
+  "teams 520 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 420.307,
+        "backLeft": 218
+      },
+      {
+        "id": "team-3",
+        "top": 608.3785,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 653.8448,
+        "backLeft": 218
+      },
+      {
+        "id": "team-2",
+        "top": 841.9162,
+        "height": 354.8407,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 141.1723,
+          "isCentered": true,
+          "maxWidth": 258.3445
+        },
+        "groundTop": 887.3825,
+        "backLeft": 218
+      },
+      {
+        "id": "team-0",
+        "top": 1216.7569,
+        "height": 354.8407,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 141.1723,
+          "isCentered": true,
+          "maxWidth": 258.3445
+        },
+        "groundTop": 1262.2233,
+        "backLeft": 218
+      },
+      {
+        "id": "no-team",
+        "top": 1591.5976,
+        "height": 531.3794,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 1637.064,
+        "backLeft": 69.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 227.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 78.9233,
+          "top": 168.576,
+          "width": 81.3244,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 97.9418,
+          "top": 380.1586,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 258.363,
+          "top": 380.1586,
+          "width": 68.752,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 97.9418,
+          "top": 613.6964,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 258.363,
+          "top": 613.6964,
+          "width": 68.752,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 104.87,
+          "top": 847.0561,
+          "width": 67.9548,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 258.433,
+          "top": 847.0561,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 300, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 78.9233,
+          "top": 1010.4922,
+          "width": 81.3244,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1042.1611, "z": 393 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 104.87,
+          "top": 1221.8969,
+          "width": 67.9548,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -1474.9899, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 258.433,
+          "top": 1221.8969,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 300, "y": -1474.9899, "z": 41 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 78.9233,
+          "top": 1385.3329,
+          "width": 81.3244,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1474.9899, "z": 393 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 258.1332,
+          "top": 1385.3329,
+          "width": 78.4044,
+          "height": 89.5414
+        },
+        "home": { "x": 300, "y": -1474.9899, "z": 393 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 110.5448,
+          "top": 1596.67,
+          "width": 65.9617,
+          "height": 73.683
+        },
+        "home": { "x": 108, "y": -1907.8186, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 258.4592,
+          "top": 1596.67,
+          "width": 64.7126,
+          "height": 73.683
+        },
+        "home": { "x": 300, "y": -1907.8186, "z": 41 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 94.3466,
+          "top": 1746.5561,
+          "width": 73.2583,
+          "height": 81.9413
+        },
+        "home": { "x": 108, "y": -1907.8186, "z": 393 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 258.2922,
+          "top": 1746.5561,
+          "width": 71.7262,
+          "height": 81.9413
+        },
+        "home": { "x": 300, "y": -1907.8186, "z": 393 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 74.2106,
+          "top": 1932.6246,
+          "width": 82.3683,
+          "height": 92.2806
+        },
+        "home": { "x": 108, "y": -1907.8186, "z": 745 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-2", "m2-0"], ["m2-1"]],
+      [
+        ["lead-0", "m0-0"],
+        ["m0-1", "m0-2"]
+      ],
+      [["n0", "n1"], ["n2", "n3"], ["n4"]]
+    ],
+    "height": 2122.9771,
+    "pinnedHeight": 0
+  },
+  "teams 520 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 45.4663,
+        "backLeft": 69.5
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 420.307,
+        "backLeft": 218
+      },
+      {
+        "id": "team-3",
+        "top": 608.3785,
+        "height": 213.5378,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 139.3678,
+          "isCentered": true,
+          "maxWidth": 254.7355
+        },
+        "groundTop": 653.8448,
+        "backLeft": 218
+      },
+      {
+        "id": "team-2",
+        "top": 841.9162,
+        "height": 354.8407,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 141.1723,
+          "isCentered": true,
+          "maxWidth": 258.3445
+        },
+        "groundTop": 887.3825,
+        "backLeft": 218
+      },
+      {
+        "id": "team-0",
+        "top": 1216.7569,
+        "height": 354.8407,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 141.1723,
+          "isCentered": true,
+          "maxWidth": 258.3445
+        },
+        "groundTop": 1262.2233,
+        "backLeft": 218
+      },
+      {
+        "id": "no-team",
+        "top": 1591.5976,
+        "height": 531.3794,
+        "left": 0,
+        "width": 520,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 496
+        },
+        "groundTop": 1637.064,
+        "backLeft": 69.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 227.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 260, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 78.9233,
+          "top": 168.576,
+          "width": 81.3244,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 97.9418,
+          "top": 380.1586,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 258.363,
+          "top": 380.1586,
+          "width": 68.752,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 97.9418,
+          "top": 613.6964,
+          "width": 73.2161,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 258.363,
+          "top": 613.6964,
+          "width": 68.752,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 104.87,
+          "top": 847.0561,
+          "width": 67.9548,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 258.433,
+          "top": 847.0561,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 300, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 78.9233,
+          "top": 1010.4922,
+          "width": 81.3244,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1042.1611, "z": 393 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 104.87,
+          "top": 1221.8969,
+          "width": 67.9548,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -1474.9899, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 258.433,
+          "top": 1221.8969,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 300, "y": -1474.9899, "z": 41 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 78.9233,
+          "top": 1385.3329,
+          "width": 81.3244,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1474.9899, "z": 393 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 258.1332,
+          "top": 1385.3329,
+          "width": 78.4044,
+          "height": 89.5414
+        },
+        "home": { "x": 300, "y": -1474.9899, "z": 393 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 110.5448,
+          "top": 1596.67,
+          "width": 65.9617,
+          "height": 73.683
+        },
+        "home": { "x": 108, "y": -1907.8186, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 258.4592,
+          "top": 1596.67,
+          "width": 64.7126,
+          "height": 73.683
+        },
+        "home": { "x": 300, "y": -1907.8186, "z": 41 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 94.3466,
+          "top": 1746.5561,
+          "width": 73.2583,
+          "height": 81.9413
+        },
+        "home": { "x": 108, "y": -1907.8186, "z": 393 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 258.2922,
+          "top": 1746.5561,
+          "width": 71.7262,
+          "height": 81.9413
+        },
+        "home": { "x": 300, "y": -1907.8186, "z": 393 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 74.2106,
+          "top": 1932.6246,
+          "width": 82.3683,
+          "height": 92.2806
+        },
+        "home": { "x": 108, "y": -1907.8186, "z": 745 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-2", "m2-0"], ["m2-1"]],
+      [
+        ["lead-0", "m0-0"],
+        ["m0-1", "m0-2"]
+      ],
+      [["n0", "n1"], ["n2", "n3"], ["n4"]]
+    ],
+    "height": 2122.9771,
+    "pinnedHeight": 0
+  },
+  "teams 791 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 420.307,
+        "backLeft": 251.875
+      },
+      {
+        "id": "team-3",
+        "top": 608.3785,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 653.8448,
+        "backLeft": 251.875
+      },
+      {
+        "id": "team-2",
+        "top": 841.9162,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 887.3825,
+        "backLeft": 251.875
+      },
+      {
+        "id": "team-0",
+        "top": 1075.454,
+        "height": 354.8407,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 173.4597,
+          "isCentered": true,
+          "maxWidth": 322.9194
+        },
+        "groundTop": 1120.9203,
+        "backLeft": 251.875
+      },
+      {
+        "id": "no-team",
+        "top": 1450.2947,
+        "height": 354.8407,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 767
+        },
+        "groundTop": 1495.761,
+        "backLeft": 103.375
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 362.5936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 177.0879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 203.5, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 122.5384,
+          "top": 380.1586,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 282.9596,
+          "top": 380.1586,
+          "width": 70.847,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 122.5384,
+          "top": 613.6964,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 282.9596,
+          "top": 613.6964,
+          "width": 70.847,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 122.5384,
+          "top": 847.2341,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 282.9596,
+          "top": 847.2341,
+          "width": 70.847,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 437.9727,
+          "top": 847.2341,
+          "width": 70.8861,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 134.2078,
+          "top": 1080.5939,
+          "width": 70.5008,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 287.7708,
+          "top": 1080.5939,
+          "width": 66.818,
+          "height": 74.7576
+        },
+        "home": { "x": 300, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 437.1759,
+          "top": 1080.5939,
+          "width": 66.8368,
+          "height": 74.7576
+        },
+        "home": { "x": 492, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 87.9496,
+          "top": 1244.0299,
+          "width": 84.9214,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1311.8273, "z": 393 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 137.3417,
+          "top": 1455.4346,
+          "width": 70.4257,
+          "height": 74.7576
+        },
+        "home": { "x": 108, "y": -1744.656, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 287.7708,
+          "top": 1455.4346,
+          "width": 66.818,
+          "height": 74.7576
+        },
+        "home": { "x": 300, "y": -1744.656, "z": 41 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 437.1759,
+          "top": 1455.4346,
+          "width": 66.8368,
+          "height": 74.7576
+        },
+        "home": { "x": 492, "y": -1744.656, "z": 41 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 87.9496,
+          "top": 1618.8707,
+          "width": 84.9214,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1744.656, "z": 393 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 267.1595,
+          "top": 1618.8707,
+          "width": 79.8246,
+          "height": 89.5414
+        },
+        "home": { "x": 300, "y": -1744.656, "z": 393 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-2", "m2-0", "m2-1"]],
+      [["lead-0", "m0-0", "m0-1"], ["m0-2"]],
+      [
+        ["n0", "n1", "n2"],
+        ["n3", "n4"]
+      ]
+    ],
+    "height": 1805.1354,
+    "pinnedHeight": 0
+  },
+  "teams 791 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 95.5,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 107.5,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 175
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 420.307,
+        "backLeft": 251.875
+      },
+      {
+        "id": "team-3",
+        "top": 608.3785,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 653.8448,
+        "backLeft": 251.875
+      },
+      {
+        "id": "team-2",
+        "top": 841.9162,
+        "height": 213.5378,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 170.0878,
+          "isCentered": true,
+          "maxWidth": 316.1757
+        },
+        "groundTop": 887.3825,
+        "backLeft": 251.875
+      },
+      {
+        "id": "team-0",
+        "top": 1075.454,
+        "height": 354.8407,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": -18.063,
+          "height": 22,
+          "x": 173.4597,
+          "isCentered": true,
+          "maxWidth": 322.9194
+        },
+        "groundTop": 1120.9203,
+        "backLeft": 251.875
+      },
+      {
+        "id": "no-team",
+        "top": 1450.2947,
+        "height": 354.8407,
+        "left": 0,
+        "width": 791,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 767
+        },
+        "groundTop": 1495.761,
+        "backLeft": 103.375
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 362.5936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 395.5, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 177.0879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 203.5, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 122.5384,
+          "top": 380.1586,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 282.9596,
+          "top": 380.1586,
+          "width": 70.847,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 122.5384,
+          "top": 613.6964,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 282.9596,
+          "top": 613.6964,
+          "width": 70.847,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 122.5384,
+          "top": 847.2341,
+          "width": 78.5222,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 282.9596,
+          "top": 847.2341,
+          "width": 70.847,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 437.9727,
+          "top": 847.2341,
+          "width": 70.8861,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 134.2078,
+          "top": 1080.5939,
+          "width": 70.5008,
+          "height": 74.7576
+        },
+        "home": { "x": 104, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 287.7708,
+          "top": 1080.5939,
+          "width": 66.818,
+          "height": 74.7576
+        },
+        "home": { "x": 300, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 437.1759,
+          "top": 1080.5939,
+          "width": 66.8368,
+          "height": 74.7576
+        },
+        "home": { "x": 492, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 87.9496,
+          "top": 1244.0299,
+          "width": 84.9214,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1311.8273, "z": 393 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 137.3417,
+          "top": 1455.4346,
+          "width": 70.4257,
+          "height": 74.7576
+        },
+        "home": { "x": 108, "y": -1744.656, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 287.7708,
+          "top": 1455.4346,
+          "width": 66.818,
+          "height": 74.7576
+        },
+        "home": { "x": 300, "y": -1744.656, "z": 41 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 437.1759,
+          "top": 1455.4346,
+          "width": 66.8368,
+          "height": 74.7576
+        },
+        "home": { "x": 492, "y": -1744.656, "z": 41 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 87.9496,
+          "top": 1618.8707,
+          "width": 84.9214,
+          "height": 89.5414
+        },
+        "home": { "x": 108, "y": -1744.656, "z": 393 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 267.1595,
+          "top": 1618.8707,
+          "width": 79.8246,
+          "height": 89.5414
+        },
+        "home": { "x": 300, "y": -1744.656, "z": 393 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-2", "m2-0", "m2-1"]],
+      [["lead-0", "m0-0", "m0-1"], ["m0-2"]],
+      [
+        ["n0", "n1", "n2"],
+        ["n3", "n4"]
+      ]
+    ],
+    "height": 1805.1354,
+    "pinnedHeight": 0
+  },
+  "teams 1128 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 420.307,
+        "backLeft": 294
+      },
+      {
+        "id": "team-3",
+        "top": 608.3785,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 653.8448,
+        "backLeft": 294
+      },
+      {
+        "id": "team-2",
+        "top": 841.9162,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 887.3825,
+        "backLeft": 294
+      },
+      {
+        "id": "team-0",
+        "top": 1075.454,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 1120.9203,
+        "backLeft": 294
+      },
+      {
+        "id": "no-team",
+        "top": 1308.9917,
+        "height": 176.7066,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 1104
+        },
+        "groundTop": 1354.458,
+        "backLeft": 145.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 531.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 345.5879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 372, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 153.1252,
+          "top": 380.1586,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 313.5465,
+          "top": 380.1586,
+          "width": 77.4454,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 153.1252,
+          "top": 613.6964,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 313.5465,
+          "top": 613.6964,
+          "width": 77.4454,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 153.1252,
+          "top": 847.2341,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 313.5465,
+          "top": 847.2341,
+          "width": 77.4454,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 470.6938,
+          "top": 847.2341,
+          "width": 69.9267,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 153.1252,
+          "top": 1080.7719,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 313.5465,
+          "top": 1080.7719,
+          "width": 77.4454,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 470.6938,
+          "top": 1080.7719,
+          "width": 69.9267,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 624.7867,
+          "top": 1080.7719,
+          "width": 71.8064,
+          "height": 77.6035
+        },
+        "home": { "x": 684, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 143.8691,
+          "top": 1314.4355,
+          "width": 93.3211,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 305.8473,
+          "top": 1314.4355,
+          "width": 82.9069,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 467.8255,
+          "top": 1314.4355,
+          "width": 72.4927,
+          "height": 79.6277
+        },
+        "home": { "x": 492, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 625.5729,
+          "top": 1314.4355,
+          "width": 75.0962,
+          "height": 79.6277
+        },
+        "home": { "x": 684, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 777.1368,
+          "top": 1314.4355,
+          "width": 85.5105,
+          "height": 79.6277
+        },
+        "home": { "x": 876, "y": -1581.4934, "z": 41 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-2", "m2-0", "m2-1"]],
+      [["lead-0", "m0-0", "m0-1", "m0-2"]],
+      [["n0", "n1", "n2", "n3", "n4"]]
+    ],
+    "height": 1485.6983,
+    "pinnedHeight": 0
+  },
+  "teams 1128 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 264,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 276,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 343.5
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 420.307,
+        "backLeft": 294
+      },
+      {
+        "id": "team-3",
+        "top": 608.3785,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 653.8448,
+        "backLeft": 294
+      },
+      {
+        "id": "team-2",
+        "top": 841.9162,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 887.3825,
+        "backLeft": 294
+      },
+      {
+        "id": "team-0",
+        "top": 1075.454,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 208.2896,
+          "isCentered": true,
+          "maxWidth": 392.5791
+        },
+        "groundTop": 1120.9203,
+        "backLeft": 294
+      },
+      {
+        "id": "no-team",
+        "top": 1308.9917,
+        "height": 176.7066,
+        "left": 0,
+        "width": 1128,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 1104
+        },
+        "groundTop": 1354.458,
+        "backLeft": 145.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 531.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 564, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 345.5879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 372, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 153.1252,
+          "top": 380.1586,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 313.5465,
+          "top": 380.1586,
+          "width": 77.4454,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 153.1252,
+          "top": 613.6964,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 313.5465,
+          "top": 613.6964,
+          "width": 77.4454,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 153.1252,
+          "top": 847.2341,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 313.5465,
+          "top": 847.2341,
+          "width": 77.4454,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 470.6938,
+          "top": 847.2341,
+          "width": 69.9267,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 153.1252,
+          "top": 1080.7719,
+          "width": 85.1206,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 313.5465,
+          "top": 1080.7719,
+          "width": 77.4454,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 470.6938,
+          "top": 1080.7719,
+          "width": 69.9267,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 624.7867,
+          "top": 1080.7719,
+          "width": 71.8064,
+          "height": 77.6035
+        },
+        "home": { "x": 684, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 143.8691,
+          "top": 1314.4355,
+          "width": 93.3211,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 305.8473,
+          "top": 1314.4355,
+          "width": 82.9069,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 467.8255,
+          "top": 1314.4355,
+          "width": 72.4927,
+          "height": 79.6277
+        },
+        "home": { "x": 492, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 625.5729,
+          "top": 1314.4355,
+          "width": 75.0962,
+          "height": 79.6277
+        },
+        "home": { "x": 684, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 777.1368,
+          "top": 1314.4355,
+          "width": 85.5105,
+          "height": 79.6277
+        },
+        "home": { "x": 876, "y": -1581.4934, "z": 41 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-2", "m2-0", "m2-1"]],
+      [["lead-0", "m0-0", "m0-1", "m0-2"]],
+      [["n0", "n1", "n2", "n3", "n4"]]
+    ],
+    "height": 1485.6983,
+    "pinnedHeight": 0
+  },
+  "teams 1152 603": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 420.307,
+        "backLeft": 297
+      },
+      {
+        "id": "team-3",
+        "top": 608.3785,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 653.8448,
+        "backLeft": 297
+      },
+      {
+        "id": "team-2",
+        "top": 841.9162,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 887.3825,
+        "backLeft": 297
+      },
+      {
+        "id": "team-0",
+        "top": 1075.454,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 1120.9203,
+        "backLeft": 297
+      },
+      {
+        "id": "no-team",
+        "top": 1308.9917,
+        "height": 176.7066,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 1128
+        },
+        "groundTop": 1354.458,
+        "backLeft": 148.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 543.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 357.5879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 384, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 155.3035,
+          "top": 380.1586,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 315.7247,
+          "top": 380.1586,
+          "width": 77.9153,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 155.3035,
+          "top": 613.6964,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 315.7247,
+          "top": 613.6964,
+          "width": 77.9153,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 155.3035,
+          "top": 847.2341,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 315.7247,
+          "top": 847.2341,
+          "width": 77.9153,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 472.8721,
+          "top": 847.2341,
+          "width": 70.3967,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 155.3035,
+          "top": 1080.7719,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 315.7247,
+          "top": 1080.7719,
+          "width": 77.9153,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 472.8721,
+          "top": 1080.7719,
+          "width": 70.3967,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 627.4349,
+          "top": 1080.7719,
+          "width": 71.3365,
+          "height": 77.6035
+        },
+        "home": { "x": 684, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 145.7455,
+          "top": 1314.4355,
+          "width": 93.972,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 307.7236,
+          "top": 1314.4355,
+          "width": 83.5578,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 469.7018,
+          "top": 1314.4355,
+          "width": 73.1436,
+          "height": 79.6277
+        },
+        "home": { "x": 492, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 628.1001,
+          "top": 1314.4355,
+          "width": 74.4453,
+          "height": 79.6277
+        },
+        "home": { "x": 684, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 779.6641,
+          "top": 1314.4355,
+          "width": 84.8596,
+          "height": 79.6277
+        },
+        "home": { "x": 876, "y": -1581.4934, "z": 41 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-2", "m2-0", "m2-1"]],
+      [["lead-0", "m0-0", "m0-1", "m0-2"]],
+      [["n0", "n1", "n2", "n3", "n4"]]
+    ],
+    "height": 1485.6983,
+    "pinnedHeight": 0
+  },
+  "teams 1152 604": {
+    "floors": [
+      {
+        "id": "ceo",
+        "top": 0,
+        "height": 354.8407,
+        "left": 276,
+        "width": 600,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 288,
+          "isCentered": false,
+          "maxWidth": 576
+        },
+        "groundTop": 45.4663,
+        "backLeft": 355.5
+      },
+      {
+        "id": "team-3",
+        "top": 374.8407,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 420.307,
+        "backLeft": 297
+      },
+      {
+        "id": "team-3",
+        "top": 608.3785,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 653.8448,
+        "backLeft": 297
+      },
+      {
+        "id": "team-2",
+        "top": 841.9162,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 887.3825,
+        "backLeft": 297
+      },
+      {
+        "id": "team-0",
+        "top": 1075.454,
+        "height": 213.5378,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": -17.9729,
+          "height": 22,
+          "x": 211.0102,
+          "isCentered": true,
+          "maxWidth": 398.0203
+        },
+        "groundTop": 1120.9203,
+        "backLeft": 297
+      },
+      {
+        "id": "no-team",
+        "top": 1308.9917,
+        "height": 176.7066,
+        "left": 0,
+        "width": 1152,
+        "sign": {
+          "top": 12,
+          "height": 22,
+          "x": 12,
+          "isCentered": false,
+          "maxWidth": 1128
+        },
+        "groundTop": 1354.458,
+        "backLeft": 148.5
+      }
+    ],
+    "desks": [
+      {
+        "agentId": "ceo",
+        "artBox": {
+          "left": 543.0936,
+          "top": 5.1399,
+          "width": 65.8127,
+          "height": 74.7576
+        },
+        "home": { "x": 576, "y": -70, "z": 41 }
+      },
+      {
+        "agentId": "t0",
+        "artBox": {
+          "left": 357.5879,
+          "top": 168.576,
+          "width": 82.3862,
+          "height": 89.5414
+        },
+        "home": { "x": 384, "y": -70, "z": 393 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 155.3035,
+          "top": 380.1586,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 315.7247,
+          "top": 380.1586,
+          "width": 77.9153,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -502.8288, "z": 41 }
+      },
+      {
+        "agentId": "lead-3",
+        "artBox": {
+          "left": 155.3035,
+          "top": 613.6964,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "m3-0",
+        "artBox": {
+          "left": 315.7247,
+          "top": 613.6964,
+          "width": 77.9153,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -772.4949, "z": 41 }
+      },
+      {
+        "agentId": "lead-2",
+        "artBox": {
+          "left": 155.3035,
+          "top": 847.2341,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-0",
+        "artBox": {
+          "left": 315.7247,
+          "top": 847.2341,
+          "width": 77.9153,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "m2-1",
+        "artBox": {
+          "left": 472.8721,
+          "top": 847.2341,
+          "width": 70.3967,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1042.1611, "z": 41 }
+      },
+      {
+        "agentId": "lead-0",
+        "artBox": {
+          "left": 155.3035,
+          "top": 1080.7719,
+          "width": 85.5905,
+          "height": 77.6035
+        },
+        "home": { "x": 104, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-0",
+        "artBox": {
+          "left": 315.7247,
+          "top": 1080.7719,
+          "width": 77.9153,
+          "height": 77.6035
+        },
+        "home": { "x": 300, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-1",
+        "artBox": {
+          "left": 472.8721,
+          "top": 1080.7719,
+          "width": 70.3967,
+          "height": 77.6035
+        },
+        "home": { "x": 492, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "m0-2",
+        "artBox": {
+          "left": 627.4349,
+          "top": 1080.7719,
+          "width": 71.3365,
+          "height": 77.6035
+        },
+        "home": { "x": 684, "y": -1311.8273, "z": 41 }
+      },
+      {
+        "agentId": "n0",
+        "artBox": {
+          "left": 145.7455,
+          "top": 1314.4355,
+          "width": 93.972,
+          "height": 79.6277
+        },
+        "home": { "x": 108, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n1",
+        "artBox": {
+          "left": 307.7236,
+          "top": 1314.4355,
+          "width": 83.5578,
+          "height": 79.6277
+        },
+        "home": { "x": 300, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n2",
+        "artBox": {
+          "left": 469.7018,
+          "top": 1314.4355,
+          "width": 73.1436,
+          "height": 79.6277
+        },
+        "home": { "x": 492, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n3",
+        "artBox": {
+          "left": 628.1001,
+          "top": 1314.4355,
+          "width": 74.4453,
+          "height": 79.6277
+        },
+        "home": { "x": 684, "y": -1581.4934, "z": 41 }
+      },
+      {
+        "agentId": "n4",
+        "artBox": {
+          "left": 779.6641,
+          "top": 1314.4355,
+          "width": 84.8596,
+          "height": 79.6277
+        },
+        "home": { "x": 876, "y": -1581.4934, "z": 41 }
+      }
+    ],
+    "rows": [
+      [["ceo"], ["t0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-3", "m3-0"]],
+      [["lead-2", "m2-0", "m2-1"]],
+      [["lead-0", "m0-0", "m0-1", "m0-2"]],
+      [["n0", "n1", "n2", "n3", "n4"]]
+    ],
+    "height": 1485.6983,
+    "pinnedHeight": 0
+  }
+}

@@ -110,7 +110,7 @@ margin-end:0 and side-wall:0: z 140, 228, 316, 404 (88 units apart; the first st
 
 ### Reserved places (judgement)
 
-Measured from the real overlay: plate 132 wide (max 140 by CSS), 34 high, gap 2; floor note 319 wide, 20 high plus a 24 button and 8 gap, inset 12 (shown on CEO floors and team floors with at most 1 desk only); focus ring 2 px with 2 px offset; Needs you sign 20 px at 12 px right; sleep sign lift 2. The mascot place includes the breathing scale 1.03 and the 2 px bob. Plant and hill obstacles of 0051 are kept.
+Measured from the real overlay: plate 132 wide (max 140 by CSS), 34 high, gap 2; floor note 319 wide, 20 high plus a 24 button and 8 gap, inset 12 (shown on the CEO floor and on a team floor without members, which can hold a lead and any number of temps, so T4 keeps its place on every floor but the No team floor); focus ring 2 px with 2 px offset; Needs you sign 20 px at 12 px right; sleep sign lift 2. The mascot place includes the breathing scale 1.03 and the 2 px bob. Plant and hill obstacles of 0051 are kept.
 
 ## R2: SC-006 baseline (props hidden)
 
