@@ -499,6 +499,24 @@ office-harnessd agent-call agent.create '{"name":"docs","command":"claude","role
 
 An agent also creates, starts, and stops agents below it, starts new tasks on them, and sends them directives; the protocol contract lists the request shapes. Every other request type is refused, and the refusal names the rule: an agent may only create, start, stop, give new tasks to, send directives to, and read the state of its own descendants, send reports to its parent or the person, and read the secrets that you granted to it. A CEO or a team lead agent may also read and change the board (see [The board for agents](#the-board-for-agents)) and the schedules of its own subtree (see [Schedules made by agents](#schedules-made-by-agents)).
 
+A parent agent sends a directive with `directive.send` and the fields `target_agent_id` and `text`. With `task_name`, `task_id`, or both, the directive is a task directive: the target's CLI starts a new session for the task, and the office types the task there. The task name has 1 to 80 printable characters on one line, with no leading or trailing space. The task id has 1 to 32 letters, digits, `.`, `_`, or `-`. With no task id, the office gives the next free `T-<number>`. With the id of an existing task and no task name, the office uses that task's name and reopens that task's session. A new task needs a task name, and the office alone makes a new task with an id of the form `T-<number>`. The answer adds the field `task_id` to the delivery answer:
+
+```sh
+office-harnessd agent-call directive.send '{"target_agent_id":"<agent id>","text":"fix the login test","task_name":"fix login"}'
+```
+
+```json
+{"delivery":"submitted","task_id":"T-1"}
+```
+
+The office opens the new session only when the checks of a directive hold, and then types the startup prompt of the agent and the task text as one input. A directive with no task fields goes into the session that the CLI shows, as before. Each CLI treats a task directive in its own way:
+
+- `claude` starts the session with the name `<project> <task name> <task id>` in the CLI. The CLI's own session list shows it.
+- `opencode` shows the session in its list after the first input, and the office then sets the name in the CLI.
+- `codex`, `gemini`, and any other CLI get no name from the office. The name stays in the office, and the session list of the agent shows "name not in the CLI". The new session is still a new session of the CLI. A CLI other than the four above cannot reopen a session, so its task session is listed as "cannot be reopened".
+
+A task session can be reopened with its CLI session id, never with its name. A later task directive with the same task id types into that session. If the CLI can no longer reopen it, the office opens a new session for the task and lists the earlier one as "cannot be reopened". If the run for the task does not start, the office tries once more with a new run. If that fails too, the office withdraws the directive. The action records of the sender and of the target show each of these steps.
+
 A hold or a limit can refuse these requests as well. The answer is `refused`, and its message is one of these, checked after the rules above in this order:
 
 | Message                                        | Meaning                                                                                                                                                                                                                                                                                  |

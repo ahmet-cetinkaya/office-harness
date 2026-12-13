@@ -1,6 +1,6 @@
 # Requirements checklist: 0052-task-sessions
 
-Spec: `specs/changes/0052-task-sessions/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-12 · Result: 16 of 16 items pass (after two review rounds and one quality gate). 0 `[NEEDS CLARIFICATION]` markers: the owner answered Q1 to Q6 (Clarifications). A search checked every qualified id that SPEC.md cites against the living specs on this branch: 0 are missing.
+Spec: `specs/changes/archive/0052-task-sessions/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-12 · Result: 16 of 16 items pass (after two review rounds and one quality gate). 0 `[NEEDS CLARIFICATION]` markers: the owner answered Q1 to Q6 (Clarifications). A search checked every qualified id that SPEC.md cites against the living specs on this branch: 0 are missing.
 
 ## Checklist
 
