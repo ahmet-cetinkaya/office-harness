@@ -109,7 +109,7 @@ fn open_runs_fail_at_a_start_with_the_server_stopped_reason() {
     let done = book
         .open(&new_run(Some(outcome(RunResult::Submitted))))
         .expect("done");
-    assert_eq!(book.fail_open_runs(), Ok(1));
+    assert_eq!(book.fail_open_runs_except(&[]), Ok(1));
     let failed = store
         .get_run(open)
         .expect("get")
@@ -131,7 +131,7 @@ fn a_run_that_waited_at_a_stop_is_failed_at_the_start_and_blocks_nothing() {
         .open(&new_run(Some(outcome(RunResult::Waiting))))
         .expect("open");
     assert_eq!(book.skip_reason(schedule_id()), Ok(Some(WAITING_REASON)));
-    assert_eq!(book.fail_open_runs(), Ok(1));
+    assert_eq!(book.fail_open_runs_except(&[]), Ok(1));
     let failed = store
         .get_run(id)
         .expect("get")
@@ -188,4 +188,22 @@ fn a_temp_of_an_unknown_run_is_not_found() {
         book.note_temp(RunId(99), &temp),
         Err(ScheduleApplicationError::NotFound(_))
     ));
+}
+
+#[test]
+fn a_kept_run_is_not_failed_at_the_start_and_the_waiting_runs_are_listed() {
+    let (book, store) = book();
+    let kept = book
+        .open(&new_run(Some(outcome(RunResult::Waiting))))
+        .expect("kept");
+    let other = book
+        .open(&new_run(Some(outcome(RunResult::Waiting))))
+        .expect("other");
+    assert_eq!(book.waiting_run_ids(), Ok(vec![kept, other]));
+    assert_eq!(book.fail_open_runs_except(&[kept]), Ok(1));
+    assert_eq!(
+        store.get_run(kept).expect("get").expect("row").outcome,
+        Some(outcome(RunResult::Waiting))
+    );
+    assert_eq!(book.skip_reason(schedule_id()), Ok(Some(WAITING_REASON)));
 }

@@ -225,15 +225,21 @@ pub enum KeptChange {
     CutOff,
     /// The entry was withdrawn before its typing, for this reason.
     Withdrawn(String),
+    /// A scheduled entry whose run no longer exists was typed and submitted:
+    /// no run settles for it, so this writes the record that the settle of a
+    /// submitted run writes (0063/D10).
+    Typed,
 }
 
 impl KeptChange {
-    /// The failure text that the action record shows.
+    /// The failure text that the action record shows; a typed entry failed
+    /// at nothing, so it has none.
     #[must_use]
-    pub fn failure_text(&self) -> String {
+    pub fn failure_text(&self) -> Option<String> {
         match self {
-            Self::CutOff => "cut off: the background server ended during typing".to_owned(),
-            Self::Withdrawn(reason) => format!("withdrawn before typing: {reason}"),
+            Self::CutOff => Some("cut off: the background server ended during typing".to_owned()),
+            Self::Withdrawn(reason) => Some(format!("withdrawn before typing: {reason}")),
+            Self::Typed => None,
         }
     }
 }
@@ -293,6 +299,10 @@ pub enum ScheduledOutcome {
     Submitted,
     Unsubmitted(String),
     Withdrawn(String),
+    /// The entry could not be read at the server start, so it is never typed
+    /// (0063/FR-003). The run result is `withdrawn`; no notification of its
+    /// own goes out, because the start sends one for all lost entries.
+    LostAtStart,
     /// The person withdrew the entry from the waiting list (0058/FR-003).
     /// `text` is the text of the entry, and `objective` says it was the
     /// objective of a temp that the run created.

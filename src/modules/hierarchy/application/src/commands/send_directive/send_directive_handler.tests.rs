@@ -29,6 +29,9 @@ mod kept_entries;
 #[path = "send_directive_kept_delivery.tests.rs"]
 mod kept_delivery;
 
+#[path = "send_directive_kept_start.tests.rs"]
+mod kept_start;
+
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()

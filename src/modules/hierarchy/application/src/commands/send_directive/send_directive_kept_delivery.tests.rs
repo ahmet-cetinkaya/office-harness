@@ -59,7 +59,7 @@ fn keep(harness: &Harness, entries: Vec<WaitingDirective>, counted: Duration) {
             kept_since: None,
         })
         .collect();
-    harness.handler.restore(rows, harness.clock.wall_now());
+    harness.handler.restore(rows, harness.clock.wall_now(), &[]);
 }
 
 fn keep_directives(harness: &Harness, family: &Family, texts: &[&str]) -> Vec<WaitingDirective> {
@@ -86,7 +86,7 @@ fn withdrawn_reasons(harness: &Harness) -> Vec<String> {
         .into_iter()
         .filter_map(|(_, change)| match change {
             KeptChange::Withdrawn(reason) => Some(reason),
-            KeptChange::CutOff => None,
+            KeptChange::CutOff | KeptChange::Typed => None,
         })
         .collect()
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -70,6 +70,10 @@ const TARGET_DELETED: &str = "the target was deleted";
 /// so a target that stays down costs one tree read a second at most
 /// (0063/D5).
 const KEPT_RECHECK_PERIOD: Duration = Duration::from_secs(1);
+
+/// The run result reason and the record text of a scheduled entry whose
+/// typing the end of the server cut off (0063 contracts section 4).
+const CUT_OFF_REASON: &str = "the background server ended during typing";
 
 /// Why a waiting report left the queue: its sender sent a newer one
 /// (0015/FR-010).
@@ -184,6 +188,10 @@ pub struct SendDirectiveHandler {
     /// When the entries of each target that keeps its entries were last
     /// rechecked, on the steady clock (0063/D5).
     kept_rechecks: Mutex<HashMap<AgentId, Timestamp>>,
+    /// The runs of restored scheduled entries whose run or schedule no longer
+    /// exists, so no run settles for them; the entry writes the one record of
+    /// a typed run itself (0063/D10).
+    orphan_runs: Mutex<HashSet<i64>>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -232,6 +240,7 @@ impl SendDirectiveHandler {
             task_steps_closed: AtomicBool::new(false),
             person_changes: Mutex::new(()),
             kept_rechecks: Mutex::default(),
+            orphan_runs: Mutex::default(),
         }
     }
 
@@ -804,9 +813,47 @@ impl SendDirectiveHandler {
     }
 
     /// Puts the entries that the start step kept back into their queues
-    /// (0063/D9 step 10).
-    pub fn restore(&self, rows: Vec<KeptRow>, kept_since_default: Timestamp) {
+    /// (0063/D9 step 10). `orphan_runs` are the runs of scheduled entries
+    /// that no run settles for (0063/D10).
+    pub fn restore(&self, rows: Vec<KeptRow>, kept_since_default: Timestamp, orphan_runs: &[i64]) {
+        self.orphan_runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(orphan_runs);
         self.queue.restore(rows, kept_since_default);
+    }
+
+    /// Records an entry whose typing the end of the server cut off: the
+    /// action record shows it at the targets of its kind, the delivery of a
+    /// task directive ends as cut off, and the run of a scheduled entry
+    /// settles `unsubmitted` (0063/D9 step 5). The caller removes the row.
+    pub fn cut_off_at_start(&self, entry: &WaitingDirective) {
+        self.journal.record_kept(entry, KeptChange::CutOff);
+        if let (Some(task), Some(registry)) = (entry.origin.task(), &self.task_registry) {
+            registry.cut_off(&task.delivery_id);
+        }
+        self.settle(
+            entry,
+            ScheduledOutcome::Unsubmitted(CUT_OFF_REASON.to_owned()),
+        );
+    }
+
+    /// Withdraws the entries that the tree or a hold no longer allows, from
+    /// one read of the tree, and gives the ids of the withdrawn ones, so the
+    /// caller removes their rows (0063/D9 step 6). A tree that cannot be read
+    /// withdraws nothing: the kept recheck tries again every second.
+    pub fn withdraw_refused_at_start(&self, entries: &[WaitingDirective]) -> Vec<EntryId> {
+        let Ok(snapshot) = self.store.snapshot() else {
+            return Vec::new();
+        };
+        let mut withdrawn = Vec::new();
+        for entry in entries {
+            if let Recheck::Refused(reason) = self.recheck_against(entry, &snapshot.rows) {
+                self.withdrawn_kept(entry, &reason);
+                withdrawn.push(entry.entry_id);
+            }
+        }
+        withdrawn
     }
 
     /// Writes the counted time of every entry whose count runs; the delivery
@@ -924,6 +971,7 @@ impl SendDirectiveHandler {
         else {
             return false;
         };
+        self.take_orphan_run(*run_id);
         outcomes.settled(
             *run_id,
             ScheduledOutcome::WithdrawnByPerson {
@@ -1394,13 +1442,28 @@ impl SendDirectiveHandler {
     }
 
     /// Tells the schedule module how a scheduled entry ended; any other
-    /// entry has no run to tell.
+    /// entry has no run to tell. A restored entry that no run settles for
+    /// writes the record of a submitted run itself (0063/D10).
     fn settle(&self, directive: &WaitingDirective, outcome: ScheduledOutcome) {
-        if let (Origin::Scheduled { run_id, .. }, Some(outcomes)) =
-            (&directive.origin, &self.scheduled_outcomes)
-        {
+        let Origin::Scheduled { run_id, .. } = &directive.origin else {
+            return;
+        };
+        if self.take_orphan_run(*run_id) && outcome == ScheduledOutcome::Submitted {
+            self.journal.record_kept(directive, KeptChange::Typed);
+            return;
+        }
+        if let Some(outcomes) = &self.scheduled_outcomes {
             outcomes.settled(*run_id, outcome);
         }
+    }
+
+    /// Forgets the run of an entry that left the queue; says whether it was
+    /// one that no run settles for.
+    fn take_orphan_run(&self, run_id: i64) -> bool {
+        self.orphan_runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&run_id)
     }
 
     /// Records what went wrong with a waiting entry: a directive in the

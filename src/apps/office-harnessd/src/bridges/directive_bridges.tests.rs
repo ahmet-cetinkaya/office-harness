@@ -1928,3 +1928,35 @@ fn the_failure_texts_of_a_kept_change_are_the_words_of_the_contract() {
         assert_eq!(first.failure.as_deref(), Some(expected));
     }
 }
+
+#[test]
+fn a_typed_scheduled_entry_with_no_run_writes_the_submitted_entry_with_the_schedule_as_actor() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let schedule = ScheduleId::from_u128(77);
+    let entry = entry_of(
+        Origin::Scheduled {
+            run_id: 5,
+            objective: false,
+        },
+        Sender::Schedule(schedule),
+        "nightly",
+    );
+
+    journal_of(&recorder).record_kept(&entry, KeptChange::Typed);
+
+    let written = recorder.entries();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].actor, Actor::Schedule(schedule));
+    assert_eq!(written[0].action, AgentAction::Directive);
+    assert_eq!(written[0].failure, None);
+}
+
+#[test]
+fn a_typed_entry_of_any_other_sender_writes_nothing() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let entry = entry_of(Origin::Directive, from_agent(), "please deploy");
+
+    journal_of(&recorder).record_kept(&entry, KeptChange::Typed);
+
+    assert_eq!(recorder.entries().len(), 0);
+}

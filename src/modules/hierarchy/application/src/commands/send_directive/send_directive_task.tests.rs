@@ -20,6 +20,7 @@ pub(super) struct RecordingRegistry {
     deliveries: Mutex<Vec<(String, AgentId, AgentId)>>,
     submitted: Mutex<Vec<String>>,
     pub(super) withdrawn: Mutex<Vec<String>>,
+    pub(super) cut_off: Mutex<Vec<String>>,
 }
 
 impl RecordingRegistry {
@@ -73,6 +74,17 @@ impl TaskRegistry for RecordingRegistry {
 
     fn withdrawn(&self, delivery_id: &str) {
         locked(&self.withdrawn).push(delivery_id.to_owned());
+    }
+
+    fn cut_off(&self, delivery_id: &str) {
+        locked(&self.cut_off).push(delivery_id.to_owned());
+    }
+
+    fn is_open(&self, delivery_id: &str) -> Result<bool, String> {
+        let ended = [&self.submitted, &self.withdrawn, &self.cut_off]
+            .into_iter()
+            .any(|ends| locked(ends).iter().any(|id| id == delivery_id));
+        Ok(!ended)
     }
 }
 

@@ -26,11 +26,6 @@ const COUNT_CHECKPOINT: Duration = Duration::from_secs(30);
 /// step within 10 seconds plus one start; the cap only guards a stuck call.
 const STOP_DELIVERY_WAIT: Duration = Duration::from_secs(30);
 
-/// The reason an old stop recorded for each waiting directive. The stop keeps
-/// the entries now, so nothing produces it; the schedule bridge still skips
-/// the notice for it.
-pub const SERVER_STOPPED: &str = "the office server stopped";
-
 /// Starts the thread that types waiting directives once their target is
 /// ready and withdraws the ones that may no longer be typed. The record
 /// entries it writes reach the clients as `action.recorded`. The thread ends

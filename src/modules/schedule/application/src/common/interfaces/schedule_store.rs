@@ -108,9 +108,20 @@ pub trait ScheduleStore: Send + Sync {
 
     /// Settles every open run (no result yet) and every run that waits as
     /// `failed` with `reason`, at a server start, when the queue that held
-    /// them is gone; returns how many.
+    /// them is gone, except the runs in `keep`, whose entries the start
+    /// kept; returns how many.
     ///
     /// # Errors
     /// `Storage`.
-    fn fail_open_runs(&self, reason: &str) -> Result<usize, ScheduleApplicationError>;
+    fn fail_open_runs(
+        &self,
+        reason: &str,
+        keep: &[RunId],
+    ) -> Result<usize, ScheduleApplicationError>;
+
+    /// The ids of every run that has the result `waiting`.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn waiting_run_ids(&self) -> Result<Vec<RunId>, ScheduleApplicationError>;
 }

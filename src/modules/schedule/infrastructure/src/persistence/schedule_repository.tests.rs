@@ -340,7 +340,7 @@ fn open_and_waiting_runs_are_failed_at_a_start_and_settled_ones_stay() {
         .record_run(&run(1, 3, Some(outcome(RunResult::Waiting))))
         .expect("waiting");
 
-    assert_eq!(repository.fail_open_runs("the server stopped"), Ok(2));
+    assert_eq!(repository.fail_open_runs("the server stopped", &[]), Ok(2));
 
     let failed = repository
         .get_run(open)
@@ -362,6 +362,42 @@ fn open_and_waiting_runs_are_failed_at_a_start_and_settled_ones_stay() {
         .expect("outcome");
     assert_eq!(failed_waiting.result, RunResult::Failed);
     assert_eq!(failed_waiting.reason.as_deref(), Some("the server stopped"));
+}
+
+#[test]
+fn a_kept_waiting_run_stays_waiting_at_a_start_and_the_others_fail() {
+    let repository = memory_repository();
+    repository.save(&hourly(1, "One"), cap(50)).expect("one");
+    let kept = repository
+        .record_run(&run(1, 1, Some(outcome(RunResult::Waiting))))
+        .expect("kept");
+    let lost = repository
+        .record_run(&run(1, 2, Some(outcome(RunResult::Waiting))))
+        .expect("lost");
+    let open = repository.record_run(&run(1, 3, None)).expect("open");
+
+    assert_eq!(
+        repository.waiting_run_ids(),
+        Ok(vec![kept, lost]),
+        "only waiting runs are listed"
+    );
+    assert_eq!(
+        repository.fail_open_runs("the server stopped", &[kept]),
+        Ok(2)
+    );
+
+    let result_of = |id| {
+        repository
+            .get_run(id)
+            .expect("get")
+            .expect("row")
+            .outcome
+            .expect("outcome")
+            .result
+    };
+    assert_eq!(result_of(kept), RunResult::Waiting);
+    assert_eq!(result_of(lost), RunResult::Failed);
+    assert_eq!(result_of(open), RunResult::Failed);
 }
 
 #[test]

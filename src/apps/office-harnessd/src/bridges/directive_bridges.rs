@@ -505,6 +505,26 @@ impl DirectiveJournalBridge {
         self.record_detailed_entry(actor, target, action, failure, None);
     }
 
+    /// The `directive` entry that the settle of a submitted run writes, for a
+    /// restored scheduled entry whose run no longer exists (0063/D10).
+    fn record_typed_by_schedule(&self, entry: &WaitingDirective) {
+        let Sender::Schedule(schedule) = entry.sender else {
+            return;
+        };
+        let label = self
+            .schedule_labels
+            .as_ref()
+            .and_then(|labels| labels.get(schedule));
+        self.record_as(
+            Actor::Schedule(schedule),
+            label,
+            entry.target,
+            AgentAction::Directive,
+            None,
+            None,
+        );
+    }
+
     fn record_detailed_entry(
         &self,
         actor: AgentId,
@@ -571,7 +591,9 @@ impl DirectiveJournal for DirectiveJournalBridge {
     }
 
     fn record_kept(&self, entry: &WaitingDirective, change: KeptChange) {
-        let failure = kept_failure(entry, &change);
+        let Some(failure) = kept_failure(entry, &change) else {
+            return self.record_typed_by_schedule(entry);
+        };
         if let Sender::Schedule(schedule) = entry.sender {
             self.record_scheduled(schedule, entry.target, &entry.text, &failure);
             return;
@@ -606,13 +628,13 @@ impl DirectiveJournal for DirectiveJournalBridge {
 }
 
 /// The failure text of an office change of a kept entry, with the task of a
-/// task directive in front (contracts section 3).
-fn kept_failure(entry: &WaitingDirective, change: &KeptChange) -> String {
-    let failure = change.failure_text();
-    match entry.origin.task() {
+/// task directive in front (contracts section 3); `None` for a typed entry.
+fn kept_failure(entry: &WaitingDirective, change: &KeptChange) -> Option<String> {
+    let failure = change.failure_text()?;
+    Some(match entry.origin.task() {
         Some(task) => format!("task {}: {failure}", task.task_id),
         None => failure,
-    }
+    })
 }
 
 /// Whose action record shows a person's change to `entry` (contracts section

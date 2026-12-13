@@ -16,8 +16,9 @@ use hierarchy_application::commands::subtree::SubtreeHandler;
 use hierarchy_application::common::interfaces::{HierarchyStore, HoldStore, PlaceChangeStore};
 use hierarchy_application::common::ports::{
     AgentCreator, DirectiveJournal, DirectiveTarget, HoldClock, HoldJournal, HoldNotifier,
-    KeptStoreAlerts, PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError,
-    SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
+    KeptEntryStore, KeptStoreAlerts, PlaceChangePorts, RateLimitSource, ReportJournal,
+    SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, TaskRegistry,
+    WorktreeReport,
 };
 use hierarchy_application::{
     CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler, TreeQuery,
@@ -75,6 +76,12 @@ pub struct HierarchyServices {
     /// The agents that a bulk resume still checks; the target bridge and the
     /// resume run share it (0063/D4).
     pub resume_guard: ResumeGuard,
+    /// The table of kept waiting entries, which the start step reads before
+    /// any delivery (0063/D9).
+    pub kept_store: Arc<dyn KeptEntryStore>,
+    /// The task deliveries, which the start step settles for the kept and
+    /// the lost task directives (0063/D9).
+    pub task_registry: Arc<dyn TaskRegistry>,
 }
 
 /// One target bridge for directives and reports: both read whether the
@@ -202,6 +209,13 @@ pub fn build_hierarchy_services(
         alerts: alerts.clone(),
     };
     let task_name_checks = TaskNameChecks::new(task_stores.clone());
+    let kept_store: Arc<dyn KeptEntryStore> =
+        Arc::new(KeptEntryRepository::new(connection.handle()));
+    let task_registry: Arc<dyn TaskRegistry> = Arc::new(TaskRegistryBridge::new(
+        Arc::clone(&agent.tasks),
+        Arc::new(SystemClock),
+        alerts.clone(),
+    ));
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -218,7 +232,7 @@ pub fn build_hierarchy_services(
                 Arc::clone(&agent.task_order),
             )),
             clock: Arc::new(SteadyClock::default()),
-            kept_store: Arc::new(KeptEntryRepository::new(connection.handle())),
+            kept_store: Arc::clone(&kept_store),
             kept_alerts: Arc::new(KeptStoreAlertsBridge(alerts.clone())),
         })
         .with_hold_guard(Arc::clone(&holds))
@@ -229,11 +243,7 @@ pub fn build_hierarchy_services(
             events.clone(),
             alerts.clone(),
         )))
-        .with_task_registry(Arc::new(TaskRegistryBridge::new(
-            Arc::clone(&agent.tasks),
-            Arc::new(SystemClock),
-            alerts.clone(),
-        )))
+        .with_task_registry(Arc::clone(&task_registry))
         .with_task_opener(Arc::new(TaskSessionOpenerBridge::new(
             agent.start_task_session.clone(),
             task_stores,
@@ -271,6 +281,8 @@ pub fn build_hierarchy_services(
         scheduled_outcomes,
         task_name_checks,
         resume_guard,
+        kept_store,
+        task_registry,
     })
 }
 
