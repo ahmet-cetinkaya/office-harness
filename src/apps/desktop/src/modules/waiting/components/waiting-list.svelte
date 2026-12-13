@@ -28,6 +28,10 @@
 
   let { controller, agentId }: Props = $props();
 
+  // The id alone, not the agent object it comes from: a new object with the
+  // same id must not reload the list.
+  const listedAgentId = $derived(agentId);
+
   const AGE_REFRESH_MS = 30_000;
   const WITHDRAW_TITLE = "Withdraw this entry?";
 
@@ -68,10 +72,12 @@
         },
   );
 
-  $effect(() => controller.subscribe(agentId, (next) => (snapshot = next)));
+  $effect(() =>
+    controller.subscribe(listedAgentId, (next) => (snapshot = next)),
+  );
 
   $effect(() => {
-    void controller.load(agentId);
+    void controller.load(listedAgentId);
   });
 
   $effect(() => {
@@ -107,11 +113,15 @@
   }
 
   // Focus that leaves for the page by the person's own choice is not ours to
-  // take back; a removed control leaves while it is no longer in the page.
+  // take back. Chromium sends the focusout of a removed control while it is
+  // still in the page, so whether it was removed is known only once the
+  // removal is done.
   function forgetFocus(event: FocusEvent): void {
+    if (event.relatedTarget !== null) return;
     const origin = event.target as HTMLElement;
-    if (event.relatedTarget === null && origin.isConnected)
-      focusedAction = null;
+    queueMicrotask(() => {
+      if (origin.isConnected) focusedAction = null;
+    });
   }
 
   function lineElement(entryId: string): HTMLElement | null {
@@ -140,8 +150,10 @@
     if (document.activeElement !== document.body) return;
     const next = snapshot.entries[left.index];
     const line = next === undefined ? null : lineElement(next.entryId);
-    (line === null ? heading : actionOf(line, left.action))?.focus();
+    // It forgets the left line first: the focus call records the control it
+    // moves to.
     focusedAction = null;
+    (line === null ? heading : actionOf(line, left.action))?.focus();
   }
 
   $effect(() => {
@@ -153,7 +165,7 @@
     const entry = withdrawing;
     withdrawing = null;
     if (entry === null) return;
-    await controller.withdraw(agentId, entry);
+    await controller.withdraw(listedAgentId, entry);
     await tick();
     moveFocusFromLeftLine();
   }
@@ -162,8 +174,8 @@
     entry: WaitingEntry,
     text: string,
   ): Promise<string | null> {
-    const isSaved = await controller.edit(agentId, entry, text);
-    return isSaved ? null : controller.snapshotOf(agentId).announcement;
+    const isSaved = await controller.edit(listedAgentId, entry, text);
+    return isSaved ? null : controller.snapshotOf(listedAgentId).announcement;
   }
 </script>
 
@@ -185,7 +197,7 @@
       <Button
         variant="secondary"
         size="compact"
-        onclick={() => void controller.retry(agentId)}
+        onclick={() => void controller.retry(listedAgentId)}
       >
         {RETRY_TEXT}
       </Button>

@@ -29,7 +29,7 @@
   // entry that changed meanwhile is refused (FR-005), not overwritten.
   let editedEntry = $state<WaitingEntry | null>(null);
   const isEditing = $derived(editedEntry !== null);
-  let editButton = $state<HTMLButtonElement | null>(null);
+  let lineRoot = $state<HTMLDivElement | null>(null);
 
   const id = $props.id();
   const textId = `${id}-text`;
@@ -40,11 +40,14 @@
   async function closeEdit(): Promise<void> {
     editedEntry = null;
     await tick();
-    editButton?.focus();
+    lineRoot
+      ?.querySelector<HTMLElement>('span[data-action="edit"] > button')
+      ?.focus();
   }
 </script>
 
 <div
+  bind:this={lineRoot}
   role="group"
   aria-label={line.ariaLabel}
   class="flex flex-col gap-1 px-3 py-1.5 text-ui text-fg"
@@ -101,7 +104,6 @@
             <Button
               variant="secondary"
               size="compact"
-              bind:element={editButton}
               onclick={() => (editedEntry = entry)}
             >
               <span aria-hidden="true">{EDIT_TEXT}</span>
