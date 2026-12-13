@@ -29,6 +29,8 @@
     projectFolder: string | null;
     /** Opens a folder in the person's code editor (0043). */
     launchEditor: EditorLauncher;
+    /** The agent's own worktree, or null: only then is "Against base" offered (0062). */
+    worktree: { base: string; branch: string } | null;
   }
 
   const TABS: { id: FileViewTab; label: string }[] = [
@@ -37,8 +39,14 @@
     { id: "history", label: "History" },
   ];
 
-  let { client, agentId, onopenfile, projectFolder, launchEditor }: Props =
-    $props();
+  let {
+    client,
+    agentId,
+    onopenfile,
+    projectFolder,
+    launchEditor,
+    worktree,
+  }: Props = $props();
 
   const uid = $props.id();
   // The browser mounts for one agent, so both are first values.
@@ -47,6 +55,7 @@
     createFileViewService(client),
     agentId,
     openFile,
+    worktree !== null,
   );
   let openedAnnouncement = $state<string | null>(null);
   let openedCount = $state(0);

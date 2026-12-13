@@ -8,6 +8,7 @@ import {
   commitCountText,
   comparisonHeader,
   emptyAgainstBaseText,
+  nextChangesChoice,
   NO_COMMIT_TEXT,
   NO_SHARED_HISTORY_TEXT,
   shortCommit,
@@ -47,6 +48,27 @@ describe("choice", () => {
 
   test("the group name holds the selected value", () => {
     expect(choiceGroupName("against_base")).toBe("Changes shown: Against base");
+  });
+});
+
+describe("nextChangesChoice", () => {
+  test("Left and Right move between the two values", () => {
+    expect(nextChangesChoice("since_last_commit", "ArrowRight")).toBe(
+      "against_base",
+    );
+    expect(nextChangesChoice("against_base", "ArrowRight")).toBe(
+      "since_last_commit",
+    );
+    expect(nextChangesChoice("since_last_commit", "ArrowLeft")).toBe(
+      "against_base",
+    );
+    expect(nextChangesChoice("against_base", "ArrowLeft")).toBe(
+      "since_last_commit",
+    );
+  });
+
+  test("another key moves nothing", () => {
+    expect(nextChangesChoice("against_base", "Tab")).toBeNull();
   });
 });
 

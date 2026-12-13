@@ -17,6 +17,11 @@ export type ChangesChoice = "since_last_commit" | "against_base";
 
 export const DEFAULT_CHANGES_CHOICE: ChangesChoice = "since_last_commit";
 
+export const CHANGES_CHOICES: readonly ChangesChoice[] = [
+  "since_last_commit",
+  "against_base",
+];
+
 const CHOICE_LABELS: Record<ChangesChoice, string> = {
   since_last_commit: "Since last commit",
   against_base: "Against base",
@@ -58,6 +63,19 @@ export interface NoCommitAnswer {
 }
 
 export type BranchComparison = ComparedAnswer | StoppedAnswer | NoCommitAnswer;
+
+/** The value that Left or Right selects from the current one, or null for another key. */
+export function nextChangesChoice(
+  current: ChangesChoice,
+  key: string,
+): ChangesChoice | null {
+  const steps: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
+  const step = steps[key];
+  if (step === undefined) return null;
+  const count = CHANGES_CHOICES.length;
+  const index = CHANGES_CHOICES.indexOf(current);
+  return CHANGES_CHOICES[(index + step + count) % count];
+}
 
 /** The label of one value of the choice. */
 export function choiceLabel(choice: ChangesChoice): string {
