@@ -40,6 +40,7 @@ use crate::bridges::{
     ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
     SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
     TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge,
+    spawn_waiting_list_watch,
 };
 use crate::server::EventHub;
 
@@ -240,6 +241,7 @@ pub fn build_hierarchy_services(
         ))),
     );
     spawn_directive_delivery(&send_directive, events.clone());
+    spawn_waiting_list_watch(&send_directive, events.clone());
     let send_report = Arc::new(
         SendReportHandler::new(ReportPorts {
             store: Arc::clone(&store),

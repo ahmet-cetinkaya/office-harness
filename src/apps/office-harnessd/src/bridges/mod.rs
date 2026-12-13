@@ -57,6 +57,7 @@ mod terminal_host;
 mod terminal_launcher;
 mod typed_input;
 mod wait_tracker;
+mod waiting_list_watch;
 
 pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
 pub use agent_definition_bridge::AgentDefinitionBridge;
@@ -120,3 +121,4 @@ pub use terminal_launcher::{
     TerminalLauncher,
 };
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
+pub use waiting_list_watch::spawn_waiting_list_watch;

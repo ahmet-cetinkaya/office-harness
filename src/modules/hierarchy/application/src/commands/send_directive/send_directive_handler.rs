@@ -12,6 +12,9 @@ use hierarchy_domain::{
 use kernel::{Actor, AgentId, ScheduleId};
 
 use self::task_steps::TaskStep;
+pub use self::waiting_list::{
+    DisplaySender, EntryKind, ListedEntry, ListedReason, ListedTask, WaitingList,
+};
 use super::directive_queue::{
     DirectivePush, DirectiveQueue, EntryRefusal, Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE,
     ReportPush, ReportRoom, Sender, WaitingDirective,
@@ -972,6 +975,12 @@ impl SendDirectiveHandler {
         self.queue.waiting_count(target)
     }
 
+    /// The targets that have an entry waiting or being typed.
+    #[must_use]
+    pub fn waiting_targets(&self) -> Vec<AgentId> {
+        self.queue.targets()
+    }
+
     /// The failed start left the target stopped, which reads as gone; the
     /// one more run starts it anyway (FR-006, D9). A target that sleeps
     /// stays gone, and one that runs again waits as any target does, so the
@@ -1217,6 +1226,9 @@ impl SendDirectiveHandler {
 
 #[path = "task_steps.rs"]
 mod task_steps;
+
+#[path = "waiting_list.rs"]
+mod waiting_list;
 
 #[cfg(test)]
 #[path = "send_directive_handler.tests.rs"]

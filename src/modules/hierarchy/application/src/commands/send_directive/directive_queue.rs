@@ -140,7 +140,7 @@ pub struct WaitingDirective {
 impl WaitingDirective {
     /// A report and an end notice share the report share and the one place
     /// per sender, so the person can only withdraw them (0058/D8).
-    fn is_editable(&self) -> bool {
+    pub(super) fn is_editable(&self) -> bool {
         self.origin.report_text().is_none()
     }
 
@@ -653,13 +653,6 @@ impl DirectiveQueue {
 
     /// The entries of one target as the list shows them: the entry being
     /// typed first, then the waiting ones in order.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the waiting list of 0058 reads it in a later task"
-        )
-    )]
     #[must_use]
     pub fn entries(&self, target: AgentId) -> Vec<WaitingDirective> {
         self.locked()
@@ -671,13 +664,6 @@ impl DirectiveQueue {
     }
 
     /// The targets that have an entry waiting or being typed.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the waiting list of 0058 reads it in a later task"
-        )
-    )]
     #[must_use]
     pub fn targets(&self) -> Vec<AgentId> {
         self.locked()

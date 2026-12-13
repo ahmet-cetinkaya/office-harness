@@ -755,54 +755,56 @@ async fn the_fourth_schedule_for_one_target_in_a_minute_is_refused_with_the_limi
 
 /// A world with the agent "Ana" asleep: when it wakes, it keeps what is typed
 /// to it, and it does not fall asleep again.
-async fn world_with_asleep_ana() -> (World, String) {
+fn world_with_asleep_ana() -> Later<(World, String)> {
     world_with_asleep_ana_that_wakes_into(|records| {
         format!(
             "echo ready; stty raw echo; cat >> {}/typed-Ana",
             records.display()
         )
     })
-    .await
 }
 
 /// A world with the agent "Ana" asleep, whose CLI runs `after_wake(records)`
-/// in every session after the first.
-async fn world_with_asleep_ana_that_wakes_into(
-    after_wake: impl Fn(&Path) -> String,
-) -> (World, String) {
-    let time = FakeTime::leak(start_of_day());
-    let mut world = World::open_with(
-        FakeClis::new(),
-        ServerOptions {
-            idle_sleep_tick: TICK,
-            idle_sleep_minute: Duration::from_millis(100),
-            ..options(time)
-        },
-        time,
-    )
-    .await;
-    let records = world.records();
-    let body = format!(
-        "cd {}\nif [ ! -e first-run-done ]; then : > first-run-done; echo ready; sleep 30; fi\n{}",
-        records.display(),
-        after_wake(&records)
-    );
-    world.office.clis.add("claude", &body);
-    let agent = world
-        .client
-        .create_agent(&world.office, "Ana", "claude", None)
+/// in every session after the first. Boxed, as `World::stop` is, because the
+/// world is large.
+fn world_with_asleep_ana_that_wakes_into(
+    after_wake: impl Fn(&Path) -> String + 'static,
+) -> Later<(World, String)> {
+    Box::pin(async move {
+        let time = FakeTime::leak(start_of_day());
+        let mut world = World::open_with(
+            FakeClis::new(),
+            ServerOptions {
+                idle_sleep_tick: TICK,
+                idle_sleep_minute: Duration::from_millis(100),
+                ..options(time)
+            },
+            time,
+        )
         .await;
-    world.client.start(&agent).await;
-    world
-        .client
-        .wait_for_status(&agent, "waiting_for_input")
-        .await;
-    world.client.dismiss_needs_you(&agent).await;
-    world.client.set_setting("idle_sleep_minutes", "5").await;
-    world.client.wait_for_status(&agent, "asleep").await;
-    // The woken agent must not fall asleep again.
-    world.client.set_setting("idle_sleep_minutes", "1440").await;
-    (world, agent)
+        let records = world.records();
+        let body = format!(
+            "cd {}\nif [ ! -e first-run-done ]; then : > first-run-done; echo ready; sleep 30; fi\n{}",
+            records.display(),
+            after_wake(&records)
+        );
+        world.office.clis.add("claude", &body);
+        let agent = world
+            .client
+            .create_agent(&world.office, "Ana", "claude", None)
+            .await;
+        world.client.start(&agent).await;
+        world
+            .client
+            .wait_for_status(&agent, "waiting_for_input")
+            .await;
+        world.client.dismiss_needs_you(&agent).await;
+        world.client.set_setting("idle_sleep_minutes", "5").await;
+        world.client.wait_for_status(&agent, "asleep").await;
+        // The woken agent must not fall asleep again.
+        world.client.set_setting("idle_sleep_minutes", "1440").await;
+        (world, agent)
+    })
 }
 
 #[tokio::test]

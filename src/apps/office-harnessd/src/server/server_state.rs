@@ -32,6 +32,7 @@ use super::server_options::ServerOptions;
 use super::temp_requests::TempGateway;
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
+use super::waiting_requests::WaitingGateway;
 use crate::bootstrap::ServerLog;
 
 /// What every connection needs; cloned for each of them.
@@ -96,6 +97,9 @@ pub struct ServerState {
     /// the agent connection reaches it only through the agent board path
     /// (0030), after the role, hold, and limit checks.
     pub board: BoardGateway,
+    /// The user's `directive.waiting.*` requests (0058). The agent
+    /// connection never routes them: they are not in its allowlist.
+    pub waiting: WaitingGateway,
     /// Writes the deletes of cards by agents into the action record (0030).
     pub board_journal: Arc<BoardJournal>,
     pub events: EventHub,
