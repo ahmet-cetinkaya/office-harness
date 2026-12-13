@@ -18,6 +18,7 @@ import {
   pushStatus,
   STATUS_WORDS,
 } from "./support/building-fixtures";
+import { FIRST_FRAME_LIMIT_MS } from "../src/shell/building/isometric/first-frame-watch";
 import { chooseOption } from "./support/choice-field";
 import {
   expectSaidOnce,
@@ -76,6 +77,7 @@ const OPAQUE = 255;
 const RGBA_CHANNELS = 4;
 const TOO_SLOW_TEXT = "draws it too slowly";
 const LOST_TEXT = "its drawing stopped";
+const CANNOT_START_TEXT = "it cannot start on this computer";
 const FLAT_WRITTEN = '"office_style":"flat"';
 const AVAILABLE_WRITTEN = `"scene_check":{"result":"available","reason":null,"app_version":"${MOCK_APP_VERSION}"}`;
 
@@ -85,6 +87,7 @@ const UNAVAILABLE_TOO_SLOW = storedOfficeView("isometric", {
   app_version: MOCK_APP_VERSION,
 });
 const NOT_CHECKED = storedOfficeView("isometric", null);
+const CANNOT_START_WRITTEN = `"scene_check":{"result":"unavailable","reason":"cannot_start","app_version":"${MOCK_APP_VERSION}"}`;
 
 function twelveAgents() {
   const { agents, hierarchy } = company(TWELVE_AGENTS);
@@ -101,6 +104,13 @@ const hasWritten = async (page: Page, text: string): Promise<boolean> =>
 
 const isSceneShown = async (page: Page): Promise<boolean> =>
   (await sceneCanvas(page).count()) > 0;
+
+/** The page gets no display frame, as a web view that never draws the scene. */
+async function stopDisplayFrames(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = () => 0;
+  });
+}
 
 /** Counts the display frames in which the page drew with WebGL, with no hook in the app. */
 async function countDrawnFrames(page: Page): Promise<void> {
@@ -332,6 +342,19 @@ test("FR-005: a lost drawing context shows Flat and the notice within 2 seconds,
   // A write of the loss would come within one interval of the writer.
   await page.waitForTimeout(LAST_VIEW_WRITE_MS);
   expect(await lastWrittenView(page)).not.toContain('"result":"unavailable"');
+});
+
+test("SC-007: a scene that draws no frame within 2 seconds shows Flat and the notice, and stores that it cannot start", async ({
+  page,
+}) => {
+  await stopDisplayFrames(page);
+  await openWindow(page, twelveAgents());
+  await expect(sceneNotice(page)).toContainText(CANNOT_START_TEXT, {
+    timeout: FIRST_FRAME_LIMIT_MS + NOTICE_LIMIT_MS,
+  });
+  await expect(allDesks(page)).toHaveCount(12);
+  await expect(sceneCanvas(page)).toHaveCount(0);
+  await expect.poll(() => hasWritten(page, CANNOT_START_WRITTEN)).toBe(true);
 });
 
 test("FR-005: a lost drawing holds across a switch to another view, until Try again", async ({

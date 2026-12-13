@@ -28,9 +28,14 @@
     type ViewWindow,
   } from "./isometric-layout";
   import {
+    createFirstFrameWatch,
+    FIRST_FRAME_LIMIT_MS,
+  } from "./first-frame-watch";
+  import {
     createMotionTick,
     nextMotionAt,
     type MovingCharacter,
+    type TickClock,
   } from "./motion-tick";
   import { loadOfficeScene } from "./load-office-scene";
   import type { OfficeScene } from "./scene";
@@ -125,14 +130,33 @@
   // One frame at a time: scrolls, resizes, data changes, and motion ticks
   // that come before the next display frame share one drawing.
   let frameRequest: number | null = null;
-  const motionTick = createMotionTick(
-    {
-      now: () => performance.now(),
-      setTimer: (callback, delayMs) => window.setTimeout(callback, delayMs),
-      clearTimer: (timer) => window.clearTimeout(timer),
-    },
-    requestFrame,
+  const pageClock: TickClock = {
+    now: () => performance.now(),
+    setTimer: (callback, delayMs) => window.setTimeout(callback, delayMs),
+    clearTimer: (timer) => window.clearTimeout(timer),
+  };
+  const motionTick = createMotionTick(pageClock, requestFrame);
+
+  // A scene that draws no first frame cannot start here, and the view shows
+  // the Flat style with the notice instead of an empty canvas.
+  const firstFrameWatch = createFirstFrameWatch(pageClock, canShowFrame, () =>
+    onfailure(
+      "start-failed",
+      new Error(
+        `No frame of the scene was drawn within ${FIRST_FRAME_LIMIT_MS} ms.`,
+      ),
+    ),
   );
+
+  function canShowFrame(): boolean {
+    return (
+      root !== null &&
+      canvas !== null &&
+      !document.hidden &&
+      root.clientWidth > 0 &&
+      canvasHeight > 0
+    );
+  }
 
   function requestFrame(): void {
     if (frameRequest !== null) return;
@@ -189,6 +213,7 @@
       onfailure("draw-failed", error);
       return;
     }
+    firstFrameWatch.frameDrawn();
     drawnMotionOff = isOff;
     motionTick.update(
       nextMotionAt(nowMs, isOff, movingCharacters, {
@@ -208,6 +233,7 @@
       onfailure("context-lost", event);
     };
     target.addEventListener("webglcontextlost", onContextLost);
+    firstFrameWatch.restart();
     loadOfficeScene(target).then(
       (loaded) => {
         if (isGone) {
@@ -225,6 +251,7 @@
       isGone = true;
       target.removeEventListener("webglcontextlost", onContextLost);
       motionTick.stop();
+      firstFrameWatch.stop();
       if (frameRequest !== null) cancelAnimationFrame(frameRequest);
       frameRequest = null;
       created?.dispose();
@@ -286,9 +313,14 @@
     const onFocus = () => {
       if (isMotionOffNow() !== drawnMotionOff) requestFrame();
     };
+    // A page that shows again gets the full time for its first frame.
     const onVisibility = () => {
-      if (document.hidden) motionTick.stop();
-      else requestFrame();
+      if (document.hidden) {
+        motionTick.stop();
+        return;
+      }
+      requestFrame();
+      firstFrameWatch.restart();
     };
     // A move to a screen of another pixel density sends no resize, and the
     // query names one density, so it is made again for the new one.
