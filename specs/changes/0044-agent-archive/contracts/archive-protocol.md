@@ -12,11 +12,12 @@ The window sends the agents and the team that its question named. IF the office 
 | ------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `agent.archive`          | `agent_id`, `expected_agent_ids`, `expected_temp_ids`, `expected_team_ids`          | `{ archived: [agent_id], ended_temps: [agent_id], teams: [team_id], kept_holds: [{ agent_id, set_by, reason }] }` |
 | `agent.restore`          | `agent_id`, `expected_agent_ids`, `expected_team_id` (null when no team comes back) | `{ restored: [{ agent_id, role, parent_id, team_id, reason }], team_id }`                                         |
+| `agent.list_archived`    | none                                                                                | the archived agents, each with its `archive` object as the snapshot shows it                                      |
 | `agent.delete` (changed) | as today: `agent_id`, `include_descendants`, `descendant_count`, worktree choice    | as today                                                                                                          |
 
 - `expected_agent_ids` of an archive: the agent and every active descendant that is not a temp. `expected_temp_ids`: every temp below them. `expected_team_ids`: the team of each lead in the set.
 - `expected_agent_ids` of a restore: the agent and the agents of its archive set that are still archived and below it by last place.
-- `reason` of a restored agent is null at its last place, else one of `lead_not_active`, `team_gone`, `role_taken`, with the text that the window shows (US2 scenario 6).
+- `reason` of a restored agent is null at its last place, else `{ code, text }`: `code` is one of `lead_not_active`, `team_gone`, `role_taken`, and `text` is what the window shows (US2 scenario 6).
 
 ## Refusals
 
@@ -25,6 +26,8 @@ The window sends the agents and the team that its question named. IF the office 
 | `not_found` | The agent is gone.                                                                                                                                                                                                                                                     |
 | `conflict`  | A stale set (with the current `agent_ids`, `temp_ids`, `team_ids`); an archive of an archived agent; a restore of an active one.                                                                                                                                       |
 | `refused`   | `is_temp` (archive of a temp, PB-2); `stop_failed` with `agent_ids` (FR-001); `ceo_exists` (FR-006); `not_archived` (a delete of an active agent that is not a temp, FR-007); `archived` (any start, wake, continue, new task, or input on an archived agent, FR-002). |
+
+The person's `agent.update`, `agent.task.set`, `agent.additions.set`, and `agent.files.commit` on an archived agent are refused with `archived` too: the person restores the agent first. An agent's `agent.update` or `schedule.save` on an archived agent in its subtree gets the same reason.
 
 `agent.delete` of an archived agent counts its archived descendants of the same set by last place for `descendant_count` (0002/FR-006) and removes its archived team with it (FR-007). A temp still ends through `temp.end`.
 

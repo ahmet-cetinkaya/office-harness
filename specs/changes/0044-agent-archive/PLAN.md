@@ -216,6 +216,12 @@ B2 → T2. T1 → T2 → T3 → T4 → T6, T3 → T5 → T6. T6 → T7, T8 → T
 
 `per-task`: one conventional commit per task (`feat(server)`, `feat(desktop)`, `test(desktop)`, `docs(specs)`), no ticket keys. Approval of this plan authorizes these local commits; pushes and PRs follow the repository's rules.
 
+## Rollback
+
+The way back is a copy of the office database taken before the upgrade. Migrations 0015 of the agent module and 0007 of the schedule module only go forward, and an older build refuses the newer database (`DatabaseTooNew`) instead of reading it. To go back, stop the server, install the older build, and put the copy in the place of the database; the archives, restores, and schedule off reasons made since the upgrade are not in the copy.
+
+Take the copy with the server stopped, before the first start of the new build.
+
 ## QA and evidence
 
 - Rust: `cargo test` and `cargo clippy --all-targets -D warnings` for the touched crates, `just boundaries`.
