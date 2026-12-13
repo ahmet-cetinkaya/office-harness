@@ -19,6 +19,7 @@ import {
   STATUS_WORDS,
 } from "./support/building-fixtures";
 import { FIRST_FRAME_LIMIT_MS } from "../src/shell/building/isometric/first-frame-watch";
+import { CHECK_DURATION_MS } from "../src/shell/building/isometric/scene-check";
 import { chooseOption } from "./support/choice-field";
 import {
   expectSaidOnce,
@@ -87,6 +88,7 @@ const UNAVAILABLE_TOO_SLOW = storedOfficeView("isometric", {
   app_version: MOCK_APP_VERSION,
 });
 const NOT_CHECKED = storedOfficeView("isometric", null);
+const TOO_SLOW_WRITTEN = `"scene_check":{"result":"unavailable","reason":"too_slow","app_version":"${MOCK_APP_VERSION}"}`;
 const CANNOT_START_WRITTEN = `"scene_check":{"result":"unavailable","reason":"cannot_start","app_version":"${MOCK_APP_VERSION}"}`;
 
 function twelveAgents() {
@@ -110,6 +112,33 @@ async function stopDisplayFrames(page: Page): Promise<void> {
   await page.addInitScript(() => {
     window.requestAnimationFrame = () => 0;
   });
+}
+
+/**
+ * The page gets display frames until the speed check has drawn `frameCount`
+ * frames, then none: each check frame reads one pixel back (D8).
+ */
+async function stopDisplayFramesAfterCheckFrames(
+  page: Page,
+  frameCount: number,
+): Promise<void> {
+  await page.addInitScript((allowedFrames) => {
+    let checkFrames = 0;
+    const requestFrame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) =>
+      checkFrames >= allowedFrames ? 0 : requestFrame(callback);
+    const prototypes = [
+      WebGLRenderingContext.prototype,
+      WebGL2RenderingContext.prototype,
+    ] as unknown as Record<string, (...args: unknown[]) => unknown>[];
+    for (const prototype of prototypes) {
+      const readPixels = prototype.readPixels;
+      prototype.readPixels = function (this: unknown, ...args: unknown[]) {
+        checkFrames += 1;
+        return readPixels.apply(this, args);
+      };
+    }
+  }, frameCount);
 }
 
 /** Counts the display frames in which the page drew with WebGL, with no hook in the app. */
@@ -355,6 +384,20 @@ test("SC-007: a scene that draws no frame within 2 seconds shows Flat and the no
   await expect(allDesks(page)).toHaveCount(12);
   await expect(sceneCanvas(page)).toHaveCount(0);
   await expect.poll(() => hasWritten(page, CANNOT_START_WRITTEN)).toBe(true);
+});
+
+test("FR-006: a check whose display frames stop after 2 frames ends at 2 seconds with Flat and stores too slow", async ({
+  page,
+}) => {
+  await stopDisplayFramesAfterCheckFrames(page, 2);
+  await openWindow(page, { ...twelveAgents(), lastView: NOT_CHECKED });
+  await expect(preparingText(page)).toBeVisible();
+  await expect(sceneNotice(page)).toContainText(TOO_SLOW_TEXT, {
+    timeout: CHECK_DURATION_MS + NOTICE_LIMIT_MS,
+  });
+  await expect(preparingText(page)).toHaveCount(0);
+  await expect(allDesks(page)).toHaveCount(12);
+  await expect.poll(() => hasWritten(page, TOO_SLOW_WRITTEN)).toBe(true);
 });
 
 test("FR-005: a lost drawing holds across a switch to another view, until Try again", async ({

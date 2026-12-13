@@ -15,8 +15,14 @@ export const ENOUGH_CHECK_FRAMES = 60;
 /** The camera moves as a scroll of the floor area does, one step a frame. */
 export const CHECK_SCROLL_STEP_PX = 24;
 
-/** Resolves at the next display frame; rejects once the check is stopped. */
-export type FrameSource = () => Promise<void>;
+/** What the check reads from the page: its display frames, its clock, and a timer. */
+export interface CheckDisplay {
+  /** Resolves at the next display frame; rejects once the check is stopped. */
+  nextFrame(): Promise<void>;
+  now(): number;
+  /** Resolves after `delayMs`, also while no display frame comes. */
+  wait(delayMs: number): Promise<void>;
+}
 
 /** The copy of the scene that the check draws, unseen over the Flat building. */
 export interface CheckedScene {
@@ -47,39 +53,63 @@ export function medianOf(values: readonly number[]): number {
     : (sorted[middle - 1] + sorted[middle]) / 2;
 }
 
+const TIME_UP = Symbol("time up");
+
+/** Resolves true at the next display frame, or false when `timeUp` comes first. */
+async function isFrameBefore(
+  display: CheckDisplay,
+  timeUp: Promise<typeof TIME_UP>,
+): Promise<boolean> {
+  return (await Promise.race([display.nextFrame(), timeUp])) !== TIME_UP;
+}
+
+function timeUpAfter(
+  display: CheckDisplay,
+  delayMs: number,
+): Promise<typeof TIME_UP> {
+  return display.wait(delayMs).then(() => TIME_UP);
+}
+
+function resultOf(drawnAt: readonly number[]): SpeedCheckResult {
+  const intervals = drawnAt
+    .slice(1)
+    .map((time, index) => time - drawnAt[index]);
+  const medianFrameMs = medianOf(intervals);
+  return {
+    frameCount: drawnAt.length,
+    medianFrameMs,
+    isFastEnough:
+      drawnAt.length >= MIN_CHECK_FRAMES &&
+      medianFrameMs <= MAX_MEDIAN_FRAME_MS,
+  };
+}
+
 /**
  * Draws until the time is up or there are enough frames, then removes the
  * copy, also when a drawing fails or the check is stopped. The clock starts
  * at the first display frame, so a page that waits for its first frame is
- * not judged by the wait.
+ * not judged by the wait. The time is up after 2 seconds also when no display
+ * frame comes, before the first frame or after it, so the check always ends
+ * (FR-006) and too few frames fail it.
  */
 export async function runSpeedCheck(
-  nextFrame: FrameSource,
-  now: () => number,
+  display: CheckDisplay,
   scene: CheckedScene,
 ): Promise<SpeedCheckResult> {
   try {
-    await nextFrame();
-    const start = now();
+    const firstFrameDue = timeUpAfter(display, CHECK_DURATION_MS);
+    if (!(await isFrameBefore(display, firstFrameDue))) return resultOf([]);
+    const start = display.now();
+    const timeUp = timeUpAfter(display, CHECK_DURATION_MS);
     const drawnAt: number[] = [];
     while (drawnAt.length < ENOUGH_CHECK_FRAMES) {
       scene.drawCheckFrame(drawnAt.length);
-      const time = now();
+      const time = display.now();
       if (time - start > CHECK_DURATION_MS) break;
       drawnAt.push(time);
-      await nextFrame();
+      if (!(await isFrameBefore(display, timeUp))) break;
     }
-    const intervals = drawnAt
-      .slice(1)
-      .map((time, index) => time - drawnAt[index]);
-    const medianFrameMs = medianOf(intervals);
-    return {
-      frameCount: drawnAt.length,
-      medianFrameMs,
-      isFastEnough:
-        drawnAt.length >= MIN_CHECK_FRAMES &&
-        medianFrameMs <= MAX_MEDIAN_FRAME_MS,
-    };
+    return resultOf(drawnAt);
   } finally {
     scene.remove();
   }

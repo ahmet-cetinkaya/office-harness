@@ -13,6 +13,7 @@
   import {
     checkScrollTop,
     runSpeedCheck,
+    type CheckDisplay,
     type CheckedScene,
   } from "./scene-check";
   import type { CheckReport } from "./scene-state";
@@ -73,12 +74,17 @@
       isStopped = true;
     };
     target.addEventListener("webglcontextlost", onContextLost);
-    const nextFrame = () =>
-      new Promise<void>((resolve, reject) =>
-        requestAnimationFrame(() =>
-          isStopped ? reject(new Error("The check stopped.")) : resolve(),
+    const display: CheckDisplay = {
+      nextFrame: () =>
+        new Promise<void>((resolve, reject) =>
+          requestAnimationFrame(() =>
+            isStopped ? reject(new Error("The check stopped.")) : resolve(),
+          ),
         ),
-      );
+      now: () => performance.now(),
+      wait: (delayMs) =>
+        new Promise<void>((resolve) => window.setTimeout(resolve, delayMs)),
+    };
     loadOfficeScene(target).then(
       (scene) => {
         if (isStopped) {
@@ -92,11 +98,7 @@
           onresult("draw-failed", error);
           return;
         }
-        runSpeedCheck(
-          nextFrame,
-          () => performance.now(),
-          checkedSceneOf(scene, checkedLayout, size),
-        ).then(
+        runSpeedCheck(display, checkedSceneOf(scene, checkedLayout, size)).then(
           ({ isFastEnough }) => {
             if (!isStopped) {
               onresult(isFastEnough ? "check-passed" : "check-too-slow");
