@@ -431,6 +431,13 @@ test.describe("withdraw or correct a waiting entry (US2)", () => {
       .poll(() => spokenTexts(page))
       .toEqual([SAVED_PLACE_ONE, CHANGED]);
     expect(await texts(page, MEMBER.id)).toEqual(["new", "from elsewhere"]);
+
+    await expect(stale).toHaveValue("from elsewhere");
+    await stale.fill("mine after all");
+    await stale.press("Enter");
+
+    await expect(line(page, 2)).toContainText("mine after all");
+    expect(await texts(page, MEMBER.id)).toEqual(["new", "mine after all"]);
   });
 
   test("a blank text and a text of 8,193 characters are refused with their rule and the old text stays (scenario 3)", async ({
@@ -981,6 +988,30 @@ test.describe("the edit field guards what enters it", () => {
     await showDetails(page, "Member");
     const input = await openEdit(page, 1);
     await expect(input).toHaveValue(`x${BIDI_ESCAPE}y`);
+    await setClipboard(page, "\\\\server");
+
+    await page.keyboard.press("End");
+    await page.keyboard.press("Control+V");
+
+    await expect(input).toHaveValue(`x${BIDI_ESCAPE}y\\\\\\\\server`);
+    await input.press("Enter");
+    expect(await sentEditTexts(page)).toEqual([`x${BIDI_OVERRIDE}y\\\\server`]);
+  });
+
+  test("a paste in escaped mode whose event never reaches the field inserts the load form through the beforeinput fallback", async ({
+    page,
+  }) => {
+    await openOffice(page);
+    await fill(page, MEMBER.id, [directive(`x${BIDI_OVERRIDE}y`)]);
+    await showDetails(page, "Member");
+    const input = await openEdit(page, 1);
+    await page.evaluate(() =>
+      window.addEventListener(
+        "paste",
+        (event) => event.stopImmediatePropagation(),
+        true,
+      ),
+    );
     await setClipboard(page, "\\\\server");
 
     await page.keyboard.press("End");

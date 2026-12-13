@@ -25,10 +25,7 @@
   let { entry, now, onwithdraw, onedit, onannounce }: Props = $props();
 
   let isExpanded = $state(false);
-  // The entry as the field opened on it: a save names this version, so an
-  // entry that changed meanwhile is refused (FR-005), not overwritten.
-  let editedEntry = $state<WaitingEntry | null>(null);
-  const isEditing = $derived(editedEntry !== null);
+  let isEditing = $state(false);
   let lineRoot = $state<HTMLDivElement | null>(null);
 
   const id = $props.id();
@@ -38,7 +35,7 @@
   // The field replaced the button, so focus returns to the control that
   // opened the field.
   async function closeEdit(): Promise<void> {
-    editedEntry = null;
+    isEditing = false;
     await tick();
     lineRoot
       ?.querySelector<HTMLElement>('span[data-action="edit"] > button')
@@ -61,11 +58,10 @@
   {#if line.taskName !== null}
     <span class="text-mut">Task: {line.taskName}</span>
   {/if}
-  {#if editedEntry !== null}
-    {@const opened = editedEntry}
+  {#if isEditing}
     <WaitingEdit
       {entry}
-      onsave={(text) => onedit(opened, text)}
+      onsave={onedit}
       oncancel={() => void closeEdit()}
       onsaved={() => void closeEdit()}
       {onannounce}
@@ -104,7 +100,7 @@
             <Button
               variant="secondary"
               size="compact"
-              onclick={() => (editedEntry = entry)}
+              onclick={() => (isEditing = true)}
             >
               <span aria-hidden="true">{EDIT_TEXT}</span>
               <span class="sr-only">{EDIT_TEXT} place {line.place}</span>

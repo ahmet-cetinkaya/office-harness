@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import TextField from "$shared/ui/text-field.svelte";
@@ -23,8 +23,11 @@
 
   interface Props {
     entry: WaitingEntry;
-    /** Sends the new text; resolves to null when it was saved, else the refusal. */
-    onsave: (text: string) => Promise<string | null>;
+    /**
+     * Sends the new text for the entry as the field opened on it; resolves
+     * to null when it was saved, else the refusal.
+     */
+    onsave: (opened: WaitingEntry, text: string) => Promise<string | null>;
     oncancel: () => void;
     /** Closes the field after a save. */
     onsaved: () => void;
@@ -38,8 +41,10 @@
   const DROP_INPUT_TYPE = "insertFromDrop";
   const PLAIN_TEXT = "text/plain";
 
-  // The field opens on the text of the entry as it is now; later list changes
-  // must not rewrite what the person typed.
+  // The field opens on the entry as it is now; later list changes must not
+  // rewrite what the person typed. A save names this version, so an entry
+  // that changed meanwhile is refused (FR-005), not overwritten.
+  let openedEntry = $state(untrack(() => entry));
   const opened = untrack(() => openField(entry.text));
   let field = $state(opened.field);
   let mode = $state<FieldMode>(opened.mode);
@@ -100,14 +105,17 @@
     takePasted(event, event.dataTransfer?.getData(PLAIN_TEXT) ?? "");
   }
 
-  // The fallback for a path that skips the paste and drop events.
-  function onbeforeinput(event: InputEvent) {
+  // The fallback for a path that skips the paste and drop events. Without
+  // the text there is nothing to load, so the browser inserts it.
+  function onbeforeinput(
+    event: InputEvent & { currentTarget: HTMLInputElement },
+  ) {
     const isPasteOrDrop =
       event.inputType === PASTE_INPUT_TYPE ||
       event.inputType === DROP_INPUT_TYPE;
     if (!isPasteOrDrop) return;
     const text = event.data ?? event.dataTransfer?.getData(PLAIN_TEXT) ?? "";
-    stopsLineBreak(event, text);
+    if (text !== "") takePasted(event, text);
   }
 
   // No real direction character stays in the field on any path.
@@ -135,12 +143,28 @@
     convertDirection(event.currentTarget);
   }
 
+  // Every later save of the old version would be refused too, so the field
+  // shows the entry as it is now and the next save names that version.
+  function reopen(current: WaitingEntry) {
+    openedEntry = current;
+    const reopened = openField(current.text);
+    mode = reopened.mode;
+    field = reopened.field;
+  }
+
   async function submit() {
     if (isSaving) return;
     isSaving = true;
-    failure = await onsave(textOfField(field, mode));
+    failure = await onsave(openedEntry, textOfField(field, mode));
     isSaving = false;
-    if (failure === null) onsaved();
+    if (failure === null) {
+      onsaved();
+      return;
+    }
+    // The refusal brought the fresh list; it reaches this field's props on
+    // the next update.
+    await tick();
+    if (entry.version !== openedEntry.version) reopen(entry);
   }
 
   function onkeydown(event: KeyboardEvent) {
