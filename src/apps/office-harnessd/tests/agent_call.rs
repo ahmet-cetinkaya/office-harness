@@ -1216,9 +1216,9 @@ async fn an_agent_stop_with_an_extra_field_is_refused_and_recorded() {
     office.serving.stop().await;
 }
 
-/// The 20 requests that criterion 0002 SC-003 names, plus the archive and the
-/// restore of 0044, which stay the person's.
-const DISALLOWED_REQUEST_COUNT: usize = 22;
+/// The 20 requests that criterion 0002 SC-003 names, plus the archive, the
+/// restore and the archived list of 0044, which stay the person's.
+const DISALLOWED_REQUEST_COUNT: usize = 23;
 
 /// Requests that FR-008 does not allow a lead: acts on a stranger outside its
 /// subtree, acts on itself, types that are the person's, a type nobody knows,
@@ -1247,6 +1247,7 @@ fn disallowed_requests(lead: &str, stranger: &str, work_path: &str) -> Vec<(&'st
         ),
         ("hierarchy.tree", json!({})),
         ("agent.list", json!({})),
+        ("agent.list_archived", json!({})),
         (
             "settings.set",
             json!({"key": "agent_schedules", "value": "on"}),
