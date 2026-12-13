@@ -67,6 +67,9 @@ pub struct OpenedTaskSession {
     /// Where the CLI runs, for a CLI that is named after the submit
     /// (`opencode`, amendment A2).
     pub title_place: Option<TitlePlace>,
+    /// The new run started with the office's hook arguments, so its first
+    /// prompt report says whether the CLI shows the name (D11).
+    pub has_hook_arguments: bool,
 }
 
 /// The launch of a task run, kept for its title command (0052 D11, A2).
@@ -431,6 +434,7 @@ impl StartTaskSessionHandler {
             SessionNaming::ServerTitle => title_place_of(agent, &prepared)?,
             SessionNaming::StartOption { .. } | SessionNaming::OfficeOnly => None,
         };
+        let has_hook_arguments = prepared.has_hook_arguments();
         let outcome = self.replace_run(agent, &kind, prepared)?;
         if let Some(failure) = outcome.failure {
             return Ok(TaskSessionOpening::StartFailed(failure));
@@ -451,6 +455,7 @@ impl StartTaskSessionHandler {
         }
         let mut opened = self.opened(request, task_session, outcome.session, OpenedIn::NewRun)?;
         opened.title_place = title_place;
+        opened.has_hook_arguments = has_hook_arguments;
         Ok(TaskSessionOpening::Opened(opened))
     }
 
@@ -484,6 +489,7 @@ impl StartTaskSessionHandler {
             run,
             opened_in,
             title_place: None,
+            has_hook_arguments: false,
         }))
     }
 

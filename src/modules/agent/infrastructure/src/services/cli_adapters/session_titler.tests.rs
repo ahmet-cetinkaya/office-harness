@@ -2,9 +2,13 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 
 use tempfile::TempDir;
 
@@ -15,12 +19,14 @@ const TITLE: &str = "Fix the login";
 const START_RETRIES: usize = 20;
 const RETRY_PAUSE: Duration = Duration::from_millis(50);
 const TEXT_FILE_BUSY: &str = "Text file busy";
+#[cfg(unix)]
 const SHORT_LIMIT: Duration = Duration::from_millis(1200);
 
 /// The fake lists the session once its `listed` marker file exists and shows
 /// the title once `titled` exists. `api` creates `titled` unless the test's
 /// `api_body` says otherwise. Each call is appended to `calls` with its
 /// folder and environment.
+#[cfg(unix)]
 fn fake_opencode(root: &Path, list_body: &str, api_body: &str) -> PathBuf {
     let program = root.join("opencode");
     let script = format!(
@@ -38,6 +44,7 @@ esac
     program
 }
 
+#[cfg(unix)]
 fn listing(root: &Path, title: &str) -> String {
     format!(
         "if [ -f '{root}/titled' ]; then echo '[{{\"id\":\"{SESSION_ID}\",\"title\":\"{title}\"}}]'; \
@@ -46,6 +53,7 @@ fn listing(root: &Path, title: &str) -> String {
     )
 }
 
+#[cfg(unix)]
 fn api_that_titles(root: &Path) -> String {
     format!("touch '{}/titled'", root.display())
 }
@@ -87,6 +95,7 @@ fn path_environment() -> Vec<(String, String)> {
     vec![("PATH".to_owned(), std::env::var("PATH").unwrap_or_default())]
 }
 
+#[cfg(unix)]
 fn calls(root: &Path) -> Vec<String> {
     fs::read_to_string(root.join("calls"))
         .unwrap_or_default()
@@ -99,6 +108,7 @@ fn root() -> TempDir {
     tempfile::tempdir().expect("root")
 }
 
+#[cfg(unix)]
 #[test]
 fn the_title_is_set_and_shown() {
     let root = root();
@@ -130,6 +140,7 @@ fn the_title_is_set_and_shown() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_session_that_is_never_listed_times_out() {
     let root = root();
@@ -154,6 +165,7 @@ fn a_session_that_is_never_listed_times_out() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn a_failing_api_command_gives_its_first_stderr_line() {
     let root = root();
@@ -175,6 +187,7 @@ fn a_failing_api_command_gives_its_first_stderr_line() {
     assert_eq!(outcome, Err("boom".to_owned()));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_title_that_never_shows_times_out() {
     let root = root();
@@ -192,6 +205,7 @@ fn a_title_that_never_shows_times_out() {
     assert_eq!(outcome, Err("no title after 1.2 seconds".to_owned()));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_standalone_command_runs_nothing() {
     let root = root();
@@ -210,6 +224,7 @@ fn a_standalone_command_runs_nothing() {
     assert_eq!(calls(root.path()), Vec::<String>::new());
 }
 
+#[cfg(unix)]
 #[test]
 fn the_server_option_reaches_every_process() {
     let root = root();
@@ -236,6 +251,7 @@ fn the_server_option_reaches_every_process() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn the_title_is_escaped_as_json() {
     let root = root();
@@ -301,6 +317,7 @@ fn a_program_that_cannot_start_is_named() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn the_process_gets_exactly_the_given_environment_and_folder() {
     let root = root();

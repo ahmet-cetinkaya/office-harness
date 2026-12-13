@@ -139,6 +139,13 @@ impl PreparedStart {
             environment: &prepared.launch.environment,
         })
     }
+
+    /// Whether the start passes the office's hook arguments, so the CLI
+    /// reports its prompts with the title it shows (0052 D11).
+    #[must_use]
+    pub fn has_hook_arguments(&self) -> bool {
+        matches!(&self.readiness, Readiness::Ready(prepared) if !prepared.launch.hook_arguments.is_empty())
+    }
 }
 
 enum Readiness {

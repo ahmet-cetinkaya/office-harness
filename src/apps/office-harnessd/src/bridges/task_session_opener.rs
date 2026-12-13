@@ -84,7 +84,8 @@ impl TaskSessionOpenerBridge {
 
     /// Arms the name check of a new task run: the hook check of a name
     /// given at the start waits from now, the title step until the submit.
-    /// A reopened or current session already has its name.
+    /// A reopened or current session already has its name. With hooks off
+    /// no report comes, and a start with the name option counts as shown.
     fn keep_name_step(&self, target: AgentId, opened: &AgentOpened, sender: AgentId) {
         let mut titles = self.titles_after_submit();
         titles.remove(&target);
@@ -107,7 +108,7 @@ impl TaskSessionOpenerBridge {
                 };
                 titles.insert(target, step);
             }
-            _ if opened.task_session.name_in_cli => {
+            _ if opened.task_session.name_in_cli && opened.has_hook_arguments => {
                 self.services.name_checks.expect(target, check);
             }
             _ => {}
@@ -230,7 +231,13 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
         Ok(run.is_some_and(|run| run.ended_at.is_none() && run.id.as_uuid_text() == opened.run_id))
     }
 
+    /// When a person's input reached the run first, its CLI session may
+    /// exist already: the tracking keeps it, so the id is not lost (US4
+    /// scenario 5).
     fn before_submit(&self, target: AgentId, opened: &OpenedTaskSession) {
+        if !self.services.person_input.had_no_input(target) {
+            return;
+        }
         if let Some(run_id) = SessionId::from_uuid_text(&opened.run_id) {
             self.handler.launcher().before_submit(target, run_id);
         }

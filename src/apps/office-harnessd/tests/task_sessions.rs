@@ -1201,6 +1201,36 @@ async fn a_claude_task_run_whose_cli_shows_the_name_keeps_it_named_in_the_cli() 
     Box::pin(office.stop()).await;
 }
 
+/// Past the 10-second time limit of the office's name check.
+const PAST_NAME_TIME_LIMIT: Duration = Duration::from_secs(12);
+
+/// D11: with hooks off no prompt report comes, so a `claude` task run that
+/// started with the name option counts as named in the CLI, also after the
+/// time limit of the name check.
+#[tokio::test]
+async fn a_claude_task_run_without_hooks_keeps_the_name_given_at_the_start() {
+    let mut office = TaskOffice::open(CliShape::Claude, None).await;
+    office.client.set_setting("hook_status", "off").await;
+    office.person_types().await;
+    office
+        .send(TASK_TEXT, json!({"task_name": FIRST_TASK_NAME}))
+        .await;
+    let runs = office.wait_for_typed(1, &format!("{TASK_TEXT}\r")).await;
+    assert!(
+        !runs[1].arguments.iter().any(|word| word == SETTINGS_OPTION),
+        "{:?}",
+        runs[1].arguments
+    );
+
+    tokio::time::sleep(PAST_NAME_TIME_LIMIT).await;
+
+    let member = office.member.clone();
+    let kept = office.entries_of(&member, "task_name_in_office").await;
+    assert!(kept.is_empty(), "{kept:?}");
+    assert!(office.name_in_cli_of("T-1").await);
+    Box::pin(office.stop()).await;
+}
+
 impl TaskOffice {
     /// Places and starts one more member of the same shape under the lead,
     /// and makes it the member that the next calls talk to. Returns its id.
