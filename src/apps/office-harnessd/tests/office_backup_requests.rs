@@ -12,8 +12,11 @@ mod support;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
+use support::backup_transfer::{
+    actions, export_text, import_text, joined_pages, not_holding, ok, reason_of, upload,
+};
 use support::office_client::{Client, Office, error_text, recording_body, wait_for_records};
-use wire::{CHUNK_BYTES, MAX_FILE_BYTES, MAX_FRAME_BYTES, PAGE_BYTES};
+use wire::{CHUNK_BYTES, MAX_FILE_BYTES, PAGE_BYTES};
 
 const MARKER_PROMPT: &str = "marker-prompt-0061";
 const MARKER_ENV_VALUE: &str = "marker-env-value-0061";
@@ -24,162 +27,6 @@ const SCHEDULE_COUNT: usize = 200;
 const SCHEDULE_TEXT_CHARS: usize = 8192;
 const SCHEDULES_PER_AGENT: usize = 50;
 const AGENTS_FOR_SCHEDULES: usize = SCHEDULE_COUNT / SCHEDULES_PER_AGENT;
-
-/// Sends a request that must succeed and returns its result. Every answer
-/// stays under the frame limit of the desktop socket.
-async fn ok(client: &mut Client, kind: &str, fields: Value) -> Value {
-    let answer = client.ask(kind, fields).await;
-    assert!(
-        answer.to_string().len() < MAX_FRAME_BYTES,
-        "{kind}: an answer passed the frame limit"
-    );
-    assert_eq!(answer["ok"], true, "{kind}: {answer}");
-    answer["result"].clone()
-}
-
-/// The reason name of a refused request.
-fn reason_of(answer: &Value) -> &str {
-    assert_eq!(answer["ok"], false, "{answer}");
-    answer["error"]["fields"]["reason"]
-        .as_str()
-        .expect("reason")
-}
-
-/// Exports the office the way the desktop core does, and returns the text and
-/// what `prepare` answered.
-async fn export_text(client: &mut Client) -> (String, Value) {
-    let prepared = ok(client, "office.export.prepare", json!({})).await;
-    let export_id = prepared["export_id"]
-        .as_str()
-        .expect("export id")
-        .to_owned();
-    let mut bytes = Vec::new();
-    for index in 0.. {
-        let chunk = ok(
-            client,
-            "office.export.chunk",
-            json!({"export_id": export_id, "index": index}),
-        )
-        .await;
-        bytes.extend(
-            STANDARD
-                .decode(chunk["data"].as_str().expect("data"))
-                .expect("base64"),
-        );
-        if chunk["last"] == true {
-            break;
-        }
-    }
-    assert_eq!(prepared["size_bytes"], bytes.len());
-    ok(
-        client,
-        "office.export.done",
-        json!({"export_id": export_id}),
-    )
-    .await;
-    (String::from_utf8(bytes).expect("text"), prepared)
-}
-
-/// Uploads a file the way the desktop core does, and returns the upload id.
-async fn upload(client: &mut Client, bytes: &[u8]) -> String {
-    let chunks: Vec<&[u8]> = bytes.chunks(CHUNK_BYTES).collect();
-    let mut upload_id = Value::Null;
-    for (index, chunk) in chunks.iter().enumerate() {
-        let result = ok(
-            client,
-            "office.import.chunk",
-            json!({
-                "upload_id": upload_id,
-                "index": index,
-                "data": STANDARD.encode(chunk),
-                "last": index + 1 == chunks.len(),
-            }),
-        )
-        .await;
-        upload_id = result["upload_id"].clone();
-    }
-    upload_id.as_str().expect("upload id").to_owned()
-}
-
-/// Pulls every page of a preview or result and joins the slices. Every page
-/// but the last is a whole `PAGE_BYTES`.
-async fn joined_pages(client: &mut Client, kind: &str, import_id: &str, count: u64) -> String {
-    let mut joined = Vec::new();
-    for index in 0..count {
-        let page = ok(
-            client,
-            kind,
-            json!({"import_id": import_id, "index": index}),
-        )
-        .await;
-        let slice = STANDARD
-            .decode(page["page"].as_str().expect("page"))
-            .expect("base64");
-        let is_last = index + 1 == count;
-        assert_eq!(page["last"], is_last);
-        assert!(slice.len() <= PAGE_BYTES);
-        assert!(
-            is_last || slice.len() == PAGE_BYTES,
-            "a short page before the last"
-        );
-        joined.extend(slice);
-    }
-    String::from_utf8(joined).expect("text")
-}
-
-/// The whole import of a file into an empty office; returns the preview
-/// text, the result text, and what `confirm` answered.
-async fn import_text(client: &mut Client, bytes: &[u8]) -> (Value, Value) {
-    let upload_id = upload(client, bytes).await;
-    let previewed = ok(
-        client,
-        "office.import.preview",
-        json!({"upload_id": upload_id}),
-    )
-    .await;
-    let import_id = previewed["import_id"]
-        .as_str()
-        .expect("import id")
-        .to_owned();
-    let preview_text = joined_pages(
-        client,
-        "office.import.preview_page",
-        &import_id,
-        previewed["preview_pages"].as_u64().expect("pages"),
-    )
-    .await;
-    let preview: Value = serde_json::from_str(&preview_text).expect("the preview parses");
-    let confirmed = ok(
-        client,
-        "office.import.confirm",
-        json!({"import_id": import_id}),
-    )
-    .await;
-    let result_pages = confirmed["result_pages"].as_u64().expect("result pages");
-    assert_eq!(result_pages, 1, "a small result is one page");
-    let first = STANDARD
-        .decode(confirmed["page"].as_str().expect("page"))
-        .expect("base64");
-    let result: Value = serde_json::from_slice(&first).expect("the result parses");
-    (preview, result)
-}
-
-async fn actions(client: &mut Client, kind: &str) -> Vec<Value> {
-    let listed = ok(client, "office.actions", json!({})).await;
-    listed
-        .as_array()
-        .expect("entries")
-        .iter()
-        .filter(|entry| entry["action"] == kind)
-        .cloned()
-        .collect()
-}
-
-fn not_holding(text: &str, markers: &[&str]) {
-    for marker in markers {
-        assert_eq!(text.matches(marker).count(), 0, "{marker} is in {text}");
-    }
-}
 
 /// Asserts that each agent has one `create` entry by the person, and
 /// returns the entries of every agent as text.

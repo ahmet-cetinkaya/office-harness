@@ -2,6 +2,7 @@
 
 #![allow(dead_code, reason = "each test binary uses a part of the helpers")]
 
+pub mod backup_transfer;
 pub mod fake_cli;
 pub mod git_repo;
 pub mod guard;
