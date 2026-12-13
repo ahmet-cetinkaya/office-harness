@@ -31,7 +31,7 @@ The exact wording of these OS notices depends on the OS version. The macOS and W
 1. Start the office-harness app. If the office server is not running, the app shows "The office server is not running". Choose "Start server".
 2. The app connects to the server. A new office shows "The office is empty". Choose "Create the first agent".
 3. Enter a name, a command, and a working folder. You can also choose a project.
-   - **Command.** "Command preset" offers Claude Code, Codex, Gemini CLI, OpenCode, Aider, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it; another preset keeps your arguments. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
+   - **Command.** "Command preset" offers Claude Code, Codex, Antigravity CLI, OpenCode, Aider, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it; another preset keeps your arguments. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
    - **Project.** The project field opens a list with a search box. It keeps the names that contain the text you type, in any letter case. "No project" clears the choice. "Add project…" opens the new project form; the project that you create there becomes the choice.
 4. Select the agent and choose "Start agent".
 5. The terminal of the agent opens in the Terminal tab of the agent region, on the right of the window. Type into it as in a normal terminal. Every key goes to the CLI, except the app shortcuts (described below), which leave the terminal for the app.
@@ -412,15 +412,18 @@ A client that is already connected can also send the `token.regenerate` request.
 
 ## Supported CLIs
 
-| CLI         | Command     | Continue a session |
-| ----------- | ----------- | ------------------ |
-| Claude Code | `claude`    | Yes                |
-| Codex       | `codex`     | Yes                |
-| Gemini CLI  | `gemini`    | Yes                |
-| OpenCode    | `opencode`  | Yes                |
-| Other       | any command | No                 |
+| CLI             | Command     | Continue a session |
+| --------------- | ----------- | ------------------ |
+| Claude Code     | `claude`    | Yes                |
+| Codex           | `codex`     | Yes                |
+| Gemini CLI      | `gemini`    | Yes                |
+| Antigravity CLI | `agy`       | No                 |
+| OpenCode        | `opencode`  | Yes                |
+| Other           | any command | No                 |
 
 You can run any other command as an agent. It starts as a generic command and cannot continue a session.
+
+Antigravity CLI (`agy`) follows Gemini CLI. The office has no adapter of its own for it yet, so an `agy` agent starts as a generic command: it cannot continue a session, gets no sign-in check, and takes its status from its terminal. It shows the same character as a `gemini` agent. Agents that run `gemini` keep working as before; the form shows them under Custom.
 
 office-harness starts each CLI with your home folder, your login environment, and your CLI configuration. It adds only the flags, environment variables, and startup prompt that you set for that agent. It never creates, changes, or deletes a file in a CLI's configuration. It reads some session files of a CLI to tell its sessions apart.
 

@@ -9,6 +9,7 @@ import {
   DEFAULT_PRESET,
   presetById,
   presetOfCommand,
+  programOf,
 } from "./command-preset";
 
 describe("command presets", () => {
@@ -16,12 +17,18 @@ describe("command presets", () => {
     expect(COMMAND_PRESETS.map((preset) => preset.program)).toEqual([
       "claude",
       "codex",
-      "gemini",
+      "agy",
       "opencode",
       "aider",
       null,
     ]);
     expect(DEFAULT_PRESET.program).toBe("claude");
+  });
+
+  test("Antigravity CLI runs agy (0066/SC-001)", () => {
+    const preset = presetById("antigravity");
+    expect(preset.label).toBe("Antigravity CLI");
+    expect(composeCommand(preset.program ?? "", "")).toBe("agy");
   });
 
   test("an unknown id reads as Custom", () => {
@@ -42,6 +49,11 @@ describe("presetOfCommand", () => {
     expect(presetOfCommand("npx codex")).toBe(CUSTOM_PRESET);
   });
 
+  test("a gemini command, with no preset of its own, is Custom with the whole command (0066/SC-003)", () => {
+    expect(presetOfCommand("gemini --model m1")).toBe(CUSTOM_PRESET);
+    expect(presetOfCommand("agy --model m1").id).toBe("antigravity");
+  });
+
   test("an empty command takes the default preset", () => {
     expect(presetOfCommand("   ")).toBe(DEFAULT_PRESET);
   });
@@ -52,6 +64,18 @@ describe("argumentsOf", () => {
     expect(argumentsOf("claude --resume  -p 'a b'")).toBe("--resume  -p 'a b'");
     expect(argumentsOf("claude")).toBe("");
     expect(argumentsOf("")).toBe("");
+  });
+});
+
+describe("programOf", () => {
+  test.each([
+    ["claude", "claude"],
+    ["/usr/bin/codex --yolo", "codex"],
+    ["  gemini  ", "gemini"],
+    ["C:\\tools\\opencode.exe run", "opencode.exe"],
+    ["", ""],
+  ])("%s gives %s", (command, program) => {
+    expect(programOf(command)).toBe(program);
   });
 });
 

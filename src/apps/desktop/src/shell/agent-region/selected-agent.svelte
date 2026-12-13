@@ -1,7 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import { ConfirmDialog, isActive, type Agent } from "../../modules/agent";
+  import {
+    ConfirmDialog,
+    isActive,
+    programOf,
+    type Agent,
+  } from "../../modules/agent";
   import { openInEditor } from "../../core/api";
   import { FileBrowser } from "../../modules/files";
   import type { FailureText, Hold } from "../../modules/hold";
@@ -20,7 +25,6 @@
   } from "../../modules/panel";
   import { TerminalView } from "../../modules/terminal";
   import { getContext, untrack } from "svelte";
-  import { programOf } from "./agent-region-model";
   import AgentHeader from "./agent-header.svelte";
   import AgentTabs, {
     agentTabId,

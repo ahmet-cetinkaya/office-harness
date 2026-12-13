@@ -5,7 +5,6 @@ import type { Agent } from "../../modules/agent";
 import {
   cutText,
   LINE_TEXT_LIMIT,
-  programOf,
   regionViewOf,
   tabAfterKey,
 } from "./agent-region-model";
@@ -62,17 +61,6 @@ describe("tabAfterKey", () => {
 
   test("other keys move nothing", () => {
     expect(tabAfterKey("details", "a")).toBeNull();
-  });
-});
-
-describe("programOf", () => {
-  test.each([
-    ["claude", "claude"],
-    ["/usr/bin/codex --yolo", "codex"],
-    ["  gemini  ", "gemini"],
-    ["C:\\tools\\opencode.exe run", "opencode.exe"],
-  ])("%s gives %s", (command, program) => {
-    expect(programOf(command)).toBe(program);
   });
 });
 

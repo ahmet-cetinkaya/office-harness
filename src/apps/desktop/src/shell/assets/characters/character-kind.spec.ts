@@ -26,8 +26,28 @@ describe("character kind of a command", () => {
     expect(characterKindOf(command)).toBe(kind);
   });
 
+  test.each<[string, CharacterKind]>([
+    ["codex --model m1", "codex"],
+    ["/usr/local/bin/claude --resume", "claude"],
+    ["  opencode run  ", "opencode"],
+    ["bash -c claude", "general"],
+  ])("the program of %s, not its arguments, gives %s", (command, kind) => {
+    expect(characterKindOf(command)).toBe(kind);
+  });
+
   test("a folder that is named like a kind does not count", () => {
     expect(characterKindOf("/opt/claude/run")).toBe("general");
+    expect(characterKindOf("/opt/agy/run")).toBe("general");
+  });
+
+  test.each([
+    "agy",
+    "agy --flag",
+    "/home/user/.local/bin/agy",
+    "AGY",
+    "gemini",
+  ])("%s shows the kind of gemini (0066/SC-002)", (command) => {
+    expect(characterKindOf(command)).toBe("gemini");
   });
 });
 

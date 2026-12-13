@@ -18,7 +18,7 @@ export const CUSTOM_PRESET: CommandPreset = {
 export const COMMAND_PRESETS: readonly CommandPreset[] = [
   { id: "claude", label: "Claude Code", program: "claude" },
   { id: "codex", label: "Codex", program: "codex" },
-  { id: "gemini", label: "Gemini CLI", program: "gemini" },
+  { id: "antigravity", label: "Antigravity CLI", program: "agy" },
   { id: "opencode", label: "OpenCode", program: "opencode" },
   { id: "aider", label: "Aider", program: "aider" },
   CUSTOM_PRESET,
@@ -32,6 +32,12 @@ const FIRST_WORD = /^(\S*)\s*([\s\S]*)$/;
 function splitFirstWord(command: string): { first: string; rest: string } {
   const [, first = "", rest = ""] = FIRST_WORD.exec(command.trim()) ?? [];
   return { first, rest: rest.trim() };
+}
+
+/** The program of a command line: its first word without the folder. */
+export function programOf(command: string): string {
+  const { first } = splitFirstWord(command);
+  return first.split(/[\\/]/).pop() ?? first;
 }
 
 export function presetById(id: string): CommandPreset {

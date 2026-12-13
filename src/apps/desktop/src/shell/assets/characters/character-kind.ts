@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { programOf } from "../../../modules/agent";
+
 export const CHARACTER_KINDS = [
   "claude",
   "codex",
@@ -17,11 +19,17 @@ export type ArtKind = CharacterKind | typeof PLACEHOLDER_KIND;
 
 const GENERAL_KIND: CharacterKind = "general";
 const SVG_START = "<svg";
+/** A program that shows the kind of the program it follows (0066/FR-001). */
+const KIND_OF_SUCCESSOR = new Map<string, CharacterKind>([["agy", "gemini"]]);
 
 /** The kind of the program that `command` runs: its basename, any case. */
 export function characterKindOf(command: string): CharacterKind {
-  const program = command.slice(command.lastIndexOf("/") + 1).toLowerCase();
-  return CHARACTER_KINDS.find((kind) => kind === program) ?? GENERAL_KIND;
+  const program = programOf(command).toLowerCase();
+  return (
+    KIND_OF_SUCCESSOR.get(program) ??
+    CHARACTER_KINDS.find((kind) => kind === program) ??
+    GENERAL_KIND
+  );
 }
 
 export interface CharacterArt {
