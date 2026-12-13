@@ -56,7 +56,7 @@ Refusal: the wire error `Refused` (`wire::ErrorCode`) with the reason text as it
 
 The checks run in the order of this table; the first that fails gives the reason.
 
-After every check passes, a store failure answers the wire error `Internal` with the message `the office could not keep the answer: <cause>`: the kept entry store refused the push (0063), or the item save failed after the push and the entry was taken back (PLAN D10). Nothing waits, the item stays as it was, the field keeps the text, and the refusal is recorded.
+After every check passes, a store failure answers the wire error `Internal` with the fixed message `the office could not keep the answer`: the kept entry store refused the push (0063), or the item save failed after the push and the entry was taken back (PLAN D10). The store message goes only to the log and the storage alert (0063 OD-16). Nothing waits, the item stays as it was, the field keeps the text, and the refusal is recorded. When the entry could not be taken back (already taken for typing, or its row delete failed), the Send answers as accepted and the answer is typed (PLAN D10).
 
 ### Event `needs_you.changed` (server to desktop): fields added to each item
 
@@ -102,7 +102,7 @@ All with the person as actor, in the agent's action record, as one `AgentAction:
 | Event | Text |
 |---|---|
 | Accepted | `answer accepted at place <n>, to the <kind> report of <time>: <text>`, or `answer accepted at place <n>: <text>` |
-| Refused | `answer refused: <reason>` (also for a store failure: `answer refused: the office could not keep the answer: <cause>`) |
+| Refused | `answer refused: <reason>` (also for a store failure: `answer refused: the office could not keep the answer`) |
 | Submitted | `answer submitted` |
 | Unsubmitted | `answer typed but not sent: <reason>` |
 | Withdrawn | `answer withdrawn: <reason>: <text>` (a person's withdrawal in the waiting list has the reason `withdrawn by the person`) |
