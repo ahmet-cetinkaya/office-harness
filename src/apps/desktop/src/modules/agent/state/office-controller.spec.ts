@@ -489,6 +489,7 @@ describe("office controller", () => {
     push({ type: "action.recorded", entry: entry(1) });
     push({ type: "action.recorded", entry: entry(2) });
     await settle();
+    expect(answers).toHaveLength(1);
     answers[0]([{ ...agent("a"), task_id: "T-1", task_name: "old" }]);
     await settle();
     answers[1]?.([{ ...agent("a"), task_id: "T-2", task_name: "new" }]);

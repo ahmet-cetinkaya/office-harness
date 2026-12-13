@@ -135,6 +135,7 @@ describe("changesTaskSession (0052)", () => {
       "start",
       "new_task",
       "continue",
+      "wake",
     ])
       expect(changesTaskSession(action)).toBe(true);
   });

@@ -23,12 +23,18 @@
   const NO_REASON = "The CLI cannot continue this session.";
 
   let list = $state<HTMLUListElement | null>(null);
-  let continuedId: string | null = null;
+  let continuedKey: string | null = null;
   let wasBusy = false;
 
-  function continueSession(sessionId: string): void {
-    continuedId = sessionId;
-    oncontinue(sessionId);
+  // A reopen makes a new newest run, so a task session's line keeps its key
+  // by the task, not by the run id.
+  function lineKey(session: Session): string {
+    return session.task_id ?? session.id;
+  }
+
+  function continueSession(session: Session): void {
+    continuedKey = lineKey(session);
+    oncontinue(session.id);
   }
 
   // The button is disabled while the request runs, which drops its focus.
@@ -37,11 +43,11 @@
   $effect(() => {
     const finishedBusy = wasBusy && !isBusy;
     wasBusy = isBusy;
-    if (!finishedBusy || continuedId === null || list === null) return;
+    if (!finishedBusy || continuedKey === null || list === null) return;
     const line = list.querySelector<HTMLElement>(
-      `[data-session-id="${continuedId}"]`,
+      `[data-line-key="${continuedKey}"]`,
     );
-    continuedId = null;
+    continuedKey = null;
     if (document.activeElement !== document.body) return;
     (line?.querySelector("button") ?? line ?? list).focus();
   });
@@ -61,7 +67,7 @@
         <li
           class="flex flex-wrap items-center gap-3 text-ui text-fg"
           aria-label={sessionAccessibleName(session)}
-          data-session-id={session.id}
+          data-line-key={lineKey(session)}
           tabindex="-1"
         >
           {#if label !== null}
@@ -76,7 +82,7 @@
               size="compact"
               variant="secondary"
               disabled={isBusy}
-              onclick={() => continueSession(session.id)}
+              onclick={() => continueSession(session)}
             >
               Continue session from {formatTimestamp(
                 session.started_at,

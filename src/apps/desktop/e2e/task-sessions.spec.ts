@@ -247,7 +247,11 @@ test("the person reopens an earlier task session from the list by keyboard", asy
     TASKS.length,
   );
   await expect(sessionLine(page, "web fix login T-1")).toContainText("Running");
-  await expect(sessionList(page).locator(":focus")).toHaveCount(1);
+  await expect(
+    sessionLine(page, "web fix login T-1").getByRole("button", {
+      name: /^Continue session from/,
+    }),
+  ).toBeFocused();
   await expectNoSeriousViolations(page);
 });
 
