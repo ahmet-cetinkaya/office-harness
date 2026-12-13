@@ -11,8 +11,8 @@ export function ceoFloorLabel(teamCount: number): string {
   return `${teamCount + 1} · CEO office`;
 }
 
-const NO_TEAM_FLOOR_ID = "no-team";
-const CEO_FLOOR_ID = "ceo";
+export const NO_TEAM_FLOOR_ID = "no-team";
+export const CEO_FLOOR_ID = "ceo";
 const USER_CREATOR = "user";
 
 export type DeskTag = "CEO" | "lead" | "temp";
