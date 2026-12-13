@@ -268,7 +268,7 @@ test("SC-003: 5 desks on 3 floors show the signs, the text, and the counts of th
   }
 });
 
-const CLI_COMMANDS = ["claude", "codex", "gemini", "opencode", "aider"];
+const CLI_COMMANDS = ["claude", "codex", "gemini", "opencode", "unlisted-cli"];
 
 test("SC-007: 5 commands show 5 character kinds with no request for art, and the plate does not change", async ({
   page,
