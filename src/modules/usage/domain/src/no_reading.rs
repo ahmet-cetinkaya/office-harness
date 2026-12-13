@@ -15,10 +15,11 @@ pub enum NoReading {
     ProjectSettingsUnreadable,
     NoStatusLineData,
     StatusLineOffOnSystem,
+    UsageNotStored,
 }
 
 impl NoReading {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::CliUnsupported,
         Self::NoSettingsFile,
         Self::HookStatusOff,
@@ -31,6 +32,7 @@ impl NoReading {
         Self::ProjectSettingsUnreadable,
         Self::NoStatusLineData,
         Self::StatusLineOffOnSystem,
+        Self::UsageNotStored,
     ];
 
     /// The code that the server stores and sends.
@@ -49,6 +51,7 @@ impl NoReading {
             Self::ProjectSettingsUnreadable => "project_settings_unreadable",
             Self::NoStatusLineData => "no_status_line_data",
             Self::StatusLineOffOnSystem => "status_line_off_on_system",
+            Self::UsageNotStored => "usage_not_stored",
         }
     }
 

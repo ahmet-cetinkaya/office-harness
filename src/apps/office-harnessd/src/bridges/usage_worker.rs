@@ -533,14 +533,33 @@ impl Worker {
             started_at: start.started_at,
             no_reading,
         };
-        let plan_id = match self.env.store.start_session(&record) {
-            Ok(plan_id) => plan_id,
+        let session = match self.env.store.start_session(&record) {
+            Ok(plan_id) => self.new_session(start, plan, plan_id),
             Err(error) => {
                 self.env.fail("a usage session cannot be stored", &error);
-                return;
+                // A second start of a session the worker has is no session.
+                if self.sessions.contains_key(&start.session_id) {
+                    return;
+                }
+                Self::unstored_session(self.new_session(start, plan, None))
             }
         };
-        let session = self.new_session(start, plan, plan_id);
+        self.register(session);
+    }
+
+    /// A session whose start the store refused reads nothing, so readers show
+    /// "no reading" and `counted_since` refuses it, never a usage of 0.
+    fn unstored_session(session: Session) -> Session {
+        let reason = NoReading::UsageNotStored;
+        Session {
+            state: ReadingState::NoSource { reason },
+            context: ContextReading::None { reason },
+            reading: None,
+            ..session
+        }
+    }
+
+    fn register(&mut self, session: Session) {
         {
             let mut snapshot = self.env.snapshot.write();
             if let Some(plan) = &session.plan {

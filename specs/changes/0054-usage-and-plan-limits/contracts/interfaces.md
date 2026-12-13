@@ -151,6 +151,7 @@ Server code, then the text after "no reading: " that the desktop shows.
 | `project_settings_unreadable` | the project settings cannot be read | FR-002 |
 | `no_status_line_data` | the CLI sends no status line data to the office, for example because managed settings set the status line | FR-002 |
 | `status_line_off_on_system` | the office takes no status line data on this system yet | OD-18, Deviation recorded by T10 |
+| `usage_not_stored` | the office cannot store the usage of this session | FR-003, D10a |
 
 `no_settings_file` carries the 0024 note text (`HookPlan.note`) as `detail`. No reason carries any content of a CLI file, and no parse error text.
 

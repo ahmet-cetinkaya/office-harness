@@ -33,6 +33,7 @@ fn the_codes_are_the_published_texts() {
             "project_settings_unreadable",
             "no_status_line_data",
             "status_line_off_on_system",
+            "usage_not_stored",
         ]
     );
 }

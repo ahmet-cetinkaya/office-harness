@@ -14,7 +14,7 @@ use jiff::tz::TimeZone;
 use rusqlite::Connection;
 use tempfile::TempDir;
 use usage_application::common::interfaces::{
-    ContextReading, Field, ReadingState, UsageChange, UsageListener, UsageStore,
+    ContextReading, Field, ReadingState, UsageChange, UsageListener,
 };
 use usage_infrastructure::persistence::{SCRIPTS, UsageRepository};
 use usage_infrastructure::record_reader::project_folder_name;
@@ -173,7 +173,6 @@ impl UsageListener for Recorder {
 struct Rig {
     service: UsageService,
     connection: Arc<Mutex<Connection>>,
-    repository: Arc<UsageRepository>,
     folder: TempDir,
     spy: Arc<Spy>,
     recorder: Arc<Recorder>,
@@ -199,7 +198,7 @@ impl Rig {
         let published = Arc::clone(&events);
         let failed = Arc::clone(&failures);
         let parts = UsageServiceParts {
-            store: repository.clone(),
+            store: repository,
             clock: clock.clone(),
             zone: Arc::new(|| TimeZone::UTC),
             timing: UsageTiming {
@@ -228,7 +227,6 @@ impl Rig {
         Self {
             service,
             connection,
-            repository,
             folder: TempDir::new().expect("folder"),
             spy,
             recorder,
@@ -1203,19 +1201,42 @@ fn a_helper_report_asks_for_nothing() {
 }
 
 #[test]
-fn the_store_failure_of_a_start_leaves_the_session_unregistered() {
+fn a_start_the_store_refuses_shows_no_reading_and_counts_nothing() {
+    let rig = Rig::new();
+    let (ana, id) = (agent(1), id_of(1));
+    let now = now_millis();
+    rig.run_sql(
+        "CREATE TRIGGER store_down BEFORE INSERT ON usage_sessions \
+         BEGIN SELECT RAISE(ABORT, 'down'); END",
+    );
+    rig.start(ana, "s1", now);
+    rig.append(&id, &[call("m1", now + 1000, 5)]);
+    rig.stop(ana, "s1", &id);
+    rig.service.flush();
+    std::thread::sleep(READ_INTERVAL);
+
+    let not_stored = NoReading::UsageNotStored;
+    assert_eq!(
+        rig.usage(ana).state,
+        ReadingState::NoSource { reason: not_stored }
+    );
+    assert_eq!(rig.service.counted_since(ana, at(now)), Err(not_stored));
+    assert!(rig.spy.seen().is_empty(), "the session reads nothing");
+    assert_eq!(rig.failure_count(), 1);
+}
+
+#[test]
+fn a_second_start_of_a_running_session_keeps_the_running_one() {
     let rig = Rig::new();
     let ana = agent(1);
     rig.start(ana, "s1", now_millis());
-    rig.service.flush();
 
     // The same office session id twice is a storage error.
     rig.start(agent(2), "s1", now_millis());
-    rig.service.flush();
 
     assert!(rig.service.session_usage(agent(2)).is_none());
-    assert_eq!(rig.failures.lock().expect("failures").len(), 1);
-    assert!(rig.repository.agent_plans().expect("plans").len() <= 2);
+    assert_eq!(rig.usage(ana).session_id, "s1");
+    assert_eq!(rig.failure_count(), 1);
 }
 
 #[test]
