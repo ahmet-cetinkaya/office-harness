@@ -238,6 +238,12 @@ Done when: the living specs read as the spec says, a word diff of each MODIFIED 
 | PB-3 | T6, T7 | the 0058 list, withdraw, and edit on kept entries (T2 store writes; T7 scenario 10; T6 scenario 8) |
 | PB-4 | T1 to T8 | no CLI configuration write and no network call added (review of the diff) |
 
+## Deviations
+
+- Start gate: execution began stacked on the 0058 branch before it merged; that stacking ended when 0058 merged, and the branch was rebased onto `main` at `e9b835a`.
+- D14, D14a, D14c: 0060 and 0061 are not on `main` and 0044 has no code, so their conditional tests and the compaction branch are not written here; the clauses pass to those changes as the decisions say.
+- T1: the JSON body encodes the actor of a temp objective as `user`, `office`, `agent:<id>`, or `schedule:<id>`. `mark_typing`, `update_body`, and `replace` answer `Err` when the row is missing, because the table would then differ from the queue; `remove` and `save_counts` skip a missing row. The 3 to 4 migration test runs the scripts in the infrastructure crate.
+
 ## Blockers
 
 None. Every open choice is an OD above, which the owner may overturn.
