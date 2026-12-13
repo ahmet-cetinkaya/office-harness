@@ -135,6 +135,13 @@ fn assert_failed(answer: Result<BranchComparison, FileViewError>, reason: &str) 
     }
 }
 
+fn assert_failed_with(answer: Result<FileDiff, FileViewError>, reason: &str) {
+    assert!(
+        matches!(&answer, Err(FileViewError::Failed(text)) if text == reason),
+        "{answer:?}"
+    );
+}
+
 fn is_base_missing(answer: &BranchComparison) -> bool {
     matches!(answer, BranchComparison::BaseMissing { .. })
 }
@@ -1105,29 +1112,52 @@ fn a_replaced_blob_does_not_change_the_binary_rule() {
     assert_eq!(state_of(&office, "a.txt"), DiffState::Diff);
 }
 
+/// A record that names a folder as one file, as a list read could never
+/// give: only the header check of the diff stops it.
 #[test]
-fn a_blob_id_that_is_not_full_hex_never_reaches_git() {
+fn a_diff_whose_headers_name_another_file_is_refused() {
     let office = Office::new();
+    office.agent_commit_files(&[("foo/.env", SECRET_LINE)], "folder");
     let compare = GitCompare::new(office.repo.lazy_runner());
     let comparer = compare
         .open(&office.worktree.folder, &office.worktree)
         .expect("opened");
+    let points = Points {
+        base_id: office.id_of(BASE),
+        tip: ComparedTip::Branch(AGENT_BRANCH.to_owned()),
+        tip_id: office.id_of(AGENT_BRANCH),
+        merge_base: office.id_of(BASE),
+        merge_base_ambiguous: false,
+    };
     let record = RawRecord {
         change: ChangeRecord {
-            kind: ChangeKind::Modified,
-            path: "a.txt".to_owned(),
+            kind: ChangeKind::Added,
+            path: "foo".to_owned(),
             old_path: None,
         },
-        old_mode: "100644".to_owned(),
+        old_mode: "000000".to_owned(),
         new_mode: "100644".to_owned(),
-        old_blob: "HEAD".to_owned(),
-        new_blob: "--output=x".to_owned(),
+        old_blob: "0".repeat(40),
+        new_blob: "0".repeat(40),
     };
 
-    assert!(matches!(
-        comparer.has_binary_side(&record),
-        Err(FileViewError::Failed(_))
-    ));
+    assert_failed_with(comparer.file_diff(&points, &record), CHANGED_FOLDER_REFUSAL);
+}
+
+#[test]
+fn a_repository_inside_the_folder_that_claims_it_as_work_tree_is_not_the_worktree() {
+    let office = Office::new();
+    let nested = office.worktree.folder.join("nested");
+    fs::create_dir_all(&nested).expect("nested");
+    office.repo.git_at(&nested, &["init", "--quiet"]);
+    let folder = office.worktree.folder.display().to_string();
+    office
+        .repo
+        .git_at(&nested, &["config", "core.worktree", &folder]);
+    let named = format!("{folder}/{DOT_GIT}\n");
+    fs::write(nested.join(DOT_GIT).join(GITDIR_FILE), named).expect("gitdir");
+
+    assert_failed(office.compare_at(&nested), NOT_THE_WORKTREE);
 }
 
 #[cfg(unix)]
@@ -1173,6 +1203,32 @@ mod with_a_logging_git {
                     .map(str::to_owned)
             })
             .collect()
+    }
+
+    #[test]
+    fn a_blob_id_that_is_not_full_hex_never_reaches_git() {
+        let office = Office::new();
+        let (compare, log) = logging_compare(&office);
+        let comparer = compare
+            .open(&office.worktree.folder, &office.worktree)
+            .expect("opened");
+        let record = RawRecord {
+            change: ChangeRecord {
+                kind: ChangeKind::Modified,
+                path: "a.txt".to_owned(),
+                old_path: None,
+            },
+            old_mode: "100644".to_owned(),
+            new_mode: "100644".to_owned(),
+            old_blob: "HEAD".to_owned(),
+            new_blob: "--output=x".to_owned(),
+        };
+
+        assert!(matches!(
+            comparer.has_binary_side(&record),
+            Err(FileViewError::Failed(_))
+        ));
+        assert_eq!(subcommands(&log), Vec::<String>::new());
     }
 
     #[test]

@@ -11,7 +11,7 @@ use agent_application::common::interfaces::FileViewError;
 use agent_application::common::models::{
     BaseKind, BranchComparison, CappedCount, Compared, ComparedTip, DiffState, FileDiff,
 };
-use agent_application::common::worktree_link::is_linked_worktree;
+use agent_application::common::worktree_link::{is_linked_worktree, linked_git_folder};
 use agent_domain::services::{
     BINARY_PREFIX_BYTES, COUNT_CAP, MAX_STATUS_OUTPUT_BYTES, RelativePath, is_binary,
 };
@@ -19,8 +19,8 @@ use agent_domain::value_objects::{AgentWorktree, is_commit_id};
 
 use crate::services::folder_reader::now;
 use crate::services::git_parsing::{
-    DiffBody, RawRecord, SUBMODULE_MODE, diff_body, joined_file_sections, names_other_changes,
-    parse_raw,
+    DiffBody, RawRecord, SUBMODULE_MODE, diff_body, diff_names_only, joined_file_sections,
+    names_other_changes, parse_raw,
 };
 use crate::services::git_reader::{
     DIFF_OPTIONS, Repository, STATUS_TOO_LARGE, changed_file, failed_or_too_large, file_diff,
@@ -235,9 +235,10 @@ impl Comparer<'_> {
         Ok(output.lines().next().unwrap_or_default().to_owned())
     }
 
-    /// True when the top of the repository is the worktree folder and the
-    /// git folder names that folder's `.git` back: not a nested repository,
-    /// not a `.git` file turned to another checkout (D2).
+    /// True when the top of the repository is the worktree folder, the git
+    /// folder is the one the folder's `.git` file names, and that git folder
+    /// names the `.git` back: not a nested repository, not a `.git` file
+    /// turned to another checkout (D2).
     fn is_recorded_checkout(&self) -> Result<bool, FileViewError> {
         let Some(folder) = canonical(&self.worktree.folder) else {
             return Ok(false);
@@ -247,6 +248,13 @@ impl Comparer<'_> {
             return Ok(false);
         }
         let git_folder = PathBuf::from(self.first_line(&["rev-parse", "--absolute-git-dir"])?);
+        // A repository inside the folder can claim the folder as its work
+        // tree; only the git folder the `.git` file names is the checkout.
+        if canonical(&git_folder)
+            != linked_git_folder(&folder).and_then(|linked| canonical(&linked))
+        {
+            return Ok(false);
+        }
         let Ok(gitdir) = std::fs::read_to_string(git_folder.join(GITDIR_FILE)) else {
             return Ok(false);
         };
@@ -450,6 +458,15 @@ impl Comparer<'_> {
             }
             Err(failure) => return Err(failure.into()),
         };
+        // The section count alone would pass one file of another name, for
+        // instance a folder that git matched through its own unicode
+        // normalization, so the names in the headers are checked too.
+        let names: Vec<&str> = std::iter::once(path.as_str())
+            .chain(record.change.old_path.as_deref())
+            .collect();
+        if !diff_names_only(&output, &names) {
+            return Err(FileViewError::Failed(CHANGED_FOLDER_REFUSAL.to_owned()));
+        }
         let output = joined_file_sections(&output, file_sections(record))
             .ok_or_else(|| FileViewError::Failed(CHANGED_FOLDER_REFUSAL.to_owned()))?;
         Ok(match diff_body(&output) {

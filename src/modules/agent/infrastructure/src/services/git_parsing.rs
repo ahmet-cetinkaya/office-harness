@@ -361,6 +361,9 @@ pub fn added_file_diff(content: &[u8]) -> Vec<u8> {
     diff
 }
 
+/// A name that is not UTF-8 is decoded lossily, so it never equals the
+/// requested path: the diff of such a file answers `none` and is never
+/// read, which is the safe side of the secret rule.
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }

@@ -599,6 +599,11 @@ async fn a_whole_session_runs_no_program_connects_nowhere_and_writes_nothing() {
     git(&fixture.worktree, &["add", "module"]);
     git(&fixture.worktree, &["commit", "--quiet", "-m", "module"]);
     let repository = fixture.repository();
+    // Only the external diff, textconv, diff driver and submodule markers
+    // can fire from a command the comparison runs today. The fsmonitor,
+    // hook, signature, filter and upload-pack markers are guards: they keep
+    // the session honest if a later change adds a command that reads the
+    // work tree, writes a ref, checks a signature or contacts a remote.
     let program = |name: &str, body: &str| marker_program(&scripts, &markers, name, body);
     let configure = |key: &str, value: &str| {
         git(&repository, &["config", key, value]);
