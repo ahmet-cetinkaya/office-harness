@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Furniture look pick</title>
+    <title>Furniture look</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -127,6 +127,7 @@
       }
       .kinds {
         display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
         gap: 16px;
       }
       .kind {
@@ -151,11 +152,7 @@
         border: 2px solid var(--hair);
         border-radius: 8px;
         padding: 6px;
-        cursor: pointer;
-        text-align: left;
-      }
-      .form[aria-pressed="true"] {
-        border-color: var(--pri);
+        margin: 0;
       }
       .form svg {
         display: block;
@@ -187,10 +184,6 @@
         border: 2px solid var(--hair);
         border-radius: 999px;
         padding: 4px 12px 4px 6px;
-        cursor: pointer;
-      }
-      .swatch[aria-pressed="true"] {
-        border-color: var(--pri);
       }
       .chip {
         width: 22px;
@@ -276,10 +269,10 @@
     <main>
       <header class="top">
         <div>
-          <h1>Furniture look: pick the forms and colors</h1>
+          <h1>Furniture look: the chosen forms and colors</h1>
           <p class="muted">
-            Change 0064, blocker B1. This page works offline. It makes no
-            network request.
+            Change 0064. The fixed copy of the owner pick of 2026-12-13. This
+            page works offline. It makes no network request.
           </p>
         </div>
         <button
@@ -298,24 +291,22 @@
       >
 
       <p>
-        The style is already chosen: low-poly solid shapes, one flat color on
-        each face, in the palette and the light of the isometric room. This page
-        shows 2 or 3 forms for each kind, named A, B, and C. You do not have to
-        accept any of them. Read the numbers and the finding, then answer the
-        questions at the end.
+        This page is the fixed copy of the chosen look: low-poly solid shapes,
+        one flat color on each face, in the palette and the light of the
+        isometric room. Each kind has one form (form A) in its first color. The
+        owner chose them on 2026-12-13.
       </p>
       <p>
         The dashed box on each form is the size cap of the kind, in world units
-        (width x depth x height). A form never goes outside its cap. Click a
-        form or a color to see it in the floor scene. Nothing is saved: write
-        your answers down.
+        (width x depth x height). A form never goes outside its cap.
       </p>
 
       <h2>1. The team floor in context</h2>
       <p>
         A team floor of 8 agents at 1200 px (building width 1128, 5 desk
         columns). It is an example. The real places come from the arrangement
-        rules, not from this page. The mascots are plain blocks.
+        rules, not from this page. The back wall reads window, board, window.
+        The mascots are plain blocks.
       </p>
       <div class="scene-wrap">
         <div id="scene"></div>
@@ -324,14 +315,14 @@
 
       <h2>2. Room kinds</h2>
       <p>
-        A room kind is a piece that stands on the floor or hangs on a wall. Each
+        A room kind is a piece that stands on the floor or hangs on a wall. The
         form is drawn on a floor tile. The dashed box is the cap.
       </p>
       <div class="kinds" id="room-kinds"></div>
 
       <h2>3. Desk kinds</h2>
       <p>
-        A desk prop stands on the desk top, left or right of the laptop. Each
+        A desk prop stands on the desk top, left or right of the laptop. The
         form is drawn with the laptop on its right. The laptop is a charcoal
         block.
       </p>
@@ -339,9 +330,9 @@
 
       <h2>4. Numbers from the measurement</h2>
       <p>
-        These numbers come from the first task of the plan. They are measured at
-        a middle region of 1200 px, which gives a building 1128 px wide with 5
-        desk columns.
+        These numbers come from the measurements of the plan, the last one after
+        the owner answers. They are measured at a middle region of 1200 px,
+        which gives a building 1128 px wide with 5 desk columns.
       </p>
 
       <div class="table-wrap">
@@ -352,85 +343,60 @@
           <thead>
             <tr>
               <th>Floor</th>
-              <th>Counted</th>
+              <th>Kinds shown</th>
               <th>Target</th>
-              <th>Lowest allowed</th>
               <th>Deviation</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>Team floor</td>
+              <td>Team floor of 8 (1,000 floors)</td>
+              <td>Minimum 4 (965 of 1,000 show 5, 35 show 4)</td>
               <td>4</td>
-              <td>4</td>
-              <td>3</td>
               <td>None</td>
             </tr>
             <tr>
               <td>CEO floor</td>
               <td>2</td>
               <td>2</td>
-              <td>1</td>
               <td>None</td>
             </tr>
             <tr>
-              <td>No team floor</td>
+              <td>No team floor of 8</td>
               <td>3</td>
               <td>3</td>
-              <td>2</td>
               <td>None</td>
             </tr>
           </tbody>
         </table>
       </div>
       <p class="muted">
-        The team count is the minimum over 1,000 team ids and includes the lead
-        room lamp. The CEO and No team counts use their one fixed seed. The team
-        floor reaches 4 only because exactly 4 floor kinds are placed. The CEO
-        floor has exactly 2 slots, so both must take different kinds.
+        The lead room places count toward the team floor. Without the wall
+        board, 35 of 1,000 team floors would show 3 kinds. The board brings each
+        of them to 4.
       </p>
 
       <div class="table-wrap">
         <table>
           <caption>
-            Floors that differ (SC-002), seeded simulation of 1,000 offices of
-            10 teams, target 0.9
+            Floors that differ (SC-002), on placed props
           </caption>
           <thead>
             <tr>
-              <th>Variety levers used</th>
-              <th>Share of offices that pass</th>
-              <th>Reaches 0.9</th>
+              <th>Result</th>
+              <th>Target</th>
+              <th>Reaches the target</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>None</td>
-              <td>0.000</td>
-              <td>No</td>
-            </tr>
-            <tr>
-              <td>a: a kind may repeat after the minimum</td>
-              <td>0.129</td>
-              <td>No</td>
-            </tr>
-            <tr>
-              <td>a + b: seeded places inside deep slots</td>
-              <td>0.747</td>
-              <td>No</td>
-            </tr>
-            <tr>
-              <td>a + b + c: the side-wall slots</td>
-              <td>0.999</td>
+              <td>1.000</td>
+              <td>0.9</td>
               <td>Yes</td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="muted">
-        All three levers are needed. No lowered target and no Deviation is
-        proposed.
-      </p>
 
       <div class="table-wrap">
         <table>
@@ -499,13 +465,12 @@
 
       <h3>Lead room</h3>
       <p>
-        The lead room is 196 wide and about 200 deep, in the back left corner.
-        Only the floor lamp (14 x 14 x 56) fits, and only near the left wall.
-        The first measurement found that the lamp fits at every width and team
-        size, but it checked the focus ring of the lead desk at its widest only.
-        The placement on the real layout disagrees: see the stop below. The
-        cabinet and the seating do not fit at all. The water or coffee point
-        fits only in a few places at wide widths with at most 3 desks.
+        Room props may stand where the focus ring of a desk can show, because
+        the ring is drawn over the scene. The lead room has 2 places, measured
+        from the inner left wall and the back wall: back-left (14, 28) holds the
+        floor lamp, and left-middle (18, 66) holds a floor lamp or a water or
+        coffee point. Over 8 team ids and 182 scenes (1,456), 0 scenes show no
+        lead prop, 1,056 show 1, and 400 show 2.
       </p>
 
       <h3>CEO office slots</h3>
@@ -524,127 +489,40 @@
       </ul>
 
       <div class="finding">
-        <h3>Finding: the wall board shows nowhere</h3>
+        <h3>Wall board</h3>
         <p>
-          The wall board fits 0 of 349 back-wall positions. The windows, the
-          picture, the shelf, the desk art, the plates, and the Needs you signs
-          fill the back wall. So, as measured, no wall board shows on any floor.
-          It is not counted toward SC-001. The four floor kinds (cabinet,
-          seating, water or coffee point, floor lamp) are the kinds that can be
-          placed. The forms of the wall board are still drawn above, so you can
-          decide.
+          The wall board hangs in place of the second window strip of the back
+          wall, where it fits. The back wall reads window, board, window. On a
+          team floor of 8 at 1200 px it is visible on 1,000 of 1,000 floors.
+          Over team sizes 1 to 14, it shows on 2 of 14 at building width 791 and
+          on 3 of 14 at 984. It never shows on the CEO floor and the No team
+          floor.
         </p>
       </div>
 
-      <div class="finding">
-        <h3>Stop: no room prop shows in the lead room</h3>
-        <p>
-          The props were placed on the real layout, with plain boxes in place of
-          the shapes. The variety check passes, but the lead room and the count
-          of kinds on a team floor fail, so the work stopped here as the plan
-          says.
-        </p>
-        <ul>
-          <li>
-            Different floors (SC-002): 0.999 of 1,000 offices, target 0.9.
-            Passes.
-          </li>
-          <li>
-            Lead room (FR-004): 0 of 1,000 team floors of 8 agents at 1200 px
-            show a prop there. Target: every team floor.
-          </li>
-          <li>
-            Team floor kinds (SC-001): 315 of 1,000 team floors of 8 agents at
-            1200 px show 4 kinds, target 1,000. Over 10,000 floors: 3,099 show 4
-            kinds, 6,664 show 3, and 237 show 2.
-          </li>
-          <li>
-            CEO floor: 2 kinds, target 2. No team floor: 3 kinds, target 3.
-          </li>
-          <li>The layout without props does not change (PB-2). Passes.</li>
-        </ul>
-        <p>
-          The cause: the one place of the lamp lies inside the area where the
-          focus ring of the lead desk can be. The ring is wide for a long name
-          and narrow for a short one, so that whole area is kept free.
-        </p>
-        <p>
-          A test that lets props stand in that area (the ring is drawn over the
-          scene, so a prop never hides it) gives: a lamp in the lead room on
-          1,000 of 1,000 team floors of 8 agents at 1200 px, and 4 kinds on 970
-          of 1,000. Still failing: 13 team floors of 1 or 2 agents at 700 to
-          1600 px have no lead room prop, and 30 of 1,000 floors show 3 kinds.
-        </p>
-      </div>
-
-      <h2>5. Questions for the owner (B1)</h2>
+      <h2>5. Owner decisions</h2>
       <div class="question">
-        <p>
-          Your pick can only change the look inside the caps. It cannot change
-          slots, capacities, or arrangement rules (D4). If you want to change
-          those, that is a different decision and it opens the measurement
-          again.
-        </p>
+        <p>Decided on 2026-12-13. No question is pending.</p>
         <ol>
           <li>
-            For each kind: which form or forms (A, B, C) may be used, and how
-            many forms the kind may use. Read "forms" as looks of a kind, not as
-            how many props of the kind stand on a floor (OD-12). The kinds:
-            <ul>
-              <li>
-                Room: closed cabinet, seating, water or coffee point, floor
-                lamp, wall board.
-              </li>
-              <li>Desk: cup, desk lamp, stack of paper, small plant, book.</li>
-            </ul>
+            Forms: form A for all 10 kinds, one form each. Read "forms" as looks
+            of a kind, not as how many props of the kind stand on a floor.
+          </li>
+          <li>Colors: color 1, the first swatch, for all 10 kinds.</li>
+          <li>
+            Wall board: kept, 52 x 4 x 30, form A in color 1. It hangs in place
+            of the second window strip of the back wall where it fits.
           </li>
           <li>
-            For each kind: which color (1, 2, or 3), from the swatches under the
-            kind.
-          </li>
-          <li>
-            The wall board. Choose one:
-            <ul>
-              <li>
-                (a) Keep it in the list, knowing that it shows nowhere today.
-              </li>
-              <li>
-                (b) Remove it from the room kinds. This is a spec change (A9).
-              </li>
-              <li>
-                (c) Give it another place that you name. This would open the
-                measurement again.
-              </li>
-            </ul>
-          </li>
-          <li>
-            The lead room and the team floor count (see the stop above). Choose
-            one:
-            <ul>
-              <li>
-                (a) Recommended: let a room prop stand in the area where the
-                focus ring of a desk can be, because the ring is drawn over the
-                props. Then measure the lead room again on the real layout and
-                add a second lead place where one fits. Any floor that still
-                shows no lead prop, or fewer kinds, comes back to you as a
-                proposed change of the count. This changes the plan and needs a
-                plan review.
-              </li>
-              <li>
-                (b) Keep the focus ring area free and lower the targets: the
-                lead room shows a prop only where one fits (a spec change of
-                FR-004), and a team floor shows at least 2 kinds (a spec change
-                of SC-001, below the lowest count the plan allows).
-              </li>
-              <li>
-                (c) Give the lead room more room, for example a wider lead room.
-                This changes the layout that the props must leave as it is
-                (PB-2), so it is a spec change of the isometric office.
-              </li>
-            </ul>
+            Lead room: room props may stand where the focus ring can show. There
+            are 2 places: back-left, a floor lamp, and left-middle, a floor lamp
+            or a water or coffee point.
           </li>
         </ol>
-        <p class="muted">Your answers are pending.</p>
+        <p class="muted">
+          The pick changes no slot, capacity, or arrangement rule beyond what
+          these answers state.
+        </p>
       </div>
     </main>
 
@@ -1023,7 +901,7 @@
             group: "room",
             name: "Closed cabinet",
             cap: [56, 24, 40],
-            colors: ["desk", "frame", "chair"],
+            colors: ["desk"],
             forms: {
               A: function (c) {
                 return [
@@ -1033,28 +911,6 @@
                   mark(2.6, 18, 2.4, 2.4, 11, c.dark),
                 ];
               },
-              B: function (c) {
-                return [
-                  box(-24, -9, 4, 4, 0, 6, c.dark),
-                  box(20, -9, 4, 4, 0, 6, c.dark),
-                  box(-24, 5, 4, 4, 0, 6, c.dark),
-                  box(20, 5, 4, 4, 0, 6, c.dark),
-                  box(-26, -11, 52, 22, 6, 22, c.main),
-                  box(-28, -12, 56, 24, 28, 3, c.main),
-                  mark(-22, 16.5, 44, 1, 11, c.dark),
-                  mark(-1.5, 21, 3, 2.4, 11, c.dark),
-                  mark(-1.5, 9, 3, 2.4, 11, c.dark),
-                ];
-              },
-              C: function (c) {
-                return [
-                  box(-28, -11, 56, 22, 0, 20, c.main),
-                  box(-20, -9, 40, 18, 20, 18, c.main),
-                  mark(-8, 9, 3, 3, 11, c.dark),
-                  mark(5, 9, 3, 3, 11, c.dark),
-                  mark(-0.75, 23, 1.5, 12, 9, c.dark),
-                ];
-              },
             },
           },
           {
@@ -1062,7 +918,7 @@
             group: "room",
             name: "Seating",
             cap: [64, 30, 30],
-            colors: ["chair", "hill", "bookRed"],
+            colors: ["chair"],
             forms: {
               A: function (c) {
                 return [
@@ -1072,20 +928,6 @@
                   box(24, -5, 8, 20, 11, 11, c.main),
                 ];
               },
-              B: function (c) {
-                return [
-                  box(-30, -10, 6, 20, 0, 12, c.dark),
-                  box(24, -10, 6, 20, 0, 12, c.dark),
-                  box(-32, -12, 64, 24, 12, 8, c.dark),
-                  box(-29, -10, 58, 20, 20, 4, c.main),
-                ];
-              },
-              C: function (c) {
-                return [
-                  round(-17, 0, 0, 20, 6, 14, 0.85, c.main),
-                  round(17, 0, 0, 26, 6, 14, 0.85, c.main),
-                ];
-              },
             },
           },
           {
@@ -1093,7 +935,7 @@
             group: "room",
             name: "Water or coffee point",
             cap: [24, 22, 44],
-            colors: ["paper", "chair", "bookBlue"],
+            colors: ["paper"],
             forms: {
               A: function (c) {
                 return [
@@ -1103,22 +945,6 @@
                   mark(-1, 19, 2, 2, 9, tone("bookBlue")),
                 ];
               },
-              B: function (c) {
-                return [
-                  box(-11, -10, 22, 20, 0, 44, c.main, 0.85),
-                  mark(-5, 24, 10, 2, 10, c.dark),
-                  mark(-4, 34, 2, 2, 10, tone("bookBlue")),
-                  mark(2, 34, 2, 2, 10, tone("bookRed")),
-                ];
-              },
-              C: function (c) {
-                return [
-                  box(-12, -11, 24, 22, 0, 22, tone("frame")),
-                  box(-9, -8, 18, 16, 22, 18, c.main, 0.9),
-                  mark(-3, 28, 6, 2, 8, c.dark),
-                  mark(4, 34, 2, 2, 8, tone("bookRed")),
-                ];
-              },
             },
           },
           {
@@ -1126,28 +952,13 @@
             group: "room",
             name: "Floor lamp",
             cap: [14, 14, 56],
-            colors: ["paper", "screenLit", "bookGold"],
+            colors: ["paper"],
             forms: {
               A: function (c) {
                 return [
                   round(0, 0, 0, 2, 8, 7, 1, c.dark),
                   box(-1, -1, 2, 2, 2, 38, c.dark),
                   round(0, 0, 40, 14, 6, 7, 0.55, c.main),
-                ];
-              },
-              B: function (c) {
-                return [
-                  box(-6, -6, 12, 12, 0, 2, c.dark),
-                  box(-1, -1, 2, 2, 2, 36, c.dark),
-                  box(-7, -7, 14, 14, 38, 14, c.main, 0.75),
-                ];
-              },
-              C: function (c) {
-                return [
-                  round(0, 0, 0, 2, 6, 6, 1, c.dark),
-                  box(-1, -1, 2, 2, 2, 28, c.dark),
-                  round(0, 0, 30, 12, 6, 4, 1.75, c.main),
-                  round(0, 0, 42, 12, 6, 7, 0.5, c.main),
                 ];
               },
             },
@@ -1158,7 +969,7 @@
             hung: true,
             name: "Wall board",
             cap: [52, 4, 30],
-            colors: ["paper", "hill", "glass"],
+            colors: ["paper"],
             forms: {
               A: function (c) {
                 return [
@@ -1170,31 +981,6 @@
                   mark(14, 19, 3, 3, 1.5, c.dark),
                 ];
               },
-              B: function (c) {
-                return [
-                  box(-26, -2, 52, 2, 0, 30, c.main),
-                  box(-26, -2, 52, 3, 28, 2, c.dark),
-                  box(-26, -2, 52, 4, 0, 2, c.dark),
-                  mark(-20, 10, 12, 14, 0, c.light),
-                  mark(-5, 12, 10, 11, 0, c.light),
-                  mark(9, 10, 12, 14, 0, c.light),
-                  mark(-15, 22, 2, 2, 0.5, tone("bookRed")),
-                  mark(0, 21, 2, 2, 0.5, tone("bookRed")),
-                  mark(14, 22, 2, 2, 0.5, tone("bookRed")),
-                ];
-              },
-              C: function (c) {
-                return [
-                  box(-26, -2, 25, 3.5, 0, 30, c.main),
-                  box(1, -2, 25, 3.5, 0, 30, c.main),
-                  mark(-21, 20, 14, 2, 1.5, c.dark),
-                  mark(-21, 14, 9, 2, 1.5, c.dark),
-                  mark(6, 20, 3, 3, 1.5, c.dark),
-                  mark(12, 20, 3, 3, 1.5, c.dark),
-                  mark(18, 20, 3, 3, 1.5, c.dark),
-                  mark(6, 12, 15, 2, 1.5, c.dark),
-                ];
-              },
             },
           },
           {
@@ -1202,25 +988,12 @@
             group: "desk",
             name: "Cup",
             cap: [10, 10, 9],
-            colors: ["paper", "bookRed", "bookBlue"],
+            colors: ["paper"],
             forms: {
               A: function (c) {
                 return [
                   round(0, 0, 0, 8.4, 6, 4.1, 1.2, c.main),
                   round(0, 0, 8.4, 0.6, 6, 4.9, 1, tone("frame")),
-                ];
-              },
-              B: function (c) {
-                return [
-                  box(-4, -3.5, 7, 7, 0, 8, c.main),
-                  box(3, -0.8, 2, 1.6, 2, 4, c.main),
-                  box(-3, -2.5, 5, 5, 8, 0.5, tone("frame")),
-                ];
-              },
-              C: function (c) {
-                return [
-                  round(0, 0, 0, 9, 8, 4.9, 1, c.main),
-                  round(0, 0, 3.5, 2, 8, 5, 1, c.light),
                 ];
               },
             },
@@ -1230,27 +1003,13 @@
             group: "desk",
             name: "Desk lamp",
             cap: [14, 14, 14],
-            colors: ["laptop", "bookGold", "chair"],
+            colors: ["laptop"],
             forms: {
               A: function (c) {
                 return [
                   round(0, 0, 0, 1.5, 6, 6.5, 1, tone("frame")),
                   box(-0.8, -0.8, 1.6, 1.6, 1.5, 7.5, tone("frame")),
                   round(0, 0, 9, 5, 6, 6.5, 0.6, c.main),
-                ];
-              },
-              B: function (c) {
-                return [
-                  round(0, 0, 0, 1.5, 6, 6, 1, tone("frame")),
-                  box(-0.8, -0.8, 1.6, 1.6, 1.5, 2.5, tone("frame")),
-                  round(0, 0, 4, 10, 8, 7, 0.35, c.main),
-                ];
-              },
-              C: function (c) {
-                return [
-                  box(-7, -7, 14, 14, 0, 1.5, tone("frame")),
-                  box(-5, -5, 10, 10, 1.5, 12, c.main, 0.8),
-                  mark(-3, 8, 6, 1, 5, tone("screenLit")),
                 ];
               },
             },
@@ -1260,27 +1019,13 @@
             group: "desk",
             name: "Stack of paper",
             cap: [18, 14, 6],
-            colors: ["paper", "screenLit", "hill"],
+            colors: ["paper"],
             forms: {
               A: function (c) {
                 return [
                   box(-8, -6, 16, 12, 0, 2, c.main),
                   box(-8.5, -6, 16, 12, 2, 2, c.main),
                   box(-7.5, -6, 16, 12, 4, 2, c.main),
-                ];
-              },
-              B: function (c) {
-                return [
-                  box(-9, -6, 8.5, 12, 0, 2.5, c.main),
-                  box(-8.5, -6, 8.5, 12, 2.5, 2.5, c.main),
-                  box(1, -5, 8, 10, 0, 3, c.main),
-                  mark(2, 3, 6, 1, 0, c.dark),
-                ];
-              },
-              C: function (c) {
-                return [
-                  box(-9, -7, 18, 14, 0, 2, tone("frame")),
-                  box(-7, -5, 14, 10, 2, 4, c.main),
                 ];
               },
             },
@@ -1290,7 +1035,7 @@
             group: "desk",
             name: "Small plant",
             cap: [14, 14, 14],
-            colors: ["pot", "bookRed", "chair"],
+            colors: ["pot"],
             forms: {
               A: function (c) {
                 return [
@@ -1333,21 +1078,6 @@
                   }),
                 ];
               },
-              B: function (c) {
-                return [
-                  box(-4, -4, 8, 8, 0, 4.5, c.main, 1.2),
-                  round(0, 0, 4.5, 5, 6, 5, 1.3, tone("leafMid")),
-                  round(0, 0, 9.5, 4.5, 6, 6.5, 0.45, tone("leafLight")),
-                ];
-              },
-              C: function (c) {
-                return [
-                  box(-4, -4, 8, 8, 0, 4, c.main, 1.15),
-                  box(-2.5, -2.5, 5, 5, 4, 9, tone("leafMid"), 0.85),
-                  box(2.5, -1.2, 3, 2.4, 8, 2, tone("leafMid")),
-                  box(4, -1.2, 1.5, 2.4, 10, 2.5, tone("leafMid")),
-                ];
-              },
             },
           },
           {
@@ -1355,7 +1085,7 @@
             group: "desk",
             name: "Book",
             cap: [18, 13, 4],
-            colors: ["bookRed", "bookBlue", "bookGreen"],
+            colors: ["bookRed"],
             forms: {
               A: function (c) {
                 return [
@@ -1364,23 +1094,6 @@
                   box(-9, -6.5, 18, 13, 2.7, 1, c.main),
                   mark(-5, 3.7, 9, 0.3, -2, c.dark),
                   mark(5, 3.7, 1.2, 0.3, -2, c.dark),
-                ];
-              },
-              B: function (c) {
-                return [
-                  box(-9, -6.5, 18, 13, 0, 2.2, c.main),
-                  box(-7, -5, 14, 10, 2.2, 1.8, c.alt),
-                ];
-              },
-              C: function (c) {
-                return [
-                  box(-9, -6, 18, 12, 0, 3.4, c.main),
-                  box(-8, 6, 16, 0.5, 0.6, 2.8, tone("paper")),
-                  mark(2, 3.4, 2.2, 0.6, -5.5, c.light),
-                  box(2, -6, 2.2, 12, 3.4, 0.6, c.light),
-                  box(-7, -4.2, 1.4, 1.4, 3.4, 0.6, c.dark),
-                  box(-7, -0.7, 1.4, 1.4, 3.4, 0.6, c.dark),
-                  box(-7, 2.8, 1.4, 1.4, 3.4, 0.6, c.dark),
                 ];
               },
             },
@@ -1492,47 +1205,6 @@
           return TONE_NAMES[name] || name;
         }
         function cardHtml(kind) {
-          var pick = state.picks[kind.id];
-          var forms = Object.keys(kind.forms)
-            .map(function (formKey) {
-              return (
-                '<button type="button" class="form" data-kind="' +
-                kind.id +
-                '" data-form="' +
-                formKey +
-                '" aria-pressed="' +
-                (pick.form === formKey) +
-                '">' +
-                previewFor(kind, formKey) +
-                '<span class="label"><strong>Form ' +
-                formKey +
-                '</strong><span class="muted">uses ' +
-                usedSize(kind, formKey) +
-                "</span></span></button>"
-              );
-            })
-            .join("");
-          var swatches = kind.colors
-            .map(function (name, index) {
-              return (
-                '<button type="button" class="swatch" data-kind="' +
-                kind.id +
-                '" data-color="' +
-                index +
-                '" aria-pressed="' +
-                (pick.color === index) +
-                '">' +
-                '<span class="chip" style="background:' +
-                tone(name) +
-                '"></span>' +
-                "Color " +
-                (index + 1) +
-                ": " +
-                swatchLabel(name) +
-                "</button>"
-              );
-            })
-            .join("");
           return (
             '<section class="kind" aria-label="' +
             kind.name +
@@ -1544,14 +1216,16 @@
             " units (w x d x h)" +
             (kind.hung ? ", hangs on a wall" : "") +
             "</p>" +
-            '<div class="forms">' +
-            forms +
-            "</div>" +
-            '<div class="swatches" role="group" aria-label="Colors of ' +
-            kind.name.toLowerCase() +
-            '">' +
-            swatches +
-            "</div></section>"
+            '<div class="forms"><figure class="form">' +
+            previewFor(kind, "A") +
+            '<figcaption class="label"><strong>Form A</strong><span class="muted">uses ' +
+            usedSize(kind, "A") +
+            "</span></figcaption></figure></div>" +
+            '<div class="swatches"><span class="swatch"><span class="chip" style="background:' +
+            tone(kind.colors[0]) +
+            '"></span>Color 1: ' +
+            swatchLabel(kind.colors[0]) +
+            "</span></div></section>"
           );
         }
 
@@ -1677,7 +1351,7 @@
           parts.push(line([0, 0, 0], [ROOM_WIDTH, 0, 0], view, frame, 3));
           [
             [260, 440],
-            [620, 800],
+            [860, 1000],
           ].forEach(function (span) {
             parts.push(
               flat(
@@ -1746,7 +1420,12 @@
 
           var carpet = box(0, 0, 196, 200, 0, 0.6, tone("carpet"));
           groups.push({ key: 1, solids: [carpet] });
-          groups.push(propGroup("lamp", 24, 30));
+          groups.push(propGroup("lamp", 14, 28));
+          groups.push(propGroup("water", 18, 66));
+          groups.push({
+            key: 2,
+            solids: shift(pickedSolids("board"), 710, 34, 2),
+          });
           groups.push(deskGroup(108, 100, 0, [{ kind: "cup", side: "right" }]));
           groups.push({
             key: 141,
@@ -1816,11 +1495,13 @@
           );
 
           var badges = [
-            [1, 24, 66, 30],
+            [1, 14, 74, 28],
             [2, 1022, 56, 228],
             [3, 1088, 60, 316],
             [4, 684, 44, 308],
             [5, 492, 60, 140],
+            [6, 710, 72, 2],
+            [7, 18, 56, 66],
           ];
           badges.forEach(function (badge) {
             var at = view([badge[1], badge[2], badge[3]]);
@@ -1846,12 +1527,13 @@
         }
 
         var LEGEND = [
-          "Floor lamp in the lead room, near the left wall.",
+          "Floor lamp in the lead room, back-left place.",
           "Closed cabinet at the right end of the desk rows.",
           "Water or coffee point beside the right wall.",
           "Seating in an empty cell of the last row.",
           "Desk props: cup, desk lamp, stack of paper, small plant, and book, left or right of the laptops.",
-          "Wall board: not drawn. As measured, it fits no place on any floor.",
+          "Wall board in place of the second window strip.",
+          "Water or coffee point in the lead room, left-middle place.",
         ];
 
         /* ---------- Page ---------- */
@@ -1885,28 +1567,6 @@
           document.documentElement.setAttribute("data-theme", theme);
           renderAll();
         }
-        function onPick(event) {
-          var target = event.target.closest("button[data-kind]");
-          if (!target) return;
-          var pick = state.picks[target.getAttribute("data-kind")];
-          if (target.hasAttribute("data-form"))
-            pick.form = target.getAttribute("data-form");
-          if (target.hasAttribute("data-color"))
-            pick.color = Number(target.getAttribute("data-color"));
-          renderAll();
-          var selector =
-            "button" +
-            Array.prototype.map
-              .call(target.attributes, function (attribute) {
-                return attribute.name.indexOf("data-") === 0
-                  ? "[" + attribute.name + '="' + attribute.value + '"]'
-                  : "";
-              })
-              .join("");
-          var again = document.querySelector(selector);
-          if (again) again.focus();
-        }
-
         var query = window.matchMedia("(prefers-color-scheme: dark)");
         state.theme =
           document.documentElement.getAttribute("data-theme") ||
@@ -1921,8 +1581,6 @@
             setTheme(event.matches ? "dark" : "light");
           });
         }
-        document.getElementById("room-kinds").addEventListener("click", onPick);
-        document.getElementById("desk-kinds").addEventListener("click", onPick);
         renderAll();
       })();
     </script>
