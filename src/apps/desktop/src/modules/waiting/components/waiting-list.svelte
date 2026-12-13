@@ -40,6 +40,8 @@
     entryId: string;
     index: number;
     action: string;
+    /** The control itself: focus comes back only once it left the page. */
+    control: HTMLElement;
   }
 
   let snapshot = $state<WaitingSnapshot>(INITIAL_WAITING);
@@ -109,7 +111,7 @@
     const index = snapshot.entries.findIndex(
       (entry) => entry.entryId === entryId,
     );
-    focusedAction = { entryId, index, action };
+    focusedAction = { entryId, index, action, control: origin };
   }
 
   // Focus that leaves for the page by the person's own choice is not ours to
@@ -139,14 +141,15 @@
     );
   }
 
-  // The focused control was removed, so focus would fall to the page. When
+  // The remembered control was removed, so focus fell to the page. A control
+  // that is still in the page was left by the person's own choice. When
   // its line stays (the office began typing it, which removes Withdraw and
   // Edit), focus goes to the same action of that line or its first control;
   // when the line left, to the same action of the line that took its place,
   // or to the heading when no line follows.
   function moveFocusFromRemovedControl(): void {
     const left = focusedAction;
-    if (left === null) return;
+    if (left === null || left.control.isConnected) return;
     if (document.activeElement !== document.body) return;
     const next = snapshot.entries[left.index];
     const line =

@@ -836,6 +836,27 @@ test.describe("the keyboard and the screen reader (SC-005)", () => {
     ).toBeFocused();
   });
 
+  test("focus that left the list for another control stays out when the list changes", async ({
+    page,
+  }) => {
+    await openOffice(page);
+    await fill(page, MEMBER.id, [directive("one"), directive("two")]);
+    await showDetails(page, "Member");
+
+    await line(page, 1)
+      .getByRole("button", { name: /^Withdraw/ })
+      .focus();
+    await agentRegion(page).getByRole("tab", { name: "Details" }).focus();
+    // A click on a blank part of the page leaves focus on the page itself.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await fill(page, MEMBER.id, [directive("three")]);
+
+    await expect(lines(page)).toHaveCount(3);
+    expect(
+      await page.evaluate(() => document.activeElement === document.body),
+    ).toBe(true);
+  });
+
   test("a status update of the agent leaves an open edit field as it is", async ({
     page,
   }) => {
