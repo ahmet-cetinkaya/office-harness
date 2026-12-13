@@ -375,6 +375,22 @@ fn the_slot_ends_after_the_lifetime() {
 }
 
 #[test]
+fn done_has_a_full_lifetime_after_the_last_chunk_is_served() {
+    let fixture = fixture(office_with_every_kind(), 0);
+    let prepared = fixture.service.prepare().unwrap();
+    fixture
+        .clock
+        .advance(SLOT_LIFETIME.saturating_sub(Duration::from_secs(1)));
+    assert!(fixture.service.chunk(&prepared.export_id, 0).unwrap().last);
+    fixture
+        .clock
+        .advance(SLOT_LIFETIME.saturating_sub(Duration::from_secs(1)));
+
+    assert!(fixture.service.done(&prepared.export_id).is_ok());
+    assert_eq!(fixture.recorder.recorded.lock().unwrap().len(), 1);
+}
+
+#[test]
 fn two_exports_of_one_office_are_equal_byte_for_byte() {
     let fixture = fixture(office_with_every_kind(), 2);
     let first = fixture.service.prepare().unwrap();

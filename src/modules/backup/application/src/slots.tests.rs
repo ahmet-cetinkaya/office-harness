@@ -74,23 +74,41 @@ fn remove_of_another_id_keeps_the_slot() {
 }
 
 #[test]
-fn replace_changes_the_value_and_keeps_the_start_time() {
+fn store_again_changes_the_value_and_starts_the_lifetime_again() {
     let clock = FakeClock::new();
     let mut holder = SlotHolder::new(clock.clone(), "slot");
     let id = holder.put(1);
     clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_millis(1)));
 
-    assert!(holder.replace(&id, 2));
+    holder.store_again(&id, 2);
+    clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_millis(1)));
     assert_eq!(holder.get(&id), Some(&2));
     clock.advance(Duration::from_millis(1));
     assert_eq!(holder.get(&id), None);
 }
 
 #[test]
-fn replace_of_another_id_changes_nothing() {
-    let mut holder = SlotHolder::new(FakeClock::new(), "slot");
+fn store_again_keeps_the_value_after_the_slot_ended() {
+    let clock = FakeClock::new();
+    let mut holder = SlotHolder::new(clock.clone(), "slot");
     let id = holder.put(1);
+    clock.advance(SLOT_LIFETIME);
 
-    assert!(!holder.replace("slot-99", 2));
+    holder.store_again(&id, 2);
+
+    assert_eq!(holder.get(&id), Some(&2));
+}
+
+#[test]
+fn restart_gives_the_slot_of_the_id_a_full_lifetime_and_no_other() {
+    let clock = FakeClock::new();
+    let mut holder = SlotHolder::new(clock.clone(), "slot");
+    let id = holder.put(1);
+    clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_millis(1)));
+
+    holder.restart("slot-99");
+    holder.restart(&id);
+    clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_millis(1)));
+
     assert_eq!(holder.get(&id), Some(&1));
 }

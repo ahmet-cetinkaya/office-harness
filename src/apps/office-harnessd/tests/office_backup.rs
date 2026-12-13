@@ -1299,6 +1299,8 @@ async fn each_invalid_file_is_refused_whole_with_its_reason_and_the_office_stays
     }
     let too_large = upload_until_refused(&mut client, MAX_FILE_BYTES + 1).await;
     assert_eq!(reason_of(&too_large), "file_too_large");
+    assert_eq!(too_large["error"]["fields"]["record"], "file");
+    assert_eq!(too_large["error"]["fields"]["field"], "size");
     assert_eq!(
         snapshot(&office),
         before,

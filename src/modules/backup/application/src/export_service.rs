@@ -100,10 +100,14 @@ impl ExportService {
             .filter(|start| *start < bytes.len())
             .ok_or(BackupError::ChunkOutOfRange)?;
         let end = bytes.len().min(start + CHUNK_BYTES);
-        Ok(ExportChunk {
-            data: bytes[start..end].to_vec(),
-            last: end == bytes.len(),
-        })
+        let data = bytes[start..end].to_vec();
+        let last = end == bytes.len();
+        if last {
+            // The file is written after the last chunk; `done` then has a
+            // full lifetime for it.
+            slot.restart(export_id);
+        }
+        Ok(ExportChunk { data, last })
     }
 
     /// Records the export once, with counts only, and ends the slot. The

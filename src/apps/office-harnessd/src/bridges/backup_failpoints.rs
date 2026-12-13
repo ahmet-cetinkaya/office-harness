@@ -13,6 +13,9 @@
 //!   the connection lock, after its reads, until the file `<path>` exists.
 //!   The hook creates `<path>.holding` when it starts to wait.
 
+#[cfg(all(feature = "backup-failpoints", not(debug_assertions)))]
+compile_error!("backup-failpoints is a test-only feature; never build it into a release binary");
+
 #[cfg(not(feature = "backup-failpoints"))]
 pub(super) use disabled::{
     abort_after_commit, arm_import_abort, disarm_import_abort, pause_export_read,

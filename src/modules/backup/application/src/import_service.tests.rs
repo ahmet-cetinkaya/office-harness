@@ -44,11 +44,17 @@ impl OfficeRules for FakeRules {
 struct FakeWriter {
     writes: Mutex<u32>,
     refusal: Mutex<Option<BackupError>>,
+    slow: Mutex<Option<(Arc<FakeClock>, Duration)>>,
 }
 
 impl FakeWriter {
     fn writes(&self) -> u32 {
         *self.writes.lock().unwrap()
+    }
+
+    /// Makes each write take `time` on `clock`, as a slow disk does.
+    fn take_time(&self, clock: Arc<FakeClock>, time: Duration) {
+        *self.slow.lock().unwrap() = Some((clock, time));
     }
 
     fn refuse_with(&self, error: BackupError) {
@@ -60,6 +66,9 @@ impl OfficeWriter for FakeWriter {
     fn write(&self, document: &OfficeDocument, _now_ms: i64) -> Result<WriteOutcome, BackupError> {
         if let Some(error) = self.refusal.lock().unwrap().clone() {
             return Err(error);
+        }
+        if let Some((clock, time)) = &*self.slow.lock().unwrap() {
+            clock.advance(*time);
         }
         *self.writes.lock().unwrap() += 1;
         Ok(WriteOutcome {
@@ -264,9 +273,10 @@ fn confirm_writes_once_and_keeps_only_the_result_text() {
     let import_id = kept(&service);
     assert!(service.preview_text(&import_id).is_ok());
 
-    let result = service.confirm(&import_id, NOW_MS).expect("confirmed");
+    let text = service.confirm(&import_id, NOW_MS).expect("confirmed");
 
     assert_eq!(writer.writes(), 1);
+    let result: ImportResult = serde_json::from_str(&text).expect("the answer parses");
     assert_eq!(result.counts.agents, 1);
     assert_eq!(
         service.preview_text(&import_id),
@@ -336,6 +346,37 @@ fn a_kept_file_ends_after_the_slot_lifetime_and_confirm_writes_nothing() {
 
     assert_eq!(confirmed.expect_err("ended"), BackupError::UnknownImport);
     assert_eq!(writer.writes(), 0);
+}
+
+#[test]
+fn a_confirm_that_outlasts_the_slot_still_answers_the_result_for_a_full_lifetime() {
+    let (service, writer, clock) = service_with(None, Vec::new());
+    let import_id = kept(&service);
+    writer.take_time(clock.clone(), SLOT_LIFETIME);
+
+    let text = service.confirm(&import_id, NOW_MS).expect("confirmed");
+
+    assert_eq!(writer.writes(), 1);
+    assert_eq!(service.result_text(&import_id).as_ref(), Ok(&text));
+    clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_millis(1)));
+    assert_eq!(service.result_text(&import_id).as_ref(), Ok(&text));
+    clock.advance(Duration::from_millis(1));
+    assert_eq!(
+        service.result_text(&import_id),
+        Err(BackupError::UnknownImport)
+    );
+}
+
+#[test]
+fn a_result_lives_a_full_lifetime_from_the_confirm() {
+    let (service, _writer, clock) = service_with(None, Vec::new());
+    let import_id = kept(&service);
+    clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_secs(1)));
+    service.confirm(&import_id, NOW_MS).expect("confirmed");
+
+    clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_secs(1)));
+
+    assert!(service.result_text(&import_id).is_ok());
 }
 
 #[test]

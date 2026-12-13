@@ -33,10 +33,9 @@ use super::backup_mapping::templates::export_templates;
 use super::office_backup_rules_bridge::{present_kinds, storage_error};
 use super::office_import_plan::ImportPlan;
 
-/// The result text of a refused import and the reason name that goes with
-/// it; neither holds a value of the file (FR-008).
+/// The result text of a refused import; it holds no value of the file
+/// (FR-008).
 pub(super) const REFUSED_RESULT: &str = "refused";
-const REASON_OFFICE_NOT_EMPTY: &str = "office_not_empty";
 
 /// What an import changed, for the clients that show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +45,7 @@ pub enum OfficeChange {
     Schedules,
     Cards,
     Templates,
-    /// One for each entry that the import wrote to the action record.
+    /// The `import` entry that the import wrote to the action record.
     ActionRecorded(ActionEntry),
     /// The whole office was replaced, so a client reloads every view.
     OfficeReplaced,
@@ -72,7 +71,7 @@ pub struct OfficeBackupBridge {
 
 /// What a committed import leaves for the step after the commit.
 struct Committed {
-    entries: Vec<ActionEntry>,
+    import_entry: ActionEntry,
     outcome: WriteOutcome,
 }
 
@@ -113,24 +112,6 @@ impl OfficeBackupBridge {
         committed
     }
 
-    /// A refused import writes one entry on its own: the transaction is gone
-    /// and the office is as it was.
-    fn record_refusal(&self, now_ms: i64) -> Result<(), BackupError> {
-        let entry = {
-            let connection = self.locked();
-            append(
-                &connection,
-                &import_record(
-                    ActionResult::Failed(REFUSED_RESULT.to_owned()),
-                    REASON_OFFICE_NOT_EMPTY.to_owned(),
-                    now_ms,
-                ),
-            )?
-        };
-        self.publisher.publish(&OfficeChange::ActionRecorded(entry));
-        Ok(())
-    }
-
     /// The step after the commit, outside the connection guard: the hold
     /// service reads the holds again (it takes its own lock before the
     /// connection), the idle time of the file is applied, and each change is
@@ -142,11 +123,14 @@ impl OfficeBackupBridge {
         if let Some(minutes) = idle_minutes(document) {
             self.idle_time.apply(minutes);
         }
-        self.publish_changes(&committed.entries);
+        self.publish_changes(&committed.import_entry);
         holds_in_force
     }
 
-    fn publish_changes(&self, entries: &[ActionEntry]) {
+    /// Only the `import` entry is published: the `create` entries of a large
+    /// import would overflow the event backlog of a window, and
+    /// `office.replaced` makes every client reload the action list.
+    fn publish_changes(&self, import_entry: &ActionEntry) {
         let changes = [
             OfficeChange::Hierarchy,
             OfficeChange::Holds,
@@ -157,10 +141,8 @@ impl OfficeBackupBridge {
         for change in &changes {
             self.publisher.publish(change);
         }
-        for entry in entries {
-            self.publisher
-                .publish(&OfficeChange::ActionRecorded(entry.clone()));
-        }
+        self.publisher
+            .publish(&OfficeChange::ActionRecorded(import_entry.clone()));
         self.publisher.publish(&OfficeChange::OfficeReplaced);
     }
 }
@@ -168,20 +150,12 @@ impl OfficeBackupBridge {
 impl OfficeWriter for OfficeBackupBridge {
     fn write(&self, document: &OfficeDocument, now_ms: i64) -> Result<WriteOutcome, BackupError> {
         let plan = ImportPlan::of(document, now_ms)?;
-        match self.commit(&plan, now_ms) {
-            Ok(committed) => {
-                let holds_in_force = self.after_commit(document, &committed);
-                Ok(WriteOutcome {
-                    holds_in_force,
-                    ..committed.outcome
-                })
-            }
-            Err(BackupError::OfficeNotEmpty(kinds)) => {
-                self.record_refusal(now_ms)?;
-                Err(BackupError::OfficeNotEmpty(kinds))
-            }
-            Err(other) => Err(other),
-        }
+        let committed = self.commit(&plan, now_ms)?;
+        let holds_in_force = self.after_commit(document, &committed);
+        Ok(WriteOutcome {
+            holds_in_force,
+            ..committed.outcome
+        })
     }
 }
 
@@ -246,9 +220,12 @@ fn write_in_transaction(
         archive_dropped_agents: plan.archive_dropped_agents().to_vec(),
         holds_in_force: true,
     };
-    let entries = record_import(&transaction, plan, &outcome.counts, now_ms)?;
+    let import_entry = record_import(&transaction, plan, &outcome.counts, now_ms)?;
     transaction.commit().map_err(storage_error)?;
-    Ok(Committed { entries, outcome })
+    Ok(Committed {
+        import_entry,
+        outcome,
+    })
 }
 
 /// The `import` entry and one `create` entry for each created agent, written
@@ -259,15 +236,15 @@ fn record_import(
     plan: &ImportPlan,
     counts: &Counts,
     now_ms: i64,
-) -> Result<Vec<ActionEntry>, BackupError> {
-    let mut entries = vec![append(
+) -> Result<ActionEntry, BackupError> {
+    let import_entry = append(
         transaction,
         &import_record(ActionResult::Ok, counts_detail(counts), now_ms),
-    )?];
+    )?;
     for agent_id in plan.created_agent_ids() {
-        entries.push(append(transaction, &create_record(agent_id, now_ms))?);
+        append(transaction, &create_record(agent_id, now_ms))?;
     }
-    Ok(entries)
+    Ok(import_entry)
 }
 
 pub(super) fn import_record(result: ActionResult, detail: String, now_ms: i64) -> ActionRecord {

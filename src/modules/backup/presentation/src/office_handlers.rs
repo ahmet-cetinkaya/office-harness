@@ -145,7 +145,7 @@ impl OfficeBackupHandlers {
             None => return Err(out_of_order()),
         };
         let upload = uploads.get_mut(&upload_id).ok_or_else(unknown_upload)?;
-        let outcome = append_chunk(upload, index, &data, is_last);
+        let outcome = self.append_chunk(upload, index, &data, is_last);
         if outcome.is_err() {
             uploads.remove(&upload_id);
         }
@@ -181,8 +181,10 @@ impl OfficeBackupHandlers {
 
     fn import_confirm(&self, fields: &Fields) -> Result<Value, HandlerError> {
         let import_id = fields.required_text("import_id")?;
-        self.import.confirm(&import_id, (self.now_millis)())?;
-        let text = self.import.result_text(&import_id)?;
+        let text = self
+            .import
+            .confirm(&import_id, (self.now_millis)())
+            .map_err(|error| self.refusal_failure(error))?;
         let page = self.serve_result_page(&import_id, &text, FIRST_CHUNK_INDEX)?;
         Ok(json!({ "result_pages": page_count(text.len()), "page": page.data }))
     }
@@ -240,8 +242,8 @@ impl OfficeBackupHandlers {
         Ok(bytes)
     }
 
-    /// The failure of a refused file. A file that the preview refuses is
-    /// one `import` entry with its reason; when the entry cannot be written
+    /// The failure of a refused file. A file that the preview or the confirm
+    /// refuses is one `import` entry with its reason; when the entry cannot be written
     /// the refusal still answers, and the disk failure is reported beside it.
     fn refusal_failure(&self, error: BackupError) -> HandlerError {
         let reason = match &error {
@@ -249,12 +251,35 @@ impl OfficeBackupHandlers {
             BackupError::OfficeNotEmpty(_) => OFFICE_NOT_EMPTY_REASON.to_owned(),
             _ => return error.into(),
         };
-        let recorded = self.recorder.record_import_refused(&reason);
-        let mut failure = HandlerError::from(error);
-        if let Err(write_error) = recorded {
+        self.recorded_refusal(HandlerError::from(error), &reason)
+    }
+
+    /// Writes the `import` entry of a refusal and puts the disk failure
+    /// beside the refusal when the entry cannot be written.
+    fn recorded_refusal(&self, mut failure: HandlerError, reason: &str) -> HandlerError {
+        if let Err(write_error) = self.recorder.record_import_refused(reason) {
             failure.disk_failure = Some(write_error.to_string());
         }
         failure
+    }
+
+    fn append_chunk(
+        &self,
+        upload: &mut Upload,
+        index: usize,
+        data: &[u8],
+        is_last: bool,
+    ) -> Result<(), HandlerError> {
+        if upload.is_complete || index != upload.next_index {
+            return Err(out_of_order());
+        }
+        if check_size(upload.bytes.len().saturating_add(data.len())).is_err() {
+            return Err(self.recorded_refusal(file_too_large(), REASON_FILE_TOO_LARGE));
+        }
+        upload.bytes.extend_from_slice(data);
+        upload.next_index += 1;
+        upload.is_complete = is_last;
+        Ok(())
     }
 
     fn uploads(&self) -> MutexGuard<'_, SlotHolder<Upload>> {
@@ -262,25 +287,12 @@ impl OfficeBackupHandlers {
     }
 }
 
-fn append_chunk(
-    upload: &mut Upload,
-    index: usize,
-    data: &[u8],
-    is_last: bool,
-) -> Result<(), HandlerError> {
-    if upload.is_complete || index != upload.next_index {
-        return Err(out_of_order());
-    }
-    if check_size(upload.bytes.len().saturating_add(data.len())).is_err() {
-        return Err(HandlerError::refused(
-            REASON_FILE_TOO_LARGE,
-            format!("the file is larger than the limit of {MAX_FILE_BYTES} bytes"),
-        ));
-    }
-    upload.bytes.extend_from_slice(data);
-    upload.next_index += 1;
-    upload.is_complete = is_last;
-    Ok(())
+fn file_too_large() -> HandlerError {
+    HandlerError::refused(
+        REASON_FILE_TOO_LARGE,
+        format!("the file is larger than the limit of {MAX_FILE_BYTES} bytes"),
+    )
+    .with_details(json!({ "record": "file", "field": "size" }))
 }
 
 fn decode_base64(text: &str) -> Result<Vec<u8>, HandlerError> {

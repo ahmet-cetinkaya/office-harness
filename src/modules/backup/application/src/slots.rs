@@ -71,16 +71,23 @@ impl<T> SlotHolder<T> {
             .map(|slot| &mut slot.value)
     }
 
-    /// Puts `value` in place of the slot's value when `id` is its id, and
-    /// keeps the time the slot began. Answers whether it did.
-    pub fn replace(&mut self, id: &str, value: T) -> bool {
-        self.end_when_expired();
-        match self.slot.as_mut().filter(|slot| slot.id == id) {
-            Some(slot) => {
-                slot.value = value;
-                true
-            }
-            None => false,
+    /// Stores `value` under `id` in place of the slot and starts its lifetime
+    /// again, even when the slot has just ended: the caller holds the slot
+    /// across a step that must not lose its answer.
+    pub fn store_again(&mut self, id: &str, value: T) {
+        self.slot = Some(Slot {
+            id: id.to_owned(),
+            value,
+            stored_at: self.clock.elapsed(),
+        });
+    }
+
+    /// Starts the lifetime of the slot of `id` again; an id that is not the
+    /// slot's changes nothing.
+    pub fn restart(&mut self, id: &str) {
+        let now = self.clock.elapsed();
+        if let Some(slot) = self.slot.as_mut().filter(|slot| slot.id == id) {
+            slot.stored_at = now;
         }
     }
 
@@ -107,10 +114,9 @@ impl<T> SlotHolder<T> {
     }
 }
 
-/// What the import slot holds, in the order of an import: the uploaded text,
-/// then the checked records with the preview text, then only the result text.
+/// What the import slot holds, in the order of an import: the checked
+/// records with the preview text, then only the result text.
 pub enum ImportSlotContent {
-    Uploaded(Vec<u8>),
     Checked(Box<CheckedImport>),
     Done(String),
 }

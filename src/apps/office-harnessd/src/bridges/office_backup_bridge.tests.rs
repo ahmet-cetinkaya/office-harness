@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use backup_application::{BackupError, OfficeSnapshot, OfficeWriter, SLOT_LIFETIME};
+use backup_application::{BackupError, ImportResult, OfficeSnapshot, OfficeWriter, SLOT_LIFETIME};
 use backup_domain::{
     Agent, Card, CardColumn, Link, Maker, NewTemp, OfficeDocument, Target, Task, TaskSession, write,
 };
@@ -177,7 +177,7 @@ fn off_reasons(harness: &Harness) -> Vec<(String, Option<String>)> {
 }
 
 #[test]
-fn an_office_with_exactly_one_kind_is_refused_naming_that_kind_and_writes_one_entry() {
+fn an_office_with_exactly_one_kind_is_refused_naming_that_kind_and_writes_nothing() {
     for kind in SEVEN_KINDS {
         let harness = Harness::new();
         seed_one(&harness, kind);
@@ -190,20 +190,7 @@ fn an_office_with_exactly_one_kind_is_refused_naming_that_kind_and_writes_one_en
             BackupError::OfficeNotEmpty(vec![kind]),
             "kind {kind}"
         );
-        let mut expected = before;
-        *expected.get_mut("audit_actions").expect("table") += 1;
-        assert_eq!(harness.row_counts(), expected, "kind {kind}");
-        let entries = audit_entries(&harness.lock());
-        assert_eq!(
-            entries.last().expect("entry"),
-            &(
-                "import".to_owned(),
-                "refused".to_owned(),
-                "user".to_owned(),
-                Some("office_not_empty".to_owned())
-            ),
-            "kind {kind}"
-        );
+        assert_eq!(harness.row_counts(), before, "kind {kind}");
     }
 }
 
@@ -263,11 +250,12 @@ fn a_project_made_between_preview_and_confirm_refuses_and_writes_nothing() {
         refused.expect_err("refused"),
         BackupError::OfficeNotEmpty(vec!["projects"])
     );
-    let mut expected = before;
-    *expected.get_mut("audit_actions").expect("table") += 1;
-    assert_eq!(harness.row_counts(), expected);
-    assert_eq!(harness.publisher.action_recorded_count(), 1);
-    assert_eq!(harness.publisher.changes().len(), 1);
+    assert_eq!(harness.row_counts(), before);
+    assert_eq!(
+        harness.publisher.changes().len(),
+        0,
+        "a refused import published a change"
+    );
 }
 
 #[test]
@@ -616,7 +604,7 @@ fn after_the_commit_the_holds_the_idle_time_and_the_events_are_in_force() {
     ] {
         assert_eq!(publisher.count_of(&once), 1, "{once:?}");
     }
-    assert_eq!(publisher.action_recorded_count(), 1 + AGENT_COUNT);
+    assert_eq!(publisher.action_recorded_count(), 1);
 }
 
 #[test]
@@ -659,7 +647,8 @@ fn the_result_text_stays_until_the_slot_lifetime_is_over() {
             .preview(text.as_bytes(), IMPORTED_AT)
             .expect("passes"),
     );
-    let result = service.confirm(&import_id, IMPORTED_AT).expect("confirmed");
+    let text = service.confirm(&import_id, IMPORTED_AT).expect("confirmed");
+    let result: ImportResult = serde_json::from_str(&text).expect("the answer parses");
 
     clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_secs(1)));
     assert!(service.result_text(&import_id).is_ok());

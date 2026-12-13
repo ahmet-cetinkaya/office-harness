@@ -87,15 +87,16 @@ impl ImportService {
     }
 
     /// Writes the kept file into the office, from the one read of the
-    /// preview and without reading the file again (FR-006). The parsed
-    /// records and the preview text are dropped; only the result text stays,
-    /// until `cancel`, or `SLOT_LIFETIME`. A second confirm of the same id
-    /// answers `UnknownImport` and writes nothing.
+    /// preview and without reading the file again (FR-006), and answers the
+    /// result text. The parsed records and the preview text are dropped; only
+    /// the result text stays, for a full `SLOT_LIFETIME` from the confirm or
+    /// until `cancel`. A second confirm of the same id answers
+    /// `UnknownImport` and writes nothing.
     ///
     /// # Errors
     /// `UnknownImport`; what the writer refuses with (`OfficeNotEmpty`,
     /// `Storage`), after which nothing is written and the kept file stays.
-    pub fn confirm(&self, import_id: &str, now_ms: i64) -> Result<ImportResult, BackupError> {
+    pub fn confirm(&self, import_id: &str, now_ms: i64) -> Result<String, BackupError> {
         let mut slot = self.slot();
         let result = match slot.get(import_id) {
             Some(ImportSlotContent::Checked(checked)) => {
@@ -106,9 +107,11 @@ impl ImportService {
         };
         // The office is imported from here on, so the slot never goes back to
         // a checked file: a second confirm would only be refused as not empty.
-        if let Ok((text, result)) = result.and_then(|result| Ok((result.to_text()?, result))) {
-            slot.replace(import_id, ImportSlotContent::Done(text));
-            return Ok(result);
+        // The write may have outlasted the slot, so the result is stored
+        // again with a new start instead of being lost as `UnknownImport`.
+        if let Ok(text) = result.and_then(|result| result.to_text()) {
+            slot.store_again(import_id, ImportSlotContent::Done(text.clone()));
+            return Ok(text);
         }
         slot.remove(import_id);
         Err(BackupError::Storage(

@@ -46,7 +46,7 @@ impl HandlerError {
         Self::new(ErrorCode::NotFound, reason, message)
     }
 
-    fn with_details(mut self, details: Value) -> Self {
+    pub(crate) fn with_details(mut self, details: Value) -> Self {
         if let (Some(fields), Value::Object(details)) = (self.fields.as_object_mut(), details) {
             fields.extend(details);
         }

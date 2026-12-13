@@ -30,9 +30,13 @@ const ABORT_AFTER: &str = "OFFICE_HARNESS_IMPORT_ABORT_AFTER";
 const ABORT_AFTER_COMMIT: &str = "OFFICE_HARNESS_IMPORT_ABORT_AFTER_COMMIT";
 const PAUSE_FILE: &str = "OFFICE_HARNESS_EXPORT_PAUSE_FILE";
 const AGENT_COUNT: usize = 12;
-/// Every N is below the smallest number of rows that the import writes: one
-/// row for each agent and one action entry for each agent and for the import.
-const ABORT_POINTS: [u64; 10] = [1, 2, 3, 5, 7, 9, 12, 15, 19, 24];
+/// The import writes 37 rows before the commit: two for each agent (the agent
+/// and its additions), the `import` entry, and one `create` entry for each
+/// agent. The points run from the first row to the last one before the commit.
+const ABORT_POINTS: [u64; 10] = [1, 4, 9, 16, 24, 25, 26, 30, 34, 37];
+/// What a process that the failpoint aborted ends with on a Unix system.
+#[cfg(unix)]
+const SIGABRT: i32 = 6;
 const WAIT_LIMIT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(25);
 const LOCK_WAIT_PROOF: Duration = Duration::from_millis(750);
@@ -162,16 +166,27 @@ async fn listed_names(client: &mut Client) -> Vec<String> {
 }
 
 /// Waits until the server process has ended and returns whether the failpoint
-/// ended it, that is, it did not exit with success.
+/// ended it: on a Unix system the abort signal, elsewhere any failure.
 async fn aborted(server: &mut ServerProcess) -> bool {
     let deadline = Instant::now() + WAIT_LIMIT;
     loop {
         if let Some(status) = server.0.try_wait().expect("the server's status") {
-            return !status.success();
+            return ended_by_failpoint(status);
         }
         assert!(Instant::now() < deadline, "the server did not end");
         tokio::time::sleep(POLL).await;
     }
+}
+
+#[cfg(unix)]
+fn ended_by_failpoint(status: std::process::ExitStatus) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal() == Some(SIGABRT)
+}
+
+#[cfg(not(unix))]
+fn ended_by_failpoint(status: std::process::ExitStatus) -> bool {
+    !status.success()
 }
 
 /// Starts a server with the failpoint, sends the import, and returns once the
