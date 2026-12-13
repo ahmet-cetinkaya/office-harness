@@ -1028,9 +1028,9 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
     let kept = schedules_of_person(&mut fixture.client).await;
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0]["text"], made["text"]);
-    // The archive took the maker out of the tree before the delete, so the
-    // schedule went off with the archive reason (0044/FR-002).
-    assert_eq!(kept[0]["off_reason"], "agent_archived");
+    // The archive switched the schedule off for the archive of its maker; the
+    // delete then removed its target, so the reason is the deletion (0044/FR-007).
+    assert_eq!(kept[0]["off_reason"], "target_deleted");
     assert_eq!(kept[0]["last_changer"], json!({"kind": "office"}));
     fixture.office.serving.stop().await;
 }
@@ -1846,17 +1846,9 @@ async fn archiving_the_maker_switches_five_schedules_off_with_one_notice_each_an
     assert_eq!(stopped["ok"], true, "{stopped}");
 
     let lead_id = fixture.lead_id.clone();
+    let started = std::time::Instant::now();
     let archived = fixture.client.archive(&lead_id).await;
     assert_eq!(archived["ok"], true, "{archived}");
-    let started = std::time::Instant::now();
-    let deleted = fixture
-        .client
-        .ask(
-            "agent.delete",
-            json!({"agent_id": fixture.lead_id, "include_descendants": true, "descendant_count": 1}),
-        )
-        .await;
-    assert_eq!(deleted["ok"], true, "{deleted}");
     let listed = schedules_of_person(&mut fixture.client).await;
 
     assert!(
