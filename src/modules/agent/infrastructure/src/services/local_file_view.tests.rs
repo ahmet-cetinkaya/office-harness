@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::services::file_view_fixture::Repo;
+use crate::services::git_reader::OTHER_CHANGES_REFUSAL;
 
 fn view(repo: &Repo) -> LocalFileView {
     LocalFileView::new(repo.lazy_runner())
@@ -109,6 +110,46 @@ fn a_secret_untracked_file_is_not_read_without_a_reveal() {
 
     assert_eq!((hidden.state, hidden.bytes), (DiffState::Secret, None));
     assert_eq!(shown.state, DiffState::Diff);
+}
+
+/// The diff of `request` is refused with the fixed text, with and without
+/// a reveal: the reveal names the requested path, not the folder's files.
+fn assert_refused_with_and_without_reveal(repo: &Repo, request: DiffRequest) {
+    for request in [request.clone(), revealed(request)] {
+        let diff = view(repo).diff(&repo.work, &request);
+        assert!(
+            matches!(&diff, Err(FileViewError::Refused(message)) if message == OTHER_CHANGES_REFUSAL),
+            "reveal {}: {diff:?}",
+            request.reveal
+        );
+    }
+}
+
+#[test]
+fn a_commit_that_replaced_a_file_with_a_folder_of_a_secret_refuses_the_path() {
+    let repo = repo_with_secret_and_plain_file();
+    repo.write("foo", "plain\n");
+    repo.commit_all("file");
+    repo.git(&["rm", "--quiet", "foo"]);
+    repo.write("foo/.env", "SECRET=1\n");
+    repo.commit_all("folder");
+    let id = head_commit(&repo);
+
+    assert_refused_with_and_without_reveal(&repo, request("foo", None, Some(&id)));
+}
+
+#[test]
+fn a_commit_that_renamed_a_file_onto_a_folder_of_a_secret_refuses_the_path() {
+    let repo = repo_with_secret_and_plain_file();
+    repo.write("a.txt", "plain\n");
+    repo.write("cfg/.env", "SECRET=1\n");
+    repo.commit_all("base");
+    repo.git(&["rm", "--quiet", "-r", "cfg"]);
+    repo.git(&["mv", "a.txt", "cfg"]);
+    repo.commit_all("rename");
+    let id = head_commit(&repo);
+
+    assert_refused_with_and_without_reveal(&repo, request("cfg", Some("a.txt"), Some(&id)));
 }
 
 /// Links, named pipes and shell scripts as hook programs exist on Unix only.

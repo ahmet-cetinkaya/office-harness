@@ -32,6 +32,8 @@ const STATUS_TOO_LARGE: &str = "the folder has more changes than the view can li
 const MESSAGE_TOO_LARGE: &str = "the commit message is too large";
 const NOT_A_COMMIT: &str = "commit is not a commit of this repository";
 const NO_REPOSITORY: &str = "the working folder is not in a git repository";
+pub(crate) const OTHER_CHANGES_REFUSAL: &str =
+    "the path also names other changed files; open each file on its own";
 const HEAD: &str = "HEAD";
 const FIELD_SEPARATOR: char = '\u{1f}';
 const COMMIT_FIELDS: usize = 6;
@@ -265,12 +267,11 @@ impl<'a> Repository<'a> {
     ) -> Result<FileDiff, FileViewError> {
         let path = request.path.to_text();
         let old_path = request.old_path.as_ref().map(RelativePath::to_text);
-        let mut arguments = vec!["diff"];
-        arguments.extend(DIFF_OPTIONS);
-        arguments.extend(revisions);
-        arguments.push("--");
-        arguments.push(&path);
-        arguments.extend(old_path.as_deref());
+        let paths: Vec<&str> = std::iter::once(path.as_str())
+            .chain(old_path.as_deref())
+            .collect();
+        self.refuse_other_changes(revisions, &paths)?;
+        let arguments = diff_arguments(&[], revisions, &paths);
         let output = match self.run_bytes(&arguments, STDOUT_LIMIT_BYTES) {
             Ok(output) => output,
             Err(GitFailure::OutputTooLarge(size)) => {
@@ -286,6 +287,29 @@ impl<'a> Repository<'a> {
             DiffBody::Binary => file_diff(&path, DiffState::Binary),
             DiffBody::Text(start) => text_diff(&path, &output[start..]),
         })
+    }
+
+    /// A pathspec also matches a folder: when a file became a folder, or a
+    /// rename took the name of one, the diff of the path would hold the
+    /// folder's files, whose secret names were never checked. Only names
+    /// are listed here, so a refusal sends no content.
+    fn refuse_other_changes(
+        &self,
+        revisions: &[&str],
+        paths: &[&str],
+    ) -> Result<(), FileViewError> {
+        let arguments = diff_arguments(&["--name-status", "-z"], revisions, paths);
+        let output = self
+            .run_bytes(&arguments, MAX_STATUS_OUTPUT_BYTES)
+            .map_err(|failure| failed_or_too_large(failure, STATUS_TOO_LARGE))?;
+        let is_requested = |changed: &str| paths.contains(&changed);
+        let names_only_requested_paths = parse_name_status(&output).iter().all(|record| {
+            is_requested(&record.path) && record.old_path.as_deref().is_none_or(is_requested)
+        });
+        if names_only_requested_paths {
+            return Ok(());
+        }
+        Err(FileViewError::Refused(OTHER_CHANGES_REFUSAL.to_owned()))
     }
 
     fn history(&self, skip: u32) -> Result<CommitPage, FileViewError> {
@@ -418,6 +442,22 @@ impl CommitHeader {
 fn status_arguments<'a>(extra: &[&'a str]) -> Vec<&'a str> {
     let mut arguments = STATUS_OPTIONS.to_vec();
     arguments.extend(extra);
+    arguments
+}
+
+/// `diff` with the options of every diff run and `output`, then the
+/// revisions and the paths.
+fn diff_arguments<'a>(
+    output: &[&'a str],
+    revisions: &[&'a str],
+    paths: &[&'a str],
+) -> Vec<&'a str> {
+    let mut arguments = vec!["diff"];
+    arguments.extend(DIFF_OPTIONS);
+    arguments.extend(output);
+    arguments.extend(revisions);
+    arguments.push("--");
+    arguments.extend(paths);
     arguments
 }
 
