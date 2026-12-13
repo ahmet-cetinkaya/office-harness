@@ -16,10 +16,17 @@
     viewed: ViewedDiff | null;
     /** What shows while no file is chosen. */
     idleText: string;
+    /** What shows for a file whose diff holds no line. */
+    noChangeText?: string;
     onreveal: () => void;
   }
 
-  let { viewed, idleText, onreveal }: Props = $props();
+  let {
+    viewed,
+    idleText,
+    noChangeText = NO_DIFF_TEXT,
+    onreveal,
+  }: Props = $props();
 
   // The sign and the words carry the kind; the tint only helps the eye.
   const LINE_CLASS: Record<DiffLineKind, string> = {
@@ -63,7 +70,7 @@
     {:else if viewed.diff?.state === "binary"}
       <p class="text-fg">{BINARY_FILE_TEXT}</p>
     {:else if viewed.diff?.state === "none" || viewed.lines.length === 0}
-      <p role="status" class="text-mut">{NO_DIFF_TEXT}</p>
+      <p role="status" class="text-mut">{noChangeText}</p>
     {:else}
       <!-- Focusable, so the keyboard can scroll it. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

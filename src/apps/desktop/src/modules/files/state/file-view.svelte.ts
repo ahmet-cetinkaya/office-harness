@@ -526,6 +526,7 @@ export function createFileViewState(
 
   return {
     view,
+    canCompare: hasOwnWorktree,
     showTab,
     refresh,
     toggleFolder,

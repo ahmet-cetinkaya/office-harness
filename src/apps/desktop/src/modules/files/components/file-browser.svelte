@@ -67,7 +67,11 @@
     openedCount += 1;
   }
   const view = fileView.view;
-  const readAt = $derived(view[view.tab].readAt);
+  const readAt = $derived(
+    view.tab === "changes" && view.choice === "against_base"
+      ? view.comparison.readAt
+      : view[view.tab].readAt,
+  );
   let tabList = $state<HTMLElement | null>(null);
 
   onMount(() => fileView.showTab("files"));
