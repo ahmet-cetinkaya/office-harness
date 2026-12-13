@@ -21,6 +21,30 @@
   let { sessions, isBusy, oncontinue }: Props = $props();
 
   const NO_REASON = "The CLI cannot continue this session.";
+
+  let list = $state<HTMLUListElement | null>(null);
+  let continuedId: string | null = null;
+  let wasBusy = false;
+
+  function continueSession(sessionId: string): void {
+    continuedId = sessionId;
+    oncontinue(sessionId);
+  }
+
+  // The button is disabled while the request runs, which drops its focus.
+  // When the list is ready again, the focus returns to the line that the
+  // person acted on, or to the list when that line is gone.
+  $effect(() => {
+    const finishedBusy = wasBusy && !isBusy;
+    wasBusy = isBusy;
+    if (!finishedBusy || continuedId === null || list === null) return;
+    const line = list.querySelector<HTMLElement>(
+      `[data-session-id="${continuedId}"]`,
+    );
+    continuedId = null;
+    if (document.activeElement !== document.body) return;
+    (line?.querySelector("button") ?? line ?? list).focus();
+  });
 </script>
 
 <section aria-labelledby="sessions-heading" class="flex flex-col gap-2">
@@ -30,13 +54,15 @@
   {#if sessions.length === 0}
     <p class="text-ui text-mut">This agent has not run yet.</p>
   {:else}
-    <ul class="flex flex-col gap-3">
+    <ul bind:this={list} tabindex="-1" class="flex flex-col gap-3">
       {#each sessions as session (session.id)}
         {@const label = sessionLabel(session)}
         {@const states = sessionStates(session)}
         <li
           class="flex flex-wrap items-center gap-3 text-ui text-fg"
           aria-label={sessionAccessibleName(session)}
+          data-session-id={session.id}
+          tabindex="-1"
         >
           {#if label !== null}
             <span class="break-words font-semibold">{label}</span>
@@ -50,9 +76,11 @@
               size="compact"
               variant="secondary"
               disabled={isBusy}
-              onclick={() => oncontinue(session.id)}
+              onclick={() => continueSession(session.id)}
             >
-              Continue session from {formatTimestamp(session.started_at)}
+              Continue session from {formatTimestamp(
+                session.started_at,
+              )}{#if label !== null}<span class="sr-only">, {label}</span>{/if}
             </Button>
           {:else if !states.includes(CANNOT_BE_REOPENED)}
             <span class="text-mut">

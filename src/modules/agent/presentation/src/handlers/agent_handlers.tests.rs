@@ -14,6 +14,7 @@ use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::StartAgentHandler;
+use agent_application::commands::start_agent::StartOutcome;
 use agent_application::commands::start_new_task::StartNewTaskHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
@@ -48,7 +49,7 @@ use agent_domain::enums::AgentStatus;
 use agent_domain::services::RelativePath;
 use agent_domain::value_objects::{
     AgentCommand, DisplayName, ExitResult, MachineId, ProjectId, SessionId, Settings,
-    TaskDeliveryId, TaskSessionId,
+    TaskDeliveryId, TaskSessionId, TaskSource, TaskText,
 };
 use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Value, json};
@@ -263,7 +264,7 @@ impl SessionStore for FakeSessions {
         &self,
         _agent_id: AgentId,
     ) -> Result<Vec<agent_domain::entities::Session>, PortError> {
-        never_called()
+        Ok(Vec::new())
     }
 
     fn latest_for_agent(
@@ -982,6 +983,90 @@ fn a_task_text_request_sets_the_task_and_publishes_one_task_event() {
     assert_eq!(events[0]["task"]["text"], "Review PR 12");
     assert_eq!(events[0].get("status"), None);
     assert_eq!(events[0].get("last_line"), None);
+}
+
+#[test]
+fn a_start_that_changes_the_task_text_publishes_a_task_event_after_the_status_event() {
+    let agent_id = AgentId::generate();
+    let (agents, _handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Starting);
+    let mut agent = locked(&agents.agents)[0].clone();
+    let started_at = Timestamp::from_unix_millis(5);
+    agent.task =
+        TaskText::from_input("Fix login", started_at, TaskSource::Directive).expect("task");
+    let session = agent_domain::entities::Session::begin(
+        SessionId::generate(),
+        agent_id,
+        None,
+        None,
+        agent_domain::value_objects::OfficeAdditions::default(),
+        started_at,
+    );
+
+    let success = started_session_with_task(StartOutcome {
+        agent,
+        session,
+        failure: None,
+        sign_in_note: None,
+        named_at_start: false,
+    });
+
+    let events: Vec<Value> = success
+        .events
+        .iter()
+        .map(|event| serde_json::from_str(&event.encode()).expect("event json"))
+        .collect();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["type"], "agent.status");
+    assert_eq!(events[1]["type"], "agent.task");
+    assert_eq!(events[1]["agent_id"], agent_id.as_uuid_text());
+    assert_eq!(events[1]["task"]["text"], "Fix login");
+}
+
+fn event_types_of_a_continue(task_session_id: Option<TaskSessionId>) -> Vec<String> {
+    let agent_id = AgentId::generate();
+    let (agents, _handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Starting);
+    let agent = locked(&agents.agents)[0].clone();
+    let mut session = agent_domain::entities::Session::begin(
+        SessionId::generate(),
+        agent_id,
+        None,
+        None,
+        agent_domain::value_objects::OfficeAdditions::default(),
+        Timestamp::from_unix_millis(5),
+    );
+    session.task_session_id = task_session_id;
+
+    let success = continued_session(StartOutcome {
+        agent,
+        session,
+        failure: None,
+        sign_in_note: None,
+        named_at_start: false,
+    });
+
+    success
+        .events
+        .iter()
+        .map(|event| {
+            let json: Value = serde_json::from_str(&event.encode()).expect("event json");
+            json["type"].as_str().expect("type").to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_continue_of_a_task_session_publishes_its_task_text() {
+    assert_eq!(
+        event_types_of_a_continue(Some(TaskSessionId::generate())),
+        ["agent.status", "agent.task"]
+    );
+}
+
+#[test]
+fn a_plain_continue_keeps_the_task_text_and_publishes_no_task_event() {
+    assert_eq!(event_types_of_a_continue(None), ["agent.status"]);
 }
 
 #[test]

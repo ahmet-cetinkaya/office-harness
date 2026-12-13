@@ -132,12 +132,15 @@ describe("changesTaskSession (0052)", () => {
       "task_session_reopened",
       "task_session_named",
       "task_name_in_office",
+      "start",
+      "new_task",
+      "continue",
     ])
       expect(changesTaskSession(action)).toBe(true);
   });
 
   test("is false for other entries", () => {
     expect(changesTaskSession("task_cut_off")).toBe(false);
-    expect(changesTaskSession("start")).toBe(false);
+    expect(changesTaskSession("stop")).toBe(false);
   });
 });

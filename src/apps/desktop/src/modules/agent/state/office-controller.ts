@@ -198,11 +198,35 @@ export function createOfficeController(
     }
   }
 
+  // One read of the task labels at a time: the entries of one action come in
+  // a row, and an older answer must not land after a newer one. Entries that
+  // arrive during a read are served by one more read.
+  const agentsToRefresh = new Set<string>();
+  let isRefreshingTaskSessions = false;
+
   /**
    * Reads the task id and name of every agent again, and the session list of
    * the agent the entry is about when its details are open (0052/FR-009).
    */
   async function refreshTaskSessions(agentId: string): Promise<void> {
+    agentsToRefresh.add(agentId);
+    if (isRefreshingTaskSessions) return;
+    isRefreshingTaskSessions = true;
+    try {
+      while (agentsToRefresh.size > 0) {
+        const agentIds = [...agentsToRefresh];
+        agentsToRefresh.clear();
+        await refreshTaskLabels();
+        const selected = snapshot.selectedAgentId;
+        if (selected !== null && agentIds.includes(selected))
+          await refreshSessions(selected);
+      }
+    } finally {
+      isRefreshingTaskSessions = false;
+    }
+  }
+
+  async function refreshTaskLabels(): Promise<void> {
     try {
       const fresh = await service.listAgents();
       update({ agents: withTaskLabels(snapshot.agents, fresh) });
@@ -214,7 +238,6 @@ export function createOfficeController(
         },
       });
     }
-    if (snapshot.selectedAgentId === agentId) await refreshSessions(agentId);
   }
 
   /**

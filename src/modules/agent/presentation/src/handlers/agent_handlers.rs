@@ -464,10 +464,7 @@ impl AgentHandlers {
     fn start_new_task(&self, request: &Request) -> Result<Success, HandlerError> {
         let agent_id = parse_agent_id(request)?;
         let outcome = self.use_cases.start_new_task.handle(agent_id)?;
-        // The new task clears the task text; the list learns it from its own
-        // event, not from the status event (0011 D3).
-        let task_event = agent_task_event(agent_id, outcome.agent.task.as_ref());
-        Ok(started_session(outcome).with_event(task_event))
+        Ok(started_session_with_task(outcome))
     }
 
     fn resume_agent(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -533,7 +530,7 @@ impl AgentHandlers {
         let body = SessionIdRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let session_id: SessionId = parse_id("session_id", &body.session_id)?;
         let outcome = self.use_cases.continue_session.handle(session_id)?;
-        Ok(started_session(outcome))
+        Ok(continued_session(outcome))
     }
 
     /// The agent as `agent.list` shows it, with the task session of its
@@ -606,6 +603,24 @@ fn started_session(outcome: StartOutcome) -> Success {
     let event = agent_status_event(outcome.agent.id, status, detail);
     let view = fresh_session_view(outcome.session);
     Success::result(session_json(&view)).with_event(event)
+}
+
+/// A start that changes the task text (a new task clears it, a reopened task
+/// session adopts its last text): the list learns the text from its own
+/// event, not from the status event (0011 D3).
+fn started_session_with_task(outcome: StartOutcome) -> Success {
+    let task_event = agent_task_event(outcome.agent.id, outcome.agent.task.as_ref());
+    started_session(outcome).with_event(task_event)
+}
+
+/// Only a reopened task session adopts its own task text (0011/PB-2 as
+/// modified by 0052); any other continue keeps the text and sends no task
+/// event.
+fn continued_session(outcome: StartOutcome) -> Success {
+    if outcome.session.task_session_id.is_some() {
+        return started_session_with_task(outcome);
+    }
+    started_session(outcome)
 }
 
 /// The session that `agent.resume` started, with how it started.

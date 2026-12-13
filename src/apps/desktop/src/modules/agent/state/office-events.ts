@@ -57,9 +57,13 @@ export function withLine(
 /**
  * The record entries after which an agent's current task session, or a line
  * of its session list, may have changed (0052). No agent event carries the
- * task id and name, so the desktop reads them again.
+ * task id and name, so the desktop reads them again. A start, a new task,
+ * and a continue make a new latest run, which is where the label comes from.
  */
 const TASK_SESSION_ACTIONS: readonly string[] = [
+  "start",
+  "new_task",
+  "continue",
   "task_session_opened",
   "task_session_reopened",
   "task_session_named",
