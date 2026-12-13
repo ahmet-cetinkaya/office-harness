@@ -13,13 +13,13 @@ use std::time::{Duration, Instant};
 use kernel::AgentId;
 use support::{
     Client, QUIET_PERIOD, RecordingSink, Release, limits, runtime_in, size, spawn_fixture,
-    wait_until,
+    spawn_fixture_scanning, wait_until,
 };
 #[cfg(unix)]
 use support::{process_is_alive, spawn_program};
 use tempfile::TempDir;
 use terminal_application::common::interfaces::TerminalRuntime;
-use terminal_domain::events::TerminalEvent;
+use terminal_domain::events::{ProgramState, TerminalEvent};
 use terminal_infrastructure::services::OutputStore;
 
 const GRACE: Duration = Duration::from_millis(300);
@@ -456,6 +456,7 @@ fn a_command_that_cannot_start_keeps_the_saved_output_of_the_last_session() {
         environment: Vec::new(),
         size: size(80, 24),
         output_key: key.clone(),
+        scan_program_status: false,
     };
     assert!(runtime.spawn(&request).is_err());
 
@@ -538,6 +539,7 @@ fn the_runtime_refuses_an_unsafe_batch_script_whoever_calls_it() {
         environment: Vec::new(),
         size: size(80, 24),
         output_key: terminal_domain::value_objects::OutputKey::parse("x").expect("key"),
+        scan_program_status: false,
     };
     assert!(matches!(
         runtime.spawn(&request),
@@ -568,4 +570,102 @@ fn each_start_has_a_new_run_and_its_events_name_it() {
             .iter()
             .all(|run| *run == second)
     );
+}
+
+fn program_status_states(sink: &RecordingSink) -> Vec<ProgramState> {
+    sink.events()
+        .iter()
+        .filter_map(|event| match event {
+            TerminalEvent::ProgramStatus { state, .. } => Some(*state),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A child that prints OSC 7501 through the office's own pseudo terminal. On
+/// Unix the bytes always arrive. On Windows the pseudo console may swallow the
+/// sequence (0053/D8), so the test records which way this system goes and
+/// fails only where the reports must arrive.
+#[test]
+fn a_status_report_printed_in_the_pseudo_terminal_reaches_the_scanner() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    spawn_fixture_scanning(&runtime, agent, &["reports", "1", "blocked"]);
+    wait_until("the exit", || sink.has_exited());
+
+    let arrived = program_status_states(&sink) == [ProgramState::Blocked];
+    println!(
+        "program status pass-through on {}: {}",
+        std::env::consts::OS,
+        if arrived { "arrived" } else { "did not arrive" }
+    );
+    assert!(arrived || cfg!(windows), "events: {:?}", sink.events());
+}
+
+#[test]
+fn a_session_that_did_not_ask_for_the_scan_gets_no_status_event() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    spawn_fixture(&runtime, AgentId::generate(), &["reports", "3", "working"]);
+    wait_until("the exit", || sink.has_exited());
+
+    assert_eq!(program_status_states(&sink), []);
+}
+
+#[cfg(unix)]
+#[test]
+fn fifty_one_reports_in_one_second_publish_fifty() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let began = std::time::Instant::now();
+    spawn_fixture_scanning(&runtime, AgentId::generate(), &["reports", "51", "working"]);
+    wait_until("the exit", || sink.has_exited());
+
+    // A slow runner may cross into the next window; each window passes 50.
+    let windows = began.elapsed().as_secs() + 1;
+    let published = program_status_states(&sink).len();
+    assert!(published >= 50 && published <= 50 * usize::try_from(windows).unwrap_or(1));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_flood_of_reports_leaves_the_events_of_another_agent_intact() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let quiet_agent = AgentId::generate();
+    spawn_fixture(&runtime, quiet_agent, &["altscreen"]);
+    wait_until("the quiet period of the other agent", || {
+        quiet_periods(&sink) == 1
+    });
+
+    let began = std::time::Instant::now();
+    spawn_fixture_scanning(
+        &runtime,
+        AgentId::generate(),
+        &["reports", "10000", "blocked"],
+    );
+    wait_until("the flood to end", || sink.has_exited());
+    runtime.stop(quiet_agent, GRACE).expect("stop");
+    wait_until("both exits", || {
+        sink.events()
+            .iter()
+            .filter(|event| matches!(event, TerminalEvent::Exited { .. }))
+            .count()
+            == 2
+    });
+
+    let status_events = program_status_states(&sink).len();
+    let dropped_events = sink
+        .events()
+        .iter()
+        .filter(|event| matches!(event, TerminalEvent::ProgramStatusDropped { .. }))
+        .count();
+    let windows = usize::try_from(began.elapsed().as_secs() + 1).unwrap_or(1);
+    assert!(
+        (50..=50 * windows).contains(&status_events),
+        "{status_events} reports in {windows} window(s)"
+    );
+    assert!(dropped_events >= 1, "a dropped blocked report is signalled");
+    assert_eq!(quiet_periods(&sink), 1);
 }

@@ -138,6 +138,7 @@ impl TerminalRuntime for PortableTerminalRuntime {
             size: request.size,
             quiet_period: self.settings.quiet_period,
             sink: Arc::clone(&self.sink),
+            scan_program_status: request.scan_program_status,
             run: RunId(self.last_run.fetch_add(1, Ordering::Relaxed) + 1),
         });
         sessions.insert(request.agent_id, session);

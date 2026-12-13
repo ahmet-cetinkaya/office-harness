@@ -16,10 +16,13 @@ use terminal_domain::services::{
 };
 use terminal_domain::value_objects::{OutputKey, TerminalSize};
 
-use super::hook_sessions::HookSessions;
+use super::hook_sessions::{HookSessions, SessionStart, StatusChannel};
 use super::person_input::PersonInput;
+use super::program_status_plan::{
+    PROGRAM_STATUS_VARIABLE, ProgramStatusInputs, ProgramStatusPlan, REPORTS_ON,
+};
 use super::sign_in_watch::SignInWatch;
-use super::status_hook_files::{SETTINGS_OPTION, StatusHookFiles};
+use super::status_hook_files::{NOTE_FIRST_REPORT, SETTINGS_OPTION, StatusHookFiles};
 use super::terminal_events::TerminalEvents;
 use super::terminal_launcher::{LaunchError, PrepareRequest, SpawnRequest, TerminalLauncher};
 use super::typed_input::type_after_first_output;
@@ -203,6 +206,7 @@ impl TerminalHost for TerminalHostBridge {
             .as_ref()
             .map(|_| self.events.subscribe());
         let mut hooks = self.activate_hooks(request);
+        self.plan_program_status(request, &mut hooks);
         if let Err(error) = self.add_call_credential(request, &mut hooks.environment) {
             self.hook_files.end(request.agent_id);
             return Err(error);
@@ -216,6 +220,7 @@ impl TerminalHost for TerminalHostBridge {
                 environment: hooks.environment,
                 size,
                 output_key,
+                scan_program_status: hooks.channel == StatusChannel::ProgramStatus,
             })
             .inspect_err(|_| {
                 self.calls
@@ -249,8 +254,15 @@ impl TerminalHost for TerminalHostBridge {
         self.person_input
             .wait_tracker()
             .session_started(request.agent_id, run);
-        self.hook_sessions
-            .session_started(request.agent_id, run, hooks.note);
+        self.hook_sessions.session_started_on(
+            request.agent_id,
+            run,
+            SessionStart {
+                channel: hooks.channel,
+                reason: hooks.reason,
+                note: request.session_note.clone(),
+            },
+        );
         Ok(())
     }
 
@@ -268,8 +280,10 @@ impl TerminalHost for TerminalHostBridge {
 struct SpawnHooks {
     arguments: Vec<String>,
     environment: Vec<(String, String)>,
-    /// The note that the hook state starts with.
-    note: Option<String>,
+    /// The reason that the hook state starts with.
+    reason: Option<String>,
+    /// Where the reports of the run come from.
+    channel: StatusChannel,
 }
 
 impl TerminalHostBridge {
@@ -293,13 +307,40 @@ impl TerminalHostBridge {
         Ok(())
     }
 
+    /// Decides the status channel of a CLI that reports its own status
+    /// (0053 D7): the one environment value that turns the reports on is
+    /// the only change to the child's environment.
+    fn plan_program_status(&self, request: &StartTerminal, hooks: &mut SpawnHooks) {
+        if !request.reports_program_status {
+            return;
+        }
+        let plan = ProgramStatusPlan::decide(&ProgramStatusInputs {
+            switched_off: self.hook_files.switched_off_reason(),
+            environment: &hooks.environment,
+            without_terminal_interface: request.without_terminal_interface,
+        });
+        match plan {
+            ProgramStatusPlan::Reporting { add_variable } => {
+                if add_variable {
+                    hooks
+                        .environment
+                        .push((PROGRAM_STATUS_VARIABLE.to_owned(), REPORTS_ON.to_owned()));
+                }
+                hooks.channel = StatusChannel::ProgramStatus;
+                hooks.reason = Some(NOTE_FIRST_REPORT.to_owned());
+            }
+            ProgramStatusPlan::Estimated(reason) => hooks.reason = Some(reason),
+        }
+    }
+
     /// Makes the file and the secret right before the spawn. A session whose
     /// file cannot be made runs without the option that names it.
     fn activate_hooks(&self, request: &StartTerminal) -> SpawnHooks {
         let mut hooks = SpawnHooks {
             arguments: request.arguments.clone(),
             environment: request.environment.clone(),
-            note: request.hook_note.clone(),
+            reason: request.hook_note.clone(),
+            channel: StatusChannel::None,
         };
         if !request.has_hook_arguments {
             return hooks;
@@ -308,10 +349,13 @@ impl TerminalHostBridge {
             .hook_files
             .activate(request.agent_id, &request.session_id.to_string())
         {
-            Ok(secret) => hooks.environment.push(secret),
+            Ok(secret) => {
+                hooks.environment.push(secret);
+                hooks.channel = StatusChannel::Hooks;
+            }
             Err(reason) => {
                 remove_settings_arguments(&mut hooks.arguments);
-                hooks.note = Some(reason);
+                hooks.reason = Some(reason);
             }
         }
         hooks

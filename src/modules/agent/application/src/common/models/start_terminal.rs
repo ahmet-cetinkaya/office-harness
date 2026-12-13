@@ -82,6 +82,9 @@ pub struct StartTerminal {
     pub session_note: Option<String>,
     /// The command runs the CLI without its terminal interface (0053 D4).
     pub without_terminal_interface: bool,
+    /// The CLI of the start reports its own status in its terminal output, and
+    /// passed the version check (0053 D7).
+    pub reports_program_status: bool,
     /// The CLI's sign-in knowledge: the first seconds are watched for its
     /// sign-in screen words, if it has any (0019/FR-005).
     pub sign_in: SignIn,

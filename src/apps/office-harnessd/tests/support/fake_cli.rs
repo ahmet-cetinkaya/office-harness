@@ -79,6 +79,9 @@ pub struct FakeClis {
     /// How long the stand-in login shell takes to answer, in seconds.
     #[cfg(unix)]
     login_delay_seconds: u32,
+    /// Variables the stand-in login shell reports besides its own.
+    #[cfg(unix)]
+    login_variables: Vec<(String, String)>,
     /// Folders after the tool folder on the fixed `PATH`, such as the one of
     /// `node.exe`.
     #[cfg(windows)]
@@ -109,6 +112,8 @@ impl FakeClis {
             tool_folder,
             #[cfg(unix)]
             login_delay_seconds: 0,
+            #[cfg(unix)]
+            login_variables: Vec::new(),
             #[cfg(windows)]
             extra_path_folders: Vec::new(),
             attribution: AttributionTiming {
@@ -125,6 +130,16 @@ impl FakeClis {
     #[must_use]
     pub fn with_cli_version(mut self, version: &str) -> Self {
         version.clone_into(&mut self.cli_version);
+        self
+    }
+
+    /// A variable that the login environment holds, as the person's own
+    /// profile would set it. `value` holds no quote.
+    #[cfg(unix)]
+    #[must_use]
+    pub fn with_login_variable(mut self, name: &str, value: &str) -> Self {
+        self.login_variables
+            .push((name.to_owned(), value.to_owned()));
         self
     }
 
@@ -324,8 +339,16 @@ impl FakeClis {
     fn stand_in_login_shell(&self) -> PathBuf {
         let shell = self.tool_folder.with_file_name("login-shell");
         let [config, data, state, cache] = self.xdg_folders();
+        let extra = self
+            .login_variables
+            .iter()
+            .fold(String::new(), |mut text, (name, value)| {
+                use std::fmt::Write as _;
+                let _ = write!(text, "{name}={value}\\0");
+                text
+            });
         let script = format!(
-            "#!/bin/sh\n{SCRIPT_PATH}\nsleep {}\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0APPDIR=/appimage/mount\\0HOME={}\\0XDG_CONFIG_HOME={}\\0XDG_DATA_HOME={}\\0XDG_STATE_HOME={}\\0XDG_CACHE_HOME={}\\0'\nprintf '%s' '{MARKER}'\n",
+            "#!/bin/sh\n{SCRIPT_PATH}\nsleep {}\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0APPDIR=/appimage/mount\\0HOME={}\\0XDG_CONFIG_HOME={}\\0XDG_DATA_HOME={}\\0XDG_STATE_HOME={}\\0XDG_CACHE_HOME={}\\0{extra}'\nprintf '%s' '{MARKER}'\n",
             self.login_delay_seconds,
             self.tool_folder.display(),
             self.home_folder().display(),

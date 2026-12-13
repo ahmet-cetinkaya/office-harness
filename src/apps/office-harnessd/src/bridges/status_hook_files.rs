@@ -58,7 +58,7 @@ const NOTE_NOT_LISTENING: &str = "the office was not listening yet";
 const NOTE_SETTINGS_UNREADABLE: &str = "the office settings could not be read";
 const NOTE_OLD_VERSION: &str = "the CLI version does not support status hooks";
 const NOTE_FILE_FAILED: &str = "the office settings file could not be written";
-const NOTE_FIRST_REPORT: &str = "no report has arrived yet";
+pub(super) const NOTE_FIRST_REPORT: &str = "no report has arrived yet";
 
 /// What `plan` decided for one session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,15 +190,8 @@ impl StatusHookFiles {
             StatusHooksRequest::Refused(reason) => return Some(reason.clone()),
             StatusHooksRequest::Wanted => {}
         }
-        match self.inner.settings.load() {
-            Ok(settings) if !settings.hook_status => return Some(NOTE_SWITCHED_OFF.to_owned()),
-            Ok(_) => {}
-            Err(error) => {
-                self.inner
-                    .log
-                    .error(&format!("the status hook setting cannot be read: {error}"));
-                return Some(NOTE_SETTINGS_UNREADABLE.to_owned());
-            }
+        if let Some(note) = self.switched_off_reason() {
+            return Some(note);
         }
         if self.inner.port.get().is_none() {
             return Some(NOTE_NOT_LISTENING.to_owned());
@@ -207,6 +200,22 @@ impl StatusHookFiles {
             return Some(NOTE_OLD_VERSION.to_owned());
         }
         None
+    }
+
+    /// Why the status reports are off for a start: the hook status setting
+    /// is off or cannot be read. `None` when they are on.
+    #[must_use]
+    pub fn switched_off_reason(&self) -> Option<String> {
+        match self.inner.settings.load() {
+            Ok(settings) if !settings.hook_status => Some(NOTE_SWITCHED_OFF.to_owned()),
+            Ok(_) => None,
+            Err(error) => {
+                self.inner
+                    .log
+                    .error(&format!("the status hook setting cannot be read: {error}"));
+                Some(NOTE_SETTINGS_UNREADABLE.to_owned())
+            }
+        }
     }
 
     /// Writes the file of `session_id` and issues its secret, for the agent.

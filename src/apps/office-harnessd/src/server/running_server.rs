@@ -76,6 +76,20 @@ fn spawn_terminal_bridges(
     events: &EventHub,
     log: &ServerLog,
 ) -> Arc<dyn HookReportSink> {
+    // Built first: the terminal bridge applies program status reports through it.
+    let hook_bridge = HookStatusBridge {
+        change_status: services.agent.change_status.clone(),
+        runtime: Arc::clone(&services.terminal.runtime),
+        hub: events.clone(),
+        order: Arc::clone(&services.agent.status_order),
+        alerts: services.storage_alerts.clone(),
+        hooks: services.terminal.hook_sessions.clone(),
+        notifications: services.notification_bridge.clone(),
+        name_checks: services.hierarchy.task_name_checks.clone(),
+    };
+    let hook_queue = hook_bridge
+        .clone()
+        .spawn(services.terminal.person_input.wait_tracker());
     AgentStatusBridge {
         change_status: services.agent.change_status.clone(),
         end_session: services.agent.end_session.clone(),
@@ -90,6 +104,7 @@ fn spawn_terminal_bridges(
         waits: services.terminal.person_input.wait_tracker().clone(),
         hooks: services.terminal.hook_sessions.clone(),
         hook_files: services.hook_files.clone(),
+        program_status: Arc::new(hook_bridge),
     }
     .spawn(services.terminal.events.subscribe());
     AgentLineBridge::new(services.terminal.events.clone(), events.clone())
@@ -105,17 +120,7 @@ fn spawn_terminal_bridges(
         .on_change(move |agent_id, state| {
             hook_events.publish(&hook_changed_event(agent_id, state.as_ref()));
         });
-    HookStatusBridge {
-        change_status: services.agent.change_status.clone(),
-        runtime: Arc::clone(&services.terminal.runtime),
-        hub: events.clone(),
-        order: Arc::clone(&services.agent.status_order),
-        alerts: services.storage_alerts.clone(),
-        hooks: services.terminal.hook_sessions.clone(),
-        notifications: services.notification_bridge.clone(),
-        name_checks: services.hierarchy.task_name_checks.clone(),
-    }
-    .spawn(services.terminal.person_input.wait_tracker())
+    hook_queue
 }
 
 /// What a bulk resume and a wake need after their request was answered: they
@@ -527,6 +532,10 @@ impl Server {
             .terminal
             .person_input
             .set_typing_pause(options.person_typing_pause);
+        services
+            .terminal
+            .hook_sessions
+            .set_silent_channel_gives_up(options.silent_status_channel_gives_up);
         let events = services.events.clone();
         events.forward_storage_alerts(services.storage_alerts.subscribe(), log.clone());
         let hook_sink = spawn_terminal_bridges(services, &events, log);

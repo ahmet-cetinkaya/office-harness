@@ -57,6 +57,8 @@ pub struct SpawnRequest {
     pub environment: Vec<(String, String)>,
     pub size: TerminalSize,
     pub output_key: OutputKey,
+    /// The terminal reads the program status reports of the output (0053 D7).
+    pub scan_program_status: bool,
 }
 
 /// A warning about the environment that the agent's details show.
@@ -129,6 +131,7 @@ impl TerminalLauncher {
             environment: prepared.environment,
             size: request.size,
             output_key: request.output_key,
+            scan_program_status: false,
         })?;
         Ok(LaunchOutcome {
             environment_warning: prepared.warning,
@@ -172,6 +175,7 @@ impl TerminalLauncher {
             environment: request.environment,
             size: request.size,
             output_key: request.output_key,
+            scan_program_status: request.scan_program_status,
         })?;
         Ok(())
     }

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Instant;
 
 use agent_domain::enums::StatusEvent;
 use kernel::AgentId;
 use terminal_application::common::models::RunId;
-use terminal_domain::events::TerminalEvent;
+use terminal_domain::events::{ProgramState, TerminalEvent};
 
 use super::wait_tracker::WaitTracker;
 use crate::server::{HookEventKind, HookReport};
@@ -50,13 +52,18 @@ pub struct HookState {
     pub turn_open: bool,
     pub ask_open: bool,
     pub compacting: bool,
+    /// Why the office cannot continue the session, or did not continue it as
+    /// expected (0053 D12). A note is not a status reason: it says nothing of
+    /// how exact the status is.
+    pub note: Option<String>,
 }
 
 impl HookState {
-    fn estimated(reason: Option<String>) -> Self {
+    fn estimated(reason: Option<String>, note: Option<String>) -> Self {
         Self {
             source: StatusSource::Estimated,
             reason,
+            note,
             turn_open: false,
             ask_open: false,
             compacting: false,
@@ -86,20 +93,61 @@ pub struct ReportOutcome {
     pub ask_opened: bool,
 }
 
+/// Where the reports of one run come from (0053 D7). A report of the other
+/// channel changes nothing, so a status report that a tool prints into the
+/// terminal of a `claude` or a general session is never read as a report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusChannel {
+    /// The run reports nothing: its status is estimated.
+    None,
+    /// The office settings file of the CLI posts the reports (0024).
+    Hooks,
+    /// The CLI writes the reports into its terminal output (0053 D7).
+    ProgramStatus,
+}
+
+/// What a session starts with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionStart {
+    pub channel: StatusChannel,
+    /// Why the session is estimated until its first report.
+    pub reason: Option<String>,
+    pub note: Option<String>,
+}
+
 struct SessionRecord {
     run: Option<RunId>,
+    channel: StatusChannel,
     state: HookState,
+    /// The office must not type into the run until its next report, because
+    /// a `blocked` report of it may have been lost (0053 D9). T7 replaces
+    /// this with the question hold.
+    typing_held: bool,
 }
 
 /// The hook state of each running session (0024 D6). Clones share one
 /// record. A session of a CLI without hooks has a record that stays
 /// `estimated`, so the rules of 0022 apply to it unchanged.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct HookSessions {
     sessions: Arc<Mutex<HashMap<AgentId, SessionRecord>>>,
     waits: WaitTracker,
     listener: Arc<OnceLock<ChangeListener>>,
+    /// Whether a program status run that is quiet for a whole quiet period
+    /// before its first report gives up its channel (0053 D8). On for
+    /// Windows, where the terminal layer may not pass the reports.
+    silent_channel_gives_up: Arc<AtomicBool>,
 }
+
+impl Default for HookSessions {
+    fn default() -> Self {
+        Self::new(WaitTracker::default())
+    }
+}
+
+/// The reason that a program status run shows when no report arrived in
+/// time (0053 D7, R6).
+pub const NO_REPORT_REASON: &str = "no status report from pi arrived, so the status is estimated (on Windows the terminal layer may not pass them)";
 
 impl HookSessions {
     /// Tells `waits` which sessions are exact, so that every change of an
@@ -110,7 +158,13 @@ impl HookSessions {
             sessions: Arc::default(),
             waits,
             listener: Arc::default(),
+            silent_channel_gives_up: Arc::new(AtomicBool::new(cfg!(windows))),
         }
+    }
+
+    /// Turns the rule of 0053 D8 on or off. Tests turn it on for every OS.
+    pub fn set_silent_channel_gives_up(&self, on: bool) {
+        self.silent_channel_gives_up.store(on, Ordering::Relaxed);
     }
 
     /// Calls `listener` after each change of a session's state, so that the
@@ -132,12 +186,27 @@ impl HookSessions {
     /// A session starts in `run`. It is `estimated` until its first report;
     /// `reason` says why it may stay so.
     pub fn session_started(&self, agent_id: AgentId, run: Option<RunId>, reason: Option<String>) {
-        let state = HookState::estimated(reason);
+        self.session_started_on(
+            agent_id,
+            run,
+            SessionStart {
+                channel: StatusChannel::None,
+                reason,
+                note: None,
+            },
+        );
+    }
+
+    /// As `session_started`, with the channel of the run and a note.
+    pub fn session_started_on(&self, agent_id: AgentId, run: Option<RunId>, start: SessionStart) {
+        let state = HookState::estimated(start.reason, start.note);
         self.locked().insert(
             agent_id,
             SessionRecord {
                 run,
+                channel: start.channel,
                 state: state.clone(),
+                typing_held: false,
             },
         );
         self.notify(agent_id, Some(state));
@@ -159,6 +228,24 @@ impl HookSessions {
             .map(|record| record.state.clone())
     }
 
+    /// Sets the note of the agent's session, for the details (0053 D12). The
+    /// note of a start is set by `session_started_on`; this is for a note
+    /// that a later step finds, such as one about a continue.
+    pub fn set_note(&self, agent_id: AgentId, note: Option<String>) {
+        let changed = {
+            let mut sessions = self.locked();
+            let Some(record) = sessions.get_mut(&agent_id) else {
+                return;
+            };
+            if record.state.note == note {
+                return;
+            }
+            record.state.note = note;
+            record.state.clone()
+        };
+        self.notify(agent_id, Some(changed));
+    }
+
     /// True while the agent's exact session has a permission ask open.
     #[must_use]
     pub fn ask_open(&self, agent_id: AgentId) -> bool {
@@ -173,17 +260,31 @@ impl HookSessions {
         self.typing_block(agent_id).is_some()
     }
 
-    /// Which of the two reports blocks typing, a permission ask before a
-    /// compaction when both hold (0058/FR-002).
+    /// Which of the reports blocks typing, a permission ask before a
+    /// compaction when both hold (0058/FR-002). A program status run whose
+    /// `blocked` report may be lost counts as a permission ask until its next
+    /// report.
     #[must_use]
     pub fn typing_block(&self, agent_id: AgentId) -> Option<TypingBlock> {
-        let state = self.state(agent_id)?;
-        if state.ask_open {
+        let records = self.locked();
+        let record = records.get(&agent_id)?;
+        if record.state.ask_open || record.typing_held {
             Some(TypingBlock::PermissionAsk)
-        } else if state.compacting {
+        } else if record.state.compacting {
             Some(TypingBlock::Compaction)
         } else {
             None
+        }
+    }
+
+    /// The terminal events of every agent may have lost a `blocked` report,
+    /// so the office must not type into any program status run until its
+    /// next report. The source, the status, and the reason stay as they are:
+    /// nothing says that a report was lost for a given run.
+    pub fn hold_typing_of_program_status_runs(&self) {
+        for record in self.locked().values_mut() {
+            if record.channel == StatusChannel::ProgramStatus {
+                record.typing_held = true;
         }
     }
 
@@ -212,7 +313,10 @@ impl HookSessions {
             return (TerminalVerdict::Pass, None);
         };
         if record.state.source != StatusSource::Exact {
-            return (TerminalVerdict::Pass, None);
+            return (
+                TerminalVerdict::Pass,
+                self.give_up_silent_channel(record, event),
+            );
         }
         match event {
             TerminalEvent::OutputResumed => (TerminalVerdict::Drop, None),
@@ -233,6 +337,26 @@ impl HookSessions {
         }
     }
 
+    /// A program status run that is quiet for a whole quiet period with no
+    /// report yet stays estimated, with its reason, and ignores later
+    /// reports (0053 D8). The new state when the rule applied.
+    fn give_up_silent_channel(
+        &self,
+        record: &mut SessionRecord,
+        event: TerminalEvent,
+    ) -> Option<HookState> {
+        let silent = event == TerminalEvent::QuietPeriod
+            && record.channel == StatusChannel::ProgramStatus
+            && record.state.source == StatusSource::Estimated
+            && self.silent_channel_gives_up.load(Ordering::Relaxed);
+        if !silent {
+            return None;
+        }
+        record.channel = StatusChannel::None;
+        record.state.reason = Some(NO_REPORT_REASON.to_owned());
+        Some(record.state.clone())
+    }
+
     /// Applies a report of the session that runs in `run`, and says what the
     /// status machine does with it. A report of a helper sub-agent, of a
     /// session that is not running, or of an earlier run changes nothing.
@@ -241,9 +365,58 @@ impl HookSessions {
         if report.from_helper {
             return None;
         }
-        let (outcome, before, after) = self.apply_locked(report, run)?;
+        self.apply_kind(report.agent_id, report.kind, run, StatusChannel::Hooks)
+    }
+
+    /// Applies a status report that the CLI wrote into its terminal output.
+    /// A report of a run whose channel is not the program status one changes
+    /// nothing (0053 D7, PB-1). The first report makes the session exact.
+    #[must_use]
+    pub fn apply_program_status(
+        &self,
+        agent_id: AgentId,
+        run: RunId,
+        state: ProgramState,
+        _at: Instant,
+    ) -> Option<ReportOutcome> {
+        self.apply_kind(
+            agent_id,
+            kind_of_program_state(state),
+            run,
+            StatusChannel::ProgramStatus,
+        )
+    }
+
+    /// The agent's run may have lost a `blocked` report: the receiver of the
+    /// terminal events lagged, or the rate limit of the terminal dropped the
+    /// report (`TerminalEvent::ProgramStatusDropped`, whose instant is `at`).
+    /// The question hold of 0053 D9 opens here; until it exists the run
+    /// counts as asking permission, as a `blocked` report would.
+    #[must_use]
+    pub fn open_question_hold(
+        &self,
+        agent_id: AgentId,
+        run: RunId,
+        _at: Instant,
+    ) -> Option<ReportOutcome> {
+        self.apply_kind(
+            agent_id,
+            HookEventKind::PermissionAsked,
+            run,
+            StatusChannel::ProgramStatus,
+        )
+    }
+
+    fn apply_kind(
+        &self,
+        agent_id: AgentId,
+        kind: HookEventKind,
+        run: RunId,
+        channel: StatusChannel,
+    ) -> Option<ReportOutcome> {
+        let (outcome, before, after) = self.apply_locked(agent_id, kind, run, channel)?;
         if before != after {
-            self.notify(report.agent_id, Some(after));
+            self.notify(agent_id, Some(after));
         }
         Some(outcome)
     }
@@ -251,24 +424,27 @@ impl HookSessions {
     /// The outcome of the report, and the state before and after it.
     fn apply_locked(
         &self,
-        report: &HookReport,
+        agent_id: AgentId,
+        kind: HookEventKind,
         run: RunId,
+        channel: StatusChannel,
     ) -> Option<(ReportOutcome, HookState, HookState)> {
         let mut sessions = self.locked();
-        let record = sessions.get_mut(&report.agent_id)?;
-        if record.run != Some(run) {
+        let record = sessions.get_mut(&agent_id)?;
+        if record.run != Some(run) || !record.channel.accepts(channel) {
             return None;
         }
         let before = record.state.clone();
+        record.typing_held = false;
         if record.state.source != StatusSource::Exact {
             record.state.source = StatusSource::Exact;
             record.state.reason = None;
-            self.waits.set_exact(report.agent_id, true);
+            self.waits.set_exact(agent_id, true);
         }
         let state = &mut record.state;
         // Every report but a permission ask ends an open ask: the CLI went on.
-        state.ask_open = report.kind == HookEventKind::PermissionAsked;
-        match report.kind {
+        state.ask_open = kind == HookEventKind::PermissionAsked;
+        match kind {
             HookEventKind::TurnStarted => state.turn_open = true,
             HookEventKind::TurnStopped | HookEventKind::TurnFailed => state.turn_open = false,
             HookEventKind::CompactionStarted => state.compacting = true,
@@ -281,7 +457,7 @@ impl HookSessions {
             } else {
                 StatusEvent::QuietPeriodElapsed
             },
-            detail: waiting_detail(report.kind, state.works()),
+            detail: waiting_detail(kind, state.works()),
             ask_opened: state.ask_open,
         };
         let after = state.clone();
@@ -308,6 +484,27 @@ impl HookSessions {
         };
         self.notify(agent_id, Some(state));
         Some(event)
+    }
+}
+
+impl StatusChannel {
+    /// Whether a report that came over `report` reaches a run of this
+    /// channel. A run of no known channel keeps taking hook reports, as every
+    /// run did before 0053; a terminal report needs its own channel.
+    const fn accepts(self, report: Self) -> bool {
+        match report {
+            Self::ProgramStatus => matches!(self, Self::ProgramStatus),
+            Self::Hooks | Self::None => !matches!(self, Self::ProgramStatus),
+        }
+    }
+}
+
+const fn kind_of_program_state(state: ProgramState) -> HookEventKind {
+    match state {
+        ProgramState::Working => HookEventKind::TurnStarted,
+        ProgramState::Done | ProgramState::Idle => HookEventKind::TurnStopped,
+        ProgramState::Error => HookEventKind::TurnFailed,
+        ProgramState::Blocked => HookEventKind::PermissionAsked,
     }
 }
 

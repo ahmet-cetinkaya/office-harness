@@ -58,6 +58,10 @@ pub struct ServerOptions {
     /// The wall clock and the time zone that schedules use; `None` is the
     /// machine's own. Tests pass a fake that they leak for the process.
     pub schedule_time: Option<&'static dyn ScheduleTime>,
+    /// Whether a program status run that is quiet for a whole quiet period
+    /// before its first report gives up its channel (0053 D8). On for
+    /// Windows; tests turn it on elsewhere.
+    pub silent_status_channel_gives_up: bool,
 }
 
 impl Default for ServerOptions {
@@ -74,6 +78,7 @@ impl Default for ServerOptions {
             person_typing_pause: PERSON_TYPING_PAUSE,
             schedule_tick: SCHEDULE_TICK,
             schedule_time: None,
+            silent_status_channel_gives_up: cfg!(windows),
         }
     }
 }

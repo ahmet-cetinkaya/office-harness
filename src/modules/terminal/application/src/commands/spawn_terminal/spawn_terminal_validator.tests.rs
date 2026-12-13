@@ -19,6 +19,7 @@ fn request(program: &str, arguments: &[&str]) -> SpawnTerminalRequest {
         environment: Vec::new(),
         size: TerminalSize::new(80, 24).expect("valid size"),
         output_key: OutputKey::parse("session-1").expect("valid key"),
+        scan_program_status: false,
     }
 }
 

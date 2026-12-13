@@ -47,6 +47,7 @@ fn main() {
             wait_for_file(argument(1));
             counter(number(argument(2)), number(argument(3)));
         }
+        "reports" => reports(number(argument(1)), argument(2)),
         "keys" => keys(),
         "lines" => lines(),
         "progress" => progress(),
@@ -145,6 +146,13 @@ fn counter(count: u32, delay_milliseconds: u64) {
         thread::sleep(Duration::from_millis(delay_milliseconds));
     }
     announce("DONE\n");
+}
+
+/// Prints `count` program status reports (`ESC ] 7501`) of one state in one
+/// write, then a marker line.
+fn reports(count: usize, state: &str) {
+    announce(&format!("\x1b]7501;state={state}:app=pi\x1b\\").repeat(count));
+    announce("REPORTED\n");
 }
 
 fn keys() {

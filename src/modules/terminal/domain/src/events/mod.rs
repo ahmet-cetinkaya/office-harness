@@ -2,4 +2,4 @@
 
 mod terminal_event;
 
-pub use terminal_event::TerminalEvent;
+pub use terminal_event::{ProgramState, TerminalEvent};

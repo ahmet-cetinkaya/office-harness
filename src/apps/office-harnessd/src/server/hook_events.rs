@@ -18,8 +18,8 @@ const fn source_name(source: StatusSource) -> &'static str {
     }
 }
 
-/// The `hook` object of an agent: the status source with its reason, and
-/// whether a permission ask is open or a compaction runs. `null` when the
+/// The `hook` object of an agent: the status source with its reason, whether
+/// a permission ask is open or a compaction runs, and the session note. `null` when the
 /// agent has no running session.
 #[must_use]
 pub fn hook_json(state: Option<&HookState>) -> Value {
@@ -31,6 +31,7 @@ pub fn hook_json(state: Option<&HookState>) -> Value {
         "reason": state.reason,
         "ask_open": state.ask_open,
         "compacting": state.compacting,
+        "note": state.note,
     })
 }
 

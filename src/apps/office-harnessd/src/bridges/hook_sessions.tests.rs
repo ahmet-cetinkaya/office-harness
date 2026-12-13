@@ -233,3 +233,209 @@ fn a_late_session_forgets_its_open_work_so_a_later_compaction_ends_in_a_wait() {
     let ended = apply(&sessions, HookEventKind::CompactionEnded);
     assert_eq!(ended.status_event, StatusEvent::QuietPeriodElapsed);
 }
+
+mod program_status {
+    use super::*;
+
+    fn program_status_sessions() -> HookSessions {
+        let sessions = HookSessions::new(WaitTracker::default());
+        sessions.session_started_on(
+            agent(),
+            Some(run()),
+            SessionStart {
+                channel: StatusChannel::ProgramStatus,
+                reason: Some("no report has arrived yet".to_owned()),
+                note: Some("the command holds --".to_owned()),
+            },
+        );
+        sessions
+    }
+
+    fn report_state(sessions: &HookSessions, state: ProgramState) -> Option<ReportOutcome> {
+        sessions.apply_program_status(agent(), run(), state, Instant::now())
+    }
+
+    #[test]
+    fn the_first_report_makes_the_session_exact_and_clears_its_reason() {
+        let sessions = program_status_sessions();
+        assert_eq!(
+            report_state(&sessions, ProgramState::Working).map(|o| o.status_event),
+            Some(StatusEvent::Output)
+        );
+        let state = sessions.state(agent()).expect("state");
+        assert_eq!(state.source, StatusSource::Exact);
+        assert_eq!(state.reason, None);
+        assert_eq!(state.note.as_deref(), Some("the command holds --"));
+    }
+
+    #[test]
+    fn states_map_to_turn_events() {
+        let sessions = program_status_sessions();
+        let working = report_state(&sessions, ProgramState::Working).expect("working");
+        assert_eq!(
+            (working.status_event, working.detail),
+            (StatusEvent::Output, None)
+        );
+        for (state, detail) in [
+            (ProgramState::Done, DETAIL_TURN_STOPPED),
+            (ProgramState::Idle, DETAIL_TURN_STOPPED),
+        ] {
+            report_state(&sessions, ProgramState::Working);
+            let waiting = report_state(&sessions, state).expect("waiting");
+            assert_eq!(waiting.status_event, StatusEvent::QuietPeriodElapsed);
+            assert_eq!(waiting.detail, Some(detail));
+        }
+        report_state(&sessions, ProgramState::Working);
+        let failed = report_state(&sessions, ProgramState::Error).expect("error");
+        assert_eq!(failed.detail, Some(DETAIL_TURN_FAILED));
+    }
+
+    #[test]
+    fn a_blocked_report_asks_permission_and_the_next_report_ends_the_ask() {
+        let sessions = program_status_sessions();
+        report_state(&sessions, ProgramState::Working);
+        let asked = report_state(&sessions, ProgramState::Blocked).expect("blocked");
+        assert_eq!(asked.detail, Some(DETAIL_PERMISSION_ASKED));
+        assert!(asked.ask_opened);
+        assert!(sessions.ask_open(agent()));
+        assert!(sessions.blocks_typing(agent()));
+        report_state(&sessions, ProgramState::Working);
+        assert!(!sessions.ask_open(agent()));
+    }
+
+    #[test]
+    fn a_run_on_another_channel_ignores_a_program_status_report() {
+        for channel in [StatusChannel::None, StatusChannel::Hooks] {
+            let sessions = HookSessions::new(WaitTracker::default());
+            sessions.session_started_on(
+                agent(),
+                Some(run()),
+                SessionStart {
+                    channel,
+                    reason: None,
+                    note: None,
+                },
+            );
+            assert_eq!(report_state(&sessions, ProgramState::Working), None);
+            assert_eq!(report_state(&sessions, ProgramState::Blocked), None);
+            assert_eq!(
+                sessions.state(agent()).expect("state").source,
+                StatusSource::Estimated
+            );
+        }
+    }
+
+    #[test]
+    fn a_program_status_run_ignores_a_hook_report() {
+        let sessions = program_status_sessions();
+        assert_eq!(
+            sessions.apply_report(&report(HookEventKind::TurnStarted), run()),
+            None
+        );
+    }
+
+    #[test]
+    fn a_report_of_an_earlier_run_changes_nothing() {
+        let sessions = program_status_sessions();
+        assert_eq!(
+            sessions.apply_program_status(agent(), RunId(2), ProgramState::Working, Instant::now()),
+            None
+        );
+    }
+
+    #[test]
+    fn the_hold_hook_counts_as_a_blocked_report_of_a_program_status_run() {
+        let sessions = program_status_sessions();
+        let held = sessions
+            .open_question_hold(agent(), run(), Instant::now())
+            .expect("hold");
+        assert!(held.ask_opened);
+        assert!(sessions.ask_open(agent()));
+        let other = HookSessions::new(WaitTracker::default());
+        other.session_started(agent(), Some(run()), None);
+        assert_eq!(
+            other.open_question_hold(agent(), run(), Instant::now()),
+            None
+        );
+    }
+
+    #[test]
+    fn a_typing_hold_changes_no_status_and_ends_with_the_next_report() {
+        let sessions = program_status_sessions();
+        sessions.session_started(AgentId::from_u128(2), Some(RunId(7)), None);
+        let told = Arc::new(Mutex::new(0));
+        let sink = Arc::clone(&told);
+        sessions.on_change(move |_, _| *sink.lock().expect("lock") += 1);
+        let before = sessions.state(agent()).expect("state");
+
+        sessions.hold_typing_of_program_status_runs();
+
+        assert!(sessions.blocks_typing(agent()));
+        assert!(!sessions.blocks_typing(AgentId::from_u128(2)));
+        assert_eq!(sessions.state(agent()), Some(before));
+        assert!(!sessions.ask_open(agent()));
+        assert_eq!(*told.lock().expect("lock"), 0);
+        report_state(&sessions, ProgramState::Idle);
+        assert!(!sessions.blocks_typing(agent()));
+    }
+
+    #[test]
+    fn a_silent_run_gives_up_after_one_quiet_period_when_the_rule_is_on() {
+        let sessions = program_status_sessions();
+        sessions.set_silent_channel_gives_up(true);
+        assert_eq!(
+            sessions.judge_terminal_event(agent(), TerminalEvent::QuietPeriod),
+            TerminalVerdict::Pass
+        );
+        let state = sessions.state(agent()).expect("state");
+        assert_eq!(state.source, StatusSource::Estimated);
+        assert_eq!(state.reason.as_deref(), Some(NO_REPORT_REASON));
+        assert_eq!(report_state(&sessions, ProgramState::Working), None);
+        assert_eq!(
+            sessions.state(agent()).expect("state").source,
+            StatusSource::Estimated
+        );
+    }
+
+    #[test]
+    fn a_silent_run_keeps_its_channel_when_the_rule_is_off() {
+        let sessions = program_status_sessions();
+        sessions.set_silent_channel_gives_up(false);
+        let _ = sessions.judge_terminal_event(agent(), TerminalEvent::QuietPeriod);
+        assert!(report_state(&sessions, ProgramState::Working).is_some());
+    }
+
+    #[test]
+    fn a_run_that_reported_keeps_its_channel_after_a_quiet_period() {
+        let sessions = program_status_sessions();
+        sessions.set_silent_channel_gives_up(true);
+        report_state(&sessions, ProgramState::Done);
+        let _ = sessions.judge_terminal_event(agent(), TerminalEvent::QuietPeriod);
+        assert!(report_state(&sessions, ProgramState::Working).is_some());
+        assert_eq!(
+            sessions.state(agent()).expect("state").source,
+            StatusSource::Exact
+        );
+    }
+
+    #[test]
+    fn the_note_is_set_later_and_each_change_is_told() {
+        let sessions = program_status_sessions();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&told);
+        sessions.on_change(move |_, state| sink.lock().expect("lock").push(state));
+        sessions.set_note(
+            agent(),
+            Some("pi no longer stores the earlier session".to_owned()),
+        );
+        sessions.set_note(
+            agent(),
+            Some("pi no longer stores the earlier session".to_owned()),
+        );
+        assert_eq!(told.lock().expect("lock").len(), 1);
+        assert_eq!(
+            sessions.state(agent()).expect("state").note.as_deref(),
+            Some("pi no longer stores the earlier session")
+        );
+    }
+}

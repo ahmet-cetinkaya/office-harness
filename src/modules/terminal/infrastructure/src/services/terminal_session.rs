@@ -20,6 +20,7 @@ use terminal_domain::value_objects::{ScreenView, TerminalSize};
 use crate::services::batch_confirmation::answer_after_interrupt;
 use crate::services::output_store::OutputStore;
 use crate::services::process_tree;
+use crate::services::program_status_gate::ProgramStatusGate;
 use crate::services::pty_host::{SpawnedPty, pty_size};
 use crate::services::screen_emulator::ScreenEmulator;
 
@@ -90,6 +91,8 @@ struct SessionCore {
     /// The last line this session reported, so a redraw that leaves the text
     /// unchanged reports nothing.
     reported_line: Option<String>,
+    /// Reads the status reports of the child, for a run that asked for it.
+    program_status: Option<ProgramStatusGate>,
 }
 
 impl SessionCore {
@@ -137,6 +140,7 @@ pub struct SessionParts {
     pub store: OutputStore,
     pub size: TerminalSize,
     pub quiet_period: Duration,
+    pub scan_program_status: bool,
     pub sink: Arc<dyn TerminalEventSink>,
     pub run: RunId,
 }
@@ -177,6 +181,7 @@ impl TerminalSession {
             store,
             size,
             quiet_period,
+            scan_program_status,
             sink,
             run,
         } = parts;
@@ -198,6 +203,7 @@ impl TerminalSession {
                 resume_run: VisibleOutputRun::default(),
                 typed_since_quiet: false,
                 reported_line: None,
+                program_status: scan_program_status.then(ProgramStatusGate::new),
             }),
             writer: Mutex::new(pty.writer),
             master: Mutex::new(Some(pty.master)),
@@ -421,6 +427,13 @@ impl TerminalSession {
         let mut events = Vec::new();
         let replies = {
             let mut core = locked(&self.core);
+            let now = Instant::now();
+            // Scanned first, queued after `FirstOutput`: a report that is the
+            // very first output must still follow the first output.
+            let status_events = core
+                .program_status
+                .as_mut()
+                .map_or_default(|gate| gate.read(bytes, now));
             let stored = core.redaction.push(bytes);
             let replies = core.emulator.process(&stored);
             let (dropped_oldest, storage_event) = core.record(&stored);
@@ -433,10 +446,10 @@ impl TerminalSession {
                 core.output_seen = true;
                 events.push(TerminalEvent::FirstOutput);
             }
+            events.extend(status_events);
             for _ in 0..core.emulator.take_bells() {
                 events.push(TerminalEvent::Bell);
             }
-            let now = Instant::now();
             core.last_read = now;
             if core.emulator.take_cell_change() && core.ends_quiet(now) {
                 if core.quiet_reported {

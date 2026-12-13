@@ -179,6 +179,18 @@ pub fn spawn_program(
     program: &str,
     arguments: &[&str],
 ) -> OutputKey {
+    spawn_program_scanning(runtime, agent_id, program, arguments, false)
+}
+
+/// Like `spawn_program`, and the runtime reads the program status reports of
+/// the output when `scan_program_status` is true.
+pub fn spawn_program_scanning(
+    runtime: &PortableTerminalRuntime,
+    agent_id: AgentId,
+    program: &str,
+    arguments: &[&str],
+    scan_program_status: bool,
+) -> OutputKey {
     let output_key = OutputKey::parse(&agent_id.to_string()).expect("valid key");
     runtime
         .spawn(&SpawnTerminalRequest {
@@ -192,9 +204,25 @@ pub fn spawn_program(
             environment: base_environment(),
             size: size(80, 24),
             output_key: output_key.clone(),
+            scan_program_status,
         })
         .expect("spawn");
     output_key
+}
+
+/// Starts the fixture with the scan of program status reports on.
+pub fn spawn_fixture_scanning(
+    runtime: &PortableTerminalRuntime,
+    agent_id: AgentId,
+    arguments: &[&str],
+) -> OutputKey {
+    spawn_program_scanning(
+        runtime,
+        agent_id,
+        env!("CARGO_BIN_EXE_terminal-fixture"),
+        arguments,
+        true,
+    )
 }
 
 pub fn spawn_fixture(

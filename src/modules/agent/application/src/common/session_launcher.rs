@@ -611,6 +611,7 @@ impl SessionLauncher {
                 .or_else(|| prepared.launch.hook_note.clone()),
             session_note: prepared.command.note.clone(),
             without_terminal_interface: prepared.command.without_terminal_interface,
+            reports_program_status: prepared.adapter.reports_program_status(),
             sign_in: prepared.adapter.sign_in(),
         });
         if let Err(error) = started {

@@ -4,6 +4,7 @@ mod batch_script_rules;
 mod input_draft;
 mod input_line;
 mod open_question;
+mod program_status_scanner;
 mod query_scanner;
 mod viewer_reports;
 mod visible_output_run;
@@ -14,6 +15,7 @@ pub use batch_script_rules::{
 pub use input_draft::{InputDraft, SentLine};
 pub use input_line::shows_typed_text;
 pub use open_question::shows_open_question;
+pub use program_status_scanner::ProgramStatusScanner;
 pub use query_scanner::{FoundQuery, QueryScanner};
 pub use viewer_reports::is_typing;
 pub use visible_output_run::VisibleOutputRun;
