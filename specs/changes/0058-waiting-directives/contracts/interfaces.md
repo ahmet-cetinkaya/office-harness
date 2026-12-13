@@ -12,13 +12,13 @@ The wire, the entry shape, the wait reason codes, the refusal codes, and the act
 | `version` | `u32`, 1 at push | push | each edit, +1 |
 | `accepted_wall` | `Timestamp`, wall clock | push | never (an edit keeps it) |
 | `sender_name` | `String`, the name at accept time | push | never |
-| `typing_begun` | `bool`, false at push | `begin_steps` of a task directive | never back to false |
+| `typing_begun` | `bool`, false at push | `take_head` (the entry moves to `typing`) or `begin_steps` of a task directive | never back to false |
 
-`accepted_at` stays the steady time that the 10-minute limit counts from. `Origin::Scheduled` gains `objective: bool`, true for the objective of a temp that a schedule run created (0034/FR-002).
+`accepted_at` stays the steady time that the 10-minute limit counts from. `Origin::Report` gains `kind: ReportKind`, from a new `kind` field of `ParentReport`. `Origin::Scheduled` gains `objective: bool`, true for the objective of a temp that a schedule run created (0034/FR-002).
 
 `TargetQueue` gains `typing: Option<WaitingDirective>`: the entry that `take_head` took out for typing, kept until `finish` or `release`, so the list still shows it at place 1 as being typed.
 
-The display sender is derived, not stored apart: `Sender::Agent` with `Origin::Objective { by }` shows `by` (the person, an agent, or a schedule); every other agent entry shows the agent; `Sender::Schedule` shows the schedule. `sender_name` holds the name of that display sender, or the empty string for the person.
+The display sender is derived, not stored apart: `Sender::Agent` with `Origin::Objective { by }` shows `by` (the person, the office, an agent, or a schedule); every other agent entry shows the agent; `Sender::Schedule` shows the schedule. `sender_name` holds the name of that display sender, or the empty string for the person and the office.
 
 ## 2. Requests (person only)
 
@@ -33,7 +33,6 @@ Answer:
 ```json
 {
   "agent_id": "<id>",
-  "status": "working",
   "entries": [
     {
       "entry_id": "<uuid>",
@@ -55,30 +54,30 @@ Answer:
 ```
 
 - `kind`: `directive`, `task_directive`, `report`, `temp_objective`, `end_notice`, `scheduled_directive`. A later change adds its own value; the desktop shows an unknown kind as its raw value and offers only withdraw for it.
-- `sender.kind`: `agent`, `schedule`, or `person`. `id` is null for the person. `name` is the name at accept time.
-- `accepted_at`: wall clock, Unix milliseconds. The desktop computes the age.
-- `text`: the raw text. The desktop makes the visible form.
+- `sender.kind`: `agent`, `schedule`, `person`, or `office`. For a temp objective it is `by` of `Origin::Objective`, not the temp. `id` is null for the person and the office. `name` is the name at accept time.
+- `accepted_at`: the entry's `accepted_wall` (wall clock, Unix milliseconds), not the steady `accepted_at` of the queue. The desktop computes the age.
+- `text`: the raw text. For a report, the report's own words (the record text without its `<kind>: ` start); for an end notice, its record text; for every other kind, the text that will be typed. The desktop makes the visible form.
 - `being_typed`: true when the entry is the `typing` entry or has `typing_begun` (a task directive between its steps). Such an entry has the reason `being_typed` and offers neither Withdraw nor Edit.
 - `editable`: false for a report, an end notice, and an entry that is being typed.
-- `reason.code` and its extra field: see section 3. `status` is the target's status word, used by `not_running`.
+- `reason.code` and its extra field: see section 3. `not_running` carries `status`, the target's status word: `{ "code": "not_running", "status": "starting" }`; `behind` carries `count`.
 
-Refusal: the usual request error with `Unreadable` when the queue or the status cannot be read (US1 scenario 7).
+Errors, each with no change: `Invalid` for a malformed request; `NotFound` for an unknown `agent_id`; `Internal` with the message "the waiting list could not be read: <cause>" when the queue or the status cannot be read (US1 scenario 7). `wire::ErrorCode` has no other fitting code.
 
 ### `directive.waiting.withdraw`
 
-Request: `{ "agent_id": "<id>", "entry_id": "<uuid>", "version": 3 }`.
+Request: `{ "agent_id": "<id>", "entry_id": "<uuid>", "version": 3 }`. A malformed `entry_id` or a `version` outside `u32` gives `Invalid`; an unknown `agent_id` gives `NotFound`.
 
-Answer: `{ "withdrawn": true, "list": <the list answer> }`, or `{ "withdrawn": false, "refusal": "<code>", "list": <the list answer> }` with a code of section 4.
+Answer: `{ "withdrawn": true, "list": <the list answer> }`, or `{ "withdrawn": false, "refusal": "<code>", "list": <the list answer> }` with a code of section 4. When the fresh list cannot be read after the action, `list` is `null` and the rest of the answer stays true to what happened (for example `{ "withdrawn": true, "list": null }`); it is not an error, and the desktop reads the list again.
 
 ### `directive.waiting.edit`
 
-Request: `{ "agent_id": "<id>", "entry_id": "<uuid>", "version": 3, "text": "<new raw text>" }`.
+Request: `{ "agent_id": "<id>", "entry_id": "<uuid>", "version": 3, "text": "<new raw text>" }`, parsed as for withdraw.
 
-Answer: `{ "edited": true, "version": 4, "list": <the list answer> }`, or `{ "edited": false, "refusal": "<code>", "rule": "<rule or null>", "list": <the list answer> }`.
+Answer: `{ "edited": true, "version": 4, "list": <the list answer> }`, or `{ "edited": false, "refusal": "<code>", "rule": "<rule or null>", "list": <the list answer> }`. `list` is `null` when the fresh list cannot be read, as for withdraw.
 
 ### Event `directive.waiting.changed`
 
-`{ "type": "directive.waiting.changed", "agent_id": "<id>" }`. Sent to every window when the list answer of that agent would differ from the last one sent (entries, versions, places, typing, or reason codes). A window that shows that agent's Details tab reads `directive.waiting.list` again.
+`{ "type": "directive.waiting.changed", "agent_id": "<id>" }`. Sent to every window when the list answer of that agent would differ from the last one sent (entries, versions, places, typing, or reason codes with their extra field, such as the status word of `not_running`). A window that shows that agent's Details tab reads `directive.waiting.list` again.
 
 ## 3. Wait reason codes and texts
 
@@ -99,7 +98,7 @@ The server sends the code; the desktop owns the text. Head entry, first code tha
 
 Every other entry: `behind` with `count` (place minus 1): "waits behind 1 entry", "waits behind `<n>` entries".
 
-`question_on_screen` also covers a screen that cannot be read, as `screen_is_clear` treats it today. `not_running` applies to every status other than `working` and `waiting for input`; it drains the queue only for a status that is not running (`starting` waits). `working_on_turn` is the status `working`. The status words are the words the agent row shows today.
+`question_on_screen` also covers a screen that cannot be read, as `screen_is_clear` treats it today. On the server `not_running` is `WaitCause::NotRunning { status_word, drains }`; the wire sends the code with `status`. `not_running` applies to every status other than `working` and `waiting for input`; it drains the queue only for a status that is not running (`starting` waits). `working_on_turn` is the status `working`. The status words are the words the agent row shows today.
 
 ## 4. Refusal codes and texts
 
@@ -113,30 +112,30 @@ Every other entry: `behind` with `count` (place minus 1): "waits behind 1 entry"
 
 `rule` texts: "the text is blank", "the text is longer than 8,192 characters", "the text has a control character". The paste guard of the desktop uses "the text has a line break" and never reaches the server.
 
-The checks run in this order under the queue lock: `typing_begun`, `left_queue`, `changed`, then for an edit `not_editable` and `invalid`.
+The checks run in this order under the queue lock, the first that applies wins: `typing_begun`, `left_queue`, `changed`, then for an edit `not_editable` and last `invalid` (`validate_directive_text`, pure). So a blank edit of an entry that left the queue answers `left_queue`, and a blank edit of a report answers `not_editable`. A report that a newer report of the same sender replaced has left the queue (`left_queue`).
 
 ## 5. Action record entries
 
-Two new `AgentAction` variants in `M/application`, mapped in `H/bridges/action_recorder.rs` to new audit kinds `entry_withdrawn` and `entry_edited` (the audit `action` column is free text, so no migration). Actor `Actor::User` for both.
+Two new `AgentAction` variants in `M/application`, mapped in `H/bridges/action_recorder.rs` to two new `ActionKind` variants in `A/domain/src/action_kind.rs` with the words `entry_withdrawn` and `entry_edited` (`ALL` grows by 2; the column is text, so no migration, but an older binary cannot read these rows: PLAN.md Rollback). Actor `Actor::User` for both.
 
 | Variant | Detail text |
 |---|---|
-| `EntryWithdrawn { target }` | `withdrawn by the person: <kind label> "<text>"`, with `task <id>: ` in front for a task directive, and ` of schedule <name> (<short id>)` after the kind label for a scheduled directive or a schedule-made temp objective |
-| `EntryEdited { target }` | `edited by the person: <kind label> from "<old text>" to "<new text>"`, with the same task and schedule parts; its detail bound is twice 8,192 characters plus the fixed words, so both texts stay whole |
+| `EntryWithdrawn` | `withdrawn by the person: <kind label> "<text>"`, with `task <id>: ` in front for a task directive, and ` of schedule <name> (<short id>)` after the kind label for a scheduled directive or a schedule-made temp objective (short id: the first 8 characters of the schedule id, as `SCHEDULE_ID_SHORT_LENGTH` in `action-entry.ts`); its detail bound is 8,192 characters plus the fixed words, so the text stays whole |
+| `EntryEdited` | `edited by the person: <kind label> from "<old text>" to "<new text>"`, with the same task and schedule parts; its detail bound is twice 8,192 characters plus the fixed words, so both texts stay whole |
 
 The schedule's name and id go into the detail text because the desktop shows the actor label only for a schedule actor (`action-entry.ts` `actorText`).
 
-Where each entry is written (FR-003, FR-004):
+Where each entry is written (FR-003, FR-004). One host function owns this table, `entry_record_targets(&WaitingDirective) -> Vec<AgentId>` in `H/bridges/directive_bridges.rs`, and `record_by_person` writes to what it returns, so 0063 can reuse it:
 
 | Entry kind | Action records |
 |---|---|
 | directive, task directive | sender and target |
 | temp objective of an agent | the creating agent and the temp |
-| temp objective of the person | the temp |
-| report | sender and parent (the target) |
+| temp objective of the person or of the office (`Origin::Objective { by: Actor::Office }`) | the temp |
+| report | sender and parent (the target), as `ReportJournal::refused` writes today |
 | end notice | parent (the target) |
 | temp objective of a schedule (`Origin::Objective { by: Actor::Schedule }`) | cannot occur: a schedule queues its temp objective as `Origin::Scheduled { objective: true }`; the kind match maps it to the row below |
-| scheduled directive, temp objective of a schedule run | one entry in the target's record, with the schedule named in the detail text; for a withdrawal it is the run result entry of 0025/FR-012; when the schedule no longer exists, the same entry without a run result |
+| scheduled directive, temp objective of a schedule run | one entry in the target's record, with the schedule named in the detail text. For a withdrawal, `ScheduleBridge::settled` writes it as the run result entry of 0025/FR-012 and `record_by_person` writes nothing; `settled` returns true exactly when it wrote that entry, and only when it returns false (no waiting run, the run is not found, or any other store error) `record_by_person` writes the same entry without a run result. For an edit, `record_by_person` writes it. |
 
 The schedule history (0025/FR-012) shows the run result `withdrawn` with the reason "withdrawn by the person". No schedule notification follows it (MODIFIED 0025/FR-011).
 
@@ -151,6 +150,7 @@ The schedule history (0025/FR-012) shows the run result `withdrawn` with the rea
 | Heading | Waiting entries |
 | Kind labels | directive, task directive `<task id>`, report (`<report kind>`), temp objective, end notice, scheduled directive |
 | Person as sender | the person |
+| Office as sender | the office |
 | Actions | Show whole text, Hide whole text, Withdraw, Edit, Save, Cancel |
 | Withdraw confirmation | Withdraw place `<n>`, `<kind label>` from `<sender>`: "`<first 80 characters>`"? The office does not type it. |
 | Extra line for a temp objective | The temp then has no job until its idle limit ends it. |
@@ -160,3 +160,5 @@ The schedule history (0025/FR-012) shows the run result `withdrawn` with the rea
 | Line label for a screen reader | Place `<n>`, `<kind label>`, from `<sender>`, `<age>`, `<reason text>` |
 | Edit field label | New text of place `<n>` |
 | Edit field hint | One line, 1 to 8,192 characters |
+| Edit field hint, escaped mode (PLAN.md D12) | One line, 1 to 8,192 characters. A backslash shows as two, and \u202E and the like stand for direction characters. |
+| Line break sign | `␊` in every agent-supplied string outside the edit field |

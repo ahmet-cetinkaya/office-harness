@@ -48,7 +48,7 @@ Round 1 (spec writer). Findings fixed in place:
 - **A misclick could withdraw a lead's directive with no way back.** Withdraw now asks one confirmation (User experience, Clarifications).
 - **Bidirectional format characters in the edit field** could change the text without the person seeing it. Accessibility now shows them as visible signs that stay unless the person deletes them.
 
-Round 2 (independent advisor read). Findings fixed in place:
+Round 2 (independent read). Findings fixed in place:
 
 - **Text shape was wrong.** Directive text has no control character, and a report is one line. FR-001 shows the first 80 characters in visible form with an ellipsis; the edit field is one line and takes no line break; FR-004 states the rule (not blank, at most 8,192 characters, no control character C0, DEL, or C1).
 - **SC-001 and SC-002 could not run.** Each temp objective is in its own new temp's queue, and each report and scheduled directive comes from a different sender (0015/FR-010, 0025/FR-008).
