@@ -256,7 +256,7 @@ Take the copy with the server stopped, before the first start of the new build.
 | PB-3                 | T9, T15              | existing stop, sleep, and wake tests pass                      |
 | PB-4                 | T3, T4               | hold tests for archive and restore                             |
 | PB-5                 | T2                   | team delete test unchanged; no archive on a team delete        |
-| PB-6                 | T2, T9               | data in the office database; `no_outbound_client` test passes  |
+| PB-6                 | T2, T9               | data in the office database; `archive_stays_local` and `no_outbound_client` tests pass  |
 | SC-001               | T9                   | integration test, 10 runs                                      |
 | SC-002               | T9                   | integration test                                               |
 | SC-003               | T15                  | e2e 30 and 20, 20 samples                                      |
