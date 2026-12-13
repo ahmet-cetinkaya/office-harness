@@ -98,6 +98,53 @@ fn binary_and_empty_diffs_are_told_apart() {
 }
 
 #[test]
+fn diff_headers_of_only_the_requested_paths_pass() {
+    assert!(diff_names_only(b"", &["x"]));
+    assert!(diff_names_only(
+        b"diff --git a/x b/x\n@@ -1 +1 @@\n-diff --git a/y b/y\n+old\n",
+        &["x"]
+    ));
+    assert!(diff_names_only(
+        b"diff --git a/old b/new\nsimilarity index 90%\n",
+        &["new", "old"]
+    ));
+    let type_change = b"diff --git a/x b/x\ndeleted file mode 100644\n\
+        diff --git a/x b/x\nnew file mode 120000\n";
+    assert!(diff_names_only(type_change, &["x"]));
+    assert!(diff_names_only(
+        b"diff --git a/sp ace b/sp ace\n",
+        &["sp ace"]
+    ));
+}
+
+#[test]
+fn a_diff_header_of_another_path_or_a_third_header_fails() {
+    let folder = b"diff --git a/foo b/foo\ndeleted file mode 100644\n\
+        diff --git a/foo/.env b/foo/.env\nnew file mode 100644\n+TOKEN=x\n";
+    assert!(!diff_names_only(folder, &["foo"]));
+    assert!(!diff_names_only(b"diff --git a/x b/y\n", &["x"]));
+    let three = b"diff --git a/x b/x\ndiff --git a/x b/x\ndiff --git a/x b/x\n";
+    assert!(!diff_names_only(three, &["x"]));
+}
+
+#[test]
+fn diff_header_names_are_matched_in_git_quoted_form() {
+    let accented = "diff --git \"a/caf\\303\\251\" \"b/caf\\303\\251\"\n";
+    assert!(diff_names_only(accented.as_bytes(), &["café"]));
+    assert!(!diff_names_only(
+        "diff --git a/café b/café\n".as_bytes(),
+        &["café"]
+    ));
+    assert!(diff_names_only(
+        b"diff --git \"a/t\\\"q\\\\\\t\\177\" \"b/t\\\"q\\\\\\t\\177\"\n",
+        &["t\"q\\\t\x7f"]
+    ));
+    let escaped_secret = b"diff --git \"a/foo\\n\" \"b/foo\\n\"\n\
+        diff --git \"a/foo\\n/.env\" \"b/foo\\n/.env\"\n";
+    assert!(!diff_names_only(escaped_secret, &["foo\n"]));
+}
+
+#[test]
 fn an_untracked_file_diff_adds_every_line() {
     assert_eq!(
         added_file_diff(b"one\ntwo\n"),

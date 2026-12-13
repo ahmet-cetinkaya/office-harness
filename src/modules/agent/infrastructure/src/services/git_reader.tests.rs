@@ -238,6 +238,38 @@ fn the_diff_holds_staged_and_unstaged_changes_without_git_headers() {
 }
 
 #[test]
+fn a_quoted_name_diffs_whatever_the_prefix_and_quoting_configuration() {
+    let repo = Repo::new();
+    repo.git(&["config", "diff.noprefix", "true"]);
+    repo.git(&["config", "core.quotePath", "false"]);
+    repo.write("café \"notes\".txt", "old\n");
+    repo.commit_all("first");
+    repo.write("café \"notes\".txt", "new\n");
+
+    let diff = reader(&repo)
+        .diff(&repo.work, &working_request("café \"notes\".txt"))
+        .expect("diff");
+
+    assert_eq!(diff_text(&diff), "@@ -1 +1 @@\n-old\n+new\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_type_change_diffs_through_its_two_headers() {
+    let repo = Repo::new();
+    repo.write("typed.txt", "file\n");
+    repo.commit_all("first");
+    fs::remove_file(repo.path("typed.txt")).expect("remove");
+    std::os::unix::fs::symlink("target.txt", repo.path("typed.txt")).expect("link");
+
+    let diff = reader(&repo)
+        .diff(&repo.work, &working_request("typed.txt"))
+        .expect("diff");
+
+    assert_eq!(diff.state, DiffState::Diff);
+}
+
+#[test]
 fn an_unchanged_path_has_no_diff_and_a_deleted_path_is_all_removed() {
     let repo = Repo::new();
     repo.write("same.txt", "same\n");

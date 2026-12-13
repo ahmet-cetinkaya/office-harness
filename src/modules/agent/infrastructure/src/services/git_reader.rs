@@ -20,7 +20,8 @@ use kernel::Timestamp;
 
 use crate::services::folder_reader::{now, read_file};
 use crate::services::git_parsing::{
-    ChangeRecord, DiffBody, added_file_diff, diff_body, parse_log, parse_name_status, parse_status,
+    ChangeRecord, DiffBody, added_file_diff, diff_body, diff_names_only, parse_log,
+    parse_name_status, parse_status,
 };
 use crate::services::git_runner::{
     GitFailure, GitRunner, LazyGitRunner, STDOUT_LIMIT_BYTES, filter_switches,
@@ -38,9 +39,19 @@ const HEAD: &str = "HEAD";
 const FIELD_SEPARATOR: char = '\u{1f}';
 const COMMIT_FIELDS: usize = 6;
 const MILLIS_PER_SECOND: i64 = 1_000;
-/// Global options of every run: pathspecs are plain paths, and a
-/// configured signature check never starts a program.
-const SAFE_OPTIONS: [&str; 3] = ["--literal-pathspecs", "-c", "log.showSignature=false"];
+/// Global options of every run: pathspecs are plain paths, a configured
+/// signature check never starts a program, and a diff header quotes a
+/// name in the one form the header check expects.
+const SAFE_OPTIONS: [&str; 5] = [
+    "--literal-pathspecs",
+    "-c",
+    "log.showSignature=false",
+    "-c",
+    "core.quotePath=true",
+];
+/// The header prefixes the header check expects, whatever the
+/// configuration says about `diff.noprefix` or `diff.mnemonicPrefix`.
+const HEADER_PREFIXES: [&str; 2] = ["--src-prefix=a/", "--dst-prefix=b/"];
 /// A submodule's own work tree is never read: git would run there with the
 /// submodule's configuration, whose filters the switches do not cover.
 const IGNORE_SUBMODULE_CHANGES: &str = "--ignore-submodules=dirty";
@@ -271,7 +282,7 @@ impl<'a> Repository<'a> {
             .chain(old_path.as_deref())
             .collect();
         self.refuse_other_changes(revisions, &paths)?;
-        let arguments = diff_arguments(&[], revisions, &paths);
+        let arguments = diff_arguments(&HEADER_PREFIXES, revisions, &paths);
         let output = match self.run_bytes(&arguments, STDOUT_LIMIT_BYTES) {
             Ok(output) => output,
             Err(GitFailure::OutputTooLarge(size)) => {
@@ -282,6 +293,10 @@ impl<'a> Repository<'a> {
             }
             Err(failure) => return Err(failure.into()),
         };
+        // The work tree can change between the name check and this run.
+        if !diff_names_only(&output, &paths) {
+            return Err(FileViewError::Refused(OTHER_CHANGES_REFUSAL.to_owned()));
+        }
         Ok(match diff_body(&output) {
             DiffBody::Empty => file_diff(&path, DiffState::None),
             DiffBody::Binary => file_diff(&path, DiffState::Binary),
