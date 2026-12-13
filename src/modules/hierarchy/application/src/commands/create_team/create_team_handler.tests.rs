@@ -3,7 +3,9 @@
 use std::sync::Mutex;
 
 use super::*;
-use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
+use crate::common::interfaces::{
+    ArchiveStore, ArchiveWrite, ArchivedSnapshot, RestoreWrite, TreeExclusion, TreeSnapshot,
+};
 use crate::common::ports::CreatorErrorKind;
 use hierarchy_domain::{TeamId, TreeRow};
 use kernel::Timestamp;
@@ -293,4 +295,78 @@ fn without_a_creator_a_new_lead_is_an_internal_failure() {
         matches!(error, HierarchyApplicationError::Storage(_)),
         "{error}"
     );
+}
+
+/// An archive that holds one archived agent.
+struct OneArchivedAgent {
+    row: hierarchy_domain::ArchivedRow,
+}
+
+impl ArchiveStore for OneArchivedAgent {
+    fn archived(&self) -> Result<ArchivedSnapshot, HierarchyApplicationError> {
+        Ok(ArchivedSnapshot {
+            agents: vec![self.row.clone()],
+            teams: Vec::new(),
+        })
+    }
+
+    fn write_archive_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &ArchiveWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn write_restore_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &RestoreWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+}
+
+#[test]
+fn an_archived_agent_is_refused_as_the_lead_of_a_new_team_and_keeps_its_last_place() {
+    let lead_agent_id = AgentId::generate();
+    let archive = Arc::new(OneArchivedAgent {
+        row: hierarchy_domain::ArchivedRow {
+            row: TreeRow {
+                agent_id: lead_agent_id,
+                name: "Lea".to_owned(),
+                role: Some(Role::Lead),
+                parent_agent_id: None,
+                team_id: Some(TeamId::generate()),
+            },
+            set_id: kernel::ArchiveSetId::generate(),
+        },
+    });
+    let store = Arc::new(TeamStore::with_ceo());
+
+    let error = CreateTeamHandler::new(
+        Arc::clone(&store) as Arc<dyn HierarchyStore>,
+        Arc::new(FixedClock),
+    )
+    .with_archive(archive)
+    .handle(&CreateTeamRequest {
+        name: "Backend".to_owned(),
+        project_id: None,
+        lead_agent_id,
+    })
+    .expect_err("the lead is archived");
+
+    assert_eq!(
+        error,
+        HierarchyApplicationError::Refused("Lea is archived; restore it first".to_owned())
+    );
+    assert_eq!(store.saved(), Vec::<Team>::new());
 }

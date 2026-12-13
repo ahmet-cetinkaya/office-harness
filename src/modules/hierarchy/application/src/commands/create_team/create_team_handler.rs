@@ -7,7 +7,7 @@ use hierarchy_domain::{Placement, Role, Team, check_placement, resolved_parent};
 use kernel::{AgentId, ProjectId};
 
 use crate::common::errors::HierarchyApplicationError;
-use crate::common::interfaces::HierarchyStore;
+use crate::common::interfaces::{ArchiveStore, HierarchyStore};
 use crate::common::ports::{AgentCreator, AgentSeed, CreatorError, TeamClock};
 
 /// What `team.create` carries.
@@ -34,6 +34,9 @@ pub struct CreateTeamHandler {
     store: Arc<dyn HierarchyStore>,
     clock: Arc<dyn TeamClock>,
     creator: Option<Arc<dyn AgentCreator>>,
+    /// Where the archived agents are read, so an archived agent does not
+    /// become the lead of a second team (0044 D2).
+    archive: Option<Arc<dyn ArchiveStore>>,
 }
 
 impl CreateTeamHandler {
@@ -43,7 +46,15 @@ impl CreateTeamHandler {
             store,
             clock,
             creator: None,
+            archive: None,
         }
+    }
+
+    /// Attaches the archive, which a lead named by id is read against.
+    #[must_use]
+    pub fn with_archive(mut self, archive: Arc<dyn ArchiveStore>) -> Self {
+        self.archive = Some(archive);
+        self
     }
 
     /// The agent module's create, which a team with a new lead needs.
@@ -54,11 +65,13 @@ impl CreateTeamHandler {
     }
 
     /// # Errors
-    /// `Invalid` for a bad name; `Conflict` when the name is taken or the
-    /// lead already leads another team; `Invalid` when the placement breaks
+    /// `Refused` when the lead is archived: its last place stays as the
+    /// archive left it. `Invalid` for a bad name; `Conflict` when the name is
+    /// taken or the lead already leads another team; `Invalid` when the placement breaks
     /// another tree rule, naming the reason.
     pub fn handle(&self, request: &CreateTeamRequest) -> Result<Team, HierarchyApplicationError> {
         let name = self.free_name(&request.name)?;
+        self.refuse_archived_lead(request.lead_agent_id)?;
         let team = Team::new(
             name,
             request.project_id,
@@ -110,6 +123,26 @@ impl CreateTeamHandler {
             lead_agent_id,
         })
         .map_err(|failure| remove_lead(creator.as_ref(), lead_agent_id, failure))
+    }
+
+    fn refuse_archived_lead(
+        &self,
+        lead_agent_id: AgentId,
+    ) -> Result<(), HierarchyApplicationError> {
+        let Some(archive) = &self.archive else {
+            return Ok(());
+        };
+        let archived = archive.archived()?.agents;
+        match archived
+            .iter()
+            .find(|row| row.row.agent_id == lead_agent_id)
+        {
+            Some(row) => Err(HierarchyApplicationError::Refused(format!(
+                "{} is archived; restore it first",
+                row.row.name
+            ))),
+            None => Ok(()),
+        }
     }
 
     fn free_name(&self, text: &str) -> Result<TeamName, HierarchyApplicationError> {

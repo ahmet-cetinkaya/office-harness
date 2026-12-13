@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+#![cfg(unix)]
+#![allow(clippy::expect_used, reason = "tests fail by panicking")]
+
+//! Where archived agents stand when the tree changes around them (0044): a
+//! new lead does not take the seat of an archived team, and a new team does
+//! not take an archived agent as its lead.
+
+mod support;
+
+use hierarchy_domain::Role;
+use serde_json::{Value, json};
+use support::archive_office::{ids_of, ok, restore, running_placed};
+use support::office_client::{Client, Office};
+use support::secret_agents::call;
+
+fn lead_request(office: &Office, team_id: &str) -> Value {
+    json!({"name": "Bo", "command": "claude", "working_folder": office.work_path(),
+           "role": {"kind": "lead", "team_id": team_id}})
+}
+
+/// A team made with a new lead, as the person makes one. Returns the team id
+/// and the lead.
+async fn team_with_new_lead(client: &mut Client, office: &Office) -> (String, String) {
+    let team = ok(
+        client,
+        "team.create",
+        json!({"name": "Web", "lead": {"name": "Lea", "command": "claude",
+                                      "working_folder": office.work_path()}}),
+    )
+    .await;
+    (
+        team["id"].as_str().expect("team id").to_owned(),
+        team["lead_agent_id"].as_str().expect("lead").to_owned(),
+    )
+}
+
+/// A team made with a new lead, as the person makes one. Returns the team id
+/// and the lead.
+async fn team_with_new_lead(client: &mut Client, office: &Office) -> (String, String) {
+    let team = ok(
+        client,
+        "team.create",
+        json!({"name": "Web", "lead": {"name": "Lea", "command": "claude",
+                                      "working_folder": office.work_path()}}),
+    )
+    .await;
+    (
+        team["id"].as_str().expect("team id").to_owned(),
+        team["lead_agent_id"].as_str().expect("lead").to_owned(),
+    )
+}
+
+#[tokio::test]
+async fn a_new_lead_for_an_archived_team_is_refused_over_both_connections_and_the_restore_still_works()
+ {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let (ceo_id, ceo) = running_placed(&office, &mut client, "ceo", (Role::Ceo, None), "").await;
+    let (team_id, lead) = team_with_new_lead(&mut client, &office).await;
+    let archived = client.archive(&lead).await;
+    assert_eq!(archived["ok"], true, "{archived}");
+    let request = lead_request(&office, &team_id);
+
+    let by_the_person = client.ask("agent.create", request.clone()).await;
+    let by_the_ceo = call(&ceo, "agent.create", &request).await;
+    let for_no_team = client
+        .ask(
+            "agent.create",
+            lead_request(&office, "00000000-0000-4000-8000-000000000001"),
+        )
+        .await;
+
+    for answer in [&by_the_person, &by_the_ceo] {
+        assert_eq!(answer["error"]["code"], "refused", "{answer}");
+        assert!(
+            answer["error"]["message"]
+                .as_str()
+                .expect("message")
+                .contains("is archived"),
+            "{answer}"
+        );
+    }
+    assert_eq!(for_no_team["error"]["code"], "not_found", "{for_no_team}");
+    assert_eq!(ids_of(&mut client, "agent.list").await, [ceo_id]);
+    let restored = restore(&mut client, &lead).await;
+    assert_eq!(restored["ok"], true, "{restored}");
+    assert_eq!(restored["result"]["team_id"], json!(team_id));
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_new_team_with_an_archived_agent_as_its_lead_is_refused_and_the_agent_stays_archived() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "claude", None).await;
+    let archived = client.archive(&agent).await;
+    assert_eq!(archived["ok"], true, "{archived}");
+
+    let refused = client
+        .ask(
+            "team.create",
+            json!({"name": "Web", "lead_agent_id": agent}),
+        )
+        .await;
+
+    assert_eq!(refused["error"]["code"], "refused", "{refused}");
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .expect("message")
+            .contains("archived"),
+        "{refused}"
+    );
+    let tree = ok(&mut client, "hierarchy.tree", json!({})).await;
+    assert_eq!(tree["teams"], json!([]), "{tree}");
+    assert_eq!(ids_of(&mut client, "agent.list_archived").await, [agent]);
+    office.serving.stop().await;
+}

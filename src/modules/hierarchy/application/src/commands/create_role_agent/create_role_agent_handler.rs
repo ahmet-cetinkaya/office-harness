@@ -7,7 +7,7 @@ use hierarchy_domain::{Placement, Role, check_placement, resolved_parent};
 use kernel::AgentId;
 
 use crate::common::errors::HierarchyApplicationError;
-use crate::common::interfaces::{HierarchyStore, TreeExclusion};
+use crate::common::interfaces::{ArchiveStore, HierarchyStore, TreeExclusion};
 use crate::common::ports::{AgentCreator, AgentSeed, CreatorError};
 
 /// Why a project that differs from the team's is refused (A6).
@@ -30,18 +30,35 @@ pub struct CreateRoleAgentRequest {
 pub struct CreateRoleAgentHandler {
     store: Arc<dyn HierarchyStore>,
     creator: Arc<dyn AgentCreator>,
+    /// Where the archived teams are read, so a lead is not placed over the
+    /// archived team of another lead (0044 D2).
+    archive: Option<Arc<dyn ArchiveStore>>,
 }
 
 impl CreateRoleAgentHandler {
     #[must_use]
     pub fn new(store: Arc<dyn HierarchyStore>, creator: Arc<dyn AgentCreator>) -> Self {
-        Self { store, creator }
+        Self {
+            store,
+            creator,
+            archive: None,
+        }
+    }
+
+    /// Attaches the archive, which a lead for a team that is gone is read
+    /// against.
+    #[must_use]
+    pub fn with_archive(mut self, archive: Arc<dyn ArchiveStore>) -> Self {
+        self.archive = Some(archive);
+        self
     }
 
     /// # Errors
     /// `Invalid` naming the broken place rule: a second CEO, a parent that
     /// is not in the tree, or a role that cannot sit under that parent.
-    /// `Conflict` when the team asked for already holds its lead. The
+    /// `Conflict` when the team asked for already holds its lead. `Refused`
+    /// for a lead whose team is archived, and `NotFound` for a lead whose
+    /// team does not exist. The
     /// `InvalidInput`, `NotFoundInput`, `ConflictInput`, or `Storage` of the
     /// agent module's own refusal or failure, keeping its message.
     ///
@@ -57,6 +74,9 @@ impl CreateRoleAgentHandler {
         _tree: &TreeExclusion<'_>,
     ) -> Result<AgentId, HierarchyApplicationError> {
         let snapshot = self.store.snapshot()?;
+        if request.role == Role::Lead {
+            self.require_active_team(request.team_id, &snapshot.teams)?;
+        }
         // A member's team is its lead's team (A6); the lead's team wins over
         // whatever the caller sent. This is the check half of the place use
         // case, before anything is created.
@@ -99,6 +119,40 @@ impl CreateRoleAgentHandler {
             // message and the user can find and delete the leftover.
             Err(placing) => Err(self.remove_or_absorb(agent_id, placing)),
         }
+    }
+
+    /// A lead takes the seat of an active team only: the seat of an archived
+    /// team stays with its archived lead, whom a restore needs it for (0044
+    /// FR-004). A lead without a team is left to the place rules.
+    fn require_active_team(
+        &self,
+        team_id: Option<TeamId>,
+        active_teams: &[Team],
+    ) -> Result<(), HierarchyApplicationError> {
+        let Some(team_id) = team_id else {
+            return Ok(());
+        };
+        if active_teams.iter().any(|team| team.id() == team_id) {
+            return Ok(());
+        }
+        let archived_team = match &self.archive {
+            Some(archive) => archive
+                .archived()?
+                .teams
+                .into_iter()
+                .find(|team| team.id() == team_id),
+            None => None,
+        };
+        Err(match archived_team {
+            Some(team) => HierarchyApplicationError::Refused(format!(
+                "the team {} is archived; restore its lead first",
+                team.name().display()
+            )),
+            None => HierarchyApplicationError::NotFound(format!(
+                "team {} was not found",
+                team_id.as_uuid_text()
+            )),
+        })
     }
 
     /// Removes the created agent again; when that cleanup fails too, the

@@ -105,10 +105,12 @@ fn directive_targets(
 /// team takes the wall clock as its creation time.
 fn team_creation(
     store: &Arc<dyn HierarchyStore>,
+    archive: &Arc<dyn ArchiveStore>,
     creator: &Arc<dyn AgentCreator>,
 ) -> CreateTeamHandler {
     CreateTeamHandler::new(Arc::clone(store), Arc::new(SystemClock))
         .with_creator(Arc::clone(creator))
+        .with_archive(Arc::clone(archive))
 }
 
 /// Runs the hierarchy migrations and builds its services. The subtree ports
@@ -166,7 +168,8 @@ pub fn build_hierarchy_services(
         agent.handlers.use_cases().delete_agent.clone(),
     ));
     agent.handlers.with_roles(Arc::new(RoleRequestsBridge::new(
-        CreateRoleAgentHandler::new(Arc::clone(&store), Arc::clone(&creator)),
+        CreateRoleAgentHandler::new(Arc::clone(&store), Arc::clone(&creator))
+            .with_archive(Arc::clone(&archive)),
         Arc::clone(&store),
     )));
     let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));
@@ -185,7 +188,7 @@ pub fn build_hierarchy_services(
     let archiving = archive_use_case.archiving();
     let handlers = Arc::new(HierarchyHandlers::new(HierarchyUseCases {
         tree: Arc::clone(&tree),
-        create_team: team_creation(&store, &creator),
+        create_team: team_creation(&store, &archive, &creator),
         place_change: place_change_service(&repository, &holds, &agents, agent, events, alerts),
         archive: archive_use_case,
         restore: restore_service(&repository, &agents, agent, events, alerts),
