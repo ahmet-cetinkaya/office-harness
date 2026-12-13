@@ -21,6 +21,9 @@ hierarchy-presentation = { path = "../../modules/hierarchy/presentation" }
 board-application = { path = "../../modules/board/application" }
 board-infrastructure = { path = "../../modules/board/infrastructure" }
 board-presentation = { path = "../../modules/board/presentation" }
+compaction-application = { path = "../../modules/compaction/application" }
+compaction-domain = { path = "../../modules/compaction/domain" }
+compaction-infrastructure = { path = "../../modules/compaction/infrastructure" }
 audit-application = { path = "../../modules/audit/application" }
 audit-domain = { path = "../../modules/audit/domain" }
 audit-infrastructure = { path = "../../modules/audit/infrastructure" }

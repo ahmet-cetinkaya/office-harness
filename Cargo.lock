@@ -880,6 +880,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "compaction-application"
+version = "0.1.0"
+dependencies = [
+ "compaction-domain",
+ "kernel",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "compaction-domain"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "compaction-infrastructure"
+version = "0.1.0"
+dependencies = [
+ "compaction-application",
+ "compaction-domain",
+ "kernel",
+ "rusqlite",
+ "tempfile",
+]
+
+[[package]]
+name = "compaction-presentation"
+version = "0.1.0"
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3369,6 +3401,9 @@ dependencies = [
  "board-application",
  "board-infrastructure",
  "board-presentation",
+ "compaction-application",
+ "compaction-domain",
+ "compaction-infrastructure",
  "console-control",
  "directories",
  "futures-util",

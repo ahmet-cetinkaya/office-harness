@@ -17,6 +17,7 @@ use audit_infrastructure::persistence::{
 use board_infrastructure::persistence::{
     LEDGER_TABLE as BOARD_LEDGER_TABLE, SCRIPTS as BOARD_SCRIPTS,
 };
+use compaction_infrastructure::persistence::{COMPACTION_LEDGER_TABLE, COMPACTION_SCRIPTS};
 use gethostname::gethostname;
 use kernel::{Actor, TextRedactor};
 use notification_infrastructure::persistence::{
@@ -162,6 +163,7 @@ fn migrate_modules(connection: &mut rusqlite::Connection) -> Result<(), StartupE
     run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
     run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
     run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
+    run_migrations(connection, COMPACTION_LEDGER_TABLE, COMPACTION_SCRIPTS, &[])?;
     Ok(())
 }
 

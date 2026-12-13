@@ -183,6 +183,9 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("board_cards.changed_by_name", "derived"),
     ("board_cards.note", "frame"),
     ("board_cards.title", "frame"),
+    // The reason of a run: fixed words with a hold reason or an agent name at
+    // most, built from replaced texts (0060).
+    ("compaction_runs.reason", "derived"),
     ("notification_notifications.agent_name", "derived"),
     ("notification_notifications.detail", "derived"),
     ("notification_needs_you.report_text", "derived"),
@@ -324,6 +327,15 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "board_cards.project_id",
     "board_cards.request_key",
     "board_cards.status",
+    // The rule and the runs of a compaction (0060): ids, fixed words, and the
+    // share reason code of 0054; no text of the CLI or the session is kept.
+    "compaction_rules.agent_id",
+    "compaction_rules.share_blocked",
+    "compaction_runs.actor",
+    "compaction_runs.agent_id",
+    "compaction_runs.result",
+    "compaction_runs.session_run",
+    "compaction_runs.trigger",
     "hierarchy_holds.scope",
     "hierarchy_holds.set_by",
     "hierarchy_team_members.agent_id",
