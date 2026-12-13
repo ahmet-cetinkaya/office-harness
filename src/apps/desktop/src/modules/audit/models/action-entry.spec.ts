@@ -169,3 +169,18 @@ describe("actorText", () => {
     expect(detailText(deleted)).toBe("Detail: Fix the login test");
   });
 });
+
+describe("compaction entries (0060)", () => {
+  test("a compaction run and a rule change read as text with a Detail line", () => {
+    expect(actionText("compaction_run")).toBe("Compaction");
+    expect(actionText("compaction_rule")).toBe("Compaction rule");
+    const run = {
+      ...entry(1),
+      action: "compaction_run",
+      detail: "compact now: done (context 70% before)",
+    };
+    expect(detailText(run)).toBe(
+      "Detail: compact now: done (context 70% before)",
+    );
+  });
+});

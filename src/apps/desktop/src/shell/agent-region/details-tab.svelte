@@ -9,6 +9,7 @@
     type WorktreeChoice,
     type WorktreeStatus,
   } from "../../modules/agent";
+  import { CompactionSection } from "../../modules/compaction";
   import { automaticHoldText, type Hold } from "../../modules/hold";
   import { projectNameOf, type PanelStore } from "../../modules/panel";
   import { SaveAsTemplateDialog } from "../../modules/template";
@@ -102,6 +103,11 @@
     onretry={controller.retryDetails}
   />
 {/if}
+<CompactionSection
+  client={store.client}
+  agentId={agent.id}
+  agentName={agent.name}
+/>
 {#if isSavingTemplate}
   <SaveAsTemplateDialog
     controller={store.templates}

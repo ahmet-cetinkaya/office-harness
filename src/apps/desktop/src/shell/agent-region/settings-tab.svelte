@@ -8,6 +8,7 @@
     isActive,
     type Agent,
   } from "../../modules/agent";
+  import { CompactionRuleFields } from "../../modules/compaction";
   import type { PanelStore } from "../../modules/panel";
 
   interface Props {
@@ -24,9 +25,10 @@
   const details = $derived(office.details);
   let isDefinitionDirty = $state(false);
   let isAdditionsDirty = $state(false);
+  let isCompactionRuleDirty = $state(false);
 
   $effect(() => {
-    isDirty = isDefinitionDirty || isAdditionsDirty;
+    isDirty = isDefinitionDirty || isAdditionsDirty || isCompactionRuleDirty;
   });
 </script>
 
@@ -37,6 +39,14 @@
     isBusy={office.isBusy}
     onsave={(changes) => controller.saveDefinition(agent.id, changes)}
     bind:isDirty={isDefinitionDirty}
+  />
+</section>
+
+<section class="flex flex-col gap-2">
+  <CompactionRuleFields
+    client={store.client}
+    agentId={agent.id}
+    bind:isDirty={isCompactionRuleDirty}
   />
 </section>
 

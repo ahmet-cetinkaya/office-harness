@@ -17,6 +17,10 @@ import type {
   RunRecord,
   Schedule,
 } from "../../src/modules/schedule/models/schedule";
+import type {
+  CompactionRule,
+  CompactionRun,
+} from "../../src/modules/compaction/models/compaction";
 import type { ActionEntry } from "../../src/modules/audit/models/action-entry";
 import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy";
 import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
@@ -245,6 +249,18 @@ export interface OfficeSeed {
   scheduleRuns?: Record<string, RunRecord[]>;
   /** The kept changes of each seeded schedule, newest first, by schedule id. */
   scheduleChanges?: Record<string, ChangeRecord[]>;
+  /** The compaction of each seeded agent (0060), by agent id. An agent left
+   * out has no rule, a known command, an offered share level, and no run. */
+  compaction?: Record<
+    string,
+    {
+      rule?: CompactionRule;
+      commandOffered?: boolean;
+      shareReason?: string;
+      /** The runs, newest first. A run with a null result is open. */
+      runs?: CompactionRun[];
+    }
+  >;
   /** A refusal to answer with, by request type. The tree reads it too. */
   refusals?: Record<string, { code: string; message: string }>;
 }
@@ -695,6 +711,7 @@ export async function installMockCore(
       schedules: structuredClone(mock.office?.schedules ?? []),
       scheduleRuns: structuredClone(mock.office?.scheduleRuns ?? {}),
       scheduleChanges: structuredClone(mock.office?.scheduleChanges ?? {}),
+      compaction: structuredClone(mock.office?.compaction ?? {}),
       sweep: mock.office?.sweep ?? "done",
       nextId: 1,
       board: (mock.office?.board ?? []).map((seed, index) => ({
@@ -3102,6 +3119,12 @@ export async function installMockCore(
           return runBoardChange(() => updateBoardRequest(fields));
         case "board.delete":
           return runBoardChange(() => deleteBoardRequest(fields));
+        case "compaction.get":
+          return compactionView(String(findAgent(fields.agent_id).id));
+        case "compaction.set_rule":
+          return setCompactionRule(fields);
+        case "compaction.compact_now":
+          return compactNow(fields);
         case "schedule.list":
           return {
             schedules: structuredClone(office.schedules),
@@ -3677,6 +3700,125 @@ export async function installMockCore(
         setTimeout(() => finishWake(agent), mock.office?.wakeCheckMs ?? 0);
       }, 0);
       return { session, continued: canContinue };
+    };
+
+    // The compaction requests of 0060, as the contract answers them.
+    const COMPACTION_ALREADY_WAITS = "a compaction already waits";
+    const compactionOf = (agentId: string) =>
+      (office.compaction[agentId] ??= {});
+    const compactionRuleText = (rule: CompactionRule) => {
+      const level = rule.share_level;
+      const time = rule.daily_time;
+      if (level !== null && time !== null) {
+        return `compact at ${level}% context, and daily at ${time}`;
+      }
+      if (level !== null) return `compact at ${level}% context`;
+      return time === null ? "off" : `daily at ${time}`;
+    };
+    const compactionView = (agentId: string) => {
+      const state = compactionOf(agentId);
+      const rule = state.rule ?? { share_level: null, daily_time: null };
+      const runs = state.runs ?? [];
+      const isShareOffered = state.shareReason === undefined;
+      const openRunIndex = runs.findIndex((run) => run.result === null);
+      let levelState = "armed";
+      if (rule.share_level === null) levelState = "off";
+      else if (!isShareOffered) levelState = "not_offered";
+      return {
+        rule,
+        rule_text: compactionRuleText(rule),
+        command_offered: state.commandOffered ?? true,
+        command_reason:
+          state.commandOffered === false
+            ? "No compaction command known for this CLI"
+            : null,
+        share_offered: isShareOffered,
+        share_reason: state.shareReason ?? null,
+        level_state: levelState,
+        due_delay: null,
+        waits_result: null,
+        waiting_place: openRunIndex === -1 ? null : 1,
+        runs: runs.slice(0, 20),
+      };
+    };
+    const pushCompactionChanged = (agentId: string) =>
+      pushEvent({ type: "compaction.changed", agent_id: agentId });
+    const setCompactionRule = (fields: Record<string, unknown>) => {
+      const agent = findAgent(fields.agent_id);
+      const state = compactionOf(agent.id);
+      const level = fields.share_level;
+      const time = fields.daily_time;
+      if (
+        level !== null &&
+        (typeof level !== "number" ||
+          !Number.isInteger(level) ||
+          level < 50 ||
+          level > 95)
+      ) {
+        refuse(
+          "invalid",
+          "The share level must be a whole number from 50 to 95.",
+        );
+      }
+      if (
+        time !== null &&
+        (typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+      ) {
+        refuse("invalid", "The daily time must be a time of day, HH:MM.");
+      }
+      if (level !== null && state.shareReason !== undefined) {
+        refuse(
+          "invalid",
+          `The share level is not offered for this agent: ${state.shareReason}`,
+        );
+      }
+      const rule = {
+        share_level: level as number | null,
+        daily_time: time as string | null,
+      };
+      state.rule = rule;
+      record(
+        agent.id,
+        "compaction_rule",
+        "user",
+        `compaction rule: ${compactionRuleText(rule)}`,
+      );
+      pushCompactionChanged(agent.id);
+      return compactionView(agent.id);
+    };
+    const compactNow = (fields: Record<string, unknown>) => {
+      const agent = findAgent(fields.agent_id);
+      const state = compactionOf(agent.id);
+      if (state.commandOffered === false) {
+        refuse("invalid", "No compaction command known for this CLI");
+      }
+      const runs = (state.runs ??= []);
+      if (runs.some((run) => run.result === null)) {
+        return {
+          run_id: 0,
+          outcome: "skipped",
+          reason: COMPACTION_ALREADY_WAITS,
+          view: compactionView(agent.id),
+        };
+      }
+      const runId = Math.max(0, ...runs.map((run) => run.id)) + 1;
+      runs.unshift({
+        id: runId,
+        asked_at: Date.now(),
+        trigger: "compact now",
+        actor: "user",
+        result: null,
+        reason: null,
+        share_before: null,
+        share_after: null,
+      });
+      pushCompactionChanged(agent.id);
+      return {
+        run_id: runId,
+        outcome: "waiting",
+        reason: null,
+        view: compactionView(agent.id),
+      };
     };
 
     // The schedule requests of 0025, with the server's field rules.
