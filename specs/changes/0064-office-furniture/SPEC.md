@@ -199,6 +199,7 @@ Independent test: with a team of 8 agents in a middle region 1200 CSS px wide an
 ## Clarifications
 
 - **Living spec split (2026-12-13).** The merge of this change takes `specs/office-scene/SPEC.md` to about 29 requirements and about 450 lines, past the limit of 400 lines. Decided on the owner's behalf, as option A; the owner may overturn it: this spec keeps `capability: office-scene`, and the ship step splits the living spec when it merges this change. A new capability `office-isometric` receives the entries of 0051 and of 0064, and `office-scene` keeps the entries of 0005 and 0032. References such as `0051/FR-008` stay valid, and the ship step updates the Context link of this spec to the new file.
+- **Look of the props (2026-12-13).** The owner chose the style of every kind from a page of three styles: low-poly solid shapes with one flat color for each face, in the palette and the light ratios of the 0051 room. The form, the colors inside that palette, and the number of forms of each kind are still chosen from the mockup page of the plan (A9, Design).
 
 ## Deviations
 
