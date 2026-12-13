@@ -2,7 +2,7 @@
 
 The desktop talks to the server by requests over the one connection (0001). A frame is at most 1 MiB (`MAX_FRAME_BYTES`), and a file can be 32 MiB, so the file moves in chunks. The webview never holds the file text and never holds a path: the desktop core does the chunk transfer and the file work (0009 D6).
 
-The desktop socket drops any message over 1 MiB, so no answer passes `PAGE_BYTES`: the preview and the result are cut into pages at record boundaries, and the desktop core assembles them. The webview refuses nothing here, but `send_request` of the core refuses the chunk and page kinds from the webview (the file text never passes it).
+The desktop socket drops any message over 1 MiB, so no answer passes `PAGE_BYTES`. The preview and the result are each serialized to one text, and a page is a byte slice of at most `PAGE_BYTES` of that text, so one record of any size spans pages. The desktop core pulls every page, joins the slices, and parses the whole text (`preview_office_import`, `confirm_office_import`). `send_request` of the core refuses the chunk and page kinds from the webview (the file text never passes it).
 
 All requests are for the person's connection. The agent connection offers none of them (default deny of its allowlist, PB-6, 0002/FR-008, 0002/FR-009).
 
@@ -11,10 +11,12 @@ All requests are for the person's connection. The agent connection offers none o
 | Name | Value | Where |
 |---|---|---|
 | `FORMAT_VERSION` | 1 | `backup-domain` |
-| `MAX_FILE_BYTES` | 33,554,432 (32 MiB) | `backup-domain`, FR-004 |
-| `CHUNK_BYTES` | 262,144 raw bytes (342 KiB as base64) | `backup-domain` |
+| `MAX_FILE_BYTES` | 33,554,432 (32 MiB) | `src/shared/wire/src/protocol.rs`, FR-004 |
+| `CHUNK_BYTES` | 262,144 raw bytes (342 KiB as base64) | `src/shared/wire/src/protocol.rs` |
 | `SLOT_LIFETIME` | 10 minutes | `backup-application` |
-| `PAGE_BYTES` | 524,288 (512 KiB) at most per answer | `backup-domain` |
+| `PAGE_BYTES` | 524,288 (512 KiB) at most per page | `src/shared/wire/src/protocol.rs` |
+
+The three in `wire` sit beside `MAX_FRAME_BYTES`, because the desktop core needs them and may depend on a shared crate but not on a module crate (boundary rule 5).
 
 ## Export
 
@@ -35,9 +37,9 @@ All requests are for the person's connection. The agent connection offers none o
 |---|---|---|---|
 | `office.import.chunk` | `upload_id` (absent for the first chunk), `index`, `data` (base64), `last` | `upload_id` | FR-004 |
 | `office.import.preview` | `upload_id` | `import_id`, `counts`, `preview_pages` (count) | FR-003 |
-| `office.import.preview_page` | `import_id`, `index` | `page` (the next part of the preview), `last` | FR-003 |
+| `office.import.preview_page` | `import_id`, `index` | `page` (base64 of the next byte slice of the preview text), `last` | FR-003 |
 | `office.import.confirm` | `import_id` | `result_pages` (count) and the first `page` | FR-006, FR-007, FR-008 |
-| `office.import.result_page` | `import_id`, `index` | `page`, `last` | FR-008 |
+| `office.import.result_page` | `import_id`, `index` | `page` (base64 of the next byte slice of the result text), `last` | FR-008 |
 | `office.import.cancel` | `upload_id` or `import_id` | none | US2 s2 |
 
 - `chunk` refuses the whole upload the moment the bytes received pass `MAX_FILE_BYTES` (`file_too_large`), so a file that is not an export file is never read to its end (A3). Chunks must arrive in order; a gap or a repeat refuses the upload.
@@ -49,13 +51,15 @@ All requests are for the person's connection. The agent connection offers none o
 
 ## Action record
 
-Two new kinds in `audit-domain` `ActionKind`: `export` and `import` (the `kind` column takes any text, so no audit script). `ActionKind::ALL` grows from 25 to 27. Detail: the counts of each kind of record, never a command or a value. A refused import records `import` with the result `refused` and the reason name. Each agent that an import creates records one `create` entry with the person as actor (FR-008), after the commit.
+Two new kinds in `audit-domain` `ActionKind`: `export` and `import` (the `kind` column takes any text, so no audit script). `ActionKind::ALL` grows by two from its length at the start gate (T1 records it). Detail: the counts of each kind of record, never a command or a value. A refused import records `import` with the result `refused` and the reason name. A completed import writes its `import` entry and one `create` entry per created agent, with the person as actor (FR-008), with `append_in` inside the import transaction (plan D12, OD-10); `action.recorded` is published after the commit.
 
 ## Desktop core commands (webview to core)
 
 | Command | Arguments | Behavior |
 |---|---|---|
-| `export_office_file` | `export_id` | Opens its own save dialog (`office-backup.json`, filter `json`), pulls `office.export.chunk` until `last`, writes through the private-file path of T13, and answers `Saved`, `Cancelled`, or an error. The webview then sends `office.export.done`. |
-| `import_office_file` | none | Opens its own open dialog, checks that the file is a regular file and not over `MAX_FILE_BYTES`, sends the file as `office.import.chunk` requests, and answers the `upload_id`, or `None` when the dialog is closed. The webview then sends `office.import.preview`. |
+| `export_office_file` | `export_id` | Opens its own save dialog (`office-backup.json`, filter `json`), refuses a target inside the data folder of the core, pulls `office.export.chunk` until `last`, writes through `create_new_private_file` (plan D11), and answers `Saved`, `Cancelled`, or an error. The webview then sends `office.export.done`. |
+| `import_office_file` | none | Opens its own open dialog, checks that the file is a regular file and not over `MAX_FILE_BYTES`, sends the file as `office.import.chunk` requests, and answers the `upload_id`, or `None` when the dialog is closed. |
+| `preview_office_import` | `upload_id` | Sends `office.import.preview`, pulls every `office.import.preview_page`, joins the slices, parses the text, and answers the whole preview, or the refusal of FR-004 or FR-005. |
+| `confirm_office_import` | `import_id` | Sends `office.import.confirm`, pulls every `office.import.result_page`, joins the slices, parses the text, and answers the whole result, or the refusal. |
 
-Neither takes a path. Capabilities `allow-export-office-file` and `allow-import-office-file` are added to `capabilities/default.json`; no `dialog:` or `fs:` permission is granted to the webview (0009 D6, tested in `commands.tests.rs`).
+None takes a path. Capabilities `allow-export-office-file`, `allow-import-office-file`, `allow-preview-office-import`, and `allow-confirm-office-import` are added to `capabilities/default.json`, with their permission files; no `dialog:` or `fs:` permission is granted to the webview (0009 D6, tested in `commands.tests.rs`).
