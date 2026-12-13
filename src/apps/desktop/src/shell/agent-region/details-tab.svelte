@@ -12,6 +12,7 @@
   import { automaticHoldText, type Hold } from "../../modules/hold";
   import { projectNameOf, type PanelStore } from "../../modules/panel";
   import { SaveAsTemplateDialog } from "../../modules/template";
+  import { WaitingListView } from "../../modules/waiting";
   import AgentLine from "./agent-line.svelte";
 
   interface Props {
@@ -102,6 +103,9 @@
     onretry={controller.retryDetails}
   />
 {/if}
+{#key agent.id}
+  <WaitingListView controller={store.waiting} agentId={agent.id} />
+{/key}
 {#if isSavingTemplate}
   <SaveAsTemplateDialog
     controller={store.templates}

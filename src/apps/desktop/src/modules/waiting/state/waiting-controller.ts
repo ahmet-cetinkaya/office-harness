@@ -23,12 +23,15 @@ export interface WaitingSnapshot {
   entries: WaitingEntry[];
   /** The newest refusal or result of the person's own action, for the announcer. */
   announcement: string | null;
+  /** Grows with each announcement, so the same text is spoken again. */
+  announcementCount: number;
 }
 
 export const INITIAL_WAITING: WaitingSnapshot = {
   phase: "loading",
   entries: [],
   announcement: null,
+  announcementCount: 0,
 };
 
 const EVENT_WAITING_CHANGED = "directive.waiting.changed";
@@ -91,7 +94,10 @@ export function createWaitingController(client: CoreClient) {
     list: WaitingList | null,
     announcement: string,
   ): Promise<void> {
-    publish(agentId, { announcement });
+    publish(agentId, {
+      announcement,
+      announcementCount: snapshotOf(agentId).announcementCount + 1,
+    });
     if (list === null) {
       await read(agentId);
       return;

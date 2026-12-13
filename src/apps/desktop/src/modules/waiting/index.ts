@@ -7,6 +7,9 @@ export {
   type WaitingPhase,
   type WaitingSnapshot,
 } from "./state/waiting-controller";
+export { default as WaitingListView } from "./components/waiting-list.svelte";
+export { default as WaitingLineView } from "./components/waiting-line.svelte";
+export { default as WaitingEditField } from "./components/waiting-edit.svelte";
 export {
   CANCEL_TEXT,
   DIRECTION_ENTERED_TEXT,

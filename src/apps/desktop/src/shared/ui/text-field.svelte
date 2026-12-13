@@ -1,6 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { HTMLInputAttributes } from "svelte/elements";
   import { FIELD_CLASS } from "./field-class";
 
   interface Props {
@@ -17,6 +18,14 @@
     isMono?: boolean;
     /** A control beside a one-line input, for example a folder picker button. */
     trailing?: Snippet;
+    /** Event handlers of the one-line input, for a caller that guards what
+     * is pasted, dropped, or typed into it. */
+    onpaste?: HTMLInputAttributes["onpaste"];
+    ondrop?: HTMLInputAttributes["ondrop"];
+    onbeforeinput?: HTMLInputAttributes["onbeforeinput"];
+    oninput?: HTMLInputAttributes["oninput"];
+    oncompositionend?: HTMLInputAttributes["oncompositionend"];
+    onkeydown?: HTMLInputAttributes["onkeydown"];
   }
 
   let {
@@ -28,6 +37,12 @@
     isSecret = false,
     isMono = false,
     trailing,
+    onpaste,
+    ondrop,
+    onbeforeinput,
+    oninput,
+    oncompositionend,
+    onkeydown,
   }: Props = $props();
 
   const fieldClass = $derived(
@@ -52,6 +67,12 @@
     aria-describedby={describedBy}
     aria-invalid={errorId === undefined ? undefined : "true"}
     class={inputClass}
+    {onpaste}
+    {ondrop}
+    {onbeforeinput}
+    {oninput}
+    {oncompositionend}
+    {onkeydown}
   />
 {/snippet}
 

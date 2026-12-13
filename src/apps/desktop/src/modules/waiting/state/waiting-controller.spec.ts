@@ -173,6 +173,26 @@ describe("waiting controller", () => {
     );
   });
 
+  test("each announcement raises the count, even for the same text", async () => {
+    const { controller } = observe((kind) =>
+      kind === "directive.waiting.list"
+        ? wireList("a", ["one"])
+        : {
+            withdrawn: false,
+            refusal: "changed",
+            list: wireList("a", ["one"]),
+          },
+    );
+    await controller.load("a");
+    const target = controller.snapshotOf("a").entries[0];
+    expect(controller.snapshotOf("a").announcementCount).toBe(0);
+
+    await controller.withdraw("a", target);
+    await controller.withdraw("a", target);
+
+    expect(controller.snapshotOf("a").announcementCount).toBe(2);
+  });
+
   test("edit sends a blank or long text unchecked and announces the server's rule", async () => {
     const longText = "x".repeat(9_000);
     const { controller, requests } = observe((kind, fields) => {
