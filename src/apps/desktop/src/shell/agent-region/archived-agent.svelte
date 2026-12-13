@@ -83,6 +83,7 @@
 
   function finishRestore(text: string): void {
     question = null;
+    store.office.controller.showNotice("The agent was restored.", text);
     onannounce(text);
   }
 
