@@ -9,6 +9,7 @@
     tooLargeText,
     visibleLine,
     type DiffLineKind,
+    type DiffTarget,
   } from "../models/file-view";
   import type { ViewedDiff } from "../state/file-view.svelte";
 
@@ -46,18 +47,25 @@
   };
 
   let diffRegion = $state<HTMLDivElement | null>(null);
-  let isFocusPending = $state(false);
+  // The diff that Reveal asked for; a reveal re-reads the same target, so a
+  // different target is another file, and its diff keeps the focus where it is.
+  let revealedTarget = $state.raw<DiffTarget | null>(null);
 
   function reveal(): void {
-    isFocusPending = true;
+    revealedTarget = viewed?.target ?? null;
     onreveal();
   }
 
   // The Reveal button leaves the page when the diff replaces it, so focus
   // moves to the diff once the request ends instead of dropping to the body.
   $effect(() => {
-    if (!isFocusPending || viewed?.phase === "loading") return;
-    isFocusPending = false;
+    if (revealedTarget === null) return;
+    if (viewed?.target !== revealedTarget) {
+      revealedTarget = null;
+      return;
+    }
+    if (viewed.phase === "loading") return;
+    revealedTarget = null;
     diffRegion?.focus();
   });
 </script>

@@ -371,6 +371,8 @@ declare global {
       pushEvent(event: ServerEvent): void;
       /** Changes a text file of the file view on disk; null deletes it. */
       writeFile(path: string, text: string | null): void;
+      /** From now on every file view request waits this long before it answers. */
+      delayFileView(ms: number): void;
       /** Sends a binary terminal frame: kind 1 snapshot, 2 output, 3 dropped. */
       pushTerminalFrame(kind: number, agentId: string, text: string): void;
       /** Another window edits the schedule's text: its version rises and its event is sent. */
@@ -4388,6 +4390,9 @@ export async function installMockCore(
             size: bytes.length,
             content_base64: btoa(String.fromCharCode(...bytes)),
           };
+        },
+        delayFileView: (ms: number) => {
+          mock.office = { ...mock.office, fileViewDelayMs: ms };
         },
         pushTerminalFrame,
         changeScheduleElsewhere: (scheduleId: string) => {
