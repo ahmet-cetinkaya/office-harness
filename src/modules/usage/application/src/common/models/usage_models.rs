@@ -45,6 +45,8 @@ pub struct AppliedCalls {
     pub plan_id: PlanId,
     pub deltas: Vec<HourDelta>,
     pub last_at: Timestamp,
+    /// The read is the session's first good one.
+    pub marks_reading: bool,
 }
 
 /// What the usage list needs of one agent that ran in a period.

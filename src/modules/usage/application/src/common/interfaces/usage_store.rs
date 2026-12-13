@@ -6,20 +6,13 @@ use usage_domain::PlanKey;
 
 use crate::common::errors::UsageApplicationError;
 use crate::common::models::{
-    AgentPeriodUsage, AppliedCalls, DayUsage, HourDelta, PlanId, ReasonRecord, RetentionReport,
-    SessionStart,
+    AgentPeriodUsage, AppliedCalls, DayUsage, PlanId, ReasonRecord, RetentionReport, SessionStart,
 };
 
 type Stored<T> = Result<T, UsageApplicationError>;
 
 /// The kept usage history: plans, sessions, and hours of counted tokens.
 pub trait UsageStore: Send + Sync {
-    /// The row of the plan, made when it is new.
-    ///
-    /// # Errors
-    /// `Storage`.
-    fn get_or_create_plan(&self, key: &PlanKey) -> Stored<PlanId>;
-
     /// In one transaction: the plan row when the session has a plan and it is
     /// new, the session row, and the agent's plan row. Returns the plan id.
     ///
@@ -33,10 +26,6 @@ pub trait UsageStore: Send + Sync {
     /// `Storage`.
     fn set_had_reading(&self, session_id: &str) -> Stored<()>;
 
-    /// # Errors
-    /// `Storage`.
-    fn update_last_at(&self, session_id: &str, last_at: Timestamp) -> Stored<()>;
-
     /// Ends the session. `reason` is stored for a session that had a source
     /// and no reading.
     ///
@@ -49,14 +38,8 @@ pub trait UsageStore: Send + Sync {
         reason: Option<&ReasonRecord>,
     ) -> Stored<()>;
 
-    /// Adds `delta` to the hour of the agent on the plan; the hour row is
-    /// made when it is new.
-    ///
-    /// # Errors
-    /// `Storage`.
-    fn add_hour_delta(&self, agent_id: AgentId, plan_id: PlanId, delta: &HourDelta) -> Stored<()>;
-
-    /// All hour changes of one read and the session's `last_at`, in one transaction.
+    /// All hour changes of one read, the session's `last_at`, and, when
+    /// `marks_reading` is set, its first good read mark, in one transaction.
     ///
     /// # Errors
     /// `Storage`.

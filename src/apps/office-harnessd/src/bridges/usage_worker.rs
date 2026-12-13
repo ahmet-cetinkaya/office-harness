@@ -248,17 +248,22 @@ impl Env {
     }
 
     /// Writes the calls of one read and the first good read mark, and
-    /// returns the calls that are stored.
+    /// returns the calls that are stored. A read whose calls wait for the
+    /// store is not a good read yet, so its time is not shown as fresh.
     fn store_changes(&self, session: &mut Session, batch: &ReadBatch) -> Vec<CountedCall> {
         // Calls left pending wait for a read with new calls, so a store that
         // stays down is not asked, and reported, at every read.
-        let calls = if batch.changes.is_empty() {
-            Vec::new()
-        } else {
-            self.store_calls(session, &batch.changes)
-        };
-        if batch.good {
-            self.mark_good_read(session);
+        if batch.changes.is_empty() {
+            if batch.good && session.pending.is_empty() {
+                self.mark_good_read(session);
+            }
+            return Vec::new();
+        }
+        let marks_reading = batch.good && !session.had_reading;
+        let calls = self.store_calls(session, &batch.changes, marks_reading);
+        if batch.good && session.pending.is_empty() {
+            session.read_at = Some(self.clock.now());
+            session.had_reading |= marks_reading;
         }
         calls
     }
@@ -281,7 +286,7 @@ impl Env {
                 ..change
             })
             .collect();
-        let calls = self.store_calls(session, &taken);
+        let calls = self.store_calls(session, &taken, false);
         if calls.is_empty() {
             return;
         }
@@ -293,9 +298,15 @@ impl Env {
         });
     }
 
-    /// Applies the changes with those a failed write left pending. A store
-    /// failure keeps them all pending for the next write.
-    fn store_calls(&self, session: &mut Session, new_changes: &[CallChange]) -> Vec<CountedCall> {
+    /// Applies the changes with those a failed write left pending, and the
+    /// first good read mark when `marks_reading` is set. A store failure
+    /// keeps them all pending for the next write.
+    fn store_calls(
+        &self,
+        session: &mut Session,
+        new_changes: &[CallChange],
+        marks_reading: bool,
+    ) -> Vec<CountedCall> {
         let mut changes = std::mem::take(&mut session.pending);
         changes.extend_from_slice(new_changes);
         let (Some(plan_id), Some(last_at)) = (
@@ -323,6 +334,7 @@ impl Env {
                 })
                 .collect(),
             last_at,
+            marks_reading,
         };
         if let Err(error) = self.store.apply_calls(&applied) {
             self.fail("usage calls cannot be stored", &error);

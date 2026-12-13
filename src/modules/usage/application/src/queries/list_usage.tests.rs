@@ -73,6 +73,47 @@ fn rows_go_by_counted_tokens_then_rows_without_a_number_and_ties_by_name() {
 }
 
 #[test]
+fn ties_go_by_name_without_case() {
+    let result = list(
+        vec![period_row(1, 100, 1, 0), period_row(2, 100, 1, 0)],
+        &[(1, "beta"), (2, "Zeta")],
+        FakeReadings::default(),
+    );
+
+    assert_eq!(names_of(&result), ["beta", "Zeta"]);
+}
+
+#[test]
+fn a_failed_name_lookup_fails_the_list_instead_of_showing_a_deleted_agent() {
+    struct BrokenNames;
+    impl AgentNames for BrokenNames {
+        fn name_of(&self, _: AgentId) -> Result<Option<String>, UsageApplicationError> {
+            Err(UsageApplicationError::Storage {
+                message: "down".to_owned(),
+                is_disk_failure: false,
+            })
+        }
+    }
+    let store = FakeStore {
+        period: vec![period_row(1, 100, 1, 0)],
+        ..FakeStore::default()
+    };
+
+    let result = ListUsageHandler::new(
+        Arc::new(store),
+        Arc::new(BrokenNames),
+        Arc::new(FakeReadings::default()),
+    )
+    .handle(
+        Period::Days7,
+        Timestamp::from_unix_millis(NOW),
+        &TimeZone::UTC,
+    );
+
+    assert!(matches!(result, Err(UsageApplicationError::Storage { .. })));
+}
+
+#[test]
 fn shares_have_one_decimal_and_are_zero_while_the_total_is_zero() {
     let result = list(
         vec![period_row(1, 1, 1, 0), period_row(2, 2, 1, 0)],

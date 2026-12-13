@@ -227,7 +227,7 @@ fn hours_and_sums_past_the_largest_integer_stay_at_it() {
 }
 
 #[test]
-fn a_batch_of_hours_and_the_session_time_are_applied_together() {
+fn a_batch_of_hours_the_session_time_and_the_reading_mark_are_applied_together() {
     let repository = repository();
     let plan = repository
         .start_session(&claude_start("s1", agent(1), "/p", at(1_000)))
@@ -241,6 +241,7 @@ fn a_batch_of_hours_and_the_session_time_are_applied_together() {
             plan_id: plan,
             deltas: vec![hour(at(HOUR), 10, 1), hour(at(2 * HOUR), 20, 2)],
             last_at: at(2 * HOUR + 5),
+            marks_reading: true,
         })
         .expect("apply");
 
@@ -248,6 +249,10 @@ fn a_batch_of_hours_and_the_session_time_are_applied_together() {
     assert_eq!(
         count(&repository, "SELECT last_at FROM usage_sessions"),
         2 * HOUR + 5
+    );
+    assert_eq!(
+        count(&repository, "SELECT had_reading FROM usage_sessions"),
+        1
     );
 }
 
@@ -429,7 +434,12 @@ fn open_sessions_end_at_their_last_time_at_start() {
     repository
         .start_session(&claude_start("open", agent(1), "/p", at(1_000)))
         .expect("open");
-    repository.update_last_at("open", at(5_000)).expect("last");
+    execute_one(
+        &repository.connection(),
+        SET_LAST_AT,
+        params!["open", at(5_000).as_unix_millis()],
+    )
+    .expect("last");
     repository
         .start_session(&claude_start("done", agent(2), "/p", at(1_000)))
         .expect("done");

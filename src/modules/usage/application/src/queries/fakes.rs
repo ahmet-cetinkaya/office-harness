@@ -15,8 +15,7 @@ use crate::common::interfaces::{
     UsageStore,
 };
 use crate::common::models::{
-    AgentPeriodUsage, AppliedCalls, DayUsage, HourDelta, PlanId, ReasonRecord, RetentionReport,
-    SessionStart,
+    AgentPeriodUsage, AppliedCalls, DayUsage, PlanId, ReasonRecord, RetentionReport, SessionStart,
 };
 
 type Stored<T> = Result<T, UsageApplicationError>;
@@ -46,10 +45,6 @@ impl UsageStore for FakeStore {
         Ok(self.reasons.get(session_id).cloned())
     }
 
-    fn get_or_create_plan(&self, _: &PlanKey) -> Stored<PlanId> {
-        Ok(PlanId(1))
-    }
-
     fn start_session(&self, _: &SessionStart) -> Stored<Option<PlanId>> {
         Ok(None)
     }
@@ -58,15 +53,7 @@ impl UsageStore for FakeStore {
         Ok(())
     }
 
-    fn update_last_at(&self, _: &str, _: Timestamp) -> Stored<()> {
-        Ok(())
-    }
-
     fn end_session(&self, _: &str, _: Timestamp, _: Option<&ReasonRecord>) -> Stored<()> {
-        Ok(())
-    }
-
-    fn add_hour_delta(&self, _: AgentId, _: PlanId, _: &HourDelta) -> Stored<()> {
         Ok(())
     }
 
@@ -95,8 +82,8 @@ impl UsageStore for FakeStore {
 pub(super) struct FakeNames(pub(super) HashMap<AgentId, String>);
 
 impl AgentNames for FakeNames {
-    fn name_of(&self, agent_id: AgentId) -> Option<String> {
-        self.0.get(&agent_id).cloned()
+    fn name_of(&self, agent_id: AgentId) -> Stored<Option<String>> {
+        Ok(self.0.get(&agent_id).cloned())
     }
 }
 

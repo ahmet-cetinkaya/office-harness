@@ -16,6 +16,7 @@ use std::time::Duration;
 use agent_application::common::interfaces::{AgentDeleteObserver, AgentStore, Clock};
 use jiff::tz::TimeZone;
 use kernel::{AgentId, Timestamp};
+use usage_application::common::errors::UsageApplicationError;
 use usage_application::common::interfaces::{
     AgentNames, SessionUsage, StatusLineData, UsageListener, UsageReadings, UsageStore,
 };
@@ -367,9 +368,15 @@ impl StoreAgentNames {
 }
 
 impl AgentNames for StoreAgentNames {
-    fn name_of(&self, agent_id: AgentId) -> Option<String> {
-        let agent = self.agents.find(agent_id).ok()??;
-        Some(agent.name.as_str().to_owned())
+    fn name_of(&self, agent_id: AgentId) -> Result<Option<String>, UsageApplicationError> {
+        let agent = self
+            .agents
+            .find(agent_id)
+            .map_err(|error| UsageApplicationError::Storage {
+                message: format!("the agents cannot be read: {error}"),
+                is_disk_failure: false,
+            })?;
+        Ok(agent.map(|agent| agent.name.as_str().to_owned()))
     }
 }
 

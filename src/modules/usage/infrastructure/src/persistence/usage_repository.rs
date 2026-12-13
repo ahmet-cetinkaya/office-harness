@@ -277,11 +277,33 @@ fn period_sums(
     Ok(sums)
 }
 
-impl UsageStore for UsageRepository {
-    fn get_or_create_plan(&self, key: &PlanKey) -> Stored<PlanId> {
+/// Writes outside the worker's path, which seed a history directly.
+impl UsageRepository {
+    /// The row of the plan, made when it is new.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn get_or_create_plan(&self, key: &PlanKey) -> Stored<PlanId> {
         plan_id_in(&self.connection(), key)
     }
 
+    /// Adds `delta` to the hour of the agent on the plan; the hour row is
+    /// made when it is new.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn add_hour_delta(
+        &self,
+        agent_id: AgentId,
+        plan_id: PlanId,
+        delta: &HourDelta,
+    ) -> Stored<()> {
+        upsert_hour(&self.connection(), agent_id, plan_id, delta)
+            .map_err(|error| storage_failure(&error))
+    }
+}
+
+impl UsageStore for UsageRepository {
     fn start_session(&self, start: &SessionStart) -> Stored<Option<PlanId>> {
         let mut connection = self.connection();
         let transaction = immediate(&mut connection)?;
@@ -324,14 +346,6 @@ impl UsageStore for UsageRepository {
         execute_one(&self.connection(), SET_HAD_READING, params![session_id])
     }
 
-    fn update_last_at(&self, session_id: &str, last_at: Timestamp) -> Stored<()> {
-        execute_one(
-            &self.connection(),
-            SET_LAST_AT,
-            params![session_id, last_at.as_unix_millis()],
-        )
-    }
-
     fn end_session(
         &self,
         session_id: &str,
@@ -357,11 +371,6 @@ impl UsageStore for UsageRepository {
             .map_err(|error| storage_failure(&error))
     }
 
-    fn add_hour_delta(&self, agent_id: AgentId, plan_id: PlanId, delta: &HourDelta) -> Stored<()> {
-        upsert_hour(&self.connection(), agent_id, plan_id, delta)
-            .map_err(|error| storage_failure(&error))
-    }
-
     fn apply_calls(&self, applied: &AppliedCalls) -> Stored<()> {
         let mut connection = self.connection();
         let transaction = immediate(&mut connection)?;
@@ -374,6 +383,9 @@ impl UsageStore for UsageRepository {
             SET_LAST_AT,
             params![applied.session_id, applied.last_at.as_unix_millis()],
         )?;
+        if applied.marks_reading {
+            execute_one(&transaction, SET_HAD_READING, params![applied.session_id])?;
+        }
         transaction
             .commit()
             .map_err(|error| storage_failure(&error))

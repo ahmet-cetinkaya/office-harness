@@ -93,17 +93,13 @@ impl ListUsageHandler {
             .ok_or(UsageApplicationError::TimeOutOfRange)?;
         let deleted_names: HashMap<AgentId, String> =
             self.store.deleted_agent_names()?.into_iter().collect();
-        let mut rows: Vec<UsageRow> = self
+        let mut rows = self
             .store
             .period_usage(period_start)?
             .into_iter()
             .map(|agent| self.row_of(agent, &deleted_names))
-            .collect();
-        rows.sort_by(|left, right| {
-            sort_key(left)
-                .cmp(&sort_key(right))
-                .then_with(|| left.agent_id.to_string().cmp(&right.agent_id.to_string()))
-        });
+            .collect::<Result<Vec<UsageRow>, UsageApplicationError>>()?;
+        rows.sort_by_cached_key(|row| (sort_key(row), row.agent_id.to_string()));
         let (total_counted, total_cache_read) = totals(&rows);
         for row in &mut rows {
             if let RowReading::Counted { counted, .. } = row.reading {
@@ -127,8 +123,8 @@ impl ListUsageHandler {
         &self,
         agent: AgentPeriodUsage,
         deleted_names: &HashMap<AgentId, String>,
-    ) -> UsageRow {
-        let (name, deleted) = match self.names.name_of(agent.agent_id) {
+    ) -> Result<UsageRow, UsageApplicationError> {
+        let (name, deleted) = match self.names.name_of(agent.agent_id)? {
             Some(name) => (name, false),
             // A delete that the usage worker has not stored yet leaves no
             // name, and the id still tells the person which agent it was.
@@ -149,14 +145,14 @@ impl ListUsageHandler {
                 partial: agent.sessions_without_reading > 0,
             }
         };
-        UsageRow {
+        Ok(UsageRow {
             agent_id: agent.agent_id,
             name,
             deleted,
             plan: agent.latest_plan,
             reading,
             share_percent: 0.0,
-        }
+        })
     }
 
     /// The stored reason of the latest session; a running session that has
@@ -182,11 +178,13 @@ impl ListUsageHandler {
 }
 
 /// Rows with numbers first, most counted tokens first, then rows without a
-/// number; equal keys go by name.
-fn sort_key(row: &UsageRow) -> (bool, Reverse<u64>, &str) {
+/// number; equal keys go by name without case, as names are unique without
+/// case.
+fn sort_key(row: &UsageRow) -> (bool, Reverse<u64>, String) {
+    let name = row.name.to_lowercase();
     match row.reading {
-        RowReading::Counted { counted, .. } => (false, Reverse(counted), &row.name),
-        RowReading::NoReading(_) => (true, Reverse(0), &row.name),
+        RowReading::Counted { counted, .. } => (false, Reverse(counted), name),
+        RowReading::NoReading(_) => (true, Reverse(0), name),
     }
 }
 
