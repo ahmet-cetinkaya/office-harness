@@ -264,6 +264,7 @@ fn end_child_tree(pid: u32) {
 
 #[cfg(windows)]
 fn end_child_tree(pid: u32) {
+    use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     // The full path, so no folder on PATH supplies another program.
     let program = std::env::var_os("SystemRoot").map_or_else(

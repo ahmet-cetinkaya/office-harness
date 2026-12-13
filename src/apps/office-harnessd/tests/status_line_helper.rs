@@ -9,8 +9,7 @@
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::Path;
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -287,6 +286,9 @@ fn a_binary_path_with_a_space_and_a_single_quote_runs_through_the_shell() {
 
 #[cfg(target_os = "linux")]
 mod cleanup {
+    use std::path::Path;
+    use std::process::Child;
+
     use super::*;
 
     /// A script that writes the pid of a background process of its group to

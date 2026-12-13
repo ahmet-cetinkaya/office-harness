@@ -854,12 +854,16 @@ fn fifty_stops_in_one_burst_start_one_read_per_interval_and_the_last_gets_its_fo
     rig.start(ana, "s1", now);
     rig.append(&id, &[call("m1", now + 1000, 1)]);
 
-    for _ in 0..50 {
+    for _ in 0..49 {
         rig.stop(ana, "s1", &id);
     }
+    // Taken before the last stop is sent, so the worker cannot handle it first.
     let last_stop = Instant::now();
+    rig.stop(ana, "s1", &id);
     wait_until("the trailing read", || rig.spy.reads_of(&id).len() >= 2);
-    // Written after the trailing read, so only the follow-up can count it.
+    // The spy records a read before it reads the file: the flush lets the
+    // trailing read end, so only the follow-up can count the line below.
+    rig.service.flush();
     rig.append(&id, &[call("m2", now + 2000, 2)]);
     rig.wait_counted(ana, 3);
 
@@ -868,7 +872,15 @@ fn fifty_stops_in_one_burst_start_one_read_per_interval_and_the_last_gets_its_fo
         assert!(pair[1].at - pair[0].at + TOLERANCE >= READ_INTERVAL);
     }
     let follow_up = reads.last().expect("a read");
-    assert!(follow_up.at + TOLERANCE >= last_stop + FOLLOW_UP);
+    assert!(
+        follow_up.at + TOLERANCE >= last_stop + FOLLOW_UP,
+        "follow-up {:?} after the last stop, reads at {:?}",
+        follow_up.at.saturating_duration_since(last_stop),
+        reads
+            .iter()
+            .map(|read| read.at.saturating_duration_since(last_stop))
+            .collect::<Vec<_>>()
+    );
     std::thread::sleep(READ_INTERVAL * 3);
     assert!(rig.spy.reads_of(&id).len() <= 4, "the burst grew no reads");
 }
