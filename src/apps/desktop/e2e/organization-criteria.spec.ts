@@ -6,6 +6,16 @@ import type { HierarchyTree } from "../src/modules/hierarchy";
 import { sentTerminalInputs, type TemplateSeed } from "./support/mock-core";
 import { openView, shownView } from "./support/navigation";
 import {
+  filterCounts,
+  statusBarAgentCount,
+  statusFilterGroup,
+} from "./support/organization-counts";
+import {
+  countPointerActions,
+  pointerActionCount,
+  runMenuAction,
+} from "./support/organization-keys";
+import {
   agent,
   agentHeading,
   agentTreeRow,
@@ -18,7 +28,6 @@ import {
   organizationTree,
   searchField,
   SECOND_MS,
-  statusBar,
   terminalInput,
 } from "./support/window-fixtures";
 
@@ -179,31 +188,6 @@ function buildOffice(shape: OfficeShape): BuiltOffice {
 
 // ---- The status filter --------------------------------------------------
 
-const statusFilterGroup = (page: Page): Locator =>
-  page.getByRole("group", { name: "Status filter" });
-
-interface FilterCounts {
-  all: number;
-  running: number;
-  needsYou: number;
-}
-
-/** The numbers that the three filter buttons show as text. */
-async function filterCounts(page: Page): Promise<FilterCounts> {
-  const texts = await statusFilterGroup(page)
-    .getByRole("button")
-    .allInnerTexts();
-  const [all, running, needsYou] = texts.map((text) =>
-    Number(text.match(/(\d+)\s*$/)?.[1] ?? Number.NaN),
-  );
-  return { all, running, needsYou };
-}
-
-async function statusBarAgentCount(page: Page): Promise<number> {
-  const text = (await statusBar(page).innerText()).replaceAll("\n", " ");
-  return Number(text.match(/(\d+) agents?/)?.[1] ?? Number.NaN);
-}
-
 async function needsYouViewItemCount(page: Page): Promise<number> {
   const heading = await shownView(page, "Needs you")
     .getByRole("heading", { level: 1 })
@@ -213,61 +197,6 @@ async function needsYouViewItemCount(page: Page): Promise<number> {
 }
 
 // ---- Keyboard helpers ---------------------------------------------------
-
-interface PointerTally {
-  count: number;
-}
-declare global {
-  interface Window {
-    __pointerTally?: PointerTally;
-  }
-}
-
-/** Counts every pointer press in the page, so a keyboard run can show 0. */
-async function countPointerActions(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const tally: PointerTally = { count: 0 };
-    window.__pointerTally = tally;
-    const count = () => (tally.count += 1);
-    window.addEventListener("pointerdown", count, true);
-    window.addEventListener("mousedown", count, true);
-    // A pointer click has a click count; a key press that activates a button has none.
-    window.addEventListener(
-      "click",
-      (event) => {
-        if (event.detail > 0) count();
-      },
-      true,
-    );
-  });
-}
-
-const pointerActionCount = (page: Page): Promise<number> =>
-  page.evaluate(() => window.__pointerTally?.count ?? -1);
-
-/** Opens the row action menu of a row with the keys, then picks one action with the arrow keys and Enter. */
-async function runMenuAction(
-  page: Page,
-  row: Locator,
-  menuName: string,
-  label: string,
-  openKey = "Shift+F10",
-): Promise<void> {
-  await row.focus();
-  await page.keyboard.press(openKey);
-  const menu = page.getByRole("menu", { name: menuName });
-  await expect(menu).toBeVisible();
-  const labels = await menu.getByRole("menuitem").allInnerTexts();
-  const index = labels.map((text) => text.trim()).indexOf(label);
-  expect(index, `${menuName} offers ${label}`).toBeGreaterThanOrEqual(0);
-  for (let step = 0; step < index; step += 1) {
-    await page.keyboard.press("ArrowDown");
-  }
-  await expect(
-    menu.getByRole("menuitem", { name: label, exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-}
 
 async function menuLabels(
   page: Page,
