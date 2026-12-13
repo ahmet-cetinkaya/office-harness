@@ -368,3 +368,21 @@ fn resume_and_wake_continue_the_run_that_holds_the_task_session() {
         assert_eq!(outcome.start.session.task_session_id, Some(task_session.id));
     }
 }
+
+#[test]
+fn a_session_of_an_archived_agent_is_not_continued() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "claude");
+    office.agents.archive(agent.id);
+
+    let refused = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("archived");
+
+    assert!(
+        matches!(refused, ApplicationError::Archived(_)),
+        "{refused:?}"
+    );
+    assert_eq!(office.terminals.started().len(), 1, "only the first start");
+}

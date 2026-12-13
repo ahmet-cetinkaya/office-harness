@@ -18,6 +18,22 @@ pub fn require_agent(store: &dyn AgentStore, id: AgentId) -> Result<Agent, Appli
         .ok_or_else(|| ApplicationError::NotFound(format!("agent {id} was not found")))
 }
 
+/// Refuses an archived agent for every use case that starts, wakes, or
+/// continues one (0044/FR-002, D11), so no actor reaches it: the person, a
+/// schedule run, an agent, and a bulk resume all pass through here.
+///
+/// # Errors
+/// `Archived` naming the agent.
+pub fn refuse_archived(agent: &Agent) -> Result<(), ApplicationError> {
+    if agent.is_archived() {
+        return Err(ApplicationError::Archived(format!(
+            "{} is archived; restore it first",
+            agent.name
+        )));
+    }
+    Ok(())
+}
+
 /// # Errors
 /// `NotFound` naming the project id, or the store's error.
 pub fn require_project(

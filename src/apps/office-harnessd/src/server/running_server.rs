@@ -16,6 +16,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
 
 use super::agent_requests::AgentGateway;
+use super::archive_guard::ArchiveGuard;
 use super::board_requests::BoardGateway;
 use super::dispatcher::Dispatcher;
 use super::event_hub::EventHub;
@@ -331,7 +332,16 @@ fn terminal_gateway(services: &Services) -> Arc<TerminalGateway> {
         services.terminal.handlers.clone(),
         services.agent.saved_outputs.clone(),
         services.terminal.person_input.clone(),
+        archive_guard(services),
     ))
+}
+
+fn archive_guard(services: &Services) -> ArchiveGuard {
+    ArchiveGuard::new(
+        services.hierarchy.archiving.clone(),
+        services.agent.agent_reader.clone(),
+        Arc::clone(&services.hierarchy.tree),
+    )
 }
 
 /// The user's `notification.*` and `needs_you.*` requests.
@@ -560,6 +570,7 @@ impl Server {
             send_directive: Arc::clone(&services.hierarchy.send_directive),
             send_report: Arc::clone(&services.hierarchy.send_report),
             hierarchy_tree: Arc::clone(&services.hierarchy.tree),
+            archive_guard: archive_guard(services),
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
             notification: notification_gateway(services),

@@ -51,26 +51,9 @@ pub fn answer_available(service: &SecretService, caller: AgentId, request: &Requ
 /// every refusal alike.
 #[must_use]
 pub fn answer_get(service: &SecretService, caller: AgentId, request: &Request) -> Handled {
-    if let Some(message) = not_a_field(request, &["name"]) {
-        return refused(
-            request.id,
-            caller,
-            message.clone(),
-            ErrorCode::Invalid,
-            message,
-        );
-    }
-    let name = match name_of(&request.fields) {
+    let name = match read_name(caller, request) {
         Ok(name) => name,
-        Err(message) => {
-            return refused(
-                request.id,
-                caller,
-                message.clone(),
-                ErrorCode::Invalid,
-                message,
-            );
-        }
+        Err(refusal) => return refusal,
     };
     match service.read(&caller, &name) {
         Ok(answer) => Handled {
@@ -102,6 +85,45 @@ pub fn answer_get(service: &SecretService, caller: AgentId, request: &Request) -
             refused(request.id, caller, text, code_of(&error), error.to_string())
         }
     }
+}
+
+/// `secret.get` of a caller that may read nothing, such as an archived agent
+/// (0044/FR-002): the answer and the record are the ones of a secret that was
+/// never granted (0026/FR-007), so the caller learns nothing.
+#[must_use]
+pub fn answer_get_not_granted(caller: AgentId, request: &Request) -> Handled {
+    let name = match read_name(caller, request) {
+        Ok(name) => name,
+        Err(refusal) => return refusal,
+    };
+    let error = SecretServiceError::NotAvailable {
+        name: name.to_string(),
+    };
+    refused(
+        request.id,
+        caller,
+        format!("{name}: not available"),
+        code_of(&error),
+        error.to_string(),
+    )
+}
+
+/// The name that a `secret.get` asks for, or the refusal of a request that
+/// does not parse.
+fn read_name(caller: AgentId, request: &Request) -> Result<SecretName, Handled> {
+    let refuse = |message: String| {
+        refused(
+            request.id,
+            caller,
+            message.clone(),
+            ErrorCode::Invalid,
+            message,
+        )
+    };
+    if let Some(message) = not_a_field(request, &["name"]) {
+        return Err(refuse(message));
+    }
+    name_of(&request.fields).map_err(refuse)
 }
 
 fn name_of(fields: &Map<String, Value>) -> Result<SecretName, String> {

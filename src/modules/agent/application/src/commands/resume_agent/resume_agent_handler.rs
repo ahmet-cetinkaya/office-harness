@@ -11,7 +11,7 @@ use crate::common::action_journal::ActionJournal;
 use crate::common::continuation::{adapter_of, continuation_of};
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AgentStore, CliAdapters, SessionStore};
-use crate::common::lookup::require_agent;
+use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
 use crate::common::session_launcher::{LaunchKind, SessionLauncher, StartOutcome};
 
@@ -79,10 +79,11 @@ impl ResumeAgentHandler {
     }
 
     /// # Errors
-    /// `NotFound` for an unknown agent, `Conflict` when the agent is no longer
+    /// `NotFound` for an unknown agent, `Archived` for an archived one, `Conflict` when the agent is no longer
     /// interrupted, and the errors of a start.
     pub fn resume(&self, agent_id: AgentId) -> Result<ResumeOutcome, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
+        refuse_archived(&agent)?;
         if agent.status != AgentStatus::Interrupted {
             return Err(ApplicationError::Conflict(
                 "the agent is no longer interrupted".to_owned(),
@@ -95,10 +96,11 @@ impl ResumeAgentHandler {
     /// new session as `resume`, recorded as a wake.
     ///
     /// # Errors
-    /// `NotFound` for an unknown agent, `Conflict` when the agent is no longer
+    /// `NotFound` for an unknown agent, `Archived` for an archived one, `Conflict` when the agent is no longer
     /// asleep, and the errors of a start.
     pub fn wake(&self, agent_id: AgentId) -> Result<ResumeOutcome, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
+        refuse_archived(&agent)?;
         if agent.status != AgentStatus::Asleep {
             return Err(ApplicationError::Conflict(
                 "the agent is no longer asleep".to_owned(),
@@ -141,7 +143,7 @@ impl ResumeAgentHandler {
     /// ended on its own. The caller sets the actor of the record.
     ///
     /// # Errors
-    /// `NotFound` for an unknown agent, `Conflict` when the agent changed
+    /// `NotFound` for an unknown agent, `Archived` for an archived one, `Conflict` when the agent changed
     /// after the refused session, and the errors of a start.
     pub fn fall_back(
         &self,
@@ -149,6 +151,7 @@ impl ResumeAgentHandler {
         after_session: SessionId,
     ) -> Result<ResumeOutcome, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
+        refuse_archived(&agent)?;
         let ended_on_its_own = matches!(agent.status, AgentStatus::Exited | AgentStatus::Failed);
         let refused = self
             .sessions
