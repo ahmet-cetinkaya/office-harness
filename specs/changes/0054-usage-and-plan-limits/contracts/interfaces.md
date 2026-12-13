@@ -1,6 +1,6 @@
 # Interfaces: Usage per agent (0054)
 
-Names are the target names; T1 may rename a field only where research C1 to C12 finds a different fact, and then updates this file in the same commit.
+Names are the target names; T1 may rename a field only where research C1 to C13 finds a different fact, and then updates this file in the same commit.
 
 ## 1 Office settings file
 
@@ -20,7 +20,7 @@ impl OfficeSettingsFile {
 
 - 0024 fills `hooks` with its six status events. 0056 appends its tool hook events to the same vector (its MODIFIED 0024/FR-002). `text` merges entries with the same event name into one array, so an appended event never makes a duplicate JSON key. Nothing else may be added without a change that modifies 0024/FR-002.
 - `status_line` is `{"type": "command", "command": <helper command>, "padding": <copied>, "refreshInterval": <copied>, "hideVimModeIndicator": <copied>}`. Each optional field is copied from the person's user `statusLine` only when it has the documented type (number, number at least 1, boolean); otherwise it is left out. With no user status line, the object has only `type` and `command`, and the helper prints nothing.
-- The `command` text per OS: on Linux and macOS the binary path in POSIX single quotes (each `'` inside written as `'\''`), then the arguments, which are only digits, a UUID, and base64url; on Windows the form for the shell that research C1 finds the CLI uses (Git Bash: single-quoted path with forward slashes; PowerShell: `& '<path>'` with `''` for a quote inside, in a form that waits for the program). An OS whose form T1 cannot prove gets no `statusLine` (OD-5, OD-14).
+- The `command` text per OS: on Linux and macOS the binary path in POSIX single quotes (each `'` inside written as `'\''`), then the arguments, which are only digits, a UUID, and base64url; on Windows the form for the shell that research C1 finds the CLI uses (Git Bash: single-quoted path with forward slashes; PowerShell: `& '<path>'` with `''` for a quote inside, in a form that waits for the program). An OS whose form T1 cannot prove, and every OS that the switch of D7 has not turned on, gets no `statusLine` (OD-5, OD-14, OD-18).
 
 ## 2 Status line helper
 
@@ -29,7 +29,8 @@ office-harnessd status-line <port> <office session id> [<person command, base64u
 ```
 
 - Reads the whole standard input (at most 1 MiB, then it stops reading and passes what it has). When it fits in 64 KiB, posts it to `http://127.0.0.1:<port>/v1/status-line/<office session id>` with `Content-Type: application/json` and `Authorization: Bearer <OFFICE_HARNESS_HOOK_SECRET>`, with a total budget of 500 ms. A larger input, a missing variable, or a failed post is silent: nothing on standard output or standard error, and the person's command still runs.
-- When the third argument is present, decodes it and runs it with the shell rule of research C1, in its own process group that ends with the helper, with the same standard input bytes, the CLI's environment, and the CLI's working folder, at the same time as the post. Its standard output goes to the helper's standard output unchanged, its standard error is dropped, the helper closes its standard output when the child's ends, waits for the post at most until its 500 ms budget, and exits with the child's exit code. With no third argument the helper prints nothing and exits 0.
+- When the third argument is present, decodes it and runs it with the shell rule of research C1 (on Unix in its own process group, on Windows with `CREATE_NO_WINDOW`), with the same standard input bytes, the CLI's environment, and the CLI's working folder, at the same time as the post. Its standard output goes to the helper's standard output unchanged, its standard error is dropped, the helper closes its standard output when the child's ends, waits for the post at most until its 500 ms budget, and exits with the child's exit code. With no third argument the helper prints nothing and exits 0.
+- Child cleanup (D7, OD-15): on Unix, `SIGTERM`, `SIGINT`, or `SIGHUP` to the helper, or a failed write to its standard output, ends the child's process group (`killpg` with `SIGKILL`); on Windows a failed write to its standard output ends the child tree (`taskkill /T /F`). A forced end of the helper leaves the child to end by itself.
 - The helper never writes a file and never logs the input.
 - base64url keeps the command text out of every shell's quoting rules; the settings file is owner-only (0024/FR-002).
 
@@ -51,7 +52,7 @@ pub enum ReadingState {
     NoSource { reason: NoReading },
 }
 
-/// The reasons of contracts section 5, as codes.
+/// The reasons of contracts section 5, as codes. A later code adds a variant.
 pub enum NoReading { /* one variant per code */ }
 
 pub struct SessionUsage {
@@ -76,7 +77,9 @@ pub struct CountedCall { pub at: Timestamp, pub counted_delta: i64, pub cache_re
 
 /// The parsed status line data of one session. 0054 reads `context_share`;
 /// 0065 adds its plan window fields to this struct and to its parser,
-/// `read_status_line`, and to nothing else.
+/// `read_status_line`, and to nothing else. 0054 ignores `UnknownForm` in
+/// every field that it does not own, so a bad 0065 field never changes the
+/// context share, the reading state, or `counted_since`.
 pub struct StatusLineData {
     pub cli_session_id: Option<String>,
     /// Absent, present, or present in a form the office does not know,
@@ -109,7 +112,8 @@ pub trait UsageReadings: Send + Sync {
     fn counted_since(&self, agent_id: AgentId, since: Timestamp) -> Result<u64, NoReading>;
     /// The plan of each running `claude` session, with or without a source.
     fn session_plans(&self) -> Vec<(AgentId, PlanKey)>;
-    /// The plan of the last `claude` session of each existing agent, running or not.
+    /// The plan of the last `claude` session of each existing agent, running or not
+    /// (from `usage_agent_plans`, kept in memory; retention keeps it, an agent delete removes it).
     fn agent_plans(&self) -> Vec<(AgentId, PlanKey)>;
     /// Adds a listener; listeners are added at bootstrap only.
     fn subscribe(&self, listener: Arc<dyn UsageListener>);
@@ -124,7 +128,7 @@ Use by the later changes, for their plans to check against:
 
 ## 4 Status line route
 
-`POST /v1/status-line/{session}`: the same checks and order as `/v1/hook/{session}` (`take_hook_report`: loopback host header, JSON content type, bearer secret through `HookSecretStore::authorize`, the shared 50 per second limit of the session, body at most 64 KiB), the same answers (empty `200` taken, empty `404` refused) and the same log line. The body goes to `read_status_line`, which keeps `session_id` (only in the form of D4) and `context_window.used_percentage` (absent or `null` is `Absent`; a number from 0 to 100 is `Value`; anything else is `UnknownForm`), and drops every other field.
+`POST /v1/status-line/{session}`: the same checks and order as `/v1/hook/{session}` (`take_hook_report`: loopback host header, JSON content type, bearer secret through `HookSecretStore::authorize`, the shared 50 per second window of the session with a cap of 5 status line bodies per second inside it (OD-16), body at most 64 KiB), the same answers (empty `200` taken, empty `404` refused) and the same log line. The body goes to `read_status_line`, which keeps `session_id` (only in the form of D4) and `context_window.used_percentage` (absent or `null` is `Absent`; a number from 0 to 100 is `Value`; anything else is `UnknownForm`), and drops every other field.
 
 The status hook route keeps its answers. `read_report_body` also keeps `session_id` of the body in the form of D4, for main-session reports only (`agent_id` absent or null).
 
@@ -145,8 +149,9 @@ Server code, then the text after "no reading: " that the desktop shows.
 | `project_status_line` | the status line is set by the project settings | FR-002 |
 | `project_settings_unreadable` | the project settings cannot be read | FR-002 |
 | `no_status_line_data` | the CLI sends no status line data to the office, for example because managed settings set the status line | FR-002 |
+| `status_line_off_on_system` | the office takes no status line data on this system yet | OD-18, Deviation recorded by T10 |
 
-`no_settings_file` carries the 0024 note text (`HookPlan.note`) as `detail`. No reason carries any content of a CLI file.
+`no_settings_file` carries the 0024 note text (`HookPlan.note`) as `detail`. No reason carries any content of a CLI file, and no parse error text.
 
 ## 6 Wire
 
