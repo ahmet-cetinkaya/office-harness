@@ -33,6 +33,7 @@ Spec: `specs/changes/0063-waiting-directives-restart/SPEC.md` Â· Status: draft Â
 - **Privacy:** FR-001 makes the kept entries readable only by the owner (as 0001/FR-009), keeps the text after the secret replacement of 0026/FR-012, and removes kept text when an entry leaves the queue.
 - **24 hours:** FR-002, A2, and the edge row all count from the first server start since the target last ran, also across later restarts.
 - **Text rules:** 0 em dashes (U+2014), 0 en dashes (U+2013), 0 arrows (U+2190 to U+21FF), 0 zero-width characters, checked by a character search over both files. No names of team members or agents, no ticket keys, no product names.
+- **At ship (2026-12-13):** all 16 items stay ticked; the implementation changes none of them. The spec text stays as approved, and the departures are in its Deviations section: the capability is `directive-delivery`, change 0060 is dropped (so the merge-order note of Context and the 0060 clauses of the notes above do not apply), the start rule for the tree, the task directive at the head after a new-session start, SC-009 measured after the next 30-second tick, the rebase onto `main`, and the smaller departures of the build. The Corrections section holds the one correction (the definition of "office record", which is 0007).
 
 ## Hostile-reader pass
 
