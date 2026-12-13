@@ -367,7 +367,7 @@ The route is the only HTTP route besides the health check and the WebSocket upgr
 
 ### Waiting list flow (0058)
 
-The person sees the entries that wait in an agent's queue, withdraws any of them, and edits the text of most kinds. The queue stays in memory in the `hierarchy` module; nothing is stored apart from the action record.
+The person sees the entries that wait in an agent's queue, withdraws any of them, and edits the text of most kinds. The queue stays in memory in the `hierarchy` module. Apart from the action record, two actions store something: an edit of a temp objective stores the new objective on the temp (`TempObjectiveBridge`), and a withdrawn scheduled directive settles its schedule run result (step 5).
 
 1. **Entry identity.** Each waiting entry has an `EntryId` (a UUID v4 value object in `hierarchy-domain`) that the office gives at accept time and never reuses, and a `version` that starts at 1 and goes up by 1 with each edit. An edit keeps the id, the place, and the accept time. A request names an entry by its id and the version that the person's list showed, so two entries with the same text never mix up.
 2. **The entry that is typed.** `take_head` moves the head entry into a `typing` slot of its queue and sets `typing_begun`. `finish` ends only the claim. `typed_settled` clears the slot, after the outcome is recorded, so the list shows the entry at place 1 as "being typed" until then. A task directive keeps `typing_begun` between its steps. This entry counts as place 1, and the cap of 20 still counts only the waiting entries.
@@ -449,7 +449,7 @@ src/apps/desktop/src/
 │   │                           # its search and filter, row menus, and the place dialogs
 │   ├── panel/                  # the Needs you and Settings views, which were panel dialogs
 │   ├── needs-you/  hold/  template/  schedule/  secrets/
-│   ├── files/  worktree-dependencies/  temps/  sleep/  sweep/  resume/
+│   ├── files/  worktree-dependencies/  temps/  sleep/  sweep/  resume/  waiting/
 │   └── hook-status/            # each has index.ts and, as needed, views/, components/, services/, state/, models/
 ├── core/
 │   ├── api/                    # invoke() and channel wrappers, error mapping
