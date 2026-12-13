@@ -19,6 +19,19 @@ pub const PRE_AUTH_FRAME_LIMIT: usize = 1024;
 /// The largest frame after authentication.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
+/// The largest office export file, 32 MiB. A frame is far smaller, so the file
+/// moves in chunks; the desktop core may not depend on a module crate, so this
+/// is its copy of the `backup-domain` value.
+pub const MAX_FILE_BYTES: usize = 32 * 1024 * 1024;
+
+/// The raw bytes of one file chunk (342 KiB as base64), well under one frame.
+pub const CHUNK_BYTES: usize = 256 * 1024;
+
+/// The raw bytes of one page of a preview or a result text (about 683 KiB as
+/// base64), so one record of any size spans pages and no answer passes
+/// `MAX_FRAME_BYTES`.
+pub const PAGE_BYTES: usize = 512 * 1024;
+
 /// How long the server waits for the client proof.
 pub const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
 
