@@ -146,8 +146,52 @@ const ARCHIVED_ORLA = archived(
 /** Cai: an archived CEO (US2 scenario 7). */
 const ARCHIVED_CAI = archived("agent-cai", "Cai", { role: "ceo" }, "set-cai");
 
+/** The team Big: a lead with 4 members and a temp, for the archive of 5 agents (US1 scenario 2). */
+const BIG_TEAM = "team-big";
+const BIG_MEMBER_NAMES = ["Val", "Wes", "Xia", "Yan"];
+const bigMemberId = (name: string) => `agent-${name.toLowerCase()}`;
+const BIG_TREE: HierarchyTree = {
+  ceo: null,
+  teams: [
+    {
+      id: BIG_TEAM,
+      name: "Big",
+      project_id: SITE.id,
+      created_at: 1,
+      lead: { id: "agent-uma", role: "lead" },
+      members: BIG_MEMBER_NAMES.map((name) => ({
+        id: bigMemberId(name),
+        role: "member" as const,
+      })),
+    },
+  ],
+  unassigned: [],
+};
+const BIG_AGENTS: Agent[] = [
+  agent("agent-uma", "Uma", "working", { project_id: SITE.id }),
+  ...BIG_MEMBER_NAMES.map((name) =>
+    agent(bigMemberId(name), name, "working", { project_id: SITE.id }),
+  ),
+  agent("agent-zoe", "Zoe", "working", {
+    project_id: SITE.id,
+    temp: { objective: "one job", creator: bigMemberId("Val") },
+  }),
+];
+
+/** Eve with an own worktree that holds 3 changed files (US1 scenario 3). */
+const EVE_WORKTREE = {
+  repository: "/work/site",
+  base: "main",
+  branch: "office-harness/eve",
+  folder: "/data/worktrees/agent-eve",
+};
+const ACTIVE_WITH_WORKTREE: Agent[] = ACTIVE.map((known) =>
+  known.id === "agent-eve" ? { ...known, worktree: EVE_WORKTREE } : known,
+);
+
 interface Office {
   agents?: Agent[];
+  worktreeStates?: Record<string, { changedFiles?: number }>;
   archivedAgents?: SeededArchivedAgent[];
   archivedTeams?: ArchivedTeamSeed[];
   hierarchy?: HierarchyTree;
@@ -160,6 +204,7 @@ async function openOrganization(
     archivedAgents = [],
     archivedTeams = [],
     hierarchy = TREE,
+    worktreeStates,
   }: Office = {},
 ): Promise<void> {
   await openWindow(page, {
@@ -168,6 +213,7 @@ async function openOrganization(
     archivedTeams,
     projects: [SITE],
     hierarchy,
+    worktreeStates,
   });
   await openView(page, "Organization");
   await expect(organizationTree(page)).toBeVisible();
@@ -239,39 +285,42 @@ test("0044/US1 scenario 1: Archive of a running agent without a role asks, then 
   ]);
 });
 
-test("0044/US1 scenario 2: the question of a lead with members and a temp counts the agents and names the team and the temp, and a confirm archives them with the team", async ({
+test("0044/US1 scenario 2: the question of a lead with 4 members and a temp counts the 5 agents and names the team and the temp, and a confirm archives them with the team", async ({
   page,
 }) => {
-  await openOrganization(page);
+  await openOrganization(page, { agents: BIG_AGENTS, hierarchy: BIG_TREE });
 
-  await agentTreeRow(page, "Bo").focus();
+  await agentTreeRow(page, "Uma").focus();
   await page.keyboard.press("Delete");
 
-  const box = dialog(page, "Archive Bo?");
+  const box = dialog(page, "Archive Uma?");
   await expect(box).toContainText(
-    "Bo and 2 agents below it go to the archive, 3 agents in all.",
+    "Uma and 4 agents below it go to the archive, 5 agents in all.",
   );
   await expect(box).toContainText(
-    "The team Web goes to the archive with its lead.",
+    "The team Big goes to the archive with its lead.",
   );
-  await expect(box).toContainText("1 temp below them ends: Tmp.");
+  await expect(box).toContainText("1 temp below them ends: Zoe.");
   await confirm(box, "Archive");
 
   await expect(box).toHaveCount(0);
-  for (const name of ["Bo", "Cy", "Dee", "Tmp"]) {
+  for (const name of ["Uma", ...BIG_MEMBER_NAMES, "Zoe"]) {
     await expect(agentTreeRow(page, name)).toHaveCount(0);
   }
   await expect(
-    organizationTree(page).getByRole("treeitem", { name: /^Team Web,/ }),
+    organizationTree(page).getByRole("treeitem", { name: /^Team Big,/ }),
   ).toHaveCount(0);
-  await expect(group(page)).toHaveAccessibleName("Archived, 3 agents");
-  await expect(spoken(page)).toHaveText("Bo and 2 agents were archived.");
+  await expect(group(page)).toHaveAccessibleName("Archived, 5 agents");
+  await expect(spoken(page)).toHaveText("Uma and 4 agents were archived.");
   const [sent] = await requestsOf(page, "agent.archive");
   expect(sent).toEqual({
-    agent_id: "agent-bo",
-    expected_agent_ids: ["agent-bo", "agent-cy", "agent-dee"],
-    expected_temp_ids: ["agent-tmp"],
-    expected_team_ids: [WEB_TEAM],
+    agent_id: "agent-uma",
+    expected_agent_ids: [
+      "agent-uma",
+      ...BIG_MEMBER_NAMES.map((name) => bigMemberId(name)),
+    ],
+    expected_temp_ids: ["agent-zoe"],
+    expected_team_ids: [BIG_TEAM],
   });
 });
 
@@ -295,22 +344,36 @@ test("0044/US1 scenario 7: the question of a member with a running temp names th
   await expect(group(page)).toHaveAccessibleName("Archived, 1 agent");
 });
 
-test("0044/US1 scenario 3: an archive of an agent with its own worktree asks nothing about the worktree and sends no worktree request", async ({
+test("0044/US1 scenario 3: an archive of an agent with its own worktree asks nothing about the worktree, sends no worktree request, and keeps the worktree, its branch, and its changes", async ({
   page,
 }) => {
-  await openOrganization(page);
+  await openOrganization(page, {
+    agents: ACTIVE_WITH_WORKTREE,
+    worktreeStates: { "agent-eve": { changedFiles: 3 } },
+  });
 
   await pickFromMenu(agentTreeRow(page, "Eve"), "Archive");
   const box = dialog(page, "Archive Eve?");
+  await expect(box).not.toContainText(/worktree|branch/i);
   await confirm(box, "Archive");
   await expect(box).toHaveCount(0);
 
-  await expect(page.getByText(/worktree|branch/i)).toHaveCount(0);
-  const calls = await page.evaluate(() => window.__mockCore.calls);
-  const kinds = calls
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const kinds = (await page.evaluate(() => window.__mockCore.calls))
     .filter((call) => call.command === "send_request")
     .map((call) => String(call.args.kind));
   expect(kinds.filter((kind) => kind.includes("worktree"))).toEqual([]);
+
+  // The permanent delete is the question that asks about the worktree: it
+  // finds the branch, the folder, and the 3 changes where they were.
+  await openGroup(page);
+  await pickFromMenu(agentTreeRow(page, "Eve"), "Delete permanently");
+  const worktreeBox = dialog(page, "Delete Eve permanently?");
+  await expect(worktreeBox).toContainText("3 changed files");
+  await expect(worktreeBox).toContainText(EVE_WORKTREE.branch);
+  await page.keyboard.press("Escape");
+  await expect(worktreeBox).toHaveCount(0);
+  expect(await requestsOf(page, "agent.delete")).toEqual([]);
 });
 
 test("0044/US1 scenario 4: Cancel and Escape change nothing and ask nothing of the office, and Cancel has the first focus", async ({
