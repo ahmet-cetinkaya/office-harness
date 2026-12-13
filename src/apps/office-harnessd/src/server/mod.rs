@@ -40,6 +40,7 @@ mod terminal_requests;
 mod unclean_stop;
 mod upgrade_check;
 mod usage_events;
+mod usage_requests;
 mod usage_retention_run;
 mod waiting_requests;
 
@@ -66,4 +67,5 @@ pub use temp_requests::TempGateway;
 pub use temp_run::{QuietBoard, TempWatcher, WatcherParts};
 pub use template_requests::TemplateGateway;
 pub use usage_events::{USAGE_CHANGED_EVENT, usage_changed_event};
+pub use usage_requests::UsageGateway;
 pub use waiting_requests::WaitingGateway;

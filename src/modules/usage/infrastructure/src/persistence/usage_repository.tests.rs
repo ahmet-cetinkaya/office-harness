@@ -147,6 +147,30 @@ fn a_session_of_another_cli_has_no_plan_and_keeps_its_reason() {
 }
 
 #[test]
+fn a_session_reason_is_read_with_its_text_and_is_none_for_a_session_with_a_reading() {
+    let repository = repository();
+    let reason = ReasonRecord {
+        code: NoReading::NoSettingsFile,
+        detail: Some("a fixed office text".to_owned()),
+    };
+    let without_source = SessionStart {
+        no_reading: Some(reason.clone()),
+        ..claude_start("s1", agent(1), "/plan", at(1_000))
+    };
+    repository.start_session(&without_source).expect("start");
+    repository
+        .start_session(&claude_start("s2", agent(2), "/plan", at(1_000)))
+        .expect("start");
+
+    assert_eq!(
+        repository.session_reason("s1").expect("reason"),
+        Some(reason)
+    );
+    assert_eq!(repository.session_reason("s2").expect("reason"), None);
+    assert_eq!(repository.session_reason("none").expect("reason"), None);
+}
+
+#[test]
 fn an_hour_is_upserted_by_delta_and_a_negative_delta_lowers_it() {
     let repository = repository();
     let plan = repository

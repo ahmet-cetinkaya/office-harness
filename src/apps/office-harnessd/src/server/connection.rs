@@ -25,6 +25,7 @@ use super::template_requests::TemplateGateway;
 use super::terminal_requests::{
     ConnectionTerminals, FRAME_BACKLOG, TERMINAL_PREFIX, TerminalAnswer,
 };
+use super::usage_requests::UsageGateway;
 use super::waiting_requests::WaitingGateway;
 
 /// How many answers of agent requests may wait for one connection to send them.
@@ -296,6 +297,14 @@ async fn answer_request(
                 // The connection may be gone by now; the request still ran.
                 let _ = responses.send(answer).await;
             });
+            return Ok(());
+        }
+        Some(request) if UsageGateway::accepts(&request.kind) => {
+            let usage = state.usage.clone();
+            spawn_answer(
+                responses.clone(),
+                async move { usage.handle(request).await },
+            );
             return Ok(());
         }
         Some(request) if TempGateway::accepts(&request.kind) => {

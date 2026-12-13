@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use jiff::tz::TimeZone;
 use kernel::{AgentId, Timestamp};
 use rusqlite::ffi::ErrorCode;
-use rusqlite::{Connection, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use usage_application::common::errors::UsageApplicationError;
 use usage_application::common::interfaces::UsageStore;
 use usage_application::common::models::{
@@ -46,6 +46,8 @@ const SELECT_PERIOD_SESSIONS: &str = "SELECT s.agent_id, s.session_id, s.ended_a
      s.reason_code, s.reason_detail, p.cli, p.folder \
      FROM usage_sessions s LEFT JOIN usage_plans p ON p.id = s.plan_id \
      WHERE s.ended_at IS NULL OR s.ended_at >= ?1 ORDER BY s.started_at, s.session_id";
+const SELECT_SESSION_REASON: &str =
+    "SELECT reason_code, reason_detail FROM usage_sessions WHERE session_id = ?1";
 const SELECT_PERIOD_SUMS: &str = "SELECT agent_id, SUM(counted), SUM(cache_read) \
      FROM usage_hours WHERE hour_start >= ?1 GROUP BY agent_id";
 const SELECT_AGENT_HOURS: &str = "SELECT hour_start, SUM(counted), SUM(cache_read) \
@@ -388,6 +390,20 @@ impl UsageStore for UsageRepository {
                 }
             })
             .collect())
+    }
+
+    fn session_reason(&self, session_id: &str) -> Stored<Option<ReasonRecord>> {
+        let stored = self
+            .connection()
+            .query_row(SELECT_SESSION_REASON, params![session_id], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .optional()
+            .map_err(|error| storage_failure(&error))?;
+        let Some((code, detail)) = stored else {
+            return Ok(None);
+        };
+        stored_reason(code, detail)
     }
 
     fn days_of_agent(

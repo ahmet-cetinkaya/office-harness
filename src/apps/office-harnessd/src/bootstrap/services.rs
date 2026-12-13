@@ -104,6 +104,8 @@ pub struct Services {
     pub usage: UsageService,
     /// The current agent names, for the usage requests (0054).
     pub usage_agent_names: Arc<dyn AgentNames>,
+    /// The usage history, for the usage requests (0054).
+    pub usage_store: Arc<dyn UsageStore>,
 }
 
 /// Ends the task deliveries that a crash left open and records the cut-off in
@@ -243,7 +245,7 @@ pub fn start_with(
     )?;
     let events = EventHub::new();
     let access = build_access_services(config)?;
-    let usage = start_usage_service(&connection, &storage_alerts, &events);
+    let (usage, usage_store) = start_usage_service(&connection, &storage_alerts, &events);
     let hook_files = StatusHookFiles::new(
         config.hooks_folder_path(),
         access.hook_secrets.clone(),
@@ -369,18 +371,20 @@ pub fn start_with(
         hook_reports: None,
         status_line_sink: Some(Arc::new(usage.clone())),
         usage,
+        usage_store,
     };
     connect_sleep_gate(&services);
     Ok(services)
 }
 
-/// Starts the usage service over the shared database. A store failure goes
-/// to the storage alerts, and a change reaches the clients as `usage.changed`.
+/// Starts the usage service over the shared database and returns it with its
+/// store. A store failure goes to the storage alerts, and a change reaches
+/// the clients as `usage.changed`.
 fn start_usage_service(
     connection: &SharedConnection,
     alerts: &StorageAlerts,
     events: &EventHub,
-) -> UsageService {
+) -> (UsageService, Arc<dyn UsageStore>) {
     let hub = events.clone();
     let store = Arc::new(UsageRepository::new(connection.handle()));
     // Before the worker: no session of the last server is still running.
@@ -388,12 +392,13 @@ fn start_usage_service(
         alerts.report_disk_failure(&format!("open usage sessions cannot be closed: {error}"));
     }
     let alerts = alerts.clone();
-    UsageService::start(UsageServiceParts::new(
-        store,
+    let service = UsageService::start(UsageServiceParts::new(
+        Arc::clone(&store) as Arc<dyn UsageStore>,
         Arc::new(SystemClock),
         Arc::new(move |agent_id| hub.publish(&usage_changed_event(agent_id))),
         Arc::new(move |message| alerts.report_disk_failure(message)),
-    ))
+    ));
+    (service, store)
 }
 
 /// Gives the idle sleep gate the services its checks read, which are built

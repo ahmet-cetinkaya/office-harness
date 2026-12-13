@@ -69,6 +69,12 @@ pub trait UsageStore: Send + Sync {
     /// `Storage`.
     fn period_usage(&self, period_start: Timestamp) -> Stored<Vec<AgentPeriodUsage>>;
 
+    /// The reason that is stored for the session, if any, with its fixed text.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn session_reason(&self, session_id: &str) -> Stored<Option<ReasonRecord>>;
+
     /// The last 30 local days of the agent that have use, newest first.
     ///
     /// # Errors

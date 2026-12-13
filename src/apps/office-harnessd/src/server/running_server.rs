@@ -42,6 +42,7 @@ use super::temp_requests::TempGateway;
 use super::temp_run::{QuietBoard, TempWatcher, WatcherParts};
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
+use super::usage_requests::UsageGateway;
 use super::usage_retention_run::{RETENTION_PERIOD, spawn_usage_retention};
 use super::waiting_requests::WaitingGateway;
 use crate::bootstrap::{AgentCommandCheck, ServerLog, Services, TreeParentCheck};
@@ -332,6 +333,16 @@ fn terminal_gateway(services: &Services) -> Arc<TerminalGateway> {
     ))
 }
 
+/// The user's `usage.list` and `usage.agent` requests.
+fn usage_gateway(services: &Services) -> UsageGateway {
+    UsageGateway::new(
+        Arc::clone(&services.usage_store),
+        Arc::clone(&services.usage_agent_names),
+        Arc::new(services.usage.clone()),
+        Arc::new(SystemClock),
+    )
+}
+
 /// The user's `notification.*` and `needs_you.*` requests.
 fn notification_gateway(services: &Services) -> NotificationGateway {
     NotificationGateway::new(
@@ -560,6 +571,7 @@ impl Server {
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
             notification: notification_gateway(services),
+            usage: usage_gateway(services),
             secrets,
             redactor: Arc::clone(&services.terminal.redactor),
             templates: template_gateway(services),

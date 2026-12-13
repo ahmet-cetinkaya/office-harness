@@ -3414,6 +3414,7 @@ dependencies = [
  "usage-application",
  "usage-domain",
  "usage-infrastructure",
+ "usage-presentation",
  "wire",
 ]
 
@@ -5918,6 +5919,14 @@ dependencies = [
 [[package]]
 name = "usage-presentation"
 version = "0.1.0"
+dependencies = [
+ "jiff",
+ "kernel",
+ "serde_json",
+ "usage-application",
+ "usage-domain",
+ "wire",
+]
 
 [[package]]
 name = "utf16_iter"

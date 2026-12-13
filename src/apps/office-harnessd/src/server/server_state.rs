@@ -32,6 +32,7 @@ use super::server_options::ServerOptions;
 use super::temp_requests::TempGateway;
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
+use super::usage_requests::UsageGateway;
 use super::waiting_requests::WaitingGateway;
 use crate::bootstrap::ServerLog;
 
@@ -67,6 +68,10 @@ pub struct ServerState {
     /// answers with the session secret, never with the office token.
     pub hooks: HookGateway,
     pub notification: NotificationGateway,
+    /// The user's `usage.list` and `usage.agent` requests (0054). The agent
+    /// connection never routes requests to it; the agent-call gateway refuses
+    /// them.
+    pub usage: UsageGateway,
     /// The user's `secret.*` requests and the agent's `secret.available` and
     /// `secret.get` (0026). Only the agent connection routes the second pair.
     pub secrets: SecretGateway,

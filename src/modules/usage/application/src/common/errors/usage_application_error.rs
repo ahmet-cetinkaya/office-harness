@@ -11,4 +11,7 @@ pub enum UsageApplicationError {
         /// The disk is full, read-only, or gone, so retrying does not help.
         is_disk_failure: bool,
     },
+    /// The period or the time zone puts a boundary outside the supported dates.
+    #[error("the time is out of range")]
+    TimeOutOfRange,
 }
