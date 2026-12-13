@@ -231,3 +231,7 @@ Done when: the living specs read as the spec says, a word diff of each MODIFIED 
 ## Blockers
 
 No blocker for approval. Every open choice is an OD above, which the owner may overturn. Two open items between plans: the 0054 contracts section 3 does not yet list 0060 as a consumer of `UsageListener` and `session_usage` (D1, D5a, D14); the 0054 plan adds that line before T2 starts, or D1 amends this plan to what 0054 ships. The 0057 plan does not yet name `CodexAdapter::compaction_reports()` (D14); when 0060 merges first, the 0057 plan gains that line before its code, or the codex runs stay `sent`.
+
+## Deviations
+
+- DV-1 Execution order: the gate-independent tasks T2, T4 (the base part only: no 0058, 0063, or 0059 branch, because none of them is on `main`), and T6 (the parts that need no 0054 or 0056 interface) are built before 0054 and 0056 are merged. T1, T3, T5, T7, and T8 wait for the start gate, and the D1 re-read happens when the work resumes. No 0054 or 0056 interface is stubbed.
