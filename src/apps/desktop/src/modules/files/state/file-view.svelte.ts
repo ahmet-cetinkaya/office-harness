@@ -195,6 +195,7 @@ export function createFileViewState(
   });
   let loadGeneration = 0;
   let diffRequest = 0;
+  let changesRequest = 0;
   let comparisonRequest = 0;
   let commitRequest = 0;
   const startedTabs: Record<FileViewTab, boolean> = {
@@ -231,11 +232,11 @@ export function createFileViewState(
   }
 
   async function loadChanges(): Promise<void> {
-    const generation = loadGeneration;
+    const request = ++changesRequest;
     view.changes = emptyChangesPart();
     try {
       const set = await service.changes(agentId);
-      if (generation !== loadGeneration) return;
+      if (request !== changesRequest) return;
       view.changes = {
         ...emptyChangesPart(),
         phase: set.files.length === 0 ? "empty" : "ready",
@@ -245,7 +246,7 @@ export function createFileViewState(
         readAt: set.read_at,
       };
     } catch (rejection) {
-      if (generation !== loadGeneration) return;
+      if (request !== changesRequest) return;
       view.changes.phase = "failed";
       view.changes.failure = describe(rejection);
     }
@@ -357,6 +358,7 @@ export function createFileViewState(
     );
     loadGeneration += 1;
     commitRequest += 1;
+    changesRequest += 1;
     comparisonRequest += 1;
     clearViewed();
     for (const tab of Object.keys(startedTabs) as FileViewTab[]) {
