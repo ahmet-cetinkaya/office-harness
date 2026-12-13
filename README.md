@@ -636,6 +636,8 @@ The `justfile` in the repository root runs every project command. Install [just]
 
 Tauri needs the server program for the desktop app to exist, so the recipes that build or lint Rust build it first (`just sidecar`).
 
+`bunfig.toml` in the repository root sets a minimum release age of 14 days. `bun install` and `bun add` then pick only package versions that are at least 14 days old, also when you run them in `src/apps/desktop`. Versions that are already in `bun.lock` are not checked again. To take a newer version early, add its exact version to `minimumReleaseAgeExcludes` in that file, and say why in the pull request.
+
 CI runs the Rust tests on Linux, macOS, and Windows, and the other steps on Linux. The `justfile` sets PowerShell as the Windows shell. Every recipe is written to run there, but CI does not run `just` on Windows. The boundary check runs through `bash`, which Git for Windows provides. The commands are the same ones that `.github/workflows/ci.yml` runs.
 
 `bun run tauri build` builds the installers for your OS. They appear under `target/release/bundle/`.
