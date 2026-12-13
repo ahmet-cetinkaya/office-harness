@@ -470,6 +470,17 @@ test.describe("reveal", () => {
       reveal: true,
     });
   });
+
+  test("moves focus to the diff when Enter on Reveal shows it", async ({
+    page,
+  }) => {
+    const dialog = await openFileView(page);
+    await openTab(page, "Changes");
+    await page.getByRole("button", { name: /notes\.txt/ }).click();
+    await dialog.getByRole("button", { name: "Reveal" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("region", { name: "Diff" })).toBeFocused();
+  });
 });
 
 test.describe("hostile text", () => {
