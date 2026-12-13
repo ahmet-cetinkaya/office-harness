@@ -47,7 +47,7 @@ pub(crate) use agent_requests::Ran;
 pub use board_requests::{AfterDelete, BoardGateway};
 pub use event_hub::EventHub;
 pub use hierarchy_requests::HierarchyGateway;
-pub use hold_requests::{HoldGateway, hold_changed_event};
+pub use hold_requests::{HoldGateway, hold_changed_event, without_archived};
 pub use hook_events::{HOOK_CHANGED_EVENT, hook_changed_event, hook_json};
 pub use hook_requests::{HookEventKind, HookGateway, HookReport, HookReportSink};
 pub use notification_requests::NotificationGateway;

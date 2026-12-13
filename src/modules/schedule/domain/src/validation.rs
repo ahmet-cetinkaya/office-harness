@@ -58,6 +58,10 @@ pub enum Rule {
     TargetMissing,
     #[error("must name an agent that exists")]
     ParentMissing,
+    #[error("must name an agent that is not archived")]
+    TargetArchived,
+    #[error("must name an agent that is not archived")]
+    ParentArchived,
     #[error("must name a team lead")]
     ParentNotTeamLead,
     /// The reason is the one the person's create of an agent gives for a CLI

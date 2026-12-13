@@ -877,6 +877,46 @@ fn a_target_that_went_to_sleep_withdraws_every_waiting_directive_as_asleep() {
 }
 
 #[test]
+fn an_archive_withdraws_the_directives_that_wait_for_its_agents_and_leaves_the_others() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    send(&harness, &family, "second");
+
+    harness
+        .handler
+        .withdraw_for(&[family.member], "the agent was archived");
+
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(
+        harness.failures(),
+        [
+            "withdrawn before typing: the agent was archived",
+            "withdrawn before typing: the agent was archived",
+        ]
+    );
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    assert!(harness.writer.lines().is_empty(), "nothing is typed later");
+}
+
+#[test]
+fn an_archive_of_an_unrelated_agent_withdraws_nothing() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+
+    harness
+        .handler
+        .withdraw_for(&[family.other_lead], "the agent was archived");
+
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+    assert!(harness.failures().is_empty());
+}
+
+#[test]
 fn a_target_moved_out_of_the_subtree_withdraws_the_waiting_directive() {
     let family = family();
     let harness = ready_harness(&family);

@@ -15,6 +15,7 @@ const EVERY_FOUR_HOURS: u32 = 4;
 
 const EVERYONE_HERE: Presence = Presence {
     maker: true,
+    maker_archived: false,
     followed: true,
 };
 
@@ -104,6 +105,7 @@ fn a_schedule_of_the_person_is_never_judged_by_a_maker() {
     let schedule = made_by(Actor::Person, Target::Agent(id(OTHER_MEMBER)));
     let nobody = Presence {
         maker: false,
+        maker_archived: false,
         followed: true,
     };
 
@@ -115,6 +117,7 @@ fn a_maker_that_is_gone_gives_the_maker_gone_reason_before_any_other() {
     let schedule = made_by(agent(LEAD), Target::Agent(id(MEMBER)));
     let gone = Presence {
         maker: false,
+        maker_archived: false,
         followed: false,
     };
 
@@ -166,10 +169,30 @@ fn a_new_temp_parent_moved_out_of_the_subtree_gives_the_subtree_reason() {
 }
 
 #[test]
+fn a_maker_that_is_archived_gives_the_archived_reason_before_the_role_reason() {
+    let schedule = made_by(agent(LEAD), Target::Agent(id(MEMBER)));
+    let archived_maker = Presence {
+        maker: true,
+        maker_archived: true,
+        followed: true,
+    };
+    let without_maker: Vec<TreeRow> = tree()
+        .into_iter()
+        .filter(|row| row.agent_id != id(LEAD))
+        .collect();
+
+    assert_eq!(
+        loss(&schedule, &without_maker, archived_maker),
+        Some(OffReason::AgentArchived)
+    );
+}
+
+#[test]
 fn a_target_that_is_gone_is_left_to_the_switch_off_for_a_removed_target() {
     let schedule = made_by(agent(LEAD), Target::Agent(id(MEMBER)));
     let without_target = Presence {
         maker: true,
+        maker_archived: false,
         followed: false,
     };
     let rows: Vec<TreeRow> = tree()

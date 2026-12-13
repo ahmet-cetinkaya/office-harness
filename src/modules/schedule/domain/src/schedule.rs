@@ -35,9 +35,12 @@ pub enum OffReason {
     /// The parent, the command, or the folder of an agent-made new-temp
     /// schedule no longer passes the rules of the make.
     TemplateRefused,
+    /// The target, the parent of a new-temp schedule, or the maker is
+    /// archived (0044/FR-002).
+    AgentArchived,
 }
 
-const ALL_OFF_REASONS: [OffReason; 10] = [
+const ALL_OFF_REASONS: [OffReason; 11] = [
     OffReason::TargetDeleted,
     OffReason::TimeMissed,
     OffReason::ParentRemoved,
@@ -48,6 +51,7 @@ const ALL_OFF_REASONS: [OffReason; 10] = [
     OffReason::ChangedByAgent,
     OffReason::SwitchedOffByPerson,
     OffReason::TemplateRefused,
+    OffReason::AgentArchived,
 ];
 
 impl OffReason {
@@ -64,6 +68,7 @@ impl OffReason {
             Self::ChangedByAgent => "changed_by_agent",
             Self::SwitchedOffByPerson => "switched_off_by_person",
             Self::TemplateRefused => "template_refused",
+            Self::AgentArchived => "agent_archived",
         }
     }
 
@@ -88,6 +93,7 @@ impl OffReason {
                 | Self::ChangedByAgent
                 | Self::SwitchedOffByPerson
                 | Self::TemplateRefused
+                | Self::AgentArchived
         )
     }
 }

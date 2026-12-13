@@ -114,11 +114,8 @@ impl CreateTeamHandler {
 
     fn free_name(&self, text: &str) -> Result<TeamName, HierarchyApplicationError> {
         let name = TeamName::parse(text)?;
-        if self.store.team_name_taken(name.key())? {
-            return Err(HierarchyApplicationError::Conflict(format!(
-                "a team named {} already exists",
-                name.display()
-            )));
+        if let Some(message) = self.store.taken_team_name_message(&name)? {
+            return Err(HierarchyApplicationError::Conflict(message));
         }
         Ok(name)
     }

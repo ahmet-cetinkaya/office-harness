@@ -219,12 +219,17 @@ impl UpdateDefinitionHandler {
         if key == current.name.uniqueness_key() {
             return Ok(None);
         }
-        let is_taken = self
-            .agents
-            .list()?
+        let agents = self.agents.list()?;
+        let holder = agents
             .iter()
-            .any(|other| other.id != current.id && other.name.uniqueness_key() == key);
-        Ok(is_taken.then(FieldFailure::taken_name))
+            .find(|other| other.id != current.id && other.name.uniqueness_key() == key);
+        Ok(holder.map(|holder| {
+            if holder.is_archived() {
+                FieldFailure::name_taken_by_archived()
+            } else {
+                FieldFailure::taken_name()
+            }
+        }))
     }
 
     fn unknown_project(

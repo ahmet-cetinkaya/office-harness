@@ -174,7 +174,10 @@ fn schedule_gateway(
         cap: Arc::clone(&services.schedule.cap),
         agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
         agent_settings: Arc::clone(&services.schedule.agent_settings),
-        parents: Arc::new(TreeParentCheck::new(Arc::clone(&services.hierarchy.tree))),
+        parents: Arc::new(TreeParentCheck::new(
+            Arc::clone(&services.hierarchy.tree),
+            Arc::clone(&services.agent_bridge_store),
+        )),
         commands: Arc::new(AgentCommandCheck),
         time,
         stopping: stopping.clone(),
@@ -207,7 +210,10 @@ fn schedule_gateway(
         agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
         reach: Arc::new(TreeScheduleReach::new(Arc::clone(&services.hierarchy.tree))),
         targets: Arc::new(bridge.clone()),
-        parents: Arc::new(TreeParentCheck::new(Arc::clone(&services.hierarchy.tree))),
+        parents: Arc::new(TreeParentCheck::new(
+            Arc::clone(&services.hierarchy.tree),
+            Arc::clone(&services.agent_bridge_store),
+        )),
         commands: Arc::new(AgentCommandCheck),
         zone: Arc::new(SharedScheduleTime(time)),
     });
@@ -344,6 +350,11 @@ fn hierarchy_gateway(services: &Services, events: &EventHub) -> HierarchyGateway
         Arc::clone(&services.hierarchy.tree),
         events.clone(),
         services.storage_alerts.clone(),
+    )
+    .with_archive_effects(
+        Arc::clone(&services.agent.status_order),
+        services.needs_you_bridge.clone(),
+        Arc::clone(&services.hierarchy.send_directive),
     )
 }
 

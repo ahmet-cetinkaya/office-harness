@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -677,6 +677,16 @@ impl SendDirectiveHandler {
     pub fn withdraw_all(&self, reason: &str) {
         self.close_task_steps();
         for directive in self.queue.close() {
+            self.withdrawn(&directive, reason);
+        }
+    }
+
+    /// Withdraws every waiting directive and report that waits for one of
+    /// `agent_ids` or was sent by one, and records each (0044/FR-002). The
+    /// queue stays open.
+    pub fn withdraw_for(&self, agent_ids: &[AgentId], reason: &str) {
+        let agents: HashSet<AgentId> = agent_ids.iter().copied().collect();
+        for directive in self.queue.take_involving(&agents) {
             self.withdrawn(&directive, reason);
         }
     }

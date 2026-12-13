@@ -136,6 +136,23 @@ impl NeedsYouBridge {
         }
     }
 
+    /// Drops the items of agents that an archive took out of the active
+    /// office (0044/FR-002), and tells the clients once.
+    pub fn forget_archived_agents(&self, agent_ids: &[AgentId]) {
+        let _turn = self.take_turn();
+        let mut changed = false;
+        for agent_id in agent_ids {
+            match self.service.clear(*agent_id, NeedsYouClearReason::Stopped) {
+                Ok(cleared) => changed |= cleared,
+                Err(error) => self.report(
+                    &format!("the item of the archived agent {agent_id} was not removed"),
+                    &error,
+                ),
+            }
+        }
+        self.publish_when(changed);
+    }
+
     /// A failed cleanup leaves items of agents that are gone, so it raises
     /// the storage alert like the hold cleanup does.
     fn report_cleanup_failure(&self, error: &str) {

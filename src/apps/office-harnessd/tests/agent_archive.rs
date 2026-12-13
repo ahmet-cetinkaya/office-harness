@@ -10,129 +10,14 @@
 mod support;
 
 use office_harnessd::bootstrap::LoginSetup;
-use serde_json::{Value, json};
+use serde_json::json;
+use support::archive_office::{
+    AGENTS_PER_TEAM, MEMBERS_PER_TEAM, TEAM_NAME, actions_named, create_ceo, ids_of, next_of,
+    office_with_team, ok, restore,
+};
 use support::office_client::{Client, Office};
 use support::running_office::serve_again;
 use support::wire_client::WireClient;
-
-const TEAM_NAME: &str = "Web";
-const MEMBERS_PER_TEAM: u64 = 2;
-const AGENTS_PER_TEAM: usize = 3;
-
-/// Sends a request that must succeed and returns its result.
-async fn ok(client: &mut Client, kind: &str, fields: Value) -> Value {
-    let answer = client.ask(kind, fields).await;
-    assert_eq!(answer["ok"], true, "{kind}: {answer}");
-    answer["result"].clone()
-}
-
-async fn create_ceo(client: &mut Client, office: &Office, name: &str) -> Value {
-    client
-        .ask(
-            "agent.create",
-            json!({
-                "name": name,
-                "command": "claude",
-                "working_folder": office.work_path(),
-                "role": {"kind": "ceo"},
-            }),
-        )
-        .await
-}
-
-fn team_body(office: &Office) -> Value {
-    let entry = |pattern: &str| json!({"name_pattern": pattern, "command": "claude", "working_folder": office.work_path()});
-    json!({
-        "body_version": 1,
-        "lead": entry("{team}-lead"),
-        "members": [{"entry": entry("{team}-member-{n}"), "count": MEMBERS_PER_TEAM}],
-    })
-}
-
-/// A CEO with the team `Web`: its lead and two members. Returns the CEO, the
-/// agents of the team (the lead first), and the team id.
-async fn office_with_team(client: &mut Client, office: &Office) -> (String, Vec<String>, String) {
-    let ceo = create_ceo(client, office, "Chief").await;
-    assert_eq!(ceo["ok"], true, "{ceo}");
-    let ceo = ceo["result"]["id"].as_str().expect("id").to_owned();
-    let template = ok(
-        client,
-        "template.save",
-        json!({"name": "Squad", "kind": "team", "body": team_body(office)}),
-    )
-    .await;
-    let created = ok(
-        client,
-        "template.create_team",
-        json!({
-            "template_id": template["template"]["id"],
-            "team_name": TEAM_NAME,
-            "parent_agent_id": ceo,
-        }),
-    )
-    .await;
-    let agents = created["agents"]
-        .as_array()
-        .expect("agents")
-        .iter()
-        .map(|agent| agent["id"].as_str().expect("id").to_owned())
-        .collect();
-    let team = created["team"]["id"].as_str().expect("id").to_owned();
-    (ceo, agents, team)
-}
-
-/// Restores an agent as the person does: the first request names no set, the
-/// stale answer carries the current one, and the second request confirms it.
-async fn restore(client: &mut Client, agent_id: &str) -> Value {
-    let first = client
-        .ask(
-            "agent.restore",
-            json!({"agent_id": agent_id, "expected_agent_ids": [], "expected_team_id": null}),
-        )
-        .await;
-    let Some(current) = first["error"]["fields"]
-        .as_object()
-        .filter(|fields| fields.contains_key("agent_ids"))
-    else {
-        return first;
-    };
-    let team = current["team_ids"].get(0).cloned().unwrap_or(Value::Null);
-    client
-        .ask(
-            "agent.restore",
-            json!({
-                "agent_id": agent_id,
-                "expected_agent_ids": current["agent_ids"],
-                "expected_team_id": team,
-            }),
-        )
-        .await
-}
-
-async fn actions_named(client: &mut Client, agent_id: &str, kind: &str) -> Vec<Value> {
-    ok(client, "agent.actions", json!({"agent_id": agent_id}))
-        .await
-        .as_array()
-        .expect("entries")
-        .iter()
-        .filter(|entry| entry["action"] == kind)
-        .cloned()
-        .collect()
-}
-
-async fn ids_of(client: &mut Client, kind: &str) -> Vec<String> {
-    ok(client, kind, json!({}))
-        .await
-        .as_array()
-        .expect("agents")
-        .iter()
-        .map(|agent| agent["id"].as_str().expect("id").to_owned())
-        .collect()
-}
-
-async fn next_of(client: &mut Client, kind: &str) -> Value {
-    client.next_event(kind).await
-}
 
 #[tokio::test]
 async fn an_archive_records_one_entry_per_agent_and_names_the_hold_each_one_kept() {
@@ -182,11 +67,12 @@ async fn an_archive_records_one_entry_per_agent_and_names_the_hold_each_one_kept
     let objects = event["archived_agents"].as_array().expect("objects");
     assert_eq!(objects.len(), AGENTS_PER_TEAM);
     assert!(objects.iter().all(|agent| agent["status"] == "stopped"));
+    // The kept holds are in the record, not in the panel (0044/FR-002).
     let held = next_of(&mut watcher, "hold.changed").await;
     let held_agents = held["agents"].as_array().expect("agent holds");
     for agent_id in &team_agents {
         assert!(
-            held_agents
+            !held_agents
                 .iter()
                 .any(|hold| hold["agent_id"] == json!(agent_id)),
             "{held}"

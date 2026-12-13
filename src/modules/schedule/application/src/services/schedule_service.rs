@@ -245,6 +245,10 @@ impl ScheduleService {
 
     fn target_errors(&self, target: &Target) -> Vec<FieldError> {
         match target {
+            Target::Agent(agent_id) if self.targets.is_archived(*agent_id) => vec![FieldError {
+                field: TARGET_FIELD,
+                rule: Rule::TargetArchived,
+            }],
             Target::Agent(agent_id) if self.targets.exists(*agent_id) => Vec::new(),
             Target::Agent(_) => vec![FieldError {
                 field: TARGET_FIELD,
@@ -252,6 +256,26 @@ impl ScheduleService {
             }],
             Target::NewTemp(template) => self.template_errors(template),
         }
+    }
+
+    /// A schedule does not go on while the agent it follows, or the parent of
+    /// its new temp, is archived (0044/FR-002).
+    fn refuse_archived_followed(
+        &self,
+        schedule: &Schedule,
+    ) -> Result<(), ScheduleApplicationError> {
+        let archived = match &schedule.target {
+            Target::Agent(agent_id) => self.targets.is_archived(*agent_id),
+            Target::NewTemp(template) => {
+                self.parents.standing(template.parent) == ParentStanding::Archived
+            }
+        };
+        if archived {
+            return Err(ScheduleApplicationError::SwitchRefused(
+                SwitchRefusal::AgentArchived,
+            ));
+        }
+        Ok(())
     }
 
     fn template_errors(&self, template: &TempTemplate) -> Vec<FieldError> {
@@ -294,6 +318,7 @@ impl ScheduleService {
         let now = self.clock.now();
         let zone = self.zone.current();
         if on {
+            self.refuse_archived_followed(&schedule)?;
             refuse_broken_field(&schedule)?;
             schedule.off_reason = None;
             schedule.anchor = now;
@@ -508,6 +533,7 @@ fn parent_error(parents: &dyn ParentCheck, parent: AgentId) -> Option<FieldError
         ParentStanding::TeamLead => return None,
         ParentStanding::NotTeamLead => Rule::ParentNotTeamLead,
         ParentStanding::Missing => Rule::ParentMissing,
+        ParentStanding::Archived => Rule::ParentArchived,
     };
     Some(FieldError {
         field: PARENT_FIELD,

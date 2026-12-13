@@ -116,6 +116,23 @@ impl HierarchyStore for HierarchyRepository {
         TreeExclusion::new(&self.tree_writes)
     }
 
+    fn team_name_is_archived(&self, key: &str) -> Result<bool, HierarchyApplicationError> {
+        self.locked(|connection| {
+            connection
+                .query_row(
+                    &format!(
+                        "SELECT 1 FROM hierarchy_teams WHERE name_key = ?1 \
+                         AND lead_agent_id IN ({ARCHIVED_AGENT_IDS})"
+                    ),
+                    params![key],
+                    |_| Ok(()),
+                )
+                .optional()
+                .map(|found| found.is_some())
+                .map_err(|error| error.to_string())
+        })
+    }
+
     fn team_name_taken(&self, key: &str) -> Result<bool, HierarchyApplicationError> {
         self.locked(|connection| {
             connection

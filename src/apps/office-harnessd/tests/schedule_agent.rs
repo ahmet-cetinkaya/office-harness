@@ -1029,8 +1029,8 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0]["text"], made["text"]);
     // The archive took the maker out of the tree before the delete, so the
-    // schedule went off with the role reason (0044 T7 gives it its own).
-    assert_eq!(kept[0]["off_reason"], "maker_role");
+    // schedule went off with the archive reason (0044/FR-002).
+    assert_eq!(kept[0]["off_reason"], "agent_archived");
     assert_eq!(kept[0]["last_changer"], json!({"kind": "office"}));
     fixture.office.serving.stop().await;
 }
@@ -1657,6 +1657,7 @@ const RESULT_POLL: Duration = Duration::from_millis(50);
 const SCHEDULES_PER_CASE: usize = 5;
 const AGENT_MADE_SCHEDULES: usize = 3;
 const MAKER_ROLE_NOTICE: &str = "its maker is no longer a CEO or team lead, so the schedule is off";
+const MAKER_ARCHIVED_NOTICE: &str = "its maker is archived, so the schedule is off";
 const OUT_OF_SUBTREE_NOTICE: &str =
     "its target or parent is no longer in the subtree of its maker, so the schedule is off";
 
@@ -1867,8 +1868,8 @@ async fn archiving_the_maker_switches_five_schedules_off_with_one_notice_each_an
     assert_all_switched_off(
         &mut fixture.client,
         &made,
-        "maker_role",
-        MAKER_ROLE_NOTICE,
+        "agent_archived",
+        MAKER_ARCHIVED_NOTICE,
         notices_before,
     )
     .await;

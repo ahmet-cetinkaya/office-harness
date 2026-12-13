@@ -22,8 +22,8 @@ use hierarchy_application::common::ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
 };
 use hierarchy_application::{
-    ArchiveService, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler,
-    RestoreService, TreeQuery,
+    ArchiveService, ArchivingList, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService,
+    RenameTeamHandler, RestoreService, TreeQuery,
 };
 use hierarchy_infrastructure::persistence::migrations::{LEDGER_TABLE, SCRIPTS};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
@@ -65,6 +65,9 @@ pub struct HierarchyServices {
     /// The holds and the rate limits, one service for the agent-call gateway
     /// and the user's `hold.*` requests (0007).
     pub holds: Arc<HoldService>,
+    /// The agents of an archive that runs now, which the agent connection
+    /// refuses as it refuses an archived agent (0044 D5).
+    pub archiving: ArchivingList,
     /// The hierarchy store and the agent creator, which the template create
     /// bridge joins under the same tree exclusion (0009 D5).
     pub store: Arc<dyn HierarchyStore>,
@@ -178,11 +181,13 @@ pub fn build_hierarchy_services(
     )?;
     prune_holds(&holds, agents.as_ref(), log);
     let tree = Arc::new(TreeQuery::new(Arc::clone(&store)).with_archive(Arc::clone(&archive)));
+    let archive_use_case = archive_service(&repository, &holds, &agents, agent, events, alerts);
+    let archiving = archive_use_case.archiving();
     let handlers = Arc::new(HierarchyHandlers::new(HierarchyUseCases {
         tree: Arc::clone(&tree),
         create_team: team_creation(&store, &creator),
         place_change: place_change_service(&repository, &holds, &agents, agent, events, alerts),
-        archive: archive_service(&repository, &holds, &agents, agent, events, alerts),
+        archive: archive_use_case,
         restore: restore_service(&repository, &agents, agent, events, alerts),
         rename_team: RenameTeamHandler::new(Arc::clone(&store), repository),
         place_agent: PlaceAgentHandler::new(Arc::clone(&store)),
@@ -260,6 +265,7 @@ pub fn build_hierarchy_services(
         send_report,
         directive_journal,
         holds,
+        archiving,
         store,
         creator,
         schedule_labels,
@@ -395,6 +401,7 @@ fn build_hold_service(
     let notifier: Arc<dyn HoldNotifier> = Arc::new(HoldNotifierBridge::new(
         notifications.clone(),
         Arc::clone(&store),
+        Arc::new(AgentRepository::new(connection.clone())),
         events.clone(),
         alerts.clone(),
     ));

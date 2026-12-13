@@ -71,6 +71,37 @@ impl TreeQuery {
         Ok(last_places(&archived.agents, &active.rows, &teams))
     }
 
+    /// The teams whose lead is archived, for the refusal of a project delete
+    /// (0044 D13). Empty while no archive is attached.
+    ///
+    /// # Errors
+    /// `Storage` when the read fails.
+    pub fn archived_teams(&self) -> Result<Vec<Team>, HierarchyApplicationError> {
+        match &self.archive {
+            Some(archive) => Ok(archive.archived()?.teams),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// The archived agents as tree rows at their last place, which the rules
+    /// that walk a chain read beside `store_snapshot` to tell an archived
+    /// agent that a caller could have acted on (0044 D10). Empty while no
+    /// archive is attached.
+    ///
+    /// # Errors
+    /// `Storage` when the read fails.
+    pub fn archived_rows(&self) -> Result<Vec<TreeRow>, HierarchyApplicationError> {
+        let Some(archive) = &self.archive else {
+            return Ok(Vec::new());
+        };
+        Ok(archive
+            .archived()?
+            .agents
+            .into_iter()
+            .map(|entry| entry.row)
+            .collect())
+    }
+
     /// # Errors
     /// `Storage` when the read fails.
     pub fn fetch(&self) -> Result<Tree, HierarchyApplicationError> {
