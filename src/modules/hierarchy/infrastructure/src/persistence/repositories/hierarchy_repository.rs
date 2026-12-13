@@ -360,6 +360,16 @@ impl ArchiveStore for HierarchyRepository {
                     place.team_id,
                 )?;
             }
+            // The team leads made while the CEO was archived have no parent;
+            // the CEO that comes back is the one they belong under (0002 A5,
+            // 0044 A-2), as the CEO that is placed adopts them.
+            for ceo in write
+                .places
+                .iter()
+                .filter(|place| place.role == Some(Role::Ceo))
+            {
+                places.adopt_parentless_leads(&transaction, ceo.agent_id)?;
+            }
             transaction.commit().map_err(|error| error.to_string())
         })
     }

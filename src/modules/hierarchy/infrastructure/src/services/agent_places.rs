@@ -151,8 +151,9 @@ impl AgentPlaces {
             .map_err(|error| error.to_string())
     }
 
-    /// Moves every team lead that has no parent under the new CEO (0002 A5),
-    /// so the CEO's descendant rules cover the teams made before it.
+    /// Moves every active team lead that has no parent under the new CEO
+    /// (0002 A5), so the CEO's descendant rules cover the teams made before
+    /// it. An archived lead keeps its last place (0044 D2).
     ///
     /// # Errors
     /// A SQLite error.
@@ -164,7 +165,8 @@ impl AgentPlaces {
         connection
             .execute(
                 "UPDATE agent_agents SET parent_agent_id = ?1 \
-                 WHERE role = ?2 AND parent_agent_id IS NULL AND id <> ?1",
+                 WHERE role = ?2 AND parent_agent_id IS NULL AND id <> ?1 \
+                 AND archived_at IS NULL",
                 params![ceo_id.as_uuid_text(), Role::Lead.as_str()],
             )
             .map(|_| ())
@@ -172,9 +174,10 @@ impl AgentPlaces {
     }
 
     /// The start-up repair of 0002 A5 for an office made before the fix:
-    /// when exactly one CEO exists, every team lead without a parent moves
-    /// under it. Running it again changes nothing. Answers how many leads
-    /// moved.
+    /// when exactly one active CEO exists, every active team lead without a
+    /// parent moves under it. An archived CEO is not one to adopt under, and
+    /// an archived lead keeps its last place (0044 D2). Running it again
+    /// changes nothing. Answers how many leads moved.
     ///
     /// # Errors
     /// A SQLite error.
@@ -185,9 +188,11 @@ impl AgentPlaces {
         connection
             .execute(
                 "UPDATE agent_agents \
-                 SET parent_agent_id = (SELECT id FROM agent_agents WHERE role = ?1) \
-                 WHERE role = ?2 AND parent_agent_id IS NULL \
-                 AND (SELECT COUNT(*) FROM agent_agents WHERE role = ?1) = 1",
+                 SET parent_agent_id = (SELECT id FROM agent_agents \
+                     WHERE role = ?1 AND archived_at IS NULL) \
+                 WHERE role = ?2 AND parent_agent_id IS NULL AND archived_at IS NULL \
+                 AND (SELECT COUNT(*) FROM agent_agents \
+                     WHERE role = ?1 AND archived_at IS NULL) = 1",
                 params![Role::Ceo.as_str(), Role::Lead.as_str()],
             )
             .map_err(|error| error.to_string())

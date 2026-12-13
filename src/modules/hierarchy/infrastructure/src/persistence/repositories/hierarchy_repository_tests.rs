@@ -942,3 +942,138 @@ fn removing_the_teams_of_a_lead_removes_the_team_and_its_membership_rows_only() 
     assert_eq!(remaining, other_lead.as_uuid_text());
     assert_eq!(team_row_count(&shared, "hierarchy_team_members"), 1);
 }
+
+/// A CEO and a team lead made while the CEO is archived: the lead has no
+/// parent, and the CEO is archived with its last place.
+fn archived_ceo_and_a_parentless_lead(shared: &Arc<Mutex<Connection>>) -> (AgentId, AgentId) {
+    let (ceo, lead) = (AgentId::generate(), AgentId::generate());
+    let team_id = TeamId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &ceo, "Cy");
+        agent(&connection, &lead, "Lea");
+        team(&connection, &team_id, &lead);
+    }
+    let store = repository(shared);
+    store
+        .place_agent(ceo, Some(Role::Ceo), None, None)
+        .expect("the CEO");
+    archive(shared, &[ceo], ArchiveSetId::generate());
+    store
+        .place_agent(lead, Some(Role::Lead), None, Some(team_id))
+        .expect("the lead");
+    (ceo, lead)
+}
+
+#[test]
+fn the_start_up_repair_leaves_a_parentless_lead_without_a_parent_while_the_only_ceo_is_archived() {
+    let shared = database();
+    let (_ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
+    let store = repository(&shared);
+
+    let moved = store.repair_parentless_leads().expect("the repair");
+
+    assert_eq!(moved, 0);
+    assert_eq!(parent_of(&shared.lock().expect("database"), &lead), None);
+}
+
+#[test]
+fn the_start_up_repair_counts_only_active_ceos_and_leaves_an_archived_lead_where_it_was() {
+    let shared = database();
+    let (_archived_ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
+    let (active_ceo, archived_lead) = (AgentId::generate(), AgentId::generate());
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &active_ceo, "Cleo");
+        agent(&connection, &archived_lead, "Ari");
+        // Written as a store from before the repair left them: no placement
+        // adopts the parentless leads here.
+        connection
+            .execute(
+                "UPDATE agent_agents SET role = CASE id WHEN ?1 THEN 'ceo' ELSE 'lead' END \
+                 WHERE id IN (?1, ?2)",
+                params![active_ceo.as_uuid_text(), archived_lead.as_uuid_text()],
+            )
+            .expect("the roles");
+    }
+    archive(&shared, &[archived_lead], ArchiveSetId::generate());
+
+    let moved = repository(&shared)
+        .repair_parentless_leads()
+        .expect("the repair");
+
+    let connection = shared.lock().expect("database");
+    assert_eq!(moved, 1);
+    assert_eq!(
+        parent_of(&connection, &lead),
+        Some(active_ceo.as_uuid_text())
+    );
+    assert_eq!(parent_of(&connection, &archived_lead), None);
+}
+
+#[test]
+fn a_ceo_placed_after_a_lead_was_archived_leaves_that_lead_without_a_parent() {
+    let shared = database();
+    let (lead, _member, _team) = lead_with_member(&shared);
+    archive(&shared, &[lead], ArchiveSetId::generate());
+    let ceo = AgentId::generate();
+    agent(&shared.lock().expect("database"), &ceo, "Cy");
+
+    repository(&shared)
+        .place_agent(ceo, Some(Role::Ceo), None, None)
+        .expect("the CEO");
+
+    assert_eq!(parent_of(&shared.lock().expect("database"), &lead), None);
+}
+
+#[test]
+fn restoring_a_ceo_moves_the_parentless_active_leads_under_it_in_the_same_write() {
+    let shared = database();
+    let (ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
+    let store = repository(&shared);
+    let exclusion = store.tree_exclusion();
+
+    store
+        .write_restore_held(
+            &exclusion,
+            &RestoreWrite {
+                places: vec![restored_place(ceo, Some(Role::Ceo), None, None)],
+            },
+        )
+        .expect("the restore");
+
+    assert_eq!(
+        parent_of(&shared.lock().expect("database"), &lead),
+        Some(ceo.as_uuid_text())
+    );
+}
+
+#[test]
+fn a_failed_adoption_after_a_ceo_restore_restores_nobody() {
+    let shared = database();
+    let (ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
+    shared
+        .lock()
+        .expect("database")
+        .execute_batch(
+            "CREATE TEMP TRIGGER refuse_adoption BEFORE UPDATE OF parent_agent_id \
+             ON agent_agents WHEN OLD.role = 'lead' \
+             BEGIN SELECT RAISE(ABORT, 'adoption refused'); END;",
+        )
+        .expect("trigger");
+    let store = repository(&shared);
+    let exclusion = store.tree_exclusion();
+
+    let error = store
+        .write_restore_held(
+            &exclusion,
+            &RestoreWrite {
+                places: vec![restored_place(ceo, Some(Role::Ceo), None, None)],
+            },
+        )
+        .expect_err("the adoption fails");
+
+    assert!(error.to_string().contains("adoption refused"), "{error}");
+    assert_eq!(store.archived().expect("archived").agents.len(), 1);
+    assert_eq!(parent_of(&shared.lock().expect("database"), &lead), None);
+}

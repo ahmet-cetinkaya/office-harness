@@ -5,9 +5,10 @@
 
 //! Where archived agents stand when the tree changes around them (0044): a
 //! new lead does not take the seat of an archived team, a new team does not
-//! take an archived agent as its lead, and a restore waits behind the status
-//! order as an archive does, so a permanent delete cannot reach agents that a
-//! restore has just made active.
+//! take an archived agent as its lead, a CEO that comes back or arrives adopts
+//! the active leads that have no parent and never an archived one, and a
+//! restore waits behind the status order as an archive does, so a permanent
+//! delete cannot reach agents that a restore has just made active.
 
 mod support;
 
@@ -16,32 +17,29 @@ use std::time::Duration;
 
 use hierarchy_domain::Role;
 use serde_json::{Value, json};
-use support::archive_office::{ids_of, ok, restore, running_placed};
+use support::archive_office::{create_ceo, ids_of, ok, restore, running_placed};
 use support::office_client::{Client, Office};
+use support::running_office::serve_again;
 use support::secret_agents::call;
 
 /// Long enough for a request that is not held back to answer.
 const SETTLE: Duration = Duration::from_millis(500);
 
+fn parent_of(office: &Office, agent_id: &str) -> Option<String> {
+    let connection =
+        rusqlite::Connection::open(office.serving.office.config.database_path()).expect("database");
+    connection
+        .query_row(
+            "SELECT parent_agent_id FROM agent_agents WHERE id = ?1",
+            [agent_id],
+            |row| row.get(0),
+        )
+        .expect("the agent row")
+}
+
 fn lead_request(office: &Office, team_id: &str) -> Value {
     json!({"name": "Bo", "command": "claude", "working_folder": office.work_path(),
            "role": {"kind": "lead", "team_id": team_id}})
-}
-
-/// A team made with a new lead, as the person makes one. Returns the team id
-/// and the lead.
-async fn team_with_new_lead(client: &mut Client, office: &Office) -> (String, String) {
-    let team = ok(
-        client,
-        "team.create",
-        json!({"name": "Web", "lead": {"name": "Lea", "command": "claude",
-                                      "working_folder": office.work_path()}}),
-    )
-    .await;
-    (
-        team["id"].as_str().expect("team id").to_owned(),
-        team["lead_agent_id"].as_str().expect("lead").to_owned(),
-    )
 }
 
 /// A team made with a new lead, as the person makes one. Returns the team id
@@ -124,6 +122,54 @@ async fn a_new_team_with_an_archived_agent_as_its_lead_is_refused_and_the_agent_
     let tree = ok(&mut client, "hierarchy.tree", json!({})).await;
     assert_eq!(tree["teams"], json!([]), "{tree}");
     assert_eq!(ids_of(&mut client, "agent.list_archived").await, [agent]);
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_lead_made_while_the_only_ceo_is_archived_is_not_given_to_it_by_a_restart_but_to_the_next_ceo()
+ {
+    let mut office = Office::open().await;
+    let mut client = office.client().await;
+    let archived_ceo = create_ceo(&mut client, &office, "Chief").await["result"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let archived = client.archive(&archived_ceo).await;
+    assert_eq!(archived["ok"], true, "{archived}");
+    let (_team, lead) = team_with_new_lead(&mut client, &office).await;
+    assert_eq!(parent_of(&office, &lead), None);
+    drop(client);
+
+    let stopped = office.serving.stop().await;
+    office.serving = serve_again(stopped, office.clis.login_setup()).await;
+    let mut client = office.client().await;
+
+    assert_eq!(parent_of(&office, &lead), None, "the repair skips it");
+    let next_ceo = create_ceo(&mut client, &office, "Second").await["result"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    assert_eq!(parent_of(&office, &lead), Some(next_ceo));
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn restoring_the_ceo_gives_it_the_leads_made_while_it_was_archived() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let ceo = create_ceo(&mut client, &office, "Chief").await["result"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let archived = client.archive(&ceo).await;
+    assert_eq!(archived["ok"], true, "{archived}");
+    let (_team, lead) = team_with_new_lead(&mut client, &office).await;
+    assert_eq!(parent_of(&office, &lead), None);
+
+    let restored = restore(&mut client, &ceo).await;
+
+    assert_eq!(restored["ok"], true, "{restored}");
+    assert_eq!(parent_of(&office, &lead), Some(ceo));
     office.serving.stop().await;
 }
 
