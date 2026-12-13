@@ -46,6 +46,8 @@ pub enum AgentAction {
     TaskCutOff,
     /// The person withdrew a waiting entry of an agent's queue (0058/FR-003).
     EntryWithdrawn,
+    /// The person edited the text of a waiting entry (0058/FR-004).
+    EntryEdited,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -61,6 +61,14 @@ impl AgentStore for FakeAgents {
         Ok(())
     }
 
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
     fn delete(&self, _id: AgentId) -> Result<(), PortError> {
         Ok(())
     }

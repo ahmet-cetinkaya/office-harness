@@ -161,6 +161,24 @@ impl AgentStore for FakeAgents {
         Ok(())
     }
 
+    fn update_temp_objective(
+        &self,
+        id: AgentId,
+        objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        let mut agents = locked(&self.agents);
+        let stored = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: "agent".to_owned(),
+            })?;
+        if let Some(temp) = stored.temp.as_mut() {
+            temp.objective = objective.clone();
+        }
+        Ok(())
+    }
+
     fn update_definition(
         &self,
         current: &Agent,

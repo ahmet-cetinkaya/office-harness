@@ -672,6 +672,14 @@ impl AgentStore for StaleFirstList {
         self.agents.update_task(id, task)
     }
 
+    fn update_temp_objective(
+        &self,
+        id: AgentId,
+        objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        self.agents.update_temp_objective(id, objective)
+    }
+
     fn delete(&self, id: AgentId) -> Result<(), PortError> {
         self.agents.delete(id)
     }

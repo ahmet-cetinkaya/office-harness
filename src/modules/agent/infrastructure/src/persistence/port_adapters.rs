@@ -14,8 +14,8 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    DisplayName, ExitResult, FinishedTempId, ProjectId, SessionId, Settings, TaskDeliveryId,
-    TaskSessionId, TaskText,
+    DisplayName, ExitResult, FinishedTempId, Objective, ProjectId, SessionId, Settings,
+    TaskDeliveryId, TaskSessionId, TaskText,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -65,6 +65,10 @@ impl AgentStore for AgentRepository {
 
     fn update_task(&self, id: AgentId, task: Option<&TaskText>) -> Result<(), PortError> {
         Ok(Self::update_task(self, id, task)?)
+    }
+
+    fn update_temp_objective(&self, id: AgentId, objective: &Objective) -> Result<(), PortError> {
+        Ok(Self::update_temp_objective(self, id, objective)?)
     }
 
     fn update_status_at_version(

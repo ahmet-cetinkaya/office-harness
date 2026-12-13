@@ -67,7 +67,7 @@ pub use board_journal::BoardJournal;
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{
     DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge,
-    TaskOrder,
+    TaskOrder, TempObjectiveBridge,
 };
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{

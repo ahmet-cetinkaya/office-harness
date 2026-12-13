@@ -32,7 +32,7 @@ fn hold_and_release_have_their_wire_names() {
     assert_eq!(ActionKind::Release.as_str(), "release");
     assert_eq!("hold".parse::<ActionKind>(), Ok(ActionKind::Hold));
     assert_eq!("release".parse::<ActionKind>(), Ok(ActionKind::Release));
-    assert_eq!(ActionKind::ALL.len(), 32);
+    assert_eq!(ActionKind::ALL.len(), 33);
 }
 
 #[test]
@@ -125,5 +125,14 @@ fn the_entry_withdrawn_kind_has_its_wire_name() {
     assert_eq!(
         "entry_withdrawn".parse::<ActionKind>(),
         Ok(ActionKind::EntryWithdrawn)
+    );
+}
+
+#[test]
+fn the_entry_edited_kind_has_its_wire_name() {
+    assert_eq!(ActionKind::EntryEdited.as_str(), "entry_edited");
+    assert_eq!(
+        "entry_edited".parse::<ActionKind>(),
+        Ok(ActionKind::EntryEdited)
     );
 }

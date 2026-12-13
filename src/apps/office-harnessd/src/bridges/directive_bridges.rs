@@ -10,12 +10,13 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::{AgentStore, Clock};
 use agent_application::common::models::AgentAction;
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{TaskSource, TaskText};
+use agent_domain::value_objects::{Objective, TaskSource, TaskText};
 use agent_presentation::agent_task_event;
+use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
 use hierarchy_application::common::ports::{
     Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, PersonChange,
-    ReportJournal, WaitCause,
+    ReportJournal, TempObjectives, WaitCause,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
 use kernel::{Actor, AgentId, ScheduleId};
@@ -47,6 +48,10 @@ pub(super) const PERSON_CHANGE_FRAME_MAX_CHARS: usize = 256;
 /// The detail of a withdrawal keeps the text whole, so its bound is the text
 /// bound plus the frame, not `JOURNAL_MAX_CHARS` (0058/D8).
 const WITHDRAWN_DETAIL_MAX_CHARS: usize = DIRECTIVE_MAX_CHARS + PERSON_CHANGE_FRAME_MAX_CHARS;
+
+/// The detail of an edit holds the old and the new text, each up to the text
+/// bound, so neither is cut (0058/D8).
+const EDITED_DETAIL_MAX_CHARS: usize = 2 * DIRECTIVE_MAX_CHARS + PERSON_CHANGE_FRAME_MAX_CHARS;
 
 const TEMP_OBJECTIVE_LABEL: &str = "temp objective";
 
@@ -343,6 +348,50 @@ impl DirectiveReceipt for DirectiveReceiptBridge {
     }
 }
 
+/// Stores the objective that the person edited in a waiting entry and
+/// publishes `agent.changed`, so an open temps view shows the new objective
+/// (0058/D8). A failed store write is the bridge's to report: the entry holds
+/// the new text already, so the edit still answers Ok.
+pub struct TempObjectiveBridge {
+    agents: Arc<dyn AgentStore>,
+    events: EventHub,
+    alerts: StorageAlerts,
+}
+
+impl TempObjectiveBridge {
+    #[must_use]
+    pub fn new(agents: Arc<dyn AgentStore>, events: EventHub, alerts: StorageAlerts) -> Self {
+        Self {
+            agents,
+            events,
+            alerts,
+        }
+    }
+
+    fn store(&self, temp: AgentId, text: &str) -> Result<(), String> {
+        let objective = Objective::new(text).map_err(|error| error.to_string())?;
+        self.agents
+            .update_temp_objective(temp, &objective)
+            .map_err(|error| error.to_string())?;
+        let stored = self
+            .agents
+            .find(temp)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "the temp is gone".to_owned())?;
+        self.events.publish(&agent_changed_event(&stored));
+        Ok(())
+    }
+}
+
+impl TempObjectives for TempObjectiveBridge {
+    fn replace(&self, temp: AgentId, text: &str) {
+        if let Err(error) = self.store(temp, text) {
+            self.alerts
+                .report_disk_failure(&format!("the temp objective failed: {error}"));
+        }
+    }
+}
+
 /// Writes the directive attempts into the action record under the sender's
 /// actor (a refusal in the sender's record and the target's, an accepted
 /// directive in the target's), and owns a failed record write (the port's
@@ -468,6 +517,9 @@ impl DirectiveJournal for DirectiveJournalBridge {
     fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange) {
         let (action, detail) = match change {
             PersonChange::Withdrawn => (AgentAction::EntryWithdrawn, withdrawn_detail(entry)),
+            PersonChange::Edited { old, new } => {
+                (AgentAction::EntryEdited, edited_detail(entry, &old, &new))
+            }
         };
         for target in entry_record_targets(entry) {
             self.record_as(Actor::User, None, target, action, None, Some(&detail));
@@ -529,19 +581,53 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
 /// of the entry and its text, with the task of a task directive in front and
 /// the schedule of a scheduled entry after the kind.
 pub(super) fn withdrawn_detail(entry: &WaitingDirective) -> String {
-    let schedule = match (&entry.origin, entry.sender) {
-        (Origin::Scheduled { .. }, Sender::Schedule(schedule)) => {
-            Some((entry.sender_name.as_str(), schedule))
-        }
-        _ => None,
-    };
     let text = entry.origin.report_words().unwrap_or(&entry.text);
     withdrawn_detail_of(
         &entry_kind_label(&entry.origin),
         entry.origin.task().map(|task| task.task_id.as_str()),
-        schedule,
+        schedule_of(entry),
         text,
     )
+}
+
+/// The detail of an edit by the person (contracts section 5): as the detail
+/// of a withdrawal, with the old and the new text. Only an entry that is not
+/// a report or an end notice is edited, so its own text is the text.
+pub(super) fn edited_detail(entry: &WaitingDirective, old: &str, new: &str) -> String {
+    let (task, schedule) = detail_frame(
+        entry.origin.task().map(|task| task.task_id.as_str()),
+        schedule_of(entry),
+    );
+    let kind_label = entry_kind_label(&entry.origin);
+    let detail =
+        format!("{task}edited by the person: {kind_label}{schedule} from \"{old}\" to \"{new}\"");
+    capped_at(&escape_control_characters(&detail), EDITED_DETAIL_MAX_CHARS)
+}
+
+/// The schedule that a scheduled entry belongs to, with its name.
+fn schedule_of(entry: &WaitingDirective) -> Option<(&str, ScheduleId)> {
+    match (&entry.origin, entry.sender) {
+        (Origin::Scheduled { .. }, Sender::Schedule(schedule)) => {
+            Some((entry.sender_name.as_str(), schedule))
+        }
+        _ => None,
+    }
+}
+
+/// The words of a detail that depend on the task and the schedule of the
+/// entry: `task <id>: ` in front, ` of schedule <name> (<short id>)` after the
+/// kind label.
+fn detail_frame(task_id: Option<&str>, schedule: Option<(&str, ScheduleId)>) -> (String, String) {
+    let task = task_id.map_or_else(String::new, |task_id| format!("task {task_id}: "));
+    let schedule = schedule.map_or_else(String::new, |(name, schedule)| {
+        let short_id: String = schedule
+            .as_uuid_text()
+            .chars()
+            .take(SCHEDULE_ID_SHORT_CHARS)
+            .collect();
+        format!(" of schedule {name} ({short_id})")
+    });
+    (task, schedule)
 }
 
 /// The one writer of the withdrawal detail, which the schedule bridge also
@@ -552,15 +638,7 @@ pub(super) fn withdrawn_detail_of(
     schedule: Option<(&str, ScheduleId)>,
     text: &str,
 ) -> String {
-    let task = task_id.map_or_else(String::new, |task_id| format!("task {task_id}: "));
-    let schedule = schedule.map_or_else(String::new, |(name, schedule)| {
-        let short_id: String = schedule
-            .as_uuid_text()
-            .chars()
-            .take(SCHEDULE_ID_SHORT_CHARS)
-            .collect();
-        format!(" of schedule {name} ({short_id})")
-    });
+    let (task, schedule) = detail_frame(task_id, schedule);
     let detail = format!("{task}withdrawn by the person: {kind_label}{schedule} \"{text}\"");
     capped_at(
         &escape_control_characters(&detail),

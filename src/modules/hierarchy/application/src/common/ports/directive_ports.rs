@@ -174,11 +174,13 @@ pub trait DirectiveClock: Send + Sync {
     fn wall_now(&self) -> Timestamp;
 }
 
-/// What the person did to a waiting entry (0058). The edit joins it with its
-/// old and new text.
+/// What the person did to a waiting entry (0058). An edit carries the text
+/// before and after it, because the entry that the record is written for
+/// holds the new text only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PersonChange {
     Withdrawn,
+    Edited { old: String, new: String },
 }
 
 /// Keeps the directive attempts in the action record (FR-009, FR-011). It is
@@ -215,6 +217,14 @@ pub trait DirectiveJournal: Send + Sync {
     /// entry has left the queue or changed already; the text is the one the
     /// person saw.
     fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange);
+}
+
+/// Keeps the objective that a temp agent is stored with in step with the
+/// waiting entry that holds it (0058/D8), so a temps view that reads the
+/// stored objective shows what the person edited. The bridge owns a failed
+/// store write, as the other ports do.
+pub trait TempObjectives: Send + Sync {
+    fn replace(&self, temp: AgentId, text: &str);
 }
 
 /// How the queue settled a scheduled directive that had waited (0025/FR-009).

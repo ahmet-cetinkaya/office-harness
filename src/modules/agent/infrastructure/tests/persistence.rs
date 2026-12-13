@@ -706,6 +706,37 @@ fn a_temp_mark_survives_a_reopen_for_each_kind_of_creator() {
 }
 
 #[test]
+fn a_temp_objective_replaced_survives_a_reopen_and_a_plain_agent_is_not_found() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let first = open_office(&database);
+    let mut temp = agent_named(&first, "Ana", None);
+    temp.temp = Some(temp_mark(Actor::User));
+    let plain = agent_named(&first, "Ben", None);
+    first.agents.insert(&temp).expect("agent");
+    first.agents.insert(&plain).expect("agent");
+    let newer = Objective::new("fix the flaky test instead").expect("objective");
+
+    first
+        .agents
+        .update_temp_objective(temp.id, &newer)
+        .expect("replace");
+    let refused = first.agents.update_temp_objective(plain.id, &newer);
+    let unknown = first
+        .agents
+        .update_temp_objective(AgentId::generate(), &newer);
+    drop(first);
+
+    let second = open_office(&database);
+    let stored = second.agents.find(temp.id).expect("find").expect("agent");
+    assert_eq!(stored.temp.expect("temp").objective, newer);
+    assert!(matches!(refused, Err(PersistenceError::NotFound { .. })));
+    assert!(matches!(unknown, Err(PersistenceError::NotFound { .. })));
+    let untouched = second.agents.find(plain.id).expect("find").expect("agent");
+    assert_eq!(untouched.temp, None);
+}
+
+#[test]
 fn a_schedule_label_survives_a_reopen_on_the_temp_mark() {
     let folder = tempfile::tempdir().expect("folder");
     let database = database_in(&folder);

@@ -18,6 +18,9 @@ mod task_directives;
 #[path = "send_directive_withdraw.tests.rs"]
 mod withdraw_by_person;
 
+#[path = "send_directive_edit.tests.rs"]
+mod edit_by_person;
+
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()

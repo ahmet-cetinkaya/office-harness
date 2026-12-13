@@ -10,7 +10,7 @@ use super::*;
 /// How often the race between the person and the delivery runs.
 const RACE_ROUNDS: usize = 200;
 
-fn queued(harness: &Harness, family: &Family, texts: &[&str]) -> Vec<WaitingDirective> {
+pub(super) fn queued(harness: &Harness, family: &Family, texts: &[&str]) -> Vec<WaitingDirective> {
     harness.set_readiness(Readiness::Busy);
     for text in texts {
         send(harness, family, text);
@@ -185,12 +185,12 @@ fn a_report_is_recorded_once_by_the_person_with_its_own_entry() {
     assert_eq!(harness.failures(), Vec::<String>::new());
 }
 
-const RUN: i64 = 7;
-const SCHEDULED_TEXT: &str = "nightly check";
+pub(super) const RUN: i64 = 7;
+pub(super) const SCHEDULED_TEXT: &str = "nightly check";
 
 /// The handler of `harness` reports its scheduled outcomes to the returned
 /// fake.
-fn with_outcomes(mut harness: Harness) -> (Harness, Arc<RecordingOutcomes>) {
+pub(super) fn with_outcomes(mut harness: Harness) -> (Harness, Arc<RecordingOutcomes>) {
     let outcomes = Arc::new(RecordingOutcomes::default());
     harness.handler = harness.handler.with_scheduled_outcomes(outcomes.clone());
     (harness, outcomes)
@@ -198,7 +198,11 @@ fn with_outcomes(mut harness: Harness) -> (Harness, Arc<RecordingOutcomes>) {
 
 /// Queues the directive of a schedule run, or the objective of the temp that
 /// the run made, behind a busy target.
-fn queue_scheduled(harness: &Harness, family: &Family, objective: bool) -> WaitingDirective {
+pub(super) fn queue_scheduled(
+    harness: &Harness,
+    family: &Family,
+    objective: bool,
+) -> WaitingDirective {
     harness.set_readiness(Readiness::Busy);
     let directive = ScheduledDirective {
         schedule: ScheduleId::from_u128(90),

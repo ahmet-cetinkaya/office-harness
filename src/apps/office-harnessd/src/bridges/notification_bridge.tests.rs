@@ -147,6 +147,14 @@ impl AgentStore for BrokenStore {
         Ok(())
     }
 
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
     fn delete(&self, _id: AgentId) -> Result<(), PortError> {
         Ok(())
     }
@@ -202,6 +210,14 @@ impl AgentStore for OneAgent {
         &self,
         _id: AgentId,
         _task: Option<&agent_domain::value_objects::TaskText>,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
     ) -> Result<(), PortError> {
         Ok(())
     }

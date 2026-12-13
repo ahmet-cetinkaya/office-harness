@@ -103,7 +103,7 @@ fn by_id_and_name(task_id: &str, name: &str) -> TaskRequest {
     }
 }
 
-fn send_task(
+pub(super) fn send_task(
     harness: &Harness,
     family: &Family,
     request: &TaskRequest,
@@ -304,10 +304,10 @@ struct OpenCall {
 }
 
 /// One call of the submit-step hook: target, opened session, task text.
-type SubmittedCall = (AgentId, OpenedTaskSession, String);
+pub(super) type SubmittedCall = (AgentId, OpenedTaskSession, String);
 
 /// Answers the scripted openings in order, then refuses; keeps every call.
-struct ScriptedOpener {
+pub(super) struct ScriptedOpener {
     openings: Mutex<VecDeque<Opening>>,
     holding: Mutex<Result<bool, String>>,
     opens: Mutex<Vec<OpenCall>>,
@@ -340,7 +340,7 @@ impl ScriptedOpener {
         locked(&self.opens).clone()
     }
 
-    fn submitted(&self) -> Vec<SubmittedCall> {
+    pub(super) fn submitted(&self) -> Vec<SubmittedCall> {
         locked(&self.submitted).clone()
     }
 
@@ -384,7 +384,7 @@ impl TaskSessionOpener for ScriptedOpener {
 const TASK_TEXT: &str = "fix the login form";
 const STARTUP_INPUT: &str = "startup prompt\n\n";
 
-fn opened_session(family: &Family, input_before_task: &str) -> OpenedTaskSession {
+pub(super) fn opened_session(family: &Family, input_before_task: &str) -> OpenedTaskSession {
     OpenedTaskSession {
         task_session_id: "session-1".to_owned(),
         sender: family.lead,
@@ -393,7 +393,7 @@ fn opened_session(family: &Family, input_before_task: &str) -> OpenedTaskSession
     }
 }
 
-fn with_opener(
+pub(super) fn with_opener(
     harness: Harness,
     openings: Vec<Opening>,
 ) -> (Harness, Arc<RecordingRegistry>, Arc<ScriptedOpener>) {
@@ -404,7 +404,7 @@ fn with_opener(
 }
 
 /// One delivery round, a settle gap after the last one.
-fn round(harness: &Harness) {
+pub(super) fn round(harness: &Harness) {
     harness.clock.advance(SETTLE_AFTER_TYPING);
     harness.handler.deliver_waiting();
 }

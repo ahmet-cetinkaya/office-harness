@@ -23,7 +23,7 @@ use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
     PersonChange, Readiness, ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry,
-    TaskSessionOpener,
+    TaskSessionOpener, TempObjectives,
 };
 
 /// Why a target that does not run refuses a directive or a report: asleep
@@ -151,6 +151,7 @@ pub struct SendDirectiveHandler {
     scheduled_outcomes: Option<Arc<dyn ScheduledOutcomes>>,
     task_registry: Option<Arc<dyn TaskRegistry>>,
     task_opener: Option<Arc<dyn TaskSessionOpener>>,
+    temp_objectives: Option<Arc<dyn TempObjectives>>,
     /// Where each task directive at a queue head stands between its two
     /// steps, by delivery id (0052 D8).
     task_steps: Mutex<HashMap<String, TaskStep>>,
@@ -197,6 +198,7 @@ impl SendDirectiveHandler {
             scheduled_outcomes: None,
             task_registry: None,
             task_opener: None,
+            temp_objectives: None,
             task_steps: Mutex::default(),
             task_steps_closed: AtomicBool::new(false),
             person_changes: Mutex::new(()),
@@ -217,6 +219,14 @@ impl SendDirectiveHandler {
     #[must_use]
     pub fn with_task_opener(mut self, task_opener: Arc<dyn TaskSessionOpener>) -> Self {
         self.task_opener = Some(task_opener);
+        self
+    }
+
+    /// Keeps the stored objective of a temp in step with an edit of the entry
+    /// that holds it (0058/D8). Without it an edit changes the entry only.
+    #[must_use]
+    pub fn with_temp_objectives(mut self, temp_objectives: Arc<dyn TempObjectives>) -> Self {
+        self.temp_objectives = Some(temp_objectives);
         self
     }
 
@@ -723,6 +733,59 @@ impl SendDirectiveHandler {
                 .record_by_person(&entry, PersonChange::Withdrawn);
         }
         Ok(())
+    }
+
+    /// Replaces the text of the waiting entry `entry_id` of `version` for the
+    /// person (0058/D8) and answers the new version. The text is checked
+    /// before the queue lock is taken and its verdict is reported only after
+    /// the kind check, so the order of contracts section 4 holds. The office
+    /// types the new text only; the task line shows it after the submit
+    /// (PB-4). A temp objective is stored again, then the records follow. The
+    /// schedule of a scheduled entry keeps its own text.
+    ///
+    /// # Errors
+    /// The refusal of contracts section 4 that applies; nothing changes then.
+    pub fn edit_by_person(
+        &self,
+        target: AgentId,
+        entry_id: EntryId,
+        version: u32,
+        text: &str,
+    ) -> Result<u32, EntryRefusal> {
+        let text_check =
+            validate_directive_text(text).map_err(|error| EntryRefusal::invalid_text(&error));
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let edited = self
+            .queue
+            .replace_text_by_person(target, entry_id, version, text, text_check)?;
+        self.store_edited_objective(&edited.entry);
+        self.journal.record_by_person(
+            &edited.entry,
+            PersonChange::Edited {
+                old: edited.old_text,
+                new: edited.entry.text.clone(),
+            },
+        );
+        Ok(edited.entry.version)
+    }
+
+    /// Stores the new text of an edited temp objective, whoever queued it:
+    /// a person, the office, or a schedule run (0058/D8).
+    fn store_edited_objective(&self, entry: &WaitingDirective) {
+        let is_temp_objective = matches!(
+            entry.origin,
+            Origin::Objective { .. }
+                | Origin::Scheduled {
+                    objective: true,
+                    ..
+                }
+        );
+        if let (true, Some(temp_objectives)) = (is_temp_objective, &self.temp_objectives) {
+            temp_objectives.replace(entry.target, &entry.text);
+        }
     }
 
     /// Tells the schedule module that the person withdrew the directive of a

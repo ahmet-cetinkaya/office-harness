@@ -94,6 +94,7 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::TaskSessionReopened => ActionKind::TaskSessionReopened,
         AgentAction::TaskCutOff => ActionKind::TaskCutOff,
         AgentAction::EntryWithdrawn => ActionKind::EntryWithdrawn,
+        AgentAction::EntryEdited => ActionKind::EntryEdited,
     }
 }
 

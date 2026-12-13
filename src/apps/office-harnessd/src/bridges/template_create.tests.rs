@@ -1096,6 +1096,14 @@ impl AgentStore for UnreadableAgents {
     fn update_task(&self, id: AgentId, task: Option<&TaskText>) -> Result<(), PortError> {
         self.0.update_task(id, task)
     }
+
+    fn update_temp_objective(
+        &self,
+        id: AgentId,
+        objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        self.0.update_temp_objective(id, objective)
+    }
 }
 
 impl Office {

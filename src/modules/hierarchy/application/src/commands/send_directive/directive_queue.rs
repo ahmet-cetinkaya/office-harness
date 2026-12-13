@@ -4,7 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use hierarchy_domain::{EntryId, ReportKind};
+use hierarchy_domain::{EntryId, HierarchyError, ReportKind};
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 
 /// How many directives may wait for one target (0012/FR-004).
@@ -21,6 +21,10 @@ pub const WAIT_LIMIT: Duration = Duration::from_mins(10);
 /// status has left `waiting for input` for the previous one before the gate
 /// reads it again (0012/FR-001, plan D8).
 pub const SETTLE_AFTER_TYPING: Duration = Duration::from_secs(2);
+
+/// The rule of `EntryRefusal::Invalid` for a text past `DIRECTIVE_MAX_CHARS`,
+/// worded with the limit as the person reads it (contracts section 4).
+const TOO_LONG_RULE: &str = "the text is longer than 8,192 characters";
 
 /// Who put an entry in a queue. A schedule is no agent: its entry never
 /// names the target or an agent as the sender (0025/A11).
@@ -134,6 +138,12 @@ pub struct WaitingDirective {
 }
 
 impl WaitingDirective {
+    /// A report and an end notice share the report share and the one place
+    /// per sender, so the person can only withdraw them (0058/D8).
+    fn is_editable(&self) -> bool {
+        self.origin.report_text().is_none()
+    }
+
     fn is_report_of(&self, sender: Sender) -> bool {
         self.origin.report_text().is_some() && self.sender == sender
     }
@@ -175,7 +185,7 @@ impl WaitingDirective {
 /// Why the person's action on a waiting entry is refused (0058/FR-005). The
 /// queue decides it under its lock, so the refusal is true at the moment of
 /// the check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntryRefusal {
     /// The entry is being typed, or a task directive began its steps.
     TypingBegun,
@@ -183,18 +193,46 @@ pub enum EntryRefusal {
     LeftQueue,
     /// The id waits with another version.
     Changed,
+    /// A report or an end notice can only be withdrawn.
+    NotEditable,
+    /// The new text breaks a directive text rule; `rule` says which.
+    Invalid { rule: String },
 }
 
 impl EntryRefusal {
     /// The word that the wire carries for this refusal.
     #[must_use]
-    pub const fn code(self) -> &'static str {
+    pub const fn code(&self) -> &'static str {
         match self {
             Self::TypingBegun => "typing_begun",
             Self::LeftQueue => "left_queue",
             Self::Changed => "changed",
+            Self::NotEditable => "not_editable",
+            Self::Invalid { .. } => "invalid",
         }
     }
+
+    /// The refusal for a text that `validate_directive_text` rejected, with
+    /// the rule worded as contracts section 4 words it.
+    #[must_use]
+    pub fn invalid_text(error: &HierarchyError) -> Self {
+        let rule = match error {
+            HierarchyError::Empty { .. } => "the text is blank".to_owned(),
+            HierarchyError::TooLong { .. } => TOO_LONG_RULE.to_owned(),
+            HierarchyError::ControlCharacter { .. } => {
+                "the text has a control character".to_owned()
+            }
+            other => other.to_string(),
+        };
+        Self::Invalid { rule }
+    }
+}
+
+/// An entry after the person edited it, with the text it had before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditedEntry {
+    pub old_text: String,
+    pub entry: WaitingDirective,
 }
 
 /// Where a report may go in its parent's queue (0015/FR-010).
@@ -543,6 +581,43 @@ impl DirectiveQueue {
             .ok_or(EntryRefusal::LeftQueue)?;
         let index = queue.index_for_person(entry_id, version)?;
         queue.waiting.remove(index).ok_or(EntryRefusal::LeftQueue)
+    }
+
+    /// Replaces the text of the entry `entry_id` of `version` in `target`'s
+    /// queue for the person who edits it, and raises its version by 1, or says
+    /// why not (0058/D8). `text_check` is the verdict on the new text, reported
+    /// only after the kind check, so the order of contracts section 4 holds
+    /// while the pure check ran before the lock. A claimed head that is edited
+    /// is not typed: the claim's `take_head` finds another version.
+    ///
+    /// # Errors
+    /// The first refusal of contracts section 4 that applies; nothing changes
+    /// then.
+    pub fn replace_text_by_person(
+        &self,
+        target: AgentId,
+        entry_id: EntryId,
+        version: u32,
+        text: &str,
+        text_check: Result<(), EntryRefusal>,
+    ) -> Result<EditedEntry, EntryRefusal> {
+        let mut queues = self.locked();
+        let queue = queues
+            .by_target
+            .get_mut(&target)
+            .ok_or(EntryRefusal::LeftQueue)?;
+        let index = queue.index_for_person(entry_id, version)?;
+        let entry = &mut queue.waiting[index];
+        if !entry.is_editable() {
+            return Err(EntryRefusal::NotEditable);
+        }
+        text_check?;
+        let old_text = std::mem::replace(&mut entry.text, text.to_owned());
+        entry.version = entry.version.saturating_add(1);
+        Ok(EditedEntry {
+            old_text,
+            entry: entry.clone(),
+        })
     }
 
     /// Ends a claim after a delivery: the next one waits the settle gap. The

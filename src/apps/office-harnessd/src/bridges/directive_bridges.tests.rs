@@ -8,7 +8,13 @@ use agent_application::common::interfaces::{ActionRecorder, AgentStore};
 use agent_application::common::models::{AgentAction, AgentActionEntry};
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{AgentCommand, DisplayName, MachineId, TaskSource, TaskText};
+use agent_domain::value_objects::{
+    AgentCommand, DisplayName, MachineId, Objective, TaskSource, TaskText, TempMark,
+};
+use agent_infrastructure::persistence::{
+    AgentRepository, LEDGER_TABLE, PRE_MIGRATION_CHECKS, SCRIPTS, SharedConnection,
+};
+use agent_presentation::mappings::agent_json;
 use hierarchy_application::commands::send_directive::QueuedTask;
 use hierarchy_application::common::ports::{
     Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, Readiness, WaitCause,
@@ -69,6 +75,14 @@ impl AgentStore for OneAgent {
         &self,
         _id: AgentId,
         _task: Option<&agent_domain::value_objects::TaskText>,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
     ) -> Result<(), PortError> {
         Ok(())
     }
@@ -309,6 +323,17 @@ impl AgentStore for BrokenStore {
         &self,
         _id: AgentId,
         _task: Option<&agent_domain::value_objects::TaskText>,
+    ) -> Result<(), PortError> {
+        Err(PortError::Storage {
+            message: "the agent store cannot be written".to_owned(),
+            is_disk_failure: true,
+        })
+    }
+
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
     ) -> Result<(), PortError> {
         Err(PortError::Storage {
             message: "the agent store cannot be written".to_owned(),
@@ -764,6 +789,14 @@ impl AgentStore for TaskKeeper {
 
     fn update_task(&self, _id: AgentId, task: Option<&TaskText>) -> Result<(), PortError> {
         *locked(&self.0) = task.cloned();
+        Ok(())
+    }
+
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
         Ok(())
     }
 
@@ -1424,4 +1457,239 @@ fn a_withdrawn_text_keeps_its_characters_but_no_control_character_reaches_the_re
         withdrawn_detail(&entry),
         "withdrawn by the person: directive \"a\\u0007b\""
     );
+}
+
+fn edit_of(old: &str, new: &str) -> PersonChange {
+    PersonChange::Edited {
+        old: old.to_owned(),
+        new: new.to_owned(),
+    }
+}
+
+#[test]
+fn an_edit_is_written_for_each_target_under_the_person_with_both_texts() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+    let entry = entry_of(Origin::Directive, from_agent(), "please deploy now");
+
+    journal.record_by_person(&entry, edit_of("please deploy", "please deploy now"));
+
+    let entries = recorder.entries();
+    let written: Vec<_> = entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.agent_id,
+                entry.actor,
+                entry.action,
+                entry.failure.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        written,
+        [
+            (
+                AgentId::from_u128(SENDER),
+                Actor::User,
+                AgentAction::EntryEdited,
+                None
+            ),
+            (
+                AgentId::from_u128(TARGET),
+                Actor::User,
+                AgentAction::EntryEdited,
+                None
+            ),
+        ]
+    );
+    for entry in entries {
+        assert_eq!(
+            entry.detail.as_deref(),
+            Some("edited by the person: directive from \"please deploy\" to \"please deploy now\"")
+        );
+    }
+}
+
+#[test]
+fn an_edit_of_a_scheduled_entry_is_written_to_the_target_with_the_schedule_named() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+
+    for objective in [false, true] {
+        journal.record_by_person(&scheduled(objective), edit_of("old", "new"));
+    }
+
+    let written: Vec<_> = recorder
+        .entries()
+        .into_iter()
+        .map(|entry| (entry.agent_id, entry.actor, entry.detail.expect("detail")))
+        .collect();
+    let target = AgentId::from_u128(TARGET);
+    assert_eq!(
+        written,
+        [
+            (
+                target,
+                Actor::User,
+                "edited by the person: scheduled directive of schedule Nightly (01234567) from \"old\" to \"new\"".to_owned()
+            ),
+            (
+                target,
+                Actor::User,
+                "edited by the person: temp objective of schedule Nightly (01234567) from \"old\" to \"new\"".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn the_edit_detail_names_the_task_and_the_temp_objective() {
+    let task = entry_of(task_directive("T-9"), from_agent(), "fix it now");
+    let objective = entry_of(
+        Origin::Objective { by: Actor::User },
+        from_agent(),
+        "build it now",
+    );
+
+    assert_eq!(
+        edited_detail(&task, "fix it", "fix it now"),
+        "task T-9: edited by the person: task directive from \"fix it\" to \"fix it now\""
+    );
+    assert_eq!(
+        edited_detail(&objective, "build it", "build it now"),
+        "edited by the person: temp objective from \"build it\" to \"build it now\""
+    );
+}
+
+#[test]
+fn two_edited_texts_of_8192_characters_stay_whole_beside_the_longest_words() {
+    let old = "o".repeat(DIRECTIVE_MAX_CHARS);
+    let new = "n".repeat(DIRECTIVE_MAX_CHARS);
+    let mut scheduled_entry = scheduled(false);
+    scheduled_entry.sender_name = "n".repeat(SCHEDULE_NAME_MAX_CHARS);
+    let entries = [
+        entry_of(
+            task_directive(&"T".repeat(TASK_ID_MAX_CHARS)),
+            from_agent(),
+            &new,
+        ),
+        scheduled_entry,
+    ];
+
+    for entry in &entries {
+        let detail = edited_detail(entry, &old, &new);
+        assert!(
+            detail.contains(&old) && detail.contains(&new),
+            "a text is cut"
+        );
+        assert!(!detail.contains('…'));
+        let frame = detail.chars().count() - 2 * DIRECTIVE_MAX_CHARS;
+        assert!(frame <= PERSON_CHANGE_FRAME_MAX_CHARS, "{frame}");
+    }
+}
+
+#[test]
+fn an_edit_keeps_its_characters_but_no_control_character_reaches_the_record() {
+    let entry = entry_of(Origin::Directive, from_agent(), "a");
+
+    assert_eq!(
+        edited_detail(&entry, "a\u{7}b", "c"),
+        "edited by the person: directive from \"a\\u0007b\" to \"c\""
+    );
+}
+
+/// An office store in memory with one temp in it, and the bridge over it.
+struct TempOffice {
+    agents: Arc<AgentRepository>,
+    bridge: TempObjectiveBridge,
+    events: EventHub,
+    alerts: StorageAlerts,
+    temp: AgentId,
+    plain: AgentId,
+}
+
+impl TempOffice {
+    fn new() -> Self {
+        let mut connection = rusqlite::Connection::open_in_memory().expect("database");
+        crate::bootstrap::run_migrations(
+            &mut connection,
+            LEDGER_TABLE,
+            SCRIPTS,
+            PRE_MIGRATION_CHECKS,
+        )
+        .expect("agent tables");
+        connection
+            .execute_batch("PRAGMA foreign_keys = OFF")
+            .expect("pragma");
+        let agents = Arc::new(AgentRepository::new(SharedConnection::new(connection)));
+        let mut temp = agent_with_status(AgentId::generate(), "Temp", AgentStatus::Stopped);
+        temp.temp = Some(TempMark {
+            objective: Objective::new("build it").expect("objective"),
+            creator: Actor::User,
+            creator_label: None,
+            creator_maker: None,
+        });
+        let plain = agent_with_status(AgentId::generate(), "Plain", AgentStatus::Stopped);
+        for agent in [&temp, &plain] {
+            AgentStore::insert(agents.as_ref(), agent).expect("agent");
+        }
+        let events = EventHub::new();
+        let alerts = StorageAlerts::new(test_log());
+        Self {
+            bridge: TempObjectiveBridge::new(agents.clone(), events.clone(), alerts.clone()),
+            agents,
+            events,
+            alerts,
+            temp: temp.id,
+            plain: plain.id,
+        }
+    }
+
+    /// The objective that the temps view shows for `id`, as `temp.list` maps
+    /// the stored agent.
+    fn objective_in_temps_view(&self, id: AgentId) -> Option<String> {
+        let agents = AgentStore::list(self.agents.as_ref()).expect("agents");
+        let agent = agents.iter().find(|agent| agent.id == id)?;
+        agent_json(agent)["temp"]["objective"]
+            .as_str()
+            .map(str::to_owned)
+    }
+}
+
+#[test]
+fn a_replaced_objective_shows_in_the_temps_view_and_publishes_agent_changed() {
+    let office = TempOffice::new();
+    let mut subscriber = office.events.subscribe();
+
+    office.bridge.replace(office.temp, "build it better");
+
+    assert_eq!(
+        office.objective_in_temps_view(office.temp).as_deref(),
+        Some("build it better")
+    );
+    let frame: serde_json::Value =
+        serde_json::from_str(&subscriber.try_recv().expect("event")).expect("json");
+    assert_eq!(frame["type"], "agent.changed");
+    assert_eq!(frame["agent"]["id"], office.temp.to_string());
+    assert_eq!(frame["agent"]["temp"]["objective"], "build it better");
+}
+
+#[test]
+fn a_replaced_objective_of_an_agent_that_is_no_temp_is_an_alert_and_publishes_nothing() {
+    let office = TempOffice::new();
+    let mut subscriber = office.events.subscribe();
+    let mut alert_feed = office.alerts.subscribe();
+
+    office.bridge.replace(office.plain, "build it better");
+
+    assert!(subscriber.try_recv().is_err());
+    assert!(
+        alert_feed
+            .try_recv()
+            .expect("alert")
+            .message
+            .contains("the temp objective failed")
+    );
+    assert_eq!(office.objective_in_temps_view(office.plain), None);
 }
