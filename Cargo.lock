@@ -464,11 +464,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "backup-application"
+version = "0.1.0"
+dependencies = [
+ "backup-domain",
+ "icu_normalizer",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "backup-domain"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "backup-infrastructure"
+version = "0.1.0"
+dependencies = [
+ "backup-application",
 ]
 
 [[package]]

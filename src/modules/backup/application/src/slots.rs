@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How long a slot holds its file before it ends (OD-12).
+pub const SLOT_LIFETIME: Duration = Duration::from_mins(10);
+
+/// A monotonic clock, so that a test moves time without sleeping.
+pub trait SlotClock: Send + Sync {
+    /// Time since an origin of the clock's own; never goes back.
+    fn elapsed(&self) -> Duration;
+}
+
+struct Slot<T> {
+    id: String,
+    value: T,
+    stored_at: Duration,
+}
+
+/// Holds at most one value. A next `put` replaces it, and it ends
+/// `SLOT_LIFETIME` after it was put.
+pub struct SlotHolder<T> {
+    clock: Arc<dyn SlotClock>,
+    id_prefix: &'static str,
+    ids_made: u64,
+    slot: Option<Slot<T>>,
+}
+
+impl<T> SlotHolder<T> {
+    #[must_use]
+    pub fn new(clock: Arc<dyn SlotClock>, id_prefix: &'static str) -> Self {
+        Self {
+            clock,
+            id_prefix,
+            ids_made: 0,
+            slot: None,
+        }
+    }
+
+    /// Stores `value` in place of any earlier one and answers its new id.
+    pub fn put(&mut self, value: T) -> String {
+        self.ids_made += 1;
+        let id = format!("{}-{}", self.id_prefix, self.ids_made);
+        self.slot = Some(Slot {
+            id: id.clone(),
+            value,
+            stored_at: self.clock.elapsed(),
+        });
+        id
+    }
+
+    /// The value under `id`, or `None` when the id is not the slot's or the
+    /// slot has ended.
+    pub fn get(&mut self, id: &str) -> Option<&T> {
+        self.end_when_expired();
+        self.slot
+            .as_ref()
+            .filter(|slot| slot.id == id)
+            .map(|slot| &slot.value)
+    }
+
+    /// Ends the slot when `id` is its id.
+    pub fn remove(&mut self, id: &str) {
+        if self.slot.as_ref().is_some_and(|slot| slot.id == id) {
+            self.slot = None;
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.slot = None;
+    }
+
+    fn end_when_expired(&mut self) {
+        let now = self.clock.elapsed();
+        if self
+            .slot
+            .as_ref()
+            .is_some_and(|slot| now.saturating_sub(slot.stored_at) >= SLOT_LIFETIME)
+        {
+            self.slot = None;
+        }
+    }
+}
+
+/// What the import slot holds. T8 and T9 add the parsed records, the preview
+/// text, and the result text.
+pub enum ImportSlotContent {
+    Uploaded(Vec<u8>),
+}
+
+pub type ImportSlot = SlotHolder<ImportSlotContent>;
+
+#[cfg(test)]
+#[path = "slots.tests.rs"]
+pub(crate) mod tests;

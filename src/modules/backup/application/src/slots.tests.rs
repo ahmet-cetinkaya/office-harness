@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::sync::Mutex;
+
+use super::*;
+
+pub struct FakeClock {
+    now: Mutex<Duration>,
+}
+
+impl FakeClock {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            now: Mutex::new(Duration::ZERO),
+        })
+    }
+
+    pub fn advance(&self, by: Duration) {
+        *self.now.lock().unwrap() += by;
+    }
+}
+
+impl SlotClock for FakeClock {
+    fn elapsed(&self) -> Duration {
+        *self.now.lock().unwrap()
+    }
+}
+
+#[test]
+fn a_slot_holds_its_value_until_the_lifetime_is_over() {
+    let clock = FakeClock::new();
+    let mut holder = SlotHolder::new(clock.clone(), "slot");
+    let id = holder.put(7);
+    clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_millis(1)));
+    assert_eq!(holder.get(&id), Some(&7));
+}
+
+#[test]
+fn a_slot_ends_after_the_lifetime() {
+    let clock = FakeClock::new();
+    let mut holder = SlotHolder::new(clock.clone(), "slot");
+    let id = holder.put(7);
+    clock.advance(SLOT_LIFETIME);
+    assert_eq!(holder.get(&id), None);
+}
+
+#[test]
+fn a_next_put_replaces_the_slot() {
+    let mut holder = SlotHolder::new(FakeClock::new(), "slot");
+    let first = holder.put(1);
+    let second = holder.put(2);
+    assert_ne!(first, second);
+    assert_eq!(holder.get(&first), None);
+    assert_eq!(holder.get(&second), Some(&2));
+}
+
+#[test]
+fn remove_of_another_id_keeps_the_slot() {
+    let mut holder = SlotHolder::new(FakeClock::new(), "slot");
+    let id = holder.put(1);
+    holder.remove("slot-99");
+    assert_eq!(holder.get(&id), Some(&1));
+    holder.remove(&id);
+    assert_eq!(holder.get(&id), None);
+}
