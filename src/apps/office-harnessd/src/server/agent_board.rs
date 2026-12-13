@@ -97,8 +97,8 @@ pub(super) async fn answer_board_request(
     let requester = Requester::Agent {
         name: caller.map_or_default(|caller| caller.name),
     };
-    if let Some(reason) = archived_assignee_refusal(state, &request).await {
-        return refuse(state, caller_id, &request, reason);
+    if let Some(refusal) = archived_assignee_refusal(state, caller_id, &request).await {
+        return refusal;
     }
     if is_read {
         run_read(state, caller_id, request, requester, &rows).await
@@ -107,19 +107,27 @@ pub(super) async fn answer_board_request(
     }
 }
 
-/// The reason for a card that an agent assigns to an archived agent (0044/FR-004).
-/// The card keeps a link that the person or an archive left, so only a request
-/// that sets the assignee is checked.
-async fn archived_assignee_refusal(state: &ServerState, request: &Request) -> Option<String> {
+/// The refusal of a card that an agent assigns to an archived agent
+/// (0044/FR-004). The card keeps a link that the person or an archive left,
+/// so only a request that sets the assignee is checked. A read that fails
+/// refuses the request: an archived agent must not take a card on a guess.
+async fn archived_assignee_refusal(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Option<Response> {
     let assignee = request
         .fields
         .get("assignee_id")
         .and_then(Value::as_str)
         .and_then(AgentId::from_uuid_text)?;
     let guard = state.archive_guard.clone();
-    // A failed read leaves the request to the board, which checks the link.
-    let archived = spawn_blocking(move || guard.is_archived(assignee)).await;
-    matches!(archived, Ok(Ok(true))).then(|| archived_reason(assignee))
+    match spawn_blocking(move || guard.is_archived(assignee)).await {
+        Ok(Ok(false)) => None,
+        Ok(Ok(true)) => Some(refuse(state, caller, request, archived_reason(assignee))),
+        Ok(Err(error)) => Some(unreadable(state, caller, request, &error)),
+        Err(error) => Some(unreadable(state, caller, request, &error.to_string())),
+    }
 }
 
 async fn run_read(
