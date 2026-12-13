@@ -13,12 +13,12 @@ mod support;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use agent_infrastructure::services::find_program;
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
+use support::git_repo::{commit_all, decoded, git};
 use support::office_client::{Client, Office, error_text, wait_for};
 use tempfile::TempDir;
 
@@ -34,7 +34,6 @@ const LIST_LIMIT: Duration = Duration::from_secs(2);
 const READ_LIMIT: Duration = Duration::from_secs(2);
 const CHANGES_LIMIT: Duration = Duration::from_secs(5);
 const MAX_CONTENT_BYTES: usize = 524_288;
-const BASE64_ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// An office whose login `PATH` finds the real git, an agent whose working
 /// folder is a repository with `a.txt` and `sub/b.txt`, and a folder
@@ -121,60 +120,6 @@ impl Fixture {
             .trim()
             .to_owned()
     }
-}
-
-fn git(folder: &Path, arguments: &[&str]) -> String {
-    let home = folder.parent().expect("parent").join("home");
-    fs::create_dir_all(&home).expect("home");
-    let output = Command::new("git")
-        .args([
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.com",
-            "-C",
-        ])
-        .arg(folder)
-        .args(arguments)
-        .env("HOME", &home)
-        .env("XDG_CONFIG_HOME", &home)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .expect("git runs");
-    assert!(
-        output.status.success(),
-        "git {arguments:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
-fn commit_all(folder: &Path, message: &str) {
-    git(folder, &["add", "--all"]);
-    git(folder, &["commit", "--quiet", "-m", message]);
-}
-
-/// The bytes of a `content_base64` field.
-fn decoded(content_base64: &Value) -> Vec<u8> {
-    let text = content_base64.as_str().expect("base64 text");
-    let mut bytes = Vec::new();
-    let mut packed = 0_u32;
-    let mut bits = 0;
-    for character in text.bytes().take_while(|character| *character != b'=') {
-        let value = BASE64_ALPHABET
-            .iter()
-            .position(|candidate| *candidate == character)
-            .expect("a base64 character");
-        packed = (packed << 6) | u32::try_from(value).expect("small");
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            bytes.push(u8::try_from((packed >> bits) & 0xff).expect("a byte"));
-        }
-    }
-    bytes
 }
 
 fn text_of(result: &Value) -> String {
