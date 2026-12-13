@@ -232,6 +232,13 @@ impl SessionTracking for CodexTracking {
             }
         });
     }
+
+    // `begin` runs when the terminal opens, but a task is submitted later,
+    // and another agent of this folder may write its first file in between.
+    // Codex writes ours at the submit, so the files of this moment are not.
+    fn forget_earlier_sessions(&mut self) {
+        self.known_files = session_files(&self.sessions_folder).into_iter().collect();
+    }
 }
 
 struct SessionMeta {
@@ -266,7 +273,7 @@ fn collect_session_files(folder: &Path, depth: usize, files: &mut Vec<PathBuf>) 
     }
 }
 
-fn is_session_file(path: &Path) -> bool {
+pub(super) fn is_session_file(path: &Path) -> bool {
     let named_like_a_session = path
         .file_name()
         .and_then(|name| name.to_str())

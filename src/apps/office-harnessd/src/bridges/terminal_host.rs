@@ -127,18 +127,11 @@ fn failed(error: &dyn std::fmt::Display) -> TerminalHostError {
 
 impl TerminalHost for TerminalHostBridge {
     fn prepare(&self, request: &PrepareLaunch) -> Result<PreparedLaunch, TerminalHostError> {
-        // A new session gets a new credential, so the one of an earlier
-        // session never works again. The credential is in this session's
-        // environment and nowhere else.
-        let credential = self
-            .calls
-            .issue(request.agent_id, &request.session_id.to_string())
-            .map_err(|error| failed(&error))?;
+        // The call credential is issued at the spawn (`start`), not here: a
+        // launch that is prepared and then dropped must leave the running
+        // session's credential in force, and the helper processes that run
+        // in the prepared place never get it.
         let mut additions = request.environment_additions.clone();
-        additions.push((
-            AGENT_TOKEN_VARIABLE.to_owned(),
-            format!("{}:{}", request.agent_id, credential.token.expose_secret()),
-        ));
         additions.push((
             CLI_VARIABLE.to_owned(),
             self.call_helper.server_binary.clone(),
@@ -154,10 +147,6 @@ impl TerminalHost for TerminalHostBridge {
                 working_folder: request.working_folder.clone(),
                 additions,
             })
-            .inspect_err(|_| {
-                self.calls
-                    .revoke_session(request.agent_id, &request.session_id.to_string());
-            })
             .map_err(|error| failed(&error))?;
         let program = prepared.program.to_string_lossy().into_owned();
         let hooks = self.hook_files.plan(
@@ -166,12 +155,17 @@ impl TerminalHost for TerminalHostBridge {
             &program,
             &prepared.environment,
         );
+        let takes_name_option = request.wants_name_option
+            && self
+                .hook_files
+                .takes_name_option(&program, &prepared.environment);
         Ok(PreparedLaunch {
             is_batch_script: is_batch_script(&program),
             program,
             environment: prepared.environment,
             hook_arguments: hooks.arguments,
             hook_note: Some(hooks.note),
+            takes_name_option,
         })
     }
 
@@ -208,7 +202,11 @@ impl TerminalHost for TerminalHostBridge {
             .typed_input
             .as_ref()
             .map(|_| self.events.subscribe());
-        let hooks = self.activate_hooks(request);
+        let mut hooks = self.activate_hooks(request);
+        if let Err(error) = self.add_call_credential(request, &mut hooks.environment) {
+            self.hook_files.end(request.agent_id);
+            return Err(error);
+        }
         self.launcher
             .spawn_prepared(SpawnRequest {
                 agent_id: request.agent_id,
@@ -275,6 +273,26 @@ struct SpawnHooks {
 }
 
 impl TerminalHostBridge {
+    /// Issues the session's call credential right before the spawn and puts
+    /// it in the spawn environment only. A new session gets a new
+    /// credential, so the one of an earlier session never works again.
+    fn add_call_credential(
+        &self,
+        request: &StartTerminal,
+        environment: &mut Vec<(String, String)>,
+    ) -> Result<(), TerminalHostError> {
+        let credential = self
+            .calls
+            .issue(request.agent_id, &request.session_id.to_string())
+            .map_err(|error| failed(&error))?;
+        environment.retain(|(name, _)| name != AGENT_TOKEN_VARIABLE);
+        environment.push((
+            AGENT_TOKEN_VARIABLE.to_owned(),
+            format!("{}:{}", request.agent_id, credential.token.expose_secret()),
+        ));
+        Ok(())
+    }
+
     /// Makes the file and the secret right before the spawn. A session whose
     /// file cannot be made runs without the option that names it.
     fn activate_hooks(&self, request: &StartTerminal) -> SpawnHooks {

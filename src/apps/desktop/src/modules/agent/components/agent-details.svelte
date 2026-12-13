@@ -12,6 +12,7 @@
     type SleepController,
   } from "../../sleep";
   import { isActive, statusSourceText, type Agent } from "../models/agent";
+  import { taskLabel } from "../models/task-text";
   import {
     confirmationText,
     needsConfirmation,
@@ -146,7 +147,12 @@
         <dd class="break-all">{agent.worktree.folder}</dd>
       {/if}
     </dl>
-    <TaskEditor task={agent.task ?? null} {isBusy} onsave={onsavetask} />
+    <TaskEditor
+      task={agent.task ?? null}
+      label={taskLabel(agent)}
+      {isBusy}
+      onsave={onsavetask}
+    />
     {#if statusDetail !== null}
       <p class="rounded-md border border-hair bg-s1 p-3 text-ui text-fg">
         <strong>Last message:</strong>

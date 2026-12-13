@@ -69,6 +69,7 @@ fn a_continue_passes_a_stored_id_of_the_older_shape_unchanged() {
         flags: &[],
         startup_prompt: None,
         proposed_cli_session_id: SESSION_UUID,
+        session_name: None,
     };
     let older_id = "ses_c54938ebc04e4ff7bd9c06f1c9375f91";
 
@@ -86,6 +87,7 @@ fn a_continue_after_a_restart_reuses_the_id_recorded_at_the_first_start() {
         flags: &[],
         startup_prompt: None,
         proposed_cli_session_id: SESSION_UUID,
+        session_name: None,
     };
     let recorded = OpencodeAdapter
         .new_session(&first_start)
@@ -95,6 +97,7 @@ fn a_continue_after_a_restart_reuses_the_id_recorded_at_the_first_start() {
     // The later start brings a new proposed id and a later clock reading.
     let later_start = SessionPlan {
         proposed_cli_session_id: "0a7d9c21-1b3e-4f60-8a52-3d94e7c0b6f8",
+        session_name: None,
         ..first_start
     };
     let command = OpencodeAdapter

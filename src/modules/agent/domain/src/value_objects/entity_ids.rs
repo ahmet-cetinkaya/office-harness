@@ -59,6 +59,8 @@ macro_rules! uuid_identifier {
 uuid_identifier!(MachineId, "machine id");
 uuid_identifier!(SessionId, "session id");
 uuid_identifier!(FinishedTempId, "finished temp id");
+uuid_identifier!(TaskSessionId, "task session id");
+uuid_identifier!(TaskDeliveryId, "task delivery id");
 
 #[cfg(test)]
 #[path = "entity_ids.tests.rs"]

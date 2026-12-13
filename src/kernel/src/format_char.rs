@@ -43,6 +43,21 @@ pub fn is_format_char(character: char) -> bool {
         .any(|&(first, last)| (first..=last).contains(&character))
 }
 
+/// The characters besides the controls that end a line of text.
+const LINE_SEPARATOR: char = '\u{2028}';
+const PARAGRAPH_SEPARATOR: char = '\u{2029}';
+
+/// True for a character that a name on one line may not hold: a control
+/// character, a format character, or a line or paragraph separator. A task
+/// name and the project part of a session name share this rule (0052/FR-001,
+/// FR-003).
+#[must_use]
+pub fn is_forbidden_in_one_line_name(character: char) -> bool {
+    character.is_control()
+        || is_format_char(character)
+        || matches!(character, LINE_SEPARATOR | PARAGRAPH_SEPARATOR)
+}
+
 #[cfg(test)]
 #[path = "format_char.tests.rs"]
 mod tests;

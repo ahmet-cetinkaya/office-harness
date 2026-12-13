@@ -11,11 +11,14 @@ mod finished_temp_store;
 mod process_probe;
 mod project_store;
 mod project_teams;
+mod session_presence;
 mod session_process_store;
 mod session_store;
+mod session_titler;
 mod settings_store;
 mod sleep_gate;
 mod status_command_runner;
+mod task_store;
 mod terminal_host;
 mod worktree_manager;
 
@@ -30,11 +33,14 @@ pub use finished_temp_store::FinishedTempStore;
 pub use process_probe::ProcessProbe;
 pub use project_store::ProjectStore;
 pub use project_teams::{LateProjectTeams, ProjectTeams};
+pub use session_presence::{Presence, PresenceQuery, SessionPresence};
 pub use session_process_store::SessionProcessStore;
 pub use session_store::SessionStore;
+pub use session_titler::{SessionTitler, TitleQuery};
 pub use settings_store::SettingsStore;
 pub use sleep_gate::SleepGate;
 pub use status_command_runner::StatusCommandRunner;
+pub use task_store::TaskStore;
 pub use terminal_host::TerminalHost;
 pub use worktree_manager::{
     CreatedWorktree, DEPENDENCY_LINKS_SUPPORTED, WorktreeCreate, WorktreeError, WorktreeInfo,

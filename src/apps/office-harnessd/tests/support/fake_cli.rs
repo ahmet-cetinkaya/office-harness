@@ -21,6 +21,9 @@ use office_harnessd::bridges::SignInWatchTiming;
 use tempfile::TempDir;
 
 #[cfg(unix)]
+use super::office_client::recording_body;
+
+#[cfg(unix)]
 const MARKER: &str = "__OFFICE_HARNESS_ENVIRONMENT__";
 #[cfg(unix)]
 const SHELL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -211,6 +214,23 @@ impl FakeClis {
         fs::write(&path, lines.join("\r\n")).expect("write script");
     }
 
+    /// Adds the fake CLI of `shape` under its program name, with a store of
+    /// sessions in the fake home (see `session_store_body`).
+    #[cfg(unix)]
+    pub fn add_session_cli(&self, shape: CliShape, records: &Path) {
+        self.add(shape.program(), &session_store_body(shape, records));
+    }
+
+    /// Removes the stored session `cli_session_id` from every fake store, as
+    /// a person deletes a session in the CLI.
+    #[cfg(unix)]
+    pub fn delete_session(&self, cli_session_id: &str) {
+        let [_, data, _, _] = self.xdg_folders();
+        for folder in [self.home_folder(), data] {
+            delete_files_named_with(&folder, cli_session_id);
+        }
+    }
+
     /// A server environment that holds only an `AppImage` variable, and a
     /// login environment whose `PATH` is the tool folder alone.
     #[must_use]
@@ -290,9 +310,144 @@ impl FakeClis {
 }
 
 #[cfg(unix)]
+fn delete_files_named_with(folder: &Path, text: &str) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            delete_files_named_with(&path, text);
+        } else if entry.file_name().to_string_lossy().contains(text) {
+            fs::remove_file(&path).expect("delete the stored session");
+        }
+    }
+}
+
+#[cfg(unix)]
 fn write_executable(path: &Path, script: &str) {
     fs::write(path, script).expect("write script");
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("make executable");
+}
+
+/// The adapter shape of a fake CLI that keeps sessions: the program's name
+/// picks the office's adapter, and the shape picks what the fake stores, so
+/// that the office's presence check can find a session or miss it (0052).
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CliShape {
+    Claude,
+    Codex,
+    Gemini,
+    Opencode,
+}
+
+#[cfg(unix)]
+impl CliShape {
+    #[must_use]
+    pub fn program(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Gemini => "gemini",
+            Self::Opencode => "opencode",
+        }
+    }
+
+    /// The shell pattern of the options whose next argument is the session
+    /// id of the start. `codex` continues with the `resume` subcommand.
+    fn id_options(self) -> &'static str {
+        match self {
+            Self::Claude | Self::Gemini => "--session-id|--resume",
+            Self::Codex => "resume",
+            Self::Opencode => "--session",
+        }
+    }
+
+    /// The shell lines that store the session as the real CLI does, where
+    /// the office's presence check looks. The real CLIs store a session only
+    /// at its first submitted input. `$id` is the id of the start; the
+    /// lines of `codex` choose it for a new session, and `opencode` creates
+    /// an unknown id of a continue.
+    fn store_lines(self) -> &'static str {
+        match self {
+            Self::Claude => concat!(
+                "d=\"$HOME/.claude/projects/fake-project\"; mkdir -p \"$d\"\n",
+                ": > \"$d/$id.jsonl\"\n",
+            ),
+            Self::Codex => concat!(
+                "if [ -z \"$id\" ]; then\n",
+                "id=$(printf '00000000-0000-0000-0000-%012d' $$)\n",
+                "d=\"$HOME/.codex/sessions/2026/12/12\"; mkdir -p \"$d\"\n",
+                "printf '{\"type\":\"session_meta\",\"payload\":{\"id\":\"%s\",\"cwd\":\"%s\"}}\\n' \"$id\" \"$PWD\" > \"$d/rollout-2026-12-12T00-00-00-$id.jsonl\"\n",
+                "fi\n",
+            ),
+            Self::Gemini => concat!(
+                "d=\"$HOME/.gemini/tmp/fake-project/chats\"; mkdir -p \"$d\"\n",
+                "printf '{\"sessionId\":\"%s\"}\\n' \"$id\" > \"$d/session-$id.jsonl\"\n",
+            ),
+            Self::Opencode => concat!(
+                "d=\"$XDG_DATA_HOME/opencode-sessions\"; mkdir -p \"$d\"\n",
+                ": > \"$d/$id\"\n",
+            ),
+        }
+    }
+
+    /// The own commands of `opencode` that the office runs besides the TUI:
+    /// `session export <id>` ends with 1 for an unknown id, `session list`
+    /// lists the stored ids with their titles, and `api` sets the title of a
+    /// stored session; as in `opencode` 2.2.5, a session that had no input yet
+    /// is not stored, so `api` answers that it was not found.
+    fn own_command_lines(self) -> &'static str {
+        match self {
+            Self::Opencode => concat!(
+                "d=\"$XDG_DATA_HOME/opencode-sessions\"\n",
+                "if [ \"$1\" = session ] && [ \"$2\" = export ]; then\n",
+                "for last; do :; done\n",
+                "[ -e \"$d/$last\" ] && exit 0\n",
+                "echo \"Session not found: $last\" >&2; exit 1\n",
+                "fi\n",
+                "if [ \"$1\" = session ] && [ \"$2\" = list ]; then\n",
+                "printf '['; separator=''\n",
+                "for file in \"$d\"/*; do [ -e \"$file\" ] || continue\n",
+                "printf '%s{\"id\":\"%s\",\"title\":\"%s\"}' \"$separator\" \"${file##*/}\" \"$(cat \"$file\")\"; separator=','\n",
+                "done\n",
+                "printf ']\\n'; exit 0\n",
+                "fi\n",
+                "if [ \"$1\" = api ]; then\n",
+                "[ -e \"$d/${3##*/}\" ] || { echo \"Session not found: ${3##*/}\" >&2; exit 1; }\n",
+                "title=\"${5#*:\\\"}\"; printf '%s' \"${title%\\\"*}\" > \"$d/${3##*/}\"; exit 0\n",
+                "fi\n",
+            ),
+            _ => "",
+        }
+    }
+}
+
+/// The terminal mode of a fake CLI that keeps sessions: it reads each byte
+/// as it comes and sees Enter as byte 13, as `stty raw` does, but it keeps
+/// the output processing, so the echo of a pasted empty line returns to the
+/// first column as a real input box does.
+#[cfg(unix)]
+const SESSION_CLI_TERMINAL: &str = "stty -icanon -icrnl -echoctl min 1 echo";
+
+/// The script body of a fake CLI that keeps sessions. Each start writes its
+/// arguments, `typed-<pid>` (every byte its terminal received), and, once
+/// the first input was submitted (Enter, byte 13), the session in the
+/// shape's store and the id of the start in `id-<pid>`. The terminal reader
+/// runs in the background on a copy of standard input, because `dash` gives
+/// a background job `/dev/null` as its input before `<&0` applies.
+#[cfg(unix)]
+#[must_use]
+pub fn session_store_body(shape: CliShape, records: &Path) -> String {
+    let folder = records.display();
+    let export = shape.own_command_lines();
+    let options = shape.id_options();
+    let store = shape.store_lines();
+    let record = recording_body(
+        records,
+        &format!(
+            "id=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\necho ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\nuntil grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\nwait\n"
+        ),
+    );
+    format!("{export}{record}")
 }
 
 /// A script body that prints `text` and then keeps the CLI alive for the

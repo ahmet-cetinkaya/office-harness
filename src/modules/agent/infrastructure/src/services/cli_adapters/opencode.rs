@@ -3,7 +3,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agent_application::common::interfaces::CliAdapter;
-use agent_application::common::models::{SessionCommand, SessionPlan};
+use agent_application::common::models::{SessionCommand, SessionNaming, SessionPlan};
 
 use super::command_builder::{continue_command, new_session_command};
 
@@ -48,6 +48,12 @@ impl CliAdapter for OpencodeAdapter {
         cli_session_id: &str,
     ) -> Option<SessionCommand> {
         Some(continue_command(plan, &["--session", cli_session_id]))
+    }
+
+    /// The title is set through the CLI's own server after the first submit
+    /// (0052 D11, A2).
+    fn session_naming(&self) -> SessionNaming {
+        SessionNaming::ServerTitle
     }
 }
 

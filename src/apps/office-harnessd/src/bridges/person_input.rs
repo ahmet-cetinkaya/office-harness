@@ -131,6 +131,27 @@ impl PersonInput {
             .pending_office_text = Some(run);
     }
 
+    /// The office pressed Enter in `run`: the office text that waited at the
+    /// input line went with it, so it holds nothing more (0052 D5).
+    pub fn office_text_submitted(&self, agent_id: AgentId, run: RunId) {
+        if let Some(terminal) = self.locked().get_mut(&agent_id)
+            && terminal.pending_office_text == Some(run)
+        {
+            terminal.pending_office_text = None;
+        }
+    }
+
+    /// True when, since the agent's session started, no person's input
+    /// reached its terminal and the office typed no directive into it. Office
+    /// text that waits there (the startup prompt) is not input: a task joins
+    /// it (0052 D5).
+    #[must_use]
+    pub fn had_no_input(&self, agent_id: AgentId) -> bool {
+        self.locked().get(&agent_id).is_none_or(|terminal| {
+            terminal.last_input.is_none() && terminal.last_directive.is_none()
+        })
+    }
+
     /// True while a person typed within the pause, their typed text waits
     /// unsent, or office text waits for them in the agent's current run.
     /// Office text from an older run is ignored.

@@ -34,6 +34,16 @@ pub enum AgentAction {
     /// The person, or a CEO or team lead agent for its subtree, changed the
     /// name, command, folder, or project of an agent (0037).
     DefinitionChange,
+    /// The office opened a task session for a task directive (0052 D12).
+    TaskSessionOpened,
+    /// The office named a task session in its CLI (0052 D12).
+    TaskSessionNamed,
+    /// The office kept a task session's name in the office only, not in its CLI (0052 D12).
+    TaskNameInOffice,
+    /// The office reopened the CLI session of an earlier task (0052 D12).
+    TaskSessionReopened,
+    /// A crash cut off the steps of a task before they ended (0052 D12).
+    TaskCutOff,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

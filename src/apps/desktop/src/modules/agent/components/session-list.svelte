@@ -3,7 +3,14 @@
   import Button from "$shared/ui/button.svelte";
   import { formatTimestamp } from "$shared/utils";
   import type { Session } from "../models/agent";
-  import { sessionResultText } from "../models/session-end";
+  import {
+    CANNOT_BE_REOPENED,
+    offersContinue,
+    sessionAccessibleName,
+    sessionLabel,
+    sessionStates,
+    sessionTimesText,
+  } from "../models/session-line";
 
   interface Props {
     sessions: Session[];
@@ -15,11 +22,35 @@
 
   const NO_REASON = "The CLI cannot continue this session.";
 
-  function endText(session: Session): string {
-    if (session.ended_at === null) return "Running";
-    const result = sessionResultText(session.exit_result);
-    return `Ended ${formatTimestamp(session.ended_at)}, result ${result}`;
+  let list = $state<HTMLUListElement | null>(null);
+  let continuedKey: string | null = null;
+  let wasBusy = false;
+
+  // A reopen makes a new newest run, so a task session's line keeps its key
+  // by the task, not by the run id.
+  function lineKey(session: Session): string {
+    return session.task_id ?? session.id;
   }
+
+  function continueSession(session: Session): void {
+    continuedKey = lineKey(session);
+    oncontinue(session.id);
+  }
+
+  // The button is disabled while the request runs, which drops its focus.
+  // When the list is ready again, the focus returns to the line that the
+  // person acted on, or to the list when that line is gone.
+  $effect(() => {
+    const finishedBusy = wasBusy && !isBusy;
+    wasBusy = isBusy;
+    if (!finishedBusy || continuedKey === null || list === null) return;
+    const line = list.querySelector<HTMLElement>(
+      `[data-line-key="${continuedKey}"]`,
+    );
+    continuedKey = null;
+    if (document.activeElement !== document.body) return;
+    (line?.querySelector("button") ?? line ?? list).focus();
+  });
 </script>
 
 <section aria-labelledby="sessions-heading" class="flex flex-col gap-2">
@@ -29,22 +60,35 @@
   {#if sessions.length === 0}
     <p class="text-ui text-mut">This agent has not run yet.</p>
   {:else}
-    <ul class="flex flex-col gap-3">
+    <ul bind:this={list} tabindex="-1" class="flex flex-col gap-3">
       {#each sessions as session (session.id)}
-        <li class="flex flex-wrap items-center gap-3 text-ui text-fg">
-          <span>
-            Started {formatTimestamp(session.started_at)}. {endText(session)}.
-          </span>
-          {#if session.can_continue}
+        {@const label = sessionLabel(session)}
+        {@const states = sessionStates(session)}
+        <li
+          class="flex flex-wrap items-center gap-3 text-ui text-fg"
+          aria-label={sessionAccessibleName(session)}
+          data-line-key={lineKey(session)}
+          tabindex="-1"
+        >
+          {#if label !== null}
+            <span class="break-words font-semibold">{label}</span>
+          {/if}
+          <span>{sessionTimesText(session)}</span>
+          {#each states as state (state)}
+            <span class="text-mut">{state}</span>
+          {/each}
+          {#if offersContinue(session)}
             <Button
               size="compact"
               variant="secondary"
               disabled={isBusy}
-              onclick={() => oncontinue(session.id)}
+              onclick={() => continueSession(session)}
             >
-              Continue session from {formatTimestamp(session.started_at)}
+              Continue session from {formatTimestamp(
+                session.started_at,
+              )}{#if label !== null}<span class="sr-only">, {label}</span>{/if}
             </Button>
-          {:else}
+          {:else if !states.includes(CANNOT_BE_REOPENED)}
             <span class="text-mut">
               Cannot continue: {session.reason ?? NO_REASON}
             </span>

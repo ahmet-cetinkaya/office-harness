@@ -171,6 +171,7 @@ async fn a_valid_report_reaches_the_sink_with_only_its_kind() {
             session: SESSION.to_owned(),
             kind: HookEventKind::TurnStopped,
             from_helper: false,
+            session_title: None,
         }]
     );
     let log = std::fs::read_to_string(&fixture.log_path).unwrap_or_default();

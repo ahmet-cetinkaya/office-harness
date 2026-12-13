@@ -8,6 +8,7 @@ fn plan<'a>(fixed: &'a [String], flags: &'a [String], prompt: Option<&'a str>) -
         flags,
         startup_prompt: prompt,
         proposed_cli_session_id: "id-1",
+        session_name: None,
     }
 }
 
@@ -31,6 +32,39 @@ fn fixed_arguments_come_before_flags_then_the_adapter_arguments() {
         ["--model", "opus", "--verbose", "--session-id", "id-1"]
     );
     assert_eq!(command.cli_session_id.as_deref(), Some("id-1"));
+}
+
+#[test]
+fn the_adapter_arguments_go_before_a_double_dash_in_the_flags() {
+    let fixed = words(&["run", "nixpkgs#claude", "--"]);
+    let flags = words(&["--verbose", "--", "hello"]);
+
+    let command = new_session_command(
+        &plan(&fixed, &flags, None),
+        &["--session-id", "id-1", "--name", "web fix login T-1"],
+        Some("id-1".to_owned()),
+    );
+
+    assert_eq!(
+        command.arguments,
+        [
+            "run",
+            "nixpkgs#claude",
+            "--",
+            "--verbose",
+            "--session-id",
+            "id-1",
+            "--name",
+            "web fix login T-1",
+            "--",
+            "hello"
+        ]
+    );
+    let resumed = continue_command(&plan(&[], &flags, None), &["--resume", "id-1"]);
+    assert_eq!(
+        resumed.arguments,
+        ["--verbose", "--resume", "id-1", "--", "hello"]
+    );
 }
 
 #[test]

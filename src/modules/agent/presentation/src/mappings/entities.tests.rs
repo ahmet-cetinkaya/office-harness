@@ -6,6 +6,9 @@ use agent_domain::entities::FinishedReport;
 use agent_domain::value_objects::{FinishedTempId, Objective};
 use kernel::{Actor, AgentId, Timestamp};
 
+use agent_application::common::models::{SessionLine, SessionView};
+use agent_domain::value_objects::OfficeAdditions;
+
 use super::*;
 
 fn mark(creator: Actor) -> TempMark {
@@ -119,4 +122,82 @@ fn agent_in_nowhere() -> Agent {
         Timestamp::from_unix_millis(0),
     )
     .expect("agent")
+}
+
+fn task_line() -> TaskSessionLine {
+    TaskSessionLine {
+        task_session: agent_domain::entities::TaskSession {
+            id: agent_domain::value_objects::TaskSessionId::generate(),
+            agent_id: AgentId::generate(),
+            task_id: "T-1".to_owned(),
+            session_name: "Fix login T-1".to_owned(),
+            name_in_cli: true,
+            cli_session_id: Some("cli-1".to_owned()),
+            can_reopen: false,
+            started_at: Timestamp::from_unix_millis(5_000),
+            last_used_at: Timestamp::from_unix_millis(9_000),
+            last_text: None,
+            submitted_at: None,
+        },
+        task_name: "Fix login".to_owned(),
+    }
+}
+
+fn run_view(started_at: i64) -> SessionView {
+    SessionView {
+        session: agent_domain::entities::Session::begin(
+            agent_domain::value_objects::SessionId::generate(),
+            AgentId::generate(),
+            Some("cli-1".to_owned()),
+            None,
+            OfficeAdditions::default(),
+            Timestamp::from_unix_millis(started_at),
+        ),
+        cannot_continue_reason: Some("the session is still running".to_owned()),
+    }
+}
+
+#[test]
+fn a_task_session_line_shows_its_task_session_fields_and_the_latest_runs_continue_state() {
+    let line = SessionLine {
+        view: run_view(8_000),
+        task: Some(task_line()),
+    };
+
+    let body = session_line_json(&line);
+
+    assert_eq!(body["session_name"], "Fix login T-1");
+    assert_eq!(body["task_id"], "T-1");
+    assert_eq!(body["task_name"], "Fix login");
+    assert_eq!(body["started_at"], 5_000);
+    assert_eq!(body["last_used_at"], 9_000);
+    assert_eq!(body["name_in_cli"], true);
+    assert_eq!(body["can_reopen"], false);
+    assert_eq!(body["can_continue"], false);
+    assert_eq!(body["reason"], "the session is still running");
+}
+
+#[test]
+fn a_line_of_a_run_without_a_task_session_is_the_run_json_as_before() {
+    let view = run_view(8_000);
+
+    let body = session_line_json(&SessionLine {
+        view: view.clone(),
+        task: None,
+    });
+
+    assert_eq!(body, session_json(&view));
+    assert!(body.get("task_id").is_none());
+}
+
+#[test]
+fn an_agent_shows_the_task_id_and_name_of_its_task_session_or_null() {
+    let agent = agent_in_nowhere();
+
+    let with_task = agent_json_with_task(&agent, Some(&task_line()));
+
+    assert_eq!(with_task["task_id"], "T-1");
+    assert_eq!(with_task["task_name"], "Fix login");
+    assert_eq!(agent_json(&agent)["task_id"], Value::Null);
+    assert_eq!(agent_json(&agent)["task_name"], Value::Null);
 }

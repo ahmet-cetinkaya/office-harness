@@ -1,0 +1,872 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! Task directives (0052/FR-001, PB-1, PB-5): acceptance, refusals, and the
+//! end of their deliveries.
+
+use super::*;
+use crate::commands::send_directive::TaskRequest;
+use std::collections::VecDeque;
+
+use crate::common::ports::{
+    OpenRequest, OpenedTaskSession, Opening, RegisteredTask, TaskRegistry, TaskSessionOpener,
+};
+
+/// Tasks in memory, numbered `T-<n>` as the store numbers them, and every
+/// delivery with how it ended.
+#[derive(Default)]
+pub(super) struct RecordingRegistry {
+    tasks: Mutex<Vec<RegisteredTask>>,
+    deliveries: Mutex<Vec<(String, AgentId, AgentId)>>,
+    submitted: Mutex<Vec<String>>,
+    withdrawn: Mutex<Vec<String>>,
+}
+
+impl RecordingRegistry {
+    pub(super) fn task_ids(&self) -> Vec<String> {
+        locked(&self.tasks)
+            .iter()
+            .map(|task| task.task_id.clone())
+            .collect()
+    }
+
+    fn delivery_count(&self) -> usize {
+        locked(&self.deliveries).len()
+    }
+}
+
+impl TaskRegistry for RecordingRegistry {
+    fn find(&self, task_id: &str) -> Result<Option<RegisteredTask>, String> {
+        Ok(locked(&self.tasks)
+            .iter()
+            .find(|task| task.task_id.eq_ignore_ascii_case(task_id))
+            .cloned())
+    }
+
+    fn register(&self, task_id: &str, name: &str) -> Result<RegisteredTask, String> {
+        if let Some(task) = self.find(task_id)? {
+            return Ok(task);
+        }
+        let task = RegisteredTask {
+            task_id: task_id.to_owned(),
+            name: name.to_owned(),
+        };
+        locked(&self.tasks).push(task.clone());
+        Ok(task)
+    }
+
+    fn register_numbered(&self, name: &str) -> Result<RegisteredTask, String> {
+        let next = locked(&self.tasks).len() + 1;
+        self.register(&format!("T-{next}"), name)
+    }
+
+    fn accepted(&self, task_id: &str, sender: AgentId, target: AgentId) -> Result<String, String> {
+        let mut deliveries = locked(&self.deliveries);
+        let delivery_id = format!("delivery-{}", deliveries.len() + 1);
+        deliveries.push((task_id.to_owned(), sender, target));
+        Ok(delivery_id)
+    }
+
+    fn submitted(&self, delivery_id: &str) {
+        locked(&self.submitted).push(delivery_id.to_owned());
+    }
+
+    fn withdrawn(&self, delivery_id: &str) {
+        locked(&self.withdrawn).push(delivery_id.to_owned());
+    }
+}
+
+pub(super) fn with_registry(mut harness: Harness) -> (Harness, Arc<RecordingRegistry>) {
+    let registry = Arc::new(RecordingRegistry::default());
+    harness.handler = harness.handler.with_task_registry(registry.clone());
+    (harness, registry)
+}
+
+pub(super) fn named(name: &str) -> TaskRequest {
+    TaskRequest {
+        name: Some(name.to_owned()),
+        task_id: None,
+    }
+}
+
+fn by_id(task_id: &str) -> TaskRequest {
+    TaskRequest {
+        name: None,
+        task_id: Some(task_id.to_owned()),
+    }
+}
+
+fn by_id_and_name(task_id: &str, name: &str) -> TaskRequest {
+    TaskRequest {
+        name: Some(name.to_owned()),
+        task_id: Some(task_id.to_owned()),
+    }
+}
+
+fn send_task(
+    harness: &Harness,
+    family: &Family,
+    request: &TaskRequest,
+) -> Result<TaskDirectiveAnswer, HierarchyApplicationError> {
+    harness
+        .handler
+        .handle_task(family.lead, family.member, "fix the login form", request)
+}
+
+#[test]
+fn a_name_alone_gets_t_1_then_t_2_and_the_task_waits() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+
+    let first = send_task(&harness, &family, &named("fix login")).expect("first");
+    let second = send_task(&harness, &family, &named("add search")).expect("second");
+
+    assert_eq!(first.task_id, "T-1");
+    assert_eq!(second.task_id, "T-2");
+    // A task session opens before the task, so it never types at once.
+    assert_eq!(first.outcome, DirectiveOutcome::Waiting { position: 1 });
+    assert_eq!(second.outcome, DirectiveOutcome::Waiting { position: 2 });
+    assert!(harness.writer.lines().is_empty());
+    assert_eq!(registry.delivery_count(), 2);
+    let attempts = harness.journal.attempts();
+    assert_eq!(attempts.len(), 2);
+    assert!(attempts.iter().all(|attempt| attempt.failure.is_none()));
+}
+
+#[test]
+fn an_id_alone_for_a_stored_task_answers_the_stored_id() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+    let request = TaskRequest {
+        name: Some("fix login".to_owned()),
+        task_id: Some("issue-318".to_owned()),
+    };
+    send_task(&harness, &family, &request).expect("new task");
+
+    let again = send_task(&harness, &family, &by_id("ISSUE-318")).expect("same task");
+
+    assert_eq!(again.task_id, "issue-318");
+    assert_eq!(registry.task_ids(), ["issue-318"]);
+}
+
+#[test]
+fn an_unknown_id_alone_is_refused_recorded_and_nothing_is_kept() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+
+    let refusal = send_task(&harness, &family, &by_id("T-9")).expect_err("unknown");
+
+    let reason = "no task has the id T-9: a new task needs a task name";
+    assert_eq!(refusal.to_string(), format!("invalid: {reason}"));
+    assert_eq!(harness.failures(), [format!("invalid: {reason}")]);
+    assert_eq!(registry.task_ids(), Vec::<String>::new());
+    assert_eq!(registry.delivery_count(), 0);
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn each_invalid_task_field_is_refused_recorded_and_nothing_is_typed() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+    let invalid = [
+        named(""),
+        named(&"x".repeat(81)),
+        named("fix\nlogin"),
+        named("fix\u{200B}login"),
+        named("fix "),
+        TaskRequest {
+            name: Some("fix".to_owned()),
+            task_id: Some("T/1".to_owned()),
+        },
+    ];
+
+    for request in &invalid {
+        let refusal = send_task(&harness, &family, request).expect_err("invalid");
+        assert!(
+            matches!(refusal, HierarchyApplicationError::Invalid(_)),
+            "{refusal:?}"
+        );
+    }
+
+    assert_eq!(harness.failures().len(), invalid.len());
+    assert!(harness.writer.lines().is_empty());
+    assert_eq!(registry.task_ids(), Vec::<String>::new());
+}
+
+#[test]
+fn a_member_sender_is_refused_as_for_a_plain_directive() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+
+    let refusal = harness
+        .handler
+        .handle_task(family.member, family.lead, "do it", &named("fix login"))
+        .expect_err("not a descendant");
+
+    assert!(matches!(
+        refusal,
+        HierarchyApplicationError::Invalid(HierarchyError::NotADescendant { .. })
+    ));
+    assert_eq!(registry.task_ids(), Vec::<String>::new());
+}
+
+#[test]
+fn a_task_directive_counts_once_toward_the_queue_cap() {
+    let family = family();
+    let (harness, _registry) = with_registry(ready_harness(&family));
+    harness.set_readiness(Readiness::Busy);
+    for number in 1..QUEUE_LIMIT {
+        send(&harness, &family, &format!("plain {number}"));
+    }
+
+    let task = send_task(&harness, &family, &named("fix login")).expect("last place");
+    let refusal = send_task(&harness, &family, &named("add search")).expect_err("full");
+
+    assert_eq!(
+        task.outcome,
+        DirectiveOutcome::Waiting {
+            position: QUEUE_LIMIT
+        }
+    );
+    assert_eq!(
+        refusal,
+        HierarchyApplicationError::Refused(format!(
+            "the queue of Member is full: {QUEUE_LIMIT} directives wait"
+        ))
+    );
+}
+
+#[test]
+fn a_plain_directive_keeps_its_answer_and_queue_entry() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+
+    assert_eq!(
+        send(&harness, &family, "please deploy"),
+        DirectiveOutcome::Submitted
+    );
+    assert_eq!(harness.texts_written(), ["please deploy"]);
+    assert_eq!(registry.task_ids(), Vec::<String>::new());
+    assert_eq!(registry.delivery_count(), 0);
+}
+
+#[test]
+fn a_host_without_tasks_refuses_a_task_directive_and_records_it() {
+    let family = family();
+    let harness = ready_harness(&family);
+
+    let refusal = send_task(&harness, &family, &named("fix login")).expect_err("no tasks");
+
+    assert_eq!(
+        refusal,
+        HierarchyApplicationError::Refused("this office keeps no tasks".to_owned())
+    );
+    assert_eq!(harness.failures(), ["this office keeps no tasks"]);
+}
+
+#[test]
+fn a_withdrawn_task_directive_ends_its_delivery_untyped() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+    harness.set_readiness(Readiness::Busy);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    harness
+        .handler
+        .withdraw_all("the office server is stopping");
+
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert!(locked(&registry.submitted).is_empty());
+}
+
+#[test]
+fn a_typed_task_directive_ends_its_delivery_submitted() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    harness.deliver_all();
+
+    assert_eq!(harness.texts_written(), ["fix the login form"]);
+    assert_eq!(*locked(&registry.submitted), ["delivery-1"]);
+    assert!(locked(&registry.withdrawn).is_empty());
+}
+
+/// What the open step was asked, kept as owned values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OpenCall {
+    delivery_id: String,
+    task_id: String,
+    task_name: String,
+    sender: AgentId,
+    target: AgentId,
+    retry_after: Option<String>,
+}
+
+/// One call of the submit-step hook: target, opened session, task text.
+type SubmittedCall = (AgentId, OpenedTaskSession, String);
+
+/// Answers the scripted openings in order, then refuses; keeps every call.
+struct ScriptedOpener {
+    openings: Mutex<VecDeque<Opening>>,
+    holding: Mutex<Result<bool, String>>,
+    opens: Mutex<Vec<OpenCall>>,
+    before_submit: Mutex<Vec<OpenedTaskSession>>,
+    submitted: Mutex<Vec<SubmittedCall>>,
+    abandoned: Mutex<Vec<OpenedTaskSession>>,
+}
+
+impl ScriptedOpener {
+    fn new(openings: Vec<Opening>) -> Arc<Self> {
+        Arc::new(Self {
+            openings: Mutex::new(openings.into()),
+            holding: Mutex::new(Ok(true)),
+            opens: Mutex::new(Vec::new()),
+            before_submit: Mutex::new(Vec::new()),
+            submitted: Mutex::new(Vec::new()),
+            abandoned: Mutex::new(Vec::new()),
+        })
+    }
+
+    fn abandoned(&self) -> Vec<OpenedTaskSession> {
+        locked(&self.abandoned).clone()
+    }
+
+    fn announced_submits(&self) -> Vec<OpenedTaskSession> {
+        locked(&self.before_submit).clone()
+    }
+
+    fn opens(&self) -> Vec<OpenCall> {
+        locked(&self.opens).clone()
+    }
+
+    fn submitted(&self) -> Vec<SubmittedCall> {
+        locked(&self.submitted).clone()
+    }
+
+    fn set_holding(&self, holding: Result<bool, String>) {
+        *locked(&self.holding) = holding;
+    }
+}
+
+impl TaskSessionOpener for ScriptedOpener {
+    fn open(&self, request: &OpenRequest<'_>) -> Opening {
+        locked(&self.opens).push(OpenCall {
+            delivery_id: request.delivery_id.to_owned(),
+            task_id: request.task_id.to_owned(),
+            task_name: request.task_name.to_owned(),
+            sender: request.sender,
+            target: request.target,
+            retry_after: request.retry_after.map(str::to_owned),
+        });
+        locked(&self.openings)
+            .pop_front()
+            .unwrap_or_else(|| Opening::Refused("no opening scripted".to_owned()))
+    }
+
+    fn holds(&self, _target: AgentId, _opened: &OpenedTaskSession) -> Result<bool, String> {
+        locked(&self.holding).clone()
+    }
+
+    fn before_submit(&self, _target: AgentId, opened: &OpenedTaskSession) {
+        locked(&self.before_submit).push(opened.clone());
+    }
+
+    fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
+        locked(&self.submitted).push((target, opened.clone(), task_text.to_owned()));
+    }
+
+    fn abandoned(&self, _target: AgentId, opened: &OpenedTaskSession) {
+        locked(&self.abandoned).push(opened.clone());
+    }
+}
+
+const TASK_TEXT: &str = "fix the login form";
+const STARTUP_INPUT: &str = "startup prompt\n\n";
+
+fn opened_session(family: &Family, input_before_task: &str) -> OpenedTaskSession {
+    OpenedTaskSession {
+        task_session_id: "session-1".to_owned(),
+        sender: family.lead,
+        run_id: "run-1".to_owned(),
+        input_before_task: input_before_task.to_owned(),
+    }
+}
+
+fn with_opener(
+    harness: Harness,
+    openings: Vec<Opening>,
+) -> (Harness, Arc<RecordingRegistry>, Arc<ScriptedOpener>) {
+    let (mut harness, registry) = with_registry(harness);
+    let opener = ScriptedOpener::new(openings);
+    harness.handler = harness.handler.with_task_opener(opener.clone());
+    (harness, registry, opener)
+}
+
+/// One delivery round, a settle gap after the last one.
+fn round(harness: &Harness) {
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    harness.handler.deliver_waiting();
+}
+
+/// The withdrawal entry of the first task, `T-1`, named in both records.
+fn withdrawn_failures(reason: &str) -> Vec<String> {
+    vec![format!("task T-1: withdrawn before typing: {reason}")]
+}
+
+#[test]
+fn the_first_round_of_a_task_directive_opens_its_session_and_types_nothing() {
+    let family = family();
+    let session = opened_session(&family, "");
+    let (harness, _registry, opener) =
+        with_opener(ready_harness(&family), vec![Opening::Opened(session)]);
+    send_task(&harness, &family, &by_id_and_name("issue-318", "fix login")).expect("queued");
+
+    round(&harness);
+
+    assert_eq!(
+        opener.opens(),
+        [OpenCall {
+            delivery_id: "delivery-1".to_owned(),
+            task_id: "issue-318".to_owned(),
+            task_name: "fix login".to_owned(),
+            sender: family.lead,
+            target: family.member,
+            retry_after: None,
+        }]
+    );
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+}
+
+#[test]
+fn the_next_round_types_the_input_before_the_task_and_the_task_as_one_input() {
+    let family = family();
+    let session = opened_session(&family, STARTUP_INPUT);
+    let (harness, registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(session.clone())],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    round(&harness);
+    round(&harness);
+
+    assert_eq!(
+        harness.texts_written(),
+        [format!("{STARTUP_INPUT}{TASK_TEXT}")]
+    );
+    assert_eq!(opener.opens().len(), 1);
+    assert_eq!(opener.announced_submits(), std::slice::from_ref(&session));
+    assert_eq!(
+        opener.submitted(),
+        [(family.member, session, TASK_TEXT.to_owned())]
+    );
+    assert_eq!(*locked(&registry.submitted), ["delivery-1"]);
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn the_receipt_and_records_of_a_task_directive_carry_the_task_text_only() {
+    let family = family();
+    let session = opened_session(&family, STARTUP_INPUT);
+    let (harness, _registry, _opener) =
+        with_opener(ready_harness(&family), vec![Opening::Opened(session)]);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    round(&harness);
+    round(&harness);
+
+    let received: Vec<String> = harness
+        .receipt
+        .received()
+        .into_iter()
+        .map(|receipt| receipt.text)
+        .collect();
+    assert_eq!(received, [TASK_TEXT]);
+    let recorded: Vec<String> = harness
+        .journal
+        .attempts()
+        .into_iter()
+        .map(|attempt| attempt.text)
+        .collect();
+    assert_eq!(recorded, [TASK_TEXT]);
+    assert_eq!(harness.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn a_run_that_changed_between_the_steps_withdraws_the_task_directive_untyped() {
+    let family = family();
+    let session = opened_session(&family, STARTUP_INPUT);
+    let (harness, registry, opener) =
+        with_opener(ready_harness(&family), vec![Opening::Opened(session)]);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    round(&harness);
+
+    opener.set_holding(Ok(false));
+    round(&harness);
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(
+        harness.failures(),
+        withdrawn_failures("another session started in the target before the task was submitted")
+    );
+    assert_eq!(opener.submitted(), Vec::<SubmittedCall>::new());
+    assert_eq!(opener.announced_submits(), Vec::<OpenedTaskSession>::new());
+    assert_eq!(opener.abandoned(), [opened_session(&family, STARTUP_INPUT)]);
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn a_run_check_that_fails_withdraws_the_task_directive_with_its_reason() {
+    let family = family();
+    let session = opened_session(&family, STARTUP_INPUT);
+    let (harness, _registry, opener) =
+        with_opener(ready_harness(&family), vec![Opening::Opened(session)]);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    round(&harness);
+
+    opener.set_holding(Err("the target's run could not be read: disk".to_owned()));
+    round(&harness);
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(
+        harness.failures(),
+        withdrawn_failures("the target's run could not be read: disk")
+    );
+    assert_eq!(opener.abandoned(), [opened_session(&family, STARTUP_INPUT)]);
+}
+
+#[test]
+fn an_open_task_directive_withdrawn_while_its_target_is_gone_drops_its_waits() {
+    let family = family();
+    let session = opened_session(&family, "");
+    let (harness, _registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(session.clone())],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    round(&harness);
+
+    harness.set_readiness(Readiness::Gone);
+    round(&harness);
+
+    assert_eq!(opener.abandoned(), [session]);
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn a_first_failed_start_makes_the_next_round_open_again_after_that_reason() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![
+            Opening::StartFailed("x".to_owned()),
+            Opening::Opened(opened_session(&family, "")),
+        ],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    round(&harness);
+    round(&harness);
+
+    let retries: Vec<Option<String>> = opener
+        .opens()
+        .into_iter()
+        .map(|call| call.retry_after)
+        .collect();
+    assert_eq!(retries, [None, Some("x".to_owned())]);
+    assert_eq!(harness.failures(), Vec::<String>::new());
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+}
+
+#[test]
+fn the_one_more_run_starts_even_when_the_failed_start_left_the_target_stopped() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![
+            Opening::StartFailed("x".to_owned()),
+            Opening::Opened(opened_session(&family, "")),
+        ],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    round(&harness);
+    harness.set_readiness(Readiness::Gone);
+    round(&harness);
+
+    let retries: Vec<Option<String>> = opener
+        .opens()
+        .into_iter()
+        .map(|call| call.retry_after)
+        .collect();
+    assert_eq!(retries, [None, Some("x".to_owned())]);
+    assert_eq!(harness.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn the_one_more_run_waits_while_a_run_that_a_person_started_is_busy() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![
+            Opening::StartFailed("x".to_owned()),
+            Opening::Opened(opened_session(&family, "")),
+        ],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    round(&harness);
+    harness.set_readiness(Readiness::Busy);
+    round(&harness);
+    let opens_while_busy = opener.opens().len();
+    harness.set_readiness(Readiness::Ready);
+    round(&harness);
+
+    assert_eq!(opens_while_busy, 1);
+    assert_eq!(opener.opens().len(), 2);
+}
+
+#[test]
+fn a_second_failed_start_withdraws_the_task_directive_with_its_reason() {
+    let family = family();
+    let (harness, registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![
+            Opening::StartFailed("x".to_owned()),
+            Opening::StartFailed("z".to_owned()),
+        ],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    round(&harness);
+    round(&harness);
+    round(&harness);
+
+    assert_eq!(opener.opens().len(), 2);
+    assert_eq!(harness.failures(), withdrawn_failures("z"));
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn a_refused_opening_withdraws_the_task_directive_with_its_reason() {
+    let family = family();
+    let (harness, registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Refused("y".to_owned())],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    round(&harness);
+
+    assert_eq!(opener.opens().len(), 1);
+    assert_eq!(harness.failures(), withdrawn_failures("y"));
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+}
+
+#[test]
+fn a_plain_directive_behind_a_task_directive_is_typed_only_after_the_task_submit() {
+    let family = family();
+    let session = opened_session(&family, STARTUP_INPUT);
+    let (harness, _registry, _opener) =
+        with_opener(ready_harness(&family), vec![Opening::Opened(session)]);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    assert_eq!(
+        send(&harness, &family, "plain"),
+        DirectiveOutcome::Waiting { position: 2 }
+    );
+
+    round(&harness);
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    round(&harness);
+    assert_eq!(
+        harness.texts_written(),
+        [format!("{STARTUP_INPUT}{TASK_TEXT}")]
+    );
+    round(&harness);
+
+    assert_eq!(
+        harness.texts_written(),
+        [format!("{STARTUP_INPUT}{TASK_TEXT}"), "plain".to_owned()]
+    );
+    assert!(
+        harness
+            .writer
+            .lines()
+            .iter()
+            .all(|line| line.agent_id == family.member)
+    );
+}
+
+/// Ready for everyone; remembers which readiness question each head asked.
+#[derive(Default)]
+struct AskedTargets {
+    asked: Mutex<Vec<&'static str>>,
+}
+
+impl DirectiveTarget for AskedTargets {
+    fn is_running(&self, _agent_id: AgentId) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    fn is_asleep(&self, _agent_id: AgentId) -> bool {
+        false
+    }
+
+    fn name_of(&self, _agent_id: AgentId) -> Option<String> {
+        Some("Member".to_owned())
+    }
+
+    fn readiness(&self, _agent_id: AgentId) -> Result<Readiness, String> {
+        locked(&self.asked).push("plain");
+        Ok(Readiness::Ready)
+    }
+
+    fn readiness_for_task(&self, _agent_id: AgentId) -> Result<Readiness, String> {
+        locked(&self.asked).push("task");
+        Ok(Readiness::Ready)
+    }
+}
+
+#[test]
+fn a_task_head_asks_readiness_for_task_and_a_plain_head_asks_readiness() {
+    let family = family();
+    let mut harness = ready_harness(&family);
+    let targets = Arc::new(AskedTargets::default());
+    harness.handler = SendDirectiveHandler::new(DirectivePorts {
+        store: harness.store.clone(),
+        targets: targets.clone(),
+        writer: harness.writer.clone(),
+        journal: harness.journal.clone(),
+        receipt: harness.receipt.clone(),
+        clock: harness.clock.clone(),
+    })
+    .with_task_registry(Arc::new(RecordingRegistry::default()))
+    .with_task_opener(ScriptedOpener::new(vec![Opening::Opened(opened_session(
+        &family, "",
+    ))]));
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    send(&harness, &family, "plain");
+
+    round(&harness);
+    round(&harness);
+    round(&harness);
+
+    assert_eq!(*locked(&targets.asked), ["task", "task", "plain"]);
+}
+
+#[test]
+fn a_task_directive_withdrawn_by_a_server_stop_while_open_leaves_no_step_behind() {
+    let family = family();
+    let (harness, _registry, _opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(opened_session(&family, ""))],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    round(&harness);
+    assert_eq!(locked(&harness.handler.task_steps).len(), 1);
+
+    harness
+        .handler
+        .withdraw_all("the office server is stopping");
+
+    assert_eq!(locked(&harness.handler.task_steps).len(), 0);
+}
+
+#[test]
+fn a_step_kept_after_the_server_stop_is_withdrawn_instead_of_stored() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(ready_harness(&family), Vec::new());
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    let task = QueuedTask {
+        delivery_id: "delivery-1".to_owned(),
+        task_id: "T-1".to_owned(),
+        name: "fix login".to_owned(),
+    };
+    harness
+        .handler
+        .withdraw_all("the office server is stopping");
+    let open_session = opened_session(&family, "");
+
+    harness
+        .handler
+        .keep_task_step(family.member, &task, TaskStep::Opened(open_session.clone()));
+    harness
+        .handler
+        .keep_task_step(family.member, &task, TaskStep::RetryAfter("x".to_owned()));
+
+    assert_eq!(locked(&harness.handler.task_steps).len(), 0);
+    assert_eq!(opener.abandoned(), [open_session]);
+}
+
+#[test]
+fn a_task_directive_withdrawn_while_waiting_for_a_retry_does_not_taint_the_next_one() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![
+            Opening::StartFailed("x".to_owned()),
+            Opening::Opened(opened_session(&family, "")),
+        ],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("first");
+    round(&harness);
+    // A target put to sleep gets no more run, so the retry is withdrawn.
+    harness.set_readiness(Readiness::Gone);
+    *locked(&harness.targets.asleep) = Some(family.member);
+    round(&harness);
+    assert_eq!(locked(&harness.handler.task_steps).len(), 0);
+    *locked(&harness.targets.asleep) = None;
+    harness.set_readiness(Readiness::Ready);
+
+    send_task(&harness, &family, &named("add search")).expect("second");
+    round(&harness);
+
+    let calls = opener.opens();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[1].delivery_id, "delivery-2");
+    assert_eq!(calls[1].retry_after, None);
+}
+
+#[test]
+fn a_task_directive_from_a_sender_that_is_not_an_agent_is_withdrawn_without_opening() {
+    let family = family();
+    let (harness, registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(opened_session(&family, ""))],
+    );
+    let schedule = ScheduleId::from_u128(90);
+    let task = QueuedTask {
+        task_id: "T-1".to_owned(),
+        name: "fix login".to_owned(),
+        delivery_id: "delivery-1".to_owned(),
+    };
+    harness.handler.queue.push(WaitingDirective {
+        sender: Sender::Schedule(schedule),
+        target: family.member,
+        text: TASK_TEXT.to_owned(),
+        accepted_at: harness.clock.steady_now(),
+        origin: Origin::TaskDirective(task),
+        from_temp: false,
+    });
+
+    round(&harness);
+
+    assert_eq!(opener.opens(), Vec::<OpenCall>::new());
+    assert_eq!(
+        harness.journal.scheduled(),
+        [(
+            schedule,
+            family.member,
+            TASK_TEXT.to_owned(),
+            "task T-1: withdrawn before typing: a task directive needs an agent as sender"
+                .to_owned()
+        )]
+    );
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+}

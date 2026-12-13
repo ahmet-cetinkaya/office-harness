@@ -1716,9 +1716,9 @@ fn rows_of_every_kind_from_before_the_definition_columns_keep_their_values() {
             [session.to_string(), plain.to_string()],
         )
         .expect("session");
-    connection
-        .execute_batch(SCRIPTS[12])
-        .expect("definition migration");
+    for script in &SCRIPTS[12..] {
+        connection.execute_batch(script).expect("migrate");
+    }
     drop(connection);
 
     let office = open_office(&database);

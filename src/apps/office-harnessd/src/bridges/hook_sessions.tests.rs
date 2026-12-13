@@ -22,6 +22,7 @@ fn report(kind: HookEventKind) -> HookReport {
         session: "s".to_owned(),
         kind,
         from_helper: false,
+        session_title: None,
     }
 }
 

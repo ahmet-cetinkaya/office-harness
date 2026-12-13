@@ -426,6 +426,64 @@ fn office_text_that_waits_for_the_person_keeps_the_member_busy() {
     );
 }
 
+/// The readiness for a task directive, as `readiness_of` is for a plain one.
+fn task_readiness_of(
+    status: AgentStatus,
+    runtime: RecordingRuntime,
+    input: &PersonInput,
+) -> Readiness {
+    let agent_id = runtime.running_for;
+    let store = Arc::new(OneAgent(agent_with_status(agent_id, "Ana", status)));
+    DirectiveTargetBridge::new(store, Arc::new(runtime), input.clone())
+        .readiness_for_task(agent_id)
+        .expect("readable store")
+}
+
+#[test]
+fn a_waiting_startup_prompt_holds_a_plain_directive_but_not_a_task() {
+    let agent_id = AgentId::generate();
+    let input = PersonInput::default();
+    input.office_text_left(agent_id, RUN);
+    let plain = readiness_of(
+        AgentStatus::WaitingForInput,
+        RecordingRuntime::idle(agent_id),
+        &input,
+    );
+    let task = task_readiness_of(
+        AgentStatus::WaitingForInput,
+        RecordingRuntime::idle(agent_id),
+        &input,
+    );
+    assert_eq!((plain, task), (Readiness::Busy, Readiness::Ready));
+}
+
+#[test]
+fn after_a_persons_input_a_task_waits_out_the_typing_pause() {
+    let agent_id = AgentId::generate();
+    let input = PersonInput::default();
+    input.office_text_left(agent_id, RUN);
+    input.stamp(agent_id, b"y\r");
+    let task = task_readiness_of(
+        AgentStatus::WaitingForInput,
+        RecordingRuntime::idle(agent_id),
+        &input,
+    );
+    assert_eq!(task, Readiness::Busy);
+}
+
+#[test]
+fn a_task_still_needs_the_member_to_wait_for_input() {
+    let agent_id = AgentId::generate();
+    let input = PersonInput::default();
+    input.office_text_left(agent_id, RUN);
+    let task = task_readiness_of(
+        AgentStatus::Working,
+        RecordingRuntime::idle(agent_id),
+        &input,
+    );
+    assert_eq!(task, Readiness::Busy);
+}
+
 #[test]
 fn a_store_failure_in_readiness_is_the_error() {
     let bridge = target_bridge(Arc::new(BrokenStore));
@@ -767,6 +825,7 @@ fn readiness_after_reports(kinds: &[crate::server::HookEventKind]) -> Readiness 
                 session: "s".to_owned(),
                 kind: *kind,
                 from_helper: false,
+                session_title: None,
             },
             RunId(1),
         );

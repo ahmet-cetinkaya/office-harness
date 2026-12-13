@@ -17,9 +17,15 @@ Archived change specs merged here:
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
 
+Modified requirements:
+
+| Requirement | Modified by | Final text is under |
+|---|---|---|
+| 0019/PB-3 | 0052 | Change 0019, Preserved behaviors |
+
 Changes of other capabilities that this file names:
 
-- 0002, 0012: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0002, 0012, 0052: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - 0003: [Agent panel](../agent-panel/SPEC.md)
 - 0013: [Resume all interrupted agents](../bulk-resume/SPEC.md)
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
@@ -48,7 +54,7 @@ When an agent's CLI is not signed in, a start today looks like a success: the ag
 
 - **0019/PB-1:** office-harness creates, changes, or deletes no file in an agent CLI's configuration (0001/FR-021). A status command is the CLI's own program; what it writes into its own folders is the same as at any start of that CLI (A4).
 - **0019/PB-2:** A start of an agent whose CLI has no known status command, and that shows no sign-in screen, works as before: no command runs before it and nothing ends it.
-- **0019/PB-3:** The startup prompt is typed in after the first output and is never submitted (0001, D5); the check does not change this.
+- **0019/PB-3:** The startup prompt is typed in after the first output and is not submitted (0001, D5), except in a new task session, where 0052/FR-002 submits it together with the task text; the check does not change this. (modified by 0052)
 - **0019/PB-4:** A start of a bulk resume that ends as not signed in counts as a start that does not start (0013/FR-004, 0013/FR-005): the fallback start is tried once, and then the agent is put on hold with the reason.
 - **0019/PB-5:** No agent starts without an action of the user or of an agent (0001/FR-004). The sign-in check starts no CLI session.
 - **0019/PB-6:** Each start, stop, and failure is recorded in the action record with its actor (0001/FR-011).
@@ -91,4 +97,5 @@ When an agent's CLI is not signed in, a start today looks like a success: the ag
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0019-cli-sign-in-check - 2026-11-23
+- 0052-task-sessions - 2026-12-13
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

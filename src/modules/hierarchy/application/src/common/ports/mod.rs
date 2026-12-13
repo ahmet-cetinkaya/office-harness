@@ -6,6 +6,7 @@ mod hold_ports;
 mod place_change_ports;
 mod report_ports;
 mod subtree_ports;
+mod task_ports;
 mod team_ports;
 
 pub use agent_creator_ports::{
@@ -20,5 +21,8 @@ pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts
 pub use report_ports::{PersonReports, ReportJournal};
 pub use subtree_ports::{
     SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
+};
+pub use task_ports::{
+    OpenRequest, OpenedTaskSession, Opening, RegisteredTask, TaskRegistry, TaskSessionOpener,
 };
 pub use team_ports::TeamClock;

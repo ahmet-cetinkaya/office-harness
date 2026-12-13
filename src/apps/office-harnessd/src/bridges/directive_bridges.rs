@@ -144,6 +144,24 @@ impl DirectiveTarget for DirectiveTargetBridge {
     }
 
     fn readiness(&self, agent_id: AgentId) -> Result<Readiness, String> {
+        self.readiness_of_target(agent_id, false)
+    }
+
+    fn readiness_for_task(&self, agent_id: AgentId) -> Result<Readiness, String> {
+        self.readiness_of_target(agent_id, true)
+    }
+}
+
+impl DirectiveTargetBridge {
+    /// With `ignore_waiting_startup_prompt`, the office text that waits in a
+    /// run that had no other input does not hold the target, because a task
+    /// joins that prompt (0052 D5, D8). A run that had no input has no person
+    /// typing or draft either, so nothing else of the person is skipped.
+    fn readiness_of_target(
+        &self,
+        agent_id: AgentId,
+        ignore_waiting_startup_prompt: bool,
+    ) -> Result<Readiness, String> {
         let status = self
             .agents
             .find(agent_id)
@@ -152,9 +170,11 @@ impl DirectiveTarget for DirectiveTargetBridge {
         let Some(status) = status.filter(|status| status.is_running()) else {
             return Ok(Readiness::Gone);
         };
-        let held_by_person = self
-            .person_input
-            .holds_directives(agent_id, self.runtime.current_run(agent_id));
+        let held_by_person = !(ignore_waiting_startup_prompt
+            && self.person_input.had_no_input(agent_id))
+            && self
+                .person_input
+                .holds_directives(agent_id, self.runtime.current_run(agent_id));
         if status != AgentStatus::WaitingForInput
             || held_by_person
             || self.hooks.blocks_typing(agent_id)
@@ -220,6 +240,9 @@ impl DirectiveWriter for DirectiveWriterBridge {
             self.runtime
                 .write_input(agent_id, ENTER)
                 .map_err(|error| error.to_string())?;
+            if let Some(run) = run {
+                self.person_input.office_text_submitted(agent_id, run);
+            }
             return Ok(Delivery::Submitted);
         }
         if let Some(run) = run {

@@ -14,6 +14,7 @@ use agent_application::commands::set_setting::SetSettingHandler;
 use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::StartAgentHandler;
+use agent_application::commands::start_agent::StartOutcome;
 use agent_application::commands::start_new_task::StartNewTaskHandler;
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
@@ -22,8 +23,9 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::{PortError, TerminalHostError};
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, DiffRequest,
-    FailureReporter, FileView, FileViewError, ProcessProbe, ProjectStore, SessionProcessStore,
-    SessionStore, SettingsStore, SleepGate, TerminalHost,
+    FailureReporter, FileView, FileViewError, Presence, PresenceQuery, ProcessProbe, ProjectStore,
+    SessionPresence, SessionProcessStore, SessionStore, SettingsStore, SleepGate, TaskStore,
+    TerminalHost,
 };
 use agent_application::common::models::{
     AgentActionEntry, BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent,
@@ -33,17 +35,21 @@ use agent_application::common::models::{
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
+use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::FileViewHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use agent_application::queries::list_sessions::ListSessionsHandler;
-use agent_domain::entities::{AdditionsRecord, Agent, DefinitionOutcome};
+use agent_domain::entities::{
+    AdditionsRecord, Agent, DefinitionOutcome, DeliveryEnd, Task, TaskDelivery, TaskSession,
+};
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::RelativePath;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId, Settings,
+    AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId,
+    Settings, TaskDeliveryId, TaskSessionId, TaskSource, TaskText,
 };
 use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Value, json};
@@ -258,17 +264,25 @@ impl SessionStore for FakeSessions {
         &self,
         _agent_id: AgentId,
     ) -> Result<Vec<agent_domain::entities::Session>, PortError> {
-        never_called()
+        Ok(Vec::new())
     }
 
     fn latest_for_agent(
         &self,
         _agent_id: AgentId,
     ) -> Result<Option<agent_domain::entities::Session>, PortError> {
-        never_called()
+        Ok(None)
     }
 
     fn set_cli_session_id(&self, _id: SessionId, _cli_session_id: &str) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn set_task_session_id(
+        &self,
+        _id: SessionId,
+        _task_session_id: agent_domain::value_objects::TaskSessionId,
+    ) -> Result<(), PortError> {
         never_called()
     }
 
@@ -283,6 +297,94 @@ impl SessionStore for FakeSessions {
         _at: Timestamp,
     ) -> Result<bool, PortError> {
         Ok(true)
+    }
+}
+
+/// The task store that no test of these handlers reaches.
+/// A CLI that still has every session.
+struct EverySessionPresent;
+
+impl SessionPresence for EverySessionPresent {
+    fn check(&self, _query: &PresenceQuery<'_>) -> Presence {
+        Presence::Present
+    }
+}
+
+struct FakeTasks;
+
+impl TaskStore for FakeTasks {
+    fn find_task(&self, _task_id: &str) -> Result<Option<Task>, PortError> {
+        never_called()
+    }
+
+    fn insert_or_find_task(
+        &self,
+        _task_id: &str,
+        _name: &str,
+        _at: Timestamp,
+    ) -> Result<Task, PortError> {
+        never_called()
+    }
+
+    fn insert_numbered_task(&self, _name: &str, _at: Timestamp) -> Result<Task, PortError> {
+        never_called()
+    }
+
+    fn insert_task_session(&self, _session: &TaskSession) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn find_task_session(&self, _id: TaskSessionId) -> Result<Option<TaskSession>, PortError> {
+        never_called()
+    }
+
+    fn reopenable_task_session(
+        &self,
+        _agent_id: AgentId,
+        _task_id: &str,
+    ) -> Result<Option<TaskSession>, PortError> {
+        never_called()
+    }
+
+    fn task_sessions_of_agent(&self, _agent_id: AgentId) -> Result<Vec<TaskSession>, PortError> {
+        never_called()
+    }
+
+    fn update_task_session(&self, _session: &TaskSession) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn change_task_session(
+        &self,
+        _id: TaskSessionId,
+        _change: &mut dyn FnMut(&mut TaskSession),
+    ) -> Result<TaskSession, PortError> {
+        never_called()
+    }
+
+    fn insert_delivery(&self, _delivery: &TaskDelivery) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn set_delivery_session(
+        &self,
+        _id: TaskDeliveryId,
+        _task_session_id: TaskSessionId,
+    ) -> Result<(), PortError> {
+        never_called()
+    }
+
+    fn end_delivery(
+        &self,
+        _id: TaskDeliveryId,
+        _reason: DeliveryEnd,
+        _at: Timestamp,
+    ) -> Result<bool, PortError> {
+        never_called()
+    }
+
+    fn open_deliveries(&self) -> Result<Vec<TaskDelivery>, PortError> {
+        never_called()
     }
 }
 
@@ -487,6 +589,7 @@ struct FakeStores {
     settings: Arc<dyn SettingsStore>,
     additions: Arc<dyn AdditionsStore>,
     sessions: Arc<dyn SessionStore>,
+    tasks: Arc<dyn TaskStore>,
     projects: Arc<dyn ProjectStore>,
     terminals: Arc<dyn TerminalHost>,
     adapters: Arc<dyn CliAdapters>,
@@ -501,6 +604,7 @@ fn stores() -> FakeStores {
         settings: Arc::new(FakeSettings),
         additions: Arc::new(FakeAdditions),
         sessions: Arc::new(FakeSessions),
+        tasks: Arc::new(FakeTasks),
         projects: Arc::new(FakeProjects),
         terminals: Arc::new(FakeTerminals),
         adapters: Arc::new(FakeAdapters),
@@ -545,6 +649,28 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
     )
 }
 
+fn continue_handler(
+    stores: &FakeStores,
+    ender: SessionEnder,
+    launcher: SessionLauncher,
+    journal: ActionJournal,
+) -> ContinueSessionHandler {
+    ContinueSessionHandler::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.sessions),
+        Arc::clone(&stores.adapters),
+        Arc::clone(&stores.tasks),
+        Arc::new(EverySessionPresent),
+        ender,
+        launcher,
+        journal,
+    )
+}
+
+fn current_task_handler(stores: &FakeStores) -> CurrentTaskHandler {
+    CurrentTaskHandler::new(Arc::clone(&stores.sessions), Arc::clone(&stores.tasks))
+}
+
 fn use_cases(stores: &FakeStores) -> AgentUseCases {
     let journal = ActionJournal::new(Arc::new(RecordingRecorder), Arc::clone(&stores.clock));
     let ender = SessionEnder::new(
@@ -587,10 +713,8 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             launcher.clone(),
             journal.clone(),
         ),
-        continue_session: ContinueSessionHandler::new(
-            Arc::clone(&stores.agents_trait),
-            Arc::clone(&stores.sessions),
-            Arc::clone(&stores.adapters),
+        continue_session: continue_handler(
+            stores,
             ender.clone(),
             launcher.clone(),
             journal.clone(),
@@ -627,7 +751,9 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             Arc::clone(&stores.projects),
             Arc::clone(&stores.sessions),
             Arc::clone(&stores.adapters),
+            Arc::clone(&stores.tasks),
         ),
+        current_task: current_task_handler(stores),
         list_agents: ListAgentsHandler::new(Arc::clone(&stores.agents_trait)),
         create_project: CreateProjectHandler::new(Arc::clone(&stores.projects)),
         rename_project: RenameProjectHandler::new(Arc::clone(&stores.projects)),
@@ -877,6 +1003,90 @@ fn a_task_text_request_sets_the_task_and_publishes_one_task_event() {
     assert_eq!(events[0]["task"]["text"], "Review PR 12");
     assert_eq!(events[0].get("status"), None);
     assert_eq!(events[0].get("last_line"), None);
+}
+
+#[test]
+fn a_start_that_changes_the_task_text_publishes_a_task_event_after_the_status_event() {
+    let agent_id = AgentId::generate();
+    let (agents, _handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Starting);
+    let mut agent = locked(&agents.agents)[0].clone();
+    let started_at = Timestamp::from_unix_millis(5);
+    agent.task =
+        TaskText::from_input("Fix login", started_at, TaskSource::Directive).expect("task");
+    let session = agent_domain::entities::Session::begin(
+        SessionId::generate(),
+        agent_id,
+        None,
+        None,
+        agent_domain::value_objects::OfficeAdditions::default(),
+        started_at,
+    );
+
+    let success = started_session_with_task(StartOutcome {
+        agent,
+        session,
+        failure: None,
+        sign_in_note: None,
+        named_at_start: false,
+    });
+
+    let events: Vec<Value> = success
+        .events
+        .iter()
+        .map(|event| serde_json::from_str(&event.encode()).expect("event json"))
+        .collect();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["type"], "agent.status");
+    assert_eq!(events[1]["type"], "agent.task");
+    assert_eq!(events[1]["agent_id"], agent_id.as_uuid_text());
+    assert_eq!(events[1]["task"]["text"], "Fix login");
+}
+
+fn event_types_of_a_continue(task_session_id: Option<TaskSessionId>) -> Vec<String> {
+    let agent_id = AgentId::generate();
+    let (agents, _handlers) = single_agent_office();
+    agents.insert_new(agent_id, AgentStatus::Starting);
+    let agent = locked(&agents.agents)[0].clone();
+    let mut session = agent_domain::entities::Session::begin(
+        SessionId::generate(),
+        agent_id,
+        None,
+        None,
+        agent_domain::value_objects::OfficeAdditions::default(),
+        Timestamp::from_unix_millis(5),
+    );
+    session.task_session_id = task_session_id;
+
+    let success = continued_session(StartOutcome {
+        agent,
+        session,
+        failure: None,
+        sign_in_note: None,
+        named_at_start: false,
+    });
+
+    success
+        .events
+        .iter()
+        .map(|event| {
+            let json: Value = serde_json::from_str(&event.encode()).expect("event json");
+            json["type"].as_str().expect("type").to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_continue_of_a_task_session_publishes_its_task_text() {
+    assert_eq!(
+        event_types_of_a_continue(Some(TaskSessionId::generate())),
+        ["agent.status", "agent.task"]
+    );
+}
+
+#[test]
+fn a_plain_continue_keeps_the_task_text_and_publishes_no_task_event() {
+    assert_eq!(event_types_of_a_continue(None), ["agent.status"]);
 }
 
 #[test]

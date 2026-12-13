@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import {
   TASK_LINE_MAX_GRAPHEMES,
   taskAge,
+  taskLabel,
   taskLine,
   taskRowText,
   visibleText,
@@ -95,6 +96,25 @@ describe("taskRowText", () => {
   test("joins the age and the line", () => {
     expect(taskRowText({ text: "Fix login", set_at: 0 }, 3 * MINUTE)).toBe(
       "Task given 3 min ago: Fix login",
+    );
+  });
+});
+
+describe("taskLabel (0052/FR-009)", () => {
+  test("is the task id and the task name of the current task session", () => {
+    expect(taskLabel({ task_id: "T-2", task_name: "add search" })).toBe(
+      "T-2 add search",
+    );
+  });
+
+  test("is null when the latest run holds no task session", () => {
+    expect(taskLabel({ task_id: null, task_name: null })).toBeNull();
+    expect(taskLabel({})).toBeNull();
+  });
+
+  test("shows a control character in the name as a visible symbol", () => {
+    expect(taskLabel({ task_id: "T-3", task_name: "a\u001bb" })).toBe(
+      "T-3 a␛b",
     );
   });
 });

@@ -915,3 +915,99 @@ async fn a_directive_with_the_sign_in_words_in_the_first_seconds_ends_no_session
     assert_eq!(client.status_of(&member).await, "waiting_for_input");
     office.serving.stop().await;
 }
+
+/// Sends a task directive from the lead and answers the helper's JSON.
+async fn send_task(credential: &str, server_file: &str, member: &str, task: Value) -> Value {
+    let mut request = json!({"target_agent_id": member, "text": "fix the login form"});
+    for (key, value) in task.as_object().expect("task fields") {
+        request[key] = value.clone();
+    }
+    answer_of(&send_directive(credential, server_file, &request).await)
+}
+
+#[tokio::test]
+async fn a_task_directive_answers_its_task_id_and_a_plain_one_answers_none() {
+    let office = Office::open().await;
+    let (_lead, member, token, server_file) = office_with(&office, Some(Role::Lead)).await;
+
+    // Three directives: the rate limit allows three to one target a minute,
+    // and a task directive counts as one (PB-5).
+    let first = send_task(
+        &token,
+        &server_file,
+        &member,
+        json!({"task_name": "fix login"}),
+    )
+    .await;
+    let again = send_task(&token, &server_file, &member, json!({"task_id": "t-1"})).await;
+    let plain = answer_of(
+        &send_directive(
+            &token,
+            &server_file,
+            &json!({"target_agent_id": member, "text": "status?"}),
+        )
+        .await,
+    );
+
+    assert_eq!(first["result"]["task_id"], "T-1", "{first}");
+    // An id in another case names the task as first stored.
+    assert_eq!(again["result"]["task_id"], "T-1", "{again}");
+    // The task session opens first, so a task directive always waits.
+    for answer in [&first, &again] {
+        assert_eq!(answer["result"]["delivery"], "waiting", "{answer}");
+    }
+    assert_eq!(plain["ok"], true, "{plain}");
+    assert_eq!(plain["result"].get("task_id"), None, "{plain}");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn task_directives_that_break_a_task_rule_are_refused_and_recorded_for_both() {
+    let office = Office::open().await;
+    let (lead, member, token, server_file) = office_with(&office, Some(Role::Lead)).await;
+    let stored = send_task(
+        &token,
+        &server_file,
+        &member,
+        json!({"task_name": "secret plan", "task_id": "issue-318"}),
+    )
+    .await;
+    assert_eq!(stored["result"]["task_id"], "issue-318", "{stored}");
+
+    let unknown = send_task(&token, &server_file, &member, json!({"task_id": "T-9"})).await;
+    let other_name = send_task(
+        &token,
+        &server_file,
+        &member,
+        json!({"task_name": "fix login", "task_id": "issue-318"}),
+    )
+    .await;
+    let bad_name = send_task(&token, &server_file, &member, json!({"task_name": " fix"})).await;
+    let bad_id = send_task(&token, &server_file, &member, json!({"task_id": "T 1"})).await;
+
+    assert_eq!(unknown["error"]["code"], "invalid", "{unknown}");
+    assert!(
+        unknown["error"]["message"]
+            .as_str()
+            .expect("message")
+            .contains("a new task needs a task name"),
+        "{unknown}"
+    );
+    assert_eq!(other_name["error"]["code"], "conflict", "{other_name}");
+    let other_message = other_name["error"]["message"].as_str().expect("message");
+    assert!(other_message.contains("names another task"), "{other_name}");
+    assert!(!other_message.contains("secret plan"), "{other_name}");
+    assert_eq!(bad_name["error"]["code"], "invalid", "{bad_name}");
+    assert_eq!(bad_id["error"]["code"], "invalid", "{bad_id}");
+
+    let mut client = office.client().await;
+    for agent in [&lead, &member] {
+        let refused = actions_of(&mut client, agent)
+            .await
+            .into_iter()
+            .filter(|entry| entry["action"] == "directive" && entry["result"] != "ok")
+            .count();
+        assert_eq!(refused, 4, "{agent}");
+    }
+    office.serving.stop().await;
+}

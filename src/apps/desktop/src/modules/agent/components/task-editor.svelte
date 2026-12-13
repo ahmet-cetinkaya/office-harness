@@ -10,6 +10,8 @@
 
   interface Props {
     task: AgentTask | null;
+    /** The task id and name of the current task session, or null (0052). */
+    label: string | null;
     isBusy: boolean;
     /** Saves the text; blank text clears the task. Answers a refusal, or null. */
     onsave: (text: string) => Promise<FailureText>;
@@ -18,7 +20,7 @@
   const TASK_CHANGED_NOTICE =
     "The task changed while you were editing. Saving replaces the new text with yours.";
 
-  let { task, isBusy, onsave }: Props = $props();
+  let { task, label, isBusy, onsave }: Props = $props();
 
   let isEditing = $state(false);
   let draft = $state("");
@@ -97,6 +99,9 @@
       </div>
     </form>
   {:else}
+    {#if label !== null}
+      <p class="text-ui break-words font-semibold text-fg">{label}</p>
+    {/if}
     {#if task === null}
       <p class="text-ui text-mut">No task text.</p>
     {:else}

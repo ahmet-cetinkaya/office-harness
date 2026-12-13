@@ -74,7 +74,14 @@ fn directive_fields_are_read_and_extra_ones_rejected() {
 
     let parsed = parse_directive(&fields);
 
-    assert_eq!(parsed, Ok((target, "ship it".to_owned())));
+    assert_eq!(
+        parsed,
+        Ok(DirectiveRequest {
+            target,
+            text: "ship it".to_owned(),
+            task: None,
+        })
+    );
 
     fields.insert(
         "actor".to_owned(),
@@ -83,6 +90,34 @@ fn directive_fields_are_read_and_extra_ones_rejected() {
     let extra = parse_directive(&fields);
 
     assert!(extra.is_err(), "an extra field is refused");
+}
+
+#[test]
+fn task_fields_make_a_task_directive_and_must_be_texts() {
+    let target = AgentId::generate();
+    let mut fields = serde_json::Map::new();
+    fields.insert(
+        "target_agent_id".to_owned(),
+        serde_json::json!(target.as_uuid_text()),
+    );
+    fields.insert("text".to_owned(), serde_json::json!("fix it"));
+    fields.insert("task_name".to_owned(), serde_json::json!("fix login"));
+
+    let parsed = parse_directive(&fields).expect("task directive");
+
+    assert_eq!(
+        parsed.task,
+        Some(TaskRequest {
+            name: Some("fix login".to_owned()),
+            task_id: None,
+        })
+    );
+
+    fields.insert("task_id".to_owned(), serde_json::json!(7));
+    assert_eq!(
+        parse_directive(&fields),
+        Err("task_id is not a text".to_owned())
+    );
 }
 
 #[test]

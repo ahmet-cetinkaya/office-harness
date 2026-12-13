@@ -421,6 +421,83 @@ describe("office controller", () => {
     expect(state().details?.actions).toEqual([entry]);
   });
 
+  test("action entries in a row share one task label read and one queued read", async () => {
+    let listReads = 0;
+    const releases: (() => void)[] = [];
+    const { client, push } = fakeClient((kind, fields) => {
+      if (kind !== "agent.list")
+        return officeHandler([agent("a")])(kind, fields);
+      listReads += 1;
+      if (listReads === 1) return officeHandler([agent("a")])(kind, fields);
+      return new Promise((resolve) =>
+        releases.push(() => resolve([agent("a")])),
+      );
+    });
+    const { controller } = observe(client);
+    await controller.watch();
+    await controller.load();
+    listReads = 0;
+    const entry = (id: number, action: string): ActionEntry => ({
+      id,
+      actor: "user",
+      agent_id: "a",
+      action,
+      result: "ok",
+      at: id,
+      detail: null,
+    });
+
+    push({ type: "action.recorded", entry: entry(1, "new_task") });
+    await settle();
+    push({ type: "action.recorded", entry: entry(2, "start") });
+    push({ type: "action.recorded", entry: entry(3, "continue") });
+    push({ type: "action.recorded", entry: entry(4, "task_session_opened") });
+    await settle();
+
+    expect(listReads).toBe(2);
+    releases[0]();
+    await settle();
+    expect(listReads).toBe(3);
+    releases[1]();
+    await settle();
+    expect(listReads).toBe(3);
+  });
+
+  test("an older task label answer never lands after a newer one", async () => {
+    const answers: ((agents: Agent[]) => void)[] = [];
+    let reads = 0;
+    const { client, push } = fakeClient((kind, fields) => {
+      if (kind !== "agent.list")
+        return officeHandler([agent("a")])(kind, fields);
+      reads += 1;
+      if (reads === 1) return [agent("a")];
+      return new Promise<Agent[]>((resolve) => answers.push(resolve));
+    });
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+    const entry = (id: number): ActionEntry => ({
+      id,
+      actor: "user",
+      agent_id: "a",
+      action: "new_task",
+      result: "ok",
+      at: id,
+      detail: null,
+    });
+
+    push({ type: "action.recorded", entry: entry(1) });
+    push({ type: "action.recorded", entry: entry(2) });
+    await settle();
+    expect(answers).toHaveLength(1);
+    answers[0]([{ ...agent("a"), task_id: "T-1", task_name: "old" }]);
+    await settle();
+    answers[1]?.([{ ...agent("a"), task_id: "T-2", task_name: "new" }]);
+    await settle();
+
+    expect(state().agents[0].task_id).toBe("T-2");
+  });
+
   test("a refused request shows as a notice, not as an exception", async () => {
     const { client } = fakeClient((kind) => {
       if (kind === "agent.start") {
