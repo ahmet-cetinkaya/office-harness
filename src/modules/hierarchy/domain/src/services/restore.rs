@@ -168,7 +168,7 @@ fn place_of(
         Some(Role::Ceo) if active_ceo.is_some() => return Err(RestoreRefusal::CeoExists),
         Some(Role::Ceo) => RestoredPlace::at(row, None),
         Some(Role::Lead) => lead_place(row, active_ceo, active_teams, archived_teams),
-        Some(Role::Member) => member_place(row, office),
+        Some(Role::Member) => member_place(row, office, &[active_teams, archived_teams]),
     })
 }
 
@@ -194,8 +194,18 @@ fn lead_place(
     RestoredPlace::without_place(row.agent_id, Some(reason))
 }
 
-/// A member goes back while its lead is active and leads its team.
-fn member_place(row: &TreeRow, office: &[TreeRow]) -> RestoredPlace {
+/// A member goes back while its team exists and its lead is active and leads
+/// it. A team that is gone is the reason before the lead, because the team
+/// delete leaves the lead active without a place.
+fn member_place(row: &TreeRow, office: &[TreeRow], team_lists: &[&[Team]]) -> RestoredPlace {
+    let team_is_gone = row.team_id.is_some_and(|team_id| {
+        !team_lists
+            .iter()
+            .any(|teams| teams.iter().any(|team| team.id() == team_id))
+    });
+    if team_is_gone {
+        return RestoredPlace::without_place(row.agent_id, Some(NoPlaceReason::TeamGone));
+    }
     let lead = row
         .parent_agent_id
         .and_then(|parent| office.iter().find(|other| other.agent_id == parent))

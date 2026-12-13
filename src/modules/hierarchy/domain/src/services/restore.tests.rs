@@ -237,14 +237,26 @@ fn a_member_whose_lead_is_archived_comes_back_without_a_role_and_says_why() {
     );
 }
 
+/// The team delete unplaces the active lead and leaves the archived member's
+/// last place, which names the deleted team; a permanent delete of the lead
+/// removes the team with it. Either way the lead is not in the active tree and
+/// the team is what is gone.
 #[test]
-fn a_member_whose_lead_was_deleted_comes_back_without_a_role() {
-    let (mut rows, _) = archived_team_of_five();
-    rows.remove(0);
+fn a_member_whose_team_is_gone_says_the_team_is_gone_not_the_lead() {
+    let (rows, _) = archived_team_of_five();
 
     let places = restore(&[ceo_row()], &[], &rows, &[], 3).expect("places");
 
-    assert_eq!(places[0].reason, Some(NoPlaceReason::LeadNotActive));
+    assert_eq!(
+        places,
+        vec![RestoredPlace {
+            agent_id: agent(3),
+            role: None,
+            parent_agent_id: None,
+            team_id: None,
+            reason: Some(NoPlaceReason::TeamGone),
+        }]
+    );
 }
 
 #[test]
@@ -264,7 +276,7 @@ fn a_member_whose_lead_is_active_but_leads_another_team_comes_back_without_a_rol
 }
 
 #[test]
-fn a_lead_whose_team_is_gone_comes_back_without_a_role_and_so_do_its_members() {
+fn a_lead_and_its_members_of_a_deleted_team_come_back_without_a_role_and_say_the_team_is_gone() {
     let (rows, _) = archived_team_of_five();
 
     let places = restore(&[ceo_row()], &[], &rows, &[], LEAD).expect("places");
@@ -278,7 +290,7 @@ fn a_lead_whose_team_is_gone_comes_back_without_a_role_and_so_do_its_members() {
         assert_eq!(place_of(&places, member).role, None);
         assert_eq!(
             place_of(&places, member).reason,
-            Some(NoPlaceReason::LeadNotActive)
+            Some(NoPlaceReason::TeamGone)
         );
     }
 }
