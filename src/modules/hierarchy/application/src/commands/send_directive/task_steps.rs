@@ -99,8 +99,10 @@ impl SendDirectiveHandler {
         opened: &OpenedTaskSession,
         task_opener: &dyn TaskSessionOpener,
     ) {
-        if !task_opener.holds(head.target, opened) {
-            return self.withdraw_head(head, RUN_CHANGED);
+        match task_opener.holds(head.target, opened) {
+            Ok(true) => {}
+            Ok(false) => return self.withdraw_head(head, RUN_CHANGED),
+            Err(reason) => return self.withdraw_head(head, &reason),
         }
         // Not taken: a server stop withdrew it, so it stays untyped.
         if !self.queue.take_head(head) {

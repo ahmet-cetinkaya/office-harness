@@ -185,24 +185,7 @@ pub fn build_agent_services(
         sessions,
         tasks: Arc::new(TaskRepository::new(connection.clone())),
         adapters: Arc::new(CliAdapterRegistry::new(attribution)),
-        terminals: Arc::new(
-            TerminalHostBridge::new(
-                terminal.launcher.clone(),
-                Arc::clone(&terminal.runtime),
-                terminal.events.clone(),
-                log.clone(),
-                agent_calls,
-            )
-            .with_person_input(terminal.person_input.clone())
-            .with_hook_sessions(terminal.hook_sessions.clone())
-            .with_sign_in_watch(SignInWatch {
-                runtime: Arc::clone(&terminal.runtime),
-                person_input: terminal.person_input.clone(),
-                ends: terminal.sign_in_ends.clone(),
-                timing: terminal.sign_in_timing,
-                log: log.clone(),
-            }),
-        ),
+        terminals: Arc::new(terminal_bridge(terminal, log, agent_calls)),
         status_commands: Arc::new(StatusCommandBridge::new(terminal.launcher.clone())),
         journal,
         process_recorder,
@@ -255,6 +238,30 @@ pub fn build_agent_services(
         settings: Arc::clone(&wiring.settings),
         project_teams,
     }
+}
+
+/// The terminal host the agent use cases start and stop CLIs through.
+fn terminal_bridge(
+    terminal: &TerminalServices,
+    log: &ServerLog,
+    agent_calls: AgentCalls,
+) -> TerminalHostBridge {
+    TerminalHostBridge::new(
+        terminal.launcher.clone(),
+        Arc::clone(&terminal.runtime),
+        terminal.events.clone(),
+        log.clone(),
+        agent_calls,
+    )
+    .with_person_input(terminal.person_input.clone())
+    .with_hook_sessions(terminal.hook_sessions.clone())
+    .with_sign_in_watch(SignInWatch {
+        runtime: Arc::clone(&terminal.runtime),
+        person_input: terminal.person_input.clone(),
+        ends: terminal.sign_in_ends.clone(),
+        timing: terminal.sign_in_timing,
+        log: log.clone(),
+    })
 }
 
 fn task_session_handler(wiring: &Wiring, launcher: SessionLauncher) -> StartTaskSessionHandler {

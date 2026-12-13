@@ -134,8 +134,9 @@ impl ContinueSessionHandler {
         let Presence::Missing(reason) = presence else {
             return Ok(());
         };
-        task_session.can_reopen = false;
-        self.tasks.update_task_session(task_session)?;
+        *task_session = self
+            .tasks
+            .change_task_session(task_session.id, &mut |row| row.can_reopen = false)?;
         let detail = format!(
             "task {}: session \"{}\" cannot be reopened",
             task_session.task_id, task_session.session_name

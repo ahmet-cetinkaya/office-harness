@@ -222,6 +222,10 @@ impl CodexTracking {
 
 impl SessionTracking for CodexTracking {
     fn follow(mut self: Box<Self>, report: Box<dyn FnOnce(TrackedSession) + Send>) {
+        // `begin` runs when the terminal opens, but a task is submitted later,
+        // and the first file of another agent in this folder may be written
+        // in between. Only files that appear after the submit are ours.
+        self.known_files = session_files(&self.sessions_folder).into_iter().collect();
         thread::spawn(move || {
             let tracked = self.resolve();
             let found_nothing =
@@ -266,7 +270,7 @@ fn collect_session_files(folder: &Path, depth: usize, files: &mut Vec<PathBuf>) 
     }
 }
 
-fn is_session_file(path: &Path) -> bool {
+pub(super) fn is_session_file(path: &Path) -> bool {
     let named_like_a_session = path
         .file_name()
         .and_then(|name| name.to_str())

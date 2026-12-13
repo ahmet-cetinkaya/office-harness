@@ -308,7 +308,7 @@ type SubmittedCall = (AgentId, OpenedTaskSession, String);
 /// Answers the scripted openings in order, then refuses; keeps every call.
 struct ScriptedOpener {
     openings: Mutex<VecDeque<Opening>>,
-    holding: Mutex<bool>,
+    holding: Mutex<Result<bool, String>>,
     opens: Mutex<Vec<OpenCall>>,
     submitted: Mutex<Vec<SubmittedCall>>,
     abandoned: Mutex<Vec<OpenedTaskSession>>,
@@ -318,7 +318,7 @@ impl ScriptedOpener {
     fn new(openings: Vec<Opening>) -> Arc<Self> {
         Arc::new(Self {
             openings: Mutex::new(openings.into()),
-            holding: Mutex::new(true),
+            holding: Mutex::new(Ok(true)),
             opens: Mutex::new(Vec::new()),
             submitted: Mutex::new(Vec::new()),
             abandoned: Mutex::new(Vec::new()),
@@ -337,7 +337,7 @@ impl ScriptedOpener {
         locked(&self.submitted).clone()
     }
 
-    fn set_holding(&self, holding: bool) {
+    fn set_holding(&self, holding: Result<bool, String>) {
         *locked(&self.holding) = holding;
     }
 }
@@ -357,8 +357,8 @@ impl TaskSessionOpener for ScriptedOpener {
             .unwrap_or_else(|| Opening::Refused("no opening scripted".to_owned()))
     }
 
-    fn holds(&self, _target: AgentId, _opened: &OpenedTaskSession) -> bool {
-        *locked(&self.holding)
+    fn holds(&self, _target: AgentId, _opened: &OpenedTaskSession) -> Result<bool, String> {
+        locked(&self.holding).clone()
     }
 
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
@@ -491,7 +491,7 @@ fn a_run_that_changed_between_the_steps_withdraws_the_task_directive_untyped() {
     send_task(&harness, &family, &named("fix login")).expect("queued");
     round(&harness);
 
-    opener.set_holding(false);
+    opener.set_holding(Ok(false));
     round(&harness);
 
     assert_eq!(harness.texts_written(), Vec::<String>::new());
@@ -503,6 +503,26 @@ fn a_run_that_changed_between_the_steps_withdraws_the_task_directive_untyped() {
     assert_eq!(opener.abandoned(), [opened_session(&family, STARTUP_INPUT)]);
     assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
     assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn a_run_check_that_fails_withdraws_the_task_directive_with_its_reason() {
+    let family = family();
+    let session = opened_session(&family, STARTUP_INPUT);
+    let (harness, _registry, opener) =
+        with_opener(ready_harness(&family), vec![Opening::Opened(session)]);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    round(&harness);
+
+    opener.set_holding(Err("the target's run could not be read: disk".to_owned()));
+    round(&harness);
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(
+        harness.failures(),
+        withdrawn_failures("the target's run could not be read: disk")
+    );
+    assert_eq!(opener.abandoned(), [opened_session(&family, STARTUP_INPUT)]);
 }
 
 #[test]

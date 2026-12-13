@@ -317,3 +317,29 @@ fn another_program_is_missing() {
 
     assert_eq!(missing, Presence::Missing(REASON_UNSUPPORTED.to_owned()));
 }
+
+#[test]
+fn a_check_is_given_ten_seconds() {
+    assert_eq!(DEFAULT_TIME_LIMIT, Duration::from_secs(10));
+    assert_eq!(CliSessionPresence::new().time_limit, DEFAULT_TIME_LIMIT);
+}
+
+#[test]
+fn a_walk_that_reaches_its_deadline_answers_as_a_timed_out_export() {
+    let root = root();
+    write(&root.path().join("a").join("file"), "x");
+
+    let walked = files_under(root.path(), 1, Instant::now());
+
+    assert_eq!(walked, Err(REASON_TIMED_OUT.to_owned()));
+}
+
+#[test]
+fn a_walk_before_its_deadline_lists_the_files() {
+    let root = root();
+    write(&root.path().join("a").join("file"), "x");
+
+    let walked = files_under(root.path(), 1, Instant::now() + DEFAULT_TIME_LIMIT);
+
+    assert_eq!(walked.expect("files").len(), 1);
+}

@@ -195,7 +195,6 @@ pub fn build_hierarchy_services(
         journal: agent.journal.clone(),
         events: events.clone(),
         alerts: alerts.clone(),
-        row_changes: Arc::default(),
     };
     let task_name_checks = TaskNameChecks::new(task_stores.clone());
     let send_directive = Arc::new(

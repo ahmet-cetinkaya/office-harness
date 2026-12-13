@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use agent_application::commands::start_task_session::TitlePlace;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{AgentStore, Clock, SessionStore, TaskStore};
 use agent_application::common::models::AgentAction;
 use agent_domain::entities::TaskSession;
@@ -37,10 +38,6 @@ pub struct TaskSessionStores {
     pub journal: ActionJournal,
     pub events: EventHub,
     pub alerts: StorageAlerts,
-    /// Held while one thread reads, changes, and writes back a task
-    /// session row, so the submit, the title step, and the id found after
-    /// the submit never write over each other's fields.
-    pub row_changes: Arc<Mutex<()>>,
 }
 
 impl TaskSessionStores {
@@ -55,23 +52,26 @@ impl TaskSessionStores {
             .report_disk_failure(&format!("a task session step failed: {error}"));
     }
 
+    /// The changed task session, or `None` when it is gone or the write
+    /// failed (a failure is reported).
     pub(super) fn change_task_session(
         &self,
         id: TaskSessionId,
         change: impl FnOnce(&mut TaskSession),
-    ) {
-        let _row = self
-            .row_changes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let mut task_session = match self.tasks.find_task_session(id) {
-            Ok(Some(task_session)) => task_session,
-            Ok(None) => return,
-            Err(error) => return self.report(&error.to_string()),
-        };
-        change(&mut task_session);
-        if let Err(error) = self.tasks.update_task_session(&task_session) {
-            self.report(&error.to_string());
+    ) -> Option<TaskSession> {
+        let mut change = Some(change);
+        let result = self.tasks.change_task_session(id, &mut |row| {
+            if let Some(change) = change.take() {
+                change(row);
+            }
+        });
+        match result {
+            Ok(task_session) => Some(task_session),
+            Err(PortError::NotFound { .. }) => None,
+            Err(error) => {
+                self.report(&error.to_string());
+                None
+            }
         }
     }
 

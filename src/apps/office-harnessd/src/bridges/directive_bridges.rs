@@ -240,6 +240,9 @@ impl DirectiveWriter for DirectiveWriterBridge {
             self.runtime
                 .write_input(agent_id, ENTER)
                 .map_err(|error| error.to_string())?;
+            if let Some(run) = run {
+                self.person_input.office_text_submitted(agent_id, run);
+            }
             return Ok(Delivery::Submitted);
         }
         if let Some(run) = run {

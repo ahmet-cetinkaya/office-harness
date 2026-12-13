@@ -527,3 +527,40 @@ fn row_counts(connection: &Connection) -> Vec<i64> {
         })
         .collect()
 }
+
+#[test]
+fn changes_of_different_fields_by_two_writers_both_stay() {
+    let (_folder, office) = new_office();
+    let member = stored_agent(&office, "Member");
+    office
+        .tasks
+        .insert_or_find_task("T-1", "fix login", FIRST_SENT)
+        .expect("task");
+    let session = task_session_of(&member, "T-1", 10);
+    office.tasks.insert_task_session(&session).expect("insert");
+
+    office
+        .tasks
+        .change_task_session(session.id, &mut |row| row.name_in_cli = false)
+        .expect("name");
+    let changed = office
+        .tasks
+        .change_task_session(session.id, &mut |row| {
+            row.cli_session_id = Some("found-later".to_owned());
+        })
+        .expect("id");
+
+    assert!(!changed.name_in_cli);
+    assert_eq!(changed.cli_session_id.as_deref(), Some("found-later"));
+    assert_eq!(
+        office.tasks.find_task_session(session.id).expect("find"),
+        Some(changed)
+    );
+    let unknown = office
+        .tasks
+        .change_task_session(task_session_of(&member, "T-1", 40).id, &mut |_| {});
+    assert!(
+        matches!(unknown, Err(PersistenceError::NotFound { .. })),
+        "{unknown:?}"
+    );
+}

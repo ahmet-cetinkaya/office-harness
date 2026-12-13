@@ -392,7 +392,9 @@ impl CliShape {
 
     /// The own commands of `opencode` that the office runs besides the TUI:
     /// `session export <id>` ends with 1 for an unknown id, `session list`
-    /// lists the stored ids with their titles, and `api` sets a title.
+    /// lists the stored ids with their titles, and `api` sets the title of a
+    /// stored session; as in `opencode` 2.2.5, a session that had no input yet
+    /// is not stored, so `api` answers that it was not found.
     fn own_command_lines(self) -> &'static str {
         match self {
             Self::Opencode => concat!(
@@ -410,6 +412,7 @@ impl CliShape {
                 "printf ']\\n'; exit 0\n",
                 "fi\n",
                 "if [ \"$1\" = api ]; then\n",
+                "[ -e \"$d/${3##*/}\" ] || { echo \"Session not found: ${3##*/}\" >&2; exit 1; }\n",
                 "title=\"${5#*:\\\"}\"; printf '%s' \"${title%\\\"*}\" > \"$d/${3##*/}\"; exit 0\n",
                 "fi\n",
             ),
@@ -439,7 +442,7 @@ pub fn session_store_body(shape: CliShape, records: &Path) -> String {
     let record = recording_body(
         records,
         &format!(
-            "id=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\necho ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\ncat <&0 >> \"$typed\" &\nuntil grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\nwait\n"
+            "id=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\necho ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\ncat <&0 >> \"$typed\" &\nuntil grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\nwait\n"
         ),
     );
     format!("{export}{record}")

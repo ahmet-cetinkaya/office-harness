@@ -58,6 +58,8 @@ struct Run {
     typed: Option<String>,
     /// The session id the start stored, once its first input was submitted.
     cli_session_id: Option<String>,
+    /// The call credential the start got in its environment.
+    credential: Option<String>,
 }
 
 impl Run {
@@ -108,6 +110,7 @@ fn runs_of(records: &Path) -> Vec<Run> {
                     .collect(),
                 typed: sibling("typed"),
                 cli_session_id: sibling("id").filter(|id| !id.is_empty()),
+                credential: sibling("token").filter(|token| !token.is_empty()),
             }
         })
         .collect()
@@ -501,13 +504,19 @@ async fn a_task_session_that_the_cli_lost_opens_a_new_one(shape: CliShape) {
             .all(|run| !run.has_arguments(&continues)),
         "no continue of the lost session: {runs_later:?}"
     );
+    let sender = format!("agent:{}", office.lead);
     let (lead_entries, member_entries) = office.wait_for_entries("task_session_reopened", 1).await;
     for entry in lead_entries.iter().chain(&member_entries) {
+        assert_eq!(entry["actor"], sender.as_str(), "the sender acts: {entry}");
         assert_ne!(result_of(entry), "ok", "the reason is the result: {entry}");
         assert!(detail_of(entry).contains("cannot be reopened"), "{entry}");
         assert!(detail_of(entry).contains("T-1"), "{entry}");
     }
-    let (opened_by_lead, _) = office.wait_for_entries("task_session_opened", 3).await;
+    let (opened_by_lead, opened_for_member) =
+        office.wait_for_entries("task_session_opened", 3).await;
+    for entry in opened_by_lead.iter().chain(&opened_for_member) {
+        assert_eq!(entry["actor"], sender.as_str(), "the sender acts: {entry}");
+    }
     let new_run_of_t1 = opened_by_lead
         .iter()
         .filter(|entry| detail_of(entry).contains("T-1"))
@@ -529,6 +538,39 @@ per_shape!(a_task_session_that_the_cli_lost_opens_a_new_one:
     Gemini => a_gemini_task_session_deleted_in_the_cli_opens_a_new_session,
     Opencode => an_opencode_task_session_deleted_in_the_cli_opens_a_new_session_by_the_check,
 );
+
+/// A reopen that the presence check refuses starts nothing, so the running
+/// session keeps its call credential: the credential is issued at the spawn,
+/// not when the start is prepared.
+#[tokio::test]
+async fn a_refused_reopen_keeps_the_call_credential_of_the_running_session() {
+    let mut office = TaskOffice::open(CliShape::Claude, None).await;
+    office.person_types().await;
+    let (_, first_id) = office.first_task(json!({"task_name": "fix login"})).await;
+    office
+        .send(TASK_TEXT, json!({"task_name": "add search"}))
+        .await;
+    let runs = office.wait_for_typed(2, &format!("{TASK_TEXT}\r")).await;
+    let credential = runs[2].credential.clone().expect("the running credential");
+    office.office.clis.delete_session(&first_id);
+    let member = office.member.clone();
+    let sessions = office.client.sessions(&member).await;
+    let lost = sessions
+        .iter()
+        .find(|session| session["task_id"] == "T-1")
+        .expect("the line of T-1");
+
+    let answer = office
+        .client
+        .ask("session.continue", json!({"session_id": lost["id"]}))
+        .await;
+
+    assert_eq!(answer["ok"], false, "{answer}");
+    assert_eq!(office.runs().len(), 3, "no start");
+    let whoami = call_helper("agent.whoami", &credential, &office.server_file, &json!({})).await;
+    assert_eq!(whoami["ok"], true, "{whoami}");
+    Box::pin(office.stop()).await;
+}
 
 /// What a withdrawn task directive leaves in a record.
 const WITHDRAWN: &str = "withdrawn before typing";
@@ -577,19 +619,43 @@ async fn a_task_run_that_fails_to_start_twice_withdraws_the_directive_and_says_w
     for entry in lead_entries.iter().chain(&member_entries) {
         assert!(result_of(entry).contains("was not found"), "{entry}");
     }
+    // Each of the two starts says in both records that it failed, the
+    // second one as the retry.
+    let (lead_opened, member_opened) = office.wait_for_entries("task_session_opened", 2).await;
+    for opened in [&lead_opened, &member_opened] {
+        assert_eq!(opened.len(), 2, "{opened:?}");
+        assert!(
+            opened
+                .iter()
+                .all(|entry| result_of(entry).contains("was not found"))
+        );
+        assert!(opened.iter().all(|entry| {
+            detail_of(entry).contains("the command reached the earlier session as input: no")
+        }));
+        let retries = opened
+            .iter()
+            .filter(|entry| detail_of(entry).contains("retry after a failed start"))
+            .count();
+        assert_eq!(retries, 1, "{opened:?}");
+    }
+    // A run that never started holds nothing of the task session, so both
+    // are lines of their own and no line offers the task session.
     let member = office.member.clone();
     let sessions = office.client.sessions(&member).await;
-    // The list shows one line for the task session, whose latest run is the
-    // second one.
-    let task_lines: Vec<&Value> = sessions
+    let failed: Vec<&Value> = sessions
         .iter()
-        .filter(|session| session["task_id"] == "T-1")
+        .filter(|session| {
+            session["exit_result"]
+                .as_str()
+                .is_some_and(|result| result.starts_with("spawn-error"))
+        })
         .collect();
-    assert_eq!(task_lines.len(), 1, "{sessions:?}");
-    let exit_result = task_lines[0]["exit_result"].as_str().unwrap_or_default();
-    assert!(exit_result.starts_with("spawn-error"), "{exit_result}");
-    let (opened, _) = office.wait_for_entries("task_session_opened", 0).await;
-    assert_eq!(opened, Vec::<Value>::new());
+    assert_eq!(failed.len(), 2, "{sessions:?}");
+    assert!(
+        failed
+            .iter()
+            .all(|session| session.get("task_id").is_none())
+    );
     Box::pin(office.stop()).await;
 }
 
@@ -616,8 +682,20 @@ async fn a_task_run_that_fails_to_start_once_is_tried_again_and_both_records_say
         .await;
 
     restoring.await.expect("restore task");
-    let (lead_entries, member_entries) = office.wait_for_entries("task_session_opened", 1).await;
-    for entry in lead_entries.iter().chain(&member_entries) {
+    // The failed start and the retry each have an entry; the retry's says why.
+    let (lead_entries, member_entries) = office.wait_for_entries("task_session_opened", 2).await;
+    for entries in [&lead_entries, &member_entries] {
+        let failed = entries
+            .iter()
+            .filter(|entry| result_of(entry) != "ok")
+            .count();
+        assert_eq!(failed, 1, "{entries:?}");
+    }
+    let opened = lead_entries
+        .iter()
+        .chain(&member_entries)
+        .filter(|entry| result_of(entry) == "ok");
+    for entry in opened {
         let detail = detail_of(entry);
         assert!(detail.contains("T-1"), "{entry}");
         assert!(detail.contains("retry after a failed start"), "{entry}");
@@ -674,6 +752,15 @@ async fn a_member_that_had_no_input_takes_the_task_in_its_run(shape: CliShape) {
     } else {
         assert!(detail.contains("the run's own session"), "{detail}");
     }
+    // The startup prompt went in with the task, so it holds no later
+    // directive back.
+    office.send(FOLLOW_UP_TEXT, json!({})).await;
+    office
+        .wait_for_typed(
+            usize::from(restarts),
+            &format!("{PROMPT_AND_TASK}{FOLLOW_UP_TEXT}\r"),
+        )
+        .await;
     Box::pin(office.stop()).await;
 }
 

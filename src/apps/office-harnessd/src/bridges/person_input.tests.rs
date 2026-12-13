@@ -129,3 +129,24 @@ fn waiting_office_text_is_not_input_and_a_new_session_resets_it() {
     input.session_started(agent());
     assert!(input.had_no_input(agent()));
 }
+
+#[test]
+fn office_text_submitted_by_the_office_holds_nothing_more() {
+    let input = PersonInput::default();
+    input.office_text_left(agent(), RUN);
+
+    input.office_text_submitted(agent(), RUN);
+
+    assert!(!input.holds_directives(agent(), Some(RUN)));
+    assert!(!input.holds_text(agent(), Some(RUN)));
+}
+
+#[test]
+fn an_enter_in_another_run_leaves_the_office_text_waiting() {
+    let input = PersonInput::default();
+    input.office_text_left(agent(), NEWER_RUN);
+
+    input.office_text_submitted(agent(), RUN);
+
+    assert!(input.holds_text(agent(), Some(NEWER_RUN)));
+}

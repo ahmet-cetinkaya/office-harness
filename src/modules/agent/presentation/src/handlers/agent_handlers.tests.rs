@@ -353,6 +353,14 @@ impl TaskStore for FakeTasks {
         never_called()
     }
 
+    fn change_task_session(
+        &self,
+        _id: TaskSessionId,
+        _change: &mut dyn FnMut(&mut TaskSession),
+    ) -> Result<TaskSession, PortError> {
+        never_called()
+    }
+
     fn insert_delivery(&self, _delivery: &TaskDelivery) -> Result<(), PortError> {
         never_called()
     }
@@ -640,6 +648,24 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
     )
 }
 
+fn continue_handler(
+    stores: &FakeStores,
+    ender: SessionEnder,
+    launcher: SessionLauncher,
+    journal: ActionJournal,
+) -> ContinueSessionHandler {
+    ContinueSessionHandler::new(
+        Arc::clone(&stores.agents_trait),
+        Arc::clone(&stores.sessions),
+        Arc::clone(&stores.adapters),
+        Arc::clone(&stores.tasks),
+        Arc::new(EverySessionPresent),
+        ender,
+        launcher,
+        journal,
+    )
+}
+
 fn current_task_handler(stores: &FakeStores) -> CurrentTaskHandler {
     CurrentTaskHandler::new(Arc::clone(&stores.sessions), Arc::clone(&stores.tasks))
 }
@@ -686,12 +712,8 @@ fn use_cases(stores: &FakeStores) -> AgentUseCases {
             launcher.clone(),
             journal.clone(),
         ),
-        continue_session: ContinueSessionHandler::new(
-            Arc::clone(&stores.agents_trait),
-            Arc::clone(&stores.sessions),
-            Arc::clone(&stores.adapters),
-            Arc::clone(&stores.tasks),
-            Arc::new(EverySessionPresent),
+        continue_session: continue_handler(
+            stores,
             ender.clone(),
             launcher.clone(),
             journal.clone(),

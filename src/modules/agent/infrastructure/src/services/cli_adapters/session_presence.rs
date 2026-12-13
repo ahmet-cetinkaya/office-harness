@@ -14,7 +14,7 @@ use agent_application::common::interfaces::{Presence, PresenceQuery, SessionPres
 use agent_domain::services::program_stem;
 use serde_json::Value;
 
-use super::codex_sessions::sessions_folder;
+use super::codex_sessions::{is_session_file, sessions_folder};
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
 };
@@ -29,7 +29,6 @@ const CLAUDE_PROJECTS_FOLDER: &str = "projects";
 const CLAUDE_DEPTH: usize = 1;
 const TRANSCRIPT_EXTENSION: &str = "jsonl";
 const CODEX_ARCHIVE_FOLDER: &str = "archived_sessions";
-const ROLLOUT_PREFIX: &str = "rollout-";
 /// Sessions live in `sessions/<year>/<month>/<day>/`.
 const CODEX_DEPTH: usize = 4;
 const GEMINI_HOME_VARIABLE: &str = "GEMINI_CLI_HOME";
@@ -82,10 +81,12 @@ impl SessionPresence for CliSessionPresence {
         if query.cli_session_id.is_empty() {
             return Presence::Missing(REASON_NO_ID.to_owned());
         }
+        // One deadline for the whole check, whichever CLI it asks.
+        let deadline = Instant::now() + self.time_limit;
         let outcome = match program_stem(query.program).as_deref() {
-            Some("claude") => check_claude(query),
-            Some("codex") => check_codex(query),
-            Some("gemini") => check_gemini(query),
+            Some("claude") => check_claude(query, deadline),
+            Some("codex") => check_codex(query, deadline),
+            Some("gemini") => check_gemini(query, deadline),
             Some("opencode") => self.check_opencode(query),
             _ => Err(REASON_UNSUPPORTED.to_owned()),
         };
@@ -93,13 +94,13 @@ impl SessionPresence for CliSessionPresence {
     }
 }
 
-fn check_claude(query: &PresenceQuery<'_>) -> Result<(), String> {
+fn check_claude(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {
     let config = variable(query.environment, CLAUDE_CONFIG_VARIABLE)
         .or_else(|| home_folder(query.environment).map(|home| home.join(CLAUDE_FOLDER)))
         .ok_or_else(|| REASON_NO_HOME.to_owned())?;
     let projects = config.join(CLAUDE_PROJECTS_FOLDER);
     let transcript = format!("{}.{TRANSCRIPT_EXTENSION}", query.cli_session_id);
-    let found = files_under(&projects, CLAUDE_DEPTH)?
+    let found = files_under(&projects, CLAUDE_DEPTH, deadline)?
         .iter()
         .any(|file| file_name(file) == Some(transcript.as_str()));
     found_or(found, || {
@@ -111,9 +112,9 @@ fn check_claude(query: &PresenceQuery<'_>) -> Result<(), String> {
     })
 }
 
-fn check_codex(query: &PresenceQuery<'_>) -> Result<(), String> {
+fn check_codex(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {
     let sessions = sessions_folder(query.environment).ok_or_else(|| REASON_NO_HOME.to_owned())?;
-    if files_under(&sessions, CODEX_DEPTH)?
+    if files_under(&sessions, CODEX_DEPTH, deadline)?
         .iter()
         .any(|file| is_rollout_of(file, query.cli_session_id))
     {
@@ -123,7 +124,7 @@ fn check_codex(query: &PresenceQuery<'_>) -> Result<(), String> {
     let archived = sessions
         .parent()
         .map(|home| home.join(CODEX_ARCHIVE_FOLDER))
-        .and_then(|folder| files_under(&folder, CODEX_DEPTH).ok())
+        .and_then(|folder| files_under(&folder, CODEX_DEPTH, deadline).ok())
         .is_some_and(|files| {
             files
                 .iter()
@@ -140,14 +141,14 @@ fn check_codex(query: &PresenceQuery<'_>) -> Result<(), String> {
     })
 }
 
-fn check_gemini(query: &PresenceQuery<'_>) -> Result<(), String> {
+fn check_gemini(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {
     let home = variable(query.environment, GEMINI_HOME_VARIABLE)
         .or_else(|| home_folder(query.environment))
         .ok_or_else(|| REASON_NO_HOME.to_owned())?;
     let temporary = home.join(GEMINI_FOLDER).join(GEMINI_TEMP_FOLDER);
     // `gemini --list-sessions` would send a model request and delete empty
     // sessions, so the chat files are read instead (A3).
-    let found = files_under(&temporary, GEMINI_DEPTH)?
+    let found = files_under(&temporary, GEMINI_DEPTH, deadline)?
         .iter()
         .filter(|file| is_gemini_chat(file))
         .any(|file| first_line_names_session(file, query.cli_session_id));
@@ -247,13 +248,7 @@ fn file_name(path: &Path) -> Option<&str> {
 }
 
 fn is_rollout_of(file: &Path, session_id: &str) -> bool {
-    file_name(file).is_some_and(|name| {
-        name.starts_with(ROLLOUT_PREFIX)
-            && name.contains(session_id)
-            && file
-                .extension()
-                .is_some_and(|extension| extension == TRANSCRIPT_EXTENSION)
-    })
+    is_session_file(file) && file_name(file).is_some_and(|name| name.contains(session_id))
 }
 
 fn is_gemini_chat(file: &Path) -> bool {
@@ -293,19 +288,27 @@ fn first_line_names_session(file: &Path, session_id: &str) -> bool {
 /// The regular files under `root`, descending at most `depth` folders. A
 /// root that cannot be listed is the error; a folder below it that cannot be
 /// listed holds no session of ours. Links are neither followed nor listed.
-fn files_under(root: &Path, depth: usize) -> Result<Vec<PathBuf>, String> {
+/// A walk that reaches `deadline` answers as a timed-out export does.
+fn files_under(root: &Path, depth: usize, deadline: Instant) -> Result<Vec<PathBuf>, String> {
     let entries = fs::read_dir(root)
         .map_err(|error| format!("{} cannot be read: {error}", root.display()))?;
     let mut files = Vec::new();
     for entry in entries.flatten() {
+        if Instant::now() >= deadline {
+            return Err(REASON_TIMED_OUT.to_owned());
+        }
         let Ok(kind) = entry.file_type() else {
             continue;
         };
         if kind.is_file() {
             files.push(entry.path());
         } else if kind.is_dir() && depth > 0 {
-            files.extend(files_under(&entry.path(), depth - 1).unwrap_or_default());
+            files.extend(files_under(&entry.path(), depth - 1, deadline).unwrap_or_default());
         }
+    }
+    // A folder below that gave up at the deadline was swallowed above.
+    if Instant::now() >= deadline {
+        return Err(REASON_TIMED_OUT.to_owned());
     }
     Ok(files)
 }

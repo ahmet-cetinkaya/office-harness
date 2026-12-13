@@ -230,6 +230,14 @@ impl TaskStore for TaskRepository {
         Ok(Self::update_task_session(self, session)?)
     }
 
+    fn change_task_session(
+        &self,
+        id: TaskSessionId,
+        change: &mut dyn FnMut(&mut TaskSession),
+    ) -> Result<TaskSession, PortError> {
+        Ok(Self::change_task_session(self, id, change)?)
+    }
+
     fn insert_delivery(&self, delivery: &TaskDelivery) -> Result<(), PortError> {
         Ok(Self::insert_delivery(self, delivery)?)
     }

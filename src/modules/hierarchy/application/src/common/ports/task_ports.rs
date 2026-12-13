@@ -99,7 +99,11 @@ pub trait TaskSessionOpener: Send + Sync {
     /// Whether the target's current run is still the one that holds the
     /// opened task session: a person may start or continue another session
     /// between the two steps (US4 scenarios 5 and 6).
-    fn holds(&self, target: AgentId, opened: &OpenedTaskSession) -> bool;
+    ///
+    /// # Errors
+    /// The reason when the check could not be made, so the withdrawal says
+    /// why instead of blaming another session.
+    fn holds(&self, target: AgentId, opened: &OpenedTaskSession) -> Result<bool, String>;
 
     /// The submit step typed the task: keeps its text and times, and finds
     /// what a CLI shows only after a submit (amendments A1, A2).

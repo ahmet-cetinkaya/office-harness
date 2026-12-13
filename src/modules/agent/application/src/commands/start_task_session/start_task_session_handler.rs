@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use agent_domain::entities::{Agent, Session, TaskSession};
-use agent_domain::value_objects::{ExitResult, SessionName, TaskDeliveryId, TaskSessionId};
+use agent_domain::value_objects::{SessionName, TaskDeliveryId, TaskSessionId};
 use kernel::AgentId;
 
 use crate::common::action_journal::ActionJournal;
@@ -158,8 +158,22 @@ impl StartTaskSessionHandler {
         &self,
         request: &TaskSessionRequest<'_>,
     ) -> Result<TaskSessionOpening, ApplicationError> {
+        let opening = self.open(request)?;
+        if let TaskSessionOpening::StartFailed(reason) = &opening {
+            self.record_failed_start(request, reason)?;
+        }
+        Ok(opening)
+    }
+
+    fn open(
+        &self,
+        request: &TaskSessionRequest<'_>,
+    ) -> Result<TaskSessionOpening, ApplicationError> {
         let mut agent = require_agent(&*self.services.agents, request.target)?;
         let adapter = adapter_of(&*self.services.adapters, &agent.command)?;
+        if let Some(opened) = self.current_task_run(&agent, request)? {
+            return Ok(TaskSessionOpening::Opened(opened));
+        }
         let earlier = self
             .services
             .tasks
@@ -180,6 +194,35 @@ impl StartTaskSessionHandler {
         self.open_new(&mut agent, &*adapter, request, reusable)
     }
 
+    /// The agent's current run when it holds a submitted task session of
+    /// the task: the text goes into it as it is (FR-005), whether or not the
+    /// CLI could reopen that session later, so a follow-up never restarts
+    /// the live conversation.
+    fn current_task_run(
+        &self,
+        agent: &Agent,
+        request: &TaskSessionRequest<'_>,
+    ) -> Result<Option<Box<OpenedTaskSession>>, ApplicationError> {
+        let Some(run) = self.services.sessions.latest_for_agent(agent.id)? else {
+            return Ok(None);
+        };
+        let Some(task_session_id) = run.task_session_id else {
+            return Ok(None);
+        };
+        if !agent.status.is_running() || run.ended_at.is_some() {
+            return Ok(None);
+        }
+        let Some(task_session) = self.services.tasks.find_task_session(task_session_id)? else {
+            return Ok(None);
+        };
+        let is_this_task = task_session.task_id.eq_ignore_ascii_case(request.task_id);
+        if !is_this_task || task_session.submitted_at.is_none() {
+            return Ok(None);
+        }
+        let opened = self.opened(request, task_session, run, OpenedIn::CurrentRun)?;
+        Ok(Some(opened))
+    }
+
     fn reopen(
         &self,
         agent: &mut Agent,
@@ -195,10 +238,6 @@ impl StartTaskSessionHandler {
         // prompt, and its name check and tracking ended at the abandon.
         if task_session.submitted_at.is_none() {
             return Ok(Earlier::NeverSubmitted(task_session));
-        }
-        if self.is_current_run(agent, &latest)? {
-            let opened = self.opened(request, task_session, latest, OpenedIn::CurrentRun)?;
-            return Ok(Earlier::Opened(opened));
         }
         let origin = self.services.launcher.origin_of(agent)?;
         let cli_session_id = match continuation_of(&latest, adapter, &origin) {
@@ -217,11 +256,17 @@ impl StartTaskSessionHandler {
         if let Some(failure) = outcome.failure {
             return Ok(Earlier::StartFailed(failure));
         }
-        task_session.last_used_at = self.services.clock.now();
-        self.services.tasks.update_task_session(&task_session)?;
-        let detail = format!(
-            "task {}: session \"{}\" reopened",
-            task_session.task_id, task_session.session_name
+        let now = self.services.clock.now();
+        let task_session = self
+            .services
+            .tasks
+            .change_task_session(task_session.id, &mut |row| row.last_used_at = now)?;
+        let detail = with_retry(
+            format!(
+                "task {}: session \"{}\" reopened",
+                task_session.task_id, task_session.session_name
+            ),
+            request,
         );
         self.record_both(request, AgentAction::TaskSessionReopened, None, &detail)?;
         let opened = self.opened(request, task_session, outcome.session, OpenedIn::Reopened)?;
@@ -284,7 +329,7 @@ impl StartTaskSessionHandler {
                     naming,
                     cli_session_id: None,
                 };
-                return self.start_task_run(agent, request, task_session, &run);
+                return self.start_task_run(agent, request, task_session.id, &run);
             }
         };
         self.services
@@ -299,9 +344,9 @@ impl StartTaskSessionHandler {
                 naming,
                 cli_session_id: run_without_input.cli_session_id.as_deref(),
             };
-            return self.start_task_run(agent, request, task_session, &run);
+            return self.start_task_run(agent, request, task_session.id, &run);
         }
-        self.use_run_without_input(request, task_session, run_without_input)
+        self.use_run_without_input(request, task_session.id, run_without_input)
     }
 
     /// The run that had no input holds the task session, and the submit
@@ -309,11 +354,15 @@ impl StartTaskSessionHandler {
     fn use_run_without_input(
         &self,
         request: &TaskSessionRequest<'_>,
-        mut task_session: TaskSession,
+        task_session_id: TaskSessionId,
         run: Session,
     ) -> Result<TaskSessionOpening, ApplicationError> {
-        task_session.cli_session_id.clone_from(&run.cli_session_id);
-        self.services.tasks.update_task_session(&task_session)?;
+        let task_session =
+            self.services
+                .tasks
+                .change_task_session(task_session_id, &mut |row| {
+                    row.cli_session_id.clone_from(&run.cli_session_id);
+                })?;
         self.record_opened(request, &task_session, IN_RUNS_OWN_SESSION)?;
         self.record_naming(
             request,
@@ -364,11 +413,11 @@ impl StartTaskSessionHandler {
         &self,
         agent: &mut Agent,
         request: &TaskSessionRequest<'_>,
-        mut task_session: TaskSession,
+        task_session_id: TaskSessionId,
         run: &TaskRun<'_>,
     ) -> Result<TaskSessionOpening, ApplicationError> {
         let kind = LaunchKind::TaskSession {
-            task_session_id: task_session.id,
+            task_session_id,
             session_name: run.session_name,
             cli_session_id: run.cli_session_id,
         };
@@ -381,12 +430,16 @@ impl StartTaskSessionHandler {
         if let Some(failure) = outcome.failure {
             return Ok(TaskSessionOpening::StartFailed(failure));
         }
-        task_session
-            .cli_session_id
-            .clone_from(&outcome.session.cli_session_id);
-        task_session.name_in_cli = outcome.named_at_start;
-        task_session.last_used_at = self.services.clock.now();
-        self.services.tasks.update_task_session(&task_session)?;
+        let now = self.services.clock.now();
+        let task_session =
+            self.services
+                .tasks
+                .change_task_session(task_session_id, &mut |row| {
+                    row.cli_session_id
+                        .clone_from(&outcome.session.cli_session_id);
+                    row.name_in_cli = outcome.named_at_start;
+                    row.last_used_at = now;
+                })?;
         self.record_opened(request, &task_session, IN_NEW_RUN)?;
         if let Some((action, outcome_text)) = naming_at_start(run.naming, outcome.named_at_start) {
             self.record_naming(request, &task_session, action, outcome_text)?;
@@ -437,8 +490,10 @@ impl StartTaskSessionHandler {
         request: &TaskSessionRequest<'_>,
         reason: &str,
     ) -> Result<Earlier, ApplicationError> {
-        task_session.can_reopen = false;
-        self.services.tasks.update_task_session(task_session)?;
+        *task_session = self
+            .services
+            .tasks
+            .change_task_session(task_session.id, &mut |row| row.can_reopen = false)?;
         let detail = format!(
             "task {}: session \"{}\" cannot be reopened",
             task_session.task_id, task_session.session_name
@@ -458,14 +513,37 @@ impl StartTaskSessionHandler {
         task_session: &TaskSession,
         opened_in: &str,
     ) -> Result<(), ApplicationError> {
-        let mut detail = format!(
-            "task {}: session \"{}\", {opened_in}",
-            task_session.task_id, task_session.session_name
+        let detail = with_retry(
+            format!(
+                "task {}: session \"{}\", {opened_in}",
+                task_session.task_id, task_session.session_name
+            ),
+            request,
         );
-        if let Some(reason) = request.retry_after {
-            detail = format!("{detail}; retry after a failed start: {reason}; {NO_COMMAND_TYPED}");
-        }
         self.record_both(request, AgentAction::TaskSessionOpened, None, &detail)
+    }
+
+    /// A run of the task that did not start goes into both records with its
+    /// reason, so the sender learns of each failed start, not only of the
+    /// withdrawal after the second one (FR-006, US4 scenario 3).
+    fn record_failed_start(
+        &self,
+        request: &TaskSessionRequest<'_>,
+        reason: &str,
+    ) -> Result<(), ApplicationError> {
+        let detail = with_retry(
+            format!(
+                "task {}: the run for the task did not start; {NO_COMMAND_TYPED}",
+                request.task_id
+            ),
+            request,
+        );
+        self.record_both(
+            request,
+            AgentAction::TaskSessionOpened,
+            Some(reason),
+            &detail,
+        )
     }
 
     /// What became of the session name in the CLI goes into the target's
@@ -523,10 +601,7 @@ impl StartTaskSessionHandler {
             .sessions
             .list_for_agent(agent_id)?
             .into_iter()
-            .find(|run| {
-                run.task_session_id == Some(task_session_id)
-                    && !matches!(run.exit_result, Some(ExitResult::SpawnError(_)))
-            }))
+            .find(|run| run.task_session_id == Some(task_session_id) && run.has_started()))
     }
 
     fn project_name(&self, agent: &Agent) -> Result<Option<String>, ApplicationError> {
@@ -549,6 +624,17 @@ impl StartTaskSessionHandler {
 /// A1), so a task run with its own tracking starts instead.
 fn is_usable_without_input(run: &Session) -> bool {
     run.continued_from.is_none() && run.task_session_id.is_none() && run.cli_session_id.is_some()
+}
+
+/// The detail with the reason of the failed start before this one, when
+/// this open is the one more try of FR-006.
+fn with_retry(detail: String, request: &TaskSessionRequest<'_>) -> String {
+    match request.retry_after {
+        Some(reason) => {
+            format!("{detail}; retry after a failed start: {reason}; {NO_COMMAND_TYPED}")
+        }
+        None => detail,
+    }
 }
 
 /// A task run to start: its name, how its CLI shows names, and the CLI

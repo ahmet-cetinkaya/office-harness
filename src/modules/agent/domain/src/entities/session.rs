@@ -82,6 +82,13 @@ impl Session {
     pub fn is_running(&self) -> bool {
         self.ended_at.is_none()
     }
+
+    /// False for a run whose CLI never started: it holds no conversation,
+    /// so it can be neither continued nor shown as a task session's run.
+    #[must_use]
+    pub fn has_started(&self) -> bool {
+        !matches!(self.exit_result, Some(ExitResult::SpawnError(_)))
+    }
 }
 
 /// The stored office additions of one agent, and when they last changed.

@@ -208,26 +208,26 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
         }
     }
 
-    fn holds(&self, target: AgentId, opened: &OpenedTaskSession) -> bool {
-        let running = match self.stores.agents.find(target) {
-            Ok(agent) => agent.is_some_and(|agent| agent.status.is_running()),
-            Err(error) => {
-                self.stores.report(&error.to_string());
-                false
-            }
+    fn holds(&self, target: AgentId, opened: &OpenedTaskSession) -> Result<bool, String> {
+        let unreadable = |error: &dyn std::fmt::Display| {
+            let reason = format!("the target's run could not be read: {error}");
+            self.stores.report(&reason);
+            reason
         };
-        if !running {
-            return false;
+        let agent = self
+            .stores
+            .agents
+            .find(target)
+            .map_err(|e| unreadable(&e))?;
+        if !agent.is_some_and(|agent| agent.status.is_running()) {
+            return Ok(false);
         }
-        match self.stores.sessions.latest_for_agent(target) {
-            Ok(run) => run.is_some_and(|run| {
-                run.ended_at.is_none() && run.id.as_uuid_text() == opened.run_id
-            }),
-            Err(error) => {
-                self.stores.report(&error.to_string());
-                false
-            }
-        }
+        let run = self
+            .stores
+            .sessions
+            .latest_for_agent(target)
+            .map_err(|e| unreadable(&e))?;
+        Ok(run.is_some_and(|run| run.ended_at.is_none() && run.id.as_uuid_text() == opened.run_id))
     }
 
     fn submitted(&self, target: AgentId, opened: &OpenedTaskSession, task_text: &str) {
@@ -295,16 +295,16 @@ fn input_before_task(opened: &AgentOpened) -> String {
 /// Stores the CLI session id that a task run's tracking finds after the
 /// submit, or lists the task session as "cannot be reopened" with the reason
 /// in both action records (amendment A1).
-struct IdAfterSubmit {
-    stores: TaskSessionStores,
-    sender: AgentId,
-    target: AgentId,
-    run_id: SessionId,
-    task_session_id: TaskSessionId,
+pub(super) struct IdAfterSubmit {
+    pub(super) stores: TaskSessionStores,
+    pub(super) sender: AgentId,
+    pub(super) target: AgentId,
+    pub(super) run_id: SessionId,
+    pub(super) task_session_id: TaskSessionId,
 }
 
 impl IdAfterSubmit {
-    fn settle(self, tracked: TrackedSession) {
+    pub(super) fn settle(self, tracked: TrackedSession) {
         match tracked {
             TrackedSession::Found(cli_session_id) => self.keep_id(&cli_session_id),
             TrackedSession::Unmatched(reason) => self.cannot_reopen(&reason),
@@ -326,13 +326,18 @@ impl IdAfterSubmit {
     }
 
     fn cannot_reopen(&self, reason: &str) {
-        let mut session_name = String::new();
-        self.stores
-            .change_task_session(self.task_session_id, |task_session| {
-                task_session.can_reopen = false;
-                session_name.clone_from(&task_session.session_name);
-            });
-        let detail = format!("session \"{session_name}\" cannot be reopened: {ID_NOT_FOUND}");
+        let Some(task_session) =
+            self.stores
+                .change_task_session(self.task_session_id, |task_session| {
+                    task_session.can_reopen = false;
+                })
+        else {
+            return;
+        };
+        let detail = format!(
+            "task {}: session \"{}\" cannot be reopened: {ID_NOT_FOUND}",
+            task_session.task_id, task_session.session_name
+        );
         self.stores.record(
             self.sender,
             &[self.sender, self.target],

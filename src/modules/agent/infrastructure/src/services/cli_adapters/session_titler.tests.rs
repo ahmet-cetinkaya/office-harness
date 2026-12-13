@@ -335,3 +335,9 @@ fn the_process_gets_exactly_the_given_environment_and_folder() {
     assert!(environment_line.contains("TITLER_MARK=given"));
     assert!(!environment_line.contains("HOME="));
 }
+
+#[test]
+fn a_title_is_given_ten_seconds() {
+    assert_eq!(DEFAULT_TIME_LIMIT, Duration::from_secs(10));
+    assert_eq!(CliSessionTitler::new().time_limit, DEFAULT_TIME_LIMIT);
+}

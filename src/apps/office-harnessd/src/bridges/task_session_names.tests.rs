@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::ActionRecorder;
-use agent_application::common::models::AgentActionEntry;
+use agent_application::common::models::{AgentActionEntry, TrackedSession};
 use agent_infrastructure::persistence::{
     AgentRepository, LEDGER_TABLE, PRE_MIGRATION_CHECKS, SCRIPTS, SessionRepository,
     SharedConnection, TaskRepository,
@@ -70,7 +70,6 @@ impl Setup {
             journal: ActionJournal::new(recorder.clone(), Arc::new(SystemClock)),
             events: EventHub::new(),
             alerts: StorageAlerts::new(log),
-            row_changes: Arc::default(),
         };
         let target = AgentId::generate();
         let at = Timestamp::from_unix_millis(1);
@@ -219,4 +218,43 @@ fn a_title_command_that_worked_records_the_name_for_the_target() {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].action, AgentAction::TaskSessionNamed);
     assert_eq!(entries[0].failure, None);
+}
+
+/// Deviation 1 of the spec: the tracking found no `codex` id after the
+/// submit, so the task session cannot be reopened and both records say why,
+/// with the task id first (FR-010).
+#[test]
+fn an_id_not_found_after_the_submit_lists_the_task_session_as_cannot_be_reopened() {
+    let setup = Setup::new();
+    let id_after_submit = super::super::task_session_opener::IdAfterSubmit {
+        stores: setup.stores.clone(),
+        sender: setup.check.sender,
+        target: setup.target,
+        run_id: setup.check.run_id,
+        task_session_id: setup.check.task_session_id,
+    };
+
+    id_after_submit.settle(TrackedSession::Unmatched("no new rollout".to_owned()));
+
+    let stored = setup
+        .stores
+        .tasks
+        .find_task_session(setup.check.task_session_id)
+        .expect("find")
+        .expect("stored");
+    assert!(!stored.can_reopen);
+    let opened: Vec<_> = setup
+        .recorder
+        .entries()
+        .into_iter()
+        .filter(|entry| entry.action == AgentAction::TaskSessionOpened)
+        .collect();
+    let agents: Vec<AgentId> = opened.iter().map(|entry| entry.agent_id).collect();
+    assert_eq!(agents, [setup.check.sender, setup.target]);
+    for entry in &opened {
+        assert_eq!(entry.failure.as_deref(), Some("no new rollout"));
+        let detail = entry.detail.as_deref().unwrap_or_default();
+        assert!(detail.starts_with("task T-1: session"), "{detail}");
+        assert!(detail.contains("cannot be reopened"), "{detail}");
+    }
 }

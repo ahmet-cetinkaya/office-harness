@@ -71,6 +71,18 @@ pub trait TaskStore: Send + Sync {
     /// `NotFound` when no task session has the id; `Storage`.
     fn update_task_session(&self, session: &TaskSession) -> Result<(), PortError>;
 
+    /// Reads the task session, applies `change`, and writes it back as one
+    /// step: writers that change different fields never undo each other's
+    /// change. Answers the changed task session.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown id; as `update_task_session`.
+    fn change_task_session(
+        &self,
+        id: TaskSessionId,
+        change: &mut dyn FnMut(&mut TaskSession),
+    ) -> Result<TaskSession, PortError>;
+
     /// # Errors
     /// `Storage`, which includes an unknown task, sender, or target.
     fn insert_delivery(&self, delivery: &TaskDelivery) -> Result<(), PortError>;

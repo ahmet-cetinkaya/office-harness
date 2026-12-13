@@ -436,3 +436,31 @@ fn a_run_that_points_to_a_missing_task_session_fails_the_list() {
         Err(ApplicationError::NotFound(_))
     ));
 }
+
+#[test]
+fn a_failed_start_of_a_task_session_keeps_its_line_on_the_run_that_started() {
+    let office = Office::new();
+    let agent = claude_agent(&office);
+    let task_session = add_task_session(&office, agent.id, "T-1", "Fix login");
+    let started = add_run(&office, agent.id, 10, Some(&task_session));
+    let mut failed = Session::begin(
+        SessionId::generate(),
+        agent.id,
+        None,
+        Some(started.id),
+        OfficeAdditions::default(),
+        at(20),
+    )
+    .holding_task_session(task_session.id);
+    failed.end(ExitResult::SpawnError("not found".to_owned()), at(20));
+    office.sessions.insert(&failed).expect("insert run");
+
+    let lines = office.list_sessions().handle(agent.id).expect("list");
+
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0].view.session.id, failed.id);
+    assert!(lines[0].task.is_none());
+    assert_eq!(lines[1].view.session.id, started.id);
+    assert!(lines[1].task.is_some());
+    assert!(lines[1].view.can_continue());
+}

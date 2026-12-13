@@ -135,16 +135,8 @@ impl TaskRepository {
         &self,
         id: TaskSessionId,
     ) -> Result<Option<TaskSession>, PersistenceError> {
-        self.connection.with(|connection| {
-            let row = connection
-                .query_row(
-                    &format!("{SELECT_TASK_SESSION} WHERE id = ?1"),
-                    [id.to_string()],
-                    TaskSessionRow::read,
-                )
-                .optional()?;
-            row.map(TaskSessionRow::into_task_session).transpose()
-        })
+        self.connection
+            .with(|connection| find_task_session_in(connection, id))
     }
 
     /// # Errors
@@ -193,32 +185,32 @@ impl TaskRepository {
     /// change would give the agent a second task session that can be
     /// reopened for the task; a storage failure.
     pub fn update_task_session(&self, session: &TaskSession) -> Result<(), PersistenceError> {
+        self.connection
+            .with(|connection| update_task_session_in(connection, session))
+    }
+
+    /// Reads the task session, applies `change`, and writes it back in one
+    /// transaction, so two writers that change different fields never undo
+    /// each other's change. Answers the changed task session.
+    ///
+    /// # Errors
+    /// As `update_task_session`.
+    pub fn change_task_session(
+        &self,
+        id: TaskSessionId,
+        change: &mut dyn FnMut(&mut TaskSession),
+    ) -> Result<TaskSession, PersistenceError> {
         self.connection.with(|connection| {
-            let changed = connection
-                .execute(
-                    "UPDATE agent_task_sessions SET name_in_cli = ?2, cli_session_id = ?3, \
-                     can_reopen = ?4, last_used_at = ?5, last_text = ?6, submitted_at = ?7 \
-                     WHERE id = ?1",
-                    params![
-                        session.id.to_string(),
-                        session.name_in_cli,
-                        session.cli_session_id,
-                        session.can_reopen,
-                        session.last_used_at.as_unix_millis(),
-                        session.last_text,
-                        session.submitted_at.map(Timestamp::as_unix_millis),
-                    ],
-                )
-                .map_err(|error| {
-                    PersistenceError::from_insert(
-                        error,
-                        format!(
-                            "a task session that can be reopened for task {}",
-                            session.task_id
-                        ),
-                    )
-                })?;
-            require_one_row(changed, || format!("task session {}", session.id))
+            let transaction = connection.transaction()?;
+            let mut session = find_task_session_in(&transaction, id)?.ok_or_else(|| {
+                PersistenceError::NotFound {
+                    what: format!("task session {id}"),
+                }
+            })?;
+            change(&mut session);
+            update_task_session_in(&transaction, &session)?;
+            transaction.commit()?;
+            Ok(session)
         })
     }
 
@@ -300,6 +292,51 @@ impl TaskRepository {
 /// The stored spelling of the task id in parameter `index`, so a row never
 /// keeps the caller's case; NULL for an unknown task, which the NOT NULL
 /// column refuses.
+fn find_task_session_in(
+    connection: &Connection,
+    id: TaskSessionId,
+) -> Result<Option<TaskSession>, PersistenceError> {
+    let row = connection
+        .query_row(
+            &format!("{SELECT_TASK_SESSION} WHERE id = ?1"),
+            [id.to_string()],
+            TaskSessionRow::read,
+        )
+        .optional()?;
+    row.map(TaskSessionRow::into_task_session).transpose()
+}
+
+fn update_task_session_in(
+    connection: &Connection,
+    session: &TaskSession,
+) -> Result<(), PersistenceError> {
+    let changed = connection
+        .execute(
+            "UPDATE agent_task_sessions SET name_in_cli = ?2, cli_session_id = ?3, \
+             can_reopen = ?4, last_used_at = ?5, last_text = ?6, submitted_at = ?7 \
+             WHERE id = ?1",
+            params![
+                session.id.to_string(),
+                session.name_in_cli,
+                session.cli_session_id,
+                session.can_reopen,
+                session.last_used_at.as_unix_millis(),
+                session.last_text,
+                session.submitted_at.map(Timestamp::as_unix_millis),
+            ],
+        )
+        .map_err(|error| {
+            PersistenceError::from_insert(
+                error,
+                format!(
+                    "a task session that can be reopened for task {}",
+                    session.task_id
+                ),
+            )
+        })?;
+    require_one_row(changed, || format!("task session {}", session.id))
+}
+
 fn stored_task_id(index: usize) -> String {
     format!("(SELECT task_id FROM agent_tasks WHERE task_id = ?{index})")
 }

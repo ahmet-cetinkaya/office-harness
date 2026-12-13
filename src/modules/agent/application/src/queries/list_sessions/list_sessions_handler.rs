@@ -56,8 +56,12 @@ impl ListSessionsHandler {
         let mut lines = Vec::new();
         for session in self.sessions.list_for_agent(agent_id)? {
             // The runs come newest first, so the first run of a task session
-            // is its latest; the older runs of it add no line.
+            // is its latest; the older runs of it add no line. A run that
+            // never started holds nothing of its task session (FR-006), so it
+            // is a line of its own and the task session's line comes from
+            // the run that started, as the reopen picks it.
             let task = match session.task_session_id {
+                Some(_) if !session.has_started() => None,
                 Some(id) if !listed_task_sessions.insert(id) => continue,
                 Some(id) => Some(task_session_line(&*self.tasks, id)?),
                 None => None,

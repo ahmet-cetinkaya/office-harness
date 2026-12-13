@@ -412,3 +412,20 @@ fn a_fifo_named_like_a_session_file_is_skipped_and_never_opened() {
 
     assert_eq!(session_files(&fixture.sessions), Vec::<PathBuf>::new());
 }
+
+#[test]
+fn a_file_written_between_the_start_and_the_follow_is_not_taken() {
+    let fixture = fixture();
+    let tracking = begin(&fixture);
+    write_session(&fixture, &id(7), &fixture.folder);
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    Box::new(tracking).follow(Box::new(move |tracked| {
+        let _ = sender.send(tracked);
+    }));
+
+    assert!(matches!(
+        receiver.recv().expect("report"),
+        TrackedSession::Unmatched(reason) if reason.contains("no new session")
+    ));
+}

@@ -475,6 +475,54 @@ fn the_current_run_that_holds_the_task_session_is_used_as_it_is() {
     assert_eq!(setup.office.recorder.entries().len(), entries);
 }
 
+/// A follow-up for the task of the current run goes into that run even when
+/// the CLI could not reopen the task session later (FR-005).
+fn assert_a_follow_up_uses_the_current_run(setup: &Setup, first: &OpenedTaskSession) {
+    setup
+        .office
+        .agents
+        .update_status(setup.target.id, AgentStatus::Working)
+        .expect("status");
+    let starts = setup.office.terminals.started().len();
+    let request = TaskSessionRequest {
+        task_id: "t-1",
+        ..setup.request()
+    };
+
+    let again = setup.open(&request);
+
+    assert_eq!(again.opened_in, OpenedIn::CurrentRun);
+    assert_eq!(again.run.id, first.run.id);
+    assert_eq!(again.task_session.id, first.task_session.id);
+    assert_eq!(setup.office.terminals.started().len(), starts);
+}
+
+#[test]
+fn a_follow_up_for_a_cli_that_cannot_reopen_goes_into_the_current_run() {
+    let setup = Setup::new("generic");
+    let first = setup.open(&setup.request());
+    setup.mark_submitted(&first.task_session);
+    assert!(!setup.task_session(first.task_session.id).can_reopen);
+
+    assert_a_follow_up_uses_the_current_run(&setup, &first);
+}
+
+#[test]
+fn a_follow_up_after_the_cli_session_id_was_lost_goes_into_the_current_run() {
+    let setup = Setup::new("named");
+    let first = setup.open(&setup.request());
+    setup.mark_submitted(&first.task_session);
+    let mut lost = setup.task_session(first.task_session.id);
+    lost.can_reopen = false;
+    setup
+        .office
+        .tasks
+        .update_task_session(&lost)
+        .expect("update");
+
+    assert_a_follow_up_uses_the_current_run(&setup, &first);
+}
+
 #[test]
 fn the_second_task_run_says_retry_and_that_no_command_was_typed() {
     let setup = Setup::new("named");
@@ -485,7 +533,9 @@ fn the_second_task_run_says_retry_and_that_no_command_was_typed() {
 
     setup.open(&request);
 
-    for entry in setup.entries_of(AgentAction::TaskSessionOpened) {
+    let entries = setup.entries_of(AgentAction::TaskSessionOpened);
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
         let detail = detail_of(&entry);
         assert!(detail.contains("retry after a failed start: the program was not found"));
         assert!(detail.contains(NO_COMMAND_TYPED));
@@ -493,17 +543,45 @@ fn the_second_task_run_says_retry_and_that_no_command_was_typed() {
 }
 
 #[test]
-fn a_task_run_that_cannot_start_answers_start_failed_and_records_no_open() {
+fn a_task_run_that_cannot_start_answers_start_failed_and_records_the_failure_for_both() {
     let setup = Setup::new("named");
     setup.office.terminals.make_unstartable("named");
 
     let opening = setup.handler().handle(&setup.request()).expect("handle");
 
-    assert!(matches!(opening, TaskSessionOpening::StartFailed(_)));
-    assert_eq!(
-        setup.entries_of(AgentAction::TaskSessionOpened),
-        Vec::<AgentActionEntry>::new()
-    );
+    let TaskSessionOpening::StartFailed(reason) = opening else {
+        panic!("the start did not fail: {opening:?}");
+    };
+    let entries = setup.entries_of(AgentAction::TaskSessionOpened);
+    let agents: Vec<AgentId> = entries.iter().map(|entry| entry.agent_id).collect();
+    assert_eq!(agents, [setup.sender.id, setup.target.id]);
+    for entry in &entries {
+        assert_eq!(entry.failure.as_deref(), Some(reason.as_str()));
+        assert!(detail_of(entry).starts_with("task T-1: the run for the task did not start"));
+        assert!(detail_of(entry).contains(NO_COMMAND_TYPED));
+    }
+}
+
+#[test]
+fn a_reopen_on_the_retry_says_retry_in_both_records() {
+    let setup = Setup::new("named");
+    let first = setup.open(&setup.request());
+    setup.mark_submitted(&first.task_session);
+    setup.end_run();
+    let request = TaskSessionRequest {
+        retry_after: Some("the program was not found"),
+        ..setup.request()
+    };
+
+    let reopened = setup.open(&request);
+
+    assert_eq!(reopened.opened_in, OpenedIn::Reopened);
+    let entries = setup.entries_of(AgentAction::TaskSessionReopened);
+    assert_eq!(entries.len(), 2);
+    for entry in &entries {
+        assert!(detail_of(entry).contains("retry after a failed start: the program was not found"));
+        assert!(detail_of(entry).contains(NO_COMMAND_TYPED));
+    }
 }
 
 fn naming_entries(setup: &Setup) -> Vec<(AgentAction, AgentId, String)> {

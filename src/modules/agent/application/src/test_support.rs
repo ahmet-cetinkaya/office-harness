@@ -1502,6 +1502,22 @@ impl crate::common::interfaces::TaskStore for MemoryTasks {
         Ok(())
     }
 
+    fn change_task_session(
+        &self,
+        id: TaskSessionId,
+        change: &mut dyn FnMut(&mut agent_domain::entities::TaskSession),
+    ) -> Result<agent_domain::entities::TaskSession, PortError> {
+        let mut sessions = locked(&self.task_sessions);
+        let stored = sessions
+            .iter_mut()
+            .find(|stored| stored.id == id)
+            .ok_or_else(|| PortError::NotFound {
+                what: format!("task session {id}"),
+            })?;
+        change(stored);
+        Ok(stored.clone())
+    }
+
     fn insert_delivery(
         &self,
         _delivery: &agent_domain::entities::TaskDelivery,
