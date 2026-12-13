@@ -12,11 +12,11 @@ The wire, the entry shape, the wait reason codes, the refusal codes, and the act
 | `version` | `u32`, 1 at push | push | each edit, +1 |
 | `accepted_wall` | `Timestamp`, wall clock | push | never (an edit keeps it) |
 | `sender_name` | `String`, the name at accept time | push | never |
-| `typing_begun` | `bool`, false at push | `take_head` (the entry moves to `typing`) or `begin_steps` of a task directive | never back to false |
+| `typing_begun` | `bool`, false at push | `take_head` (the entry moves to `typing`) or `begin_steps` of a task directive | never back to false (a stored value only: the entry leaves the queue after it) |
 
 `accepted_at` stays the steady time that the 10-minute limit counts from. `Origin::Report` gains `kind: ReportKind`, from a new `kind` field of `ParentReport`. `Origin::Scheduled` gains `objective: bool`, true for the objective of a temp that a schedule run created (0034/FR-002).
 
-`TargetQueue` gains `typing: Option<WaitingDirective>`: the entry that `take_head` took out for typing, kept until `finish` or `release`, so the list still shows it at place 1 as being typed.
+`TargetQueue` gains `typing: Option<WaitingDirective>`: the entry that `take_head` took out for typing, kept until `release` or `typed_settled(target, entry_id)`, so the list still shows it at place 1 as being typed. `finish` ends only the claim; `typed_settled` runs last in `settle_typed`, after the outcome is recorded, and clears `typing` only while it still holds that entry id.
 
 The display sender is derived, not stored apart: `Sender::Agent` with `Origin::Objective { by }` shows `by` (the person, the office, an agent, or a schedule); every other agent entry shows the agent; `Sender::Schedule` shows the schedule. `sender_name` holds the name of that display sender, or the empty string for the person and the office.
 
@@ -54,7 +54,7 @@ Answer:
 ```
 
 - `kind`: `directive`, `task_directive`, `report`, `temp_objective`, `end_notice`, `scheduled_directive`. A later change adds its own value; the desktop shows an unknown kind as its raw value and offers only withdraw for it.
-- `sender.kind`: `agent`, `schedule`, `person`, or `office`. For a temp objective it is `by` of `Origin::Objective`, not the temp. `id` is null for the person and the office. `name` is the name at accept time.
+- `sender.kind`: `agent`, `schedule`, `person`, or `office`. `office` is not in the sender list of FR-001; it is a Deviation (PLAN.md T9), and the desktop shows "the office". For a temp objective it is `by` of `Origin::Objective`, not the temp. `id` is null for the person and the office. `name` is the name at accept time.
 - `accepted_at`: the entry's `accepted_wall` (wall clock, Unix milliseconds), not the steady `accepted_at` of the queue. The desktop computes the age.
 - `text`: the raw text. For a report, the report's own words (the record text without its `<kind>: ` start); for an end notice, its record text; for every other kind, the text that will be typed. The desktop makes the visible form.
 - `being_typed`: true when the entry is the `typing` entry or has `typing_begun` (a task directive between its steps). Such an entry has the reason `being_typed` and offers neither Withdraw nor Edit.
@@ -98,6 +98,8 @@ The server sends the code; the desktop owns the text. Head entry, first code tha
 
 Every other entry: `behind` with `count` (place minus 1): "waits behind 1 entry", "waits behind `<n>` entries".
 
+A code that the desktop does not know (a later change adds one) shows as `waits: <code>` in visible form, and the line keeps its other parts; the same holds for an unknown `status` of `not_running`. The desktop never drops a line for an unknown code.
+
 `question_on_screen` also covers a screen that cannot be read, as `screen_is_clear` treats it today. On the server `not_running` is `WaitCause::NotRunning { status_word, drains }`; the wire sends the code with `status`. `not_running` applies to every status other than `working` and `waiting for input`; it drains the queue only for a status that is not running (`starting` waits). `working_on_turn` is the status `working`. The status words are the words the agent row shows today.
 
 ## 4. Refusal codes and texts
@@ -110,7 +112,7 @@ Every other entry: `behind` with `count` (place minus 1): "waits behind 1 entry"
 | `not_editable` | This kind of entry can only be withdrawn. | Edit of a report or an end notice. |
 | `invalid` | Not saved: `<rule>` | The new text breaks a directive text rule. |
 
-`rule` texts: "the text is blank", "the text is longer than 8,192 characters", "the text has a control character". The paste guard of the desktop uses "the text has a line break" and never reaches the server.
+`rule` texts: "the text is blank", "the text is longer than 8,192 characters", "the text has a control character". The paste guard of the desktop uses "the text has a line break" and never reaches the server. A real direction character is not refused: the desktop turns it into its escape text in the field at once (PLAN.md D12, section 6), so the server only ever receives the character that the person's Save reads from escape text, and it accepts it as it accepts any other character that is not a control character.
 
 The checks run in this order under the queue lock, the first that applies wins: `typing_begun`, `left_queue`, `changed`, then for an edit `not_editable` and last `invalid` (`validate_directive_text`, pure). So a blank edit of an entry that left the queue answers `left_queue`, and a blank edit of a report answers `not_editable`. A report that a newer report of the same sender replaced has left the queue (`left_queue`).
 
@@ -120,8 +122,8 @@ Two new `AgentAction` variants in `M/application`, mapped in `H/bridges/action_r
 
 | Variant | Detail text |
 |---|---|
-| `EntryWithdrawn` | `withdrawn by the person: <kind label> "<text>"`, with `task <id>: ` in front for a task directive, and ` of schedule <name> (<short id>)` after the kind label for a scheduled directive or a schedule-made temp objective (short id: the first 8 characters of the schedule id, as `SCHEDULE_ID_SHORT_LENGTH` in `action-entry.ts`); its detail bound is 8,192 characters plus the fixed words, so the text stays whole |
-| `EntryEdited` | `edited by the person: <kind label> from "<old text>" to "<new text>"`, with the same task and schedule parts; its detail bound is twice 8,192 characters plus the fixed words, so both texts stay whole |
+| `EntryWithdrawn` | `withdrawn by the person: <kind label> "<text>"`, with `task <id>: ` in front for a task directive, and ` of schedule <name> (<short id>)` after the kind label for a scheduled directive or a schedule-made temp objective (short id: the first 8 characters of the schedule id, as `SCHEDULE_ID_SHORT_LENGTH` in `action-entry.ts`); its detail bound is 8,192 characters plus `PERSON_CHANGE_FRAME_MAX_CHARS` (the words around the text: the fixed words, the kind label, the task id, the schedule name and short id), so the text stays whole |
+| `EntryEdited` | `edited by the person: <kind label> from "<old text>" to "<new text>"`, with the same task and schedule parts; its detail bound is twice 8,192 characters plus `PERSON_CHANGE_FRAME_MAX_CHARS`, so both texts stay whole |
 
 The schedule's name and id go into the detail text because the desktop shows the actor label only for a schedule actor (`action-entry.ts` `actorText`).
 
@@ -135,7 +137,7 @@ Where each entry is written (FR-003, FR-004). One host function owns this table,
 | report | sender and parent (the target), as `ReportJournal::refused` writes today |
 | end notice | parent (the target) |
 | temp objective of a schedule (`Origin::Objective { by: Actor::Schedule }`) | cannot occur: a schedule queues its temp objective as `Origin::Scheduled { objective: true }`; the kind match maps it to the row below |
-| scheduled directive, temp objective of a schedule run | one entry in the target's record, with the schedule named in the detail text. For a withdrawal, `ScheduleBridge::settled` writes it as the run result entry of 0025/FR-012 and `record_by_person` writes nothing; `settled` returns true exactly when it wrote that entry, and only when it returns false (no waiting run, the run is not found, or any other store error) `record_by_person` writes the same entry without a run result. For an edit, `record_by_person` writes it. |
+| scheduled directive, temp objective of a schedule run | one entry in the target's record, with the schedule named in the detail text. For a withdrawal, `ScheduleBridge::settled` writes it as the run result entry of 0025/FR-012 and `record_by_person` writes nothing; `settled` (for every outcome, every implementor, and `ScheduledOutcomeRelay`, which passes the value through and returns false when not connected) returns true exactly when this call stored the run's result, and for `WithdrawnByPerson` it wrote the entry before it returned true; only when it returns false (no waiting run, the run is not found, any other store error, or a relay that is not connected) `record_by_person` writes the same entry without a run result. For an edit, `record_by_person` writes it. |
 
 The schedule history (0025/FR-012) shows the run result `withdrawn` with the reason "withdrawn by the person". No schedule notification follows it (MODIFIED 0025/FR-011).
 
@@ -161,4 +163,6 @@ The schedule history (0025/FR-012) shows the run result `withdrawn` with the rea
 | Edit field label | New text of place `<n>` |
 | Edit field hint | One line, 1 to 8,192 characters |
 | Edit field hint, escaped mode (PLAN.md D12) | One line, 1 to 8,192 characters. A backslash shows as two, and \u202E and the like stand for direction characters. |
+| Direction character entered (announced, once, when the field changes from raw to escaped mode) | The field now shows direction characters as escape text. |
+| Unknown wait reason | waits: `<code>` |
 | Line break sign | `␊` in every agent-supplied string outside the edit field |

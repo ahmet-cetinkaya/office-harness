@@ -35,6 +35,7 @@ Spec: `specs/changes/0058-waiting-directives/SPEC.md` · Status: draft · Shape:
 - **Schedules:** a withdrawal by the person settles the run result as `withdrawn` (FR-003), so 0025/FR-008 does not skip the later runs, and MODIFIED 0025/FR-011 sends no notification for it (SC-002).
 - **0018/FR-005:** PB-6 says that this change does not change it, without restating its text, so a later change to 0018/FR-005 (0059) does not contradict this spec.
 - **Dependency:** the task directive kind comes from 0052, which is approved and not shipped (A3).
+- **Deviations from the spec text, found at the plan stage:** the plan lists them in T9 for the spec's Deviations section: the entry being typed counts as place 1, so a list can show 21 lines (the 20-line edge row); the office as a sender (FR-001 lists none); a paste guard that does not cover macOS dictation of a new line; an unknown wait reason shown as `waits: <code>`. The spec text stays as approved.
 - **Text rules:** 0 em dashes (U+2014), 0 en dashes (U+2013), 0 arrows (U+2190 to U+21FF, U+2192 included), 0 zero-width characters, checked by a character search over both files. No names of team members or agents, no ticket keys, no product names.
 
 ## Hostile-reader pass
