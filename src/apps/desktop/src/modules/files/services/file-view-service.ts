@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { CoreClient } from "../../../core/api";
+import type { BranchComparison } from "../models/branch-compare";
 import type {
   ChangeSet,
   CommitDetail,
@@ -11,7 +12,7 @@ import type {
   HistoryPage,
 } from "../models/file-view";
 
-/** The typed face of the six `agent.files.*` requests (contract 0016). */
+/** The typed face of the `agent.files.*` requests (contracts 0016 and 0062). */
 export function createFileViewService(client: CoreClient) {
   const send = (kind: string, fields: Record<string, unknown>) =>
     client.sendRequest(kind, fields);
@@ -48,6 +49,16 @@ export function createFileViewService(client: CoreClient) {
         agent_id: agentId,
         commit,
       })) as CommitDetail,
+    compare: async (agentId: string) =>
+      (await send("agent.files.compare", {
+        agent_id: agentId,
+      })) as BranchComparison,
+    compareDiff: async (agentId: string, path: string, reveal: boolean) =>
+      (await send("agent.files.compare_diff", {
+        agent_id: agentId,
+        path,
+        reveal,
+      })) as FileDiff,
   };
 }
 
