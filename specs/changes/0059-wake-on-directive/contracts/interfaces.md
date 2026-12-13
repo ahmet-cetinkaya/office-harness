@@ -241,6 +241,7 @@ Each wake writes exactly one entry with the wake's actor: the `record_start` ent
 ## 7. Desktop
 
 - `D/modules/sleep/models/sleep.ts`: `WakeResultKind` adds `"waking"`, `"not_continued"`, and `"no_longer_asleep"`; texts "Waking" (exists), "Not continued: `<reason>`", and "This agent is no longer asleep" (exists as `NO_LONGER_ASLEEP_TEXT`).
+- `D/modules/sleep/state/sleep-controller.ts`: `describeWakeFailure` shows "This agent is already being woken" for the Conflict with the fixed words "the agent is already being woken" (PLAN OD-17) and "This agent is no longer asleep" for every other Conflict, so a second press while the agent is asleep no longer shows the false text.
 - `D/modules/sleep/services/sleep-service.ts`: `wake` accepts the `joined` answer as a success.
 - `D/modules/waiting/models/waiting-entry.ts` (0058): the `being_woken` code and its three texts.
 - `D/modules/needs-you/models/needs-you.ts` (0055): `answer.wake_result` is read with `readWakeResult`, so it also shows `waking` and `no_longer_asleep` (an answer's wake is the person's and ends `not_continued` only when it joined a wake on directive whose first start failed, PLAN D4).
