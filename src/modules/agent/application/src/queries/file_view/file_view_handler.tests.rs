@@ -285,3 +285,19 @@ fn a_compared_path_outside_the_root_is_refused_before_the_view_is_asked() {
     }
     assert_eq!(view.roots(), Vec::<PathBuf>::new());
 }
+
+#[test]
+fn an_archived_agent_gets_no_commit_and_the_view_is_not_asked() {
+    let office = Office::new();
+    let agent = office.add_agent("Ana", "claude", &absolute_folder("w"), AgentStatus::Stopped);
+    office.agents.archive(agent.id);
+    let (handler, view) = handler(&office);
+
+    let error = handler.commit(agent.id, FULL_COMMIT).expect_err("archived");
+
+    assert_eq!(
+        error,
+        ApplicationError::Archived("Ana is archived; restore it first".to_owned())
+    );
+    assert_eq!(view.roots(), Vec::<PathBuf>::new());
+}

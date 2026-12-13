@@ -585,3 +585,24 @@ fn a_rename_expecting_another_name_is_a_conflict_and_keeps_the_agent() {
     );
     assert_eq!(stored(&office, &agent).name, agent.name);
 }
+
+#[test]
+fn an_archived_agent_is_not_changed_and_the_refusal_names_the_archive() {
+    let office = Office::new();
+    let agent = add_agent(&office, AgentStatus::Stopped);
+    office.agents.archive(agent.id);
+
+    let error = office
+        .update_definition()
+        .handle(agent.id, &rename("Grace"))
+        .expect_err("archived");
+
+    assert_eq!(
+        error,
+        DefinitionError::Failed(ApplicationError::Archived(
+            "Ada is archived; restore it first".to_owned()
+        ))
+    );
+    assert_eq!(stored(&office, &agent).name.as_str(), "Ada");
+    assert_eq!(office.recorder.entries().len(), 0);
+}

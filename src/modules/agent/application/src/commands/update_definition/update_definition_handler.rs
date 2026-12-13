@@ -11,7 +11,7 @@ use kernel::AgentId;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{ApplicationError, PortError};
 use crate::common::interfaces::{AgentStore, ProjectStore};
-use crate::common::lookup::require_agent;
+use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
 
 const NO_FIELD_MESSAGE: &str = "name, command, working_folder, or project_id is required";
@@ -92,7 +92,7 @@ impl UpdateDefinitionHandler {
     /// `Invalid` for every field that breaks a rule, `Refused` for every
     /// field that the status or the worktree keeps, and `Failed` with
     /// `Invalid` for a request without a field, or with `NotFound`,
-    /// `Conflict`, or the storage failure.
+    /// `Archived` for an archived agent, `Conflict`, or the storage failure.
     pub fn handle(
         &self,
         agent_id: AgentId,
@@ -120,6 +120,7 @@ impl UpdateDefinitionHandler {
             )));
         }
         let current = require_agent(&*self.agents, agent_id)?;
+        refuse_archived(&current)?;
         if let Some(saved) = self.attempt(&current, change, expected_name)? {
             return Ok(saved);
         }

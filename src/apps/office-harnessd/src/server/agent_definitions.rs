@@ -13,8 +13,8 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_board::{caller_of, record_refused_change, refuse, role_refusal, unreadable};
 use super::agent_call::{
-    MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_outside_subtree, smuggled_field, target_of,
-    truncated,
+    MAX_REFUSAL_TEXT_CHARS, journal_refusal, refuse_archived_target, refuse_outside_subtree,
+    smuggled_field, target_of, truncated,
 };
 use super::agent_requests::DefinitionAnswered;
 use super::server_state::ServerState;
@@ -83,6 +83,11 @@ pub(super) async fn answer_definition_request(
         Ok(target) => target,
         Err(message) => return invalid(state, caller_id, &request, &message),
     };
+    // An archived agent is outside the active tree, so the subtree rule
+    // below would name the wrong reason for it.
+    if let Some(response) = refuse_archived_target(state, caller_id, &request, target).await {
+        return response;
+    }
     // The agent itself is no descendant of itself, so its own definition is
     // refused here too.
     if check_descendant(&rows, caller_id, target).is_err() {

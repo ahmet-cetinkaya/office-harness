@@ -60,3 +60,22 @@ fn an_unknown_agent_is_not_found() {
 
     assert!(matches!(error, ApplicationError::NotFound(_)));
 }
+
+#[test]
+fn an_archived_agent_keeps_its_additions_and_the_refusal_names_the_archive() {
+    let office = Office::new();
+    let folder = TempDir::new().expect("folder");
+    let agent = office.add_agent("Ana", "claude", folder.path(), AgentStatus::Stopped);
+    office.agents.archive(agent.id);
+
+    let error = office
+        .set_additions()
+        .handle(agent.id, input("A"))
+        .expect_err("archived");
+
+    assert_eq!(
+        error,
+        ApplicationError::Archived("Ana is archived; restore it first".to_owned())
+    );
+    assert_eq!(office.additions.load(agent.id).expect("load"), None);
+}

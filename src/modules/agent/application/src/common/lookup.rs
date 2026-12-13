@@ -19,8 +19,9 @@ pub fn require_agent(store: &dyn AgentStore, id: AgentId) -> Result<Agent, Appli
 }
 
 /// Refuses an archived agent for every use case that starts, wakes, or
-/// continues one (0044/FR-002, D11), so no actor reaches it: the person, a
-/// schedule run, an agent, and a bulk resume all pass through here.
+/// continues one, and for every person edit of its definition, task text,
+/// additions, or files (0044/FR-002, D11), so no actor reaches it: the
+/// person, a schedule run, an agent, and a bulk resume all pass through here.
 ///
 /// # Errors
 /// `Archived` naming the agent.

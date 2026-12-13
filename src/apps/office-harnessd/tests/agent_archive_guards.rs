@@ -210,6 +210,80 @@ async fn ten_actions_on_an_archived_agent_that_a_lead_may_act_on_are_refused_as_
     office.serving.stop().await;
 }
 
+/// A full commit id, which the file view reads before it reads the agent.
+const FULL_COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+#[tokio::test]
+async fn the_person_cannot_edit_the_definition_task_additions_or_commit_view_of_an_archived_agent()
+{
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let (agent, _session) = archived_agent_with_session(&office, &mut client).await;
+
+    let refused = [
+        client
+            .ask(
+                "agent.update",
+                json!({"agent_id": agent, "name": "Renamed"}),
+            )
+            .await,
+        client
+            .ask(
+                "agent.task.set",
+                json!({"agent_id": agent, "text": "new task"}),
+            )
+            .await,
+        client
+            .ask(
+                "agent.additions.set",
+                json!({"agent_id": agent, "additions": {"startup_prompt": "hello"}}),
+            )
+            .await,
+        client
+            .ask(
+                "agent.files.commit",
+                json!({"agent_id": agent, "commit": FULL_COMMIT}),
+            )
+            .await,
+    ];
+
+    for answer in &refused {
+        assert_refused_as_archived(answer);
+    }
+    let archived = ok(&mut client, "agent.list_archived", json!({})).await;
+    assert_eq!(archived[0]["name"], "Ana", "{archived}");
+    assert_eq!(archived[0]["task"], Value::Null, "{archived}");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_definition_change_or_a_schedule_of_an_archived_agent_that_a_lead_may_reach_is_refused_as_archived()
+ {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let archived = leads_with_archived_members(&office, &mut client).await;
+
+    let update = call(
+        &archived.lead,
+        "agent.update",
+        &json!({"agent_id": archived.member, "name": "Renamed"}),
+    )
+    .await;
+    let schedule = call(
+        &archived.lead,
+        "schedule.save",
+        &json!({"name": "nightly", "text": "run the tests", "target_agent_id": archived.member,
+                "repeat": {"kind": "every_hours", "hours": 4}, "on": true}),
+    )
+    .await;
+
+    assert_refused_as_archived(&update);
+    assert_refused_as_archived(&schedule);
+    let listed = ok(&mut client, "schedule.list", json!({})).await;
+    assert_eq!(listed["schedules"], json!([]), "{listed}");
+    office.serving.stop().await;
+}
+
 #[tokio::test]
 async fn an_action_on_an_archived_agent_outside_the_subtree_gets_the_subtree_reason() {
     let office = Office::open().await;

@@ -261,7 +261,7 @@ async fn answer_archived_caller(
 /// its last place, with the reason that the agent is archived (0044/FR-004).
 /// A target outside the caller's subtree gets the answer of 0002/FR-009 from
 /// the rules that follow.
-async fn refuse_archived_target(
+pub(super) async fn refuse_archived_target(
     state: &ServerState,
     caller: AgentId,
     request: &Request,
