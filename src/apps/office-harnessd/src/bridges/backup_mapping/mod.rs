@@ -5,6 +5,7 @@
 //! `backup-domain` type (boundary rule 3), so the host owns this mapping.
 
 pub mod agents;
+pub mod hierarchy;
 
 use std::collections::HashMap;
 
