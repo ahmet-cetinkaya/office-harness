@@ -282,3 +282,62 @@ fn raw_paths_keep_a_newline_and_read_bytes_that_are_not_text() {
 fn an_empty_raw_output_has_no_record() {
     assert_eq!(parse_raw(b""), []);
 }
+
+#[test]
+fn a_file_with_the_name_of_a_changed_folder_names_other_changes() {
+    let deleted_file = record(ChangeKind::Deleted, "foo", None);
+    let folder_file = record(ChangeKind::Added, "foo/.env", None);
+    let renamed_onto_folder = record(ChangeKind::Renamed, "cfg", Some("a.txt"));
+    let removed_from_folder = record(ChangeKind::Deleted, "cfg/.env", None);
+    let unrelated = record(ChangeKind::Added, "foobar/x", None);
+
+    let first = [deleted_file.clone(), folder_file.clone()];
+    let second = [renamed_onto_folder.clone(), removed_from_folder];
+    let third = [deleted_file.clone(), unrelated];
+
+    assert!(names_other_changes(&first, &deleted_file));
+    assert!(!names_other_changes(&first, &folder_file));
+    assert!(names_other_changes(&second, &renamed_onto_folder));
+    assert!(!names_other_changes(&third, &deleted_file));
+}
+
+#[test]
+fn an_old_path_that_holds_a_changed_file_names_other_changes() {
+    let renamed = record(ChangeKind::Renamed, "b.txt", Some("old"));
+    let inside_old = record(ChangeKind::Added, "old/x", None);
+
+    assert!(names_other_changes(
+        &[renamed.clone(), inside_old],
+        &renamed
+    ));
+}
+
+#[test]
+fn one_file_section_stays_whole() {
+    let output = b"diff --git a/x b/x\nindex 1..2\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n";
+
+    assert_eq!(joined_file_sections(output, 1), Some(output.to_vec()));
+}
+
+#[test]
+fn the_header_of_a_second_allowed_section_is_taken_out() {
+    let output = b"diff --git a/x b/x\ndeleted file mode 100644\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\ndiff --git a/x b/x\nnew file mode 120000\n--- /dev/null\n+++ b/x\n@@ -0,0 +1 @@\n+target\n";
+
+    assert_eq!(
+        joined_file_sections(output, 2),
+        Some(
+            b"diff --git a/x b/x\ndeleted file mode 100644\n--- a/x\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n@@ -0,0 +1 @@\n+target\n"
+                .to_vec()
+        )
+    );
+}
+
+#[test]
+fn more_file_sections_than_allowed_are_refused() {
+    let section = b"diff --git a/x b/x\n@@ -1 +1 @@\n-a\n+b\n";
+    let two = [&section[..], &section[..]].concat();
+    let three = [&two[..], &section[..]].concat();
+
+    assert_eq!(joined_file_sections(&two, 1), None);
+    assert_eq!(joined_file_sections(&three, 2), None);
+}

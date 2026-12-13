@@ -205,12 +205,28 @@ impl<'a> Repository<'a> {
         arguments: &[&str],
         stdout_limit: usize,
     ) -> Result<Vec<u8>, GitFailure> {
-        let all: Vec<&str> = SAFE_OPTIONS
+        self.runner
+            .read_bytes(self.root, &self.with_options(arguments), stdout_limit)
+    }
+
+    /// Like `run_bytes`, but only the first `limit` bytes of the output; the
+    /// run is ended there.
+    pub(crate) fn run_prefix(
+        &self,
+        arguments: &[&str],
+        limit: usize,
+    ) -> Result<Vec<u8>, GitFailure> {
+        self.runner
+            .read_prefix(self.root, &self.with_options(arguments), limit)
+    }
+
+    /// The global options of every run, then `arguments`.
+    fn with_options<'b>(&'b self, arguments: &[&'b str]) -> Vec<&'b str> {
+        SAFE_OPTIONS
             .into_iter()
             .chain(self.filter_switches.iter().map(String::as_str))
             .chain(arguments.iter().copied())
-            .collect();
-        self.runner.read_bytes(self.root, &all, stdout_limit)
+            .collect()
     }
 
     fn run(&self, arguments: &[&str]) -> Result<String, FileViewError> {
@@ -507,7 +523,7 @@ fn untracked_diff(root: &Path, path: &RelativePath) -> Result<FileDiff, FileView
 }
 
 /// A diff of change text: none when empty, too large over the size limit.
-fn text_diff(path: &str, body: &[u8]) -> FileDiff {
+pub(crate) fn text_diff(path: &str, body: &[u8]) -> FileDiff {
     if body.is_empty() {
         return file_diff(path, DiffState::None);
     }
@@ -525,7 +541,7 @@ fn text_diff(path: &str, body: &[u8]) -> FileDiff {
     }
 }
 
-fn file_diff(path: &str, state: DiffState) -> FileDiff {
+pub(crate) fn file_diff(path: &str, state: DiffState) -> FileDiff {
     FileDiff {
         path: path.to_owned(),
         state,
@@ -546,7 +562,7 @@ pub(crate) fn listed_files(
 }
 
 /// A rename with a secret-looking old or new name is secret (FR-004).
-fn changed_file(record: ChangeRecord) -> ChangedFile {
+pub(crate) fn changed_file(record: ChangeRecord) -> ChangedFile {
     let is_secret = |path: &str| path.rsplit('/').next().is_some_and(is_secret_looking);
     ChangedFile {
         secret: is_secret(&record.path) || record.old_path.as_deref().is_some_and(is_secret),

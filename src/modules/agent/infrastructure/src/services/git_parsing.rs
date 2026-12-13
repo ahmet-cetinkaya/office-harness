@@ -8,6 +8,7 @@ use agent_application::common::models::ChangeKind;
 const FIELD_SEPARATOR: char = '\u{1f}';
 const RECORD_SEPARATOR: u8 = 0x1e;
 const HUNK_START: &[u8] = b"@@ ";
+const PATH_SEPARATOR: char = '/';
 const BINARY_LINE: &[u8] = b"Binary files ";
 const DIFF_HEADER: &[u8] = b"diff --git ";
 /// A type change diffs as the old file removed, then the new one added.
@@ -276,6 +277,63 @@ fn quoting_escape(byte: u8) -> Option<u8> {
         QUOTE | BACKSLASH => Some(byte),
         _ => None,
     }
+}
+
+/// True when a record other than `own` has a new or an old path that a
+/// pathspec of `own`'s paths also matches. Git reads each path of a
+/// pathspec as a folder prefix too, so the diff of `own` would then carry
+/// that record's content, which the secret rule of `own` does not cover.
+/// Shared by every diff that names its paths.
+pub fn names_other_changes<'a>(
+    records: impl IntoIterator<Item = &'a ChangeRecord>,
+    own: &ChangeRecord,
+) -> bool {
+    let own_paths = own.paths();
+    let is_matched = |path: &str| {
+        own_paths.iter().any(|own_path| {
+            path.strip_prefix(own_path)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(PATH_SEPARATOR))
+        })
+    };
+    records
+        .into_iter()
+        .filter(|record| *record != own)
+        .any(|record| record.paths().into_iter().any(is_matched))
+}
+
+impl ChangeRecord {
+    /// The new path and, for a rename, the old path.
+    fn paths(&self) -> Vec<&str> {
+        std::iter::once(self.path.as_str())
+            .chain(self.old_path.as_deref())
+            .collect()
+    }
+}
+
+/// The diff output with the header lines of its second file section taken
+/// out (from its `diff --git` line to its first `@@`), so the change text
+/// holds no header line. `None` when the output holds more file sections
+/// than `allowed`: it then names more than the one file asked for.
+#[must_use]
+pub fn joined_file_sections(output: &[u8], allowed: usize) -> Option<Vec<u8>> {
+    let mut sections = 0;
+    let mut is_header = false;
+    let mut joined = Vec::with_capacity(output.len());
+    for line in output.split_inclusive(|byte| *byte == b'\n') {
+        if line.starts_with(DIFF_HEADER) {
+            sections += 1;
+            if sections > allowed {
+                return None;
+            }
+            is_header = sections > 1;
+        } else if line.starts_with(HUNK_START) {
+            is_header = false;
+        }
+        if !is_header {
+            joined.extend_from_slice(line);
+        }
+    }
+    Some(joined)
 }
 
 /// The diff of a file git does not track: every line added.

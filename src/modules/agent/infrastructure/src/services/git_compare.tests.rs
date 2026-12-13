@@ -5,11 +5,14 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+use std::path::PathBuf;
+
 use agent_application::common::models::{ChangeKind, ChangedFile};
-use agent_domain::services::MAX_CHANGED_FILES;
+use agent_domain::services::{MAX_CHANGED_FILES, MAX_CONTENT_BYTES};
 
 use super::*;
 use crate::services::file_view_fixture::{Repo, WorktreeLink, runner};
+use crate::services::git_parsing::ChangeRecord;
 use crate::services::git_runner::parse_version;
 
 const AGENT_BRANCH: &str = "office-harness/ana";
@@ -748,4 +751,522 @@ fn a_list_over_the_output_limit_is_a_failure() {
         .git_input(&["fast-import", "--quiet", "--force"], script.as_bytes());
 
     assert_failed(office.compare(), STATUS_TOO_LARGE);
+}
+
+const SECRET_LINE: &str = "SECRET=1\n";
+
+fn diff_of(office: &Office, path: &str, reveal: bool) -> Result<FileDiff, FileViewError> {
+    diff_at(office, &office.worktree.folder, path, reveal)
+}
+
+fn diff_at(
+    office: &Office,
+    root: &Path,
+    path: &str,
+    reveal: bool,
+) -> Result<FileDiff, FileViewError> {
+    let path = RelativePath::parse("path", path).expect("path");
+    GitCompare::new(office.repo.lazy_runner()).compare_diff(root, &office.worktree, &path, reveal)
+}
+
+fn state_of(office: &Office, path: &str) -> DiffState {
+    diff_of(office, path, false).expect("a diff").state
+}
+
+fn text_of(diff: &FileDiff) -> String {
+    String::from_utf8(diff.bytes.clone().expect("diff bytes")).expect("utf-8")
+}
+
+fn numbered(count: usize) -> String {
+    (1..=count).fold(String::new(), |mut text, line| {
+        writeln!(text, "line {line}").expect("a string takes text");
+        text
+    })
+}
+
+#[test]
+fn each_kind_of_change_has_its_diff() {
+    let office = Office::with_start(
+        &[
+            ("changed.txt", TEXT),
+            ("gone.txt", "gone\nfile\nfive\n"),
+            ("old name.txt", TEXT),
+            ("moved.txt", "moved\nfile\n"),
+            ("mode.sh", "mode\n"),
+        ],
+        WorktreeLink::Absolute,
+    );
+    office.agent(&["mv", "old name.txt", "new name.txt"]);
+    office.agent(&["mv", "moved.txt", "renamed.txt"]);
+    office.agent(&["rm", "--quiet", "gone.txt"]);
+    office.agent(&["update-index", "--chmod=+x", "mode.sh"]);
+    office.agent_commit_files(
+        &[
+            ("changed.txt", "one\ntwo\nTHREE\nfour\nfive\n"),
+            ("new name.txt", "one\ntwo\nthree\nfour\nfive\nsix\n"),
+            ("added.txt", "added\n"),
+        ],
+        "changes",
+    );
+
+    let changed = diff_of(&office, "changed.txt", false).expect("changed");
+    assert_eq!(changed.state, DiffState::Diff);
+    assert!(
+        text_of(&changed).starts_with("@@ -1,5 +1,5 @@\n"),
+        "{}",
+        text_of(&changed)
+    );
+    assert!(text_of(&changed).contains("-three\n+THREE\n"));
+    assert!(text_of(&diff_of(&office, "added.txt", false).expect("added")).contains("+added\n"));
+    let gone = diff_of(&office, "gone.txt", false).expect("gone");
+    assert_eq!(gone.state, DiffState::Diff, "{gone:?}");
+    assert!(text_of(&gone).contains("-five\n"));
+    let renamed = diff_of(&office, "new name.txt", false).expect("renamed");
+    assert_eq!(renamed.state, DiffState::Diff, "{renamed:?}");
+    assert_eq!(
+        text_of(&renamed),
+        "@@ -3,3 +3,4 @@ two\n three\n four\n five\n+six\n"
+    );
+    assert_eq!(state_of(&office, "mode.sh"), DiffState::None);
+    assert_eq!(state_of(&office, "renamed.txt"), DiffState::None);
+    assert_eq!(state_of(&office, "not-changed.txt"), DiffState::None);
+}
+
+#[test]
+fn no_attribute_or_setting_hides_the_lines_of_a_text_file() {
+    let office = Office::with_start(
+        &[
+            (".gitattributes", "*.txt -diff\nspecial.dat diff=x\n"),
+            ("plain.txt", &numbered(20)),
+            ("special.dat", &numbered(20)),
+        ],
+        WorktreeLink::Absolute,
+    );
+    office.repo.git(&["config", "diff.x.binary", "true"]);
+    office.repo.git(&["config", "diff.context", "0"]);
+    let changed = numbered(20).replace("line 10\n", "line ten\n");
+    office.agent_commit_files(
+        &[("plain.txt", &changed), ("special.dat", &changed)],
+        "edit",
+    );
+
+    for path in ["plain.txt", "special.dat"] {
+        assert_eq!(
+            text_of(&diff_of(&office, path, false).expect(path)),
+            "@@ -7,7 +7,7 @@ line 6\n line 7\n line 8\n line 9\n-line 10\n+line ten\n line 11\n line 12\n line 13\n"
+        );
+    }
+}
+
+#[test]
+fn a_zero_byte_in_the_first_8000_bytes_makes_a_file_binary() {
+    let office = Office::new();
+    let mut last_inside = vec![b'a'; BINARY_PREFIX_BYTES + 10];
+    last_inside[BINARY_PREFIX_BYTES - 1] = 0;
+    let mut first_outside = vec![b'a'; BINARY_PREFIX_BYTES + 10];
+    first_outside[BINARY_PREFIX_BYTES] = 0;
+    fs::write(office.worktree.folder.join("inside.bin"), &last_inside).expect("file");
+    fs::write(office.worktree.folder.join("outside.bin"), &first_outside).expect("file");
+    office.agent_commit_files(&[], "binary");
+
+    assert_eq!(state_of(&office, "inside.bin"), DiffState::Binary);
+    assert_eq!(state_of(&office, "outside.bin"), DiffState::Diff);
+}
+
+#[test]
+fn prefix_and_context_settings_do_not_change_the_diff_text() {
+    let office = Office::with_start(&[("a.txt", &numbered(20))], WorktreeLink::Absolute);
+    office.agent_commit_files(
+        &[("a.txt", &numbered(20).replace("line 9\n", "nine\n"))],
+        "edit",
+    );
+    let plain = diff_of(&office, "a.txt", false).expect("plain");
+
+    for (name, value) in [
+        ("diff.noprefix", "true"),
+        ("diff.mnemonicPrefix", "true"),
+        ("diff.context", "9"),
+    ] {
+        office.repo.git(&["config", name, value]);
+    }
+    let configured = diff_of(&office, "a.txt", false).expect("configured");
+
+    assert_eq!(configured, plain);
+    assert!(text_of(&plain).starts_with("@@ "));
+}
+
+#[test]
+fn the_binary_rule_reads_the_old_blob_of_a_rename() {
+    let office = Office::with_start(&[("app/kept.txt", TEXT)], WorktreeLink::Absolute);
+    let mut old = numbered(300).into_bytes();
+    old[3] = 0;
+    fs::write(office.worktree.folder.join("app/old.bin"), &old).expect("old");
+    office.agent_commit_files(&[], "binary file");
+    let start = office.id_of(AGENT_BRANCH);
+    let office = office.with_base(&start);
+    office.agent(&["mv", "app/old.bin", "app/new.txt"]);
+    old[3] = b'x';
+    fs::write(office.worktree.folder.join("app/new.txt"), &old).expect("new");
+    office.agent_commit_files(&[], "rename");
+
+    let diff = diff_at(
+        &office,
+        &office.worktree.folder.join(ROOT),
+        "new.txt",
+        false,
+    );
+
+    assert_eq!(diff.expect("a diff").state, DiffState::Binary);
+}
+
+#[test]
+fn a_comparison_that_cannot_be_made_again_is_an_error_not_an_empty_diff() {
+    let office = Office::new();
+    office.agent_commit("a.txt");
+    assert_eq!(state_of(&office, "a.txt"), DiffState::Diff);
+    office.repo.git(&["branch", "-m", BASE, "trunk"]);
+
+    assert!(matches!(
+        diff_of(&office, "a.txt", false),
+        Err(FileViewError::Failed(reason)) if reason == BASE_MISSING
+    ));
+}
+
+#[test]
+fn a_diff_at_the_size_limit_shows_and_one_byte_more_is_too_large() {
+    let office = Office::new();
+    // An added file of two lines: the hunk line, `+<first>\n`, `+b\n`.
+    let hunk_and_second_line = "@@ -0,0 +1,2 @@\n".len() + "+b\n".len();
+    let first_line = |body: usize| "a".repeat(body - hunk_and_second_line - "+\n".len());
+    office.agent_commit_files(
+        &[
+            (
+                "fits.txt",
+                &format!("{}\nb\n", first_line(MAX_CONTENT_BYTES)),
+            ),
+            (
+                "over.txt",
+                &format!("{}\nb\n", first_line(MAX_CONTENT_BYTES + 1)),
+            ),
+        ],
+        "large",
+    );
+
+    let fits = diff_of(&office, "fits.txt", false).expect("fits");
+    assert_eq!(fits.state, DiffState::Diff);
+    assert_eq!(fits.bytes.map(|bytes| bytes.len()), Some(MAX_CONTENT_BYTES));
+    let over = diff_of(&office, "over.txt", false).expect("over");
+    assert_eq!(over.state, DiffState::TooLarge);
+    assert_eq!(over.size, u64::try_from(MAX_CONTENT_BYTES + 1).ok());
+    assert_eq!(over.bytes, None);
+}
+
+#[test]
+fn a_secret_name_on_either_side_of_a_rename_is_secret_until_revealed() {
+    let office = Office::with_start(
+        &[(".env", SECRET_LINE), ("notes.txt", TEXT)],
+        WorktreeLink::Absolute,
+    );
+    office.agent(&["mv", ".env", "plain.txt"]);
+    office.agent(&["mv", "notes.txt", ".env.local"]);
+    office.agent_commit_files(
+        &[(".env.local", "one\ntwo\nthree\nfour\nfive\nsix\n")],
+        "renames",
+    );
+
+    for path in ["plain.txt", ".env.local"] {
+        assert_eq!(state_of(&office, path), DiffState::Secret, "{path}");
+    }
+    assert_eq!(
+        diff_of(&office, "plain.txt", true).expect("revealed").state,
+        DiffState::None
+    );
+    let revealed = diff_of(&office, ".env.local", true).expect("revealed");
+    assert_eq!(revealed.path, ".env.local");
+    assert!(text_of(&revealed).contains("+six\n"));
+}
+
+#[test]
+fn a_deleted_file_with_the_name_of_a_new_folder_is_refused_for_any_reveal() {
+    let office = Office::with_start(&[("foo", TEXT)], WorktreeLink::Absolute);
+    office.agent(&["rm", "--quiet", "foo"]);
+    office.agent_commit_files(&[("foo/.env", SECRET_LINE)], "file to folder");
+
+    assert_folder_refusal(&office, "foo");
+}
+
+#[test]
+fn a_file_renamed_onto_a_removed_folder_is_refused_for_any_reveal() {
+    let office = Office::with_start(
+        &[("cfg/.env", SECRET_LINE), ("a.txt", TEXT)],
+        WorktreeLink::Absolute,
+    );
+    office.agent(&["rm", "--quiet", "cfg/.env"]);
+    office.agent(&["mv", "a.txt", "cfg"]);
+    office.agent(&["commit", "--quiet", "-m", "rename onto folder"]);
+
+    assert_folder_refusal(&office, "cfg");
+}
+
+fn assert_folder_refusal(office: &Office, path: &str) {
+    for reveal in [false, true] {
+        assert_eq!(
+            diff_of(office, path, reveal),
+            Err(FileViewError::Failed(CHANGED_FOLDER_REFUSAL.to_owned())),
+            "reveal {reveal}"
+        );
+    }
+}
+
+#[test]
+fn a_file_beside_a_folder_that_only_starts_with_its_name_is_not_refused() {
+    let office = Office::with_start(&[("foo", TEXT)], WorktreeLink::Absolute);
+    office.agent_commit_files(&[("foo", "changed\n"), ("foobar/x.txt", "x\n")], "beside");
+
+    assert_eq!(state_of(&office, "foo"), DiffState::Diff);
+}
+
+#[test]
+fn a_file_replaced_by_a_submodule_has_a_diff() {
+    let office = Office::with_start(&[("was-file", TEXT)], WorktreeLink::Absolute);
+    let start = office.id_of(BASE);
+    let gitlink = format!("160000,{start},was-file");
+    office.agent(&["rm", "--quiet", "--cached", "was-file"]);
+    office.agent(&["update-index", "--add", "--cacheinfo", &gitlink]);
+    office.agent(&["commit", "--quiet", "-m", "file to module"]);
+
+    let diff = diff_of(&office, "was-file", false).expect("file to module");
+
+    assert_eq!(diff.state, DiffState::Diff);
+    let text = text_of(&diff);
+    assert!(text.contains("-five\n"), "{text}");
+    assert!(text.contains("+Subproject commit"), "{text}");
+    assert!(!text.contains("diff --git"), "{text}");
+}
+
+#[test]
+fn a_module_replaced_by_a_file_has_a_diff() {
+    let office = Office::new();
+    let start = office.id_of(BASE);
+    let gitlink = format!("160000,{start},module");
+    office.agent(&["update-index", "--add", "--cacheinfo", &gitlink]);
+    office.agent(&["commit", "--quiet", "-m", "add module"]);
+    let tip = office.id_of(AGENT_BRANCH);
+    let office = office.with_base(&tip);
+    office.agent(&["rm", "--quiet", "--cached", "module"]);
+    let blob = office
+        .repo
+        .git_input(&["hash-object", "-w", "--stdin"], TEXT.as_bytes());
+    let file = format!("100644,{},module", blob.trim());
+    office.agent(&["update-index", "--add", "--cacheinfo", &file]);
+    office.agent(&["commit", "--quiet", "-m", "module to file"]);
+
+    let diff = diff_of(&office, "module", false).expect("module to file");
+
+    assert_eq!(diff.state, DiffState::Diff);
+    let text = text_of(&diff);
+    assert!(text.contains("-Subproject commit"), "{text}");
+    assert!(text.contains("+five\n"), "{text}");
+}
+
+#[test]
+fn a_file_replaced_by_a_link_has_no_header_line() {
+    let office = Office::with_start(&[("link", TEXT)], WorktreeLink::Absolute);
+    let target = office
+        .repo
+        .git_input(&["hash-object", "-w", "--stdin"], b"elsewhere");
+    let link = format!("120000,{},link", target.trim());
+    office.agent(&["update-index", "--cacheinfo", &link]);
+    office.agent(&["commit", "--quiet", "-m", "link"]);
+
+    let text = text_of(&diff_of(&office, "link", false).expect("link"));
+
+    assert!(
+        text.contains("-one\n") && text.contains("+elsewhere"),
+        "{text}"
+    );
+    for header in ["diff --git", "index ", "--- ", "+++ "] {
+        assert!(!text.lines().any(|line| line.starts_with(header)), "{text}");
+    }
+}
+
+#[test]
+fn a_replaced_blob_does_not_change_the_binary_rule() {
+    let office = Office::with_start(&[("a.txt", TEXT)], WorktreeLink::Absolute);
+    office.agent_commit_files(&[("a.txt", "one\ntwo\n")], "edit");
+    let text_blob = office.agent(&["rev-parse", &format!("{AGENT_BRANCH}:a.txt")]);
+    let binary_blob = office
+        .repo
+        .git_input(&["hash-object", "-w", "--stdin"], b"zero \0 byte");
+    office
+        .repo
+        .git(&["replace", text_blob.trim(), binary_blob.trim()]);
+
+    assert_eq!(state_of(&office, "a.txt"), DiffState::Diff);
+}
+
+#[test]
+fn a_blob_id_that_is_not_full_hex_never_reaches_git() {
+    let office = Office::new();
+    let compare = GitCompare::new(office.repo.lazy_runner());
+    let comparer = compare
+        .open(&office.worktree.folder, &office.worktree)
+        .expect("opened");
+    let record = RawRecord {
+        change: ChangeRecord {
+            kind: ChangeKind::Modified,
+            path: "a.txt".to_owned(),
+            old_path: None,
+        },
+        old_mode: "100644".to_owned(),
+        new_mode: "100644".to_owned(),
+        old_blob: "HEAD".to_owned(),
+        new_blob: "--output=x".to_owned(),
+    };
+
+    assert!(matches!(
+        comparer.has_binary_side(&record),
+        Err(FileViewError::Failed(_))
+    ));
+}
+
+#[cfg(unix)]
+mod with_a_logging_git {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+    use crate::services::file_view_fixture::test_environment;
+    use crate::services::git_runner::GitRunner;
+    use crate::services::program_lookup::find_program;
+
+    /// A git that writes its arguments to `log`, one run per line, then
+    /// runs the real git.
+    fn logging_compare(office: &Office) -> (GitCompare, PathBuf) {
+        let environment = test_environment(&office.repo.home);
+        let git = find_program("git", &environment, &office.repo.home).expect("git");
+        let log = office.repo.temp_path.join("git.log");
+        let script = office.repo.temp_path.join("logging-git");
+        fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+                log.display(),
+                git.display()
+            ),
+        )
+        .expect("script");
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("runnable");
+        let runner = GitRunner::new(script, &environment);
+        (
+            GitCompare::new(Arc::new(LazyGitRunner::fixed(Some(runner)))),
+            log,
+        )
+    }
+
+    fn subcommands(log: &Path) -> Vec<String> {
+        fs::read_to_string(log)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| {
+                line.split(' ')
+                    .find(|word| ["diff", "cat-file"].contains(word))
+                    .map(str::to_owned)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_refused_file_starts_no_content_read_and_no_diff() {
+        let office = Office::with_start(&[("foo", TEXT)], WorktreeLink::Absolute);
+        office.agent(&["rm", "--quiet", "foo"]);
+        office.agent_commit_files(&[("foo/.env", SECRET_LINE)], "file to folder");
+        let (compare, log) = logging_compare(&office);
+        let path = RelativePath::parse("path", "foo").expect("path");
+
+        for reveal in [false, true] {
+            let answer =
+                compare.compare_diff(&office.worktree.folder, &office.worktree, &path, reveal);
+            assert!(answer.is_err());
+        }
+
+        assert_eq!(subcommands(&log), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_secret_file_starts_no_content_read_and_no_diff_until_revealed() {
+        let office = Office::new();
+        office.agent_commit_files(&[(".env", SECRET_LINE)], "secret");
+        let (compare, log) = logging_compare(&office);
+        let path = RelativePath::parse("path", ".env").expect("path");
+
+        let hidden = compare
+            .compare_diff(&office.worktree.folder, &office.worktree, &path, false)
+            .expect("hidden");
+        assert_eq!(hidden.state, DiffState::Secret);
+        assert_eq!(subcommands(&log), Vec::<String>::new());
+
+        let shown = compare
+            .compare_diff(&office.worktree.folder, &office.worktree, &path, true)
+            .expect("shown");
+        assert_eq!(text_of(&shown), "@@ -0,0 +1 @@\n+SECRET=1\n");
+        assert_eq!(subcommands(&log), ["cat-file", "diff"]);
+    }
+
+    #[test]
+    fn a_submodule_with_its_own_external_diff_starts_no_program() {
+        let office = Office::new();
+        let module = office.worktree.folder.join("module");
+        fs::create_dir_all(&module).expect("module");
+        office.repo.git_at(&module, &["init", "--quiet"]);
+        office.repo.git_at(
+            &module,
+            &["commit", "--quiet", "--allow-empty", "-m", "one"],
+        );
+        let marker = office.repo.temp_path.join("marker");
+        let program = office.repo.temp_path.join("external-diff");
+        fs::write(
+            &program,
+            format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+        )
+        .expect("program");
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("runnable");
+        let external = program.display().to_string();
+        office
+            .repo
+            .git_at(&module, &["config", "diff.external", &external]);
+        office.agent(&["add", "module"]);
+        office.agent(&["commit", "--quiet", "-m", "add module"]);
+        let tip = office.id_of(AGENT_BRANCH);
+        let office = office.with_base(&tip);
+        office.repo.git_at(
+            &module,
+            &["commit", "--quiet", "--allow-empty", "-m", "two"],
+        );
+        office.agent(&["add", "module"]);
+        office.agent(&["commit", "--quiet", "-m", "move module"]);
+        office.repo.git(&["config", "diff.submodule", "diff"]);
+
+        let diff = diff_of(&office, "module", false).expect("module");
+
+        assert_eq!(diff.state, DiffState::Diff);
+        let text = text_of(&diff);
+        assert!(
+            text.contains("-Subproject commit") && text.contains("+Subproject commit"),
+            "{text}"
+        );
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn hostile_names_and_lines_come_back_as_their_bytes() {
+        let office = Office::new();
+        let name = "<script>alert(1)</script>\u{1b}[31m\u{202e}.txt";
+        let line = "<img src=x onerror=alert(1)> \u{1b}[2J \u{202e}txt\n";
+        office.agent_commit_files(&[(name, line)], "hostile");
+
+        let compared = office.compared();
+        assert_eq!(compared.files[0].path, name);
+        let diff = diff_of(&office, name, false).expect("hostile");
+        assert_eq!(text_of(&diff), format!("@@ -0,0 +1 @@\n+{line}"));
+    }
 }

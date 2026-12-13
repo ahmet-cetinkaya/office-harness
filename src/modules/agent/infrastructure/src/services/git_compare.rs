@@ -9,16 +9,22 @@ use std::sync::Arc;
 
 use agent_application::common::interfaces::FileViewError;
 use agent_application::common::models::{
-    BaseKind, BranchComparison, CappedCount, Compared, ComparedTip, FileDiff,
+    BaseKind, BranchComparison, CappedCount, Compared, ComparedTip, DiffState, FileDiff,
 };
 use agent_application::common::worktree_link::is_linked_worktree;
-use agent_domain::services::{COUNT_CAP, MAX_STATUS_OUTPUT_BYTES, RelativePath};
+use agent_domain::services::{
+    BINARY_PREFIX_BYTES, COUNT_CAP, MAX_STATUS_OUTPUT_BYTES, RelativePath, is_binary,
+};
 use agent_domain::value_objects::{AgentWorktree, is_commit_id};
 
 use crate::services::folder_reader::now;
-use crate::services::git_parsing::{RawRecord, parse_raw};
+use crate::services::git_parsing::{
+    DiffBody, RawRecord, SUBMODULE_MODE, diff_body, joined_file_sections, names_other_changes,
+    parse_raw,
+};
 use crate::services::git_reader::{
-    DIFF_OPTIONS, Repository, STATUS_TOO_LARGE, failed_or_too_large, listed_files, open_repository,
+    DIFF_OPTIONS, Repository, STATUS_TOO_LARGE, changed_file, failed_or_too_large, file_diff,
+    listed_files, open_repository, text_diff,
 };
 use crate::services::git_runner::{GitFailure, LazyGitRunner, STDOUT_LIMIT_BYTES};
 
@@ -26,6 +32,29 @@ const NOT_THE_WORKTREE: &str = "the folder is not the worktree that the office m
 const HEAD_UNREADABLE: &str = "git cannot read the commit of the checkout";
 const HEAD: &str = "HEAD";
 const UNREADABLE_ANSWER: &str = "git answered in a form the office cannot read";
+const BASE_MISSING: &str = "the base cannot be found";
+const NO_SHARED_HISTORY: &str = "the base and the tip have no shared history";
+const NO_COMMIT: &str = "the checkout has no commit";
+/// Git reads a path as a folder prefix too, so the diff of such a file
+/// would carry the files of that folder, past their own secret rule (OD-18).
+pub(crate) const CHANGED_FOLDER_REFUSAL: &str =
+    "this file has the name of a changed folder, so its diff is not shown alone";
+/// The options of the one diff of a comparison: lines are always shown as
+/// text with three lines of context and fixed prefixes, and a submodule is
+/// shown by its commits, so no setting changes the text or starts git
+/// inside a submodule (D7).
+const PINNED_DIFF_OPTIONS: [&str; 5] = [
+    "--text",
+    "--unified=3",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--submodule=short",
+];
+/// The file type bits of a git mode.
+const FILE_TYPE_MASK: u32 = 0o170_000;
+const OCTAL: u32 = 8;
+/// A side of a change that does not exist has this blob id, all zeros.
+const MISSING_SIDE: char = '0';
 const BRANCH_REF_PREFIX: &str = "refs/heads/";
 const DOT_GIT: &str = ".git";
 /// The file of a linked worktree's git folder that names the worktree's
@@ -62,7 +91,7 @@ impl GitCompare {
         let comparer = self.open(root, worktree)?;
         let points = match comparer.points()? {
             Reading::Ready(points) => points,
-            Reading::Stopped(state) => return Ok(state),
+            Reading::Stopped(stop) => return Ok(comparer.stopped_state(stop)),
         };
         let ahead = comparer.count(&points.base_id, &points.tip_id)?;
         let behind = comparer.count(&points.tip_id, &points.base_id)?;
@@ -84,19 +113,40 @@ impl GitCompare {
         }))
     }
 
+    /// The diff of one file of the comparison, found again for this call:
+    /// the checks of `compare`, the full list, the folder check, the secret
+    /// rule, the binary rule, then the diff (D8).
+    ///
     /// # Errors
-    /// `Failed` until the diff is built.
-    #[expect(clippy::unused_self, reason = "the diff is built in a later step")]
+    /// As for `compare`; `Failed` when the comparison cannot be made now,
+    /// or the file has the name of a changed folder.
     pub fn compare_diff(
         &self,
-        _root: &Path,
-        _worktree: &AgentWorktree,
-        _path: &RelativePath,
-        _reveal: bool,
+        root: &Path,
+        worktree: &AgentWorktree,
+        path: &RelativePath,
+        reveal: bool,
     ) -> Result<FileDiff, FileViewError> {
-        Err(FileViewError::Failed(
-            "the comparison is not built yet".to_owned(),
-        ))
+        let comparer = self.open(root, worktree)?;
+        let points = match comparer.points()? {
+            Reading::Ready(points) => points,
+            Reading::Stopped(stop) => return Err(FileViewError::Failed(stop.reason().to_owned())),
+        };
+        let path = path.to_text();
+        let records = comparer.changed_records(&points)?;
+        let Some(record) = records.iter().find(|record| record.change.path == path) else {
+            return Ok(file_diff(&path, DiffState::None));
+        };
+        if names_other_changes(records.iter().map(|other| &other.change), &record.change) {
+            return Err(FileViewError::Failed(CHANGED_FOLDER_REFUSAL.to_owned()));
+        }
+        if changed_file(record.change.clone()).secret && !reveal {
+            return Ok(file_diff(&path, DiffState::Secret));
+        }
+        if comparer.has_binary_side(record)? {
+            return Ok(file_diff(&path, DiffState::Binary));
+        }
+        comparer.file_diff(&points, record)
     }
 
     /// The repository of `root`, once the checkout is known to be the
@@ -124,7 +174,25 @@ impl GitCompare {
 /// The commits a comparison is made between, or the state that stops it.
 enum Reading {
     Ready(Points),
-    Stopped(BranchComparison),
+    Stopped(Stop),
+}
+
+/// Why no comparison can be made (FR-005).
+#[derive(Debug, Clone, Copy)]
+enum Stop {
+    NoCommit,
+    BaseMissing,
+    NoSharedHistory,
+}
+
+impl Stop {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::NoCommit => NO_COMMIT,
+            Self::BaseMissing => BASE_MISSING,
+            Self::NoSharedHistory => NO_SHARED_HISTORY,
+        }
+    }
 }
 
 struct Points {
@@ -186,6 +254,26 @@ impl Comparer<'_> {
         Ok(canonical(&named) == canonical(&folder.join(DOT_GIT)))
     }
 
+    /// The answer of `compare` for a comparison that cannot be made.
+    fn stopped_state(&self, stop: Stop) -> BranchComparison {
+        let read_at = now();
+        let base = self.worktree.base.clone();
+        let base_kind = self.base_kind();
+        match stop {
+            Stop::NoCommit => BranchComparison::NoCommit { read_at },
+            Stop::BaseMissing => BranchComparison::BaseMissing {
+                base,
+                base_kind,
+                read_at,
+            },
+            Stop::NoSharedHistory => BranchComparison::NoSharedHistory {
+                base,
+                base_kind,
+                read_at,
+            },
+        }
+    }
+
     fn base_kind(&self) -> BaseKind {
         if is_commit_id(&self.worktree.base) {
             BaseKind::Commit
@@ -199,27 +287,15 @@ impl Comparer<'_> {
     fn points(&self) -> Result<Reading, FileViewError> {
         let (tip, tip_id) = match self.head()? {
             Head::Commit(tip, tip_id) => (tip, tip_id),
-            Head::Unborn => {
-                return Ok(Reading::Stopped(BranchComparison::NoCommit {
-                    read_at: now(),
-                }));
-            }
+            Head::Unborn => return Ok(Reading::Stopped(Stop::NoCommit)),
         };
         let Some(base_id) = self.base_id()? else {
-            return Ok(Reading::Stopped(BranchComparison::BaseMissing {
-                base: self.worktree.base.clone(),
-                base_kind: self.base_kind(),
-                read_at: now(),
-            }));
+            return Ok(Reading::Stopped(Stop::BaseMissing));
         };
         let merge_bases = match self.run(&["merge-base", "--all", &base_id, &tip_id]) {
             Ok(output) => output,
             Err(failure) if is_quiet_exit(&failure) => {
-                return Ok(Reading::Stopped(BranchComparison::NoSharedHistory {
-                    base: self.worktree.base.clone(),
-                    base_kind: self.base_kind(),
-                    read_at: now(),
-                }));
+                return Ok(Reading::Stopped(Stop::NoSharedHistory));
             }
             Err(failure) => return Err(failure.into()),
         };
@@ -322,6 +398,67 @@ impl Comparer<'_> {
         Ok(parse_raw(&output))
     }
 
+    /// True when the first 8,000 bytes of either side hold a zero byte. The
+    /// rule reads the content, so no attribute or setting decides it, and
+    /// only the start of each blob is read (FR-004). A missing side and a
+    /// submodule have no content.
+    fn has_binary_side(&self, record: &RawRecord) -> Result<bool, FileViewError> {
+        let sides = [
+            (&record.old_mode, &record.old_blob),
+            (&record.new_mode, &record.new_blob),
+        ];
+        for (mode, blob) in sides {
+            if mode == SUBMODULE_MODE || blob.chars().all(|digit| digit == MISSING_SIDE) {
+                continue;
+            }
+            // The rule of a full commit id: only full lowercase hex reaches git.
+            if !is_commit_id(blob) {
+                return Err(FileViewError::Failed(UNREADABLE_ANSWER.to_owned()));
+            }
+            let start = self.repository.run_prefix(
+                &[NO_REPLACE_OBJECTS, "cat-file", "blob", blob],
+                BINARY_PREFIX_BYTES,
+            )?;
+            if is_binary(&start) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// The change text of one record between the merge base and the tip,
+    /// without git's header lines, as `agent.files.diff` sends it (D7).
+    fn file_diff(&self, points: &Points, record: &RawRecord) -> Result<FileDiff, FileViewError> {
+        let path = &record.change.path;
+        let mut arguments = vec!["diff"];
+        arguments.extend(PINNED_DIFF_OPTIONS);
+        arguments.extend(DIFF_OPTIONS);
+        arguments.extend([
+            points.merge_base.as_str(),
+            points.tip_id.as_str(),
+            "--",
+            path,
+        ]);
+        arguments.extend(record.change.old_path.as_deref());
+        let output = match self.run_bytes(&arguments, STDOUT_LIMIT_BYTES) {
+            Ok(output) => output,
+            Err(GitFailure::OutputTooLarge(size)) => {
+                return Ok(FileDiff {
+                    size: u64::try_from(size).ok(),
+                    ..file_diff(path, DiffState::TooLarge)
+                });
+            }
+            Err(failure) => return Err(failure.into()),
+        };
+        let output = joined_file_sections(&output, file_sections(record))
+            .ok_or_else(|| FileViewError::Failed(CHANGED_FOLDER_REFUSAL.to_owned()))?;
+        Ok(match diff_body(&output) {
+            DiffBody::Empty => file_diff(path, DiffState::None),
+            DiffBody::Binary => file_diff(path, DiffState::Binary),
+            DiffBody::Text(start) => text_diff(path, &output[start..]),
+        })
+    }
+
     /// The commits `to` holds and `from` lacks, for the whole repository
     /// (D5).
     fn count(&self, from: &str, to: &str) -> Result<CappedCount, FileViewError> {
@@ -343,6 +480,20 @@ impl Comparer<'_> {
 /// `merge-base` with no common commit). A run ended by a signal is not one.
 fn is_quiet_exit(failure: &GitFailure) -> bool {
     matches!(failure, GitFailure::Exit(reason) if reason.is_empty())
+}
+
+/// How many file sections git prints for a record: two when both sides
+/// exist with different file types (git's `T`, a file that became a link
+/// or a submodule, or the reverse), else one.
+fn file_sections(record: &RawRecord) -> usize {
+    let file_type =
+        |mode: &str| u32::from_str_radix(mode, OCTAL).unwrap_or_default() & FILE_TYPE_MASK;
+    let (old_type, new_type) = (file_type(&record.old_mode), file_type(&record.new_mode));
+    if old_type != 0 && new_type != 0 && old_type != new_type {
+        2
+    } else {
+        1
+    }
 }
 
 fn canonical(path: &Path) -> Option<PathBuf> {
