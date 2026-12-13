@@ -7,7 +7,7 @@ use kernel::AgentId;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::AgentStore;
-use crate::common::lookup::require_agent;
+use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
 use crate::common::session_launcher::{LaunchKind, SessionLauncher, StartOutcome};
 
@@ -34,12 +34,14 @@ impl StartAgentHandler {
     }
 
     /// # Errors
-    /// `NotFound` for an unknown agent, `Invalid` naming the missing folder
+    /// `NotFound` for an unknown agent, `Archived` for an archived one,
+    /// `Invalid` naming the missing folder
     /// or the unsafe argument, and `Conflict` when the agent already runs. A
     /// refusal leaves the status as it was and is recorded as a failed start.
     pub fn handle(&self, agent_id: AgentId) -> Result<StartOutcome, ApplicationError> {
         let mut agent = require_agent(&*self.agents, agent_id)?;
-        let outcome = self.launcher.launch(&mut agent, &LaunchKind::NewTask);
+        let outcome = refuse_archived(&agent)
+            .and_then(|()| self.launcher.launch(&mut agent, &LaunchKind::NewTask));
         self.journal
             .record_start(agent_id, AgentAction::Start, &outcome, None)?;
         outcome

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -101,6 +101,12 @@ pub struct WaitingDirective {
 impl WaitingDirective {
     fn is_report_of(&self, sender: Sender) -> bool {
         self.origin.report_text().is_some() && self.sender == sender
+    }
+
+    /// True when the entry waits for one of `agents` or was sent by one.
+    fn involves(&self, agents: &HashSet<AgentId>) -> bool {
+        agents.contains(&self.target)
+            || matches!(self.sender, Sender::Agent(sender) if agents.contains(&sender))
     }
 }
 
@@ -370,6 +376,22 @@ impl DirectiveQueue {
             .by_target
             .get_mut(&target)
             .map_or_else(Vec::new, |queue| queue.waiting.drain(..).collect())
+    }
+
+    /// Takes every waiting entry out that waits for one of `agents` or was
+    /// sent by one, wherever it waits (0044/FR-002).
+    pub fn take_involving(&self, agents: &HashSet<AgentId>) -> Vec<WaitingDirective> {
+        let mut queues = self.locked();
+        let mut taken = Vec::new();
+        for queue in queues.by_target.values_mut() {
+            let (involved, kept): (VecDeque<_>, VecDeque<_>) = queue
+                .waiting
+                .drain(..)
+                .partition(|waiting| waiting.involves(agents));
+            queue.waiting = kept;
+            taken.extend(involved);
+        }
+        taken
     }
 
     /// Closes the queue for a server stop and takes every waiting directive

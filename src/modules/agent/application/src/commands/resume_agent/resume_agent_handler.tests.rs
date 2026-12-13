@@ -389,3 +389,31 @@ fn an_agent_that_is_not_asleep_cannot_be_woken_and_nothing_starts() {
     assert_eq!(office.terminals.started().len(), 1);
     assert_eq!(office.recorder.entries().len(), entries_before);
 }
+
+#[test]
+fn an_archived_agent_is_neither_resumed_nor_woken_nor_given_the_fall_back() {
+    let office = Office::new();
+    let (agent, session) = agent_after(
+        &office,
+        "claude",
+        &ExitResult::Code(0),
+        AgentStatus::Interrupted,
+    );
+    office.agents.archive(agent.id);
+
+    let resumed = office.resume_agent().resume(agent.id);
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Asleep)
+        .expect("status");
+    let woken = office.resume_agent().wake(agent.id);
+    let fallen_back = office.resume_agent().fall_back(agent.id, session.id);
+
+    for refused in [resumed, woken, fallen_back] {
+        assert!(
+            matches!(refused, Err(ApplicationError::Archived(_))),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(office.terminals.started().len(), 1, "only the first start");
+}

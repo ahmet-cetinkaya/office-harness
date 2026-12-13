@@ -213,6 +213,8 @@ async fn the_clients_hear_of_a_change_by_name_and_the_grants_go_with_a_deleted_a
     client
         .ask("agent.stop", json!({"agent_id": agent_id}))
         .await;
+    let archived = client.archive(&agent_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     client
         .ask("agent.delete", json!({"agent_id": agent_id}))
         .await;

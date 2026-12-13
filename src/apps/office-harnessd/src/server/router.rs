@@ -12,9 +12,13 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use kernel::AgentId;
 use serde_json::{Value, json};
+use tokio::task::spawn_blocking;
 use wire::{HEALTH_PATH, MAX_FRAME_BYTES, MAX_HOOK_REPORT_BYTES, PROTOCOL_VERSION, WS_PATH};
 
+use super::agent_call::journal_refusal;
+use super::archive_guard::archived_reason;
 use super::connection::serve_connection;
 use super::server_state::ServerState;
 use super::upgrade_check::check_upgrade;
@@ -114,10 +118,31 @@ async fn take_hook_report(
         .ok()?
         .strip_prefix(BEARER_PREFIX)?;
     let agent_id = state.hooks.authorize(session, secret)?;
+    // The rate comes first, so a flood from the session of an agent that is
+    // being archived writes one refusal per admitted report, not one per post.
     if !state.hooks.admit(session) {
+        return None;
+    }
+    if is_archived_agent(state, agent_id).await {
         return None;
     }
     let bytes = to_bytes(body, MAX_HOOK_REPORT_BYTES).await.ok()?;
     state.hooks.deliver(agent_id, session, &bytes);
     Some(())
+}
+
+/// A report in the name of an archived agent changes nothing and is recorded
+/// as a refusal (0044 D10). A failed read lets the report through: the
+/// session of an archived agent ends with the archive, so it reports nothing.
+async fn is_archived_agent(state: &ServerState, agent_id: AgentId) -> bool {
+    let state = state.clone();
+    spawn_blocking(move || {
+        let archived = state.archive_guard.is_archived(agent_id) == Ok(true);
+        if archived {
+            journal_refusal(&state, agent_id, &archived_reason(agent_id));
+        }
+        archived
+    })
+    .await
+    .unwrap_or(false)
 }

@@ -65,7 +65,7 @@ The person removes an agent that they do not need now. The agent stops and leave
 2. Given a team lead with 4 members, When the person picks Archive, Then the question says that the lead and the 4 members are archived, 5 in all, and that the team goes to the archive with them; When the person confirms, Then all 5 stop and leave the tree with the team row.
 3. Given an agent with an own worktree, When the person archives it, Then the office asks nothing about the worktree, and the worktree, its branch, and its changes stay.
 4. Given the question is open, When the person cancels, Then no agent stops and nothing changes.
-5. Given a lead with 2 members and one stop fails, When the person confirms the archive, Then no agent of the set is archived, the lead, the members, and the team stay active, and the window names the agent whose stop failed.
+5. Given a lead with 2 members and one stop fails, When the person confirms the archive, Then no agent of the set is archived, the lead, the members, and the team stay active, and the window names the agent whose stop failed. A temp that the archive had already stopped stays ended: an ended temp is not brought back.
 6. Given the agent has a Needs you item and a waiting directive, When it is archived, Then the item leaves the Needs you view and the directive is withdrawn and recorded (0012/FR-005).
 7. Given a member that has a running temp, When the person archives the member, Then the question names the temp as ended, the temp ends as a stop with an ancestor ends it (0020/FR-005), and only the member goes to the archive.
 8. Given a lead is on hold, When the person archives it and later restores it, Then the hold is still on after the restore.
@@ -208,7 +208,7 @@ None.
 | A schedule targets the archived agent. | Boundary | It is switched off with the off reason that the agent is archived. A restore does not switch it on. |
 | A board card is assigned to the archived agent. | Boundary | The card keeps the link and shows the agent as archived. An agent that asks to assign a card to it is refused (FR-004). |
 | The agent is on hold, or a hold of an ancestor covers it. | Boundary | A hold of an ancestor that covers the agent becomes the agent's own hold at the archive (FR-001). A hold on the agent stays while it is archived, leaves the list of agents on hold, and is on again after the restore (FR-002, FR-006). A hold of an ancestor does not block (PB-4). A restore under a held ancestor puts the agent under that hold (PB-4). |
-| The stop of one agent of a set fails. | Failure | No agent of the set is archived, the agent whose stop failed is named, and the reason shows (FR-001). |
+| The stop of one agent of a set fails. | Failure | No agent of the set is archived, the agent whose stop failed is named, and the reason shows (FR-001). A temp that the archive had already stopped stays ended for good. |
 | Another window archives, restores, or deletes the same agent while a question is open. | Concurrent | The office refuses a stale question, changes nothing, and asks again with the current agents (FR-001, FR-006). |
 | An agent sends a directive or a report to an agent while it is archived. | Concurrent | The office refuses it with the reason that the agent is archived (FR-004). |
 | The server stops, or rejects the token, during an archive or a restore. | Failure, Unauthorized | The states of 0001 show. The agents that the office archived or restored before the stop stay so after the restart; the rest stay as they were. |
@@ -232,7 +232,7 @@ None.
 - A remove of a team, a project, or a schedule into an archive. The team delete of 0040 keeps its behavior (PB-5).
 - Automatic removal of archived agents by age or count (A-6).
 - Export or move of an archived agent to another office or machine.
-- Editing an archived agent: rename, Move to, definition edit, or a new task. The person restores it first.
+- Editing an archived agent: rename, Move to, definition edit, or a new task. The person restores it first. The office refuses these requests for an archived agent with the reason that it is archived, as it refuses a start (FR-002): the definition change, the task text, the office additions, and the commit view of its files.
 - Archive by an agent from inside its session (FR-004).
 - Split: proposed 0044 archive and restore, and a later change for the Archived group and the permanent delete; kept as one, because a remove without its view and its undo must not ship alone. 7 ADDED and 3 MODIFIED requirements, 10 in all.
 

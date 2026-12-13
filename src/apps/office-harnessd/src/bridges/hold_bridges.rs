@@ -14,8 +14,8 @@ use notification_application::commands::needs_you::NeedsYouClearReason;
 
 use super::{NeedsYouBridge, NotificationBridge, SystemClock};
 use crate::bootstrap::StorageAlerts;
-use crate::server::{EventHub, hold_changed_event};
-use agent_application::common::interfaces::Clock;
+use crate::server::{EventHub, hold_changed_event, without_archived};
+use agent_application::common::interfaces::{AgentStore, Clock};
 
 /// Writes hold, release, and automatic hold into the action record (FR-010)
 /// and tells the clients with `action.recorded`. A user hold or release has
@@ -102,6 +102,7 @@ impl HoldJournal for HoldJournalBridge {
 pub struct HoldNotifierBridge {
     notifications: NotificationBridge,
     store: Arc<dyn HoldStore>,
+    agents: Arc<dyn AgentStore>,
     hub: EventHub,
     alerts: StorageAlerts,
 }
@@ -111,12 +112,14 @@ impl HoldNotifierBridge {
     pub fn new(
         notifications: NotificationBridge,
         store: Arc<dyn HoldStore>,
+        agents: Arc<dyn AgentStore>,
         hub: EventHub,
         alerts: StorageAlerts,
     ) -> Self {
         Self {
             notifications,
             store,
+            agents,
             hub,
             alerts,
         }
@@ -128,9 +131,11 @@ impl HoldNotifierBridge {
     /// state the clients must see.
     fn publish_holds(&self) {
         match self.store.load_holds() {
-            Ok(holds) => self
-                .hub
-                .publish(&hold_changed_event(&HoldsView::from_holds(&holds))),
+            Ok(holds) => {
+                let agents = self.agents.list().unwrap_or_default();
+                let view = without_archived(HoldsView::from_holds(&holds), &agents);
+                self.hub.publish(&hold_changed_event(&view));
+            }
             Err(error) => self
                 .alerts
                 .report_disk_failure(&format!("the holds could not be read: {error}")),

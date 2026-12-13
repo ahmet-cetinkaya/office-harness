@@ -57,10 +57,16 @@ pub enum ActionKind {
     TaskSessionReopened,
     /// A task's steps were cut off by a crash before they ended (0052).
     TaskCutOff,
+    /// The person archived an agent, alone or with its set; the detail names
+    /// the set, the team of a lead, and the hold the agent kept (0044 D12).
+    Archive,
+    /// The person restored an archived agent; the detail names the place it
+    /// came back to (0044 D12).
+    Restore,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -92,6 +98,8 @@ impl ActionKind {
         Self::TaskNameInOffice,
         Self::TaskSessionReopened,
         Self::TaskCutOff,
+        Self::Archive,
+        Self::Restore,
     ];
 
     /// The stored and wire name.
@@ -129,6 +137,8 @@ impl ActionKind {
             Self::TaskNameInOffice => "task_name_in_office",
             Self::TaskSessionReopened => "task_session_reopened",
             Self::TaskCutOff => "task_cut_off",
+            Self::Archive => "archive",
+            Self::Restore => "restore",
         }
     }
 }

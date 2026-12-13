@@ -149,7 +149,7 @@ struct Fixture {
 /// with its own member, and an agent `Loner` with no role. Every one
 /// but the other member is started.
 async fn fixture() -> Fixture {
-    fixture_on(Office::open().await).await
+    Box::pin(fixture_on(Office::open().await)).await
 }
 
 async fn fixture_on(office: Office) -> Fixture {
@@ -972,6 +972,8 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
         .client
         .wait_for_status(&other_lead_id, "stopped")
         .await;
+    let archived = fixture.client.archive(&other_lead_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = fixture
         .client
         .ask(
@@ -1026,7 +1028,9 @@ async fn an_agent_that_takes_the_name_of_a_gone_agent_reaches_none_of_its_schedu
     let kept = schedules_of_person(&mut fixture.client).await;
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0]["text"], made["text"]);
-    assert_eq!(kept[0]["off_reason"], "maker_gone");
+    // The archive switched the schedule off for the archive of its maker; the
+    // delete then removed its target, so the reason is the deletion (0044/FR-007).
+    assert_eq!(kept[0]["off_reason"], "target_deleted");
     assert_eq!(kept[0]["last_changer"], json!({"kind": "office"}));
     fixture.office.serving.stop().await;
 }
@@ -1311,7 +1315,7 @@ async fn a_lead_cannot_delete_an_office_off_schedule_and_the_person_can() {
 #[tokio::test]
 async fn switching_agent_schedules_off_switches_off_every_agent_schedule_that_is_on() {
     let (office, time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let (lead_id, member_id) = (fixture.lead_id.clone(), fixture.member_id.clone());
     let names = ["one", "two", "three"];
     for name in names {
@@ -1652,8 +1656,8 @@ const RESULT_LIMIT: Duration = Duration::from_secs(60);
 const RESULT_POLL: Duration = Duration::from_millis(50);
 const SCHEDULES_PER_CASE: usize = 5;
 const AGENT_MADE_SCHEDULES: usize = 3;
-const MAKER_GONE_NOTICE: &str = "its maker was deleted, so the schedule is off";
 const MAKER_ROLE_NOTICE: &str = "its maker is no longer a CEO or team lead, so the schedule is off";
+const MAKER_ARCHIVED_NOTICE: &str = "its maker is archived, so the schedule is off";
 const OUT_OF_SUBTREE_NOTICE: &str =
     "its target or parent is no longer in the subtree of its maker, so the schedule is off";
 
@@ -1793,7 +1797,7 @@ async fn first_run_result(client: &mut Client, id: &Value) -> Value {
 #[tokio::test]
 async fn a_hold_on_the_maker_refuses_five_of_five_runs_with_the_hold_as_reason() {
     let (office, time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let folder = fixture.office.work_path().to_owned();
     let made =
         five_schedules_of(&fixture.lead, &fixture.member_id, &fixture.lead_id, &folder).await;
@@ -1825,9 +1829,9 @@ async fn a_hold_on_the_maker_refuses_five_of_five_runs_with_the_hold_as_reason()
 }
 
 #[tokio::test]
-async fn deleting_the_maker_switches_five_schedules_off_with_one_notice_each_and_no_run() {
+async fn archiving_the_maker_switches_five_schedules_off_with_one_notice_each_and_no_run() {
     let (office, _time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let folder = fixture.office.work_path().to_owned();
     let made =
         five_schedules_of(&fixture.lead, &fixture.member_id, &fixture.lead_id, &folder).await;
@@ -1841,15 +1845,10 @@ async fn deleting_the_maker_switches_five_schedules_off_with_one_notice_each_and
         .await;
     assert_eq!(stopped["ok"], true, "{stopped}");
 
+    let lead_id = fixture.lead_id.clone();
     let started = std::time::Instant::now();
-    let deleted = fixture
-        .client
-        .ask(
-            "agent.delete",
-            json!({"agent_id": fixture.lead_id, "include_descendants": true, "descendant_count": 1}),
-        )
-        .await;
-    assert_eq!(deleted["ok"], true, "{deleted}");
+    let archived = fixture.client.archive(&lead_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let listed = schedules_of_person(&mut fixture.client).await;
 
     assert!(
@@ -1861,8 +1860,8 @@ async fn deleting_the_maker_switches_five_schedules_off_with_one_notice_each_and
     assert_all_switched_off(
         &mut fixture.client,
         &made,
-        "maker_gone",
-        MAKER_GONE_NOTICE,
+        "agent_archived",
+        MAKER_ARCHIVED_NOTICE,
         notices_before,
     )
     .await;
@@ -1872,7 +1871,7 @@ async fn deleting_the_maker_switches_five_schedules_off_with_one_notice_each_and
 #[tokio::test]
 async fn a_change_of_the_makers_role_switches_five_schedules_off_and_leaves_the_persons_alone() {
     let (office, _time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let folder = fixture.office.work_path().to_owned();
     let made =
         five_schedules_of(&fixture.lead, &fixture.member_id, &fixture.lead_id, &folder).await;
@@ -1965,7 +1964,7 @@ fn unplace_the_team_behind_the_hooks(office: &Office) {
 #[tokio::test]
 async fn a_run_recheck_switches_off_what_no_hook_saw_with_one_notice_and_no_run() {
     let (office, time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let folder = fixture.office.work_path().to_owned();
     let made =
         five_schedules_of(&fixture.lead, &fixture.member_id, &fixture.lead_id, &folder).await;
@@ -1999,7 +1998,7 @@ async fn a_run_recheck_switches_off_what_no_hook_saw_with_one_notice_and_no_run(
 async fn a_new_temp_schedule_of_an_agent_whose_folder_was_removed_is_switched_off_with_one_notice_and_makes_no_temp()
  {
     let (office, time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let folder = tempfile::tempdir().expect("folder");
     let fields = temp_fields(
         "orphan",
@@ -2032,7 +2031,7 @@ async fn a_new_temp_schedule_of_an_agent_whose_folder_was_removed_is_switched_of
 #[tokio::test]
 async fn a_temp_of_a_new_temp_schedule_of_a_lead_shows_the_lead_as_the_maker() {
     let (office, time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let folder = fixture.office.work_path().to_owned();
     let mut fields = temp_fields("sweep", &fixture.lead_id, &folder);
     fields["cli_command"] = json!("member");
@@ -2058,7 +2057,7 @@ async fn a_temp_of_a_new_temp_schedule_of_a_lead_shows_the_lead_as_the_maker() {
 #[tokio::test]
 async fn a_schedule_of_the_person_is_never_rechecked_by_a_maker() {
     let (office, time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let persons = made_by_person(&mut fixture.client, "the person's", &fixture.member_id).await;
     unplace_the_team_behind_the_hooks(&fixture.office);
 
@@ -2077,7 +2076,7 @@ async fn a_schedule_of_the_person_is_never_rechecked_by_a_maker() {
 #[tokio::test]
 async fn a_team_made_around_a_placed_member_switches_off_the_schedule_that_reached_it() {
     let (office, _time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let made = made_by(&fixture.lead, "reaches", &fixture.member_id).await;
     let notices_before = schedule_notices(&mut fixture.client).await.len();
 
@@ -2172,7 +2171,7 @@ async fn a_waiting_directive_of_a_schedule_whose_maker_lost_its_role_is_withdraw
 #[tokio::test]
 async fn a_schedule_that_lost_its_maker_keeps_that_reason_when_its_target_is_deleted_later() {
     let (office, _time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let made = made_by(&fixture.lead, "keeps", &fixture.member_id).await;
     delete_team(&mut fixture.client, "The Team").await;
     let stopped = fixture
@@ -2181,6 +2180,9 @@ async fn a_schedule_that_lost_its_maker_keeps_that_reason_when_its_target_is_del
         .await;
     assert_eq!(stopped["ok"], true, "{stopped}");
 
+    let member_id = fixture.member_id.clone();
+    let archived = fixture.client.archive(&member_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = fixture
         .client
         .ask("agent.delete", json!({"agent_id": fixture.member_id}))
@@ -2224,6 +2226,8 @@ async fn delete_member(fixture: &mut Fixture) {
         .ask("agent.stop", json!({"agent_id": member_id}))
         .await;
     assert_eq!(stopped["ok"], true, "{stopped}");
+    let archived = fixture.client.archive(&member_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = fixture
         .client
         .ask("agent.delete", json!({"agent_id": member_id}))
@@ -2475,7 +2479,7 @@ async fn the_four_agent_schedule_requests_type_nothing_into_any_terminal() {
 #[tokio::test]
 async fn a_move_of_the_target_to_another_team_switches_off_the_schedule_its_old_lead_made() {
     let (office, _time) = timed_office().await;
-    let mut fixture = fixture_on(office).await;
+    let mut fixture = Box::pin(fixture_on(office)).await;
     let made = made_by(&fixture.lead, "follows", &fixture.member_id).await;
     let notices_before = schedule_notices(&mut fixture.client).await.len();
     let tree = fixture.client.ask("hierarchy.tree", json!({})).await;

@@ -948,7 +948,7 @@ async fn an_open_permission_ask_keeps_a_temp_from_the_idle_end_after_its_item_is
 }
 
 #[tokio::test]
-async fn deleting_a_lead_ends_its_three_temps_and_keeps_their_worktrees() {
+async fn archiving_a_lead_ends_its_three_temps_and_keeps_their_worktrees() {
     let mut fixture = Fixture::open().await;
     let (lead, sender) = fixture.lead("L1", READY).await;
     let mut folders = Vec::new();
@@ -957,21 +957,24 @@ async fn deleting_a_lead_ends_its_three_temps_and_keeps_their_worktrees() {
         assert_eq!(created["ok"], true, "{created}");
         folders.push(folder_of(&created["result"]));
     }
+    // A temp ends as any stopped temp does: a clean worktree goes and one with
+    // changes stays, so each temp carries a change to keep.
+    for folder in &folders {
+        fs::write(folder.join("u.txt"), "u\n").expect("file");
+    }
 
-    let deleted = fixture
-        .client
-        .ask(
-            "agent.delete",
-            json!({"agent_id": lead, "include_descendants": true, "descendant_count": 3}),
-        )
-        .await;
+    let archived = fixture.client.archive(&lead).await;
 
-    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(archived["ok"], true, "{archived}");
+    assert_eq!(
+        archived["result"]["ended_temps"].as_array().map(Vec::len),
+        Some(3)
+    );
     let finished = fixture.wait_finished(3, END_LIMIT).await;
     assert_eq!(finished.len(), 3, "the lead is no temp: {finished:?}");
     for (name, folder) in ["m1", "m2", "m3"].iter().zip(&folders) {
         let entry = entry_named(&finished, name);
-        assert_eq!(entry["reason"], "its parent L1 was deleted", "{entry}");
+        assert_eq!(entry["reason"], "stopped by the person", "{entry}");
         assert_eq!(entry["kept_folder"], json!(folder));
         assert!(folder.is_dir());
         let actions = fixture
@@ -982,7 +985,7 @@ async fn deleting_a_lead_ends_its_three_temps_and_keeps_their_worktrees() {
             .find(|row| row["action"] == "end")
             .expect("end entry");
         assert_eq!(ended["actor"], "user");
-        assert_eq!(ended["detail"], "its parent L1 was deleted");
+        assert_eq!(ended["detail"], "stopped by the person");
     }
     assert_eq!(fixture.temp_count().await, 0);
     fixture.office.serving.stop().await;
@@ -1020,11 +1023,16 @@ async fn a_lead_temps_done_report_ends_its_two_member_temps_first() {
         )
         .await;
     assert_eq!(team["ok"], true, "{team}");
-    let deleted = fixture
-        .client
-        .ask("agent.delete", json!({"agent_id": scout}))
-        .await;
-    assert_eq!(deleted["ok"], true, "{deleted}");
+    // The lead of the placeholder team goes without the use case that would
+    // now remove its team, as in an office from before the archive.
+    fixture
+        .office
+        .serving
+        .office
+        .services
+        .agent_bridge_store
+        .delete(scout.parse().expect("agent id"))
+        .expect("the placeholder is removed");
     fixture.add_cli("LT", READY);
     let lead_temp = fixture
         .client

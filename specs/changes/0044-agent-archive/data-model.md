@@ -2,9 +2,9 @@
 
 What the archive stores, where it lives, and which reads see it. Every table stays in the module that owns it today (docs/ARCHITECTURE.md, "One database file, one owner per table").
 
-## Agent row (agent module, migration 0014)
+## Agent row (agent module, migration 0015)
 
-New script `src/modules/agent/infrastructure/src/persistence/migrations/0014_agent_archive.sql`, added at the end of `SCRIPTS`. The number is provisional: 0052 also adds a script 0014, and the change that merges to `main` second takes 0015 (PLAN.md T2).
+New script `src/modules/agent/infrastructure/src/persistence/migrations/0015_agent_archive.sql`, added at the end of `SCRIPTS`. The script 0014 is `0014_task_sessions.sql` of 0052, which merged first (PLAN.md T2).
 
 | Column           | Type         | Meaning                                                                    |
 | ---------------- | ------------ | -------------------------------------------------------------------------- |
@@ -14,7 +14,7 @@ New script `src/modules/agent/infrastructure/src/persistence/migrations/0014_age
 
 Index: `agent_agents_archive_set` on `archive_set_id`. No foreign key, like the hierarchy columns of script 0005.
 
-The last place is the place columns that the row already has (`role`, `parent_agent_id`, `team_id`, script 0005). The archive does not clear them, and nothing that runs on the active tree writes them while the agent is archived, with one exception: a team delete of 0040 unplaces every row of its team (`delete_team_and_unplace_held`), archived rows included, which is correct, because a restore to a deleted team goes to No team (spec edge case).
+The last place is the place columns that the row already has (`role`, `parent_agent_id`, `team_id`, script 0005). The archive does not clear them, and nothing that runs on the active tree writes them while the agent is archived. A team delete of 0040 unplaces the active rows of its team (`write_place_change_held` with `deleted_team`) and leaves an archived row as it was, so its last place may name a team that is gone. A restore then sends it to No team with the reason that its team is gone (spec edge case).
 
 Rows stay in `agent_agents`, so `name_key` keeps the name taken (FR-003) and `agent_names_using` still finds an archived agent that uses a project (FR-007).
 

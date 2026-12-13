@@ -3,7 +3,9 @@
 use std::sync::{Arc, Mutex};
 
 use super::*;
-use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
+use crate::common::interfaces::{
+    ArchiveStore, ArchiveWrite, ArchivedSnapshot, RestoreWrite, TreeExclusion, TreeSnapshot,
+};
 use crate::common::ports::{CreatorErrorKind, SeedAdditions};
 use hierarchy_domain::{HierarchyError, TreeRow};
 
@@ -171,6 +173,18 @@ fn row(agent_id: AgentId, role: Option<Role>, team_id: Option<TeamId>) -> TreeRo
     }
 }
 
+/// An active team with a stand-in lead, for a test that only needs the team
+/// to exist.
+fn team_of(team_id: TeamId) -> hierarchy_domain::entities::Team {
+    hierarchy_domain::entities::Team::stored(
+        team_id,
+        hierarchy_domain::TeamName::parse("Backend").expect("name"),
+        None,
+        AgentId::generate(),
+        kernel::Timestamp::from_unix_millis(0),
+    )
+}
+
 fn lead_with_team() -> TeamWithLead {
     let lead = AgentId::generate();
     let team = TeamId::from_u128(2);
@@ -252,7 +266,12 @@ fn a_lead_with_a_team_is_created_and_then_placed() {
     let team = TeamId::from_u128(1);
     let tree_writes = Mutex::new(());
     let tree = TreeExclusion::new(&tree_writes);
-    let (handler, store, creator) = handler_with(Vec::new(), false, RecordingCreator::default());
+    let (handler, store, creator) = handler_over(
+        Vec::new(),
+        vec![team_of(team)],
+        false,
+        RecordingCreator::default(),
+    );
 
     let agent_id = handler
         .handle(request(seed("Ana"), Role::Lead, None, Some(team)), &tree)
@@ -268,7 +287,12 @@ fn a_second_lead_for_a_held_team_is_refused_and_creates_nothing() {
     let family = lead_with_team();
     let tree_writes = Mutex::new(());
     let tree = TreeExclusion::new(&tree_writes);
-    let (handler, store, creator) = handler_with(family.rows, false, RecordingCreator::default());
+    let (handler, store, creator) = handler_over(
+        family.rows,
+        vec![team_of(family.team)],
+        false,
+        RecordingCreator::default(),
+    );
 
     let error = handler
         .handle(
@@ -415,7 +439,12 @@ fn a_failed_placement_removes_the_created_agent() {
     let team = TeamId::from_u128(3);
     let tree_writes = Mutex::new(());
     let tree = TreeExclusion::new(&tree_writes);
-    let (handler, store, creator) = handler_with(Vec::new(), true, RecordingCreator::default());
+    let (handler, store, creator) = handler_over(
+        Vec::new(),
+        vec![team_of(team)],
+        true,
+        RecordingCreator::default(),
+    );
 
     let error = handler
         .handle(request(seed("Ana"), Role::Lead, None, Some(team)), &tree)
@@ -439,7 +468,7 @@ fn a_failed_removal_after_a_failed_placement_names_both_failures() {
     });
     let tree_writes = Mutex::new(());
     let tree = TreeExclusion::new(&tree_writes);
-    let (handler, _store, creator) = handler_with(Vec::new(), true, creator);
+    let (handler, _store, creator) = handler_over(Vec::new(), vec![team_of(team)], true, creator);
 
     let error = handler
         .handle(request(seed("Ana"), Role::Lead, None, Some(team)), &tree)
@@ -483,7 +512,12 @@ fn a_refused_create_maps_to_the_matching_error_kind() {
         let creator = RecordingCreator::failing_create(CreatorError { kind, message });
         let tree_writes = Mutex::new(());
         let tree = TreeExclusion::new(&tree_writes);
-        let (handler, store, recorded) = handler_with(Vec::new(), false, creator);
+        let (handler, store, recorded) = handler_over(
+            Vec::new(),
+            vec![team_of(TeamId::from_u128(1))],
+            false,
+            creator,
+        );
 
         let error = handler
             .handle(
@@ -497,6 +531,94 @@ fn a_refused_create_maps_to_the_matching_error_kind() {
         assert_eq!(recorded.removed(), Vec::<AgentId>::new());
         assert_eq!(store.placed(), Vec::<(AgentId, Option<TeamId>)>::new());
     }
+}
+
+/// The archive of a test: it reads back the archived teams it was built with.
+struct ArchivedTeams {
+    teams: Vec<hierarchy_domain::entities::Team>,
+}
+
+impl ArchiveStore for ArchivedTeams {
+    fn archived(&self) -> Result<ArchivedSnapshot, HierarchyApplicationError> {
+        Ok(ArchivedSnapshot {
+            agents: Vec::new(),
+            teams: self.teams.clone(),
+        })
+    }
+
+    fn write_archive_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &ArchiveWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn write_restore_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &RestoreWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+}
+
+#[test]
+fn a_lead_for_an_archived_team_is_refused_and_creates_nothing() {
+    let archived = team_of(TeamId::from_u128(9));
+    let tree_writes = Mutex::new(());
+    let tree = TreeExclusion::new(&tree_writes);
+    let (handler, store, creator) = handler_with(Vec::new(), false, RecordingCreator::default());
+    let handler = handler.with_archive(Arc::new(ArchivedTeams {
+        teams: vec![archived.clone()],
+    }));
+
+    let error = handler
+        .handle(
+            request(seed("Sid"), Role::Lead, None, Some(archived.id())),
+            &tree,
+        )
+        .expect_err("the archived team keeps its seat for its lead");
+
+    assert_eq!(
+        error,
+        HierarchyApplicationError::Refused(
+            "the team Backend is archived; restore its lead first".to_owned()
+        )
+    );
+    assert_eq!(creator.made(), Vec::<AgentId>::new());
+    assert_eq!(store.placed(), Vec::<(AgentId, Option<TeamId>)>::new());
+}
+
+#[test]
+fn a_lead_for_a_team_that_does_not_exist_is_not_found_and_creates_nothing() {
+    let missing = TeamId::from_u128(8);
+    let tree_writes = Mutex::new(());
+    let tree = TreeExclusion::new(&tree_writes);
+    let (handler, store, creator) = handler_with(Vec::new(), false, RecordingCreator::default());
+    let handler = handler.with_archive(Arc::new(ArchivedTeams { teams: Vec::new() }));
+
+    let error = handler
+        .handle(request(seed("Sid"), Role::Lead, None, Some(missing)), &tree)
+        .expect_err("no such team");
+
+    assert_eq!(
+        error,
+        HierarchyApplicationError::NotFound(format!(
+            "team {} was not found",
+            missing.as_uuid_text()
+        ))
+    );
+    assert_eq!(creator.made(), Vec::<AgentId>::new());
+    assert_eq!(store.placed(), Vec::<(AgentId, Option<TeamId>)>::new());
 }
 
 /// A store whose create window records whether any step ran without the

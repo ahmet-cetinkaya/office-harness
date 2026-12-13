@@ -19,6 +19,7 @@ use super::schedule_run_job::Ended;
 use crate::server::subtree_schedule;
 
 const MAKER_GONE_NOTICE: &str = "its maker was deleted, so the schedule is off";
+const MAKER_ARCHIVED_NOTICE: &str = "its maker is archived, so the schedule is off";
 const MAKER_ROLE_NOTICE: &str = "its maker is no longer a CEO or team lead, so the schedule is off";
 const CHANGED_MEANWHILE: &str = "the schedule changed while the run started";
 const SWITCH_OFF_FAILED: &str = "the schedule could not be switched off";
@@ -36,6 +37,10 @@ pub(super) struct Loss {
 const MAKER_GONE: Loss = Loss {
     reason: OffReason::MakerGone,
     notice: MAKER_GONE_NOTICE,
+};
+const MAKER_ARCHIVED: Loss = Loss {
+    reason: OffReason::AgentArchived,
+    notice: MAKER_ARCHIVED_NOTICE,
 };
 const MAKER_ROLE: Loss = Loss {
     reason: OffReason::MakerRole,
@@ -70,7 +75,10 @@ const AGENT_SWITCH_OFF: Loss = Loss {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Presence {
     pub(super) maker: bool,
-    /// The target, or the parent of a new-temp schedule.
+    /// The maker exists and is archived (0044/FR-002).
+    pub(super) maker_archived: bool,
+    /// The target, or the parent of a new-temp schedule, exists and is
+    /// active: an archived one is the scan's own switch off.
     pub(super) followed: bool,
 }
 
@@ -86,6 +94,9 @@ pub(super) fn loss_of_standing(
     if !present.maker {
         return Some(MAKER_GONE);
     }
+    if present.maker_archived {
+        return Some(MAKER_ARCHIVED);
+    }
     if !is_ceo_or_lead(rows, maker) {
         return Some(MAKER_ROLE);
     }
@@ -98,6 +109,7 @@ pub(super) fn loss_of_standing(
 pub(super) fn is_loss_notice(reason: &str) -> bool {
     [
         MAKER_GONE,
+        MAKER_ARCHIVED,
         MAKER_ROLE,
         OUT_OF_SUBTREE,
         AGENT_SWITCH_OFF,
@@ -155,7 +167,8 @@ impl ScheduleBridge {
         let (followed, _) = followed_agent(schedule);
         let present = Presence {
             maker: !self.target_is_gone(maker),
-            followed: !self.target_is_gone(followed),
+            maker_archived: self.agent_is_archived(maker),
+            followed: !self.target_is_gone(followed) && !self.agent_is_archived(followed),
         };
         loss_of_standing(rows, schedule, present)
     }

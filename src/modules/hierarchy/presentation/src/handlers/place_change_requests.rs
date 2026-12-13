@@ -113,7 +113,7 @@ fn moved_json(moved: &PlaceMove) -> Value {
     })
 }
 
-fn kept_json(kept: &KeptHold) -> Value {
+pub(super) fn kept_json(kept: &KeptHold) -> Value {
     let set_by = match kept.set_by {
         HoldSetter::User => "user",
         HoldSetter::Office => "office",

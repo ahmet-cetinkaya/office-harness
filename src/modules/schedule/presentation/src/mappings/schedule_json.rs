@@ -113,6 +113,8 @@ fn rule_code(rule: Rule) -> &'static str {
         Rule::NameTaken => "name_taken",
         Rule::TargetMissing => "target_missing",
         Rule::ParentMissing => "parent_missing",
+        Rule::TargetArchived => "target_archived",
+        Rule::ParentArchived => "parent_archived",
         Rule::ParentNotTeamLead => "parent_not_team_lead",
         Rule::CommandRefused { .. } => "command_refused",
         Rule::FolderMissing => "folder_missing",

@@ -205,3 +205,22 @@ fn starting_and_continuing_keep_the_task_text() {
 
     assert!(task_of(&office, &agent).is_some());
 }
+
+#[test]
+fn an_archived_agent_gets_no_new_task() {
+    let office = Office::new();
+    let folder = TempDir::new().expect("folder");
+    let agent = office.add_agent("Ana", "claude", folder.path(), AgentStatus::Stopped);
+    office.agents.archive(agent.id);
+
+    let refused = office
+        .start_new_task()
+        .handle(agent.id)
+        .expect_err("archived");
+
+    assert!(
+        matches!(refused, ApplicationError::Archived(_)),
+        "{refused:?}"
+    );
+    assert_eq!(office.terminals.started().len(), 0);
+}

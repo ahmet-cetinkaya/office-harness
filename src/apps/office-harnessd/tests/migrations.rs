@@ -4,6 +4,9 @@
 
 use agent_infrastructure::persistence::{LEDGER_TABLE, PRE_MIGRATION_CHECKS, SCRIPTS};
 use board_infrastructure::persistence::{LEDGER_TABLE as BOARD_LEDGER, SCRIPTS as BOARD_SCRIPTS};
+use hierarchy_infrastructure::persistence::migrations::{
+    LEDGER_TABLE as HIERARCHY_LEDGER, SCRIPTS as HIERARCHY_SCRIPTS,
+};
 use office_harnessd::bootstrap::{StartupError, run_migrations};
 use rusqlite::Connection;
 use template_infrastructure::persistence::{
@@ -443,4 +446,79 @@ fn the_board_ledger_creates_the_card_table_and_runs_once() {
         .collect::<Result<_, _>>()
         .expect("rows");
     assert_eq!(board_versions, [1, 2]);
+}
+
+#[test]
+fn an_office_from_before_the_archive_keeps_every_agent_team_hold_and_task_row_active() {
+    const ARCHIVE_VERSION: usize = 15;
+    let mut connection = Connection::open_in_memory().expect("database");
+    run_migrations(
+        &mut connection,
+        LEDGER_TABLE,
+        &SCRIPTS[..ARCHIVE_VERSION - 1],
+        &[],
+    )
+    .expect("version 14");
+    run_migrations(&mut connection, HIERARCHY_LEDGER, HIERARCHY_SCRIPTS, &[]).expect("hierarchy");
+    connection
+        .execute_batch(
+            "INSERT INTO agent_machines (id, name) VALUES ('m1', 'host');
+             INSERT INTO agent_agents (id, name, name_key, command, working_folder, machine_id, status, created_at, role, parent_agent_id, team_id)
+             VALUES ('lead', 'Lena', 'lena', 'claude', '/work', 'm1', 'stopped', 1, 'lead', NULL, 't1'),
+                    ('member', 'Mo', 'mo', 'claude', '/work', 'm1', 'running', 2, 'member', 'lead', 't1'),
+                    ('loner', 'Lo', 'lo', 'claude', '/work', 'm1', 'stopped', 3, NULL, NULL, NULL);
+             INSERT INTO hierarchy_teams (id, name, name_key, lead_agent_id) VALUES ('t1', 'Core', 'core', 'lead');
+             INSERT INTO hierarchy_team_members (agent_id, team_id, joined_at) VALUES ('lead', 't1', 1), ('member', 't1', 1);
+             INSERT INTO hierarchy_holds (scope, set_by, reason, since) VALUES ('lead', 'user', 'pause', 5);
+             INSERT INTO agent_tasks (task_id, name, first_sent_at) VALUES ('T-1', 'fix login', 1);
+             INSERT INTO agent_task_sessions (id, agent_id, task_id, session_name, name_in_cli, can_reopen, started_at, last_used_at)
+             VALUES ('ts1', 'member', 'T-1', 'fix login', 1, 1, 1, 1);
+             INSERT INTO agent_task_deliveries (id, task_id, sender_agent_id, target_agent_id, task_session_id, accepted_at)
+             VALUES ('d1', 'T-1', 'lead', 'member', 'ts1', 1);",
+        )
+        .expect("data at version 14");
+
+    let applied = run_migrations(&mut connection, LEDGER_TABLE, SCRIPTS, &[]).expect("forward");
+
+    assert_eq!(applied, SCRIPTS.len() - (ARCHIVE_VERSION - 1));
+    assert_eq!(ledger_versions(&connection), all_versions());
+    let (agents, active, teams, holds, members): (i64, i64, i64, i64, i64) = connection
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM agent_agents), \
+             (SELECT COUNT(*) FROM agent_agents WHERE archived_at IS NULL \
+              AND archived_by IS NULL AND archive_set_id IS NULL), \
+             (SELECT COUNT(*) FROM hierarchy_teams), \
+             (SELECT COUNT(*) FROM hierarchy_holds), \
+             (SELECT COUNT(*) FROM agent_agents WHERE team_id = 't1' AND role IS NOT NULL)",
+            [],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
+        )
+        .expect("counts");
+    assert_eq!((agents, active, teams, holds, members), (3, 3, 1, 1, 2));
+    let (tasks, task_sessions, open_deliveries): (i64, i64, i64) = connection
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM agent_tasks), \
+             (SELECT COUNT(*) FROM agent_task_sessions), \
+             (SELECT COUNT(*) FROM agent_task_deliveries WHERE ended_at IS NULL)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("task rows");
+    assert_eq!((tasks, task_sessions, open_deliveries), (1, 1, 1));
+    let archive_index: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'agent_agents_archive_set'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("index");
+    assert_eq!(archive_index, 1);
 }

@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, PoisonError};
 
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_presentation::mappings::agent_changed_event;
-use hierarchy_application::HoldService;
+use hierarchy_application::commands::send_directive::SendDirectiveHandler;
+use hierarchy_application::{HoldService, TreeQuery};
 use hierarchy_presentation::{AGENT_REQUESTS, HierarchyHandlers, REQUEST_PREFIXES};
 use kernel::AgentId;
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Event, Request, Response};
 
+use super::archived_agents::{archived_event, restored_event};
 use super::event_hub::EventHub;
-use super::hold_requests::hold_changed_event;
+use super::hold_requests::{hold_changed_event, without_archived};
 use crate::bootstrap::StorageAlerts;
-use crate::bridges::{ScheduleBridge, take_recorded_events};
+use crate::bridges::{NeedsYouBridge, ScheduleBridge, StatusOrder, take_recorded_events};
 
 /// The request whose `lead` object creates an agent (0002 contract).
 const TEAM_CREATE_REQUEST: &str = "team.create";
@@ -22,6 +24,10 @@ const TEAM_CREATE_REQUEST: &str = "team.create";
 /// leave the subtrees above them. A request that changes the tree in any
 /// other way, a new lead of a placed member included, shows in its events.
 const TEAM_DELETE_REQUEST: &str = "team.delete";
+const ARCHIVE_REQUEST: &str = "agent.archive";
+const RESTORE_REQUEST: &str = "agent.restore";
+/// Why a waiting directive or report of an archived agent was withdrawn.
+const ARCHIVED_WITHDRAWAL: &str = "the agent was archived";
 
 /// Runs the `team.*` and `hierarchy.*` requests, and the `agent.*` requests
 /// that change the tree. The use cases block, so each call runs on a
@@ -31,9 +37,21 @@ pub struct HierarchyGateway {
     handlers: Arc<HierarchyHandlers>,
     agents: ListAgentsHandler,
     holds: Arc<HoldService>,
+    tree: Arc<TreeQuery>,
     events: EventHub,
     storage_alerts: StorageAlerts,
     schedules: Arc<OnceLock<ScheduleBridge>>,
+    /// What an archive cleans up besides the tree (0044 D7).
+    archive_effects: Option<ArchiveEffects>,
+}
+
+/// What the host does around an archive: the order it keeps with starts, and
+/// the items and queue entries of the agents it archived.
+#[derive(Clone)]
+struct ArchiveEffects {
+    status_order: StatusOrder,
+    needs_you: NeedsYouBridge,
+    directives: Arc<SendDirectiveHandler>,
 }
 
 impl HierarchyGateway {
@@ -42,6 +60,7 @@ impl HierarchyGateway {
         handlers: Arc<HierarchyHandlers>,
         agents: ListAgentsHandler,
         holds: Arc<HoldService>,
+        tree: Arc<TreeQuery>,
         events: EventHub,
         storage_alerts: StorageAlerts,
     ) -> Self {
@@ -49,10 +68,31 @@ impl HierarchyGateway {
             handlers,
             agents,
             holds,
+            tree,
             events,
             storage_alerts,
             schedules: Arc::default(),
+            archive_effects: None,
         }
+    }
+
+    /// Lets an archive hold the status order across its stops, so no start
+    /// comes between a stop and the archive mark, and remove the Needs you
+    /// items and the waiting directives of the agents it archived (0044 D5,
+    /// D7).
+    #[must_use]
+    pub fn with_archive_effects(
+        mut self,
+        status_order: StatusOrder,
+        needs_you: NeedsYouBridge,
+        directives: Arc<SendDirectiveHandler>,
+    ) -> Self {
+        self.archive_effects = Some(ArchiveEffects {
+            status_order,
+            needs_you,
+            directives,
+        });
+        self
     }
 
     /// Connects the schedule bridge, which switches off the agent-made
@@ -99,14 +139,19 @@ impl HierarchyGateway {
     fn run(&self, request: &Request) -> Response {
         // Drop what an earlier request on this thread left behind.
         drop(take_recorded_events());
+        // Held to the end of the request, as the stop of a subtree holds it.
+        let _turn = self.archive_turn(request);
         let handled = self.handlers.handle(request);
+        self.forget_archived_agents(request, &handled.response);
         if request.kind == TEAM_DELETE_REQUEST || !handled.events.is_empty() {
             self.forget_unplaced_makers();
         }
         let new_lead = self.new_lead_event(request, &handled.response);
-        let kept_holds = kept_holds_event(&self.holds, &handled.response);
-        for event in new_lead
+        let kept_holds = self.kept_holds_event(request, &handled.response);
+        let moved = self.moved_agents_event(request, &handled.response);
+        for event in moved
             .iter()
+            .chain(&new_lead)
             .chain(&handled.events)
             .chain(&kept_holds)
             .chain(&take_recorded_events())
@@ -114,6 +159,87 @@ impl HierarchyGateway {
             self.events.publish(event);
         }
         handled.response
+    }
+
+    /// The status order for an archive or a restore, which takes its turn as
+    /// the stop of a subtree does: a start that waits behind an archive finds
+    /// the agent archived, and a delete that waits behind a restore finds it
+    /// active.
+    fn archive_turn(&self, request: &Request) -> Option<std::sync::MutexGuard<'_, ()>> {
+        let effects = self
+            .archive_effects
+            .as_ref()
+            .filter(|_| [ARCHIVE_REQUEST, RESTORE_REQUEST].contains(&request.kind.as_str()))?;
+        Some(
+            effects
+                .status_order
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+
+    /// After an archive that worked: the Needs you items of the set go, and
+    /// the directives and reports that wait for it or that it sent are
+    /// withdrawn and recorded (0044 D7). The schedules follow in the scan
+    /// that every change of the tree runs.
+    fn forget_archived_agents(&self, request: &Request, response: &Response) {
+        let (Some(effects), Response::Success { result, .. }) = (&self.archive_effects, response)
+        else {
+            return;
+        };
+        if request.kind != ARCHIVE_REQUEST {
+            return;
+        }
+        let mut agent_ids = agent_ids_at(result, "/archived", None);
+        agent_ids.extend(agent_ids_at(result, "/ended_temps", None));
+        effects.needs_you.forget_archived_agents(&agent_ids);
+        effects
+            .directives
+            .withdraw_for(&agent_ids, ARCHIVED_WITHDRAWAL);
+    }
+
+    /// `hold.changed` after a change of place that gave agents holds of their
+    /// own (0040 contract), so every client shows them, and after a restore,
+    /// which shows the holds that the archive kept. The holds of archived
+    /// agents stay out of it (0044/FR-002).
+    fn kept_holds_event(&self, request: &Request, response: &Response) -> Option<Event> {
+        let Response::Success { result, .. } = response else {
+            return None;
+        };
+        let kept_any = result
+            .get("kept_holds")
+            .and_then(Value::as_array)
+            .is_some_and(|kept| !kept.is_empty());
+        (kept_any || request.kind == RESTORE_REQUEST).then(|| {
+            let agents = self.agents.handle().unwrap_or_default();
+            hold_changed_event(&without_archived(self.holds.list(), &agents))
+        })
+    }
+
+    /// `agent.archived` or `agent.restored` for a successful archive or
+    /// restore, which moves agents between the active and the archived list
+    /// in every window (0044 contract). A failed read raises the storage
+    /// alert: the change is stored, and the windows load the lists again.
+    fn moved_agents_event(&self, request: &Request, response: &Response) -> Option<Event> {
+        let Response::Success { result, .. } = response else {
+            return None;
+        };
+        let built = match request.kind.as_str() {
+            ARCHIVE_REQUEST => archived_event(
+                &self.agents,
+                &self.tree,
+                &agent_ids_at(result, "/archived", None),
+            ),
+            RESTORE_REQUEST => restored_event(
+                &self.agents,
+                &self.tree,
+                &agent_ids_at(result, "/restored", Some("agent_id")),
+            ),
+            _ => return None,
+        };
+        built
+            .map_err(|error| self.storage_alerts.report_disk_failure(&error))
+            .ok()
     }
 
     /// `agent.changed` for the lead that a successful `team.create` with a
@@ -142,15 +268,19 @@ impl HierarchyGateway {
     }
 }
 
-/// `hold.changed` after a change of place that gave agents holds of their
-/// own (0040 contract), so every client shows them.
-fn kept_holds_event(holds: &HoldService, response: &Response) -> Option<Event> {
-    let Response::Success { result, .. } = response else {
-        return None;
-    };
-    let kept_any = result
-        .get("kept_holds")
+/// The agent ids that an answer lists at `pointer`: the entries themselves,
+/// or the `field` of each entry.
+fn agent_ids_at(result: &Value, pointer: &str, field: Option<&str>) -> Vec<AgentId> {
+    result
+        .pointer(pointer)
         .and_then(Value::as_array)
-        .is_some_and(|kept| !kept.is_empty());
-    kept_any.then(|| hold_changed_event(&holds.list()))
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| match field {
+            Some(field) => entry.get(field),
+            None => Some(entry),
+        })
+        .filter_map(Value::as_str)
+        .filter_map(AgentId::from_uuid_text)
+        .collect()
 }

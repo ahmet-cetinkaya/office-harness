@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,6 +17,7 @@ use super::directive_queue::{
     ReportRoom, Sender, WaitingDirective,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
+use crate::commands::archive::ArchivingList;
 use crate::commands::hold::{DirectiveSlot, HoldService};
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
@@ -121,7 +122,8 @@ fn accept_task(
 enum Recheck {
     Allowed,
     Refused(String),
-    /// The tree cannot be read; the directive keeps waiting.
+    /// The tree cannot be read, or an archive that names the sender or the
+    /// target runs; the directive keeps waiting.
     Unreadable,
 }
 
@@ -140,6 +142,9 @@ pub struct SendDirectiveHandler {
     clock: Arc<dyn DirectiveClock>,
     queue: DirectiveQueue,
     hold_guard: Option<Arc<HoldService>>,
+    /// The agents of an archive that runs now: nothing waiting for or from
+    /// one of them is typed until the archive ends (0044 D5).
+    archiving: Option<ArchivingList>,
     report_journal: Option<Arc<dyn ReportJournal>>,
     scheduled_outcomes: Option<Arc<dyn ScheduledOutcomes>>,
     task_registry: Option<Arc<dyn TaskRegistry>>,
@@ -182,6 +187,7 @@ impl SendDirectiveHandler {
             clock,
             queue: DirectiveQueue::default(),
             hold_guard: None,
+            archiving: None,
             report_journal: None,
             scheduled_outcomes: None,
             task_registry: None,
@@ -231,6 +237,15 @@ impl SendDirectiveHandler {
     #[must_use]
     pub fn with_hold_guard(mut self, hold_guard: Arc<HoldService>) -> Self {
         self.hold_guard = Some(hold_guard);
+        self
+    }
+
+    /// Keeps a waiting directive untyped while an archive that names its
+    /// sender or its target runs; the archive's own withdrawal removes it
+    /// once the archive is written, and a failed archive lets it go on.
+    #[must_use]
+    pub fn with_archiving(mut self, archiving: ArchivingList) -> Self {
+        self.archiving = Some(archiving);
         self
     }
 
@@ -681,6 +696,16 @@ impl SendDirectiveHandler {
         }
     }
 
+    /// Withdraws every waiting directive and report that waits for one of
+    /// `agent_ids` or was sent by one, and records each (0044/FR-002). The
+    /// queue stays open.
+    pub fn withdraw_for(&self, agent_ids: &[AgentId], reason: &str) {
+        let agents: HashSet<AgentId> = agent_ids.iter().copied().collect();
+        for directive in self.queue.take_involving(&agents) {
+            self.withdrawn(&directive, reason);
+        }
+    }
+
     /// Blocks until a directive waits or `timeout` passes, and says whether
     /// one waits.
     pub fn wait_for_waiting(&self, timeout: Duration) -> bool {
@@ -924,6 +949,9 @@ impl SendDirectiveHandler {
     /// objective of a temp the person created is the person's own action,
     /// which no hold stops (0007/PB-1).
     fn recheck(&self, head: &WaitingDirective) -> Recheck {
+        if self.is_archiving(head) {
+            return Recheck::Unreadable;
+        }
         let Ok(snapshot) = self.store.snapshot() else {
             return Recheck::Unreadable;
         };
@@ -944,6 +972,16 @@ impl SendDirectiveHandler {
                 Sender::Schedule(_) => guard.scheduled_refusal(head.target, &snapshot.rows),
             });
         hold_reason.map_or(Recheck::Allowed, Recheck::Refused)
+    }
+
+    /// True while an archive names the target of the directive or, for an
+    /// agent's directive or report, its sender.
+    fn is_archiving(&self, head: &WaitingDirective) -> bool {
+        let Some(archiving) = &self.archiving else {
+            return false;
+        };
+        archiving.contains(head.target)
+            || matches!(head.sender, Sender::Agent(sender) if archiving.contains(sender))
     }
 
     /// Why the schedule that made a waiting directive no longer allows it, or

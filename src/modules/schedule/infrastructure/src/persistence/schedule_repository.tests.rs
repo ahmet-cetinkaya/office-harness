@@ -160,7 +160,7 @@ fn the_template_refused_reason_survives_a_reopen() {
 }
 
 #[test]
-fn the_script_of_the_template_refused_reason_keeps_every_schedule_and_run() {
+fn the_script_of_the_agent_archived_reason_keeps_every_schedule_and_run() {
     let connection = Connection::open_in_memory().expect("open");
     connection
         .execute_batch("PRAGMA foreign_keys = ON")
@@ -1124,6 +1124,7 @@ fn a_new_policy_off_reason_is_stored_and_loaded() {
         OffReason::OutOfSubtree,
         OffReason::ChangedByAgent,
         OffReason::SwitchedOffByPerson,
+        OffReason::AgentArchived,
     ]
     .into_iter()
     .enumerate()

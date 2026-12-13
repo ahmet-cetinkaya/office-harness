@@ -8,15 +8,17 @@ use std::sync::{Arc, Mutex};
 
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::interfaces::{
-    HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TeamNameStore,
+    ArchiveStore, HierarchyStore, HoldStore, PlaceChangeStore, PlaceChangeWrite, RestoreWrite,
+    TeamNameStore,
 };
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::Role;
-use hierarchy_domain::{Hold, HoldScope, HoldSetter, TreeRow};
-use kernel::{AgentId, Timestamp};
+use hierarchy_domain::{Hold, HoldScope, HoldSetter, RestoredPlace, TreeRow};
+use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::hierarchy_repository::HierarchyRepository;
+use super::hold_repository::HoldRepository;
 use crate::persistence::migrations::SCRIPTS;
 use crate::services::agent_places::AgentPlaces;
 
@@ -49,6 +51,9 @@ fn schema_with(hierarchy_scripts: &[&str]) -> String {
         ),
         include_str!(
             "../../../../../agent/infrastructure/src/persistence/migrations/0005_hierarchy_columns.sql"
+        ),
+        include_str!(
+            "../../../../../agent/infrastructure/src/persistence/migrations/0015_agent_archive.sql"
         ),
     ] {
         script.push_str(migration);
@@ -649,4 +654,426 @@ fn a_team_rename_writes_the_name_and_its_case_free_key() {
 
     assert_eq!(store.team_name_of(first).expect("the name"), Some(name));
     assert!(store.team_name_taken("frontend").expect("the key"));
+}
+
+/// A lead with a member in a team, placed through the store, as the tree shows
+/// them before any archive.
+fn lead_with_member(shared: &Arc<Mutex<Connection>>) -> (AgentId, AgentId, TeamId) {
+    let (lead, member) = (AgentId::generate(), AgentId::generate());
+    let team_id = TeamId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &lead, "Lea");
+        agent(&connection, &member, "Mo");
+        team(&connection, &team_id, &lead);
+    }
+    let store = repository(shared);
+    store
+        .place_agent(lead, Some(Role::Lead), None, Some(team_id))
+        .expect("the lead");
+    store
+        .place_agent(member, Some(Role::Member), Some(lead), Some(team_id))
+        .expect("the member");
+    (lead, member, team_id)
+}
+
+fn archive(shared: &Arc<Mutex<Connection>>, agents: &[AgentId], set_id: ArchiveSetId) {
+    let connection = shared.lock().expect("database");
+    for agent_id in agents {
+        AgentPlaces::new()
+            .write_archive_marks(
+                &connection,
+                *agent_id,
+                Timestamp::from_unix_millis(CREATED_AT),
+                set_id,
+            )
+            .expect("archive marks");
+    }
+}
+
+#[test]
+fn an_archived_lead_and_its_members_leave_the_tree_and_its_team_leaves_the_teams() {
+    let shared = database();
+    let (lead, member, _team) = lead_with_member(&shared);
+    let store = repository(&shared);
+    assert_eq!(store.snapshot().expect("snapshot").rows.len(), 2);
+
+    archive(&shared, &[lead, member], ArchiveSetId::generate());
+
+    let snapshot = store.snapshot().expect("snapshot");
+    assert!(snapshot.rows.is_empty(), "no archived row in the tree");
+    assert!(snapshot.teams.is_empty(), "no archived team in the teams");
+}
+
+#[test]
+fn the_archived_read_returns_the_agents_with_their_last_place_and_the_archived_team() {
+    let shared = database();
+    let (lead, member, team_id) = lead_with_member(&shared);
+    let set_id = ArchiveSetId::generate();
+    archive(&shared, &[lead, member], set_id);
+
+    let archived = repository(&shared).archived().expect("archived");
+
+    assert_eq!(archived.agents.len(), 2);
+    let member_row = archived
+        .agents
+        .iter()
+        .find(|archived| archived.row.agent_id == member)
+        .expect("the member");
+    assert_eq!(member_row.row.role, Some(Role::Member));
+    assert_eq!(member_row.row.parent_agent_id, Some(lead));
+    assert_eq!(member_row.row.team_id, Some(team_id));
+    assert_eq!(member_row.set_id, set_id);
+    assert_eq!(archived.teams.len(), 1);
+    assert_eq!(archived.teams[0].id(), team_id);
+    assert_eq!(archived.teams[0].lead_agent_id(), lead);
+}
+
+#[test]
+fn an_archived_agent_without_a_role_is_in_the_archived_read_only() {
+    let shared = database();
+    let loner = AgentId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &loner, "Lo");
+    }
+    archive(&shared, &[loner], ArchiveSetId::generate());
+
+    let archived = repository(&shared).archived().expect("archived");
+
+    assert_eq!(archived.agents.len(), 1);
+    assert_eq!(archived.agents[0].row.agent_id, loner);
+    assert_eq!(archived.agents[0].row.role, None);
+    assert_eq!(archived.teams.len(), 0);
+}
+
+#[test]
+fn the_names_of_an_archived_agent_and_an_archived_team_stay_taken() {
+    let shared = database();
+    let (lead, member, _team) = lead_with_member(&shared);
+    archive(&shared, &[lead, member], ArchiveSetId::generate());
+
+    assert!(
+        repository(&shared)
+            .team_name_taken("the team")
+            .expect("the key")
+    );
+    let connection = shared.lock().expect("database");
+    let duplicate = connection.execute(
+        "INSERT INTO agent_agents (id, name, name_key, command, machine_id, status, created_at) \
+         VALUES ('another', 'Lea', 'lea', 'cli', 'machine', 'stopped', 0)",
+        [],
+    );
+    let refusal = duplicate.expect_err("the archived agent keeps its name key");
+    assert!(refusal.to_string().contains("UNIQUE"), "{refusal}");
+}
+
+#[test]
+fn the_archive_marks_stop_the_status_and_clearing_them_brings_the_agent_back_stopped() {
+    let shared = database();
+    let (lead, member, _team) = lead_with_member(&shared);
+    {
+        let connection = shared.lock().expect("database");
+        connection
+            .execute("UPDATE agent_agents SET status = 'working'", [])
+            .expect("running");
+    }
+    archive(&shared, &[lead, member], ArchiveSetId::generate());
+    let status_of = |id: &AgentId| -> String {
+        shared
+            .lock()
+            .expect("database")
+            .query_row(
+                "SELECT status FROM agent_agents WHERE id = ?1",
+                params![id.as_uuid_text()],
+                |row| row.get(0),
+            )
+            .expect("status")
+    };
+    assert_eq!(status_of(&lead), "stopped");
+
+    {
+        let connection = shared.lock().expect("database");
+        for agent_id in [lead, member] {
+            AgentPlaces::new()
+                .clear_archive_marks(&connection, agent_id)
+                .expect("clear");
+        }
+    }
+
+    let store = repository(&shared);
+    assert_eq!(store.snapshot().expect("snapshot").rows.len(), 2);
+    assert_eq!(store.snapshot().expect("snapshot").teams.len(), 1);
+    assert_eq!(store.archived().expect("archived").agents.len(), 0);
+    assert_eq!(status_of(&member), "stopped");
+}
+
+fn restored_place(
+    agent_id: AgentId,
+    role: Option<Role>,
+    parent: Option<AgentId>,
+    team: Option<TeamId>,
+) -> RestoredPlace {
+    RestoredPlace {
+        agent_id,
+        role,
+        parent_agent_id: parent,
+        team_id: team,
+        reason: None,
+    }
+}
+
+#[test]
+fn a_restore_clears_the_marks_and_writes_the_places_in_one_transaction() {
+    let shared = database();
+    let (lead, member, team_id) = lead_with_member(&shared);
+    archive(&shared, &[lead, member], ArchiveSetId::generate());
+    let store = repository(&shared);
+    let exclusion = store.tree_exclusion();
+
+    store
+        .write_restore_held(
+            &exclusion,
+            &RestoreWrite {
+                places: vec![
+                    restored_place(lead, Some(Role::Lead), None, Some(team_id)),
+                    restored_place(member, None, None, None),
+                ],
+            },
+        )
+        .expect("the restore");
+
+    assert_eq!(store.archived().expect("archived").agents.len(), 0);
+    let snapshot = store.snapshot().expect("snapshot");
+    assert_eq!(snapshot.teams.len(), 1, "the team is active with its lead");
+    assert_eq!(snapshot.rows.len(), 1, "the member has no role now");
+    assert_eq!(snapshot.rows[0].agent_id, lead);
+}
+
+#[test]
+fn a_restore_keeps_the_status_stopped_and_every_hold_of_the_agent() {
+    let shared = database();
+    let (lead, member, team_id) = lead_with_member(&shared);
+    let store = repository(&shared);
+    HoldRepository::new(Arc::clone(&shared))
+        .save_hold(&Hold {
+            scope: HoldScope::Agent(member),
+            set_by: HoldSetter::User,
+            since: Timestamp::from_unix_millis(CREATED_AT),
+            reason: Some("check first".to_owned()),
+        })
+        .expect("the hold");
+    archive(&shared, &[lead, member], ArchiveSetId::generate());
+    let exclusion = store.tree_exclusion();
+
+    store
+        .write_restore_held(
+            &exclusion,
+            &RestoreWrite {
+                places: vec![
+                    restored_place(lead, Some(Role::Lead), None, Some(team_id)),
+                    restored_place(member, Some(Role::Member), Some(lead), Some(team_id)),
+                ],
+            },
+        )
+        .expect("the restore");
+
+    assert_eq!(hold_count(&shared), 1);
+    let status: String = shared
+        .lock()
+        .expect("database")
+        .query_row(
+            "SELECT status FROM agent_agents WHERE id = ?1",
+            params![member.as_uuid_text()],
+            |row| row.get(0),
+        )
+        .expect("status");
+    assert_eq!(status, "stopped");
+}
+
+fn team_row_count(shared: &Arc<Mutex<Connection>>, table: &str) -> i64 {
+    shared
+        .lock()
+        .expect("database")
+        .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })
+        .expect("the row count")
+}
+
+#[test]
+fn removing_the_teams_of_a_lead_removes_the_team_and_its_membership_rows_only() {
+    let shared = database();
+    let (lead, _member, _team) = lead_with_member(&shared);
+    let other_lead = AgentId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &other_lead, "Zed");
+        connection
+            .execute(
+                "INSERT INTO hierarchy_teams (id, name, name_key, lead_agent_id) \
+                 VALUES ('other', 'Other', 'other', ?1)",
+                params![other_lead.as_uuid_text()],
+            )
+            .expect("the other team");
+        connection
+            .execute(
+                "INSERT INTO hierarchy_team_members (agent_id, team_id, joined_at) \
+                 VALUES (?1, 'other', 0)",
+                params![other_lead.as_uuid_text()],
+            )
+            .expect("the other membership");
+    }
+    let store = repository(&shared);
+    let exclusion = store.tree_exclusion();
+
+    store
+        .delete_teams_led_by_held(&exclusion, &[lead])
+        .expect("the removal");
+
+    assert_eq!(team_row_count(&shared, "hierarchy_teams"), 1);
+    let remaining: String = shared
+        .lock()
+        .expect("database")
+        .query_row("SELECT lead_agent_id FROM hierarchy_teams", [], |row| {
+            row.get(0)
+        })
+        .expect("the other team");
+    assert_eq!(remaining, other_lead.as_uuid_text());
+    assert_eq!(team_row_count(&shared, "hierarchy_team_members"), 1);
+}
+
+/// A CEO and a team lead made while the CEO is archived: the lead has no
+/// parent, and the CEO is archived with its last place.
+fn archived_ceo_and_a_parentless_lead(shared: &Arc<Mutex<Connection>>) -> (AgentId, AgentId) {
+    let (ceo, lead) = (AgentId::generate(), AgentId::generate());
+    let team_id = TeamId::generate();
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &ceo, "Cy");
+        agent(&connection, &lead, "Lea");
+        team(&connection, &team_id, &lead);
+    }
+    let store = repository(shared);
+    store
+        .place_agent(ceo, Some(Role::Ceo), None, None)
+        .expect("the CEO");
+    archive(shared, &[ceo], ArchiveSetId::generate());
+    store
+        .place_agent(lead, Some(Role::Lead), None, Some(team_id))
+        .expect("the lead");
+    (ceo, lead)
+}
+
+#[test]
+fn the_start_up_repair_leaves_a_parentless_lead_without_a_parent_while_the_only_ceo_is_archived() {
+    let shared = database();
+    let (_ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
+    let store = repository(&shared);
+
+    let moved = store.repair_parentless_leads().expect("the repair");
+
+    assert_eq!(moved, 0);
+    assert_eq!(parent_of(&shared.lock().expect("database"), &lead), None);
+}
+
+#[test]
+fn the_start_up_repair_counts_only_active_ceos_and_leaves_an_archived_lead_where_it_was() {
+    let shared = database();
+    let (_archived_ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
+    let (active_ceo, archived_lead) = (AgentId::generate(), AgentId::generate());
+    {
+        let connection = shared.lock().expect("database");
+        agent(&connection, &active_ceo, "Cleo");
+        agent(&connection, &archived_lead, "Ari");
+        // Written as a store from before the repair left them: no placement
+        // adopts the parentless leads here.
+        connection
+            .execute(
+                "UPDATE agent_agents SET role = CASE id WHEN ?1 THEN 'ceo' ELSE 'lead' END \
+                 WHERE id IN (?1, ?2)",
+                params![active_ceo.as_uuid_text(), archived_lead.as_uuid_text()],
+            )
+            .expect("the roles");
+    }
+    archive(&shared, &[archived_lead], ArchiveSetId::generate());
+
+    let moved = repository(&shared)
+        .repair_parentless_leads()
+        .expect("the repair");
+
+    let connection = shared.lock().expect("database");
+    assert_eq!(moved, 1);
+    assert_eq!(
+        parent_of(&connection, &lead),
+        Some(active_ceo.as_uuid_text())
+    );
+    assert_eq!(parent_of(&connection, &archived_lead), None);
+}
+
+#[test]
+fn a_ceo_placed_after_a_lead_was_archived_leaves_that_lead_without_a_parent() {
+    let shared = database();
+    let (lead, _member, _team) = lead_with_member(&shared);
+    archive(&shared, &[lead], ArchiveSetId::generate());
+    let ceo = AgentId::generate();
+    agent(&shared.lock().expect("database"), &ceo, "Cy");
+
+    repository(&shared)
+        .place_agent(ceo, Some(Role::Ceo), None, None)
+        .expect("the CEO");
+
+    assert_eq!(parent_of(&shared.lock().expect("database"), &lead), None);
+}
+
+#[test]
+fn restoring_a_ceo_moves_the_parentless_active_leads_under_it_in_the_same_write() {
+    let shared = database();
+    let (ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
+    let store = repository(&shared);
+    let exclusion = store.tree_exclusion();
+
+    store
+        .write_restore_held(
+            &exclusion,
+            &RestoreWrite {
+                places: vec![restored_place(ceo, Some(Role::Ceo), None, None)],
+            },
+        )
+        .expect("the restore");
+
+    assert_eq!(
+        parent_of(&shared.lock().expect("database"), &lead),
+        Some(ceo.as_uuid_text())
+    );
+}
+
+#[test]
+fn a_failed_adoption_after_a_ceo_restore_restores_nobody() {
+    let shared = database();
+    let (ceo, lead) = archived_ceo_and_a_parentless_lead(&shared);
+    shared
+        .lock()
+        .expect("database")
+        .execute_batch(
+            "CREATE TEMP TRIGGER refuse_adoption BEFORE UPDATE OF parent_agent_id \
+             ON agent_agents WHEN OLD.role = 'lead' \
+             BEGIN SELECT RAISE(ABORT, 'adoption refused'); END;",
+        )
+        .expect("trigger");
+    let store = repository(&shared);
+    let exclusion = store.tree_exclusion();
+
+    let error = store
+        .write_restore_held(
+            &exclusion,
+            &RestoreWrite {
+                places: vec![restored_place(ceo, Some(Role::Ceo), None, None)],
+            },
+        )
+        .expect_err("the adoption fails");
+
+    assert!(error.to_string().contains("adoption refused"), "{error}");
+    assert_eq!(store.archived().expect("archived").agents.len(), 1);
+    assert_eq!(parent_of(&shared.lock().expect("database"), &lead), None);
 }

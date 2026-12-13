@@ -740,6 +740,8 @@ async fn the_task_text_and_its_time_survive_a_restart_and_go_with_a_deleted_agen
         .create_agent(&setup.office, "Doomed", "member-cli", None)
         .await;
     setup.set_task(&doomed, "Gone soon").await;
+    let archived = setup.client.archive(&doomed).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = setup
         .client
         .ask("agent.delete", json!({"agent_id": doomed}))

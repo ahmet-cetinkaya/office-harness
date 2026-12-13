@@ -39,6 +39,19 @@ pub struct KeptHold {
     pub since: Timestamp,
 }
 
+impl KeptHold {
+    /// The own hold that the agent keeps, as the stores write it.
+    #[must_use]
+    pub fn as_hold(&self) -> Hold {
+        Hold {
+            scope: HoldScope::Agent(self.agent_id),
+            set_by: self.set_by,
+            since: self.since,
+            reason: self.reason.clone(),
+        }
+    }
+}
+
 /// Candidates for becoming a team's lead: members of the team + non-temp agents
 /// with role None and no team, excluding the current lead, excluding temps.
 #[must_use]
@@ -70,6 +83,10 @@ pub fn lead_candidates<S: BuildHasher>(
 /// of place took it out from under the hold that covered it (0040/A-15).
 const KEPT_ON_CHANGE_OF_PLACE: &str = "kept on a change of place";
 
+/// Added to the reason of a hold that an archived agent keeps as its own after
+/// the archive took it out from under the hold that covered it (0044 D6).
+pub(crate) const KEPT_ON_ARCHIVE: &str = "kept on an archive";
+
 /// The holds that a change of place must add so that no agent loses a hold:
 /// each agent that a hold covered before (its own or an ancestor's, not the
 /// office hold) and that no held ancestor covers after keeps a hold of its
@@ -82,6 +99,17 @@ pub fn kept_holds(
     after_rows: &[TreeRow],
     holds: &[Hold],
     now: Timestamp,
+) -> Vec<KeptHold> {
+    kept_holds_with_suffix(before_rows, after_rows, holds, now, KEPT_ON_CHANGE_OF_PLACE)
+}
+
+/// `kept_holds` with the words that the reason of each kept hold gets added.
+pub(crate) fn kept_holds_with_suffix(
+    before_rows: &[TreeRow],
+    after_rows: &[TreeRow],
+    holds: &[Hold],
+    now: Timestamp,
+    suffix: &str,
 ) -> Vec<KeptHold> {
     let agent_holds = agent_holds_by_agent(holds);
     let parents_before = parents_of(before_rows);
@@ -104,7 +132,7 @@ pub fn kept_holds(
         kept.push(KeptHold {
             agent_id,
             set_by: covering_hold.set_by,
-            reason: Some(kept_reason(covering_hold.reason.as_deref())),
+            reason: Some(kept_reason(covering_hold.reason.as_deref(), suffix)),
             since: now,
         });
         holders_after.insert(agent_id);
@@ -134,10 +162,10 @@ pub fn covered_by(
         .collect()
 }
 
-fn kept_reason(covering_reason: Option<&str>) -> String {
+fn kept_reason(covering_reason: Option<&str>, suffix: &str) -> String {
     match covering_reason {
-        Some(reason) if !reason.is_empty() => format!("{reason}; {KEPT_ON_CHANGE_OF_PLACE}"),
-        _ => KEPT_ON_CHANGE_OF_PLACE.to_owned(),
+        Some(reason) if !reason.is_empty() => format!("{reason}; {suffix}"),
+        _ => suffix.to_owned(),
     }
 }
 

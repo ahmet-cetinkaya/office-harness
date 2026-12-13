@@ -494,3 +494,23 @@ fn a_cli_that_takes_an_id_gets_the_one_the_session_records() {
     let proposed = outcome.session.cli_session_id.clone().expect("id");
     assert!(office.terminals.started()[0].arguments.contains(&proposed));
 }
+
+#[test]
+fn an_archived_agent_is_not_started_and_the_refusal_names_the_archive() {
+    let office = Office::new();
+    let folder = TempDir::new().expect("folder");
+    let agent = office.add_agent("Ana", "claude", folder.path(), AgentStatus::Stopped);
+    office.agents.archive(agent.id);
+
+    let refused = office.start_agent().handle(agent.id).expect_err("archived");
+
+    assert_eq!(
+        refused,
+        ApplicationError::Archived("Ana is archived; restore it first".to_owned())
+    );
+    assert_eq!(office.terminals.started().len(), 0);
+    assert_eq!(
+        office.agents.status_of(agent.id),
+        Some(AgentStatus::Stopped)
+    );
+}

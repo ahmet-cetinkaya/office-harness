@@ -10,6 +10,6 @@ mod errors;
 mod outcome;
 mod user_requests;
 
-pub use agent_requests::{answer_available, answer_get, not_a_field};
+pub use agent_requests::{answer_available, answer_get, answer_get_not_granted, not_a_field};
 pub use outcome::{ChangeEvent, Handled, JournalEntry, secret_changed_event};
 pub use user_requests::{USER_REQUESTS, answer_user_request};

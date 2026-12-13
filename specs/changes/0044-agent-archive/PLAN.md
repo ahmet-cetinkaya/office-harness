@@ -14,7 +14,7 @@ The remove of an active agent becomes an archive. The office stops the agent and
 
 **What you get:**
 
-- Server: three columns on the agent row (agent migration 0014, number provisional, T2), an archive and a restore use case in the hierarchy module, `agent.archive` and `agent.restore` requests, a stricter `agent.delete` (archived agents only, archived team removed with its lead), two action record kinds `archive` and `restore`, a person snapshot that splits `agents` and `archived_agents`, and refusals of every start, wake, continue, input, and agent-made request that would reach an archived agent.
+- Server: three columns on the agent row (agent migration 0015, T2), an archive and a restore use case in the hierarchy module, `agent.archive` and `agent.restore` requests, a stricter `agent.delete` (archived agents only, archived team removed with its lead), two action record kinds `archive` and `restore`, a person snapshot that splits `agents` and `archived_agents`, and refusals of every start, wake, continue, input, and agent-made request that would reach an archived agent.
 - Desktop, on the Organization view of 0040: an Archived group in the tree model and the view, Archive, Restore, and Delete permanently in the row action menu and the Details tab, three questions, and a read-only agent region for an archived agent.
 - Tests: Rust unit, repository, and host integration tests for every FR and edge case; bun tests for the tree model and row actions; Playwright e2e for the user stories and SC-003, SC-005, SC-006; integration tests for SC-001, SC-002, SC-004.
 
@@ -29,7 +29,7 @@ The remove of an active agent becomes an archive. The office stops the agent and
 - **0040 not on `main`.** The archive reuses 0040's kept-hold function and place-change record, and every UI task targets its Organization view. Blocker B2.
 - **A consumer that still counts archived agents.** Mitigated by filtering at the source (D3) and by the SC-003 test with 30 active and 20 archived agents.
 - **A stop that fails half way.** The archive writes nothing until every stop succeeded (D5); an agent stopped before the failure stays stopped and active, as the spec allows (US1 scenario 5).
-- **Two agent scripts with the number 14.** 0052 also adds `0014_task_sessions.sql`. The rule in T2 renumbers the second lander and keeps branch builds off the owner's real office database.
+- **Two agent scripts with the number 14.** 0052 added `0014_task_sessions.sql` on `main` first, so this change numbers its script 0015 (T2). Branch builds stay off the owner's real office database.
 - **Old teams with a deleted lead.** Today a lead's delete leaves its team row behind (checked: no code removes it). O1 asks what to do with the rows that exist.
 
 **Decisions made for you:** D1 to D15 below.
@@ -54,7 +54,7 @@ Ship 0044 as approved: an archive keeps everything and can be undone, archived a
 - Schedules: `bridges/schedule_bridge.rs` (`forget_removed_targets`, `has_lost_its_agent`, `switch_off_for_removed_target`, maker scan); `schedule/application/src/services/schedule_service.rs`.
 - Agent connection: `src/apps/office-harnessd/src/server/agent_call.rs` (`ALLOWED_REQUESTS`, `answer_request`, `refuse_outside_subtree`, `journal_refusal`, `guard_office_request`, `secret.get`).
 - Records: `src/modules/audit/domain/src/action_kind.rs` (`ALL`, `as_str`), `bridges/action_recorder.rs`, agent-side `AgentAction`.
-- Migrations: per module, `src/modules/<module>/infrastructure/src/persistence/migrations/NNNN_*.sql` listed in `SCRIPTS` of `mod.rs`; the agent module is at 0013, and 0052 (branch `spec/0052-task-sessions`) also adds a script 0014 (T2). Host test `tests/migrations.rs`.
+- Migrations: per module, `src/modules/<module>/infrastructure/src/persistence/migrations/NNNN_*.sql` listed in `SCRIPTS` of `mod.rs`; the agent module is at 0014 (`0014_task_sessions.sql` of 0052), and this change adds 0015 (T2). Host test `tests/migrations.rs`.
 - Desktop on `feat/0040-c-switch`, `src/apps/desktop/src/`:
   - `modules/organization/models/organization-tree.ts` (`RowKind`, `buildOrganization`, `NO_PROJECT_NAME`, `NO_TEAM_NAME`, counts), `tree-focus.ts` (`nextFocusKey`), `tree-keys.ts`, `row-text.ts`, `row-actions.ts` (`RowActionId` with `delete_agent` labelled "Delete", `removeAction`), `views/organization-view.svelte` (`agentQuestion`, `runAction`; the comment that Delete stays until 0044), `components/{organization-row, row-action-menu, place-dialogs}.svelte`.
   - Question dialog `modules/hierarchy/components/subtree-action-dialog.svelte` and `hierarchy/models/confirmations.ts`; worktree dialog of the agent module.
@@ -114,7 +114,7 @@ Decided 2026-12-12: phased, as recommended. Phase A goes to `feat/0044-a-server`
 
 - **B1 Delivery shape.** Above. Recommended: phased.
 - **B2 0040 on `main`.** Every task starts from `main` with 0040 merged (spec Context: 0044 ships after 0040). Rebase this branch when it lands. Decided 2026-12-12: work starts stacked on the 0040 branch before 0040 is on `main`, and moves onto `main` when 0040 lands.
-- **O1 Teams left by an earlier delete.** A database used before this change can hold teams whose lead was deleted. Options: (a) leave them and file a separate fix (recommended: it is data of today's delete, not of the archive); (b) remove them in agent migration 0014 or a hierarchy migration; (c) show them as archived teams. The plan does (a) until the owner says otherwise; T5 adds a test that a permanent delete leaves no such team.
+- **O1 Teams left by an earlier delete.** A database used before this change can hold teams whose lead was deleted. Options: (a) leave them and file a separate fix (recommended: it is data of today's delete, not of the archive); (b) remove them in agent migration 0015 or a hierarchy migration; (c) show them as archived teams. The plan does (a) until the owner says otherwise; T5 adds a test that a permanent delete leaves no such team.
 
 ## Tasks
 
@@ -126,11 +126,11 @@ This plan, [data-model.md](data-model.md), [contracts/archive-protocol.md](contr
 
 #### T2: Archive columns and filtered reads
 
-Agent migration `0014_agent_archive.sql` and its `SCRIPTS` entry; `ArchiveMark` in the agent domain and the repository read; `AgentPlaces::read_tree` without archived rows, `read_archived` with the last place, `write_archive_marks`, `clear_archive_marks`; the hierarchy snapshot without archived teams and a read of archived teams. Confirm the audit `kind` column takes new text.
+Agent migration `0015_agent_archive.sql` and its `SCRIPTS` entry; `ArchiveMark` in the agent domain and the repository read; `AgentPlaces::read_tree` without archived rows, `read_archived` with the last place, `write_archive_marks`, `clear_archive_marks`; the hierarchy snapshot without archived teams and a read of archived teams. Confirm the audit `kind` column takes new text.
 
-Migration number rule, shared with 0052, whose script is `0014_task_sessions.sql`. The ledger `agent_schema_version` counts how many scripts ran, not which ones, so two different scripts 14 break a database that ran both branch builds.
+Migration number rule, shared with 0052, whose script `0014_task_sessions.sql` merged to `main` first. The ledger `agent_schema_version` counts how many scripts ran, not which ones, so two different scripts 14 break a database that ran both branch builds.
 
-- (a) The number 0014 is provisional until merge. Of 0044 and 0052, the change that merges to `main` second renames its script to 0015, adds it at the end of `SCRIPTS` after the other script, and starts its migration test from a version 14 database with the first change's rows. A script on `main` never changes.
+- (a) The number 0014 was provisional until merge. 0052 merged to `main` first, so this change renamed its script to 0015, added it at the end of `SCRIPTS` after `0014_task_sessions.sql`, and starts its migration test from a version 14 database with 0052's rows. A script on `main` never changes.
 - (b) No hands-on or QA run of this branch uses the owner's real office database. Every such run uses a scratch office data folder until the change is on `main`. A database that ran a branch build's script 14 is thrown away, not carried over.
 
 **Accept:** `tests/migrations.rs` migrates a version 13 database with agents, teams, and holds and keeps every row; when 0044 lands second, it migrates a version 14 database with 0052's task, task session, and task delivery rows to version 15 and keeps every row; repository tests: an archived lead and its members leave `read_tree` and the snapshot, its team leaves the teams, `team_name_taken` and the agent name check still find both names; `read_archived` returns the last place.
@@ -216,6 +216,12 @@ B2 → T2. T1 → T2 → T3 → T4 → T6, T3 → T5 → T6. T6 → T7, T8 → T
 
 `per-task`: one conventional commit per task (`feat(server)`, `feat(desktop)`, `test(desktop)`, `docs(specs)`), no ticket keys. Approval of this plan authorizes these local commits; pushes and PRs follow the repository's rules.
 
+## Rollback
+
+The way back is a copy of the office database taken before the upgrade. Migrations 0015 of the agent module and 0007 of the schedule module only go forward, and an older build refuses the newer database (`DatabaseTooNew`) instead of reading it. To go back, stop the server, install the older build, and put the copy in the place of the database; the archives, restores, and schedule off reasons made since the upgrade are not in the copy.
+
+Take the copy with the server stopped, before the first start of the new build.
+
 ## QA and evidence
 
 - Rust: `cargo test` and `cargo clippy --all-targets -D warnings` for the touched crates, `just boundaries`.
@@ -250,7 +256,7 @@ B2 → T2. T1 → T2 → T3 → T4 → T6, T3 → T5 → T6. T6 → T7, T8 → T
 | PB-3                 | T9, T15              | existing stop, sleep, and wake tests pass                      |
 | PB-4                 | T3, T4               | hold tests for archive and restore                             |
 | PB-5                 | T2                   | team delete test unchanged; no archive on a team delete        |
-| PB-6                 | T2, T9               | data in the office database; `no_outbound_client` test passes  |
+| PB-6                 | T2, T9               | data in the office database; `archive_stays_local` and `no_outbound_client` tests pass  |
 | SC-001               | T9                   | integration test, 10 runs                                      |
 | SC-002               | T9                   | integration test                                               |
 | SC-003               | T15                  | e2e 30 and 20, 20 samples                                      |

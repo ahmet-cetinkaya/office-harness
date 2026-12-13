@@ -291,7 +291,27 @@ impl CreateAgentHandler {
 
     fn insert_once(&self, agent: &Agent) -> Result<(), ApplicationError> {
         self.agents.insert(agent).map_err(|error| {
-            ApplicationError::from_insert(error, "agent name", agent.name.as_str())
+            let taken = ApplicationError::from_insert(error, "agent name", agent.name.as_str());
+            match taken {
+                ApplicationError::Conflict(_) if self.is_name_of_archived(agent) => {
+                    ApplicationError::Conflict(format!(
+                        "agent name {} is used by an archived agent; restore or delete it first",
+                        agent.name.as_str()
+                    ))
+                }
+                other => other,
+            }
+        })
+    }
+
+    /// True when an archived agent holds the name of `agent` (0044 D13). A
+    /// failed read counts as no: the plain refusal then stands.
+    fn is_name_of_archived(&self, agent: &Agent) -> bool {
+        let key = agent.name.uniqueness_key();
+        self.agents.list().is_ok_and(|agents| {
+            agents
+                .iter()
+                .any(|other| other.is_archived() && other.name.uniqueness_key() == key)
         })
     }
 

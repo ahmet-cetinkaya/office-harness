@@ -1,14 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use hierarchy_domain::TreeRow;
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::Role;
-use kernel::AgentId;
+use hierarchy_domain::{ArchivedRow, TreeRow};
+use kernel::{AgentId, ArchiveSetId, Timestamp};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
+/// The ids of the archived agents (0044), as a subquery for the reads that
+/// leave an archived lead's team out of the active tree.
+pub(crate) const ARCHIVED_AGENT_IDS: &str =
+    "SELECT id FROM agent_agents WHERE archived_at IS NOT NULL";
+
+/// The actor text of the person in the archive columns, as the agent module
+/// writes and reads it for `Actor::User`.
+const ARCHIVED_BY_PERSON: &str = "user";
+
+/// The stored text of the status `stopped` of the agent module. An archive
+/// writes it with the marks, so a status hook cannot leave an archived agent
+/// showing a running status (0044 D1).
+const STATUS_STOPPED: &str = "stopped";
+
 /// Reads and writes the place columns of the agent module: role,
-/// `parent_agent_id`, and `team_id`. The columns are added by the agent module's
-/// migration 0004; this service is the one writer.
+/// `parent_agent_id`, and `team_id`, and the archive columns of 0044. The
+/// columns are added by the agent module's migrations 0004 and 0015; this
+/// service is the one writer from the hierarchy side.
 pub struct AgentPlaces;
 
 impl AgentPlaces {
@@ -17,7 +32,8 @@ impl AgentPlaces {
         Self
     }
 
-    /// Reads the whole tree in one SELECT.
+    /// Reads the whole active tree in one SELECT: archived agents are not in
+    /// it (0044 D3), so no rule, count, or view sees one by accident.
     ///
     /// # Errors
     /// A SQLite error, or a row whose ids or role are not valid.
@@ -25,7 +41,7 @@ impl AgentPlaces {
         connection
             .prepare(
                 "SELECT id, name, role, parent_agent_id, team_id FROM agent_agents \
-                 WHERE role IS NOT NULL",
+                 WHERE role IS NOT NULL AND archived_at IS NULL",
             )
             .map_err(|error| error.to_string())
             .and_then(|mut statement| {
@@ -36,6 +52,76 @@ impl AgentPlaces {
                     .map_err(|error| error.to_string())?;
                 Ok(rows)
             })
+    }
+
+    /// Reads the archived agents with their last place, which is the place
+    /// columns as the archive left them (0044 D2). An agent without a role is
+    /// among them; the active tree has none.
+    ///
+    /// # Errors
+    /// A SQLite error, or a row whose ids or role are not valid.
+    pub fn read_archived(&self, connection: &Connection) -> Result<Vec<ArchivedRow>, String> {
+        connection
+            .prepare(
+                "SELECT id, name, role, parent_agent_id, team_id, archive_set_id \
+                 FROM agent_agents WHERE archived_at IS NOT NULL ORDER BY created_at, rowid",
+            )
+            .map_err(|error| error.to_string())
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], read_archived_row)
+                    .map_err(|error| error.to_string())?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| error.to_string())
+            })
+    }
+
+    /// Marks one agent archived: the time, the person, and the set, and the
+    /// status `stopped`. The place columns stay as the last place. An agent
+    /// that is gone changes nothing.
+    ///
+    /// # Errors
+    /// A SQLite error.
+    pub fn write_archive_marks(
+        &self,
+        connection: &Connection,
+        agent_id: AgentId,
+        archived_at: Timestamp,
+        set_id: ArchiveSetId,
+    ) -> Result<(), String> {
+        connection
+            .execute(
+                "UPDATE agent_agents SET archived_at = ?1, archived_by = ?2, \
+                 archive_set_id = ?3, status = ?4 WHERE id = ?5",
+                params![
+                    archived_at.as_unix_millis(),
+                    ARCHIVED_BY_PERSON,
+                    set_id.as_uuid_text(),
+                    STATUS_STOPPED,
+                    agent_id.as_uuid_text()
+                ],
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+
+    /// Makes one archived agent active again. Its status stays `stopped`.
+    ///
+    /// # Errors
+    /// A SQLite error.
+    pub fn clear_archive_marks(
+        &self,
+        connection: &Connection,
+        agent_id: AgentId,
+    ) -> Result<(), String> {
+        connection
+            .execute(
+                "UPDATE agent_agents SET archived_at = NULL, archived_by = NULL, \
+                 archive_set_id = NULL WHERE id = ?1",
+                params![agent_id.as_uuid_text()],
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string())
     }
 
     /// Writes one agent's place columns.
@@ -65,8 +151,9 @@ impl AgentPlaces {
             .map_err(|error| error.to_string())
     }
 
-    /// Moves every team lead that has no parent under the new CEO (0002 A5),
-    /// so the CEO's descendant rules cover the teams made before it.
+    /// Moves every active team lead that has no parent under the new CEO
+    /// (0002 A5), so the CEO's descendant rules cover the teams made before
+    /// it. An archived lead keeps its last place (0044 D2).
     ///
     /// # Errors
     /// A SQLite error.
@@ -78,7 +165,8 @@ impl AgentPlaces {
         connection
             .execute(
                 "UPDATE agent_agents SET parent_agent_id = ?1 \
-                 WHERE role = ?2 AND parent_agent_id IS NULL AND id <> ?1",
+                 WHERE role = ?2 AND parent_agent_id IS NULL AND id <> ?1 \
+                 AND archived_at IS NULL",
                 params![ceo_id.as_uuid_text(), Role::Lead.as_str()],
             )
             .map(|_| ())
@@ -86,9 +174,10 @@ impl AgentPlaces {
     }
 
     /// The start-up repair of 0002 A5 for an office made before the fix:
-    /// when exactly one CEO exists, every team lead without a parent moves
-    /// under it. Running it again changes nothing. Answers how many leads
-    /// moved.
+    /// when exactly one active CEO exists, every active team lead without a
+    /// parent moves under it. An archived CEO is not one to adopt under, and
+    /// an archived lead keeps its last place (0044 D2). Running it again
+    /// changes nothing. Answers how many leads moved.
     ///
     /// # Errors
     /// A SQLite error.
@@ -99,9 +188,11 @@ impl AgentPlaces {
         connection
             .execute(
                 "UPDATE agent_agents \
-                 SET parent_agent_id = (SELECT id FROM agent_agents WHERE role = ?1) \
-                 WHERE role = ?2 AND parent_agent_id IS NULL \
-                 AND (SELECT COUNT(*) FROM agent_agents WHERE role = ?1) = 1",
+                 SET parent_agent_id = (SELECT id FROM agent_agents \
+                     WHERE role = ?1 AND archived_at IS NULL) \
+                 WHERE role = ?2 AND parent_agent_id IS NULL AND archived_at IS NULL \
+                 AND (SELECT COUNT(*) FROM agent_agents \
+                     WHERE role = ?1 AND archived_at IS NULL) = 1",
                 params![Role::Ceo.as_str(), Role::Lead.as_str()],
             )
             .map_err(|error| error.to_string())
@@ -140,6 +231,14 @@ fn read_row(row: &Row<'_>) -> rusqlite::Result<TreeRow> {
         team_id: team
             .map(|text| TeamId::from_uuid_text(&text).ok_or(rusqlite::Error::InvalidQuery))
             .transpose()?,
+    })
+}
+
+fn read_archived_row(row: &Row<'_>) -> rusqlite::Result<ArchivedRow> {
+    let set_id: String = row.get(5)?;
+    Ok(ArchivedRow {
+        row: read_row(row)?,
+        set_id: ArchiveSetId::from_uuid_text(&set_id).ok_or(rusqlite::Error::InvalidQuery)?,
     })
 }
 

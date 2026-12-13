@@ -269,3 +269,30 @@ fn a_full_queue_refuses_a_new_report_but_a_replacement_still_fits() {
         ReportRoom::Replace
     );
 }
+
+#[test]
+fn taking_the_entries_of_agents_takes_those_sent_to_them_and_those_they_sent() {
+    let queue = DirectiveQueue::default();
+    let sent_to_set = waiting("to the set", at(Duration::ZERO));
+    let sent_by_set = WaitingDirective {
+        target: AgentId::from_u128(8),
+        sender: Sender::Agent(target()),
+        ..waiting("by the set", at(Duration::ZERO))
+    };
+    let unrelated = WaitingDirective {
+        target: AgentId::from_u128(8),
+        ..waiting("unrelated", at(Duration::ZERO))
+    };
+    queue.push(sent_to_set.clone());
+    queue.push(sent_by_set.clone());
+    queue.push(unrelated.clone());
+    let agents: HashSet<AgentId> = [target()].into();
+
+    let taken = queue.take_involving(&agents);
+
+    assert_eq!(taken.len(), 2);
+    assert!(taken.contains(&sent_to_set));
+    assert!(taken.contains(&sent_by_set));
+    assert_eq!(queue.waiting_count(AgentId::from_u128(8)), 1);
+    assert_eq!(queue.waiting_count(target()), 0);
+}

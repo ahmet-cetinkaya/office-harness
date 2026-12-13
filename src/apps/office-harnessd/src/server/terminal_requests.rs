@@ -13,6 +13,7 @@ use tokio::sync::{Notify, mpsc};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
+use super::archive_guard::{ArchiveGuard, archived_refusal};
 use super::channel_subscriber::ChannelSubscriber;
 use crate::bridges::{PersonInput, SavedOutputs};
 
@@ -78,6 +79,8 @@ pub struct TerminalGateway {
     /// Stamped by every person input, so directives wait while a person
     /// types (0012/FR-002).
     person_input: PersonInput,
+    /// Refuses the input of an archived agent (0044 D11).
+    archive_guard: ArchiveGuard,
 }
 
 impl TerminalGateway {
@@ -86,11 +89,13 @@ impl TerminalGateway {
         handlers: Arc<TerminalHandlers>,
         saved_outputs: SavedOutputs,
         person_input: PersonInput,
+        archive_guard: ArchiveGuard,
     ) -> Self {
         Self {
             handlers,
             saved_outputs,
             person_input,
+            archive_guard,
         }
     }
 
@@ -178,6 +183,9 @@ impl TerminalGateway {
 
     async fn input(&self, request: &Request) -> Result<Response, HandlerError> {
         let body: InputRequest = parse_body(request)?;
+        if let Some(refusal) = self.refusal_for_archived(request.id, &body).await {
+            return Ok(refusal);
+        }
         let handlers = Arc::clone(&self.handlers);
         let person_input = self.person_input.clone();
         run_blocking(move || {
@@ -193,6 +201,24 @@ impl TerminalGateway {
         })
         .await?;
         Ok(Response::success(request.id, Value::Null))
+    }
+
+    /// The answer to input for an archived agent, which no actor types into
+    /// (0044 D11). An id that does not parse is left to the handler, which
+    /// refuses it.
+    async fn refusal_for_archived(&self, request_id: u32, body: &InputRequest) -> Option<Response> {
+        let agent_id = body.agent_id.parse::<AgentId>().ok()?;
+        let guard = self.archive_guard.clone();
+        let archived = run_blocking(move || {
+            guard.is_archived(agent_id).map_err(|message| HandlerError {
+                kind: ErrorKind::Internal,
+                message,
+            })
+        })
+        .await;
+        // A failed read leaves the input to the handler: the terminal of an
+        // archived agent does not run, so the bytes reach no process.
+        matches!(archived, Ok(true)).then(|| archived_refusal(request_id, agent_id))
     }
 
     async fn resize(&self, request: &Request) -> Result<Response, HandlerError> {

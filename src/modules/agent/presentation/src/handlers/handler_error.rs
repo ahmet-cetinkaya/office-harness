@@ -6,6 +6,9 @@ use agent_domain::entities::FieldFailure;
 use serde_json::{Value, json};
 use wire::ErrorCode;
 
+/// The `refused` reason of a request that reaches an archived agent.
+const ARCHIVED_REASON: &str = "archived";
+
 /// A failed request: the wire code, a message that names the field or entry,
 /// the failing fields of an `invalid` answer when the request names them,
 /// and the disk failure text when the disk is at fault.
@@ -53,11 +56,15 @@ impl HandlerError {
 impl From<ApplicationError> for HandlerError {
     fn from(error: ApplicationError) -> Self {
         let message = error.to_string();
+        let fields = matches!(error, ApplicationError::Archived(_))
+            .then(|| json!({ "reason": ARCHIVED_REASON }));
         let (code, disk_failure) = match error {
             ApplicationError::Invalid(_) => (ErrorCode::Invalid, None),
             ApplicationError::NotFound(_) => (ErrorCode::NotFound, None),
             ApplicationError::Conflict(_) => (ErrorCode::Conflict, None),
-            ApplicationError::Refused(_) => (ErrorCode::Refused, None),
+            ApplicationError::Refused(_) | ApplicationError::Archived(_) => {
+                (ErrorCode::Refused, None)
+            }
             ApplicationError::Internal(_) => (ErrorCode::Internal, None),
             ApplicationError::Storage {
                 is_disk_failure, ..
@@ -69,7 +76,7 @@ impl From<ApplicationError> for HandlerError {
         Self {
             code,
             message,
-            fields: None,
+            fields,
             disk_failure,
         }
     }

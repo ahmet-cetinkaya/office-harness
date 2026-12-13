@@ -2,8 +2,10 @@
 
 #![allow(dead_code, reason = "each test binary uses a part of the helpers")]
 
+pub mod archive_office;
 pub mod fake_cli;
 pub mod git_repo;
+pub mod git_repository;
 pub mod hook_client;
 pub mod office_client;
 pub mod running_office;

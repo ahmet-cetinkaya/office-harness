@@ -226,6 +226,8 @@ async fn create_start_continue_edit_stop_and_delete_change_nothing_in_the_cli_co
             .ask("session.continue", json!({"session_id": started["id"]}))
             .await;
         client.ask("agent.stop", json!({"agent_id": agent})).await;
+        let archived = client.archive(&agent).await;
+        assert_eq!(archived["ok"], true, "{archived}");
         let deleted = client.ask("agent.delete", json!({"agent_id": agent})).await;
         assert_eq!(deleted["ok"], true, "{deleted}");
         assert_eq!(snapshot(&watched), before, "after the steps for {cli}");
