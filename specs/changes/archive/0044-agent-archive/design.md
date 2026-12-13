@@ -1,6 +1,6 @@
 # 0044 design
 
-The fixed design of the Archived group, the archived agent, and the three questions of the archive (plan T10). It extends the design of the Organization view ([0040 design](../archive/0040-organization-screen/design.md)) and uses only what that design uses: the tokens of `styles/tokens.css` through the utilities of `styles/app.css`, the type size `text-ui`, the tree row, the row action menu, and the dialogs of today. It adds no colour token. Every mark that carries meaning is also text or a shape, never colour alone. "Archived" is a word on every row and every name that the person hears.
+The fixed design of the Archived group, the archived agent, and the three questions of the archive (plan T10). It extends the design of the Organization view ([0040 design](../0040-organization-screen/design.md)) and uses only what that design uses: the tokens of `styles/tokens.css` through the utilities of `styles/app.css`, the type size `text-ui`, the tree row, the row action menu, and the dialogs of today. It adds no colour token. Every mark that carries meaning is also text or a shape, never colour alone. "Archived" is a word on every row and every name that the person hears.
 
 ## Tree
 

@@ -1,7 +1,7 @@
 ---
-status: in_progress
+status: shipped
 shape: full
-capability: server-and-terminal
+capability: agent-archive
 supersedes: 0001/FR-012, 0040/FR-001, 0040/FR-007, 0002/SC-005
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-11
@@ -15,7 +15,7 @@ Today a delete of an agent stops it and removes it for good: its row, its sessio
 
 ## Context
 
-- This change extends the capability `server-and-terminal` ([living spec](../../server-and-terminal/SPEC.md)), which owns create, start, stop, and delete of an agent (0001/FR-012). It also modifies 0002/SC-005 of [Agent hierarchy and directives](../../agent-hierarchy/SPEC.md), and 0040/FR-001 and 0040/FR-007 of the [Organization view](../archive/0040-organization-screen/SPEC.md). 0002/FR-006 keeps its text: it now applies to the permanent delete of FR-007.
+- This change extends the capability `server-and-terminal` ([living spec](../../../server-and-terminal/SPEC.md)), which owns create, start, stop, and delete of an agent (0001/FR-012). It also modifies 0002/SC-005 of [Agent hierarchy and directives](../../../agent-hierarchy/SPEC.md), and 0040/FR-001 and 0040/FR-007 of the [Organization view](../0040-organization-screen/SPEC.md). 0002/FR-006 keeps its text: it now applies to the permanent delete of FR-007.
 - This change builds on 0040 (the Organization view). 0040 is not shipped yet. This change ships after it, and its ship step waits for 0040 (spec contract, Requirement IDs). If 0040 changes before it ships, this spec follows its final text.
 - What a delete does today, in short (all of it stays true for the permanent delete of FR-007):
   - The office stops the agent if it runs, with the grace of a normal stop. A stop that fails keeps the agent.
@@ -258,3 +258,4 @@ The owner accepted the recommended default of each open decision.
 - 2026-12-13, the temps of an archived set end with the existing text "stopped by the person". The archive stops each temp through the stop of the agent module, and a temp that a stop ends gets the end reason of a stop (0020/FR-005, 0020/FR-006). The finished temp entry does not say that an archive caused it. The record of the archived agent has the archive entry, which names the set. The owner may ask for its own end reason.
 - 2026-12-13, the agent migration is 0015, after 0052. The plan wrote 0014. 0052 merged to `main` first with `0014_task_sessions.sql`, so this change renamed its script to `0015_agent_archive.sql` and added it after that script (PLAN.md T2 rule a). Its migration test starts from a version 14 database with the task rows of 0052.
 - 2026-12-13, O1 default, decided on the owner's behalf (the owner may overturn it). A database used before this change can hold teams whose lead was deleted. The change leaves them as they are and does not show them as archived teams. A permanent delete of an archived lead removes its team, so the change adds no such team. Removing the old rows needs a separate fix or an owner decision for option (b) or (c) of the plan.
+- 2026-12-13, capability: the change ships as the new living spec `specs/agent-archive/SPEC.md`, not into `specs/server-and-terminal/SPEC.md`. Its ADDED requirements and success criteria are folded there, with the preserved behaviors. Its MODIFIED entries replace the text in place in the living specs that hold them: 0001/FR-012 in `specs/server-and-terminal/SPEC.md`, 0002/SC-005 in `specs/agent-hierarchy/SPEC.md`, and 0040/FR-001 and 0040/FR-007 in `specs/organization-view/SPEC.md`. Decided on the owner's behalf by the maintainer; the owner may overturn it.

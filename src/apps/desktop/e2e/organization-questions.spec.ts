@@ -2,7 +2,7 @@
 
 // The questions of 0044: the archive question, the restore question, and the
 // permanent delete of an archived agent, with their refusals, announcements,
-// and focus (specs/changes/0044-agent-archive, plan T13).
+// and focus (specs/changes/archive/0044-agent-archive, plan T13).
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
