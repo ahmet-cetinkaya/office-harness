@@ -1315,3 +1315,52 @@ fn the_person_off_reason_migration_keeps_schedules_runs_and_changes() {
     repository.save(&switched_off, cap(50)).expect("saved");
     assert_eq!(repository.get(switched_off.id), Ok(Some(switched_off)));
 }
+
+#[test]
+fn the_imported_script_keeps_every_old_row_and_accepts_only_known_reasons() {
+    let connection = Connection::open_in_memory().expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON")
+        .expect("pragma");
+    let imported_script = SCRIPTS.len() - 1;
+    for script in &SCRIPTS[..imported_script] {
+        connection.execute_batch(script).expect("older script");
+    }
+    let shared = Arc::new(Mutex::new(connection));
+    let repository = ScheduleRepository::new(Arc::clone(&shared));
+    for (number, reason) in [
+        (1, None),
+        (2, Some(OffReason::TemplateRefused)),
+        (3, Some(OffReason::TargetDeleted)),
+    ] {
+        let mut old = hourly(number, &format!("Old {number}"));
+        old.switched_on = reason.is_none();
+        old.off_reason = reason;
+        repository.save(&old, cap(50)).expect("save");
+    }
+    let before = repository.list().expect("list");
+
+    shared
+        .lock()
+        .expect("lock")
+        .execute_batch(SCRIPTS[imported_script])
+        .expect("imported script");
+
+    assert_eq!(repository.list().expect("list"), before);
+    let connection = shared.lock().expect("lock");
+    assert_eq!(
+        connection.execute(
+            "UPDATE schedule_schedules SET off_reason = 'imported' WHERE id = ?1",
+            [ScheduleId::from_u128(1).to_string()]
+        ),
+        Ok(1)
+    );
+    assert!(
+        connection
+            .execute(
+                "UPDATE schedule_schedules SET off_reason = 'imported_twice'",
+                []
+            )
+            .is_err()
+    );
+}

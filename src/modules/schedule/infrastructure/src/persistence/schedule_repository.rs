@@ -65,14 +65,14 @@ const KIND_AGENT: &str = "agent";
 const KIND_NEW_TEMP: &str = "new_temp";
 const DAY_SEPARATOR: &str = ",";
 
-fn corrupt(field: &'static str, text: &str) -> ScheduleApplicationError {
+pub(super) fn corrupt(field: &'static str, text: &str) -> ScheduleApplicationError {
     ScheduleApplicationError::Storage {
         message: format!("stored data is invalid, {field}: {text}"),
         is_disk_failure: false,
     }
 }
 
-fn storage_failure(error: &rusqlite::Error) -> ScheduleApplicationError {
+pub(super) fn storage_failure(error: &rusqlite::Error) -> ScheduleApplicationError {
     let is_disk_failure = matches!(
         error.sqlite_error_code(),
         Some(
