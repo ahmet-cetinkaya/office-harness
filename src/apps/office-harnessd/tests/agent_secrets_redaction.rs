@@ -189,6 +189,10 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("notification_needs_you.latest_detail", "derived"),
     ("notification_needs_you.report_kind", "derived"),
     ("hierarchy_holds.reason", "derived"),
+    // Every agent text of a kept entry was replaced at the agent call frame
+    // before it reached the queue; the person's edit text is typed as is
+    // (0063/A5).
+    ("hierarchy_kept_entries.body", "frame"),
     ("hierarchy_teams.name", "frame"),
     // The refusal, skip, and failure texts of a run: hold reasons, the wake
     // texts, and the queue answers, built from replaced names and fixed words
@@ -324,6 +328,9 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "board_cards.project_id",
     "board_cards.request_key",
     "board_cards.status",
+    "hierarchy_kept_entries.delivery_id",
+    "hierarchy_kept_entries.entry_id",
+    "hierarchy_kept_entries.target_id",
     "hierarchy_holds.scope",
     "hierarchy_holds.set_by",
     "hierarchy_team_members.agent_id",

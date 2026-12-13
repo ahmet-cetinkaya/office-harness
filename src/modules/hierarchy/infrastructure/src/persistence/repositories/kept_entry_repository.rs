@@ -1,0 +1,474 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use hierarchy_application::commands::send_directive::{
+    Origin, QueuedTask, Sender, WaitingDirective,
+};
+use hierarchy_application::common::ports::{KeptEntryStore, KeptLoad, KeptRow, LostRow};
+use hierarchy_domain::{EntryId, ReportKind, validate_directive_text};
+use kernel::{Actor, AgentId, ScheduleId, Timestamp};
+use rusqlite::{Connection, Row, params};
+use serde::{Deserialize, Serialize};
+
+/// The format version of the `body` column. A row of another version is
+/// unreadable (0063 data model).
+const BODY_VERSION: u32 = 1;
+
+const ACTOR_USER: &str = "user";
+const ACTOR_OFFICE: &str = "office";
+const ACTOR_AGENT_PREFIX: &str = "agent:";
+const ACTOR_SCHEDULE_PREFIX: &str = "schedule:";
+
+/// The next place of the office-wide order of entries.
+const NEXT_SEQ: &str = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM hierarchy_kept_entries)";
+
+/// `PRAGMA wal_checkpoint` answers `busy = 1` when a reader kept it from
+/// finishing.
+const CHECKPOINT_BUSY: i64 = 1;
+
+/// SQLite storage of the waiting entries that outlive a restart (0063), in
+/// the one database the host opened.
+pub struct KeptEntryRepository {
+    connection: Arc<Mutex<Connection>>,
+}
+
+impl KeptEntryRepository {
+    #[must_use]
+    pub fn new(connection: Arc<Mutex<Connection>>) -> Self {
+        Self { connection }
+    }
+
+    fn locked<T>(
+        &self,
+        work: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
+    ) -> Result<T, String> {
+        // A panic in another call leaves SQLite itself consistent, so a
+        // poisoned lock is safe to reuse.
+        let mut connection = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        work(&mut connection).map_err(|error| error.to_string())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Body {
+    v: u32,
+    version: u32,
+    sender: SenderBody,
+    sender_name: String,
+    text: String,
+    accepted_wall: i64,
+    from_temp: bool,
+    origin: OriginBody,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SenderBody {
+    Agent { id: String },
+    Schedule { id: String },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum OriginBody {
+    Directive,
+    Report {
+        text: String,
+        report_kind: String,
+    },
+    Objective {
+        by: String,
+    },
+    EndNotice {
+        text: String,
+    },
+    Scheduled {
+        run_id: i64,
+        objective: bool,
+    },
+    TaskDirective {
+        task_id: String,
+        name: String,
+        delivery_id: String,
+    },
+}
+
+impl SenderBody {
+    fn from_sender(sender: Sender) -> Self {
+        match sender {
+            Sender::Agent(agent) => Self::Agent {
+                id: agent.as_uuid_text(),
+            },
+            Sender::Schedule(schedule) => Self::Schedule {
+                id: schedule.as_uuid_text(),
+            },
+        }
+    }
+
+    fn to_sender(&self) -> Option<Sender> {
+        match self {
+            Self::Agent { id } => AgentId::from_uuid_text(id).map(Sender::Agent),
+            Self::Schedule { id } => ScheduleId::from_uuid_text(id).map(Sender::Schedule),
+        }
+    }
+}
+
+impl OriginBody {
+    fn from_origin(origin: &Origin) -> Self {
+        match origin {
+            Origin::Directive => Self::Directive,
+            Origin::Report { text, kind } => Self::Report {
+                text: text.clone(),
+                report_kind: kind.as_str().to_owned(),
+            },
+            Origin::Objective { by } => Self::Objective {
+                by: actor_text(*by),
+            },
+            Origin::EndNotice { text } => Self::EndNotice { text: text.clone() },
+            Origin::Scheduled { run_id, objective } => Self::Scheduled {
+                run_id: *run_id,
+                objective: *objective,
+            },
+            Origin::TaskDirective(task) => Self::TaskDirective {
+                task_id: task.task_id.clone(),
+                name: task.name.clone(),
+                delivery_id: task.delivery_id.clone(),
+            },
+        }
+    }
+
+    fn to_origin(&self) -> Option<Origin> {
+        Some(match self {
+            Self::Directive => Origin::Directive,
+            Self::Report { text, report_kind } => Origin::Report {
+                text: text.clone(),
+                kind: ReportKind::from_wire(report_kind).ok()?,
+            },
+            Self::Objective { by } => Origin::Objective {
+                by: parse_actor(by)?,
+            },
+            Self::EndNotice { text } => Origin::EndNotice { text: text.clone() },
+            Self::Scheduled { run_id, objective } => Origin::Scheduled {
+                run_id: *run_id,
+                objective: *objective,
+            },
+            Self::TaskDirective {
+                task_id,
+                name,
+                delivery_id,
+            } => Origin::TaskDirective(QueuedTask {
+                task_id: task_id.clone(),
+                name: name.clone(),
+                delivery_id: delivery_id.clone(),
+            }),
+        })
+    }
+}
+
+fn actor_text(actor: Actor) -> String {
+    match actor {
+        Actor::User => ACTOR_USER.to_owned(),
+        Actor::Office => ACTOR_OFFICE.to_owned(),
+        Actor::Agent(agent) => format!("{ACTOR_AGENT_PREFIX}{}", agent.as_uuid_text()),
+        Actor::Schedule(schedule) => {
+            format!("{ACTOR_SCHEDULE_PREFIX}{}", schedule.as_uuid_text())
+        }
+    }
+}
+
+fn parse_actor(text: &str) -> Option<Actor> {
+    match text {
+        ACTOR_USER => return Some(Actor::User),
+        ACTOR_OFFICE => return Some(Actor::Office),
+        _ => {}
+    }
+    if let Some(agent) = text.strip_prefix(ACTOR_AGENT_PREFIX) {
+        return AgentId::from_uuid_text(agent).map(Actor::Agent);
+    }
+    let schedule = text.strip_prefix(ACTOR_SCHEDULE_PREFIX)?;
+    ScheduleId::from_uuid_text(schedule).map(Actor::Schedule)
+}
+
+/// The run and the delivery that an origin keeps in columns of their own.
+fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
+    match origin {
+        Origin::Scheduled { run_id, .. } => (Some(*run_id), None),
+        Origin::TaskDirective(task) => (None, Some(task.delivery_id.as_str())),
+        Origin::Directive
+        | Origin::Report { .. }
+        | Origin::Objective { .. }
+        | Origin::EndNotice { .. } => (None, None),
+    }
+}
+
+fn encode_body(entry: &WaitingDirective) -> Result<String, String> {
+    let body = Body {
+        v: BODY_VERSION,
+        version: entry.version,
+        sender: SenderBody::from_sender(entry.sender),
+        sender_name: entry.sender_name.clone(),
+        text: entry.text.clone(),
+        accepted_wall: entry.accepted_wall.as_unix_millis(),
+        from_temp: entry.from_temp,
+        origin: OriginBody::from_origin(&entry.origin),
+    };
+    serde_json::to_string(&body).map_err(|error| error.to_string())
+}
+
+/// What one stored row reads as.
+enum StoredRow {
+    Readable(KeptRow),
+    Lost(LostRow),
+}
+
+fn read_stored_row(row: &Row<'_>) -> StoredRow {
+    match parse_row(row) {
+        Some(kept) => StoredRow::Readable(kept),
+        None => StoredRow::Lost(read_lost_row(row)),
+    }
+}
+
+/// Every rule of 0063 data-model "unreadable": `None` for a row that breaks
+/// one. It never panics on a row.
+fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
+    let entry_id = EntryId::from_uuid_text(&row.get::<_, String>("entry_id").ok()?)?;
+    let target = AgentId::from_uuid_text(&row.get::<_, String>("target_id").ok()?)?;
+    let run_id: Option<i64> = row.get("run_id").ok()?;
+    let delivery_id: Option<String> = row.get("delivery_id").ok()?;
+    let typing_begun = row.get::<_, i64>("typing_begun").ok()? != 0;
+    let counted_ms = u64::try_from(row.get::<_, i64>("counted_ms").ok()?).ok()?;
+    let kept_since: Option<i64> = row.get("kept_since").ok()?;
+    let body: Body = serde_json::from_str(&row.get::<_, String>("body").ok()?).ok()?;
+
+    if body.v != BODY_VERSION || validate_directive_text(&body.text).is_err() {
+        return None;
+    }
+    let origin = body.origin.to_origin()?;
+    if origin_links(&origin) != (run_id, delivery_id.as_deref()) {
+        return None;
+    }
+    let accepted_wall = Timestamp::from_unix_millis(body.accepted_wall);
+    Some(KeptRow {
+        entry: WaitingDirective {
+            entry_id,
+            version: body.version,
+            sender: body.sender.to_sender()?,
+            sender_name: body.sender_name,
+            target,
+            text: body.text,
+            // The steady accept time does not survive a restart; the entry
+            // change of the next task replaces this field with the count.
+            accepted_at: accepted_wall,
+            accepted_wall,
+            origin,
+            from_temp: body.from_temp,
+            typing_begun,
+        },
+        typing_begun,
+        counted: Duration::from_millis(counted_ms),
+        kept_since: kept_since.map(Timestamp::from_unix_millis),
+    })
+}
+
+/// The columns of an unreadable row that still read, so the start can settle
+/// its run and its delivery.
+fn read_lost_row(row: &Row<'_>) -> LostRow {
+    LostRow {
+        entry_id: row.get("entry_id").ok(),
+        target: row
+            .get::<_, String>("target_id")
+            .ok()
+            .and_then(|text| AgentId::from_uuid_text(&text)),
+        run_id: row.get::<_, Option<i64>>("run_id").ok().flatten(),
+        delivery_id: row.get::<_, Option<String>>("delivery_id").ok().flatten(),
+    }
+}
+
+fn expect_one_row(changed: usize) -> rusqlite::Result<()> {
+    if changed == 1 {
+        return Ok(());
+    }
+    Err(rusqlite::Error::StatementChangedRows(changed))
+}
+
+fn duration_millis(duration: Duration) -> i64 {
+    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+}
+
+fn insert_row(
+    connection: &Connection,
+    entry: &WaitingDirective,
+    body: &str,
+    seq: Option<i64>,
+) -> rusqlite::Result<()> {
+    let (run_id, delivery_id) = origin_links(&entry.origin);
+    connection
+        .execute(
+            &format!(
+                "INSERT INTO hierarchy_kept_entries \
+                 (entry_id, target_id, seq, run_id, delivery_id, body) \
+                 VALUES (?1, ?2, COALESCE(?3, {NEXT_SEQ}), ?4, ?5, ?6)"
+            ),
+            params![
+                entry.entry_id.as_uuid_text(),
+                entry.target.as_uuid_text(),
+                seq,
+                run_id,
+                delivery_id,
+                body
+            ],
+        )
+        .map(|_| ())
+}
+
+impl KeptEntryStore for KeptEntryRepository {
+    fn insert(&self, entry: &WaitingDirective) -> Result<(), String> {
+        let body = encode_body(entry)?;
+        self.locked(|connection| insert_row(connection, entry, &body, None))
+    }
+
+    fn replace(&self, old: EntryId, new: &WaitingDirective) -> Result<(), String> {
+        let body = encode_body(new)?;
+        self.locked(|connection| {
+            let transaction = connection.transaction()?;
+            let seq: i64 = transaction.query_row(
+                "SELECT seq FROM hierarchy_kept_entries WHERE entry_id = ?1",
+                params![old.as_uuid_text()],
+                |row| row.get(0),
+            )?;
+            transaction.execute(
+                "DELETE FROM hierarchy_kept_entries WHERE entry_id = ?1",
+                params![old.as_uuid_text()],
+            )?;
+            insert_row(&transaction, new, &body, Some(seq))?;
+            transaction.commit()
+        })
+    }
+
+    fn mark_typing(&self, entry_id: EntryId, begun: bool) -> Result<(), String> {
+        self.locked(|connection| {
+            connection
+                .execute(
+                    "UPDATE hierarchy_kept_entries SET typing_begun = ?2 WHERE entry_id = ?1",
+                    params![entry_id.as_uuid_text(), i64::from(begun)],
+                )
+                .and_then(expect_one_row)
+        })
+    }
+
+    fn update_body(&self, entry: &WaitingDirective) -> Result<(), String> {
+        let body = encode_body(entry)?;
+        self.locked(|connection| {
+            connection
+                .execute(
+                    "UPDATE hierarchy_kept_entries SET body = ?2 WHERE entry_id = ?1",
+                    params![entry.entry_id.as_uuid_text(), body],
+                )
+                .and_then(expect_one_row)
+        })
+    }
+
+    fn remove(&self, entry_id: EntryId) -> Result<(), String> {
+        self.locked(|connection| {
+            connection
+                .execute(
+                    "DELETE FROM hierarchy_kept_entries WHERE entry_id = ?1",
+                    params![entry_id.as_uuid_text()],
+                )
+                .map(|_| ())
+        })
+    }
+
+    fn remove_all(&self, entry_ids: &[EntryId]) -> Result<(), String> {
+        self.locked(|connection| {
+            let transaction = connection.transaction()?;
+            for entry_id in entry_ids {
+                transaction.execute(
+                    "DELETE FROM hierarchy_kept_entries WHERE entry_id = ?1",
+                    params![entry_id.as_uuid_text()],
+                )?;
+            }
+            transaction.commit()
+        })
+    }
+
+    fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String> {
+        self.locked(|connection| {
+            let transaction = connection.transaction()?;
+            for (entry_id, counted) in counts {
+                transaction.execute(
+                    "UPDATE hierarchy_kept_entries SET counted_ms = ?2 WHERE entry_id = ?1",
+                    params![entry_id.as_uuid_text(), duration_millis(*counted)],
+                )?;
+            }
+            transaction.commit()
+        })
+    }
+
+    fn runs_again(&self, target: AgentId) -> Result<(), String> {
+        self.locked(|connection| {
+            connection
+                .execute(
+                    "UPDATE hierarchy_kept_entries SET kept_since = NULL WHERE target_id = ?1",
+                    params![target.as_uuid_text()],
+                )
+                .map(|_| ())
+        })
+    }
+
+    fn load(&self) -> Result<KeptLoad, String> {
+        self.locked(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT entry_id, target_id, run_id, delivery_id, typing_begun, \
+                 counted_ms, kept_since, body \
+                 FROM hierarchy_kept_entries ORDER BY target_id, seq",
+            )?;
+            let mut rows = statement.query([])?;
+            let mut load = KeptLoad {
+                readable: Vec::new(),
+                unreadable: Vec::new(),
+            };
+            while let Some(row) = rows.next()? {
+                match read_stored_row(row) {
+                    StoredRow::Readable(kept) => load.readable.push(kept),
+                    StoredRow::Lost(lost) => load.unreadable.push(lost),
+                }
+            }
+            Ok(load)
+        })
+    }
+
+    fn stamp_kept_since(&self, now: Timestamp) -> Result<(), String> {
+        self.locked(|connection| {
+            connection
+                .execute(
+                    "UPDATE hierarchy_kept_entries SET kept_since = ?1 WHERE kept_since IS NULL",
+                    params![now.as_unix_millis()],
+                )
+                .map(|_| ())
+        })
+    }
+
+    fn clear(&self) -> Result<(), String> {
+        self.locked(|connection| {
+            let transaction = connection.transaction()?;
+            transaction.execute("DELETE FROM hierarchy_kept_entries", [])?;
+            transaction.commit()
+        })
+    }
+
+    fn checkpoint_log(&self) -> Result<(), String> {
+        let busy: i64 = self.locked(|connection| {
+            connection.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+        })?;
+        if busy == CHECKPOINT_BUSY {
+            return Err("a reader kept the write log from truncating".to_owned());
+        }
+        Ok(())
+    }
+}

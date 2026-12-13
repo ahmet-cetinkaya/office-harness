@@ -416,10 +416,15 @@ fn a_saved_team_reads_back_its_creation_time() {
 
 /// D14: teams made before the column keep their order (their rowid becomes
 /// their creation time) and a team made after it sorts last.
+/// The index of `0003_team_created_at.sql` in `SCRIPTS`, which later scripts
+/// follow.
+const TEAM_CREATED_AT_SCRIPT: usize = 2;
+
 #[test]
 fn teams_made_before_the_column_keep_their_order_and_a_new_team_sorts_last() {
     let connection = Connection::open_in_memory().expect("database");
-    let (before_column, column_script) = SCRIPTS.split_at(SCRIPTS.len() - 1);
+    let (before_column, column_and_later) = SCRIPTS.split_at(TEAM_CREATED_AT_SCRIPT);
+    let column_script = &column_and_later[..1];
     connection
         .execute_batch(&schema_with(before_column))
         .expect("schema before the column");

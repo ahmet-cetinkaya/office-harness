@@ -10,4 +10,5 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0001_teams.sql"),
     include_str!("0002_holds.sql"),
     include_str!("0003_team_created_at.sql"),
+    include_str!("0004_kept_entries.sql"),
 ];
