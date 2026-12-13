@@ -12,6 +12,10 @@ mod gemini;
 mod generic;
 mod opencode;
 mod registry;
+mod session_presence;
+mod session_titler;
 
 pub use codex_sessions::AttributionTiming;
 pub use registry::CliAdapterRegistry;
+pub use session_presence::CliSessionPresence;
+pub use session_titler::CliSessionTitler;

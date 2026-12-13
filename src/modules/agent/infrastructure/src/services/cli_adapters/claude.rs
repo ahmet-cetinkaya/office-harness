@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use agent_application::common::interfaces::CliAdapter;
-use agent_application::common::models::{SessionCommand, SessionPlan, SignIn, StatusCommand};
+use agent_application::common::models::{
+    SessionCommand, SessionNaming, SessionPlan, SignIn, StatusCommand,
+};
 
 use super::command_builder::{continue_command, new_session_command};
 
 /// `claude`: the id is chosen at the start with `--session-id`, and a
-/// session continues with `--resume <id>` (research R3).
+/// session continues with `--resume <id>` (research R3). A task run passes
+/// its session name with `--name` (0052 D2).
 pub struct ClaudeAdapter;
+
+/// The longest session name that `claude` shows (0052 D11).
+const SESSION_NAME_MAX_CHARS: usize = 200;
 
 /// `claude auth status --text` ends with exit 1 and `Not logged in` when the
 /// CLI is not signed in; its sign-in screen offers the two kinds of account
@@ -38,9 +44,13 @@ impl CliAdapter for ClaudeAdapter {
     }
 
     fn new_session(&self, plan: &SessionPlan<'_>) -> SessionCommand {
+        let mut own_arguments = vec!["--session-id", plan.proposed_cli_session_id];
+        if let Some(session_name) = plan.session_name {
+            own_arguments.extend(["--name", session_name]);
+        }
         new_session_command(
             plan,
-            &["--session-id", plan.proposed_cli_session_id],
+            &own_arguments,
             Some(plan.proposed_cli_session_id.to_owned()),
         )
     }
@@ -55,6 +65,12 @@ impl CliAdapter for ClaudeAdapter {
 
     fn status_hooks(&self) -> bool {
         true
+    }
+
+    fn session_naming(&self) -> SessionNaming {
+        SessionNaming::StartOption {
+            max_chars: SESSION_NAME_MAX_CHARS,
+        }
     }
 
     fn sign_in(&self) -> SignIn {

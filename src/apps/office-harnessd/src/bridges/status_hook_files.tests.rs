@@ -20,6 +20,7 @@ fn a_version_below_the_minimum_does_not_support_hooks() {
     assert!([2, 1, 294] < MIN_HOOK_VERSION);
     assert!([2, 1, 295] >= MIN_HOOK_VERSION);
     assert!([3, 0, 0] >= MIN_HOOK_VERSION);
+    assert!(MIN_NAME_VERSION <= MIN_HOOK_VERSION);
 }
 
 #[test]
@@ -111,7 +112,25 @@ mod files {
         let path = folder.path().join("fake-cli");
         std::fs::write(&path, format!("#!/bin/sh\necho '{text}'\n")).expect("script");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("mode");
+        wait_until_runnable(&path);
         path.display().to_string()
+    }
+
+    /// A test thread that forks while the script is open for writing keeps
+    /// it open in the child until that child runs its own program, so the
+    /// first start can fail with "Text file busy" and read as no version.
+    fn wait_until_runnable(path: &std::path::Path) {
+        const TRIES: usize = 100;
+        const PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
+        for _ in 0..TRIES {
+            match std::process::Command::new(path).output() {
+                Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(PAUSE);
+                }
+                _ => return,
+            }
+        }
+        panic!("{} stays busy", path.display());
     }
 
     #[test]
@@ -186,6 +205,27 @@ mod files {
                 .files
                 .plan(&StatusHooksRequest::Wanted, "s1", "/no/such/program", &[]);
         assert_eq!(missing.note, NOTE_OLD_VERSION);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_version_from_2_1_76_takes_the_name_option_and_an_older_or_silent_one_does_not() {
+        let fixture = fixture();
+        for (text, takes) in [
+            ("2.1.76 (Claude Code)", true),
+            ("2.1.100 (Claude Code)", true),
+            ("2.1.75 (Claude Code)", false),
+            ("no version", false),
+        ] {
+            let folder = tempfile::tempdir().expect("folder");
+            let program = program_answering(&folder, text);
+            assert_eq!(
+                fixture.files.takes_name_option(&program, &[]),
+                takes,
+                "{text}"
+            );
+        }
+        assert!(!fixture.files.takes_name_option("/no/such/program", &[]));
     }
 
     #[cfg(unix)]

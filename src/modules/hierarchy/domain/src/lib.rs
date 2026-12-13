@@ -29,4 +29,6 @@ pub use services::tree_rules::{
     is_descendant_of, resolved_parent,
 };
 pub use services::visible_text;
-pub use value_objects::{Role, TeamName, parse_role};
+pub use value_objects::{
+    Role, TASK_ID_MAX_CHARS, TASK_NAME_MAX_CHARS, TaskId, TaskName, TeamName, parse_role,
+};

@@ -56,6 +56,8 @@ pub enum AgentError {
     ContainsControlCharacter { field: String },
     #[error("unknown exit result: {0}")]
     UnknownExitResult(String),
+    #[error("unknown task delivery end: {0}")]
+    UnknownDeliveryEnd(String),
     #[error("a task text has at most 8,192 characters")]
     TaskTextTooLong,
     #[error("unknown task source: {0}")]

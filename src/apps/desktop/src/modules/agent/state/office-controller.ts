@@ -32,6 +32,7 @@ import {
 } from "../models/worktree";
 import { createAgentService } from "../services/agent-service";
 import {
+  changesTaskSession,
   EVENT_ACTION_RECORDED,
   EVENT_ADDITIONS_CHANGED,
   EVENT_AGENT_CHANGED,
@@ -58,6 +59,7 @@ import {
   upsertAgent,
   withoutAgent,
   withDefinition,
+  withTaskLabels,
   withHook,
   withLine,
   withStatus,
@@ -190,6 +192,48 @@ export function createOfficeController(
       update({
         notice: {
           lead: "The session list did not load.",
+          message: describe(rejection),
+        },
+      });
+    }
+  }
+
+  // One read of the task labels at a time: the entries of one action come in
+  // a row, and an older answer must not land after a newer one. Entries that
+  // arrive during a read are served by one more read.
+  const agentsToRefresh = new Set<string>();
+  let isRefreshingTaskSessions = false;
+
+  /**
+   * Reads the task id and name of every agent again, and the session list of
+   * the agent the entry is about when its details are open (0052/FR-009).
+   */
+  async function refreshTaskSessions(agentId: string): Promise<void> {
+    agentsToRefresh.add(agentId);
+    if (isRefreshingTaskSessions) return;
+    isRefreshingTaskSessions = true;
+    try {
+      while (agentsToRefresh.size > 0) {
+        const agentIds = [...agentsToRefresh];
+        agentsToRefresh.clear();
+        await refreshTaskLabels();
+        const selected = snapshot.selectedAgentId;
+        if (selected !== null && agentIds.includes(selected))
+          await refreshSessions(selected);
+      }
+    } finally {
+      isRefreshingTaskSessions = false;
+    }
+  }
+
+  async function refreshTaskLabels(): Promise<void> {
+    try {
+      const fresh = await service.listAgents();
+      update({ agents: withTaskLabels(snapshot.agents, fresh) });
+    } catch (rejection) {
+      update({
+        notice: {
+          lead: "The task of an agent did not load.",
           message: describe(rejection),
         },
       });
@@ -335,6 +379,8 @@ export function createOfficeController(
       }
       case EVENT_ACTION_RECORDED: {
         const entry = readActionRecorded(event);
+        if (entry.agent_id !== null && changesTaskSession(entry.action))
+          void refreshTaskSessions(entry.agent_id);
         const details = snapshot.details;
         if (details?.agentId !== entry.agent_id) return;
         return updateDetails(entry.agent_id, {

@@ -102,3 +102,51 @@ fn the_time_since_the_last_input_is_known_only_after_an_input() {
         .expect("an input was stamped");
     assert!(since < PERSON_TYPING_PAUSE);
 }
+
+#[test]
+fn a_fresh_session_had_no_input() {
+    assert!(PersonInput::default().had_no_input(agent()));
+}
+
+#[test]
+fn a_person_input_or_a_typed_directive_ends_had_no_input() {
+    let stamped = PersonInput::default();
+    stamped.stamp(agent(), SENT);
+    assert!(!stamped.had_no_input(agent()));
+
+    let directed = PersonInput::default();
+    directed.directive_typed(agent());
+    assert!(!directed.had_no_input(agent()));
+}
+
+#[test]
+fn waiting_office_text_is_not_input_and_a_new_session_resets_it() {
+    let input = PersonInput::default();
+    input.office_text_left(agent(), RUN);
+    assert!(input.had_no_input(agent()));
+
+    input.stamp(agent(), SENT);
+    input.session_started(agent());
+    assert!(input.had_no_input(agent()));
+}
+
+#[test]
+fn office_text_submitted_by_the_office_holds_nothing_more() {
+    let input = PersonInput::default();
+    input.office_text_left(agent(), RUN);
+
+    input.office_text_submitted(agent(), RUN);
+
+    assert!(!input.holds_directives(agent(), Some(RUN)));
+    assert!(!input.holds_text(agent(), Some(RUN)));
+}
+
+#[test]
+fn an_enter_in_another_run_leaves_the_office_text_waiting() {
+    let input = PersonInput::default();
+    input.office_text_left(agent(), NEWER_RUN);
+
+    input.office_text_submitted(agent(), RUN);
+
+    assert!(input.holds_text(agent(), Some(NEWER_RUN)));
+}

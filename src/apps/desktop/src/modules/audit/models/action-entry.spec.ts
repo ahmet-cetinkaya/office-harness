@@ -85,6 +85,24 @@ describe("place change entries (0040)", () => {
   });
 });
 
+describe("task session entries (0052)", () => {
+  test("the five task session actions read as text with a Detail line", () => {
+    const texts: [string, string][] = [
+      ["task_session_opened", "Opened a task session"],
+      ["task_session_named", "Named a task session in the CLI"],
+      ["task_name_in_office", "Kept the task session name in the office"],
+      ["task_session_reopened", "Reopened a task session"],
+      ["task_cut_off", "Cut off a task"],
+    ];
+    for (const [action, text] of texts) {
+      expect(actionText(action)).toBe(text);
+      expect(detailText({ ...entry(1), action, detail: "task T-2" })).toBe(
+        "Detail: task T-2",
+      );
+    }
+  });
+});
+
 describe("sweep entries", () => {
   const LEFTOVER_DETAIL =
     "identity 12: ended by force: pid 4242, session s1, node server.js";

@@ -46,6 +46,17 @@ pub enum Origin {
     /// A directive of a schedule; `run_id` is the run of the schedule module
     /// that the settle of the entry is reported for (0025/FR-009).
     Scheduled { run_id: i64 },
+    /// A directive that a sender sent as a task (0052/FR-001).
+    TaskDirective(QueuedTask),
+}
+
+/// The task of a task directive in a queue (0052): the task as stored, and
+/// the delivery that the task registry keeps until the directive ends.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedTask {
+    pub task_id: String,
+    pub name: String,
+    pub delivery_id: String,
 }
 
 impl Origin {
@@ -55,7 +66,19 @@ impl Origin {
     pub fn report_text(&self) -> Option<&str> {
         match self {
             Self::Report { text } | Self::EndNotice { text } => Some(text),
-            Self::Directive | Self::Objective { .. } | Self::Scheduled { .. } => None,
+            Self::Directive
+            | Self::Objective { .. }
+            | Self::Scheduled { .. }
+            | Self::TaskDirective(_) => None,
+        }
+    }
+
+    /// The task of a task directive.
+    #[must_use]
+    pub fn task(&self) -> Option<&QueuedTask> {
+        match self {
+            Self::TaskDirective(task) => Some(task),
+            _ => None,
         }
     }
 }

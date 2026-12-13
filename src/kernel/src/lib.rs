@@ -14,7 +14,7 @@ mod visible_text;
 
 pub use actor::Actor;
 pub use agent_id::{AgentId, AgentIdError};
-pub use format_char::is_format_char;
+pub use format_char::{is_forbidden_in_one_line_name, is_format_char};
 pub use name_rule::NameRule;
 pub use project_id::{ProjectId, ProjectIdError};
 pub use schedule_id::{ScheduleId, ScheduleIdError};

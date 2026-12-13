@@ -32,7 +32,7 @@ fn hold_and_release_have_their_wire_names() {
     assert_eq!(ActionKind::Release.as_str(), "release");
     assert_eq!("hold".parse::<ActionKind>(), Ok(ActionKind::Hold));
     assert_eq!("release".parse::<ActionKind>(), Ok(ActionKind::Release));
-    assert_eq!(ActionKind::ALL.len(), 26);
+    assert_eq!(ActionKind::ALL.len(), 31);
 }
 
 #[test]
@@ -102,4 +102,19 @@ fn the_place_change_kind_has_its_wire_name() {
         "place_change".parse::<ActionKind>(),
         Ok(ActionKind::PlaceChange)
     );
+}
+
+#[test]
+fn the_task_session_kinds_have_their_wire_names() {
+    let kinds = [
+        (ActionKind::TaskSessionOpened, "task_session_opened"),
+        (ActionKind::TaskSessionNamed, "task_session_named"),
+        (ActionKind::TaskNameInOffice, "task_name_in_office"),
+        (ActionKind::TaskSessionReopened, "task_session_reopened"),
+        (ActionKind::TaskCutOff, "task_cut_off"),
+    ];
+    for (kind, wire) in kinds {
+        assert_eq!(kind.as_str(), wire);
+        assert_eq!(wire.parse::<ActionKind>(), Ok(kind));
+    }
 }

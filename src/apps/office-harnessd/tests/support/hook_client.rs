@@ -23,6 +23,7 @@ pub const HOOK_SESSION: &str = "00000000-0000-0000-0000-00000000aaaa";
 pub struct HookPoster {
     port: u16,
     secret: String,
+    session: String,
 }
 
 impl HookPoster {
@@ -39,6 +40,17 @@ impl HookPoster {
         Self {
             port: office.serving.office.port,
             secret: secret.expose_secret().to_owned(),
+            session: HOOK_SESSION.to_owned(),
+        }
+    }
+
+    /// A poster for a session that the office itself launched: the secret
+    /// from its environment and the session from its settings file.
+    pub fn for_launched_session(office: &Office, session: &str, secret: &str) -> Self {
+        Self {
+            port: office.serving.office.port,
+            secret: secret.to_owned(),
+            session: session.to_owned(),
         }
     }
 
@@ -53,10 +65,11 @@ impl HookPoster {
         };
         let body = format!(r#"{{"hook_event_name":"{cli_event}"{extra}}}"#);
         let request = format!(
-            "POST /v1/hook/{HOOK_SESSION} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
+            "POST /v1/hook/{session} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
              Content-Type: application/json\r\nAuthorization: Bearer {secret}\r\n\
              Content-Length: {length}\r\nConnection: close\r\n\r\n{body}",
             port = self.port,
+            session = self.session,
             secret = self.secret,
             length = body.len(),
         );

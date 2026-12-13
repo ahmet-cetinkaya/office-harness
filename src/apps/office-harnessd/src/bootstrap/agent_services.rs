@@ -18,18 +18,22 @@ use agent_application::commands::set_task_text::SetTaskTextHandler;
 use agent_application::commands::sleep_agent::SleepAgentHandler;
 use agent_application::commands::start_agent::StartAgentHandler;
 use agent_application::commands::start_new_task::StartNewTaskHandler;
+use agent_application::commands::start_task_session::{
+    StartTaskSessionHandler, TaskSessionServices,
+};
 use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapters, Clock, FileView, FinishedTempStore, LateProjectTeams,
-    ProjectStore, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost,
-    WorktreeManager,
+    ProjectStore, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore,
+    TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
 use agent_application::common::session_process_recorder::SessionProcessRecorder;
 use agent_application::common::sign_in_check::SIGN_IN_TIMEOUT;
+use agent_application::queries::current_task::CurrentTaskHandler;
 use agent_application::queries::file_view::FileViewHandler;
 use agent_application::queries::get_office_additions::GetOfficeAdditionsHandler;
 use agent_application::queries::get_settings::GetSettingsHandler;
@@ -41,8 +45,9 @@ use agent_domain::value_objects::MachineId;
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, ProjectRepository,
     SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
+    TaskRepository,
 };
-use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry};
+use agent_infrastructure::services::{AttributionTiming, CliAdapterRegistry, CliSessionPresence};
 use agent_presentation::{AgentHandlers, AgentUseCases};
 use audit_application::commands::record_action::RecordActionHandler;
 use audit_application::common::interfaces::ActionLog;
@@ -107,6 +112,11 @@ pub struct AgentServices {
     /// The entries of the temps that ended (0020).
     pub finished_temps: Arc<dyn FinishedTempStore>,
     pub project_teams: Arc<LateProjectTeams>,
+    /// The tasks, task sessions, and task deliveries (0052).
+    pub tasks: Arc<dyn TaskStore>,
+    /// Opens the task session of a task directive (0052 D8); the
+    /// hierarchy's delivery runs it through its task session bridge.
+    pub start_task_session: StartTaskSessionHandler,
 }
 
 /// The stores and services that the use cases share.
@@ -116,6 +126,7 @@ struct Wiring {
     settings: Arc<dyn SettingsStore>,
     additions: Arc<dyn AdditionsStore>,
     sessions: Arc<dyn SessionStore>,
+    tasks: Arc<dyn TaskStore>,
     adapters: Arc<dyn CliAdapters>,
     clock: Arc<dyn Clock>,
     terminals: Arc<dyn TerminalHost>,
@@ -172,25 +183,9 @@ pub fn build_agent_services(
         settings: Arc::new(SettingsRepository::new(connection.clone())),
         additions: Arc::new(AdditionsRepository::new(connection.clone())),
         sessions,
+        tasks: Arc::new(TaskRepository::new(connection.clone())),
         adapters: Arc::new(CliAdapterRegistry::new(attribution)),
-        terminals: Arc::new(
-            TerminalHostBridge::new(
-                terminal.launcher.clone(),
-                Arc::clone(&terminal.runtime),
-                terminal.events.clone(),
-                log.clone(),
-                agent_calls,
-            )
-            .with_person_input(terminal.person_input.clone())
-            .with_hook_sessions(terminal.hook_sessions.clone())
-            .with_sign_in_watch(SignInWatch {
-                runtime: Arc::clone(&terminal.runtime),
-                person_input: terminal.person_input.clone(),
-                ends: terminal.sign_in_ends.clone(),
-                timing: terminal.sign_in_timing,
-                log: log.clone(),
-            }),
-        ),
+        terminals: Arc::new(terminal_bridge(terminal, log, agent_calls)),
         status_commands: Arc::new(StatusCommandBridge::new(terminal.launcher.clone())),
         journal,
         process_recorder,
@@ -201,9 +196,13 @@ pub fn build_agent_services(
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
+    // One launcher, so every start sees the tracking that a task run holds
+    // until its submit (amendment A1).
+    let launcher = launcher_of(&wiring);
     AgentServices {
         handlers: Arc::new(AgentHandlers::new(use_cases(
             &wiring,
+            &launcher,
             machine_id,
             Arc::clone(&project_teams),
         ))),
@@ -212,7 +211,8 @@ pub fn build_agent_services(
         office_actions: ListOfficeActionsHandler::new(action_log),
         record_action,
         agent_reader: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
-        sign_in_checks: launcher_of(&wiring),
+        sign_in_checks: launcher.clone(),
+        start_task_session: task_session_handler(&wiring, launcher),
         change_status: ChangeAgentStatusHandler::new(Arc::clone(&wiring.agents)),
         end_session: EndSessionHandler::new(
             Arc::clone(&wiring.sessions),
@@ -227,6 +227,7 @@ pub fn build_agent_services(
         ),
         sessions: Arc::clone(&wiring.sessions),
         finished_temps: Arc::new(FinishedTempRepository::new(connection.clone())),
+        tasks: Arc::clone(&wiring.tasks),
         process_recorder: wiring.process_recorder.clone(),
         saved_outputs: SavedOutputs::new(wiring.sessions),
         status_order: StatusOrder::default(),
@@ -237,6 +238,45 @@ pub fn build_agent_services(
         settings: Arc::clone(&wiring.settings),
         project_teams,
     }
+}
+
+/// The terminal host the agent use cases start and stop CLIs through.
+fn terminal_bridge(
+    terminal: &TerminalServices,
+    log: &ServerLog,
+    agent_calls: AgentCalls,
+) -> TerminalHostBridge {
+    TerminalHostBridge::new(
+        terminal.launcher.clone(),
+        Arc::clone(&terminal.runtime),
+        terminal.events.clone(),
+        log.clone(),
+        agent_calls,
+    )
+    .with_person_input(terminal.person_input.clone())
+    .with_hook_sessions(terminal.hook_sessions.clone())
+    .with_sign_in_watch(SignInWatch {
+        runtime: Arc::clone(&terminal.runtime),
+        person_input: terminal.person_input.clone(),
+        ends: terminal.sign_in_ends.clone(),
+        timing: terminal.sign_in_timing,
+        log: log.clone(),
+    })
+}
+
+fn task_session_handler(wiring: &Wiring, launcher: SessionLauncher) -> StartTaskSessionHandler {
+    StartTaskSessionHandler::new(TaskSessionServices {
+        agents: Arc::clone(&wiring.agents),
+        sessions: Arc::clone(&wiring.sessions),
+        tasks: Arc::clone(&wiring.tasks),
+        projects: Arc::clone(&wiring.projects),
+        adapters: Arc::clone(&wiring.adapters),
+        launcher,
+        ender: session_ender(wiring),
+        presence: Arc::new(CliSessionPresence::new()),
+        journal: wiring.journal.clone(),
+        clock: Arc::clone(&wiring.clock),
+    })
 }
 
 fn launcher_of(wiring: &Wiring) -> SessionLauncher {
@@ -254,6 +294,24 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             status_commands: Arc::clone(&wiring.status_commands),
             sign_in_timeout: SIGN_IN_TIMEOUT,
         },
+    )
+}
+
+fn continue_handler(
+    wiring: &Wiring,
+    ender: &SessionEnder,
+    launcher: &SessionLauncher,
+    journal: &ActionJournal,
+) -> ContinueSessionHandler {
+    ContinueSessionHandler::new(
+        Arc::clone(&wiring.agents),
+        Arc::clone(&wiring.sessions),
+        Arc::clone(&wiring.adapters),
+        Arc::clone(&wiring.tasks),
+        Arc::new(CliSessionPresence::new()),
+        ender.clone(),
+        launcher.clone(),
+        journal.clone(),
     )
 }
 
@@ -286,11 +344,11 @@ fn definition_updater(wiring: &Wiring) -> UpdateDefinitionHandler {
 
 fn use_cases(
     wiring: &Wiring,
+    launcher: &SessionLauncher,
     machine_id: MachineId,
     project_teams: Arc<LateProjectTeams>,
 ) -> AgentUseCases {
     let ender = session_ender(wiring);
-    let launcher = launcher_of(wiring);
     let journal = &wiring.journal;
     AgentUseCases {
         create_agent: CreateAgentHandler::new(
@@ -326,19 +384,12 @@ fn use_cases(
             launcher.clone(),
             journal.clone(),
         ),
-        continue_session: ContinueSessionHandler::new(
-            Arc::clone(&wiring.agents),
-            Arc::clone(&wiring.sessions),
-            Arc::clone(&wiring.adapters),
-            ender.clone(),
-            launcher.clone(),
-            journal.clone(),
-        ),
+        continue_session: continue_handler(wiring, &ender, launcher, journal),
         resume_agent: ResumeAgentHandler::new(
             Arc::clone(&wiring.agents),
             Arc::clone(&wiring.sessions),
             Arc::clone(&wiring.adapters),
-            launcher,
+            launcher.clone(),
             journal.clone(),
         ),
         sleep_agent: sleep_handler(wiring, ender),
@@ -362,6 +413,11 @@ fn use_cases(
             Arc::clone(&wiring.projects),
             Arc::clone(&wiring.sessions),
             Arc::clone(&wiring.adapters),
+            Arc::clone(&wiring.tasks),
+        ),
+        current_task: CurrentTaskHandler::new(
+            Arc::clone(&wiring.sessions),
+            Arc::clone(&wiring.tasks),
         ),
         list_agents: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
         create_project: CreateProjectHandler::new(Arc::clone(&wiring.projects)),

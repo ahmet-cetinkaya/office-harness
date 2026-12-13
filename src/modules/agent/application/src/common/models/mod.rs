@@ -4,6 +4,7 @@ mod additions_view;
 mod agent_action;
 mod file_view;
 mod session_command;
+mod session_line;
 mod session_process;
 mod session_view;
 mod sign_in;
@@ -15,7 +16,10 @@ pub use file_view::{
     ChangeKind, ChangeList, ChangedFile, CommitDetail, CommitPage, CommitSummary, ContentState,
     DiffState, EntryKind, FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
 };
-pub use session_command::{SessionCommand, SessionPlan, TrackedSession, TrackingRequest};
+pub use session_command::{
+    SessionCommand, SessionNaming, SessionPlan, TrackedSession, TrackingRequest,
+};
+pub use session_line::{SessionLine, TaskSessionLine};
 pub use session_process::{
     ProbeError, ProcessKind, SessionProcess, StoredProcess, SweepOutcome, SweepSummary,
 };

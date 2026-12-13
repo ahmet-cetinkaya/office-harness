@@ -106,6 +106,7 @@ fn spawn_terminal_bridges(
         alerts: services.storage_alerts.clone(),
         hooks: services.terminal.hook_sessions.clone(),
         notifications: services.notification_bridge.clone(),
+        name_checks: services.hierarchy.task_name_checks.clone(),
     }
     .spawn(services.terminal.person_input.wait_tracker())
 }

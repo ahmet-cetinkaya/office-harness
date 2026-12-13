@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use kernel::{AgentId, Timestamp};
 
-use crate::value_objects::{ExitResult, OfficeAdditions, SessionId};
+use crate::value_objects::{ExitResult, OfficeAdditions, SessionId, TaskSessionId};
 
 /// One run of an agent's CLI, from start to end (FR-024).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +26,10 @@ pub struct Session {
     pub program: Option<String>,
     /// The effective folder that the session started in. `None` as `program`.
     pub folder: Option<PathBuf>,
+    /// The task session this run holds (0052/FR-004); `None` for a run that
+    /// holds none. Every run of a task session points to it, so the agent's
+    /// current task session is the one of its latest run.
+    pub task_session_id: Option<TaskSessionId>,
 }
 
 impl Session {
@@ -50,6 +54,7 @@ impl Session {
             exit_result: None,
             program: None,
             folder: None,
+            task_session_id: None,
         }
     }
 
@@ -61,6 +66,13 @@ impl Session {
         self
     }
 
+    /// The same session, holding the task session.
+    #[must_use]
+    pub fn holding_task_session(mut self, task_session_id: TaskSessionId) -> Self {
+        self.task_session_id = Some(task_session_id);
+        self
+    }
+
     pub fn end(&mut self, result: ExitResult, at: Timestamp) {
         self.exit_result = Some(result);
         self.ended_at = Some(at);
@@ -69,6 +81,13 @@ impl Session {
     #[must_use]
     pub fn is_running(&self) -> bool {
         self.ended_at.is_none()
+    }
+
+    /// False for a run whose CLI never started: it holds no conversation,
+    /// so it can be neither continued nor shown as a task session's run.
+    #[must_use]
+    pub fn has_started(&self) -> bool {
+        !matches!(self.exit_result, Some(ExitResult::SpawnError(_)))
     }
 }
 

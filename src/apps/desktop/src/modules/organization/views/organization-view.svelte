@@ -6,7 +6,7 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
-  import { taskRowText, type Agent } from "../../agent";
+  import { taskLabel, taskRowText, type Agent } from "../../agent";
   import {
     HIERARCHY_REFUSAL_LEAD,
     type HierarchyController,
@@ -170,6 +170,7 @@
 
   function secondLineOf(agent: Agent): string | null {
     const parts = [
+      taskLabel(agent),
       agent.task == null ? null : taskRowText(agent.task, now),
       agent.last_line,
     ].filter((part) => part !== null && part !== "");

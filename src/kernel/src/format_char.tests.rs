@@ -22,3 +22,15 @@ fn keeps_letters_spaces_and_variation_selectors() {
         assert!(!is_format_char(character), "{character:?}");
     }
 }
+
+#[test]
+fn a_one_line_name_refuses_controls_format_characters_and_line_ends() {
+    for character in [
+        '\n', '\t', '\u{7F}', '\u{85}', '\u{200B}', '\u{2028}', '\u{2029}',
+    ] {
+        assert!(is_forbidden_in_one_line_name(character), "{character:?}");
+    }
+    for character in ['a', ' ', '/', '"', 'ç', '\u{1F600}'] {
+        assert!(!is_forbidden_in_one_line_name(character), "{character:?}");
+    }
+}

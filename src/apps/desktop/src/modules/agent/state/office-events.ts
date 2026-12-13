@@ -55,6 +55,45 @@ export function withLine(
 }
 
 /**
+ * The record entries after which an agent's current task session, or a line
+ * of its session list, may have changed (0052). No agent event carries the
+ * task id and name, so the desktop reads them again. A start, a new task,
+ * a continue, and a wake make a new latest run, which is where the label
+ * comes from.
+ */
+const TASK_SESSION_ACTIONS: readonly string[] = [
+  "start",
+  "new_task",
+  "continue",
+  "wake",
+  "task_session_opened",
+  "task_session_reopened",
+  "task_session_named",
+  "task_name_in_office",
+];
+
+export function changesTaskSession(action: string): boolean {
+  return TASK_SESSION_ACTIONS.includes(action);
+}
+
+/**
+ * Patches only the task id and name of each agent from a fresh list; the
+ * status and last line stay as the events left them.
+ */
+export function withTaskLabels(agents: Agent[], fresh: Agent[]): Agent[] {
+  const freshById = new Map(fresh.map((agent) => [agent.id, agent]));
+  return agents.map((agent) => {
+    const known = freshById.get(agent.id);
+    if (known === undefined) return agent;
+    return {
+      ...agent,
+      task_id: known.task_id ?? null,
+      task_name: known.task_name ?? null,
+    };
+  });
+}
+
+/**
  * Patches only the task. `agent.changed` replaces the whole agent with a null
  * last line, so a task change never travels on it.
  */

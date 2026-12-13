@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use agent_domain::entities::{Agent, Session};
 use agent_domain::services::command_program_stem;
-use agent_domain::value_objects::{AgentCommand, ExitResult};
+use agent_domain::value_objects::AgentCommand;
 
 use crate::common::command_line::split_command;
 use crate::common::errors::ApplicationError;
@@ -88,7 +88,7 @@ pub fn continuation_of<'a>(
     if session.is_running() {
         return Err("the session is still running".to_owned());
     }
-    if matches!(session.exit_result, Some(ExitResult::SpawnError(_))) {
+    if !session.has_started() {
         return Err("the session never started".to_owned());
     }
     if !origin.allows(session) {

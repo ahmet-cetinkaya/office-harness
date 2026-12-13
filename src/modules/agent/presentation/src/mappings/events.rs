@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use agent_application::common::models::AdditionsView;
+use agent_application::common::models::{AdditionsView, TaskSessionLine};
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{ProjectId, TaskText};
@@ -8,7 +8,7 @@ use kernel::AgentId;
 use serde_json::{Map, Value};
 use wire::Event;
 
-use super::{additions_json, agent_json, task_json};
+use super::{additions_json, agent_json_with_task, task_json};
 
 /// `agent.status`. `detail` carries the text of a failure.
 #[must_use]
@@ -25,20 +25,22 @@ pub fn agent_status_event(agent_id: AgentId, status: AgentStatus, detail: Option
     Event::new("agent.status", fields)
 }
 
+/// A new agent holds no task session, so the event carries a null task.
 #[must_use]
 pub fn agent_changed_event(agent: &Agent) -> Event {
     let mut fields = Map::new();
-    fields.insert("agent".to_owned(), agent_json(agent));
+    fields.insert("agent".to_owned(), agent_json_with_task(agent, None));
     Event::new("agent.changed", fields)
 }
 
 /// `agent.definition.changed`: the agent as in `agent.list`, without
 /// `last_line`, so a client patches the definition and keeps its own last
 /// line. `agent.changed` would replace the whole agent with an empty line.
+/// `task` is the agent's current task session (0052 D14).
 #[must_use]
-pub fn definition_changed_event(agent: &Agent) -> Event {
+pub fn definition_changed_event(agent: &Agent, task: Option<&TaskSessionLine>) -> Event {
     let mut fields = Map::new();
-    let mut agent = agent_json(agent);
+    let mut agent = agent_json_with_task(agent, task);
     if let Some(agent) = agent.as_object_mut() {
         agent.remove("last_line");
     }

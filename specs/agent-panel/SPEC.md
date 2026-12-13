@@ -34,10 +34,11 @@ Modified requirements:
 | 0003 Key entities, Last view | 0005, 0031 | Change 0003, Key entities |
 | 0031/FR-005 | layout fix after 0031 shipped (#206) | Change 0031, Requirements |
 | 0031/FR-001, 0031/SC-001 | 0040 | Change 0031 |
+| 0011/PB-2 | 0052 | Change 0011, Preserved behaviors |
 
 Changes of other capabilities that this file names:
 
-- 0002, 0012: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0002, 0012, 0052: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
 - 0022: [Idle sleep](../idle-sleep/SPEC.md)
@@ -136,7 +137,7 @@ Modified by later changes: none.
 ### Preserved behaviors
 
 - **0011/PB-1:** A directive is entered into the target's terminal as before (0002/FR-010); the task text only shows it, and the office types nothing more into the CLI.
-- **0011/PB-2:** A new task starts a new CLI session as before (0001/FR-024), and continuing a previous session (0001/FR-025) keeps the task text.
+- **0011/PB-2:** A new task starts a new CLI session as before (0001/FR-024), and continuing a previous session (0001/FR-025) keeps the task text, except when the session that is reopened is a task session: then the task text becomes the last submitted text of that task (0052/FR-009). (modified by 0052)
 - **0011/PB-3:** The office reads no CLI prompt or title and writes nothing to a CLI's configuration (0001/FR-021).
 - **0011/PB-4:** Status and the last output line show as before (0003/FR-002, 0001/FR-014), as text, never color alone.
 - **0011/PB-5:** Every desktop app action that this change adds, including setting the task text, is available from the keyboard (0001/FR-028).
@@ -284,5 +285,6 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0003-panel-practicality - 2026-11-23
 - 0011-task-line - 2026-11-28
+- 0052-task-sessions - 2026-12-13
 - 0031-window-regions - 2026-12-03
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

@@ -13,6 +13,31 @@ pub struct SessionPlan<'a> {
     pub startup_prompt: Option<&'a str>,
     /// An id for a CLI that accepts one at the start.
     pub proposed_cli_session_id: &'a str,
+    /// The session name of a task run, for a CLI that takes it as a start
+    /// option (0052 D2). Absent for every other start.
+    pub session_name: Option<&'a str>,
+}
+
+/// How a CLI shows the session name of a task session (0052 D2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionNaming {
+    /// A start option names the session; the name is cut to `max_chars`.
+    StartOption { max_chars: usize },
+    /// The CLI's own server sets the title after the first submit.
+    ServerTitle,
+    /// The CLI cannot show the name; it stays in the office.
+    OfficeOnly,
+}
+
+impl SessionNaming {
+    /// The longest name the CLI takes, when it says one.
+    #[must_use]
+    pub fn max_chars(self) -> Option<usize> {
+        match self {
+            Self::StartOption { max_chars } => Some(max_chars),
+            Self::ServerTitle | Self::OfficeOnly => None,
+        }
+    }
 }
 
 /// The command line to start, and what goes with it.

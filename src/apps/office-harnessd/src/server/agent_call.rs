@@ -6,7 +6,9 @@ use access_application::commands::authenticate_agent_call::AgentGrant;
 use agent_application::common::actor_scope::ActorScope;
 use agent_domain::entities::FinishedReport;
 use axum::extract::ws::{Message, WebSocket};
-use hierarchy_application::commands::send_directive::DirectiveOutcome;
+use hierarchy_application::commands::send_directive::{
+    DirectiveOutcome, SendDirectiveHandler, TaskRequest,
+};
 use hierarchy_application::commands::send_report::{Report, ReportDelivery};
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_domain::{
@@ -72,8 +74,17 @@ pub(super) const MAX_REFUSAL_TEXT_CHARS: usize = 64;
 /// identity past the proof (0002 contract, agent caller).
 const FORBIDDEN_FIELDS: [&str; 2] = ["actor", "caller"];
 
-/// The fields `directive.send` takes, and no others.
-const DIRECTIVE_FIELDS: [&str; 2] = ["target_agent_id", "text"];
+/// The fields `directive.send` takes, and no others. A directive with a task
+/// name or a task id is a task directive (0052/FR-001).
+const DIRECTIVE_FIELDS: [&str; 4] = ["target_agent_id", "text", "task_name", "task_id"];
+
+/// A parsed `directive.send`: a plain directive when it names no task.
+#[derive(Debug, PartialEq, Eq)]
+struct DirectiveRequest {
+    target: AgentId,
+    text: String,
+    task: Option<TaskRequest>,
+}
 
 /// The fields `report.send` takes, and no others: none of them names an
 /// agent, so a report can reach only the sender's parent or the person
@@ -318,7 +329,7 @@ async fn answer_subtree(state: &ServerState, grant: &AgentGrant, request: &Reque
 /// `invalid` and journal the refusal; the use case's own refusals answer as
 /// the hierarchy mapped them and it journals the attempt itself.
 async fn answer_directive(state: &ServerState, grant: &AgentGrant, request: &Request) -> Response {
-    let (target, text) = match parse_directive(&request.fields) {
+    let directive = match parse_directive(&request.fields) {
         Ok(parsed) => parsed,
         Err(message) => {
             journal_refusal(state, grant.agent_id, &message);
@@ -333,15 +344,14 @@ async fn answer_directive(state: &ServerState, grant: &AgentGrant, request: &Req
         // this scope, so the record names the calling agent (FR-011).
         let _actor = ActorScope::enter(Actor::Agent(sender));
         recorded_and_published(&events, || {
-            handler
-                .handle(sender, target, &text)
+            send_directive(&handler, sender, &directive)
                 .map_err(|error| (error.to_string(), wire_code(&error)))
         })
     })
     .await;
     match sent {
         Ok(outcome) => match outcome {
-            Ok(delivery) => Response::success(request.id, delivery_json(delivery)),
+            Ok(answer) => Response::success(request.id, answer),
             Err((message, code)) => Response::failure(request.id, code, message),
         },
         // The blocking task died before the use case could journal; the
@@ -352,6 +362,24 @@ async fn answer_directive(state: &ServerState, grant: &AgentGrant, request: &Req
             Response::failure(request.id, ErrorCode::Internal, message)
         }
     }
+}
+
+/// Sends a plain directive or a task directive and answers its delivery
+/// (0012/FR-004); a task directive's answer adds the task id (0052/FR-001).
+fn send_directive(
+    handler: &SendDirectiveHandler,
+    sender: AgentId,
+    directive: &DirectiveRequest,
+) -> Result<Value, HierarchyApplicationError> {
+    let Some(task) = &directive.task else {
+        return handler
+            .handle(sender, directive.target, &directive.text)
+            .map(delivery_json);
+    };
+    let answer = handler.handle_task(sender, directive.target, &directive.text, task)?;
+    let mut answer_json = delivery_json(answer.outcome);
+    answer_json["task_id"] = Value::String(answer.task_id);
+    Ok(answer_json)
 }
 
 /// The answer of an accepted directive (0012/FR-004): `submitted`, `waiting`
@@ -481,10 +509,11 @@ fn parse_report(
     })
 }
 
-/// Reads `{target_agent_id, text}` and nothing else: a field the type does
-/// not take, or a field of the wrong shape, is `invalid` (the closed
-/// allowlist of the 0002 contract).
-fn parse_directive(fields: &serde_json::Map<String, Value>) -> Result<(AgentId, String), String> {
+/// Reads `{target_agent_id, text, task_name?, task_id?}` and nothing else: a
+/// field the type does not take, or a field of the wrong shape, is `invalid`
+/// (the closed allowlist of the 0002 contract). The task fields' own rules
+/// are the use case's (0052/FR-001).
+fn parse_directive(fields: &serde_json::Map<String, Value>) -> Result<DirectiveRequest, String> {
     for key in fields.keys() {
         if !DIRECTIVE_FIELDS.contains(&key.as_str()) {
             return Err(format!(
@@ -503,7 +532,22 @@ fn parse_directive(fields: &serde_json::Map<String, Value>) -> Result<(AgentId, 
         .and_then(Value::as_str)
         .ok_or("text is not a text")?
         .to_owned();
-    Ok((target, text))
+    let name = optional_text(fields, "task_name")?;
+    let task_id = optional_text(fields, "task_id")?;
+    let task = (name.is_some() || task_id.is_some()).then_some(TaskRequest { name, task_id });
+    Ok(DirectiveRequest { target, text, task })
+}
+
+/// A field that may be missing, and is a text when present.
+fn optional_text(
+    fields: &serde_json::Map<String, Value>,
+    key: &str,
+) -> Result<Option<String>, String> {
+    match fields.get(key) {
+        None => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(_) => Err(format!("{key} is not a text")),
+    }
 }
 
 /// Runs an office request (`agent.create`, `agent.start`, `agent.new_task`,
@@ -1105,6 +1149,10 @@ fn wire_code(error: &HierarchyApplicationError) -> ErrorCode {
             | HierarchyError::Asleep { .. },
         )
         | HierarchyApplicationError::Refused(_) => ErrorCode::Refused,
+        // The id is taken by a task with another name (0052/FR-001).
+        HierarchyApplicationError::Invalid(HierarchyError::TaskIdNamesAnotherTask { .. })
+        | HierarchyApplicationError::ConflictInput(_)
+        | HierarchyApplicationError::Conflict(_) => ErrorCode::Conflict,
         HierarchyApplicationError::Invalid(_) | HierarchyApplicationError::InvalidInput(_) => {
             ErrorCode::Invalid
         }
@@ -1112,9 +1160,6 @@ fn wire_code(error: &HierarchyApplicationError) -> ErrorCode {
         // the code of their kind — only the prefix is bare.
         HierarchyApplicationError::NotFoundInput(_) | HierarchyApplicationError::NotFound(_) => {
             ErrorCode::NotFound
-        }
-        HierarchyApplicationError::ConflictInput(_) | HierarchyApplicationError::Conflict(_) => {
-            ErrorCode::Conflict
         }
         HierarchyApplicationError::Storage(_) => ErrorCode::Internal,
     }

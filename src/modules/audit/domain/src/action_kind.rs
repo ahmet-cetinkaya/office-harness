@@ -47,10 +47,20 @@ pub enum ActionKind {
     /// The person moved an agent, a team, or a team's lead; the detail names
     /// the old and the new place and any hold the agent kept (0040 D7).
     PlaceChange,
+    /// The office opened a task session for a task directive (0052).
+    TaskSessionOpened,
+    /// The office named a task session in its CLI (0052).
+    TaskSessionNamed,
+    /// The office kept a task session's name in the office only (0052).
+    TaskNameInOffice,
+    /// The office reopened the CLI session of an earlier task (0052).
+    TaskSessionReopened,
+    /// A task's steps were cut off by a crash before they ended (0052).
+    TaskCutOff,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 31] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -77,6 +87,11 @@ impl ActionKind {
         Self::ScheduleChange,
         Self::DefinitionChange,
         Self::PlaceChange,
+        Self::TaskSessionOpened,
+        Self::TaskSessionNamed,
+        Self::TaskNameInOffice,
+        Self::TaskSessionReopened,
+        Self::TaskCutOff,
     ];
 
     /// The stored and wire name.
@@ -109,6 +124,11 @@ impl ActionKind {
             Self::ScheduleChange => "schedule_change",
             Self::DefinitionChange => "definition_change",
             Self::PlaceChange => "place_change",
+            Self::TaskSessionOpened => "task_session_opened",
+            Self::TaskSessionNamed => "task_session_named",
+            Self::TaskNameInOffice => "task_name_in_office",
+            Self::TaskSessionReopened => "task_session_reopened",
+            Self::TaskCutOff => "task_cut_off",
         }
     }
 }

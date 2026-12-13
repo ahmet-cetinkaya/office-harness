@@ -86,3 +86,17 @@ export function taskRowText(
 ) {
   return `Task given ${taskAge(task.set_at, now)}: ${taskLine(task.text)}`;
 }
+
+/**
+ * The task id and name of the agent's current task session, for example
+ * "T-2 add search", shown before the task line (0052/FR-009); null when the
+ * latest run holds no task session.
+ */
+export function taskLabel(agent: {
+  task_id?: string | null;
+  task_name?: string | null;
+}): string | null {
+  if (!agent.task_id) return null;
+  const name = agent.task_name ? ` ${visibleText(agent.task_name)}` : "";
+  return `${visibleText(agent.task_id)}${name}`;
+}
