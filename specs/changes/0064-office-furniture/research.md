@@ -139,6 +139,44 @@ The prop base lies on the desk top. Height is the height at which the prop box s
 
 Both sides of the laptop have room for every kind, so there is no early stop (OD-5). Only the desk lamp cap goes down, from 22 to 14. Do not place props behind the laptop (under 6 units) or in front of it (no room).
 
+## R5: measured again after the owner's answers (2026-12-13)
+
+The owner answered the questions of the mockup page at the late stop of T5: a room prop may stand where the focus mark of a desk can show, the lead room gets a second place, and the wall board shows by the free width of the back wall (SPEC, Clarifications). Measured on the T5 placement code with placeholder boxes, in a throwaway copy, seed `0064-sc002`. Widths are building widths.
+
+### Lead room, with the focus mark place open to room props
+
+Over 182 scenes (13 building widths, teams of 1 to 14), the fits per place (x from the inner face of the left wall, z from the back wall):
+
+| Place     | Cabinet | Seating | Water point | Floor lamp |
+| --------- | ------- | ------- | ----------- | ---------- |
+| (19, 28)  | 0       | 0       | 0           | 158        |
+| (14, 28)  | 0       | 0       | 0           | 182        |
+| (18, 66)  | 0       | 0       | 77          | 182        |
+| (14, 190) | 0       | 0       | 0           | 99         |
+| (34, 186) | 5       | 0       | 21          | 29         |
+
+The two lead slots are therefore `lead:back-left` at (14, 28), floor lamp only, and `lead:left-middle` at (18, 66), floor lamp or water point. Over 8 team ids and the 182 scenes (1,456), 0 scenes show no lead prop, 1,056 show 1, and 400 show 2. FR-004 holds in every scene.
+
+### Window strips and the wall board
+
+Number of 160-wide window strips on the back wall (n) by column count: team floor 1 column 0, 2 columns 0 to 1, 3 columns 1 to 2, 4 columns 2, 5 columns 2 to 3; CEO floor never more than 1; No team floor 2 columns 1 to 2, 3 columns 2, 4 columns 2 to 3, 5 columns 3 to 4. n is never more than 3 on a team floor. With the rule of FR-007 (the second strip becomes the board where n is 2 or more), a team floor can get a board from building width 791, the No team floor from 599, and the CEO floor never. Inside one column count the second strip moves with the width, by up to 9.5 (3 columns), 95.5 (4 columns), and 129.5 units (5 columns), so the board cannot stay fixed to the desks; it follows the strips (FR-007).
+
+Team floors (teams of 1 to 14) that show the board, 52 wide, top at the strip top: 791 and 792: 2 of 14 (blocked by the Needs you sign); 983 and 984: 3 of 14 (blocked by a mascot); 1128: 14 of 14. A board 30 wide fits 14 of 14 at 791 and 792 and still 3 of 14 at 983 and 984. The No team floor shows no board at any width (blocked by the floor sign, a mascot, or the sleep sign). Hung at the middle of the strip, the counts are the same.
+
+### Counts at 1200 px with both changes
+
+| Check                                    | Result                                                      |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| SC-001 team floor of 8 (1,000 floors)    | 965 show 5 kinds, 35 show 4; minimum 4 (target 4)           |
+| SC-001 team floor of 8 (10,000 team ids) | 9,691 show 5 kinds, 309 show 4; minimum 4                   |
+| Wall board on a team floor of 8          | visible on 1,000 of 1,000; no seeded room prop blocks it    |
+| SC-001 CEO floor, no temp                | 2 kinds (target 2); 1 kind with 1 or 3 temps (not a target) |
+| SC-001 No team floor of 8                | 3 kinds (target 3), no board                                |
+| SC-002 on placed props                   | 1.000 (target 0.9)                                          |
+| FR-004                                   | 0 scenes without a visible lead prop                        |
+
+Without the wall board, 35 of 1,000 team floors show 3 kinds (the seating of `side-wall:1` left out); the board brings each of them to 4. No count change is needed. The summary and the raw outputs are kept outside the repository with the evidence of the plan.
+
 ## Gaps and judgement calls
 
 - The slot table is a draft for T2 and T3. Centres of the lead and CEO slots are relative to the room or desk, not measured in one world frame; the SC-002 simulation uses them only for distances.
