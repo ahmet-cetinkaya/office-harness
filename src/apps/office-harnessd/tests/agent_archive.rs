@@ -641,6 +641,7 @@ async fn archiving_an_agent_with_a_running_temp_ends_the_temp_and_archives_only_
     assert_eq!(archived["result"]["ended_temps"], json!([temp]));
     let finished = wait_for_finished_temp(&mut client).await;
     assert_eq!(finished["reason"], "stopped by the person", "{finished}");
+    assert_eq!(finished["parent_name"], "lead", "{finished}");
     let listed = ok(&mut client, "temp.list", json!({})).await;
     assert_eq!(listed["temps"], json!([]));
     assert_eq!(ids_of(&mut client, "agent.list").await, [ceo]);
