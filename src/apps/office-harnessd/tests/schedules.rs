@@ -755,12 +755,12 @@ async fn the_fourth_schedule_for_one_target_in_a_minute_is_refused_with_the_limi
 /// A world with the agent "Ana" asleep: when it wakes, it keeps what is typed
 /// to it, and it does not fall asleep again.
 async fn world_with_asleep_ana() -> (World, String) {
-    world_with_asleep_ana_that_wakes_into(|records| {
+    Box::pin(world_with_asleep_ana_that_wakes_into(|records| {
         format!(
             "echo ready; stty raw echo; cat >> {}/typed-Ana",
             records.display()
         )
-    })
+    }))
     .await
 }
 
@@ -806,7 +806,7 @@ async fn world_with_asleep_ana_that_wakes_into(
 
 #[tokio::test]
 async fn an_asleep_target_is_woken_by_the_schedule_and_then_gets_the_directive() {
-    let (mut world, agent) = world_with_asleep_ana().await;
+    let (mut world, agent) = Box::pin(world_with_asleep_ana()).await;
     let id = world.saved("wake", &agent, "wake up", every_hours(1)).await;
 
     world.time.advance(HOUR + SECOND);
@@ -1437,7 +1437,7 @@ async fn a_failed_save_of_one_schedule_in_a_round_loses_no_due_time_of_the_other
 
 #[tokio::test]
 async fn an_unreadable_tree_fails_the_run_of_an_asleep_target_and_wakes_nothing() {
-    let (mut world, agent) = world_with_asleep_ana().await;
+    let (mut world, agent) = Box::pin(world_with_asleep_ana()).await;
     let id = world
         .saved("wake", &agent, "wake up", every_hours(24))
         .await;
@@ -1476,7 +1476,7 @@ async fn an_unreadable_tree_fails_the_run_of_an_asleep_target_and_wakes_nothing(
 
 #[tokio::test]
 async fn two_schedules_due_together_for_one_asleep_target_both_deliver() {
-    let (mut world, agent) = world_with_asleep_ana().await;
+    let (mut world, agent) = Box::pin(world_with_asleep_ana()).await;
     let first = world.saved("a-first", &agent, "one", every_hours(1)).await;
     let second = world.saved("b-second", &agent, "two", every_hours(1)).await;
 
@@ -2567,7 +2567,10 @@ async fn a_target_that_is_going_to_sleep_is_waited_for_before_the_run_goes_on() 
 
 #[tokio::test]
 async fn a_wake_that_ends_on_hold_fails_the_run_with_the_reason_of_the_wake_and_types_nothing() {
-    let (mut world, agent) = world_with_asleep_ana_that_wakes_into(|_| "exit 1".to_owned()).await;
+    let (mut world, agent) = Box::pin(world_with_asleep_ana_that_wakes_into(|_| {
+        "exit 1".to_owned()
+    }))
+    .await;
     let id = world
         .saved("wake", &agent, "wake up", every_hours(24))
         .await;
@@ -2586,8 +2589,10 @@ async fn a_wake_that_ends_on_hold_fails_the_run_with_the_reason_of_the_wake_and_
 
 #[tokio::test]
 async fn a_wake_whose_session_does_not_start_fails_the_run_and_types_nothing() {
-    let (mut world, agent) =
-        world_with_asleep_ana_that_wakes_into(|_| "echo ready".to_owned()).await;
+    let (mut world, agent) = Box::pin(world_with_asleep_ana_that_wakes_into(|_| {
+        "echo ready".to_owned()
+    }))
+    .await;
     fs::remove_file(world.office.clis.tool_folder().join("claude")).expect("remove the CLI");
     let id = world
         .saved("wake", &agent, "wake up", every_hours(24))

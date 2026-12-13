@@ -222,5 +222,5 @@ fn an_archived_agent_gets_no_new_task() {
         matches!(refused, ApplicationError::Archived(_)),
         "{refused:?}"
     );
-    assert!(office.terminals.started().is_empty());
+    assert_eq!(office.terminals.started().len(), 0);
 }

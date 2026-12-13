@@ -913,7 +913,7 @@ fn an_archive_of_an_unrelated_agent_withdraws_nothing() {
         .withdraw_for(&[family.other_lead], "the agent was archived");
 
     assert_eq!(harness.handler.waiting_count(family.member), 1);
-    assert!(harness.failures().is_empty());
+    assert_eq!(harness.failures(), Vec::<String>::new());
 }
 
 #[test]

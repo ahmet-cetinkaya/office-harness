@@ -508,7 +508,7 @@ fn an_archived_agent_is_not_started_and_the_refusal_names_the_archive() {
         refused,
         ApplicationError::Archived("Ana is archived; restore it first".to_owned())
     );
-    assert!(office.terminals.started().is_empty());
+    assert_eq!(office.terminals.started().len(), 0);
     assert_eq!(
         office.agents.status_of(agent.id),
         Some(AgentStatus::Stopped)
