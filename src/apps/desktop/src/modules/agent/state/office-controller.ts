@@ -436,8 +436,9 @@ export function createOfficeController(
 
   async function load(): Promise<void> {
     try {
-      const [{ agents, archivedAgents }, projects] = await Promise.all([
+      const [agents, archivedAgents, projects] = await Promise.all([
         service.listAgents(),
+        service.listArchivedAgents(),
         service.listProjects(),
       ]);
       update({

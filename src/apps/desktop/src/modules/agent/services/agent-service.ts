@@ -11,7 +11,7 @@ import type {
   Session,
 } from "../models/agent";
 import {
-  readAgentLists,
+  readArchivedAgents,
   readArchiveResult,
   readRestoreResult,
   type ArchiveExpectation,
@@ -36,8 +36,10 @@ export function createAgentService(client: CoreClient) {
     client.sendRequest(kind, fields);
 
   return {
-    /** The person snapshot: active agents and archived agents (0044). */
-    listAgents: async () => readAgentLists(await send("agent.list")),
+    listAgents: async () => asList<Agent>(await send("agent.list")),
+    /** The archived agents, each with `archive.last_place` (0044). */
+    listArchivedAgents: async () =>
+      readArchivedAgents(await send("agent.list_archived")),
     listProjects: async () => asList<Project>(await send("project.list")),
     createAgent: async (agent: NewAgent) =>
       (await send("agent.create", { ...agent })) as Agent,

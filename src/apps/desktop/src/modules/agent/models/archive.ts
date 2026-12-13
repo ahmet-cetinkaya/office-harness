@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type { CoreRequestError } from "../../../core/api";
 import type { Agent } from "./agent";
 
 /** The role an archived agent had before the archive (0044 data model). */
@@ -25,42 +26,23 @@ export interface ArchiveMark {
   last_place: LastPlace;
 }
 
-/** An agent of the `archived_agents` list: status "stopped" and an archive mark. */
+/** An agent of `agent.list_archived`: status "stopped" and an archive mark. */
 export type ArchivedAgent = Agent & { archive: ArchiveMark };
-
-/** The two lists of the person snapshot (0044 contract). */
-export interface AgentLists {
-  agents: Agent[];
-  archivedAgents: ArchivedAgent[];
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isArchivedAgent(value: unknown): value is ArchivedAgent {
-  return isRecord(value) && isRecord(value.archive);
 }
 
 function listOf<Item>(value: unknown): Item[] {
   return Array.isArray(value) ? (value as Item[]) : [];
 }
 
-/**
- * Reads the answer of `agent.list`: the person snapshot with `agents` and
- * `archived_agents`, or a bare list of active agents.
- */
-export function readAgentLists(answer: unknown): AgentLists {
-  if (Array.isArray(answer)) {
-    return { agents: answer as Agent[], archivedAgents: [] };
-  }
-  const fields = isRecord(answer) ? answer : {};
-  return {
-    agents: listOf<Agent>(fields.agents),
-    archivedAgents: listOf<unknown>(fields.archived_agents).filter(
-      isArchivedAgent,
-    ),
-  };
+/** The agents of `agent.list_archived`; an entry without an archive mark is left out. */
+export function readArchivedAgents(answer: unknown): ArchivedAgent[] {
+  return listOf<unknown>(answer).filter(
+    (entry): entry is ArchivedAgent =>
+      isRecord(entry) && isRecord(entry.archive),
+  );
 }
 
 /** The agents that an archive question named (0044 contract, "Stale checks"). */
@@ -95,7 +77,7 @@ export interface RestoredAgent {
   parent_id: string | null;
   team_id: string | null;
   /** Null when the agent is back at its last place. */
-  reason: RestoreReason | null;
+  reason: { code: RestoreReason; text: string } | null;
 }
 
 /** The answer of `agent.restore`. */
@@ -132,4 +114,36 @@ export function readRestoreResult(answer: unknown): RestoreResult {
     ),
     teamId: typeof fields.team_id === "string" ? fields.team_id : null,
   };
+}
+
+/**
+ * The set that the office has now, from the `conflict` of a stale archive or
+ * restore: `error.fields` is `{agent_ids, temp_ids, team_ids}` itself. Undefined
+ * for a `conflict` without a set, such as "already archived".
+ */
+export function currentSetOf(
+  error: CoreRequestError,
+): ArchiveExpectation | undefined {
+  const { fields } = error;
+  if (error.code !== "conflict" || !isRecord(fields)) return undefined;
+  if (!Array.isArray(fields.agent_ids)) return undefined;
+  return {
+    agentIds: textsOf(fields.agent_ids),
+    tempIds: textsOf(fields.temp_ids),
+    teamIds: textsOf(fields.team_ids),
+  };
+}
+
+/** The `reason` of a `refused` answer, or undefined when it names none. */
+export function refusalReasonOf(error: CoreRequestError): string | undefined {
+  const { fields } = error;
+  if (error.code !== "refused" || !isRecord(fields)) return undefined;
+  return typeof fields.reason === "string" ? fields.reason : undefined;
+}
+
+/** The agents whose stop failed, from a `refused` `stop_failed` answer. */
+export function stopFailedIdsOf(error: CoreRequestError): string[] {
+  const { fields } = error;
+  if (refusalReasonOf(error) !== "stop_failed" || !isRecord(fields)) return [];
+  return textsOf(fields.agent_ids);
 }

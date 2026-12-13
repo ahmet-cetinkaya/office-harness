@@ -21,7 +21,6 @@ export type {
   Project,
 } from "./models/agent";
 export type {
-  AgentLists,
   ArchiveExpectation,
   ArchiveMark,
   ArchiveResult,

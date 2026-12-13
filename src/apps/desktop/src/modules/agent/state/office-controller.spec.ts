@@ -814,11 +814,11 @@ describe("office controller archive (0044)", () => {
 
   /** An office that answers the snapshot with both lists and logs every change. */
   async function loadedOffice(active: Agent[], archivedList: ArchivedAgent[]) {
-    const { client, push } = fakeClient((kind, fields) =>
-      kind === "agent.list"
-        ? { agents: active, archived_agents: archivedList }
-        : officeHandler([])(kind, fields),
-    );
+    const { client, push } = fakeClient((kind, fields) => {
+      if (kind === "agent.list") return active;
+      if (kind === "agent.list_archived") return archivedList;
+      return officeHandler([])(kind, fields);
+    });
     const changes: OfficeSnapshot[] = [];
     const controller = createOfficeController(
       client,
@@ -843,14 +843,11 @@ describe("office controller archive (0044)", () => {
     expect(ids(state().archivedAgents)).toEqual(["z"]);
   });
 
-  test("a bare list of agents leaves the archived list empty", async () => {
-    const { client } = fakeClient(officeHandler([agent("a")]));
-    const { controller, state } = observe(client);
+  test("the active list holds the active agents only and the archived list comes from its own request", async () => {
+    const office = await loadedOffice([agent("a")], [archived("z")]);
 
-    await controller.load();
-
-    expect(ids(state().agents)).toEqual(["a"]);
-    expect(state().archivedAgents).toEqual([]);
+    expect(ids(office.state().agents)).toEqual(["a"]);
+    expect(ids(office.state().archivedAgents)).toEqual(["z"]);
   });
 
   test("an archive moves the agents between the lists in one event", async () => {
@@ -972,7 +969,7 @@ describe("archive services (0044)", () => {
           role: null,
           parent_id: null,
           team_id: null,
-          reason: "lead_not_active",
+          reason: { code: "lead_not_active", text: "its lead is not active" },
         },
       ],
       team_id: null,
@@ -989,7 +986,7 @@ describe("archive services (0044)", () => {
         expected_team_id: null,
       },
     });
-    expect(result.restored[0]?.reason).toBe("lead_not_active");
+    expect(result.restored[0]?.reason?.code).toBe("lead_not_active");
     expect(result.teamId).toBeNull();
   });
 });

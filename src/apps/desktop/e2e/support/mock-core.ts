@@ -8,7 +8,10 @@ import type {
   Project,
   Session,
 } from "../../src/modules/agent/models/agent";
-import type { ArchiveMark } from "../../src/modules/agent/models/archive";
+import type {
+  ArchiveMark,
+  RestoreReason,
+} from "../../src/modules/agent/models/archive";
 import type {
   FinishedTemp,
   TempRow,
@@ -148,7 +151,7 @@ export interface OfficeSeed {
   /** Milliseconds that `board.list` waits before it answers, as a slow office. */
   boardListDelayMs?: number;
   agents?: SeededAgent[];
-  /** The archived agents `agent.list` answers under `archived_agents` (0044). */
+  /** The archived agents `agent.list_archived` answers (0044). */
   archivedAgents?: SeededArchivedAgent[];
   /** The archived teams that a restore of their lead brings back (0044). */
   archivedTeams?: ArchivedTeamSeed[];
@@ -767,6 +770,7 @@ export async function installMockCore(
         | { field: string; rule: string; message: string }[]
         | { cap: number }[]
         | { current: unknown }
+        | { agent_ids: string[]; temp_ids: string[]; team_ids: string[] }
         | { reason: string; agent_ids?: string[] },
     ): never => {
       throw fields === undefined
@@ -1256,10 +1260,17 @@ export async function installMockCore(
         .map((team) => team.id);
       return { agentIds, tempIds, teamIds };
     };
-    const staleSetRefusal = (current: Record<string, unknown>): never =>
-      refuse("conflict", "conflict: the agents changed; ask again", {
+    /** The `conflict` of a stale set: the current set is the `fields`. */
+    const staleSetRefusal = (current: {
+      agent_ids: string[];
+      temp_ids: string[];
+      team_ids: string[];
+    }): never =>
+      refuse(
+        "conflict",
+        "conflict: the agents changed since the question; ask again",
         current,
-      });
+      );
     /** The archived agents of one set below an archived agent by last place. */
     const archivedBelow = (agentId: string): string[] => {
       const root = office.archivedAgents.find((known) => known.id === agentId);
@@ -1355,10 +1366,10 @@ export async function installMockCore(
     };
     const archiveAgent = (fields: Record<string, unknown>) => {
       const agentId = String(fields.agent_id);
+      const agent = findAnyAgent(agentId);
       if (office.archivedAgents.some((known) => known.id === agentId)) {
-        staleSetRefusal({ agent_ids: [], temp_ids: [], team_ids: [] });
+        refuse("conflict", `conflict: ${agent.name} is archived already`);
       }
-      const agent = findAgent(agentId);
       if (isTempAgent(agent)) {
         refuse("refused", "refused: is_temp: a temp ends, it is not archived", {
           reason: "is_temp",
@@ -1458,6 +1469,12 @@ export async function installMockCore(
         kept_holds: keptHolds,
       };
     };
+    /** The `reason.text` the server sends with each restore reason (0044). */
+    const RESTORE_REASON_TEXT: Record<RestoreReason, string> = {
+      lead_not_active: "its lead is not active",
+      team_gone: "its team is gone",
+      role_taken: "its role is taken",
+    };
     /** Puts one archived agent back where FR-006 allows, else in No team. */
     const restoreOne = (id: string, restoredLeads: Map<string, string>) => {
       const tree = treeOf();
@@ -1467,7 +1484,7 @@ export async function installMockCore(
       let role = last.role;
       let parentId: string | null = null;
       let teamId: string | null = null;
-      let reason: string | null = null;
+      let reason: RestoreReason | null = null;
       if (role === "ceo") {
         tree.ceo = { id, role: "ceo" };
       } else if (role === "lead") {
@@ -1530,20 +1547,24 @@ export async function installMockCore(
           role,
           parent_id: parentId,
           team_id: teamId,
-          reason,
+          reason:
+            reason === null
+              ? null
+              : { code: reason, text: RESTORE_REASON_TEXT[reason] },
         },
         placeText:
           reason === null
             ? `place: ${last.team_name === null ? "no team" : `team ${last.team_name}`}`
-            : `place: no team (${reason})`,
+            : `place: no team (${RESTORE_REASON_TEXT[reason]})`,
       };
     };
     const restoreAgent = (fields: Record<string, unknown>) => {
       const agentId = String(fields.agent_id);
       const row = office.archivedAgents.find((known) => known.id === agentId);
       if (row === undefined) {
-        if (office.agents.some((known) => known.id === agentId)) {
-          return staleSetRefusal({ agent_ids: [] });
+        const active = office.agents.find((known) => known.id === agentId);
+        if (active !== undefined) {
+          refuse("conflict", `conflict: ${active.name} is not archived`);
         }
         return refuse("not_found", "no such agent");
       }
@@ -1554,7 +1575,13 @@ export async function installMockCore(
         !sameIds(fields.expected_agent_ids, order) ||
         (fields.expected_team_id ?? null) !== teamId;
       office.isArchiveStaleNext = false;
-      if (isStale) staleSetRefusal({ agent_ids: order, team_id: teamId });
+      if (isStale) {
+        staleSetRefusal({
+          agent_ids: order,
+          temp_ids: [],
+          team_ids: teamId === null ? [] : [teamId],
+        });
+      }
       if (row.archive.last_place.role === "ceo" && treeOf().ceo !== null) {
         refuse("refused", "refused: ceo_exists: the office already has a CEO", {
           reason: "ceo_exists",
@@ -2845,10 +2872,9 @@ export async function installMockCore(
               setTimeout(resolve, mock.office?.agentListDelayMs),
             );
           }
-          return {
-            agents: office.agents,
-            archived_agents: office.archivedAgents,
-          };
+          return office.agents;
+        case "agent.list_archived":
+          return office.archivedAgents;
         case "hierarchy.tree": {
           if (mock.hierarchyTreeFailure && !hierarchyTreeFailedOnce) {
             hierarchyTreeFailedOnce = true;
@@ -3367,13 +3393,9 @@ export async function installMockCore(
           }
           const target = findAgent(agentId);
           if (mock.office?.refuseDeleteOfActive && !isTempAgent(target)) {
-            refuse(
-              "refused",
-              "refused: not_archived: archive the agent first",
-              {
-                reason: "not_archived",
-              },
-            );
+            refuse("refused", `${target.name} is active; archive it first`, {
+              reason: "not_archived",
+            });
           }
           const descendants = descendantsOf(agentId);
           const settled = settleWorktrees(

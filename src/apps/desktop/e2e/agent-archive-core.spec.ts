@@ -107,15 +107,15 @@ test("an archive of a lead takes its team, member, and temp out of the active tr
   await expect(agentTreeRow(page, "Cy")).toHaveCount(0);
   await expect(agentTreeRow(page, "Tmp")).toHaveCount(0);
   await expect(agentTreeRow(page, "Ada")).toBeVisible();
-  const listed = (await request(page, "agent.list")) as {
-    answer: {
-      agents: { id: string }[];
-      archived_agents: { id: string; status: string }[];
-    };
+  const active = (await request(page, "agent.list")) as {
+    answer: { id: string }[];
   };
-  expect(listed.answer.agents.map((known) => known.id)).toEqual(["agent-ceo"]);
+  const archivedList = (await request(page, "agent.list_archived")) as {
+    answer: { id: string; status: string }[];
+  };
+  expect(active.answer.map((known) => known.id)).toEqual(["agent-ceo"]);
   expect(
-    listed.answer.archived_agents.map((known) => `${known.id} ${known.status}`),
+    archivedList.answer.map((known) => `${known.id} ${known.status}`),
   ).toEqual(["agent-lead stopped", "agent-member stopped"]);
 
   const restored = await request(page, "agent.restore", {
@@ -168,11 +168,9 @@ test("an archive refuses a temp, a stale set, and a failed stop, and changes not
   ).toMatchObject({
     code: "conflict",
     fields: {
-      current: {
-        agent_ids: ["agent-lead", "agent-member"],
-        temp_ids: ["agent-temp"],
-        team_ids: ["team-web"],
-      },
+      agent_ids: ["agent-lead", "agent-member"],
+      temp_ids: ["agent-temp"],
+      team_ids: ["team-web"],
     },
   });
 
@@ -229,10 +227,10 @@ test("a delete of an active agent is refused as not_archived and an archived age
     }),
   ).toMatchObject({ answer: { kept_folders: [] } });
 
-  const listed = (await request(page, "agent.list")) as {
-    answer: { archived_agents: unknown[] };
+  const listed = (await request(page, "agent.list_archived")) as {
+    answer: unknown[];
   };
-  expect(listed.answer.archived_agents).toEqual([]);
+  expect(listed.answer).toEqual([]);
   expect(
     await request(page, "agent.restore", { agent_id: "agent-lead" }),
   ).toMatchObject({
@@ -260,7 +258,7 @@ test("a member restored while its lead stays archived comes back without a role,
           role: null,
           parent_id: null,
           team_id: null,
-          reason: "lead_not_active",
+          reason: { code: "lead_not_active", text: "its lead is not active" },
         },
       ],
       team_id: null,
