@@ -20,6 +20,7 @@ export const COMMAND_PRESETS: readonly CommandPreset[] = [
   { id: "codex", label: "Codex", program: "codex" },
   { id: "antigravity", label: "Antigravity CLI", program: "agy" },
   { id: "opencode", label: "OpenCode", program: "opencode" },
+  { id: "pi", label: "Pi", program: "pi" },
   CUSTOM_PRESET,
 ];
 

@@ -225,6 +225,7 @@ describe("office controller", () => {
       reason: null,
       ask_open: true,
       compacting: false,
+      note: "the command chooses its own pi session, so the office cannot continue it",
     };
     push({ type: "hook.changed", agent_id: "a", hook });
     expect(state().agents[0].hook).toEqual(hook);

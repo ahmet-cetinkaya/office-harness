@@ -67,6 +67,8 @@ export interface AgentHook {
   reason: string | null;
   ask_open: boolean;
   compacting: boolean;
+  /** Why the office cannot continue the session, or did not as expected; null for none (0053 D12). */
+  note: string | null;
 }
 
 export interface Agent {
@@ -228,6 +230,7 @@ export function readHook(value: unknown): AgentHook | null {
     reason: typeof fields.reason === "string" ? fields.reason : null,
     ask_open: fields.ask_open === true,
     compacting: fields.compacting === true,
+    note: typeof fields.note === "string" ? fields.note : null,
   };
 }
 
@@ -243,6 +246,11 @@ export function listStatusText(agent: Agent, isStopping: boolean): string {
   const status = shownStatusText(agent, isStopping);
   const note = hookNote(agent);
   return note === null ? status : `${status}, ${note}`;
+}
+
+/** The session note line of the details; null when the session has none. */
+export function sessionNoteText(agent: Agent): string | null {
+  return readHook(agent.hook)?.note ?? null;
 }
 
 /** The status source line of the details; null without a running session. */

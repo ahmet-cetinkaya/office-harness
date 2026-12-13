@@ -54,6 +54,13 @@ export function sessionAccessibleName(session: Session): string {
   return parts.filter((part) => part !== null).join(" ");
 }
 
+const NO_REASON = "The CLI cannot continue this session.";
+
+/** The words on a line whose session the CLI cannot continue, with its reason as text. */
+export function cannotContinueText(session: Session): string {
+  return `Cannot continue: ${session.reason ?? NO_REASON}`;
+}
+
 /** A line that cannot be reopened offers no continue action (0052 UX). */
 export function offersContinue(session: Session): boolean {
   return session.can_continue && session.can_reopen !== false;

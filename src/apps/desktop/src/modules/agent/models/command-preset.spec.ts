@@ -19,6 +19,7 @@ describe("command presets", () => {
       "codex",
       "agy",
       "opencode",
+      "pi",
       null,
     ]);
     expect(DEFAULT_PRESET.program).toBe("claude");
@@ -28,6 +29,16 @@ describe("command presets", () => {
     const preset = presetById("antigravity");
     expect(preset.label).toBe("Antigravity CLI");
     expect(composeCommand(preset.program ?? "", "")).toBe("agy");
+  });
+
+  test("Pi sits between OpenCode and Custom and runs pi", () => {
+    const labels = COMMAND_PRESETS.map((preset) => preset.label);
+    expect(labels.indexOf("Pi")).toBe(labels.indexOf("OpenCode") + 1);
+    expect(labels.indexOf(CUSTOM_PRESET.label)).toBe(labels.indexOf("Pi") + 1);
+    expect(composeCommand(presetById("pi").program ?? "", "--x")).toBe(
+      "pi --x",
+    );
+    expect(presetOfCommand("pi --x").id).toBe("pi");
   });
 
   test("an unknown id reads as Custom", () => {

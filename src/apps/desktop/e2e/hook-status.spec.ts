@@ -15,6 +15,7 @@ const EXACT: AgentHook = {
   reason: null,
   ask_open: false,
   compacting: false,
+  note: null,
 };
 
 function agent(hook: AgentHook | null): Agent {
