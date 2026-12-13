@@ -285,7 +285,7 @@ impl ScheduleBridge {
     fn has_lost_its_agent(&self, schedule: &Schedule) -> bool {
         let (agent, own_reason) = followed_agent(schedule);
         let keeps_reason =
-            schedule.off_reason == Some(own_reason) || has_office_off_reason(schedule);
+            schedule.off_reason == Some(own_reason) || keeps_reason_when_target_is_lost(schedule);
         !keeps_reason && self.target_is_gone(agent)
     }
 
@@ -294,7 +294,7 @@ impl ScheduleBridge {
     /// office stays as it is, so that fixing the target later cannot let an
     /// agent switch it on. The caller holds the schedule lock.
     pub(super) fn switch_off_for_removed_target(&self, schedule: &Schedule) {
-        if has_office_off_reason(schedule) {
+        if keeps_reason_when_target_is_lost(schedule) {
             return;
         }
         let (reason, notice) = match schedule.target {
@@ -614,9 +614,14 @@ fn notifies(result: RunResult, reason: Option<&str>) -> bool {
     }
 }
 
-/// True while the schedule is off for a reason that only the person clears.
-fn has_office_off_reason(schedule: &Schedule) -> bool {
-    schedule.off_reason.is_some_and(OffReason::is_office_off)
+/// True while the schedule is off for a reason that only the person clears
+/// and that a lost target must not replace. `Imported` is the exception: the
+/// lost target is the more useful reason, and keeping `imported` would let the
+/// schedule be switched on again without an edit.
+fn keeps_reason_when_target_is_lost(schedule: &Schedule) -> bool {
+    schedule
+        .off_reason
+        .is_some_and(|reason| reason.is_office_off() && reason != OffReason::Imported)
 }
 
 /// The agent that a schedule follows, with the reason that its removal

@@ -192,6 +192,7 @@ pub fn import_agents(
         tasks: tasks.iter().map(import_task).collect(),
         task_sessions: import_task_sessions(task_sessions, ids),
         settings: import_settings(settings)?,
+        environment_values_emptied: 0,
     })
 }
 

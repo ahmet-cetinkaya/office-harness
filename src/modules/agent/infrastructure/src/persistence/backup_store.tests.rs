@@ -185,6 +185,14 @@ fn read_gives_the_carried_rows_and_none_of_a_temp() {
 }
 
 #[test]
+fn read_counts_the_environment_values_it_leaves_out() {
+    let rows = read(&seeded_office()).expect("read");
+
+    // Each carried agent holds one variable with a value and one without.
+    assert_eq!(rows.environment_values_emptied, rows.agents.len() as u64);
+}
+
+#[test]
 fn an_environment_value_never_leaves_the_store() {
     let rows = read(&seeded_office()).expect("read");
 

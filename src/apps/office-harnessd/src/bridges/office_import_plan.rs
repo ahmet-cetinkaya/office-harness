@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use agent_infrastructure::persistence::backup_store as agent_store;
 use backup_application::BackupError;
-use backup_domain::{Counts, OfficeDocument};
+use backup_domain::{Counts, Link, OfficeDocument, Team};
 use board_infrastructure::persistence::backup_store::{self as board_store, BoardBackupRows};
 use hierarchy_domain::TeamId;
 use hierarchy_infrastructure::persistence::HierarchyBackupRows;
@@ -37,6 +37,7 @@ pub(super) struct ImportPlan {
     schedules: ScheduleBackupRows,
     cards: BoardBackupRows,
     imported_at: i64,
+    archive_dropped_agents: Vec<String>,
 }
 
 impl ImportPlan {
@@ -64,6 +65,7 @@ impl ImportPlan {
             schedules: import_schedules(&document.schedules, &ids, &agent_names),
             cards: import_cards(&document.cards, &ids),
             imported_at,
+            archive_dropped_agents: archive_dropped_agents(document),
         })
     }
 
@@ -104,6 +106,12 @@ impl ImportPlan {
             .collect()
     }
 
+    /// The name of each agent that the file marks archived: it comes in
+    /// active, because the office has no archive yet.
+    pub(super) fn archive_dropped_agents(&self) -> &[String] {
+        &self.archive_dropped_agents
+    }
+
     /// The new id of each created agent, in the order of the file.
     pub(super) fn created_agent_ids(&self) -> Vec<AgentId> {
         self.agents
@@ -123,10 +131,36 @@ fn new_ids(document: &OfficeDocument) -> ImportIds {
         agents: new_id_for(document.agents.iter().map(|agent| &agent.reference), || {
             AgentId::generate().as_uuid_text()
         }),
-        teams: new_id_for(document.teams.iter().map(|team| &team.reference), || {
-            TeamId::generate().as_uuid_text()
-        }),
+        teams: new_id_for(
+            document
+                .teams
+                .iter()
+                .filter(|team| lead_has_place(document, team))
+                .map(|team| &team.reference),
+            || TeamId::generate().as_uuid_text(),
+        ),
     }
+}
+
+/// A team whose lead has no place (its parent is not in the file) is not
+/// written, and its members join no team: the same as an export leaves out a
+/// team whose lead is a temp (plan D4). Without an id the team and its
+/// members are left out of every mapping.
+fn lead_has_place(document: &OfficeDocument, team: &Team) -> bool {
+    document
+        .agents
+        .iter()
+        .find(|agent| agent.reference == team.lead)
+        .is_none_or(|lead| !matches!(lead.parent, Link::NotCarried(_)))
+}
+
+fn archive_dropped_agents(document: &OfficeDocument) -> Vec<String> {
+    document
+        .agents
+        .iter()
+        .filter(|agent| agent.archive.is_some())
+        .map(|agent| agent.name.clone())
+        .collect()
 }
 
 fn new_id_for<'a>(
@@ -137,3 +171,7 @@ fn new_id_for<'a>(
         .map(|reference| (reference.clone(), new_id()))
         .collect()
 }
+
+#[cfg(test)]
+#[path = "office_import_plan.tests.rs"]
+mod tests;

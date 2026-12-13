@@ -3,7 +3,7 @@
 use serde_json::json;
 
 use super::*;
-use crate::records::{Maker, NewTemp, Schedule};
+use crate::records::{Hold, HoldSetter, Maker, NewTemp, Schedule};
 use crate::test_support::{NOW_MS, sample};
 use crate::{Card, CardColumn, Link, Repeat, RepeatKind, Target, Template};
 
@@ -111,6 +111,29 @@ fn unresolved_refs_are_refused_in_every_link_field() {
 }
 
 #[test]
+fn a_null_link_is_refused_where_the_office_needs_an_agent() {
+    let new_temp = |parent| {
+        Target::NewTemp(NewTemp {
+            parent,
+            command: "claude".to_owned(),
+            working_folder: None,
+            own_worktree: false,
+        })
+    };
+    let cases: Vec<Break> = vec![
+        Box::new(|d| d.schedules[0].target = Target::Agent(Link::None)),
+        Box::new(move |d| d.schedules[0].target = new_temp(Link::None)),
+        Box::new(|d| d.schedules[0].maker = Maker::Agent(Link::None)),
+        Box::new(|d| d.task_sessions[0].agent = Link::None),
+    ];
+    for (index, break_it) in cases.iter().enumerate() {
+        let mut document = sample();
+        break_it(&mut document);
+        assert!(check(&document, NOW_MS).is_err(), "case {index} passed");
+    }
+}
+
+#[test]
 fn unresolved_ref_names_record_and_field_not_the_ref() {
     let mut document = sample();
     document.cards[0].assignee = Link::Ref("MISSINGREF".to_owned());
@@ -186,14 +209,12 @@ fn duplicate_names_are_refused_ignoring_case_in_each_section() {
 }
 
 #[test]
-fn control_characters_are_refused_where_the_field_refuses_them() {
+fn control_characters_pass_the_structural_layer_in_every_field() {
     let mut document = sample();
     document.agents[0].name = "Ada\u{1b}[31m".to_owned();
-    assert_eq!(refused(&document).field(), "name");
-
-    let mut document = sample();
+    document.agents[0].flags = vec!["--a\tb".to_owned()];
     document.cards[0].title = "line\nbreak".to_owned();
-    assert_eq!(refused(&document).field(), "title");
+    check(&document, NOW_MS).expect("the office rules judge these fields");
 }
 
 #[test]
@@ -203,9 +224,21 @@ fn line_feed_and_tab_pass_in_prompt_text_and_notes() {
     document.cards[0].note = "a\n\tb".to_owned();
     document.schedules[0].text = "a\nb".to_owned();
     check(&document, NOW_MS).expect("allowed");
+}
 
-    document.agents[1].startup_prompt = Some("a\u{1b}b".to_owned());
-    assert_eq!(refused(&document).field(), "startup_prompt");
+#[test]
+fn a_second_hold_of_one_agent_is_refused() {
+    let mut document = sample();
+    let hold = Hold {
+        set_by: HoldSetter::Person,
+        reason: None,
+        since: EARLIEST_TIME_MS,
+    };
+    document.agents[0].holds = vec![hold.clone()];
+    check(&document, NOW_MS).expect("one hold is allowed");
+    document.agents[0].holds.push(hold);
+    let refusal = refused(&document);
+    assert_eq!((refusal.record(), refusal.field()), ("agents[0]", "holds"));
 }
 
 fn many_schedules(count: usize, maker: impl Fn(usize) -> Maker) -> Vec<Schedule> {

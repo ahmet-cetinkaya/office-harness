@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! The structural layer of the import checks (layer 1): what the file itself
-//! decides, before any office rule. Every refusal names the record, the field,
-//! and the reason, and never a value.
+//! decides, before any office rule. Control characters are not judged here:
+//! each field that refuses them is checked by its own office rule, and the
+//! others may hold them, as the office lets a name or a flag hold them. Every
+//! refusal names the record, the field, and the reason, and never a value.
 
 use std::collections::{HashMap, HashSet};
 
@@ -18,6 +20,7 @@ pub const MAX_SCHEDULES: usize = 200;
 pub const MAX_SCHEDULES_PER_MAKER: usize = 50;
 pub const MAX_CARDS: usize = 200;
 pub const MAX_TEAM_TEMPLATE_AGENTS: u64 = 50;
+pub const MAX_HOLDS_PER_AGENT: usize = 1;
 
 /// 2000-01-01T00:00:00Z in Unix milliseconds: no stored time is older.
 pub const EARLIEST_TIME_MS: i64 = 946_684_800_000;
@@ -25,10 +28,6 @@ pub const EARLIEST_TIME_MS: i64 = 946_684_800_000;
 pub const LATEST_AHEAD_MS: i64 = 24 * 60 * 60 * 1000;
 
 const DOCUMENT: &str = "document";
-const LINE_FEED: char = '\n';
-const TAB: char = '\t';
-/// Fields whose text may hold a tab and a line feed (a pasted prompt or note).
-const MULTILINE_FIELDS: [&str; 4] = ["startup_prompt", "text", "note", "last_text"];
 
 /// Every structural check, in the order of the plan, stopping at the first
 /// refusal. `now_ms` is the time of the check in Unix milliseconds.
@@ -43,6 +42,7 @@ pub fn check(document: &OfficeDocument, now_ms: i64) -> Result<(), Refusal> {
     check_team_members(document)?;
     check_names(document)?;
     check_caps(document)?;
+    check_holds(document)?;
     check_times(document, now_ms)
 }
 
@@ -59,23 +59,15 @@ fn check_strings(document: &OfficeDocument) -> Result<(), Refusal> {
         if refusal.is_some() {
             return;
         }
-        let last_segment = location.field.rsplit('.').next().unwrap_or_default();
-        let reason = if is_named_placeholder(text) {
-            "names a secret in a placeholder"
-        } else if has_refused_control(text, MULTILINE_FIELDS.contains(&last_segment)) {
-            "holds a control character"
-        } else {
-            return;
-        };
-        refusal = Some(Refusal::new(&location.record, &location.field, reason));
+        if is_named_placeholder(text) {
+            refusal = Some(Refusal::new(
+                &location.record,
+                &location.field,
+                "names a secret in a placeholder",
+            ));
+        }
     });
     refusal.map_or(Ok(()), Err)
-}
-
-fn has_refused_control(text: &str, multiline: bool) -> bool {
-    text.chars().any(|character| {
-        character.is_control() && !(multiline && [LINE_FEED, TAB].contains(&character))
-    })
 }
 
 fn check_template_env_values(document: &OfficeDocument) -> Result<(), Refusal> {
@@ -182,11 +174,13 @@ fn check_links(document: &OfficeDocument, refs: &Refs<'_>) -> Result<(), Refusal
     for (index, schedule) in document.schedules.iter().enumerate() {
         let record = format!("schedules[{index}]");
         match &schedule.target {
-            Target::Agent(link) => resolve_link(&record, "target", link, &refs.agents)?,
-            Target::NewTemp(temp) => resolve_link(&record, "target", &temp.parent, &refs.agents)?,
+            Target::Agent(link) => resolve_present_link(&record, "target", link, &refs.agents)?,
+            Target::NewTemp(temp) => {
+                resolve_present_link(&record, "target", &temp.parent, &refs.agents)?;
+            }
         }
         match &schedule.maker {
-            Maker::Agent(link) => resolve_link(&record, "maker", link, &refs.agents)?,
+            Maker::Agent(link) => resolve_present_link(&record, "maker", link, &refs.agents)?,
             Maker::Person(true) => {}
             Maker::Person(false) => {
                 return Err(Refusal::new(
@@ -203,7 +197,7 @@ fn check_links(document: &OfficeDocument, refs: &Refs<'_>) -> Result<(), Refusal
         resolve_link(&record, "assignee", &card.assignee, &refs.agents)?;
     }
     for (index, session) in document.task_sessions.iter().enumerate() {
-        resolve_link(
+        resolve_present_link(
             &format!("task_sessions[{index}]"),
             "agent",
             &session.agent,
@@ -232,6 +226,20 @@ fn resolve_link(
     known: &HashSet<&str>,
 ) -> Result<(), Refusal> {
     resolve_optional(record, field, link.reference(), known)
+}
+
+/// A link that must name an agent: `null` is refused where the office has no
+/// row without one.
+fn resolve_present_link(
+    record: &str,
+    field: &str,
+    link: &Link,
+    known: &HashSet<&str>,
+) -> Result<(), Refusal> {
+    if matches!(link, Link::None) {
+        return Err(Refusal::new(record, field, "the link must name an agent"));
+    }
+    resolve_link(record, field, link, known)
 }
 
 fn unresolved(record: &str, field: &str) -> Refusal {
@@ -306,6 +314,21 @@ fn check_caps(document: &OfficeDocument) -> Result<(), Refusal> {
                 format!("templates[{index}]"),
                 "body.members",
                 format!("a team template makes more than {MAX_TEAM_TEMPLATE_AGENTS} agents"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The hold store keeps one hold per agent and replaces on a second write, so
+/// a second hold of one agent would silently drop the first.
+fn check_holds(document: &OfficeDocument) -> Result<(), Refusal> {
+    for (index, agent) in document.agents.iter().enumerate() {
+        if agent.holds.len() > MAX_HOLDS_PER_AGENT {
+            return Err(Refusal::new(
+                format!("agents[{index}]"),
+                "holds",
+                "an agent has at most one hold",
             ));
         }
     }

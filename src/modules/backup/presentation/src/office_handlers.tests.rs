@@ -14,15 +14,8 @@ use crate::handles;
 const FIXTURE: &str = include_str!("../../domain/tests/fixtures/office-v1.json");
 const TWO_MIB: usize = 2 * 1024 * 1024;
 
-/// The golden fixture holds two holds on one agent to test the codec; the
-/// structural check allows one.
 fn valid_file() -> Value {
-    let mut file: Value = serde_json::from_str(FIXTURE).unwrap();
-    file["agents"][0]["holds"]
-        .as_array_mut()
-        .unwrap()
-        .truncate(1);
-    file
+    serde_json::from_str(FIXTURE).unwrap()
 }
 
 struct FixedClock;
@@ -67,6 +60,8 @@ impl OfficeWriter for CountingWriter {
         Ok(WriteOutcome {
             counts: Counts::of(document),
             schedule_off_reasons: vec!["imported".to_owned(); document.schedules.len()],
+            archive_dropped_agents: Vec::new(),
+            holds_in_force: true,
         })
     }
 }
@@ -288,7 +283,13 @@ fn the_first_byte_over_the_file_limit_refuses_the_upload() {
 #[test]
 fn a_refused_file_answers_record_field_and_reason_and_records_one_import_entry() {
     let office = fixture();
-    let upload_id = office.upload(FIXTURE.as_bytes());
+    let mut file = valid_file();
+    let hold = file["agents"][0]["holds"][0].clone();
+    file["agents"][0]["holds"]
+        .as_array_mut()
+        .unwrap()
+        .push(hold);
+    let upload_id = office.upload(file.to_string().as_bytes());
 
     let refused = office.ask("office.import.preview", json!({"upload_id": upload_id}));
 

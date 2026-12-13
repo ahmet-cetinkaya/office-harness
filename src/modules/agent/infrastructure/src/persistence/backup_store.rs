@@ -58,6 +58,9 @@ pub struct AgentBackupRows {
     pub task_sessions: Vec<TaskSessionRow>,
     /// Carried keys only, with their stored text.
     pub settings: Vec<SettingRow>,
+    /// How many environment variables of the carried agents hold a value that
+    /// the rows leave out. Read only; `write` ignores it.
+    pub environment_values_emptied: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -125,9 +128,11 @@ pub struct SettingRow {
 /// # Errors
 /// A storage failure, or stored additions that the domain rejects.
 pub fn read(connection: &Connection) -> Result<AgentBackupRows, PersistenceError> {
+    let (agents, environment_values_emptied) = read_agents(connection)?;
     Ok(AgentBackupRows {
         projects: read_projects(connection)?,
-        agents: read_agents(connection)?,
+        agents,
+        environment_values_emptied,
         temps: read_temps(connection)?,
         tasks: read_tasks(connection)?,
         task_sessions: read_task_sessions(connection)?,
@@ -202,7 +207,8 @@ fn read_projects(connection: &Connection) -> Result<Vec<ProjectRow>, Persistence
     Ok(rows)
 }
 
-fn read_agents(connection: &Connection) -> Result<Vec<AgentRow>, PersistenceError> {
+/// The carried agents and the count of environment values left out of them.
+fn read_agents(connection: &Connection) -> Result<(Vec<AgentRow>, u64), PersistenceError> {
     let mut statement = connection.prepare(
         "SELECT agent.id, agent.name, agent.command, agent.working_folder, agent.project_id, \
          agent.role, agent.parent_agent_id, agent.team_id, agent.created_at, \
@@ -237,20 +243,24 @@ fn read_agents(connection: &Connection) -> Result<Vec<AgentRow>, PersistenceErro
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    stored
-        .into_iter()
-        .map(|(agent, document)| with_additions(agent, document.as_deref()))
-        .collect()
+    let mut agents = Vec::with_capacity(stored.len());
+    let mut environment_values_emptied = 0;
+    for (agent, document) in stored {
+        let (agent, emptied) = with_additions(agent, document.as_deref())?;
+        environment_values_emptied += emptied;
+        agents.push(agent);
+    }
+    Ok((agents, environment_values_emptied))
 }
 
 /// Copies the flags, the startup prompt, and the environment names; the
-/// environment values stay in the database.
+/// environment values stay in the database, and their count is returned.
 fn with_additions(
     mut agent: AgentRow,
     document: Option<&str>,
-) -> Result<AgentRow, PersistenceError> {
+) -> Result<(AgentRow, u64), PersistenceError> {
     let Some(document) = document else {
-        return Ok(agent);
+        return Ok((agent, 0));
     };
     let additions = AdditionsDocument::parse(document)?;
     agent.flags = additions.flags().to_vec();
@@ -260,7 +270,12 @@ fn with_additions(
         .iter()
         .map(|entry| entry.name().to_owned())
         .collect();
-    Ok(agent)
+    let emptied = additions
+        .env()
+        .iter()
+        .filter(|entry| entry.value().is_some())
+        .count() as u64;
+    Ok((agent, emptied))
 }
 
 fn read_temps(connection: &Connection) -> Result<Vec<TempName>, PersistenceError> {

@@ -64,11 +64,6 @@
           "set_by": "person",
           "reason": "Waiting for review",
           "since": 1700000100000
-        },
-        {
-          "set_by": "office",
-          "reason": "The plan limit was reached",
-          "since": 1700000200000
         }
       ],
       "archive": null,
@@ -114,7 +109,13 @@
       "flags": [],
       "startup_prompt": null,
       "env_names": [],
-      "holds": [],
+      "holds": [
+        {
+          "set_by": "office",
+          "reason": "The plan limit was reached",
+          "since": 1700000200000
+        }
+      ],
       "archive": null,
       "worktree_branch": null
     },

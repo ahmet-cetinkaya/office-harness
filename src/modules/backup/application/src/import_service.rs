@@ -100,12 +100,20 @@ impl ImportService {
         let result = match slot.get(import_id) {
             Some(ImportSlotContent::Checked(checked)) => {
                 let outcome = self.writer.write(&checked.document, now_ms)?;
-                ImportResult::of(&checked.document, &outcome)?
+                ImportResult::of(&checked.document, &outcome)
             }
             _ => return Err(BackupError::UnknownImport),
         };
-        slot.replace(import_id, ImportSlotContent::Done(result.to_text()?));
-        Ok(result)
+        // The office is imported from here on, so the slot never goes back to
+        // a checked file: a second confirm would only be refused as not empty.
+        if let Ok((text, result)) = result.and_then(|result| Ok((result.to_text()?, result))) {
+            slot.replace(import_id, ImportSlotContent::Done(text));
+            return Ok(result);
+        }
+        slot.remove(import_id);
+        Err(BackupError::Storage(
+            "the office was imported, but its result could not be built".to_owned(),
+        ))
     }
 
     /// The result text of a confirmed import, for every page until the slot

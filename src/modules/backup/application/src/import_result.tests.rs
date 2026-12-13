@@ -9,6 +9,8 @@ fn outcome_for(document: &OfficeDocument, reasons: &[&str]) -> WriteOutcome {
     WriteOutcome {
         counts: Counts::of(document),
         schedule_off_reasons: reasons.iter().map(|reason| (*reason).to_owned()).collect(),
+        archive_dropped_agents: Vec::new(),
+        holds_in_force: true,
     }
 }
 
@@ -218,4 +220,26 @@ fn the_result_text_parses_back_to_the_result() {
         serde_json::from_str(&result.to_text().expect("text")).expect("parses");
 
     assert_eq!(parsed, result);
+}
+
+#[test]
+fn agents_that_came_in_active_and_holds_not_in_force_are_left_to_do() {
+    let mut document = OfficeDocument::empty();
+    document.agents.push(agent("a1", "Ada"));
+    let outcome = WriteOutcome {
+        archive_dropped_agents: vec!["Ada".to_owned()],
+        holds_in_force: false,
+        ..outcome_for(&document, &[])
+    };
+
+    let result = ImportResult::of(&document, &outcome).expect("the result is built");
+
+    assert_eq!(result.agents_came_in_active, vec!["Ada".to_owned()]);
+    assert!(!result.holds_in_force);
+    assert!(result.left_to_do.contains(&LEFT_ARCHIVE_AGAIN.to_owned()));
+    assert!(
+        result
+            .left_to_do
+            .contains(&LEFT_RESTART_FOR_HOLDS.to_owned())
+    );
 }

@@ -18,6 +18,7 @@ use super::names::{UniqueNames, record_of};
 const SECTION: &str = "schedules";
 const REPEAT_FIELD: &str = "repeat";
 const UNREADABLE_REPEAT: &str = "the repeat rule is not readable";
+const FOREIGN_REPEAT_FIELD: &str = "the repeat rule holds a field of another repeat kind";
 const DAY_SEPARATOR: char = ',';
 
 /// # Errors
@@ -34,6 +35,9 @@ pub fn check(document: &OfficeDocument, now_ms: i64) -> Result<(), Refusal> {
 }
 
 fn check_fields(place: &str, schedule: &Schedule, now_ms: i64) -> Result<(), Refusal> {
+    if holds_foreign_field(&schedule.repeat) {
+        return Err(Refusal::new(place, REPEAT_FIELD, FOREIGN_REPEAT_FIELD));
+    }
     let repeat = stored_repeat(&schedule.repeat)
         .ok_or_else(|| Refusal::new(place, REPEAT_FIELD, UNREADABLE_REPEAT))?;
     // Switched off, because an import never switches a schedule on, so a once
@@ -82,6 +86,21 @@ fn field_of(stored_field: &str) -> &str {
         TEMP_FOLDER_FIELD => "target.new_temp.working_folder",
         other => other,
     }
+}
+
+/// The `repeat_*` columns of another kind must be empty: the store has a
+/// CHECK on them, and the refusal should come at the preview, not at the
+/// import.
+const fn holds_foreign_field(repeat: &Repeat) -> bool {
+    let kind = repeat.kind;
+    let date_belongs = matches!(kind, RepeatKind::Once);
+    let time_belongs = !matches!(kind, RepeatKind::EveryHours);
+    let days_belong = matches!(kind, RepeatKind::Weekly);
+    let hours_belong = matches!(kind, RepeatKind::EveryHours);
+    (repeat.date.is_some() && !date_belongs)
+        || (repeat.time.is_some() && !time_belongs)
+        || (repeat.days.is_some() && !days_belong)
+        || (repeat.hours.is_some() && !hours_belong)
 }
 
 fn stored_repeat(repeat: &Repeat) -> Option<StoredRepeat> {

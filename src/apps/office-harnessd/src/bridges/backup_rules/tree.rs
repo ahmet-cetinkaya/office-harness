@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The place of each active agent in the company tree, judged by the real
-//! `check_placement` over the active rows of the file. Archived agents are
-//! not in the tree (the office reads the tree without them), so a member
-//! whose lead is archived is refused and an archived member is not judged.
+//! The place of each agent in the company tree, judged by the real
+//! `check_placement` over the rows of the file. An import writes every agent
+//! as active, whatever its archive record says, so the check reads the tree
+//! as it will be written: an archived agent counts like any other.
 
 use std::collections::HashMap;
 
@@ -24,7 +24,7 @@ struct EffectivePlace {
 }
 
 /// # Errors
-/// The `Refusal` of the first active agent whose place the tree rules refuse.
+/// The `Refusal` of the first agent whose place the tree rules refuse.
 pub fn check(document: &OfficeDocument) -> Result<(), Refusal> {
     let agent_ids: HashMap<&str, AgentId> = document
         .agents
@@ -40,7 +40,6 @@ pub fn check(document: &OfficeDocument) -> Result<(), Refusal> {
         .agents
         .iter()
         .enumerate()
-        .filter(|(_, agent)| agent.archive.is_none())
         .map(|(index, agent)| (index, agent, place_of(agent, &agent_ids, &team_ids)))
         .collect();
     let rows: Vec<TreeRow> = places
@@ -130,9 +129,7 @@ fn refusal_of(record: &str, error: &HierarchyError) -> Refusal {
         HierarchyError::SecondCeo { .. } => ("role", "the office has a second CEO"),
         HierarchyError::SecondLead { .. } => ("role", "the team has a second lead"),
         HierarchyError::LeadsAnotherTeam => ("team", "the agent leads another team"),
-        HierarchyError::ParentNotFound => {
-            ("parent", "the parent is not an active agent of the file")
-        }
+        HierarchyError::ParentNotFound => ("parent", "the parent is not an agent of the file"),
         HierarchyError::LeadMissing => ("parent", "a member needs a team lead as its parent"),
         HierarchyError::RoleNotAllowed { .. } => {
             ("role", "the role cannot sit under the role of its parent")

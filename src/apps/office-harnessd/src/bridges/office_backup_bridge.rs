@@ -114,6 +114,8 @@ impl OfficeBackupBridge {
         let outcome = WriteOutcome {
             counts: plan.counts(),
             schedule_off_reasons: plan.schedule_off_reasons(),
+            archive_dropped_agents: plan.archive_dropped_agents().to_vec(),
+            holds_in_force: true,
         };
         let entries = record_import(&transaction, plan, &outcome.counts, now_ms)?;
         transaction.commit().map_err(storage_error)?;
@@ -141,22 +143,16 @@ impl OfficeBackupBridge {
     /// The step after the commit, outside the connection guard: the hold
     /// service reads the holds again (it takes its own lock before the
     /// connection), the idle time of the file is applied, and each change is
-    /// published once.
-    fn after_commit(
-        &self,
-        document: &OfficeDocument,
-        committed: &Committed,
-    ) -> Result<(), BackupError> {
-        let reloaded = self.holds.reload();
+    /// published once. It never fails: the import stands, and a hold read
+    /// that fails is reported in the result (the holds apply at the next
+    /// start).
+    fn after_commit(&self, document: &OfficeDocument, committed: &Committed) -> bool {
+        let holds_in_force = self.holds.reload().is_ok();
         if let Some(minutes) = idle_minutes(document) {
             self.idle_time.apply(minutes);
         }
         self.publish_changes(&committed.entries);
-        reloaded.map_err(|error| {
-            BackupError::Storage(format!(
-                "the office was imported, but its holds could not be read again: {error}"
-            ))
-        })
+        holds_in_force
     }
 
     fn publish_changes(&self, entries: &[ActionEntry]) {
@@ -183,8 +179,11 @@ impl OfficeWriter for OfficeBackupBridge {
         let plan = ImportPlan::of(document, now_ms)?;
         match self.commit(&plan, now_ms) {
             Ok(committed) => {
-                self.after_commit(document, &committed)?;
-                Ok(committed.outcome)
+                let holds_in_force = self.after_commit(document, &committed);
+                Ok(WriteOutcome {
+                    holds_in_force,
+                    ..committed.outcome
+                })
             }
             Err(BackupError::OfficeNotEmpty(kinds)) => {
                 self.record_refusal(now_ms)?;
@@ -226,8 +225,10 @@ impl OfficeSnapshot for OfficeBackupBridge {
         document.refresh_counts();
         Ok(OfficeRead {
             document,
-            environment_values_emptied: usize::try_from(templates.environment_values_emptied)
-                .unwrap_or(usize::MAX),
+            environment_values_emptied: usize::try_from(
+                templates.environment_values_emptied + agents.environment_values_emptied,
+            )
+            .unwrap_or(usize::MAX),
         })
     }
 }

@@ -8,8 +8,9 @@ use icu_normalizer::ComposingNormalizerBorrowed;
 use crate::error::BackupError;
 
 /// Finds the first two records of one kind whose names repeat ignoring case,
-/// with the key rule of the office for each kind: lowercase for agents and
-/// projects; NFC, then lowercase for schedules.
+/// with the key rule of the office for each kind: lowercase for agents,
+/// projects, and templates; trimmed, then lowercase for teams; NFC, then
+/// lowercase for schedules. The import refuses the same repeats.
 pub fn find(document: &OfficeDocument) -> Result<(), BackupError> {
     check_kind(
         "agents",
@@ -25,6 +26,19 @@ pub fn find(document: &OfficeDocument) -> Result<(), BackupError> {
         lowercase,
     )?;
     check_kind(
+        "teams",
+        document.teams.iter().map(|team| team.name.as_str()),
+        trimmed_lowercase,
+    )?;
+    check_kind(
+        "templates",
+        document
+            .templates
+            .iter()
+            .map(|template| template.name.as_str()),
+        lowercase,
+    )?;
+    check_kind(
         "schedules",
         document
             .schedules
@@ -36,6 +50,10 @@ pub fn find(document: &OfficeDocument) -> Result<(), BackupError> {
 
 fn lowercase(name: &str) -> String {
     name.to_lowercase()
+}
+
+fn trimmed_lowercase(name: &str) -> String {
+    name.trim().to_lowercase()
 }
 
 fn composed_lowercase(name: &str) -> String {
@@ -61,3 +79,7 @@ fn check_kind<'a>(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "name_collision.tests.rs"]
+mod tests;

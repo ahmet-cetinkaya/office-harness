@@ -7,9 +7,9 @@ use backup_application::{
     BackupError, CheckedImport, ImportService, OfficeRules, OfficeWriter, WriteOutcome,
 };
 use backup_domain::{
-    Agent, AgentRole, Archive, Card, CardColumn, Link, MAX_FILE_BYTES, Maker, NewTemp,
-    OfficeDocument, Project, Refusal, Repeat, RepeatKind, Schedule, Settings, Target, Task,
-    TaskSession, Team, Template, TemplateKind, read, write,
+    Agent, AgentRole, Archive, Card, CardColumn, Hold, HoldSetter, Link, MAX_FILE_BYTES, Maker,
+    NewTemp, OfficeDocument, Project, Refusal, Repeat, RepeatKind, Schedule, Settings, Target,
+    Task, TaskSession, Team, Template, TemplateKind, read, write,
 };
 use serde_json::{Value, json};
 
@@ -589,12 +589,58 @@ fn a_team_of_two_leads_is_refused() {
     assert_names(&refused(document), "agents[3]", "role");
 }
 
+/// The import writes every agent as active, so an archived lead is judged
+/// like any lead.
 #[test]
-fn an_archived_lead_whose_members_are_active_is_refused() {
+fn an_archived_lead_with_members_is_judged_as_the_active_tree_it_becomes() {
     let mut document = valid_document();
     document.agents[1].archive = Some(archive());
 
-    assert_names(&refused(document), "agents[2]", "parent");
+    accepted(document);
+}
+
+#[test]
+fn two_leads_of_one_team_are_refused_even_when_one_is_archived() {
+    let mut document = valid_document();
+    let mut second_lead = agent("a4", "Lou", Some(AgentRole::Lead), reference("a1"));
+    second_lead.team = Some("t1".to_owned());
+    second_lead.archive = Some(archive());
+    document.agents.push(second_lead);
+    document.teams[0].members.push("a4".to_owned());
+
+    assert_names(&refused(document), "agents[3]", "role");
+}
+
+#[test]
+fn a_repeat_field_of_another_kind_is_refused_at_the_preview() {
+    let mut document = valid_document();
+    document.schedules[0].repeat.days = Some("mon".to_owned());
+
+    assert_names(&refused(document), "schedules[0]", "repeat");
+}
+
+#[test]
+fn two_holds_of_one_agent_are_refused() {
+    let mut document = valid_document();
+    let hold = Hold {
+        set_by: HoldSetter::Person,
+        reason: None,
+        since: CREATED_AT_MS,
+    };
+    document.agents[2].holds = vec![hold.clone(), hold];
+
+    assert_names(&refused(document), "agents[2]", "holds");
+}
+
+#[test]
+fn a_control_character_in_a_name_a_flag_and_a_command_is_accepted() {
+    let mut document = valid_document();
+    document.agents[2].name = "Max\u{1b}[1m".to_owned();
+    document.agents[2].flags = vec!["--note=\u{7}".to_owned()];
+    document.agents[2].command = "claude\u{1b}".to_owned();
+    document.teams[0].name = "Core\u{1b}".to_owned();
+
+    accepted(document);
 }
 
 #[test]

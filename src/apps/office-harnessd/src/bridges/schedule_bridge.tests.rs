@@ -4,11 +4,11 @@ use jiff::tz::TimeZone;
 use kernel::{ScheduleId, Timestamp};
 use schedule_application::common::models::RunResult;
 use schedule_application::services::MissedBatch;
-use schedule_domain::LastTemp;
+use schedule_domain::{Actor, Changer, LastTemp, OffReason, Repeat, Schedule, Target};
 
 use super::{
-    SERVER_STOPPED, SETTLED_AT_START_REASON, WITHDRAWN_BY_PERSON, local_text, missed_reason,
-    new_temp_subject, notifies,
+    SERVER_STOPPED, SETTLED_AT_START_REASON, WITHDRAWN_BY_PERSON, keeps_reason_when_target_is_lost,
+    local_text, missed_reason, new_temp_subject, notifies,
 };
 
 const DAY_MILLIS: i64 = 86_400_000;
@@ -78,4 +78,44 @@ fn a_new_temp_notification_names_the_parent_and_the_temp_when_there_is_one() {
         new_temp_subject(None, None),
         "new temp under a parent that is gone"
     );
+}
+
+fn off_for(reason: Option<OffReason>) -> Schedule {
+    Schedule {
+        id: ScheduleId::generate(),
+        name: "nightly".to_owned(),
+        text: "check".to_owned(),
+        target: Target::Agent(kernel::AgentId::generate()),
+        repeat: Repeat::EveryHours { hours: 4 },
+        switched_on: false,
+        anchor: Timestamp::from_unix_millis(0),
+        next_due: None,
+        last_handled_due: None,
+        last_missed: None,
+        off_reason: reason,
+        notified_since_success: false,
+        last_temp: None,
+        maker: Actor::Person,
+        last_changer: Changer::Person,
+        version: 1,
+    }
+}
+
+#[test]
+fn a_lost_target_replaces_imported_and_no_other_office_reason() {
+    assert!(!keeps_reason_when_target_is_lost(&off_for(Some(
+        OffReason::Imported
+    ))));
+    assert!(!keeps_reason_when_target_is_lost(&off_for(None)));
+    for reason in [
+        OffReason::AgentSwitchOff,
+        OffReason::MakerGone,
+        OffReason::SwitchedOffByPerson,
+        OffReason::TemplateRefused,
+    ] {
+        assert!(
+            keeps_reason_when_target_is_lost(&off_for(Some(reason))),
+            "{reason:?} must stay"
+        );
+    }
 }

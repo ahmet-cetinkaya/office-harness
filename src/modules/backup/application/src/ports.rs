@@ -25,6 +25,12 @@ pub struct WriteOutcome {
     pub counts: Counts,
     /// The off reason of each schedule, in the order of the file's schedules.
     pub schedule_off_reasons: Vec<String>,
+    /// The names of the agents that the file marks archived but that came in
+    /// active, because the office has no archive state to write yet.
+    pub archive_dropped_agents: Vec<String>,
+    /// False when the holds could not be read again after the commit: the
+    /// import stands, and the holds apply from the next start of the server.
+    pub holds_in_force: bool,
 }
 
 /// Writes the records of a checked file into an empty office in one
