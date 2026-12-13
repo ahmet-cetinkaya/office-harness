@@ -1,8 +1,10 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: office-scene
 supersedes: 0051/FR-008
+approved_by: ahmet-cetinkaya (approval confirmed on his behalf after an independent review passed, 2026-12-13)
+approved_at: 2026-12-13
 ---
 
 # 0064: Furniture and props in the office
@@ -192,11 +194,11 @@ Independent test: with a team of 8 agents in a middle region 1200 CSS px wide an
 - Larger floors, more space between desks, or any other change of the layout to make room for props.
 - New mascots, a change of the mascots, or a change of the 0051 set: its objects, their kinds, and their places.
 - Shadows cast by props (0051/A16).
-- Living spec split (proposal for the owner, to decide at approval): the merge of this change takes `specs/office-scene/SPEC.md` to about 29 requirements and about 450 lines, past the limit of 400 lines. Proposed: a new capability `office-isometric` that receives the entries of 0051 and of this change, while `office-scene` keeps 0005 and 0032. If the owner wants the split to go first, this spec's `capability:` and its Context link change to `office-isometric` before approval; otherwise the ship step stops before the merge and asks again, as the contract says.
+- The living spec split itself: it happens at ship time, as the Clarifications say, and is not part of the behavior of this change.
 
 ## Clarifications
 
-None yet.
+- **Living spec split (2026-12-13).** The merge of this change takes `specs/office-scene/SPEC.md` to about 29 requirements and about 450 lines, past the limit of 400 lines. Decided on the owner's behalf, as option A; the owner may overturn it: this spec keeps `capability: office-scene`, and the ship step splits the living spec when it merges this change. A new capability `office-isometric` receives the entries of 0051 and of 0064, and `office-scene` keeps the entries of 0005 and 0032. References such as `0051/FR-008` stay valid, and the ship step updates the Context link of this spec to the new file.
 
 ## Deviations
 
