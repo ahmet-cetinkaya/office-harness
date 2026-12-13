@@ -36,7 +36,8 @@ pub struct Repo {
 impl Repo {
     pub fn new() -> Self {
         let temp = TempDir::new().expect("temp folder");
-        let temp_path = temp.path().canonicalize().expect("canonical temp folder");
+        let temp_path =
+            without_verbatim_prefix(temp.path().canonicalize().expect("canonical temp folder"));
         let home = temp_path.join("home");
         let work = temp_path.join("work");
         fs::create_dir_all(&home).expect("home");
@@ -143,6 +144,20 @@ impl Repo {
 
     pub fn lazy_runner(&self) -> Arc<LazyGitRunner> {
         Arc::new(LazyGitRunner::fixed(Some(runner(&self.home))))
+    }
+}
+
+const WINDOWS_VERBATIM_PREFIX: &str = r"\\?\";
+
+/// `canonicalize` gives a Windows path as `\\?\C:\...`, which git cannot
+/// create folders under; the plain drive path names the same folder.
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    match path
+        .to_str()
+        .and_then(|text| text.strip_prefix(WINDOWS_VERBATIM_PREFIX))
+    {
+        Some(plain) if plain.as_bytes().get(1) == Some(&b':') => PathBuf::from(plain),
+        _ => path,
     }
 }
 
