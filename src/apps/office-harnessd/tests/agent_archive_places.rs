@@ -4,16 +4,24 @@
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
 //! Where archived agents stand when the tree changes around them (0044): a
-//! new lead does not take the seat of an archived team, and a new team does
-//! not take an archived agent as its lead.
+//! new lead does not take the seat of an archived team, a new team does not
+//! take an archived agent as its lead, and a restore waits behind the status
+//! order as an archive does, so a permanent delete cannot reach agents that a
+//! restore has just made active.
 
 mod support;
+
+use std::sync::mpsc;
+use std::time::Duration;
 
 use hierarchy_domain::Role;
 use serde_json::{Value, json};
 use support::archive_office::{ids_of, ok, restore, running_placed};
 use support::office_client::{Client, Office};
 use support::secret_agents::call;
+
+/// Long enough for a request that is not held back to answer.
+const SETTLE: Duration = Duration::from_millis(500);
 
 fn lead_request(office: &Office, team_id: &str) -> Value {
     json!({"name": "Bo", "command": "claude", "working_folder": office.work_path(),
@@ -116,5 +124,50 @@ async fn a_new_team_with_an_archived_agent_as_its_lead_is_refused_and_the_agent_
     let tree = ok(&mut client, "hierarchy.tree", json!({})).await;
     assert_eq!(tree["teams"], json!([]), "{tree}");
     assert_eq!(ids_of(&mut client, "agent.list_archived").await, [agent]);
+    office.serving.stop().await;
+}
+
+/// The restore of an archived agent waits while the status order is held, as
+/// the archive does: a delete that holds the order has then finished before the
+/// restore reads which agents are archived.
+#[tokio::test]
+async fn a_restore_waits_for_the_status_order_and_changes_nothing_until_it_is_free() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "claude", None).await;
+    let archived = client.archive(&agent).await;
+    assert_eq!(archived["ok"], true, "{archived}");
+    let order = std::sync::Arc::clone(&office.serving.office.services.agent.status_order);
+    let (held_tx, held_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let holder = std::thread::spawn(move || {
+        let _turn = order
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        held_tx.send(()).expect("held");
+        release_rx.recv().expect("release");
+    });
+    held_rx.recv().expect("the order is held");
+    let request = client
+        .send(
+            "agent.restore",
+            json!({"agent_id": agent, "expected_agent_ids": [agent], "expected_team_id": null}),
+        )
+        .await;
+    let mut watcher = office.client().await;
+
+    tokio::time::sleep(SETTLE).await;
+    let waiting = ids_of(&mut watcher, "agent.list_archived").await;
+    release_tx.send(()).expect("release");
+    holder.join().expect("the holder");
+    let answer = client.answer_of(request).await;
+
+    assert_eq!(
+        waiting,
+        std::slice::from_ref(&agent),
+        "the restore has not run yet"
+    );
+    assert_eq!(answer["ok"], true, "{answer}");
+    assert_eq!(ids_of(&mut watcher, "agent.list").await, [agent]);
     office.serving.stop().await;
 }

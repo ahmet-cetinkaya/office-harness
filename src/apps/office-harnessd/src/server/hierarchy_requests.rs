@@ -161,13 +161,15 @@ impl HierarchyGateway {
         handled.response
     }
 
-    /// The status order for an archive, which takes its turn as the stop of a
-    /// subtree does, so a start that waits behind it finds the agent archived.
+    /// The status order for an archive or a restore, which takes its turn as
+    /// the stop of a subtree does: a start that waits behind an archive finds
+    /// the agent archived, and a delete that waits behind a restore finds it
+    /// active.
     fn archive_turn(&self, request: &Request) -> Option<std::sync::MutexGuard<'_, ()>> {
         let effects = self
             .archive_effects
             .as_ref()
-            .filter(|_| request.kind == ARCHIVE_REQUEST)?;
+            .filter(|_| [ARCHIVE_REQUEST, RESTORE_REQUEST].contains(&request.kind.as_str()))?;
         Some(
             effects
                 .status_order

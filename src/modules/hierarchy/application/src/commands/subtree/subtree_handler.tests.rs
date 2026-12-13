@@ -8,7 +8,7 @@ use hierarchy_domain::{Role, TreeRow};
 use crate::common::interfaces::{
     ArchiveStore, ArchiveWrite, ArchivedSnapshot, RestoreWrite, TreeExclusion, TreeSnapshot,
 };
-use crate::common::ports::{SubtreeActionError, SubtreeWorktrees, WorktreeReport};
+use crate::common::ports::{SubtreeActionError, SubtreeWorktrees, TempAgents, WorktreeReport};
 
 /// The name a test row carries: the id text, since these rules do not read
 /// names (only the CEO refusal does, and its test names its row itself).
@@ -619,9 +619,31 @@ fn archived_team() -> ArchivedTeam {
     }
 }
 
+/// The temps of a test office.
+struct FixedTemps(std::collections::HashSet<AgentId>);
+
+impl TempAgents for FixedTemps {
+    fn temp_ids(&self) -> Result<std::collections::HashSet<AgentId>, String> {
+        Ok(self.0.clone())
+    }
+}
+
 fn archived_handler(team: &ArchivedTeam, remover: Arc<dyn SubtreeAgentRemover>) -> SubtreeHandler {
-    handler(&[], Arc::new(RecordingEnder::default()), remover)
-        .with_archive(Arc::clone(&team.archive) as Arc<dyn ArchiveStore>)
+    archived_handler_over(&[], team, &[], remover)
+}
+
+/// As `archived_handler`, over an active tree of `rows` and the temps
+/// `temps`.
+fn archived_handler_over(
+    rows: &[TreeRow],
+    team: &ArchivedTeam,
+    temps: &[AgentId],
+    remover: Arc<dyn SubtreeAgentRemover>,
+) -> SubtreeHandler {
+    handler(rows, Arc::new(RecordingEnder::default()), remover).with_archive(
+        Arc::clone(&team.archive) as Arc<dyn ArchiveStore>,
+        Arc::new(FixedTemps(temps.iter().copied().collect())),
+    )
 }
 
 #[test]
@@ -701,4 +723,67 @@ fn a_delete_that_fails_part_way_removes_the_teams_of_the_leads_it_deleted() {
         "the four members went, the lead stays"
     );
     assert!(!removed_for.contains(&team.lead));
+}
+
+/// The delete of the person checked the lead as archived, and a restore took
+/// the exclusion first: the lead and its members are active now, so the
+/// delete deletes nobody and the restored team stays whole.
+#[test]
+fn a_delete_of_a_lead_that_a_restore_made_active_is_refused_and_deletes_nothing() {
+    let team = archived_team();
+    let active_rows = [row(team.lead, None, Some(Role::Lead))]
+        .into_iter()
+        .chain(
+            team.members
+                .iter()
+                .map(|member| row(*member, Some(team.lead), Some(Role::Member))),
+        )
+        .collect::<Vec<_>>();
+    let restored = Arc::new(FixedArchive {
+        snapshot: ArchivedSnapshot::default(),
+        removed_for: Mutex::new(Vec::new()),
+    });
+    let remover = Arc::new(RecordingRemover::default());
+    let handler = handler(
+        &active_rows,
+        Arc::new(RecordingEnder::default()),
+        Arc::clone(&remover) as Arc<dyn SubtreeAgentRemover>,
+    )
+    .with_archive(
+        Arc::clone(&restored) as Arc<dyn ArchiveStore>,
+        Arc::new(FixedTemps(std::collections::HashSet::new())),
+    );
+
+    let error = handler
+        .delete_subtree(&request(team.lead, true, Some(4)))
+        .expect_err("the lead is active again");
+
+    assert_eq!(
+        error,
+        HierarchyApplicationError::Refused(format!(
+            "the agent {} is active; archive it first",
+            team.lead
+        ))
+    );
+    assert_eq!(remover.calls.order(), Vec::<AgentId>::new());
+    assert_eq!(*locked(&restored.removed_for), Vec::<AgentId>::new());
+}
+
+#[test]
+fn a_temp_deletes_without_an_archive() {
+    let team = archived_team();
+    let temp = AgentId::generate();
+    let remover = Arc::new(RecordingRemover::default());
+    let handler = archived_handler_over(
+        &[row(temp, None, None)],
+        &team,
+        &[temp],
+        Arc::clone(&remover) as Arc<dyn SubtreeAgentRemover>,
+    );
+
+    let deleted = handler
+        .delete_subtree(&request(temp, false, None))
+        .expect("a temp may be deleted");
+
+    assert_eq!(deleted.deleted, [temp]);
 }
