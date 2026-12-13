@@ -23,6 +23,7 @@ fn report(kind: HookEventKind) -> HookReport {
         kind,
         from_helper: false,
         session_title: None,
+        cli_session_id: None,
     }
 }
 

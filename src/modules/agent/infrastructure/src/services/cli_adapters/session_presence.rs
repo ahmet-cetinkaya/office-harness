@@ -14,6 +14,7 @@ use agent_application::common::interfaces::{Presence, PresenceQuery, SessionPres
 use agent_domain::services::program_stem;
 use serde_json::Value;
 
+use super::claude_config::claude_config_folder;
 use super::codex_sessions::{is_session_file, sessions_folder};
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
@@ -22,8 +23,6 @@ use crate::services::bounded_child::{
 /// How long one check may take.
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
 const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
-const CLAUDE_CONFIG_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
-const CLAUDE_FOLDER: &str = ".claude";
 const CLAUDE_PROJECTS_FOLDER: &str = "projects";
 /// `projects/<folder>/<id>.jsonl`: one folder below `projects`.
 const CLAUDE_DEPTH: usize = 1;
@@ -95,9 +94,8 @@ impl SessionPresence for CliSessionPresence {
 }
 
 fn check_claude(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {
-    let config = variable(query.environment, CLAUDE_CONFIG_VARIABLE)
-        .or_else(|| home_folder(query.environment).map(|home| home.join(CLAUDE_FOLDER)))
-        .ok_or_else(|| REASON_NO_HOME.to_owned())?;
+    let config =
+        claude_config_folder(query.environment).ok_or_else(|| REASON_NO_HOME.to_owned())?;
     let projects = config.join(CLAUDE_PROJECTS_FOLDER);
     let transcript = format!("{}.{TRANSCRIPT_EXTENSION}", query.cli_session_id);
     let found = files_under(&projects, CLAUDE_DEPTH, deadline)?
@@ -251,7 +249,7 @@ fn found_or(found: bool, reason: impl FnOnce() -> String) -> Result<(), String> 
     if found { Ok(()) } else { Err(reason()) }
 }
 
-fn variable(environment: &[(String, String)], name: &str) -> Option<PathBuf> {
+pub(super) fn variable(environment: &[(String, String)], name: &str) -> Option<PathBuf> {
     environment
         .iter()
         .find(|(key, value)| key == name && !value.is_empty())

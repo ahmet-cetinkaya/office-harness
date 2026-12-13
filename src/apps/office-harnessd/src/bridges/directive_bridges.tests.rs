@@ -865,6 +865,7 @@ fn readiness_after_reports(kinds: &[crate::server::HookEventKind]) -> Readiness 
                 kind: *kind,
                 from_helper: false,
                 session_title: None,
+                cli_session_id: None,
             },
             RunId(1),
         );

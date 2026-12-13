@@ -72,6 +72,30 @@ fn claude_finds_the_transcript_under_the_home_folder() {
 }
 
 #[test]
+fn claude_with_both_home_variables_follows_the_system_order_and_gemini_keeps_home_first() {
+    let home = root();
+    let profile = root();
+    let (claude_home, other) = if cfg!(windows) {
+        (profile.path(), home.path())
+    } else {
+        (home.path(), profile.path())
+    };
+    write(
+        &claude_home
+            .join(".claude/projects/-work/")
+            .join(format!("{SESSION_ID}.jsonl")),
+        "{}\n",
+    );
+    let both = environment(&[("HOME", home.path()), ("USERPROFILE", profile.path())]);
+
+    assert_eq!(check("claude", &[], &both), Presence::Present);
+    assert_ne!(claude_home, other);
+
+    gemini_chat(home.path(), &format!(r#"{{"sessionId":"{SESSION_ID}"}}"#));
+    assert_eq!(check("gemini", &[], &both), Presence::Present);
+}
+
+#[test]
 fn claude_prefers_the_config_folder_over_the_home_folder() {
     let root = root();
     let config = root.path().join("config");

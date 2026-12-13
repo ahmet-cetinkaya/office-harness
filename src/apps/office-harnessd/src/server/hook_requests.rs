@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use access_application::common::interfaces::HookSecretStore;
 use kernel::AgentId;
 use serde::Deserialize;
+use usage_domain::is_cli_session_id;
 
 /// The most reports of one session that the server takes in one second
 /// (0024/FR-009).
@@ -48,9 +49,10 @@ impl HookEventKind {
 
 /// What the server keeps of one report: the agent and the session it
 /// belongs to, the event kind, and whether a helper sub-agent of the CLI
-/// sent it (0024/FR-009, FR-023), and the session title of a prompt report,
-/// which the task name check compares and drops (0052 D11). Nothing else of
-/// the body survives.
+/// sent it (0024/FR-009, FR-023), the session title of a prompt report,
+/// which the task name check compares and drops (0052 D11), and, for a main
+/// report, the CLI's session id when it is a lowercase UUID (0054 D4).
+/// Nothing else of the body survives; a path in it never does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HookReport {
     pub agent_id: AgentId,
@@ -58,6 +60,7 @@ pub struct HookReport {
     pub kind: HookEventKind,
     pub from_helper: bool,
     pub session_title: Option<String>,
+    pub cli_session_id: Option<String>,
 }
 
 /// Takes the reports that passed the checks of the endpoint.
@@ -71,6 +74,17 @@ pub trait HookReportSink: Send + Sync {
 struct ReportBody {
     hook_event_name: Option<String>,
     agent_id: Option<serde_json::Value>,
+    session_id: Option<serde_json::Value>,
+}
+
+/// What `read_report_body` keeps of a body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportFacts {
+    pub kind: HookEventKind,
+    pub from_helper: bool,
+    /// Only a main report (no `agent_id`) gives an id, and only in the form
+    /// of `is_cli_session_id`; any other value is no id.
+    pub cli_session_id: Option<String>,
 }
 
 /// The one field of a prompt report that the task name check reads.
@@ -88,15 +102,25 @@ pub fn read_session_title(body: &[u8]) -> Option<String> {
         .session_title
 }
 
-/// The kind and the helper flag of a body, or `None` for a body that is not
-/// a report of a known kind. No error text is made, so nothing of the body
-/// can reach a log through it.
+/// The kept facts of a body, or `None` for a body that is not a report of a
+/// known kind. No error text is made, so nothing of the body can reach a log
+/// through it.
 #[must_use]
-pub fn read_report_body(body: &[u8]) -> Option<(HookEventKind, bool)> {
+pub fn read_report_body(body: &[u8]) -> Option<ReportFacts> {
     let body: ReportBody = serde_json::from_slice(body).ok()?;
     let kind = HookEventKind::from_cli_event(body.hook_event_name.as_deref()?)?;
     let from_helper = body.agent_id.is_some_and(|value| !value.is_null());
-    Some((kind, from_helper))
+    let cli_session_id = body
+        .session_id
+        .as_ref()
+        .and_then(serde_json::Value::as_str)
+        .filter(|id| !from_helper && is_cli_session_id(id))
+        .map(str::to_owned);
+    Some(ReportFacts {
+        kind,
+        from_helper,
+        cli_session_id,
+    })
 }
 
 struct Window {
@@ -172,7 +196,12 @@ impl HookGateway {
     /// Hands the body's report to the sink. A body with an unknown kind, or
     /// one that is not JSON, is no event.
     pub fn deliver(&self, agent_id: AgentId, session: &str, body: &[u8]) {
-        let Some((kind, from_helper)) = read_report_body(body) else {
+        let Some(ReportFacts {
+            kind,
+            from_helper,
+            cli_session_id,
+        }) = read_report_body(body)
+        else {
             return;
         };
         let session_title = (kind == HookEventKind::TurnStarted)
@@ -184,6 +213,7 @@ impl HookGateway {
             kind,
             from_helper,
             session_title,
+            cli_session_id,
         });
     }
 }

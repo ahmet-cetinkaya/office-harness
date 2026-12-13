@@ -5905,7 +5905,11 @@ version = "0.1.0"
 dependencies = [
  "jiff",
  "kernel",
+ "private-fs",
  "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
  "usage-application",
  "usage-domain",
 ]

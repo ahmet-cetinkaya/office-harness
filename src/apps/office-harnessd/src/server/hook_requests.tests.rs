@@ -19,23 +19,73 @@ fn each_cli_event_name_maps_to_one_kind_and_others_to_none() {
     assert_eq!(HookEventKind::from_cli_event(""), None);
 }
 
+const ID: &str = "0a1b2c3d-0000-4000-8000-000000000001";
+
+fn facts(kind: HookEventKind, from_helper: bool, id: Option<&str>) -> ReportFacts {
+    ReportFacts {
+        kind,
+        from_helper,
+        cli_session_id: id.map(str::to_owned),
+    }
+}
+
 #[test]
-fn a_body_keeps_only_its_kind_and_the_helper_flag() {
+fn a_body_keeps_only_its_kind_the_helper_flag_and_a_main_session_id() {
     let body =
         br#"{"hook_event_name":"Stop","prompt":"secret words","last_assistant_message":"x"}"#;
     assert_eq!(
         read_report_body(body),
-        Some((HookEventKind::TurnStopped, false))
+        Some(facts(HookEventKind::TurnStopped, false, None))
     );
     let helper = br#"{"hook_event_name":"PermissionRequest","agent_id":"a1"}"#;
     assert_eq!(
         read_report_body(helper),
-        Some((HookEventKind::PermissionAsked, true))
+        Some(facts(HookEventKind::PermissionAsked, true, None))
     );
     let null_agent = br#"{"hook_event_name":"Stop","agent_id":null}"#;
     assert_eq!(
         read_report_body(null_agent),
-        Some((HookEventKind::TurnStopped, false))
+        Some(facts(HookEventKind::TurnStopped, false, None))
+    );
+}
+
+#[test]
+fn a_main_report_keeps_its_session_id_in_the_uuid_form_only() {
+    let main = format!(
+        r#"{{"hook_event_name":"Stop","session_id":"{ID}","transcript_path":"/x/{ID}.jsonl"}}"#
+    );
+    let kept = read_report_body(main.as_bytes()).expect("report");
+    assert_eq!(kept.cli_session_id.as_deref(), Some(ID));
+    assert!(!format!("{kept:?}").contains("transcript"));
+
+    let null_agent = format!(r#"{{"hook_event_name":"Stop","agent_id":null,"session_id":"{ID}"}}"#);
+    assert_eq!(
+        read_report_body(null_agent.as_bytes()),
+        Some(facts(HookEventKind::TurnStopped, false, Some(ID)))
+    );
+    let helper = format!(r#"{{"hook_event_name":"Stop","agent_id":"a1","session_id":"{ID}"}}"#);
+    assert_eq!(
+        read_report_body(helper.as_bytes()),
+        Some(facts(HookEventKind::TurnStopped, true, None))
+    );
+    for forged in [
+        "../../etc/passwd",
+        "a/b",
+        "0A1B2C3D-0000-4000-8000-000000000001",
+        "0a1b2c3d-0000-4000-8000-0000000000..",
+        "",
+    ] {
+        let body = format!(r#"{{"hook_event_name":"Stop","session_id":"{forged}"}}"#);
+        assert_eq!(
+            read_report_body(body.as_bytes()),
+            Some(facts(HookEventKind::TurnStopped, false, None)),
+            "{forged:?}"
+        );
+    }
+    let number = br#"{"hook_event_name":"Stop","session_id":7}"#;
+    assert_eq!(
+        read_report_body(number),
+        Some(facts(HookEventKind::TurnStopped, false, None))
     );
 }
 

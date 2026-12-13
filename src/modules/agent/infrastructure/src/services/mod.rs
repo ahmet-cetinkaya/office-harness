@@ -22,6 +22,7 @@ mod status_command;
 
 pub use cli_adapters::{
     AttributionTiming, CliAdapterRegistry, CliSessionPresence, CliSessionTitler,
+    claude_config_folder, claude_config_folder_in, plan_key_folder,
 };
 pub use git_runner::{GitRunner, LazyGitRunner};
 pub use git_worktrees::GitWorktrees;
