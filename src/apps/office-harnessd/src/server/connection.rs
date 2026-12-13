@@ -15,6 +15,7 @@ use super::handshake::{Authenticated, HandshakeFailure, authenticate};
 use super::hierarchy_requests::HierarchyGateway;
 use super::hold_requests::HoldGateway;
 use super::notification_requests::NotificationGateway;
+use super::office_backup_requests::OfficeBackupGateway;
 use super::restart_signal::RESTART_REQUEST;
 use super::resume_requests::ResumeGateway;
 use super::schedule_requests::ScheduleGateway;
@@ -330,6 +331,13 @@ async fn answer_request(
                 responses.clone(),
                 async move { waiting.handle(request).await },
             );
+            return Ok(());
+        }
+        Some(request) if OfficeBackupGateway::accepts(&request.kind) => {
+            let office_backup = state.office_backup.clone();
+            spawn_answer(responses.clone(), async move {
+                office_backup.handle(request).await
+            });
             return Ok(());
         }
         Some(request) if TemplateGateway::accepts(&request.kind) => {

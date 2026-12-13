@@ -36,6 +36,15 @@ fn a_slot_holds_its_value_until_the_lifetime_is_over() {
 }
 
 #[test]
+fn a_value_is_changed_in_place_under_its_id_only() {
+    let mut holder = SlotHolder::new(FakeClock::new(), "slot");
+    let id = holder.put(7);
+    *holder.get_mut(&id).unwrap() += 1;
+    assert_eq!(holder.get(&id), Some(&8));
+    assert!(holder.get_mut("other").is_none());
+}
+
+#[test]
 fn a_slot_ends_after_the_lifetime() {
     let clock = FakeClock::new();
     let mut holder = SlotHolder::new(clock.clone(), "slot");

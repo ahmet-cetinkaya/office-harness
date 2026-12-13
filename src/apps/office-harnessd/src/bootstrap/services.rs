@@ -38,10 +38,10 @@ use template_infrastructure::persistence::{
 
 use super::start_maintenance::clear_freed_text;
 use super::{
-    AccessServices, AgentServices, BoardServices, HierarchyServices, LoginSetup,
+    AccessServices, AgentServices, BackupServices, BoardServices, HierarchyServices, LoginSetup,
     NotificationServices, ScheduleServices, SecretServices, ServerLog, StartupError, StorageAlerts,
     TemplateServices, TerminalServices, build_access_services, build_agent_services,
-    build_board_services, build_hierarchy_services, build_notification_services,
+    build_backup_services, build_board_services, build_hierarchy_services, build_notification_services,
     build_schedule_services, build_secret_services, build_template_services,
     build_terminal_services, open_database, refuse_memory_dumps, run_migrations,
 };
@@ -71,6 +71,7 @@ pub struct Services {
     pub template: TemplateServices,
     pub schedule: ScheduleServices,
     pub board: BoardServices,
+    pub backup: BackupServices,
     pub secret: SecretServices,
     /// Writes the notification rows; the hold notifier shares it with the
     /// status stream (0007 D7).
@@ -334,6 +335,14 @@ pub fn start_with(
         Arc::new(ProjectRepository::new(connection.clone())),
     );
     let board = build_board_services(connection.handle(), Arc::new(board_directory));
+    let backup = build_backup_services(
+        &connection,
+        Arc::clone(&hierarchy.holds),
+        Arc::clone(&template.templates),
+        agent.record_action.clone(),
+        &events,
+        &storage_alerts,
+    );
     let services = Services {
         machine,
         agents,
@@ -350,6 +359,7 @@ pub fn start_with(
         schedule,
         board,
         secret,
+        backup,
         notification_bridge,
         needs_you_bridge,
         agent_bridge_store,

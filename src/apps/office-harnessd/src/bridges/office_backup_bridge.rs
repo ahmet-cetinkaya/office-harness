@@ -34,7 +34,7 @@ use super::office_import_plan::ImportPlan;
 
 /// The result text of a refused import and the reason name that goes with
 /// it; neither holds a value of the file (FR-008).
-const REFUSED_RESULT: &str = "refused";
+pub(super) const REFUSED_RESULT: &str = "refused";
 const REASON_OFFICE_NOT_EMPTY: &str = "office_not_empty";
 
 /// What an import changed, for the clients that show it.
@@ -251,7 +251,7 @@ fn record_import(
     Ok(entries)
 }
 
-fn import_record(result: ActionResult, detail: String, now_ms: i64) -> ActionRecord {
+pub(super) fn import_record(result: ActionResult, detail: String, now_ms: i64) -> ActionRecord {
     ActionRecord {
         actor: Actor::User,
         target_agent_id: None,
@@ -280,7 +280,7 @@ fn append(connection: &Connection, record: &ActionRecord) -> Result<ActionEntry,
 }
 
 /// The number of records of each kind, never a command or a value (FR-008).
-fn counts_detail(counts: &Counts) -> String {
+pub(super) fn counts_detail(counts: &Counts) -> String {
     format!(
         "projects {}, agents {}, teams {}, templates {}, schedules {}, cards {}, tasks {}, task sessions {}",
         counts.projects,

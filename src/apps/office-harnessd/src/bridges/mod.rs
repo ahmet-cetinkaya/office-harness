@@ -22,6 +22,7 @@ mod notification_bridge;
 #[cfg(test)]
 mod office_backup_fixtures;
 mod office_backup_bridge;
+mod office_backup_journal;
 mod office_backup_rules_bridge;
 mod office_import_plan;
 mod person_input;
@@ -89,6 +90,7 @@ pub use notification_bridge::NotificationBridge;
 pub use office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,
 };
+pub use office_backup_journal::OfficeBackupJournal;
 pub use office_backup_rules_bridge::OfficeRulesBridge;
 pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput};
 pub use person_refusal_journal::PersonRefusalJournal;

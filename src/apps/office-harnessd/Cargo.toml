@@ -16,6 +16,8 @@ agent-infrastructure = { path = "../../modules/agent/infrastructure" }
 agent-presentation = { path = "../../modules/agent/presentation" }
 backup-application = { path = "../../modules/backup/application" }
 backup-domain = { path = "../../modules/backup/domain" }
+backup-infrastructure = { path = "../../modules/backup/infrastructure" }
+backup-presentation = { path = "../../modules/backup/presentation" }
 hierarchy-application = { path = "../../modules/hierarchy/application" }
 hierarchy-domain = { path = "../../modules/hierarchy/domain" }
 hierarchy-infrastructure = { path = "../../modules/hierarchy/infrastructure" }
@@ -75,6 +77,7 @@ wire = { path = "../../shared/wire" }
 nix = { workspace = true, features = ["resource", "process"] }
 
 [dev-dependencies]
+base64.workspace = true
 tempfile.workspace = true
 tower.workspace = true
 

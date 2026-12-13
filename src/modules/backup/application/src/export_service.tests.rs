@@ -39,6 +39,10 @@ impl BackupRecorder for CountingRecorder {
         self.recorded.lock().unwrap().push(counts.clone());
         Ok(())
     }
+
+    fn record_import_refused(&self, _reason: &str) -> Result<(), BackupError> {
+        unreachable!("an export never records a refused import")
+    }
 }
 
 struct Fixture {

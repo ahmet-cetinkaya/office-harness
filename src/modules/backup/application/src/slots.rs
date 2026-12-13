@@ -62,6 +62,15 @@ impl<T> SlotHolder<T> {
             .map(|slot| &slot.value)
     }
 
+    /// The value under `id` to change in place, with the same rules as `get`.
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut T> {
+        self.end_when_expired();
+        self.slot
+            .as_mut()
+            .filter(|slot| slot.id == id)
+            .map(|slot| &mut slot.value)
+    }
+
     /// Puts `value` in place of the slot's value when `id` is its id, and
     /// keeps the time the slot began. Answers whether it did.
     pub fn replace(&mut self, id: &str, value: T) -> bool {

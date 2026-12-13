@@ -69,4 +69,12 @@ pub trait BackupRecorder: Send + Sync {
     /// # Errors
     /// `Storage` when the entry cannot be written.
     fn record_export(&self, counts: &Counts) -> Result<(), BackupError>;
+
+    /// One `import` entry with the result `refused` and the reason's name,
+    /// for a file that the preview refused (FR-008). The reason never holds a
+    /// value of the file.
+    ///
+    /// # Errors
+    /// `Storage` when the entry cannot be written.
+    fn record_import_refused(&self, reason: &str) -> Result<(), BackupError>;
 }

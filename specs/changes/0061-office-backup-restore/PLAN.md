@@ -316,3 +316,4 @@ T1 first. T2 after T1. T3, T4, T5, T6, T7 after T2 and run in parallel (they wri
 - DV-4: 0060 dropped by owner; the D18 coverage lines for the compaction tables and ledger removed (T1).
 - DV-5: 0065 dropped by owner; the D18 coverage lines for the plan reading tables and the `plan_near_level` setting key of OD-17 removed (T1, T8).
 - DV-6: 0067 dropped by owner; nothing of it was in this plan, so nothing changed.
+- DV-7 (D17, T10): after an import the server publishes `hierarchy.changed`, `hold.changed`, `template.changed`, `action.recorded`, and `office.replaced`, but not `schedule.changed` or `board.card_changed`, because those events carry one record each and an import changes many; every client reloads schedules and cards on `office.replaced`.

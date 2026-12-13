@@ -213,13 +213,62 @@ async fn every_entry_of_a_started_servers_data_folder_is_in_the_manifest() {
     assert!(gaps.is_empty(), "{gaps:#?}");
 }
 
-#[test]
-fn the_carried_lines_equal_the_snapshot_of_format_version_one() {
-    let snapshot = fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../modules/backup/domain/tests/fixtures/carried-v1.txt"
-    ))
-    .expect("the snapshot of version 1");
+/// The snapshot of the carried lines for one format version. A change to the
+/// carried lines needs a new `FORMAT_VERSION` and its own snapshot, so a
+/// file of the old version never reads as the new one.
+fn snapshot_of(version: u32) -> Vec<String> {
+    let path = format!(
+        "{}/../../modules/backup/domain/tests/fixtures/carried-v{version}.txt",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    fs::read_to_string(&path)
+        .unwrap_or_else(|_| {
+            panic!("the carried lines of format version {version} have no snapshot")
+        })
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
 
-    assert_eq!(carried_lines(), snapshot.lines().collect::<Vec<_>>());
+fn lines_changed_without_a_new_version(lines: &[String], snapshot: &[String]) -> Vec<String> {
+    let added = lines
+        .iter()
+        .filter(|line| !snapshot.contains(line))
+        .map(|line| format!("carried line added or changed: {line}"));
+    let removed = snapshot
+        .iter()
+        .filter(|line| !lines.contains(line))
+        .map(|line| format!("carried line removed or changed: {line}"));
+    added.chain(removed).collect()
+}
+
+#[test]
+fn the_carried_lines_equal_the_snapshot_of_the_current_format_version() {
+    let gaps = lines_changed_without_a_new_version(
+        &carried_lines(),
+        &snapshot_of(backup_domain::FORMAT_VERSION),
+    );
+
+    assert!(
+        gaps.is_empty(),
+        "change FORMAT_VERSION and add its snapshot: {gaps:#?}"
+    );
+}
+
+#[test]
+fn a_changed_carried_line_with_the_same_format_version_fails() {
+    let snapshot = snapshot_of(backup_domain::FORMAT_VERSION);
+    let mut lines = carried_lines();
+    lines.push("column agent_agents.extra".to_owned());
+    lines.retain(|line| line != "column agent_agents.name");
+
+    let gaps = lines_changed_without_a_new_version(&lines, &snapshot);
+
+    assert_eq!(
+        gaps,
+        [
+            "carried line added or changed: column agent_agents.extra",
+            "carried line removed or changed: column agent_agents.name",
+        ]
+    );
 }
