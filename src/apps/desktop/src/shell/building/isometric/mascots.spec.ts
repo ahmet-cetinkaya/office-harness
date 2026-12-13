@@ -13,6 +13,7 @@ import { INK } from "../../assets/characters/eye-shapes";
 import {
   boxCorners,
   characterBoxAt,
+  liftToWorld,
   project,
   type ScreenPoint,
 } from "./isometric-layout";
@@ -21,6 +22,7 @@ import {
   BLOCKY_CREATURE_COLOR,
   CLOUD_COLORS,
   MASCOT_COLORS,
+  PI_BLOCK_COLORS,
   ROBOT_COLORS,
   TILE_COLORS,
 } from "./art/mascot-colors";
@@ -29,7 +31,11 @@ import {
   isSeeThroughWhenFaded,
   mascotGeometry,
   partMakersOf,
+  PI_CELLS,
+  piCellBox,
+  type PiCell,
 } from "./mascots";
+import { CSS_PX_PER_ART_UNIT } from "./character-atlas";
 import { shadeOf } from "./scene";
 
 const ART_FOLDER = join(import.meta.dir, "../../assets/characters");
@@ -42,18 +48,26 @@ const SHOWN_KINDS: readonly ArtKind[] = [
   "codex",
   "gemini",
   "opencode",
+  "pi",
   "general",
 ];
 const ON_SCREEN_SLACK = 0.5;
 const FACE_DEPTH_DIGITS = 6;
 /** The provider mascots with a dark face, where the eyes are drawn light. */
 const DARK_FACED_KINDS: readonly ArtKind[] = ["opencode", "general"];
+const PI_GRID_SIZE = 4;
+/** Where a mascot stands in its art, as in `mascots.ts`. */
+const STAND_POINT = { x: 32, y: 46 };
+/** A triangle is on the face of the mascot when all its corners are this near z = 0. */
+const FRONT_TOLERANCE = 1e-6;
+const TRIANGLE_VERTICES = 3;
 /** A color that each shown mascot has, from the look that the owner chose (A15). */
 const LOOK_COLORS: Record<string, string> = {
   claude: BLOCKY_CREATURE_COLOR,
   codex: CLOUD_COLORS[0],
   gemini: ARCH_COLOR_ROWS[0][0],
   opencode: TILE_COLORS.tile[0],
+  pi: PI_BLOCK_COLORS.coral,
   general: ROBOT_COLORS.head,
 };
 /** Gradients are sampled at vertices, so a look color is matched within this much of each channel sum. */
@@ -97,6 +111,38 @@ function firstColorOf(geometry: BufferGeometry): Color {
   return new Color(colors.getX(0), colors.getY(0), colors.getZ(0));
 }
 
+/** The colors of the front triangles whose middle lies in the art box of `cell`, as hex texts. */
+function frontColorsIn(geometry: BufferGeometry, cell: PiCell): Set<string> {
+  const { x, y, width, height } = piCellBox(cell);
+  const positions = geometry.getAttribute("position");
+  const colors = geometry.getAttribute("color");
+  const found = new Set<string>();
+  for (let first = 0; first < positions.count; first += TRIANGLE_VERTICES) {
+    const corners = Array.from({ length: TRIANGLE_VERTICES }, (_, step) =>
+      new Vector3().fromBufferAttribute(positions, first + step),
+    );
+    const isFront = corners.every(
+      (corner) => Math.abs(corner.z) < FRONT_TOLERANCE,
+    );
+    const middle = corners
+      .reduce((sum, corner) => sum.add(corner), new Vector3())
+      .divideScalar(TRIANGLE_VERTICES);
+    const artX = middle.x / CSS_PX_PER_ART_UNIT + STAND_POINT.x;
+    const artY = STAND_POINT.y - middle.y / liftToWorld(CSS_PX_PER_ART_UNIT);
+    const isInside =
+      artX > x && artX < x + width && artY > y && artY < y + height;
+    if (!isFront || !isInside) continue;
+    found.add(
+      new Color(
+        colors.getX(first),
+        colors.getY(first),
+        colors.getZ(first),
+      ).getHexString(),
+    );
+  }
+  return found;
+}
+
 /** The vertices and colors of a geometry, as one text to compare shapes by. */
 function signatureOf(geometry: BufferGeometry): string {
   const positions = geometry.getAttribute("position");
@@ -118,7 +164,7 @@ describe("the kind mascots (0051/FR-009, D19)", () => {
     }
   });
 
-  test("the five kinds of SC-012 show five different mascots", () => {
+  test("the six kinds of SC-007 show six different mascots", () => {
     const signatures = SHOWN_KINDS.map((kind) => {
       const geometry = mascotGeometry(kind, false);
       const signature = signatureOf(geometry);
@@ -247,6 +293,64 @@ describe("the kind mascots (0051/FR-009, D19)", () => {
     ]);
     expect(signatureOf(fallen)).toBe(signatureOf(general));
     for (const geometry of [general, fallen]) geometry.dispose();
+  });
+
+  test("the pi mascot has the cells of each color of the 4 by 4 grid, and no other cell (0053/A7)", () => {
+    const geometry = mascotGeometry("pi", false);
+    const expected = new Map<string, string>(
+      PI_CELLS.flatMap(({ color, cells }) =>
+        cells.map((cell): [string, string] => [
+          `${cell.row},${cell.column}`,
+          new Color(color).getHexString(),
+        ]),
+      ),
+    );
+    expect(expected.size).toBe(10);
+    for (let row = 0; row < PI_GRID_SIZE; row += 1) {
+      for (let column = 0; column < PI_GRID_SIZE; column += 1) {
+        const colors = [...frontColorsIn(geometry, { row, column })];
+        const color = expected.get(`${row},${column}`);
+        expect(colors).toEqual(color === undefined ? [] : [color]);
+      }
+    }
+    geometry.dispose();
+  });
+
+  test("the pi cells are the coral, blue, and yellow of the owner's look at the places of D13", () => {
+    const places = PI_CELLS.map(({ color, cells }) => [
+      color,
+      cells.map(({ row, column }) => `${row}${column}`).sort(),
+    ]);
+    expect(places).toEqual([
+      [PI_BLOCK_COLORS.coral, ["00", "01", "02", "12"]],
+      [PI_BLOCK_COLORS.blue, ["10", "20", "21", "30"]],
+      [PI_BLOCK_COLORS.yellow, ["23", "33"]],
+    ]);
+  });
+
+  test("every kind, the pi kind too, falls back to its kind mascot, then to the general mascot (FR-009, OD-7)", () => {
+    const failing = () => {
+      throw new Error("no model");
+    };
+    const general = mascotGeometry("general", false);
+    for (const kind of SHOWN_KINDS.filter((kind) => kind !== "general")) {
+      const kindMascot = mascotGeometry(kind, false, [partMakersOf(kind)[1]]);
+      const fallenToKind = mascotGeometry(kind, false, [
+        failing,
+        ...partMakersOf(kind).slice(1),
+      ]);
+      const fallenToGeneral = mascotGeometry(kind, false, [
+        failing,
+        failing,
+        ...partMakersOf(kind).slice(2),
+      ]);
+      expect(signatureOf(fallenToKind)).toBe(signatureOf(kindMascot));
+      expect(signatureOf(fallenToGeneral)).toBe(signatureOf(general));
+      for (const geometry of [kindMascot, fallenToKind, fallenToGeneral]) {
+        geometry.dispose();
+      }
+    }
+    general.dispose();
   });
 
   test("a mascot that no way can make is an error", () => {

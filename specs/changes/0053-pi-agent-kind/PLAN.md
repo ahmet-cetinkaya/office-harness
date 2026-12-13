@@ -269,3 +269,7 @@ Reverting the PR is enough. There is no migration (D14) and no new stored data: 
 | PB-4 | T9, T10 | other kinds' art unchanged (snapshot of their SVG and mascot parts) |
 | PB-5 | T7 | queue, holds, and screen checks unchanged; reports only add holds |
 | PB-6 | T2, T9 | `pip`, `pi-agent`, `npx` keep their kind |
+
+## Deviations
+
+- **DV-1 (T10, D13).** The eyes of the Pi mascot do not sit on the front of the top bar. Every mascot draws its eyes in one shared eye box (`EYES_BOX`, art rows 21 to 33), and a 4 by 4 grid of square cells that stands on the floor (art row 46) has its top bar at art rows 6 to 16. The eyes show on the front of the mascot over grid rows 1 and 2, as for the other kinds. Moving them onto the bar needs a per-kind eye box in the character atlas, which is outside T10's files.

@@ -14,6 +14,7 @@ export const MASCOT_COLORS: Record<ArtKind, { body: string; feature: string }> =
     codex: { body: "#d8b24a", feature: "#5b4a22" },
     gemini: { body: "#cc5f55", feature: "#cc5f55" },
     opencode: { body: "#b4bcc8", feature: "#8c95a4" },
+    pi: { body: "#7fae8f", feature: "#5b8a6c" },
     general: { body: "#a8795a", feature: INK },
     placeholder: { body: "#9a9aa2", feature: INK },
   };
@@ -60,6 +61,17 @@ export const TILE_COLORS = {
   frame: ["#fdfdfd", "#b5b5b5"],
   screenTop: "#0a0a0a",
   screenBottom: "#4d4c49",
+} as const;
+
+/**
+ * The three colors of the look-alike of the pi kind, taken from the reference
+ * look the owner chose (0053/A7): the top bar and right leg, the left leg with
+ * its step, and the short right stroke.
+ */
+export const PI_BLOCK_COLORS = {
+  coral: "#f09082",
+  blue: "#4d9abf",
+  yellow: "#f1be58",
 } as const;
 
 /** The gray that an opaque faded mascot is washed toward. */

@@ -27,6 +27,7 @@ import {
   CLOUD_COLORS,
   FADED_WASH_COLOR,
   MASCOT_COLORS,
+  PI_BLOCK_COLORS,
   ROBOT_COLORS,
   TILE_COLORS,
 } from "./art/mascot-colors";
@@ -594,6 +595,71 @@ function robotHead(): ColoredPart[] {
   ];
 }
 
+/** The look-alike of the pi kind is a grid of this many cells on a side. */
+const PI_GRID_SIZE = 4;
+const PI_CELL_SIZE = 10;
+/** The grid is as wide as it is tall, centered on the middle of the art and standing on the floor. */
+const PI_GRID_LEFT = STAND_POINT.x - (PI_GRID_SIZE * PI_CELL_SIZE) / 2;
+const PI_GRID_TOP = STAND_POINT.y - PI_GRID_SIZE * PI_CELL_SIZE;
+
+/** A cell of the grid, counted from the top left. */
+export interface PiCell {
+  row: number;
+  column: number;
+}
+
+/** The cells of each color of the look-alike of the pi kind (0053/A7). */
+export const PI_CELLS: readonly { color: string; cells: readonly PiCell[] }[] =
+  [
+    {
+      color: PI_BLOCK_COLORS.coral,
+      cells: [
+        { row: 0, column: 0 },
+        { row: 0, column: 1 },
+        { row: 0, column: 2 },
+        { row: 1, column: 2 },
+      ],
+    },
+    {
+      color: PI_BLOCK_COLORS.blue,
+      cells: [
+        { row: 1, column: 0 },
+        { row: 2, column: 0 },
+        { row: 3, column: 0 },
+        { row: 2, column: 1 },
+      ],
+    },
+    {
+      color: PI_BLOCK_COLORS.yellow,
+      cells: [
+        { row: 2, column: 3 },
+        { row: 3, column: 3 },
+      ],
+    },
+  ];
+
+/** The box of `cell` in the art, in art units. */
+export function piCellBox({ row, column }: PiCell): ArtBox {
+  return {
+    x: PI_GRID_LEFT + column * PI_CELL_SIZE,
+    y: PI_GRID_TOP + row * PI_CELL_SIZE,
+    width: PI_CELL_SIZE,
+    height: PI_CELL_SIZE,
+  };
+}
+
+/**
+ * The provider mascot of the pi kind: square blocks, each as deep as it is
+ * wide, that form the pi shape of the reference look in its three colors.
+ * The eye panel stands where the art of every kind puts it, on the front.
+ */
+function piBlocks(): ColoredPart[] {
+  const depth = worldLength(PI_CELL_SIZE);
+  return PI_CELLS.flatMap(({ color, cells }) =>
+    cells.map((cell) => plate(piCellBox(cell), 0, depth, color)),
+  );
+}
+
 /** A mascot in a chosen look: its parts, and the ink of the eyes that suits its face. */
 interface ChosenMascot {
   parts: () => ColoredPart[];
@@ -611,6 +677,7 @@ const CHOSEN_MASCOTS: Partial<Record<ArtKind, ChosenMascot>> = {
   codex: { parts: cloud, eyeInk: "dark" },
   gemini: { parts: arch, eyeInk: "dark" },
   opencode: { parts: framedTile, eyeInk: "light", isOpaqueWhenFaded: true },
+  pi: { parts: piBlocks, eyeInk: "dark" },
   general: { parts: robotHead, eyeInk: "light" },
 };
 
@@ -645,6 +712,8 @@ function featureOf(kind: ArtKind): ColoredPart[] {
         ball({ x: 15, y: 28 }, 4, feature),
         ball({ x: 49, y: 28 }, 4, feature),
       ];
+    case "pi":
+      return [ball({ x: 32, y: 8 }, 4.5, feature)];
     case "general":
       return [
         rod({ x: 32, y: 12 }, { x: 31, y: 8 }, feature),
