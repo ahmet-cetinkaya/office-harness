@@ -201,7 +201,7 @@ Done when: the living specs read as the spec says, a word diff of each MODIFIED 
 ## Rollback
 
 - Before PR 1 merges: drop the branch; nothing outside it changed.
-- Back to a build before 0054: harmless. That build does not know the `usage_schema_version` ledger and leaves the `usage_` tables untouched; the office settings file is written per session, so the next session of the older build has no `statusLine` and no helper; an upgrade again finds the history as it was.
+- Back to a build before 0054: harmless. That build does not know the `usage_schema_version` ledger and leaves the `usage_` tables untouched; the office settings file is written per session, so the next session of the older build has no `statusLine` and no helper; an upgrade again finds the history as it was. One row does not heal: an agent deleted while the older build runs keeps its `usage_agent_plans` row, which retention never removes, so `agent_plans` names a plan for an agent that no longer exists; a reader of `agent_plans` (0065) checks that the agent exists.
 - Back from a build with 0065 to a 0054 build: the usage ledger is ahead of the 0054 scripts, so the server stops at start with `DatabaseTooNew`, as for every module (scripts are forward only). The way back is the newer build; T10 states this in `docs/ARCHITECTURE.md`.
 - macOS or Windows switched on in a later PR and found wrong: revert that one-line PR; the system shows `status_line_off_on_system` again.
 
@@ -222,7 +222,7 @@ Done when: the living specs read as the spec says, a word diff of each MODIFIED 
 | SC-003 | T5, T10 | helper tests; QA |
 | SC-004 | T4, T8, T10 | marker tests; QA with outbound capture |
 | SC-005 | T2, T7, T10 | restart host test; QA |
-| SC-006 | T3, T6, T8 | link and forged report host tests |
+| SC-006 | T3, T6, T8 | (a) no open at a reported path: the T6 reader spy test `a_report_that_names_a_path_never_opens_it` (every read request names only the session's configuration folder and a lowercase-UUID id, never a reported `transcript_path` or a path-like id) and the T3 refusal tests; (b) the T8 host tests of links and forged reports (0 counted from a named file) |
 | SC-007 | T4, T6, T8 | end time read test; continued session and resume-before-final-read host tests |
 | SC-008 | T9 | keyboard e2e |
 | PB-1 | T5, T10 | helper posts only to 127.0.0.1; QA outbound capture |

@@ -58,7 +58,7 @@ pub enum NoReading { /* one variant per code */ }
 
 pub struct SessionUsage {
     pub agent_id: AgentId,
-    pub session_id: SessionId,         // office session
+    pub session_id: String,            // office session id as text: the module does not know the agent module's id type
     pub plan: Option<PlanKey>,
     pub started_at: Timestamp,
     pub counted: u64,
@@ -66,6 +66,9 @@ pub struct SessionUsage {
     pub state: ReadingState,
     pub read_at: Option<Timestamp>,    // time of the last good read
     pub context: ContextReading,
+    /// Set when the newest status line answer had a form the office does not
+    /// know, so `context` still shows the last good share.
+    pub context_reason: Option<NoReading>,
 }
 
 pub enum ContextReading {
@@ -90,10 +93,10 @@ pub struct StatusLineData {
 pub enum Field<T> { Absent, Value(T), UnknownForm }
 
 pub enum UsageChange {
-    Calls { agent_id: AgentId, session_id: SessionId, calls: Vec<CountedCall> },
-    State { agent_id: AgentId, session_id: SessionId, state: ReadingState },
-    StatusLine { agent_id: AgentId, session_id: SessionId, plan: Option<PlanKey>, data: StatusLineData, received_at: Timestamp },
-    SessionEnded { agent_id: AgentId, session_id: SessionId },
+    Calls { agent_id: AgentId, session_id: String, calls: Vec<CountedCall> },
+    State { agent_id: AgentId, session_id: String, state: ReadingState },
+    StatusLine { agent_id: AgentId, session_id: String, plan: Option<PlanKey>, data: StatusLineData, received_at: Timestamp },
+    SessionEnded { agent_id: AgentId, session_id: String },
 }
 
 pub trait UsageListener: Send + Sync {
