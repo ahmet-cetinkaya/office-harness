@@ -200,6 +200,29 @@ fn a_route_that_never_answers_adds_at_most_the_budget() {
 }
 
 #[test]
+fn the_output_ends_with_the_persons_output_while_the_post_still_waits() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("address").port();
+    let mut child = helper(port, Some("printf line")).spawn().expect("helper");
+    drop(child.stdin.take());
+    let mut output = Vec::new();
+
+    child
+        .stdout
+        .take()
+        .expect("stdout")
+        .read_to_end(&mut output)
+        .expect("the output ends");
+
+    assert_eq!(output, b"line");
+    assert!(
+        child.try_wait().expect("state").is_none(),
+        "the helper still waits for the post"
+    );
+    child.wait().expect("the helper ends");
+}
+
+#[test]
 fn a_server_that_is_down_makes_the_helper_silent_and_changes_nothing() {
     let output = run(
         helper(closed_port(), Some("printf line; exit 2")),
@@ -362,7 +385,37 @@ mod cleanup {
     }
 
     #[test]
-    fn a_closed_helper_output_ends_the_process_group_of_the_command() {
+    fn a_sigterm_to_the_helper_reaches_the_command_as_sigterm() {
+        let route = route();
+        let folder = tempfile::tempdir().expect("folder");
+        let script = format!(
+            "trap 'echo term > {pids}/trapped; exit 0' TERM; echo $$ > {pids}/shell; \
+             while :; do sleep 0.1; done",
+            pids = folder.path().display()
+        );
+        let mut child = helper(route.port, Some(&script)).spawn().expect("helper");
+        drop(child.stdin.take());
+        let shell = pid_of(folder.path(), "shell");
+
+        let status = Command::new("kill")
+            .args(["-TERM", &child.id().to_string()])
+            .status()
+            .expect("kill");
+        assert!(status.success());
+        child.wait().expect("the helper ends");
+
+        wait_until_dead(shell, "the command");
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("trapped")).ok(),
+            Some("term\n".to_owned()),
+            "the command could clean up on SIGTERM"
+        );
+    }
+
+    /// As under the CLI alone: the command's next write fails and ends it; a
+    /// process of its group that writes nothing keeps running.
+    #[test]
+    fn a_closed_helper_output_ends_the_writing_command_and_the_helper() {
         let route = route();
         let folder = tempfile::tempdir().expect("folder");
         let mut child = start(&route, folder.path());
@@ -376,6 +429,13 @@ mod cleanup {
         child.wait().expect("the helper ends");
 
         wait_until_dead(shell, "the command");
-        wait_until_dead(background, "its background process");
+        let stays = is_alive(background);
+        let _ = Command::new("kill")
+            .args(["-KILL", &background.to_string()])
+            .status();
+        assert!(
+            stays,
+            "the silent background process is left as the CLI leaves it"
+        );
     }
 }

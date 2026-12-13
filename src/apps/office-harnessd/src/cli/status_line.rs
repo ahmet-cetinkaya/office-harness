@@ -29,9 +29,6 @@ pub const STATUS_LINE: &str = "status-line";
 const MAX_INPUT_BYTES: u64 = 1024 * 1024;
 /// The whole time of the post, so the helper adds at most this to the line.
 const POST_BUDGET: Duration = Duration::from_millis(500);
-/// How long a pipe may stay open after the person's command exited: a
-/// leftover process of its group holds it, and the group is ended.
-const OUTPUT_DRAIN: Duration = Duration::from_millis(500);
 const COPY_CHUNK_BYTES: usize = 8 * 1024;
 const POST_ANSWER_LIMIT: u64 = 1024;
 const FAILURE_EXIT_CODE: u8 = 1;
@@ -138,18 +135,17 @@ async fn send_post(port: u16, session: &str, secret: &str, body: &[u8]) -> std::
     Ok(())
 }
 
-/// How the person's command and its output relay ended.
-enum Relay {
-    Exited(ExitStatus),
-    /// The helper's own output failed, or the child could not be waited for.
-    Failed,
-}
-
 /// Runs the person's command in its own process group with the CLI's
 /// environment and working folder, copies its standard output unchanged, drops
-/// its standard error, and returns its exit code. A signal that asks the
-/// helper to end, and a failed write to its output, end the child's group.
+/// its standard error, and returns its exit code. The command ends the way it
+/// would under the CLI alone: a signal that asks the helper to end goes on to
+/// the command's group as the same signal, and a failed write to the helper's
+/// output closes the command's pipe, so its next write fails. The helper
+/// waits for the command and for the end of its output.
 async fn run_person_command(command: &str, input: Vec<u8>) -> u8 {
+    // Installed before the spawn, so no end signal comes before the helper
+    // can pass it on.
+    let mut end_signals = EndSignals::install();
     let Some(mut child) = spawn_shell(command) else {
         return FAILURE_EXIT_CODE;
     };
@@ -162,17 +158,23 @@ async fn run_person_command(command: &str, input: Vec<u8>) -> u8 {
     tokio::spawn(async move {
         let _ = stdin.write_all(&input).await;
     });
-    let relay = tokio::select! {
-        relay = relay_output(&mut child, stdout, pid) => relay,
-        () = wait_for_end_signal() => Relay::Failed,
-    };
-    match relay {
-        Relay::Exited(status) => exit_code(status),
-        Relay::Failed => {
-            end_child_tree(pid);
-            FAILURE_EXIT_CODE
+    let copying = copy_output(stdout);
+    tokio::pin!(copying);
+    let mut is_copying = true;
+    let mut status = None;
+    while is_copying || status.is_none() {
+        tokio::select! {
+            () = &mut copying, if is_copying => {
+                is_copying = false;
+                close_output();
+            }
+            waited = child.wait(), if status.is_none() => status = Some(waited),
+            signal = end_signals.recv() => pass_on_signal(pid, signal),
         }
     }
+    status
+        .and_then(Result::ok)
+        .map_or(FAILURE_EXIT_CODE, exit_code)
 }
 
 fn exit_code(status: ExitStatus) -> u8 {
@@ -182,47 +184,39 @@ fn exit_code(status: ExitStatus) -> u8 {
         .unwrap_or(FAILURE_EXIT_CODE)
 }
 
-async fn relay_output(child: &mut Child, stdout: ChildStdout, pid: u32) -> Relay {
-    let copying = copy_output(stdout);
-    tokio::pin!(copying);
-    tokio::select! {
-        copied = &mut copying => {
-            if copied.is_err() {
-                return Relay::Failed;
-            }
-            wait_for_child(child).await
-        }
-        waited = child.wait() => {
-            let Ok(status) = waited else { return Relay::Failed };
-            match timeout(OUTPUT_DRAIN, &mut copying).await {
-                Ok(Err(())) => return Relay::Failed,
-                Ok(Ok(())) => {}
-                // A process of the group still holds the pipe.
-                Err(_) => end_child_tree(pid),
-            }
-            Relay::Exited(status)
-        }
-    }
-}
-
-async fn wait_for_child(child: &mut Child) -> Relay {
-    child.wait().await.map_or(Relay::Failed, Relay::Exited)
-}
-
-/// Copies the child's output to the helper's output, chunk by chunk. An error
-/// of the write is the only error; the read ends at the end of the pipe.
-async fn copy_output(mut pipe: ChildStdout) -> Result<(), ()> {
+/// Copies the child's output to the helper's output, chunk by chunk, until
+/// the pipe ends. A failed write ends the copy and drops the pipe, so the
+/// command gets `EPIPE` as it would from the CLI.
+async fn copy_output(mut pipe: ChildStdout) {
     let mut output = tokio::io::stdout();
     let mut chunk = [0_u8; COPY_CHUNK_BYTES];
     loop {
         let count = match pipe.read(&mut chunk).await {
-            Ok(0) | Err(_) => return Ok(()),
+            Ok(0) | Err(_) => return,
             Ok(count) => count,
         };
-        output.write_all(&chunk[..count]).await.map_err(|_| ())?;
-        output.flush().await.map_err(|_| ())?;
+        if output.write_all(&chunk[..count]).await.is_err() || output.flush().await.is_err() {
+            return;
+        }
     }
 }
+
+/// Points the helper's standard output at the null device once the child's
+/// output ended, so the CLI sees the end of the line while the post may
+/// still run. A failure leaves the output open until the helper exits.
+#[cfg(unix)]
+fn close_output() {
+    use std::os::fd::AsRawFd;
+    const STANDARD_OUTPUT: i32 = 1;
+    if let Ok(null) = std::fs::OpenOptions::new().write(true).open("/dev/null") {
+        let _ = nix::unistd::dup2(null.as_raw_fd(), STANDARD_OUTPUT);
+    }
+}
+
+/// Windows keeps the output open until the helper exits, at most the post
+/// budget later.
+#[cfg(windows)]
+fn close_output() {}
 
 #[cfg(unix)]
 fn spawn_shell(command: &str) -> Option<Child> {
@@ -251,66 +245,81 @@ fn spawn_shell(command: &str) -> Option<Child> {
         .ok()
 }
 
-/// Ends the child's whole process group. A group that is already gone is the
-/// state the caller wants.
 #[cfg(unix)]
-fn end_child_tree(pid: u32) {
-    use nix::sys::signal::{Signal, killpg};
-    use nix::unistd::Pid;
-    if let Ok(raw) = i32::try_from(pid) {
-        let _ = killpg(Pid::from_raw(raw), Signal::SIGKILL);
-    }
-}
+type EndSignal = nix::sys::signal::Signal;
 
-#[cfg(windows)]
-fn end_child_tree(pid: u32) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    // The full path, so no folder on PATH supplies another program.
-    let program = std::env::var_os("SystemRoot").map_or_else(
-        || std::path::PathBuf::from("taskkill"),
-        |root| {
-            std::path::Path::new(&root)
-                .join("System32")
-                .join("taskkill.exe")
-        },
-    );
-    let _ = std::process::Command::new(program)
-        .args(["/T", "/F", "/PID", &pid.to_string()])
-        .creation_flags(CREATE_NO_WINDOW)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
-/// Completes when the OS asks the helper to end: `SIGTERM` (how the CLI ends
-/// a status line run), `SIGINT`, or `SIGHUP`. A handler that cannot be
+/// The signals that ask the helper to end: `SIGTERM` (how the CLI ends a
+/// status line run), `SIGINT`, and `SIGHUP`. A handler that cannot be
 /// installed leaves that signal to its default.
 #[cfg(unix)]
-async fn wait_for_end_signal() {
-    use tokio::signal::unix::{SignalKind, signal};
-    let kinds = [
-        SignalKind::terminate(),
-        SignalKind::interrupt(),
-        SignalKind::hangup(),
-    ];
-    let mut signals: Vec<_> = kinds
-        .into_iter()
-        .filter_map(|kind| signal(kind).ok())
-        .collect();
-    if signals.is_empty() {
-        std::future::pending::<()>().await;
+struct EndSignals(Vec<(EndSignal, tokio::signal::unix::Signal)>);
+
+#[cfg(unix)]
+impl EndSignals {
+    fn install() -> Self {
+        use tokio::signal::unix::{SignalKind, signal};
+        let kinds = [
+            (SignalKind::terminate(), EndSignal::SIGTERM),
+            (SignalKind::interrupt(), EndSignal::SIGINT),
+            (SignalKind::hangup(), EndSignal::SIGHUP),
+        ];
+        Self(
+            kinds
+                .into_iter()
+                .filter_map(|(kind, end_signal)| {
+                    signal(kind).ok().map(|stream| (end_signal, stream))
+                })
+                .collect(),
+        )
     }
-    let waits = signals.iter_mut().map(|signal| Box::pin(signal.recv()));
-    futures_util::future::select_all(waits).await;
+
+    /// The next end signal; never completes when no handler is installed.
+    async fn recv(&mut self) -> EndSignal {
+        if self.0.is_empty() {
+            std::future::pending::<()>().await;
+        }
+        let waits = self.0.iter_mut().map(|(end_signal, stream)| {
+            Box::pin(async move {
+                stream.recv().await;
+                *end_signal
+            })
+        });
+        futures_util::future::select_all(waits).await.0
+    }
 }
 
-/// Windows has no signal that the CLI sends; only a failed write ends the
-/// child.
+/// Sends the signal to the child's whole process group. A group that is
+/// already gone needs nothing.
+#[cfg(unix)]
+fn pass_on_signal(pid: u32, end_signal: EndSignal) {
+    use nix::sys::signal::killpg;
+    use nix::unistd::Pid;
+    if let Ok(raw) = i32::try_from(pid) {
+        let _ = killpg(Pid::from_raw(raw), end_signal);
+    }
+}
+
+/// Windows has no signal that the CLI sends.
 #[cfg(windows)]
-async fn wait_for_end_signal() {
-    std::future::pending::<()>().await;
+enum EndSignal {}
+
+#[cfg(windows)]
+struct EndSignals;
+
+#[cfg(windows)]
+impl EndSignals {
+    const fn install() -> Self {
+        Self
+    }
+
+    async fn recv(&mut self) -> EndSignal {
+        std::future::pending().await
+    }
+}
+
+#[cfg(windows)]
+fn pass_on_signal(_pid: u32, end_signal: EndSignal) {
+    match end_signal {}
 }
 
 #[cfg(test)]
