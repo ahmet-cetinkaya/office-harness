@@ -204,12 +204,12 @@ Two result names are added; every other field is as today.
 | `result` | `is_final` | `reason` | When |
 |---|---|---|---|
 | `waking` | false | none | The wake on directive is claimed, and again when the person joins it (D9). |
-| `not_continued` | true | the wake's reason | FR-004, for a wake on directive only. |
+| `not_continued` | true | the wake's reason | FR-004, for a wake on directive only, also when its first start fails (PLAN D4) and when the person joined it before that failed start. |
 | `no_longer_asleep` | true | none | A wake on directive finds the receiver no longer asleep before its start (another route woke it, or it stopped). |
 
 ### 4.4 `wake.start` answer when it joins
 
-`{"joined": true}`. The server then publishes the current stage of that wake as a `wake.result` (`waking` or `checking`), so the person sees it at once (FR-001 "SHALL show the person that wake's result").
+`{"joined": true}`, only when `claim_for_person` answers `joined_now`: the press that makes a wake on directive the person's. The server then publishes the current stage of that wake as a `wake.result` (`waking` or `checking`), so the person sees it at once (FR-001 "SHALL show the person that wake's result"). Any other `Joined` answers a Conflict (PLAN OD-14, OD-17): "the agent is no longer asleep" once the stored status left `asleep`, and "the agent is already being woken" while the wake is in the stage `going_to_sleep` or `waking`.
 
 ### 4.5 Waiting list (0058 section 3)
 
@@ -219,14 +219,14 @@ New code `being_woken` with a field `stage` (`going_to_sleep`, `waking`, `checki
 
 | Event | Record | Actor | Text |
 |---|---|---|---|
-| Wake on directive starts the CLI | receiver | sender | kind `wake`, reason "a directive from `<sender name>`" or "a report from `<sender name>`" |
-| Wake on directive cancelled before the start (the runner sent no `agent.wake`), or a start that failed with no entry from the agent module | receiver | sender | kind `wake`, reason "a directive from `<sender name>`; not continued: `<reason>`" |
-| `wake_continue_only` refuses (no continuation any more) | receiver | sender | the same text, written by the agent module as the start's one entry |
+| Wake on directive starts the CLI | receiver | the wake's actor (PLAN OD-15) | kind `wake`, reason "a directive from `<sender name>`" or "a report from `<sender name>`"; with a schedule or the person as actor, the text that wake writes today |
+| Wake on directive cancelled before the start (the runner sent no `agent.wake`), or a start that failed with no entry from the agent module | receiver | the wake's actor, or the office for a cancel with no entry left (PLAN OD-15) | kind `wake`, reason "a directive from `<sender name>`; not continued: `<reason>`" ("a report from" for a report); with the office as actor, "a wake on directive; not continued: `<reason>`" |
+| `wake_continue_only` refuses (no continuation any more) | receiver | the wake's actor (PLAN OD-15) | the text of row 1 followed by "; not continued: `<reason>`", written by the agent module as the start's one entry |
 | The person joins (Wake or answer, `joined_now`) | receiver | person | kind `wake`, reason "joined the wake of a directive from `<sender name>`" (or "of a report from") |
 | Refusal at sending | as 0002/FR-011 and 0015/FR-009 | sender | the text of 4.2 |
-| Withdrawal by FR-004 | as `withdrawn` writes it today for each entry kind (sender and target for a directive, sender and parent for a report, schedule history for a scheduled directive) | the office | "the wake did not continue the session: `<reason>`", or the hold reason before the start, or "the wake ended on hold: `<reason>`" for a joined wake |
+| Withdrawal by FR-004 | as `withdrawn` writes it today for each entry kind (sender and target for a directive, sender and parent for a report, schedule history for a scheduled directive) | the office; an answer through `AnswerOutcomes`, with the person as actor (0055/FR-007) | "the wake did not continue the session: `<reason>`", or the hold reason before the start, or "the wake ended on hold: `<reason>`" for a joined wake, or "the continue did not start: `<message>`" or "the wake did not start: `<message>`" for a first start that failed (PLAN D4) |
 
-Each wake writes exactly one entry with the wake's actor: the `record_start` entry of the start (rows 1 and 3, a failed start included), or row 2 when no start was sent. The actor is the sender of the earliest entry that remains after the pre-start sweep and whose cause is a directive or a report; when none remains, the schedule of the earliest remaining scheduled directive (recorded as its own wake records it today), else the person (as the person's Wake records it today). Row 2 names the earliest remaining sender, or the office when no entry remains (PLAN OD-15). The runner writes row 2; the caller whose `claim_for_person` answered `joined_now` writes the person's join row, and the runner writes it when its sweep or a `DirectiveWake` settle step made the wake the person's. A fallback after a join is recorded with the office as actor, as every fallback is today (PLAN OD-16).
+Each wake writes exactly one entry with the wake's actor: the `record_start` entry of the start (rows 1 and 3, a failed start included), or row 2 when no start was sent. The actor is the sender of the earliest entry that remains after the pre-start sweep and whose cause is a directive or a report; when none remains, the schedule of the earliest remaining scheduled directive (recorded as its own wake records it today), else the person (as the person's Wake records it today). Row 2 takes the same actor and detail (for a cancel and for a start that failed with no entry from the agent module); only a cancel with no entry left names the office (PLAN OD-15). The runner writes row 2; the caller whose `claim_for_person` answered `joined_now` writes the person's join row, and the runner writes it when its sweep or a `DirectiveWake` settle step made the wake the person's. A fallback after a join is recorded with the office as actor, as every fallback is today (PLAN OD-16).
 
 ## 6. Reasons of `not_continued`
 
@@ -235,7 +235,7 @@ Each wake writes exactly one entry with the wake's actor: the `record_start` ent
 | No entry waits at the pre-start check | "no entry waits for the wake" |
 | A hold covers the receiver at the pre-start check | the hold's reason |
 | The continued session ends by itself in the check period | "the wake did not continue the session: " and the agent module's `refusal_reason` of that session |
-| The continue does not start (spawn error, the sign-in refusal of 0019/FR-002 included, which answers Success with a `spawn-error:` exit result) | "the continue did not start: `<text>`" |
+| The continue does not start (spawn error, the sign-in refusal of 0019/FR-002 included, which answers Success with a `spawn-error:` exit result), or its first request fails while the agent stays asleep (PLAN D4) | "the continue did not start: `<text>`"; "the wake did not start: `<text>`" when the person joined the wake |
 | The continue is refused by the agent module (no continuation any more) | the `continuation_of` text |
 
 ## 7. Desktop
@@ -243,4 +243,4 @@ Each wake writes exactly one entry with the wake's actor: the `record_start` ent
 - `D/modules/sleep/models/sleep.ts`: `WakeResultKind` adds `"waking"`, `"not_continued"`, and `"no_longer_asleep"`; texts "Waking" (exists), "Not continued: `<reason>`", and "This agent is no longer asleep" (exists as `NO_LONGER_ASLEEP_TEXT`).
 - `D/modules/sleep/services/sleep-service.ts`: `wake` accepts the `joined` answer as a success.
 - `D/modules/waiting/models/waiting-entry.ts` (0058): the `being_woken` code and its three texts.
-- `D/modules/needs-you/models/needs-you.ts` (0055): `answer.wake_result` is read with `readWakeResult`, so it also shows `waking` and `no_longer_asleep` (an answer's wake is the person's and never ends `not_continued`).
+- `D/modules/needs-you/models/needs-you.ts` (0055): `answer.wake_result` is read with `readWakeResult`, so it also shows `waking` and `no_longer_asleep` (an answer's wake is the person's and ends `not_continued` only when it joined a wake on directive whose first start failed, PLAN D4).
