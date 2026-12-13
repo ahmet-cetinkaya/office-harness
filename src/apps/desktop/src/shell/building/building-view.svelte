@@ -347,6 +347,48 @@
     void moveFocusFromGoneDesk();
   }
 
+  // Changing the style replaces every desk element, and the desk keeps its
+  // id, so the gone-desk move above does not apply: the desk that had focus
+  // gets it back, and a screen reader user keeps their place. Whether a desk
+  // had focus is read before the elements are replaced, so a desk the user
+  // left earlier does not take the focus back.
+  let deskHadFocus = false;
+
+  function isDeskFocused(): boolean {
+    if (focusedDeskId === null) return false;
+    return (
+      deskElement(focusedDeskId)?.contains(document.activeElement) ?? false
+    );
+  }
+
+  async function restoreFocusToSameDesk(): Promise<void> {
+    if (!deskHadFocus) return;
+    await tick();
+    const hasLostFocus =
+      document.activeElement === null ||
+      document.activeElement === document.body;
+    if (!hasLostFocus || focusedDeskId === null) return;
+    deskElement(focusedDeskId)?.focus({ preventScroll: true });
+  }
+
+  $effect.pre(() => {
+    void isIsometric;
+    deskHadFocus = untrack(isDeskFocused);
+  });
+
+  $effect(() => {
+    void isIsometric;
+    void restoreFocusToSameDesk();
+  });
+
+  // The notice and its button stop showing once the check starts, so the
+  // focus moves to the heading, as it does for a gone desk.
+  async function tryAgain(): Promise<void> {
+    onSceneEvent("try-again");
+    await tick();
+    buildingRoot?.querySelector<HTMLElement>("h1")?.focus();
+  }
+
   // Not every browser sends focusout when the focused element is removed, so
   // a removal that leaves focus on the page body is caught here as well.
   $effect(() => {
@@ -442,12 +484,14 @@
       {#if sceneNotice !== null}
         <div class="flex flex-wrap items-center gap-3" data-scene-notice>
           <p class="text-fg">{sceneNotice}</p>
-          <Button variant="secondary" onclick={() => onSceneEvent("try-again")}>
+          <Button variant="secondary" onclick={() => void tryAgain()}>
             Try again
           </Button>
         </div>
       {:else if isCheckingScene}
-        <p class="text-mut" data-scene-preparing>Preparing the scene.</p>
+        <p class="text-mut" data-scene-preparing>
+          <span role="status">Preparing the scene.</span>
+        </p>
       {/if}
       <div
         class="relative flex flex-col gap-5"

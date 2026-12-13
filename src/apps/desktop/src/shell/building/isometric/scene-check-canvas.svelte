@@ -119,13 +119,16 @@
 </script>
 
 {#if isPageShown}
-  <canvas
-    bind:this={canvas}
-    class="pointer-events-none absolute top-0 left-0 opacity-[0.01]"
-    style:width="{width}px"
-    style:height="{height}px"
-    aria-hidden="true"
-    inert
-    data-scene-check
-  ></canvas>
+  <!-- The clip keeps the canvas from adding to the height of the scroll area. -->
+  <div class="pointer-events-none absolute inset-0 overflow-clip">
+    <canvas
+      bind:this={canvas}
+      class="absolute top-0 left-0 opacity-[0.01]"
+      style:width="{width}px"
+      style:height="{height}px"
+      aria-hidden="true"
+      inert
+      data-scene-check
+    ></canvas>
+  </div>
 {/if}

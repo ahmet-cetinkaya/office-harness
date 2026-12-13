@@ -31,6 +31,7 @@ const TALL_OFFICE = { teamSizes: [12, 12, 12], looseAgents: 0 };
 const WAITING_AGENTS = [2, 14, 30, 5, 33];
 const WAIT_STEP_MS = 60_000;
 const MIN_OUT_OF_VIEW = 2;
+const SCROLLED_TOP = 200;
 /** The first uses go through the button, the rest through the key N on a desk. */
 const BUTTON_USES = 3;
 const NOBODY_TEXT = "No agent needs you.";
@@ -94,14 +95,24 @@ for (const style of ["isometric", "flat"] as const) {
   test(`SC-006 (${style}): with no item, Next waiting keeps the view and focus and says so once`, async ({
     page,
   }) => {
-    const { agents, hierarchy } = company({ teamSizes: [3], looseAgents: 0 });
+    const { agents, hierarchy } = company(TALL_OFFICE);
     await openStyledWindow(page, style, { agents, projects: [], hierarchy });
     await expect(deskOf(page, agentId(1))).toBeVisible();
+    const area = page.locator("[data-scroll-area]");
+    await area.evaluate(
+      (element, top) => element.scrollTo(0, top),
+      SCROLLED_TOP,
+    );
+    const topBefore = (await deskOf(page, agentId(1)).boundingBox())!.y;
     await recordLiveTexts(page);
-    await nextWaitingButton(page).click();
+    // A click would scroll the button into view, which the check must not count.
+    await nextWaitingButton(page).focus();
+    await page.keyboard.press("Enter");
     await expect(noWaitingText(page)).toHaveText(NOBODY_TEXT);
     await expect(nextWaitingButton(page)).toBeFocused();
     expect(await focusedDeskId(page)).toBeNull();
+    // The message may grow the header, and the page then keeps the desks where they were.
+    expect((await deskOf(page, agentId(1)).boundingBox())!.y).toBe(topBefore);
     await expectSaidOnce(page, NOBODY_TEXT);
   });
 

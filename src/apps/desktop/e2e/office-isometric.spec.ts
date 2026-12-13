@@ -41,6 +41,7 @@ import {
   expectNoViolations,
   LAST_VIEW_WRITE_MS,
   lastWrittenView,
+  officeScene,
   openWindow,
   projectSwitcher,
   searchField,
@@ -67,6 +68,10 @@ const HEADER_ROW_MAX_HEIGHT_PX = 48;
 /** Tab passes the style control and Next waiting, then reaches the desk. */
 const TABS_FROM_SEARCH_TO_DESK = 3;
 const TABS_FROM_STYLE_TO_DESK = 2;
+/** The least text height on a plate, in CSS px (0051/FR-002). */
+const PLATE_TEXT_MIN_PX = 11;
+/** The layer of the focused desk, over every row (isometric-building). */
+const FOCUSED_LAYER = 1001;
 const OPAQUE = 255;
 const RGBA_CHANNELS = 4;
 const TOO_SLOW_TEXT = "draws it too slowly";
@@ -163,22 +168,24 @@ async function keepDrawings(page: Page): Promise<void> {
   });
 }
 
+/** The plate texts in the order the desks show, as a reader meets them. */
 async function plateTexts(page: Page): Promise<string[]> {
   return allDesks(page).evaluateAll((desks) =>
-    desks
-      .map(
-        (desk) =>
-          `${desk.querySelector("[data-plate-name]")?.textContent} ${desk.querySelector("[data-plate-status]")?.textContent}`,
-      )
-      .sort(),
+    desks.map(
+      (desk) =>
+        `${desk.querySelector("[data-plate-name]")?.textContent} ${desk.querySelector("[data-plate-status]")?.textContent}`,
+    ),
   );
 }
+
+const officeHeading = (page: Page) =>
+  officeScene(page).getByRole("heading", { name: "Office building" });
 
 async function floorLabels(page: Page): Promise<string[]> {
   return page
     .locator("[data-building-view] [role='group'][aria-label^='Floor ']")
     .evaluateAll((floors) =>
-      floors.map((floor) => floor.getAttribute("aria-label") ?? "").sort(),
+      floors.map((floor) => floor.getAttribute("aria-label") ?? ""),
     );
 }
 
@@ -206,7 +213,7 @@ test("SC-001: with no stored style the Office shows Isometric, and a named agent
   expect(Date.now() - startedAt).toBeLessThan(SC001_LIMIT_MS);
 });
 
-test("SC-002: the plates and floor labels of 12 agents are equal in both styles", async ({
+test("SC-002: the plates and floor labels of 12 agents are equal and in the same order in both styles", async ({
   page,
 }) => {
   const office = twelveAgents();
@@ -255,6 +262,7 @@ test("SC-003: Try again checks the scene again and shows it once it draws", asyn
   await pauseClock(page);
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(preparingText(page)).toBeVisible();
+  await expect(officeHeading(page)).toBeFocused();
   await runClockUntil(page, () => isSceneShown(page));
   await expect(sceneNotice(page)).toHaveCount(0);
 });
@@ -344,6 +352,112 @@ test("FR-005: a lost drawing holds across a switch to another view, until Try ag
   await pauseClock(page);
   await page.getByRole("button", { name: "Try again" }).click();
   await runClockUntil(page, () => isSceneShown(page));
+});
+
+test("FR-005: a desk with focus keeps it when the scene is lost and Flat shows", async ({
+  page,
+}) => {
+  await openWindow(page, twelveAgents());
+  await expect(sceneCanvas(page)).toBeVisible();
+  await deskOf(page, agentId(3)).focus();
+  await loseSceneContext(page);
+  await expect(sceneNotice(page)).toBeVisible();
+  await expect(sceneCanvas(page)).toHaveCount(0);
+  await expect(deskOf(page, agentId(3))).toBeFocused();
+});
+
+test("FR-006: a desk with focus keeps it when the check passes and the scene shows", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await openWindow(page, { ...twelveAgents(), lastView: NOT_CHECKED });
+  await expect(preparingText(page)).toBeVisible();
+  await deskOf(page, agentId(3)).focus();
+  await pauseClock(page);
+  await runClockUntil(page, () => isSceneShown(page));
+  await expect(deskOf(page, agentId(3))).toBeFocused();
+});
+
+test("FR-006: the check canvas adds nothing to the height of the scroll area", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { agents } = company({ teamSizes: [], looseAgents: 2 });
+  await openWindow(page, { agents, projects: [], lastView: NOT_CHECKED });
+  await expect(sceneCheckCanvas(page)).toHaveCount(1);
+  await pauseClock(page);
+  // The clip is what keeps a canvas taller than the Flat floors from growing the area.
+  await expect(sceneCheckCanvas(page).locator("..")).toHaveCSS(
+    "overflow",
+    "clip",
+  );
+  const area = page.locator("[data-scroll-area]");
+  const heightWithCheck = await area.evaluate(
+    (element) => element.scrollHeight,
+  );
+  // A hidden page stops the check and removes its canvas, and the rest stays.
+  await setPageHidden(page, true);
+  await expect(sceneCheckCanvas(page)).toHaveCount(0);
+  await expect(preparingText(page)).toBeVisible();
+  const heightWithout = await area.evaluate((element) => element.scrollHeight);
+  expect(heightWithCheck).toBe(heightWithout);
+});
+
+test("FR-002: the plate text is at least 11 CSS px tall in the Isometric style", async ({
+  page,
+}) => {
+  await openWindow(page, twelveAgents());
+  await expect(sceneCanvas(page)).toBeVisible();
+  await expect(allDesks(page)).toHaveCount(12);
+  const sizes = await allDesks(page).evaluateAll((desks) =>
+    desks.flatMap((desk) =>
+      ["[data-plate-name]", "[data-plate-status]"].map((selector) =>
+        parseFloat(getComputedStyle(desk.querySelector(selector)!).fontSize),
+      ),
+    ),
+  );
+  expect(sizes).toHaveLength(24);
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(PLATE_TEXT_MIN_PX);
+});
+
+test("FR-002: the plate of the desk in front shows on top, and the focused desk over all", async ({
+  page,
+}) => {
+  await openWindow(page, thirtyAgents());
+  await expect(sceneCanvas(page)).toBeVisible();
+  const layers = async () =>
+    allDesks(page).evaluateAll((desks) =>
+      desks.map((desk) => ({
+        top: desk.getBoundingClientRect().top + window.scrollY,
+        layer: Number(
+          getComputedStyle(desk.parentElement!.parentElement!).zIndex,
+        ),
+      })),
+    );
+  const byTop = [...(await layers())].sort((a, b) => a.top - b.top);
+  const back = byTop[0];
+  const front = byTop[byTop.length - 1];
+  expect(front.top).toBeGreaterThan(back.top);
+  expect(front.layer).toBeGreaterThan(back.layer);
+
+  await allDesks(page).first().focus();
+  const focused = await allDesks(page)
+    .first()
+    .evaluate((desk) =>
+      Number(getComputedStyle(desk.parentElement!.parentElement!).zIndex),
+    );
+  expect(focused).toBe(FOCUSED_LAYER);
+});
+
+test("FR-001: with no agent the header shows no style control and no Next waiting", async ({
+  page,
+}) => {
+  await openWindow(page, { agents: [], projects: [] });
+  await expect(officeHeading(page)).toBeVisible();
+  await expect(styleChoice(page, "Isometric")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Next waiting" })).toHaveCount(
+    0,
+  );
 });
 
 test("SC-004: the keys reach each of 30 desks with the plate shown, Enter opens, Space selects", async ({
