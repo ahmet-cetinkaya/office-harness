@@ -326,6 +326,10 @@ impl SessionStore for FakeSessions {
         never_called()
     }
 
+    fn cli_session_id_exists(&self, _cli_session_id: &str) -> Result<bool, PortError> {
+        never_called()
+    }
+
     fn set_task_session_id(
         &self,
         _id: SessionId,

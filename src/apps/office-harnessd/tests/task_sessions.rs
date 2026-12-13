@@ -150,6 +150,7 @@ fn runs_of(records: &Path) -> Vec<Run> {
 fn continue_arguments(shape: CliShape, cli_session_id: &str) -> Vec<String> {
     let arguments: &[&str] = match shape {
         CliShape::Claude | CliShape::Gemini => &["--resume"],
+        CliShape::Pi => &["--session-id"],
         CliShape::Codex => &["resume"],
         CliShape::Opencode => &["--session"],
     };

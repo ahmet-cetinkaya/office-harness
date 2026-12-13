@@ -210,6 +210,20 @@ impl SessionRepository {
         })
     }
 
+    /// Whether any stored session of any agent has this CLI session id.
+    ///
+    /// # Errors
+    /// A storage failure.
+    pub fn cli_session_id_exists(&self, cli_session_id: &str) -> Result<bool, PersistenceError> {
+        self.connection.with(|connection| {
+            Ok(connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM agent_sessions WHERE cli_session_id = ?1)",
+                [cli_session_id],
+                |row| row.get(0),
+            )?)
+        })
+    }
+
     /// Links the session to the task session it holds.
     ///
     /// # Errors

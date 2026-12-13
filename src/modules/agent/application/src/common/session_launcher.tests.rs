@@ -404,11 +404,7 @@ mod status_hooks {
         }
 
         fn new_session(&self, _plan: &SessionPlan<'_>) -> SessionCommand {
-            SessionCommand {
-                arguments: Vec::new(),
-                cli_session_id: None,
-                typed_input: None,
-            }
+            SessionCommand::default()
         }
 
         fn continue_session(
@@ -591,3 +587,44 @@ mod task_runs;
 
 #[path = "session_launcher_keys.tests.rs"]
 mod session_keys;
+
+#[test]
+fn ten_starts_draw_ten_different_cli_session_ids() {
+    let office = Office::new();
+    let sessions = &*office.sessions;
+
+    let ids: std::collections::HashSet<String> = (0..10)
+        .map(|_| {
+            let id = agent_domain::value_objects::SessionId::generate().to_string();
+            super::draw_unused_cli_session_id(sessions, id, || unreachable!("nothing is stored"))
+                .expect("drawn")
+        })
+        .collect();
+
+    assert_eq!(ids.len(), 10);
+}
+
+#[test]
+fn a_cli_session_id_that_a_stored_session_has_is_drawn_again() {
+    let office = Office::new();
+    let agent = agent_with(&office, "signin", AgentStatus::Stopped);
+    let mut draws = ["taken", "fresh"].into_iter();
+    office
+        .sessions
+        .insert(&agent_domain::entities::Session::begin(
+            agent_domain::value_objects::SessionId::generate(),
+            agent.id,
+            Some("taken".to_owned()),
+            None,
+            OfficeAdditions::default(),
+            Timestamp::from_unix_millis(0),
+        ))
+        .expect("insert");
+
+    let id = super::draw_unused_cli_session_id(&*office.sessions, "taken".to_owned(), || {
+        draws.next().expect("a draw").to_owned()
+    })
+    .expect("drawn");
+
+    assert_eq!(id, "fresh");
+}

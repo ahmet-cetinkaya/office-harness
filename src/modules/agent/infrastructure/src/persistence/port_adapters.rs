@@ -174,6 +174,10 @@ impl SessionStore for SessionRepository {
         Ok(Self::set_cli_session_id(self, id, cli_session_id)?)
     }
 
+    fn cli_session_id_exists(&self, cli_session_id: &str) -> Result<bool, PortError> {
+        Ok(Self::cli_session_id_exists(self, cli_session_id)?)
+    }
+
     fn set_task_session_id(
         &self,
         id: SessionId,

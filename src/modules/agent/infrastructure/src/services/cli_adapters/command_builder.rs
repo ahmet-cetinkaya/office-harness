@@ -16,6 +16,8 @@ pub fn new_session_command(
         arguments: base_arguments(plan, own_arguments),
         cli_session_id,
         typed_input: plan.startup_prompt.map(str::to_owned),
+        names_session: plan.session_name.is_some(),
+        ..SessionCommand::default()
     }
 }
 
@@ -25,8 +27,7 @@ pub fn new_session_command(
 pub fn continue_command(plan: &SessionPlan<'_>, own_arguments: &[&str]) -> SessionCommand {
     SessionCommand {
         arguments: base_arguments(plan, own_arguments),
-        cli_session_id: None,
-        typed_input: None,
+        ..SessionCommand::default()
     }
 }
 

@@ -144,6 +144,10 @@ mod runs {
             Ok(())
         }
 
+        fn cli_session_id_exists(&self, _cli_session_id: &str) -> Result<bool, PortError> {
+            Ok(false)
+        }
+
         fn set_task_session_id(
             &self,
             _id: SessionId,

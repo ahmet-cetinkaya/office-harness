@@ -436,6 +436,12 @@ impl SessionStore for MemorySessions {
         Ok(())
     }
 
+    fn cli_session_id_exists(&self, cli_session_id: &str) -> Result<bool, PortError> {
+        Ok(locked(&self.rows)
+            .iter()
+            .any(|session| session.cli_session_id.as_deref() == Some(cli_session_id)))
+    }
+
     fn set_task_session_id(
         &self,
         id: SessionId,
@@ -580,8 +586,9 @@ fn command_line(plan: &SessionPlan<'_>, middle: &[&str], with_prompt: bool) -> S
         .map(str::to_owned);
     SessionCommand {
         arguments,
-        cli_session_id: None,
         typed_input,
+        names_session: plan.session_name.is_some(),
+        ..SessionCommand::default()
     }
 }
 

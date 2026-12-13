@@ -240,6 +240,17 @@ impl FakeClis {
         self.add(shape.program(), &session_store_body(shape, records));
     }
 
+    /// Adds the fake `pi` with the scripted behavior of `script` (see
+    /// `PiScript`). Its sessions go to `$PI_CODING_AGENT_DIR`, which a test
+    /// sets through the agent's variables, or else to the fake home.
+    #[cfg(unix)]
+    pub fn add_pi_cli(&self, records: &Path, script: &PiScript) {
+        self.add(
+            CliShape::Pi.program(),
+            &session_store_body_scripted(CliShape::Pi, records, script),
+        );
+    }
+
     /// Removes the stored session `cli_session_id` from every fake store, as
     /// a person deletes a session in the CLI.
     #[cfg(unix)]
@@ -382,6 +393,9 @@ pub enum CliShape {
     Codex,
     Gemini,
     Opencode,
+    /// `pi`: takes `--session-id <id>` and `--name <name>`, keeps sessions in
+    /// its own layout, and prints status reports (see `PiScript`).
+    Pi,
 }
 
 #[cfg(unix)]
@@ -393,6 +407,7 @@ impl CliShape {
             Self::Codex => "codex",
             Self::Gemini => "gemini",
             Self::Opencode => "opencode",
+            Self::Pi => "pi",
         }
     }
 
@@ -401,6 +416,7 @@ impl CliShape {
     fn id_options(self) -> &'static str {
         match self {
             Self::Claude | Self::Gemini => "--session-id|--resume",
+            Self::Pi => "--session-id",
             Self::Codex => "resume",
             Self::Opencode => "--session",
         }
@@ -432,6 +448,7 @@ impl CliShape {
                 "d=\"$XDG_DATA_HOME/opencode-sessions\"; mkdir -p \"$d\"\n",
                 ": > \"$d/$id\"\n",
             ),
+            Self::Pi => PI_STORE_LINES,
         }
     }
 
@@ -466,6 +483,131 @@ impl CliShape {
     }
 }
 
+/// The session store of the fake `pi`, in the layout of the real one: under
+/// `$PI_CODING_AGENT_DIR` (the fake home's `.pi/agent` when it is not set),
+/// `sessions/--<working folder, with / and : as ->--/<time>_<id>.jsonl`.
+/// The first line is the header with the id and the folder; a session name
+/// follows as a `session_info` line.
+#[cfg(unix)]
+const PI_STORE_LINES: &str = concat!(
+    "agent=\"${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}\"\n",
+    "encoded=$(printf '%s' \"$PWD\" | sed 's|^[/\\\\]||; s|[/\\\\:]|-|g')\n",
+    "d=\"$agent/sessions/--$encoded--\"; mkdir -p \"$d\"\n",
+    "file=\"$d/$(date -u +%Y-%m-%dT%H-%M-%S-000Z)_$id.jsonl\"\n",
+    "printf '{\"type\":\"session\",\"version\":3,\"id\":\"%s\",\"cwd\":\"%s\"}\\n' \"$id\" \"$PWD\" > \"$file\"\n",
+    "if [ -n \"$name\" ]; then printf '{\"type\":\"session_info\",\"name\":\"%s\"}\\n' \"$name\" >> \"$file\"; fi\n",
+);
+
+/// The scripted behavior of a fake `pi` (`FakeClis::add_pi_cli`). Each knob
+/// shapes what the fake prints at its pseudo terminal; the session file is
+/// written at the first submitted input (Enter, byte 13), as by the real
+/// `pi`. A report is `ESC ] 7501 ; state=<state>:app=pi ESC \` (the end is ESC and a backslash).
+///
+/// - `bracketed_paste` (default on): the fake prints `ESC [ ? 2004 h` before
+///   anything else; off, it prints nothing, so the terminal stays in plain
+///   mode.
+/// - `startup_reports`: the states reported at the start, before the first
+///   plain output (`ready`), in order.
+/// - `submit_reports`: the states reported right after the first submitted
+///   input stored the session, in order (for example `working`, `done`).
+/// - `trust_question_after_ms`: draws the trust question (`Trust project
+///   folder?` and two choices) this long after the first output; none by
+///   default. `trust_reports_blocked` (default on) prints the `blocked`
+///   report (`kind=permission`) just before the question.
+#[cfg(unix)]
+#[derive(Debug, Clone)]
+pub struct PiScript {
+    pub bracketed_paste: bool,
+    pub startup_reports: Vec<String>,
+    pub submit_reports: Vec<String>,
+    pub trust_question_after_ms: Option<u32>,
+    pub trust_reports_blocked: bool,
+}
+
+#[cfg(unix)]
+impl Default for PiScript {
+    fn default() -> Self {
+        Self {
+            bracketed_paste: true,
+            startup_reports: Vec::new(),
+            submit_reports: Vec::new(),
+            trust_question_after_ms: None,
+            trust_reports_blocked: true,
+        }
+    }
+}
+
+#[cfg(unix)]
+impl PiScript {
+    #[must_use]
+    pub fn without_bracketed_paste(mut self) -> Self {
+        self.bracketed_paste = false;
+        self
+    }
+
+    #[must_use]
+    pub fn reporting_at_start(mut self, states: &[&str]) -> Self {
+        self.startup_reports = states.iter().map(|state| (*state).to_owned()).collect();
+        self
+    }
+
+    #[must_use]
+    pub fn reporting_after_submit(mut self, states: &[&str]) -> Self {
+        self.submit_reports = states.iter().map(|state| (*state).to_owned()).collect();
+        self
+    }
+
+    #[must_use]
+    pub fn asking_trust_after_ms(mut self, delay_ms: u32) -> Self {
+        self.trust_question_after_ms = Some(delay_ms);
+        self
+    }
+
+    /// The shell lines at the start of the fake, before its first output.
+    fn start_lines(&self) -> String {
+        let paste = if self.bracketed_paste {
+            "printf '\\033[?2004h'\n"
+        } else {
+            ""
+        };
+        format!("{paste}{}", report_lines(&self.startup_reports))
+    }
+
+    /// The shell lines that run after the session was stored.
+    fn submit_lines(&self) -> String {
+        report_lines(&self.submit_reports)
+    }
+
+    /// The shell lines that draw the trust question in the background, after
+    /// the first output.
+    fn trust_question_lines(&self) -> String {
+        let Some(delay_ms) = self.trust_question_after_ms else {
+            return String::new();
+        };
+        let blocked = if self.trust_reports_blocked {
+            report_lines(&["blocked:kind=permission".to_owned()])
+        } else {
+            String::new()
+        };
+        format!(
+            "( sleep {}.{:03}; {blocked}printf 'Trust project folder?\\r\\n  1. Yes, trust this folder\\r\\n  2. No, do not trust it\\r\\n' ) &\n",
+            delay_ms / 1000,
+            delay_ms % 1000
+        )
+    }
+}
+
+/// One `printf` line for each report; `state` may carry more pairs after the
+/// state, joined by `:`.
+#[cfg(unix)]
+fn report_lines(states: &[String]) -> String {
+    use std::fmt::Write as _;
+    states.iter().fold(String::new(), |mut lines, state| {
+        let _ = writeln!(lines, "printf '\\033]7501;state={state}:app=pi\\033\\\\'");
+        lines
+    })
+}
+
 /// The terminal mode of a fake CLI that keeps sessions: it reads each byte
 /// as it comes and sees Enter as byte 13, as `stty raw` does, but it keeps
 /// the output processing, so the echo of a pasted empty line returns to the
@@ -482,6 +624,23 @@ const SESSION_CLI_TERMINAL: &str = "stty -icanon -icrnl -echoctl min 1 echo";
 #[cfg(unix)]
 #[must_use]
 pub fn session_store_body(shape: CliShape, records: &Path) -> String {
+    session_store_body_scripted(shape, records, &PiScript::default())
+}
+
+/// As `session_store_body`; `script` shapes the output of the `Pi` shape and
+/// is ignored by every other shape.
+#[cfg(unix)]
+#[must_use]
+pub fn session_store_body_scripted(shape: CliShape, records: &Path, script: &PiScript) -> String {
+    let (start, trust, submit) = if shape == CliShape::Pi {
+        (
+            script.start_lines(),
+            script.trust_question_lines(),
+            script.submit_lines(),
+        )
+    } else {
+        (String::new(), String::new(), String::new())
+    };
     let folder = records.display();
     let export = shape.own_command_lines();
     let options = shape.id_options();
@@ -489,7 +648,7 @@ pub fn session_store_body(shape: CliShape, records: &Path) -> String {
     let record = recording_body(
         records,
         &format!(
-            "id=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\necho ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\nuntil grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\nwait\n"
+            "id=''\nname=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; --name) name=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\n{start}echo ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\n{trust}until grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\n{submit}wait\n"
         ),
     );
     format!("{export}{record}")

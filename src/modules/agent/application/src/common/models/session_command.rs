@@ -41,13 +41,21 @@ impl SessionNaming {
 }
 
 /// The command line to start, and what goes with it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionCommand {
     pub arguments: Vec<String>,
     /// The CLI's session id when the start fixes it.
     pub cli_session_id: Option<String>,
     /// Text to type into the terminal after its first output.
     pub typed_input: Option<String>,
+    /// Why the office cannot continue this session, or did not continue it
+    /// as expected (0053 D12). It goes to the host with the start.
+    pub note: Option<String>,
+    /// The command line carries the session name as a start option.
+    pub names_session: bool,
+    /// The command runs the CLI without its terminal interface (0053 D4), so
+    /// the CLI reports no status through the terminal.
+    pub without_terminal_interface: bool,
 }
 
 /// Where to look for the session that a CLI start creates.

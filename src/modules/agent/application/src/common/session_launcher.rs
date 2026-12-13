@@ -516,7 +516,10 @@ impl SessionLauncher {
                 cli_session_id: Some(cli_session_id),
                 ..
             } => (*cli_session_id).to_owned(),
-            _ => session_id.to_string(),
+            _ => draw_unused_cli_session_id(&*self.sessions, session_id.to_string(), || {
+                SessionId::generate().to_string()
+            })
+            .map_err(|error| PrepareError::Refused(error.into()))?,
         };
         let is_task_session = matches!(kind, LaunchKind::TaskSession { .. });
         let mut plan = SessionPlan {
@@ -542,7 +545,7 @@ impl SessionLauncher {
         }
         Ok(Prepared {
             folder: folder.to_path_buf(),
-            named_at_start: plan.session_name.is_some(),
+            named_at_start: command.names_session,
             launch,
             command,
             adapter,
@@ -603,6 +606,8 @@ impl SessionLauncher {
                 .general_reason
                 .clone()
                 .or_else(|| prepared.launch.hook_note.clone()),
+            session_note: prepared.command.note.clone(),
+            without_terminal_interface: prepared.command.without_terminal_interface,
             sign_in: prepared.adapter.sign_in(),
         });
         if let Err(error) = started {
@@ -1013,6 +1018,20 @@ fn name_at_start<'a>(adapter: &dyn CliAdapter, kind: &LaunchKind<'a>) -> Option<
         }
         _ => None,
     }
+}
+
+/// The CLI session id for a new start: `first`, and a new draw while any
+/// stored session of any agent already has the drawn id (0053 D4).
+fn draw_unused_cli_session_id(
+    sessions: &dyn SessionStore,
+    first: String,
+    mut draw: impl FnMut() -> String,
+) -> Result<String, PortError> {
+    let mut candidate = first;
+    while sessions.cli_session_id_exists(&candidate)? {
+        candidate = draw();
+    }
+    Ok(candidate)
 }
 
 fn host_failure(error: TerminalHostError) -> ApplicationError {
