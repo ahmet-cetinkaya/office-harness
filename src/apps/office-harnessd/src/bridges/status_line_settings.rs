@@ -42,6 +42,14 @@ const MANAGED_FOLDER: &str = r"C:\Program Files\ClaudeCode";
 const MANAGED_FOLDER: &str = "/Library/Application Support/ClaudeCode";
 #[cfg(not(any(windows, target_os = "macos")))]
 const MANAGED_FOLDER: &str = "/etc/claude-code";
+/// A Windows Subsystem for Linux session also reads the Windows managed
+/// folder (research C10); the variable names such a session.
+const WSL_MANAGED_FOLDER: &str = "/mnt/c/Program Files/ClaudeCode";
+const WSL_VARIABLE: &str = "WSL_DISTRO_NAME";
+/// The longest command of the person that the office takes over: its
+/// base64url form and the helper path stay below the 128 KiB that Linux
+/// allows one argument of `sh -c`. A longer one stays the person's own line.
+const MAX_PERSON_COMMAND_BYTES: usize = 64 * 1024;
 
 const OPTION_PADDING: &str = "padding";
 const OPTION_REFRESH_INTERVAL: &str = "refreshInterval";
@@ -143,9 +151,18 @@ fn places_for(
         known_config_folders,
     );
     places.config_folder = config_folder;
-    let managed = Path::new(MANAGED_FOLDER);
-    places.managed_files = vec![managed.join(MANAGED_FILE)];
-    places.managed_folders = vec![managed.join(MANAGED_DROP_IN_FOLDER)];
+    let mut managed = vec![Path::new(MANAGED_FOLDER)];
+    if cfg!(target_os = "linux") && environment.iter().any(|(name, _)| name == WSL_VARIABLE) {
+        managed.push(Path::new(WSL_MANAGED_FOLDER));
+    }
+    places.managed_files = managed
+        .iter()
+        .map(|folder| folder.join(MANAGED_FILE))
+        .collect();
+    places.managed_folders = managed
+        .iter()
+        .map(|folder| folder.join(MANAGED_DROP_IN_FOLDER))
+        .collect();
     places
 }
 
@@ -299,8 +316,10 @@ fn project_files(places: &StatusLinePlaces) -> Vec<SettingsFile> {
 }
 
 fn user_outcome(places: &StatusLinePlaces) -> StatusLineOutcome {
+    // Without a configuration folder the session has no record source, and
+    // the person's own line is unknown, so the CLI shows it by itself.
     let Some(config_folder) = &places.config_folder else {
-        return StatusLineOutcome::Add(PersonStatusLine::default());
+        return StatusLineOutcome::LeftToPerson;
     };
     let opened = open_regular_bounded(
         &config_folder.join(SETTINGS_FILE),
@@ -325,6 +344,9 @@ fn person_status_line(line: &Value) -> Option<PersonStatusLine> {
         return None;
     }
     let command = fields.get("command")?.as_str()?;
+    if command.len() > MAX_PERSON_COMMAND_BYTES {
+        return None;
+    }
     Some(PersonStatusLine {
         command: (!command.is_empty()).then(|| command.to_owned()),
         padding: number_option(fields, OPTION_PADDING, f64::MIN),

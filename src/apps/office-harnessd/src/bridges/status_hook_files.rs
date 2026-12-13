@@ -305,6 +305,19 @@ impl StatusHookFiles {
         agent_id: AgentId,
         session_id: &str,
     ) -> Result<(String, String), String> {
+        let activated = self.write_session_files(agent_id, session_id);
+        if activated.is_err() {
+            // The session runs without the file, so its planned line goes.
+            self.status_lines().remove(session_id);
+        }
+        activated
+    }
+
+    fn write_session_files(
+        &self,
+        agent_id: AgentId,
+        session_id: &str,
+    ) -> Result<(String, String), String> {
         let Some(port) = self.inner.port.get().copied() else {
             return Err(NOTE_NOT_LISTENING.to_owned());
         };

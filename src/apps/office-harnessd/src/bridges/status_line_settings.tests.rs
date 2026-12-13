@@ -132,6 +132,46 @@ fn a_system_that_is_off_opens_no_file_and_gives_its_own_reason() {
 }
 
 #[test]
+fn no_configuration_folder_leaves_the_line_to_the_person() {
+    let scene = Scene::new();
+    let mut places = places_for(true, &scene.environment(), &scene.work(), &[]);
+    places.config_folder = None;
+    places.managed_files = vec![scene.managed_file()];
+
+    assert_eq!(
+        resolve_status_line(&places),
+        StatusLineOutcome::LeftToPerson
+    );
+}
+
+#[test]
+fn a_wsl_session_also_checks_the_windows_managed_folder() {
+    let scene = Scene::new();
+    let mut environment = scene.environment();
+    environment.push((WSL_VARIABLE.to_owned(), "Ubuntu".to_owned()));
+
+    let places = places_for(true, &environment, &scene.work(), &[]);
+
+    let windows_file = Path::new(WSL_MANAGED_FOLDER).join(MANAGED_FILE);
+    assert_eq!(
+        places.managed_files.contains(&windows_file),
+        cfg!(target_os = "linux")
+    );
+}
+
+#[test]
+fn a_person_command_over_the_limit_stays_the_persons_own_line() {
+    let scene = Scene::new();
+    let long_command = "x".repeat(MAX_PERSON_COMMAND_BYTES + 1);
+    Scene::write(
+        &scene.user_file(),
+        &format!(r#"{{"statusLine":{{"type":"command","command":"{long_command}"}}}}"#),
+    );
+
+    assert_eq!(scene.outcome(&[]), StatusLineOutcome::LeftToPerson);
+}
+
+#[test]
 fn the_outcomes_come_in_the_order_of_the_plan() {
     let scene = Scene::new();
     assert_eq!(

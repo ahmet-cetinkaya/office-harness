@@ -586,6 +586,38 @@ mod status_line {
     }
 
     #[test]
+    fn a_failed_activate_drops_the_planned_line_of_the_session() {
+        let scene = Scene::new(true);
+        std::fs::create_dir_all(scene.path("work/.claude")).expect("folder");
+        std::fs::write(
+            scene.path("work/.claude/settings.json"),
+            format!(r#"{{"statusLine":{{"type":"command","command":"{MARKER}"}}}}"#),
+        )
+        .expect("settings");
+        let work = scene.path("work");
+        let binary = scene.path("bin/office-harnessd");
+        let _ = scene.files.plan(
+            &StatusHooksRequest::Wanted,
+            "s1",
+            &scene.program,
+            &scene.environment(),
+            &SessionPlace {
+                server_binary: &binary,
+                working_folder: &work,
+                known_config_folders: &[],
+            },
+        );
+        assert!(scene.files.status_line_reason("s1").is_some());
+        // The folder's place holds a file, so the folder cannot be made.
+        std::fs::remove_dir_all(scene.path("hooks")).ok();
+        std::fs::write(scene.path("hooks"), b"in the way").expect("block");
+
+        scene.files.activate(agent(), "s1").expect_err("no file");
+
+        assert_eq!(scene.files.status_line_reason("s1"), None);
+    }
+
+    #[test]
     fn a_user_file_linked_to_a_sign_in_file_leaves_no_marker_in_the_file_reason_or_log() {
         let scene = Scene::new(true);
         let sign_in = scene.path("config/.credentials.json");
