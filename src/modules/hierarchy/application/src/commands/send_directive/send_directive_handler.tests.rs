@@ -753,6 +753,28 @@ fn a_waiting_directive_is_typed_once_the_target_is_ready() {
 }
 
 #[test]
+fn a_waiting_directive_is_not_typed_while_an_archive_names_its_target_or_sender() {
+    let family = family();
+    for archived in [family.member, family.lead] {
+        let mut harness = ready_harness(&family);
+        let archiving = ArchivingList::default();
+        harness.handler = harness.handler.with_archiving(archiving.clone());
+        harness.set_readiness(Readiness::Busy);
+        send(&harness, &family, "please deploy");
+        harness.set_readiness(Readiness::Ready);
+
+        let guard = archiving.begin(&[archived]);
+        harness.deliver_all();
+        assert!(harness.writer.lines().is_empty(), "{archived} is archiving");
+
+        // The archive failed and let the agents go: the directive goes on.
+        drop(guard);
+        harness.deliver_all();
+        assert_eq!(harness.texts_written(), ["please deploy"]);
+    }
+}
+
+#[test]
 fn ten_waiting_directives_are_typed_once_each_in_the_order_sent() {
     let family = family();
     let harness = ready_harness(&family);

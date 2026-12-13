@@ -234,6 +234,7 @@ pub fn build_hierarchy_services(
             clock: Arc::new(SteadyClock::default()),
         })
         .with_hold_guard(Arc::clone(&holds))
+        .with_archiving(archiving.clone())
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
         .with_task_registry(Arc::new(TaskRegistryBridge::new(
