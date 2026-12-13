@@ -21,6 +21,11 @@ use support::secret_agents::{Caller, call, grant, running_agent, save};
 
 const ARCHIVED_REASON: &str = "archived";
 const TRIES: usize = 10;
+/// The reports a session may post in one second (0024), written out here so
+/// that a change of the limit is a change of this test.
+const REPORTS_PER_SECOND: usize = 50;
+/// Far above the limit, to be posted well inside two seconds.
+const FLOOD: usize = 300;
 const SECRET_VALUE: &str = "guarded-value-0044";
 /// "hi" as base64.
 const TYPED_TEXT: &str = "aGk=";
@@ -479,6 +484,25 @@ async fn a_status_hook_post_for_an_archived_agent_changes_nothing() {
     assert_eq!(status, 404, "the post is refused");
     assert_eq!(status_of_archived(&mut client, &agent).await, "stopped");
     assert_eq!(refusals_with(&mut client, &agent, "archived").await, 1);
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_flood_of_status_reports_for_an_archived_agent_is_rate_limited_before_it_is_recorded() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let (agent, _session) = archived_agent_with_session(&office, &mut client).await;
+    let poster = HookPoster::for_agent(&office, &agent);
+
+    for _ in 0..FLOOD {
+        poster.report("UserPromptSubmit", "").await;
+    }
+
+    let recorded = refusals_with(&mut client, &agent, "archived").await;
+    assert!(
+        recorded <= 2 * REPORTS_PER_SECOND,
+        "{recorded} of {FLOOD} reports were recorded"
+    );
     office.serving.stop().await;
 }
 

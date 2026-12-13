@@ -118,10 +118,12 @@ async fn take_hook_report(
         .ok()?
         .strip_prefix(BEARER_PREFIX)?;
     let agent_id = state.hooks.authorize(session, secret)?;
-    if is_archived_agent(state, agent_id).await {
+    // The rate comes first, so a flood from the session of an agent that is
+    // being archived writes one refusal per admitted report, not one per post.
+    if !state.hooks.admit(session) {
         return None;
     }
-    if !state.hooks.admit(session) {
+    if is_archived_agent(state, agent_id).await {
         return None;
     }
     let bytes = to_bytes(body, MAX_HOOK_REPORT_BYTES).await.ok()?;
