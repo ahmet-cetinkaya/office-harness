@@ -918,6 +918,7 @@ fn hooks_after(agent_id: AgentId, kinds: &[crate::server::HookEventKind]) -> Hoo
                 kind: *kind,
                 from_helper: false,
                 session_title: None,
+                cli_session_id: None,
             },
             RUN,
         );
