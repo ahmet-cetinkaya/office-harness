@@ -27,6 +27,7 @@ export type {
   ArchiveResult,
   ArchivedAgent,
   LastPlace,
+  LastRole,
   RestoreResult,
   RestoredAgent,
 } from "./models/archive";

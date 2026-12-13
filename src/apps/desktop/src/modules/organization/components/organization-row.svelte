@@ -4,11 +4,15 @@
   import { listStatusText, type Agent } from "../../agent";
   import { GLYPH_SIZE, statusGlyphPath } from "$shared/ui/status-glyph";
   import { statusToneClass } from "$shared/ui/status-tone";
-  import type { OrganizationRow } from "../models/organization-tree";
+  import {
+    isGroupKind,
+    type OrganizationRow,
+  } from "../models/organization-tree";
   import type { MenuAnchor } from "../models/row-actions";
   import {
     agentRowName,
     countsText,
+    ARCHIVED_STATUS_TEXT,
     ON_HOLD_MARK,
     PLACE_MARK,
     placeRowName,
@@ -47,7 +51,7 @@
     onmenu,
   }: Props = $props();
 
-  const isGroup = $derived(row.kind === "no_project" || row.kind === "no_team");
+  const isGroup = $derived(isGroupKind(row.kind));
   const isSelectable = $derived(!isGroup);
   const guideCount = $derived(row.level - 1);
   const placeMark = $derived(row.place === null ? null : PLACE_MARK[row.place]);
@@ -169,8 +173,18 @@
           >
         {/if}
         <span class="shrink-0 whitespace-nowrap"
-          >{listStatusText(row.agent, extras.isStopping)}</span
+          >{extras.archived === null
+            ? listStatusText(row.agent, extras.isStopping)
+            : ARCHIVED_STATUS_TEXT}</span
         >
+        {#if extras.archived?.placeText != null}
+          <span class="truncate text-mut">{extras.archived.placeText}</span>
+        {/if}
+        {#if extras.archived !== null}
+          <span class="shrink-0 whitespace-nowrap text-mut"
+            >{extras.archived.dateText}</span
+          >
+        {/if}
         {#if extras.holdMark !== null}
           <span
             class={[

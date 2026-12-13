@@ -853,7 +853,7 @@ test("the delete confirmation states the counted descendants and cancel deletes 
   const boRow = tree.getByRole("treeitem", {
     name: agentRowName("Bo", "lead", "stopped"),
   });
-  await pickRowAction(page, boRow, "Delete");
+  await askDeleteFromDetails(page, boRow);
 
   const dialog = page.getByRole("dialog", { name: "Delete Bo?" });
   await expect(dialog).toBeVisible();
@@ -888,7 +888,7 @@ test("a confirmed lead delete removes the lead and its 2 members", async ({
   const boRow = tree.getByRole("treeitem", {
     name: agentRowName("Bo", "lead", "stopped"),
   });
-  await pickRowAction(page, boRow, "Delete");
+  await askDeleteFromDetails(page, boRow);
 
   await page
     .getByRole("dialog", { name: "Delete Bo?" })
@@ -1129,6 +1129,18 @@ test("a refused create shows the server's refusal text (FR-003)", async ({
 const agentRegion = (page: Page) =>
   page.getByRole("complementary", { name: "Agent" });
 
+/**
+ * Opens the delete question from the Details tab of the agent region. The row
+ * menu of an active agent offers Archive in place of Delete (0044); the
+ * delete of today stays in the Details tab until the archive questions
+ * replace it.
+ */
+async function askDeleteFromDetails(page: Page, row: Locator): Promise<void> {
+  await row.click();
+  await agentRegion(page).getByRole("tab", { name: "Details" }).click();
+  await agentRegion(page).getByRole("button", { name: "Delete agent" }).click();
+}
+
 test("Delete in the agent region's Details asks with the descendant count (0002/FR-006)", async ({
   page,
 }) => {
@@ -1235,7 +1247,7 @@ test("a stale counted delete shows the server's recount refusal", async ({
   const boRow = tree.getByRole("treeitem", {
     name: agentRowName("Bo", "lead", "stopped"),
   });
-  await pickRowAction(page, boRow, "Delete");
+  await askDeleteFromDetails(page, boRow);
   await page
     .getByRole("dialog", { name: "Delete Bo?" })
     .getByRole("button", { name: "Delete agent" })
@@ -1430,7 +1442,7 @@ test("the stop and delete confirmations run axe clean while open", async ({
   await page.keyboard.press("Escape");
 
   // The counted delete confirmation.
-  await pickRowAction(page, boRow, "Delete");
+  await askDeleteFromDetails(page, boRow);
   await expect(page.getByRole("dialog", { name: "Delete Bo?" })).toBeVisible();
   await expectNoSeriousViolations(page);
   await page.keyboard.press("Escape");

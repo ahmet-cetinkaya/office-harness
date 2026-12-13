@@ -834,7 +834,7 @@ async function renameAndRestore(target: RowTarget): Promise<void> {
 /** The menu key, F2, and Delete open the row's own menu, field, and question; Escape leaves each. */
 async function expectKeysOpen(
   target: RowTarget,
-  deleteQuestion: string,
+  deleteQuestion: string | null,
 ): Promise<void> {
   const { page } = target;
   await rowOf(target).focus();
@@ -852,6 +852,9 @@ async function expectKeysOpen(
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(rowOf(target)).toBeFocused();
+  // The Delete key of an active agent row archives (0044); its question is
+  // asked and covered with the archive questions.
+  if (deleteQuestion === null) return;
   await page.keyboard.press("Delete");
   const question = page.getByRole("dialog", { name: deleteQuestion });
   await expect(question).toBeVisible();
@@ -902,12 +905,6 @@ async function endTempStep(
     .toContain(agentId);
 }
 
-async function deleteStep(target: RowTarget): Promise<void> {
-  await pick(target, "Delete");
-  await confirmByKeys(target.page, `Delete ${target.name}?`, "Delete agent");
-  await expect(rowOf(target)).toHaveCount(0);
-}
-
 const placeResultOf = (page: Page): Locator =>
   page.locator("[data-place-result]");
 
@@ -950,8 +947,14 @@ test("0040/SC-006: every action of the CEO row runs with the keys alone and 0 po
 }) => {
   await openActionOffice(page);
   const ada = agentTarget(page, "Ada", "agent-ceo");
-  await expectMenuOffers(ada, ["Open", "Stop", "Rename", "New team", "Delete"]);
-  await expectKeysOpen(ada, "Delete Ada?");
+  await expectMenuOffers(ada, [
+    "Open",
+    "Stop",
+    "Rename",
+    "New team",
+    "Archive",
+  ]);
+  await expectKeysOpen(ada, null);
 
   await openStep(ada);
   await renameAndRestore(ada);
@@ -966,7 +969,6 @@ test("0040/SC-006: every action of the CEO row runs with the keys alone and 0 po
   ).toBeVisible();
   await stopStep(ada);
   await startStep(ada);
-  await deleteStep(ada);
 
   await expectNoPointerActions(page);
 });
@@ -1056,16 +1058,15 @@ test("0040/SC-006: every action of a lead row runs with the keys alone and 0 poi
     "Start",
     "Rename",
     "Change lead",
-    "Delete",
+    "Archive",
   ]);
-  await expectKeysOpen(bo, "Delete Bo?");
+  await expectKeysOpen(bo, null);
 
   await openStep(bo);
   await renameAndRestore(bo);
   await changeLeadStep(eve, "Change the lead of team API", "Change lead");
   await startStep(bo);
   await stopStep(bo);
-  await deleteStep(bo);
 
   await expectNoPointerActions(page);
 });
@@ -1081,9 +1082,9 @@ test("0040/SC-006: every action of a member row runs with the keys alone and 0 p
     "Rename",
     "Move to",
     "Make lead",
-    "Delete",
+    "Archive",
   ]);
-  await expectKeysOpen(cy, "Delete Cy?");
+  await expectKeysOpen(cy, null);
 
   await openStep(cy);
   await renameAndRestore(cy);
@@ -1095,7 +1096,6 @@ test("0040/SC-006: every action of a member row runs with the keys alone and 0 p
   );
   await stopStep(cy);
   await startStep(cy);
-  await deleteStep(cy);
 
   await expectNoPointerActions(page);
 });
@@ -1111,7 +1111,7 @@ test("0040/SC-006: every action of a row of an agent without a role runs with th
     "Rename",
     "Move to",
     "Make lead",
-    "Delete",
+    "Archive",
   ]);
   await expectMenuOffers(agentTarget(page, "Sol"), [
     "Open",
@@ -1119,9 +1119,9 @@ test("0040/SC-006: every action of a row of an agent without a role runs with th
     "Rename",
     "Move to",
     "Make lead",
-    "Delete",
+    "Archive",
   ]);
-  await expectKeysOpen(di, "Delete Di?");
+  await expectKeysOpen(di, null);
 
   await openStep(di);
   await renameAndRestore(di);
@@ -1137,7 +1137,6 @@ test("0040/SC-006: every action of a row of an agent without a role runs with th
     .toBe(1);
   await startStep(di);
   await stopStep(di);
-  await deleteStep(di);
 
   await expectNoPointerActions(page);
 });

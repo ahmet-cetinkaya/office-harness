@@ -3,8 +3,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
-import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
-import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import {
+  installMockCore,
+  type OfficeSeed,
+  type SeededArchivedAgent,
+} from "./support/mock-core";
 import { openView, openAgentTab } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
 import { organizationTree, agentTreeRow } from "./support/window-fixtures";
@@ -229,48 +232,49 @@ test("removing a worktree with changes asks again with the counts, and cancel ke
   ).toBeVisible();
 });
 
-const COMPANY_TREE: HierarchyTree = {
-  ceo: null,
-  teams: [
-    {
-      id: "team-backend",
-      name: "Backend",
-      project_id: null,
-      created_at: 1,
-      lead: { id: "agent-bo", role: "lead" },
-      members: [
-        { id: "agent-cy", role: "member" },
-        { id: "agent-dee", role: "member" },
-      ],
+/** An agent of the archive set of Bo, with the place that its team had. */
+function archivedWithWorktree(
+  id: string,
+  name: string,
+  branch: string,
+  parentId: string | null,
+): SeededArchivedAgent {
+  return {
+    ...agent({ id, name, ...withWorktree(id, branch) }),
+    archive: {
+      at: 1,
+      by: "user",
+      set_id: "set-backend",
+      last_place: {
+        role: parentId === null ? "lead" : "member",
+        parent_id: parentId,
+        parent_name: parentId === null ? null : "Bo",
+        team_id: null,
+        team_name: "Backend",
+        project_id: null,
+      },
     },
-  ],
-  unassigned: [{ id: "agent-eve", role: null }],
-};
+  };
+}
 
 test("a subtree delete shows one question listing every worktree", async ({
   page,
 }) => {
+  // The delete of today is the permanent delete of an archived lead with its
+  // archived team (0044/FR-007); the Delete key of an active row archives.
   await openOffice(page, {
-    agents: [
-      agent({ id: "agent-eve", name: "Eve" }),
-      agent({
-        id: "agent-bo",
-        name: "Bo",
-        ...withWorktree("agent-bo", "b-bo"),
-      }),
-      agent({
-        id: "agent-cy",
-        name: "Cy",
-        ...withWorktree("agent-cy", "b-cy"),
-      }),
-      agent({
-        id: "agent-dee",
-        name: "Dee",
-        ...withWorktree("agent-dee", "b-dee"),
-      }),
-    ],
     // Eve stays, so the hierarchy view is not rebuilt for an empty office.
-    hierarchy: COMPANY_TREE,
+    agents: [agent({ id: "agent-eve", name: "Eve" })],
+    archivedAgents: [
+      archivedWithWorktree("agent-bo", "Bo", "b-bo", null),
+      archivedWithWorktree("agent-cy", "Cy", "b-cy", "agent-bo"),
+      archivedWithWorktree("agent-dee", "Dee", "b-dee", "agent-bo"),
+    ],
+    hierarchy: {
+      ceo: null,
+      teams: [],
+      unassigned: [{ id: "agent-eve", role: null }],
+    },
     worktreeStates: {
       "agent-bo": { changedFiles: 2 },
       "agent-cy": { changedFiles: 0 },
@@ -278,10 +282,13 @@ test("a subtree delete shows one question listing every worktree", async ({
     },
   });
   await openView(page, "Organization");
-  // A team starts expanded, so Bo's row is there without a key press.
-  await expect(
-    organizationTree(page).getByRole("treeitem", { name: /^Team Backend,/ }),
-  ).toHaveAttribute("aria-expanded", "true");
+  // The Archived group starts collapsed.
+  const archivedGroup = organizationTree(page).getByRole("treeitem", {
+    name: /^Archived,/,
+  });
+  await archivedGroup.focus();
+  await page.keyboard.press("Enter");
+  await expect(archivedGroup).toHaveAttribute("aria-expanded", "true");
   await agentTreeRow(page, "Bo").focus();
   await page.keyboard.press("Delete");
   await expect(page.getByRole("dialog")).toHaveCount(1);

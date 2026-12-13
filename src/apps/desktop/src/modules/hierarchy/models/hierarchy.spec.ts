@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import type { Agent, Project } from "../../agent";
+import type { Agent, ArchivedAgent, Project } from "../../agent";
 import {
   buildHierarchy,
+  archivedDescendantIdsOf,
   descendantIdsOf,
   EMPTY_TREE,
   flattenVisible,
@@ -276,5 +277,42 @@ describe("descendantIdsOf", () => {
     expect(descendantIdsOf(tree, "lead")).toEqual(["m1"]);
     expect(descendantIdsOf(tree, "m1")).toEqual([]);
     expect(descendantIdsOf(tree, "free")).toEqual([]);
+  });
+});
+
+describe("archivedDescendantIdsOf", () => {
+  function archived(id: string, parentId: string | null, setId: string) {
+    return {
+      id,
+      archive: {
+        at: 1,
+        by: "user",
+        set_id: setId,
+        last_place: { parent_id: parentId },
+      },
+    } as unknown as ArchivedAgent;
+  }
+
+  const archivedAgents = [
+    archived("lead", null, "set-1"),
+    archived("m1", "lead", "set-1"),
+    archived("m2", "lead", "set-1"),
+    archived("m1-temp-kept", "m1", "set-1"),
+    archived("other-member", "lead", "set-2"),
+  ];
+
+  test("holds the agents of the same archive set below the agent by last place, deepest included", () => {
+    expect(archivedDescendantIdsOf(archivedAgents, "lead")).toEqual([
+      "m1",
+      "m1-temp-kept",
+      "m2",
+    ]);
+    expect(archivedDescendantIdsOf(archivedAgents, "m1")).toEqual([
+      "m1-temp-kept",
+    ]);
+  });
+
+  test("holds nothing for an agent that is not archived", () => {
+    expect(archivedDescendantIdsOf(archivedAgents, "active")).toEqual([]);
   });
 });

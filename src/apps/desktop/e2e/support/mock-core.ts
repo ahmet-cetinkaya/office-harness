@@ -2860,6 +2860,13 @@ export async function installMockCore(
           return office.hierarchy ?? { ceo: null, teams: [], unassigned: [] };
         }
         case "hierarchy.descendants": {
+          // An archived agent has the agents of its set below it by last
+          // place, as the count of its permanent delete (0044/FR-007).
+          if (
+            office.archivedAgents.some((known) => known.id === fields.agent_id)
+          ) {
+            return { count: archivedBelow(String(fields.agent_id)).length };
+          }
           findAgent(fields.agent_id);
           return { count: descendantsOf(String(fields.agent_id)).length };
         }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { OrganizationRow } from "./organization-tree";
+import { isGroupKind, type OrganizationRow } from "./organization-tree";
 
 type KeyRow = Pick<
   OrganizationRow,
@@ -83,9 +83,9 @@ export function treeKeyAction(
   }
 }
 
-/** A No project or No team group: it has no menu and no selection. */
+/** A No project, No team, or Archived group: it has no menu and no selection. */
 function isGroup(row: KeyRow): boolean {
-  return row.kind === "no_project" || row.kind === "no_team";
+  return isGroupKind(row.kind);
 }
 
 function enterAction(row: KeyRow): TreeKeyAction {

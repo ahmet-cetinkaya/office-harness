@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { Agent, Project } from "../../agent";
+import type { Agent, ArchivedAgent, Project } from "../../agent";
 
 /** The status words the server sends (0001 FR-014). */
 const STATUS_TEXT: Record<string, string> = {
@@ -176,6 +176,33 @@ export function descendantIdsOf(
   if (tree.ceo?.id === agentId) return tree.teams.flatMap(teamIds);
   const led = tree.teams.find((team) => team.lead.id === agentId);
   return led === undefined ? [] : led.members.map((member) => member.id);
+}
+
+/** The archived agents of one archive set below an archived agent, by last
+ * place, as the server counts them for its permanent delete (0044/FR-007). */
+export function archivedDescendantIdsOf(
+  archivedAgents: readonly ArchivedAgent[],
+  agentId: string,
+): string[] {
+  const root = archivedAgents.find((agent) => agent.id === agentId);
+  if (root === undefined) return [];
+  const siblings = archivedAgents.filter(
+    (agent) => agent.archive.set_id === root.archive.set_id,
+  );
+  const below: string[] = [];
+  const collect = (parentId: string): void => {
+    for (const agent of siblings) {
+      if (
+        agent.archive.last_place.parent_id === parentId &&
+        !below.includes(agent.id)
+      ) {
+        below.push(agent.id);
+        collect(agent.id);
+      }
+    }
+  };
+  collect(agentId);
+  return below;
 }
 
 function nodeName(title: string, meta: string): string {

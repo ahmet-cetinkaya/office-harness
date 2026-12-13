@@ -12,6 +12,7 @@ export type {
   PlaceChangeResult,
 } from "./models/place-change";
 export {
+  archivedDescendantIdsOf,
   descendantIdsOf,
   HIERARCHY_REFUSAL_LEAD,
   roleText,

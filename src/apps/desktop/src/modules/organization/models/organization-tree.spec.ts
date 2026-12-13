@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import type { Agent, Project } from "../../agent";
+import type { Agent, ArchivedAgent, Project } from "../../agent";
 import type { HierarchyTree, HierarchyTreeTeam } from "../../hierarchy";
 import {
+  ARCHIVED_GROUP_KEY,
   buildOrganization,
+  INITIAL_COLLAPSED_KEYS,
   type OrganizationInput,
   type OrganizationRow,
 } from "./organization-tree";
@@ -95,6 +97,7 @@ function build(overrides: Partial<OrganizationInput> = {}) {
   return buildOrganization({
     tree: TREE,
     agents: AGENTS,
+    archivedAgents: [],
     projects: PROJECTS,
     needsYouAgentIds: new Set(),
     projectChoice: null,
@@ -113,6 +116,45 @@ function rowOf(rows: OrganizationRow[], key: string): OrganizationRow {
   const row = rows.find((candidate) => candidate.key === key);
   if (row === undefined) throw new Error(`no row ${key}`);
   return row;
+}
+
+function archived(
+  id: string,
+  projectId: string | null,
+  role: ArchivedAgent["archive"]["last_place"]["role"] = "member",
+): ArchivedAgent {
+  return {
+    ...agent(id, projectId),
+    archive: {
+      at: 1,
+      by: "user",
+      set_id: "set-1",
+      last_place: {
+        role,
+        parent_id: null,
+        parent_name: null,
+        team_id: null,
+        team_name: null,
+        project_id: projectId,
+      },
+    },
+  };
+}
+
+/** Three archived agents, listed out of order and with mixed case. */
+const ARCHIVED: ArchivedAgent[] = [
+  archived("bo", "p-web"),
+  archived("Zed", "p-api", "lead"),
+  archived("ann", null),
+];
+
+/** What a new window shows: the Archived group collapsed. */
+function buildNewWindow(overrides: Partial<OrganizationInput> = {}) {
+  return build({
+    archivedAgents: ARCHIVED,
+    collapsedKeys: new Set(INITIAL_COLLAPSED_KEYS),
+    ...overrides,
+  });
 }
 
 function withStatus(
@@ -473,6 +515,7 @@ describe("organization build time (SC-008)", () => {
     const { rows } = buildOrganization({
       tree: { ceo: { id: "big-ceo", role: "ceo" }, teams, unassigned: [] },
       agents,
+      archivedAgents: [],
       projects,
       needsYouAgentIds: new Set(["m3-3"]),
       projectChoice: null,
@@ -484,5 +527,115 @@ describe("organization build time (SC-008)", () => {
 
     expect(rows.filter((row) => row.kind === "agent").length).toBe(200);
     expect(elapsed).toBeLessThan(50);
+  });
+});
+
+describe("the Archived group (0044/FR-005, MODIFIED 0040/FR-001)", () => {
+  test("shows no group while nothing is archived", () => {
+    expect(build().rows.some((row) => row.kind === "archived")).toBe(false);
+  });
+
+  test("shows the group last at level 1, collapsed in a new window, with the number of archived agents", () => {
+    const { rows } = buildNewWindow();
+    const group = rows[rows.length - 1];
+
+    expect(group.key).toBe(ARCHIVED_GROUP_KEY);
+    expect(group).toMatchObject({
+      kind: "archived",
+      level: 1,
+      hasRows: true,
+      isExpanded: false,
+      parentKey: null,
+    });
+    expect(group.counts?.agents).toBe(3);
+    expect(rows.some((row) => row.key.startsWith("archived-agent:"))).toBe(
+      false,
+    );
+  });
+
+  test("lists the archived agents under the open group sorted by name without regard to case", () => {
+    const { rows } = buildNewWindow({ collapsedKeys: new Set() });
+
+    expect(shape(rows).slice(-4)).toEqual([
+      ARCHIVED_GROUP_KEY,
+      "  archived-agent:ann",
+      "  archived-agent:bo",
+      "  archived-agent:Zed",
+    ]);
+    expect(rowOf(rows, "archived-agent:Zed")).toMatchObject({
+      kind: "agent",
+      level: 2,
+      place: "lead",
+      parentKey: ARCHIVED_GROUP_KEY,
+    });
+    expect(rowOf(rows, "archived-agent:bo").archive).not.toBeNull();
+  });
+
+  test("keeps the group last after the No project group", () => {
+    const keys = buildNewWindow().rows.map((row) => row.key);
+
+    expect(keys.indexOf("no-project")).toBeGreaterThan(-1);
+    expect(keys.indexOf(ARCHIVED_GROUP_KEY)).toBeGreaterThan(
+      keys.indexOf("no-project"),
+    );
+  });
+
+  test("counts only the archived agents of the project choice and hides the group when none is left", () => {
+    const web = buildNewWindow({ projectChoice: "p-web" });
+    expect(rowOf(web.rows, ARCHIVED_GROUP_KEY).counts?.agents).toBe(1);
+
+    const docs = buildNewWindow({ projectChoice: "p-docs" });
+    expect(docs.rows.some((row) => row.kind === "archived")).toBe(false);
+  });
+
+  test("leaves archived agents out of every count and of the status filter (US2 scenario 1)", () => {
+    const plain = build();
+    const withArchive = buildNewWindow();
+
+    expect(withArchive.filterCounts).toEqual(plain.filterCounts);
+    for (const key of ["project:p-web", "project:p-api", "team:t-web"]) {
+      expect(rowOf(withArchive.rows, key).counts).toEqual(
+        rowOf(plain.rows, key).counts,
+      );
+    }
+  });
+
+  test("hides the group under the filters Running and Needs you", () => {
+    for (const statusFilter of ["running", "needs_you"] as const) {
+      const { rows } = buildNewWindow({
+        statusFilter,
+        agents: withStatus(AGENTS, { wl: "working" }),
+        needsYouAgentIds: new Set(["wl"]),
+      });
+
+      expect(rows.some((row) => row.kind === "archived")).toBe(false);
+      expect(rows.some((row) => row.key.startsWith("archived-agent:"))).toBe(
+        false,
+      );
+    }
+  });
+
+  test("a search that an archived name holds expands the group and shows that agent only (US2 scenario 2)", () => {
+    const { rows } = buildNewWindow({ search: "ZED" });
+
+    expect(shape(rows)).toEqual([ARCHIVED_GROUP_KEY, "  archived-agent:Zed"]);
+    expect(rows[0].isExpanded).toBe(true);
+  });
+
+  test("a search that only an archived name holds is not a no-match state", () => {
+    expect(buildNewWindow({ search: "ann" }).isNoMatch).toBe(false);
+    expect(buildNewWindow({ search: "nobody" }).isNoMatch).toBe(true);
+  });
+
+  test("a search that no archived name holds leaves the group out", () => {
+    const { rows } = buildNewWindow({ search: "wl" });
+
+    expect(rows.some((row) => row.kind === "archived")).toBe(false);
+  });
+
+  test("the person's expand shows the agents while browsing", () => {
+    expect(buildNewWindow({ collapsedKeys: new Set() }).rows).toHaveLength(
+      build().rows.length + 4,
+    );
   });
 });

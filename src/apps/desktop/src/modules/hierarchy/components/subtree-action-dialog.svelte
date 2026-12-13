@@ -50,6 +50,9 @@
     kind: "delete" | "stop";
     agentId: string;
     agentName: string;
+    /** The agents below an archived agent, which the active tree does not
+     * hold (0044/FR-007); left out, the tree gives them. */
+    archivedDescendantIds?: readonly string[];
     /** Called once the request was sent, or the worktree read failed. The
      * caller closes the dialog unless `asksAgain` is set. */
     onfinish: (result: SubtreeActionResult) => void;
@@ -62,6 +65,7 @@
     kind,
     agentId,
     agentName,
+    archivedDescendantIds,
     onfinish,
     oncancel,
   }: Props = $props();
@@ -102,7 +106,8 @@
   async function readWorktrees(): Promise<WorktreeStatus[] | null> {
     const ids = [
       agentId,
-      ...descendantIdsOf(controller.snapshot.tree, agentId),
+      ...(archivedDescendantIds ??
+        descendantIdsOf(controller.snapshot.tree, agentId)),
     ];
     const hasWorktree = agents.some(
       (known) => ids.includes(known.id) && known.worktree,

@@ -326,7 +326,7 @@ test("0040 smoke: the row menu opens by Shift+F10, the Menu key, a secondary cli
   await page.keyboard.press("ContextMenu");
   await expect(
     menu(page, "Actions for agent Bo").getByRole("menuitem"),
-  ).toHaveText(["Open", "Start", "Rename", "Change lead", "Delete"]);
+  ).toHaveText(["Open", "Start", "Rename", "Change lead", "Archive"]);
   await page.keyboard.press("Escape");
   await expect(lead).toBeFocused();
 
@@ -634,7 +634,7 @@ test("0040/US3 scenario 7: Stop on a running agent with 2 agents below asks whet
   ).toBeVisible();
 });
 
-test("0040/FR-008: focus goes back to the row after the stop question, and to the next row of the tree after a delete", async ({
+test("0040/FR-008: focus goes back to the row after the stop question, and to the next row of the tree after an archive", async ({
   page,
 }) => {
   await openPlaces(page);
@@ -656,12 +656,11 @@ test("0040/FR-008: focus goes back to the row after the stop question, and to th
   const nextKey = keysBefore[keysBefore.indexOf(cyKey) + 1];
   expect(nextKey).toBeDefined();
 
-  await page.keyboard.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Delete" }).click();
-  await page
-    .getByRole("dialog", { name: "Delete Cy?" })
-    .getByRole("button", { name: "Delete agent" })
-    .click();
+  // The archive question is built with T13; another window archives Cy, so
+  // the row leaves the active tree while it has focus (0044, FR-008).
+  await page.evaluate(() =>
+    window.__mockCore.archive.archiveElsewhere("agent-member"),
+  );
 
   await expect(row(page, /^Cy,/)).toHaveCount(0);
   await expect
