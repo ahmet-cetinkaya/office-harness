@@ -25,6 +25,11 @@ const RENAMED_FIELDS: usize = 10;
 /// `u XY sub m1 m2 m3 mW h1 h2 h3 path`.
 const UNMERGED_FIELDS: usize = 11;
 const LOG_FIELDS: usize = 5;
+/// `:old_mode new_mode old_id new_id status` of a raw record.
+const RAW_FIELDS: usize = 5;
+const RAW_MARK: u8 = b':';
+/// The mode of a submodule's commit in a tree.
+pub const SUBMODULE_MODE: &str = "160000";
 
 /// One changed path of git's status or name-status output, as git names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +37,17 @@ pub struct ChangeRecord {
     pub kind: ChangeKind,
     pub path: String,
     pub old_path: Option<String>,
+}
+
+/// One record of `diff-tree --raw -z --no-abbrev`: the change, and the mode
+/// and the blob id of each side (all zeros for a missing side).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawRecord {
+    pub change: ChangeRecord,
+    pub old_mode: String,
+    pub new_mode: String,
+    pub old_blob: String,
+    pub new_blob: String,
 }
 
 /// One commit of the history output.
@@ -107,6 +123,60 @@ pub fn parse_name_status(output: &[u8]) -> Vec<ChangeRecord> {
         }
     }
     changes
+}
+
+/// The records of `diff-tree -r -z --raw --no-abbrev`, in git's order. A
+/// mode `160000` on either side is a submodule, unless the record is a
+/// rename.
+#[must_use]
+pub fn parse_raw(output: &[u8]) -> Vec<RawRecord> {
+    let mut parts = output
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty());
+    let mut records = Vec::new();
+    while let Some(header) = parts.next() {
+        let Some(header) = header.strip_prefix(&[RAW_MARK]) else {
+            continue;
+        };
+        let header = text(header);
+        let [old_mode, new_mode, old_blob, new_blob, status] =
+            header.splitn(RAW_FIELDS, ' ').collect::<Vec<_>>()[..]
+        else {
+            continue;
+        };
+        let Some(path) = parts.next() else { break };
+        let is_rename = status.starts_with(['R', 'C']);
+        let (path, old_path) = if is_rename {
+            let Some(new_path) = parts.next() else { break };
+            (text(new_path), Some(text(path)))
+        } else {
+            (text(path), None)
+        };
+        let kind = raw_kind(status, old_mode, new_mode);
+        records.push(RawRecord {
+            change: ChangeRecord {
+                kind,
+                path,
+                old_path,
+            },
+            old_mode: old_mode.to_owned(),
+            new_mode: new_mode.to_owned(),
+            old_blob: old_blob.to_owned(),
+            new_blob: new_blob.to_owned(),
+        });
+    }
+    records
+}
+
+fn raw_kind(status: &str, old_mode: &str, new_mode: &str) -> ChangeKind {
+    match status.as_bytes().first() {
+        Some(b'R' | b'C') => ChangeKind::Renamed,
+        _ if old_mode == SUBMODULE_MODE || new_mode == SUBMODULE_MODE => ChangeKind::Submodule,
+        Some(b'A') => ChangeKind::Added,
+        Some(b'D') => ChangeKind::Deleted,
+        Some(b'T') => ChangeKind::TypeChanged,
+        _ => ChangeKind::Modified,
+    }
 }
 
 /// The commits of `log --format=%H%x1f%h%x1f%an%x1f%at%x1f%s%x1e`.

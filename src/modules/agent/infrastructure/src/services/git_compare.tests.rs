@@ -5,6 +5,9 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+use agent_application::common::models::{ChangeKind, ChangedFile};
+use agent_domain::services::MAX_CHANGED_FILES;
+
 use super::*;
 use crate::services::file_view_fixture::{Repo, WorktreeLink, runner};
 use crate::services::git_runner::parse_version;
@@ -30,8 +33,16 @@ impl Office {
     }
 
     fn with_link(link: WorktreeLink) -> Self {
+        Self::with_start(&[], link)
+    }
+
+    /// The first commit holds `start.txt` and `files`.
+    fn with_start(files: &[(&str, &str)], link: WorktreeLink) -> Self {
         let repo = Repo::new();
         repo.write("start.txt", "start\n");
+        for (path, content) in files {
+            repo.write(path, content);
+        }
         repo.commit_all("start");
         let worktree = repo.linked_worktree(AGENT_BRANCH, BASE, "agent", link);
         Self { repo, worktree }
@@ -68,6 +79,27 @@ impl Office {
         fs::write(&file, format!("{name}\n")).expect("file");
         self.repo.git_at(folder, &["add", "--all"]);
         self.repo.git_at(folder, &["commit", "--quiet", "-m", name]);
+    }
+
+    /// Writes `files` in the agent's worktree and commits all changes.
+    fn agent_commit_files(&self, files: &[(&str, &str)], message: &str) {
+        for (path, content) in files {
+            let file = self.worktree.folder.join(path);
+            fs::create_dir_all(file.parent().expect("a parent")).expect("folders");
+            fs::write(file, content).expect("file");
+        }
+        self.agent(&["add", "--all"]);
+        self.agent(&["commit", "--quiet", "--allow-empty", "-m", message]);
+    }
+
+    /// Every changed record of the comparison at `root`, before the cap.
+    fn full_list(&self, root: &Path) -> Vec<RawRecord> {
+        let compare = GitCompare::new(self.repo.lazy_runner());
+        let comparer = compare.open(root, &self.worktree).expect("opened");
+        let Reading::Ready(points) = comparer.points().expect("points") else {
+            panic!("no comparison");
+        };
+        comparer.changed_records(&points).expect("records")
     }
 
     fn agent(&self, arguments: &[&str]) -> String {
@@ -458,7 +490,9 @@ fn a_replace_reference_does_not_hide_the_agents_work() {
     let base = office.id_of(BASE);
     office.repo.git(&["replace", &tip, &base]);
 
-    assert_eq!(counts(&office.compared()), (1, false, 0, false));
+    let compared = office.compared();
+    assert_eq!(counts(&compared), (1, false, 0, false));
+    assert_eq!(listed(&compared), [("a.txt", ChangeKind::Added, None)]);
 }
 
 /// Grafts are not replace references: `--no-replace-objects` leaves them
@@ -526,4 +560,192 @@ fn read_at(answer: &BranchComparison) -> kernel::Timestamp {
         | BranchComparison::NoSharedHistory { read_at, .. }
         | BranchComparison::NoCommit { read_at } => *read_at,
     }
+}
+
+const ROOT: &str = "app";
+const TEXT: &str = "one\ntwo\nthree\nfour\nfive\n";
+
+fn listed(compared: &Compared) -> Vec<(&str, ChangeKind, Option<&str>)> {
+    compared
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.kind, file.old_path.as_deref()))
+        .collect()
+}
+
+fn compared_at(office: &Office, root: &Path) -> Compared {
+    match office.compare_at(root).expect("compared") {
+        BranchComparison::Compared(compared) => compared,
+        state => panic!("not compared: {state:?}"),
+    }
+}
+
+#[test]
+fn the_list_holds_the_committed_files_inside_the_root_only() {
+    let office = Office::new();
+    office.agent_commit_files(&[("app/b.txt", "b\n"), ("app/a.txt", "a\n")], "one");
+    office.agent_commit_files(&[("app/c.txt", "c\n"), ("outside.txt", "o\n")], "two");
+    office.agent_commit_files(&[("app/d.txt", "d\n")], "three");
+    office.base_commit("app/main-1.txt");
+    office.base_commit("app/main-2.txt");
+    let root = office.worktree.folder.join(ROOT);
+    fs::write(root.join("staged.txt"), "s\n").expect("staged");
+    office.agent(&["add", "app/staged.txt"]);
+    fs::write(root.join("a.txt"), "changed\n").expect("unstaged");
+    fs::write(root.join("untracked.txt"), "u\n").expect("untracked");
+
+    let compared = compared_at(&office, &root);
+
+    assert_eq!(
+        listed(&compared),
+        ["a.txt", "b.txt", "c.txt", "d.txt"].map(|path| (path, ChangeKind::Added, None))
+    );
+    assert_eq!(compared.more, 0);
+    assert_eq!(counts(&compared), (3, false, 2, false));
+}
+
+#[test]
+fn a_move_across_the_edge_of_the_root_is_an_add_or_a_delete() {
+    let office = Office::with_start(
+        &[
+            ("app/in.txt", TEXT),
+            ("top.txt", "top\nfile\nwith\nlines\n"),
+        ],
+        WorktreeLink::Absolute,
+    );
+    office.agent(&["mv", "app/in.txt", "moved-out.txt"]);
+    office.agent(&["mv", "top.txt", "app/moved-in.txt"]);
+    office.agent(&["commit", "--quiet", "-m", "moves"]);
+
+    let compared = compared_at(&office, &office.worktree.folder.join(ROOT));
+
+    assert_eq!(
+        listed(&compared),
+        [
+            ("in.txt", ChangeKind::Deleted, None),
+            ("moved-in.txt", ChangeKind::Added, None),
+        ]
+    );
+}
+
+#[test]
+fn a_submodule_pointer_and_a_file_that_became_a_link_have_their_kinds() {
+    let office = Office::with_start(&[("link.txt", "plain\n")], WorktreeLink::Absolute);
+    let start = office.id_of(BASE);
+    let first = format!("160000,{start},sub");
+    office.agent(&["update-index", "--add", "--cacheinfo", &first]);
+    office.agent(&["commit", "--quiet", "-m", "add submodule"]);
+    let next = office.id_of(AGENT_BRANCH);
+    let target = office
+        .repo
+        .git_input(&["hash-object", "-w", "--stdin"], b"start.txt");
+    let pointer = format!("160000,{next},sub");
+    let link = format!("120000,{},link.txt", target.trim());
+    office.agent(&["update-index", "--cacheinfo", &pointer]);
+    office.agent(&["update-index", "--cacheinfo", &link]);
+    office.agent(&["commit", "--quiet", "-m", "move pointer and link"]);
+
+    assert_eq!(
+        listed(&office.compared()),
+        [
+            ("link.txt", ChangeKind::TypeChanged, None),
+            ("sub", ChangeKind::Submodule, None),
+        ]
+    );
+}
+
+#[test]
+fn a_secret_looking_new_or_old_name_marks_the_file_secret() {
+    let office = Office::with_start(&[(".env.local", TEXT)], WorktreeLink::Absolute);
+    office.agent(&["mv", ".env.local", "plain.txt"]);
+    office.agent_commit_files(&[("cert.pem", "c\n"), ("normal.txt", "n\n")], "secrets");
+
+    let secrets: Vec<(String, bool)> = office
+        .compared()
+        .files
+        .into_iter()
+        .map(|file: ChangedFile| (file.path, file.secret))
+        .collect();
+
+    assert_eq!(
+        secrets,
+        [
+            ("cert.pem".to_owned(), true),
+            ("normal.txt".to_owned(), false),
+            ("plain.txt".to_owned(), true),
+        ]
+    );
+}
+
+#[test]
+fn more_than_a_thousand_files_are_cut_and_counted_but_kept_whole_for_the_diff() {
+    let office = Office::new();
+    let names: Vec<String> = (0..=MAX_CHANGED_FILES)
+        .map(|index| format!("many/{index:04}.txt"))
+        .collect();
+    let files: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "x\n")).collect();
+    office.agent_commit_files(&files, "many");
+
+    let compared = office.compared();
+
+    assert_eq!(compared.files.len(), MAX_CHANGED_FILES);
+    assert_eq!(compared.more, 1);
+    assert_eq!(
+        office.full_list(&office.worktree.folder).len(),
+        MAX_CHANGED_FILES + 1
+    );
+}
+
+#[test]
+fn a_branch_with_no_net_change_inside_the_root_lists_nothing_but_counts() {
+    let office = Office::with_start(&[("app/kept.txt", TEXT)], WorktreeLink::Absolute);
+    office.agent_commit_files(&[("outside.txt", "o\n")], "outside");
+    office.agent_commit_files(&[("app/kept.txt", "changed\n")], "change");
+    office.agent_commit_files(&[("app/kept.txt", TEXT)], "revert");
+
+    let compared = compared_at(&office, &office.worktree.folder.join(ROOT));
+
+    assert_eq!(compared.files, []);
+    assert_eq!(compared.more, 0);
+    assert_eq!(counts(&compared), (3, false, 0, false));
+}
+
+#[test]
+fn a_new_commit_shows_in_the_next_read() {
+    let office = Office::new();
+    assert_eq!(office.compared().files, []);
+
+    office.agent_commit("a.txt");
+
+    let compared = office.compared();
+    assert_eq!(listed(&compared), [("a.txt", ChangeKind::Added, None)]);
+    assert_eq!(counts(&compared), (1, false, 0, false));
+}
+
+#[test]
+fn a_list_over_the_output_limit_is_a_failure() {
+    let office = Office::new();
+    let long_name = "x".repeat(200);
+    let mut script = String::from("blob\nmark :1\ndata 2\nx\n\n");
+    let time: usize = office
+        .repo
+        .git(&["show", "-s", "--format=%ct", AGENT_BRANCH])
+        .trim()
+        .parse()
+        .expect("a commit time");
+    write!(
+        script,
+        "commit refs/heads/{AGENT_BRANCH}\ncommitter T <t@e.com> {} +0000\ndata 1\nx\nfrom {}\n",
+        time + 1,
+        office.id_of(AGENT_BRANCH)
+    )
+    .expect("a string takes text");
+    for index in 0..30_000 {
+        writeln!(script, "M 644 :1 d{index}/{long_name}").expect("a string takes text");
+    }
+    office
+        .repo
+        .git_input(&["fast-import", "--quiet", "--force"], script.as_bytes());
+
+    assert_failed(office.compare(), STATUS_TOO_LARGE);
 }

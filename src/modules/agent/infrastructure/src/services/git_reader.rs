@@ -29,7 +29,7 @@ use crate::services::git_runner::{
 
 const GIT_MISSING: &str = "git is not available";
 const NOT_A_REPOSITORY: &str = "not a git repository";
-const STATUS_TOO_LARGE: &str = "the folder has more changes than the view can list";
+pub(crate) const STATUS_TOO_LARGE: &str = "the folder has more changes than the view can list";
 const MESSAGE_TOO_LARGE: &str = "the commit message is too large";
 const NOT_A_COMMIT: &str = "commit is not a commit of this repository";
 const NO_REPOSITORY: &str = "the working folder is not in a git repository";
@@ -56,7 +56,7 @@ const HEADER_PREFIXES: [&str; 2] = ["--src-prefix=a/", "--dst-prefix=b/"];
 /// submodule's configuration, whose filters the switches do not cover.
 const IGNORE_SUBMODULE_CHANGES: &str = "--ignore-submodules=dirty";
 /// The words of a diff that never starts a program or reads a filter.
-const DIFF_OPTIONS: [&str; 6] = [
+pub(crate) const DIFF_OPTIONS: [&str; 6] = [
     "--no-ext-diff",
     "--no-textconv",
     "--no-color",
@@ -535,7 +535,9 @@ fn file_diff(path: &str, state: DiffState) -> FileDiff {
 }
 
 /// The changed files sorted by path, at most 1,000, and the count left out.
-fn listed_files(records: impl IntoIterator<Item = ChangeRecord>) -> (Vec<ChangedFile>, usize) {
+pub(crate) fn listed_files(
+    records: impl IntoIterator<Item = ChangeRecord>,
+) -> (Vec<ChangedFile>, usize) {
     let mut files: Vec<ChangedFile> = records.into_iter().map(changed_file).collect();
     files.sort_by(|left, right| left.path.cmp(&right.path));
     let more = files.len().saturating_sub(MAX_CHANGED_FILES);
@@ -584,7 +586,7 @@ impl From<GitFailure> for FileViewError {
 }
 
 /// `failed`, with `message` for an output over the limit.
-fn failed_or_too_large(failure: GitFailure, message: &str) -> FileViewError {
+pub(crate) fn failed_or_too_large(failure: GitFailure, message: &str) -> FileViewError {
     if matches!(failure, GitFailure::OutputTooLarge(_)) {
         return FileViewError::Failed(message.to_owned());
     }

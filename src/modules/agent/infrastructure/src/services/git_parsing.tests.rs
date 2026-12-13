@@ -158,3 +158,127 @@ fn an_untracked_file_diff_adds_every_line() {
     assert_eq!(added_file_diff(b""), Vec::<u8>::new());
     assert_eq!(added_file_diff(b"\n"), b"@@ -0,0 +1 @@\n+\n");
 }
+
+const ZERO: &str = "0000000000000000000000000000000000000000";
+const OLD: &str = "1111111111111111111111111111111111111111";
+const NEW: &str = "2222222222222222222222222222222222222222";
+
+fn raw(change: ChangeRecord, modes: (&str, &str), blobs: (&str, &str)) -> RawRecord {
+    RawRecord {
+        change,
+        old_mode: modes.0.to_owned(),
+        new_mode: modes.1.to_owned(),
+        old_blob: blobs.0.to_owned(),
+        new_blob: blobs.1.to_owned(),
+    }
+}
+
+fn raw_line(modes: &str, blobs: (&str, &str), status: &str, paths: &[&[u8]]) -> Vec<u8> {
+    let mut line = format!(":{modes} {} {} {status}\0", blobs.0, blobs.1).into_bytes();
+    for path in paths {
+        line.extend_from_slice(path);
+        line.push(0);
+    }
+    line
+}
+
+#[test]
+fn raw_records_of_every_status_are_read() {
+    let output = [
+        raw_line("000000 100644", (ZERO, NEW), "A", &[b"new.txt"]),
+        raw_line("100644 100644", (OLD, NEW), "M", &[b"dir/a b.txt"]),
+        raw_line("100644 000000", (OLD, ZERO), "D", &[b"gone.txt"]),
+        raw_line("100644 120000", (OLD, NEW), "T", &[b"linked"]),
+        raw_line(
+            "100644 100644",
+            (OLD, OLD),
+            "R100",
+            &[b"old.txt", b"same.txt"],
+        ),
+        raw_line(
+            "100644 100644",
+            (OLD, NEW),
+            "R087",
+            &[b"a/old.txt", b"b/new.txt"],
+        ),
+    ]
+    .concat();
+
+    assert_eq!(
+        parse_raw(&output),
+        [
+            raw(
+                record(ChangeKind::Added, "new.txt", None),
+                ("000000", "100644"),
+                (ZERO, NEW)
+            ),
+            raw(
+                record(ChangeKind::Modified, "dir/a b.txt", None),
+                ("100644", "100644"),
+                (OLD, NEW)
+            ),
+            raw(
+                record(ChangeKind::Deleted, "gone.txt", None),
+                ("100644", "000000"),
+                (OLD, ZERO)
+            ),
+            raw(
+                record(ChangeKind::TypeChanged, "linked", None),
+                ("100644", "120000"),
+                (OLD, NEW)
+            ),
+            raw(
+                record(ChangeKind::Renamed, "same.txt", Some("old.txt")),
+                ("100644", "100644"),
+                (OLD, OLD)
+            ),
+            raw(
+                record(ChangeKind::Renamed, "b/new.txt", Some("a/old.txt")),
+                ("100644", "100644"),
+                (OLD, NEW)
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_submodule_on_either_side_is_a_submodule() {
+    let output = [
+        raw_line("100644 160000", (OLD, NEW), "T", &[b"became"]),
+        raw_line("160000 100644", (OLD, NEW), "T", &[b"was"]),
+        raw_line("160000 160000", (OLD, NEW), "M", &[b"moved"]),
+        raw_line("000000 160000", (ZERO, NEW), "A", &[b"added"]),
+    ]
+    .concat();
+
+    let kinds: Vec<(String, ChangeKind)> = parse_raw(&output)
+        .into_iter()
+        .map(|raw| (raw.change.path, raw.change.kind))
+        .collect();
+
+    assert_eq!(
+        kinds,
+        ["became", "was", "moved", "added"].map(|path| (path.to_owned(), ChangeKind::Submodule))
+    );
+}
+
+#[test]
+fn raw_paths_keep_a_newline_and_read_bytes_that_are_not_text() {
+    let output = [
+        raw_line("100644 100644", (OLD, NEW), "M", &[b"two\nlines.txt"]),
+        raw_line("100644 100644", (OLD, NEW), "M", &[b"caf\xe9.txt"]),
+    ]
+    .concat();
+
+    let paths: Vec<String> = parse_raw(&output)
+        .into_iter()
+        .map(|raw| raw.change.path)
+        .collect();
+
+    assert_eq!(paths, ["two\nlines.txt", "caf\u{fffd}.txt"]);
+}
+
+#[test]
+fn an_empty_raw_output_has_no_record() {
+    assert_eq!(parse_raw(b""), []);
+}

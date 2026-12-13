@@ -12,11 +12,14 @@ use agent_application::common::models::{
     BaseKind, BranchComparison, CappedCount, Compared, ComparedTip, FileDiff,
 };
 use agent_application::common::worktree_link::is_linked_worktree;
-use agent_domain::services::{COUNT_CAP, RelativePath};
+use agent_domain::services::{COUNT_CAP, MAX_STATUS_OUTPUT_BYTES, RelativePath};
 use agent_domain::value_objects::{AgentWorktree, is_commit_id};
 
 use crate::services::folder_reader::now;
-use crate::services::git_reader::{Repository, open_repository};
+use crate::services::git_parsing::{RawRecord, parse_raw};
+use crate::services::git_reader::{
+    DIFF_OPTIONS, Repository, STATUS_TOO_LARGE, failed_or_too_large, listed_files, open_repository,
+};
 use crate::services::git_runner::{GitFailure, LazyGitRunner, STDOUT_LIMIT_BYTES};
 
 const NOT_THE_WORKTREE: &str = "the folder is not the worktree that the office made for this agent";
@@ -63,6 +66,8 @@ impl GitCompare {
         };
         let ahead = comparer.count(&points.base_id, &points.tip_id)?;
         let behind = comparer.count(&points.tip_id, &points.base_id)?;
+        let records = comparer.changed_records(&points)?;
+        let (files, more) = listed_files(records.into_iter().map(|record| record.change));
         Ok(BranchComparison::Compared(Compared {
             base: worktree.base.clone(),
             base_kind: comparer.base_kind(),
@@ -73,8 +78,8 @@ impl GitCompare {
             merge_base_ambiguous: points.merge_base_ambiguous,
             ahead,
             behind,
-            files: Vec::new(),
-            more: 0,
+            files,
+            more,
             read_at: now(),
         }))
     }
@@ -145,11 +150,15 @@ struct Comparer<'a> {
 
 impl Comparer<'_> {
     /// Every run of the comparison, with replace references off.
-    fn run(&self, arguments: &[&str]) -> Result<String, GitFailure> {
+    fn run_bytes(&self, arguments: &[&str], stdout_limit: usize) -> Result<Vec<u8>, GitFailure> {
         let all: Vec<&str> = std::iter::once(NO_REPLACE_OBJECTS)
             .chain(arguments.iter().copied())
             .collect();
-        let output = self.repository.run_bytes(&all, STDOUT_LIMIT_BYTES)?;
+        self.repository.run_bytes(&all, stdout_limit)
+    }
+
+    fn run(&self, arguments: &[&str]) -> Result<String, GitFailure> {
+        let output = self.run_bytes(arguments, STDOUT_LIMIT_BYTES)?;
         Ok(String::from_utf8_lossy(&output).into_owned())
     }
 
@@ -293,6 +302,24 @@ impl Comparer<'_> {
             Err(failure) if is_quiet_exit(&failure) => Ok(false),
             Err(failure) => Err(failure.into()),
         }
+    }
+
+    /// Every file inside the root that differs between the merge base and
+    /// the tip, from the two trees only, so no uncommitted change enters
+    /// (D6). Git limits it to the root and makes the paths relative.
+    fn changed_records(&self, points: &Points) -> Result<Vec<RawRecord>, FileViewError> {
+        let mut arguments = vec!["diff-tree", "-r", "-z", "--raw", "--no-abbrev"];
+        arguments.extend(DIFF_OPTIONS);
+        arguments.extend([
+            points.merge_base.as_str(),
+            points.tip_id.as_str(),
+            "--",
+            ".",
+        ]);
+        let output = self
+            .run_bytes(&arguments, MAX_STATUS_OUTPUT_BYTES)
+            .map_err(|failure| failed_or_too_large(failure, STATUS_TOO_LARGE))?;
+        Ok(parse_raw(&output))
     }
 
     /// The commits `to` holds and `from` lacks, for the whole repository
