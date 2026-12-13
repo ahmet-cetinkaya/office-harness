@@ -365,6 +365,18 @@ For an agent whose CLI is `claude`, the status comes exactly from the hooks of t
 
 The route is the only HTTP route besides the health check and the WebSocket upgrade.
 
+### Waiting list flow (0058)
+
+The person sees the entries that wait in an agent's queue, withdraws any of them, and edits the text of most kinds. The queue stays in memory in the `hierarchy` module; nothing is stored apart from the action record.
+
+1. **Entry identity.** Each waiting entry has an `EntryId` (a UUID v4 value object in `hierarchy-domain`) that the office gives at accept time and never reuses, and a `version` that starts at 1 and goes up by 1 with each edit. An edit keeps the id, the place, and the accept time. A request names an entry by its id and the version that the person's list showed, so two entries with the same text never mix up.
+2. **The entry that is typed.** `take_head` moves the head entry into a `typing` slot of its queue and sets `typing_begun`. `finish` ends only the claim. `typed_settled` clears the slot, after the outcome is recorded, so the list shows the entry at place 1 as "being typed" until then. A task directive keeps `typing_begun` between its steps. This entry counts as place 1, and the cap of 20 still counts only the waiting entries.
+3. **Wait causes.** `DirectiveTarget::wait_cause` returns the first delivery condition that does not hold. `directive_bridges.rs` derives the readiness for delivery from the same call, so the list and the delivery never disagree. The wire sends a reason code; the desktop owns the texts.
+4. **Person actions.** `directive.waiting.withdraw` and `directive.waiting.edit` run under one lock for all person changes, and then under the queue lock. The first refusal that applies wins, in this order: the typing has begun, the entry has left the queue, the entry changed after the list showed it, then for an edit the kind cannot be edited, and last the new text breaks a text rule. A refusal changes nothing. No hold and no rate limit applies to a person action.
+5. **Action records.** A withdraw writes `ActionKind::EntryWithdrawn` and an edit writes `ActionKind::EntryEdited`, each with the person as actor and with the text (both texts for an edit). One host function, `entry_record_targets` in `directive_bridges.rs`, names the agents whose records get the entry for each entry kind. A scheduled directive, or the objective of a run of a new-temp schedule, that the person withdraws settles the run result `withdrawn` in `ScheduleBridge::settled`, which writes the one record entry and sends no schedule notification.
+6. **Requests and the event.** `server/waiting_requests.rs` answers `directive.waiting.list`, `directive.waiting.withdraw`, and `directive.waiting.edit`. None of the three is in `ALLOWED_REQUESTS` of `server/agent_call.rs`, so an agent that asks gets the usual refusal and a refusal record. `bridges/waiting_list_watch.rs` runs a pass every 500 ms, compares a digest of each agent's list with the last one sent, and sends `directive.waiting.changed` with the agent id to every window when the digest differs. A window that shows that agent's Details tab then reads the list again. The digest covers reasons as well as entries, because a reason changes with time and status and not only with the queue.
+7. **The desktop.** `src/modules/waiting/` of the desktop app owns the service, the model, and the Details tab section. The list answers carry the raw text; the desktop makes the visible form and the line texts.
+
 ### Cross-cutting rules
 
 - **No CLI configuration is written (0001/FR-021).** No crate writes into a CLI's configuration folders. Only `agent-infrastructure` reads them, and only for a session list. A test fixture checks that the folders do not change.

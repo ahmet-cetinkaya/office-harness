@@ -1,7 +1,7 @@
 ---
-status: approved
+status: shipped
 shape: full
-capability: agent-hierarchy
+capability: directive-delivery
 supersedes: 0025/FR-011, 0025/FR-012
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-13
@@ -15,7 +15,7 @@ Directives, reports, temp objectives, end notices, and scheduled directives that
 
 ## Context
 
-- This change extends the capability `agent-hierarchy` ([living spec](../../agent-hierarchy/SPEC.md)): the queue of safe delivery (0012). It modifies 0025/FR-011 so that a schedule run that the person withdraws sends the person no notification about the person's own action, and 0025/FR-012 so that the action record shows the person, not the schedule, as the actor of that withdrawal (MODIFIED below).
+- This change extends the capability `directive-delivery` ([living spec](../../../directive-delivery/SPEC.md)): the queue of safe delivery (0012). It modifies 0025/FR-011 so that a schedule run that the person withdraws sends the person no notification about the person's own action, and 0025/FR-012 so that the action record shows the person, not the schedule, as the actor of that withdrawal (MODIFIED below).
 - It reverses one line of 0012 Out of scope: "A view of waiting directives, and withdrawing one directive by hand (A7)". The part of 0012 A7 that says the queue has no view and that only a stop of the target or a hold withdraws waiting directives no longer holds. 0012 A4 (the queue lives only while the background server runs) still holds until 0063 ships.
 - One queue per target holds every kind of office text in accept order (0012/FR-001): a directive of a parent agent (0002), a report to a parent (0015/FR-004), the objective of a temp (0020/FR-001), the end notice of a temp (0020/FR-007, in the report places of 0015/FR-010), and a scheduled directive (0025, whose sender is a schedule). Change 0052 (approved, not shipped) adds the task directive: a directive with a task id and a task name, which 0052/FR-002 delivers in several steps. Later changes may add kinds (for example the answer of 0055); FR-003 and FR-004 leave room for them.
 - Directive text has no control character at all, and a report is one line in visible form (0015/FR-003). So the waiting list and the edit field are one line per entry.
@@ -201,3 +201,9 @@ The person takes back a wrong entry, or corrects its text, before the office typ
 - Q: How does a withdraw or an edit name one exact entry? Answer: by an entry id that an edit keeps, and a version that an edit raises; the office refuses a withdraw or an edit whose version is no longer current (FR-005, Key entities). (decided on the owner's behalf; the owner may overturn it)
 
 ## Deviations
+
+- **The entry that is being typed counts as place 1 (FR-001, FR-002, PB-1) (2026-12-13).** In the list, and in the place that a sender is answered, the entry that is being typed is place 1. While one entry is typed, the list can show 21 lines where the Edge cases row for 20 entries says 20, and a sender whose directive goes behind it is answered a place that is one more than before this change. Reason: the list must match what the delivery loop does, and the cap of 20 and the report share stay as they are (PB-1) because they count only the waiting entries. The product owner may reverse this.
+- **The sender of a temp objective that the office made shows as "the office" (FR-001) (2026-12-13).** The sender list of FR-001 does not name the office. Reason: the office makes some temp objectives itself, and "the person" would be wrong for them. The product owner may reverse this.
+- **The paste guard cannot stop every input path (FR-004) (2026-12-13).** The edit field refuses a pasted or dropped line break, but a dictated "new line" on macOS and a similar command of an input method are not covered, because a one-line input handles them itself. Reason: a one-row text area would cover every path, at a cost for screen readers. The product owner may reverse this.
+- **An unknown reason code shows as `waits: <code>` (FR-002) (2026-12-13).** FR-002 does not list this text. Reason: a later change can add a reason code on the server before its text reaches the desktop, and the line must not be dropped. The product owner may reverse this.
+- **The change shipped into the capability `directive-delivery` (2026-12-13).** The change named the capability `agent-hierarchy`. The merge would have passed the limit of 30 requirements there, so change 0012 and this change went into the new capability `directive-delivery` (approved 2026-12-13). The product owner may reverse this.

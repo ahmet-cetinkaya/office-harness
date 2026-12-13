@@ -1,9 +1,9 @@
 ---
-status: draft
-spec: specs/changes/0058-waiting-directives/SPEC.md
+status: in_progress
+spec: specs/changes/archive/0058-waiting-directives/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at 28fcb06 on 2026-12-13; the owner may overturn it)
+approved_at: 2026-12-13
 ---
 
 # Plan: See and withdraw waiting directives (0058)
