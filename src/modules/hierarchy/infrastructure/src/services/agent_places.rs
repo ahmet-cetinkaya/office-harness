@@ -22,7 +22,7 @@ const STATUS_STOPPED: &str = "stopped";
 
 /// Reads and writes the place columns of the agent module: role,
 /// `parent_agent_id`, and `team_id`, and the archive columns of 0044. The
-/// columns are added by the agent module's migrations 0004 and 0014; this
+/// columns are added by the agent module's migrations 0004 and 0015; this
 /// service is the one writer from the hierarchy side.
 pub struct AgentPlaces;
 

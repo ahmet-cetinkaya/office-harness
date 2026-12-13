@@ -2,9 +2,9 @@
 
 What the archive stores, where it lives, and which reads see it. Every table stays in the module that owns it today (docs/ARCHITECTURE.md, "One database file, one owner per table").
 
-## Agent row (agent module, migration 0014)
+## Agent row (agent module, migration 0015)
 
-New script `src/modules/agent/infrastructure/src/persistence/migrations/0014_agent_archive.sql`, added at the end of `SCRIPTS`. The number is provisional: 0052 also adds a script 0014, and the change that merges to `main` second takes 0015 (PLAN.md T2).
+New script `src/modules/agent/infrastructure/src/persistence/migrations/0015_agent_archive.sql`, added at the end of `SCRIPTS`. The script 0014 is `0014_task_sessions.sql` of 0052, which merged first (PLAN.md T2).
 
 | Column           | Type         | Meaning                                                                    |
 | ---------------- | ------------ | -------------------------------------------------------------------------- |

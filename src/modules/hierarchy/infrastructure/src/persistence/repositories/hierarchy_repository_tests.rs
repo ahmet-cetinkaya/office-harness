@@ -53,7 +53,7 @@ fn schema_with(hierarchy_scripts: &[&str]) -> String {
             "../../../../../agent/infrastructure/src/persistence/migrations/0005_hierarchy_columns.sql"
         ),
         include_str!(
-            "../../../../../agent/infrastructure/src/persistence/migrations/0014_agent_archive.sql"
+            "../../../../../agent/infrastructure/src/persistence/migrations/0015_agent_archive.sql"
         ),
     ] {
         script.push_str(migration);
