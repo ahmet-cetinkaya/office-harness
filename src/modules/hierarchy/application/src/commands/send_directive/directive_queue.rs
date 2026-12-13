@@ -788,6 +788,38 @@ impl DirectiveQueue {
         })
     }
 
+    /// Ends the typing begun of the waiting task directive `entry_id`, which
+    /// a normal stop does for a directive between its two steps, so the entry
+    /// is not cut off at the next start (0063/D8 step 3). The store writes
+    /// first; when it cannot, `typing_begun` stays set in memory too, and the
+    /// entry is cut off at the next start. Says whether it was cleared.
+    pub fn end_typing_begun(&self, target: AgentId, entry_id: EntryId) -> bool {
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let Some(entry) = by_target
+                .get_mut(&target)
+                .and_then(|queue| {
+                    queue
+                        .waiting
+                        .iter_mut()
+                        .find(|entry| entry.entry_id == entry_id)
+                })
+                .filter(|entry| entry.typing_begun)
+            else {
+                return false;
+            };
+            if let Err(message) = self.store.mark_typing(entry_id, false) {
+                alerted.note(&[entry_id], &message, messages);
+                return false;
+            }
+            alerted.forgive(&[entry_id]);
+            entry.typing_begun = false;
+            true
+        })
+    }
+
     /// Takes the entry `entry_id` of `version` out of `target`'s queue for the
     /// person who withdraws it, or says why not (0058/D7). It may be the
     /// claimed head: the claim's `take_head` then finds it gone, so nothing of

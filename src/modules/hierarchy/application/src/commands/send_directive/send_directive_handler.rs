@@ -174,8 +174,8 @@ pub struct SendDirectiveHandler {
     /// Where each task directive at a queue head stands between its two
     /// steps, by delivery id (0052 D8).
     task_steps: Mutex<HashMap<String, TaskStep>>,
-    /// Set under the `task_steps` lock when a server stop withdraws every
-    /// directive: a step kept after it would have no directive left.
+    /// Set under the `task_steps` lock when a server stop ends the steps: a
+    /// step kept after it would have no delivery left to finish it.
     task_steps_closed: AtomicBool,
     /// Held by the person's withdraw and edit from the check to the last
     /// record, so two quick changes from two windows never write their
@@ -730,14 +730,49 @@ impl SendDirectiveHandler {
         }
     }
 
-    /// Withdraws every waiting directive with `reason` and refuses every
-    /// later one, as a normal server stop does (0012/FR-005).
-    pub fn withdraw_all(&self, reason: &str) {
-        self.close_task_steps();
+    /// Ends the delivery for a normal server stop and keeps every waiting
+    /// entry (0063/D8): no new typing starts, the typing in flight ends and
+    /// its outcome is recorded, a task directive between its steps goes back
+    /// to untyped, and the counts are saved. Waits at most `wait` for the
+    /// deliveries in flight. Says what went wrong, in words for the server
+    /// log; the stop goes on in every case.
+    pub fn stop_for_server_end(&self, wait: Duration) -> Vec<String> {
+        let mut problems = Vec::new();
         self.queue.close();
+        if !self.queue.wait_until_idle(wait) {
+            problems.push(format!(
+                "a delivery did not end within {} seconds of the stop",
+                wait.as_secs()
+            ));
+        }
+        self.close_task_steps();
+        self.end_open_task_steps();
+        self.queue.retry_unremoved();
+        if let Err(message) = self.save_counts() {
+            problems.push(format!(
+                "the counts of waiting entries were not saved: {message}"
+            ));
+        }
+        if let Err(message) = self.checkpoint_log() {
+            problems.push(format!("the write log was not truncated: {message}"));
+        }
+        problems
+    }
+
+    /// Puts each task directive that began its steps back to untyped and
+    /// forgets its step, so it is opened again after the restart; an opened
+    /// task session of it is abandoned (0063/D8 step 3).
+    fn end_open_task_steps(&self) {
         for target in self.queue.targets_with_waiting() {
-            for directive in self.queue.drain(target) {
-                self.withdrawn(&directive, reason);
+            for entry in self.queue.waiting_of(target) {
+                let Some(task) = entry.origin.task() else {
+                    continue;
+                };
+                if self.task_step(task).is_none() {
+                    continue;
+                }
+                self.queue.end_typing_begun(target, entry.entry_id);
+                self.abandon_task_step(target, task);
             }
         }
     }

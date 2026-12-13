@@ -1115,3 +1115,24 @@ fn a_failing_count_checkpoint_alerts_once_until_a_checkpoint_succeeds() {
     assert!(queue.save_counts(at(Duration::from_secs(120))).is_err());
     assert_eq!(alerts.messages().len(), 2);
 }
+
+#[test]
+fn the_wait_does_not_end_while_an_earlier_taken_entry_whose_typing_slot_was_overwritten_is_unsettled()
+ {
+    let queue = new_queue();
+    let first = push_and_take(&queue, "first");
+    queue.finish(target(), at(Duration::ZERO));
+    queue.push(waiting("second", at(Duration::ZERO)));
+    let second = queue
+        .claim_head(target(), at(SETTLE_AFTER_TYPING))
+        .head
+        .expect("the second head is claimed");
+    assert!(queue.take_head(&second));
+    queue.finish(target(), at(SETTLE_AFTER_TYPING));
+
+    queue.typed_settled(target(), second.entry_id);
+    assert!(!queue.wait_until_idle(Duration::from_millis(5)));
+
+    queue.typed_settled(target(), first.entry_id);
+    assert!(queue.wait_until_idle(Duration::from_millis(5)));
+}

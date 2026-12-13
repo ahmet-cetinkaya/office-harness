@@ -346,22 +346,18 @@ fn a_person_edit_that_cannot_be_saved_is_refused_not_kept_and_changes_nothing() 
 }
 
 #[test]
-fn a_server_stop_still_withdraws_every_waiting_entry_and_removes_its_row() {
+fn a_server_stop_keeps_every_waiting_entry_and_its_row_and_refuses_later_pushes() {
     let family = family();
     let harness = named_harness(&family);
     let entries = queued(&harness, &family, &["one", "two"]);
 
-    harness.handler.withdraw_all("the office server stopped");
+    harness.handler.stop_for_server_end(Duration::ZERO);
 
-    let emptied = harness.handler.queue.entries(family.member);
-
+    assert_eq!(harness.handler.queue.entries(family.member), entries);
+    let emptied = harness.failures();
     assert!(emptied.is_empty(), "{emptied:?}");
-    assert_eq!(harness.failures().len(), 2);
-    let expected: Vec<EntryId> = entries.iter().map(|entry| entry.entry_id).collect();
-    assert_eq!(
-        harness.kept_store.calls().last(),
-        Some(&KeptCall::RemoveAll(expected))
-    );
+    let emptied = removed_ids(&harness);
+    assert!(emptied.is_empty(), "{emptied:?}");
     assert_eq!(
         harness.handler.send_report(&parent_report(&family), &[]),
         Err(HierarchyApplicationError::Refused(

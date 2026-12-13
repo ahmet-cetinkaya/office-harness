@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use super::*;
 use hierarchy_domain::{Role, TreeRow};
@@ -10,7 +11,7 @@ use kernel::{Actor, ScheduleId, Timestamp};
 use crate::commands::send_directive::{QUEUE_LIMIT, SETTLE_AFTER_TYPING, WAIT_LIMIT};
 
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
-use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore};
+use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore, KeptCall};
 use crate::common::ports::{DirectiveReceipt, KeptChange, PersonChange, WaitCause};
 
 #[path = "send_directive_task.tests.rs"]
@@ -284,6 +285,10 @@ struct RecordingJournal {
     scheduled: Mutex<Vec<ScheduledRecord>>,
     by_person: Mutex<Vec<(WaitingDirective, PersonChange)>>,
     kept: Mutex<Vec<(WaitingDirective, KeptChange)>>,
+    /// How long `record` takes, to hold an outcome record open.
+    record_hold: Mutex<Duration>,
+    /// Set while `record` holds, so a test starts a stop meanwhile.
+    is_recording: AtomicBool,
 }
 
 /// One scheduled directive's record: schedule, target, text, failure.
@@ -313,6 +318,11 @@ impl RecordingJournal {
 
 impl DirectiveJournal for RecordingJournal {
     fn record(&self, sender: AgentId, target: AgentId, text: &str, failure: Option<&str>) {
+        let hold = *locked(&self.record_hold);
+        if !hold.is_zero() {
+            self.is_recording.store(true, AtomicOrdering::SeqCst);
+            std::thread::sleep(hold);
+        }
         locked(&self.attempts).push(Journaled {
             sender,
             target,
@@ -1030,30 +1040,52 @@ fn a_waiting_directive_whose_text_does_not_show_is_recorded_unsubmitted() {
 }
 
 #[test]
-fn a_server_stop_withdraws_every_waiting_directive() {
+fn a_server_stop_keeps_every_waiting_directive_and_records_nothing() {
     let family = family();
     let harness = ready_harness(&family);
     harness.set_readiness(Readiness::Busy);
     send(&harness, &family, "first");
     send(&harness, &family, "second");
 
-    harness.handler.withdraw_all("the office server stopped");
+    let problems = harness.handler.stop_for_server_end(Duration::ZERO);
 
-    assert_eq!(
-        harness.failures(),
-        [
-            "withdrawn before typing: the office server stopped",
-            "withdrawn before typing: the office server stopped",
-        ]
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(harness.handler.waiting_count(family.member), 2);
+    let emptied = harness.failures();
+    assert!(emptied.is_empty(), "{emptied:?}");
+    assert!(
+        !harness
+            .kept_store
+            .calls()
+            .iter()
+            .any(|call| matches!(call, KeptCall::Remove(_) | KeptCall::RemoveAll(_)))
     );
-    assert!(!harness.handler.wait_for_waiting(std::time::Duration::ZERO));
+}
+
+#[test]
+fn a_stop_while_the_head_waits_for_the_delivery_conditions_types_nothing_and_keeps_it() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+
+    harness.handler.stop_for_server_end(Duration::ZERO);
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert!(harness.writer.lines().is_empty());
+    let entries = harness.handler.queue.entries(family.member);
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].typing_begun);
+    let emptied = harness.failures();
+    assert!(emptied.is_empty(), "{emptied:?}");
 }
 
 #[test]
 fn a_directive_sent_after_a_server_stop_is_refused_and_recorded() {
     let family = family();
     let harness = ready_harness(&family);
-    harness.handler.withdraw_all("the office server stopped");
+    harness.handler.stop_for_server_end(Duration::ZERO);
 
     let error = harness
         .handler
@@ -1069,30 +1101,104 @@ fn a_directive_sent_after_a_server_stop_is_refused_and_recorded() {
     assert!(!harness.handler.wait_for_waiting(std::time::Duration::ZERO));
 }
 
+/// Holds the record of an outcome, so a stop that begins meanwhile has to wait
+/// for it.
+const RECORD_HOLD: Duration = Duration::from_millis(400);
+
 #[test]
-fn a_head_claimed_before_a_server_stop_is_not_typed() {
+fn a_stop_during_a_typing_waits_for_its_record_and_the_row_removal() {
+    let family = family();
+    let harness = ready_harness(&family);
+    *locked(&harness.writer.delivery) = Delivery::Unsubmitted;
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "please deploy");
+    harness.set_readiness(Readiness::Ready);
+    // After the accept, whose record is not held.
+    *locked(&harness.journal.record_hold) = RECORD_HOLD;
+    let entry_id = harness.handler.queue.entries(family.member)[0].entry_id;
+
+    let started = std::time::Instant::now();
+    let problems = std::thread::scope(|scope| {
+        scope.spawn(|| harness.handler.deliver_waiting());
+        while !harness.journal.is_recording.load(AtomicOrdering::SeqCst) {
+            std::thread::yield_now();
+        }
+        harness.handler.stop_for_server_end(Duration::from_secs(30))
+    });
+
+    assert!(problems.is_empty(), "{problems:?}");
+    // The wait ended at the hold of the record, not at the cap.
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(harness.failures(), [UNSUBMITTED]);
+    // The row went before the stop's own checkpoint, so no cut off follows.
+    let calls = harness.kept_store.calls();
+    assert_eq!(
+        calls[calls.len() - 2..],
+        [KeptCall::Remove(entry_id), KeptCall::CheckpointLog]
+    );
+    let emptied = harness.handler.queue.entries(family.member);
+    assert!(emptied.is_empty(), "{emptied:?}");
+}
+
+#[test]
+fn a_stop_at_the_cap_reports_it_and_goes_on_with_the_typed_entry_still_marked() {
     let family = family();
     let harness = ready_harness(&family);
     harness.set_readiness(Readiness::Busy);
     send(&harness, &family, "please deploy");
-    // The delivery thread claims the head, and the stop withdraws it before
-    // the thread types it.
     let head = harness
         .handler
         .queue
         .claim_head(family.member, harness.clock.steady_now())
         .head
         .expect("the head is claimed");
-    harness.handler.withdraw_all("the office server stopped");
+    assert!(harness.handler.queue.take_head(&head));
 
-    harness.handler.deliver_head(&head);
+    let problems = harness
+        .handler
+        .stop_for_server_end(Duration::from_millis(20));
 
-    assert!(harness.writer.lines().is_empty());
-    assert!(harness.receipt.received().is_empty());
     assert_eq!(
-        harness.failures(),
-        ["withdrawn before typing: the office server stopped"]
+        problems,
+        ["a delivery did not end within 0 seconds of the stop"]
     );
+    let entries = harness.handler.queue.entries(family.member);
+    assert!(entries[0].typing_begun);
+}
+
+#[test]
+fn a_stop_saves_the_exact_counts_and_checkpoints_the_log() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    harness.clock.advance(Duration::from_secs(90));
+
+    harness.handler.stop_for_server_end(Duration::ZERO);
+
+    let entry_id = harness.handler.queue.entries(family.member)[0].entry_id;
+    let calls = harness.kept_store.calls();
+    assert!(
+        calls.contains(&KeptCall::SaveCounts(vec![(
+            entry_id,
+            Duration::from_secs(90)
+        )])),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn a_stop_reports_a_count_save_that_failed() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    harness.kept_store.fail_on("save_counts");
+
+    let problems = harness.handler.stop_for_server_end(Duration::ZERO);
+
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].contains("not saved"), "{problems:?}");
 }
 
 const TEMP_REASON: &str = "idle for 30 minutes";
@@ -1561,9 +1667,7 @@ fn an_end_notice_is_not_queued_when_the_report_share_is_used_or_the_server_stops
             .push_end_notice(family.member, family.lead, "[ended]")
     );
 
-    harness
-        .handler
-        .withdraw_all("the office server is stopping");
+    harness.handler.stop_for_server_end(Duration::ZERO);
     assert!(
         !harness
             .handler
@@ -2057,7 +2161,6 @@ mod hold_guard {
     const SCHEDULE: u128 = 90;
     const RUN: i64 = 7;
     const SCHEDULE_NAME: &str = "Nightly";
-    const WITHDRAWN_BY_STOP: &str = "the office server stopped";
 
     fn schedule() -> ScheduleId {
         ScheduleId::from_u128(SCHEDULE)
@@ -2181,7 +2284,7 @@ mod hold_guard {
     }
 
     #[test]
-    fn a_scheduled_directive_is_withdrawn_once_on_timeout_stop_and_server_stop() {
+    fn a_scheduled_directive_is_withdrawn_once_on_timeout_and_stop_and_a_server_stop_keeps_it() {
         let family = family();
         let (guarded, outcomes) = scheduled_guarded(&family, RateLimits::default());
         guarded.harness.set_readiness(Readiness::Busy);
@@ -2207,11 +2310,11 @@ mod hold_guard {
             .handler
             .queue_scheduled(&scheduled(&family, "stopping"))
             .expect("accepted");
-        guarded.harness.handler.withdraw_all(WITHDRAWN_BY_STOP);
+        guarded.harness.handler.stop_for_server_end(Duration::ZERO);
 
         let records = guarded.harness.journal.scheduled();
         let texts: Vec<_> = records.iter().map(|record| record.2.as_str()).collect();
-        assert_eq!(texts, ["slow", "stopped", "stopping"]);
+        assert_eq!(texts, ["slow", "stopped"]);
         assert!(records.iter().all(|record| record.0 == schedule()));
         assert_eq!(
             records[0].3,
@@ -2221,13 +2324,10 @@ mod hold_guard {
             records[1].3,
             "withdrawn before typing: Member is no longer running"
         );
-        assert_eq!(
-            records[2].3,
-            format!("withdrawn before typing: {WITHDRAWN_BY_STOP}")
-        );
+        assert_eq!(guarded.harness.handler.waiting_count(family.member), 1);
         assert!(guarded.harness.journal.attempts().is_empty());
         let settled = outcomes_of(&outcomes);
-        assert_eq!(settled.len(), 3);
+        assert_eq!(settled.len(), 2);
         assert_eq!(
             settled[0],
             (

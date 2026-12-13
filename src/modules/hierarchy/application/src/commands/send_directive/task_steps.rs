@@ -131,13 +131,13 @@ impl SendDirectiveHandler {
         self.settle_typed(head, typed);
     }
 
-    fn task_step(&self, task: &QueuedTask) -> Option<TaskStep> {
+    pub(super) fn task_step(&self, task: &QueuedTask) -> Option<TaskStep> {
         self.task_steps().get(&task.delivery_id).cloned()
     }
 
-    /// Keeps the step, unless a server stop already withdrew every
-    /// directive: then no delivery is left to finish the step, so an open
-    /// task session of it is abandoned instead.
+    /// Keeps the step, unless a server stop already ended the steps: then no
+    /// delivery is left to finish the step, so an open task session of it is
+    /// abandoned instead.
     pub(super) fn keep_task_step(&self, target: AgentId, task: &QueuedTask, step: TaskStep) {
         let refused = {
             let mut steps = self.task_steps();

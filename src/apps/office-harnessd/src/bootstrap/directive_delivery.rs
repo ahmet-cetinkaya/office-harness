@@ -21,7 +21,14 @@ const IDLE_CHECK: Duration = Duration::from_secs(1);
 /// loses at most this much of a count, inside the tolerance of 0063/SC-007.
 const COUNT_CHECKPOINT: Duration = Duration::from_secs(30);
 
-/// The reason a normal stop records for each waiting directive (0012/FR-005).
+/// How long a normal stop waits for the typing in flight and its record. A
+/// typing round ends within 2 seconds of its last character, and a task open
+/// step within 10 seconds plus one start; the cap only guards a stuck call.
+const STOP_DELIVERY_WAIT: Duration = Duration::from_secs(30);
+
+/// The reason an old stop recorded for each waiting directive. The stop keeps
+/// the entries now, so nothing produces it; the schedule bridge still skips
+/// the notice for it.
 pub const SERVER_STOPPED: &str = "the office server stopped";
 
 /// Starts the thread that types waiting directives once their target is
@@ -88,24 +95,32 @@ fn write_checkpoint(handler: &SendDirectiveHandler, log: &ServerLog) {
     }
 }
 
-/// Withdraws every waiting directive with the server-stop reason, so only a
-/// crash leaves an accepted directive without an outcome (0012 A4).
-pub async fn withdraw_waiting_directives(
+/// Ends the delivery of waiting directives for a normal stop and keeps every
+/// entry for the next start (0063/D8). It waits for the typing in flight, so
+/// the agents are interrupted only after its outcome is recorded.
+pub async fn stop_delivery(
     handler: &Arc<SendDirectiveHandler>,
     events: &EventHub,
     log: &ServerLog,
 ) {
     let handler = Arc::clone(handler);
     let events = events.clone();
-    let withdrawn = spawn_blocking(move || {
-        recorded_and_published(&events, || handler.withdraw_all(SERVER_STOPPED));
+    let problems = blocking_stop(move || {
+        recorded_and_published(&events, || handler.stop_for_server_end(STOP_DELIVERY_WAIT))
     })
     .await;
-    if let Err(error) = withdrawn {
-        log.error(&format!(
-            "waiting directives could not be withdrawn: {error}"
-        ));
+    for problem in problems {
+        log.error(&problem);
     }
+}
+
+/// Runs the stop, which waits on a condition variable for up to
+/// `STOP_DELIVERY_WAIT`, on a blocking thread so the runtime thread keeps
+/// serving other tasks meanwhile. Gives the problems the stop found.
+async fn blocking_stop(stop: impl FnOnce() -> Vec<String> + Send + 'static) -> Vec<String> {
+    spawn_blocking(stop)
+        .await
+        .unwrap_or_else(|error| vec![format!("the delivery stop task failed: {error}")])
 }
 
 #[cfg(test)]
