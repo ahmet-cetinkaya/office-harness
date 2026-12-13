@@ -18,6 +18,21 @@ describe("readArchivedAgents", () => {
     expect(read.map((agent) => agent.id)).toEqual(["a"]);
   });
 
+  test("reads a mark without a last place as a place without a role", () => {
+    const unplaced = { id: "a", archive: { set_id: "s", last_place: null } };
+
+    const [read] = readArchivedAgents([unplaced]);
+
+    expect(read?.archive.last_place).toEqual({
+      role: null,
+      parent_id: null,
+      parent_name: null,
+      team_id: null,
+      team_name: null,
+      project_id: null,
+    });
+  });
+
   test("reads anything but a list as no archived agents", () => {
     expect(readArchivedAgents({ agents: [] })).toEqual([]);
   });

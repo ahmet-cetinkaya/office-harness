@@ -39,6 +39,7 @@ export {
   statusSourceText,
   statusText,
 } from "./models/agent";
+export { readArchivedAgents } from "./models/archive";
 export { programOf } from "./models/command-preset";
 export {
   archiveFailure,

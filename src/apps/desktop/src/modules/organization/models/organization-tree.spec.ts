@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { Agent, ArchivedAgent, Project } from "../../agent";
+import { readArchivedAgents } from "../../agent";
 import type { HierarchyTree, HierarchyTreeTeam } from "../../hierarchy";
 import {
   ARCHIVED_GROUP_KEY,
@@ -637,5 +638,22 @@ describe("the Archived group (0044/FR-005, MODIFIED 0040/FR-001)", () => {
     expect(buildNewWindow({ collapsedKeys: new Set() }).rows).toHaveLength(
       build().rows.length + 4,
     );
+  });
+
+  test("shows an archived agent whose place the office could not read, without a role", () => {
+    const [unplaced] = readArchivedAgents([
+      {
+        ...agent("unplaced", null),
+        archive: { at: 1, by: "user", set_id: "set-1", last_place: null },
+      },
+    ]);
+
+    const docs = build({
+      archivedAgents: unplaced === undefined ? [] : [unplaced],
+    });
+
+    expect(rowOf(docs.rows, "archived-agent:unplaced")).toMatchObject({
+      place: "none",
+    });
   });
 });

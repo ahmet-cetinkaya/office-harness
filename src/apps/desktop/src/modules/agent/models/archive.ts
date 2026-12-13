@@ -39,10 +39,28 @@ function listOf<Item>(value: unknown): Item[] {
 
 /** The agents of `agent.list_archived`; an entry without an archive mark is left out. */
 export function readArchivedAgents(answer: unknown): ArchivedAgent[] {
-  return listOf<unknown>(answer).filter(
-    (entry): entry is ArchivedAgent =>
-      isRecord(entry) && isRecord(entry.archive),
-  );
+  return listOf<unknown>(answer)
+    .filter(
+      (entry): entry is ArchivedAgent =>
+        isRecord(entry) && isRecord(entry.archive),
+    )
+    .map(withLastPlace);
+}
+
+/** The place of an archived agent whose place the office could not read. */
+const NO_PLACE: LastPlace = {
+  role: null,
+  parent_id: null,
+  parent_name: null,
+  team_id: null,
+  team_name: null,
+  project_id: null,
+};
+
+/** The office sends `last_place: null` when it could not read the place. */
+function withLastPlace(agent: ArchivedAgent): ArchivedAgent {
+  if (isRecord(agent.archive.last_place)) return agent;
+  return { ...agent, archive: { ...agent.archive, last_place: NO_PLACE } };
 }
 
 /** The agents that an archive question named (0044 contract, "Stale checks"). */
