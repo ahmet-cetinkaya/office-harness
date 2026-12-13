@@ -39,7 +39,7 @@ A row with both `share_level` and `daily_minute` null is the rule off (edge row 
 
 No text of the CLI, the person, or the session is stored: the reasons are the fixed texts of contracts section 4 with a hold reason or an agent name at most. Both tables' TEXT columns are classified in `agent_secrets_redaction.rs` as office-derived.
 
-Retention: after a run ends, the ended runs of the agent beyond the newest 20 are deleted (the Details tab shows 20, FR-006). The action record keeps every run (SC-006), so nothing is lost for the audit. An open run is never deleted.
+Retention: after a run ends, the ended runs of the agent beyond the newest 20 are deleted (the Details tab shows 20, FR-006), except the newest run that ended `done` or `sent`, which the `worked` rule of section 5 reads (PLAN OD-15, OD-4). The action record keeps every run (SC-006), so nothing is lost for the audit. An open run is never deleted.
 
 ## 2. Share level state (in memory, per agent)
 

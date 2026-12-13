@@ -29,7 +29,8 @@ Delivery of an `Origin::Compaction` head (`deliver_head`, `recheck`, `settle_typ
 - Every end of the entry calls `CompactionOutcomes::settled(run_id, outcome)` with `Submitted`, `Unsubmitted(reason)`, `Withdrawn(reason)`, or `Skipped(reason)`.
 - `Readiness::Gone` drains with the existing reason (stopped running or asleep), settled as `Withdrawn`. No retry of a failed start and no wake applies to a compaction entry (PB-4).
 - `withdraw_all(SERVER_STOPPED)` at a normal stop settles a compaction entry `Withdrawn` with "background server ended" in place of the server-stopped text (FR-005). With 0063 on `main`, `stop_for_server_end` does it with `take_matching` and the kept-target recheck answers the gate (PLAN D14).
-- With 0058 on `main`: the waiting list shows kind `compaction_run`, `editable` false, `sender.kind` `office`; `withdraw_by_person` settles `Withdrawn("withdrawn by the person")` and never calls `record_by_person` (PLAN D14).
+- With 0058 on `main`: the waiting list shows kind `compaction_run`, `editable` false, `sender.kind` `office`; `withdraw_by_person` settles `WithdrawnByPerson` and never calls `record_by_person`; `entry_record_targets` names no target for `Origin::Compaction` (PLAN D14).
+- With 0063 on `main`: no `KeptEntryStore` call for a compaction entry; `withdrawn_kept` and every other kept-path removal of a compaction entry call only `CompactionOutcomes::settled` and never `record_kept` (PLAN D14).
 - With 0059 on `main`: `deliver_next` withdraws the compaction entries of an asleep or sleeping target with the 0018 asleep text, and a compaction entry never wants a wake (PLAN D14).
 
 ## 2. Ports
@@ -41,7 +42,7 @@ Delivery of an `Origin::Compaction` head (`deliver_head`, `recheck`, `settle_typ
 | `CompactionOutcomes` | `settled(run_id, CompactionOutcome)` | `H/bridges/compaction_bridges.rs`, calls `CompactionService::queue_outcome`. |
 | `CompactionGate` | `before_typing(run_id) -> GateAnswer { Type, Skip(String), Withdraw(String) }` | Same bridge, calls `CompactionService::before_typing`. |
 
-`CompactionOutcome { Submitted, Unsubmitted(String), Withdrawn(String), Skipped(String) }`. Both ports are optional on the handler (`with_compaction(...)`), as `with_scheduled_outcomes` is.
+`CompactionOutcome { Submitted, Unsubmitted(String), Withdrawn(String), WithdrawnByPerson, Skipped(String) }`. `WithdrawnByPerson` ends the run `withdrawn` with "withdrawn by the person" and writes its entry with `Actor::User` (PLAN D14, OD-21). Both ports are optional on the handler (`with_compaction(...)`), as `with_scheduled_outcomes` is.
 
 ### Compaction side (`C/application/src/common/interfaces/`)
 
@@ -79,7 +80,7 @@ The compaction module writes through its own `ActionRecorder` port; `H/bridges/a
 
 | Kind | Audit kind | Actor | Detail text |
 |---|---|---|---|
-| `CompactionRun` | `compaction_run` | `Actor::Office` (rule run) or `Actor::User` (Compact now) | `<trigger text>: <result>` then `: <reason>` when there is one, then ` (context <n>% before)` when known |
+| `CompactionRun` | `compaction_run` | `Actor::Office` (rule run) or `Actor::User` (Compact now, and any run that the person withdrew in the waiting list, 0058/FR-003) | `<trigger text>: <result>` then `: <reason>` when there is one, then ` (context <n>% before)` when known |
 | `CompactionRule` | `compaction_rule` | `Actor::User` | `compaction rule: <rule text>` |
 
 Trigger texts: `share level <n>%`, `daily time HH:MM`, `compact now`. Rule texts: `off`, `compact at <n>% context`, `daily at HH:MM`, `compact at <n>% context, and daily at HH:MM` (User experience flow 1).
