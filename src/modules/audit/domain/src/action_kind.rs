@@ -57,10 +57,12 @@ pub enum ActionKind {
     TaskSessionReopened,
     /// A task's steps were cut off by a crash before they ended (0052).
     TaskCutOff,
+    /// The person withdrew a waiting entry of an agent's queue (0058).
+    EntryWithdrawn,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -92,6 +94,7 @@ impl ActionKind {
         Self::TaskNameInOffice,
         Self::TaskSessionReopened,
         Self::TaskCutOff,
+        Self::EntryWithdrawn,
     ];
 
     /// The stored and wire name.
@@ -129,6 +132,7 @@ impl ActionKind {
             Self::TaskNameInOffice => "task_name_in_office",
             Self::TaskSessionReopened => "task_session_reopened",
             Self::TaskCutOff => "task_cut_off",
+            Self::EntryWithdrawn => "entry_withdrawn",
         }
     }
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::atomic::{AtomicI64, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
 
 use super::*;
@@ -10,10 +10,13 @@ use kernel::{Actor, ScheduleId, Timestamp};
 use crate::commands::send_directive::{QUEUE_LIMIT, SETTLE_AFTER_TYPING, WAIT_LIMIT};
 
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
-use crate::common::ports::{DirectiveReceipt, WaitCause};
+use crate::common::ports::{DirectiveReceipt, PersonChange, WaitCause};
 
 #[path = "send_directive_task.tests.rs"]
 mod task_directives;
+
+#[path = "send_directive_withdraw.tests.rs"]
+mod withdraw_by_person;
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -245,6 +248,7 @@ struct RecordingJournal {
     attempts: Mutex<Vec<Journaled>>,
     objectives: Mutex<Vec<(Actor, AgentId)>>,
     scheduled: Mutex<Vec<ScheduledRecord>>,
+    by_person: Mutex<Vec<(WaitingDirective, PersonChange)>>,
 }
 
 /// One scheduled directive's record: schedule, target, text, failure.
@@ -261,6 +265,10 @@ impl RecordingJournal {
 
     fn objectives(&self) -> Vec<(Actor, AgentId)> {
         locked(&self.objectives).clone()
+    }
+
+    fn by_person(&self) -> Vec<(WaitingDirective, PersonChange)> {
+        locked(&self.by_person).clone()
     }
 }
 
@@ -280,6 +288,10 @@ impl DirectiveJournal for RecordingJournal {
 
     fn record_scheduled(&self, schedule: ScheduleId, target: AgentId, text: &str, failure: &str) {
         locked(&self.scheduled).push((schedule, target, text.to_owned(), failure.to_owned()));
+    }
+
+    fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange) {
+        locked(&self.by_person).push((entry.clone(), change));
     }
 }
 
@@ -303,6 +315,31 @@ impl DirectiveReceipt for RecordingReceipt {
             text: text.to_owned(),
         });
     }
+}
+
+/// Keeps every outcome that the queue settled, and answers whether it
+/// stored the run's result: yes, unless told it does not.
+#[derive(Default)]
+struct RecordingOutcomes {
+    settled: Mutex<Vec<(i64, ScheduledOutcome)>>,
+    stores_nothing: AtomicBool,
+}
+
+impl RecordingOutcomes {
+    fn stores_nothing(&self) {
+        self.stores_nothing.store(true, AtomicOrdering::SeqCst);
+    }
+}
+
+impl ScheduledOutcomes for RecordingOutcomes {
+    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) -> bool {
+        locked(&self.settled).push((run_id, outcome));
+        !self.stores_nothing.load(AtomicOrdering::SeqCst)
+    }
+}
+
+fn outcomes_of(outcomes: &RecordingOutcomes) -> Vec<(i64, ScheduledOutcome)> {
+    locked(&outcomes.settled).clone()
 }
 
 /// ceo > lead > member, the smallest tree where a member is a descendant of
@@ -1888,13 +1925,48 @@ mod hold_guard {
         assert!(guarded.harness.journal.attempts().is_empty());
     }
 
-    #[derive(Default)]
-    struct RecordingOutcomes(Mutex<Vec<(i64, ScheduledOutcome)>>);
+    #[test]
+    fn a_withdrawal_by_the_person_meets_no_hold_and_takes_no_rate_slot() {
+        let family = family();
+        let limits = RateLimits {
+            directive: 2,
+            directive_target: 2,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        let handler = &guarded.harness.handler;
+        handler
+            .handle(family.lead, family.member, "first")
+            .expect("slot 1 of 2");
+        let entry = handler.queue.entries(family.member)[0].clone();
+        guarded.service.set_hold(HoldScope::Office).expect("hold");
+        guarded
+            .service
+            .set_hold(HoldScope::Agent(family.member))
+            .expect("hold");
 
-    impl ScheduledOutcomes for RecordingOutcomes {
-        fn settled(&self, run_id: i64, outcome: ScheduledOutcome) {
-            locked(&self.0).push((run_id, outcome));
-        }
+        handler
+            .withdraw_by_person(family.member, entry.entry_id, entry.version)
+            .expect("no hold stops the person");
+
+        assert_eq!(guarded.counting.notifications.load(Ordering::SeqCst), 0);
+        guarded
+            .service
+            .release_hold(HoldScope::Office)
+            .expect("release");
+        guarded
+            .service
+            .release_hold(HoldScope::Agent(family.member))
+            .expect("release");
+        handler
+            .handle(family.lead, family.member, "second")
+            .expect("slot 2 of 2: the withdrawal took none");
+        assert!(matches!(
+            handler.handle(family.lead, family.member, "third"),
+            Err(HierarchyApplicationError::Refused(_))
+        ));
+        assert_eq!(guarded.harness.journal.by_person().len(), 1);
     }
 
     const SCHEDULE: u128 = 90;
@@ -1928,10 +2000,6 @@ mod hold_guard {
             .handler
             .with_scheduled_outcomes(outcomes.clone());
         (guarded, outcomes)
-    }
-
-    fn outcomes_of(outcomes: &RecordingOutcomes) -> Vec<(i64, ScheduledOutcome)> {
-        locked(&outcomes.0).clone()
     }
 
     #[test]

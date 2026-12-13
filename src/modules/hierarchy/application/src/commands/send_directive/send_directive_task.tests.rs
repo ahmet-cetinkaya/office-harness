@@ -956,3 +956,79 @@ fn a_task_directive_edited_before_its_first_step_opens_nothing_and_keeps_no_step
     assert_eq!(harness.failures(), Vec::<String>::new());
     assert!(!harness.handler.queue.entries(family.member)[0].typing_begun);
 }
+
+#[test]
+fn a_task_directive_withdrawn_by_the_person_ends_its_delivery_and_writes_the_persons_record_only() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+    harness.set_readiness(Readiness::Busy);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    let entry = harness.handler.queue.entries(family.member)[0].clone();
+
+    harness
+        .handler
+        .withdraw_by_person(family.member, entry.entry_id, entry.version)
+        .expect("the entry waits and is not typed");
+
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert!(locked(&registry.submitted).is_empty());
+    assert_eq!(
+        harness.journal.by_person(),
+        [(entry, PersonChange::Withdrawn)]
+    );
+    assert_eq!(harness.failures(), Vec::<String>::new());
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+}
+
+#[test]
+fn a_task_directive_that_began_its_steps_is_refused_as_typing_begun_with_any_version() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(opened_session(&family, ""))],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    round(&harness);
+    let entry = harness.handler.queue.entries(family.member)[0].clone();
+    assert!(entry.typing_begun);
+
+    for version in [entry.version, entry.version + 1] {
+        assert_eq!(
+            harness
+                .handler
+                .withdraw_by_person(family.member, entry.entry_id, version),
+            Err(EntryRefusal::TypingBegun)
+        );
+    }
+
+    assert_eq!(harness.handler.queue.entries(family.member).len(), 1);
+    assert!(harness.journal.by_person().is_empty());
+    assert!(opener.abandoned().is_empty());
+}
+
+#[test]
+fn a_task_directive_withdrawn_between_the_claim_and_its_first_step_opens_nothing_and_keeps_no_step()
+{
+    let family = family();
+    let (harness, registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(opened_session(&family, ""))],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+    harness
+        .handler
+        .withdraw_by_person(family.member, claimed.entry_id, claimed.version)
+        .expect("the steps did not begin");
+
+    harness.handler.deliver_head(&claimed);
+
+    assert_eq!(opener.opens(), Vec::<OpenCall>::new());
+    assert_eq!(locked(&harness.handler.task_steps).len(), 0);
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert_eq!(harness.failures(), Vec::<String>::new());
+    assert_eq!(harness.journal.by_person().len(), 1);
+}

@@ -172,6 +172,31 @@ impl WaitingDirective {
     }
 }
 
+/// Why the person's action on a waiting entry is refused (0058/FR-005). The
+/// queue decides it under its lock, so the refusal is true at the moment of
+/// the check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryRefusal {
+    /// The entry is being typed, or a task directive began its steps.
+    TypingBegun,
+    /// No entry with this id waits in the target's queue.
+    LeftQueue,
+    /// The id waits with another version.
+    Changed,
+}
+
+impl EntryRefusal {
+    /// The word that the wire carries for this refusal.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::TypingBegun => "typing_begun",
+            Self::LeftQueue => "left_queue",
+            Self::Changed => "changed",
+        }
+    }
+}
+
 /// Where a report may go in its parent's queue (0015/FR-010).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReportRoom {
@@ -253,6 +278,32 @@ impl TargetQueue {
             .skip(first_free)
             .find(|(_, waiting)| waiting.is_report_of(sender))
             .map(|(index, _)| index)
+    }
+
+    /// The index in `waiting` of the entry that the person's action means, or
+    /// the first refusal of contracts section 4: being typed, left the queue,
+    /// changed.
+    fn index_for_person(&self, entry_id: EntryId, version: u32) -> Result<usize, EntryRefusal> {
+        if self
+            .typing
+            .as_ref()
+            .is_some_and(|typing| typing.entry_id == entry_id)
+        {
+            return Err(EntryRefusal::TypingBegun);
+        }
+        let index = self
+            .waiting
+            .iter()
+            .position(|waiting| waiting.entry_id == entry_id)
+            .ok_or(EntryRefusal::LeftQueue)?;
+        let entry = &self.waiting[index];
+        if entry.typing_begun {
+            return Err(EntryRefusal::TypingBegun);
+        }
+        if entry.version != version {
+            return Err(EntryRefusal::Changed);
+        }
+        Ok(index)
     }
 
     fn report_room(&self, sender: Sender) -> ReportRoom {
@@ -470,6 +521,28 @@ impl DirectiveQueue {
         };
         head.typing_begun = true;
         true
+    }
+
+    /// Takes the entry `entry_id` of `version` out of `target`'s queue for the
+    /// person who withdraws it, or says why not (0058/D7). It may be the
+    /// claimed head: the claim's `take_head` then finds it gone, so nothing of
+    /// it is typed.
+    ///
+    /// # Errors
+    /// The first refusal of contracts section 4 that applies.
+    pub fn remove_by_person(
+        &self,
+        target: AgentId,
+        entry_id: EntryId,
+        version: u32,
+    ) -> Result<WaitingDirective, EntryRefusal> {
+        let mut queues = self.locked();
+        let queue = queues
+            .by_target
+            .get_mut(&target)
+            .ok_or(EntryRefusal::LeftQueue)?;
+        let index = queue.index_for_person(entry_id, version)?;
+        queue.waiting.remove(index).ok_or(EntryRefusal::LeftQueue)
     }
 
     /// Ends a claim after a delivery: the next one waits the settle gap. The

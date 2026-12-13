@@ -5,7 +5,8 @@ mod send_directive_handler;
 mod task_choice;
 
 pub use directive_queue::{
-    Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE, SETTLE_AFTER_TYPING, Sender, WAIT_LIMIT,
+    EntryRefusal, Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE, SETTLE_AFTER_TYPING, Sender,
+    WAIT_LIMIT, WaitingDirective,
 };
 pub use send_directive_handler::{
     DirectiveOutcome, DirectivePorts, ParentReport, ScheduledDirective, SendDirectiveHandler,

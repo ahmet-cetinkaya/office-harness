@@ -2,6 +2,8 @@
 
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 
+use crate::commands::send_directive::WaitingDirective;
+
 /// Whether the office may type a directive into a target now (0012/FR-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readiness {
@@ -172,6 +174,13 @@ pub trait DirectiveClock: Send + Sync {
     fn wall_now(&self) -> Timestamp;
 }
 
+/// What the person did to a waiting entry (0058). The edit joins it with its
+/// old and new text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PersonChange {
+    Withdrawn,
+}
+
 /// Keeps the directive attempts in the action record (FR-009, FR-011). It is
 /// a port so this crate stays independent of the agent module's journal; the
 /// bridge journals inside the sender's `ActorScope` and owns any record-write
@@ -200,6 +209,12 @@ pub trait DirectiveJournal: Send + Sync {
         _failure: &str,
     ) {
     }
+
+    /// Records what the person did to a waiting entry, with the person as
+    /// actor, at the targets that the kind of the entry names (0058/D7). The
+    /// entry has left the queue or changed already; the text is the one the
+    /// person saw.
+    fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange);
 }
 
 /// How the queue settled a scheduled directive that had waited (0025/FR-009).
@@ -208,13 +223,24 @@ pub enum ScheduledOutcome {
     Submitted,
     Unsubmitted(String),
     Withdrawn(String),
+    /// The person withdrew the entry from the waiting list (0058/FR-003).
+    /// `text` is the text of the entry, and `objective` says it was the
+    /// objective of a temp that the run created.
+    WithdrawnByPerson {
+        text: String,
+        objective: bool,
+    },
 }
 
 /// Tells the schedule module what became of a scheduled directive that
 /// waited in a queue, keyed by the run it belongs to. The handler calls it
 /// once per entry, after the entry left the queue.
 pub trait ScheduledOutcomes: Send + Sync {
-    fn settled(&self, run_id: i64, outcome: ScheduledOutcome);
+    /// Says whether this call stored the run's result. For
+    /// `WithdrawnByPerson` it has then written the entry of the person's
+    /// action too; on `false` nothing was written and the caller records it
+    /// (0058/D7).
+    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) -> bool;
 
     /// Why the directive of a run may no longer be typed, asked before each
     /// delivery: the schedule's maker lost standing while the directive

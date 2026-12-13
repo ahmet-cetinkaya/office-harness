@@ -217,6 +217,13 @@ impl DirectiveJournal for Recorder {
     }
 
     fn record_objective(&self, _creator: kernel::Actor, _temp: AgentId) {}
+
+    fn record_by_person(
+        &self,
+        _entry: &crate::commands::send_directive::WaitingDirective,
+        _change: crate::common::ports::PersonChange,
+    ) {
+    }
 }
 
 struct NoHoldStore;

@@ -25,6 +25,7 @@ use agent_infrastructure::persistence::SharedConnection;
 use agent_infrastructure::services::find_program;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
 use hierarchy_application::common::interfaces::HierarchyStore;
+use hierarchy_application::common::ports::{ScheduledOutcome, ScheduledOutcomes};
 use hierarchy_domain::Role;
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
@@ -937,6 +938,151 @@ async fn run_now_twice_waits_the_first_and_skips_the_second_for_the_previous_run
     fs::write(flag, "").expect("flag");
     world.wait_for_result(&id, "submitted").await;
     world.wait_for_typed("Ana", "later\r").await;
+    world.stop().await;
+}
+
+/// The text of the directive that waits behind a busy agent in the tests of
+/// a withdrawal by the person.
+const WAITING_TEXT: &str = "later";
+
+impl World {
+    /// A busy agent, a schedule on it, and a Run now that waits in its queue:
+    /// the agent, the schedule, the run id, and the flag file that frees it.
+    async fn waiting_run(&mut self) -> (String, String, i64, PathBuf) {
+        let flag = self.records().join("go");
+        let body = format!(
+            "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\n{}",
+            self.typing_body("Ana"),
+            flag = flag.display()
+        );
+        self.office.clis.add("cli-Ana", &body);
+        let agent = self
+            .client
+            .create_agent(&self.office, "Ana", "cli-Ana", None)
+            .await;
+        self.client.start(&agent).await;
+        self.client.wait_for_status(&agent, "working").await;
+        let id = self
+            .saved("busy", &agent, WAITING_TEXT, every_hours(24))
+            .await;
+        self.client
+            .ask("schedule.run_now", json!({"schedule_id": id}))
+            .await;
+        let waiting = self.wait_for_result(&id, "waiting").await;
+        let run_id = waiting["id"].as_i64().expect("run id");
+        (agent, id, run_id, flag)
+    }
+
+    /// The queue's word that the person withdrew the waiting directive.
+    fn withdraw_run(&self, run_id: i64) -> bool {
+        self.office
+            .serving
+            .office
+            .services
+            .hierarchy
+            .scheduled_outcomes
+            .settled(
+                run_id,
+                ScheduledOutcome::WithdrawnByPerson {
+                    text: WAITING_TEXT.to_owned(),
+                    objective: false,
+                },
+            )
+    }
+
+    async fn withdrawal_entries(&mut self, agent: &str) -> Vec<Value> {
+        self.actions_of(agent)
+            .await
+            .into_iter()
+            .filter(|entry| entry["action"] == "entry_withdrawn")
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn a_withdrawal_by_the_person_settles_the_run_withdrawn_with_one_entry_and_no_notice() {
+    let mut world = World::open().await;
+    let (agent, id, run_id, flag) = world.waiting_run().await;
+
+    assert!(world.withdraw_run(run_id), "this call stored the result");
+
+    let run = world.wait_for_result(&id, "withdrawn").await;
+    assert_eq!(run["reason"], "withdrawn by the person");
+    let entries = world.withdrawal_entries(&agent).await;
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0]["actor"], "user");
+    assert_eq!(
+        entries[0]["detail"],
+        format!(
+            "withdrawn by the person: scheduled directive of schedule busy ({}) \"{WAITING_TEXT}\"",
+            &id[..8]
+        )
+    );
+    assert!(world.schedule_notifications().await.is_empty());
+    assert!(!world.withdraw_run(run_id), "the run is settled already");
+    assert_eq!(world.withdrawal_entries(&agent).await.len(), 1);
+    fs::write(flag, "").expect("flag");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn the_next_run_after_a_withdrawal_by_the_person_waits_and_is_not_skipped() {
+    let mut world = World::open().await;
+    let (_agent, id, run_id, flag) = world.waiting_run().await;
+    assert!(world.withdraw_run(run_id));
+    world.wait_for_result(&id, "withdrawn").await;
+
+    world
+        .client
+        .ask("schedule.run_now", json!({"schedule_id": id}))
+        .await;
+
+    let waiting = world.wait_for_result(&id, "waiting").await;
+    assert_ne!(waiting["id"].as_i64(), Some(run_id));
+    assert!(
+        world
+            .history(&id)
+            .await
+            .iter()
+            .all(|run| run["result"] != "skipped")
+    );
+    fs::write(flag, "").expect("flag");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_settle_says_true_only_for_the_call_that_stored_a_submitted_result() {
+    let mut world = World::open().await;
+    let (_agent, id, run_id, flag) = world.waiting_run().await;
+    let outcomes = &world
+        .office
+        .serving
+        .office
+        .services
+        .hierarchy
+        .scheduled_outcomes;
+
+    assert!(outcomes.settled(run_id, ScheduledOutcome::Submitted));
+    assert!(!outcomes.settled(run_id, ScheduledOutcome::Submitted));
+
+    world.wait_for_result(&id, "submitted").await;
+    fs::write(flag, "").expect("flag");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_withdrawal_of_a_run_of_a_deleted_schedule_stores_nothing_and_writes_nothing() {
+    let mut world = World::open().await;
+    let (agent, id, run_id, flag) = world.waiting_run().await;
+    world
+        .client
+        .ask("schedule.delete", json!({"schedule_id": id}))
+        .await;
+
+    assert!(!world.withdraw_run(run_id));
+
+    assert!(world.withdrawal_entries(&agent).await.is_empty());
+    fs::write(flag, "").expect("flag");
     world.stop().await;
 }
 

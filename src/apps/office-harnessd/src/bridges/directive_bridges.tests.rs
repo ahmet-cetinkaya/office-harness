@@ -9,10 +9,13 @@ use agent_application::common::models::{AgentAction, AgentActionEntry};
 use agent_domain::entities::Agent;
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{AgentCommand, DisplayName, MachineId, TaskSource, TaskText};
+use hierarchy_application::commands::send_directive::QueuedTask;
 use hierarchy_application::common::ports::{
     Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, Readiness, WaitCause,
 };
-use kernel::{AgentId, Timestamp};
+use hierarchy_domain::{EntryId, ReportKind, TASK_ID_MAX_CHARS};
+use kernel::{AgentId, ScheduleId, Timestamp};
+use schedule_domain::NAME_MAX_CHARS as SCHEDULE_NAME_MAX_CHARS;
 use terminal_application::common::errors::TerminalRuntimeError;
 use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_application::common::models::{
@@ -616,7 +619,10 @@ fn a_nine_thousand_character_text_is_capped_at_the_bound_with_a_hash() {
     let full = format!("too long: {text}");
     assert!(stored.ends_with(&text_hash(&full)), "{stored}");
     // The prefix is the escaped whole text's head, reason first.
-    assert!(stored.starts_with(&format!("too long: {}", "a".repeat(PREFIX_CHARS - 10))));
+    assert!(stored.starts_with(&format!(
+        "too long: {}",
+        "a".repeat(JOURNAL_MAX_CHARS - 1 - HASH_HEX_CHARS - 10)
+    )));
 }
 
 #[test]
@@ -1171,4 +1177,251 @@ fn of_two_failing_conditions_the_earlier_cause_shows() {
         &[CompactionStarted, PermissionAsked],
     );
     assert_eq!(cause, WaitCause::PermissionAskOpen);
+}
+
+const SENDER: u128 = 11;
+const TARGET: u128 = 12;
+const SCHEDULE: u128 = 0x0123_4567_89ab_cdef_0123_4567_89ab_cdef;
+
+fn entry_of(origin: Origin, sender: Sender, text: &str) -> WaitingDirective {
+    let at = Timestamp::from_unix_millis(1_700_000_000_000);
+    WaitingDirective {
+        entry_id: EntryId::generate(),
+        version: 1,
+        sender,
+        sender_name: "Nightly".to_owned(),
+        target: AgentId::from_u128(TARGET),
+        text: text.to_owned(),
+        accepted_at: at,
+        accepted_wall: at,
+        origin,
+        from_temp: false,
+        typing_begun: false,
+    }
+}
+
+fn from_agent() -> Sender {
+    Sender::Agent(AgentId::from_u128(SENDER))
+}
+
+fn task_directive(task_id: &str) -> Origin {
+    Origin::TaskDirective(QueuedTask {
+        task_id: task_id.to_owned(),
+        name: "fix login".to_owned(),
+        delivery_id: "delivery-1".to_owned(),
+    })
+}
+
+fn scheduled(objective: bool) -> WaitingDirective {
+    entry_of(
+        Origin::Scheduled {
+            run_id: 5,
+            objective,
+        },
+        Sender::Schedule(ScheduleId::from_u128(SCHEDULE)),
+        "nightly check",
+    )
+}
+
+#[test]
+fn the_record_targets_follow_the_table_of_each_entry_kind() {
+    let sender = AgentId::from_u128(SENDER);
+    let target = AgentId::from_u128(TARGET);
+    let report = Origin::Report {
+        text: "done: built".to_owned(),
+        kind: ReportKind::Done,
+    };
+    let end_notice = Origin::EndNotice {
+        text: "[temp ended]".to_owned(),
+    };
+    let rows = [
+        (
+            entry_of(Origin::Directive, from_agent(), "t"),
+            vec![sender, target],
+        ),
+        (
+            entry_of(task_directive("T-1"), from_agent(), "t"),
+            vec![sender, target],
+        ),
+        (entry_of(report, from_agent(), "t"), vec![sender, target]),
+        (entry_of(end_notice, from_agent(), "t"), vec![target]),
+        (
+            entry_of(
+                Origin::Objective {
+                    by: Actor::Agent(sender),
+                },
+                Sender::Agent(target),
+                "t",
+            ),
+            vec![sender, target],
+        ),
+        (
+            entry_of(
+                Origin::Objective { by: Actor::User },
+                Sender::Agent(target),
+                "t",
+            ),
+            vec![target],
+        ),
+        (
+            entry_of(
+                Origin::Objective { by: Actor::Office },
+                Sender::Agent(target),
+                "t",
+            ),
+            vec![target],
+        ),
+        (scheduled(false), vec![target]),
+        (scheduled(true), vec![target]),
+    ];
+    for (entry, targets) in rows {
+        assert_eq!(entry_record_targets(&entry), targets, "{:?}", entry.origin);
+    }
+}
+
+#[test]
+fn a_sender_that_is_the_target_is_recorded_once() {
+    let target = AgentId::from_u128(TARGET);
+    let entry = entry_of(Origin::Directive, Sender::Agent(target), "t");
+
+    assert_eq!(entry_record_targets(&entry), [target]);
+}
+
+#[test]
+fn a_withdrawal_is_written_for_each_target_under_the_person() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+    let entry = entry_of(Origin::Directive, from_agent(), "please deploy");
+
+    journal.record_by_person(&entry, PersonChange::Withdrawn);
+
+    let entries = recorder.entries();
+    let written: Vec<_> = entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.agent_id,
+                entry.actor,
+                entry.action,
+                entry.failure.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        written,
+        [
+            (
+                AgentId::from_u128(SENDER),
+                Actor::User,
+                AgentAction::EntryWithdrawn,
+                None
+            ),
+            (
+                AgentId::from_u128(TARGET),
+                Actor::User,
+                AgentAction::EntryWithdrawn,
+                None
+            ),
+        ]
+    );
+    for entry in entries {
+        assert_eq!(
+            entry.detail.as_deref(),
+            Some("withdrawn by the person: directive \"please deploy\"")
+        );
+    }
+}
+
+#[test]
+fn the_detail_names_the_kind_the_task_and_the_schedule() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+    let report = Origin::Report {
+        text: "question: which one".to_owned(),
+        kind: ReportKind::Question,
+    };
+    let entries = [
+        entry_of(task_directive("T-9"), from_agent(), "fix it"),
+        entry_of(
+            report,
+            from_agent(),
+            "[report from Ana: question] which one",
+        ),
+        entry_of(
+            Origin::EndNotice {
+                text: "[temp ended: Ana]".to_owned(),
+            },
+            from_agent(),
+            "[temp ended: Ana]",
+        ),
+        entry_of(
+            Origin::Objective { by: Actor::User },
+            from_agent(),
+            "build it",
+        ),
+        scheduled(false),
+        scheduled(true),
+    ];
+
+    for entry in &entries {
+        journal.record_by_person(entry, PersonChange::Withdrawn);
+    }
+
+    let details: Vec<_> = recorder
+        .entries()
+        .into_iter()
+        .filter(|entry| entry.agent_id == AgentId::from_u128(TARGET))
+        .map(|entry| entry.detail.expect("detail"))
+        .collect();
+    assert_eq!(
+        details,
+        [
+            "task T-9: withdrawn by the person: task directive \"fix it\"",
+            "withdrawn by the person: report (question) \"which one\"",
+            "withdrawn by the person: end notice \"[temp ended: Ana]\"",
+            "withdrawn by the person: temp objective \"build it\"",
+            "withdrawn by the person: scheduled directive of schedule Nightly (01234567) \"nightly check\"",
+            "withdrawn by the person: temp objective of schedule Nightly (01234567) \"nightly check\"",
+        ]
+    );
+}
+
+#[test]
+fn a_withdrawn_text_of_8192_characters_stays_whole_beside_the_longest_words() {
+    let long_text = "x".repeat(DIRECTIVE_MAX_CHARS);
+    let long_schedule = Origin::Scheduled {
+        run_id: 5,
+        objective: false,
+    };
+    let mut entries = [
+        entry_of(
+            task_directive(&"T".repeat(TASK_ID_MAX_CHARS)),
+            from_agent(),
+            &long_text,
+        ),
+        entry_of(
+            long_schedule,
+            Sender::Schedule(ScheduleId::from_u128(SCHEDULE)),
+            &long_text,
+        ),
+    ];
+    entries[1].sender_name = "n".repeat(SCHEDULE_NAME_MAX_CHARS);
+
+    for entry in &entries {
+        let detail = withdrawn_detail(entry);
+        assert!(detail.contains(&long_text), "the text is cut");
+        assert!(!detail.contains('…'));
+        let frame = detail.chars().count() - DIRECTIVE_MAX_CHARS;
+        assert!(frame <= PERSON_CHANGE_FRAME_MAX_CHARS, "{frame}");
+    }
+}
+
+#[test]
+fn a_withdrawn_text_keeps_its_characters_but_no_control_character_reaches_the_record() {
+    let entry = entry_of(Origin::Directive, from_agent(), "a\u{7}b");
+
+    assert_eq!(
+        withdrawn_detail(&entry),
+        "withdrawn by the person: directive \"a\\u0007b\""
+    );
 }

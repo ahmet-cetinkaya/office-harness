@@ -14,7 +14,7 @@ pub use agent_creator_ports::{
 };
 pub use directive_ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    Readiness, ScheduledOutcome, ScheduledOutcomes, WaitCause,
+    PersonChange, Readiness, ScheduledOutcome, ScheduledOutcomes, WaitCause,
 };
 pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
 pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};

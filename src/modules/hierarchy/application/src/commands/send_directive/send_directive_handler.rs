@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hierarchy_domain::{
@@ -13,8 +13,8 @@ use kernel::{Actor, AgentId, ScheduleId};
 
 use self::task_steps::TaskStep;
 use super::directive_queue::{
-    DirectivePush, DirectiveQueue, Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE, ReportPush,
-    ReportRoom, Sender, WaitingDirective,
+    DirectivePush, DirectiveQueue, EntryRefusal, Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE,
+    ReportPush, ReportRoom, Sender, WaitingDirective,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
 use crate::commands::hold::{DirectiveSlot, HoldService};
@@ -22,7 +22,8 @@ use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    Readiness, ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener,
+    PersonChange, Readiness, ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry,
+    TaskSessionOpener,
 };
 
 /// Why a target that does not run refuses a directive or a report: asleep
@@ -156,6 +157,10 @@ pub struct SendDirectiveHandler {
     /// Set under the `task_steps` lock when a server stop withdraws every
     /// directive: a step kept after it would have no directive left.
     task_steps_closed: AtomicBool,
+    /// Held by the person's withdraw and edit from the check to the last
+    /// record, so two quick changes from two windows never write their
+    /// records out of order (0058/D8a). The queue lock stays short inside it.
+    person_changes: Mutex<()>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -194,6 +199,7 @@ impl SendDirectiveHandler {
             task_opener: None,
             task_steps: Mutex::default(),
             task_steps_closed: AtomicBool::new(false),
+            person_changes: Mutex::new(()),
         }
     }
 
@@ -688,6 +694,53 @@ impl SendDirectiveHandler {
         for directive in self.queue.close() {
             self.withdrawn(&directive, reason);
         }
+    }
+
+    /// Withdraws the waiting entry `entry_id` of `version` for the person
+    /// (0058/D7): the office types no part of it, and the person's action is
+    /// recorded once, never as a failure and never through the hold guard, so
+    /// no rate slot is taken (PB-2). A task directive ends its delivery first,
+    /// then the records follow with one writer per entry.
+    ///
+    /// # Errors
+    /// The refusal of contracts section 4 that applies; nothing changes then.
+    pub fn withdraw_by_person(
+        &self,
+        target: AgentId,
+        entry_id: EntryId,
+        version: u32,
+    ) -> Result<(), EntryRefusal> {
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let entry = self.queue.remove_by_person(target, entry_id, version)?;
+        if let Some(task) = entry.origin.task() {
+            self.task_withdrawn(target, task);
+        }
+        if !self.settled_withdrawn_by_person(&entry) {
+            self.journal
+                .record_by_person(&entry, PersonChange::Withdrawn);
+        }
+        Ok(())
+    }
+
+    /// Tells the schedule module that the person withdrew the directive of a
+    /// run, and says whether it stored the result and wrote the record entry
+    /// itself. Any other entry has no run to tell (0058/D7).
+    fn settled_withdrawn_by_person(&self, entry: &WaitingDirective) -> bool {
+        let (Origin::Scheduled { run_id, objective }, Some(outcomes)) =
+            (&entry.origin, &self.scheduled_outcomes)
+        else {
+            return false;
+        };
+        outcomes.settled(
+            *run_id,
+            ScheduledOutcome::WithdrawnByPerson {
+                text: entry.text.clone(),
+                objective: *objective,
+            },
+        )
     }
 
     /// Blocks until a directive waits or `timeout` passes, and says whether
