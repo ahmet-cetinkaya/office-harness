@@ -221,6 +221,10 @@ impl ManualClock {
     }
 }
 
+/// How far the wall time of `ManualClock` runs ahead of its steady time, so a
+/// test sees which of the two an entry kept.
+const WALL_AHEAD_MILLIS: i64 = 5_000;
+
 impl DirectiveClock for ManualClock {
     fn steady_now(&self) -> Timestamp {
         let hook = locked(&self.on_next_read).take();
@@ -228,6 +232,10 @@ impl DirectiveClock for ManualClock {
             hook();
         }
         Timestamp::from_unix_millis(self.millis.load(AtomicOrdering::SeqCst))
+    }
+
+    fn wall_now(&self) -> Timestamp {
+        Timestamp::from_unix_millis(self.millis.load(AtomicOrdering::SeqCst) + WALL_AHEAD_MILLIS)
     }
 }
 
@@ -1017,7 +1025,204 @@ fn parent_report(family: &Family) -> ParentReport {
         parent: family.lead,
         line: "[report from Member: done] built".to_owned(),
         record_text: "done: built".to_owned(),
+        kind: ReportKind::Done,
     }
+}
+
+fn named_harness(family: &Family) -> Harness {
+    harness_for(
+        family,
+        ToggledTargets::with_names(vec![(family.lead, "Lead"), (family.member, "Member")]),
+        RecordingWriter::new(None),
+    )
+}
+
+#[test]
+fn every_push_gets_a_new_id_version_1_the_wall_time_and_the_sender_name() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+
+    send(&harness, &family, "same text");
+    send(&harness, &family, "same text");
+
+    let entries = harness.handler.queue.entries(family.member);
+    assert_eq!(entries.len(), 2);
+    assert_ne!(entries[0].entry_id, entries[1].entry_id);
+    for entry in &entries {
+        assert_eq!(entry.version, 1);
+        assert_eq!(entry.sender_name, "Lead");
+        assert!(!entry.typing_begun);
+        assert_eq!(entry.accepted_wall, harness.clock.wall_now());
+        assert_eq!(entry.accepted_at, harness.clock.steady_now());
+    }
+    assert_ne!(entries[0].accepted_wall, entries[0].accepted_at);
+}
+
+#[test]
+fn a_report_lists_its_kind_its_own_words_and_the_name_of_its_sender() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+
+    harness
+        .handler
+        .send_report(&parent_report(&family), &family.rows)
+        .expect("queued");
+
+    let entries = harness.handler.queue.entries(family.lead);
+    assert!(matches!(
+        entries[0].origin,
+        Origin::Report {
+            kind: ReportKind::Done,
+            ..
+        }
+    ));
+    assert_eq!(entries[0].origin.report_words(), Some("built"));
+    assert_eq!(entries[0].sender_name, "Member");
+}
+
+#[test]
+fn a_replaced_report_has_a_new_id_at_the_same_place() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    harness
+        .handler
+        .send_report(&parent_report(&family), &family.rows)
+        .expect("first");
+    let first = harness.handler.queue.entries(family.lead);
+
+    let second = harness
+        .handler
+        .send_report(&parent_report(&family), &family.rows)
+        .expect("replaces the first");
+
+    let entries = harness.handler.queue.entries(family.lead);
+    assert_eq!(second, DirectiveOutcome::Waiting { position: 1 });
+    assert_eq!(entries.len(), 1);
+    assert_ne!(entries[0].entry_id, first[0].entry_id);
+    assert_eq!(entries[0].version, 1);
+}
+
+#[test]
+fn the_end_notice_of_a_temp_lists_the_temp_as_its_sender() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+
+    assert!(
+        harness
+            .handler
+            .push_end_notice(family.member, family.lead, "[temp ended: Member]")
+    );
+
+    let entries = harness.handler.queue.entries(family.lead);
+    assert_eq!(entries[0].sender_name, "Member");
+}
+
+/// Claims the head of `target` as a delivery round does, and hands back what
+/// the round now owns.
+fn claimed_head(harness: &Harness, target: AgentId) -> WaitingDirective {
+    harness
+        .handler
+        .queue
+        .claim_head(target, harness.clock.steady_now())
+        .head
+        .expect("the head is claimed")
+}
+
+/// Replaces the claimed entry in its queue with the same entry at the next
+/// version, as an edit between the claim and the take does.
+fn edit_after_claim(harness: &Harness, claimed: &WaitingDirective) {
+    harness.handler.queue.drain(claimed.target);
+    let mut edited = claimed.clone();
+    edited.text = "edited text".to_owned();
+    edited.version += 1;
+    harness.handler.queue.push(edited);
+}
+
+#[test]
+fn a_head_edited_after_the_claim_is_not_typed_and_the_next_round_types_the_new_text() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "old text");
+    harness.set_readiness(Readiness::Ready);
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+    edit_after_claim(&harness, &claimed);
+
+    harness.handler.deliver_head(&claimed);
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.handler.queue.entries(family.member).len(), 1);
+    harness.deliver_all();
+    assert_eq!(harness.texts_written(), ["edited text"]);
+}
+
+#[test]
+fn a_typed_directive_is_listed_as_being_typed_until_its_outcome_is_settled() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "typed text");
+    harness.set_readiness(Readiness::Ready);
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+    assert!(harness.handler.queue.take_head(&claimed));
+    harness
+        .handler
+        .queue
+        .finish(family.member, harness.clock.steady_now());
+    assert_eq!(harness.handler.queue.entries(family.member).len(), 1);
+
+    harness
+        .handler
+        .settle_typed(&claimed, Ok(Delivery::Submitted));
+
+    assert!(harness.handler.queue.entries(family.member).is_empty());
+}
+
+#[test]
+fn every_path_of_a_delivery_ends_the_being_typed_state() {
+    let family = family();
+    let harness = named_harness(&family);
+    let delivers_leaving_nothing = || {
+        harness.set_readiness(Readiness::Busy);
+        send(&harness, &family, "text");
+        harness.set_readiness(Readiness::Ready);
+        harness.deliver_all();
+        assert!(harness.handler.queue.entries(family.member).is_empty());
+    };
+
+    delivers_leaving_nothing();
+    *locked(&harness.writer.delivery) = Delivery::Unsubmitted;
+    delivers_leaving_nothing();
+    *locked(&harness.writer.failing) = Some(family.member);
+    delivers_leaving_nothing();
+}
+
+#[test]
+fn withdraw_head_never_shows_the_entry_as_being_typed() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "withdrawn");
+    harness.set_readiness(Readiness::Ready);
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+
+    harness
+        .handler
+        .withdraw_head(&claimed, "the office stopped it");
+
+    assert!(harness.handler.queue.entries(family.member).is_empty());
+    assert!(harness.handler.queue.targets().is_empty());
+    assert_eq!(
+        harness.failures(),
+        ["withdrawn before typing: the office stopped it"]
+    );
 }
 
 fn remove_member(harness: &Harness, family: &Family) {
@@ -1059,6 +1264,25 @@ fn an_objective_waits_for_its_own_temp_and_is_recorded_once_with_the_creator() {
 }
 
 #[test]
+fn an_objective_lists_the_creator_as_its_sender_and_not_the_temp() {
+    let family = family();
+    let harness = temp_harness(&family, true);
+    let queued_by = |creator: Actor| {
+        harness
+            .handler
+            .queue_objective(family.member, "build it", creator)
+            .expect("queued");
+        let entries = harness.handler.queue.entries(family.member);
+        harness.handler.queue.drain(family.member);
+        entries[0].sender_name.clone()
+    };
+
+    assert_eq!(queued_by(Actor::Agent(family.lead)), "Lead");
+    assert_eq!(queued_by(Actor::User), "");
+    assert_eq!(queued_by(Actor::Office), "");
+}
+
+#[test]
 fn an_objective_is_refused_when_its_text_breaks_the_directive_rules() {
     let family = family();
     let harness = temp_harness(&family, true);
@@ -1085,7 +1309,8 @@ fn a_waiting_report_of_a_removed_temp_stays_and_is_typed_as_a_report() {
     assert_eq!(
         waiting[0].origin,
         Origin::Report {
-            text: "done: built".to_owned()
+            text: "done: built".to_owned(),
+            kind: ReportKind::Done,
         }
     );
     assert!(waiting[0].from_temp);
@@ -1567,14 +1792,13 @@ mod hold_guard {
         let rival = Arc::downgrade(&handler);
         *locked(&clock.on_next_read) = Some(Box::new(move || {
             let handler = rival.upgrade().expect("the handler lives");
-            let pushed = handler.queue.push(WaitingDirective {
-                sender: Sender::Agent(lead),
-                target: member,
-                text: "the rival".to_owned(),
-                accepted_at: Timestamp::from_unix_millis(NOW_MILLIS),
-                origin: Origin::Directive,
-                from_temp: false,
-            });
+            let pushed = handler.queue.push(WaitingDirective::for_test(
+                Sender::Agent(lead),
+                member,
+                "the rival",
+                Timestamp::from_unix_millis(NOW_MILLIS),
+                Origin::Directive,
+            ));
             assert_eq!(
                 pushed,
                 DirectivePush::Added {
@@ -1675,6 +1899,7 @@ mod hold_guard {
 
     const SCHEDULE: u128 = 90;
     const RUN: i64 = 7;
+    const SCHEDULE_NAME: &str = "Nightly";
     const WITHDRAWN_BY_STOP: &str = "the office server stopped";
 
     fn schedule() -> ScheduleId {
@@ -1684,6 +1909,7 @@ mod hold_guard {
     fn scheduled(family: &Family, text: &str) -> ScheduledDirective {
         ScheduledDirective {
             schedule: schedule(),
+            schedule_name: SCHEDULE_NAME.to_owned(),
             target: family.member,
             text: text.to_owned(),
             run_id: RUN,
@@ -1741,7 +1967,14 @@ mod hold_guard {
         assert_eq!(outcome, DirectiveOutcome::Waiting { position: 1 });
         let waiting = waiting_of(&guarded.harness, family.member);
         assert_eq!(waiting[0].sender, Sender::Schedule(schedule()));
-        assert_eq!(waiting[0].origin, Origin::Scheduled { run_id: RUN });
+        assert_eq!(
+            waiting[0].origin,
+            Origin::Scheduled {
+                run_id: RUN,
+                objective: false
+            }
+        );
+        assert_eq!(waiting[0].sender_name, SCHEDULE_NAME);
 
         guarded.harness.set_readiness(Readiness::Ready);
         guarded.harness.deliver_all();
@@ -1940,6 +2173,30 @@ mod hold_guard {
             .queue_scheduled(&scheduled(&family, "the last slot"))
             .expect("one slot is left");
         assert!(guarded.harness.journal.attempts().is_empty());
+    }
+
+    #[test]
+    fn the_objective_of_a_scheduled_temp_lists_the_schedule_as_its_sender() {
+        let family = family();
+        let (guarded, _) = scheduled_guarded(&family, RateLimits::default());
+        guarded.harness.set_readiness(Readiness::Busy);
+
+        guarded
+            .harness
+            .handler
+            .queue_scheduled_objective(&scheduled(&family, "build it"))
+            .expect("queued");
+
+        let entries = guarded.harness.handler.queue.entries(family.member);
+        assert_eq!(
+            entries[0].origin,
+            Origin::Scheduled {
+                run_id: RUN,
+                objective: true
+            }
+        );
+        assert_eq!(entries[0].sender, Sender::Schedule(schedule()));
+        assert_eq!(entries[0].sender_name, SCHEDULE_NAME);
     }
 
     #[test]

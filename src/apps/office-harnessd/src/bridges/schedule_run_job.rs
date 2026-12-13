@@ -333,6 +333,7 @@ impl ScheduleBridge {
         }
         let directive = ScheduledDirective {
             schedule: schedule.id,
+            schedule_name: schedule.name.clone(),
             target,
             text: schedule.text.clone(),
             run_id: run.0,

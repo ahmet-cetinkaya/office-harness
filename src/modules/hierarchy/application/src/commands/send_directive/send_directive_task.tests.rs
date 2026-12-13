@@ -845,14 +845,13 @@ fn a_task_directive_from_a_sender_that_is_not_an_agent_is_withdrawn_without_open
         name: "fix login".to_owned(),
         delivery_id: "delivery-1".to_owned(),
     };
-    harness.handler.queue.push(WaitingDirective {
-        sender: Sender::Schedule(schedule),
-        target: family.member,
-        text: TASK_TEXT.to_owned(),
-        accepted_at: harness.clock.steady_now(),
-        origin: Origin::TaskDirective(task),
-        from_temp: false,
-    });
+    harness.handler.queue.push(WaitingDirective::for_test(
+        Sender::Schedule(schedule),
+        family.member,
+        TASK_TEXT,
+        harness.clock.steady_now(),
+        Origin::TaskDirective(task),
+    ));
 
     round(&harness);
 
@@ -869,4 +868,95 @@ fn a_task_directive_from_a_sender_that_is_not_an_agent_is_withdrawn_without_open
     );
     assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
     assert_eq!(harness.texts_written(), Vec::<String>::new());
+}
+
+#[test]
+fn a_task_directive_keeps_typing_begun_across_the_release_between_the_steps_and_a_retry() {
+    let family = family();
+    let (harness, _registry, _opener) = with_opener(
+        ready_harness(&family),
+        vec![
+            Opening::StartFailed("x".to_owned()),
+            Opening::Opened(opened_session(&family, "")),
+        ],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    assert!(!harness.handler.queue.entries(family.member)[0].typing_begun);
+
+    round(&harness);
+    assert!(harness.handler.queue.entries(family.member)[0].typing_begun);
+    round(&harness);
+    assert!(harness.handler.queue.entries(family.member)[0].typing_begun);
+    round(&harness);
+
+    assert!(harness.handler.queue.entries(family.member).is_empty());
+    assert_eq!(harness.texts_written(), [TASK_TEXT]);
+}
+
+#[test]
+fn a_task_directive_is_listed_as_being_typed_from_its_first_step_at_its_own_place() {
+    let family = family();
+    let (harness, _registry, _opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(opened_session(&family, ""))],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    send(&harness, &family, "plain");
+
+    round(&harness);
+
+    let entries = harness.handler.queue.entries(family.member);
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry.typing_begun)
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
+}
+
+#[test]
+fn a_task_directive_withdrawn_before_its_first_step_opens_nothing_and_keeps_no_step() {
+    let family = family();
+    let (harness, registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(opened_session(&family, ""))],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+    harness.handler.queue.drain(family.member);
+
+    harness.handler.deliver_head(&claimed);
+
+    assert_eq!(opener.opens(), Vec::<OpenCall>::new());
+    assert_eq!(locked(&harness.handler.task_steps).len(), 0);
+    assert_eq!(harness.failures(), Vec::<String>::new());
+    assert!(locked(&registry.withdrawn).is_empty());
+    assert!(
+        harness
+            .handler
+            .queue
+            .claim_empty(family.member, harness.clock.steady_now())
+    );
+}
+
+#[test]
+fn a_task_directive_edited_before_its_first_step_opens_nothing_and_keeps_no_step() {
+    let family = family();
+    let (harness, _registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(opened_session(&family, ""))],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+    edit_after_claim(&harness, &claimed);
+
+    harness.handler.deliver_head(&claimed);
+
+    assert_eq!(opener.opens(), Vec::<OpenCall>::new());
+    assert_eq!(locked(&harness.handler.task_steps).len(), 0);
+    assert_eq!(harness.failures(), Vec::<String>::new());
+    assert!(!harness.handler.queue.entries(family.member)[0].typing_begun);
 }

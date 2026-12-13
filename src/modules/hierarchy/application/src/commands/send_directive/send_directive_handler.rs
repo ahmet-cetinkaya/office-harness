@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use hierarchy_domain::{
-    AgentAction, HierarchyError, ReportReceiver, TreeRow, check_descendant, report_receiver,
-    validate_directive_text,
+    AgentAction, EntryId, HierarchyError, ReportKind, ReportReceiver, TreeRow, check_descendant,
+    report_receiver, validate_directive_text,
 };
 use kernel::{Actor, AgentId, ScheduleId};
 
@@ -64,6 +64,9 @@ pub struct ParentReport {
     pub parent: AgentId,
     pub line: String,
     pub record_text: String,
+    /// The kind the record text starts with; the waiting list shows it apart
+    /// from the report's own words (0058/D5).
+    pub kind: ReportKind,
 }
 
 /// One directive of a schedule run, ready for its target's queue
@@ -71,6 +74,9 @@ pub struct ParentReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduledDirective {
     pub schedule: ScheduleId,
+    /// The schedule's name at the run, which its waiting entry shows as the
+    /// sender (0058/D6).
+    pub schedule_name: String,
     pub target: AgentId,
     pub text: String,
     pub run_id: i64,
@@ -467,16 +473,17 @@ impl SendDirectiveHandler {
         &self,
         report: &ParentReport,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
-        let waiting = WaitingDirective {
-            sender: Sender::Agent(report.sender),
-            target: report.parent,
-            text: report.line.clone(),
-            accepted_at: self.clock.steady_now(),
-            origin: Origin::Report {
+        let waiting = self.entry(
+            Sender::Agent(report.sender),
+            self.name_of(report.sender),
+            report.parent,
+            &report.line,
+            Origin::Report {
                 text: report.record_text.clone(),
+                kind: report.kind,
             },
-            from_temp: self.targets.is_temp(report.sender),
-        };
+            self.targets.is_temp(report.sender),
+        );
         match self.push_report_entry(waiting) {
             ReportPush::Added { position } | ReportPush::Replaced { position, .. } => {
                 Ok(DirectiveOutcome::Waiting { position })
@@ -514,14 +521,14 @@ impl SendDirectiveHandler {
         if let Err(error) = validate_directive_text(text) {
             return Err(self.journaled(temp, temp, text, error.into()));
         }
-        let pushed = self.queue.push(WaitingDirective {
-            sender: Sender::Agent(temp),
-            target: temp,
-            text: text.to_owned(),
-            accepted_at: self.clock.steady_now(),
-            origin: Origin::Objective { by: creator },
-            from_temp: true,
-        });
+        let pushed = self.queue.push(self.entry(
+            Sender::Agent(temp),
+            self.actor_name(creator),
+            temp,
+            text,
+            Origin::Objective { by: creator },
+            true,
+        ));
         let DirectivePush::Added { position } = pushed else {
             return Err(self.journaled(temp, temp, text, self.push_refusal(temp, pushed)));
         };
@@ -534,16 +541,16 @@ impl SendDirectiveHandler {
     /// at once and takes no rate-window slot. Says whether it was queued:
     /// not when the queue has no room or the server is stopping.
     pub fn push_end_notice(&self, temp: AgentId, parent: AgentId, line: &str) -> bool {
-        let notice = WaitingDirective {
-            sender: Sender::Agent(temp),
-            target: parent,
-            text: line.to_owned(),
-            accepted_at: self.clock.steady_now(),
-            origin: Origin::EndNotice {
+        let notice = self.entry(
+            Sender::Agent(temp),
+            self.name_of(temp),
+            parent,
+            line,
+            Origin::EndNotice {
                 text: line.to_owned(),
             },
-            from_temp: true,
-        };
+            true,
+        );
         matches!(
             self.push_report_entry(notice),
             ReportPush::Added { .. } | ReportPush::Replaced { .. }
@@ -587,7 +594,7 @@ impl SendDirectiveHandler {
             return Err(self.queue_full(target));
         }
         self.guard_scheduled_directive(target)?;
-        self.accept_scheduled(directive)
+        self.accept_scheduled(directive, false)
     }
 
     /// Puts the objective of the temp that a schedule run just made in the
@@ -604,7 +611,7 @@ impl SendDirectiveHandler {
         directive: &ScheduledDirective,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
         validate_directive_text(&directive.text)?;
-        self.accept_scheduled(directive)
+        self.accept_scheduled(directive, true)
     }
 
     fn guard_scheduled_directive(&self, target: AgentId) -> Result<(), HierarchyApplicationError> {
@@ -620,6 +627,7 @@ impl SendDirectiveHandler {
     fn accept_scheduled(
         &self,
         directive: &ScheduledDirective,
+        objective: bool,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
         let target = directive.target;
         if self.queue.claim_empty(target, self.clock.steady_now()) {
@@ -628,16 +636,17 @@ impl SendDirectiveHandler {
             }
             self.queue.release(target);
         }
-        let pushed = self.queue.push(WaitingDirective {
-            sender: Sender::Schedule(directive.schedule),
+        let pushed = self.queue.push(self.entry(
+            Sender::Schedule(directive.schedule),
+            directive.schedule_name.clone(),
             target,
-            text: directive.text.clone(),
-            accepted_at: self.clock.steady_now(),
-            origin: Origin::Scheduled {
+            &directive.text,
+            Origin::Scheduled {
                 run_id: directive.run_id,
+                objective,
             },
-            from_temp: false,
-        });
+            false,
+        ));
         let DirectivePush::Added { position } = pushed else {
             return Err(self.push_refusal(target, pushed));
         };
@@ -718,14 +727,14 @@ impl SendDirectiveHandler {
         slot: Option<DirectiveSlot>,
     ) -> Result<usize, HierarchyApplicationError> {
         let task = origin.task().cloned();
-        let pushed = self.queue.push(WaitingDirective {
-            sender: Sender::Agent(sender),
+        let pushed = self.queue.push(self.entry(
+            Sender::Agent(sender),
+            self.name_of(sender),
             target,
-            text: text.to_owned(),
-            accepted_at: self.clock.steady_now(),
+            text,
             origin,
-            from_temp: false,
-        });
+            false,
+        ));
         // The count above was read under another lock; a second sender may
         // have filled the queue since (0012/FR-004). The refused directive
         // gives its slots back, so it counts toward no limit (0012/A6).
@@ -740,6 +749,40 @@ impl SendDirectiveHandler {
         };
         self.journal.record(sender, target, text, None);
         Ok(position)
+    }
+
+    /// A new entry for a queue: a new id, version 1, and the accept times.
+    fn entry(
+        &self,
+        sender: Sender,
+        sender_name: String,
+        target: AgentId,
+        text: &str,
+        origin: Origin,
+        from_temp: bool,
+    ) -> WaitingDirective {
+        WaitingDirective {
+            entry_id: EntryId::generate(),
+            version: 1,
+            sender,
+            sender_name,
+            target,
+            text: text.to_owned(),
+            accepted_at: self.clock.steady_now(),
+            accepted_wall: self.clock.wall_now(),
+            origin,
+            from_temp,
+            typing_begun: false,
+        }
+    }
+
+    /// The name the list shows for who queued an objective: an agent's name,
+    /// and nothing for the person and the office, which need no name.
+    fn actor_name(&self, actor: Actor) -> String {
+        match actor {
+            Actor::Agent(agent) => self.name_of(agent),
+            Actor::User | Actor::Office | Actor::Schedule(_) => String::new(),
+        }
     }
 
     /// Ends the delivery of a task directive that left the queue untyped.
@@ -893,7 +936,7 @@ impl SendDirectiveHandler {
 
     /// Takes the head out of the queue and records why it was not typed.
     fn withdraw_head(&self, head: &WaitingDirective, reason: &str) {
-        let taken = self.queue.take_head(head);
+        let taken = self.queue.take_head_untyped(head);
         self.queue.release(head.target);
         // Not taken: a server stop withdrew it and recorded why.
         if taken {
@@ -916,6 +959,7 @@ impl SendDirectiveHandler {
                 self.withdrawn(head, &format!("the text could not be typed: {message}"));
             }
         }
+        self.queue.typed_settled(head.target, head.entry_id);
     }
 
     /// Runs the tree rule and the hold check again for a directive that
@@ -949,7 +993,7 @@ impl SendDirectiveHandler {
     /// Why the schedule that made a waiting directive no longer allows it, or
     /// `None` (0035/FR-009).
     fn owner_refusal(&self, head: &WaitingDirective) -> Option<String> {
-        let Origin::Scheduled { run_id } = head.origin else {
+        let Origin::Scheduled { run_id, .. } = head.origin else {
             return None;
         };
         self.scheduled_outcomes.as_ref()?.refusal(run_id)
@@ -999,7 +1043,7 @@ impl SendDirectiveHandler {
     /// Tells the schedule module how a scheduled entry ended; any other
     /// entry has no run to tell.
     fn settle(&self, directive: &WaitingDirective, outcome: ScheduledOutcome) {
-        if let (Origin::Scheduled { run_id }, Some(outcomes)) =
+        if let (Origin::Scheduled { run_id, .. }, Some(outcomes)) =
             (&directive.origin, &self.scheduled_outcomes)
         {
             outcomes.settled(*run_id, outcome);

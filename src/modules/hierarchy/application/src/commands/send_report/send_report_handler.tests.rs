@@ -265,6 +265,10 @@ impl DirectiveClock for FixedClock {
     fn steady_now(&self) -> Timestamp {
         Timestamp::from_unix_millis(NOW_MILLIS)
     }
+
+    fn wall_now(&self) -> Timestamp {
+        Timestamp::from_unix_millis(NOW_MILLIS)
+    }
 }
 
 struct Quiet;

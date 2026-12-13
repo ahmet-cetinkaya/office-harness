@@ -85,6 +85,11 @@ pub trait DirectiveWriter: Send + Sync {
 pub trait DirectiveClock: Send + Sync {
     #[must_use]
     fn steady_now(&self) -> Timestamp;
+
+    /// The wall clock time, which an entry keeps as the time the person
+    /// reads when it was accepted (0058/FR-001). No limit counts from it.
+    #[must_use]
+    fn wall_now(&self) -> Timestamp;
 }
 
 /// Keeps the directive attempts in the action record (FR-009, FR-011). It is

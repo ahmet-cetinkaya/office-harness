@@ -154,6 +154,7 @@ impl SendReportHandler {
             parent,
             line: report_line(&visible_text(&name), report.sender, report.kind, text),
             record_text: record_text.clone(),
+            kind: report.kind,
         };
         let outcome = self
             .parent_delivery
