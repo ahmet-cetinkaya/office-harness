@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use hierarchy_domain::entities::TeamId;
-use hierarchy_domain::{Role, Team, TreeRow};
-use kernel::AgentId;
+use hierarchy_domain::{ArchivedRow, Role, Team, TreeRow};
+use kernel::{AgentId, ProjectId};
 
 use crate::common::errors::HierarchyApplicationError;
-use crate::common::interfaces::HierarchyStore;
+use crate::common::interfaces::{ArchiveStore, HierarchyStore};
 
 /// One agent as the tree shows it (FR-004).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,12 +37,38 @@ pub struct Tree {
 /// Reads the tree for `hierarchy.tree`.
 pub struct TreeQuery {
     store: Arc<dyn HierarchyStore>,
+    archive: Option<Arc<dyn ArchiveStore>>,
 }
 
 impl TreeQuery {
     #[must_use]
     pub fn new(store: Arc<dyn HierarchyStore>) -> Self {
-        Self { store }
+        Self {
+            store,
+            archive: None,
+        }
+    }
+
+    /// Attaches the archive, which `last_places` reads.
+    #[must_use]
+    pub fn with_archive(mut self, archive: Arc<dyn ArchiveStore>) -> Self {
+        self.archive = Some(archive);
+        self
+    }
+
+    /// The last place of every archived agent, named as the archive shows it
+    /// (0044 contract). Empty while no archive is attached.
+    ///
+    /// # Errors
+    /// `Storage` when a read fails.
+    pub fn last_places(&self) -> Result<HashMap<AgentId, LastPlace>, HierarchyApplicationError> {
+        let Some(archive) = &self.archive else {
+            return Ok(HashMap::new());
+        };
+        let archived = archive.archived()?;
+        let active = self.store.snapshot()?;
+        let teams: Vec<Team> = active.teams.into_iter().chain(archived.teams).collect();
+        Ok(last_places(&archived.agents, &active.rows, &teams))
     }
 
     /// # Errors
@@ -81,6 +107,54 @@ impl TreeQuery {
 pub struct RowPlace {
     pub role: Option<Role>,
     pub team_name: Option<String>,
+}
+
+/// Where an archived agent was: the place columns the archive left as they
+/// were, with the names that a window shows (0044 D2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LastPlace {
+    pub role: Option<Role>,
+    pub parent_id: Option<AgentId>,
+    pub parent_name: Option<String>,
+    pub team_id: Option<TeamId>,
+    pub team_name: Option<String>,
+    /// The project of the team, when the agent had one.
+    pub project_id: Option<ProjectId>,
+}
+
+/// Maps each archived agent to its last place. A parent is named from the
+/// active rows or the archived ones, a team from the active or archived teams.
+#[must_use]
+pub fn last_places(
+    archived: &[ArchivedRow],
+    active: &[TreeRow],
+    teams: &[Team],
+) -> HashMap<AgentId, LastPlace> {
+    let name_of = |agent_id: AgentId| {
+        active
+            .iter()
+            .chain(archived.iter().map(|entry| &entry.row))
+            .find(|row| row.agent_id == agent_id)
+            .map(|row| row.name.clone())
+    };
+    archived
+        .iter()
+        .map(|entry| {
+            let row = &entry.row;
+            let team = row
+                .team_id
+                .and_then(|team_id| teams.iter().find(|team| team.id() == team_id));
+            let place = LastPlace {
+                role: row.role,
+                parent_id: row.parent_agent_id,
+                parent_name: row.parent_agent_id.and_then(name_of),
+                team_id: row.team_id,
+                team_name: team.map(|team| team.name().display().to_owned()),
+                project_id: team.and_then(Team::project_id),
+            };
+            (row.agent_id, place)
+        })
+        .collect()
 }
 
 /// Maps each tree row to its place, naming its team from the team rows.

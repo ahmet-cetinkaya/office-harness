@@ -3,6 +3,7 @@
 //! The wire side of `agent.archive` (0044 contract): reading the request,
 //! and the answer of an archive that worked.
 
+use hierarchy_application::queries::tree::LastPlace;
 use hierarchy_application::{ArchiveOutcome, ArchiveRequest, RestoreOutcome, RestoreRequest};
 use hierarchy_domain::{ArchiveSet, RestoredPlace, TeamId};
 use kernel::AgentId;
@@ -120,6 +121,20 @@ fn restored_json(place: &RestoredPlace) -> Value {
     })
 }
 
+/// `{ role, parent_id, parent_name, team_id, team_name, project_id }`: the
+/// place that an archived agent had (0044 contract).
+#[must_use]
+pub fn last_place_json(place: &LastPlace) -> Value {
+    json!({
+        "role": place.role.map(hierarchy_domain::Role::as_str),
+        "parent_id": place.parent_id.map(|parent| parent.as_uuid_text()),
+        "parent_name": place.parent_name,
+        "team_id": place.team_id.map(|team| team.as_uuid_text()),
+        "team_name": place.team_name,
+        "project_id": place.project_id.map(|project| project.to_string()),
+    })
+}
+
 /// The current set of a stale archive, as the `conflict` answer carries it.
 #[must_use]
 pub fn archive_set_json(set: &ArchiveSet) -> Value {
@@ -223,6 +238,24 @@ mod tests {
         .expect_err("a missing field");
 
         assert_eq!(error, "expected_team_id is missing");
+    }
+
+    #[test]
+    fn a_last_place_without_a_team_carries_null_names() {
+        let place = LastPlace {
+            role: None,
+            parent_id: None,
+            parent_name: None,
+            team_id: None,
+            team_name: None,
+            project_id: None,
+        };
+
+        let json = last_place_json(&place);
+
+        assert_eq!(json["role"], Value::Null);
+        assert_eq!(json["team_name"], Value::Null);
+        assert_eq!(json["project_id"], Value::Null);
     }
 
     #[test]

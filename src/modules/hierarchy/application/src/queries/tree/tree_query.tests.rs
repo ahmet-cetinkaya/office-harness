@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use hierarchy_domain::entities::TeamId;
-use hierarchy_domain::{Role, Team, TeamName, TreeRow};
-use kernel::{AgentId, Timestamp};
+use hierarchy_domain::{ArchivedRow, Role, Team, TeamName, TreeRow};
+use kernel::{AgentId, ArchiveSetId, Timestamp};
 
-use super::{RowPlace, assemble, row_places};
+use super::{RowPlace, assemble, last_places, row_places};
 
 fn row(
     agent_id: AgentId,
@@ -82,4 +82,51 @@ fn row_places_name_each_rows_team() {
             team_name: Some("Backend".to_owned())
         })
     );
+}
+
+#[test]
+fn the_last_place_names_the_parent_and_the_team_of_an_archived_agent() {
+    let ceo = AgentId::from_u128(1);
+    let lead = AgentId::from_u128(2);
+    let member = AgentId::from_u128(3);
+    let team_id = TeamId::from_u128(10);
+    let set_id = ArchiveSetId::from_u128(1);
+    let archived = [
+        ArchivedRow {
+            row: row(lead, Some(Role::Lead), Some(ceo), Some(team_id)),
+            set_id,
+        },
+        ArchivedRow {
+            row: row(member, Some(Role::Member), Some(lead), Some(team_id)),
+            set_id,
+        },
+    ];
+    let active = [row(ceo, Some(Role::Ceo), None, None)];
+
+    let places = last_places(&archived, &active, &[team(team_id, "Backend", lead)]);
+
+    let lead_place = places.get(&lead).expect("the lead");
+    assert_eq!(lead_place.parent_name, Some(ceo.to_string()));
+    assert_eq!(lead_place.team_name.as_deref(), Some("Backend"));
+    let member_place = places.get(&member).expect("the member");
+    assert_eq!(member_place.parent_name, Some(lead.to_string()));
+    assert_eq!(member_place.role, Some(Role::Member));
+    assert_eq!(member_place.team_id, Some(team_id));
+}
+
+#[test]
+fn an_archived_agent_without_a_role_has_an_empty_last_place() {
+    let loose = AgentId::from_u128(4);
+    let archived = [ArchivedRow {
+        row: row(loose, None, None, None),
+        set_id: ArchiveSetId::from_u128(1),
+    }];
+
+    let places = last_places(&archived, &[], &[]);
+
+    let place = places.get(&loose).expect("the agent");
+    assert_eq!(place.role, None);
+    assert_eq!(place.parent_name, None);
+    assert_eq!(place.team_name, None);
+    assert_eq!(place.project_id, None);
 }

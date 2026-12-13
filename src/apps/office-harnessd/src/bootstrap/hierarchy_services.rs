@@ -177,7 +177,7 @@ pub fn build_hierarchy_services(
         needs_you,
     )?;
     prune_holds(&holds, agents.as_ref(), log);
-    let tree = Arc::new(TreeQuery::new(Arc::clone(&store)));
+    let tree = Arc::new(TreeQuery::new(Arc::clone(&store)).with_archive(Arc::clone(&archive)));
     let handlers = Arc::new(HierarchyHandlers::new(HierarchyUseCases {
         tree: Arc::clone(&tree),
         create_team: team_creation(&store, &creator),

@@ -4,13 +4,14 @@ use std::sync::{Arc, OnceLock};
 
 use agent_application::queries::list_agents::ListAgentsHandler;
 use agent_presentation::mappings::agent_changed_event;
-use hierarchy_application::HoldService;
+use hierarchy_application::{HoldService, TreeQuery};
 use hierarchy_presentation::{AGENT_REQUESTS, HierarchyHandlers, REQUEST_PREFIXES};
 use kernel::AgentId;
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Event, Request, Response};
 
+use super::archived_agents::{archived_event, restored_event};
 use super::event_hub::EventHub;
 use super::hold_requests::hold_changed_event;
 use crate::bootstrap::StorageAlerts;
@@ -22,6 +23,8 @@ const TEAM_CREATE_REQUEST: &str = "team.create";
 /// leave the subtrees above them. A request that changes the tree in any
 /// other way, a new lead of a placed member included, shows in its events.
 const TEAM_DELETE_REQUEST: &str = "team.delete";
+const ARCHIVE_REQUEST: &str = "agent.archive";
+const RESTORE_REQUEST: &str = "agent.restore";
 
 /// Runs the `team.*` and `hierarchy.*` requests, and the `agent.*` requests
 /// that change the tree. The use cases block, so each call runs on a
@@ -31,6 +34,7 @@ pub struct HierarchyGateway {
     handlers: Arc<HierarchyHandlers>,
     agents: ListAgentsHandler,
     holds: Arc<HoldService>,
+    tree: Arc<TreeQuery>,
     events: EventHub,
     storage_alerts: StorageAlerts,
     schedules: Arc<OnceLock<ScheduleBridge>>,
@@ -42,6 +46,7 @@ impl HierarchyGateway {
         handlers: Arc<HierarchyHandlers>,
         agents: ListAgentsHandler,
         holds: Arc<HoldService>,
+        tree: Arc<TreeQuery>,
         events: EventHub,
         storage_alerts: StorageAlerts,
     ) -> Self {
@@ -49,6 +54,7 @@ impl HierarchyGateway {
             handlers,
             agents,
             holds,
+            tree,
             events,
             storage_alerts,
             schedules: Arc::default(),
@@ -105,8 +111,10 @@ impl HierarchyGateway {
         }
         let new_lead = self.new_lead_event(request, &handled.response);
         let kept_holds = kept_holds_event(&self.holds, &handled.response);
-        for event in new_lead
+        let moved = self.moved_agents_event(request, &handled.response);
+        for event in moved
             .iter()
+            .chain(&new_lead)
             .chain(&handled.events)
             .chain(&kept_holds)
             .chain(&take_recorded_events())
@@ -114,6 +122,32 @@ impl HierarchyGateway {
             self.events.publish(event);
         }
         handled.response
+    }
+
+    /// `agent.archived` or `agent.restored` for a successful archive or
+    /// restore, which moves agents between the active and the archived list
+    /// in every window (0044 contract). A failed read raises the storage
+    /// alert: the change is stored, and the windows load the lists again.
+    fn moved_agents_event(&self, request: &Request, response: &Response) -> Option<Event> {
+        let Response::Success { result, .. } = response else {
+            return None;
+        };
+        let built = match request.kind.as_str() {
+            ARCHIVE_REQUEST => archived_event(
+                &self.agents,
+                &self.tree,
+                &agent_ids_at(result, "/archived", None),
+            ),
+            RESTORE_REQUEST => restored_event(
+                &self.agents,
+                &self.tree,
+                &agent_ids_at(result, "/restored", Some("agent_id")),
+            ),
+            _ => return None,
+        };
+        built
+            .map_err(|error| self.storage_alerts.report_disk_failure(&error))
+            .ok()
     }
 
     /// `agent.changed` for the lead that a successful `team.create` with a
@@ -153,4 +187,21 @@ fn kept_holds_event(holds: &HoldService, response: &Response) -> Option<Event> {
         .and_then(Value::as_array)
         .is_some_and(|kept| !kept.is_empty());
     kept_any.then(|| hold_changed_event(&holds.list()))
+}
+
+/// The agent ids that an answer lists at `pointer`: the entries themselves,
+/// or the `field` of each entry.
+fn agent_ids_at(result: &Value, pointer: &str, field: Option<&str>) -> Vec<AgentId> {
+    result
+        .pointer(pointer)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| match field {
+            Some(field) => entry.get(field),
+            None => Some(entry),
+        })
+        .filter_map(Value::as_str)
+        .filter_map(AgentId::from_uuid_text)
+        .collect()
 }

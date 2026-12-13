@@ -254,7 +254,7 @@ async fn a_delete_of_a_parent_without_the_count_conflicts_and_deletes_nothing() 
     let (code, message) = error_text(&refused);
     assert_eq!(code, "conflict", "{refused}");
     assert!(message.contains("descendant_count 1"), "{message}");
-    let listed = call(&mut client, 4, "agent.list", json!({})).await;
+    let listed = call(&mut client, 4, "agent.list_archived", json!({})).await;
     assert_eq!(listed["result"].as_array().expect("agents").len(), 2);
     office.serving.stop().await;
 }

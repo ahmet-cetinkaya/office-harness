@@ -341,6 +341,7 @@ fn hierarchy_gateway(services: &Services, events: &EventHub) -> HierarchyGateway
         Arc::clone(&services.hierarchy.handlers),
         services.agent.agent_reader.clone(),
         Arc::clone(&services.hierarchy.holds),
+        Arc::clone(&services.hierarchy.tree),
         events.clone(),
         services.storage_alerts.clone(),
     )
