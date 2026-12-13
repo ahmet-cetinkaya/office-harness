@@ -3,18 +3,20 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use agent_domain::entities::Agent;
 use agent_domain::services::{MAX_SKIP, RelativePath};
-use agent_domain::value_objects::is_commit_id;
+use agent_domain::value_objects::{AgentWorktree, is_commit_id};
 use kernel::AgentId;
 
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AgentStore, DiffRequest, FileView, ProjectStore};
 use crate::common::lookup::{require_agent, start_folder};
 use crate::common::models::{
-    ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
+    BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
 };
 
 const COMMIT_FORMAT: &str = "commit must be 40 or 64 lowercase hexadecimal characters";
+const NO_OWN_WORKTREE: &str = "this agent has no own worktree";
 
 /// The paths, commit, and reveal choice of one `agent.files.diff`, as the
 /// request carries them.
@@ -119,9 +121,51 @@ impl FileViewHandler {
         Ok(self.view.commit(&self.root_of(agent_id)?, &commit)?)
     }
 
+    /// The agent's branch against its recorded base (0062). The base, the
+    /// branch, and the worktree come from the agent's record only.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent; `Invalid` for an agent without an
+    /// own worktree; `Internal` from the view.
+    pub fn compare(&self, agent_id: AgentId) -> Result<BranchComparison, ApplicationError> {
+        let (root, worktree) = self.root_and_worktree(agent_id)?;
+        Ok(self.view.compare(&root, &worktree)?)
+    }
+
+    /// The diff of one file of `compare`.
+    ///
+    /// # Errors
+    /// As for `compare`; `Invalid` for a path that is not inside the root.
+    pub fn compare_diff(
+        &self,
+        agent_id: AgentId,
+        path: &str,
+        reveal: bool,
+    ) -> Result<FileDiff, ApplicationError> {
+        let path = RelativePath::parse("path", path)?;
+        let (root, worktree) = self.root_and_worktree(agent_id)?;
+        Ok(self.view.compare_diff(&root, &worktree, &path, reveal)?)
+    }
+
     fn root_of(&self, agent_id: AgentId) -> Result<PathBuf, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
-        let (_, folder) = start_folder(&*self.projects, &agent)?;
+        self.start_folder_of(&agent)
+    }
+
+    fn root_and_worktree(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<(PathBuf, AgentWorktree), ApplicationError> {
+        let agent = require_agent(&*self.agents, agent_id)?;
+        let worktree = agent
+            .worktree
+            .clone()
+            .ok_or_else(|| ApplicationError::Invalid(NO_OWN_WORKTREE.to_owned()))?;
+        Ok((self.start_folder_of(&agent)?, worktree))
+    }
+
+    fn start_folder_of(&self, agent: &Agent) -> Result<PathBuf, ApplicationError> {
+        let (_, folder) = start_folder(&*self.projects, agent)?;
         Ok(folder)
     }
 }

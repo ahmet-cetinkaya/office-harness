@@ -382,3 +382,28 @@ mod unix {
         assert_eq!(snapshot(&repo.work), before, "something was written");
     }
 }
+
+#[test]
+fn a_comparison_diff_resolves_the_root_before_it_compares() {
+    let repo = Repo::new();
+    repo.write("start.txt", "start\n");
+    repo.commit_all("start");
+    let worktree = repo.linked_worktree(
+        "office-harness/ana",
+        "main",
+        "agent",
+        crate::services::file_view_fixture::WorktreeLink::Absolute,
+    );
+    std::fs::create_dir_all(worktree.folder.join("app")).expect("app");
+    std::fs::write(worktree.folder.join("app/a.txt"), "a\n").expect("file");
+    repo.git_at(&worktree.folder, &["add", "--all"]);
+    repo.git_at(&worktree.folder, &["commit", "--quiet", "-m", "a"]);
+    let unresolved_root = worktree.folder.join("app").join("..").join("app");
+
+    let diff = view(&repo)
+        .compare_diff(&unresolved_root, &worktree, &path("a.txt"), false)
+        .expect("a diff");
+
+    assert_eq!(diff.state, DiffState::Diff);
+    assert_eq!(diff.bytes.as_deref(), Some(&b"@@ -0,0 +1 @@\n+a\n"[..]));
+}

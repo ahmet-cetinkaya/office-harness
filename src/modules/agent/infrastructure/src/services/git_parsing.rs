@@ -8,6 +8,7 @@ use agent_application::common::models::ChangeKind;
 const FIELD_SEPARATOR: char = '\u{1f}';
 const RECORD_SEPARATOR: u8 = 0x1e;
 const HUNK_START: &[u8] = b"@@ ";
+const PATH_SEPARATOR: char = '/';
 const BINARY_LINE: &[u8] = b"Binary files ";
 const DIFF_HEADER: &[u8] = b"diff --git ";
 /// A type change diffs as the old file removed, then the new one added.
@@ -25,6 +26,11 @@ const RENAMED_FIELDS: usize = 10;
 /// `u XY sub m1 m2 m3 mW h1 h2 h3 path`.
 const UNMERGED_FIELDS: usize = 11;
 const LOG_FIELDS: usize = 5;
+/// `:old_mode new_mode old_id new_id status` of a raw record.
+const RAW_FIELDS: usize = 5;
+const RAW_MARK: u8 = b':';
+/// The mode of a submodule's commit in a tree.
+pub const SUBMODULE_MODE: &str = "160000";
 
 /// One changed path of git's status or name-status output, as git names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +38,17 @@ pub struct ChangeRecord {
     pub kind: ChangeKind,
     pub path: String,
     pub old_path: Option<String>,
+}
+
+/// One record of `diff-tree --raw -z --no-abbrev`: the change, and the mode
+/// and the blob id of each side (all zeros for a missing side).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawRecord {
+    pub change: ChangeRecord,
+    pub old_mode: String,
+    pub new_mode: String,
+    pub old_blob: String,
+    pub new_blob: String,
 }
 
 /// One commit of the history output.
@@ -107,6 +124,60 @@ pub fn parse_name_status(output: &[u8]) -> Vec<ChangeRecord> {
         }
     }
     changes
+}
+
+/// The records of `diff-tree -r -z --raw --no-abbrev`, in git's order. A
+/// mode `160000` on either side is a submodule, unless the record is a
+/// rename.
+#[must_use]
+pub fn parse_raw(output: &[u8]) -> Vec<RawRecord> {
+    let mut parts = output
+        .split(|byte| *byte == 0)
+        .filter(|part| !part.is_empty());
+    let mut records = Vec::new();
+    while let Some(header) = parts.next() {
+        let Some(header) = header.strip_prefix(&[RAW_MARK]) else {
+            continue;
+        };
+        let header = text(header);
+        let [old_mode, new_mode, old_blob, new_blob, status] =
+            header.splitn(RAW_FIELDS, ' ').collect::<Vec<_>>()[..]
+        else {
+            continue;
+        };
+        let Some(path) = parts.next() else { break };
+        let is_rename = status.starts_with(['R', 'C']);
+        let (path, old_path) = if is_rename {
+            let Some(new_path) = parts.next() else { break };
+            (text(new_path), Some(text(path)))
+        } else {
+            (text(path), None)
+        };
+        let kind = raw_kind(status, old_mode, new_mode);
+        records.push(RawRecord {
+            change: ChangeRecord {
+                kind,
+                path,
+                old_path,
+            },
+            old_mode: old_mode.to_owned(),
+            new_mode: new_mode.to_owned(),
+            old_blob: old_blob.to_owned(),
+            new_blob: new_blob.to_owned(),
+        });
+    }
+    records
+}
+
+fn raw_kind(status: &str, old_mode: &str, new_mode: &str) -> ChangeKind {
+    match status.as_bytes().first() {
+        Some(b'R' | b'C') => ChangeKind::Renamed,
+        _ if old_mode == SUBMODULE_MODE || new_mode == SUBMODULE_MODE => ChangeKind::Submodule,
+        Some(b'A') => ChangeKind::Added,
+        Some(b'D') => ChangeKind::Deleted,
+        Some(b'T') => ChangeKind::TypeChanged,
+        _ => ChangeKind::Modified,
+    }
 }
 
 /// The commits of `log --format=%H%x1f%h%x1f%an%x1f%at%x1f%s%x1e`.
@@ -208,6 +279,63 @@ fn quoting_escape(byte: u8) -> Option<u8> {
     }
 }
 
+/// True when a record other than `own` has a new or an old path that a
+/// pathspec of `own`'s paths also matches. Git reads each path of a
+/// pathspec as a folder prefix too, so the diff of `own` would then carry
+/// that record's content, which the secret rule of `own` does not cover.
+/// Shared by every diff that names its paths.
+pub fn names_other_changes<'a>(
+    records: impl IntoIterator<Item = &'a ChangeRecord>,
+    own: &ChangeRecord,
+) -> bool {
+    let own_paths = own.paths();
+    let is_matched = |path: &str| {
+        own_paths.iter().any(|own_path| {
+            path.strip_prefix(own_path)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(PATH_SEPARATOR))
+        })
+    };
+    records
+        .into_iter()
+        .filter(|record| *record != own)
+        .any(|record| record.paths().into_iter().any(is_matched))
+}
+
+impl ChangeRecord {
+    /// The new path and, for a rename, the old path.
+    fn paths(&self) -> Vec<&str> {
+        std::iter::once(self.path.as_str())
+            .chain(self.old_path.as_deref())
+            .collect()
+    }
+}
+
+/// The diff output with the header lines of its second file section taken
+/// out (from its `diff --git` line to its first `@@`), so the change text
+/// holds no header line. `None` when the output holds more file sections
+/// than `allowed`: it then names more than the one file asked for.
+#[must_use]
+pub fn joined_file_sections(output: &[u8], allowed: usize) -> Option<Vec<u8>> {
+    let mut sections = 0;
+    let mut is_header = false;
+    let mut joined = Vec::with_capacity(output.len());
+    for line in output.split_inclusive(|byte| *byte == b'\n') {
+        if line.starts_with(DIFF_HEADER) {
+            sections += 1;
+            if sections > allowed {
+                return None;
+            }
+            is_header = sections > 1;
+        } else if line.starts_with(HUNK_START) {
+            is_header = false;
+        }
+        if !is_header {
+            joined.extend_from_slice(line);
+        }
+    }
+    Some(joined)
+}
+
 /// The diff of a file git does not track: every line added.
 #[must_use]
 pub fn added_file_diff(content: &[u8]) -> Vec<u8> {
@@ -233,6 +361,9 @@ pub fn added_file_diff(content: &[u8]) -> Vec<u8> {
     diff
 }
 
+/// A name that is not UTF-8 is decoded lossily, so it never equals the
+/// requested path: the diff of such a file answers `none` and is never
+/// read, which is the safe side of the secret rule.
 fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }

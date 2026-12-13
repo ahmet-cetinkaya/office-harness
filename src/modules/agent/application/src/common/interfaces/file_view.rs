@@ -3,11 +3,12 @@
 use std::path::Path;
 
 use agent_domain::services::RelativePath;
+use agent_domain::value_objects::AgentWorktree;
 use thiserror::Error;
 
 use crate::common::errors::ApplicationError;
 use crate::common::models::{
-    ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
+    BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
 };
 
 /// Why a file view read failed. The text is the user-facing reason.
@@ -78,4 +79,30 @@ pub trait FileView: Send + Sync {
     /// `Invalid` for a commit that is not one of the repository, `Failed`
     /// when git does not answer.
     fn commit(&self, root: &Path, commit: &str) -> Result<CommitDetail, FileViewError>;
+
+    /// The agent's branch against its recorded base (0062): the header, the
+    /// files inside `root` that the branch changed since the merge base, or
+    /// the state that names why no comparison can be made.
+    ///
+    /// # Errors
+    /// `Failed` when the checkout is not `worktree`, or git is missing or
+    /// does not answer.
+    fn compare(
+        &self,
+        root: &Path,
+        worktree: &AgentWorktree,
+    ) -> Result<BranchComparison, FileViewError>;
+
+    /// The diff of one file of `compare`, between the merge base and the
+    /// tip, found again for this call.
+    ///
+    /// # Errors
+    /// As for `compare`, and `Failed` when no comparison can be made.
+    fn compare_diff(
+        &self,
+        root: &Path,
+        worktree: &AgentWorktree,
+        path: &RelativePath,
+        reveal: bool,
+    ) -> Result<FileDiff, FileViewError>;
 }

@@ -20,6 +20,8 @@ pub const MAX_MESSAGE_BYTES: usize = 65_536;
 /// A file is binary when a zero byte is in this many leading bytes.
 pub const BINARY_PREFIX_BYTES: usize = 8_000;
 pub const MAX_SKIP: u32 = 1_000_000;
+/// A commit count of a branch comparison is exact up to this many (0062).
+pub const COUNT_CAP: usize = 10_000;
 
 const PART_SEPARATOR: char = '/';
 const CURRENT_PART: &str = ".";

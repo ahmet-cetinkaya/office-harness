@@ -8,19 +8,23 @@ use std::sync::Arc;
 
 use agent_application::common::interfaces::{DiffRequest, FileView, FileViewError};
 use agent_application::common::models::{
-    ChangeList, CommitDetail, CommitPage, DiffState, FileContent, FileDiff, FolderListing,
+    BranchComparison, ChangeList, CommitDetail, CommitPage, DiffState, FileContent, FileDiff,
+    FolderListing,
 };
 use agent_domain::services::RelativePath;
+use agent_domain::value_objects::AgentWorktree;
 
 use crate::services::folder_reader::{
     canonical_root, contained_path, has_secret_name, list_folder, read_file,
 };
+use crate::services::git_compare::GitCompare;
 use crate::services::git_reader::GitReader;
 use crate::services::git_runner::LazyGitRunner;
 
 /// Reads the folder, its changes, and its history without writing.
 pub struct LocalFileView {
     git: GitReader,
+    compare: GitCompare,
 }
 
 impl LocalFileView {
@@ -29,7 +33,8 @@ impl LocalFileView {
     #[must_use]
     pub fn new(runner: Arc<LazyGitRunner>) -> Self {
         Self {
-            git: GitReader::new(runner),
+            git: GitReader::new(Arc::clone(&runner)),
+            compare: GitCompare::new(runner),
         }
     }
 }
@@ -72,6 +77,25 @@ impl FileView for LocalFileView {
 
     fn commit(&self, root: &Path, commit: &str) -> Result<CommitDetail, FileViewError> {
         self.git.commit(&canonical_root(root)?, commit)
+    }
+
+    fn compare(
+        &self,
+        root: &Path,
+        worktree: &AgentWorktree,
+    ) -> Result<BranchComparison, FileViewError> {
+        self.compare.compare(&canonical_root(root)?, worktree)
+    }
+
+    fn compare_diff(
+        &self,
+        root: &Path,
+        worktree: &AgentWorktree,
+        path: &RelativePath,
+        reveal: bool,
+    ) -> Result<FileDiff, FileViewError> {
+        self.compare
+            .compare_diff(&canonical_root(root)?, worktree, path, reveal)
     }
 }
 

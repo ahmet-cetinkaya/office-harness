@@ -28,9 +28,9 @@ use agent_application::common::interfaces::{
     TerminalHost,
 };
 use agent_application::common::models::{
-    AgentActionEntry, ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
-    PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionProcess, StartTerminal,
-    StoredProcess,
+    AgentActionEntry, BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent,
+    FileDiff, FolderListing, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
+    SessionProcess, StartTerminal, StoredProcess,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -48,8 +48,8 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::RelativePath;
 use agent_domain::value_objects::{
-    AgentCommand, DisplayName, ExitResult, MachineId, ProjectId, SessionId, Settings,
-    TaskDeliveryId, TaskSessionId, TaskSource, TaskText,
+    AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId,
+    Settings, TaskDeliveryId, TaskSessionId, TaskSource, TaskText,
 };
 use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Value, json};
@@ -814,6 +814,26 @@ impl FileView for FakeFileView {
     }
 
     fn commit(&self, _: &std::path::Path, _: &str) -> Result<CommitDetail, FileViewError> {
+        Err(FileViewError::Failed("git is not available".to_owned()))
+    }
+
+    fn compare(
+        &self,
+        _: &std::path::Path,
+        _: &AgentWorktree,
+    ) -> Result<BranchComparison, FileViewError> {
+        Ok(BranchComparison::NoCommit {
+            read_at: Timestamp::from_unix_millis(5),
+        })
+    }
+
+    fn compare_diff(
+        &self,
+        _: &std::path::Path,
+        _: &AgentWorktree,
+        _: &RelativePath,
+        _: bool,
+    ) -> Result<FileDiff, FileViewError> {
         Err(FileViewError::Failed("git is not available".to_owned()))
     }
 }
@@ -1645,4 +1665,117 @@ fn a_temp_with_a_role_reaches_the_role_port_with_its_objective_and_creator() {
             name_base: None,
         })
     );
+}
+
+fn agent_with_worktree(agents: &FakeAgents) -> AgentId {
+    let mut agent = Agent::new(
+        AgentId::generate(),
+        DisplayName::parse("agent name", "Ana").expect("name"),
+        AgentCommand::parse("claude").expect("command"),
+        Some(work_folder()),
+        None,
+        MachineId::generate(),
+        Timestamp::from_unix_millis(0),
+    )
+    .expect("agent");
+    agent.worktree = Some(AgentWorktree {
+        repository: std::env::temp_dir().join("repo"),
+        base: "main".to_owned(),
+        branch: "office-harness/ana".to_owned(),
+        folder: work_folder(),
+    });
+    let agent_id = agent.id;
+    agents.insert(&agent).expect("insert");
+    agent_id
+}
+
+#[test]
+fn a_comparison_answers_its_state_and_publishes_nothing() {
+    let (agents, handlers) = single_agent_office();
+    let agent_id = agent_with_worktree(&agents);
+
+    let handled = handlers.handle(&request(
+        "agent.files.compare",
+        &json!({"agent_id": agent_id.as_uuid_text()}),
+    ));
+
+    let Response::Success { result, .. } = &handled.response else {
+        panic!("expected success, got {:?}", handled.response);
+    };
+    assert_eq!(result, &json!({"state": "no_commit", "read_at": 5}));
+    assert_eq!(handled.events.len(), 0);
+}
+
+#[test]
+fn a_comparison_diff_maps_the_view_failure_and_publishes_nothing() {
+    let (agents, handlers) = single_agent_office();
+    let agent_id = agent_with_worktree(&agents);
+
+    let handled = handlers.handle(&request(
+        "agent.files.compare_diff",
+        &json!({"agent_id": agent_id.as_uuid_text(), "path": "a.txt", "reveal": true}),
+    ));
+
+    assert_eq!(
+        failure_of(&handled),
+        ("internal", "git is not available".to_owned())
+    );
+    assert_eq!(handled.events.len(), 0);
+}
+
+#[test]
+fn a_comparison_request_maps_its_refusals_to_the_contract_codes() {
+    let (agents, handlers) = single_agent_office();
+    let without_worktree = agent_in_work_folder(&agents).as_uuid_text();
+    let with_worktree = agent_with_worktree(&agents).as_uuid_text();
+    let unknown = AgentId::generate().as_uuid_text();
+
+    let cases = [
+        (
+            "agent.files.compare",
+            json!({"agent_id": unknown}),
+            "not_found",
+        ),
+        (
+            "agent.files.compare_diff",
+            json!({"agent_id": unknown, "path": "a"}),
+            "not_found",
+        ),
+        (
+            "agent.files.compare",
+            json!({"agent_id": without_worktree}),
+            "invalid",
+        ),
+        (
+            "agent.files.compare_diff",
+            json!({"agent_id": without_worktree, "path": "a"}),
+            "invalid",
+        ),
+        (
+            "agent.files.compare_diff",
+            json!({"agent_id": with_worktree}),
+            "invalid",
+        ),
+        (
+            "agent.files.compare_diff",
+            json!({"agent_id": with_worktree, "path": 7}),
+            "invalid",
+        ),
+        (
+            "agent.files.compare_diff",
+            json!({"agent_id": with_worktree, "path": "../x"}),
+            "invalid",
+        ),
+    ];
+
+    for (kind, fields, code) in cases {
+        let handled = handlers.handle(&request(kind, &fields));
+        assert_eq!(failure_of(&handled).0, code, "{kind} {fields}");
+        assert_eq!(handled.events.len(), 0);
+    }
+    let (_, text) = failure_of(&handlers.handle(&request(
+        "agent.files.compare",
+        &json!({"agent_id": without_worktree}),
+    )));
+    assert_eq!(text, "this agent has no own worktree");
 }

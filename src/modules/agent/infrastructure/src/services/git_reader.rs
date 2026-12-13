@@ -29,7 +29,7 @@ use crate::services::git_runner::{
 
 const GIT_MISSING: &str = "git is not available";
 const NOT_A_REPOSITORY: &str = "not a git repository";
-const STATUS_TOO_LARGE: &str = "the folder has more changes than the view can list";
+pub(crate) const STATUS_TOO_LARGE: &str = "the folder has more changes than the view can list";
 const MESSAGE_TOO_LARGE: &str = "the commit message is too large";
 const NOT_A_COMMIT: &str = "commit is not a commit of this repository";
 const NO_REPOSITORY: &str = "the working folder is not in a git repository";
@@ -56,7 +56,7 @@ const HEADER_PREFIXES: [&str; 2] = ["--src-prefix=a/", "--dst-prefix=b/"];
 /// submodule's configuration, whose filters the switches do not cover.
 const IGNORE_SUBMODULE_CHANGES: &str = "--ignore-submodules=dirty";
 /// The words of a diff that never starts a program or reads a filter.
-const DIFF_OPTIONS: [&str; 6] = [
+pub(crate) const DIFF_OPTIONS: [&str; 6] = [
     "--no-ext-diff",
     "--no-textconv",
     "--no-color",
@@ -156,16 +156,26 @@ impl GitReader {
     }
 
     fn open<'a>(&'a self, root: &'a Path) -> Result<Option<Repository<'a>>, FileViewError> {
-        let runner = self
-            .runner
-            .get()
-            .ok_or_else(|| FileViewError::Failed(GIT_MISSING.to_owned()))?;
-        Repository::open(runner, root)
+        open_repository(&self.runner, root)
     }
 }
 
+/// The repository that holds `root`, or `None` outside a repository.
+///
+/// # Errors
+/// `Failed` when git is missing or does not answer.
+pub(crate) fn open_repository<'a>(
+    runner: &'a LazyGitRunner,
+    root: &'a Path,
+) -> Result<Option<Repository<'a>>, FileViewError> {
+    let runner = runner
+        .get()
+        .ok_or_else(|| FileViewError::Failed(GIT_MISSING.to_owned()))?;
+    Repository::open(runner, root)
+}
+
 /// The repository that holds the root, and the arguments every run adds.
-struct Repository<'a> {
+pub(crate) struct Repository<'a> {
     runner: &'a GitRunner,
     root: &'a Path,
     /// The root's path below the top of the work tree, `sub/` or empty.
@@ -190,13 +200,33 @@ impl<'a> Repository<'a> {
         }))
     }
 
-    fn run_bytes(&self, arguments: &[&str], stdout_limit: usize) -> Result<Vec<u8>, GitFailure> {
-        let all: Vec<&str> = SAFE_OPTIONS
+    pub(crate) fn run_bytes(
+        &self,
+        arguments: &[&str],
+        stdout_limit: usize,
+    ) -> Result<Vec<u8>, GitFailure> {
+        self.runner
+            .read_bytes(self.root, &self.with_options(arguments), stdout_limit)
+    }
+
+    /// Like `run_bytes`, but only the first `limit` bytes of the output; the
+    /// run is ended there.
+    pub(crate) fn run_prefix(
+        &self,
+        arguments: &[&str],
+        limit: usize,
+    ) -> Result<Vec<u8>, GitFailure> {
+        self.runner
+            .read_prefix(self.root, &self.with_options(arguments), limit)
+    }
+
+    /// The global options of every run, then `arguments`.
+    fn with_options<'b>(&'b self, arguments: &[&'b str]) -> Vec<&'b str> {
+        SAFE_OPTIONS
             .into_iter()
             .chain(self.filter_switches.iter().map(String::as_str))
             .chain(arguments.iter().copied())
-            .collect();
-        self.runner.read_bytes(self.root, &all, stdout_limit)
+            .collect()
     }
 
     fn run(&self, arguments: &[&str]) -> Result<String, FileViewError> {
@@ -493,7 +523,7 @@ fn untracked_diff(root: &Path, path: &RelativePath) -> Result<FileDiff, FileView
 }
 
 /// A diff of change text: none when empty, too large over the size limit.
-fn text_diff(path: &str, body: &[u8]) -> FileDiff {
+pub(crate) fn text_diff(path: &str, body: &[u8]) -> FileDiff {
     if body.is_empty() {
         return file_diff(path, DiffState::None);
     }
@@ -511,7 +541,7 @@ fn text_diff(path: &str, body: &[u8]) -> FileDiff {
     }
 }
 
-fn file_diff(path: &str, state: DiffState) -> FileDiff {
+pub(crate) fn file_diff(path: &str, state: DiffState) -> FileDiff {
     FileDiff {
         path: path.to_owned(),
         state,
@@ -521,7 +551,9 @@ fn file_diff(path: &str, state: DiffState) -> FileDiff {
 }
 
 /// The changed files sorted by path, at most 1,000, and the count left out.
-fn listed_files(records: impl IntoIterator<Item = ChangeRecord>) -> (Vec<ChangedFile>, usize) {
+pub(crate) fn listed_files(
+    records: impl IntoIterator<Item = ChangeRecord>,
+) -> (Vec<ChangedFile>, usize) {
     let mut files: Vec<ChangedFile> = records.into_iter().map(changed_file).collect();
     files.sort_by(|left, right| left.path.cmp(&right.path));
     let more = files.len().saturating_sub(MAX_CHANGED_FILES);
@@ -530,7 +562,7 @@ fn listed_files(records: impl IntoIterator<Item = ChangeRecord>) -> (Vec<Changed
 }
 
 /// A rename with a secret-looking old or new name is secret (FR-004).
-fn changed_file(record: ChangeRecord) -> ChangedFile {
+pub(crate) fn changed_file(record: ChangeRecord) -> ChangedFile {
     let is_secret = |path: &str| path.rsplit('/').next().is_some_and(is_secret_looking);
     ChangedFile {
         secret: is_secret(&record.path) || record.old_path.as_deref().is_some_and(is_secret),
@@ -570,7 +602,7 @@ impl From<GitFailure> for FileViewError {
 }
 
 /// `failed`, with `message` for an output over the limit.
-fn failed_or_too_large(failure: GitFailure, message: &str) -> FileViewError {
+pub(crate) fn failed_or_too_large(failure: GitFailure, message: &str) -> FileViewError {
     if matches!(failure, GitFailure::OutputTooLarge(_)) {
         return FileViewError::Failed(message.to_owned());
     }

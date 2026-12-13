@@ -276,6 +276,102 @@ mod with_a_stand_in_program {
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
+    const PREFIX_LIMIT: usize = 8_000;
+    /// 2,000 numbered lines of 10 bytes each.
+    const NUMBERED_LINES: &str =
+        "i=0; while [ $i -lt 2000 ]; do printf '%09d\\n' $i; i=$((i+1)); done";
+
+    fn numbered_lines() -> Vec<u8> {
+        (0..2000)
+            .flat_map(|line| format!("{line:09}\n").into_bytes())
+            .collect()
+    }
+
+    #[test]
+    fn a_prefix_read_keeps_exactly_the_first_bytes() {
+        let temp = TempDir::new().expect("temp");
+        let runner = runner_for(temp.path(), NUMBERED_LINES, &environment());
+        let prefix = runner
+            .read_prefix(temp.path(), &["x"], PREFIX_LIMIT)
+            .expect("prefix");
+        assert_eq!(prefix, numbered_lines()[..PREFIX_LIMIT]);
+    }
+
+    #[test]
+    fn a_whole_read_of_the_same_output_is_too_large() {
+        let temp = TempDir::new().expect("temp");
+        let runner = runner_for(temp.path(), NUMBERED_LINES, &environment());
+        assert_eq!(
+            runner.read_bytes(temp.path(), &["x"], PREFIX_LIMIT),
+            Err(GitFailure::OutputTooLarge(numbered_lines().len()))
+        );
+    }
+
+    #[test]
+    fn a_prefix_read_of_a_huge_output_ends_the_run_at_once() {
+        let temp = TempDir::new().expect("temp");
+        let runner = runner_for(temp.path(), "head -c 1073741824 /dev/zero", &environment())
+            .with_timeouts(Duration::from_secs(20), Duration::from_secs(20));
+        let started = Instant::now();
+        let prefix = runner
+            .read_prefix(temp.path(), &["x"], PREFIX_LIMIT)
+            .expect("prefix");
+        assert_eq!(prefix, vec![0; PREFIX_LIMIT]);
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_prefix_read_of_a_short_output_keeps_all_of_it() {
+        let temp = TempDir::new().expect("temp");
+        let runner = runner_for(temp.path(), "head -c 100 /dev/zero", &environment());
+        assert_eq!(
+            runner.read_prefix(temp.path(), &["x"], PREFIX_LIMIT),
+            Ok(vec![0; 100])
+        );
+    }
+
+    #[test]
+    fn a_prefix_read_that_times_out_ends_git_and_its_children() {
+        let temp = TempDir::new().expect("temp");
+        let pid_file = temp.path().join("child.pid");
+        let script = format!("sleep 30 & echo $! > '{}'; wait", pid_file.display());
+        let runner = runner_for(temp.path(), &script, &environment())
+            .with_timeouts(Duration::from_millis(500), Duration::from_millis(500));
+        assert_eq!(
+            runner.read_prefix(temp.path(), &["x"], PREFIX_LIMIT),
+            Err(GitFailure::Timeout)
+        );
+        let child: i32 = fs::read_to_string(&pid_file)
+            .expect("pid")
+            .trim()
+            .parse()
+            .expect("number");
+        assert!(has_ended(child), "the child {child} still runs");
+    }
+
+    #[test]
+    fn a_failed_prefix_read_keeps_the_cleaned_reason() {
+        let temp = TempDir::new().expect("temp");
+        let runner = runner_for(
+            temp.path(),
+            "echo 'fatal: bad' >&2; exit 128",
+            &environment(),
+        );
+        assert_eq!(
+            runner.read_prefix(temp.path(), &["x"], PREFIX_LIMIT),
+            Err(GitFailure::Exit("fatal: bad".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_run_killed_by_a_signal_is_no_exit() {
+        let temp = TempDir::new().expect("temp");
+        let runner = runner_for(temp.path(), "kill -9 $$", &environment());
+        let failure = runner.read(temp.path(), &["x"]).expect_err("killed");
+        assert_eq!(failure, GitFailure::Signal);
+        assert_eq!(failure.reason(), "git was ended before it finished");
+    }
+
     #[test]
     fn an_old_git_is_not_supported() {
         let temp = TempDir::new().expect("temp");

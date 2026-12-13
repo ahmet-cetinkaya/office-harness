@@ -17,7 +17,8 @@ pub fn is_linked_worktree(folder: &Path, repository: &Path) -> bool {
 }
 
 /// The folder a `.git` file names; a relative target is read from `folder`.
-fn linked_git_folder(folder: &Path) -> Option<PathBuf> {
+#[must_use]
+pub fn linked_git_folder(folder: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(folder.join(DOT_GIT)).ok()?;
     let target = text.trim().strip_prefix(GITDIR_PREFIX)?.trim();
     let git_folder = folder.join(target);

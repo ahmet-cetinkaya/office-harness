@@ -14,5 +14,5 @@ pub use events::{
     agent_status_event, agent_task_event, definition_changed_event, project_changed_event,
 };
 pub use file_view::{
-    changes_json, commit_json, content_json, diff_json, history_json, listing_json,
+    changes_json, commit_json, comparison_json, content_json, diff_json, history_json, listing_json,
 };

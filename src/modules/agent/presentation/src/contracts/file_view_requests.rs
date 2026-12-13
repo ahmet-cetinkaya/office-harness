@@ -69,6 +69,29 @@ impl FilesDiffRequest {
     }
 }
 
+/// `agent.files.compare_diff`: a path of the comparison and whether a
+/// secret-looking file is shown (0062 contract). No old path, base, or tip:
+/// the office finds them again.
+#[derive(Debug)]
+pub struct FilesCompareDiffRequest {
+    pub agent_id: String,
+    pub path: String,
+    pub reveal: bool,
+}
+
+impl FilesCompareDiffRequest {
+    /// # Errors
+    /// The text names the field at fault.
+    pub fn read(body: &Map<String, Value>) -> Result<Self, String> {
+        let fields = Fields(body);
+        Ok(Self {
+            agent_id: fields.required_text("agent_id")?,
+            path: fields.required_text("path")?,
+            reveal: fields.optional_bool("reveal")?.unwrap_or(false),
+        })
+    }
+}
+
 /// `agent.files.history`: how many commits to skip, 0 by default.
 #[derive(Debug)]
 pub struct FilesHistoryRequest {

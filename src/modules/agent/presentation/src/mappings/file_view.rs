@@ -4,8 +4,9 @@
 //! and lists that stop at the answer budget.
 
 use agent_application::common::models::{
-    ChangeKind, ChangeList, ChangedFile, CommitDetail, CommitPage, CommitSummary, ContentState,
-    DiffState, EntryKind, FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
+    BaseKind, BranchComparison, CappedCount, ChangeKind, ChangeList, ChangedFile, CommitDetail,
+    CommitPage, CommitSummary, Compared, ComparedTip, ContentState, DiffState, EntryKind,
+    FileContent, FileDiff, FolderEntry, FolderListing, LinkTarget,
 };
 use agent_domain::services::LIST_BUDGET_BYTES;
 use serde_json::{Value, json};
@@ -104,6 +105,88 @@ pub fn commit_json(detail: &CommitDetail) -> Value {
         "files": files,
         "more": detail.more + left_out,
     })
+}
+
+/// `agent.files.compare` (0062 contract): the comparison, or the state that
+/// names why it cannot be made. The header counts against the budget of the
+/// file list.
+#[must_use]
+pub fn comparison_json(comparison: &BranchComparison) -> Value {
+    match comparison {
+        BranchComparison::Compared(compared) => compared_json(compared),
+        BranchComparison::BaseMissing {
+            base,
+            base_kind,
+            read_at,
+        } => stopped_json("base_missing", base, *base_kind, read_at.as_unix_millis()),
+        BranchComparison::NoSharedHistory {
+            base,
+            base_kind,
+            read_at,
+        } => stopped_json(
+            "no_shared_history",
+            base,
+            *base_kind,
+            read_at.as_unix_millis(),
+        ),
+        BranchComparison::NoCommit { read_at } => json!({
+            "state": "no_commit",
+            "read_at": read_at.as_unix_millis(),
+        }),
+    }
+}
+
+fn compared_json(compared: &Compared) -> Value {
+    let mut answer = json!({
+        "state": "compared",
+        "base": compared.base,
+        "base_kind": base_kind(compared.base_kind),
+        "tip": tip_json(&compared.tip),
+        "agent_branch": compared.agent_branch,
+        "tip_is_agent_branch": compared.tip_is_agent_branch,
+        "merge_base": compared.merge_base,
+        "merge_base_ambiguous": compared.merge_base_ambiguous,
+        "read_at": compared.read_at.as_unix_millis(),
+    });
+    insert_count(&mut answer, "ahead", compared.ahead);
+    insert_count(&mut answer, "behind", compared.behind);
+    let header_size = answer.to_string().len();
+    let (files, left_out) = changed_files_json(
+        &compared.files,
+        LIST_BUDGET_BYTES.saturating_sub(header_size),
+    );
+    answer["files"] = Value::Array(files);
+    answer["more"] = Value::from(compared.more + left_out);
+    answer
+}
+
+fn stopped_json(state: &str, base: &str, kind: BaseKind, read_at: i64) -> Value {
+    json!({
+        "state": state,
+        "base": base,
+        "base_kind": base_kind(kind),
+        "read_at": read_at,
+    })
+}
+
+/// `<name>` and `<name>_more`.
+fn insert_count(answer: &mut Value, name: &str, count: CappedCount) {
+    answer[name] = Value::from(count.count);
+    answer[format!("{name}_more")] = Value::from(count.is_more);
+}
+
+fn tip_json(tip: &ComparedTip) -> Value {
+    match tip {
+        ComparedTip::Branch(name) => json!({"kind": "branch", "name": name}),
+        ComparedTip::Detached(commit) => json!({"kind": "detached", "commit": commit}),
+    }
+}
+
+fn base_kind(kind: BaseKind) -> &'static str {
+    match kind {
+        BaseKind::Branch => "branch",
+        BaseKind::Commit => "commit",
+    }
 }
 
 /// The bytes as standard base64 with padding.

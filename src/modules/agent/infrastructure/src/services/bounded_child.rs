@@ -8,6 +8,8 @@ use std::io::Read;
 #[cfg(windows)]
 use std::path::PathBuf;
 use std::process::{Child, Command};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,7 +24,26 @@ pub(crate) type ReaderResult = mpsc::Receiver<(Vec<u8>, usize)>;
 
 /// Reads the whole pipe, so the child never blocks on a full pipe, and
 /// keeps at most `limit` bytes; the count is every byte that came.
-pub(crate) fn bounded_reader(mut pipe: impl Read + Send + 'static, limit: usize) -> ReaderResult {
+pub(crate) fn bounded_reader(pipe: impl Read + Send + 'static, limit: usize) -> ReaderResult {
+    read_pipe(pipe, limit, None)
+}
+
+/// Keeps the first `limit` bytes of the pipe and then stops reading: it
+/// raises `is_full` before it sends them, so the caller can end the child
+/// at once instead of reading the rest of its output.
+pub(crate) fn prefix_reader(
+    pipe: impl Read + Send + 'static,
+    limit: usize,
+    is_full: Arc<AtomicBool>,
+) -> ReaderResult {
+    read_pipe(pipe, limit, Some(is_full))
+}
+
+fn read_pipe(
+    mut pipe: impl Read + Send + 'static,
+    limit: usize,
+    is_full: Option<Arc<AtomicBool>>,
+) -> ReaderResult {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
         let mut kept = Vec::new();
@@ -35,6 +56,10 @@ pub(crate) fn bounded_reader(mut pipe: impl Read + Send + 'static, limit: usize)
             let room = limit.saturating_sub(kept.len());
             kept.extend_from_slice(&chunk[..count.min(room)]);
             total = total.saturating_add(count);
+            if let Some(is_full) = is_full.as_ref().filter(|_| kept.len() >= limit) {
+                is_full.store(true, Ordering::Release);
+                break;
+            }
         }
         // The receiver is gone when the run timed out.
         let _ = sender.send((kept, total));
@@ -65,6 +90,11 @@ pub(crate) fn exited_output(
     )
 }
 
+/// The bytes a reader kept, empty when it did not end within the drain.
+pub(crate) fn kept_output(reader: Option<&ReaderResult>) -> Vec<u8> {
+    drained(reader).map_or_else(Vec::new, |(bytes, _)| bytes)
+}
+
 /// The reader's bytes, or `None` when the pipe is still open after the
 /// drain. A pipe that was never opened reads as empty.
 fn drained(reader: Option<&ReaderResult>) -> Option<(Vec<u8>, usize)> {
@@ -79,8 +109,18 @@ fn drained(reader: Option<&ReaderResult>) -> Option<(Vec<u8>, usize)> {
 /// reused before `end_tree` signals the group; the caller then takes the
 /// status with `Child::wait`.
 pub(crate) fn wait_until(child: &mut Child, deadline: Instant) -> bool {
+    wait_until_or(child, deadline, || false)
+}
+
+/// Like `wait_until`, but also true as soon as `is_done` is, such as when a
+/// reader has all the output it needs from a child that still runs.
+pub(crate) fn wait_until_or(
+    child: &mut Child,
+    deadline: Instant,
+    is_done: impl Fn() -> bool,
+) -> bool {
     loop {
-        if has_exited(child) {
+        if is_done() || has_exited(child) {
             return true;
         }
         if Instant::now() >= deadline {

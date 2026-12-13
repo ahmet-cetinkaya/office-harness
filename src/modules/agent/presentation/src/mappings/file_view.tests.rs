@@ -190,3 +190,124 @@ fn a_commit_answer_budgets_its_files_after_its_message() {
     assert_eq!(json["files"][0]["old_path"], "old");
     assert_eq!(json["parents"][0], "b".repeat(40));
 }
+
+const BASE_ID: &str = "1111111111111111111111111111111111111111";
+const TIP_ID: &str = "2222222222222222222222222222222222222222";
+
+fn compared(files: Vec<ChangedFile>, more: usize) -> Compared {
+    Compared {
+        base: "main".to_owned(),
+        base_kind: BaseKind::Branch,
+        tip: ComparedTip::Branch("office-harness/ana".to_owned()),
+        agent_branch: "office-harness/ana".to_owned(),
+        tip_is_agent_branch: true,
+        merge_base: BASE_ID.to_owned(),
+        merge_base_ambiguous: false,
+        ahead: CappedCount {
+            count: 3,
+            is_more: false,
+        },
+        behind: CappedCount {
+            count: 10_000,
+            is_more: true,
+        },
+        files,
+        more,
+        read_at: AT,
+    }
+}
+
+fn changed(path: &str) -> ChangedFile {
+    ChangedFile {
+        path: path.to_owned(),
+        kind: ChangeKind::Renamed,
+        old_path: Some(".env".to_owned()),
+        secret: true,
+    }
+}
+
+#[test]
+fn a_comparison_uses_the_field_names_of_the_contract() {
+    let answer = comparison_json(&BranchComparison::Compared(compared(
+        vec![changed("notes.txt")],
+        0,
+    )));
+
+    assert_eq!(
+        answer,
+        json!({
+            "state": "compared",
+            "base": "main",
+            "base_kind": "branch",
+            "tip": {"kind": "branch", "name": "office-harness/ana"},
+            "agent_branch": "office-harness/ana",
+            "tip_is_agent_branch": true,
+            "merge_base": BASE_ID,
+            "merge_base_ambiguous": false,
+            "ahead": 3,
+            "ahead_more": false,
+            "behind": 10_000,
+            "behind_more": true,
+            "files": [{"path": "notes.txt", "kind": "renamed", "old_path": ".env", "secret": true}],
+            "more": 0,
+            "read_at": 1_700_000_000_000_i64,
+        })
+    );
+}
+
+#[test]
+fn a_detached_tip_and_a_commit_base_have_their_forms() {
+    let mut detached = compared(Vec::new(), 0);
+    detached.tip = ComparedTip::Detached(TIP_ID.to_owned());
+    detached.tip_is_agent_branch = false;
+    detached.base = BASE_ID.to_owned();
+    detached.base_kind = BaseKind::Commit;
+
+    let answer = comparison_json(&BranchComparison::Compared(detached));
+
+    assert_eq!(answer["tip"], json!({"kind": "detached", "commit": TIP_ID}));
+    assert_eq!(answer["tip_is_agent_branch"], false);
+    assert_eq!(answer["base_kind"], "commit");
+}
+
+#[test]
+fn each_state_that_stops_a_comparison_has_its_fields() {
+    let base_missing = BranchComparison::BaseMissing {
+        base: "main".to_owned(),
+        base_kind: BaseKind::Branch,
+        read_at: AT,
+    };
+    let no_history = BranchComparison::NoSharedHistory {
+        base: BASE_ID.to_owned(),
+        base_kind: BaseKind::Commit,
+        read_at: AT,
+    };
+    let no_commit = BranchComparison::NoCommit { read_at: AT };
+
+    assert_eq!(
+        comparison_json(&base_missing),
+        json!({"state": "base_missing", "base": "main", "base_kind": "branch", "read_at": 1_700_000_000_000_i64})
+    );
+    assert_eq!(
+        comparison_json(&no_history),
+        json!({"state": "no_shared_history", "base": BASE_ID, "base_kind": "commit", "read_at": 1_700_000_000_000_i64})
+    );
+    assert_eq!(
+        comparison_json(&no_commit),
+        json!({"state": "no_commit", "read_at": 1_700_000_000_000_i64})
+    );
+}
+
+#[test]
+fn a_comparison_of_many_long_names_stops_at_the_budget_and_counts_the_rest() {
+    let name = "\u{1}".repeat(255);
+    let files: Vec<ChangedFile> = (0..1_200).map(|_| changed(&name)).collect();
+
+    let answer = comparison_json(&BranchComparison::Compared(compared(files, 0)));
+
+    let kept = answer["files"].as_array().expect("files").len();
+    let left_out = usize::try_from(answer["more"].as_u64().expect("more")).expect("count");
+    assert!(kept < 1_200 && kept > 0);
+    assert_eq!(kept + left_out, 1_200);
+    assert!(answer.to_string().len() <= LIST_BUDGET_BYTES + 1);
+}
