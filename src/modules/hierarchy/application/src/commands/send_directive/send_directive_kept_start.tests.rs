@@ -9,6 +9,7 @@ use std::time::Duration;
 use super::task_directives::{named, send_task, with_registry};
 use super::withdraw_by_person::with_outcomes;
 use super::*;
+use crate::common::ports::kept_entry_fake::KeptCall;
 use crate::common::ports::{KeptChange, KeptRow};
 
 const CUT_OFF_REASON: &str = "the background server ended during typing";
@@ -72,7 +73,7 @@ fn a_cut_off_task_directive_is_recorded_once_and_its_delivery_ends_as_cut_off() 
 }
 
 #[test]
-fn the_start_withdraws_only_the_refused_entries_from_one_tree_read() {
+fn the_start_names_only_the_refused_entries_and_writes_when_it_withdraws_them() {
     let family = family();
     let (harness, outcomes) = with_outcomes(named_harness(&family));
     let moved = WaitingDirective::for_test(
@@ -92,9 +93,15 @@ fn the_start_withdraws_only_the_refused_entries_from_one_tree_read() {
     let scheduled = scheduled_for(&family, 8);
     let entries = [moved.clone(), allowed, scheduled];
 
-    let withdrawn = harness.handler.withdraw_refused_at_start(&entries);
+    let refused = harness.handler.refused_at_start(&entries);
 
-    assert_eq!(withdrawn, [moved.entry_id]);
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0].0, moved);
+    let before = harness.journal.kept();
+    assert!(before.is_empty(), "{before:?}");
+    harness
+        .handler
+        .withdraw_at_start(&refused[0].0, &refused[0].1);
     let kept = harness.journal.kept();
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].0, moved);
@@ -157,4 +164,37 @@ fn a_run_that_no_run_settles_for_is_dropped_at_its_first_end_so_a_later_entry_se
         .filter(|(_, change)| *change == KeptChange::Typed)
         .count();
     assert_eq!(typed, 0);
+}
+
+#[test]
+fn rows_removed_or_cleared_at_the_start_arm_the_write_log_checkpoint() {
+    let family = family();
+    let harness = named_harness(&family);
+    let checkpoints = |harness: &Harness| {
+        harness
+            .kept_store
+            .calls()
+            .iter()
+            .filter(|call| **call == KeptCall::CheckpointLog)
+            .count()
+    };
+
+    harness.handler.checkpoint_log().expect("nothing to do");
+    assert_eq!(checkpoints(&harness), 0);
+
+    harness
+        .handler
+        .remove_kept_rows(&["not an id".to_owned()])
+        .expect("removed");
+    harness.handler.checkpoint_log().expect("truncated");
+    assert_eq!(checkpoints(&harness), 1);
+
+    harness.handler.clear_kept_rows().expect("cleared");
+    harness.handler.checkpoint_log().expect("truncated");
+    assert_eq!(checkpoints(&harness), 2);
+
+    harness.kept_store.fail_on("remove_raw");
+    assert!(harness.handler.remove_kept_rows(&["x".to_owned()]).is_err());
+    harness.handler.checkpoint_log().expect("nothing to do");
+    assert_eq!(checkpoints(&harness), 2);
 }

@@ -113,8 +113,7 @@ impl SendDirectiveHandler {
             Ok(false) => return self.withdraw_head(head, RUN_CHANGED),
             Err(reason) => return self.withdraw_head(head, &reason),
         }
-        // Not taken: a server stop withdrew it, or the person withdrew or
-        // edited it, so it stays untyped.
+        // Not taken: the person withdrew or edited it, so it stays untyped.
         if !self.queue.take_head(head) {
             self.queue.release(head.target);
             return;

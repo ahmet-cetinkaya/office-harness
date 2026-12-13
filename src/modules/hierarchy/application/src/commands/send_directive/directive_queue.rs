@@ -518,6 +518,28 @@ impl DirectiveQueue {
         Ok(())
     }
 
+    /// Removes the rows with these id texts, for the start step, and notes
+    /// that the write log may hold their text.
+    ///
+    /// # Errors
+    /// The storage message; then no row left.
+    pub fn remove_raw_rows(&self, raw_entry_ids: &[String]) -> Result<(), String> {
+        self.store.remove_raw(raw_entry_ids)?;
+        self.rows_deleted.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// Removes every row, for the start of an unreadable table, and notes
+    /// that the write log may hold their text.
+    ///
+    /// # Errors
+    /// The storage message.
+    pub fn clear_rows(&self) -> Result<(), String> {
+        self.store.clear()?;
+        self.rows_deleted.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
     fn locked(&self) -> MutexGuard<'_, Queues> {
         self.queues.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -625,6 +647,8 @@ impl DirectiveQueue {
                 return ReportPush::NotKept;
             }
             if let Some(index) = replaced_at {
+                // The replace deleted the old row, whose text the log holds.
+                self.rows_deleted.store(true, Ordering::SeqCst);
                 let replaced = std::mem::replace(&mut queue.waiting[index], report);
                 return ReportPush::Replaced {
                     position: queue.place_of(index),

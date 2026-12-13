@@ -1136,3 +1136,16 @@ fn the_wait_does_not_end_while_an_earlier_taken_entry_whose_typing_slot_was_over
     queue.typed_settled(target(), first.entry_id);
     assert!(queue.wait_until_idle(Duration::from_millis(5)));
 }
+
+#[test]
+fn a_report_replace_arms_the_write_log_checkpoint() {
+    let (queue, store, _alerts) = queue_with_fakes();
+    queue.push_report(report_from(2, "first", at(Duration::ZERO)));
+    queue.checkpoint_log_after_removal().expect("insert only");
+    assert!(!store.calls().contains(&KeptCall::CheckpointLog));
+
+    queue.push_report(report_from(2, "second", at(Duration::ZERO)));
+    queue.checkpoint_log_after_removal().expect("checkpoint");
+
+    assert_eq!(store.calls().last(), Some(&KeptCall::CheckpointLog));
+}

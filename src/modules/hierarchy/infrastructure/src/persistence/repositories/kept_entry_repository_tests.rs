@@ -723,3 +723,27 @@ fn a_database_at_version_three_gains_the_table_and_keeps_its_holds() {
         .expect("holds");
     assert_eq!(holds, 1);
 }
+
+#[test]
+fn remove_raw_deletes_a_row_whose_id_is_no_entry_id_and_nothing_else() {
+    let fixture = Fixture::new();
+    fixture
+        .repository
+        .insert(&directive(FIRST_TARGET, 1))
+        .expect("insert");
+    fixture.execute(&format!(
+        "INSERT INTO hierarchy_kept_entries (entry_id, target_id, seq, body) \
+         VALUES ('not an id', '{}', 2, 'x')",
+        agent(FIRST_TARGET).as_uuid_text(),
+    ));
+    let loaded = load(&fixture);
+    assert_eq!(loaded.unreadable[0].entry_id.as_deref(), Some("not an id"));
+
+    fixture
+        .repository
+        .remove_raw(&["not an id".to_owned()])
+        .expect("remove raw");
+
+    assert_eq!(fixture.count(), 1);
+    assert_eq!(load(&fixture).readable.len(), 1);
+}

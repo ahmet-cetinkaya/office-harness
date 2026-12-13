@@ -58,7 +58,8 @@ struct Table {
 
 /// An entry that the start counts as lost, with what settles it.
 struct LostEntry {
-    entry_id: Option<EntryId>,
+    /// The id text of the row; unset only when the id column cannot be read.
+    raw_entry_id: Option<String>,
     target: Option<AgentId>,
     run_id: Option<i64>,
     delivery_id: Option<String>,
@@ -67,7 +68,7 @@ struct LostEntry {
 impl LostEntry {
     fn of_row(row: &KeptRow) -> Self {
         Self {
-            entry_id: Some(row.entry.entry_id),
+            raw_entry_id: Some(row.entry.entry_id.as_uuid_text()),
             target: Some(row.entry.target),
             run_id: run_of(&row.entry),
             delivery_id: delivery_of(&row.entry),
@@ -76,7 +77,7 @@ impl LostEntry {
 
     fn of_unreadable(row: &LostRow) -> Self {
         Self {
-            entry_id: row.entry_id.as_deref().and_then(EntryId::from_uuid_text),
+            raw_entry_id: row.entry_id.clone(),
             target: row.target,
             run_id: row.run_id,
             delivery_id: row.delivery_id.clone(),
@@ -84,15 +85,49 @@ impl LostEntry {
     }
 }
 
-/// What the steps took out of the table, for the removal of step 7 and the
-/// counts of step 9.
+/// What the steps 4 to 7 decided, for the removal of step 7. Nothing in it is
+/// written until the removal succeeded (0063/D3): a failed removal leaves the
+/// rows for the next start, which then finds each entry once.
 #[derive(Default)]
 struct Tally {
-    removals: Vec<EntryId>,
-    /// Rows whose id is no entry id, so no removal can name them.
+    /// The id texts of the rows to remove.
+    removals: Vec<String>,
+    /// Rows whose id column cannot be read, so no removal can name them.
     unremovable: usize,
+    cut_off: Vec<WaitingDirective>,
+    withdrawn: Vec<(WaitingDirective, String)>,
+    lost: Vec<LostEntry>,
+    /// Filled when the lost entries settle, after the removal.
     lost_by_target: HashMap<Option<AgentId>, usize>,
     lost_schedules: Vec<String>,
+}
+
+impl Tally {
+    /// Notes each lost entry for the removal of its row and for its
+    /// settlement after it.
+    fn lose(&mut self, entries: Vec<LostEntry>) {
+        for entry in entries {
+            match &entry.raw_entry_id {
+                Some(raw_entry_id) => self.removals.push(raw_entry_id.clone()),
+                None => self.unremovable += 1,
+            }
+            self.lost.push(entry);
+        }
+    }
+
+    /// The task deliveries of the entries that wait for a removal.
+    fn delivery_ids(&self) -> impl Iterator<Item = String> + '_ {
+        let of_cut_off = self.cut_off.iter().filter_map(delivery_of);
+        let of_withdrawn = self
+            .withdrawn
+            .iter()
+            .filter_map(|(entry, _)| delivery_of(entry));
+        let of_lost = self
+            .lost
+            .iter()
+            .filter_map(|entry| entry.delivery_id.clone());
+        of_cut_off.chain(of_withdrawn).chain(of_lost)
+    }
 }
 
 struct Restore<'a> {
@@ -116,12 +151,17 @@ impl Restore<'_> {
         }
         let rows = self.cut_off_typed(rows, &adoptions, &mut tally);
         let rows = self.withdraw_refused(rows, &mut tally);
-        let rows = self.lose_beyond_the_cap(rows, &adoptions, &mut tally);
-        self.remove_rows(&tally);
-        let kept_delivery_ids = rows
+        let rows = Self::lose_beyond_the_cap(rows, &mut tally);
+        let mut kept_delivery_ids: HashSet<String> = rows
             .iter()
             .filter_map(|row| delivery_of(&row.entry))
             .collect();
+        if self.remove_rows(&tally) {
+            self.settle_removed(&mut tally, &adoptions);
+        } else {
+            // The next start settles these deliveries with their rows.
+            kept_delivery_ids.extend(tally.delivery_ids());
+        }
         cut_off_open_deliveries(
             &*self.services.agent.tasks,
             &self.services.agent.journal,
@@ -151,7 +191,7 @@ impl Restore<'_> {
                     "the kept waiting entries could not be read: {message}"
                 ));
                 self.office_journal.lost_in_office(None);
-                if let Err(message) = store.clear() {
+                if let Err(message) = self.services.hierarchy.send_directive.clear_kept_rows() {
                     // A later start that can read the table restores the rows
                     // that have no run and no task delivery (0063/OD-14).
                     self.alert(&format!(
@@ -242,7 +282,7 @@ impl Restore<'_> {
             .map(LostEntry::of_unreadable)
             .chain(lost_rows.iter().map(LostEntry::of_row))
             .collect();
-        self.lose(&lost, adoptions, tally);
+        tally.lose(lost);
         kept
     }
 
@@ -257,27 +297,35 @@ impl Restore<'_> {
         }
     }
 
-    /// Settles the run and the task delivery of each lost entry, counts it,
-    /// and notes its row for the removal.
-    fn lose(
+    /// Settles the run and the task delivery of each lost entry and counts it.
+    fn settle_lost(
         &self,
-        entries: &[LostEntry],
+        entry: &LostEntry,
         adoptions: &HashMap<RunId, RunAdoption>,
         tally: &mut Tally,
     ) {
-        for entry in entries {
-            let run = entry.run_id.map(RunId);
-            if let Some(run) = run.filter(|run| adoptions.get(run) == Some(&RunAdoption::Adopted)) {
-                self.settle_lost_run(run, tally);
-            }
-            if let Some(delivery_id) = &entry.delivery_id {
-                self.services.hierarchy.task_registry.withdrawn(delivery_id);
-            }
-            *tally.lost_by_target.entry(entry.target).or_default() += 1;
-            match entry.entry_id {
-                Some(entry_id) => tally.removals.push(entry_id),
-                None => tally.unremovable += 1,
-            }
+        let run = entry.run_id.map(RunId);
+        if let Some(run) = run.filter(|run| adoptions.get(run) == Some(&RunAdoption::Adopted)) {
+            self.settle_lost_run(run, tally);
+        }
+        if let Some(delivery_id) = &entry.delivery_id {
+            self.services.hierarchy.task_registry.withdrawn(delivery_id);
+        }
+        *tally.lost_by_target.entry(entry.target).or_default() += 1;
+    }
+
+    /// Writes what the removed rows leave behind: the cut-off and withdrawal
+    /// records, the settled runs and deliveries, and the lost counts.
+    fn settle_removed(&self, tally: &mut Tally, adoptions: &HashMap<RunId, RunAdoption>) {
+        let handler = &self.services.hierarchy.send_directive;
+        for entry in std::mem::take(&mut tally.cut_off) {
+            handler.cut_off_at_start(&entry);
+        }
+        for (entry, reason) in std::mem::take(&mut tally.withdrawn) {
+            handler.withdraw_at_start(&entry, &reason);
+        }
+        for entry in std::mem::take(&mut tally.lost) {
+            self.settle_lost(&entry, adoptions, tally);
         }
     }
 
@@ -313,14 +361,11 @@ impl Restore<'_> {
         tally: &mut Tally,
     ) -> Vec<KeptRow> {
         let (typed, untyped): (Vec<_>, Vec<_>) = rows.into_iter().partition(|row| row.typing_begun);
-        for row in &typed {
+        for row in typed {
+            tally.removals.push(row.entry.entry_id.as_uuid_text());
             if !self.is_settled_elsewhere(&row.entry, adoptions) {
-                self.services
-                    .hierarchy
-                    .send_directive
-                    .cut_off_at_start(&row.entry);
+                tally.cut_off.push(row.entry);
             }
-            tally.removals.push(row.entry.entry_id);
         }
         untyped
     }
@@ -329,26 +374,23 @@ impl Restore<'_> {
     /// withdrawn with their reason.
     fn withdraw_refused(&self, rows: Vec<KeptRow>, tally: &mut Tally) -> Vec<KeptRow> {
         let entries: Vec<WaitingDirective> = rows.iter().map(|row| row.entry.clone()).collect();
-        let withdrawn: HashSet<EntryId> = self
+        let refused = self
             .services
             .hierarchy
             .send_directive
-            .withdraw_refused_at_start(&entries)
-            .into_iter()
-            .collect();
-        tally.removals.extend(&withdrawn);
+            .refused_at_start(&entries);
+        let withdrawn: HashSet<EntryId> = refused.iter().map(|(entry, _)| entry.entry_id).collect();
+        tally
+            .removals
+            .extend(withdrawn.iter().map(EntryId::as_uuid_text));
+        tally.withdrawn.extend(refused);
         rows.into_iter()
             .filter(|row| !withdrawn.contains(&row.entry.entry_id))
             .collect()
     }
 
     /// Step 7: per target, the rows beyond the first `QUEUE_LIMIT` are lost.
-    fn lose_beyond_the_cap(
-        &self,
-        rows: Vec<KeptRow>,
-        adoptions: &HashMap<RunId, RunAdoption>,
-        tally: &mut Tally,
-    ) -> Vec<KeptRow> {
+    fn lose_beyond_the_cap(rows: Vec<KeptRow>, tally: &mut Tally) -> Vec<KeptRow> {
         let mut seen: HashMap<AgentId, usize> = HashMap::new();
         let (within, beyond): (Vec<_>, Vec<_>) = rows.into_iter().partition(|row| {
             let place = seen.entry(row.entry.target).or_default();
@@ -356,12 +398,14 @@ impl Restore<'_> {
             *place <= QUEUE_LIMIT
         });
         let lost: Vec<LostEntry> = beyond.iter().map(LostEntry::of_row).collect();
-        self.lose(&lost, adoptions, tally);
+        tally.lose(lost);
         within
     }
 
-    /// Removes the rows that steps 4 to 7 took out, in one transaction.
-    fn remove_rows(&self, tally: &Tally) {
+    /// Removes the rows that steps 4 to 7 took out, in one transaction. Says
+    /// whether they are gone; when not, an alert is raised and nothing of
+    /// them is settled.
+    fn remove_rows(&self, tally: &Tally) -> bool {
         if tally.unremovable > 0 {
             self.alert(&format!(
                 "{} unreadable waiting entries have no valid id and stay in the table",
@@ -369,18 +413,19 @@ impl Restore<'_> {
             ));
         }
         if tally.removals.is_empty() {
-            return;
+            return true;
         }
-        if let Err(message) = self
+        let removed = self
             .services
             .hierarchy
-            .kept_store
-            .remove_all(&tally.removals)
-        {
+            .send_directive
+            .remove_kept_rows(&tally.removals);
+        if let Err(message) = &removed {
             self.alert(&format!(
                 "the settled waiting entries were not removed from the table: {message}"
             ));
         }
+        removed.is_ok()
     }
 
     /// Step 9, the first part: the entries that stay get the start time as

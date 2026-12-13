@@ -51,8 +51,7 @@ pub(crate) const UNSUBMITTED: &str =
 /// The reason a directive that waited too long is withdrawn (0012/FR-005).
 const EXPIRED: &str = "not typed within 10 minutes";
 
-/// The refusal of a directive sent after a server stop withdrew the waiting
-/// ones (0012/FR-005).
+/// The refusal of a directive sent while the server stops (0012/FR-005).
 const STOPPING: &str = "the office server is stopping";
 
 /// The fixed words of the refusal of an entry that the store could not keep;
@@ -838,22 +837,49 @@ impl SendDirectiveHandler {
         );
     }
 
-    /// Withdraws the entries that the tree or a hold no longer allows, from
-    /// one read of the tree, and gives the ids of the withdrawn ones, so the
-    /// caller removes their rows (0063/D9 step 6). A tree that cannot be read
-    /// withdraws nothing: the kept recheck tries again every second.
-    pub fn withdraw_refused_at_start(&self, entries: &[WaitingDirective]) -> Vec<EntryId> {
+    /// Gives the entries that the tree or a hold no longer allows, with
+    /// their reasons, from one read of the tree; it writes nothing, so the
+    /// caller removes the rows first and then calls `withdraw_at_start`
+    /// (0063/D9 step 6). A tree that cannot be read refuses nothing: the kept
+    /// recheck tries again every second.
+    pub fn refused_at_start(
+        &self,
+        entries: &[WaitingDirective],
+    ) -> Vec<(WaitingDirective, String)> {
         let Ok(snapshot) = self.store.snapshot() else {
             return Vec::new();
         };
-        let mut withdrawn = Vec::new();
-        for entry in entries {
-            if let Recheck::Refused(reason) = self.recheck_against(entry, &snapshot.rows) {
-                self.withdrawn_kept(entry, &reason);
-                withdrawn.push(entry.entry_id);
-            }
-        }
-        withdrawn
+        entries
+            .iter()
+            .filter_map(|entry| match self.recheck_against(entry, &snapshot.rows) {
+                Recheck::Refused(reason) => Some((entry.clone(), reason)),
+                Recheck::Allowed | Recheck::Unreadable => None,
+            })
+            .collect()
+    }
+
+    /// Records an entry that `refused_at_start` named, after its row was
+    /// removed (0063/D9 step 6).
+    pub fn withdraw_at_start(&self, entry: &WaitingDirective, reason: &str) {
+        self.withdrawn_kept(entry, reason);
+    }
+
+    /// Removes the rows with these id texts at the start (0063/D9 step 7),
+    /// in one transaction, and arms the write log checkpoint.
+    ///
+    /// # Errors
+    /// The storage message; then no row left.
+    pub fn remove_kept_rows(&self, raw_entry_ids: &[String]) -> Result<(), String> {
+        self.queue.remove_raw_rows(raw_entry_ids)
+    }
+
+    /// Removes every row of a table that cannot be read (0063/D9 step 1) and
+    /// arms the write log checkpoint.
+    ///
+    /// # Errors
+    /// The storage message.
+    pub fn clear_kept_rows(&self) -> Result<(), String> {
+        self.queue.clear_rows()
     }
 
     /// Writes the counted time of every entry whose count runs; the delivery
@@ -1300,8 +1326,8 @@ impl SendDirectiveHandler {
                     self.deliver_task_step(head, task, opener.as_ref());
                     return;
                 }
-                // Not taken: a server stop withdrew it, or the person withdrew
-                // or edited it, so it stays untyped.
+                // Not taken: the person withdrew or edited it, so it stays
+                // untyped.
                 if !self.queue.take_head(head) {
                     self.queue.release(target);
                     return;
@@ -1321,7 +1347,7 @@ impl SendDirectiveHandler {
     fn withdraw_head(&self, head: &WaitingDirective, reason: &str) {
         let taken = self.queue.take_head_untyped(head);
         self.queue.release(head.target);
-        // Not taken: a server stop withdrew it and recorded why.
+        // Not taken: the person withdrew it and the record says why.
         if taken {
             self.withdrawn(head, reason);
         }

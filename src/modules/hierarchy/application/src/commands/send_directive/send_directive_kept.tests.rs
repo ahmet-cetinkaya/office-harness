@@ -133,6 +133,10 @@ impl KeptEntryStore for JournalWatchingStore {
         self.inner.remove_all(entry_ids)
     }
 
+    fn remove_raw(&self, raw_entry_ids: &[String]) -> Result<(), String> {
+        self.inner.remove_raw(raw_entry_ids)
+    }
+
     fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String> {
         self.inner.save_counts(counts)
     }

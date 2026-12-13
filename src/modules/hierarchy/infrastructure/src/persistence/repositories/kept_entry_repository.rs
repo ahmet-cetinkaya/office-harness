@@ -387,12 +387,17 @@ impl KeptEntryStore for KeptEntryRepository {
     }
 
     fn remove_all(&self, entry_ids: &[EntryId]) -> Result<(), String> {
+        let texts: Vec<String> = entry_ids.iter().map(EntryId::as_uuid_text).collect();
+        self.remove_raw(&texts)
+    }
+
+    fn remove_raw(&self, raw_entry_ids: &[String]) -> Result<(), String> {
         self.locked(|connection| {
             let transaction = connection.transaction()?;
-            for entry_id in entry_ids {
+            for raw_entry_id in raw_entry_ids {
                 transaction.execute(
                     "DELETE FROM hierarchy_kept_entries WHERE entry_id = ?1",
-                    params![entry_id.as_uuid_text()],
+                    params![raw_entry_id],
                 )?;
             }
             transaction.commit()

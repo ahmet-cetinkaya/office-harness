@@ -19,6 +19,7 @@ pub(crate) enum KeptCall {
     UpdateBody(EntryId),
     Remove(EntryId),
     RemoveAll(Vec<EntryId>),
+    RemoveRaw(Vec<String>),
     SaveCounts(Vec<(EntryId, Duration)>),
     RunsAgain(AgentId),
     Load,
@@ -37,6 +38,7 @@ impl KeptCall {
             Self::UpdateBody(_) => "update_body",
             Self::Remove(_) => "remove",
             Self::RemoveAll(_) => "remove_all",
+            Self::RemoveRaw(_) => "remove_raw",
             Self::SaveCounts(_) => "save_counts",
             Self::RunsAgain(_) => "runs_again",
             Self::Load => "load",
@@ -124,6 +126,10 @@ impl KeptEntryStore for FakeKeptStore {
 
     fn remove_all(&self, entry_ids: &[EntryId]) -> Result<(), String> {
         self.record(KeptCall::RemoveAll(entry_ids.to_vec()))
+    }
+
+    fn remove_raw(&self, raw_entry_ids: &[String]) -> Result<(), String> {
+        self.record(KeptCall::RemoveRaw(raw_entry_ids.to_vec()))
     }
 
     fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String> {

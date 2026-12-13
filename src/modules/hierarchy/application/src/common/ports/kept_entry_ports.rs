@@ -52,6 +52,14 @@ pub trait KeptEntryStore: Send + Sync {
     /// The storage message; then no row left.
     fn remove_all(&self, entry_ids: &[EntryId]) -> Result<(), String>;
 
+    /// Removes the rows with these id texts in one transaction. The start
+    /// step uses it for a row whose id is no entry id, which `remove_all`
+    /// cannot name.
+    ///
+    /// # Errors
+    /// The storage message; then no row left.
+    fn remove_raw(&self, raw_entry_ids: &[String]) -> Result<(), String>;
+
     /// Writes the counted time of each entry; an entry with no row is
     /// skipped, because a removal may have run since the count was read.
     ///
