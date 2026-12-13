@@ -1141,7 +1141,10 @@ fn a_diff_whose_headers_name_another_file_is_refused() {
         new_blob: "0".repeat(40),
     };
 
-    assert_failed_with(&comparer.file_diff(&points, &record), CHANGED_FOLDER_REFUSAL);
+    assert_failed_with(
+        &comparer.file_diff(&points, &record),
+        CHANGED_FOLDER_REFUSAL,
+    );
 }
 
 #[test]
