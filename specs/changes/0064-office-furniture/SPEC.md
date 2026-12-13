@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in_progress
 shape: full
 capability: office-scene
 supersedes: 0051/FR-008
