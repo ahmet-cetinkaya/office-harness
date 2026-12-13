@@ -16,6 +16,7 @@ export const AGENT_COMPARE_EMPTY = "agent-compare-empty";
 export const AGENT_COMPARE_NET_ZERO = "agent-compare-net-zero";
 export const AGENT_COMPARE_OTHER_TIP = "agent-compare-other-tip";
 export const AGENT_COMPARE_MANY = "agent-compare-many";
+export const AGENT_COMPARE_MORE = "agent-compare-more";
 export const AGENT_BASE_MISSING = "agent-base-missing";
 export const AGENT_BASE_HOSTILE = "agent-base-hostile";
 export const AGENT_NO_SHARED_HISTORY = "agent-no-shared-history";
@@ -237,6 +238,7 @@ function seededComparisons(changes: ChangedFile[]): FileFixture["comparisons"] {
       behind: COUNT_CAP,
       behind_more: true,
     }),
+    [AGENT_COMPARE_MORE]: comparedAnswer(changes, { more: 1 }),
     [AGENT_BASE_MISSING]: stoppedAnswer("base_missing", "gone-branch"),
     [AGENT_BASE_HOSTILE]: stoppedAnswer("base_missing", HOSTILE_BASE),
     [AGENT_NO_SHARED_HISTORY]: stoppedAnswer("no_shared_history", "main"),

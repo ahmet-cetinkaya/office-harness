@@ -10,6 +10,7 @@ import {
   AGENT_COMPARE_EMPTY,
   AGENT_COMPARE_ERROR,
   AGENT_COMPARE_MANY,
+  AGENT_COMPARE_MORE,
   AGENT_COMPARE_NET_ZERO,
   AGENT_COMPARE_OTHER_TIP,
   AGENT_NO_COMMIT,
@@ -29,6 +30,13 @@ const AGENT_PARTS = "Agent parts";
 const FILE_VIEW_PARTS = "File view parts";
 const SINCE_LAST_COMMIT = "Since last commit";
 const AGAINST_BASE = "Against base";
+/** Long enough for a loading text to show. */
+const SLOW_OFFICE_MS = 800;
+
+interface ViewOptions {
+  hasWorktree?: boolean;
+  fileViewDelayMs?: number;
+}
 
 function agent(id: string, hasWorktree = true): Agent {
   return {
@@ -56,11 +64,11 @@ function agent(id: string, hasWorktree = true): Agent {
 async function openFileView(
   page: Page,
   agentId: string,
-  hasWorktree = true,
+  { hasWorktree = true, fileViewDelayMs = 0 }: ViewOptions = {},
 ): Promise<Locator> {
   await installMockCore(page, {
     initialState: { status: "connected" },
-    office: { agents: [agent(agentId, hasWorktree)] },
+    office: { agents: [agent(agentId, hasWorktree)], fileViewDelayMs },
   });
   await page.setViewportSize(DESKTOP);
   await page.goto("/");
@@ -92,8 +100,12 @@ function choice(page: Page, name: string): Locator {
 }
 
 /** Opens the Changes part and picks Against base with the keyboard. */
-async function openAgainstBase(page: Page, agentId: string): Promise<Locator> {
-  const fileView = await openFileView(page, agentId);
+async function openAgainstBase(
+  page: Page,
+  agentId: string,
+  options: ViewOptions = {},
+): Promise<Locator> {
+  const fileView = await openFileView(page, agentId, options);
   await partTab(page, "Changes").click();
   await choice(page, SINCE_LAST_COMMIT).focus();
   await page.keyboard.press("ArrowRight");
@@ -148,7 +160,9 @@ test.describe("the choice", () => {
   });
 
   test("is not offered for an agent without a worktree", async ({ page }) => {
-    const fileView = await openFileView(page, AGENT_COMPARE, false);
+    const fileView = await openFileView(page, AGENT_COMPARE, {
+      hasWorktree: false,
+    });
     await partTab(page, "Changes").click();
     await expect(
       fileView.getByRole("list", { name: "Changed files" }),
@@ -292,6 +306,46 @@ test.describe("the comparison", () => {
     await expect
       .poll(async () => (await sentFields(page, "agent.files.compare")).length)
       .toBeGreaterThan(before);
+  });
+
+  test("shows a loading text while the comparison and a diff load", async ({
+    page,
+  }) => {
+    const fileView = await openAgainstBase(page, AGENT_COMPARE, {
+      fileViewDelayMs: SLOW_OFFICE_MS,
+    });
+    await expect(
+      stateText(fileView).filter({
+        hasText: "Loading the comparison with the base.",
+      }),
+    ).toBeVisible();
+    await fileView.getByRole("button", { name: /src\/main\.txt/ }).click();
+    await expect(
+      stateText(fileView).filter({ hasText: "Loading the diff." }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Diff" })).toContainText(
+      "second line changed",
+    );
+  });
+
+  test("names a diff that is too large or binary", async ({ page }) => {
+    const fileView = await openAgainstBase(page, AGENT_COMPARE);
+    await fileView.getByRole("button", { name: /huge\.txt/ }).click();
+    await expect(stateText(fileView)).toContainText(
+      "This change is 2,500,000 bytes. Content over",
+    );
+    await fileView.getByRole("button", { name: /image\.bin/ }).click();
+    await expect(stateText(fileView)).toContainText("Binary file, not shown");
+    expect(
+      (await sentFields(page, "agent.files.compare_diff")).map(
+        (fields) => fields.path,
+      ),
+    ).toEqual(["huge.txt", "image.bin"]);
+  });
+
+  test("tells how many more files are not listed", async ({ page }) => {
+    const fileView = await openAgainstBase(page, AGENT_COMPARE_MORE);
+    await expect(fileView.getByText("1 more not shown")).toBeVisible();
   });
 
   test("says that a file whose content did not change has no change in content", async ({
