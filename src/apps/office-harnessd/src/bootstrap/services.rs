@@ -95,6 +95,9 @@ pub struct Services {
     /// (0024).
     pub hook_files: StatusHookFiles,
     pub hook_reports: Option<Arc<dyn crate::server::HookReportSink>>,
+    /// Takes the status line bodies that passed the endpoint's checks (0054).
+    /// The usage service sets it; until then they are dropped.
+    pub status_line_sink: Option<Arc<dyn crate::server::StatusLineSink>>,
 }
 
 /// Ends the task deliveries that a crash left open and records the cut-off in
@@ -355,6 +358,7 @@ pub fn start_with(
         session_processes,
         hook_files,
         hook_reports: None,
+        status_line_sink: None,
     };
     connect_sleep_gate(&services);
     Ok(services)

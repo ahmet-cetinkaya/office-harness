@@ -29,6 +29,10 @@ pub const HEALTH_PATH: &str = "/v1/health";
 /// session id follows the prefix.
 pub const HOOK_PATH_PREFIX: &str = "/v1/hook/";
 
+/// Where the status line helper of a CLI session posts its data (0054). The
+/// session id follows the prefix.
+pub const STATUS_LINE_PATH_PREFIX: &str = "/v1/status-line/";
+
 /// The largest status-hook report the server reads (0024/FR-009).
 pub const MAX_HOOK_REPORT_BYTES: usize = 64 * 1024;
 

@@ -121,3 +121,66 @@ fn the_limiter_forgets_a_session_that_has_been_quiet() {
     assert!(limiter.admit("s2", start + IDLE_WINDOW_LIFETIME));
     assert_eq!(limiter.windows.len(), 1);
 }
+
+mod status_line_rate {
+    use super::*;
+
+    #[test]
+    fn a_status_line_burst_takes_five_of_the_fifty_and_hook_reports_keep_forty_five() {
+        let mut limiter = RateLimiter::default();
+        let now = Instant::now();
+
+        let status_taken = (0..100)
+            .filter(|_| limiter.admit_status_line("s", now))
+            .count();
+        let hooks_taken = (0..100).filter(|_| limiter.admit("s", now)).count();
+
+        assert_eq!(status_taken, STATUS_LINES_PER_SECOND as usize);
+        assert_eq!(
+            hooks_taken,
+            (REPORTS_PER_SECOND - STATUS_LINES_PER_SECOND) as usize
+        );
+    }
+
+    #[test]
+    fn the_session_never_passes_fifty_bodies_of_both_kinds_in_one_second() {
+        let mut limiter = RateLimiter::default();
+        let now = Instant::now();
+        for _ in 0..45 {
+            assert!(limiter.admit("s", now));
+        }
+        for _ in 0..5 {
+            assert!(limiter.admit_status_line("s", now));
+        }
+
+        assert!(!limiter.admit("s", now));
+        assert!(!limiter.admit_status_line("s", now));
+    }
+
+    #[test]
+    fn a_refused_status_line_body_does_not_use_the_shared_window() {
+        let mut limiter = RateLimiter::default();
+        let now = Instant::now();
+        for _ in 0..STATUS_LINES_PER_SECOND {
+            assert!(limiter.admit_status_line("s", now));
+        }
+        for _ in 0..20 {
+            assert!(!limiter.admit_status_line("s", now));
+        }
+
+        let hooks_taken = (0..100).filter(|_| limiter.admit("s", now)).count();
+
+        assert_eq!(hooks_taken, 45);
+    }
+
+    #[test]
+    fn a_new_second_starts_both_counts_again() {
+        let mut limiter = RateLimiter::default();
+        let now = Instant::now();
+        for _ in 0..10 {
+            let _ = limiter.admit_status_line("s", now);
+        }
+
+        assert!(limiter.admit_status_line("s", now + RATE_WINDOW));
+    }
+}

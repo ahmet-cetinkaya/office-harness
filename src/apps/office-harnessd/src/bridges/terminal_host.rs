@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ use terminal_domain::value_objects::{OutputKey, TerminalSize};
 use super::hook_sessions::HookSessions;
 use super::person_input::PersonInput;
 use super::sign_in_watch::SignInWatch;
-use super::status_hook_files::{SETTINGS_OPTION, StatusHookFiles};
+use super::status_hook_files::{SETTINGS_OPTION, SessionPlace, StatusHookFiles};
 use super::terminal_events::TerminalEvents;
 use super::terminal_launcher::{LaunchError, PrepareRequest, SpawnRequest, TerminalLauncher};
 use super::typed_input::type_after_first_output;
@@ -154,6 +155,11 @@ impl TerminalHost for TerminalHostBridge {
             &request.session_id.to_string(),
             &program,
             &prepared.environment,
+            &SessionPlace {
+                server_binary: Path::new(&self.call_helper.server_binary),
+                working_folder: &request.working_folder,
+                known_config_folders: &[],
+            },
         );
         let takes_name_option = request.wants_name_option
             && self

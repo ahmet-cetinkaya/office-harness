@@ -49,7 +49,7 @@ pub use event_hub::EventHub;
 pub use hierarchy_requests::HierarchyGateway;
 pub use hold_requests::{HoldGateway, hold_changed_event};
 pub use hook_events::{HOOK_CHANGED_EVENT, hook_changed_event, hook_json};
-pub use hook_requests::{HookEventKind, HookGateway, HookReport, HookReportSink};
+pub use hook_requests::{HookEventKind, HookGateway, HookReport, HookReportSink, StatusLineSink};
 pub use notification_requests::NotificationGateway;
 pub use restart_signal::{RESTART_REQUEST, RestartSignal};
 pub use resume_run::{ResumeContext, WakeResult};

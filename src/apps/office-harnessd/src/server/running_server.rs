@@ -350,10 +350,14 @@ fn hierarchy_gateway(services: &Services, events: &EventHub) -> HierarchyGateway
 /// The report endpoint of 0024: the sink of the terminal bridges, unless a
 /// test brings its own.
 fn hook_gateway(services: &Services, sink: Arc<dyn HookReportSink>) -> HookGateway {
-    HookGateway::new(
+    let gateway = HookGateway::new(
         services.access.hook_secrets.clone(),
         services.hook_reports.clone().unwrap_or(sink),
-    )
+    );
+    match &services.status_line_sink {
+        Some(status_lines) => gateway.with_status_line_sink(status_lines.clone()),
+        None => gateway,
+    }
 }
 
 /// The `secret.*` requests of the person and of agents (0026). Grants of

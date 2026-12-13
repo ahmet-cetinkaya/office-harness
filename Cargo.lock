@@ -3366,6 +3366,7 @@ dependencies = [
  "audit-presentation",
  "auto-launch",
  "axum",
+ "base64 0.22.1",
  "board-application",
  "board-infrastructure",
  "board-presentation",

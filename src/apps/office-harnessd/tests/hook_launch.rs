@@ -98,7 +98,9 @@ async fn a_claude_session_gets_the_file_and_the_secret_and_loses_both_at_its_sto
     assert_eq!(hook_files(&office), vec![file.clone()]);
     let text = std::fs::read_to_string(&file).expect("settings file");
     let parsed: Value = serde_json::from_str(&text).expect("json");
-    assert_eq!(parsed.as_object().expect("object").len(), 1);
+    // The hooks, and the status line on a system where it is on (0054).
+    let keys = if cfg!(target_os = "linux") { 2 } else { 1 };
+    assert_eq!(parsed.as_object().expect("object").len(), keys);
     assert!(parsed["hooks"]["Stop"].is_array());
 
     let secret = wait_for("the secret", || {

@@ -9,6 +9,7 @@ mod command;
 mod login_item;
 mod login_start;
 mod run;
+pub mod status_line;
 mod system_login_item;
 
 pub use cli_error::CliError;

@@ -45,6 +45,8 @@ usage-application = { path = "../../modules/usage/application" }
 usage-domain = { path = "../../modules/usage/domain" }
 usage-infrastructure = { path = "../../modules/usage/infrastructure" }
 auto-launch.workspace = true
+# The status line helper decodes the person's command.
+base64.workspace = true
 axum.workspace = true
 directories.workspace = true
 gethostname.workspace = true
@@ -63,7 +65,8 @@ terminal-domain = { path = "../../modules/terminal/domain" }
 terminal-infrastructure = { path = "../../modules/terminal/infrastructure" }
 terminal-presentation = { path = "../../modules/terminal/presentation" }
 thiserror.workspace = true
-tokio.workspace = true
+# The status line helper runs the person's command and reads its input.
+tokio = { workspace = true, features = ["io-std", "io-util", "process"] }
 # The agent-call helper is a WebSocket client of the loopback server.
 futures-util.workspace = true
 tokio-tungstenite.workspace = true
@@ -72,7 +75,7 @@ wire = { path = "../../shared/wire" }
 # The server asks the OS for no memory dump (0026/FR-013), through nix's safe
 # wrappers.
 [target.'cfg(unix)'.dependencies]
-nix = { workspace = true, features = ["resource", "process"] }
+nix = { workspace = true, features = ["resource", "process", "signal"] }
 
 [dev-dependencies]
 tempfile.workspace = true

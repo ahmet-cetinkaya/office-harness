@@ -23,6 +23,12 @@ async fn main() -> ExitCode {
     {
         return cli::agent_call::run(&arguments[1..]).await;
     }
+    if arguments
+        .first()
+        .is_some_and(|first| first == cli::status_line::STATUS_LINE)
+    {
+        return cli::status_line::run(&arguments[1..]).await;
+    }
     if let Some((command, rest)) = cli::split_command(&arguments) {
         return cli::run(command, rest);
     }

@@ -7,11 +7,17 @@ use std::time::{Duration, Instant};
 use access_application::common::interfaces::HookSecretStore;
 use kernel::AgentId;
 use serde::Deserialize;
+use usage_application::common::interfaces::StatusLineData;
 use usage_domain::is_cli_session_id;
+use usage_infrastructure::status_line::read_status_line;
 
 /// The most reports of one session that the server takes in one second
 /// (0024/FR-009).
 pub const REPORTS_PER_SECOND: u32 = 50;
+
+/// The most status line bodies of one session that fit inside its window of
+/// `REPORTS_PER_SECOND`, so hook reports always keep the rest (0054 OD-16).
+pub const STATUS_LINES_PER_SECOND: u32 = 5;
 
 const RATE_WINDOW: Duration = Duration::from_secs(1);
 
@@ -126,6 +132,7 @@ pub fn read_report_body(body: &[u8]) -> Option<ReportFacts> {
 struct Window {
     started: Instant,
     count: u32,
+    status_lines: u32,
 }
 
 /// Counts the reports of each session in one-second windows.
@@ -136,25 +143,57 @@ struct RateLimiter {
 
 impl RateLimiter {
     fn admit(&mut self, session: &str, now: Instant) -> bool {
-        self.windows.retain(|_, window| {
-            now.saturating_duration_since(window.started) < IDLE_WINDOW_LIFETIME
-        });
-        let window = self.windows.entry(session.to_owned()).or_insert(Window {
-            started: now,
-            count: 0,
-        });
-        if now.saturating_duration_since(window.started) >= RATE_WINDOW {
-            *window = Window {
-                started: now,
-                count: 0,
-            };
-        }
+        let window = self.current_window(session, now);
         if window.count >= REPORTS_PER_SECOND {
             return false;
         }
         window.count += 1;
         true
     }
+
+    /// A status line body takes one place of the shared window, and at most
+    /// `STATUS_LINES_PER_SECOND` of them fit in it. A refused body takes none.
+    fn admit_status_line(&mut self, session: &str, now: Instant) -> bool {
+        let window = self.current_window(session, now);
+        if window.count >= REPORTS_PER_SECOND || window.status_lines >= STATUS_LINES_PER_SECOND {
+            return false;
+        }
+        window.count += 1;
+        window.status_lines += 1;
+        true
+    }
+
+    fn current_window(&mut self, session: &str, now: Instant) -> &mut Window {
+        self.windows.retain(|_, window| {
+            now.saturating_duration_since(window.started) < IDLE_WINDOW_LIFETIME
+        });
+        let window = self.windows.entry(session.to_owned()).or_insert(Window {
+            started: now,
+            count: 0,
+            status_lines: 0,
+        });
+        if now.saturating_duration_since(window.started) >= RATE_WINDOW {
+            *window = Window {
+                started: now,
+                count: 0,
+                status_lines: 0,
+            };
+        }
+        window
+    }
+}
+
+/// Takes the status line data of a session that passed the checks of the
+/// endpoint. It changes no status (0054 PB-4).
+pub trait StatusLineSink: Send + Sync {
+    fn accept(&self, session: &str, agent_id: AgentId, data: StatusLineData);
+}
+
+/// The sink until the usage service plugs in: the data is dropped.
+struct NoStatusLineSink;
+
+impl StatusLineSink for NoStatusLineSink {
+    fn accept(&self, _session: &str, _agent_id: AgentId, _data: StatusLineData) {}
 }
 
 /// The report endpoint's checks and the hand-over to the sink (0024). A
@@ -163,6 +202,7 @@ impl RateLimiter {
 pub struct HookGateway {
     secrets: Arc<dyn HookSecretStore>,
     sink: Arc<dyn HookReportSink>,
+    status_lines: Arc<dyn StatusLineSink>,
     limiter: Arc<Mutex<RateLimiter>>,
 }
 
@@ -172,8 +212,16 @@ impl HookGateway {
         Self {
             secrets,
             sink,
+            status_lines: Arc::new(NoStatusLineSink),
             limiter: Arc::default(),
         }
+    }
+
+    /// Gives the status line bodies to `sink` in place of dropping them.
+    #[must_use]
+    pub fn with_status_line_sink(mut self, sink: Arc<dyn StatusLineSink>) -> Self {
+        self.status_lines = sink;
+        self
     }
 
     /// The agent of `session` when `secret` is that session's secret.
@@ -191,6 +239,22 @@ impl HookGateway {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .admit(session, Instant::now())
+    }
+
+    /// Whether one more status line body of the authorized session fits in
+    /// the shared rate and in its own cap.
+    #[must_use]
+    pub fn admit_status_line(&self, session: &str) -> bool {
+        self.limiter
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .admit_status_line(session, Instant::now())
+    }
+
+    /// Hands the parsed status line body to the sink; the body is dropped.
+    pub fn deliver_status_line(&self, agent_id: AgentId, session: &str, body: &[u8]) {
+        self.status_lines
+            .accept(session, agent_id, read_status_line(body));
     }
 
     /// Hands the body's report to the sink. A body with an unknown kind, or

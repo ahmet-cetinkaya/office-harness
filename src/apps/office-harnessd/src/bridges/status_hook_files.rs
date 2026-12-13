@@ -10,10 +10,17 @@ use std::time::{Duration, Instant};
 use access_application::common::interfaces::HookSecretStore;
 use agent_application::common::interfaces::SettingsStore;
 use agent_application::common::models::StatusHooksRequest;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use kernel::AgentId;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+use usage_domain::NoReading;
 use wire::HOOK_PATH_PREFIX;
 
+use super::status_line_settings::{
+    PersonStatusLine, StatusLineOutcome, resolve_status_line, status_line_on_this_system,
+    status_line_places,
+};
 use crate::bootstrap::ServerLog;
 
 /// The environment variable that carries the session secret to the hooks of
@@ -50,6 +57,9 @@ const HOOK_EVENTS: [&str; 6] = [
     "PostCompact",
 ];
 
+/// The subcommand of the server binary that is the status line.
+const STATUS_LINE_ARGUMENT: &str = "status-line";
+
 const SETTINGS_FILE_EXTENSION: &str = "json";
 
 const NOTE_NO_HOOKS: &str = "this CLI has no status hooks";
@@ -59,6 +69,16 @@ const NOTE_SETTINGS_UNREADABLE: &str = "the office settings could not be read";
 const NOTE_OLD_VERSION: &str = "the CLI version does not support status hooks";
 const NOTE_FILE_FAILED: &str = "the office settings file could not be written";
 const NOTE_FIRST_REPORT: &str = "no report has arrived yet";
+
+/// Where a session runs, for the status line (0054 D6): the server binary
+/// that the status line command names, the folder whose project settings the
+/// CLI reads, and the other configuration folders the office knows.
+#[derive(Debug, Clone, Copy)]
+pub struct SessionPlace<'a> {
+    pub server_binary: &'a Path,
+    pub working_folder: &'a Path,
+    pub known_config_folders: &'a [PathBuf],
+}
 
 /// What `plan` decided for one session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +114,20 @@ struct Inner {
     slow_programs: Mutex<HashMap<String, Instant>>,
     /// The session whose file each running agent has.
     sessions: Mutex<HashMap<AgentId, String>>,
+    /// Whether the status line is on for this system (0054 OD-14).
+    status_line_on: bool,
+    /// What `plan` decided about the status line of each planned session,
+    /// until the session ends; `activate` writes it and the usage service
+    /// reads its reason.
+    status_lines: Mutex<HashMap<String, PlannedStatusLine>>,
+}
+
+/// The status line of a planned session: the outcome, and the text of the
+/// command for the case that the office adds its helper.
+#[derive(Clone)]
+struct PlannedStatusLine {
+    outcome: StatusLineOutcome,
+    server_binary: PathBuf,
 }
 
 impl StatusHookFiles {
@@ -103,6 +137,16 @@ impl StatusHookFiles {
         secrets: Arc<dyn HookSecretStore>,
         settings: Arc<dyn SettingsStore>,
         log: ServerLog,
+    ) -> Self {
+        Self::with_status_line_switch(folder, secrets, settings, log, status_line_on_this_system())
+    }
+
+    fn with_status_line_switch(
+        folder: PathBuf,
+        secrets: Arc<dyn HookSecretStore>,
+        settings: Arc<dyn SettingsStore>,
+        log: ServerLog,
+        status_line_on: bool,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -114,6 +158,8 @@ impl StatusHookFiles {
                 hook_programs: Mutex::default(),
                 slow_programs: Mutex::default(),
                 sessions: Mutex::default(),
+                status_line_on,
+                status_lines: Mutex::default(),
             }),
         }
     }
@@ -163,20 +209,56 @@ impl StatusHookFiles {
         session_id: &str,
         program: &str,
         environment: &[(String, String)],
+        place: &SessionPlace<'_>,
     ) -> HookPlan {
-        match self.reason_for_none(request, program, environment) {
-            Some(note) => HookPlan {
+        if let Some(note) = self.reason_for_none(request, program, environment) {
+            return HookPlan {
                 arguments: Vec::new(),
                 note,
-            },
-            None => HookPlan {
-                arguments: vec![
-                    SETTINGS_OPTION.to_owned(),
-                    self.file_path(session_id).display().to_string(),
-                ],
-                note: NOTE_FIRST_REPORT.to_owned(),
-            },
+            };
         }
+        self.plan_status_line(session_id, environment, place);
+        HookPlan {
+            arguments: vec![
+                SETTINGS_OPTION.to_owned(),
+                self.file_path(session_id).display().to_string(),
+            ],
+            note: NOTE_FIRST_REPORT.to_owned(),
+        }
+    }
+
+    /// Resolves the status line of the session (0054 D6) and keeps it with the
+    /// session. On a system where the status line is off, no settings file is
+    /// opened.
+    fn plan_status_line(
+        &self,
+        session_id: &str,
+        environment: &[(String, String)],
+        place: &SessionPlace<'_>,
+    ) {
+        let places = status_line_places(
+            self.inner.status_line_on,
+            environment,
+            place.working_folder,
+            place.known_config_folders,
+        );
+        let outcome = resolve_status_line(&places);
+        self.status_lines().insert(
+            session_id.to_owned(),
+            PlannedStatusLine {
+                outcome,
+                server_binary: place.server_binary.to_path_buf(),
+            },
+        );
+    }
+
+    /// Why the context share of the planned session has no reading from its
+    /// start, when the status line decided that.
+    #[must_use]
+    pub fn status_line_reason(&self, session_id: &str) -> Option<NoReading> {
+        self.status_lines()
+            .get(session_id)
+            .and_then(|planned| planned.outcome.reason())
     }
 
     fn reason_for_none(
@@ -255,6 +337,7 @@ impl StatusHookFiles {
         self.inner.secrets.revoke_agent(agent_id);
         let session = self.sessions().remove(&agent_id);
         if let Some(session_id) = session {
+            self.status_lines().remove(&session_id);
             self.remove_file(&self.file_path(&session_id));
         }
     }
@@ -293,6 +376,13 @@ impl StatusHookFiles {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn status_lines(&self) -> MutexGuard<'_, HashMap<String, PlannedStatusLine>> {
+        self.inner
+            .status_lines
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn file_path(&self, session_id: &str) -> PathBuf {
         self.inner
             .folder
@@ -301,8 +391,29 @@ impl StatusHookFiles {
 
     fn write_file(&self, session_id: &str, port: u16) -> std::io::Result<()> {
         private_fs::create_private_dir_all(&self.inner.folder)?;
-        let contents = settings_file_text(port, session_id);
+        let contents = self.settings_file(port, session_id).text();
         private_fs::replace_private_file(&self.file_path(session_id), contents.as_bytes())
+    }
+
+    /// The office settings file of the session: the status hooks, and the
+    /// status line when the plan decided to add one. The status line was
+    /// resolved at `plan`, so a later change of the person's files does not
+    /// change a running session's file.
+    fn settings_file(&self, port: u16, session_id: &str) -> OfficeSettingsFile {
+        let mut file = status_hooks(port, session_id);
+        file.status_line =
+            self.status_lines()
+                .get(session_id)
+                .and_then(|planned| match &planned.outcome {
+                    StatusLineOutcome::Add(person) => Some(status_line_object(
+                        &planned.server_binary,
+                        port,
+                        session_id,
+                        person,
+                    )),
+                    StatusLineOutcome::Withheld(_) | StatusLineOutcome::LeftToPerson => None,
+                });
+        file
     }
 
     fn remove_file(&self, path: &Path) {
@@ -380,9 +491,42 @@ impl StatusHookFiles {
     }
 }
 
-/// The text of the office settings file: one `http` hook per event, with the
-/// secret read from the session's environment (0024 D3).
-fn settings_file_text(port: u16, session_id: &str) -> String {
+/// The office settings file (0054 contracts section 1). Later changes append
+/// to `hooks` instead of rewriting the text.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OfficeSettingsFile {
+    /// One entry per CLI hook event: the event name and its hook objects.
+    pub hooks: Vec<(String, Vec<Value>)>,
+    /// The `statusLine` object, when the office adds one.
+    pub status_line: Option<Value>,
+}
+
+impl OfficeSettingsFile {
+    /// The JSON text. Entries of the same event name merge into one array, so
+    /// an appended event never makes a duplicate key.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let mut hooks = Map::new();
+        for (event, objects) in &self.hooks {
+            let entries = hooks
+                .entry(event.clone())
+                .or_insert_with(|| Value::Array(Vec::new()));
+            if let Value::Array(entries) = entries {
+                entries.extend(objects.iter().cloned());
+            }
+        }
+        let mut file = Map::new();
+        file.insert("hooks".to_owned(), Value::Object(hooks));
+        if let Some(status_line) = &self.status_line {
+            file.insert("statusLine".to_owned(), status_line.clone());
+        }
+        Value::Object(file).to_string()
+    }
+}
+
+/// The status hooks: one `http` hook per event, with the secret read from the
+/// session's environment (0024 D3).
+fn status_hooks(port: u16, session_id: &str) -> OfficeSettingsFile {
     let hook = json!({
         "type": "http",
         "url": format!("http://127.0.0.1:{port}{HOOK_PATH_PREFIX}{session_id}"),
@@ -390,11 +534,67 @@ fn settings_file_text(port: u16, session_id: &str) -> String {
         "allowedEnvVars": [HOOK_SECRET_VARIABLE],
         "timeout": HOOK_TIMEOUT_SECONDS,
     });
-    let hooks: serde_json::Map<String, Value> = HOOK_EVENTS
-        .iter()
-        .map(|event| ((*event).to_owned(), json!([{"hooks": [hook.clone()]}])))
-        .collect();
-    json!({ "hooks": hooks }).to_string()
+    OfficeSettingsFile {
+        hooks: HOOK_EVENTS
+            .iter()
+            .map(|event| ((*event).to_owned(), vec![json!({"hooks": [hook.clone()]})]))
+            .collect(),
+        status_line: None,
+    }
+}
+
+/// The `statusLine` object: the helper command, and the optional fields
+/// copied from the person's own line.
+fn status_line_object(
+    server_binary: &Path,
+    port: u16,
+    session_id: &str,
+    person: &PersonStatusLine,
+) -> Value {
+    let command = helper_command(server_binary, port, session_id, person.command.as_deref());
+    let mut line = Map::new();
+    line.insert("type".to_owned(), json!("command"));
+    line.insert("command".to_owned(), json!(command));
+    if let Some(padding) = &person.padding {
+        line.insert("padding".to_owned(), Value::Number(padding.clone()));
+    }
+    if let Some(interval) = &person.refresh_interval {
+        line.insert(
+            "refreshInterval".to_owned(),
+            Value::Number(interval.clone()),
+        );
+    }
+    if let Some(hide) = person.hide_vim_mode_indicator {
+        line.insert("hideVimModeIndicator".to_owned(), json!(hide));
+    }
+    Value::Object(line)
+}
+
+/// The command text of the status line (0054 contracts section 1): the
+/// binary path in single quotes, then the port, the session id, and the
+/// person's command as base64url, so no quoting rule applies to it. The
+/// shell is POSIX on Linux and macOS and Git Bash on Windows, where the path
+/// has forward slashes.
+#[must_use]
+pub fn helper_command(
+    server_binary: &Path,
+    port: u16,
+    session_id: &str,
+    person_command: Option<&str>,
+) -> String {
+    let path = server_binary.display().to_string();
+    let path = if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path
+    };
+    let quoted = format!("'{}'", path.replace('\'', r"'\''"));
+    let mut command = format!("{quoted} {STATUS_LINE_ARGUMENT} {port} {session_id}");
+    if let Some(person_command) = person_command {
+        command.push(' ');
+        command.push_str(&URL_SAFE_NO_PAD.encode(person_command));
+    }
+    command
 }
 
 /// True for a version whose CLI sends the status hooks.
