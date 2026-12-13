@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -18,6 +19,10 @@ pub const REPORT_SHARE: usize = 10;
 
 /// How long a directive may wait before it is withdrawn (0012/FR-005).
 pub const WAIT_LIMIT: Duration = Duration::from_mins(10);
+
+/// How long the entries of a target that does not run stay kept, counted
+/// from the first server start since the target last ran (0063/D5).
+pub const KEPT_LIMIT: Duration = Duration::from_hours(24);
 
 /// The least time between two deliveries to one target, so the target's
 /// status has left `waiting for input` for the previous one before the gate
@@ -154,6 +159,14 @@ impl WaitingDirective {
             Duration::from_millis(u64::try_from(millis).unwrap_or(0))
         });
         self.counted.saturating_add(running)
+    }
+
+    /// Whether the target of the entry did not run for the whole `KEPT_LIMIT`
+    /// since the first start that kept it; `wall_now` is the wall time, as
+    /// `kept_since` is.
+    pub(super) fn is_kept_too_long(&self, wall_now: Timestamp) -> bool {
+        self.kept_since
+            .is_some_and(|since| at_least(since, wall_now, KEPT_LIMIT))
     }
 
     fn is_expired(&self, now: Timestamp) -> bool {
@@ -471,6 +484,12 @@ pub struct DirectiveQueue {
     work: Condvar,
     store: Arc<dyn KeptEntryStore>,
     alerts: Arc<dyn KeptStoreAlerts>,
+    /// Set when a row was removed, cleared by the write log checkpoint that
+    /// follows (0063/D6).
+    rows_deleted: AtomicBool,
+    /// Set after a failed count checkpoint raised its alert, so a store that
+    /// keeps failing alerts once, not every 30 seconds (0063/D3).
+    counts_alerted: AtomicBool,
 }
 
 impl DirectiveQueue {
@@ -481,7 +500,22 @@ impl DirectiveQueue {
             work: Condvar::new(),
             store,
             alerts,
+            rows_deleted: AtomicBool::new(false),
+            counts_alerted: AtomicBool::new(false),
         }
+    }
+
+    /// Removes one row and notes that the write log may hold its text.
+    fn remove_row(&self, entry_id: EntryId) -> Result<(), String> {
+        self.store.remove(entry_id)?;
+        self.rows_deleted.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn remove_rows(&self, entry_ids: &[EntryId]) -> Result<(), String> {
+        self.store.remove_all(entry_ids)?;
+        self.rows_deleted.store(true, Ordering::SeqCst);
+        Ok(())
     }
 
     fn locked(&self) -> MutexGuard<'_, Queues> {
@@ -635,7 +669,7 @@ impl DirectiveQueue {
                 .map(|waiting| waiting.entry_id)
                 .collect();
             if !expired_ids.is_empty() {
-                if let Err(message) = self.store.remove_all(&expired_ids) {
+                if let Err(message) = self.remove_rows(&expired_ids) {
                     alerted.note(&expired_ids, &message, messages);
                     return claim;
                 }
@@ -717,7 +751,7 @@ impl DirectiveQueue {
                 return false;
             };
             let entry_id = head.entry_id;
-            if let Err(message) = self.store.remove(entry_id) {
+            if let Err(message) = self.remove_row(entry_id) {
                 alerted.note(&[entry_id], &message, messages);
                 return false;
             }
@@ -775,13 +809,48 @@ impl DirectiveQueue {
             } = queues;
             let queue = by_target.get_mut(&target).ok_or(EntryRefusal::LeftQueue)?;
             let index = queue.index_for_person(entry_id, version)?;
-            if let Err(message) = self.store.remove(entry_id) {
+            if let Err(message) = self.remove_row(entry_id) {
                 alerted.note(&[entry_id], &message, messages);
                 return Err(EntryRefusal::NotKept);
             }
             alerted.forgive(&[entry_id]);
             queue.waiting.remove(index).ok_or(EntryRefusal::LeftQueue)
         })
+    }
+
+    /// Takes the waiting entry `entry_id` out of `target`'s queue for the
+    /// office, which withdraws it while the target keeps its entries
+    /// (0063/D5). `None` when the entry is gone already, for example because
+    /// the person withdrew it first, so one removal records once. The store
+    /// removes the row first; when it cannot, the entry stays for the next
+    /// round.
+    pub fn remove_by_office(&self, target: AgentId, entry_id: EntryId) -> Option<WaitingDirective> {
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let queue = by_target.get_mut(&target)?;
+            let index = queue
+                .waiting
+                .iter()
+                .position(|waiting| waiting.entry_id == entry_id)?;
+            if let Err(message) = self.remove_row(entry_id) {
+                alerted.note(&[entry_id], &message, messages);
+                return None;
+            }
+            alerted.forgive(&[entry_id]);
+            queue.waiting.remove(index)
+        })
+    }
+
+    /// The waiting entries of one target in order, without the one being
+    /// typed.
+    #[must_use]
+    pub fn waiting_of(&self, target: AgentId) -> Vec<WaitingDirective> {
+        self.locked()
+            .by_target
+            .get(&target)
+            .map_or_else(Vec::new, |queue| queue.waiting.iter().cloned().collect())
     }
 
     /// Replaces the text of the entry `entry_id` of `version` in `target`'s
@@ -867,7 +936,7 @@ impl DirectiveQueue {
                 alerted,
                 ..
             } = queues;
-            match self.store.remove(entry_id) {
+            match self.remove_row(entry_id) {
                 Ok(()) => alerted.forgive(&[entry_id]),
                 Err(message) => {
                     if !unremoved.contains(&entry_id) {
@@ -898,7 +967,7 @@ impl DirectiveQueue {
                 unremoved, alerted, ..
             } = queues;
             for entry_id in std::mem::take(unremoved) {
-                match self.store.remove(entry_id) {
+                match self.remove_row(entry_id) {
                     Ok(()) => alerted.forgive(&[entry_id]),
                     Err(message) => {
                         unremoved.push(entry_id);
@@ -947,7 +1016,7 @@ impl DirectiveQueue {
             if entry_ids.is_empty() {
                 return Vec::new();
             }
-            if let Err(message) = self.store.remove_all(&entry_ids) {
+            if let Err(message) = self.remove_rows(&entry_ids) {
                 alerted.note(&entry_ids, &message, messages);
                 return Vec::new();
             }
@@ -1021,6 +1090,46 @@ impl DirectiveQueue {
             .collect()
     }
 
+    /// Writes the counted time of every entry whose count runs, so a crash
+    /// loses at most the time since the last call (0063/D6). Nothing is
+    /// written when no count runs. A failure raises one storage alert until a
+    /// later checkpoint succeeds.
+    ///
+    /// # Errors
+    /// The storage message.
+    pub fn save_counts(&self, now: Timestamp) -> Result<(), String> {
+        let counts = self.entries_counting(now);
+        if counts.is_empty() {
+            return Ok(());
+        }
+        let saved = self.store.save_counts(&counts);
+        match &saved {
+            Ok(()) => self.counts_alerted.store(false, Ordering::SeqCst),
+            Err(message) => {
+                if !self.counts_alerted.swap(true, Ordering::SeqCst) {
+                    self.alerts
+                        .store_failed(&format!("{ALERT_PREFIX}{message}"));
+                }
+            }
+        }
+        saved
+    }
+
+    /// Truncates the write log when a row was removed since the last call, so
+    /// the text of a removed entry leaves the disk. A failed truncation is
+    /// tried again by the next call (0063/D6).
+    ///
+    /// # Errors
+    /// The storage message, for example a reader that keeps the log busy.
+    pub fn checkpoint_log_after_removal(&self) -> Result<(), String> {
+        if !self.rows_deleted.swap(false, Ordering::SeqCst) {
+            return Ok(());
+        }
+        self.store.checkpoint_log().inspect_err(|_| {
+            self.rows_deleted.store(true, Ordering::SeqCst);
+        })
+    }
+
     /// The target runs again: its paused counts start from `now` and its
     /// `kept_since` ends. The store clears `kept_since` first, and only when
     /// the target has a paused entry or a `kept_since`. Says whether the
@@ -1079,7 +1188,7 @@ impl DirectiveQueue {
 }
 
 /// True when at least `span` lies between `earlier` and `now`.
-fn at_least(earlier: Timestamp, now: Timestamp, span: Duration) -> bool {
+pub(super) fn at_least(earlier: Timestamp, now: Timestamp, span: Duration) -> bool {
     let span_millis = i64::try_from(span.as_millis()).unwrap_or(i64::MAX);
     now.as_unix_millis()
         .saturating_sub(earlier.as_unix_millis())

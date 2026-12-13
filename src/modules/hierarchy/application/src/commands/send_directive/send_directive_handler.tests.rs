@@ -11,7 +11,7 @@ use crate::commands::send_directive::{QUEUE_LIMIT, SETTLE_AFTER_TYPING, WAIT_LIM
 
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
 use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore};
-use crate::common::ports::{DirectiveReceipt, PersonChange, WaitCause};
+use crate::common::ports::{DirectiveReceipt, KeptChange, PersonChange, WaitCause};
 
 #[path = "send_directive_task.tests.rs"]
 mod task_directives;
@@ -24,6 +24,9 @@ mod edit_by_person;
 
 #[path = "send_directive_kept.tests.rs"]
 mod kept_entries;
+
+#[path = "send_directive_kept_delivery.tests.rs"]
+mod kept_delivery;
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -113,6 +116,11 @@ struct ToggledTargets {
     readiness: Mutex<Readiness>,
     asleep: Mutex<Option<AgentId>>,
     temps: Vec<AgentId>,
+    /// What `keeps_entries` answers, for every agent.
+    keeps: Mutex<Result<bool, String>>,
+    /// What `runs` answers; `None` answers as `is_running` does.
+    runs: Mutex<Option<bool>>,
+    deleted: AtomicBool,
 }
 
 impl ToggledTargets {
@@ -131,6 +139,9 @@ impl ToggledTargets {
             readiness: Mutex::new(Readiness::Ready),
             asleep: Mutex::new(None),
             temps: Vec::new(),
+            keeps: Mutex::new(Ok(false)),
+            runs: Mutex::new(None),
+            deleted: AtomicBool::new(false),
         }
     }
 
@@ -146,6 +157,9 @@ impl ToggledTargets {
             readiness: Mutex::new(Readiness::Ready),
             asleep: Mutex::new(None),
             temps: Vec::new(),
+            keeps: Mutex::new(Ok(false)),
+            runs: Mutex::new(None),
+            deleted: AtomicBool::new(false),
         }
     }
 }
@@ -161,6 +175,19 @@ impl DirectiveTarget for ToggledTargets {
 
     fn is_temp(&self, agent_id: AgentId) -> bool {
         self.temps.contains(&agent_id)
+    }
+
+    fn is_deleted(&self, _agent_id: AgentId) -> bool {
+        self.deleted.load(AtomicOrdering::SeqCst)
+    }
+
+    fn keeps_entries(&self, _agent_id: AgentId) -> Result<bool, String> {
+        locked(&self.keeps).clone()
+    }
+
+    fn runs(&self, agent_id: AgentId) -> Result<bool, String> {
+        let answer = *locked(&self.runs);
+        answer.map_or_else(|| self.is_running(agent_id), Ok)
     }
 
     fn name_of(&self, agent_id: AgentId) -> Option<String> {
@@ -256,6 +283,7 @@ struct RecordingJournal {
     objectives: Mutex<Vec<(Actor, AgentId)>>,
     scheduled: Mutex<Vec<ScheduledRecord>>,
     by_person: Mutex<Vec<(WaitingDirective, PersonChange)>>,
+    kept: Mutex<Vec<(WaitingDirective, KeptChange)>>,
 }
 
 /// One scheduled directive's record: schedule, target, text, failure.
@@ -276,6 +304,10 @@ impl RecordingJournal {
 
     fn by_person(&self) -> Vec<(WaitingDirective, PersonChange)> {
         locked(&self.by_person).clone()
+    }
+
+    fn kept(&self) -> Vec<(WaitingDirective, KeptChange)> {
+        locked(&self.kept).clone()
     }
 }
 
@@ -299,6 +331,10 @@ impl DirectiveJournal for RecordingJournal {
 
     fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange) {
         locked(&self.by_person).push((entry.clone(), change));
+    }
+
+    fn record_kept(&self, entry: &WaitingDirective, change: KeptChange) {
+        locked(&self.kept).push((entry.clone(), change));
     }
 }
 
@@ -1614,13 +1650,13 @@ mod hold_guard {
         fn resume_held(&self, _agent: AgentId, _reason: &str) {}
     }
 
-    struct Guarded {
-        harness: Harness,
-        service: Arc<HoldService>,
+    pub(super) struct Guarded {
+        pub(super) harness: Harness,
+        pub(super) service: Arc<HoldService>,
         counting: Arc<Counting>,
     }
 
-    fn guarded(family: &Family, targets: ToggledTargets) -> Guarded {
+    pub(super) fn guarded(family: &Family, targets: ToggledTargets) -> Guarded {
         guarded_with(family, targets, RateLimits::default())
     }
 

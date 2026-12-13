@@ -1098,3 +1098,20 @@ fn a_release_of_a_claim_that_took_nothing_changes_no_unsettled_count() {
     queue.typed_settled(target(), typed.entry_id);
     assert!(queue.wait_until_idle(Duration::from_millis(5)));
 }
+
+#[test]
+fn a_failing_count_checkpoint_alerts_once_until_a_checkpoint_succeeds() {
+    let (queue, store, alerts) = queue_with_fakes();
+    queue.push(waiting("counted", at(Duration::ZERO)));
+    store.fail_on("save_counts");
+
+    assert!(queue.save_counts(at(Duration::from_secs(30))).is_err());
+    assert!(queue.save_counts(at(Duration::from_secs(60))).is_err());
+    assert_eq!(alerts.messages().len(), 1);
+
+    store.stop_failing("save_counts");
+    assert!(queue.save_counts(at(Duration::from_secs(90))).is_ok());
+    store.fail_on("save_counts");
+    assert!(queue.save_counts(at(Duration::from_secs(120))).is_err());
+    assert_eq!(alerts.messages().len(), 2);
+}

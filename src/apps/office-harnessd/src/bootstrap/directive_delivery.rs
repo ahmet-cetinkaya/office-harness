@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use tokio::task::spawn_blocking;
@@ -17,6 +17,10 @@ const DELIVERY_POLL: Duration = Duration::from_millis(250);
 /// that the server still runs.
 const IDLE_CHECK: Duration = Duration::from_secs(1);
 
+/// How often the counted time of the waiting entries is written, so a crash
+/// loses at most this much of a count, inside the tolerance of 0063/SC-007.
+const COUNT_CHECKPOINT: Duration = Duration::from_secs(30);
+
 /// The reason a normal stop records for each waiting directive (0012/FR-005).
 pub const SERVER_STOPPED: &str = "the office server stopped";
 
@@ -24,11 +28,22 @@ pub const SERVER_STOPPED: &str = "the office server stopped";
 /// ready and withdraws the ones that may no longer be typed. The record
 /// entries it writes reach the clients as `action.recorded`. The thread ends
 /// soon after the handler is dropped.
-pub fn spawn_directive_delivery(handler: &Arc<SendDirectiveHandler>, events: EventHub) {
+pub fn spawn_directive_delivery(
+    handler: &Arc<SendDirectiveHandler>,
+    events: EventHub,
+    log: ServerLog,
+) {
     let handler = Arc::downgrade(handler);
     thread::spawn(move || {
+        let mut checkpoint = CheckpointTimer::started_at(Instant::now());
         while let Some(handler) = handler.upgrade() {
+            // Outside the gate below: with every queue empty nothing waits,
+            // and the write log still has to be truncated after the last
+            // entry left (0063/D6).
             handler.retry_unremoved();
+            if checkpoint.is_due(Instant::now()) {
+                write_checkpoint(&handler, &log);
+            }
             if handler.wait_for_waiting(IDLE_CHECK) {
                 recorded_and_published(&events, || handler.deliver_waiting());
             }
@@ -36,6 +51,41 @@ pub fn spawn_directive_delivery(handler: &Arc<SendDirectiveHandler>, events: Eve
             thread::sleep(DELIVERY_POLL);
         }
     });
+}
+
+/// Says when the next count checkpoint is due.
+struct CheckpointTimer {
+    last: Instant,
+}
+
+impl CheckpointTimer {
+    fn started_at(now: Instant) -> Self {
+        Self { last: now }
+    }
+
+    /// Whether `COUNT_CHECKPOINT` passed since the last checkpoint; says yes
+    /// and starts the next period when it did.
+    fn is_due(&mut self, now: Instant) -> bool {
+        let is_due = now.saturating_duration_since(self.last) >= COUNT_CHECKPOINT;
+        if is_due {
+            self.last = now;
+        }
+        is_due
+    }
+}
+
+/// Writes the running counts, then truncates the write log when an entry row
+/// was removed since the last checkpoint. A failure is logged and tried again
+/// in the next checkpoint (0063/D6).
+fn write_checkpoint(handler: &SendDirectiveHandler, log: &ServerLog) {
+    if let Err(message) = handler.save_counts() {
+        log.error(&format!(
+            "the counts of waiting entries were not saved: {message}"
+        ));
+    }
+    if let Err(message) = handler.checkpoint_log() {
+        log.error(&format!("the write log was not truncated: {message}"));
+    }
 }
 
 /// Withdraws every waiting directive with the server-stop reason, so only a
@@ -57,3 +107,7 @@ pub async fn withdraw_waiting_directives(
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "directive_delivery.tests.rs"]
+mod tests;

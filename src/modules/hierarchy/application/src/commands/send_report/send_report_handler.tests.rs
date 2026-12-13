@@ -225,6 +225,13 @@ impl DirectiveJournal for Recorder {
         _change: crate::common::ports::PersonChange,
     ) {
     }
+
+    fn record_kept(
+        &self,
+        _entry: &crate::commands::send_directive::WaitingDirective,
+        _change: crate::common::ports::KeptChange,
+    ) {
+    }
 }
 
 struct NoHoldStore;

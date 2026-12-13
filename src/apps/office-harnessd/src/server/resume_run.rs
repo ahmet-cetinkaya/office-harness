@@ -16,6 +16,7 @@ use wire::{ErrorCode, Event, Request, Response};
 
 use super::agent_requests::AgentGateway;
 use super::event_hub::EventHub;
+use super::resume_guard::{GuardedResume, ResumeGuard};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::ScheduleLabels;
 
@@ -47,6 +48,9 @@ pub struct ResumeContext {
     /// The names of schedules, so the entry of a wake that a schedule makes
     /// names it (0025 D7).
     pub labels: ScheduleLabels,
+    /// The agents whose waiting entries stay kept while a resume checks them
+    /// (0063/D4); the directive target bridge reads the same guard.
+    pub guard: ResumeGuard,
 }
 
 /// The person action that a watch follows: the bulk resume of 0013 or the
@@ -256,19 +260,33 @@ pub async fn run_resume(context: ResumeContext, order: Vec<AgentId>) {
     for agent_id in order {
         // Subscribed before the start, so no status of this start is missed.
         let statuses = context.events.subscribe();
+        // Before the start: a continue that the CLI refuses at once can show
+        // `exited` before the start answers, and the entries must stay kept.
+        let guarded = context.guard.add(agent_id);
         match context.first_start(Flow::Resume, agent_id).await {
             Ok(started) => {
-                tokio::spawn(
-                    context
-                        .clone()
-                        .watch(Flow::Resume, agent_id, statuses, started),
-                );
+                let guarded = guard_after_start(guarded, &started);
+                tokio::spawn(context.clone().watch(
+                    Flow::Resume,
+                    agent_id,
+                    statuses,
+                    started,
+                    guarded,
+                ));
             }
             Err(reason) => {
+                drop(guarded);
                 context.publish(Flow::Resume, agent_id, &ResumeResult::Skipped { reason });
             }
         }
     }
+}
+
+/// Keeps the guard of a start that continued the session, whose check period
+/// the watch covers; a new session has no continue to check, so its guard ends
+/// here (0063/D4).
+fn guard_after_start(guarded: GuardedResume, started: &Started) -> Option<GuardedResume> {
+    started.continued.then_some(guarded)
 }
 
 impl ResumeContext {
@@ -296,7 +314,10 @@ impl ResumeContext {
                         "the wake answered without a session".to_owned(),
                     )
                 })?;
-                tokio::spawn(self.clone().watch(Flow::Wake, agent_id, statuses, started));
+                tokio::spawn(
+                    self.clone()
+                        .watch(Flow::Wake, agent_id, statuses, started, None),
+                );
                 Ok(result)
             }
             Response::Failure { code, message, .. } => Err((code, message)),
@@ -409,13 +430,16 @@ impl ResumeContext {
     }
 
     /// Watches the first start and, when the CLI refuses, the one new
-    /// session after it (FR-004, FR-005). Never a third start (A8).
+    /// session after it (FR-004, FR-005). Never a third start (A8). The
+    /// resume guard of a continue, when there is one, is held until the watch
+    /// ends, whichever way it ends (0063/D4).
     async fn watch(
         self,
         flow: Flow,
         agent_id: AgentId,
         mut statuses: broadcast::Receiver<Arc<str>>,
         first: Started,
+        _guarded: Option<GuardedResume>,
     ) {
         self.publish(flow, agent_id, &first.checking());
         let first_end = self.wait_for_end(&mut statuses, agent_id, &first).await;

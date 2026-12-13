@@ -17,7 +17,7 @@ pub use self::waiting_list::{
 };
 use super::directive_queue::{
     DirectivePush, DirectiveQueue, EntryRefusal, Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE,
-    ReportPush, ReportRoom, Sender, WaitingDirective,
+    ReportPush, ReportRoom, Sender, WaitingDirective, at_least,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
 use crate::commands::hold::{DirectiveSlot, HoldService};
@@ -25,7 +25,7 @@ use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    KeptEntryStore, KeptRow, KeptStoreAlerts, PersonChange, Readiness, ReportJournal,
+    KeptChange, KeptEntryStore, KeptRow, KeptStoreAlerts, PersonChange, Readiness, ReportJournal,
     ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener, TempObjectives,
 };
 
@@ -58,6 +58,18 @@ const STOPPING: &str = "the office server is stopping";
 /// The fixed words of the refusal of an entry that the store could not keep;
 /// the store's own message goes to the log and to the alerts only (0063/D3).
 const NOT_KEPT: &str = "the office could not keep the entry";
+
+/// The reason of an entry that waited kept for 24 hours without the target
+/// running again (0063/D5).
+const KEPT_TOO_LONG: &str = "the target did not run again within 24 hours";
+
+/// The reason of an entry whose target no longer exists (0063/D5).
+const TARGET_DELETED: &str = "the target was deleted";
+
+/// The least time between two rechecks of the entries that one target keeps,
+/// so a target that stays down costs one tree read a second at most
+/// (0063/D5).
+const KEPT_RECHECK_PERIOD: Duration = Duration::from_secs(1);
 
 /// Why a waiting report left the queue: its sender sent a newer one
 /// (0015/FR-010).
@@ -169,6 +181,9 @@ pub struct SendDirectiveHandler {
     /// record, so two quick changes from two windows never write their
     /// records out of order (0058/D8a). The queue lock stays short inside it.
     person_changes: Mutex<()>,
+    /// When the entries of each target that keeps its entries were last
+    /// rechecked, on the steady clock (0063/D5).
+    kept_rechecks: Mutex<HashMap<AgentId, Timestamp>>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -216,6 +231,7 @@ impl SendDirectiveHandler {
             task_steps: Mutex::default(),
             task_steps_closed: AtomicBool::new(false),
             person_changes: Mutex::new(()),
+            kept_rechecks: Mutex::default(),
         }
     }
 
@@ -758,6 +774,24 @@ impl SendDirectiveHandler {
         self.queue.restore(rows, kept_since_default);
     }
 
+    /// Writes the counted time of every entry whose count runs; the delivery
+    /// thread calls it every 30 seconds (0063/D6).
+    ///
+    /// # Errors
+    /// The storage message.
+    pub fn save_counts(&self) -> Result<(), String> {
+        self.queue.save_counts(self.clock.steady_now())
+    }
+
+    /// Truncates the write log when an entry row was removed since the last
+    /// call (0063/D6).
+    ///
+    /// # Errors
+    /// The storage message; the next call tries again.
+    pub fn checkpoint_log(&self) -> Result<(), String> {
+        self.queue.checkpoint_log_after_removal()
+    }
+
     /// Tries again to remove the rows of typed entries whose removal failed;
     /// every pass of the delivery thread calls it (0063/D3).
     pub fn retry_unremoved(&self) {
@@ -1060,6 +1094,19 @@ impl SendDirectiveHandler {
     /// One delivery round for one target: withdraws what expired, then
     /// types, withdraws, or keeps the head.
     fn deliver_next(&self, target: AgentId) {
+        match self.targets.keeps_entries(target) {
+            Err(_) => return,
+            Ok(true) => return self.deliver_kept(target),
+            Ok(false) => {}
+        }
+        // A target that runs again lets the paused counts of its entries run;
+        // when the store cannot say so, the entries stay paused and the next
+        // round tries again.
+        if self.targets.runs(target) == Ok(true)
+            && !self.queue.runs_again(target, self.clock.steady_now())
+        {
+            return;
+        }
         let claim = self.queue.claim_head(target, self.clock.steady_now());
         for directive in &claim.expired {
             self.withdrawn(directive, EXPIRED);
@@ -1076,17 +1123,87 @@ impl SendDirectiveHandler {
             Ok(Readiness::Ready) => self.deliver_head(&head),
             Ok(Readiness::Gone) => {
                 self.queue.release(target);
-                let name = self.name_of(target);
-                let reason = if self.targets.is_asleep(target) {
-                    HierarchyError::Asleep { name }.to_string()
-                } else {
-                    format!("{name} is no longer running")
-                };
-                for directive in self.queue.drain(target) {
-                    self.withdrawn(&directive, &reason);
-                }
+                self.drain_gone(target);
             }
             Ok(Readiness::Busy) | Err(_) => self.queue.release(target),
+        }
+    }
+
+    /// Withdraws every entry of a target whose session is gone, or whose
+    /// agent no longer exists.
+    fn drain_gone(&self, target: AgentId) {
+        if self.targets.is_deleted(target) {
+            for directive in self.queue.drain(target) {
+                self.withdrawn_kept(&directive, TARGET_DELETED);
+            }
+            return;
+        }
+        let name = self.name_of(target);
+        let reason = if self.targets.is_asleep(target) {
+            HierarchyError::Asleep { name }.to_string()
+        } else {
+            format!("{name} is no longer running")
+        };
+        for directive in self.queue.drain(target) {
+            self.withdrawn(&directive, &reason);
+        }
+    }
+
+    /// A round for a target that keeps its entries: nothing is claimed or
+    /// typed and nothing drains. The entries that the tree or a hold no
+    /// longer allows are withdrawn at once, then the ones kept for 24 hours
+    /// (0063/D5).
+    fn deliver_kept(&self, target: AgentId) {
+        if self.recheck_is_due(target) {
+            self.withdraw_refused_kept(target);
+        }
+        self.withdraw_kept_too_long(target);
+    }
+
+    /// Whether `KEPT_RECHECK_PERIOD` passed since the last recheck of the
+    /// target; says yes and notes the time when it did.
+    fn recheck_is_due(&self, target: AgentId) -> bool {
+        let now = self.clock.steady_now();
+        let mut last_rechecks = self
+            .kept_rechecks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let is_recent = last_rechecks
+            .get(&target)
+            .is_some_and(|last| !at_least(*last, now, KEPT_RECHECK_PERIOD));
+        if !is_recent {
+            last_rechecks.insert(target, now);
+        }
+        !is_recent
+    }
+
+    /// One tree read for the round, outside the queue lock, then every kept
+    /// entry of the target is checked against it.
+    fn withdraw_refused_kept(&self, target: AgentId) {
+        let Ok(snapshot) = self.store.snapshot() else {
+            return;
+        };
+        for entry in self.queue.waiting_of(target) {
+            if let Recheck::Refused(reason) = self.recheck_against(&entry, &snapshot.rows) {
+                self.withdraw_kept_entry(&entry, &reason);
+            }
+        }
+    }
+
+    fn withdraw_kept_too_long(&self, target: AgentId) {
+        let wall_now = self.clock.wall_now();
+        for entry in self.queue.waiting_of(target) {
+            if entry.is_kept_too_long(wall_now) {
+                self.withdraw_kept_entry(&entry, KEPT_TOO_LONG);
+            }
+        }
+    }
+
+    /// Removes the entry by id and records it only when this call found it,
+    /// so a person's withdrawal and the office's never both record.
+    fn withdraw_kept_entry(&self, entry: &WaitingDirective, reason: &str) {
+        if let Some(removed) = self.queue.remove_by_office(entry.target, entry.entry_id) {
+            self.withdrawn_kept(&removed, reason);
         }
     }
 
@@ -1154,8 +1271,13 @@ impl SendDirectiveHandler {
         let Ok(snapshot) = self.store.snapshot() else {
             return Recheck::Unreadable;
         };
+        self.recheck_against(head, &snapshot.rows)
+    }
+
+    /// `recheck` against a tree that the caller read.
+    fn recheck_against(&self, head: &WaitingDirective, rows: &[TreeRow]) -> Recheck {
         if let Some(reason) = self
-            .tree_refusal(head, &snapshot.rows)
+            .tree_refusal(head, rows)
             .or_else(|| self.owner_refusal(head))
         {
             return Recheck::Refused(reason);
@@ -1167,8 +1289,8 @@ impl SendDirectiveHandler {
             .hold_guard
             .as_ref()
             .and_then(|guard| match head.sender {
-                Sender::Agent(sender) => guard.refusal(sender, head.target, &snapshot.rows),
-                Sender::Schedule(_) => guard.scheduled_refusal(head.target, &snapshot.rows),
+                Sender::Agent(sender) => guard.refusal(sender, head.target, rows),
+                Sender::Schedule(_) => guard.scheduled_refusal(head.target, rows),
             });
         hold_reason.map_or(Recheck::Allowed, Recheck::Refused)
     }
@@ -1220,6 +1342,19 @@ impl SendDirectiveHandler {
             self.task_withdrawn(directive.target, task);
         }
         self.record_failure(directive, &format!("withdrawn before typing: {reason}"));
+        self.settle(directive, ScheduledOutcome::Withdrawn(reason.to_owned()));
+    }
+
+    /// Records an entry that the office withdrew while it was kept, for a
+    /// reason that the restart gives (0063/D11): the delivery of a task
+    /// directive ends, the action record shows it at the targets of the kind,
+    /// and the run of a scheduled entry settles.
+    fn withdrawn_kept(&self, directive: &WaitingDirective, reason: &str) {
+        if let Some(task) = directive.origin.task() {
+            self.task_withdrawn(directive.target, task);
+        }
+        self.journal
+            .record_kept(directive, KeptChange::Withdrawn(reason.to_owned()));
         self.settle(directive, ScheduledOutcome::Withdrawn(reason.to_owned()));
     }
 

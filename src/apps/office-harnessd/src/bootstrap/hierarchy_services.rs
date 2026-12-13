@@ -40,7 +40,7 @@ use crate::bridges::{
     TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge,
     spawn_waiting_list_watch,
 };
-use crate::server::EventHub;
+use crate::server::{EventHub, ResumeGuard};
 
 /// The hierarchy services: the store, the use cases, and the handlers.
 pub struct HierarchyServices {
@@ -72,6 +72,9 @@ pub struct HierarchyServices {
     /// The hook checks of task session names (0052 D11); the hook status
     /// bridge hands them the prompt reports.
     pub task_name_checks: TaskNameChecks,
+    /// The agents that a bulk resume still checks; the target bridge and the
+    /// resume run share it (0063/D4).
+    pub resume_guard: ResumeGuard,
 }
 
 /// One target bridge for directives and reports: both read whether the
@@ -81,6 +84,7 @@ fn directive_targets(
     agents: &Arc<dyn AgentStore>,
     agent: &AgentServices,
     terminal: &TerminalServices,
+    resume_guard: &ResumeGuard,
 ) -> Arc<dyn DirectiveTarget> {
     Arc::new(
         DirectiveTargetBridge::new(
@@ -89,7 +93,8 @@ fn directive_targets(
             terminal.person_input.clone(),
         )
         .with_sleeping(agent.sleep_gate.sleeping())
-        .with_hook_sessions(terminal.hook_sessions.clone()),
+        .with_hook_sessions(terminal.hook_sessions.clone())
+        .with_resume_guard(resume_guard.clone()),
     )
 }
 
@@ -185,7 +190,8 @@ pub fn build_hierarchy_services(
         DirectiveJournalBridge::new(agent.journal.clone(), alerts.clone())
             .with_schedule_labels(schedule_labels.clone()),
     );
-    let targets = directive_targets(&agents, agent, terminal);
+    let resume_guard = ResumeGuard::default();
+    let targets = directive_targets(&agents, agent, terminal, &resume_guard);
     let task_stores = TaskSessionStores {
         agents: Arc::clone(&agents),
         sessions: Arc::clone(&agent.sessions),
@@ -240,7 +246,7 @@ pub fn build_hierarchy_services(
             },
         ))),
     );
-    spawn_directive_delivery(&send_directive, events.clone());
+    spawn_directive_delivery(&send_directive, events.clone(), log.clone());
     spawn_waiting_list_watch(&send_directive, events.clone());
     let send_report = Arc::new(
         SendReportHandler::new(ReportPorts {
@@ -264,6 +270,7 @@ pub fn build_hierarchy_services(
         schedule_labels,
         scheduled_outcomes,
         task_name_checks,
+        resume_guard,
     })
 }
 

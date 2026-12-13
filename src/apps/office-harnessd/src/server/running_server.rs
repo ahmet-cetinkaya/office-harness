@@ -131,6 +131,7 @@ fn resume_context(
         alerts: services.storage_alerts.clone(),
         check_period,
         labels: services.hierarchy.schedule_labels.clone(),
+        guard: services.hierarchy.resume_guard.clone(),
     }
 }
 

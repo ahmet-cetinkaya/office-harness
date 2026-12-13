@@ -49,6 +49,9 @@ pub enum WaitCause {
     PermissionAskOpen,
     /// A compaction runs.
     CompactionRuns,
+    /// The target runs, but a bulk resume still checks it, so its kept
+    /// entries wait (0063/D5).
+    ResumeCheck,
     /// No condition holds: the office may type.
     Ready,
 }
@@ -66,6 +69,7 @@ impl WaitCause {
             Self::QuestionOnScreen => "question_on_screen",
             Self::PermissionAskOpen => "permission_ask_open",
             Self::CompactionRuns => "compaction_runs",
+            Self::ResumeCheck => "resume_check",
             Self::Ready => "ready",
         }
     }
@@ -111,6 +115,14 @@ pub trait DirectiveTarget: Send + Sync {
     #[must_use]
     fn is_asleep(&self, agent_id: AgentId) -> bool;
 
+    /// Whether the agent no longer exists, so the entries waiting for it can
+    /// say so (0063/D5). A store failure reads as not deleted: the caller
+    /// then gives the plain not-running reason.
+    #[must_use]
+    fn is_deleted(&self, _agent_id: AgentId) -> bool {
+        false
+    }
+
     /// The agent's name as the office shows it, so a refusal can name the
     /// agent instead of its id. `None` when the id cannot be resolved, for
     /// example when the agent is deleted between the tree snapshot and this
@@ -123,6 +135,28 @@ pub trait DirectiveTarget: Send + Sync {
     #[must_use]
     fn is_temp(&self, _agent_id: AgentId) -> bool {
         false
+    }
+
+    /// Whether the target keeps its waiting entries instead of typing or
+    /// draining them: its stored status is `interrupted`, or a bulk resume
+    /// guards it (the check period of a continue, the fallback start, and the
+    /// check period of that start). `Ok(false)` for a missing agent (0063/D4).
+    ///
+    /// # Errors
+    /// The store's own failure; the caller then skips the target in this
+    /// round and never drains it.
+    fn keeps_entries(&self, _agent_id: AgentId) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// Whether the stored status is `working` or `waiting for input` and
+    /// `keeps_entries` is false, so the kept entries of the target may count
+    /// again (0063/D5). A host without kept entries answers as `is_running`.
+    ///
+    /// # Errors
+    /// As `is_running`.
+    fn runs(&self, agent_id: AgentId) -> Result<bool, String> {
+        self.is_running(agent_id)
     }
 
     /// The first condition that keeps the office from typing into the target
@@ -183,6 +217,27 @@ pub enum PersonChange {
     Edited { old: String, new: String },
 }
 
+/// What happened to a kept entry that the office, not the person, ended
+/// (0063/D11). The failure text is the one of contracts section 3.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeptChange {
+    /// The typing of the entry was cut off by the end of the server.
+    CutOff,
+    /// The entry was withdrawn before its typing, for this reason.
+    Withdrawn(String),
+}
+
+impl KeptChange {
+    /// The failure text that the action record shows.
+    #[must_use]
+    pub fn failure_text(&self) -> String {
+        match self {
+            Self::CutOff => "cut off: the background server ended during typing".to_owned(),
+            Self::Withdrawn(reason) => format!("withdrawn before typing: {reason}"),
+        }
+    }
+}
+
 /// Keeps the directive attempts in the action record (FR-009, FR-011). It is
 /// a port so this crate stays independent of the agent module's journal; the
 /// bridge journals inside the sender's `ActorScope` and owns any record-write
@@ -217,6 +272,11 @@ pub trait DirectiveJournal: Send + Sync {
     /// entry has left the queue or changed already; the text is the one the
     /// person saw.
     fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange);
+
+    /// Records what the office did to a kept entry, with the office as actor
+    /// at each target that the kind of the entry names; a scheduled entry is
+    /// written once at its target with the schedule as actor (0063/D11).
+    fn record_kept(&self, entry: &WaitingDirective, change: KeptChange);
 }
 
 /// Keeps the objective that a temp agent is stored with in step with the

@@ -19,7 +19,7 @@ pub(super) struct RecordingRegistry {
     tasks: Mutex<Vec<RegisteredTask>>,
     deliveries: Mutex<Vec<(String, AgentId, AgentId)>>,
     submitted: Mutex<Vec<String>>,
-    withdrawn: Mutex<Vec<String>>,
+    pub(super) withdrawn: Mutex<Vec<String>>,
 }
 
 impl RecordingRegistry {
