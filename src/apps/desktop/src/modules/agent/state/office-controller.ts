@@ -153,6 +153,15 @@ export function createOfficeController(
     onChange(snapshot);
   }
 
+  /** Marks agents that this client deletes, so their events are no news.
+   * The returned function takes the marks back when the request failed. */
+  function markOwnDeletes(agentIds: readonly string[]): () => void {
+    for (const agentId of agentIds) ownDeletes.add(agentId);
+    return () => {
+      for (const agentId of agentIds) ownDeletes.delete(agentId);
+    };
+  }
+
   function updateDetails(
     agentId: string,
     changes: Partial<AgentDetails>,
@@ -593,12 +602,12 @@ export function createOfficeController(
     ): Promise<DeleteOutcome> => {
       let outcome: DeleteOutcome = { kind: "refused", message: "" };
       await perform("The agent was not deleted.", async () => {
-        ownDeletes.add(agentId);
+        const unmarkOwnDelete = markOwnDeletes([agentId]);
         let result: DeleteResult;
         try {
           result = await service.deleteAgent(agentId, choice);
         } catch (rejection) {
-          ownDeletes.delete(agentId);
+          unmarkOwnDelete();
           const failed = failedOutcome(rejection, choice ?? KEEP_WORKTREES);
           outcome = failed;
           if (failed.kind === "refused") throw rejection;
@@ -618,6 +627,8 @@ export function createOfficeController(
       });
       return outcome;
     },
+
+    markOwnDeletes,
 
     /** The worktree request of a form (0010, FR-001). It rejects, and the
      * form hides the choice. */

@@ -63,7 +63,12 @@ export type PlaceChangeOutcome =
  * reads it again on `hierarchy.changed`, so agents that other clients or
  * agents created show up without a reload (D6).
  */
-export function createHierarchyController(client: CoreClient) {
+export function createHierarchyController(
+  client: CoreClient,
+  /** Marks the agents that this window deletes, so their delete events are
+   * no news; the returned function takes the marks back (office controller). */
+  markOwnDeletes: (agentIds: readonly string[]) => () => void = () => () => {},
+) {
   const service = createHierarchyService(client);
   const agentService = createAgentService(client);
   let snapshot: HierarchySnapshot = INITIAL_HIERARCHY;
@@ -277,8 +282,13 @@ export function createHierarchyController(client: CoreClient) {
       agentId: string,
       includeDescendants: boolean,
       descendantCount: number,
+      descendantIds: readonly string[],
       choice?: WorktreeChoice,
     ): Promise<DeleteOutcome> => {
+      const removedIds = includeDescendants
+        ? [agentId, ...descendantIds]
+        : [agentId];
+      const unmarkOwnDeletes = markOwnDeletes(removedIds);
       try {
         const result = await service.deleteSubtree(
           agentId,
@@ -288,6 +298,7 @@ export function createHierarchyController(client: CoreClient) {
         );
         return { kind: "deleted", result };
       } catch (rejection) {
+        unmarkOwnDeletes();
         return failedOutcome(rejection, choice ?? KEEP_WORKTREES);
       }
     },

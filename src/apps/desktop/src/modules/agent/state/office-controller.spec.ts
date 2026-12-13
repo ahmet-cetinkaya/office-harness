@@ -337,6 +337,35 @@ describe("office controller", () => {
     expect(state().notice).toBeNull();
   });
 
+  test("a delete that is marked as this window's own closes the details without a notice", async () => {
+    const { client, push } = fakeClient(officeHandler([agent("a")]));
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+    controller.select("a");
+    await settle();
+
+    controller.markOwnDeletes(["a"]);
+    push({ type: "agent.deleted", agent_id: "a" });
+
+    expect(state().selectedAgentId).toBeNull();
+    expect(state().notice).toBeNull();
+  });
+
+  test("a delete whose mark was taken back says that another client removed the agent", async () => {
+    const { client, push } = fakeClient(officeHandler([agent("a")]));
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+    controller.select("a");
+    await settle();
+
+    controller.markOwnDeletes(["a"])();
+    push({ type: "agent.deleted", agent_id: "a" });
+
+    expect(state().notice?.lead).toBe("The agent was deleted.");
+  });
+
   test("a delete that kept a branch shows the result as a notice", async () => {
     const { client } = fakeClient((kind) =>
       kind === "agent.delete"

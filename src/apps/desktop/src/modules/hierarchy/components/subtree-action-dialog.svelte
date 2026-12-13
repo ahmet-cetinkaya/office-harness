@@ -123,14 +123,18 @@
     return agents.find((known) => known.id === id)?.name ?? id;
   }
 
+  /** The agents below this one: those of its archive set, or those of the tree. */
+  function descendantIds(): readonly string[] {
+    return (
+      archived?.descendantIds ??
+      descendantIdsOf(controller.snapshot.tree, agentId)
+    );
+  }
+
   /** The worktrees among the agents a delete removes, or null after the
    * read failure was handed back. */
   async function readWorktrees(): Promise<WorktreeStatus[] | null> {
-    const ids = [
-      agentId,
-      ...(archived?.descendantIds ??
-        descendantIdsOf(controller.snapshot.tree, agentId)),
-    ];
+    const ids = [agentId, ...descendantIds()];
     const hasWorktree = agents.some(
       (known) => ids.includes(known.id) && known.worktree,
     );
@@ -186,6 +190,7 @@
       agentId,
       includeDescendants,
       descendantCount,
+      descendantIds(),
       choice,
     );
     if (outcome.kind === "deleted") {

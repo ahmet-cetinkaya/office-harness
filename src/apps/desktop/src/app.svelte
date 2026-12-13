@@ -54,7 +54,10 @@
   const connection = createConnectionStore(client);
   const windowStore = createWindowStore();
   const panel = createPanelStore(client, () => windowStore.terminalAgentId);
-  const hierarchy = createHierarchyController(client);
+  const hierarchy = createHierarchyController(
+    client,
+    panel.office.controller.markOwnDeletes,
+  );
   const snapshot = $derived(connection.snapshot);
   const isConnected = $derived(snapshot.state.status === "connected");
 

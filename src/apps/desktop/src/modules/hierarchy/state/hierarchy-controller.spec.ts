@@ -234,13 +234,35 @@ describe("hierarchy controller", () => {
     const client = fakeClient(TREE);
     const controller = createHierarchyController(client);
 
-    await controller.deleteSubtree("lead-1", true, 2);
+    await controller.deleteSubtree("lead-1", true, 2, []);
 
     expect(client.sentFields("agent.delete")).toEqual({
       agent_id: "lead-1",
       include_descendants: true,
       descendant_count: 2,
     });
+  });
+
+  test("a subtree delete marks the agent and the agents below it as this window's own, and a refused one takes the marks back", async () => {
+    const marked: string[][] = [];
+    const taken: string[][] = [];
+    const markOwnDeletes = (ids: readonly string[]) => {
+      marked.push([...ids]);
+      return () => void taken.push([...ids]);
+    };
+    const client = fakeClient((kind: string) => {
+      if (kind === "agent.delete") {
+        throw { code: "conflict", message: "the agent has 3 members now" };
+      }
+      return TREE;
+    });
+    const controller = createHierarchyController(client, markOwnDeletes);
+
+    await controller.deleteSubtree("lead-1", true, 2, ["a", "b"]);
+    await controller.deleteSubtree("lead-1", false, 0, ["a", "b"]);
+
+    expect(marked).toEqual([["lead-1", "a", "b"], ["lead-1"]]);
+    expect(taken).toEqual(marked);
   });
 
   test("a subtree delete sends the worktree choice and answers the result", async () => {
@@ -251,7 +273,7 @@ describe("hierarchy controller", () => {
     );
     const controller = createHierarchyController(client);
 
-    const outcome = await controller.deleteSubtree("lead-1", true, 2, {
+    const outcome = await controller.deleteSubtree("lead-1", true, 2, [], {
       worktrees: "remove",
       confirmed_status: { "lead-1": "h" },
     });
@@ -281,7 +303,7 @@ describe("hierarchy controller", () => {
     });
     const controller = createHierarchyController(client);
 
-    const outcome = await controller.deleteSubtree("lead-1", true, 2, {
+    const outcome = await controller.deleteSubtree("lead-1", true, 2, [], {
       worktrees: "remove",
       confirmed_status: {},
     });
@@ -321,7 +343,7 @@ describe("hierarchy controller", () => {
     });
     const controller = createHierarchyController(client);
 
-    const outcome = await controller.deleteSubtree("lead-1", true, 2);
+    const outcome = await controller.deleteSubtree("lead-1", true, 2, []);
 
     expect(outcome).toEqual({
       kind: "refused",
