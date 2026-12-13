@@ -72,6 +72,40 @@ fn a_root_through_a_short_name_or_a_subst_drive_gives_the_same_final_path() {
     assert!(record.exists());
 }
 
+#[test]
+fn a_component_in_another_case_opens_on_every_open() {
+    let (root, _) = project_with_record();
+
+    for _ in 0..2 {
+        let opened = open_in_time(root.path(), None, &["PROJECT", "A.JSONL"]).expect("open");
+        assert_eq!(opened.len, 5);
+    }
+}
+
+#[test]
+fn a_component_by_its_short_name_is_refused() {
+    let (root, _) = project_with_record();
+    let long = root.path().join("a long folder name");
+    fs::create_dir(&long).expect("folder");
+    fs::write(long.join("a.jsonl"), "line\n").expect("record");
+    let short = short_name(&long);
+    let short_component = short
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("short component");
+    if short_component == "a long folder name" {
+        // 8.3 names are off on this volume.
+        return;
+    }
+
+    let refused = open_in_time(root.path(), None, &[short_component, "a.jsonl"]);
+
+    assert!(matches!(
+        refused,
+        Err(crate::BeneathRefusal::FinalPathUnverified)
+    ));
+}
+
 fn short_name(path: &Path) -> PathBuf {
     // `raw_arg` hands cmd one unquoted command line, as `for` needs.
     let output = Command::new("cmd")

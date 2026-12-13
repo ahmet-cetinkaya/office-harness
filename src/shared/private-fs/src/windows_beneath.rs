@@ -129,10 +129,23 @@ fn open_component(
         _ => {}
     }
     let actual = final_path(&file).ok_or(BeneathRefusal::FinalPathUnverified)?;
-    if !actual.components().eq(wanted.components()) {
+    if !is_same_path_without_case(&actual, &wanted) {
         return Err(BeneathRefusal::FinalPathUnverified);
     }
     Ok((file, info, actual))
+}
+
+/// NTFS finds a name in any case, and the final path gives the case on disk,
+/// so each name is compared without ASCII case. An 8.3 name or any other
+/// form differs in more than case and is refused.
+fn is_same_path_without_case(actual: &Path, wanted: &Path) -> bool {
+    let actual: Vec<_> = actual.components().collect();
+    let wanted: Vec<_> = wanted.components().collect();
+    actual.len() == wanted.len()
+        && actual
+            .iter()
+            .zip(&wanted)
+            .all(|(on_disk, asked)| on_disk.as_os_str().eq_ignore_ascii_case(asked.as_os_str()))
 }
 
 pub fn open_beneath(

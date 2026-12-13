@@ -625,6 +625,33 @@ fn a_read_with_no_new_bytes_after_an_unknown_form_gives_no_state() {
 }
 
 #[test]
+fn a_project_folder_in_another_case_counts_on_every_read() {
+    let scratch = Scratch::new();
+    let folder_on_disk = WORKING_FOLDER_NAME.to_ascii_uppercase();
+    let first = assistant("msg_A", "2026-12-13T09:00:02Z", &usage(1, 0, 0, 0));
+    let second = assistant("msg_B", "2026-12-13T09:00:03Z", &usage(2, 0, 0, 0));
+    scratch.write_in(&folder_on_disk, format!("{first}\n").as_bytes());
+    let mut records = SessionRecords::new();
+    assert_eq!(total(&scratch.read(&mut records)), (1, 0));
+
+    OpenOptions::new()
+        .append(true)
+        .open(scratch.record_path_in(&folder_on_disk))
+        .expect("open")
+        .write_all(format!("{second}\n").as_bytes())
+        .expect("append");
+    let read = scratch.read(&mut records);
+
+    assert_eq!(total(&read), (2, 0));
+    assert_eq!(read.state, Some(RecordReadState::Counting));
+    assert_eq!(
+        is_project_folder_of(WORKING_FOLDER_NAME, &folder_on_disk),
+        cfg!(any(windows, target_os = "macos")),
+        "names differ only in case"
+    );
+}
+
+#[test]
 fn a_read_that_only_skips_on_in_a_long_line_gives_no_state() {
     let scratch = Scratch::new();
     let window = usize::try_from(READ_WINDOW_BYTES).expect("size");

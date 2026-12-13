@@ -67,9 +67,21 @@ pub fn project_folder_name(working_folder: &Path) -> String {
 /// `expected` (the output of `project_folder_name`).
 fn is_project_folder_of(expected: &str, folder: &str) -> bool {
     if expected.len() > PROJECT_NAME_LIMIT {
-        folder.starts_with(&expected[..PROJECT_NAME_LIMIT])
+        folder
+            .get(..PROJECT_NAME_LIMIT)
+            .is_some_and(|start| is_same_folder_name(&expected[..PROJECT_NAME_LIMIT], start))
     } else {
-        folder == expected
+        is_same_folder_name(expected, folder)
+    }
+}
+
+/// Windows and macOS find a folder name in any case, so the folder on disk
+/// can differ in case from the name the office builds, which is ASCII.
+fn is_same_folder_name(expected: &str, folder: &str) -> bool {
+    if cfg!(any(windows, target_os = "macos")) {
+        expected.eq_ignore_ascii_case(folder)
+    } else {
+        expected == folder
     }
 }
 
