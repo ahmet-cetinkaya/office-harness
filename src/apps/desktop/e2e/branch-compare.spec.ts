@@ -304,56 +304,84 @@ test.describe("the comparison", () => {
 });
 
 test.describe("secret-looking files", () => {
+  const SECRET_NOTICE = "This change may hold a secret.";
+  const SECRET_PATH = "notes.txt";
+  const SECRET_TEXT = "API_TOKEN";
+  const REVEALED_TEXT = "API_TOKEN=abc";
+
+  async function lastDiffFields(
+    page: Page,
+  ): Promise<Record<string, unknown> | undefined> {
+    return (await sentFields(page, "agent.files.compare_diff")).at(-1);
+  }
+
+  /** Waits for the secret notice, then checks that no content came and no reveal was asked. */
+  async function expectSecretHidden(
+    page: Page,
+    fileView: Locator,
+  ): Promise<void> {
+    await expect(
+      fileView.getByRole("status").filter({ hasText: SECRET_NOTICE }),
+    ).toBeVisible();
+    await expect(page.getByText(SECRET_TEXT)).toHaveCount(0);
+    expect(await lastDiffFields(page)).toEqual({
+      agent_id: AGENT_COMPARE,
+      path: SECRET_PATH,
+      reveal: false,
+    });
+  }
+
+  async function reveal(page: Page, fileView: Locator): Promise<void> {
+    await fileView.getByRole("button", { name: "Reveal" }).click();
+    await expect(page.getByRole("region", { name: "Diff" })).toContainText(
+      REVEALED_TEXT,
+    );
+    expect(await lastDiffFields(page)).toEqual({
+      agent_id: AGENT_COMPARE,
+      path: SECRET_PATH,
+      reveal: true,
+    });
+  }
+
   test("send nothing until revealed, and hide again after every change of view", async ({
     page,
   }) => {
     const fileView = await openAgainstBase(page, AGENT_COMPARE);
     const secret = fileView.getByRole("button", { name: /notes\.txt/ });
     await secret.click();
-    await expect(
-      fileView.getByText("This change may hold a secret"),
-    ).toBeVisible();
-    await expect(page.getByText("API_TOKEN")).toHaveCount(0);
-    expect((await sentFields(page, "agent.files.compare_diff")).at(-1)).toEqual(
-      { agent_id: AGENT_COMPARE, path: "notes.txt", reveal: false },
-    );
-
-    await fileView.getByRole("button", { name: "Reveal" }).click();
-    await expect(page.getByRole("region", { name: "Diff" })).toContainText(
-      "API_TOKEN=abc",
-    );
-    expect((await sentFields(page, "agent.files.compare_diff")).at(-1)).toEqual(
-      { agent_id: AGENT_COMPARE, path: "notes.txt", reveal: true },
-    );
+    await expectSecretHidden(page, fileView);
+    await reveal(page, fileView);
 
     // Another file hides it.
     await fileView.getByRole("button", { name: /quiet\.txt/ }).click();
     await secret.click();
-    await expect(page.getByText("API_TOKEN")).toHaveCount(0);
+    await expectSecretHidden(page, fileView);
 
-    // Another part, another choice, and Refresh hide it again.
-    await fileView.getByRole("button", { name: "Reveal" }).click();
-    await expect(page.getByText("API_TOKEN=abc").first()).toBeVisible();
+    // Another part hides it.
+    await reveal(page, fileView);
     await partTab(page, "History").click();
     await partTab(page, "Changes").click();
     await choice(page, SINCE_LAST_COMMIT).focus();
     await page.keyboard.press("ArrowRight");
     await secret.click();
-    await expect(page.getByText("API_TOKEN")).toHaveCount(0);
+    await expectSecretHidden(page, fileView);
 
-    await fileView.getByRole("button", { name: "Reveal" }).click();
-    await expect(page.getByText("API_TOKEN=abc").first()).toBeVisible();
+    // Another choice hides it.
+    await reveal(page, fileView);
     await choice(page, AGAINST_BASE).focus();
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByText("API_TOKEN")).toHaveCount(0);
-
+    await expect(page.getByText(SECRET_TEXT)).toHaveCount(0);
     await secret.click();
-    await fileView.getByRole("button", { name: "Reveal" }).click();
-    await expect(page.getByText("API_TOKEN=abc").first()).toBeVisible();
+    await expectSecretHidden(page, fileView);
+
+    // Refresh hides it and keeps the choice.
+    await reveal(page, fileView);
     await fileView.getByRole("button", { name: "Refresh" }).first().click();
-    await expect(page.getByText("API_TOKEN")).toHaveCount(0);
+    await expect(page.getByText(SECRET_TEXT)).toHaveCount(0);
     await expect(choice(page, AGAINST_BASE)).toBeChecked();
+    await secret.click();
+    await expectSecretHidden(page, fileView);
   });
 });
 
