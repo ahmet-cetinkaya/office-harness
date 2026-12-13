@@ -1043,7 +1043,8 @@ impl SendDirectiveHandler {
                     self.deliver_task_step(head, task, opener.as_ref());
                     return;
                 }
-                // Not taken: a server stop withdrew it, so it stays untyped.
+                // Not taken: a server stop withdrew it, or the person withdrew
+                // or edited it, so it stays untyped.
                 if !self.queue.take_head(head) {
                     self.queue.release(target);
                     return;

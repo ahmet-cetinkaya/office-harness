@@ -377,14 +377,21 @@ fn typed_settled_of_an_older_entry_leaves_a_newer_typing_entry_alone() {
 }
 
 #[test]
-fn release_clears_the_typing_entry() {
+fn release_leaves_the_typing_entry_of_an_earlier_round() {
     let queue = DirectiveQueue::default();
-    push_and_take(&queue, "typed");
+    let typed = push_and_take(&queue, "typed");
+    queue.finish(target(), at(Duration::ZERO));
+    queue.push(waiting("next", at(SETTLE_AFTER_TYPING)));
+    queue
+        .claim_head(target(), at(SETTLE_AFTER_TYPING))
+        .head
+        .expect("the next head is claimed");
 
     queue.release(target());
 
-    let entries = queue.entries(target());
-    assert!(entries.is_empty(), "{entries:?}");
+    assert_eq!(texts_of(&queue.entries(target())), ["typed", "next"]);
+    queue.typed_settled(target(), typed.entry_id);
+    assert_eq!(texts_of(&queue.entries(target())), ["next"]);
 }
 
 #[test]

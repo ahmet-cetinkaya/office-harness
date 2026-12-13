@@ -288,8 +288,8 @@ pub struct HeadClaim {
 #[derive(Default)]
 struct TargetQueue {
     waiting: VecDeque<WaitingDirective>,
-    /// The entry that `take_head` took out for typing, kept until `release`
-    /// or `typed_settled`, so the list shows it as being typed until its
+    /// The entry that `take_head` took out for typing, kept until
+    /// `typed_settled`, so the list shows it as being typed until its
     /// outcome is recorded (0058/D3). It counts as place 1.
     typing: Option<WaitingDirective>,
     /// One delivery per target at a time, so its writes and receipts keep
@@ -629,11 +629,12 @@ impl DirectiveQueue {
         }
     }
 
-    /// Ends a claim that typed nothing.
+    /// Ends a claim that typed nothing. The entry in `typing` belongs to an
+    /// earlier round whose outcome is not recorded yet, so it stays until
+    /// `typed_settled`.
     pub fn release(&self, target: AgentId) {
         if let Some(queue) = self.locked().by_target.get_mut(&target) {
             queue.delivering = false;
-            queue.typing = None;
         }
     }
 
