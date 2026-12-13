@@ -38,13 +38,20 @@ impl KeyringVault {
             ))
         })?;
         Ok(Self {
-            account: format!("{ACCOUNT_PREFIX}{id}"),
+            account: account_for(&id),
         })
     }
 
     fn entry(&self) -> Result<Entry, VaultError> {
         Entry::new(SERVICE, &self.account).map_err(|error| translate(&error))
     }
+}
+
+/// The keyring account of the office with this id. Public so a test can check
+/// that a scratch run never uses an account of another office.
+#[must_use]
+pub fn account_for(office_id: &str) -> String {
+    format!("{ACCOUNT_PREFIX}{office_id}")
 }
 
 /// The id in the file, or a new random one that is written first.

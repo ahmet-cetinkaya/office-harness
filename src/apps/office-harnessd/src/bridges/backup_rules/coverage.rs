@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+//! What an office backup carries and what it leaves out, as data (0061 D13,
+//! data-model.md). A test migrates a new database, starts a scratch server,
+//! and fails when a table, a column, a setting key, or an entry of the data
+//! folder is in neither list, so a later change cannot add stored data
+//! without saying what the backup does with it. The format snapshot takes its
+//! lines from `carried_lines`.
+
+/// What the backup does with one column, one setting key, or one entry of the
+/// data folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coverage {
+    Carried,
+    NotCarried(&'static str),
+}
+
+/// What the backup does with one table. A table that is not carried covers
+/// all its columns; a table that is carried lists each of its columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableCoverage {
+    NotCarried(&'static str),
+    Columns(&'static [(&'static str, Coverage)]),
+}
+
+const CARRIED: Coverage = Coverage::Carried;
+const NEW_IDENTITY: Coverage = Coverage::NotCarried("a new identity is made at import");
+const DERIVED: Coverage = Coverage::NotCarried("derived from a carried column at import");
+const RUNTIME_STATE: Coverage = Coverage::NotCarried("state of a running office");
+const COUNTER: Coverage = Coverage::NotCarried("counter or history, restarted at import");
+const SETTING_KEY: Coverage = Coverage::NotCarried("carried by key, see the setting lines");
+const MIGRATION_LEDGER: TableCoverage = TableCoverage::NotCarried("migration ledger");
+const HISTORY: TableCoverage = TableCoverage::NotCarried("history");
+const RUNTIME_TABLE: TableCoverage =
+    TableCoverage::NotCarried("machine, session, temp, and upkeep state");
+const SECRET_TABLE: TableCoverage =
+    TableCoverage::NotCarried("a secret, its name, and its grants never leave the office");
+
+/// Every table of the migrated office database (the bookkeeping tables that
+/// SQLite keeps itself are not stored data and are left out by the check).
+pub const TABLES: &[(&str, TableCoverage)] = &[
+    (
+        "agent_projects",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("name", CARRIED),
+            ("name_key", DERIVED),
+            ("folder", CARRIED),
+        ]),
+    ),
+    (
+        "agent_agents",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("name", CARRIED),
+            ("name_key", DERIVED),
+            ("command", CARRIED),
+            ("working_folder", CARRIED),
+            ("project_id", CARRIED),
+            (
+                "machine_id",
+                Coverage::NotCarried("the import gives the one machine of this office"),
+            ),
+            ("status", RUNTIME_STATE),
+            ("created_at", CARRIED),
+            ("role", CARRIED),
+            ("parent_agent_id", CARRIED),
+            ("team_id", CARRIED),
+            ("task_text", RUNTIME_STATE),
+            ("task_set_at", RUNTIME_STATE),
+            ("task_source", RUNTIME_STATE),
+            (
+                "worktree_repository",
+                Coverage::NotCarried(
+                    "a folder of this machine; the file holds the definition the agent has",
+                ),
+            ),
+            (
+                "worktree_base",
+                Coverage::NotCarried("a file of this machine"),
+            ),
+            ("worktree_branch", CARRIED),
+            (
+                "worktree_folder",
+                Coverage::NotCarried("a file of this machine"),
+            ),
+            (
+                "temp_objective",
+                Coverage::NotCarried("temps are not carried"),
+            ),
+            (
+                "temp_creator",
+                Coverage::NotCarried("temps are not carried"),
+            ),
+            (
+                "temp_creator_label",
+                Coverage::NotCarried("temps are not carried"),
+            ),
+            (
+                "temp_creator_maker",
+                Coverage::NotCarried("temps are not carried"),
+            ),
+            ("definition_version", COUNTER),
+        ]),
+    ),
+    (
+        "agent_office_additions",
+        TableCoverage::Columns(&[
+            ("agent_id", NEW_IDENTITY),
+            ("additions", CARRIED),
+            ("updated_at", COUNTER),
+        ]),
+    ),
+    (
+        "agent_settings",
+        TableCoverage::Columns(&[("key", SETTING_KEY), ("value", SETTING_KEY)]),
+    ),
+    (
+        "agent_tasks",
+        TableCoverage::Columns(&[
+            ("task_id", CARRIED),
+            ("name", CARRIED),
+            ("first_sent_at", CARRIED),
+        ]),
+    ),
+    (
+        "agent_task_sessions",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("agent_id", CARRIED),
+            ("task_id", CARRIED),
+            ("session_name", CARRIED),
+            ("name_in_cli", CARRIED),
+            (
+                "cli_session_id",
+                Coverage::NotCarried("a session of the CLI on this machine"),
+            ),
+            (
+                "can_reopen",
+                Coverage::NotCarried("no CLI session comes in, so none reopens"),
+            ),
+            ("started_at", CARRIED),
+            ("last_used_at", CARRIED),
+            ("last_text", CARRIED),
+            ("submitted_at", COUNTER),
+        ]),
+    ),
+    ("agent_machines", RUNTIME_TABLE),
+    ("agent_sessions", RUNTIME_TABLE),
+    ("agent_session_processes", RUNTIME_TABLE),
+    ("agent_finished_temps", RUNTIME_TABLE),
+    ("agent_maintenance", RUNTIME_TABLE),
+    ("agent_task_deliveries", RUNTIME_TABLE),
+    (
+        "hierarchy_teams",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("name", CARRIED),
+            ("name_key", DERIVED),
+            ("project_id", CARRIED),
+            ("lead_agent_id", CARRIED),
+            ("created_at", CARRIED),
+        ]),
+    ),
+    (
+        "hierarchy_team_members",
+        TableCoverage::Columns(&[
+            ("agent_id", CARRIED),
+            ("team_id", CARRIED),
+            (
+                "joined_at",
+                Coverage::NotCarried("the tree shows the agents' order, not the join time"),
+            ),
+        ]),
+    ),
+    (
+        "hierarchy_holds",
+        TableCoverage::Columns(&[
+            ("scope", CARRIED),
+            ("set_by", CARRIED),
+            ("reason", CARRIED),
+            ("since", CARRIED),
+        ]),
+    ),
+    (
+        "template_templates",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("name", CARRIED),
+            ("name_key", DERIVED),
+            ("kind", CARRIED),
+            ("body", CARRIED),
+            ("updated_at", COUNTER),
+        ]),
+    ),
+    (
+        "schedule_schedules",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("name", CARRIED),
+            ("name_key", DERIVED),
+            ("text", CARRIED),
+            ("target_kind", CARRIED),
+            ("target_agent_id", CARRIED),
+            ("temp_parent_id", CARRIED),
+            ("temp_cli_command", CARRIED),
+            ("temp_working_folder", CARRIED),
+            ("temp_own_worktree", CARRIED),
+            ("last_temp_id", COUNTER),
+            ("last_temp_name", COUNTER),
+            ("repeat_kind", CARRIED),
+            ("repeat_date", CARRIED),
+            ("repeat_time", CARRIED),
+            ("repeat_days", CARRIED),
+            ("repeat_hours", CARRIED),
+            (
+                "switched_on",
+                Coverage::NotCarried("every imported schedule is off"),
+            ),
+            ("anchor", COUNTER),
+            ("next_due", COUNTER),
+            ("last_handled_due", COUNTER),
+            ("last_missed", COUNTER),
+            (
+                "off_reason",
+                Coverage::NotCarried("the import sets the reason"),
+            ),
+            ("notified_since_success", COUNTER),
+            ("maker_kind", CARRIED),
+            ("maker_agent_id", CARRIED),
+            ("maker_name", CARRIED),
+            ("changer_kind", COUNTER),
+            ("changer_agent_id", COUNTER),
+            ("changer_name", COUNTER),
+            ("version", COUNTER),
+        ]),
+    ),
+    ("schedule_runs", HISTORY),
+    ("schedule_changes", HISTORY),
+    (
+        "board_cards",
+        TableCoverage::Columns(&[
+            ("id", NEW_IDENTITY),
+            ("title", CARRIED),
+            ("note", CARRIED),
+            ("status", CARRIED),
+            ("seq", CARRIED),
+            ("version", COUNTER),
+            ("request_key", COUNTER),
+            ("project_id", CARRIED),
+            ("assignee_id", CARRIED),
+            ("changed_by", COUNTER),
+            ("changed_by_name", COUNTER),
+            ("revision", COUNTER),
+        ]),
+    ),
+    ("secret_secrets", SECRET_TABLE),
+    ("secret_grants", SECRET_TABLE),
+    ("secret_store", SECRET_TABLE),
+    ("notification_notifications", HISTORY),
+    ("notification_needs_you", HISTORY),
+    ("audit_actions", HISTORY),
+    ("agent_schema_version", MIGRATION_LEDGER),
+    ("audit_schema_version", MIGRATION_LEDGER),
+    ("notification_schema_version", MIGRATION_LEDGER),
+    ("template_schema_version", MIGRATION_LEDGER),
+    ("schedule_schema_version", MIGRATION_LEDGER),
+    ("secret_schema_version", MIGRATION_LEDGER),
+    ("board_schema_version", MIGRATION_LEDGER),
+    ("hierarchy_schema_version", MIGRATION_LEDGER),
+];
+
+const MACHINE_SETTING: Coverage =
+    Coverage::NotCarried("a choice of this machine or this desktop app");
+
+/// Every key of `SettingKey::ALL`, by its stored name. The office limits are
+/// carried; what belongs to the machine or the desktop app is not (OD-17).
+pub const SETTINGS: &[(&str, Coverage)] = &[
+    ("quiet_period_ms", CARRIED),
+    ("output_line_limit", CARRIED),
+    ("focus_shortcut", MACHINE_SETTING),
+    ("stop_grace_ms", CARRIED),
+    ("last_view", MACHINE_SETTING),
+    ("limit_directives_per_agent", CARRIED),
+    ("limit_directives_per_target", CARRIED),
+    ("limit_creates_per_agent", CARRIED),
+    ("limit_lifecycle_per_agent", CARRIED),
+    ("limit_reports_per_agent", CARRIED),
+    ("limit_secret_reads_per_agent", CARRIED),
+    ("limit_board_changes_per_agent", CARRIED),
+    ("limit_schedule_changes_per_agent", CARRIED),
+    ("idle_sleep_minutes", CARRIED),
+    ("temp_cap", CARRIED),
+    ("temp_idle_minutes", CARRIED),
+    ("worktree_dependency_links", CARRIED),
+    ("hook_status", CARRIED),
+    ("schedule_cap", CARRIED),
+    ("agents_manage_schedules", CARRIED),
+    ("agents_edit_definitions", CARRIED),
+    ("limit_schedules_per_agent", CARRIED),
+    ("app_shortcuts", MACHINE_SETTING),
+    ("code_editor", MACHINE_SETTING),
+    ("terminal_appearance", MACHINE_SETTING),
+];
+
+const OFFICE_FILE: Coverage = Coverage::NotCarried("a file of this office on this machine");
+const SECRET_FILE: Coverage =
+    Coverage::NotCarried("keeps the store key of the secrets, which never leave");
+
+/// Every entry that a start of the server makes in a new data folder, by its
+/// name in the folder. The database is carried through its tables; no file is
+/// copied.
+pub const DATA_FOLDER: &[(&str, Coverage)] = &[
+    (
+        "office.db",
+        Coverage::NotCarried("carried through its tables, not as a file"),
+    ),
+    (
+        "office.db-wal",
+        Coverage::NotCarried("the write log of the database"),
+    ),
+    (
+        "office.db-shm",
+        Coverage::NotCarried("the shared memory of the database"),
+    ),
+    ("server.lock", OFFICE_FILE),
+    ("server.log", OFFICE_FILE),
+    ("server.json", OFFICE_FILE),
+    (
+        "token",
+        Coverage::NotCarried("the token of this office, never leaves it"),
+    ),
+    ("secret-office-id", SECRET_FILE),
+    ("secrets.key", SECRET_FILE),
+    ("output", OFFICE_FILE),
+    ("hooks", OFFICE_FILE),
+    ("worktrees", OFFICE_FILE),
+];
+
+/// The carried part of the manifest as sorted lines: `column <table>.<column>`
+/// and `setting <key>`. The snapshot of a format version holds these lines.
+#[must_use]
+pub fn carried_lines() -> Vec<String> {
+    let columns = TABLES.iter().flat_map(|(table, coverage)| match coverage {
+        TableCoverage::Columns(columns) => columns
+            .iter()
+            .filter(|(_, column_coverage)| *column_coverage == Coverage::Carried)
+            .map(|(column, _)| format!("column {table}.{column}"))
+            .collect(),
+        TableCoverage::NotCarried(_) => Vec::new(),
+    });
+    let settings = SETTINGS
+        .iter()
+        .filter(|(_, coverage)| *coverage == Coverage::Carried)
+        .map(|(key, _)| format!("setting {key}"));
+    let mut lines: Vec<String> = columns.chain(settings).collect();
+    lines.sort();
+    lines
+}

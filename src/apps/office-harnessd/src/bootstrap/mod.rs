@@ -38,7 +38,7 @@ pub use schedule_services::{
 };
 pub use secret_services::{SecretServices, build_secret_services, enable_os_keyring};
 pub use server_log::{ServerLog, open_log};
-pub use services::{Services, start, start_with};
+pub use services::{Services, migrate_all, start, start_with};
 pub use shutdown_signal::wait_for_shutdown_signal;
 pub use startup_error::{ALREADY_RUNNING_EXIT_CODE, StartupError};
 pub use storage_alerts::{STORAGE_ERROR_EVENT, StorageAlert, StorageAlerts};
