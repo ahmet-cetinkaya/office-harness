@@ -233,6 +233,12 @@ Done when: the living specs read as the spec says, a word diff of each MODIFIED 
 | PB-6 | T7 | `codex`, `gemini`, `opencode` start arguments unchanged (existing launch tests) |
 | PB-7 | T4, T8 | marker tests |
 
+## Deviations
+
+Choices made during implementation that the decisions above do not name. Each one is open to review like an OD.
+
+- **DV-1 Give-back of calls after the end (T6, D10, OD-4, SC-007).** D10 makes the start of an agent's new session queue the end of its earlier usage session, but the usage session is registered only after `spawn_prepared` succeeds, so the new process can append to a resumed record before the worker sees the new start. A regular read of the earlier session that runs in that gap has no end time yet and applies calls of the new process to the earlier session. At the end of a session the worker therefore gives back, with negative deltas in `usage_hours`, the 2-hour call memory, and the `Calls` change to listeners, every call that an earlier read of that session applied with a time at or after the session's end time; the next session counts those calls from its own start. The worker finds those calls by each call's own time in the session's record state, not by when it read them, so a stalled worker gives back the same calls; that state is dropped with the session. Evidence: the T6 host test of a resumed session that appends before the earlier session's final read counts each call once (it counts the shared calls twice without the give-back).
+
 ## Blockers
 
 None for the plan. Owner-assisted evidence: the real signed-in part of SC-001 and SC-003 (QA), and the SC-003 runs on macOS and Windows that their later switch PRs need (OD-14). Every open choice is an OD above, which the owner may overturn.

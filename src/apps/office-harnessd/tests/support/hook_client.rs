@@ -64,8 +64,18 @@ impl HookPoster {
             format!(",{extra_fields}")
         };
         let body = format!(r#"{{"hook_event_name":"{cli_event}"{extra}}}"#);
+        self.post("hook", &body).await
+    }
+
+    /// Posts one status line body made of the JSON fields in `fields`, as
+    /// the CLI's status line helper does. Returns the status code.
+    pub async fn status_line(&self, fields: &str) -> u16 {
+        self.post("status-line", &format!("{{{fields}}}")).await
+    }
+
+    async fn post(&self, route: &str, body: &str) -> u16 {
         let request = format!(
-            "POST /v1/hook/{session} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
+            "POST /v1/{route}/{session} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
              Content-Type: application/json\r\nAuthorization: Bearer {secret}\r\n\
              Content-Length: {length}\r\nConnection: close\r\n\r\n{body}",
             port = self.port,

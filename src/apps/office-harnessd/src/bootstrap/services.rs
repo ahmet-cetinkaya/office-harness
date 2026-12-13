@@ -33,8 +33,9 @@ use template_infrastructure::persistence::{
     LEDGER_TABLE as TEMPLATE_LEDGER_TABLE, SCRIPTS as TEMPLATE_SCRIPTS,
 };
 
+use usage_application::common::interfaces::AgentNames;
 use usage_infrastructure::persistence::{
-    LEDGER_TABLE as USAGE_LEDGER_TABLE, SCRIPTS as USAGE_SCRIPTS,
+    LEDGER_TABLE as USAGE_LEDGER_TABLE, SCRIPTS as USAGE_SCRIPTS, UsageRepository,
 };
 
 use super::start_maintenance::clear_freed_text;
@@ -48,10 +49,11 @@ use super::{
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
-    ProjectTeamsBridge, StatusHookFiles, SystemClock,
+    ProjectTeamsBridge, StatusHookFiles, StoreAgentNames, SystemClock, UsageService,
+    UsageServiceParts,
 };
 use crate::config::Config;
-use crate::server::EventHub;
+use crate::server::{EventHub, usage_changed_event};
 use crate::sweep::{LeftoverSweep, OrphanSweep, SharedLedger};
 
 const FALLBACK_HOST_NAME: &str = "localhost";
@@ -98,6 +100,10 @@ pub struct Services {
     /// Takes the status line bodies that passed the endpoint's checks (0054).
     /// The usage service sets it; until then they are dropped.
     pub status_line_sink: Option<Arc<dyn crate::server::StatusLineSink>>,
+    /// The usage service: reads, state, and the reading interface (0054).
+    pub usage: UsageService,
+    /// The current agent names, for the usage requests (0054).
+    pub usage_agent_names: Arc<dyn AgentNames>,
 }
 
 /// Ends the task deliveries that a crash left open and records the cut-off in
@@ -237,6 +243,7 @@ pub fn start_with(
     )?;
     let events = EventHub::new();
     let access = build_access_services(config)?;
+    let usage = start_usage_service(&connection, &storage_alerts, &events);
     let hook_files = StatusHookFiles::new(
         config.hooks_folder_path(),
         access.hook_secrets.clone(),
@@ -255,6 +262,7 @@ pub fn start_with(
             server_file: config.server_file_path().display().to_string(),
         },
         hook_files: hook_files.clone(),
+        usage: usage.clone(),
     };
     let agent = build_agent_services(
         &connection,
@@ -353,15 +361,34 @@ pub fn start_with(
         secret,
         notification_bridge,
         needs_you_bridge,
+        usage_agent_names: Arc::new(StoreAgentNames::new(Arc::clone(&agent_bridge_store))),
         agent_bridge_store,
         orphan_sweep,
         session_processes,
         hook_files,
         hook_reports: None,
-        status_line_sink: None,
+        status_line_sink: Some(Arc::new(usage.clone())),
+        usage,
     };
     connect_sleep_gate(&services);
     Ok(services)
+}
+
+/// Starts the usage service over the shared database. A store failure goes
+/// to the storage alerts, and a change reaches the clients as `usage.changed`.
+fn start_usage_service(
+    connection: &SharedConnection,
+    alerts: &StorageAlerts,
+    events: &EventHub,
+) -> UsageService {
+    let hub = events.clone();
+    let alerts = alerts.clone();
+    UsageService::start(UsageServiceParts::new(
+        Arc::new(UsageRepository::new(connection.handle())),
+        Arc::new(SystemClock),
+        Arc::new(move |agent_id| hub.publish(&usage_changed_event(agent_id))),
+        Arc::new(move |message| alerts.report_disk_failure(message)),
+    ))
 }
 
 /// Gives the idle sleep gate the services its checks read, which are built

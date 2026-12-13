@@ -269,6 +269,7 @@ mod runs {
                 log_folder.path().join("hooks"),
                 log,
             ),
+            usage: crate::bridges::UsageService::for_tests(),
         };
         (bridge, store, ends, records)
     }

@@ -84,6 +84,7 @@ fn spawn_terminal_bridges(
         waits: services.terminal.person_input.wait_tracker().clone(),
         hooks: services.terminal.hook_sessions.clone(),
         hook_files: services.hook_files.clone(),
+        usage: services.usage.clone(),
     }
     .spawn(services.terminal.events.subscribe());
     AgentLineBridge::new(services.terminal.events.clone(), events.clone())
@@ -108,6 +109,7 @@ fn spawn_terminal_bridges(
         hooks: services.terminal.hook_sessions.clone(),
         notifications: services.notification_bridge.clone(),
         name_checks: services.hierarchy.task_name_checks.clone(),
+        usage: services.usage.clone(),
     }
     .spawn(services.terminal.person_input.wait_tracker())
 }

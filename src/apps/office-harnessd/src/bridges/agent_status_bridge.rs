@@ -8,6 +8,7 @@ use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
 use agent_application::commands::end_session::EndSessionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
+use agent_application::common::interfaces::Clock;
 use agent_application::common::models::AgentAction;
 use agent_domain::enums::StatusEvent;
 use agent_domain::value_objects::ExitResult;
@@ -20,7 +21,9 @@ use tokio::sync::broadcast::{self, error::RecvError};
 use super::hook_sessions::{HookSessions, TerminalVerdict};
 use super::sign_in_watch::SignInEnds;
 use super::status_hook_files::StatusHookFiles;
+use super::system_clock::SystemClock;
 use super::terminal_events::AgentTerminalEvent;
+use super::usage_service::UsageService;
 use super::wait_tracker::WaitTracker;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
@@ -63,6 +66,9 @@ pub struct AgentStatusBridge {
     /// Deletes the office settings file and revokes the secret of a session
     /// that ended (0024/FR-010).
     pub hook_files: StatusHookFiles,
+    /// Told when a session ends, so that its usage gets one last read
+    /// (0054).
+    pub usage: UsageService,
 }
 
 impl AgentStatusBridge {
@@ -113,6 +119,7 @@ impl AgentStatusBridge {
             self.waits.session_ended(item.agent_id);
             self.hooks.session_ended(item.agent_id);
             self.hook_files.end(item.agent_id);
+            self.usage.session_ended(item.agent_id, SystemClock.now());
             match self.sign_in_ends.take(item.agent_id, item.run) {
                 Some(reason) => {
                     self.end_session(item.agent_id, &ExitResult::NotSignedIn(reason.clone()));

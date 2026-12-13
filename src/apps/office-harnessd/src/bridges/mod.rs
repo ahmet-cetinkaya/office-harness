@@ -57,6 +57,10 @@ mod terminal_events;
 mod terminal_host;
 mod terminal_launcher;
 mod typed_input;
+mod usage_service;
+mod usage_session;
+mod usage_snapshot;
+mod usage_worker;
 mod wait_tracker;
 mod waiting_list_watch;
 
@@ -124,6 +128,10 @@ pub use terminal_host::{AgentCalls, CallHelper, TerminalHostBridge};
 pub use terminal_launcher::{
     LaunchError, LaunchOutcome, LaunchRequest, PrepareRequest, PreparedProgram, SpawnRequest,
     TerminalLauncher,
+};
+pub use usage_service::{
+    AgentCallback, ClaudeFolders, FailureCallback, RecordReads, StoreAgentNames, UsageKind,
+    UsageService, UsageServiceParts, UsageSessionStart, UsageTiming, ZoneSource,
 };
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
 pub use waiting_list_watch::spawn_waiting_list_watch;

@@ -166,6 +166,22 @@ impl SessionRecords {
         Self::default()
     }
 
+    /// The calls whose own time is at or after `at`, each as the one change
+    /// that holds all it counted so far.
+    #[must_use]
+    pub fn calls_from(&self, at: Timestamp) -> Vec<CallChange> {
+        self.calls
+            .values()
+            .filter(|call| call.at >= at)
+            .map(|call| CallChange {
+                at: call.at,
+                hour: call.hour,
+                counted_delta: call.counted,
+                cache_read_delta: call.cache_read,
+            })
+            .collect()
+    }
+
     /// Reads what the record of the request's session got since the last
     /// read.
     pub fn read(&mut self, request: &RecordRequest<'_>) -> RecordRead {

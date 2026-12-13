@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use access_application::common::interfaces::AgentCallStore;
 use agent_application::common::errors::TerminalHostError;
+use agent_application::common::interfaces::Clock;
 use agent_application::common::interfaces::TerminalHost;
-use agent_application::common::models::{PrepareLaunch, PreparedLaunch, StartTerminal};
+use agent_application::common::models::{
+    PrepareLaunch, PreparedLaunch, StartTerminal, StatusHooksRequest,
+};
+use agent_infrastructure::services::{claude_config_folder_in, plan_key_folder};
 use kernel::AgentId;
 use terminal_application::common::errors::TerminalRuntimeError;
 use terminal_application::common::interfaces::TerminalRuntime;
@@ -16,14 +21,18 @@ use terminal_domain::services::{
     first_unsafe_batch_argument, first_unsafe_batch_character, is_batch_script,
 };
 use terminal_domain::value_objects::{OutputKey, TerminalSize};
+use usage_application::common::models::ReasonRecord;
+use usage_domain::NoReading;
 
 use super::hook_sessions::HookSessions;
 use super::person_input::PersonInput;
 use super::sign_in_watch::SignInWatch;
 use super::status_hook_files::{SETTINGS_OPTION, SessionPlace, StatusHookFiles};
+use super::system_clock::SystemClock;
 use super::terminal_events::TerminalEvents;
 use super::terminal_launcher::{LaunchError, PrepareRequest, SpawnRequest, TerminalLauncher};
 use super::typed_input::type_after_first_output;
+use super::usage_service::{ClaudeFolders, UsageKind, UsageService, UsageSessionStart};
 use crate::bootstrap::ServerLog;
 
 /// The size of a terminal until the first client attaches and resizes it.
@@ -52,6 +61,11 @@ pub struct TerminalHostBridge {
     /// Makes and removes the office settings file of each `claude` session
     /// (0024).
     hook_files: StatusHookFiles,
+    /// Told when a session starts, so that its usage is read (0054).
+    usage: UsageService,
+    /// The sessions that were prepared for a `claude` CLI and have not
+    /// started yet; the start tells a `claude` session from another CLI.
+    claude_sessions: Mutex<HashSet<String>>,
 }
 
 /// What an agent session needs to call the office back: the store that
@@ -61,6 +75,8 @@ pub struct AgentCalls {
     pub helper: CallHelper,
     /// The office settings files and secrets of the status hooks (0024).
     pub hook_files: StatusHookFiles,
+    /// The usage service that reads the usage of each session (0054).
+    pub usage: UsageService,
 }
 
 /// How an agent finds the office again from inside its session.
@@ -95,6 +111,8 @@ impl TerminalHostBridge {
             sign_in_watch: None,
             hook_sessions: HookSessions::default(),
             hook_files: agent_calls.hook_files,
+            usage: agent_calls.usage,
+            claude_sessions: Mutex::default(),
         }
     }
 
@@ -150,15 +168,23 @@ impl TerminalHost for TerminalHostBridge {
             })
             .map_err(|error| failed(&error))?;
         let program = prepared.program.to_string_lossy().into_owned();
+        let session_id = request.session_id.to_string();
+        if request.status_hooks != StatusHooksRequest::Unsupported {
+            self.claude_sessions
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(session_id.clone());
+        }
+        let known_config_folders = self.usage.known_plan_folders();
         let hooks = self.hook_files.plan(
             &request.status_hooks,
-            &request.session_id.to_string(),
+            &session_id,
             &program,
             &prepared.environment,
             &SessionPlace {
                 server_binary: Path::new(&self.call_helper.server_binary),
                 working_folder: &request.working_folder,
-                known_config_folders: &[],
+                known_config_folders: &known_config_folders,
             },
         );
         let takes_name_option = request.wants_name_option
@@ -208,11 +234,14 @@ impl TerminalHost for TerminalHostBridge {
             .typed_input
             .as_ref()
             .map(|_| self.events.subscribe());
+        let is_claude = self.take_claude_session(request);
+        let started_at = SystemClock.now();
         let mut hooks = self.activate_hooks(request);
         if let Err(error) = self.add_call_credential(request, &mut hooks.environment) {
             self.hook_files.end(request.agent_id);
             return Err(error);
         }
+        let usage_kind = self.usage_kind(request, is_claude, &hooks);
         self.launcher
             .spawn_prepared(SpawnRequest {
                 agent_id: request.agent_id,
@@ -234,6 +263,12 @@ impl TerminalHost for TerminalHostBridge {
                 }
                 other => failed(&other),
             })?;
+        self.usage.session_started(UsageSessionStart {
+            session_id: request.session_id.to_string(),
+            agent_id: request.agent_id,
+            started_at,
+            kind: usage_kind,
+        });
         if let Some(watch) = &self.sign_in_watch {
             watch.start(
                 request.agent_id,
@@ -276,6 +311,9 @@ struct SpawnHooks {
     environment: Vec<(String, String)>,
     /// The note that the hook state starts with.
     note: Option<String>,
+    /// True when the office settings file was made, so the session has a
+    /// source of usage readings.
+    has_file: bool,
 }
 
 impl TerminalHostBridge {
@@ -299,6 +337,41 @@ impl TerminalHostBridge {
         Ok(())
     }
 
+    /// Whether the session was prepared for a `claude` CLI. A prepare that
+    /// never reaches `start` leaves one session id here until the server
+    /// stops.
+    fn take_claude_session(&self, request: &StartTerminal) -> bool {
+        self.claude_sessions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&request.session_id.to_string())
+    }
+
+    /// What the usage service gets of the session. It is sent only after the
+    /// spawn succeeded, so a failed start leaves no usage row.
+    fn usage_kind(
+        &self,
+        request: &StartTerminal,
+        is_claude: bool,
+        hooks: &SpawnHooks,
+    ) -> UsageKind {
+        let session_id = request.session_id.to_string();
+        let folders = is_claude
+            .then(|| claude_folders(request, &hooks.environment))
+            .flatten();
+        match (hooks.has_file, folders) {
+            (true, Some(folders)) => UsageKind::Counted {
+                folders,
+                context_reason: self.hook_files.status_line_reason(&session_id),
+            },
+            (true, None) => no_source(None, NoReading::RecordUnreadable, None),
+            (false, folders) if is_claude => {
+                no_source(folders, NoReading::NoSettingsFile, hooks.note.clone())
+            }
+            (false, _) => no_source(None, NoReading::CliUnsupported, None),
+        }
+    }
+
     /// Makes the file and the secret right before the spawn. A session whose
     /// file cannot be made runs without the option that names it.
     fn activate_hooks(&self, request: &StartTerminal) -> SpawnHooks {
@@ -306,6 +379,7 @@ impl TerminalHostBridge {
             arguments: request.arguments.clone(),
             environment: request.environment.clone(),
             note: request.hook_note.clone(),
+            has_file: false,
         };
         if !request.has_hook_arguments {
             return hooks;
@@ -314,13 +388,43 @@ impl TerminalHostBridge {
             .hook_files
             .activate(request.agent_id, &request.session_id.to_string())
         {
-            Ok(secret) => hooks.environment.push(secret),
+            Ok(secret) => {
+                hooks.environment.push(secret);
+                hooks.has_file = true;
+            }
             Err(reason) => {
                 remove_settings_arguments(&mut hooks.arguments);
                 hooks.note = Some(reason);
             }
         }
         hooks
+    }
+}
+
+/// The plan folder of a `claude` session and the folder it runs in; `None`
+/// when no configuration folder can be named.
+fn claude_folders(
+    request: &StartTerminal,
+    environment: &[(String, String)],
+) -> Option<ClaudeFolders> {
+    let config_folder = claude_config_folder_in(environment, &request.working_folder)?;
+    Some(ClaudeFolders {
+        plan_folder: plan_key_folder(&config_folder),
+        working_folder: request.working_folder.clone(),
+    })
+}
+
+fn no_source(
+    folders: Option<ClaudeFolders>,
+    reason: NoReading,
+    detail: Option<String>,
+) -> UsageKind {
+    UsageKind::NoSource {
+        folders,
+        reason: ReasonRecord {
+            code: reason,
+            detail,
+        },
     }
 }
 

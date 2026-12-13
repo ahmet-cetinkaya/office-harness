@@ -13,6 +13,7 @@ use super::agent_status_bridge::StatusOrder;
 use super::hook_sessions::HookSessions;
 use super::notification_bridge::NotificationBridge;
 use super::task_session_names::TaskNameChecks;
+use super::usage_service::UsageService;
 use super::wait_tracker::WaitTracker;
 use crate::bootstrap::StorageAlerts;
 use crate::server::{EventHub, HookEventKind, HookReport, HookReportSink};
@@ -52,6 +53,9 @@ pub struct HookStatusBridge {
     /// Compares the session title of a task submit with its name (0052
     /// D11).
     pub name_checks: TaskNameChecks,
+    /// Gets the ids and the stops of main reports, after the status work
+    /// and off the status order (0054 D10).
+    pub usage: UsageService,
 }
 
 impl HookStatusBridge {
@@ -69,10 +73,24 @@ impl HookStatusBridge {
             while let Some(work) = queue.recv().await {
                 let bridge = self.clone();
                 // The store write blocks, so it leaves the async threads.
-                let _ = tokio::task::spawn_blocking(move || bridge.apply(work)).await;
+                let _ = tokio::task::spawn_blocking(move || bridge.handle(work)).await;
             }
         });
         Arc::new(HookWorkQueue(sender))
+    }
+
+    /// Applies the work under the status order, then, with the order
+    /// released, passes a main report to the usage service. The order of the
+    /// consumer puts a report after the start that it belongs to.
+    fn handle(&self, work: HookWork) {
+        let report = match &work {
+            HookWork::Report(report) => Some(report.clone()),
+            HookWork::InputEndsAsk(_) => None,
+        };
+        self.apply(work);
+        if let Some(report) = report {
+            self.usage.report(&report);
+        }
     }
 
     fn apply(&self, work: HookWork) {

@@ -218,6 +218,27 @@ fn a_call_at_the_start_counts_and_a_call_at_the_end_does_not() {
 }
 
 #[test]
+fn the_calls_from_a_time_hold_what_each_counted_so_far() {
+    let scratch = Scratch::new();
+    scratch.write(&fixture("record-basic.jsonl"));
+    let mut records = SessionRecords::new();
+    let read = scratch.read(&mut records);
+
+    let taken = records.calls_from(millis("2026-12-13T09:00:04Z"));
+
+    // msg_B1 is the only call timed at or after that time.
+    assert_eq!(taken.len(), 1);
+    assert_eq!(
+        taken.iter().fold((0, 0), |(counted, cache), change| (
+            counted + change.counted_delta,
+            cache + change.cache_read_delta
+        )),
+        (210, 700)
+    );
+    assert_eq!(total(&read), (380, 1200));
+}
+
+#[test]
 fn helper_lines_in_the_main_record_are_not_counted() {
     let scratch = Scratch::new();
     scratch.write(&fixture("record-sidechain.jsonl"));
