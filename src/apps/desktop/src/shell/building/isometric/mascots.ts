@@ -684,18 +684,52 @@ function fadedPartColorOf(
   return (point) => fade(color(point));
 }
 
+type PartMaker = () => ColoredPart[];
+
+/** The kind whose kind mascot is the general mascot. */
+const GENERAL_KIND: ArtKind = "general";
+
+function kindMascotParts(kind: ArtKind): ColoredPart[] {
+  return [body(MASCOT_COLORS[kind].body), ...featureOf(kind)];
+}
+
+/**
+ * The ways to make the mascot of `kind`, best first: the look the owner chose,
+ * the kind mascot, then the general mascot that every other program shows,
+ * and its own kind mascot last (0051/FR-009).
+ */
+export function partMakersOf(kind: ArtKind): PartMaker[] {
+  const makers = [
+    CHOSEN_MASCOTS[kind]?.parts,
+    () => kindMascotParts(kind),
+    CHOSEN_MASCOTS[GENERAL_KIND]?.parts,
+    () => kindMascotParts(GENERAL_KIND),
+  ];
+  return makers.filter((maker) => maker !== undefined);
+}
+
+/** The parts of the first maker that does not fail; the last failure stands if all fail. */
+function firstMadeParts(makers: readonly PartMaker[]): ColoredPart[] {
+  const [maker, ...fallbacks] = makers;
+  if (fallbacks.length === 0) return maker();
+  try {
+    return maker();
+  } catch {
+    return firstMadeParts(fallbacks);
+  }
+}
+
 /**
  * The mascot of `kind`, standing on the origin with its face at z = 0,
- * with its colors in the vertices; a faded one keeps less of its color.
+ * with its colors in the vertices; a faded one keeps less of its color. A
+ * mascot that cannot be made gives way to the next of `partMakers`.
  */
 export function mascotGeometry(
   kind: ArtKind,
   isFaded: boolean,
+  partMakers: readonly PartMaker[] = partMakersOf(kind),
 ): BufferGeometry {
-  const chosenMascot = CHOSEN_MASCOTS[kind];
-  const parts = chosenMascot
-    ? chosenMascot.parts()
-    : [body(MASCOT_COLORS[kind].body), ...featureOf(kind)];
+  const parts = firstMadeParts(partMakers);
   const fade = isSeeThroughWhenFaded(kind) ? fadedColorOf : washedFadedColorOf;
   const colored = parts.map(({ geometry, color }) => ({
     geometry,

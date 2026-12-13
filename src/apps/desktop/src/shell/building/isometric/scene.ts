@@ -96,6 +96,15 @@ const RGBA_CHANNELS = 4;
 const LIGHT_DIRECTION = new Vector3(-0.163, 1, 0.4);
 const DIRECT_LIGHT_SHARE = 0.708;
 const AMBIENT_LIGHT_SHARE = 0.35;
+/**
+ * How much of its color a surface facing `normal` shows under the lights: the
+ * soft light, plus the direct light by the angle of the face to it.
+ */
+export function shadeOf(normal: Vector3): number {
+  const facing = Math.max(0, normal.dot(LIGHT_DIRECTION.clone().normalize()));
+  return AMBIENT_LIGHT_SHARE + DIRECT_LIGHT_SHARE * facing;
+}
+
 /** A lit surface reflects its color over pi, so a light of pi shows it in full. */
 const FULL_LIGHT = Math.PI;
 
