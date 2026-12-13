@@ -20,7 +20,7 @@ use rusqlite::Connection;
 use support::fake_cli::FakeClis;
 use support::hook_client::HookPoster;
 use support::office_client::{Office, wait_for};
-use usage_application::common::interfaces::{ContextReading, ReadingState, UsageReadings};
+use usage_application::common::interfaces::{ReadingState, UsageReadings};
 use usage_domain::NoReading;
 use usage_infrastructure::record_reader::project_folder_name;
 
@@ -29,7 +29,6 @@ const CLI_SESSION_ID: &str = "0a1b2c3d-0000-4000-8000-000000000001";
 const CALLED_TOKENS: u64 = 77;
 const NO_ACCESS_MODE: u32 = 0o000;
 const FOLDER_MODE: u32 = 0o755;
-const SHARE_PERCENT: u32 = 42;
 
 fn claude_script(records: &Path) -> String {
     let records = records.display();
@@ -256,12 +255,17 @@ async fn a_session_that_fails_to_launch_leaves_no_usage_row() {
     office.serving.stop().await;
 }
 
+// The office adds a status line on Linux alone (OD-14); elsewhere the plan
+// withholds it for the whole session, so a body never sets a share there.
+#[cfg(target_os = "linux")]
 #[tokio::test]
 #[allow(
     clippy::await_holding_lock,
     reason = "the test holds the order on purpose while the body is posted"
 )]
 async fn a_status_line_body_counts_while_the_status_order_is_held() {
+    use usage_application::common::interfaces::ContextReading;
+    const SHARE_PERCENT: u32 = 42;
     let (office, mut client, agent) = open("claude").await;
     client.start(&agent).await;
     let session = wait_for_session(&office, &agent).await;
