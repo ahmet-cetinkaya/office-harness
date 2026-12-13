@@ -61,14 +61,14 @@ impl TemplateRow {
     }
 }
 
-fn corrupt(field: &'static str, text: &str) -> TemplateApplicationError {
+pub(super) fn corrupt(field: &'static str, text: &str) -> TemplateApplicationError {
     TemplateApplicationError::Storage {
         message: format!("stored data is invalid, {field}: {text}"),
         is_disk_failure: false,
     }
 }
 
-fn storage_failure(error: &rusqlite::Error) -> TemplateApplicationError {
+pub(super) fn storage_failure(error: &rusqlite::Error) -> TemplateApplicationError {
     let is_disk_failure = matches!(
         error.sqlite_error_code(),
         Some(
