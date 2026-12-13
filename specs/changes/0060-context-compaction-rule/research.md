@@ -40,7 +40,7 @@ For each CLI kind:
 4. Type the command while a turn runs: record that the delivery conditions of 0012/FR-002 keep the office from typing then (a host test fake also proves it in T7).
 5. For `claude`, read the context share before and after with the 0054 source, and compare it with the share that the CLI's own context view shows, to settle A1.
 
-Decision rule: a CLI kind gets a compaction command in its adapter only when steps 1 and 2 show that the command alone, typed and submitted as the office types, compacts and waits for input again. A CLI kind that cannot be run offline, or whose run fails a step, gets no command (no rule and no Compact now, FR-001), and the result names the step. T1 writes the results into section 5 below and commits them with the adapter change of T5.
+Decision rule: a CLI kind gets a compaction command in its adapter only when steps 1 and 2 show that the command alone, typed and submitted as the office types, compacts and waits for input again. A CLI kind that cannot be run offline, or whose run fails a step, gets no command (no rule and no Compact now, FR-001), and the result names the step. T1 writes the results into section 5 below and commits them in its own task commit; T5 sets the adapter values from them.
 
 ## 5. T1 results
 

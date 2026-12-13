@@ -250,3 +250,5 @@ The person sees when an agent compacts and the results of the recent runs.
 - Q: Should a run end the agent's Needs you item and notify at the next wait, as a directive does? Answer: yes; it is office text and keeps the 0022 rule (PB-5, A6). (decided on the owner's behalf; the owner may overturn it)
 
 ## Deviations
+
+- FR-003, `worked`: the office keeps in memory whether an agent showed `working` since its last compaction. Work shown before a background server restart is not stored, so after a restart a daily time skips with "no work since the last compaction" until the agent works again, even when it worked after its last compaction and before the restart. Within one server run FR-003 holds as written; with no stored run that ended `done` or `sent` and no compaction report, the count starts at the current session (plan OD-15).

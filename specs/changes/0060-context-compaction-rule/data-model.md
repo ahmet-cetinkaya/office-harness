@@ -13,7 +13,7 @@ The module runs its own migrations on the ledger `compaction_schema_version`, li
 | `agent_id` | TEXT PRIMARY KEY | The agent (no foreign key across modules; the host removes the row with the agent). |
 | `share_level` | INTEGER NULL | `CHECK (share_level BETWEEN 50 AND 95)`; null means no share level. |
 | `daily_minute` | INTEGER NULL | Minutes after local midnight, `CHECK (daily_minute BETWEEN 0 AND 1439)`; null means no daily time. |
-| `share_blocked` | TEXT NULL | The 0054/FR-002 reason that the latest session of the agent showed for "no reading", or null. Written by readings (section 3), read by FR-001. |
+| `share_blocked` | TEXT NULL | The 0054/FR-002 reason that the latest session of the agent showed for "no reading", or null. Written in the round and at a session start from `session_usage` (section 3, PLAN D5a), never on the usage worker; read by FR-001. |
 | `updated_at` | INTEGER | Unix milliseconds of the last change. |
 
 A row with both `share_level` and `daily_minute` null is the rule off (edge row "neither"). A row may exist for an agent whose rule is off, to keep `share_blocked`.
@@ -28,13 +28,13 @@ A row with both `share_level` and `daily_minute` null is the rule off (edge row 
 | `actor` | TEXT NOT NULL | `office` for a rule run, `user` for Compact now. |
 | `level` | INTEGER NULL | The share level of the rule when a share-level run was asked; the re-check compares with it. |
 | `session_run` | TEXT NULL | The run id of the agent's session when the run was asked (D11); `share_after` and the session-end rules use it. |
-| `share_before` | INTEGER NULL | The reading that made the level due (share level), or the latest reading of the current session when the run was asked for (other triggers), or null. |
+| `share_before` | INTEGER NULL | Rounded down to a whole percent (PLAN OD-19). The reading that made the level due (share level), or the latest reading of the current session when the run was asked for (other triggers), or null. |
 | `asked_at` | INTEGER NOT NULL | Unix milliseconds. |
 | `submitted_at` | INTEGER NULL | Set when 0012/FR-003 pressed Enter. |
 | `session_reports` | INTEGER NULL | 1 or 0: whether the session sent compaction reports at the submit (FR-005). Null before the submit. |
 | `result` | TEXT NULL | `done`, `sent`, `failed`, `unsubmitted`, `withdrawn`, or `skipped`; null while the run waits or runs. |
 | `reason` | TEXT NULL | Required for every result other than `done` and `sent` (`CHECK`). |
-| `share_after` | INTEGER NULL | The first reading of the same session after the end, when one arrives. |
+| `share_after` | INTEGER NULL | Rounded down to a whole percent. The first reading of the same session after the end, when one arrives. |
 | `ended_at` | INTEGER NULL | Unix milliseconds of the result. |
 
 No text of the CLI, the person, or the session is stored: the reasons are the fixed texts of contracts section 4 with a hold reason or an agent name at most. Both tables' TEXT columns are classified in `agent_secrets_redaction.rs` as office-derived.
@@ -49,7 +49,7 @@ The state lives in memory in the compaction service, because each start of a ses
 |---|---|---|
 | `Armed` | none | A reading at or above the level makes it due. |
 | `Due` | `since` (when it became due), `reading` (the share that made it due), `may_ask` (bool), `held` (bool: a hold or pause covered it while due) | A run is to be asked for. |
-| `Waits` | `last_result` (the run result or "compaction" for a report) | A compaction ended while due or waiting; the first reading below the level arms it. |
+| `Waits` | `last_result` (the run result, or `reported` for a compaction ended report) | A compaction ended while due or waiting; the first reading below the level arms it. |
 
 Transitions (FR-002), checked in this order for each input:
 
@@ -61,18 +61,20 @@ Transitions (FR-002), checked in this order for each input:
 | Compaction ended report, or a run of any trigger ends `done`, `sent`, `failed`, or `skipped` with "already compacted" | `Due`, `Waits` | `Waits { last_result }` |
 | A share-level run ends `withdrawn`, `unsubmitted`, or `skipped` for another reason | `Due` | `Due { may_ask: false }` (stays due) |
 | The agent makes a prompted change to `waiting for input` after the last run of the level ended, and no office text is pending (PLAN D11a) | `Due` | `Due { may_ask: true }` |
-| A hold or pause covers the agent | `Due` | `Due { held: true }` |
-| No hold or pause covers the agent any more and `held` | `Due` | `Due { may_ask: true, held: false }` |
+| `HoldFacts::rule_run_delay` is `Some` (a hold or pause covers the agent) | `Due` | `Due { held: true }` |
+| `rule_run_delay` is `None` again and `held` | `Due` | `Due { may_ask: true, held: false }` |
 
-Asking (each round, PLAN D6): WHEN the state is `Due` with `may_ask`, no run of the agent is open, the agent's status is `waiting for input`, no office text is pending, and no office hold, agent hold, or pause covers it, the service asks for one share-level run and sets `may_ask` to false. A reading from another session than the current one is ignored.
+Asking (each round, PLAN D6): WHEN the state is `Due` with `may_ask`, no run of the agent is open, the agent's status is `waiting for input`, no office text is pending, `session_usage(agent).context` is a share (PLAN OD-18), and `HoldFacts::rule_run_delay` is `None` (no office hold, agent hold, or pause covers it, PLAN D4), the service asks for one share-level run and sets `may_ask` to false. A reading from another session than the current one is dropped at the drain (PLAN D5a). A reading is compared with the level unrounded (PLAN OD-19).
 
-## 3. Readings (from 0054)
+## 3. Readings (from 0054, PLAN D5a)
+
+The listener only keeps the latest share note per agent and session; the round drains the notes and reads `session_usage(agent).context`.
 
 | Reading | Effect |
 |---|---|
-| A share in percent with its session | The state machine above; also `share_after` of the last ended run whose `session_run` is that session, when it has none. |
-| No reading with a 0054/FR-002 reason | `share_blocked` is set to the reason; the share level becomes `NotOffered` until a share arrives. |
-| No reading with another reason (no reading yet, unknown form, record check) | No state change; the level asks for nothing while no share arrives (edge row "reading stops"). |
+| A share `p` (`f64`) of the current session | The state machine above, compared unrounded; also `share_after` (rounded down) of the last ended run whose `session_run` is the agent's current run, when it has none. |
+| `context: None` with a 0054/FR-002 code | `share_blocked` is set to the code (written only when it changes); the share level becomes `NotOffered` until a share arrives. |
+| `context: None` with another code (no reading yet, unknown form, record check) | No state change: the level keeps `may_ask` and `held` and asks for nothing until a share arrives, because asking requires a share (edge row "reading stops", PLAN OD-18). A run end still moves a due level to `Waits`. |
 | A share after `share_blocked` | `share_blocked` is cleared, the state goes from `NotOffered` to `Armed`, and the same reading is then applied to `Armed`. |
 
 ## 4. Run lifecycle
@@ -93,4 +95,4 @@ At most one run per agent is open (asked, waiting, or submitted) at any time (FR
 
 ## 5. Worked-since flag (daily time, FR-003)
 
-Per agent, in memory: `worked` starts false at a server start and at the first session of an agent with no compaction since the server started (PLAN OD-15), keeps its value across later sessions, is true at each status change to `working`, and false again at a compaction ended report or at a run end `done` or `sent`. The run's own `working` comes before its end, so the end clears it. A daily-time run with `worked` false is `skipped` with "no work since the last compaction".
+Per agent, in memory (PLAN OD-15): `worked` starts false at a server start; at each session start (a 0052 task session open or reopen included) it becomes false when the agent has no stored run that ended `done` or `sent` and no compaction ended report was seen since the server started, and otherwise keeps its value; is true at each status change to `working`, and false again at a compaction ended report or at a run end `done` or `sent`. The run's own `working` comes before its end, so the end clears it. A daily-time run with `worked` false is `skipped` with "no work since the last compaction".
