@@ -205,6 +205,17 @@ impl FakeClis {
         );
     }
 
+    /// Adds an executable `name` that runs `script` and nothing else: it has
+    /// no answer of its own to `--version` or to a sign-in status command, so
+    /// a test decides what the program does for them.
+    #[cfg(unix)]
+    pub fn add_raw(&self, name: &str, script: &str) {
+        write_executable(
+            &self.tool_folder.join(name),
+            &format!("#!/bin/sh\n{SCRIPT_PATH}\n{script}\n"),
+        );
+    }
+
     /// Adds the batch file `name.cmd` that runs `body` with `cmd.exe`. The
     /// lookup finds it by `name`, as it finds an npm shim.
     #[cfg(windows)]

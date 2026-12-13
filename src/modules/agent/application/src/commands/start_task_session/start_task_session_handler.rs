@@ -254,6 +254,9 @@ impl StartTaskSessionHandler {
             cli_session_id: &cli_session_id,
         };
         let prepared = self.services.launcher.prepare_replacing(agent, &kind)?;
+        if let Some(reason) = prepared.cannot_continue_reason() {
+            return self.cannot_reopen(&mut task_session, request, reason);
+        }
         if let Presence::Missing(reason) = self.presence_of(agent, &prepared, &cli_session_id)? {
             return self.cannot_reopen(&mut task_session, request, &reason);
         }

@@ -203,7 +203,7 @@ fn an_answer_checked_ahead_is_used_without_a_second_run() {
     not_signed_in(&office);
     let launcher = office.launcher();
 
-    let scope = launcher.check_sign_in_ahead(agent.id).expect("checked");
+    let scope = launcher.check_starts_ahead(agent.id).expect("checked");
     office.status_commands.answer_with(StatusRunResult::Ended {
         exit_code: Some(0),
         output: String::new(),
@@ -222,7 +222,7 @@ fn an_agent_that_changed_after_the_check_ahead_starts_with_a_note() {
     not_signed_in(&office);
     let scope = office
         .launcher()
-        .check_sign_in_ahead(agent.id)
+        .check_starts_ahead(agent.id)
         .expect("checked");
     save_additions(&office, agent.id, Vec::new(), &[("OTHER", "value")]);
 

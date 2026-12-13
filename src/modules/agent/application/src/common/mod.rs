@@ -3,6 +3,8 @@
 pub mod action_journal;
 pub mod actor_scope;
 pub mod additions_input;
+pub mod cli_version_gate;
+pub mod cli_version_probe;
 pub mod command_line;
 pub mod continuation;
 pub mod errors;
@@ -16,4 +18,5 @@ pub mod session_process_recorder;
 pub mod sign_in_check;
 pub mod sign_in_checker;
 pub mod sign_in_scope;
+pub mod start_checks_scope;
 pub mod worktree_link;

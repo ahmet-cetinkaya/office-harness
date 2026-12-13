@@ -15,7 +15,9 @@ use crate::common::interfaces::{
 use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
 use crate::common::session_ender::SessionEnder;
-use crate::common::session_launcher::{LaunchKind, PreparedStart, SessionLauncher, StartOutcome};
+use crate::common::session_launcher::{
+    LaunchKind, PreparedStart, SessionLauncher, StartOutcome, cannot_continue,
+};
 
 /// Starts the CLI so that it continues a previous session
 /// (`session.continue`, FR-025). The new session records which one it
@@ -90,6 +92,9 @@ impl ContinueSessionHandler {
             cli_session_id,
         };
         let prepared = self.launcher.prepare_replacing(&agent, &kind)?;
+        if let Some(reason) = prepared.cannot_continue_reason() {
+            return Err(cannot_continue(reason));
+        }
         let mut task_session = self.task_session_of(session)?;
         if let Some(task_session) = task_session.as_mut() {
             self.require_in_cli(&agent, &prepared, cli_session_id, task_session)?;

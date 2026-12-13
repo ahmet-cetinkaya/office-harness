@@ -11,6 +11,7 @@ use agent_domain::value_objects::{
     AgentWorktree, ExitResult, OfficeAdditions, SessionId, SessionName, TaskSessionId,
 };
 
+use crate::common::cli_version_gate::{CliVersionGate, VersionDecision};
 use crate::common::command_line::split_command;
 use crate::common::continuation::{SessionOrigin, adapter_of};
 use crate::common::errors::{ApplicationError, PortError, TerminalHostError};
@@ -27,7 +28,8 @@ use crate::common::models::{
 use crate::common::session_key::session_key_of;
 use crate::common::session_process_recorder::SessionProcessRecorder;
 use crate::common::sign_in_checker::{SignInChecker, environment_pairs};
-use crate::common::sign_in_scope::{SignInDecision, SignInScope};
+use crate::common::sign_in_scope::SignInDecision;
+use crate::common::start_checks_scope::StartChecksScope;
 use crate::common::worktree_link::is_linked_worktree;
 
 /// What a start was asked to do.
@@ -86,6 +88,7 @@ pub struct SessionLauncher {
     processes: SessionProcessRecorder,
     session_keys: Arc<dyn SessionKeys>,
     sign_in: SignInChecker,
+    version_gate: CliVersionGate,
     /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
 }
@@ -168,15 +171,29 @@ impl PreparedStart {
     pub fn has_hook_arguments(&self) -> bool {
         matches!(&self.readiness, Readiness::Ready(prepared) if !prepared.launch.hook_arguments.is_empty())
     }
+
+    /// Why the start cannot continue the session: the version check sent it
+    /// to the general adapter, which cannot continue one (0053 D3). Nothing
+    /// runs for such a start; the caller refuses it or starts a new session.
+    #[must_use]
+    pub fn cannot_continue_reason(&self) -> Option<&str> {
+        match &self.readiness {
+            Readiness::CannotContinue(reason) => Some(reason),
+            _ => None,
+        }
+    }
 }
 
 enum Readiness {
-    Ready(Prepared),
+    Ready(Box<Prepared>),
     /// The program cannot start: the start stores a session that never ran.
     NotStartable(String),
     /// The CLI is not signed in (0019/FR-002): as `NotStartable`, and a
     /// request that would replace a running session is refused instead.
     NotSignedIn(String),
+    /// The CLI fell back to the general adapter, which cannot continue the
+    /// session (0053 D3): nothing starts.
+    CannotContinue(String),
 }
 
 struct Prepared {
@@ -186,6 +203,9 @@ struct Prepared {
     adapter: Arc<dyn CliAdapter>,
     /// The command line carries the session name (0052 D11).
     named_at_start: bool,
+    /// Why the start runs as a general command, which the details show as
+    /// the status reason (0053 D3).
+    general_reason: Option<String>,
 }
 
 impl SessionLauncher {
@@ -204,8 +224,12 @@ impl SessionLauncher {
             sessions,
             sign_in: SignInChecker::new(
                 Arc::clone(&services.adapters),
-                services.status_commands,
+                Arc::clone(&services.status_commands),
                 services.sign_in_timeout,
+            ),
+            version_gate: CliVersionGate::new(
+                Arc::clone(&services.adapters),
+                services.status_commands,
             ),
             terminals: services.terminals,
             adapters: services.adapters,
@@ -226,24 +250,28 @@ impl SessionLauncher {
         SessionOrigin::current(&*self.projects, agent)
     }
 
-    /// Runs the sign-in check of the agent that a start request names,
-    /// before the request takes its turn in the status order, so nothing
-    /// waits for the status command (0019/FR-009, D13). `None` when no check
-    /// runs or the agent cannot be read; the start then checks in place.
+    /// Runs the sign-in and version checks of the agent that a start request
+    /// names, before the request takes its turn in the status order, so
+    /// nothing waits for them (0019/FR-009, D13; 0053 D3). `None` when no
+    /// check runs or the agent cannot be read; the start then checks in
+    /// place.
     #[must_use]
-    pub fn check_sign_in_ahead(&self, agent_id: kernel::AgentId) -> Option<SignInScope> {
+    pub fn check_starts_ahead(&self, agent_id: kernel::AgentId) -> Option<StartChecksScope> {
         let agent = require_agent(&*self.agents, agent_id).ok()?;
         let folder = self.existing_working_folder(&agent).ok()?;
         let additions = self.used_additions(&agent, &LaunchKind::NewTask).ok()?;
-        self.sign_in.check_ahead(&agent, &folder, &additions)
+        StartChecksScope::of(
+            self.sign_in.check_ahead(&agent, &folder, &additions),
+            self.version_gate.check_ahead(&agent, &folder, &additions),
+        )
     }
 
-    /// As [`Self::check_sign_in_ahead`], for the agent of a session that a
+    /// As [`Self::check_starts_ahead`], for the agent of a session that a
     /// continue names.
     #[must_use]
-    pub fn check_sign_in_ahead_of_session(&self, session_id: SessionId) -> Option<SignInScope> {
+    pub fn check_starts_ahead_of_session(&self, session_id: SessionId) -> Option<StartChecksScope> {
         let session = self.sessions.find(session_id).ok()??;
-        self.check_sign_in_ahead(session.agent_id)
+        self.check_starts_ahead(session.agent_id)
     }
 
     /// Checks everything that can refuse the start, and builds the command,
@@ -270,13 +298,10 @@ impl SessionLauncher {
             .decision_for_start(agent, &folder, &additions)?;
         let (readiness, sign_in_note) = match decision {
             SignInDecision::Refused(reason) => (Readiness::NotSignedIn(reason), None),
-            SignInDecision::GoOn(note) => {
-                match self.build_launch(agent, &folder, &additions, session_id, kind) {
-                    Ok(prepared) => (Readiness::Ready(prepared), note),
-                    Err(PrepareError::NotStartable(text)) => (Readiness::NotStartable(text), note),
-                    Err(PrepareError::Refused(error)) => return Err(error),
-                }
-            }
+            SignInDecision::GoOn(note) => (
+                self.readiness_after_version_check(agent, &folder, &additions, session_id, kind)?,
+                note,
+            ),
         };
         Ok(PreparedStart {
             session_id,
@@ -333,6 +358,9 @@ impl SessionLauncher {
         kind: &LaunchKind<'_>,
         prepared: PreparedStart,
     ) -> Result<StartOutcome, ApplicationError> {
+        if let Some(reason) = prepared.cannot_continue_reason() {
+            return Err(cannot_continue(reason));
+        }
         agent.apply(StatusEvent::Start).map_err(|_| {
             ApplicationError::Conflict(format!("agent {} is already running", agent.name))
         })?;
@@ -348,7 +376,8 @@ impl SessionLauncher {
             ..
         } = prepared;
         let launch = match readiness {
-            Readiness::Ready(launch) => launch,
+            Readiness::Ready(launch) => *launch,
+            Readiness::CannotContinue(reason) => return Err(cannot_continue(&reason)),
             Readiness::NotStartable(text) | Readiness::NotSignedIn(text) => {
                 let session = begin_session(agent, session_id, None, kind, additions, self.now())
                     .with_origin(origin.program, origin.folder);
@@ -397,6 +426,9 @@ impl SessionLauncher {
         }
         let mut fresh = require_agent(&*self.agents, agent.id)?;
         let retried = self.prepare(&fresh, kind)?;
+        if let Some(reason) = retried.cannot_continue_reason() {
+            return Err(cannot_continue(reason));
+        }
         if let LaunchKind::Continue { from, .. } = kind
             && !retried.origin.allows(from)
         {
@@ -418,6 +450,35 @@ impl SessionLauncher {
             .update_status_at_version(agent.id, agent.status, version)?)
     }
 
+    /// The readiness of a start whose sign-in check let it go on. A CLI
+    /// that is too old, gives no version, or does not answer runs with the
+    /// general adapter, and cannot continue a session, so a continue gets no
+    /// launch and the reason that says so (0053 D3).
+    fn readiness_after_version_check(
+        &self,
+        agent: &Agent,
+        folder: &Path,
+        additions: &OfficeAdditions,
+        session_id: SessionId,
+        kind: &LaunchKind<'_>,
+    ) -> Result<Readiness, ApplicationError> {
+        let general_reason = match self
+            .version_gate
+            .decision_for_start(agent, folder, additions)?
+        {
+            VersionDecision::Supported => None,
+            VersionDecision::General(reason) => Some(reason),
+        };
+        if let (Some(reason), LaunchKind::Continue { .. }) = (&general_reason, kind) {
+            return Ok(Readiness::CannotContinue(reason.clone()));
+        }
+        match self.build_launch(agent, folder, additions, session_id, kind, general_reason) {
+            Ok(prepared) => Ok(Readiness::Ready(Box::new(prepared))),
+            Err(PrepareError::NotStartable(text)) => Ok(Readiness::NotStartable(text)),
+            Err(PrepareError::Refused(error)) => Err(error),
+        }
+    }
+
     fn build_launch(
         &self,
         agent: &Agent,
@@ -425,10 +486,15 @@ impl SessionLauncher {
         additions: &OfficeAdditions,
         session_id: SessionId,
         kind: &LaunchKind<'_>,
+        general_reason: Option<String>,
     ) -> Result<Prepared, PrepareError> {
         let (program, fixed_arguments) =
             split_command(&agent.command).map_err(PrepareError::Refused)?;
-        let adapter = adapter_of(&*self.adapters, &agent.command).map_err(PrepareError::Refused)?;
+        let adapter = if general_reason.is_some() {
+            self.adapters.general()
+        } else {
+            adapter_of(&*self.adapters, &agent.command).map_err(PrepareError::Refused)?
+        };
         let name = name_at_start(&*adapter, kind);
         let mut launch = self
             .terminals
@@ -480,6 +546,7 @@ impl SessionLauncher {
             launch,
             command,
             adapter,
+            general_reason,
         })
     }
 
@@ -532,7 +599,10 @@ impl SessionLauncher {
             environment: prepared.launch.environment.clone(),
             typed_input: prepared.command.typed_input.clone(),
             has_hook_arguments: !prepared.launch.hook_arguments.is_empty(),
-            hook_note: prepared.launch.hook_note.clone(),
+            hook_note: prepared
+                .general_reason
+                .clone()
+                .or_else(|| prepared.launch.hook_note.clone()),
             sign_in: prepared.adapter.sign_in(),
         });
         if let Err(error) = started {
@@ -856,6 +926,13 @@ fn require_linked_worktree(worktree: &AgentWorktree) -> Result<(), ApplicationEr
     )))
 }
 
+/// The refusal of a continue that the version check turned into a general
+/// start (0053 D3).
+#[must_use]
+pub fn cannot_continue(reason: &str) -> ApplicationError {
+    ApplicationError::Refused(format!("{CANNOT_CONTINUE_PREFIX}{reason}"))
+}
+
 fn definition_moved(agent: &Agent) -> ApplicationError {
     ApplicationError::Conflict(format!(
         "the definition of agent {} changed during the start",
@@ -881,6 +958,10 @@ const OWN_SETTINGS_OPTION_NOTE: &str =
 /// characters of a folder name safely).
 pub(crate) const HOOKS_REFUSED_NOTE: &str =
     "the settings file path of the office cannot be passed to this command safely";
+
+/// The text that the refusal of a continue starts with when the CLI fell
+/// back to the general adapter.
+const CANNOT_CONTINUE_PREFIX: &str = "cannot be continued: ";
 
 const SETTINGS_OPTION: &str = "--settings";
 

@@ -40,9 +40,9 @@ use crate::common::interfaces::{
     WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
 };
 use crate::common::models::{
-    AgentActionEntry, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionCommand,
-    SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal, StatusCommand, StatusRun,
-    StatusRunResult, StoredProcess, TrackedSession, TrackingRequest,
+    AgentActionEntry, CliVersion, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
+    SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal,
+    StatusCommand, StatusRun, StatusRunResult, StoredProcess, TrackedSession, TrackingRequest,
 };
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -506,7 +506,8 @@ impl FailureReporter for IgnoredFailures {
 
 /// Adapters that build recognizable command lines. A program named `generic`
 /// cannot continue, a program named `tracked` learns its id after the
-/// start, as `codex` does, and a program named `signin` has a sign-in
+/// start, as `codex` does, a program named `versioned` needs version 1.6.1
+/// and falls back to the general adapter below it, and a program named `signin` has a sign-in
 /// status command and sign-in screen words (0019).
 pub struct FakeAdapters;
 
@@ -521,6 +522,9 @@ pub const FAKE_SIGN_IN: SignIn = SignIn {
     screen_words: &["please sign in"],
 };
 
+/// The minimum version of the program named `versioned`.
+pub const FAKE_MINIMUM_VERSION: CliVersion = CliVersion::new(1, 6, 1);
+
 /// The longest session name of the program named `named`.
 pub const FAKE_NAME_LIMIT: usize = 200;
 
@@ -534,6 +538,10 @@ struct FakeAdapter {
     /// first submit).
     is_untracked: bool,
     sign_in: SignIn,
+    /// The program named `versioned` has a minimum version.
+    minimum_version: Option<CliVersion>,
+    /// The adapter of `CliAdapters::general`: it starts with no session id.
+    is_general: bool,
 }
 
 struct ImmediateTracking {
@@ -583,7 +591,7 @@ impl CliAdapter for FakeAdapter {
     }
 
     fn new_session(&self, plan: &SessionPlan<'_>) -> SessionCommand {
-        if self.tracked_id.is_some() || self.is_untracked {
+        if self.tracked_id.is_some() || self.is_untracked || self.is_general {
             return command_line(plan, &[], true);
         }
         let mut command = command_line(plan, &["--session-id", plan.proposed_cli_session_id], true);
@@ -622,6 +630,10 @@ impl CliAdapter for FakeAdapter {
     fn session_naming(&self) -> SessionNaming {
         self.naming
     }
+
+    fn minimum_version(&self) -> Option<CliVersion> {
+        self.minimum_version
+    }
 }
 
 /// A status command runner that runs nothing: it keeps each run and gives
@@ -629,6 +641,8 @@ impl CliAdapter for FakeAdapter {
 pub struct FakeStatusCommands {
     runs: Mutex<Vec<StatusRun>>,
     result: Mutex<StatusRunResult>,
+    /// The answer to a run of `--version`, version 1.9.1 by default.
+    version_result: Mutex<StatusRunResult>,
 }
 
 impl Default for FakeStatusCommands {
@@ -639,11 +653,20 @@ impl Default for FakeStatusCommands {
                 exit_code: Some(0),
                 output: String::new(),
             }),
+            version_result: Mutex::new(StatusRunResult::Ended {
+                exit_code: Some(0),
+                output: "1.9.1\n".to_owned(),
+            }),
         }
     }
 }
 
 impl FakeStatusCommands {
+    /// The answer to the version check of every later start.
+    pub fn answer_version_with(&self, result: StatusRunResult) {
+        *locked(&self.version_result) = result;
+    }
+
     #[must_use]
     pub fn runs(&self) -> Vec<StatusRun> {
         locked(&self.runs).clone()
@@ -657,7 +680,13 @@ impl FakeStatusCommands {
 impl StatusCommandRunner for FakeStatusCommands {
     fn run(&self, run: &StatusRun) -> StatusRunResult {
         locked(&self.runs).push(run.clone());
-        locked(&self.result).clone()
+        let is_version_check = run.arguments == ["--version"];
+        let answer = if is_version_check {
+            &self.version_result
+        } else {
+            &self.result
+        };
+        locked(answer).clone()
     }
 }
 
@@ -680,6 +709,21 @@ impl CliAdapters for FakeAdapters {
             } else {
                 SignIn::default()
             },
+            minimum_version: (program == "versioned").then_some(FAKE_MINIMUM_VERSION),
+            is_general: false,
+        })
+    }
+
+    fn general(&self) -> Arc<dyn CliAdapter> {
+        Arc::new(FakeAdapter {
+            supports_continue: false,
+            naming: SessionNaming::OfficeOnly,
+            tracked_id: None,
+            is_tracked_at_first_submit: false,
+            is_untracked: false,
+            sign_in: SignIn::default(),
+            minimum_version: None,
+            is_general: true,
         })
     }
 }

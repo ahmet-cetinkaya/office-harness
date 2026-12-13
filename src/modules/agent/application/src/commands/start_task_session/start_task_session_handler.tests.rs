@@ -10,7 +10,7 @@ use tempfile::TempDir;
 use super::*;
 use crate::commands::resume_agent::{ResumeAgentHandler, ResumeOutcome};
 use crate::common::interfaces::TaskStore;
-use crate::common::models::AgentActionEntry;
+use crate::common::models::{AgentActionEntry, StatusRunResult};
 use crate::test_support::{FAKE_NAME_LIMIT, FakeAdapters, Office};
 
 const TASK_ID: &str = "T-1";
@@ -60,7 +60,11 @@ impl Setup {
     /// A sender and a target whose command starts `program`; the target
     /// works in its first run.
     fn new(program: &str) -> Self {
-        let office = Office::new();
+        Self::on(Office::new(), program)
+    }
+
+    /// As `new`, on an office that the test set up first.
+    fn on(office: Office, program: &str) -> Self {
         let sender = office.add_agent("Lead", "claude", &folder(), AgentStatus::Stopped);
         let target = office.add_agent("Ana", program, &folder(), AgentStatus::Stopped);
         office.start_agent().handle(target.id).expect("start");
@@ -446,6 +450,34 @@ fn a_task_session_that_the_cli_lost_cannot_be_reopened_and_a_new_one_opens() {
     assert_eq!(recorded_for, vec![setup.sender.id, setup.target.id]);
     assert_eq!(entries[0].failure.as_deref(), Some(LOST_REASON));
     assert!(detail_of(&entries[0]).contains("cannot be reopened"));
+}
+
+#[test]
+fn a_task_session_of_a_cli_that_fell_back_to_a_general_command_cannot_be_reopened() {
+    let setup = Setup::new("versioned");
+    let first = setup.open(&setup.request());
+    setup.mark_submitted(&first.task_session);
+    setup.end_run();
+    setup
+        .office
+        .status_commands
+        .answer_version_with(StatusRunResult::Ended {
+            exit_code: Some(0),
+            output: "1.6.0".to_owned(),
+        });
+
+    let opened = setup.open(&setup.request());
+
+    assert_eq!(opened.opened_in, OpenedIn::NewRun);
+    assert!(!setup.task_session(first.task_session.id).can_reopen);
+    let entries = setup.entries_of(AgentAction::TaskSessionReopened);
+    assert!(detail_of(&entries[0]).contains("cannot be reopened"));
+    assert_eq!(
+        entries[0].failure.as_deref(),
+        Some("versioned 1.6.0 is older than 1.6.1, so it runs as a general command")
+    );
+    let started = setup.started_arguments().pop().expect("a start");
+    assert!(!started.contains(&"--session-id".to_owned()));
 }
 
 #[test]

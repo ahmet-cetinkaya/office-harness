@@ -167,9 +167,10 @@ impl TaskSessionOpener for TaskSessionOpenerBridge {
         let Some(delivery_id) = TaskDeliveryId::from_uuid_text(request.delivery_id) else {
             return Opening::Refused(format!("unknown task delivery {}", request.delivery_id));
         };
-        // Before the status order, as a request does (0019 D13): the status
-        // command may take seconds, and the order holds every agent's status.
-        let _sign_in = self.handler.launcher().check_sign_in_ahead(request.target);
+        // Before the status order, as a request does (0019 D13): a status
+        // command or a version check may take seconds, and the order holds
+        // every agent's status.
+        let _checks = self.handler.launcher().check_starts_ahead(request.target);
         let _turn = self
             .services
             .status_order

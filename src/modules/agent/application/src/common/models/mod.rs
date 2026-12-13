@@ -2,6 +2,7 @@
 
 mod additions_view;
 mod agent_action;
+mod cli_version;
 mod file_view;
 mod session_command;
 mod session_line;
@@ -12,6 +13,7 @@ mod start_terminal;
 
 pub use additions_view::AdditionsView;
 pub use agent_action::{AgentAction, AgentActionEntry, AnswerEvent, entries_lost_detail};
+pub use cli_version::CliVersion;
 pub use file_view::{
     BaseKind, BranchComparison, CappedCount, ChangeKind, ChangeList, ChangedFile, CommitDetail,
     CommitPage, CommitSummary, Compared, ComparedTip, ContentState, DiffState, EntryKind,

@@ -29,6 +29,13 @@ pub struct ResumeOutcome {
     pub reason: Option<String>,
 }
 
+/// What a continue of the last session came to.
+enum Continued {
+    Started(Box<StartOutcome>),
+    /// The start could not continue; the text is why.
+    Refused(String),
+}
+
 /// Which request a continue or new session answers. It only picks the action
 /// of the record: a resume records `continue` or `start`, a wake records `wake`.
 #[derive(Clone, Copy)]
@@ -127,12 +134,14 @@ impl ResumeAgentHandler {
                     from,
                     cli_session_id,
                 };
-                let start = self.launch_and_record(agent.id, &kind, flow.action_of(true), None)?;
-                Ok(ResumeOutcome {
-                    start,
-                    continued: true,
-                    reason: None,
-                })
+                match self.continue_and_record(agent.id, &kind, flow.action_of(true))? {
+                    Continued::Started(start) => Ok(ResumeOutcome {
+                        start: *start,
+                        continued: true,
+                        reason: None,
+                    }),
+                    Continued::Refused(reason) => self.start_new_session(agent.id, reason, flow),
+                }
             }
             Err(reason) => self.start_new_session(agent.id, reason, flow),
         }
@@ -185,6 +194,29 @@ impl ResumeAgentHandler {
             continued: false,
             reason: Some(reason),
         })
+    }
+
+    /// Continues and writes the action record as `launch_and_record` does,
+    /// unless the version check sent the start to the general adapter, which
+    /// cannot continue: nothing starts and nothing is recorded, and the
+    /// reason goes to the new session that the caller starts (0053 D3).
+    fn continue_and_record(
+        &self,
+        agent_id: AgentId,
+        kind: &LaunchKind<'_>,
+        action: AgentAction,
+    ) -> Result<Continued, ApplicationError> {
+        let mut agent = require_agent(&*self.agents, agent_id)?;
+        let prepared = self.launcher.prepare(&agent, kind);
+        if let Ok(prepared) = &prepared
+            && let Some(reason) = prepared.cannot_continue_reason()
+        {
+            return Ok(Continued::Refused(reason.to_owned()));
+        }
+        let outcome = prepared.and_then(|prepared| self.launcher.start(&mut agent, kind, prepared));
+        self.journal
+            .record_start(agent_id, action, &outcome, None)?;
+        outcome.map(|started| Continued::Started(Box::new(started)))
     }
 
     /// Launches and writes the action record with the failure of the start,

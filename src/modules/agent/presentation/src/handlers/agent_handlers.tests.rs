@@ -517,6 +517,10 @@ impl CliAdapters for FakeAdapters {
     fn for_program(&self, _program: &str) -> Arc<dyn CliAdapter> {
         never_called()
     }
+
+    fn general(&self) -> Arc<dyn CliAdapter> {
+        never_called()
+    }
 }
 
 #[derive(Default)]
