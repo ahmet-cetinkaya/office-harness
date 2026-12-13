@@ -6,12 +6,16 @@
 // action that creates an agent.
 
 import { expect, test } from "@playwright/test";
-import { agentId, company, deskOf } from "./support/building-fixtures";
+import {
+  agentId,
+  company,
+  deskOf,
+  openFlatWindow,
+} from "./support/building-fixtures";
 import {
   agent,
   expectNoViolations,
   officeScene,
-  openWindow,
 } from "./support/window-fixtures";
 
 const HEADER_ROW_MAX_HEIGHT = 48;
@@ -24,7 +28,7 @@ test("the header is one row with the project choice and the search, both still n
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openWindow(page, OFFICE);
+  await openFlatWindow(page, OFFICE);
   const heading = page.getByRole("heading", { name: "Office building" });
   const project = page.getByLabel("Project", { exact: true });
   const search = page.getByLabel("Search agents");
@@ -42,7 +46,7 @@ test("each floor draws its wall with windows, and each desk its desk and a chara
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openWindow(page, OFFICE);
+  await openFlatWindow(page, OFFICE);
   const scene = officeScene(page);
 
   await expect(scene.locator("[data-wall]").first()).toBeVisible();
@@ -57,7 +61,7 @@ test("the CEO floor stays at the top of the scroll area while the other floors s
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await openWindow(page, OFFICE);
+  await openFlatWindow(page, OFFICE);
   const area = page.locator("[data-scroll-area]");
   const ceoFloor = page.locator("[data-floor='ceo']");
 
@@ -77,7 +81,7 @@ test("the CEO floor stays at the top of the scroll area while the other floors s
 test("an empty office offers New agent, and its CEO office is not a button", async ({
   page,
 }) => {
-  await openWindow(page, { agents: [] });
+  await openFlatWindow(page, { agents: [] });
   const scene = officeScene(page);
 
   await expect(scene.getByText("The office has no agents yet.")).toBeVisible();
@@ -91,7 +95,7 @@ test("an empty office offers New agent, and its CEO office is not a button", asy
 test("the scene meets the contrast and name rules in both themes", async ({
   page,
 }) => {
-  await openWindow(page, { agents: [agent("agent-1", "Ada")] });
+  await openFlatWindow(page, { agents: [agent("agent-1", "Ada")] });
   for (const colorScheme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(deskOf(page, "agent-1")).toBeVisible();
@@ -103,7 +107,7 @@ test("with reduce motion on, the art holds no running animation", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openWindow(page, OFFICE);
+  await openFlatWindow(page, OFFICE);
   await expect(page.locator("[data-wall]").first()).toBeVisible();
 
   const running = await page.evaluate(

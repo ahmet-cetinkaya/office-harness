@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import { parseLastView, resolveLastView } from "./last-view";
+import { currentSceneCheck, parseLastView, resolveLastView } from "./last-view";
 
 describe("last view parse", () => {
   test("the documented shape parses (D6)", () => {
@@ -15,6 +15,8 @@ describe("last view parse", () => {
       terminal_open: true,
       view: "office",
       agent_tab: "terminal",
+      office_style: "isometric",
+      scene_check: null,
     });
     expect(
       parseLastView(
@@ -26,6 +28,8 @@ describe("last view parse", () => {
       terminal_open: false,
       view: "office",
       agent_tab: "terminal",
+      office_style: "isometric",
+      scene_check: null,
     });
   });
 
@@ -84,6 +88,92 @@ describe("last view parse", () => {
   });
 });
 
+describe("office style and scene check (0051)", () => {
+  const stored = (extra: Record<string, unknown>) =>
+    parseLastView(
+      JSON.stringify({
+        project: null,
+        agent: null,
+        terminal_open: false,
+        ...extra,
+      }),
+    );
+  const AVAILABLE = { result: "available", reason: null, app_version: "1.2.3" };
+
+  test("each style parses, and a missing or unknown style means Isometric", () => {
+    expect(stored({ office_style: "flat" })?.office_style).toBe("flat");
+    expect(stored({ office_style: "isometric" })?.office_style).toBe(
+      "isometric",
+    );
+    expect(stored({ office_style: "3d" })?.office_style).toBe("isometric");
+    expect(stored({ office_style: 1 })?.office_style).toBe("isometric");
+    expect(stored({})?.office_style).toBe("isometric");
+  });
+
+  test("a well-formed check result parses", () => {
+    expect(stored({ scene_check: AVAILABLE })?.scene_check).toEqual({
+      result: "available",
+      reason: null,
+      app_version: "1.2.3",
+    });
+    expect(
+      stored({
+        scene_check: {
+          result: "unavailable",
+          reason: "too_slow",
+          app_version: "1.2.3",
+        },
+      })?.scene_check,
+    ).toEqual({
+      result: "unavailable",
+      reason: "too_slow",
+      app_version: "1.2.3",
+    });
+  });
+
+  test("a missing or malformed check result means not checked", () => {
+    const check = (value: unknown) =>
+      stored({ scene_check: value })?.scene_check;
+    expect(stored({})?.scene_check).toBeNull();
+    expect(check(null)).toBeNull();
+    expect(check("available")).toBeNull();
+    expect(check({ ...AVAILABLE, result: "maybe" })).toBeNull();
+    expect(check({ ...AVAILABLE, reason: "lost" })).toBeNull();
+    expect(check({ ...AVAILABLE, reason: "too_slow" })).toBeNull();
+    expect(
+      check({ result: "unavailable", reason: null, app_version: "1" }),
+    ).toBeNull();
+    expect(check({ ...AVAILABLE, app_version: 3 })).toBeNull();
+    expect(check({ ...AVAILABLE, app_version: "" })).toBeNull();
+    expect(check({ result: "available", reason: null })).toBeNull();
+  });
+
+  test("a check of another app version counts as not checked", () => {
+    const check = stored({ scene_check: AVAILABLE })?.scene_check ?? null;
+    expect(currentSceneCheck(check, "1.2.3")).toEqual(check);
+    expect(currentSceneCheck(check, "1.2.4")).toBeNull();
+    expect(currentSceneCheck(null, "1.2.3")).toBeNull();
+  });
+
+  test("a full value with both keys stays under the server limit of 1 KiB", () => {
+    const text = JSON.stringify({
+      project: "p".repeat(64),
+      agent: "a".repeat(64),
+      terminal_open: true,
+      view: "agents",
+      agent_tab: "settings",
+      office_style: "isometric",
+      scene_check: {
+        result: "unavailable",
+        reason: "cannot_start",
+        app_version: "10.20.30-beta.40",
+      },
+    });
+    expect(new TextEncoder().encode(text).length).toBeLessThan(1024);
+    expect(parseLastView(text)?.scene_check?.reason).toBe("cannot_start");
+  });
+});
+
 describe("last view resolve", () => {
   const PROJECTS = ["p-site", "p-api"];
   const AGENTS = ["agent-ada"];
@@ -96,6 +186,8 @@ describe("last view resolve", () => {
         terminal_open: true,
         view: "organization",
         agent_tab: "terminal",
+        office_style: "isometric",
+        scene_check: null,
       },
       PROJECTS,
       AGENTS,
@@ -112,6 +204,8 @@ describe("last view resolve", () => {
         terminal_open: false,
         view: "organization",
         agent_tab: "terminal",
+        office_style: "isometric",
+        scene_check: null,
       },
       PROJECTS,
       AGENTS,
@@ -128,6 +222,8 @@ describe("last view resolve", () => {
         terminal_open: true,
         view: "organization",
         agent_tab: "terminal",
+        office_style: "isometric",
+        scene_check: null,
       },
       PROJECTS,
       AGENTS,
@@ -144,6 +240,8 @@ describe("last view resolve", () => {
         terminal_open: false,
         view: "organization",
         agent_tab: "terminal",
+        office_style: "isometric",
+        scene_check: null,
       },
       PROJECTS,
       AGENTS,

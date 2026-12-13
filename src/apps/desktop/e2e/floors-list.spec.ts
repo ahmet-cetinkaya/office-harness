@@ -4,12 +4,13 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { CEO_PIN_MIN_HEIGHT } from "../src/shell/layout-mode";
 import { openView } from "./support/navigation";
+import { isPlateShown, openStyledWindow } from "./support/isometric-fixtures";
+import type { StoredOfficeStyle } from "./support/mock-core";
 import {
   agent,
   expectNoViolations,
   item,
   officeScene,
-  openWindow,
 } from "./support/window-fixtures";
 
 const SECOND_MS = 1_000;
@@ -68,8 +69,14 @@ function floor(page: Page, label: string): Locator {
   return officeScene(page).getByRole("group", { name: `Floor ${label}` });
 }
 
-async function openCompany(page: Page): Promise<void> {
-  await openWindow(page, {
+/** The styles the Floors list works in (0051/FR-004). */
+const STYLES: StoredOfficeStyle[] = ["isometric", "flat"];
+
+async function openCompany(
+  page: Page,
+  style: StoredOfficeStyle = "flat",
+): Promise<void> {
+  await openStyledWindow(page, style, {
     agents: AGENTS,
     projects: [],
     hierarchy: TREE,
@@ -98,18 +105,21 @@ test("the Floors list names each floor from the top with its Needs you count", a
   await expectNoViolations(page);
 });
 
-test("a row scrolls to its floor and focuses the first desk of the floor", async ({
-  page,
-}) => {
-  await openCompany(page);
+for (const style of STYLES) {
+  test(`a row scrolls to its floor and focuses the first desk of the floor, with its plate shown (${style})`, async ({
+    page,
+  }) => {
+    await openCompany(page, style);
 
-  await floorRow(page, /^1 · Backend/).click();
+    await floorRow(page, /^1 · Backend/).click();
 
-  await expect(
-    floor(page, "1 · Backend").getByRole("button", { name: /^Bo/ }),
-  ).toBeFocused();
-  await expect(floor(page, "1 · Backend")).toBeInViewport();
-});
+    await expect(
+      floor(page, "1 · Backend").getByRole("button", { name: /^Bo/ }),
+    ).toBeFocused();
+    await expect(floor(page, "1 · Backend")).toBeInViewport();
+    await expect.poll(() => isPlateShown(page, "agent-bo")).toBe(true);
+  });
+}
 
 test("a row shows the Office view when another view shows", async ({
   page,
@@ -128,7 +138,7 @@ test("a row shows the Office view when another view shows", async ({
 test("a floor with no desk sends focus to the first desk below it", async ({
   page,
 }) => {
-  await openWindow(page, {
+  await openStyledWindow(page, "flat", {
     agents: [agent("agent-dee", "Dee")],
     projects: [],
   });
@@ -143,7 +153,7 @@ test("a floor with no desk sends focus to the first desk below it", async ({
 test("a floor with no desk and none below leaves focus on the row", async ({
   page,
 }) => {
-  await openWindow(page, { agents: [], projects: [] });
+  await openStyledWindow(page, "flat", { agents: [], projects: [] });
 
   const row = floorRow(page, /^1 · CEO office/);
   await row.click();

@@ -1,0 +1,1055 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { lookOf } from "../../assets/characters/character-eyes";
+import {
+  characterKindOf,
+  type CharacterKind,
+} from "../../assets/characters/character-kind";
+import type { Building, Desk, Floor } from "../building";
+import type { FloorRows } from "../desk-focus";
+import {
+  CEO_FLOOR_COLUMNS,
+  columnsIn,
+  floorLayout,
+  isFloorPinned,
+  memberRows,
+} from "../floor-layout";
+import {
+  BODY_BOX,
+  CELL_ANCHOR_CSS,
+  CELL_SIZE_CSS,
+  CROP_BOX,
+  CSS_PX_PER_ART_UNIT,
+  EYES_BOX,
+  SLEEP_SIGN_BOX,
+  type ArtBox,
+} from "./character-atlas";
+import { chairAt, deskFurniture } from "./desk-furniture";
+import {
+  box,
+  floorFurnishing,
+  PROP_SIZES,
+  STRIP_TOP_GAP,
+  wallFurnishing,
+  type LeadRoomCorner,
+  type MemberArea,
+  type RoomFrame,
+  type ScenePropPlacement,
+} from "./room-furniture";
+import type { SceneTone } from "./scene-colors";
+
+/*
+ * The building of the Isometric style in world units. x runs to the right, y
+ * up, and z toward the viewer; a floor's back wall stands at z = 0. The camera
+ * looks from the front and above at one fixed angle: `project` gives that map,
+ * `viewMatrix` hands the same numbers to the canvas, and each floor is then
+ * drawn in its own perspective (`projectInFloor`, 0051/A2 as changed), so a
+ * desk button lies on its drawn desk without reading pixels back. One world
+ * unit across is one CSS px; heights and depths shrink by the angle.
+ */
+
+/** The angle of the view down from the horizontal; the design copy fixes it. */
+const PITCH_RADIANS = (30 * Math.PI) / 180;
+/** How much of a world height and of a world depth shows on screen at that angle. */
+export const HEIGHT_TO_SCREEN = Math.cos(PITCH_RADIANS);
+export const DEPTH_TO_SCREEN = Math.sin(PITCH_RADIANS);
+/**
+ * Each floor is seen in perspective from its own eye, so the view of a floor
+ * does not change while the building scrolls (0051/A2, as changed). The foot
+ * of the back wall shrinks by this much and every nearer part by less. A
+ * smaller value gives a stronger perspective.
+ */
+export const BACK_WALL_SHRINK = 0.75;
+
+/** One desk column on screen: the widest plate, 140 CSS px, and a gap. */
+export const ISOMETRIC_COLUMN_WIDTH = 144;
+/**
+ * The world width of a desk column: even at the back wall it shows a column
+ * wide, so the plates of one row never share their width.
+ */
+const COLUMN_WORLD_WIDTH = ISOMETRIC_COLUMN_WIDTH / BACK_WALL_SHRINK;
+const ROOM_PADDING = 12;
+const FLOOR_GAP = 20;
+
+const WALL_HEIGHT = 70;
+const WALL_THICKNESS = 6;
+const SLAB_HEIGHT = 20;
+/** The caption of a floor stands below its slab, on the view background. */
+const CAPTION_SPACE_PX = 21;
+const GLASS_HEIGHT = 46;
+const GLASS_THICKNESS = 2;
+const RAIL_SIZE = 3;
+/** The door of a lead room in the corner: an opening at the front of its side wall. */
+const DOOR_WIDTH = 90;
+const CARPET_THICKNESS = 1;
+
+export const DESK_SIZE = { width: 84, height: 24, depth: 40 } as const;
+/**
+ * The frame of a character: the crop box of the art, upright, as wide and as
+ * tall on screen as the Flat style draws it, and thin. It stands with the
+ * bottom of the body on `home`; the rest of the box hangs below, behind the
+ * desk. The solid mascot stands in it, and its eyes and sleep sign stand
+ * where the art draws them (0051/D19).
+ */
+export const CHARACTER_SIZE = {
+  width: CELL_SIZE_CSS.width,
+  height: CELL_SIZE_CSS.height / HEIGHT_TO_SCREEN,
+  depth: 2,
+} as const;
+const CHARACTER_SINK =
+  (CELL_SIZE_CSS.height - CELL_ANCHOR_CSS.y) / HEIGHT_TO_SCREEN;
+/** The solid mascot: the body of the art on screen, and this deep behind its face. */
+export const MASCOT_SIZE = {
+  width: BODY_BOX.width * CSS_PX_PER_ART_UNIT,
+  height: (BODY_BOX.height * CSS_PX_PER_ART_UNIT) / HEIGHT_TO_SCREEN,
+  depth: 20,
+} as const;
+const CHARACTER_GAP = 2;
+const SHADOW_THICKNESS = 1;
+const SHADOW_OVERHANG = 8;
+/** Room for the breathing of a character beyond its box, in world units. */
+const DEPTH_MARGIN = 4;
+/** The depth range of a building without floors, which draws nothing. */
+export const EMPTY_DEPTH: DepthRange = { near: 1, far: -1 };
+/** The highest a character rises in its bob, in CSS px on screen (0032/A11). */
+export const BOB_LIFT_PX = 2;
+
+/** From the back wall to the back of the first character. */
+const BACK_GAP = 40;
+/**
+ * From one row of desks to the next on screen at the back wall: room for the
+ * art and the plate of a desk above the desk in front.
+ */
+const ROW_SPACING_PX = 132;
+const ROW_DEPTH = ROW_SPACING_PX / DEPTH_TO_SCREEN / BACK_WALL_SHRINK;
+/** Below the front row: the plate, 34 CSS px, and a gap, on screen. */
+const FRONT_SPACE_PX = 48;
+const FRONT_GAP = FRONT_SPACE_PX / DEPTH_TO_SCREEN;
+const FIRST_DESK_FRONT =
+  BACK_GAP + CHARACTER_SIZE.depth + CHARACTER_GAP + DESK_SIZE.depth;
+
+export interface WorldPoint {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface ScreenPoint {
+  x: number;
+  y: number;
+}
+
+/** A box on screen, in CSS px from the top left of the building. */
+export interface ScreenBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** An axis-aligned box of the scene, by its centre and size. */
+export interface SceneBox {
+  tone: SceneTone;
+  center: WorldPoint;
+  size: WorldPoint;
+}
+
+/**
+ * One desk with an agent. `home` is where its character stands, the centre of
+ * the character's base; the scene keeps the character's own position apart
+ * from the seat, so that it can move away from it later (0051/D6). `artBox`
+ * holds the projected desk and character together, with the character's
+ * highest pose, so a pointer on any part of either reaches the desk.
+ */
+export interface IsometricDesk {
+  desk: Desk;
+  floorId: string;
+  /** The row on its floor, from the back; rows in front cover rows behind. */
+  row: number;
+  home: WorldPoint;
+  artBox: ScreenBox;
+}
+
+/**
+ * The perspective of one floor, seen from an eye `eyeDistance` before the
+ * plane at view depth `near`: its parts shrink toward `aim`, the point that
+ * the eye looks straight at, by how far they lie behind that plane. Lines
+ * into the depth meet above `aim`, as in a photograph taken from above.
+ * `bottom` is the lowest world height of the floor, which tells its parts
+ * apart from those of the floor below.
+ */
+export interface FloorView {
+  bottom: number;
+  aim: WorldPoint;
+  near: number;
+  eyeDistance: number;
+}
+
+export interface IsometricFloor {
+  floor: Floor;
+  /** The floor's box on screen: from the top of its wall to its caption. */
+  top: number;
+  height: number;
+  /** The room's left edge and width on screen, which its drawing stays inside. */
+  left: number;
+  width: number;
+  isPinned: boolean;
+  /** Where the floor meets the back wall, on screen: a note stands there. */
+  groundTop: number;
+  /** Where a note stands on screen: the left end of the back wall, past a lead room. */
+  backLeft: number;
+  sign: FloorSign;
+  view: FloorView;
+  desks: IsometricDesk[];
+}
+
+/** Where the floor sign stands, in CSS px. */
+export interface FloorSign {
+  /** From the floor's top; a negative top lifts the sign above the back wall. */
+  top: number;
+  height: number;
+  /** The sign's left edge on screen, or its middle WHILE `isCentered`. */
+  x: number;
+  isCentered: boolean;
+  /** The widest the sign may be; a longer name ends in an ellipsis. */
+  maxWidth: number;
+}
+
+/** The nearest and farthest view depth of the building, for the depth test. */
+export interface DepthRange {
+  near: number;
+  far: number;
+}
+
+export interface IsometricLayout {
+  floors: IsometricFloor[];
+  desks: IsometricDesk[];
+  boxes: SceneBox[];
+  props: ScenePropPlacement[];
+  /** The rows that the desk keys follow, per floor with desks (0005/FR-008). */
+  rows: FloorRows[];
+  /** The building's height on screen. */
+  height: number;
+  /** The height of the pinned CEO floor on screen, or 0 when none is pinned. */
+  pinnedHeight: number;
+  depth: DepthRange;
+}
+
+/** The character of one desk: where it stands is its own, apart from the seat (0051/D6). */
+export interface SceneCharacter {
+  agentId: string;
+  kind: CharacterKind;
+  status: string;
+  home: WorldPoint;
+}
+
+/** What the scene draws: everything else of the building is HTML over it. */
+export interface SceneContent {
+  boxes: readonly SceneBox[];
+  props: readonly ScenePropPlacement[];
+  characters: readonly SceneCharacter[];
+  depth: DepthRange;
+  floorViews: readonly FloorView[];
+}
+
+export interface IsometricLayoutInput {
+  building: Building;
+  /** The width the building may take, in CSS px. */
+  width: number;
+  /** The height of the area in which the floors scroll, in CSS px. */
+  floorAreaHeight: number;
+}
+
+/** A rise of `px` CSS px on screen, in world height. */
+export function liftToWorld(px: number): number {
+  return px / HEIGHT_TO_SCREEN;
+}
+
+/** Where a point of the world shows, in CSS px from the top left of the building. */
+export function project(point: WorldPoint): ScreenPoint {
+  return {
+    x: point.x,
+    y: -point.y * HEIGHT_TO_SCREEN + point.z * DEPTH_TO_SCREEN,
+  };
+}
+
+/** How far a point lies toward the viewer; larger is nearer. */
+function viewDepth(point: Pick<WorldPoint, "y" | "z">): number {
+  return point.y * DEPTH_TO_SCREEN + point.z * HEIGHT_TO_SCREEN;
+}
+
+/** How much a point shrinks in its floor's perspective: 1 in the eye's plane. */
+export function shrinkIn(view: FloorView, point: WorldPoint): number {
+  const behind = view.near - viewDepth(point);
+  return view.eyeDistance / (view.eyeDistance + behind);
+}
+
+/**
+ * Where a point of a floor shows in the floor's perspective. The scene's
+ * shaders apply the same shrink after the camera matrix (`floor-perspective`).
+ */
+export function projectInFloor(
+  view: FloorView,
+  point: WorldPoint,
+): ScreenPoint {
+  const flat = project(point);
+  const aim = project(view.aim);
+  const shrink = shrinkIn(view, point);
+  return {
+    x: aim.x + (flat.x - aim.x) * shrink,
+    y: aim.y + (flat.y - aim.y) * shrink,
+  };
+}
+
+/**
+ * The eye of a floor looks from before the middle of its room toward the top
+ * of the back wall, which therefore stays in place. The eye's plane touches
+ * the top front edge of the side walls, the nearest part of the room, so
+ * every part shrinks and the drawing stays inside the room's box. The eye
+ * stands as far back as makes the foot of the back wall shrink by
+ * `BACK_WALL_SHRINK`, so a deep room and a shallow one look alike.
+ */
+function floorViewOf(room: RoomFrame): FloorView {
+  const near = viewDepth({ y: room.wallTop, z: room.depth });
+  const backWallFoot = near - viewDepth({ y: room.floorY, z: 0 });
+  return {
+    bottom: room.floorY - SLAB_HEIGHT,
+    aim: { x: (room.left + room.right) / 2, y: room.wallTop, z: 0 },
+    near,
+    eyeDistance: (backWallFoot * BACK_WALL_SHRINK) / (1 - BACK_WALL_SHRINK),
+  };
+}
+
+/**
+ * The perspective of the floor that a part at world height `y` belongs to:
+ * the floors run from the top, so it is the first whose bottom is below `y`.
+ */
+export function floorViewAt(
+  views: readonly FloorView[],
+  y: number,
+): FloorView | undefined {
+  return views.find((view) => view.bottom <= y);
+}
+
+/** The part of the building that the canvas shows, in CSS px. */
+export interface ViewWindow {
+  top: number;
+  width: number;
+  height: number;
+}
+
+type MatrixRow = [number, number, number, number];
+export type MatrixRows = [MatrixRow, MatrixRow, MatrixRow, MatrixRow];
+
+/**
+ * The camera matrix that maps a world point to the clip space of a canvas
+ * showing `view`: the same map as `project`, with the depth range mapped so
+ * that nearer points win the depth test.
+ */
+export function viewMatrix(view: ViewWindow, depth: DepthRange): MatrixRows {
+  const { top, width, height } = view;
+  const range = depth.near - depth.far;
+  return [
+    [2 / width, 0, 0, -1],
+    [
+      0,
+      (2 * HEIGHT_TO_SCREEN) / height,
+      (-2 * DEPTH_TO_SCREEN) / height,
+      1 + (2 * top) / height,
+    ],
+    [
+      0,
+      (-2 * DEPTH_TO_SCREEN) / range,
+      (-2 * HEIGHT_TO_SCREEN) / range,
+      1 + (2 * depth.far) / range,
+    ],
+    [0, 0, 0, 1],
+  ];
+}
+
+/** The eight corners of a box. */
+export function boxCorners(center: WorldPoint, size: WorldPoint): WorldPoint[] {
+  const corners: WorldPoint[] = [];
+  for (const dx of [-0.5, 0.5]) {
+    for (const dy of [-0.5, 0.5]) {
+      for (const dz of [-0.5, 0.5]) {
+        corners.push({
+          x: center.x + dx * size.x,
+          y: center.y + dy * size.y,
+          z: center.z + dz * size.z,
+        });
+      }
+    }
+  }
+  return corners;
+}
+
+/** The smallest screen box that holds every point in its floor's perspective. */
+export function screenBoundsOf(
+  view: FloorView,
+  points: readonly WorldPoint[],
+): ScreenBox {
+  const projected = points.map((point) => projectInFloor(view, point));
+  const xs = projected.map((point) => point.x);
+  const ys = projected.map((point) => point.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return {
+    left,
+    top,
+    width: Math.max(...xs) - left,
+    height: Math.max(...ys) - top,
+  };
+}
+
+/** The desk box whose front edge is centred on `x` at depth `deskFront`. */
+export function deskBoxAt(
+  x: number,
+  floorY: number,
+  deskFront: number,
+): Omit<SceneBox, "tone"> {
+  return {
+    center: {
+      x,
+      y: floorY + DESK_SIZE.height / 2,
+      z: deskFront - DESK_SIZE.depth / 2,
+    },
+    size: { x: DESK_SIZE.width, y: DESK_SIZE.height, z: DESK_SIZE.depth },
+  };
+}
+
+/** Where the character of the desk at `deskFront` stands: behind the desk. */
+function homeAt(x: number, floorY: number, deskFront: number): WorldPoint {
+  return {
+    x,
+    y: floorY,
+    z: deskFront - DESK_SIZE.depth - CHARACTER_GAP - CHARACTER_SIZE.depth / 2,
+  };
+}
+
+/** The frame of the character standing on `home`, raised by `liftPx` on screen. */
+function characterFrameAt(
+  home: WorldPoint,
+  liftPx: number,
+): Omit<SceneBox, "tone"> {
+  const bottom = home.y - CHARACTER_SINK + liftToWorld(liftPx);
+  return {
+    center: {
+      x: home.x,
+      y: bottom + CHARACTER_SIZE.height / 2,
+      z: home.z,
+    },
+    size: {
+      x: CHARACTER_SIZE.width,
+      y: CHARACTER_SIZE.height,
+      z: CHARACTER_SIZE.depth,
+    },
+  };
+}
+
+/** The eyes stand on the face, and the sleep sign a little in front of it. */
+const EYES_IN_FRONT = 0.5;
+const SIGN_IN_FRONT = 1;
+
+/**
+ * A picture that the art draws in `box`, as an upright quad where it stands in
+ * the frame of the character on `home`, raised with the character by `liftPx`.
+ */
+function pictureInFrame(
+  home: WorldPoint,
+  liftPx: number,
+  box: ArtBox,
+  inFront: number,
+): Omit<SceneBox, "tone"> {
+  const frame = characterFrameAt(home, liftPx);
+  const frameLeft = frame.center.x - frame.size.x / 2;
+  const frameTop = frame.center.y + frame.size.y / 2;
+  const width = box.width * CSS_PX_PER_ART_UNIT;
+  const height = liftToWorld(box.height * CSS_PX_PER_ART_UNIT);
+  const offsetTop = liftToWorld((box.y - CROP_BOX.y) * CSS_PX_PER_ART_UNIT);
+  return {
+    center: {
+      x: frameLeft + (box.x - CROP_BOX.x) * CSS_PX_PER_ART_UNIT + width / 2,
+      y: frameTop - offsetTop - height / 2,
+      z: home.z + inFront,
+    },
+    size: { x: width, y: height, z: CHARACTER_SIZE.depth },
+  };
+}
+
+/** The eyes of the character on `home`, where the art draws them on the face. */
+export function eyesQuadAt(
+  home: WorldPoint,
+  liftPx: number,
+): Omit<SceneBox, "tone"> {
+  return pictureInFrame(home, liftPx, EYES_BOX, EYES_IN_FRONT);
+}
+
+/**
+ * The sleep sign of the character on `home`: where the art draws it beside the
+ * head, raised with the character by `liftPx` and on its own by `signLiftPx`.
+ */
+export function sleepSignQuadAt(
+  home: WorldPoint,
+  liftPx: number,
+  signLiftPx: number,
+): Omit<SceneBox, "tone"> {
+  const sign = pictureInFrame(home, liftPx, SLEEP_SIGN_BOX, SIGN_IN_FRONT);
+  return {
+    ...sign,
+    center: { ...sign.center, y: sign.center.y + liftToWorld(signLiftPx) },
+  };
+}
+
+/**
+ * The space the character takes in every pose: its frame, resting and at the
+ * top of its bob, from its face back to the middle of the mascot, where the
+ * features of its head stand.
+ */
+export function characterBoxAt(home: WorldPoint): Omit<SceneBox, "tone"> {
+  const resting = characterFrameAt(home, 0);
+  const lift = liftToWorld(BOB_LIFT_PX);
+  const front = resting.center.z + resting.size.z / 2;
+  const back = home.z - MASCOT_SIZE.depth / 2;
+  return {
+    center: {
+      ...resting.center,
+      y: resting.center.y + lift / 2,
+      z: (front + back) / 2,
+    },
+    size: { ...resting.size, y: resting.size.y + lift, z: front - back },
+  };
+}
+
+function artBoxOf(
+  x: number,
+  floorY: number,
+  deskFront: number,
+  view: FloorView,
+): ScreenBox {
+  const desk = deskBoxAt(x, floorY, deskFront);
+  const character = characterBoxAt(homeAt(x, floorY, deskFront));
+  return screenBoundsOf(view, [
+    ...boxCorners(desk.center, desk.size),
+    ...boxCorners(character.center, character.size),
+  ]);
+}
+
+/**
+ * How a floor's desks sit. Every team floor has the lead office as a room in
+ * its back left corner, the same on every floor: one desk column wide and as
+ * deep as the back row with the lead's plate. The member desks fill the rest
+ * of the grid in reading order: the back row beside the room, then the rows
+ * in front, under the room too (0051/FR-002); a floor one column wide has
+ * them all in front. The compact CEO floor has the office as the row at the
+ * back; the No team floor has no office.
+ */
+interface FloorPlan {
+  roomWidth: number;
+  officeWidth: number;
+  isCornerRoom: boolean;
+  hasOffice: boolean;
+  columns: number;
+  /** How many member desks stand in the back row beside the corner room. */
+  seatsBesideRoom: number;
+  memberRows: string[][];
+  firstMemberRow: number;
+}
+
+/** The member desks in rows of `columns`, the first row short by the seats taken by the room. */
+function rowsAroundCornerRoom(
+  agentIds: readonly string[],
+  columns: number,
+  seatsBesideRoom: number,
+): string[][] {
+  const besideRoom = agentIds.slice(0, seatsBesideRoom);
+  if (besideRoom.length === 0) return memberRows(agentIds, columns);
+  return [besideRoom, ...memberRows(agentIds.slice(seatsBesideRoom), columns)];
+}
+
+function floorPlanOf(floor: Floor, width: number): FloorPlan {
+  const memberIds = floor.others.map((desk) => desk.agentId);
+  const hasOffice = floor.kind !== "no-team";
+  const isCeo = floor.kind === "ceo";
+  const roomWidth = isCeo
+    ? Math.min(width, CEO_FLOOR_COLUMNS * COLUMN_WORLD_WIDTH + 2 * ROOM_PADDING)
+    : width;
+  const inside = roomWidth - 2 * ROOM_PADDING;
+  const columns = Math.min(
+    columnsIn(inside, COLUMN_WORLD_WIDTH),
+    isCeo ? CEO_FLOOR_COLUMNS : Number.POSITIVE_INFINITY,
+  );
+  const isCornerRoom = hasOffice && !isCeo;
+  const seatsBesideRoom = isCornerRoom ? columns - 1 : 0;
+  return {
+    roomWidth,
+    officeWidth: isCornerRoom ? COLUMN_WORLD_WIDTH : inside,
+    isCornerRoom,
+    hasOffice,
+    columns,
+    seatsBesideRoom,
+    memberRows: isCornerRoom
+      ? rowsAroundCornerRoom(memberIds, columns, seatsBesideRoom)
+      : memberRows(memberIds, columns),
+    firstMemberRow: hasOffice && seatsBesideRoom === 0 ? 1 : 0,
+  };
+}
+
+/** The first column of a member row: the back row starts past a corner room. */
+function firstColumnOf(plan: FloorPlan, memberRow: number): number {
+  return plan.seatsBesideRoom > 0 && memberRow === 0 ? 1 : 0;
+}
+
+/** The rows of desks for the keys: the lead first, in the back row with the members beside a corner room. */
+function keyRowsOf(plan: FloorPlan, leadId: string | null): string[][] {
+  const leadRow = leadId === null ? [] : [leadId];
+  if (plan.seatsBesideRoom === 0) {
+    return leadId === null ? plan.memberRows : [leadRow, ...plan.memberRows];
+  }
+  const [besideRoom = [], ...frontRows] = plan.memberRows;
+  const backRow = [...leadRow, ...besideRoom];
+  return backRow.length === 0 ? frontRows : [backRow, ...frontRows];
+}
+
+/** The floor depth that its rows need, and at least room for a corner room with floor in front of it. */
+function roomDepthOf(plan: FloorPlan): number {
+  const rowCount = Math.max(1, plan.firstMemberRow + plan.memberRows.length);
+  const rowsDepth = FIRST_DESK_FRONT + (rowCount - 1) * ROW_DEPTH + FRONT_GAP;
+  if (!plan.isCornerRoom) return rowsDepth;
+  return Math.max(rowsDepth, CORNER_ROOM_FRONT + FLOOR_BEFORE_CORNER_ROOM);
+}
+
+function deskFrontOf(row: number): number {
+  return FIRST_DESK_FRONT + row * ROW_DEPTH;
+}
+
+/** The world height of a floor whose wall top shows at `top` on screen. */
+function floorYOf(top: number): number {
+  return -top / HEIGHT_TO_SCREEN - WALL_HEIGHT;
+}
+
+/** The slab under the floor, the back wall, and the two side walls. */
+function shellBoxes(room: RoomFrame): SceneBox[] {
+  return [
+    box(
+      "floor",
+      { x: room.left, y: room.floorY - SLAB_HEIGHT, z: 0 },
+      { x: room.right, y: room.floorY, z: room.depth },
+    ),
+    box(
+      "wall",
+      { x: room.left, y: room.floorY, z: -WALL_THICKNESS },
+      { x: room.right, y: room.wallTop, z: 0 },
+    ),
+    box(
+      "wall",
+      { x: room.left, y: room.floorY, z: 0 },
+      { x: room.left + WALL_THICKNESS, y: room.wallTop, z: room.depth },
+    ),
+    box(
+      "wall",
+      { x: room.right - WALL_THICKNESS, y: room.floorY, z: 0 },
+      { x: room.right, y: room.wallTop, z: room.depth },
+    ),
+  ];
+}
+
+/** The front of the lead office across the back row: half way to the next row. */
+const OFFICE_FRONT = FIRST_DESK_FRONT + FRONT_GAP / 2;
+/** The front wall of a lead room in the corner stands past the lead's plate. */
+const PLATE_CLEARANCE = 24;
+const CORNER_ROOM_FRONT = FIRST_DESK_FRONT + FRONT_GAP + PLATE_CLEARANCE;
+/** The floor that a floor of one row keeps in front of its corner room. */
+const FLOOR_BEFORE_CORNER_ROOM = FRONT_GAP / 2;
+
+/**
+ * The lead room in the corner of the grid that starts at `gridLeft`, if the
+ * floor has one: from the floor's left wall to the first column's end.
+ */
+function leadRoomOf(
+  plan: FloorPlan,
+  room: RoomFrame,
+  gridLeft: number,
+): LeadRoomCorner | null {
+  if (!plan.isCornerRoom) return null;
+  const left = room.left + WALL_THICKNESS;
+  const right = gridLeft + plan.officeWidth;
+  return {
+    left,
+    right,
+    middle: (left + right - GLASS_THICKNESS) / 2,
+    front: CORNER_ROOM_FRONT,
+  };
+}
+
+/** The floor sign in the view: its height, and its inset from the floor's top left. */
+const SIGN_HEIGHT_PX = 22;
+const SIGN_INSET_PX = 12;
+/** Between the sign over a lead room and the top of the room's window. */
+const SIGN_WINDOW_GAP_PX = 2;
+
+/**
+ * The floor sign. Over a lead room it stands centred above the room's window,
+ * on the top of the back wall, so that it covers no window; elsewhere it
+ * hangs at the top left of the back wall, before the windows.
+ */
+function floorSignOf(
+  room: RoomFrame,
+  view: FloorView,
+  top: number,
+  leadRoom: LeadRoomCorner | null,
+): FloorSign {
+  const floorLeft = room.left + SIGN_INSET_PX;
+  const floorRight = room.right - SIGN_INSET_PX;
+  if (leadRoom === null) {
+    return {
+      top: SIGN_INSET_PX,
+      height: SIGN_HEIGHT_PX,
+      x: floorLeft,
+      isCentered: false,
+      maxWidth: floorRight - floorLeft,
+    };
+  }
+  const windowTop = projectInFloor(view, {
+    x: leadRoom.middle,
+    y: room.wallTop - STRIP_TOP_GAP,
+    z: 0,
+  });
+  const halfWidth = Math.min(windowTop.x - floorLeft, floorRight - windowTop.x);
+  return {
+    top: windowTop.y - top - SIGN_WINDOW_GAP_PX - SIGN_HEIGHT_PX,
+    height: SIGN_HEIGHT_PX,
+    x: windowTop.x,
+    isCentered: true,
+    maxWidth: 2 * halfWidth,
+  };
+}
+
+/**
+ * The walls of a lead room in the corner: glass to its right and at its front
+ * in a frame of rails at the top and the foot, with a post at the corner, and
+ * a door at the front of the right wall, where the first member desk stands.
+ */
+function cornerRoomWalls(
+  room: RoomFrame,
+  leadRoom: LeadRoomCorner,
+): SceneBox[] {
+  const { floorY } = room;
+  const { left: roomLeft, right: roomRight, front } = leadRoom;
+  const sideWall = roomRight - GLASS_THICKNESS;
+  const glassFoot = floorY + RAIL_SIZE;
+  const glassTop = floorY + GLASS_HEIGHT;
+  const railTop = glassTop + RAIL_SIZE;
+  const railBack = front - RAIL_SIZE;
+  const doorBack = railBack - DOOR_WIDTH;
+  const post = (z: number) =>
+    box(
+      "frame",
+      { x: roomRight - RAIL_SIZE, y: glassFoot, z: z - RAIL_SIZE },
+      { x: roomRight, y: glassTop, z },
+    );
+  return [
+    box(
+      "glass",
+      { x: sideWall, y: glassFoot, z: 0 },
+      { x: roomRight, y: glassTop, z: doorBack - RAIL_SIZE },
+    ),
+    box(
+      "glass",
+      { x: roomLeft, y: glassFoot, z: front - GLASS_THICKNESS },
+      { x: roomRight - RAIL_SIZE, y: glassTop, z: front },
+    ),
+    box(
+      "frame",
+      { x: sideWall, y: glassTop, z: 0 },
+      { x: roomRight, y: railTop, z: railBack },
+    ),
+    box(
+      "frame",
+      { x: roomLeft, y: glassTop, z: railBack },
+      { x: roomRight, y: railTop, z: front },
+    ),
+    box(
+      "frame",
+      { x: sideWall, y: floorY, z: 0 },
+      { x: roomRight, y: glassFoot, z: doorBack },
+    ),
+    box(
+      "frame",
+      { x: roomLeft, y: floorY, z: railBack },
+      { x: roomRight, y: glassFoot, z: front },
+    ),
+    post(doorBack),
+    post(front),
+  ];
+}
+
+function officeCarpet(
+  room: RoomFrame,
+  [left, right]: readonly number[],
+  front: number,
+): SceneBox {
+  return box(
+    "carpet",
+    { x: left, y: room.floorY, z: 0 },
+    { x: right, y: room.floorY + CARPET_THICKNESS, z: front },
+  );
+}
+
+/**
+ * The lead office: a carpet, as a walled room in the corner, else across the
+ * back row with a low rail at its front, which leaves the lead's desk in view.
+ */
+function officeBoxes(
+  plan: FloorPlan,
+  room: RoomFrame,
+  gridLeft: number,
+  leadRoom: LeadRoomCorner | null,
+): SceneBox[] {
+  if (!plan.hasOffice) return [];
+  if (leadRoom !== null) {
+    return [
+      officeCarpet(room, [leadRoom.left, leadRoom.right], leadRoom.front),
+      ...cornerRoomWalls(room, leadRoom),
+    ];
+  }
+  const { floorY } = room;
+  const officeRight = gridLeft + plan.officeWidth;
+  return [
+    officeCarpet(room, [gridLeft, officeRight], OFFICE_FRONT),
+    box(
+      "frame",
+      { x: gridLeft, y: floorY, z: OFFICE_FRONT - RAIL_SIZE },
+      { x: officeRight, y: floorY + RAIL_SIZE, z: OFFICE_FRONT },
+    ),
+  ];
+}
+
+function deskBoxes(
+  x: number,
+  floorY: number,
+  deskFront: number,
+  desk: Desk | null,
+): SceneBox[] {
+  const deskBox = deskBoxAt(x, floorY, deskFront);
+  const shadowWidth = DESK_SIZE.width + 2 * SHADOW_OVERHANG;
+  const shadowDepth = DESK_SIZE.depth + 2 * SHADOW_OVERHANG;
+  const shadow: SceneBox = {
+    tone: "shadow",
+    center: {
+      x,
+      y: floorY + CARPET_THICKNESS + SHADOW_THICKNESS / 2,
+      z: deskBox.center.z,
+    },
+    size: { x: shadowWidth, y: SHADOW_THICKNESS, z: shadowDepth },
+  };
+  const home = homeAt(x, floorY, deskFront);
+  const laptop = desk === null ? null : lookOf(desk.agent.status).laptop;
+  return [
+    shadow,
+    ...deskFurniture(deskBox, laptop),
+    ...chairAt({ ...home, z: home.z - CHARACTER_SIZE.depth / 2 }),
+  ];
+}
+
+/** The space of the member desks, from the back of their characters to their front row. */
+function memberAreaOf(
+  plan: FloorPlan,
+  gridLeft: number,
+  leadRoom: LeadRoomCorner | null,
+): MemberArea | null {
+  if (plan.memberRows.length === 0) return null;
+  const lastRow = plan.firstMemberRow + plan.memberRows.length - 1;
+  return {
+    left: gridLeft,
+    right: gridLeft + plan.columns * COLUMN_WORLD_WIDTH,
+    back: deskFrontOf(plan.firstMemberRow) - FIRST_DESK_FRONT + BACK_GAP,
+    front: deskFrontOf(lastRow),
+    leadRoom: plan.seatsBesideRoom > 0 ? leadRoom : null,
+  };
+}
+
+interface PlacedFloor {
+  floor: IsometricFloor;
+  boxes: SceneBox[];
+  props: ScenePropPlacement[];
+  rows: FloorRows;
+}
+
+function placeFloor(
+  floor: Floor,
+  plan: FloorPlan,
+  top: number,
+  left: number,
+  isPinned: boolean,
+): PlacedFloor {
+  const floorY = floorYOf(top);
+  const room: RoomFrame = {
+    left,
+    right: left + plan.roomWidth,
+    floorY,
+    wallTop: floorY + WALL_HEIGHT,
+    depth: roomDepthOf(plan),
+  };
+  const view = floorViewOf(room);
+  const gridLeft = left + ROOM_PADDING;
+  const choice = {
+    hasPicture: floor.kind === "team",
+    hasShelf: floor.kind !== "no-team",
+  };
+  const leadRoom = leadRoomOf(plan, room, gridLeft);
+  const wall = wallFurnishing(room, choice, leadRoom);
+  const ground = floorFurnishing(room, memberAreaOf(plan, gridLeft, leadRoom));
+  const desks: IsometricDesk[] = [];
+  const boxes = [
+    ...shellBoxes(room),
+    ...wall.boxes,
+    ...ground.boxes,
+    ...officeBoxes(plan, room, gridLeft, leadRoom),
+  ];
+
+  const placeDesk = (desk: Desk | null, x: number, row: number) => {
+    const deskFront = deskFrontOf(row);
+    boxes.push(...deskBoxes(x, floorY, deskFront, desk));
+    if (desk === null) return;
+    desks.push({
+      desk,
+      floorId: floor.id,
+      row,
+      home: homeAt(x, floorY, deskFront),
+      artBox: artBoxOf(x, floorY, deskFront, view),
+    });
+  };
+
+  if (plan.hasOffice) {
+    const leadX = leadRoom?.middle ?? gridLeft + plan.officeWidth / 2;
+    placeDesk(floor.lead, leadX, 0);
+  }
+  const deskById = new Map(floor.others.map((desk) => [desk.agentId, desk]));
+  plan.memberRows.forEach((rowIds, rowIndex) => {
+    const firstColumn = firstColumnOf(plan, rowIndex);
+    rowIds.forEach((agentId, column) => {
+      const x = gridLeft + (firstColumn + column + 0.5) * COLUMN_WORLD_WIDTH;
+      placeDesk(
+        deskById.get(agentId) ?? null,
+        x,
+        plan.firstMemberRow + rowIndex,
+      );
+    });
+  });
+
+  const wallFoot = projectInFloor(view, {
+    x: leadRoom?.right ?? left + WALL_THICKNESS,
+    y: floorY,
+    z: 0,
+  });
+  const slabFoot = projectInFloor(view, {
+    x: left,
+    y: floorY - SLAB_HEIGHT,
+    z: room.depth,
+  });
+  return {
+    floor: {
+      floor,
+      top,
+      height: slabFoot.y - top + CAPTION_SPACE_PX,
+      left,
+      width: plan.roomWidth,
+      isPinned,
+      groundTop: wallFoot.y,
+      backLeft: wallFoot.x,
+      sign: floorSignOf(room, view, top, leadRoom),
+      view,
+      desks,
+    },
+    boxes,
+    props: [...wall.props, ...ground.props],
+    rows: keyRowsOf(plan, floor.lead?.agentId ?? null),
+  };
+}
+
+/** The space a prop takes, from its size, standing on its base. */
+function propBoxOf(prop: ScenePropPlacement): Omit<SceneBox, "tone"> {
+  const size = PROP_SIZES[prop.kind];
+  return {
+    center: { x: prop.base.x, y: prop.base.y + size.y / 2, z: prop.base.z },
+    size,
+  };
+}
+
+function depthRangeOf(placed: readonly PlacedFloor[]): DepthRange {
+  const sceneBoxes = placed.flatMap(({ boxes, props, floor }) => [
+    ...boxes,
+    ...props.map(propBoxOf),
+    ...floor.desks.map(({ home }) => characterBoxAt(home)),
+  ]);
+  // A loop, since spreading every depth into `Math.max` fails past the
+  // argument limit of a web view on a large office.
+  let nearest = -Infinity;
+  let farthest = Infinity;
+  for (const { center, size } of sceneBoxes) {
+    for (const corner of boxCorners(center, size)) {
+      const depth = viewDepth(corner);
+      nearest = Math.max(nearest, depth);
+      farthest = Math.min(farthest, depth);
+    }
+  }
+  return { near: nearest + DEPTH_MARGIN, far: farthest - DEPTH_MARGIN };
+}
+
+/**
+ * The Isometric building for a width: floors from the top in the order of the
+ * Flat style, each a room with its back wall, its office, and its desks in
+ * rows from the back, wrapping so that nothing reaches past `width`.
+ */
+export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
+  const { building, width, floorAreaHeight } = input;
+  const flat = floorLayout({ regionWidth: width, floorAreaHeight });
+  const placed: PlacedFloor[] = [];
+  let top = 0;
+  for (const floor of building.floors) {
+    const plan = floorPlanOf(floor, width);
+    const left = (width - plan.roomWidth) / 2;
+    const isPinned = isFloorPinned(flat, floor);
+    const floorPlaced = placeFloor(floor, plan, top, left, isPinned);
+    placed.push(floorPlaced);
+    top += floorPlaced.floor.height + FLOOR_GAP;
+  }
+  const pinned = placed.find(({ floor }) => floor.isPinned);
+  return {
+    floors: placed.map(({ floor }) => floor),
+    desks: placed.flatMap(({ floor }) => floor.desks),
+    boxes: placed.flatMap(({ boxes }) => boxes),
+    props: placed.flatMap(({ props }) => props),
+    rows: placed.map(({ rows }) => rows).filter((rows) => rows.length > 0),
+    height: Math.max(0, top - FLOOR_GAP),
+    pinnedHeight: pinned === undefined ? 0 : pinned.floor.height,
+    depth: placed.length === 0 ? EMPTY_DEPTH : depthRangeOf(placed),
+  };
+}
+
+/** The part of the layout that the scene draws. */
+export function sceneContentOf(layout: IsometricLayout): SceneContent {
+  return {
+    boxes: layout.boxes,
+    props: layout.props,
+    characters: layout.desks.map(({ desk, home }) => ({
+      agentId: desk.agentId,
+      kind: characterKindOf(desk.agent.command),
+      status: desk.agent.status,
+      home,
+    })),
+    depth: layout.depth,
+    floorViews: layout.floors.map(({ view }) => view),
+  };
+}
+
+/**
+ * A text that changes only when the drawing changes. The building is built
+ * again on changes that the scene does not draw, such as the wait times of
+ * Needs you, the signs, or a selection, and those must draw no frame
+ * (0051/FR-007).
+ */
+export function sceneContentKey(content: SceneContent): string {
+  return JSON.stringify(content);
+}

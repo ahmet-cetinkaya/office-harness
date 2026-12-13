@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { agent, openWindow } from "./support/window-fixtures";
+import { openFlatWindow } from "./support/building-fixtures";
+import { agent } from "./support/window-fixtures";
 
 const AGENTS = [
   agent("agent-ada", "Ada"),
@@ -20,7 +21,7 @@ function runningAnimations(page: Page): Promise<number> {
 }
 
 test("the characters move while motion is allowed", async ({ page }) => {
-  await openWindow(page, { agents: AGENTS, projects: [] });
+  await openFlatWindow(page, { agents: AGENTS, projects: [] });
 
   await expect.poll(() => runningAnimations(page)).toBeGreaterThan(0);
   await expect(page.locator("body")).not.toHaveClass(/motion-off/);
@@ -29,7 +30,7 @@ test("the characters move while motion is allowed", async ({ page }) => {
 test("reduced motion stops every animation, and the setting is followed live", async ({
   page,
 }) => {
-  await openWindow(page, { agents: AGENTS, projects: [] });
+  await openFlatWindow(page, { agents: AGENTS, projects: [] });
   await expect.poll(() => runningAnimations(page)).toBeGreaterThan(0);
 
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -53,7 +54,7 @@ test("a setting that turns off with no change event is followed once the window 
       return list;
     };
   });
-  await openWindow(page, { agents: AGENTS, projects: [] });
+  await openFlatWindow(page, { agents: AGENTS, projects: [] });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.locator("body")).toHaveClass(/motion-off/);
@@ -85,7 +86,7 @@ test("a floor that scrolled out of view is marked and runs no animation", async 
       role: "member" as const,
     })),
   });
-  await openWindow(page, {
+  await openFlatWindow(page, {
     agents: crowd,
     projects: [],
     hierarchy: {

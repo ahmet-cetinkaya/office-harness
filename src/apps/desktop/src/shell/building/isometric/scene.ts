@@ -1,0 +1,609 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import {
+  AmbientLight,
+  BoxGeometry,
+  Color,
+  DirectionalLight,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  MeshLambertMaterial,
+  OrthographicCamera,
+  PlaneGeometry,
+  Quaternion,
+  Scene,
+  Vector3,
+  WebGLRenderer,
+  type BufferGeometry,
+  type Material,
+} from "three";
+import {
+  lookOf,
+  type CharacterLook,
+} from "../../assets/characters/character-eyes";
+import type { ArtKind } from "../../assets/characters/character-kind";
+import {
+  cellIndexOf,
+  eyeVariantOf,
+  SLEEP_SIGN_CELL,
+  uvRectOf,
+} from "./character-atlas";
+import { characterPose, type CharacterPose } from "./character-pose";
+import {
+  FLOOR_VIEW_ATTRIBUTE,
+  FLOOR_VIEW_SIZE,
+  floorViewValues,
+  seeInFloorView,
+} from "./floor-perspective";
+import { propGeometry } from "./furniture";
+import {
+  EMPTY_DEPTH,
+  eyesQuadAt,
+  floorViewAt,
+  liftToWorld,
+  sleepSignQuadAt,
+  viewMatrix,
+  type FloorView,
+  type SceneBox,
+  type SceneCharacter,
+  type SceneContent,
+  type ScreenPoint,
+  type ViewWindow,
+  type WorldPoint,
+} from "./isometric-layout";
+import {
+  eyeInkOf,
+  FADED_OPACITY,
+  isSeeThroughWhenFaded,
+  mascotGeometry,
+} from "./mascots";
+import type { PropKind, ScenePropPlacement } from "./room-furniture";
+import type { SceneColors } from "./scene-colors";
+import { meshGroupsOf, type BoxShape } from "./solid-shapes";
+import {
+  atlasTexture,
+  CELL_RECT_ATTRIBUTE,
+  CELL_RECT_SIZE,
+  setSpriteTint,
+  spriteMaterial,
+} from "./sprite-material";
+
+/*
+ * The drawn building of the Isometric style (0051/D2, D7, D18). It draws only
+ * when asked: the view calls `draw` on a scroll frame, a data change, a
+ * resize, or a motion tick, and never on its own. All rooms, desks, and
+ * furniture are solid boxes and props in a few instanced meshes, lit by one
+ * fixed light, and the characters are solid mascots in one more mesh with
+ * their eyes on a picture mesh, so a frame is a handful of draw calls at any
+ * office size.
+ */
+
+const SOLID_OPACITY = 1;
+/** The glass walls of an office, as the design copy draws them. */
+const GLASS_OPACITY = 0.25;
+/** See-through parts are drawn after the solid parts, which they let show through. */
+const SEE_THROUGH_RENDER_ORDER = 1;
+const MAX_PIXEL_RATIO = 2;
+const RGBA_CHANNELS = 4;
+
+/*
+ * One light from above, in front, and a little from the left, and a soft light
+ * from all sides, with no cast shadows (0051/D18, A16). On screen a top shows
+ * the full color of its part, a front about 80 percent of it, a left side
+ * about 70, and a right side about 62, so the faces in view differ clearly.
+ */
+const LIGHT_DIRECTION = new Vector3(-0.163, 1, 0.4);
+const DIRECT_LIGHT_SHARE = 0.708;
+const AMBIENT_LIGHT_SHARE = 0.35;
+/**
+ * How much of its color a surface facing `normal` shows under the lights: the
+ * soft light, plus the direct light by the angle of the face to it.
+ */
+export function shadeOf(normal: Vector3): number {
+  const facing = Math.max(0, normal.dot(LIGHT_DIRECTION.clone().normalize()));
+  return AMBIENT_LIGHT_SHARE + DIRECT_LIGHT_SHARE * facing;
+}
+
+/** A lit surface reflects its color over pi, so a light of pi shows it in full. */
+const FULL_LIGHT = Math.PI;
+
+export interface SceneFrame {
+  /** The part of the building that the canvas shows. */
+  view: ViewWindow;
+  /** The height of the pinned CEO floor at the top of the canvas, or 0. */
+  pinnedHeight: number;
+  pixelRatio: number;
+  nowMs: number;
+  isMotionOff: boolean;
+}
+
+export interface OfficeScene {
+  setContent(content: SceneContent): void;
+  /** Colors the rooms and the sleep signs for a new theme. */
+  setColors(colors: SceneColors): void;
+  draw(frame: SceneFrame): void;
+  /**
+   * The color at a point of the canvas, in CSS px from its top left, read in
+   * the same task as the drawing, since the drawing buffer is not kept.
+   * Reading back makes the graphics chip finish the frame's work.
+   */
+  readPixel(point: ScreenPoint): Uint8Array;
+  /** Frees every geometry, material, texture, and the drawing context. */
+  dispose(): void;
+}
+
+/** A unit square that faces the viewer, with a cell rectangle per instance. */
+function spriteGeometry(count: number): BufferGeometry {
+  const geometry = new PlaneGeometry(1, 1);
+  geometry.setAttribute(
+    CELL_RECT_ATTRIBUTE,
+    new InstancedBufferAttribute(
+      new Float32Array(count * CELL_RECT_SIZE),
+      CELL_RECT_SIZE,
+    ),
+  );
+  return geometry;
+}
+
+function setCell(mesh: InstancedMesh, index: number, cell: number): void {
+  const { u0, v0, u1, v1 } = uvRectOf(cell);
+  const rects = mesh.geometry.getAttribute(
+    CELL_RECT_ATTRIBUTE,
+  ) as InstancedBufferAttribute;
+  rects.setXYZW(index, u0, v0, u1, v1);
+  rects.needsUpdate = true;
+}
+
+/** One instance of a mesh. */
+interface InstanceSlot {
+  mesh: InstancedMesh;
+  index: number;
+}
+
+interface PlacedCharacter {
+  agentId: string;
+  kind: ArtKind;
+  look: CharacterLook;
+  home: WorldPoint;
+  body: InstanceSlot;
+  eyes: InstanceSlot;
+  sign: InstanceSlot | null;
+  pose: CharacterPose | null;
+}
+
+interface MascotGroup {
+  kind: ArtKind;
+  isFaded: boolean;
+  homes: WorldPoint[];
+}
+
+/** The mesh of a mascot: one for each kind, and its faded ones apart. */
+function mascotKeyOf(kind: ArtKind, isFaded: boolean): string {
+  return `${kind}:${isFaded ? "faded" : "solid"}`;
+}
+
+interface BoxMesh {
+  boxes: readonly SceneBox[];
+  mesh: InstancedMesh;
+}
+
+function isSamePose(first: CharacterPose, second: CharacterPose): boolean {
+  return (
+    first.lift === second.lift &&
+    first.scale === second.scale &&
+    first.areEyesClosed === second.areEyesClosed &&
+    first.signLift === second.signLift
+  );
+}
+
+function lightsOf(): (AmbientLight | DirectionalLight)[] {
+  const direct = new DirectionalLight(
+    0xffffff,
+    DIRECT_LIGHT_SHARE * FULL_LIGHT,
+  );
+  direct.position.copy(LIGHT_DIRECTION);
+  return [new AmbientLight(0xffffff, AMBIENT_LIGHT_SHARE * FULL_LIGHT), direct];
+}
+
+/**
+ * The canvas is clear where nothing is drawn, so the background of the view
+ * shows through it in either theme. `atlas` holds the painted eyes and the
+ * sleep sign.
+ */
+export function createOfficeScene(
+  canvas: HTMLCanvasElement,
+  initialColors: SceneColors,
+  atlas: HTMLCanvasElement,
+): OfficeScene {
+  const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true });
+  const scene = new Scene();
+  scene.add(...lightsOf());
+  const camera = new OrthographicCamera();
+
+  const material = new MeshLambertMaterial();
+  const glassMaterial = new MeshLambertMaterial({
+    transparent: true,
+    opacity: GLASS_OPACITY,
+    depthWrite: false,
+  });
+  const propMaterial = new MeshLambertMaterial({ vertexColors: true });
+  const mascotMaterial = new MeshLambertMaterial({ vertexColors: true });
+  const fadedMascotMaterial = new MeshLambertMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: FADED_OPACITY,
+  });
+  const boxMaterials: Record<BoxShape, MeshLambertMaterial> = {
+    solid: material,
+    "see-through": glassMaterial,
+  };
+  const litMaterials = [
+    material,
+    glassMaterial,
+    propMaterial,
+    mascotMaterial,
+    fadedMascotMaterial,
+  ];
+  for (const each of litMaterials) seeInFloorView(each);
+  const texture = atlasTexture(atlas);
+  const eyesMaterial = spriteMaterial(texture, SOLID_OPACITY);
+  const fadedEyesMaterial = spriteMaterial(texture, FADED_OPACITY);
+  const signMaterial = spriteMaterial(texture, SOLID_OPACITY);
+  const boxGeometry = new BoxGeometry(1, 1, 1);
+  /** The geometry of each kind's mascot, faded or not, made when first drawn. */
+  const mascotGeometries = new Map<string, BufferGeometry>();
+  const propGeometries: Record<PropKind, BufferGeometry> = {
+    plant: propGeometry("plant"),
+    hill: propGeometry("hill"),
+  };
+
+  const matrix = new Matrix4();
+  const position = new Vector3();
+  const scale = new Vector3();
+  const noTurn = new Quaternion();
+  const color = new Color();
+
+  let colors = initialColors;
+  let meshes: InstancedMesh[] = [];
+  let meshGeometries: BufferGeometry[] = [];
+  let floorViews: readonly FloorView[] = [];
+  let boxMeshes: BoxMesh[] = [];
+  let characters: PlacedCharacter[] = [];
+  let depth = EMPTY_DEPTH;
+  let drawnSize = { width: 0, height: 0, pixelRatio: 0 };
+
+  function viewOfPartAt(y: number): FloorView {
+    const view = floorViewAt(floorViews, y);
+    if (view === undefined) {
+      throw new Error("A part of the scene stands below every floor");
+    }
+    return view;
+  }
+
+  /**
+   * A mesh with one instance per floor view. It owns `geometry`, which holds
+   * the floor of each instance, so a shared geometry is passed as a copy.
+   */
+  function newMesh(
+    geometry: BufferGeometry,
+    views: readonly FloorView[],
+    meshMaterial: Material,
+  ): InstancedMesh {
+    const attribute = new Float32Array(views.length * FLOOR_VIEW_SIZE);
+    views.forEach((view, index) =>
+      attribute.set(floorViewValues(view), index * FLOOR_VIEW_SIZE),
+    );
+    geometry.setAttribute(
+      FLOOR_VIEW_ATTRIBUTE,
+      new InstancedBufferAttribute(attribute, FLOOR_VIEW_SIZE),
+    );
+    meshGeometries.push(geometry);
+    const mesh = new InstancedMesh(geometry, meshMaterial, views.length);
+    // The bounds of all instances span the whole building, so culling saves nothing.
+    mesh.frustumCulled = false;
+    if (meshMaterial.transparent) mesh.renderOrder = SEE_THROUGH_RENDER_ORDER;
+    meshes.push(mesh);
+    scene.add(mesh);
+    return mesh;
+  }
+
+  /** A mesh with one instance on each home, or none when there is no home. */
+  function newMeshOn(
+    homes: readonly WorldPoint[],
+    geometryFor: (count: number) => BufferGeometry,
+    meshMaterial: Material,
+  ): InstancedMesh | null {
+    if (homes.length === 0) return null;
+    return newMesh(
+      geometryFor(homes.length),
+      homes.map(({ y }) => viewOfPartAt(y)),
+      meshMaterial,
+    );
+  }
+
+  function clearContent(): void {
+    for (const mesh of meshes) {
+      scene.remove(mesh);
+      mesh.dispose();
+    }
+    for (const geometry of meshGeometries) geometry.dispose();
+    meshes = [];
+    meshGeometries = [];
+    boxMeshes = [];
+    characters = [];
+  }
+
+  function placeBoxes(boxes: readonly SceneBox[], shape: BoxShape): void {
+    const mesh = newMesh(
+      boxGeometry.clone(),
+      boxes.map(({ center }) => viewOfPartAt(center.y)),
+      boxMaterials[shape],
+    );
+    boxes.forEach(({ center, size }, index) => {
+      position.set(center.x, center.y, center.z);
+      scale.set(size.x, size.y, size.z);
+      mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
+    });
+    boxMeshes.push({ boxes, mesh });
+  }
+
+  function placeProps(
+    props: readonly ScenePropPlacement[],
+    kind: PropKind,
+  ): void {
+    const mesh = newMesh(
+      propGeometries[kind].clone(),
+      props.map(({ base }) => viewOfPartAt(base.y)),
+      propMaterial,
+    );
+    scale.set(1, 1, 1);
+    props.forEach(({ base }, index) => {
+      position.set(base.x, base.y, base.z);
+      mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
+    });
+  }
+
+  function mascotGeometryOf(kind: ArtKind, isFaded: boolean): BufferGeometry {
+    const key = mascotKeyOf(kind, isFaded);
+    const known = mascotGeometries.get(key);
+    if (known !== undefined) return known;
+    const made = mascotGeometry(kind, isFaded);
+    mascotGeometries.set(key, made);
+    return made;
+  }
+
+  /** One mesh for the mascots of each kind, solid or faded, by `mascotKeyOf`. */
+  function placeMascots(
+    sceneCharacters: readonly SceneCharacter[],
+    looks: readonly CharacterLook[],
+  ): Map<string, InstancedMesh> {
+    const groups = new Map<string, MascotGroup>();
+    sceneCharacters.forEach(({ kind, home }, order) => {
+      const { isFaded } = looks[order];
+      const key = mascotKeyOf(kind, isFaded);
+      const group = groups.get(key) ?? { kind, isFaded, homes: [] };
+      group.homes.push(home);
+      groups.set(key, group);
+    });
+    const meshes = new Map<string, InstancedMesh>();
+    for (const [key, { kind, isFaded, homes }] of groups) {
+      const mesh = newMeshOn(
+        homes,
+        () => mascotGeometryOf(kind, isFaded).clone(),
+        isFaded && isSeeThroughWhenFaded(kind)
+          ? fadedMascotMaterial
+          : mascotMaterial,
+      );
+      if (mesh !== null) meshes.set(key, mesh);
+    }
+    return meshes;
+  }
+
+  /**
+   * The mascots of each kind share a mesh, the solid and the faded ones apart,
+   * and the solid and the faded ones share a mesh for their eyes; the asleep
+   * ones also have a sign.
+   */
+  function placeCharacters(sceneCharacters: readonly SceneCharacter[]): void {
+    const looks = sceneCharacters.map((entry) => lookOf(entry.status));
+    const homesWhere = (matches: (look: CharacterLook) => boolean) =>
+      sceneCharacters
+        .filter((_, order) => matches(looks[order]))
+        .map(({ home }) => home);
+    const solidHomes = homesWhere((look) => !look.isFaded);
+    const fadedHomes = homesWhere((look) => look.isFaded);
+    const bodies = placeMascots(sceneCharacters, looks);
+    const eyes = newMeshOn(solidHomes, spriteGeometry, eyesMaterial);
+    const fadedEyes = newMeshOn(fadedHomes, spriteGeometry, fadedEyesMaterial);
+    const signs = newMeshOn(
+      homesWhere((look) => look.hasSleepSign),
+      spriteGeometry,
+      signMaterial,
+    );
+    const nextIndex = new Map<InstancedMesh | null, number>();
+    const slotIn = (mesh: InstancedMesh | null): InstanceSlot | null => {
+      if (mesh === null) return null;
+      const index = nextIndex.get(mesh) ?? 0;
+      nextIndex.set(mesh, index + 1);
+      return { mesh, index };
+    };
+    sceneCharacters.forEach((entry, order) => {
+      const look = looks[order];
+      const bodyMesh =
+        bodies.get(mascotKeyOf(entry.kind, look.isFaded)) ?? null;
+      const body = slotIn(bodyMesh) as InstanceSlot;
+      const face = slotIn(look.isFaded ? fadedEyes : eyes) as InstanceSlot;
+      const sign = look.hasSleepSign ? slotIn(signs) : null;
+      if (sign !== null) setCell(sign.mesh, sign.index, SLEEP_SIGN_CELL);
+      characters.push({ ...entry, look, body, eyes: face, sign, pose: null });
+    });
+  }
+
+  function placeQuad(slot: InstanceSlot, quad: Omit<SceneBox, "tone">): void {
+    position.set(quad.center.x, quad.center.y, quad.center.z);
+    scale.set(quad.size.x, quad.size.y, 1);
+    slot.mesh.setMatrixAt(slot.index, matrix.compose(position, noTurn, scale));
+    slot.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** A mascot stands on `base` and breathes by growing from it, as the Flat style does. */
+  function placeBody(slot: InstanceSlot, base: WorldPoint, factor: number) {
+    position.set(base.x, base.y, base.z);
+    scale.set(factor, factor, factor);
+    slot.mesh.setMatrixAt(slot.index, matrix.compose(position, noTurn, scale));
+    slot.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** A picture on a mascot grows with it from the mascot's base. */
+  function breatheFrom(
+    base: WorldPoint,
+    quad: Omit<SceneBox, "tone">,
+    factor: number,
+  ): Omit<SceneBox, "tone"> {
+    const { center, size } = quad;
+    return {
+      center: {
+        x: base.x + (center.x - base.x) * factor,
+        y: base.y + (center.y - base.y) * factor,
+        z: center.z,
+      },
+      size: { ...size, x: size.x * factor, y: size.y * factor },
+    };
+  }
+
+  function poseCharacters(nowMs: number, isMotionOff: boolean): void {
+    for (const character of characters) {
+      const pose = characterPose(
+        nowMs,
+        character.agentId,
+        character.look,
+        isMotionOff,
+      );
+      if (character.pose !== null && isSamePose(pose, character.pose)) continue;
+      character.pose = pose;
+      const { home, body, eyes, sign } = character;
+      const base = { ...home, y: home.y + liftToWorld(pose.lift) };
+      placeBody(body, base, pose.scale);
+      placeQuad(
+        eyes,
+        breatheFrom(base, eyesQuadAt(home, pose.lift), pose.scale),
+      );
+      setCell(
+        eyes.mesh,
+        eyes.index,
+        cellIndexOf(
+          eyeVariantOf(character.look, pose.areEyesClosed),
+          eyeInkOf(character.kind),
+        ),
+      );
+      if (sign !== null) {
+        placeQuad(sign, sleepSignQuadAt(home, pose.lift, pose.signLift));
+      }
+    }
+  }
+
+  function paint(): void {
+    for (const { boxes, mesh } of boxMeshes) {
+      boxes.forEach((box, index) =>
+        mesh.setColorAt(index, color.set(colors[box.tone])),
+      );
+      if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
+    }
+    setSpriteTint(signMaterial, colors["sleep-sign"]);
+  }
+
+  function resize(frame: SceneFrame): void {
+    const pixelRatio = Math.min(frame.pixelRatio, MAX_PIXEL_RATIO);
+    const { width, height } = frame.view;
+    if (
+      drawnSize.width === width &&
+      drawnSize.height === height &&
+      drawnSize.pixelRatio === pixelRatio
+    ) {
+      return;
+    }
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(width, height, false);
+    drawnSize = { width, height, pixelRatio };
+  }
+
+  function drawPass(view: ViewWindow): void {
+    const [first, second, third, fourth] = viewMatrix(view, depth);
+    camera.projectionMatrix.set(...first, ...second, ...third, ...fourth);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    renderer.render(scene, camera);
+  }
+
+  return {
+    setContent(content) {
+      clearContent();
+      depth = content.depth;
+      floorViews = content.floorViews;
+      const groups = meshGroupsOf(content);
+      for (const [shape, boxes] of groups.boxes) placeBoxes(boxes, shape);
+      for (const [kind, props] of groups.props) placeProps(props, kind);
+      placeCharacters(content.characters);
+      paint();
+    },
+
+    setColors(nextColors) {
+      colors = nextColors;
+      paint();
+    },
+
+    draw(frame) {
+      resize(frame);
+      poseCharacters(frame.nowMs, frame.isMotionOff);
+      const { view } = frame;
+      const pinned = Math.min(frame.pinnedHeight, view.height);
+      if (pinned === 0) {
+        renderer.setScissorTest(false);
+        drawPass(view);
+        return;
+      }
+      // The floors scroll below the band of the pinned CEO floor, which is
+      // drawn from the top of the building into the top of the canvas.
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, 0, view.width, view.height - pinned);
+      drawPass(view);
+      renderer.setScissor(0, view.height - pinned, view.width, pinned);
+      drawPass({ ...view, top: 0 });
+    },
+
+    readPixel(point) {
+      const context = renderer.getContext();
+      const { height, pixelRatio } = drawnSize;
+      const pixel = new Uint8Array(RGBA_CHANNELS);
+      // The drawing buffer counts rows from the bottom.
+      context.readPixels(
+        Math.floor(point.x * pixelRatio),
+        Math.floor((height - point.y) * pixelRatio) - 1,
+        1,
+        1,
+        context.RGBA,
+        context.UNSIGNED_BYTE,
+        pixel,
+      );
+      return pixel;
+    },
+
+    dispose() {
+      clearContent();
+      boxGeometry.dispose();
+      for (const geometry of mascotGeometries.values()) geometry.dispose();
+      for (const geometry of Object.values(propGeometries)) geometry.dispose();
+      for (const each of [
+        ...litMaterials,
+        eyesMaterial,
+        fadedEyesMaterial,
+        signMaterial,
+      ]) {
+        each.dispose();
+      }
+      texture.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+}

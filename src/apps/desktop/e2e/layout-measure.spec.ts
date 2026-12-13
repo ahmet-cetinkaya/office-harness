@@ -19,13 +19,14 @@ import {
   MIN_REGION,
   WIDE,
 } from "../src/shell/layout-mode";
-import { agentId, company, deskOf } from "./support/building-fixtures";
-import { navigationRow, openAgentTab, shownView } from "./support/navigation";
 import {
-  agentRegion,
-  officeScene,
-  openWindow,
-} from "./support/window-fixtures";
+  agentId,
+  company,
+  deskOf,
+  openFlatWindow,
+} from "./support/building-fixtures";
+import { navigationRow, openAgentTab, shownView } from "./support/navigation";
+import { agentRegion, officeScene } from "./support/window-fixtures";
 
 /** How far a measurement may differ from the design brief, in CSS px. */
 const TOLERANCE = 4;
@@ -73,7 +74,7 @@ const OFFICE = company({ teamSizes: [7], looseAgents: 2 });
 const FIRST_AGENT = agentId(1);
 
 async function openOffice(page: Page): Promise<void> {
-  await openWindow(page, {
+  await openFlatWindow(page, {
     agents: OFFICE.agents,
     hierarchy: OFFICE.hierarchy,
   });

@@ -14,17 +14,19 @@ import {
   floorOf,
   pushStatus,
   STATUS_WORDS,
+  openFlatWindow,
 } from "./support/building-fixtures";
 import { openView } from "./support/navigation";
 import {
   agentHeading,
-  openWindow,
   searchField,
   terminalInput,
 } from "./support/window-fixtures";
 
 const THIRTY_AGENTS = { teamSizes: [8, 8, 8], looseAgents: 5 };
 const MIN_FOCUS_OUTLINE_PX = 2;
+/** Tab passes the style control and Next waiting, then reaches the first desk. */
+const TABS_FROM_SEARCH_TO_DESK = 3;
 
 const focusedDeskId = (page: Page): Promise<string | null> =>
   page.evaluate(
@@ -52,11 +54,15 @@ test("SC-004: the keys reach each of 30 desks, Enter opens, Space selects, and n
   page,
 }) => {
   const { agents, hierarchy } = company(THIRTY_AGENTS);
-  await openWindow(page, { agents, projects: [], hierarchy });
+  await openFlatWindow(page, { agents, projects: [], hierarchy });
   await expect(allDesks(page)).toHaveCount(30);
 
+  // The style control and Next waiting follow the search in the header (0051).
+  await expect(page.getByRole("radio", { checked: true })).toBeVisible();
   await searchField(page).focus();
-  await page.keyboard.press("Tab");
+  for (let stop = 0; stop < TABS_FROM_SEARCH_TO_DESK; stop += 1) {
+    await page.keyboard.press("Tab");
+  }
   expect(await focusedDeskId(page)).toBe(agentId(0));
   const outline = await deskOf(page, agentId(0)).evaluate((desk) => {
     const style = getComputedStyle(desk);
@@ -121,7 +127,7 @@ test("SC-005: 20 status changes give exactly 20 announcements with the Office an
   page,
 }) => {
   const { agents } = company({ teamSizes: [], looseAgents: 3 });
-  await openWindow(page, { agents, projects: [] });
+  await openFlatWindow(page, { agents, projects: [] });
   await openView(page, "Organization");
   await openView(page, "Office");
   await recordAnnouncements(page);
@@ -254,7 +260,7 @@ test.describe("SC-006: the motion scan of 30 agents", () => {
     page,
   }) => {
     const { agents, hierarchy } = company(THIRTY_AGENTS);
-    await openWindow(page, { agents, projects: [], hierarchy });
+    await openFlatWindow(page, { agents, projects: [], hierarchy });
     await expect.poll(() => runningAnimations(page)).toBeGreaterThan(0);
 
     const scan = await scanMotion(page, SCAN_MS);
@@ -271,7 +277,7 @@ test.describe("SC-006: the motion scan of 30 agents", () => {
   }) => {
     const { agents, hierarchy } = company(THIRTY_AGENTS);
     await page.setViewportSize({ width: 1280, height: 400 });
-    await openWindow(page, { agents, projects: [], hierarchy });
+    await openFlatWindow(page, { agents, projects: [], hierarchy });
     await expect.poll(() => runningAnimations(page)).toBeGreaterThan(0);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -306,7 +312,7 @@ test("a deleted focused desk moves focus to the next desk and says so once", asy
   page,
 }) => {
   const { agents, hierarchy } = company({ teamSizes: [3], looseAgents: 0 });
-  await openWindow(page, { agents, projects: [], hierarchy });
+  await openFlatWindow(page, { agents, projects: [], hierarchy });
   await deskOf(page, agentId(2)).focus();
 
   await page.evaluate(
@@ -330,7 +336,7 @@ test("a deleted focused last desk moves focus to the desk before it", async ({
   page,
 }) => {
   const { agents, hierarchy } = company({ teamSizes: [3], looseAgents: 0 });
-  await openWindow(page, { agents, projects: [], hierarchy });
+  await openFlatWindow(page, { agents, projects: [], hierarchy });
   await deskOf(page, agentId(3)).focus();
 
   await page.evaluate(
