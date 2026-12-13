@@ -41,6 +41,9 @@ template-application = { path = "../../modules/template/application" }
 template-domain = { path = "../../modules/template/domain" }
 template-infrastructure = { path = "../../modules/template/infrastructure" }
 template-presentation = { path = "../../modules/template/presentation" }
+usage-application = { path = "../../modules/usage/application" }
+usage-domain = { path = "../../modules/usage/domain" }
+usage-infrastructure = { path = "../../modules/usage/infrastructure" }
 auto-launch.workspace = true
 axum.workspace = true
 directories.workspace = true

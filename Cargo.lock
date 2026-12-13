@@ -3410,6 +3410,9 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tower",
+ "usage-application",
+ "usage-domain",
+ "usage-infrastructure",
  "wire",
 ]
 
@@ -5876,6 +5879,39 @@ dependencies = [
  "serde",
  "url",
 ]
+
+[[package]]
+name = "usage-application"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "kernel",
+ "thiserror 2.0.21",
+ "usage-domain",
+]
+
+[[package]]
+name = "usage-domain"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "kernel",
+]
+
+[[package]]
+name = "usage-infrastructure"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "kernel",
+ "rusqlite",
+ "usage-application",
+ "usage-domain",
+]
+
+[[package]]
+name = "usage-presentation"
+version = "0.1.0"
 
 [[package]]
 name = "utf16_iter"

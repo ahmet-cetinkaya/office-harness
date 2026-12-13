@@ -203,6 +203,8 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("agent_task_sessions.session_name", "derived"),
     ("agent_task_sessions.task_id", "derived"),
     ("agent_task_deliveries.task_id", "derived"),
+    // The last name of a deleted agent is a copy of `agent_agents.name` (0054).
+    ("usage_deleted_agents.last_name", "frame"),
 ];
 
 /// Columns that hold ids, fixed words, paths, numbers as text, settings, and
@@ -348,6 +350,16 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "template_templates.kind",
     "template_templates.name",
     "template_templates.name_key",
+    // Ids, fixed reason codes and office texts, and plan folders (0054).
+    "usage_agent_plans.agent_id",
+    "usage_deleted_agents.agent_id",
+    "usage_hours.agent_id",
+    "usage_plans.cli",
+    "usage_plans.folder",
+    "usage_sessions.agent_id",
+    "usage_sessions.reason_code",
+    "usage_sessions.reason_detail",
+    "usage_sessions.session_id",
 ];
 
 /// Every TEXT column of the office database.

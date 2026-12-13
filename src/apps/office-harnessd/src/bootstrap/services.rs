@@ -33,6 +33,10 @@ use template_infrastructure::persistence::{
     LEDGER_TABLE as TEMPLATE_LEDGER_TABLE, SCRIPTS as TEMPLATE_SCRIPTS,
 };
 
+use usage_infrastructure::persistence::{
+    LEDGER_TABLE as USAGE_LEDGER_TABLE, SCRIPTS as USAGE_SCRIPTS,
+};
+
 use super::start_maintenance::clear_freed_text;
 use super::{
     AccessServices, AgentServices, BoardServices, HierarchyServices, LoginSetup,
@@ -162,6 +166,7 @@ fn migrate_modules(connection: &mut rusqlite::Connection) -> Result<(), StartupE
     run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
     run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
     run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
+    run_migrations(connection, USAGE_LEDGER_TABLE, USAGE_SCRIPTS, &[])?;
     Ok(())
 }
 
