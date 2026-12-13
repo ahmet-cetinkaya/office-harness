@@ -23,6 +23,8 @@ CREATE TABLE usage_sessions (
     had_reading   INTEGER NOT NULL DEFAULT 0 CHECK (had_reading IN (0, 1))
 );
 CREATE INDEX usage_sessions_agent_started ON usage_sessions (agent_id, started_at);
+-- Retention looks up the rows of each plan before it deletes the plan.
+CREATE INDEX usage_sessions_plan ON usage_sessions (plan_id);
 
 -- The plan of the last `claude` session of each existing agent.
 CREATE TABLE usage_agent_plans (
@@ -30,6 +32,7 @@ CREATE TABLE usage_agent_plans (
     plan_id  INTEGER NOT NULL REFERENCES usage_plans (id) ON DELETE RESTRICT,
     at       INTEGER NOT NULL
 );
+CREATE INDEX usage_agent_plans_plan ON usage_agent_plans (plan_id);
 
 -- Counted tokens per agent, plan, and local clock hour; `hour_start` is the
 -- UTC instant of the hour's start. Written by delta.
@@ -42,6 +45,7 @@ CREATE TABLE usage_hours (
     PRIMARY KEY (agent_id, plan_id, hour_start)
 );
 CREATE INDEX usage_hours_hour_start ON usage_hours (hour_start);
+CREATE INDEX usage_hours_plan ON usage_hours (plan_id);
 
 -- The last name of a deleted agent, kept while its hours or sessions remain.
 CREATE TABLE usage_deleted_agents (

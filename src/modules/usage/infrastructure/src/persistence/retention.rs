@@ -12,7 +12,9 @@ use usage_application::common::models::RetentionReport;
 const MILLIS_PER_HOUR: i64 = 3_600_000;
 const RETENTION_MILLIS: i64 = 30 * 24 * MILLIS_PER_HOUR;
 
-const DELETE_AGED_HOURS: &str = "DELETE FROM usage_hours WHERE hour_start + ?2 <= ?1";
+/// An hour goes once its end is at the cutoff; the bare column keeps the
+/// `hour_start` index usable.
+const DELETE_AGED_HOURS: &str = "DELETE FROM usage_hours WHERE hour_start <= ?1";
 const DELETE_AGED_SESSIONS: &str =
     "DELETE FROM usage_sessions WHERE ended_at IS NOT NULL AND ended_at < ?1";
 const DELETE_ORPHAN_NAMES: &str = "DELETE FROM usage_deleted_agents WHERE \
@@ -40,7 +42,8 @@ pub fn run(connection: &mut Connection, now: Timestamp) -> rusqlite::Result<Rete
 /// Step 1, committed on its own.
 fn delete_aged_rows(connection: &mut Connection, cutoff: i64) -> rusqlite::Result<(usize, usize)> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let hours = transaction.execute(DELETE_AGED_HOURS, params![cutoff, MILLIS_PER_HOUR])?;
+    let last_aged_hour_start = cutoff.saturating_sub(MILLIS_PER_HOUR);
+    let hours = transaction.execute(DELETE_AGED_HOURS, params![last_aged_hour_start])?;
     let sessions = transaction.execute(DELETE_AGED_SESSIONS, params![cutoff])?;
     transaction.commit()?;
     Ok((hours, sessions))

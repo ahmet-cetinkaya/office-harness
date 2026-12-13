@@ -31,6 +31,7 @@ One row per office session of any CLI, so the usage list knows which agents ran 
 | `reason_detail` | TEXT NULL | The fixed office text that goes with the code, such as the 0024 note of `no_settings_file`; never content of a CLI file. |
 | `had_reading` | INTEGER NOT NULL DEFAULT 0 | 1 after the first good read; a session with a source and 0 here counts as without a reading (FR-005). |
 | | INDEX (`agent_id`, `started_at`) | |
+| | INDEX (`plan_id`) | Retention of plans. |
 
 ### `usage_agent_plans`
 
@@ -41,6 +42,7 @@ The plan of the last `claude` session of each existing agent, for `agent_plans` 
 | `agent_id` | TEXT PRIMARY KEY | No foreign key (other module). |
 | `plan_id` | INTEGER NOT NULL REFERENCES `usage_plans`(`id`) ON DELETE RESTRICT | Upserted at each `claude` session start, in the one transaction that also writes the plan row (if new) and the session row. |
 | `at` | INTEGER NOT NULL | Start of that session. |
+| | INDEX (`plan_id`) | Retention of plans. |
 
 Retention never deletes a row here; the agent delete removes the agent's row in the transaction that writes `usage_deleted_agents`, on the usage worker after any start of that agent queued before it (D10, D11).
 
@@ -55,6 +57,7 @@ Retention never deletes a row here; the agent delete removes the agent's row in 
 | `cache_read` | INTEGER NOT NULL | |
 | | PRIMARY KEY (`agent_id`, `plan_id`, `hour_start`) | Upsert by delta (D8). |
 | | INDEX (`hour_start`) | Retention and period sums. |
+| | INDEX (`plan_id`) | Retention of plans. |
 
 ### `usage_deleted_agents`
 
