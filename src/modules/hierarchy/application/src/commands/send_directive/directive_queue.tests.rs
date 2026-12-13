@@ -269,3 +269,94 @@ fn a_full_queue_refuses_a_new_report_but_a_replacement_still_fits() {
         ReportRoom::Replace
     );
 }
+
+fn compaction_run(run_id: i64, accepted_at: Timestamp) -> WaitingDirective {
+    WaitingDirective {
+        sender: Sender::Office,
+        target: target(),
+        text: "/compact".to_owned(),
+        accepted_at,
+        origin: Origin::Compaction {
+            run_id,
+            by: Actor::Office,
+        },
+        from_temp: false,
+    }
+}
+
+fn is_compaction_run(waiting: &WaitingDirective) -> bool {
+    matches!(waiting.origin, Origin::Compaction { .. })
+}
+
+#[test]
+fn a_compaction_origin_has_no_report_text_and_no_task() {
+    let origin = Origin::Compaction {
+        run_id: 1,
+        by: Actor::User,
+    };
+
+    assert_eq!(origin.report_text(), None);
+    assert_eq!(origin.task(), None);
+}
+
+#[test]
+fn position_of_counts_from_one_and_finds_the_first_match() {
+    let queue = DirectiveQueue::default();
+    queue.push(waiting("first", at(Duration::ZERO)));
+    queue.push(compaction_run(1, at(Duration::ZERO)));
+    queue.push(compaction_run(2, at(Duration::ZERO)));
+
+    assert_eq!(queue.position_of(target(), is_compaction_run), Some(2));
+    assert_eq!(
+        queue.position_of(target(), |waiting| waiting.origin
+            == Origin::Compaction {
+                run_id: 2,
+                by: Actor::Office
+            }),
+        Some(3)
+    );
+    assert_eq!(
+        queue.position_of(AgentId::from_u128(8), is_compaction_run),
+        None
+    );
+}
+
+#[test]
+fn take_matching_takes_every_match_and_keeps_the_rest_in_order() {
+    let queue = DirectiveQueue::default();
+    queue.push(waiting("first", at(Duration::ZERO)));
+    queue.push(compaction_run(1, at(Duration::ZERO)));
+    queue.push(waiting("second", at(Duration::ZERO)));
+    queue.push(compaction_run(2, at(Duration::ZERO)));
+
+    let taken = queue.take_matching(target(), is_compaction_run);
+
+    assert_eq!(taken.len(), 2);
+    let kept: Vec<String> = queue
+        .drain(target())
+        .into_iter()
+        .map(|waiting| waiting.text)
+        .collect();
+    assert_eq!(kept, ["first", "second"]);
+}
+
+#[test]
+fn take_matching_leaves_a_claimed_head() {
+    let queue = DirectiveQueue::default();
+    queue.push(compaction_run(1, at(Duration::ZERO)));
+    queue.push(compaction_run(2, at(Duration::ZERO)));
+    let claimed = queue.claim_head(target(), at(Duration::ZERO)).head;
+    assert!(claimed.is_some());
+
+    let taken = queue.take_matching(target(), is_compaction_run);
+
+    assert_eq!(taken.len(), 1);
+    assert_eq!(
+        taken[0].origin,
+        Origin::Compaction {
+            run_id: 2,
+            by: Actor::Office
+        }
+    );
+    assert_eq!(queue.waiting_count(target()), 1);
+}

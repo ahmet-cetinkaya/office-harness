@@ -8,8 +8,8 @@ pub use directive_queue::{
     Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE, SETTLE_AFTER_TYPING, Sender, WAIT_LIMIT,
 };
 pub use send_directive_handler::{
-    DirectiveOutcome, DirectivePorts, ParentReport, ScheduledDirective, SendDirectiveHandler,
-    TaskDirectiveAnswer,
+    CompactionPush, DirectiveOutcome, DirectivePorts, ParentReport, ScheduledDirective,
+    SendDirectiveHandler, TaskDirectiveAnswer,
 };
 pub(crate) use send_directive_handler::{UNSUBMITTED, not_running_error};
 pub use task_choice::TaskRequest;

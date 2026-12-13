@@ -27,6 +27,9 @@ pub const SETTLE_AFTER_TYPING: Duration = Duration::from_secs(2);
 pub enum Sender {
     Agent(AgentId),
     Schedule(ScheduleId),
+    /// The office itself, the sender of a compaction run (0060): it has no
+    /// place in the tree and no record of its own.
+    Office,
 }
 
 /// Why an entry waits, which decides how it is recorded and when the tree
@@ -48,6 +51,11 @@ pub enum Origin {
     Scheduled { run_id: i64 },
     /// A directive that a sender sent as a task (0052/FR-001).
     TaskDirective(QueuedTask),
+    /// The compaction command of a run of the compaction module, which
+    /// `by` started: the office for a rule, the person for Compact now. The
+    /// hierarchy module records nothing for it; the run's end is reported
+    /// through `CompactionOutcomes` (0060/FR-004).
+    Compaction { run_id: i64, by: Actor },
 }
 
 /// The task of a task directive in a queue (0052): the task as stored, and
@@ -69,7 +77,8 @@ impl Origin {
             Self::Directive
             | Self::Objective { .. }
             | Self::Scheduled { .. }
-            | Self::TaskDirective(_) => None,
+            | Self::TaskDirective(_)
+            | Self::Compaction { .. } => None,
         }
     }
 
@@ -362,6 +371,44 @@ impl DirectiveQueue {
         if let Some(queue) = self.locked().by_target.get_mut(&target) {
             queue.delivering = false;
         }
+    }
+
+    /// The place, counted from 1, of the first waiting entry of `target`
+    /// that `matches`.
+    #[must_use]
+    pub fn position_of(
+        &self,
+        target: AgentId,
+        matches: impl Fn(&WaitingDirective) -> bool,
+    ) -> Option<usize> {
+        self.locked()
+            .by_target
+            .get(&target)?
+            .waiting
+            .iter()
+            .position(matches)
+            .map(|index| index + 1)
+    }
+
+    /// Takes every entry of `target` that `matches` out of the queue, except
+    /// the claimed head: its delivery round checks it again.
+    pub fn take_matching(
+        &self,
+        target: AgentId,
+        matches: impl Fn(&WaitingDirective) -> bool,
+    ) -> Vec<WaitingDirective> {
+        let mut queues = self.locked();
+        let Some(queue) = queues.by_target.get_mut(&target) else {
+            return Vec::new();
+        };
+        let claimed_head = usize::from(queue.delivering);
+        let (taken, kept): (Vec<_>, Vec<_>) = queue
+            .waiting
+            .drain(..)
+            .enumerate()
+            .partition(|(index, waiting)| *index >= claimed_head && matches(waiting));
+        queue.waiting = kept.into_iter().map(|(_, waiting)| waiting).collect();
+        taken.into_iter().map(|(_, waiting)| waiting).collect()
     }
 
     /// Takes every waiting directive of one target out of the queue.

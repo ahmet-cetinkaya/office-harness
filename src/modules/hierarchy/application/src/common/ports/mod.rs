@@ -13,8 +13,9 @@ pub use agent_creator_ports::{
     AgentCreator, AgentSeed, CreatorError, CreatorErrorKind, SeedAdditions, SeedWorktree, TempSeed,
 };
 pub use directive_ports::{
-    Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    Readiness, ScheduledOutcome, ScheduledOutcomes,
+    CompactionGate, CompactionOutcome, CompactionOutcomes, Delivery, DirectiveClock,
+    DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, GateAnswer, Readiness,
+    ScheduledOutcome, ScheduledOutcomes,
 };
 pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
 pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};

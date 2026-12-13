@@ -21,8 +21,9 @@ use crate::commands::hold::{DirectiveSlot, HoldService};
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
-    Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    Readiness, ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener,
+    CompactionGate, CompactionOutcome, CompactionOutcomes, Delivery, DirectiveClock,
+    DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, GateAnswer, Readiness,
+    ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener,
 };
 
 /// Why a target that does not run refuses a directive or a report: asleep
@@ -54,6 +55,33 @@ const STOPPING: &str = "the office server is stopping";
 /// Why a waiting report left the queue: its sender sent a newer one
 /// (0015/FR-010).
 const REPLACED: &str = "replaced by a newer report";
+
+/// The reason a compaction run that waited is withdrawn at a normal server
+/// stop (0060/FR-005). The compaction module words its own run reasons the
+/// same way.
+const COMPACTION_SERVER_ENDED: &str = "background server ended";
+
+/// What became of a compaction run put in its target's queue (0060/FR-004).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompactionPush {
+    /// In the target's queue, at this place counted from 1.
+    Waiting {
+        position: usize,
+    },
+    /// `QUEUE_LIMIT` entries wait already (0012/FR-004).
+    Full,
+    NotRunning,
+    /// A hold covers the target; the text names it and its reason.
+    Held(String),
+    /// A server stop has begun.
+    Closed,
+}
+
+/// The two ports of the compaction module that the delivery calls.
+struct CompactionLinks {
+    outcomes: Arc<dyn CompactionOutcomes>,
+    gate: Arc<dyn CompactionGate>,
+}
 
 /// A report to a parent, ready for the parent's queue (0015/FR-004). `line`
 /// is the heading and the text, `record_text` the kind and the text, both in
@@ -121,6 +149,8 @@ fn accept_task(
 enum Recheck {
     Allowed,
     Refused(String),
+    /// The compaction module says the run is not needed any more.
+    Skipped(String),
     /// The tree cannot be read; the directive keeps waiting.
     Unreadable,
 }
@@ -142,6 +172,7 @@ pub struct SendDirectiveHandler {
     hold_guard: Option<Arc<HoldService>>,
     report_journal: Option<Arc<dyn ReportJournal>>,
     scheduled_outcomes: Option<Arc<dyn ScheduledOutcomes>>,
+    compaction: Option<CompactionLinks>,
     task_registry: Option<Arc<dyn TaskRegistry>>,
     task_opener: Option<Arc<dyn TaskSessionOpener>>,
     /// Where each task directive at a queue head stands between its two
@@ -184,6 +215,7 @@ impl SendDirectiveHandler {
             hold_guard: None,
             report_journal: None,
             scheduled_outcomes: None,
+            compaction: None,
             task_registry: None,
             task_opener: None,
             task_steps: Mutex::default(),
@@ -222,6 +254,19 @@ impl SendDirectiveHandler {
     #[must_use]
     pub fn with_scheduled_outcomes(mut self, outcomes: Arc<dyn ScheduledOutcomes>) -> Self {
         self.scheduled_outcomes = Some(outcomes);
+        self
+    }
+
+    /// Takes the compaction runs of the office as a sender (0060): their
+    /// ends are reported to `outcomes`, and `gate` is asked just before a
+    /// run is typed. Without it a compaction entry is only dropped silently.
+    #[must_use]
+    pub fn with_compaction(
+        mut self,
+        outcomes: Arc<dyn CompactionOutcomes>,
+        gate: Arc<dyn CompactionGate>,
+    ) -> Self {
+        self.compaction = Some(CompactionLinks { outcomes, gate });
         self
     }
 
@@ -663,6 +708,73 @@ impl SendDirectiveHandler {
         }
     }
 
+    /// Puts the compaction run `run_id` in its target's queue with the
+    /// compaction `command` as its text (0060/FR-004). It never types at
+    /// once, so every run passes the re-check of `deliver_head`, and it
+    /// counts in no rate window: the office is no agent. A run the person
+    /// started (`by` is the person) checks no hold (0007/PB-1).
+    pub fn queue_compaction(
+        &self,
+        target: AgentId,
+        run_id: i64,
+        by: Actor,
+        command: &str,
+    ) -> CompactionPush {
+        if !self.targets.is_running(target).unwrap_or(false) {
+            return CompactionPush::NotRunning;
+        }
+        if self.queue.waiting_count(target) >= QUEUE_LIMIT {
+            return CompactionPush::Full;
+        }
+        if let Some(cover) = self.compaction_hold(target, by) {
+            return CompactionPush::Held(cover);
+        }
+        let pushed = self.queue.push(WaitingDirective {
+            sender: Sender::Office,
+            target,
+            text: command.to_owned(),
+            accepted_at: self.clock.steady_now(),
+            origin: Origin::Compaction { run_id, by },
+            from_temp: false,
+        });
+        match pushed {
+            DirectivePush::Added { position } => CompactionPush::Waiting { position },
+            DirectivePush::Full => CompactionPush::Full,
+            DirectivePush::Closed => CompactionPush::Closed,
+        }
+    }
+
+    /// The place, counted from 1, of the waiting entry of compaction run
+    /// `run_id`.
+    #[must_use]
+    pub fn compaction_place(&self, target: AgentId, run_id: i64) -> Option<usize> {
+        self.queue.position_of(target, |waiting| {
+            matches!(waiting.origin, Origin::Compaction { run_id: waiting_run, .. } if waiting_run == run_id)
+        })
+    }
+
+    /// Takes every waiting compaction entry of `target` out and settles each
+    /// as withdrawn with `reason`. A claimed head stays: its delivery round
+    /// asks the gate. Answers how many it took.
+    pub fn withdraw_compaction(&self, target: AgentId, reason: &str) -> usize {
+        let taken = self.queue.take_matching(target, is_compaction);
+        for directive in &taken {
+            self.withdrawn(directive, reason);
+        }
+        taken.len()
+    }
+
+    /// Why a hold covers a rule run on `target`, or `None`; the run of the
+    /// person has no hold rule.
+    fn compaction_hold(&self, target: AgentId, by: Actor) -> Option<String> {
+        if by == Actor::User {
+            return None;
+        }
+        let hold_guard = self.hold_guard.as_ref()?;
+        let snapshot = self.store.snapshot().ok()?;
+        hold_guard.scheduled_cover(target, &snapshot.rows)
+    }
+
     /// Types waiting directives whose target is ready, one per target, and
     /// withdraws the ones that may no longer be typed (0012/FR-001, FR-005).
     /// A delivery thread calls it on a short period while directives wait.
@@ -677,6 +789,11 @@ impl SendDirectiveHandler {
     pub fn withdraw_all(&self, reason: &str) {
         self.close_task_steps();
         for directive in self.queue.close() {
+            let reason = if is_compaction(&directive) {
+                COMPACTION_SERVER_ENDED
+            } else {
+                reason
+            };
             self.withdrawn(&directive, reason);
         }
     }
@@ -870,6 +987,7 @@ impl SendDirectiveHandler {
         match self.recheck(head) {
             Recheck::Unreadable => self.queue.release(target),
             Recheck::Refused(reason) => self.withdraw_head(head, &reason),
+            Recheck::Skipped(reason) => self.skip_head(head, reason),
             Recheck::Allowed => {
                 if let (Some(task), Some(opener)) = (head.origin.task(), &self.task_opener) {
                     self.deliver_task_step(head, task, opener.as_ref());
@@ -880,11 +998,8 @@ impl SendDirectiveHandler {
                     self.queue.release(target);
                     return;
                 }
-                let task_text = head
-                    .origin
-                    .report_text()
-                    .is_none()
-                    .then_some(head.text.as_str());
+                let carries_task = head.origin.report_text().is_none() && !is_compaction(head);
+                let task_text = carries_task.then_some(head.text.as_str());
                 let typed = self.type_claimed(target, &head.text, task_text);
                 self.settle_typed(head, typed);
             }
@@ -898,6 +1013,16 @@ impl SendDirectiveHandler {
         // Not taken: a server stop withdrew it and recorded why.
         if taken {
             self.withdrawn(head, reason);
+        }
+    }
+
+    /// Takes a compaction head out untyped because the gate skipped it.
+    fn skip_head(&self, head: &WaitingDirective, reason: String) {
+        let taken = self.queue.take_head(head);
+        self.queue.release(head.target);
+        // Not taken: a server stop withdrew it and settled it.
+        if taken {
+            self.settle_compaction(head, CompactionOutcome::Skipped(reason));
         }
     }
 
@@ -933,17 +1058,46 @@ impl SendDirectiveHandler {
         {
             return Recheck::Refused(reason);
         }
-        if matches!(head.origin, Origin::Objective { by: Actor::User }) {
-            return Recheck::Allowed;
+        match self.hold_reason(head, &snapshot.rows) {
+            Some(reason) => Recheck::Refused(reason),
+            None => self.gate_answer(head),
         }
-        let hold_reason = self
-            .hold_guard
-            .as_ref()
-            .and_then(|guard| match head.sender {
-                Sender::Agent(sender) => guard.refusal(sender, head.target, &snapshot.rows),
-                Sender::Schedule(_) => guard.scheduled_refusal(head.target, &snapshot.rows),
-            });
-        hold_reason.map_or(Recheck::Allowed, Recheck::Refused)
+    }
+
+    /// Why a hold stops a waiting entry now, or `None`. The person's own
+    /// objective and the person's compaction run are stopped by no hold
+    /// (0007/PB-1).
+    fn hold_reason(&self, head: &WaitingDirective, rows: &[TreeRow]) -> Option<String> {
+        if matches!(
+            head.origin,
+            Origin::Objective { by: Actor::User }
+                | Origin::Compaction {
+                    by: Actor::User,
+                    ..
+                }
+        ) {
+            return None;
+        }
+        let guard = self.hold_guard.as_ref()?;
+        match head.sender {
+            Sender::Agent(sender) => guard.refusal(sender, head.target, rows),
+            Sender::Schedule(_) => guard.scheduled_refusal(head.target, rows),
+            Sender::Office => guard.scheduled_cover(head.target, rows),
+        }
+    }
+
+    /// The last check of a compaction head: the compaction module may still
+    /// skip or withdraw the run. Any other entry passes.
+    fn gate_answer(&self, head: &WaitingDirective) -> Recheck {
+        let (Origin::Compaction { run_id, .. }, Some(links)) = (&head.origin, &self.compaction)
+        else {
+            return Recheck::Allowed;
+        };
+        match links.gate.before_typing(*run_id) {
+            GateAnswer::Type => Recheck::Allowed,
+            GateAnswer::Skip(reason) => Recheck::Skipped(reason),
+            GateAnswer::Withdraw(reason) => Recheck::Refused(reason),
+        }
     }
 
     /// Why the schedule that made a waiting directive no longer allows it, or
@@ -965,7 +1119,7 @@ impl SendDirectiveHandler {
             return None;
         };
         match head.origin {
-            Origin::Objective { .. } | Origin::Scheduled { .. } => None,
+            Origin::Objective { .. } | Origin::Scheduled { .. } | Origin::Compaction { .. } => None,
             Origin::Directive | Origin::TaskDirective(_) => {
                 check_descendant(rows, sender, head.target)
                     .err()
@@ -996,13 +1150,21 @@ impl SendDirectiveHandler {
         self.settle(directive, ScheduledOutcome::Withdrawn(reason.to_owned()));
     }
 
-    /// Tells the schedule module how a scheduled entry ended; any other
-    /// entry has no run to tell.
+    /// Tells the schedule module or the compaction module how an entry of
+    /// theirs ended; any other entry has no run to tell.
     fn settle(&self, directive: &WaitingDirective, outcome: ScheduledOutcome) {
-        if let (Origin::Scheduled { run_id }, Some(outcomes)) =
-            (&directive.origin, &self.scheduled_outcomes)
+        match (&directive.origin, &self.scheduled_outcomes) {
+            (Origin::Scheduled { run_id }, Some(outcomes)) => outcomes.settled(*run_id, outcome),
+            (Origin::Compaction { .. }, _) => self.settle_compaction(directive, outcome.into()),
+            _ => {}
+        }
+    }
+
+    fn settle_compaction(&self, directive: &WaitingDirective, outcome: CompactionOutcome) {
+        if let (Origin::Compaction { run_id, .. }, Some(links)) =
+            (&directive.origin, &self.compaction)
         {
-            outcomes.settled(*run_id, outcome);
+            links.outcomes.settled(*run_id, outcome);
         }
     }
 
@@ -1011,6 +1173,10 @@ impl SendDirectiveHandler {
     /// text (0015/FR-009). A task directive's entry names its task (0052
     /// D12).
     fn record_failure(&self, directive: &WaitingDirective, failure: &str) {
+        // The compaction module writes the one record of a run (0060/FR-006).
+        if is_compaction(directive) {
+            return;
+        }
         let failure = &match directive.origin.task() {
             Some(task) => format!("task {}: {failure}", task.task_id),
             None => failure.to_owned(),
@@ -1022,6 +1188,7 @@ impl SendDirectiveHandler {
                     .record_scheduled(schedule, directive.target, &directive.text, failure);
                 return;
             }
+            Sender::Office => return,
         };
         match (directive.origin.report_text(), &self.report_journal) {
             (Some(record_text), Some(report_journal)) => {
@@ -1053,6 +1220,10 @@ impl SendDirectiveHandler {
             .record(sender, target, text, Some(&error.to_string()));
         error
     }
+}
+
+fn is_compaction(directive: &WaitingDirective) -> bool {
+    matches!(directive.origin, Origin::Compaction { .. })
 }
 
 #[path = "task_steps.rs"]

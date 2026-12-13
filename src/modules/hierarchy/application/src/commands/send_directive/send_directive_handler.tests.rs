@@ -15,6 +15,9 @@ use crate::common::ports::DirectiveReceipt;
 #[path = "send_directive_task.tests.rs"]
 mod task_directives;
 
+#[path = "send_directive_compaction.tests.rs"]
+mod compaction;
+
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
@@ -1331,13 +1334,13 @@ mod hold_guard {
         fn resume_held(&self, _agent: AgentId, _reason: &str) {}
     }
 
-    struct Guarded {
-        harness: Harness,
-        service: Arc<HoldService>,
+    pub(super) struct Guarded {
+        pub(super) harness: Harness,
+        pub(super) service: Arc<HoldService>,
         counting: Arc<Counting>,
     }
 
-    fn guarded(family: &Family, targets: ToggledTargets) -> Guarded {
+    pub(super) fn guarded(family: &Family, targets: ToggledTargets) -> Guarded {
         guarded_with(family, targets, RateLimits::default())
     }
 

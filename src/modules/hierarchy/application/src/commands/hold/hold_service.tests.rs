@@ -1156,3 +1156,34 @@ fn a_scheduled_refusal_check_counts_nothing_and_a_hold_refusal_takes_no_slot() {
         assert_eq!(scheduled_directive(&fixture, MEMBER), Ok(()));
     }
 }
+
+#[test]
+fn scheduled_cover_adds_the_hold_reason_and_scheduled_refusal_keeps_its_text() {
+    let fixture = fixture();
+    assert_eq!(fixture.service.scheduled_cover(id(MEMBER), &rows()), None);
+
+    fixture
+        .service
+        .hold_by_office(id(LEAD), "breaker: loop")
+        .expect("hold");
+
+    assert_eq!(
+        fixture.service.scheduled_cover(id(MEMBER), &rows()),
+        Some(format!("the agent {LEAD} is on hold: breaker: loop"))
+    );
+    assert_eq!(
+        fixture.service.scheduled_refusal(id(MEMBER), &rows()),
+        Some(format!("the agent {LEAD} is on hold"))
+    );
+}
+
+#[test]
+fn scheduled_cover_is_the_refusal_text_when_the_hold_has_no_reason() {
+    let fixture = fixture();
+    fixture.service.set_hold(HoldScope::Office).expect("hold");
+
+    assert_eq!(
+        fixture.service.scheduled_cover(id(MEMBER), &rows()),
+        Some("the office is on hold".to_owned())
+    );
+}

@@ -139,6 +139,51 @@ pub trait ScheduledOutcomes: Send + Sync {
     }
 }
 
+/// How the queue settled a compaction run that waited (0060/FR-004).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompactionOutcome {
+    Submitted,
+    Unsubmitted(String),
+    Withdrawn(String),
+    /// The person withdrew it from the waiting list.
+    WithdrawnByPerson,
+    /// The gate said the run is not needed any more.
+    Skipped(String),
+}
+
+impl From<ScheduledOutcome> for CompactionOutcome {
+    fn from(outcome: ScheduledOutcome) -> Self {
+        match outcome {
+            ScheduledOutcome::Submitted => Self::Submitted,
+            ScheduledOutcome::Unsubmitted(reason) => Self::Unsubmitted(reason),
+            ScheduledOutcome::Withdrawn(reason) => Self::Withdrawn(reason),
+        }
+    }
+}
+
+/// Tells the compaction module what became of a compaction run in a queue,
+/// keyed by the run. The handler calls it once per entry, after the entry
+/// left the queue and with no queue lock held.
+pub trait CompactionOutcomes: Send + Sync {
+    fn settled(&self, run_id: i64, outcome: CompactionOutcome);
+}
+
+/// What the compaction module says just before a run is typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GateAnswer {
+    Type,
+    /// Type nothing; the run ends `skipped` with the reason.
+    Skip(String),
+    /// Type nothing; the run ends `withdrawn` with the reason.
+    Withdraw(String),
+}
+
+/// The last check before a compaction run is typed, asked with no queue lock
+/// held (0060/FR-004).
+pub trait CompactionGate: Send + Sync {
+    fn before_typing(&self, run_id: i64) -> GateAnswer;
+}
+
 /// Tells the office that a target received a directive: the text is in its
 /// terminal. The office keeps it as the target's task text (0011). The
 /// bridge stamps the time and owns any failure, so a failed store never

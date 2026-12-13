@@ -4,8 +4,8 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use hierarchy_domain::{
-    AgentAction, AutoHoldTracker, Hold, HoldScope, HoldSetter, LimitRefusal, RateWindows, TreeRow,
-    hold_refusal,
+    AgentAction, AutoHoldTracker, Hold, HoldRefusal, HoldScope, HoldSetter, LimitRefusal,
+    RateWindows, TreeRow, hold_refusal,
 };
 use kernel::{AgentId, Timestamp};
 
@@ -440,6 +440,28 @@ impl HoldService {
     #[must_use]
     pub fn scheduled_refusal(&self, target: AgentId, rows: &[TreeRow]) -> Option<String> {
         hold_refusal(&self.locked().holds, rows, target, None).map(|refusal| refusal.to_string())
+    }
+
+    /// As `scheduled_refusal`, with the reason of the covering hold after
+    /// the refusal text when it has one, so a compaction run can say why it
+    /// was held, for example a pause of the loop breaker.
+    #[must_use]
+    pub fn scheduled_cover(&self, target: AgentId, rows: &[TreeRow]) -> Option<String> {
+        let state = self.locked();
+        let refusal = hold_refusal(&state.holds, rows, target, None)?;
+        let covering_scope = match refusal {
+            HoldRefusal::Office => HoldScope::Office,
+            HoldRefusal::Agent { agent_id, .. } => HoldScope::Agent(agent_id),
+        };
+        let reason = state
+            .holds
+            .iter()
+            .find(|hold| hold.scope == covering_scope)
+            .and_then(|hold| hold.reason.as_deref());
+        Some(match reason {
+            Some(reason) => format!("{refusal}: {reason}"),
+            None => refusal.to_string(),
+        })
     }
 
     /// Checks one schedule-made action right before it enters the target's
