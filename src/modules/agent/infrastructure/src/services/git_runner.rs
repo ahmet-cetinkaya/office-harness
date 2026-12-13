@@ -7,11 +7,13 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::services::bounded_child::{
-    bounded_reader, end_tree, exited_output, own_process_group, wait_until,
+    bounded_reader, end_tree, exited_output, kept_output, own_process_group, prefix_reader,
+    wait_until_or,
 };
 use crate::services::login_environment::{Environment, LoginEnvironment};
 use crate::services::program_lookup::find_program;
@@ -72,6 +74,8 @@ pub enum GitFailure {
     OutputTooLarge(usize),
     /// git ended with an error; the text is its cleaned reason.
     Exit(String),
+    /// git was ended by a signal, so it gave no exit code and no answer.
+    Signal,
 }
 
 impl GitFailure {
@@ -83,6 +87,7 @@ impl GitFailure {
             Self::Timeout => "git did not finish in time".to_owned(),
             Self::OutputTooLarge(_) => "git answered with more output than expected".to_owned(),
             Self::Exit(reason) => reason.clone(),
+            Self::Signal => "git was ended before it finished".to_owned(),
         }
     }
 }
@@ -152,7 +157,34 @@ impl GitRunner {
         arguments: &[A],
         stdout_limit: usize,
     ) -> Result<Vec<u8>, GitFailure> {
-        self.run(folder, arguments, self.read_timeout, true, stdout_limit)
+        self.run(
+            folder,
+            arguments,
+            self.read_timeout,
+            true,
+            StdoutLimit::Whole(stdout_limit),
+        )
+    }
+
+    /// Like `read_bytes`, but more output than `limit` is no failure: once
+    /// `limit` bytes are kept the run and everything it started are ended,
+    /// so a huge output answers at once, and those bytes return.
+    ///
+    /// # Errors
+    /// See `GitFailure`; never `OutputTooLarge`.
+    pub fn read_prefix<A: AsRef<OsStr>>(
+        &self,
+        folder: &Path,
+        arguments: &[A],
+        limit: usize,
+    ) -> Result<Vec<u8>, GitFailure> {
+        self.run(
+            folder,
+            arguments,
+            self.read_timeout,
+            true,
+            StdoutLimit::Prefix(limit),
+        )
     }
 
     /// Runs a command that changes the repository's git data.
@@ -169,7 +201,7 @@ impl GitRunner {
             arguments,
             self.read_timeout,
             false,
-            STDOUT_LIMIT_BYTES,
+            StdoutLimit::Whole(STDOUT_LIMIT_BYTES),
         )
         .map(|output| lossy_text(&output))
     }
@@ -189,7 +221,7 @@ impl GitRunner {
             arguments,
             self.checkout_timeout,
             false,
-            STDOUT_LIMIT_BYTES,
+            StdoutLimit::Whole(STDOUT_LIMIT_BYTES),
         )
         .map(|output| lossy_text(&output))
     }
@@ -200,7 +232,7 @@ impl GitRunner {
         arguments: &[A],
         timeout: Duration,
         is_read: bool,
-        stdout_limit: usize,
+        stdout_limit: StdoutLimit,
     ) -> Result<Vec<u8>, GitFailure> {
         let mut command = self.command(folder, is_read);
         command.args(arguments);
@@ -208,30 +240,42 @@ impl GitRunner {
         let mut child = command
             .spawn()
             .map_err(|error| GitFailure::Start(error.to_string()))?;
-        let stdout = child
-            .stdout
-            .take()
-            .map(|pipe| bounded_reader(pipe, stdout_limit));
+        let has_prefix = Arc::new(AtomicBool::new(false));
+        let stdout = child.stdout.take().map(|pipe| match stdout_limit {
+            StdoutLimit::Whole(limit) => bounded_reader(pipe, limit),
+            StdoutLimit::Prefix(limit) => prefix_reader(pipe, limit, Arc::clone(&has_prefix)),
+        });
         let stderr = child
             .stderr
             .take()
             .map(|pipe| bounded_reader(pipe, STDERR_LIMIT_BYTES));
-        if !wait_until(&mut child, deadline) {
+        let is_cut = || has_prefix.load(Ordering::Acquire);
+        if !wait_until_or(&mut child, deadline, is_cut) {
             end_tree(&mut child);
             return Err(GitFailure::Timeout);
+        }
+        if is_cut() {
+            // The prefix is all the caller asked for; how the ended run
+            // exits says nothing about those bytes.
+            end_tree(&mut child);
+            return Ok(kept_output(stdout.as_ref()));
         }
         let (Some((stdout, stdout_total)), stderr) =
             exited_output(&mut child, stdout.as_ref(), stderr.as_ref())
         else {
             return Err(GitFailure::Timeout);
         };
+        // The child exited on its own after the reader had its prefix.
+        if is_cut() {
+            return Ok(stdout);
+        }
         let status = child
             .wait()
             .map_err(|error| GitFailure::Start(error.to_string()))?;
         if !status.success() {
-            return Err(GitFailure::Exit(clean_reason(&String::from_utf8_lossy(
-                &stderr,
-            ))));
+            return Err(status.code().map_or(GitFailure::Signal, |_| {
+                GitFailure::Exit(clean_reason(&String::from_utf8_lossy(&stderr)))
+            }));
         }
         if stdout_total > stdout.len() {
             return Err(GitFailure::OutputTooLarge(stdout_total));
@@ -263,6 +307,15 @@ impl GitRunner {
         own_process_group(&mut command);
         command
     }
+}
+
+/// How much standard output a run keeps, and what more output means.
+#[derive(Debug, Clone, Copy)]
+enum StdoutLimit {
+    /// The whole output, at most this many bytes; more is `OutputTooLarge`.
+    Whole(usize),
+    /// The first this many bytes; the run is ended once it printed them.
+    Prefix(usize),
 }
 
 fn lossy_text(output: &[u8]) -> String {
