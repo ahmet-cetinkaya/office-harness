@@ -61,15 +61,15 @@ The in-memory fake (`HI/application` test support) records every call in order, 
 
 ### `DirectiveJournal` addition
 
-`record_kept(entry: &WaitingDirective, change: KeptChange)` with `KeptChange { CutOff, Withdrawn(reason) }`: the text of section 3 under `Actor::Office` at each target of 0058's `entry_record_targets`; for a scheduled directive and a schedule run's temp objective, once at the target with the schedule as actor, as `record_scheduled` does.
+`record_kept(entry: &WaitingDirective, change: KeptChange)` with `KeptChange { CutOff, Withdrawn(reason), Typed }`: the text of section 3 under `Actor::Office` at each target of 0058's `entry_record_targets`; for a scheduled directive and a schedule run's temp objective, once at the target with the schedule as actor, as `record_scheduled` does. `Typed` is only for a submitted scheduled entry whose run was `Missing` at the start (`orphan_runs`, plan D10): the `directive` entry at the target with the schedule as actor, which `ScheduleBridge::settled` writes for every other submitted run. A kind with its own outcome port (0055 `Origin::Answer`, 0060 `Origin::Compaction`) never reaches `record_kept`: its change routes it to that port inside `withdrawn_kept` and the cut-off (plan D11).
 
 ### `ScheduleBridge` addition (host)
 
-`adopt_waiting(run_id) -> RunAdoption` with `RunAdoption { Adopted, Ended, Missing }`: loads the run and its schedule; when the run is `waiting`, calls `register_waiting` with the schedule's target, remembers the schedule's label, and answers `Adopted`. A run that exists and is no longer `waiting` answers `Ended`; a run or schedule that no longer exists, or a read error, answers `Missing`. The start step calls it for the run id of every readable row and every `LostRow`, and after a whole-table read failure for every `waiting` run (plan D9 steps 1, 2).
+`adopt_waiting(run_id, target: Option<AgentId>) -> RunAdoption` with `RunAdoption { Adopted, Ended, Missing }`: loads the run and its schedule; when the run is `waiting`, calls `register_waiting` with `target` (the row's `target_id`: the schedule's target for a directive, the temp for a 0034 objective), or with `None` with the run's stored `temp_id` when it has one and else `lasting_agent(schedule)` (only a run that settles `LostAtStart`, which writes no record entry), remembers the schedule's label, and answers `Adopted`. A run that exists and is no longer `waiting` answers `Ended`; a run or schedule that no longer exists, or a read error, answers `Missing`. The start step calls it for the run id of every readable row and every `LostRow`, and after a whole-table read failure for every `waiting` run (plan D9 steps 1, 2).
 
 ### `RunBook` addition (schedule module)
 
-`waiting_run_ids() -> Result<Vec<RunId>, ScheduleApplicationError>`: every run that is `waiting` (plan D9 step 1).
+`waiting_run_ids() -> Result<Vec<RunId>, ScheduleApplicationError>`: every run that is `waiting` (plan D9 step 1). On `Err` the start logs, raises a storage alert, and fails every `waiting` run in step 3 as today.
 
 ### `TaskRegistry` addition (`task_ports.rs`)
 
@@ -114,6 +114,7 @@ Cut off and every restart withdrawal (at the start, while kept, after 24 hours, 
 | 24 hours | `withdrawn` | `the target did not run again within 24 hours` | per schedule, as 0025/FR-011 |
 | Start withdrawal (tree, hold) | `withdrawn` | the reason | as today |
 | Waiting run with no kept row at start | `failed` | `the server stopped` (unchanged) | none, as today |
+| Waiting run after a whole-table read failure (plan D9 step 1) | `withdrawn` | `the entry could not be read at the server start` | none per schedule; the one notification of section 5 |
 
 ## 5. Notification `waiting_entries_lost`
 
