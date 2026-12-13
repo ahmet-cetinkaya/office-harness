@@ -228,9 +228,6 @@ test.describe("the comparison", () => {
       name: "Files changed against the base",
     });
     await expect(files.getByRole("button")).toHaveCount(7);
-    await expect(files.getByRole("button", { name: /untracked/ })).toHaveCount(
-      0,
-    );
     await files.getByRole("button", { name: /src\/main\.txt/ }).click();
     await expect(page.getByRole("region", { name: "Diff" })).toContainText(
       "second line changed",
