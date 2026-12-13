@@ -18,6 +18,7 @@
   import type { AgentActions } from "../agent-actions";
   import type { WindowStore } from "../window-store.svelte";
   import { regionViewOf, type ShownAgent } from "./agent-region-model";
+  import ArchivedAgent from "./archived-agent.svelte";
   import SelectedAgent from "./selected-agent.svelte";
 
   interface Props {
@@ -58,10 +59,15 @@
   // remembered agent that left the list was deleted.
   let shownAgent = $state<ShownAgent | null>(null);
   const view = $derived(
-    regionViewOf(office.agents, office.selectedAgentId, shownAgent),
+    regionViewOf(
+      office.agents,
+      office.archivedAgents,
+      office.selectedAgentId,
+      shownAgent,
+    ),
   );
   $effect(() => {
-    if (view.kind !== "selected") return;
+    if (view.kind !== "selected" && view.kind !== "archived") return;
     const { id, name } = view.agent;
     const current = untrack(() => shownAgent);
     if (current?.id !== id || current.name !== name) shownAgent = { id, name };
@@ -76,6 +82,27 @@
       const hasLostFocus =
         active === document.body || (root?.contains(active) ?? false);
       if (hasLostFocus) focusMiddleHeading();
+    });
+  });
+
+  // An archive or a restore swaps the region's controls (Stop, Start, Archive,
+  // Restore). Focus stays where the person was, unless it was on a control that
+  // is gone; then it goes to the region heading (0044 design). An open agent
+  // that was archived says so.
+  const shownKind = $derived(
+    view.kind === "selected" || view.kind === "archived" ? view.kind : null,
+  );
+  let previousShownKind: typeof shownKind = null;
+  $effect(() => {
+    const kind = shownKind;
+    const previous = previousShownKind;
+    previousShownKind = kind;
+    if (kind === null || previous === null || kind === previous) return;
+    if (view.kind === "archived")
+      onannounce(`${view.agent.name} was archived.`);
+    void tick().then(() => {
+      if (document.activeElement !== document.body) return;
+      root?.querySelector<HTMLElement>("#agent-heading")?.focus();
     });
   });
 
@@ -127,6 +154,18 @@
           null}
         onopenfile={(path) => void openFile(agent.id, path)}
         onunsavedsettings={windowStore.setUnsavedSettings}
+        {onannounce}
+      />
+    {/key}
+  {:else if view.kind === "archived"}
+    {@const { agent } = view}
+    {#key agent.id}
+      <ArchivedAgent
+        {store}
+        {agent}
+        tab={windowStore.state.agentTab}
+        onshowtab={actions.showTab}
+        hierarchyController={hierarchy}
         {onannounce}
       />
     {/key}

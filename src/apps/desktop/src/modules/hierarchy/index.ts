@@ -20,6 +20,7 @@ export {
 export { countAgentsText, deletedText } from "./models/confirmations";
 export {
   archivedDescendantIdsOf,
+  archivedSubjectOf,
   descendantIdsOf,
   HIERARCHY_REFUSAL_LEAD,
   roleText,

@@ -10,6 +10,7 @@ export { default as DefinitionEditor } from "./components/definition-editor.svel
 export { default as AdditionsEditor } from "./components/additions-editor.svelte";
 export { default as WorktreeDeleteDialog } from "./components/worktree-delete-dialog.svelte";
 export { default as WorktreeField } from "./components/worktree-field.svelte";
+export { default as SessionList } from "./components/session-list.svelte";
 export { default as ConfirmDialog } from "./components/confirm-dialog.svelte";
 export { default as ProjectFormDialog } from "./components/project-form-dialog.svelte";
 export { default as ProjectList } from "./components/project-list.svelte";
@@ -73,4 +74,5 @@ export { createAgentService } from "./services/agent-service";
 export {
   LAST_AGENT_GONE_LEAD,
   LAST_AGENT_GONE_MESSAGE,
+  type AgentDetails as AgentDetailsState,
 } from "./state/office-controller";

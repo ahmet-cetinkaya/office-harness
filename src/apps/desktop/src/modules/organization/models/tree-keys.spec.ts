@@ -128,7 +128,7 @@ describe("organization tree keys (FR-008)", () => {
     expect(at("ContextMenu", 2)).toEqual({ kind: "none" });
   });
 
-  test("treats the Archived group as a group: Enter toggles it, and it has no menu, rename, remove, or selection (0044/FR-005)", () => {
+  test("treats the Archived group as a group: Enter and Space toggle it, and it has no menu, rename, remove, or selection (0044/FR-005)", () => {
     const archivedRows: Row[] = [
       {
         key: "archived-group",
@@ -145,7 +145,8 @@ describe("organization tree keys (FR-008)", () => {
       kind: "expand",
       key: "archived-group",
     });
-    for (const key of ["ContextMenu", "Delete", "F2", " "]) {
+    expect(onGroup(" ")).toEqual({ kind: "expand", key: "archived-group" });
+    for (const key of ["ContextMenu", "Delete", "F2"]) {
       expect(onGroup(key)).toEqual({ kind: "none" });
     }
   });

@@ -6,6 +6,7 @@ import type { Agent, Session } from "../src/modules/agent/models/agent";
 import { installMockCore, type OfficeSeed } from "./support/mock-core";
 import { openAgentTab, openView } from "./support/navigation";
 import {
+  agentHeading,
   agentTreeRow,
   agentTreeRowWithStatus,
   organizationTree,
@@ -320,7 +321,7 @@ test("archiving an agent asks first and then moves it to the Archived group", as
   ).toHaveCount(0);
 });
 
-test("after archiving an agent focus moves to the organization heading", async ({
+test("after archiving an agent from its Details tab focus moves to the heading of its archived region", async ({
   page,
 }) => {
   await openOffice(page, {
@@ -335,9 +336,8 @@ test("after archiving an agent focus moves to the organization heading", async (
     .getByRole("button", { name: "Archive", exact: true })
     .click();
 
-  await expect(
-    page.getByRole("heading", { name: "Organization", exact: true }),
-  ).toBeFocused();
+  await expect(agentHeading(page)).toBeFocused();
+  await expect(agentHeading(page)).toHaveText("Ada");
 });
 
 test("the action record shows what was done to the agent", async ({ page }) => {

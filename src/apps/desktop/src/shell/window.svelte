@@ -466,7 +466,11 @@
       {#if !isOneRegion}
         <div class="flex h-[38px] shrink-0 items-center justify-end">
           {#if agentTabs !== null}
-            <AgentTabs tab={agentTabs.tab} onshow={agentTabs.onshow} />
+            <AgentTabs
+              tab={agentTabs.tab}
+              tabs={agentTabs.tabs}
+              onshow={agentTabs.onshow}
+            />
           {/if}
         </div>
       {/if}

@@ -5,6 +5,7 @@ import type { Agent, ArchivedAgent, Project } from "../../agent";
 import {
   buildHierarchy,
   archivedDescendantIdsOf,
+  archivedSubjectOf,
   descendantIdsOf,
   EMPTY_TREE,
   flattenVisible,
@@ -314,5 +315,35 @@ describe("archivedDescendantIdsOf", () => {
 
   test("holds nothing for an agent that is not archived", () => {
     expect(archivedDescendantIdsOf(archivedAgents, "active")).toEqual([]);
+  });
+});
+
+describe("archivedSubjectOf", () => {
+  function archived(id: string, role: string, teamName: string | null) {
+    return {
+      id,
+      archive: {
+        at: 1,
+        by: "user",
+        set_id: "set-1",
+        last_place: { role, parent_id: null, team_name: teamName },
+      },
+    } as unknown as ArchivedAgent;
+  }
+
+  test("names the archived team of a lead", () => {
+    expect(
+      archivedSubjectOf([archived("lead", "lead", "Web")], "lead"),
+    ).toEqual({ descendantIds: [], teamName: "Web" });
+  });
+
+  test("names no team for a member", () => {
+    expect(
+      archivedSubjectOf([archived("m1", "member", "Web")], "m1")?.teamName,
+    ).toBeNull();
+  });
+
+  test("is undefined for an agent that is not archived", () => {
+    expect(archivedSubjectOf([], "active")).toBeUndefined();
   });
 });

@@ -12,7 +12,7 @@
   import { FileBrowser } from "../../modules/files";
   import type { FailureText, Hold } from "../../modules/hold";
   import type { NeedsYouRow } from "../../modules/needs-you";
-  import type { AgentTab } from "../../modules/notification";
+  import { AGENT_TABS, type AgentTab } from "../../modules/notification";
   import {
     SubtreeActionDialog,
     type HierarchyController,
@@ -138,6 +138,7 @@
     get tab() {
       return tab;
     },
+    tabs: AGENT_TABS,
     onshow: showTab,
   };
   $effect(() => {

@@ -84,8 +84,11 @@ export function createWindowStore() {
     setSearch(search: string): void {
       state = setSearchIn(state, search);
     },
-    forgetMissingAgent(agentIds: readonly string[]): void {
-      state = forgetMissingAgentIn(state, agentIds);
+    forgetMissingAgent(
+      agentIds: readonly string[],
+      archivedAgentIds: readonly string[],
+    ): void {
+      state = forgetMissingAgentIn(state, agentIds, archivedAgentIds);
     },
     /** Applies the stored state, keeping a view and a search the user already chose. */
     restore(stored: WindowState): void {

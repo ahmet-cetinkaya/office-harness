@@ -17,3 +17,5 @@ export { nextFocusKey, typeaheadKey } from "./models/tree-focus";
 export { default as PlaceDetail } from "./components/place-detail.svelte";
 export { default as OrganizationView } from "./views/organization-view.svelte";
 export { default as ArchiveDialog } from "./components/archive-dialog.svelte";
+export { default as RestoreDialog } from "./components/restore-dialog.svelte";
+export { ARCHIVED_STATUS_TEXT, archivedPlaceText } from "./models/row-text";

@@ -13,14 +13,13 @@
     type ArchiveMark,
   } from "../../agent";
   import {
-    archivedDescendantIdsOf,
+    archivedSubjectOf,
     deletedText,
     HIERARCHY_REFUSAL_LEAD,
     type HierarchyController,
     INITIAL_HIERARCHY,
     roleText,
     SubtreeActionDialog,
-    type ArchivedSubject,
     type SubtreeActionResult,
   } from "../../hierarchy";
   import { INITIAL_HOLD, type HoldSnapshot } from "../../hold";
@@ -272,6 +271,18 @@
     target?.focus();
   }
 
+  // Whether focus is in the tree is read before the rows change: afterwards a
+  // swap elsewhere (the agent region of an agent archived in another window)
+  // has dropped focus to the page, and the tree must not take it.
+  let hadTreeFocusBeforeChange = false;
+  $effect.pre(() => {
+    void rows;
+    untrack(() => {
+      hadTreeFocusBeforeChange =
+        treeElement?.contains(document.activeElement) ?? false;
+    });
+  });
+
   // A focused row that leaves the tree hands focus on and is announced (FR-008).
   let previousRows: OrganizationRow[] = [];
   $effect(() => {
@@ -281,14 +292,14 @@
       if (left !== null && !rowIndexByKey.has(left)) {
         const leftRow = previousRows.find((row) => row.key === left);
         const next = nextFocusKey(previousRows, current, left);
-        if (hasTreeFocus) {
+        if (hadTreeFocusBeforeChange) {
           void focusRow(next);
           if (leftRow !== undefined)
             onannounce(`${leftRow.name} left the tree.`);
         } else {
           focusedKey = next;
         }
-      } else if (left !== null && hasTreeFocus) {
+      } else if (left !== null && hadTreeFocusBeforeChange) {
         void keepFocusOnMovedRow(left);
       }
       previousRows = current;
@@ -545,17 +556,6 @@
   function refuseArchive(message: string): void {
     closeArchiveQuestion();
     controller.showNotice(HIERARCHY_REFUSAL_LEAD, message);
-  }
-
-  /** What a permanent delete asks about an archived agent; undefined for an active one. */
-  function archivedSubjectOf(agentId: string): ArchivedSubject | undefined {
-    const subject = office.archivedAgents.find((agent) => agent.id === agentId);
-    if (subject === undefined) return undefined;
-    const { last_place: place } = subject.archive;
-    return {
-      descendantIds: archivedDescendantIdsOf(office.archivedAgents, agentId),
-      teamName: place.role === "lead" ? place.team_name : null,
-    };
   }
 
   /** Runs one row action (FR-007) on the row it was picked for. */
@@ -940,7 +940,7 @@
       kind={agentQuestion.kind}
       agentId={agentQuestion.agentId}
       agentName={agentQuestion.agentName}
-      archived={archivedSubjectOf(agentQuestion.agentId)}
+      archived={archivedSubjectOf(office.archivedAgents, agentQuestion.agentId)}
       onfinish={finishAgentQuestion}
       oncancel={closeAgentQuestion}
     />

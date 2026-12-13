@@ -205,6 +205,22 @@ export function archivedDescendantIdsOf(
   return below;
 }
 
+/** What a permanent delete asks about an archived agent: the agents of its set
+ * below it, and the name of its archived team while it led one; undefined for
+ * an agent that is not archived (0044/FR-007). */
+export function archivedSubjectOf(
+  archivedAgents: readonly ArchivedAgent[],
+  agentId: string,
+): { descendantIds: string[]; teamName: string | null } | undefined {
+  const subject = archivedAgents.find((agent) => agent.id === agentId);
+  if (subject === undefined) return undefined;
+  const { last_place: place } = subject.archive;
+  return {
+    descendantIds: archivedDescendantIdsOf(archivedAgents, agentId),
+    teamName: place.role === "lead" ? place.team_name : null,
+  };
+}
+
 function nodeName(title: string, meta: string): string {
   return meta === "" ? title : `${title}, ${meta}`;
 }
