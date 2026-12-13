@@ -18,7 +18,10 @@ const TREE: HierarchyTree = {
       project_id: null,
       created_at: 1,
       lead: { id: "bo", role: "lead" },
-      members: [{ id: "cy", role: "member" }],
+      members: [
+        { id: "cy", role: "member" },
+        { id: "tmp", role: "member" },
+      ],
     },
   ],
   unassigned: [{ id: "eve", role: null }],

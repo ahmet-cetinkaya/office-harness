@@ -51,7 +51,13 @@ export function archiveExpectationOf(
   agents: readonly Agent[],
   agentId: string,
 ): ArchiveExpectation {
-  const agentIds = [agentId, ...descendantIdsOf(tree, agentId)];
+  const tempIdsSet = new Set(
+    agents.filter((agent) => agent.temp != null).map((agent) => agent.id),
+  );
+  const agentIds = [
+    agentId,
+    ...descendantIdsOf(tree, agentId).filter((id) => !tempIdsSet.has(id)),
+  ];
   return {
     agentIds,
     tempIds: tempIdsBelow(agents, agentIds),
