@@ -236,6 +236,7 @@ fn a_late_session_forgets_its_open_work_so_a_later_compaction_ends_in_a_wait() {
 
 mod program_status {
     use super::*;
+    use std::time::Duration;
 
     fn program_status_sessions() -> HookSessions {
         let sessions = HookSessions::new(WaitTracker::default());
@@ -343,39 +344,150 @@ mod program_status {
         );
     }
 
-    #[test]
-    fn the_hold_hook_counts_as_a_blocked_report_of_a_program_status_run() {
-        let sessions = program_status_sessions();
-        let held = sessions
-            .open_question_hold(agent(), run(), Instant::now())
-            .expect("hold");
-        assert!(held.ask_opened);
-        assert!(sessions.ask_open(agent()));
-        let other = HookSessions::new(WaitTracker::default());
-        other.session_started(agent(), Some(run()), None);
-        assert_eq!(
-            other.open_question_hold(agent(), run(), Instant::now()),
-            None
-        );
+    /// An instant `millis` after a fixed start of the test.
+    fn instant(start: Instant, millis: u64) -> Instant {
+        start + Duration::from_millis(millis)
+    }
+
+    fn report_at(sessions: &HookSessions, state: ProgramState, at: Instant) {
+        let _ = sessions.apply_program_status(agent(), run(), state, at);
     }
 
     #[test]
-    fn a_typing_hold_changes_no_status_and_ends_with_the_next_report() {
+    fn a_blocked_report_then_input_then_a_report_that_is_not_blocked_closes_the_hold() {
+        let sessions = program_status_sessions();
+        let start = Instant::now();
+        report_at(&sessions, ProgramState::Blocked, instant(start, 0));
+        assert!(sessions.question_hold_open(agent()));
+        sessions.person_typed(agent(), instant(start, 10));
+        // The key ended the ask, the hold stays.
+        let _ = sessions.input_ends_ask(agent());
+        assert!(sessions.blocks_typing(agent()));
+        report_at(&sessions, ProgramState::Idle, instant(start, 20));
+        assert!(!sessions.question_hold_open(agent()));
+        assert!(!sessions.blocks_typing(agent()));
+    }
+
+    #[test]
+    fn a_report_that_is_not_blocked_with_no_input_keeps_the_hold() {
+        let sessions = program_status_sessions();
+        let start = Instant::now();
+        report_at(&sessions, ProgramState::Blocked, instant(start, 0));
+        for (state, millis) in [
+            (ProgramState::Idle, 10),
+            (ProgramState::Done, 20),
+            (ProgramState::Working, 30),
+            (ProgramState::Error, 40),
+        ] {
+            report_at(&sessions, state, instant(start, millis));
+            assert!(sessions.blocks_typing(agent()), "{state:?} closed the hold");
+        }
+    }
+
+    #[test]
+    fn input_alone_does_not_close_the_hold() {
+        let sessions = program_status_sessions();
+        let start = Instant::now();
+        report_at(&sessions, ProgramState::Blocked, instant(start, 0));
+        sessions.person_typed(agent(), instant(start, 10));
+        assert!(sessions.question_hold_open(agent()));
+    }
+
+    #[test]
+    fn a_new_blocked_report_after_input_moves_opened_at_so_that_input_no_longer_counts() {
+        let sessions = program_status_sessions();
+        let start = Instant::now();
+        report_at(&sessions, ProgramState::Blocked, instant(start, 0));
+        sessions.person_typed(agent(), instant(start, 10));
+        report_at(&sessions, ProgramState::Blocked, instant(start, 20));
+        report_at(&sessions, ProgramState::Idle, instant(start, 30));
+        assert!(sessions.question_hold_open(agent()));
+        sessions.person_typed(agent(), instant(start, 40));
+        report_at(&sessions, ProgramState::Idle, instant(start, 50));
+        assert!(!sessions.question_hold_open(agent()));
+    }
+
+    #[test]
+    fn a_false_idle_read_before_a_key_but_applied_after_it_does_not_close_the_hold() {
+        let sessions = program_status_sessions();
+        let start = Instant::now();
+        report_at(&sessions, ProgramState::Blocked, instant(start, 0));
+        // The key is applied first, though the report was read before it.
+        sessions.person_typed(agent(), instant(start, 20));
+        report_at(&sessions, ProgramState::Idle, instant(start, 10));
+        assert!(sessions.question_hold_open(agent()));
+    }
+
+    #[test]
+    fn the_end_of_the_run_clears_the_hold() {
+        let sessions = program_status_sessions();
+        report_at(&sessions, ProgramState::Blocked, Instant::now());
+        sessions.session_ended(agent());
+        assert!(!sessions.blocks_typing(agent()));
+        sessions.session_started_on(
+            agent(),
+            Some(RunId(2)),
+            SessionStart {
+                channel: StatusChannel::ProgramStatus,
+                reason: None,
+                note: None,
+            },
+        );
+        assert!(!sessions.blocks_typing(agent()));
+    }
+
+    #[test]
+    fn a_dropped_report_opens_the_hold_and_changes_nothing_else() {
+        let sessions = program_status_sessions();
+        let told = Arc::new(Mutex::new(0));
+        let sink = Arc::clone(&told);
+        sessions.on_change(move |_, _| *sink.lock().expect("lock") += 1);
+        let before = sessions.state(agent()).expect("state");
+        let start = Instant::now();
+
+        sessions.open_question_hold(agent(), run(), start);
+
+        assert!(sessions.blocks_typing(agent()));
+        assert_eq!(sessions.state(agent()), Some(before));
+        assert_eq!(*told.lock().expect("lock"), 0);
+        sessions.person_typed(agent(), instant(start, 10));
+        report_at(&sessions, ProgramState::Idle, instant(start, 20));
+        assert!(!sessions.blocks_typing(agent()));
+    }
+
+    #[test]
+    fn a_dropped_report_of_another_run_or_channel_opens_nothing() {
+        let sessions = program_status_sessions();
+        sessions.open_question_hold(agent(), RunId(2), Instant::now());
+        assert!(!sessions.blocks_typing(agent()));
+        let other = HookSessions::new(WaitTracker::default());
+        other.session_started(agent(), Some(run()), None);
+        other.open_question_hold(agent(), run(), Instant::now());
+        assert!(!other.blocks_typing(agent()));
+    }
+
+    #[test]
+    fn a_lag_opens_the_hold_of_program_status_runs_and_changes_no_status() {
         let sessions = program_status_sessions();
         sessions.session_started(AgentId::from_u128(2), Some(RunId(7)), None);
         let told = Arc::new(Mutex::new(0));
         let sink = Arc::clone(&told);
         sessions.on_change(move |_, _| *sink.lock().expect("lock") += 1);
         let before = sessions.state(agent()).expect("state");
+        let start = Instant::now();
 
-        sessions.hold_typing_of_program_status_runs();
+        sessions.open_question_holds_of_program_status_runs(start);
 
         assert!(sessions.blocks_typing(agent()));
         assert!(!sessions.blocks_typing(AgentId::from_u128(2)));
         assert_eq!(sessions.state(agent()), Some(before));
         assert!(!sessions.ask_open(agent()));
         assert_eq!(*told.lock().expect("lock"), 0);
-        report_state(&sessions, ProgramState::Idle);
+        // A report alone does not end it.
+        report_at(&sessions, ProgramState::Idle, instant(start, 10));
+        assert!(sessions.blocks_typing(agent()));
+        sessions.person_typed(agent(), instant(start, 20));
+        report_at(&sessions, ProgramState::Idle, instant(start, 30));
         assert!(!sessions.blocks_typing(agent()));
     }
 

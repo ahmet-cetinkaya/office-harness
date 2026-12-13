@@ -126,6 +126,7 @@ pub fn build_terminal_services(
         Arc::new(alerts.clone()),
     ));
     let waits = WaitTracker::new(quiet_period);
+    let hook_sessions = HookSessions::new(waits.clone());
     Ok(TerminalServices {
         handlers: Arc::new(TerminalHandlers::new(&runtime)),
         launcher: TerminalLauncher::new(runtime.clone(), login_environment, server_environment),
@@ -135,8 +136,10 @@ pub fn build_terminal_services(
         runtime,
         redactor,
         events,
-        person_input: PersonInput::default().with_wait_tracker(waits.clone()),
-        hook_sessions: HookSessions::new(waits),
+        person_input: PersonInput::default()
+            .with_wait_tracker(waits)
+            .with_hook_sessions(hook_sessions.clone()),
+        hook_sessions,
         sign_in_ends: SignInEnds::default(),
         sign_in_timing: sign_in_watch,
     })

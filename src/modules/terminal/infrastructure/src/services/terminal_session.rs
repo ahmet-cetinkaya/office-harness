@@ -298,6 +298,22 @@ impl TerminalSession {
         self.write_input(&bytes)
     }
 
+    /// Pastes only while the child has bracketed paste on. True when it did.
+    ///
+    /// # Errors
+    /// Same as `write_input`.
+    pub fn paste_if_bracketed(&self, text: &str) -> Result<bool, TerminalRuntimeError> {
+        // The mode is read once, and the wrapped bytes follow from that read:
+        // the text is never written raw.
+        if !locked(&self.core).emulator.bracketed_paste() {
+            return Ok(false);
+        }
+        let mut bytes = PASTE_START.to_vec();
+        bytes.extend_from_slice(text.as_bytes());
+        bytes.extend_from_slice(PASTE_END);
+        self.write_input(&bytes).map(|()| true)
+    }
+
     /// Returns whether the size changed; the last resize wins.
     ///
     /// # Errors

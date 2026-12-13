@@ -204,14 +204,29 @@ async fn blocked_asks_permission_and_keeps_an_idle_agent_awake() {
 }
 
 #[tokio::test]
-async fn a_blocked_report_that_the_rate_limit_drops_still_opens_the_hold() {
+async fn a_blocked_report_that_the_rate_limit_drops_changes_no_status_and_the_first_reports_still_count()
+ {
     let mut states = vec!["working"; 55];
     states.push("blocked:kind=permission");
     let office = open_pi(&PiScript::default().reporting_at_start(&states)).await;
     let mut client = office.client().await;
     let agent = started_pi(&office, &mut client, None).await;
 
-    wait_for_hook(&mut client, &agent, |hook| hook["ask_open"] == true).await;
+    // The dropped report opens the question hold (`pi_question_hold.rs`), not
+    // the permission ask: nothing says that it was a blocked report.
+    wait_for_hook(&mut client, &agent, |hook| hook["source"] != "estimated").await;
+    // One quiet period later the stalled turn has been judged, and no ask
+    // came of the dropped report.
+    tokio::time::sleep(Duration::from_millis(QUIET_PERIOD_MS + 400)).await;
+    let hook = hook_of(&mut client, &agent).await;
+    assert_eq!(hook["ask_open"], false, "{hook}");
+    let items = client.ask("needs_you.list", json!({})).await;
+    let asked = items["result"]["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .any(|item| item["kind"] == "permission_asked");
+    assert!(!asked, "{items}");
     office.serving.stop().await;
 }
 

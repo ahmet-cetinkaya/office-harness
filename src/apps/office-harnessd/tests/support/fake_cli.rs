@@ -585,6 +585,8 @@ const PI_STORE_LINES: &str = concat!(
 ///   folder?` and two choices) this long after the first output; none by
 ///   default. `trust_reports_blocked` (default on) prints the `blocked`
 ///   report (`kind=permission`) just before the question.
+/// - `question_answered_when`: a file; once it exists, the fake clears its
+///   screen and reports `idle`, as Pi does after the person answers.
 #[cfg(unix)]
 #[derive(Debug, Clone)]
 pub struct PiScript {
@@ -593,6 +595,8 @@ pub struct PiScript {
     pub submit_reports: Vec<String>,
     pub trust_question_after_ms: Option<u32>,
     pub trust_reports_blocked: bool,
+    pub question_answered_when: Option<std::path::PathBuf>,
+    pub custom_dialog_after_ms: Option<u32>,
 }
 
 #[cfg(unix)]
@@ -604,6 +608,8 @@ impl Default for PiScript {
             submit_reports: Vec::new(),
             trust_question_after_ms: None,
             trust_reports_blocked: true,
+            question_answered_when: None,
+            custom_dialog_after_ms: None,
         }
     }
 }
@@ -634,6 +640,23 @@ impl PiScript {
         self
     }
 
+    /// Draws the list dialog of an extension this long after the first
+    /// output: no title, no key hint, no frame, no report, and the footer
+    /// rows of Pi (the working folder and the usage line) right under it.
+    #[must_use]
+    pub fn asking_custom_dialog_after_ms(mut self, delay_ms: u32) -> Self {
+        self.custom_dialog_after_ms = Some(delay_ms);
+        self
+    }
+
+    /// The question closes once `file` exists: the screen is cleared and the
+    /// fake reports `idle`.
+    #[must_use]
+    pub fn closing_the_question_when(mut self, file: &Path) -> Self {
+        self.question_answered_when = Some(file.to_path_buf());
+        self
+    }
+
     /// The shell lines at the start of the fake, before its first output.
     fn start_lines(&self) -> String {
         let paste = if self.bracketed_paste {
@@ -652,16 +675,38 @@ impl PiScript {
     /// The shell lines that draw the trust question in the background, after
     /// the first output.
     fn trust_question_lines(&self) -> String {
+        let custom = self.custom_dialog_lines();
         let Some(delay_ms) = self.trust_question_after_ms else {
-            return String::new();
+            return custom;
         };
         let blocked = if self.trust_reports_blocked {
             report_lines(&["blocked:kind=permission".to_owned()])
         } else {
             String::new()
         };
+        let closing = self
+            .question_answered_when
+            .as_ref()
+            .map_or_else(String::new, |file| {
+                format!(
+                    "until [ -e \"{}\" ]; do sleep 0.05; done; printf '\\033[2J\\033[H'; {}",
+                    file.display(),
+                    report_lines(&["idle".to_owned()])
+                )
+            });
         format!(
-            "( sleep {}.{:03}; {blocked}printf 'Trust project folder?\\r\\n  1. Yes, trust this folder\\r\\n  2. No, do not trust it\\r\\n' ) &\n",
+            "( sleep {}.{:03}; {blocked}printf 'Trust project folder?\\r\\n  1. Yes, trust this folder\\r\\n  2. No, do not trust it\\r\\n'; {closing} ) &\n",
+            delay_ms / 1000,
+            delay_ms % 1000
+        ) + &custom
+    }
+
+    fn custom_dialog_lines(&self) -> String {
+        let Some(delay_ms) = self.custom_dialog_after_ms else {
+            return String::new();
+        };
+        format!(
+            "( sleep {}.{:03}; printf 'Pick one\\r\\n→ Alpha\\r\\n  Beta\\r\\n  Gamma\\r\\n/tmp/work\\r\\n0.0%%/8.0k (auto)' ) &\n",
             delay_ms / 1000,
             delay_ms % 1000
         )

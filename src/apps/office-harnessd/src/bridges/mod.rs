@@ -151,5 +151,6 @@ pub use terminal_launcher::{
     LaunchError, LaunchOutcome, LaunchRequest, PrepareRequest, PreparedProgram, SpawnRequest,
     TerminalLauncher,
 };
+pub use typed_input::NOT_TYPED_NOTE;
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
 pub use waiting_list_watch::{WaitingListListener, spawn_waiting_list_watch};

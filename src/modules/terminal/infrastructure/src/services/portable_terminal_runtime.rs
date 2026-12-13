@@ -172,6 +172,14 @@ impl TerminalRuntime for PortableTerminalRuntime {
         self.require_session(agent_id)?.paste(text)
     }
 
+    fn paste_if_bracketed(
+        &self,
+        agent_id: AgentId,
+        text: &str,
+    ) -> Result<bool, TerminalRuntimeError> {
+        self.require_session(agent_id)?.paste_if_bracketed(text)
+    }
+
     fn resize(&self, agent_id: AgentId, size: TerminalSize) -> Result<bool, TerminalRuntimeError> {
         self.require_session(agent_id)?.resize(size)
     }

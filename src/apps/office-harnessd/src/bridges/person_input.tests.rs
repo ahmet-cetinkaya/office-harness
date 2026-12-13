@@ -184,3 +184,64 @@ fn enter_on_office_text_and_a_submitted_directive_are_sent_lines() {
 
     assert_eq!(lines.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
+
+mod question_hold {
+    use std::thread::sleep;
+
+    use terminal_domain::events::ProgramState;
+
+    use super::*;
+    use crate::bridges::hook_sessions::{SessionStart, StatusChannel};
+
+    const STEP: Duration = Duration::from_millis(2);
+
+    /// A person input, then a report that is not blocked, after a blocked one:
+    /// whether the hold is still open.
+    fn hold_after_input(input_bytes: &[u8]) -> bool {
+        let hooks = HookSessions::default();
+        hooks.session_started_on(
+            agent(),
+            Some(RUN),
+            SessionStart {
+                channel: StatusChannel::ProgramStatus,
+                reason: None,
+                note: None,
+            },
+        );
+        let input = PersonInput::default().with_hook_sessions(hooks.clone());
+        let _ = hooks.apply_program_status(agent(), RUN, ProgramState::Blocked, Instant::now());
+        sleep(STEP);
+        input.stamp(agent(), input_bytes);
+        sleep(STEP);
+        let _ = hooks.apply_program_status(agent(), RUN, ProgramState::Idle, Instant::now());
+        hooks.question_hold_open(agent())
+    }
+
+    #[test]
+    fn typing_and_an_arrow_key_count_as_person_input() {
+        assert!(!hold_after_input(b"y"));
+        assert!(!hold_after_input(b"\x1b[?0u y"));
+        assert!(!hold_after_input(b"\x1b[B"));
+        assert!(!hold_after_input(b"\x1b[200~pasted\x1b[201~"));
+    }
+
+    #[test]
+    fn replies_of_the_terminal_do_not_count_as_person_input() {
+        for reply in [
+            &b"\x1b[I"[..],
+            b"\x1b[O",
+            b"\x1b[?62;4c",
+            b"\x1b[?2004;2$y",
+            b"\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\",
+            b"\x1b]10;rgb:ffff/ffff/ffff\x07",
+            b"\x1b[<0;10;5M",
+            b"\x1b[24;80R",
+            b"\x1b[?0u",
+            b"\x1b[?1;2u",
+            b"\x1b[?997;1n",
+            b"\x1b[?0u\x1b[?62;4c\x1b[I",
+        ] {
+            assert!(hold_after_input(reply), "{reply:?} counted");
+        }
+    }
+}

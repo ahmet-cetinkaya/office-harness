@@ -76,8 +76,7 @@ impl ProgramStatusFollower for HookStatusBridge {
 
     fn report_dropped(&self, agent_id: AgentId, run: RunId, at: Instant) {
         if self.runtime.current_run(agent_id) == Some(run) {
-            let outcome = self.hooks.open_question_hold(agent_id, run, at);
-            self.apply_outcome(agent_id, outcome);
+            self.hooks.open_question_hold(agent_id, run, at);
         }
     }
 }

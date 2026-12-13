@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use agent_domain::value_objects::AgentCommand;
 use kernel::Timestamp;
 use notification_domain::{AttentionEvent, AttentionKind, ItemReport, record_event, record_report};
 use terminal_application::common::errors::TerminalRuntimeError;
@@ -88,7 +89,7 @@ fn item_of(kind: AttentionKind) -> NeedsYouItem {
 }
 
 fn verdict(items: &[NeedsYouItem], runtime: &FixedScreen) -> Result<(), String> {
-    item_allows_sleep(items, runtime, agent())
+    item_allows_sleep(items, runtime, agent(), QuestionMarkers::Standard)
 }
 
 fn agent() -> AgentId {
@@ -189,4 +190,59 @@ fn the_idle_end_of_a_temp_stops_for_a_plain_waiting_item_too() {
         Err(WAITS_IN_NEEDS_YOU.to_owned())
     );
     assert_eq!(item_blocks_idle_end(&[], agent()), Ok(()));
+}
+
+const PI_BORDER: &str = "────────────────────────────────────────";
+
+#[test]
+fn a_pi_agent_with_a_question_on_its_screen_is_refused_sleep_and_another_cli_is_judged_as_before() {
+    let items = [item_of(AttentionKind::WaitingForInput)];
+    let trust = screen_of(&[
+        PI_BORDER,
+        "",
+        " Trust project folder?",
+        " /tmp/work",
+        "",
+        " → Trust",
+        "   Do not trust",
+        "",
+        " ↑↓ navigate  enter select  escape/ctrl+c cancel",
+        "",
+        PI_BORDER,
+        "/tmp/work",
+        "0.0%/8.0k (auto)",
+    ]);
+    let pi = item_allows_sleep(&items, &trust, agent(), QuestionMarkers::Pi);
+    assert_eq!(pi, Err(QUESTION_SHOWS.to_owned()));
+    assert_eq!(verdict(&items, &trust), Ok(()));
+}
+
+#[test]
+fn a_pi_agent_at_its_idle_editor_may_sleep() {
+    let items = [item_of(AttentionKind::WaitingForInput)];
+    let idle = screen_of(&[
+        " ▀▀█  v1.10.0",
+        " █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit",
+        "",
+        PI_BORDER,
+        "",
+        PI_BORDER,
+        "/tmp/work",
+        "0.0%/8.0k (auto)",
+    ]);
+    assert_eq!(
+        item_allows_sleep(&items, &idle, agent(), QuestionMarkers::Pi),
+        Ok(())
+    );
+}
+
+#[test]
+fn only_the_pi_program_gets_the_pi_markers() {
+    let marker_of = |text: &str| question_markers(&AgentCommand::parse(text).expect("a command"));
+    for pi in ["pi", "/usr/bin/pi --x", "PI"] {
+        assert_eq!(marker_of(pi), QuestionMarkers::Pi, "{pi}");
+    }
+    for other in ["claude", "pip", "pi-agent", "npx pi", "codex pi"] {
+        assert_eq!(marker_of(other), QuestionMarkers::Standard, "{other}");
+    }
 }

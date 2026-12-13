@@ -2,6 +2,7 @@
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use access_application::common::interfaces::AgentCallStore;
 use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
@@ -86,7 +87,8 @@ impl AgentStatusBridge {
                              agent statuses may be stale until the next event"
                         ));
                         // A missed event may be a `blocked` report.
-                        self.hooks.hold_typing_of_program_status_runs();
+                        self.hooks
+                            .open_question_holds_of_program_status_runs(Instant::now());
                     }
                     Err(RecvError::Closed) => break,
                 }
