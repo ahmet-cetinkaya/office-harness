@@ -301,4 +301,41 @@ describe("waiting controller", () => {
 
     expect(controller.snapshotOf("a").entries[0].text).toBe("new");
   });
+
+  test("a failed read behind a shown list keeps the list", async () => {
+    let isFailing = false;
+    const { controller, push } = observe(() => {
+      if (isFailing) throw new CoreRequestError("internal", "x");
+      return wireList("a", ["one"]);
+    });
+    await controller.load("a");
+
+    isFailing = true;
+    push({ type: "directive.waiting.changed", agent_id: "a" });
+    await settle();
+
+    expect(controller.snapshotOf("a").phase).toBe("ready");
+    expect(controller.snapshotOf("a").entries[0].text).toBe("one");
+  });
+
+  test("the answer of an older action cannot replace the list of a newer one", async () => {
+    const resolvers: ((value: unknown) => void)[] = [];
+    const { controller } = observe((kind) =>
+      kind === "directive.waiting.list"
+        ? wireList("a", ["one", "two"])
+        : new Promise((resolve) => resolvers.push(resolve)),
+    );
+    await controller.load("a");
+    const [first, second] = controller.snapshotOf("a").entries;
+    const older = controller.withdraw("a", first);
+    const newer = controller.withdraw("a", second);
+    await settle();
+
+    resolvers[1]({ withdrawn: true, list: wireList("a", []) });
+    await newer;
+    resolvers[0]({ withdrawn: true, list: wireList("a", ["two"]) });
+    await older;
+
+    expect(controller.snapshotOf("a").entries).toEqual([]);
+  });
 });

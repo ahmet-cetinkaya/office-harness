@@ -40,8 +40,8 @@ const EVENT_RESYNC = "client.resync";
 /**
  * Owns the waiting lists, one state per agent. An agent has a state once its
  * list was asked for; an event for such an agent reads the list again. A list
- * that comes from an action replaces the copy, and an answer without a list
- * makes a new read.
+ * that comes from an action replaces the copy unless a read started after the
+ * action was sent, and an answer without a list makes a new read.
  */
 export function createWaitingController(client: CoreClient) {
   const service = createWaitingService(client);
@@ -76,7 +76,10 @@ export function createWaitingController(client: CoreClient) {
       const list = await service.list(agentId);
       if (readId === newestReads.get(agentId)) adopt(agentId, list);
     } catch {
-      if (readId === newestReads.get(agentId)) {
+      // A failed read behind a shown list keeps it, so an open edit field
+      // and the text typed in it stay.
+      const isShown = snapshotOf(agentId).phase === "ready";
+      if (readId === newestReads.get(agentId) && !isShown) {
         publish(agentId, { phase: "error" });
       }
     }
@@ -88,27 +91,35 @@ export function createWaitingController(client: CoreClient) {
     await read(agentId);
   }
 
-  /** Takes the list of an answer, or reads again when the answer has none. */
-  async function settle(
-    agentId: string,
-    list: WaitingList | null,
-    announcement: string,
-  ): Promise<void> {
+  function announce(agentId: string, announcement: string): void {
     publish(agentId, {
       announcement,
       announcementCount: snapshotOf(agentId).announcementCount + 1,
     });
+  }
+
+  /**
+   * Takes the list of an answer unless a read started after the action was
+   * sent, or reads again when the answer has none.
+   */
+  async function settle(
+    agentId: string,
+    readId: number,
+    list: WaitingList | null,
+    announcement: string,
+  ): Promise<void> {
+    announce(agentId, announcement);
     if (list === null) {
       await read(agentId);
       return;
     }
-    startRead(agentId);
-    adopt(agentId, list);
+    if (readId === newestReads.get(agentId)) adopt(agentId, list);
   }
 
   async function failed(agentId: string, rejection: unknown): Promise<void> {
     const failure = toCoreRequestError(rejection);
-    await settle(agentId, null, notDoneText(failure.message));
+    announce(agentId, notDoneText(failure.message));
+    await read(agentId);
   }
 
   function handleEvent(event: ServerEvent): void {
@@ -160,6 +171,7 @@ export function createWaitingController(client: CoreClient) {
       agentId: string,
       entry: WaitingEntry,
     ): Promise<boolean> => {
+      const readId = startRead(agentId);
       try {
         const answer = await service.withdraw(
           agentId,
@@ -169,7 +181,7 @@ export function createWaitingController(client: CoreClient) {
         const announcement = answer.withdrawn
           ? withdrawnText(entry)
           : refusalText(answer.refusal, null);
-        await settle(agentId, answer.list, announcement);
+        await settle(agentId, readId, answer.list, announcement);
         return answer.withdrawn;
       } catch (rejection) {
         await failed(agentId, rejection);
@@ -183,6 +195,7 @@ export function createWaitingController(client: CoreClient) {
       entry: WaitingEntry,
       text: string,
     ): Promise<boolean> => {
+      const readId = startRead(agentId);
       try {
         const answer = await service.edit(
           agentId,
@@ -193,7 +206,7 @@ export function createWaitingController(client: CoreClient) {
         const announcement = answer.edited
           ? savedText(entry)
           : refusalText(answer.refusal, answer.rule);
-        await settle(agentId, answer.list, announcement);
+        await settle(agentId, readId, answer.list, announcement);
         return answer.edited;
       } catch (rejection) {
         await failed(agentId, rejection);
