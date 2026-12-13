@@ -53,9 +53,7 @@ pub use hook_events::{HOOK_CHANGED_EVENT, hook_changed_event, hook_json};
 pub use hook_requests::{HookEventKind, HookGateway, HookReport, HookReportSink};
 pub use idle_sleep_run::IdleSetting;
 pub use notification_requests::NotificationGateway;
-pub use office_backup_requests::{
-    IdleTimeLink, OfficeBackupGateway, OfficeEventPublisher,
-};
+pub use office_backup_requests::{IdleTimeLink, OfficeBackupGateway, OfficeEventPublisher};
 pub use restart_signal::{RESTART_REQUEST, RestartSignal};
 pub use resume_run::{ResumeContext, WakeResult};
 pub use running_server::Server;

@@ -20,9 +20,9 @@ mod hook_status_bridge;
 mod idle_sleep_gate;
 mod needs_you_bridge;
 mod notification_bridge;
+mod office_backup_bridge;
 #[cfg(test)]
 mod office_backup_fixtures;
-mod office_backup_bridge;
 mod office_backup_journal;
 mod office_backup_rules_bridge;
 mod office_import_plan;

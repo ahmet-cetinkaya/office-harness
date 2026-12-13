@@ -41,9 +41,10 @@ use super::{
     AccessServices, AgentServices, BackupServices, BoardServices, HierarchyServices, LoginSetup,
     NotificationServices, ScheduleServices, SecretServices, ServerLog, StartupError, StorageAlerts,
     TemplateServices, TerminalServices, build_access_services, build_agent_services,
-    build_backup_services, build_board_services, build_hierarchy_services, build_notification_services,
-    build_schedule_services, build_secret_services, build_template_services,
-    build_terminal_services, open_database, refuse_memory_dumps, run_migrations,
+    build_backup_services, build_board_services, build_hierarchy_services,
+    build_notification_services, build_schedule_services, build_secret_services,
+    build_template_services, build_terminal_services, open_database, refuse_memory_dumps,
+    run_migrations,
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,

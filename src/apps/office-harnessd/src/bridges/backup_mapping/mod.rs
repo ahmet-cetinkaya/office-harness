@@ -12,8 +12,8 @@ pub mod templates;
 
 use std::collections::HashMap;
 
-use kernel::AgentId;
 use backup_domain::Link;
+use kernel::AgentId;
 
 /// Export side: the file ref of every stored row that the file carries, and
 /// the shown name of every agent that it does not carry (a temp), so a link

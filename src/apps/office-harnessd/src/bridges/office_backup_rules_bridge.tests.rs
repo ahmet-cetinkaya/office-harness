@@ -86,10 +86,7 @@ fn an_exported_control_character_in_a_name_a_flag_and_a_command_passes_the_previ
     document.agents[2].flags = vec!["--note=\u{7}".to_owned()];
     document.agents[2].command = "claude\u{1b}".to_owned();
     let source = Harness::new();
-    source
-        .bridge
-        .write(&document, IMPORTED_AT)
-        .expect("import");
+    source.bridge.write(&document, IMPORTED_AT).expect("import");
     let exported = source.bridge.read().expect("read").document;
     let text = write(&exported).expect("text");
 
