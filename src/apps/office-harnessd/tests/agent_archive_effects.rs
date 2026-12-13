@@ -141,6 +141,61 @@ async fn an_archive_removes_the_item_and_withdraws_and_records_the_directive_and
     office.serving.stop().await;
 }
 
+/// How each task delivery ended, in the order the office accepted them; a
+/// delivery that has not ended reads `None`.
+fn delivery_end_reasons(office: &Office) -> Vec<Option<String>> {
+    let connection =
+        rusqlite::Connection::open(office.serving.office.config.database_path()).expect("database");
+    connection
+        .prepare("SELECT end_reason FROM agent_task_deliveries ORDER BY accepted_at, rowid")
+        .expect("prepare")
+        .query_map([], |row| row.get(0))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}
+
+#[tokio::test]
+async fn an_archive_withdraws_a_waiting_task_directive_and_ends_its_delivery_as_withdrawn() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let (ceo, ceo_caller, lead, _lead_caller) =
+        busy_ceo_over_asking_lead(&office, &mut client).await;
+    wait_for_item(&mut client, &lead).await;
+    let task = call(
+        &ceo_caller,
+        "directive.send",
+        &json!({"target_agent_id": lead, "text": "fix the login form", "task_name": "fix login"}),
+    )
+    .await;
+    assert_eq!(task["result"]["task_id"], "T-1", "{task}");
+    assert_eq!(task["result"]["delivery"], "waiting", "{task}");
+    assert_eq!(
+        delivery_end_reasons(&office),
+        [None],
+        "the delivery is open"
+    );
+
+    let archived = client.archive(&lead).await;
+
+    assert_eq!(archived["ok"], true, "{archived}");
+    for agent in [&lead, &ceo] {
+        let entry = entry_with(&mut client, agent, "directive", WITHDRAWN).await;
+        assert!(
+            entry["result"]
+                .as_str()
+                .expect("result")
+                .contains(ARCHIVED_REASON),
+            "{entry}"
+        );
+    }
+    assert_eq!(
+        delivery_end_reasons(&office),
+        [Some("withdrawn".to_owned())]
+    );
+    office.serving.stop().await;
+}
+
 /// Three schedules of one lead's subtree: the person's for a member, the
 /// person's new-temp schedule under the lead, and the lead's own for another
 /// member. Returns the lead, its members, and the ids of the three.

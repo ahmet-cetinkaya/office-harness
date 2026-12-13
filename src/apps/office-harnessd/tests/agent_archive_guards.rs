@@ -289,6 +289,64 @@ async fn a_request_in_the_name_of_an_archived_agent_is_refused_and_recorded_and_
     office.serving.stop().await;
 }
 
+/// How many tasks and task deliveries the office keeps.
+fn task_rows(office: &Office) -> (i64, i64) {
+    let connection =
+        rusqlite::Connection::open(office.serving.office.config.database_path()).expect("database");
+    let count = |table: &str| {
+        connection
+            .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .expect("count")
+    };
+    (count("agent_tasks"), count("agent_task_deliveries"))
+}
+
+#[tokio::test]
+async fn a_task_directive_to_an_archived_agent_is_refused_as_archived_and_keeps_no_task() {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let archived = leads_with_archived_members(&office, &mut client).await;
+
+    let answer = call(
+        &archived.lead,
+        "directive.send",
+        &json!({"target_agent_id": archived.member, "text": "fix it", "task_name": "fix login"}),
+    )
+    .await;
+
+    assert_refused_as_archived(&answer);
+    assert_eq!(
+        refusals_with(&mut client, &archived.lead_id, "archived").await,
+        1
+    );
+    assert_eq!(task_rows(&office), (0, 0), "no task and no delivery");
+    office.serving.stop().await;
+}
+
+#[tokio::test]
+async fn a_task_directive_in_the_name_of_an_archived_agent_is_refused_as_archived_and_keeps_no_task()
+ {
+    let office = Office::open().await;
+    let mut client = office.client().await;
+    let (agent, caller) = running_agent(&office, &mut client, "worker").await;
+    let (bystander, _bystander_caller) = running_agent(&office, &mut client, "bystander").await;
+    mark_archived(&office, &agent);
+
+    let answer = call(
+        &caller,
+        "directive.send",
+        &json!({"target_agent_id": bystander, "text": "fix it", "task_name": "fix login"}),
+    )
+    .await;
+
+    assert_refused_as_archived(&answer);
+    assert_eq!(refusals_with(&mut client, &agent, "archived").await, 1);
+    assert_eq!(task_rows(&office), (0, 0), "no task and no delivery");
+    office.serving.stop().await;
+}
+
 #[tokio::test]
 async fn a_board_card_that_an_agent_assigns_to_an_archived_agent_is_refused_and_recorded() {
     let office = Office::open().await;
