@@ -155,11 +155,6 @@ export interface OfficeSeed {
   archivedAgents?: SeededArchivedAgent[];
   /** The archived teams that a restore of their lead brings back (0044). */
   archivedTeams?: ArchivedTeamSeed[];
-  /** True makes `agent.delete` refuse an active agent that is not a temp with
-   * `refused` `not_archived`, as the server does (0044/FR-007). Left out,
-   * `agent.delete` still deletes an active agent, as the suites that predate
-   * the archive expect. */
-  refuseDeleteOfActive?: boolean;
   projects?: Project[];
   sessions?: Record<string, Session[]>;
   /** Entries already in the action record, oldest first (0052). */
@@ -3392,7 +3387,7 @@ export async function installMockCore(
             return deleteArchivedAgent(agentId, fields);
           }
           const target = findAgent(agentId);
-          if (mock.office?.refuseDeleteOfActive && !isTempAgent(target)) {
+          if (!isTempAgent(target)) {
             refuse("refused", `${target.name} is active; archive it first`, {
               reason: "not_archived",
             });
@@ -4780,7 +4775,16 @@ export async function installMockCore(
             ];
             publishBoardCard(kept);
           },
+          // The office removes an active agent in two steps: the archive,
+          // then the permanent delete (0044/FR-007).
           deleteAgentElsewhere: async (agentId: string) => {
+            const set = archiveSetOf(agentId);
+            await answer("agent.archive", {
+              agent_id: agentId,
+              expected_agent_ids: set.agentIds,
+              expected_temp_ids: set.tempIds,
+              expected_team_ids: set.teamIds,
+            });
             await answer("agent.delete", { agent_id: agentId });
           },
           deleteProjectElsewhere: async (projectId: string) => {

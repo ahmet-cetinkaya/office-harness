@@ -656,11 +656,12 @@ test("0040/FR-008: focus goes back to the row after the stop question, and to th
   const nextKey = keysBefore[keysBefore.indexOf(cyKey) + 1];
   expect(nextKey).toBeDefined();
 
-  // The archive question is built with T13; another window archives Cy, so
-  // the row leaves the active tree while it has focus (0044, FR-008).
-  await page.evaluate(() =>
-    window.__mockCore.archive.archiveElsewhere("agent-member"),
-  );
+  await page.keyboard.press("Shift+F10");
+  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await page
+    .getByRole("dialog", { name: "Archive Cy?" })
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
 
   await expect(row(page, /^Cy,/)).toHaveCount(0);
   await expect

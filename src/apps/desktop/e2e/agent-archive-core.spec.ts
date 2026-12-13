@@ -79,7 +79,6 @@ async function openOrganization(page: Page): Promise<void> {
     agents: AGENTS,
     projects: [SITE],
     hierarchy: TREE,
-    refuseDeleteOfActive: true,
   });
   await openView(page, "Organization");
 }

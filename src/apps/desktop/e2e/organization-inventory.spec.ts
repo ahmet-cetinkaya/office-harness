@@ -707,7 +707,7 @@ test("0040/SC-001 inventory Team 16: the text of the branches and folders that a
   await page.keyboard.press("Enter");
   await pickFromMenu(page, /^Ada,/, "Delete permanently");
   await page
-    .getByRole("dialog", { name: "Delete Ada?" })
+    .getByRole("dialog", { name: "Delete Ada permanently?" })
     .getByRole("button", { name: "Keep worktrees" })
     .click();
 

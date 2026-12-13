@@ -39,6 +39,12 @@ export {
   statusText,
 } from "./models/agent";
 export { programOf } from "./models/command-preset";
+export {
+  archiveFailure,
+  restoreFailure,
+  type ArchiveOutcome,
+  type RestoreOutcome,
+} from "./models/archive-outcome";
 export { confirmationText } from "./services/confirmations";
 export { taskLabel, taskRowText, visibleText } from "./models/task-text";
 export {

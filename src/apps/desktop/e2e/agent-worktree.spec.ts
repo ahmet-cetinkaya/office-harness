@@ -159,22 +159,58 @@ test("turning the choice on sends the base and the branch name, and the details 
   await expectNoSeriousViolations(page);
 });
 
-test("a delete asks keep or remove, keep is focused, and keeping lists the kept branch and folder", async ({
-  page,
-}) => {
+/** An archived agent that keeps a worktree: only its permanent delete asks about it (0044/FR-007). */
+const ARCHIVED_ADA = {
+  ...agent(withWorktree("agent-ada", "office-harness/ada")),
+  archive: {
+    at: 1,
+    by: "user",
+    set_id: "set-ada",
+    last_place: {
+      role: null,
+      parent_id: null,
+      parent_name: null,
+      team_id: null,
+      team_name: null,
+      project_id: null,
+    },
+  },
+};
+
+async function openArchivedAda(page: Page): Promise<void> {
   await openOffice(page, {
-    agents: [agent(withWorktree("agent-ada", "office-harness/ada"))],
+    agents: [],
+    archivedAgents: [ARCHIVED_ADA],
+    hierarchy: { ceo: null, teams: [], unassigned: [] },
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
-  await agentTreeRow(page, "Ada").click();
-  await openAgentTab(page, "Details");
+}
 
-  await pressOn(page, "Delete agent");
-  const dialog = page.getByRole("dialog", { name: "Delete Ada?" });
+/** Asks the permanent delete of Ada with the Delete key on her archived row. */
+async function askPermanentDeleteOfAda(page: Page): Promise<void> {
+  const group = organizationTree(page).getByRole("treeitem", {
+    name: /^Archived,/,
+  });
+  if ((await group.getAttribute("aria-expanded")) === "false") {
+    await group.focus();
+    await page.keyboard.press("Enter");
+  }
+  await agentTreeRow(page, "Ada").focus();
+  await page.keyboard.press("Delete");
+}
+
+test("a permanent delete asks keep or remove, keep is focused, and keeping lists the kept branch and folder", async ({
+  page,
+}) => {
+  await openArchivedAda(page);
+
+  await askPermanentDeleteOfAda(page);
+  const dialog = page.getByRole("dialog", { name: "Delete Ada permanently?" });
   await expect(
     dialog.getByRole("button", { name: "Keep worktrees" }),
   ).toBeFocused();
   await expect(dialog).toContainText("3 changed files");
+  await expect(dialog).toContainText("This cannot be undone.");
   await expect(dialog).toContainText(IGNORED_FILES_NOTE);
   await expectNoSeriousViolations(page);
 
@@ -182,25 +218,20 @@ test("a delete asks keep or remove, keep is focused, and keeping lists the kept 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const [sent] = await sentFields(page, "agent.delete");
   expect(sent).toMatchObject({ worktrees: "keep" });
-  await expect(
-    page.getByText("Kept branches: office-harness/ada."),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Kept folders: /data/worktrees/agent-ada."),
-  ).toBeVisible();
+  await expect(page.locator("[data-place-result]")).toContainText(
+    "Kept branches: office-harness/ada.",
+  );
+  await expect(page.locator("[data-place-result]")).toContainText(
+    "Kept folders: /data/worktrees/agent-ada.",
+  );
 });
 
 test("removing a worktree with changes asks again with the counts, and cancel keeps it", async ({
   page,
 }) => {
-  await openOffice(page, {
-    agents: [agent(withWorktree("agent-ada", "office-harness/ada"))],
-    worktreeStates: { "agent-ada": { changedFiles: 3 } },
-  });
-  await agentTreeRow(page, "Ada").click();
-  await openAgentTab(page, "Details");
+  await openArchivedAda(page);
 
-  await pressOn(page, "Delete agent");
+  await askPermanentDeleteOfAda(page);
   await pressOn(page, "Remove worktrees");
   const dialog = page.getByRole("dialog", {
     name: "Remove worktrees with changes?",
@@ -214,11 +245,9 @@ test("removing a worktree with changes asks again with the counts, and cancel ke
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await sentFields(page, "agent.delete")).toEqual([]);
-  await expect(
-    page.getByRole("heading", { name: "Ada", exact: true }),
-  ).toBeVisible();
+  await expect(agentTreeRow(page, "Ada")).toBeVisible();
 
-  await pressOn(page, "Delete agent");
+  await askPermanentDeleteOfAda(page);
   await pressOn(page, "Remove worktrees");
   await pressOn(page, "Remove worktrees and changes");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -227,9 +256,9 @@ test("removing a worktree with changes asks again with the counts, and cancel ke
     worktrees: "remove",
     confirmed_status: { "agent-ada": "hash-agent-ada-3" },
   });
-  await expect(
-    page.getByText("Deleted branches: office-harness/ada."),
-  ).toBeVisible();
+  await expect(page.locator("[data-place-result]")).toContainText(
+    "Deleted branches: office-harness/ada.",
+  );
 });
 
 /** An agent of the archive set of Bo, with the place that its team had. */
@@ -292,7 +321,7 @@ test("a subtree delete shows one question listing every worktree", async ({
   await agentTreeRow(page, "Bo").focus();
   await page.keyboard.press("Delete");
   await expect(page.getByRole("dialog")).toHaveCount(1);
-  const dialog = page.getByRole("dialog", { name: "Delete Bo?" });
+  const dialog = page.getByRole("dialog", { name: "Delete Bo permanently?" });
   await expect(dialog).toContainText("2 agents below Bo");
   await expect(dialog).toContainText("Bo, branch b-bo: 2 changed files");
   await expect(dialog).toContainText("Cy, branch b-cy: no changes");

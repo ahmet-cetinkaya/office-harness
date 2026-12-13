@@ -378,6 +378,7 @@
     {middle}
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
+    onannounce={announce}
     bind:agentRegion
   >
     {#snippet banner()}

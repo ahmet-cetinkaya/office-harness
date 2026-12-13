@@ -7,6 +7,7 @@
     programOf,
     type Agent,
   } from "../../modules/agent";
+  import { ArchiveDialog } from "../../modules/organization";
   import { openInEditor } from "../../core/api";
   import { FileBrowser } from "../../modules/files";
   import type { FailureText, Hold } from "../../modules/hold";
@@ -61,6 +62,8 @@
      * window state drops them when a team, a project, or a deletion takes
      * this agent's place, so leaving says nothing here. */
     onunsavedsettings: (hasUnsavedSettings: boolean) => void;
+    /** Says a text for the window's live region to speak. */
+    onannounce: (text: string) => void;
   }
 
   let {
@@ -76,6 +79,7 @@
     needsYouRow,
     onopenfile,
     onunsavedsettings,
+    onannounce,
   }: Props = $props();
 
   let isSettingsDirty = $state(false);
@@ -177,6 +181,19 @@
     if (!result.asksAgain) subtreeAction = null;
     subtreeFailure = result.refusal;
   }
+
+  /** The archive question of this agent, from the Details tab (0044/FR-001). */
+  let isArchiving = $state(false);
+
+  function finishArchive(text: string): void {
+    isArchiving = false;
+    onannounce(text);
+  }
+
+  function refuseArchive(message: string): void {
+    isArchiving = false;
+    subtreeFailure = message;
+  }
 </script>
 
 <!-- The header and the terminal sit flush with the card's edges, as in the
@@ -241,6 +258,7 @@
         asksDeleteElsewhere={hasDescendants}
         {hasDescendantsOnServer}
         onasksubtreedelete={() => (subtreeAction = "delete")}
+        onarchive={() => (isArchiving = true)}
       />
     {:else if tab === "settings"}
       <!-- Keyed so a switch to another agent starts the tab's state afresh. -->
@@ -271,6 +289,18 @@
     agentName={agent.name}
     onfinish={finishSubtreeAction}
     oncancel={() => (subtreeAction = null)}
+  />
+{/if}
+
+{#if isArchiving}
+  <ArchiveDialog
+    controller={hierarchyController}
+    agents={office.agents}
+    agentId={agent.id}
+    agentName={agent.name}
+    ondone={finishArchive}
+    onrefused={refuseArchive}
+    oncancel={() => (isArchiving = false)}
   />
 {/if}
 

@@ -7,11 +7,16 @@ import {
   type ServerEvent,
 } from "../../../core/api";
 import {
+  archiveFailure,
   createAgentService,
   KEEP_WORKTREES,
   failedOutcome,
+  restoreFailure,
+  type ArchiveExpectation,
+  type ArchiveOutcome,
   type DeleteOutcome,
   type NewAgent,
+  type RestoreOutcome,
   type WorktreeChoice,
   type WorktreeQuery,
   type WorktreeStatus,
@@ -122,11 +127,17 @@ export function createHierarchyController(client: CoreClient) {
     } catch (rejection) {
       return { kind: "refused", reason: describe(rejection) };
     }
-    // The window moves focus to the changed row, so the tree it shows must
-    // hold the change; a read that the change's event started may be newer.
+    await reloadTree();
+    return { kind: "done", result };
+  }
+
+  /**
+   * The window moves focus to the changed row, so the tree it shows must hold
+   * the change; a read that the change's event started may be newer.
+   */
+  async function reloadTree(): Promise<void> {
     await load();
     await newestLoad;
-    return { kind: "done", result };
   }
 
   function handleEvent(event: ServerEvent): void {
@@ -207,6 +218,42 @@ export function createHierarchyController(client: CoreClient) {
     /** Gives a team a new lead (0040/FR-006). */
     changeLead: (change: LeadChange): Promise<PlaceChangeOutcome> =>
       changePlace(() => service.changeLead(change)),
+
+    /** Archives an agent with the set its question named. A stale set, a
+     * failed stop, or a refusal changes nothing and comes back as the
+     * outcome (0044/FR-001). */
+    archiveAgent: async (
+      agentId: string,
+      expected: ArchiveExpectation,
+    ): Promise<ArchiveOutcome> => {
+      try {
+        const result = await agentService.archiveAgent(agentId, expected);
+        await reloadTree();
+        return { kind: "archived", result };
+      } catch (rejection) {
+        return archiveFailure(toCoreRequestError(rejection));
+      }
+    },
+
+    /** Restores an archived agent with the agents and team its question
+     * named (0044/FR-006). */
+    restoreAgent: async (
+      agentId: string,
+      expectedAgentIds: string[],
+      expectedTeamId: string | null,
+    ): Promise<RestoreOutcome> => {
+      try {
+        const result = await agentService.restoreAgent(
+          agentId,
+          expectedAgentIds,
+          expectedTeamId,
+        );
+        await reloadTree();
+        return { kind: "restored", result };
+      } catch (rejection) {
+        return restoreFailure(toCoreRequestError(rejection));
+      }
+    },
 
     /** The agents that sit below this one (FR-006, FR-007). */
     countDescendants: (agentId: string): Promise<number> =>

@@ -101,21 +101,24 @@ test("Stop asks the server and offers the agents below when the window's tree is
   expect(stops).toHaveLength(0);
 });
 
-test("Delete asks the server and counts the agents below when the window's tree is stale", async ({
+test("Archive asks again with the agents below when the window's tree is stale", async ({
   page,
 }) => {
   await openLeadWithStaleTree(page);
   await agentRegion(page).getByRole("tab", { name: "Details" }).click();
 
-  await agentRegion(page).getByRole("button", { name: "Delete agent" }).click();
-  await page
-    .getByRole("dialog", { name: "Delete Lena?" })
-    .getByRole("button", { name: "Delete agent" })
-    .click();
+  await agentRegion(page).getByRole("button", { name: "Archive" }).click();
+  const dialog = page.getByRole("dialog", { name: "Archive Lena?" });
+  await expect(dialog).not.toContainText("below it");
+  await dialog.getByRole("button", { name: "Archive", exact: true }).click();
 
+  await expect(dialog).toContainText("Lena and 2 agents below it");
+  await expect(dialog).toContainText("3 agents in all");
   await expect(
-    page.getByRole("dialog", { name: "Delete Lena?" }),
-  ).toContainText("2 agents below Lena");
+    dialog.getByText(
+      "The agents changed. The question shows the current ones.",
+    ),
+  ).toBeVisible();
 });
 
 test("a temp with agents below says End temp in the stop question", async ({

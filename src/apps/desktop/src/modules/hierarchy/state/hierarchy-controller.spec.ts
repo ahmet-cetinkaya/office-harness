@@ -475,4 +475,98 @@ describe("hierarchy controller", () => {
     expect(controller.snapshot.phase).toBe("failed");
     expect(controller.snapshot.failure).toBe("no desktop core");
   });
+  describe("archive and restore (0044)", () => {
+    const EXPECTED = { agentIds: ["bo"], tempIds: [], teamIds: [] };
+
+    test("a done archive sends the set, reads the tree again, and answers the result", async () => {
+      const client = fakeClient((kind: string) =>
+        kind === "agent.archive"
+          ? { archived: ["bo"], ended_temps: [], teams: [], kept_holds: [] }
+          : TREE,
+      );
+      const controller = createHierarchyController(client);
+
+      const outcome = await controller.archiveAgent("bo", EXPECTED);
+
+      expect(outcome.kind).toBe("archived");
+      expect(client.sentFields("agent.archive")).toEqual({
+        agent_id: "bo",
+        expected_agent_ids: ["bo"],
+        expected_temp_ids: [],
+        expected_team_ids: [],
+      });
+      expect(client.requests).toEqual(["agent.archive", "hierarchy.tree"]);
+    });
+
+    test("a stale set comes back as the current one, and the tree is not read", async () => {
+      const client = fakeClient(TREE);
+      client.sendRequest = async () => {
+        throw {
+          code: "conflict",
+          message: "the agents changed",
+          fields: { agent_ids: ["bo", "cy"], temp_ids: [], team_ids: ["t"] },
+        };
+      };
+      const controller = createHierarchyController(client);
+
+      expect(await controller.archiveAgent("bo", EXPECTED)).toEqual({
+        kind: "stale",
+        current: { agentIds: ["bo", "cy"], tempIds: [], teamIds: ["t"] },
+      });
+    });
+
+    test("a failed stop names the agents that did not stop", async () => {
+      const client = fakeClient(TREE);
+      client.sendRequest = async () => {
+        throw {
+          code: "refused",
+          message: "stop failed",
+          fields: { reason: "stop_failed", agent_ids: ["cy"] },
+        };
+      };
+      const controller = createHierarchyController(client);
+
+      expect(await controller.archiveAgent("bo", EXPECTED)).toEqual({
+        kind: "stop_failed",
+        agentIds: ["cy"],
+      });
+    });
+
+    test("a restore sends the agents and the team and answers the result", async () => {
+      const client = fakeClient((kind: string) =>
+        kind === "agent.restore"
+          ? {
+              restored: [{ agent_id: "lia", reason: null }],
+              team_id: "team-ops",
+            }
+          : TREE,
+      );
+      const controller = createHierarchyController(client);
+
+      const outcome = await controller.restoreAgent("lia", ["lia"], "team-ops");
+
+      expect(outcome.kind).toBe("restored");
+      expect(client.sentFields("agent.restore")).toEqual({
+        agent_id: "lia",
+        expected_agent_ids: ["lia"],
+        expected_team_id: "team-ops",
+      });
+    });
+
+    test("a restore of a CEO while a CEO is active answers ceo_exists", async () => {
+      const client = fakeClient(TREE);
+      client.sendRequest = async () => {
+        throw {
+          code: "refused",
+          message: "the office has a CEO",
+          fields: { reason: "ceo_exists" },
+        };
+      };
+      const controller = createHierarchyController(client);
+
+      expect(await controller.restoreAgent("cai", ["cai"], null)).toEqual({
+        kind: "ceo_exists",
+      });
+    });
+  });
 });

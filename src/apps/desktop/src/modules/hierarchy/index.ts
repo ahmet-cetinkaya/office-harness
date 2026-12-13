@@ -12,6 +12,13 @@ export type {
   PlaceChangeResult,
 } from "./models/place-change";
 export {
+  agentsWithoutActiveLead,
+  archiveExpectationOf,
+  restoreExpectationOf,
+  type RestoreExpectation,
+} from "./models/archive-question";
+export { countAgentsText, deletedText } from "./models/confirmations";
+export {
   archivedDescendantIdsOf,
   descendantIdsOf,
   HIERARCHY_REFUSAL_LEAD,
@@ -19,6 +26,7 @@ export {
 } from "./models/hierarchy";
 export {
   default as SubtreeActionDialog,
+  type ArchivedSubject,
   type SubtreeActionResult,
 } from "./components/subtree-action-dialog.svelte";
 export { default as HierarchyAgentDialog } from "./components/hierarchy-agent-dialog.svelte";

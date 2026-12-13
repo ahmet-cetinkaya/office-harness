@@ -27,14 +27,22 @@
     actions: AgentActions;
     /** Moves focus to the heading of the middle view that shows. */
     focusMiddleHeading: () => void;
+    /** Says a text for the window's live region to speak. */
+    onannounce: (text: string) => void;
   }
 
   const EMPTY_STATE_CLASS =
     "flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-ui";
   const EMPTY_HEADING_CLASS = "text-[13px] font-semibold text-fg";
 
-  let { store, hierarchy, windowStore, actions, focusMiddleHeading }: Props =
-    $props();
+  let {
+    store,
+    hierarchy,
+    windowStore,
+    actions,
+    focusMiddleHeading,
+    onannounce,
+  }: Props = $props();
 
   let treeSnapshot = $state(INITIAL_HIERARCHY);
   $effect(() => hierarchy.subscribe((next) => (treeSnapshot = next)));
@@ -119,6 +127,7 @@
           null}
         onopenfile={(path) => void openFile(agent.id, path)}
         onunsavedsettings={windowStore.setUnsavedSettings}
+        {onannounce}
       />
     {/key}
   {:else if view.kind === "deleted"}

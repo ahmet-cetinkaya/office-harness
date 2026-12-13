@@ -292,20 +292,35 @@ test("a new task on a running agent asks first, and Escape cancels", async ({
   await expect.poll(() => requestKinds(page)).toContain("agent.new_task");
 });
 
-test("deleting an agent asks first and then removes it", async ({ page }) => {
+test("archiving an agent asks first and then moves it to the Archived group", async ({
+  page,
+}) => {
   await openOffice(page, { agents: [agent()] });
   await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
+  await expect(page.getByRole("button", { name: "Delete agent" })).toHaveCount(
+    0,
+  );
 
-  await pressOn(page, "Delete agent");
-  await page.getByRole("button", { name: "Delete agent" }).last().click();
+  await pressOn(page, "Archive");
+  await expect(
+    page.getByRole("dialog", { name: "Archive Ada?" }),
+  ).toBeVisible();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
 
   await expect(
-    page.getByRole("heading", { name: "The office is empty" }),
+    page.getByRole("treeitem", { name: "Archived, 1 agent" }),
   ).toBeVisible();
+  // Only the archived row of Ada shows, no active one.
+  await expect(
+    page.getByRole("treeitem", { name: /^Ada, (?!archived)/ }),
+  ).toHaveCount(0);
 });
 
-test("after deleting an agent focus moves to the organization heading", async ({
+test("after archiving an agent focus moves to the organization heading", async ({
   page,
 }) => {
   await openOffice(page, {
@@ -314,8 +329,11 @@ test("after deleting an agent focus moves to the organization heading", async ({
   await agentTreeRow(page, "Ada").click();
   await openAgentTab(page, "Details");
 
-  await pressOn(page, "Delete agent");
-  await page.getByRole("button", { name: "Delete agent" }).last().click();
+  await pressOn(page, "Archive");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Archive", exact: true })
+    .click();
 
   await expect(
     page.getByRole("heading", { name: "Organization", exact: true }),

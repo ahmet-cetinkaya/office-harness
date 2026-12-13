@@ -14,11 +14,13 @@
   } from "../../agent";
   import {
     archivedDescendantIdsOf,
+    deletedText,
     HIERARCHY_REFUSAL_LEAD,
     type HierarchyController,
     INITIAL_HIERARCHY,
     roleText,
     SubtreeActionDialog,
+    type ArchivedSubject,
     type SubtreeActionResult,
   } from "../../hierarchy";
   import { INITIAL_HOLD, type HoldSnapshot } from "../../hold";
@@ -30,13 +32,16 @@
   } from "../../panel";
   import { interruptedCount, ResumeAction } from "../../resume";
   import { SweepStatus } from "../../sweep";
+  import ArchiveDialog from "../components/archive-dialog.svelte";
   import OrganizationRowView from "../components/organization-row.svelte";
   import PlaceDialogs, {
     type PlaceRequest,
   } from "../components/place-dialogs.svelte";
   import RenameField from "../components/rename-field.svelte";
+  import RestoreDialog from "../components/restore-dialog.svelte";
   import RowActionMenu from "../components/row-action-menu.svelte";
   import {
+    ARCHIVED_GROUP_KEY,
     buildOrganization,
     INITIAL_COLLAPSED_KEYS,
     type OrganizationInput,
@@ -491,12 +496,66 @@
   }
 
   function finishAgentQuestion(result: SubtreeActionResult): void {
+    const deleted = agentQuestion;
     if (!result.asksAgain) closeAgentQuestion();
     if (result.refusal !== null) {
       controller.showNotice(HIERARCHY_REFUSAL_LEAD, result.refusal);
-    } else if (result.deleteResult !== null) {
-      showPlaceResult(result.deleteResult);
+    } else if (deleted?.kind === "delete") {
+      const text = deletedText(deleted.agentName, result.deletedAgentCount - 1);
+      showPlaceResult([text, result.deleteResult].filter(Boolean).join(" "));
     }
+  }
+
+  // The archive and restore questions of an agent (0044/FR-001, FR-006).
+  let archiveQuestion = $state<{
+    kind: "archive" | "restore";
+    agentId: string;
+    agentName: string;
+    rowKey: string;
+  } | null>(null);
+
+  function closeArchiveQuestion(): void {
+    const key = archiveQuestion?.rowKey ?? null;
+    archiveQuestion = null;
+    if (key !== null) void returnFocusTo(key);
+  }
+
+  function finishArchive(text: string): void {
+    closeArchiveQuestion();
+    showPlaceResult(text);
+  }
+
+  /** A restored agent has its active row, or the Archived group while a
+   * search or filter hides it (0044 design, "Focus and announcements"). */
+  async function finishRestore(text: string): Promise<void> {
+    const restoredKey = `agent:${archiveQuestion?.agentId}`;
+    archiveQuestion = null;
+    showPlaceResult(text);
+    await tick();
+    if (parentByKey.has(restoredKey)) {
+      expandAncestorsOf(restoredKey);
+      await tick();
+    }
+    const target = [restoredKey, ARCHIVED_GROUP_KEY].find((key) =>
+      rowIndexByKey.has(key),
+    );
+    await returnFocusTo(target ?? tabStopKey ?? restoredKey);
+  }
+
+  function refuseArchive(message: string): void {
+    closeArchiveQuestion();
+    controller.showNotice(HIERARCHY_REFUSAL_LEAD, message);
+  }
+
+  /** What a permanent delete asks about an archived agent; undefined for an active one. */
+  function archivedSubjectOf(agentId: string): ArchivedSubject | undefined {
+    const subject = office.archivedAgents.find((agent) => agent.id === agentId);
+    if (subject === undefined) return undefined;
+    const { last_place: place } = subject.archive;
+    return {
+      descendantIds: archivedDescendantIdsOf(office.archivedAgents, agentId),
+      teamName: place.role === "lead" ? place.team_name : null,
+    };
   }
 
   /** Runs one row action (FR-007) on the row it was picked for. */
@@ -583,9 +642,20 @@
         };
         break;
       case "archive_agent":
+        archiveQuestion = {
+          kind: "archive",
+          agentId: rowId,
+          agentName: row.name,
+          rowKey: row.key,
+        };
+        break;
       case "restore_agent":
-        // Their questions open here (0044 plan T13); asking comes before any
-        // request, so until then the action sends nothing.
+        archiveQuestion = {
+          kind: "restore",
+          agentId: rowId,
+          agentName: row.name,
+          rowKey: row.key,
+        };
         break;
       case "delete_team":
         openPlaceRequest({ kind: "delete_team", teamId: rowId }, row);
@@ -870,11 +940,35 @@
       kind={agentQuestion.kind}
       agentId={agentQuestion.agentId}
       agentName={agentQuestion.agentName}
-      archivedDescendantIds={archivedIds.has(agentQuestion.agentId)
-        ? archivedDescendantIdsOf(office.archivedAgents, agentQuestion.agentId)
-        : undefined}
+      archived={archivedSubjectOf(agentQuestion.agentId)}
       onfinish={finishAgentQuestion}
       oncancel={closeAgentQuestion}
+    />
+  {/key}
+{/if}
+{#if archiveQuestion?.kind === "archive"}
+  {#key archiveQuestion}
+    <ArchiveDialog
+      controller={hierarchy}
+      agents={office.agents}
+      agentId={archiveQuestion.agentId}
+      agentName={archiveQuestion.agentName}
+      ondone={finishArchive}
+      onrefused={refuseArchive}
+      oncancel={closeArchiveQuestion}
+    />
+  {/key}
+{:else if archiveQuestion?.kind === "restore"}
+  {#key archiveQuestion}
+    <RestoreDialog
+      controller={hierarchy}
+      agents={office.agents}
+      archivedAgents={office.archivedAgents}
+      agentId={archiveQuestion.agentId}
+      agentName={archiveQuestion.agentName}
+      ondone={(text) => void finishRestore(text)}
+      onrefused={refuseArchive}
+      oncancel={closeArchiveQuestion}
     />
   {/key}
 {/if}
