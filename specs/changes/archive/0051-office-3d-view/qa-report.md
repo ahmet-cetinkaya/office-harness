@@ -1,5 +1,36 @@
 # QA report: Office view in an isometric style (0051)
 
+## Delivered state
+
+This section says what is proved for the head of the PR. The sections below it are history: each one measured an earlier state of the scene and says which. A budget counts as met here only if it was measured on the delivered scene (solid objects, mascots, 30 degrees, each floor in perspective).
+
+**T12 is open.** T12 is the new measurement of the final 30-degree scene in the packaged app. The overnight run could not draw frames, because the display of the measuring computer was off. It runs on the final head, and its numbers come as a docs-only commit to this file. The merge waits for it. Earlier 30-degree builds were measured: one run while the computer was in use had 86 to 93 percent of the scroll frames at 17 ms or less, which is under the 95 percent of SC-008; a run 25 minutes later had 96 to 99 percent. The delivered head was not measured, so neither run counts as a result.
+
+Gates at the head, on `main` at 006ea4f, `bun test src` 1525 pass and 0 fail, svelte-check 0 errors and 0 warnings, eslint and prettier clean, Playwright 867 of 868 pass with software drawing; the one failure, a keyboard test of the file tree that this PR does not change, passed 10 of 10 when run again alone.
+
+| Criterion | Status  | Evidence and the state it ran on                                                                                                                                                                                                                                                                            |
+| --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SC-001    | MET     | End-to-end test of the default style, find, and open (`office-isometric.spec.ts`), run on the head, passed                                                                                                                                                                                                  |
+| SC-002    | MET     | End-to-end test, 12 of 12 plates equal in both styles, run on the head, passed                                                                                                                                                                                                                              |
+| SC-003    | MET     | End-to-end tests of the seeded Unavailable state, "Try again", and 5 reloads, run on the head, passed                                                                                                                                                                                                       |
+| SC-004    | MET     | End-to-end test of 30 desks by keyboard, run on the head, passed                                                                                                                                                                                                                                            |
+| SC-005    | MET     | End-to-end test of 20 announcements in each style, run on the head, passed                                                                                                                                                                                                                                  |
+| SC-006    | MET     | Unit tests of Next waiting and the end-to-end test in both styles, run on the head, passed                                                                                                                                                                                                                  |
+| SC-007    | PARTIAL | Show time was measured on the packaged app before the solid scene (T8 and the perspective run), 70 to 243 ms. Not measured on this head; T12 measures it. One defect is open: in 5 of 5 tries on the RTX card, no frame of the scene was drawn in 20 seconds and no error showed (see Open defects)         |
+| SC-008    | OPEN    | Not measured on this head; T12 measures it. The earlier 30-degree runs gave 86 to 93 percent and then 96 to 99 percent at 17 ms or less, so the 95 percent budget is not shown to hold                                                                                                                      |
+| SC-009    | PARTIAL | The end-to-end draw count with reduce motion and with a hidden page (software drawing, on the head, passed) and the unit tests of the poses pass. The packaged-app counts are from T8, before the solid scene. T12 measures them again                                                                      |
+| SC-010    | PARTIAL | Size: 135,168 bytes more, measured with the perspective, before the solid scene. Memory: 24.4 MB more, T8, with the NVIDIA card only and before the solid scene. Not measured on this head; T12 measures both                                                                                               |
+| SC-011    | MET     | End-to-end test of the restart and the round trip, run on the head, passed                                                                                                                                                                                                                                  |
+| SC-012    | PARTIAL | Unit tests on the head: every kind has its mascot and its colour, and each face shade differs by at least 10 percent (`mascots.spec.ts`, passed). Not yet done: the still at 1440 by 900 with three shades, the desk top of at least 20 CSS px, and the check with the 5 commands in the app. T12 does them |
+
+### Open defects and owner items
+
+- **No frame drawn, no notice.** In 5 of 5 tries on the RTX 4080 SUPER in the first run of the perspective measurement, no frame of the scene was drawn in 20 seconds after the Office view opened, with no error. The user then sees the desks over an empty canvas, with no notice. The cause was not found. A second run in a new session drew normally. This is an open defect, and SC-007 stays PARTIAL because of it. An option for the owner, not built: a scene that is Available but draws no frame within 2 seconds could count as `cannot_start`.
+- **The speed check and a slow computer.** The run with the processor of the app limited to 25 percent failed the check (median 110 ms), so the view showed Flat. It shows that the check fails on a slow machine. It does not show that a laptop of the A8 class passes: that laptop would probably get Flat.
+- **The A8 laptop.** No laptop of the A8 class was measured. The Radeon 610M only approximates its graphics, and the processor and the memory of the measuring computer are much stronger. This stays an open item for the owner.
+- **Memory with the Radeon 610M** was not measured. Memory was measured with the NVIDIA card only.
+- **Scroll with the mouse wheel.** The lag between the desks and the drawing in a wheel scroll was not checked. It needs a person at a real display. This stays an open item for the owner.
+
 ## T4 spike on the development computer (2026-12-12)
 
 The gate of PLAN D11, measured before any art, with placeholder shapes for the rooms and the characters.
@@ -40,7 +71,7 @@ The gate of PLAN D11, measured before any art, with placeholder shapes for the r
 | @dimforge/rapier3d-compat | 0.12.0  | 2024-01-28 | through @types/three, not bundled                                      |
 | fflate                    | 0.8.3   | 2026-05-16 | through @types/three, pinned by `overrides` in the root `package.json` |
 
-**Result.** Every D11 budget is met on this computer. T5 can start once the design is picked (OD-2).
+**Result.** State measured: the placeholder shapes, before any art, on the development computer. Every D11 budget was met in that state. T5 could start once the design was picked (OD-2).
 
 ## T5 with the full art (2026-12-12)
 
@@ -65,7 +96,7 @@ The D11 measures again, with the look of the design copy (mockup B): the wood fl
 - Motion draws 6.1 frames per second, up from 5.8: the sleep sign now drifts as in Flat, so asleep characters also move.
 - The script heap is the same as in T4 because the browser rounds it unless precise memory is turned on; the proportional set size is the measure of the budget.
 
-**Result.** Every D11 budget is still met with the full art on this computer.
+**Result.** State measured: the unlit scene with the pictures of the characters (before the perspective, the solid objects, and the mascots), on the development computer. Every D11 budget was met in that state.
 
 ## T8 reference measurements with the packaged app (2026-12-12)
 
@@ -100,7 +131,7 @@ SC-007, SC-008, SC-010, and A9, measured with the release build of the app on a 
 - **Scroll frame times** are the intervals between animation frames while the page moved the floor area from top to bottom in 10 seconds (12,309 px), not a timeline of the web view; a slow frame shows as a long interval either way.
 - **Not checked: the lag between the desks and the drawing in a scroll by the mouse wheel**, which the web view runs on its own thread (T4 note). It needs a person to watch the real display; it is an item for the owner.
 
-**Result.** Every budget of SC-007, SC-008, and SC-010 is met on this computer, with both graphics chips, and the frame counts of FR-007 and SC-009 hold in the packaged app. The slowed run fails the check and shows Flat with the reason. The software run passes the check, so A9 is recorded as a deviation, and the reference computer is recorded as a deviation from A8.
+**Result.** State measured: the unlit scene with pictures, before the perspective, the solid objects, and the mascots, on a desktop computer. The budgets of SC-007, SC-008, and SC-010 were met in that state, with both graphics chips, except that memory was measured with the NVIDIA card only. The frame counts of FR-007 and SC-009 held in the packaged app in that state. The run with the processor limited to 25 percent failed the check and showed Flat with the reason; it shows that the check fails on a slow machine, not that an A8 laptop passes. The software run passed the check, so A9 is recorded as a deviation, and the reference computer is recorded as a deviation from A8.
 
 ## Each floor in perspective, measured again (2026-12-12)
 
@@ -117,10 +148,10 @@ The look changed after T8: each floor is drawn in perspective (Deviations in the
 
 **Notes.**
 
-- **The first run with the RTX 4080 SUPER** gave no show time: in 5 of 5 tries, no frame of the scene was drawn within 20 seconds after the Office view opened, while the scroll in the same session drew normally. A second run in a new session gave the times above. The cause was not found.
+- **The first run with the RTX 4080 SUPER** gave no show time: in 5 of 5 tries, no frame of the scene was drawn within 20 seconds after the Office view opened, while the scroll in the same session drew normally. A second run in a new session gave the times above. The cause was not found. This is an open defect (see Delivered state).
 - **One slow frame** of 1,438 ms came in the first scroll on the Radeon 610M; the share of frames at 17 ms or less stayed above the budget, and the second run had none.
-- **Memory and motion** were not measured again: the perspective adds no texture and no per-frame work, only one attribute of four numbers per drawn part.
+- **Memory and motion** were not measured again with the perspective: the perspective adds no texture and no per-frame work, only one attribute of four numbers per drawn part. Their last measure is T8, before the solid scene.
 - **The server program** has no source change against 5ed4a27, but this build of it differs in bytes from the build of `main`, so the size row compares the app only.
 - **Checks of the overlay** at 1440 and 360 CSS px, with the pointer areas outlined: the plates of one row do not cover each other, a plate stays above the desk in front, the floor sign is clear of the desks, and there is no scroll to the side at 360 CSS px. Unit tests in `isometric-layout.spec.ts` check the same rules at 336 and 1200 CSS px.
 
-**Result.** SC-007, SC-008, and the size budget of SC-010 are met with the perspective, with both graphics chips; the slowed run fails the check and shows Flat with the reason.
+**Result.** State measured: the unlit scene with pictures and each floor in perspective, before the solid objects and the mascots. SC-007 had the open defect of the first run. SC-008 and the size budget of SC-010 were met in that state, with both graphics chips. The slowed run failed the check and showed Flat with the reason. None of this was measured on the delivered scene.

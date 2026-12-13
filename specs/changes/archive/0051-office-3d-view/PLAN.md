@@ -8,6 +8,8 @@ approved_at: 2026-12-12
 
 # Plan: Office view in an isometric style (0051)
 
+This plan stays `in_progress` while T12 is open. It completes with the docs-only commit of T12, which adds the numbers to `qa-report.md`, before the merge.
+
 ## Summary
 
 The Office view gets a second look for the same building: Isometric, the new default, drawn with three.js as solid rooms seen from the front and above through a fixed orthographic camera, and scrolled like the Flat building. Desks, plates, and the focus card stay HTML over the drawing, so the keyboard, the screen reader, and the tests work as in Flat. A style control in the header switches between Isometric and Flat, and the choice is stored with the last view. A Next waiting button, and the key N on a desk, move keyboard focus to the desk of the next agent that needs the user. A computer that cannot draw the scene well enough gets the Flat building and a notice with "Try again"; a short speed check at the first show after an install or an update decides, and its result is stored.
@@ -74,27 +76,27 @@ Out: the spec's Out of scope list (including walking characters); any server or 
 
 ## Tasks
 
-### T1 Stored style and check result (D3) (committed)
+### T1 Stored style and check result (D3) (done: 04ff69c)
 
 Files: `D/modules/notification/models/last-view.ts` (+ spec), `D/modules/notification/index.ts`, `D/shell/window-state.ts` (+ spec), `D/shell/window-store.svelte.ts` (setters; a restore keeps a style or a check that came before it), `D/shell/last-view-writer.spec.ts`, `E/panel.spec.ts` (the written `last_view` compared by `toMatchObject`), `docs/ARCHITECTURE.md`.
 Tests first: `parseLastView` with each new key present, missing, unknown, malformed (including an empty app version), and with another app version; a later write of another field keeps both keys; the value stays under 1,024 bytes; an old value reads as Isometric and not checked.
 Depends on: none.
 Done when: `bun test src`, `svelte-check`, eslint, prettier, and `E/panel.spec.ts` pass, and an `advisor` review of the diff has no open blocking finding.
 
-### T2 Style control, Next waiting, and bring into view (D9, D10) (committed)
+### T2 Style control, Next waiting, and bring into view (D9, D10) (done: d0e5533)
 
 Files: `B/building-view.svelte` (header: style control shown after the restore, Next waiting button with its description and status text, last focused desk, `revealDesk` for key moves), `B/next-waiting.ts` (+ spec), `B/office-style-control.svelte`, `B/show-floor.ts` (`revealDesk`), `D/app.svelte` (style props and `isLastViewRestored`).
 Tests: `nextWaiting` (order, start from the focused and the last focused desk, wrap, one item, a hidden item, no item, all hidden); `isNextWaitingKey` (N in both cases, not with Ctrl, Alt, or Cmd).
 Depends on: T1.
 Done when: `bun test src`, `svelte-check`, eslint, prettier, and the building, panel, and restore e2e specs pass.
 
-### T3 Design copy (D13)
+### T3 Design copy (D13) (done: 28c0a91, with the README in the closing docs commit)
 
 Files: `specs/changes/archive/0051-office-3d-view/design/` (three mockups now; after the pick, only `isometric.html`, its screenshot, and the README).
 Depends on: none.
 Done when: the owner's pick is recorded under Owner decisions and the chosen copy is committed.
 
-### T4 Scene core and spike (D2, D4, D5, D7, D11) (committed)
+### T4 Scene core and spike (D2, D4, D5, D7, D11) (done: 5bef08d)
 
 Files: `src/apps/desktop/package.json` (`three` 0.187.0, `@types/three` 0.187.0), the root `package.json` (`overrides` with `fflate` 0.8.3), `bun.lock`, `B/isometric/isometric-layout.ts` (+ spec), `B/isometric/scene.ts` (renderer, camera, rooms, placeholder characters, render on demand, motion tick, dispose), `B/isometric/character-pose.ts` (+ spec), `B/isometric/motion-tick.ts` (+ spec), `B/isometric/scene-colors.ts` (+ spec; the room colors come from the theme tokens of the Flat art, so both themes work), `B/isometric/art/character-colors.ts` (character colors, art that keeps its own colors like `shell/assets/characters`, so `shell/theme/no-raw-colors.spec.ts` lists the folder), `B/isometric/isometric-building.svelte` (canvas and overlay, dynamic import), `B/floor-layout.ts` (`columnsIn` shared), `B/building.ts` and `B/floor.svelte` (the floor note text shared), `B/desk.svelte` (`sceneArt` prop), `B/building-view.svelte` (Isometric when the style is Isometric; Flat otherwise).
 Steps: install the dependencies and record the resolved transitive set from `bun.lock` with each publish date; build the scene with placeholder art (one shape per character kind, plain rooms) and measure as D11 says, with 100 agents in 10 teams, plus the lag between the overlay and the canvas during a scroll (D5).
@@ -102,21 +104,21 @@ Tests: layout (rows front to back, no side scroll at 360 CSS px, the pinned CEO 
 Depends on: T2.
 Done when: the unit tests, `svelte-check`, eslint, prettier pass; the measurements are in `qa-report.md`; each D11 number is within its budget (1 MB installed, 50 MB memory, 0 idle frames with motion off) or the miss is reported before T5 starts, for the owner to decide; and an `advisor` review of the diff has no open blocking finding.
 
-### T5 Isometric look (D4, D6, D13)
+### T5 Isometric look (D4, D6, D13) (done: 28c0a91)
 
 Files: `src/apps/desktop/src/styles/tokens.css` (`--iso-*` in both themes), `shell/assets/characters/eye-shapes.ts` (+ spec; the eye forms, shared with `character.svelte`, whose markup stays the same), `shell/assets/characters/character-sources.ts` (the art files by kind, shared with `character.svelte`), `B/isometric/character-atlas.ts` (+ spec; the cells, the eye form per status and kind, the picture of a cell, the texture rectangles), `B/isometric/paint-atlas.ts` (draws the cells into a canvas), `B/isometric/sprite-material.ts` (the material that picks a cell per instance), `B/isometric/room-furniture.ts` (+ spec; where the window strips, the shelf, the picture, the rug, and the plants go), `B/isometric/furniture.ts` (the shapes of the plants and of the hill in the picture), `B/isometric/art/decor-colors.ts`, `B/isometric/art/character-colors.ts` (removed: the pictures carry the colors), `B/isometric/scene.ts`, `B/isometric/scene-colors.ts` (+ spec), `B/isometric/isometric-layout.ts` (furniture, the rug, the laptop, the character picture size), `B/isometric/character-pose.ts` (the drift of the sleep sign), `B/isometric/isometric-building.svelte` (plates, signs, the note and the caption placed per the design copy), `specs/changes/archive/0051-office-3d-view/design/isometric.html` and `isometric.png` (the design copy, D13).
 Tests: unit tests for the eyes per status and per kind; the art review of 0032/SC-007 for the new shapes.
 Depends on: T3 (pick), T4.
 Done when: the unit tests, `svelte-check`, eslint, prettier pass; a screenshot of the e2e fixture with 12 agents matches the design copy by review; and the T4 measurements (D11), taken again with the full art, stay within their budgets, with the new numbers in `qa-report.md`.
 
-### T6 Scene state, fallback, and speed check (D8)
+### T6 Scene state, fallback, and speed check (D8) (done: acb189f)
 
 Files: `B/isometric/scene-state.ts` (+ spec), `B/isometric/scene-check.ts` (+ spec), `B/isometric/scene-check-canvas.svelte` (the unseen copy that runs the check over Flat), `B/isometric/load-office-scene.ts` (the scene loader that the building and the check share), `B/isometric/scene.ts` (`readPixel`), `B/isometric/isometric-building.svelte` (reports a failed start, a failed drawing, and a lost context), `B/building-view.svelte` (Preparing text, notice with the reason and "Try again", `<svelte:boundary>` around the scene, Flat in its place), `D/app.svelte` (the app version, and the writer of `scene_check` through `setSceneCheck`), `D/modules/notification/index.ts`.
 Tests: the state machine (each start case, pass, fail on count, fail on median, `cannot_start`, a session-only loss, a context loss, "Try again", choosing Flat hides the notice, a check of another app version runs again); the check with a fake frame source, clock, and draw call (one camera step and one pixel read per frame, the copy removed at the end, the median).
 Depends on: T4.
 Done when: the unit tests, `svelte-check`, eslint, prettier pass, and an `advisor` review of the diff has no open blocking finding.
 
-### T7 e2e and mock (D12; SC-001 to SC-006, SC-009, SC-011)
+### T7 e2e and mock (D12; SC-001 to SC-006, SC-009, SC-011) (done: b66b4fc)
 
 Files: `playwright.config.ts` (the two Chromium flags), `E/support/mock-core.ts` (default `last_view` with `scene_check: available` for the mock app version, both from one exported constant), `E/support/building-fixtures.ts` (`openFlatWindow`, which stores `office_style: "flat"`), the existing building specs pinned to Flat through it (PB-1), `D/shared/ui/agent-search.svelte` (192 px wide, so the header with the style control and Next waiting stays one row at 1440 CSS px beside the agent region), `E/window-restore.spec.ts` (its "no last view" test stores none, so the default does not apply), new `E/support/isometric-fixtures.ts` (the shared scene locators and helpers), new `E/office-isometric.spec.ts` and `E/next-waiting.spec.ts`.
 Not pinned to Flat on purpose: `office-scene`, `needs-you`, `panel`, and `window-restore` keep the default Isometric style, so their checks now also cover the Isometric overlay; the Organization view change rewrites them. A spec that stores its own last view without `scene_check` runs the real speed check; its checks hold in both styles.
@@ -124,32 +126,35 @@ Tests: default Isometric with no stored style, find and open an agent (SC-001); 
 Depends on: T2, T5, T6.
 Done when: the new and the changed specs pass locally, and the full Playwright suite passes in CI.
 
-### T8 Reference measurements (D11; SC-007, SC-008, SC-010, A9)
+### T8 Reference measurements (D11; SC-007, SC-008, SC-010, A9) (done: 2c4f885 and 523c31e; measured again for the perspective in bb211b1 and d893577)
 
 Steps: on the reference computer (OD-3), with the packaged app on a real display (OD-5), open an office of 100 agents in 10 teams; record the show time, a 10-second scroll from top to bottom (WebKit timeline), memory of the app's processes after 60 seconds in each style, the release binary size against `main`, and the speed check median and result in three runs: with the graphics driver, with software drawing (`LIBGL_ALWAYS_SOFTWARE=1` and `WEBKIT_DISABLE_DMABUF_RENDERER=1`), and with the processor slowed (`cpulimit`) until frames pass 50 ms.
 Files (found in the run): `D/shell/building/isometric/paint-atlas.ts` (the character pictures load from `data:` addresses, which the content security policy allows; `blob:` addresses failed in the packaged app) with `paint-atlas.spec.ts`; `D/shell/building/isometric/character-pose.spec.ts` (0032/SC-006 in Isometric: a 60-second scan of the poses of 30 agents); `qa-report.md`; the deviations in `SPEC.md`.
 Depends on: T7.
 Done when: `qa-report.md` holds each number with the computer's model; each budget is met or its miss is recorded as a deviation in the spec with the owner's decision; the slowed run fails the check and shows Flat with the reason "draws too slowly"; and if the software run passes, A9 is recorded as a deviation (the check catches a slow scene whatever the cause) and the owner is told.
 
-### T10 Solid objects and the light (D18, D20; FR-008, SC-012)
+### T10 Solid objects and the light (D18, D20; FR-008, SC-012) (code done: 586a46d; the still and the D20 numbers are open, with T12)
 
 Files: `D/shell/building/isometric/scene.ts`, `D/shell/building/isometric/furniture.ts`, `D/shell/building/isometric/room-furniture.ts`, `D/shell/building/isometric/scene-colors.ts` and their specs; a new `D/shell/building/isometric/solid-shapes.ts` for the shared primitive shapes if `scene.ts` would pass about 400 lines.
 Depends on: T8.
 Done when: every object of FR-008 is a lit solid shape; every face that shows has the shade of its direction, and a still of one floor at 1440 by 900 shows tops, fronts, and sides in 3 different shades and a desk top in the front row at least 20 CSS px tall at the angle of OD-8 (D20); unit tests check that each furniture part maps to a shape kind and that the draw calls of a floor do not grow with its desks; the overlay checks of D17 (plates, click areas, 360 px, scroll, the pinned CEO floor) pass again; and the e2e files of T7 pass.
 
-### T11 Mascots (D19; FR-009, SC-012, A15, A17)
+Open: the still at 1440 by 900 with three shades, the desk top height of at least 20 CSS px, and the D20 numbers are recorded with T12.
+
+### T11 Mascots (D19; FR-009, SC-012, A15, A17) (done: 586a46d and 1e92ea8; the fallback test is in `mascots.spec.ts`)
 
 Files: a new `D/shell/building/isometric/mascots.ts` (the part sets) with `mascots.spec.ts`; `character-atlas.ts` (the eye cells only); `scene.ts`; `character-pose.ts` where the breathing moves the body.
 Depends on: T10.
 Done when: every kind shows its kind mascot, except the kinds whose provider mascot OD-6 allows, which show it, and every other program the general mascot (unit test: one part set for each kind, with the body color and the feature of its 0032 art); the eyes of each status match the table "Eyes by status" of 0032 (unit test on the cell for each status); the blink, the sleep sign, the faded look, and the breathing work as before (e2e and the pose scan of T8); a mascot whose parts cannot be made falls back to the kind mascot or the general mascot (unit test); the click-area checks of T7 pass with the new mascot shape (a pointer on the head reaches its desk, FR-002); and the folder `isometric/` holds 0 image or model files, since D18 and D19 build everything in code. After OD-6, each allowed provider mascot is one more part set with its own still and the same checks.
 
-### T12 Measurements again (SC-007 to SC-010, SC-012)
+### T12 Measurements again (SC-007 to SC-010, SC-012) (open)
 
 Files: `qa-report.md`; the deviations in `SPEC.md` if a budget is missed.
 Depends on: T11.
+Open. The overnight run could not draw frames, because the display of the measuring computer was off. It runs on the final head, and its numbers come as a docs-only commit to `qa-report.md`. The merge waits for it.
 Done when: the T8 runs (show time, 10-second scroll, idle frames with reduce motion and with the window hidden, memory after 60 seconds, the app size against `main`, and the speed check with the driver, software drawing, and the slowed processor) are recorded again with the solid scene and the computer's model, and SC-012 is checked with 5 agents with the commands `claude`, `codex`, `gemini`, `opencode`, and another command.
 
-### T9 Docs and ship step
+### T9 Docs and ship step (done: a028a3e; the numbers of T12 are added by its docs commit)
 
 Files: `specs/office-scene/SPEC.md` (the ADDED entries FR-001 to FR-009, the MODIFIED FR-002 of Amendment 1, the changes to 0032/FR-001 and 0032/SC-007 for the Isometric style, the success criteria with SC-012, the edge cases, the assumptions, the Out of scope list, the Key entities with the wording fixed: the style choice and the check result are stored in the last view, which is one per desktop app on the machine and kept in the office settings, as 0031 keeps it; and a `## History` line `- 0051-office-3d-view - <date>`; no PRESERVED line carried over), the change spec `status: shipped` with the same Key entities fix, the move of `specs/changes/0051-office-3d-view/` to `specs/changes/archive/`, `README.md` only if it describes the Office view (check first), `docs/ARCHITECTURE.md` (the Isometric scene in the desktop section), `qa-report.md`.
 Depends on: T1 to T8, T10 to T12, and the final verification below.
@@ -157,12 +162,20 @@ Done when: the living spec holds the entries and stays under 400 lines and 30 re
 
 ## QA and evidence
 
+Status at the head of this PR (gates: see Final verification):
+
+- The hands-on check on the packaged app, the T10 still, and the T12 runs are not recorded for the delivered head. They are open, with T12.
+- Earlier 30-degree builds were measured; the delivered head was not. `qa-report.md` says which state each number measured.
+- Two items stay open for the owner: a measurement on a laptop of the A8 class, and a look at the lag between the desks and the drawing in a scroll with the mouse wheel on a real display.
+
 - Each task records its commands and output under `.agents/work/0051-office-3d-view/evidence/`.
 - Hands-on check on Linux with the packaged app in a private display: first start shows Isometric; scroll, hover, click, Next waiting, and the keys work; choosing Flat and restarting keeps Flat; a forced Unavailable shows Flat and the notice. Screenshots in the evidence folder.
 - The spike numbers of T4 and the reference run of T8.
 - Heavy runs go through the floor build slot one at a time.
 
 ## Final verification
+
+Status: not complete. Item 4 is open until T12 is done. Gates at the head, on `main` at 006ea4f, `bun test src` 1525 pass and 0 fail, svelte-check 0 errors and 0 warnings, eslint and prettier clean, Playwright 867 of 868 pass with software drawing; the one failure, a keyboard test of the file tree that this PR does not change, passed 10 of 10 when run again alone.
 
 1. Desktop: `bun test src`, `svelte-check`, eslint, prettier, the Playwright files of T7 locally; the full Playwright suite in CI (Linux).
 2. Rust is unchanged; CI runs its gates as usual, including the Tauri build.

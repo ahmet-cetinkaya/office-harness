@@ -31,5 +31,5 @@ Example:
 
 - The desktop app writes both keys with every write of `last_view`, so a write of another field never drops them.
 - An older app reads the value and ignores both keys, and its next write drops them: the next start of a newer app shows Isometric and checks again. This is accepted, as a downgrade is rare.
-- A loss of the scene, or a failed start outside a check, makes the scene Unavailable for the rest of the session only and is not stored: the next start shows the scene again under the stored result. A check that fails stores `cannot_start` or `too_slow`, which stay until "Try again" or an app update.
+- A loss of the scene (a lost context), or a failed drawing after a check, makes the scene Unavailable for the rest of the session only and is not stored: the next start shows the scene again under the stored result. A start that fails, in a check or after it, stores `cannot_start`, and a failed drawing during a check stores it too. A check that is too slow stores `too_slow`. A stored `cannot_start` or `too_slow` stays until "Try again" or an app update.
 - Tests set the scene Available or Unavailable by giving `scene_check` with the running app version in the mock `last_view` (spec A12). No other test-only path exists.
