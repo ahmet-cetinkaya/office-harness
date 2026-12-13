@@ -1904,12 +1904,15 @@ async fn holds_come_with_their_setter_and_a_temp_card_and_session_come_without_t
     let chief = create_ceo(&source, &mut client, "Chief").await;
     lead_with_team(&source, &mut client, "Lead").await;
     let member = client.create_agent(&source, "Member", "claude", None).await;
+    // A temp ends, and leaves the office, when its CLI exits, so its CLI
+    // waits: the export must still find it to name it.
+    source.clis.add("helper-cli", "echo ready; sleep 60");
     let temp = ok(
         &mut client,
         "agent.create",
         json!({
             "name": "Helper",
-            "command": "claude",
+            "command": "helper-cli",
             "working_folder": source.work_path(),
             "temp": true,
             "objective": "Help once.",
