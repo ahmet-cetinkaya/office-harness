@@ -100,7 +100,7 @@ fn cards_import_with_new_ids_links_and_reset_counters() {
 }
 
 #[test]
-fn a_not_carried_assignee_gets_an_id_that_matches_no_agent() {
+fn a_not_carried_assignee_comes_in_without_an_assignee() {
     let record = Card {
         title: "t".to_owned(),
         note: String::new(),
@@ -112,6 +112,6 @@ fn a_not_carried_assignee_gets_an_id_that_matches_no_agent() {
 
     let rows = import_cards(&[record], &ImportIds::default());
 
-    assert!(rows.cards[0].assignee_id.is_some());
+    assert_eq!(rows.cards[0].assignee_id, None);
     assert_eq!(rows.cards[0].project_id, None);
 }

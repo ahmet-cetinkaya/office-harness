@@ -18,12 +18,25 @@ pub trait OfficeSnapshot: Send + Sync {
     fn read(&self) -> Result<OfficeRead, BackupError>;
 }
 
+/// What a completed write tells the result: the records it made and why each
+/// imported schedule is off.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteOutcome {
+    pub counts: Counts,
+    /// The off reason of each schedule, in the order of the file's schedules.
+    pub schedule_off_reasons: Vec<String>,
+}
+
 /// Writes the records of a checked file into an empty office in one
-/// transaction. Import (T9) extends it.
+/// transaction, with the office's own action record entries (FR-006,
+/// FR-008).
 pub trait OfficeWriter: Send + Sync {
+    /// `now_ms` is the import time in Unix milliseconds.
+    ///
     /// # Errors
-    /// `Storage` when the write fails; nothing is then written.
-    fn write(&self, document: &OfficeDocument) -> Result<Counts, BackupError>;
+    /// `OfficeNotEmpty` when the office holds a record by now, `Storage` when
+    /// the write fails. Nothing is written then.
+    fn write(&self, document: &OfficeDocument, now_ms: i64) -> Result<WriteOutcome, BackupError>;
 }
 
 /// The office's own rules that a file is checked against.

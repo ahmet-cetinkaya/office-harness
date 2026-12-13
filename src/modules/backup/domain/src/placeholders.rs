@@ -83,6 +83,22 @@ pub fn make_nameless(document: &mut OfficeDocument) -> Result<usize, Refusal> {
     Ok(replaced)
 }
 
+/// How many nameless placeholders (`[secret]`) the strings of the document
+/// hold, for the result of an import (FR-008).
+///
+/// # Errors
+/// A `Refusal` when the document cannot be walked, which a document made of
+/// this crate's own types never causes.
+pub fn count_nameless(document: &OfficeDocument) -> Result<usize, Refusal> {
+    let mut tree = serde_json::to_value(document)
+        .map_err(|_| Refusal::new("document", "-", "the document could not be read"))?;
+    let mut counted = 0;
+    for_each_string(&mut tree, &mut |_, text| {
+        counted += text.matches(NAMELESS_PLACEHOLDER).count();
+    });
+    Ok(counted)
+}
+
 #[cfg(test)]
 #[path = "placeholders.tests.rs"]
 mod tests;

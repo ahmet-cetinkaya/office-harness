@@ -61,10 +61,16 @@ pub enum ActionKind {
     EntryWithdrawn,
     /// The person edited the text of a waiting entry (0058).
     EntryEdited,
+    /// The person exported the office to a file (0061); the detail holds the
+    /// counts of each kind, never a value.
+    Export,
+    /// The person imported a file into an empty office, or the office refused
+    /// the file (0061); the detail holds the counts or the reason name.
+    Import,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 35] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -98,6 +104,8 @@ impl ActionKind {
         Self::TaskCutOff,
         Self::EntryWithdrawn,
         Self::EntryEdited,
+        Self::Export,
+        Self::Import,
     ];
 
     /// The stored and wire name.
@@ -137,6 +145,8 @@ impl ActionKind {
             Self::TaskCutOff => "task_cut_off",
             Self::EntryWithdrawn => "entry_withdrawn",
             Self::EntryEdited => "entry_edited",
+            Self::Export => "export",
+            Self::Import => "import",
         }
     }
 }

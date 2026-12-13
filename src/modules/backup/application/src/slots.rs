@@ -3,6 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::import_service::CheckedImport;
+
 /// How long a slot holds its file before it ends (OD-12).
 pub const SLOT_LIFETIME: Duration = Duration::from_mins(10);
 
@@ -60,6 +62,19 @@ impl<T> SlotHolder<T> {
             .map(|slot| &slot.value)
     }
 
+    /// Puts `value` in place of the slot's value when `id` is its id, and
+    /// keeps the time the slot began. Answers whether it did.
+    pub fn replace(&mut self, id: &str, value: T) -> bool {
+        self.end_when_expired();
+        match self.slot.as_mut().filter(|slot| slot.id == id) {
+            Some(slot) => {
+                slot.value = value;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Ends the slot when `id` is its id.
     pub fn remove(&mut self, id: &str) {
         if self.slot.as_ref().is_some_and(|slot| slot.id == id) {
@@ -83,10 +98,12 @@ impl<T> SlotHolder<T> {
     }
 }
 
-/// What the import slot holds. T8 and T9 add the parsed records, the preview
-/// text, and the result text.
+/// What the import slot holds, in the order of an import: the uploaded text,
+/// then the checked records with the preview text, then only the result text.
 pub enum ImportSlotContent {
     Uploaded(Vec<u8>),
+    Checked(Box<CheckedImport>),
+    Done(String),
 }
 
 pub type ImportSlot = SlotHolder<ImportSlotContent>;

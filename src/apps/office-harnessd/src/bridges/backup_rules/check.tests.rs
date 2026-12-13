@@ -3,7 +3,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use backup_application::{BackupError, CheckedImport, ImportService, OfficeRules};
+use backup_application::{
+    BackupError, CheckedImport, ImportService, OfficeRules, OfficeWriter, WriteOutcome,
+};
 use backup_domain::{
     Agent, AgentRole, Archive, Card, CardColumn, Link, MAX_FILE_BYTES, Maker, NewTemp,
     OfficeDocument, Project, Refusal, Repeat, RepeatKind, Schedule, Settings, Target, Task,
@@ -12,6 +14,7 @@ use backup_domain::{
 use serde_json::{Value, json};
 
 use super::check_document;
+use crate::bridges::office_backup_fixtures::ManualClock;
 
 const NOW_MS: i64 = 1_800_000_000_000;
 const CREATED_AT_MS: i64 = 1_700_000_000_000;
@@ -42,8 +45,22 @@ impl OfficeRules for HostRules {
     }
 }
 
+/// A preview writes nothing, so the writer is never called.
+struct NoWriter;
+
+impl OfficeWriter for NoWriter {
+    fn write(&self, _document: &OfficeDocument, _now_ms: i64) -> Result<WriteOutcome, BackupError> {
+        Err(BackupError::Storage("a preview wrote".to_owned()))
+    }
+}
+
 fn preview(bytes: &[u8]) -> Result<CheckedImport, BackupError> {
-    ImportService::new(Arc::new(HostRules)).preview(bytes, NOW_MS)
+    ImportService::new(
+        Arc::new(HostRules),
+        Arc::new(NoWriter),
+        Arc::new(ManualClock::default()),
+    )
+    .preview(bytes, NOW_MS)
 }
 
 fn refusal_of(bytes: &[u8]) -> Refusal {

@@ -63,3 +63,25 @@ fn remove_of_another_id_keeps_the_slot() {
     holder.remove(&id);
     assert_eq!(holder.get(&id), None);
 }
+
+#[test]
+fn replace_changes_the_value_and_keeps_the_start_time() {
+    let clock = FakeClock::new();
+    let mut holder = SlotHolder::new(clock.clone(), "slot");
+    let id = holder.put(1);
+    clock.advance(SLOT_LIFETIME.saturating_sub(Duration::from_millis(1)));
+
+    assert!(holder.replace(&id, 2));
+    assert_eq!(holder.get(&id), Some(&2));
+    clock.advance(Duration::from_millis(1));
+    assert_eq!(holder.get(&id), None);
+}
+
+#[test]
+fn replace_of_another_id_changes_nothing() {
+    let mut holder = SlotHolder::new(FakeClock::new(), "slot");
+    let id = holder.put(1);
+
+    assert!(!holder.replace("slot-99", 2));
+    assert_eq!(holder.get(&id), Some(&1));
+}

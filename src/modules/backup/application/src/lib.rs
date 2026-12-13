@@ -8,6 +8,7 @@
 
 mod error;
 mod export_service;
+mod import_result;
 mod import_service;
 mod name_collision;
 mod notice;
@@ -17,9 +18,14 @@ mod slots;
 
 pub use error::BackupError;
 pub use export_service::{ExportChunk, ExportPrepared, ExportService};
+pub use import_result::{
+    AgentEnvironment, AgentHeld, HeldBy, ImportResult, LinksNotCarried, NotCarriedLink, ScheduleOff,
+};
 pub use import_service::{CheckedImport, ImportService};
 pub use notice::ExportNotice;
-pub use ports::{BackupRecorder, OfficeRead, OfficeRules, OfficeSnapshot, OfficeWriter};
+pub use ports::{
+    BackupRecorder, OfficeRead, OfficeRules, OfficeSnapshot, OfficeWriter, WriteOutcome,
+};
 pub use preview::{
     Preview, PreviewAgent, PreviewCounts, PreviewHold, PreviewProject, PreviewSchedule,
     PreviewSetting, PreviewTarget, PreviewTemplate,

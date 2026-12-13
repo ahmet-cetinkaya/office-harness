@@ -75,3 +75,16 @@ fn make_nameless_leaves_a_clean_document_alone() {
     assert_eq!(make_nameless(&mut document).expect("rebuilt"), 0);
     assert_eq!(document, before);
 }
+
+#[test]
+fn count_nameless_counts_every_nameless_placeholder_of_every_string() {
+    let mut document = sample();
+    document.agents[0].startup_prompt = Some("plain".to_owned());
+    document.cards[0].note = "plain".to_owned();
+    let before = count_nameless(&document).expect("counted");
+
+    document.agents[0].startup_prompt = Some("use [secret] and [secret] ok".to_owned());
+    document.cards[0].note = "see [secret]".to_owned();
+
+    assert_eq!(count_nameless(&document).expect("counted"), before + 3);
+}

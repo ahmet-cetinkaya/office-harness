@@ -30,7 +30,8 @@ pub fn export_cards(rows: &BoardBackupRows, refs: &ExportRefs) -> Vec<Card> {
         .collect()
 }
 
-/// The rows with fresh ids and the new ids of their links.
+/// The rows with fresh ids and the new ids of their links. An assignee that
+/// the file does not carry comes in with no assignee (FR-006).
 #[must_use]
 pub fn import_cards(records: &[Card], ids: &ImportIds) -> BoardBackupRows {
     BoardBackupRows {
@@ -47,7 +48,11 @@ pub fn import_cards(records: &[Card], ids: &ImportIds) -> BoardBackupRows {
                     .as_ref()
                     .and_then(|reference| ids.projects.get(reference))
                     .cloned(),
-                assignee_id: ids.agent_id_for(&record.assignee),
+                assignee_id: record
+                    .assignee
+                    .reference()
+                    .and_then(|reference| ids.agents.get(reference))
+                    .cloned(),
                 kept_agent_name: None,
             })
             .collect(),
