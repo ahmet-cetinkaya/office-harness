@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: completed
 spec: specs/changes/archive/0051-office-3d-view/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya (approved on his behalf, under his delegation, after an independent review on 2026-12-12; the owner chose three.js on 2026-12-12)
@@ -8,7 +8,7 @@ approved_at: 2026-12-12
 
 # Plan: Office view in an isometric style (0051)
 
-This plan stays `in_progress` while T12 is open. It completes with the docs-only commit of T12, which adds the numbers to `qa-report.md`, before the merge.
+T12 is done: its numbers, measured on the head 79020cc, are in `qa-report.md`.
 
 ## Summary
 
@@ -133,7 +133,7 @@ Files (found in the run): `D/shell/building/isometric/paint-atlas.ts` (the chara
 Depends on: T7.
 Done when: `qa-report.md` holds each number with the computer's model; each budget is met or its miss is recorded as a deviation in the spec with the owner's decision; the slowed run fails the check and shows Flat with the reason "draws too slowly"; and if the software run passes, A9 is recorded as a deviation (the check catches a slow scene whatever the cause) and the owner is told.
 
-### T10 Solid objects and the light (D18, D20; FR-008, SC-012) (code done: 586a46d; the still and the D20 numbers are open, with T12)
+### T10 Solid objects and the light (D18, D20; FR-008, SC-012) (done: 586a46d; the still and the D20 numbers are in `qa-report.md`, with T12)
 
 Files: `D/shell/building/isometric/scene.ts`, `D/shell/building/isometric/furniture.ts`, `D/shell/building/isometric/room-furniture.ts`, `D/shell/building/isometric/scene-colors.ts` and their specs; a new `D/shell/building/isometric/solid-shapes.ts` for the shared primitive shapes if `scene.ts` would pass about 400 lines.
 Depends on: T8.
@@ -147,11 +147,11 @@ Files: a new `D/shell/building/isometric/mascots.ts` (the part sets) with `masco
 Depends on: T10.
 Done when: every kind shows its kind mascot, except the kinds whose provider mascot OD-6 allows, which show it, and every other program the general mascot (unit test: one part set for each kind, with the body color and the feature of its 0032 art); the eyes of each status match the table "Eyes by status" of 0032 (unit test on the cell for each status); the blink, the sleep sign, the faded look, and the breathing work as before (e2e and the pose scan of T8); a mascot whose parts cannot be made falls back to the kind mascot or the general mascot (unit test); the click-area checks of T7 pass with the new mascot shape (a pointer on the head reaches its desk, FR-002); and the folder `isometric/` holds 0 image or model files, since D18 and D19 build everything in code. After OD-6, each allowed provider mascot is one more part set with its own still and the same checks.
 
-### T12 Measurements again (SC-007 to SC-010, SC-012) (open)
+### T12 Measurements again (SC-007 to SC-010, SC-012) (done: measured on 79020cc)
 
 Files: `qa-report.md`; the deviations in `SPEC.md` if a budget is missed.
 Depends on: T11.
-Open. The overnight run could not draw frames, because the display of the measuring computer was off. It runs on the final head, and its numbers come as a docs-only commit to `qa-report.md`. The merge waits for it.
+Done. The overnight run could not draw frames, because the display of the measuring computer was off; the run on the real display on 2026-12-13 measured the head 79020cc, and its numbers are in `qa-report.md`.
 Done when: the T8 runs (show time, 10-second scroll, idle frames with reduce motion and with the window hidden, memory after 60 seconds, the app size against `main`, and the speed check with the driver, software drawing, and the slowed processor) are recorded again with the solid scene and the computer's model, and SC-012 is checked with 5 agents with the commands `claude`, `codex`, `gemini`, `opencode`, and another command.
 
 ### T9 Docs and ship step (done: a028a3e; the numbers of T12 are added by its docs commit)
