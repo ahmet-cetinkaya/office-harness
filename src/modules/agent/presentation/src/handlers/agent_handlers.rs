@@ -45,14 +45,15 @@ use super::role_requests::{RoleRequests, RoleResult};
 use super::subtree_requests::{SubtreeRequests, SubtreeResult};
 use crate::contracts::{
     AdditionsRequest, AgentIdRequest, CreateAgentRequest, CreateProjectRequest, DefinitionRequest,
-    DeleteAgentRequest, FilesCommitRequest, FilesDiffRequest, FilesHistoryRequest,
-    FilesListRequest, FilesReadRequest, ProjectIdRequest, RenameProjectBody, ResumeAgentRequest,
-    RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest, SleepAgentRequest,
-    TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest, WorktreeStatusRequest,
+    DeleteAgentRequest, FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest,
+    FilesHistoryRequest, FilesListRequest, FilesReadRequest, ProjectIdRequest, RenameProjectBody,
+    ResumeAgentRequest, RolePlacement, SessionIdRequest, SettingKeyRequest, SettingRequest,
+    SleepAgentRequest, TaskTextRequest, WakeAgentRequest, WorktreeInfoRequest,
+    WorktreeStatusRequest,
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
-    agent_status_event, agent_task_event, changes_json, commit_json, content_json,
+    agent_status_event, agent_task_event, changes_json, commit_json, comparison_json, content_json,
     definition_changed_event, diff_json, history_json, listing_json, project_changed_event,
     project_json, session_json, setting_json, worktree_info_json, worktree_outcome_json,
     worktree_status_json,
@@ -231,6 +232,8 @@ impl AgentHandlers {
             "agent.files.diff" => self.file_diff(request),
             "agent.files.history" => self.file_history(request),
             "agent.files.commit" => self.file_commit(request),
+            "agent.files.compare" => self.compare_files(request),
+            "agent.files.compare_diff" => self.compare_file_diff(request),
             "agent.start" => self.start_agent(request),
             "agent.stop" => self.stop_agent(request),
             "agent.new_task" => self.start_new_task(request),
@@ -447,6 +450,21 @@ impl AgentHandlers {
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
         let detail = self.use_cases.file_view.commit(agent_id, &body.commit)?;
         Ok(Success::result(commit_json(&detail)))
+    }
+
+    fn compare_files(&self, request: &Request) -> Result<Success, HandlerError> {
+        let comparison = self.use_cases.file_view.compare(parse_agent_id(request)?)?;
+        Ok(Success::result(comparison_json(&comparison)))
+    }
+
+    fn compare_file_diff(&self, request: &Request) -> Result<Success, HandlerError> {
+        let body = FilesCompareDiffRequest::read(&request.fields).map_err(HandlerError::invalid)?;
+        let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        let diff = self
+            .use_cases
+            .file_view
+            .compare_diff(agent_id, &body.path, body.reveal)?;
+        Ok(Success::result(diff_json(&diff)))
     }
 
     fn start_agent(&self, request: &Request) -> Result<Success, HandlerError> {

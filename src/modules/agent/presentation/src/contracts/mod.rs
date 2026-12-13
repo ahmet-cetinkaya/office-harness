@@ -15,5 +15,6 @@ pub use agent_requests::{
 };
 pub use fields::Fields;
 pub use file_view_requests::{
-    FilesCommitRequest, FilesDiffRequest, FilesHistoryRequest, FilesListRequest, FilesReadRequest,
+    FilesCommitRequest, FilesCompareDiffRequest, FilesDiffRequest, FilesHistoryRequest,
+    FilesListRequest, FilesReadRequest,
 };
