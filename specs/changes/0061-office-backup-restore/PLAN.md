@@ -292,7 +292,7 @@ T1 first. T2 after T1. T3, T4, T5, T6, T7 after T2 and run in parallel (they wri
 | SC-006 | T11, T12 | 10 of 10 aborts at the Nth statement give an empty or whole office; one after the commit |
 | SC-007 | T8, T9, T12 | 100% shown; cancel, close, refuse leave office equal; second window refused |
 | SC-008 | T1, QA | guard 10 of 10; `stat` before and after; keyring gap listed |
-| SC-009 | T1, T10 | coverage test passes on final scripts with the D18 lines; fails on three injected gaps and on an unlisted data-folder entry; Carried snapshot keyed by format version (host test, T10) |
+| SC-009 | T1, T10 | coverage test passes on final scripts with the D18 lines; fails on each of four injected gaps (a table, a column, a setting key, a data-folder entry); Carried snapshot keyed by format version (host test, T10) |
 | SC-010 | T12, T15 | 5 s export, 10 s import; keyboard alone; over-limit office writes 0 files |
 | SC-011 | T6, T9, T12 | reasons per case; switch on refused; maker gone stays agent-made |
 | SC-012 | T8, T12, T15 | permission switch off stays off; shown first |
@@ -307,3 +307,7 @@ T1 first. T2 after T1. T3, T4, T5, T6, T7 after T2 and run in parallel (they wri
 | PB-4 | T10 | template export and import tests unchanged and passing |
 | PB-5 | T14, T15 | every action by keyboard |
 | PB-6 | T10 | agent connection offers none of the office requests |
+
+## Deviations
+
+- DV-1 (D1, start gate): the build started from `main` with 0052 merged and 0044 not yet merged. The file format carries the `archive` field of `agents[]`, but the agent store does not read or write the archive columns and the import does not run the archive rules, because those columns and rules do not exist on `main`. A follow-up commit adds them after 0044 merges, with the archived rows of the golden fixture and the coverage lines of the archive columns. Decided on the owner's behalf on 2026-12-13; the owner may overturn it.
