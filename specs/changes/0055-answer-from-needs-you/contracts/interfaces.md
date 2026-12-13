@@ -37,9 +37,9 @@ Examples:
 | `report_id` | string or null | The id of the report that the field showed (shown item state). |
 | `event_id` | string | The id of the latest event that the field showed (shown item state). |
 
-Answer `ok`: `{ "result": "accepted", "place": <n>, "wait_reason": "<text>" }`.
+Answer `ok`: `{ "result": "accepted", "place": <n>, "wait_reason": { "code": "<code>", ... }, "waits_for_wake": <bool> }`, with the reason object of 0058 contracts section 3.
 
-Refusal: error code `answer_refused` with `reason`, one of:
+Refusal: the wire error `Refused` (`wire::ErrorCode`) with the reason text as its message, exactly one of:
 
 | Reason | When |
 |---|---|
@@ -56,6 +56,8 @@ Refusal: error code `answer_refused` with `reason`, one of:
 
 The checks run in the order of this table; the first that fails gives the reason.
 
+After every check passes, a store failure answers the wire error `Internal` with the message `the office could not keep the answer: <cause>`: the kept entry store refused the push (0063), or the item save failed after the push and the entry was taken back (PLAN D10). Nothing waits, the item stays as it was, the field keeps the text, and the refusal is recorded.
+
 ### Event `needs_you.changed` (server to desktop): fields added to each item
 
 | Field | Type | Meaning |
@@ -64,10 +66,11 @@ The checks run in the order of this table; the first that fails gives the reason
 | `report.id` | string | Id of the report that the item holds (inside the existing `report` object). |
 | `answer.offered` | bool | The item is answerable, the agent's current session is the answer session, and the state is not `typed_not_sent`. The desktop also requires an answerable status of the agent (FR-001) from its agent store. |
 | `answer.state` | string | `none`, `waits`, `typed_not_sent`, or `not_delivered`. |
-| `answer.reason` | string or null | The reason of `not_delivered`. |
-| `answer.undelivered_text` | string or null | The undelivered text (visible form, after the secret replacement of 0026/FR-012); null after a loss at a start. |
+| `answer.reason` | string or null | The reason of `not_delivered`, or of `typed_not_sent`. |
+| `answer.undelivered_text` | string or null | The undelivered text: the person's text as accepted or last edited (PLAN OD-6); null after a loss at a start. The desktop shows it in visible form. |
 | `answer.place` | number or null | The answer's place in the queue while it waits. |
-| `answer.wait_reason` | string or null | The wait reason of 0058/FR-002 while it waits, or, on the item only, "waits for the wake" while the answer waits for the wake of FR-003 (the waiting list keeps the reason of 0058/FR-002). |
+| `answer.wait_reason` | object or null | While it waits, the reason object of 0058 contracts section 3 (`{ "code": "<code>" }` with its extra field, `status` or `count`), never a text; the desktop maps it with 0058's texts. |
+| `answer.waits_for_wake` | bool | True while the answer waits for the wake of FR-003; the item then shows "waits for the wake" (PLAN OD-8), and the waiting list keeps the reason of 0058/FR-002. |
 | `answer.wake_result` | string or null | The latest wake result of 0018/FR-008 (`checking`, `continued`, `new_session`, `held`) of the wake that FR-003 started for this answer, as text on the item. |
 | `answer.quoted` | object or null | `{ "kind", "at" }` of the quoted report of the last answer from the item. |
 
@@ -77,20 +80,35 @@ When an item's answer is submitted, the desktop reloads `notification.list`, bec
 
 ## 3. Waiting list row (0058/FR-001) for the kind `answer`
 
-Kind text `answer to the <kind> report of <time>`, or `answer` without a quoted report; sender `the person`. Withdraw and edit are offered (0058/FR-003, 0058/FR-004). An edit keeps the quoted report, the answer session, the shown item state, the accept time, and the place.
+Wire row of `directive.waiting.list` (0058 contracts section 2):
+
+| Field | Value for an answer |
+|---|---|
+| `kind` | `answer` |
+| `report_kind` | The quoted report's kind, or null without a quoted report. |
+| `quoted_at` | New field: the quoted report's accept time (Unix milliseconds), or null; null for every other kind. |
+| `task_id`, `task_name` | null |
+| `sender` | `{ "kind": "person", "id": null, "name": "" }` |
+| `text` | The answer text as accepted or last edited, without the heading. |
+| `editable` | true, unless the answer is being typed. |
+| `reason` | 0058's reason object, as for every entry. |
+
+Desktop: kind label `answer to the <kind> report of <time>` (time as `HH:MM`, with ` on YYYY-MM-DD` when not today, from `quoted_at`), or `answer` without a quoted report; sender `the person`. Withdraw and Edit are offered (0058/FR-003, 0058/FR-004). An edit keeps the quoted report, the answer session, the shown item state, the accept time, and the place, and writes 0058's `EntryEdited` record with the kind label `answer` in the agent's record. A withdrawal here writes no `EntryWithdrawn`: it is the answer result "withdrawn" of section 4 with the reason "withdrawn by the person", and the item shows "answer not delivered" (US3 scenario 3).
 
 ## 4. Action record entries (FR-007)
 
-All with the person as actor, in the agent's action record. `<text>` is the answer text in visible form after the secret replacement.
+All with the person as actor, in the agent's action record, as one `AgentAction::Answer` mapped to the audit word `answer` (`ActionKind::Answer`); the desktop labels it and shows the detail. `<text>` is the answer text in visible form; the record net of 0026/FR-012 replaces secrets in it as in every record.
 
 | Event | Text |
 |---|---|
 | Accepted | `answer accepted at place <n>, to the <kind> report of <time>: <text>`, or `answer accepted at place <n>: <text>` |
-| Refused | `answer refused: <reason>` |
+| Refused | `answer refused: <reason>` (also for a store failure: `answer refused: the office could not keep the answer: <cause>`) |
 | Submitted | `answer submitted` |
 | Unsubmitted | `answer typed but not sent: <reason>` |
-| Withdrawn | `answer withdrawn: <reason>: <text>` |
+| Withdrawn | `answer withdrawn: <reason>: <text>` (a person's withdrawal in the waiting list has the reason `withdrawn by the person`) |
 | Cut off | `answer cut off, it may have reached the agent: <text>` |
 | Lost | `answer lost at the start` |
 
 The wake of FR-003 keeps its own entry of 0018/FR-007 with the person as actor.
+
+The detail bound of an answer record is six times 8,192 characters plus the fixed words, so a text whose every character shows as a six-character escape stays whole (PLAN D10).
