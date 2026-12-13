@@ -62,12 +62,12 @@ pub struct TeamCommands<'a> {
     pub members: &'a str,
 }
 
-fn team_body(work_folder: &str, commands: &TeamCommands) -> Value {
+fn team_body(work_folder: &str, commands: &TeamCommands, members: u64) -> Value {
     let entry = |pattern: &str, command: &str| json!({"name_pattern": pattern, "command": command, "working_folder": work_folder});
     json!({
         "body_version": 1,
         "lead": entry("{team}-lead", commands.lead),
-        "members": [{"entry": entry("{team}-member-{n}", commands.members), "count": MEMBERS_PER_TEAM}],
+        "members": [{"entry": entry("{team}-member-{n}", commands.members), "count": members}],
     })
 }
 
@@ -96,21 +96,22 @@ pub async fn team_under(
         lead: command,
         members: command,
     };
-    team_under_with(client, office.work_path(), ceo, &commands).await
+    team_under_with(client, office.work_path(), ceo, &commands, MEMBERS_PER_TEAM).await
 }
 
 /// As `team_under`, with a CLI for the lead and another for the members, in
-/// `work_folder`.
+/// `work_folder`, and `members` members.
 pub async fn team_under_with(
     client: &mut Client,
     work_folder: &str,
     ceo: String,
     commands: &TeamCommands<'_>,
+    members: u64,
 ) -> (String, Vec<String>, String) {
     let template = ok(
         client,
         "template.save",
-        json!({"name": "Squad", "kind": "team", "body": team_body(work_folder, commands)}),
+        json!({"name": "Squad", "kind": "team", "body": team_body(work_folder, commands, members)}),
     )
     .await;
     let created = ok(

@@ -5,6 +5,7 @@
 pub mod archive_office;
 pub mod fake_cli;
 pub mod git_repo;
+pub mod git_repository;
 pub mod hook_client;
 pub mod office_client;
 pub mod running_office;

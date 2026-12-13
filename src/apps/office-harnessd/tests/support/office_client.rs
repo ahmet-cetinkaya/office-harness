@@ -124,11 +124,23 @@ impl Client {
         }
     }
 
+    /// Asks the question of an archive, then sends its confirm and returns
+    /// the id of that request without waiting for the answer, for a test that
+    /// stops the server in between.
+    pub async fn begin_archive(&mut self, agent_id: &str) -> u32 {
+        let question = self.ask_archive(agent_id, &Value::Null).await;
+        let current = question["error"]["fields"].clone();
+        assert!(
+            current.is_object(),
+            "the stale answer names the set: {question}"
+        );
+        self.send("agent.archive", archive_fields(agent_id, &current))
+            .await
+    }
+
     async fn ask_archive(&mut self, agent_id: &str, current: &Value) -> Value {
-        let mut fields = archive_request(agent_id, current);
-        let kind = fields["type"].as_str().expect("a kind").to_owned();
-        fields.as_object_mut().expect("an object").remove("type");
-        self.ask(&kind, fields).await
+        self.ask("agent.archive", archive_fields(agent_id, current))
+            .await
     }
 
     /// Sends a request without waiting for its answer.
@@ -260,6 +272,13 @@ impl Client {
             tokio::time::sleep(POLL).await;
         }
     }
+}
+
+/// The fields of an `agent.archive` request for the set that `current` names.
+fn archive_fields(agent_id: &str, current: &Value) -> Value {
+    let mut fields = archive_request(agent_id, current);
+    fields.as_object_mut().expect("an object").remove("type");
+    fields
 }
 
 /// The additions that the first session of a test starts with.
