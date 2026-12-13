@@ -134,7 +134,9 @@ test.describe("office hold", () => {
 
   test("the hold change is announced in the live region", async ({ page }) => {
     await openSafety(page);
-    const region = page.locator("p.sr-only[aria-live='polite']");
+    const region = page.locator(
+      "p.sr-only[aria-live='polite']:not([role='status'])",
+    );
 
     await pressByKeyboard(page, "Hold office");
     await expect(region).toHaveText(OFFICE_ON_HOLD);
@@ -147,7 +149,9 @@ test.describe("office hold", () => {
     page,
   }) => {
     await openSafety(page);
-    const region = page.locator("p.sr-only[aria-live='polite']");
+    const region = page.locator(
+      "p.sr-only[aria-live='polite']:not([role='status'])",
+    );
     await pressByKeyboard(page, "Hold office");
     await expect(region).toHaveText(OFFICE_ON_HOLD);
     const first = await region.locator("span").elementHandle();
@@ -334,9 +338,9 @@ test.describe("agent hold", () => {
     );
     const expected =
       'Ada was put on hold after 3 refusals by the limit "directives sent by one agent"';
-    await expect(page.locator("p.sr-only[aria-live='polite']")).toContainText(
-      expected,
-    );
+    await expect(
+      page.locator("p.sr-only[aria-live='polite']:not([role='status'])"),
+    ).toContainText(expected);
 
     // The agent's terminal is open, yet the notification stays unread.
     await navigationRow(page, "Notifications 1").click();
@@ -373,7 +377,9 @@ test.describe("live region", () => {
     page,
   }) => {
     await openPanel(page);
-    const region = page.locator("p.sr-only[aria-live='polite']");
+    const region = page.locator(
+      "p.sr-only[aria-live='polite']:not([role='status'])",
+    );
 
     await page.evaluate(() =>
       window.__mockCore.autoHold("agent-ada", "directives sent by one agent"),
