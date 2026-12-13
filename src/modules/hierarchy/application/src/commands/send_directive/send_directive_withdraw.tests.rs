@@ -63,7 +63,8 @@ fn the_withdrawal_is_one_record_by_the_person_and_never_a_failure() {
     );
     assert_eq!(harness.journal.attempts().len(), 1, "only the accept");
     assert_eq!(harness.failures(), Vec::<String>::new());
-    assert!(harness.journal.scheduled().is_empty());
+    let scheduled = harness.journal.scheduled();
+    assert!(scheduled.is_empty(), "{scheduled:?}");
 }
 
 #[test]
@@ -122,7 +123,8 @@ fn the_refusals_come_in_the_order_typing_begun_left_queue_changed() {
     }
 
     assert_eq!(harness.handler.queue.entries(family.member).len(), 2);
-    assert!(harness.journal.by_person().is_empty());
+    let person_changes = harness.journal.by_person();
+    assert!(person_changes.is_empty(), "{person_changes:?}");
 }
 
 #[test]
@@ -239,8 +241,10 @@ fn a_scheduled_entry_is_written_by_the_run_result_only_when_the_run_stored_it() 
                 }
             )]
         );
-        assert!(harness.journal.by_person().is_empty());
-        assert!(harness.journal.scheduled().is_empty());
+        let person_changes = harness.journal.by_person();
+        assert!(person_changes.is_empty(), "{person_changes:?}");
+        let scheduled = harness.journal.scheduled();
+        assert!(scheduled.is_empty(), "{scheduled:?}");
         assert_eq!(harness.failures(), Vec::<String>::new());
     }
 }
@@ -260,7 +264,8 @@ fn a_scheduled_entry_whose_run_is_not_stored_is_written_by_the_handler_without_a
             harness.journal.by_person(),
             [(entry, PersonChange::Withdrawn)]
         );
-        assert!(harness.journal.scheduled().is_empty());
+        let scheduled = harness.journal.scheduled();
+        assert!(scheduled.is_empty(), "{scheduled:?}");
     }
 }
 
@@ -290,8 +295,10 @@ fn a_refused_withdrawal_tells_the_run_nothing_and_writes_nothing() {
         Err(EntryRefusal::Changed)
     );
 
-    assert!(outcomes_of(&outcomes).is_empty());
-    assert!(harness.journal.by_person().is_empty());
+    let settled = outcomes_of(&outcomes);
+    assert!(settled.is_empty(), "{settled:?}");
+    let person_changes = harness.journal.by_person();
+    assert!(person_changes.is_empty(), "{person_changes:?}");
 }
 
 #[test]

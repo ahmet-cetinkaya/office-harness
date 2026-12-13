@@ -1020,7 +1020,8 @@ async fn a_withdrawal_by_the_person_settles_the_run_withdrawn_with_one_entry_and
             &id[..8]
         )
     );
-    assert!(world.schedule_notifications().await.is_empty());
+    let notifications = world.schedule_notifications().await;
+    assert!(notifications.is_empty(), "{notifications:?}");
     assert!(!world.withdraw_run(run_id), "the run is settled already");
     assert_eq!(world.withdrawal_entries(&agent).await.len(), 1);
     fs::write(flag, "").expect("flag");
@@ -1083,7 +1084,8 @@ async fn a_withdrawal_of_a_run_of_a_deleted_schedule_stores_nothing_and_writes_n
 
     assert!(!world.withdraw_run(run_id));
 
-    assert!(world.withdrawal_entries(&agent).await.is_empty());
+    let withdrawals = world.withdrawal_entries(&agent).await;
+    assert!(withdrawals.is_empty(), "{withdrawals:?}");
     fs::write(flag, "").expect("flag");
     world.stop().await;
 }

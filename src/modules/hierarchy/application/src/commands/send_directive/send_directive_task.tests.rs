@@ -885,7 +885,8 @@ fn a_task_directive_keeps_typing_begun_across_the_release_between_the_steps_and_
     assert!(harness.handler.queue.entries(family.member)[0].typing_begun);
     round(&harness);
 
-    assert!(harness.handler.queue.entries(family.member).is_empty());
+    let entries = harness.handler.queue.entries(family.member);
+    assert!(entries.is_empty(), "{entries:?}");
     assert_eq!(harness.texts_written(), [TASK_TEXT]);
 }
 
@@ -1004,8 +1005,10 @@ fn a_task_directive_that_began_its_steps_is_refused_as_typing_begun_with_any_ver
     }
 
     assert_eq!(harness.handler.queue.entries(family.member).len(), 1);
-    assert!(harness.journal.by_person().is_empty());
-    assert!(opener.abandoned().is_empty());
+    let person_changes = harness.journal.by_person();
+    assert!(person_changes.is_empty(), "{person_changes:?}");
+    let abandoned = opener.abandoned();
+    assert!(abandoned.is_empty(), "{abandoned:?}");
 }
 
 #[test]

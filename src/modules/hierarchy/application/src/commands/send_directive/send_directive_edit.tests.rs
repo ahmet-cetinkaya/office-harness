@@ -103,7 +103,8 @@ fn each_text_that_breaks_a_rule_is_refused_invalid_with_its_rule_and_changes_not
     }
 
     assert_eq!(harness.handler.queue.entries(family.member), entries);
-    assert!(harness.journal.by_person().is_empty());
+    let person_changes = harness.journal.by_person();
+    assert!(person_changes.is_empty(), "{person_changes:?}");
     assert_eq!(EntryRefusal::NotEditable.code(), "not_editable");
     assert_eq!(invalid("x").expect_err("refused").code(), "invalid");
 }
@@ -142,8 +143,10 @@ fn a_report_and_an_end_notice_are_refused_not_editable_and_change_nothing() {
 
     assert_eq!(harness.handler.queue.entries(family.lead), [report]);
     assert_eq!(notice_harness.handler.queue.entries(family.lead), [notice]);
-    assert!(harness.journal.by_person().is_empty());
-    assert!(notice_harness.journal.by_person().is_empty());
+    let person_changes = harness.journal.by_person();
+    assert!(person_changes.is_empty(), "{person_changes:?}");
+    let notice_changes = notice_harness.journal.by_person();
+    assert!(notice_changes.is_empty(), "{notice_changes:?}");
 }
 
 #[test]
@@ -181,7 +184,8 @@ fn the_refusal_order_holds_with_a_bad_text_too() {
         edit(&harness, family.member, &claimed, ""),
         Err(EntryRefusal::TypingBegun)
     );
-    assert!(harness.journal.by_person().is_empty());
+    let person_changes = harness.journal.by_person();
+    assert!(person_changes.is_empty(), "{person_changes:?}");
 }
 
 #[test]
@@ -321,7 +325,8 @@ fn an_edit_after_take_head_is_refused_typing_begun_and_the_typed_text_stays() {
     );
 
     assert_eq!(harness.handler.queue.entries(family.member)[0].text, "one");
-    assert!(harness.journal.by_person().is_empty());
+    let person_changes = harness.journal.by_person();
+    assert!(person_changes.is_empty(), "{person_changes:?}");
 }
 
 #[test]
@@ -350,7 +355,8 @@ fn a_scheduled_edit_changes_the_entry_and_the_record_but_tells_the_run_nothing()
 
         assert_eq!(edit(&harness, family.member, &entry, NEW_TEXT), Ok(2));
 
-        assert!(outcomes_of(&outcomes).is_empty());
+        let settled = outcomes_of(&outcomes);
+        assert!(settled.is_empty(), "{settled:?}");
         let edited = harness.handler.queue.entries(family.member)[0].clone();
         assert_eq!(
             harness.journal.by_person(),
@@ -362,7 +368,8 @@ fn a_scheduled_edit_changes_the_entry_and_the_record_but_tells_the_run_nothing()
                 }
             )]
         );
-        assert!(harness.journal.scheduled().is_empty());
+        let scheduled = harness.journal.scheduled();
+        assert!(scheduled.is_empty(), "{scheduled:?}");
     }
 }
 

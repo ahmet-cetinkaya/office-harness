@@ -1221,7 +1221,8 @@ fn a_typed_directive_is_listed_as_being_typed_until_its_outcome_is_settled() {
         .handler
         .settle_typed(&claimed, Ok(Delivery::Submitted));
 
-    assert!(harness.handler.queue.entries(family.member).is_empty());
+    let entries = harness.handler.queue.entries(family.member);
+    assert!(entries.is_empty(), "{entries:?}");
 }
 
 #[test]
@@ -1233,7 +1234,8 @@ fn every_path_of_a_delivery_ends_the_being_typed_state() {
         send(&harness, &family, "text");
         harness.set_readiness(Readiness::Ready);
         harness.deliver_all();
-        assert!(harness.handler.queue.entries(family.member).is_empty());
+        let entries = harness.handler.queue.entries(family.member);
+        assert!(entries.is_empty(), "{entries:?}");
     };
 
     delivers_leaving_nothing();
@@ -1257,8 +1259,10 @@ fn withdraw_head_never_shows_the_entry_as_being_typed() {
         .handler
         .withdraw_head(&claimed, "the office stopped it");
 
-    assert!(harness.handler.queue.entries(family.member).is_empty());
-    assert!(harness.handler.queue.targets().is_empty());
+    let entries = harness.handler.queue.entries(family.member);
+    assert!(entries.is_empty(), "{entries:?}");
+    let targets = harness.handler.queue.targets();
+    assert!(targets.is_empty(), "{targets:?}");
     assert_eq!(
         harness.failures(),
         ["withdrawn before typing: the office stopped it"]

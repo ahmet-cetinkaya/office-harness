@@ -352,7 +352,8 @@ fn finish_leaves_the_entry_typing_until_typed_settled_clears_it() {
     assert_eq!(texts_of(&queue.entries(target())), ["typed"]);
 
     queue.typed_settled(target(), typed.entry_id);
-    assert!(queue.entries(target()).is_empty());
+    let entries = queue.entries(target());
+    assert!(entries.is_empty(), "{entries:?}");
 }
 
 #[test]
@@ -371,7 +372,8 @@ fn typed_settled_of_an_older_entry_leaves_a_newer_typing_entry_alone() {
 
     assert_eq!(texts_of(&queue.entries(target())), ["newer"]);
     queue.typed_settled(target(), newer.entry_id);
-    assert!(queue.entries(target()).is_empty());
+    let entries = queue.entries(target());
+    assert!(entries.is_empty(), "{entries:?}");
 }
 
 #[test]
@@ -381,17 +383,20 @@ fn release_clears_the_typing_entry() {
 
     queue.release(target());
 
-    assert!(queue.entries(target()).is_empty());
+    let entries = queue.entries(target());
+    assert!(entries.is_empty(), "{entries:?}");
 }
 
 #[test]
 fn a_target_whose_only_entry_is_being_typed_is_listed_by_targets_only() {
     let queue = DirectiveQueue::default();
-    assert!(queue.targets().is_empty());
+    let targets = queue.targets();
+    assert!(targets.is_empty(), "{targets:?}");
     push_and_take(&queue, "typed");
 
     assert_eq!(queue.targets(), [target()]);
-    assert!(queue.targets_with_waiting().is_empty());
+    let waiting_targets = queue.targets_with_waiting();
+    assert!(waiting_targets.is_empty(), "{waiting_targets:?}");
 }
 
 #[test]
@@ -440,8 +445,10 @@ fn take_head_untyped_pops_the_head_and_never_sets_typing() {
 
     assert!(queue.take_head_untyped(&claimed));
 
-    assert!(queue.entries(target()).is_empty());
-    assert!(queue.targets().is_empty());
+    let entries = queue.entries(target());
+    assert!(entries.is_empty(), "{entries:?}");
+    let targets = queue.targets();
+    assert!(targets.is_empty(), "{targets:?}");
 }
 
 #[test]

@@ -545,7 +545,8 @@ async fn withdrawing_all_twenty_types_nothing_records_each_and_settles_four_runs
             let answer = world.withdraw(target, entry).await;
             assert_eq!(answer["withdrawn"], true, "{answer}");
         }
-        assert!(entries(&world.list(target).await).is_empty());
+        let after = world.list(target).await;
+        assert!(entries(&after).is_empty(), "{after}");
     }
 
     let mut recorded = 0;
@@ -959,7 +960,8 @@ async fn a_push_an_edit_and_a_withdraw_each_bring_the_change_event_within_two_se
     let edited = entries(&list)[0].clone();
     assert_eq!(world.withdraw(&member, &edited).await["withdrawn"], true);
     world.changed(&member).await;
-    assert!(entries(&world.list(&member).await).is_empty());
+    let after = world.list(&member).await;
+    assert!(entries(&after).is_empty(), "{after}");
     world.stop().await;
 }
 
