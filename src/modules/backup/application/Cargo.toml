@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 backup-domain = { path = "../domain" }
 icu_normalizer.workspace = true
+kernel = { path = "../../../kernel" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

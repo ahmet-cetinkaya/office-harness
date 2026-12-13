@@ -8,13 +8,20 @@
 
 mod error;
 mod export_service;
+mod import_service;
 mod name_collision;
 mod notice;
 mod ports;
+mod preview;
 mod slots;
 
 pub use error::BackupError;
 pub use export_service::{ExportChunk, ExportPrepared, ExportService};
+pub use import_service::{CheckedImport, ImportService};
 pub use notice::ExportNotice;
 pub use ports::{BackupRecorder, OfficeRead, OfficeRules, OfficeSnapshot, OfficeWriter};
+pub use preview::{
+    Preview, PreviewAgent, PreviewCounts, PreviewHold, PreviewProject, PreviewSchedule,
+    PreviewSetting, PreviewTarget, PreviewTemplate,
+};
 pub use slots::{ImportSlot, ImportSlotContent, SLOT_LIFETIME, SlotClock, SlotHolder};

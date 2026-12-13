@@ -20,6 +20,7 @@ hierarchy-domain = { path = "../../modules/hierarchy/domain" }
 hierarchy-infrastructure = { path = "../../modules/hierarchy/infrastructure" }
 hierarchy-presentation = { path = "../../modules/hierarchy/presentation" }
 board-application = { path = "../../modules/board/application" }
+board-domain = { path = "../../modules/board/domain" }
 board-infrastructure = { path = "../../modules/board/infrastructure" }
 board-presentation = { path = "../../modules/board/presentation" }
 audit-application = { path = "../../modules/audit/application" }
@@ -73,6 +74,7 @@ wire = { path = "../../shared/wire" }
 nix = { workspace = true, features = ["resource", "process"] }
 
 [dev-dependencies]
+backup-application = { path = "../../modules/backup/application" }
 tempfile.workspace = true
 tower.workspace = true
 

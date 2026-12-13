@@ -469,6 +469,7 @@ version = "0.1.0"
 dependencies = [
  "backup-domain",
  "icu_normalizer",
+ "kernel",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3392,8 +3393,10 @@ dependencies = [
  "audit-presentation",
  "auto-launch",
  "axum",
+ "backup-application",
  "backup-domain",
  "board-application",
+ "board-domain",
  "board-infrastructure",
  "board-presentation",
  "console-control",
