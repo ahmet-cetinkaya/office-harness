@@ -11,7 +11,7 @@ use kernel::AgentId;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{ApplicationError, TerminalHostError};
 use crate::common::interfaces::{
-    AgentStore, SettingsStore, TerminalHost, WorktreeManager, WorktreeStatus,
+    AgentDeleteObserver, AgentStore, SettingsStore, TerminalHost, WorktreeManager, WorktreeStatus,
 };
 use crate::common::lookup::require_agent;
 use crate::common::models::AgentAction;
@@ -86,6 +86,8 @@ pub struct DeleteAgentHandler {
     journal: ActionJournal,
     /// Absent keeps every worktree: nothing could read or remove one.
     worktrees: Option<Arc<dyn WorktreeManager>>,
+    /// Told after each successful row delete; absent tells nobody.
+    observer: Option<Arc<dyn AgentDeleteObserver>>,
 }
 
 impl DeleteAgentHandler {
@@ -102,7 +104,15 @@ impl DeleteAgentHandler {
             terminals,
             journal,
             worktrees: None,
+            observer: None,
         }
+    }
+
+    /// Attaches the observer that is told of each deleted agent.
+    #[must_use]
+    pub fn with_observer(mut self, observer: Arc<dyn AgentDeleteObserver>) -> Self {
+        self.observer = Some(observer);
+        self
     }
 
     /// Attaches the git worktree service (0010).
@@ -171,6 +181,9 @@ impl DeleteAgentHandler {
         let agent = require_agent(&*self.agents, agent_id)?;
         let step = self.prepare(&agent, choice)?;
         self.agents.delete(agent_id)?;
+        if let Some(observer) = &self.observer {
+            observer.agent_deleted(agent_id, agent.name.as_str());
+        }
         let outcome = self.finish(step);
         let removal_errors =
             (!outcome.removal_errors.is_empty()).then(|| outcome.removal_errors.join("; "));

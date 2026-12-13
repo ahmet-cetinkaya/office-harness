@@ -42,6 +42,7 @@ use super::temp_requests::TempGateway;
 use super::temp_run::{QuietBoard, TempWatcher, WatcherParts};
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
+use super::usage_retention_run::{RETENTION_PERIOD, spawn_usage_retention};
 use super::waiting_requests::WaitingGateway;
 use crate::bootstrap::{AgentCommandCheck, ServerLog, Services, TreeParentCheck};
 use crate::bridges::{
@@ -524,6 +525,7 @@ impl Server {
             stopping.clone(),
             log.clone(),
         );
+        spawn_usage_retention(services.usage.clone(), RETENTION_PERIOD, stopping.clone());
         services.orphan_sweep.spawn(&events);
         let sleeper = idle_sleeper(services, &agents, log, &options);
         agents.connect_idle_setting(sleeper.setting());

@@ -63,7 +63,9 @@ const STATUS_LINE_ARGUMENT: &str = "status-line";
 const SETTINGS_FILE_EXTENSION: &str = "json";
 
 const NOTE_NO_HOOKS: &str = "this CLI has no status hooks";
-const NOTE_SWITCHED_OFF: &str = "hook status is off";
+/// Also how the usage service learns that the setting, not the CLI, is why
+/// a session has no settings file.
+pub(super) const NOTE_SWITCHED_OFF: &str = "hook status is off";
 const NOTE_NOT_LISTENING: &str = "the office was not listening yet";
 const NOTE_SETTINGS_UNREADABLE: &str = "the office settings could not be read";
 const NOTE_OLD_VERSION: &str = "the CLI version does not support status hooks";

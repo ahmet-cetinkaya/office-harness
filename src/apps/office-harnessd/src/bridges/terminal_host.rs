@@ -27,7 +27,7 @@ use usage_domain::NoReading;
 use super::hook_sessions::HookSessions;
 use super::person_input::PersonInput;
 use super::sign_in_watch::SignInWatch;
-use super::status_hook_files::{SETTINGS_OPTION, SessionPlace, StatusHookFiles};
+use super::status_hook_files::{NOTE_SWITCHED_OFF, SETTINGS_OPTION, SessionPlace, StatusHookFiles};
 use super::system_clock::SystemClock;
 use super::terminal_events::TerminalEvents;
 use super::terminal_launcher::{LaunchError, PrepareRequest, SpawnRequest, TerminalLauncher};
@@ -366,7 +366,11 @@ impl TerminalHostBridge {
             },
             (true, None) => no_source(None, NoReading::RecordUnreadable, None),
             (false, folders) if is_claude => {
-                no_source(folders, NoReading::NoSettingsFile, hooks.note.clone())
+                if hooks.note.as_deref() == Some(NOTE_SWITCHED_OFF) {
+                    no_source(folders, NoReading::HookStatusOff, None)
+                } else {
+                    no_source(folders, NoReading::NoSettingsFile, hooks.note.clone())
+                }
             }
             (false, _) => no_source(None, NoReading::CliUnsupported, None),
         }

@@ -25,9 +25,9 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, CliAdapters, Clock, FileView, FinishedTempStore, LateProjectTeams,
-    ProjectStore, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore,
-    TerminalHost, WorktreeManager,
+    AdditionsStore, AgentDeleteObserver, AgentStore, CliAdapters, Clock, FileView,
+    FinishedTempStore, LateProjectTeams, ProjectStore, SessionStore, SettingsStore, SleepGate,
+    StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -137,6 +137,8 @@ struct Wiring {
     process_recorder: SessionProcessRecorder,
     file_view: Arc<dyn FileView>,
     sleep_gate: Arc<dyn SleepGate>,
+    /// Keeps what must outlive a deleted agent.
+    delete_observer: Arc<dyn AgentDeleteObserver>,
 }
 
 /// Joins the agent use cases to the SQLite stores, the terminal, the clock,
@@ -177,6 +179,7 @@ pub fn build_agent_services(
         Arc::new(alerts.clone()),
     );
     let sleep_gate = Arc::new(IdleSleepGate::default());
+    let delete_observer = Arc::new(agent_calls.usage.clone());
     let wiring = Wiring {
         agents: Arc::new(AgentRepository::new(connection.clone())),
         projects: Arc::new(ProjectRepository::new(connection.clone())),
@@ -194,6 +197,7 @@ pub fn build_agent_services(
         worktrees: Arc::clone(&terminal.worktrees),
         file_view: Arc::clone(&terminal.file_view),
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
+        delete_observer,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
     // One launcher, so every start sees the tracking that a task run holds
@@ -367,7 +371,8 @@ fn use_cases(
             Arc::clone(&wiring.terminals),
             journal.clone(),
         )
-        .with_worktrees(Arc::clone(&wiring.worktrees)),
+        .with_worktrees(Arc::clone(&wiring.worktrees))
+        .with_observer(Arc::clone(&wiring.delete_observer)),
         start_agent: StartAgentHandler::new(
             Arc::clone(&wiring.agents),
             launcher.clone(),

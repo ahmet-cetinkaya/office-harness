@@ -42,6 +42,39 @@ fn a_running_agent_is_stopped_before_it_is_deleted() {
     assert_eq!(office.agents.all(), [other]);
 }
 
+/// Keeps what the handler told it.
+#[derive(Default)]
+struct RecordingObserver(std::sync::Mutex<Vec<(AgentId, String)>>);
+
+impl AgentDeleteObserver for RecordingObserver {
+    fn agent_deleted(&self, agent_id: AgentId, name: &str) {
+        self.0
+            .lock()
+            .expect("lock")
+            .push((agent_id, name.to_owned()));
+    }
+}
+
+#[test]
+fn the_observer_gets_the_name_of_a_deleted_agent_and_nothing_for_a_refused_delete() {
+    let office = Office::new();
+    let folder = TempDir::new().expect("folder");
+    let agent = office.add_agent("Ana", "claude", folder.path(), AgentStatus::Stopped);
+    let observer = Arc::new(RecordingObserver::default());
+    let handler = office.delete_agent().with_observer(observer.clone());
+
+    let refused = handler.handle(AgentId::generate(), &DeleteWorktrees::Keep);
+    handler
+        .handle(agent.id, &DeleteWorktrees::Keep)
+        .expect("delete");
+
+    assert!(refused.is_err());
+    assert_eq!(
+        *observer.0.lock().expect("lock"),
+        [(agent.id, "Ana".to_owned())]
+    );
+}
+
 #[test]
 fn an_unknown_agent_is_not_found() {
     let office = Office::new();

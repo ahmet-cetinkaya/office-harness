@@ -201,7 +201,7 @@ async fn another_cli_gets_a_session_row_without_a_plan_and_a_reason() {
 }
 
 #[tokio::test]
-async fn a_claude_session_without_the_settings_file_has_a_plan_and_no_source() {
+async fn a_claude_session_with_the_hook_status_off_has_a_plan_and_no_source() {
     let (office, mut client, agent) = open("claude").await;
     client.set_setting("hook_status", "off").await;
     client.start(&agent).await;
@@ -210,14 +210,14 @@ async fn a_claude_session_without_the_settings_file_has_a_plan_and_no_source() {
     assert_eq!(
         session.state,
         ReadingState::NoSource {
-            reason: NoReading::NoSettingsFile
+            reason: NoReading::HookStatusOff
         }
     );
     assert!(session.plan.is_some());
     assert_eq!(
         rows(
             &office,
-            "SELECT COUNT(*) FROM usage_sessions WHERE plan_id IS NOT NULL AND reason_code = 'no_settings_file'"
+            "SELECT COUNT(*) FROM usage_sessions WHERE plan_id IS NOT NULL AND reason_code = 'hook_status_off'"
         ),
         1
     );

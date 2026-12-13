@@ -40,6 +40,7 @@ mod terminal_requests;
 mod unclean_stop;
 mod upgrade_check;
 mod usage_events;
+mod usage_retention_run;
 mod waiting_requests;
 
 pub use agent_call::recorded_and_published;

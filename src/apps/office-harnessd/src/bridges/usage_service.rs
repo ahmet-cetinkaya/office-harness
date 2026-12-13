@@ -13,8 +13,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use agent_application::common::interfaces::AgentStore;
-use agent_application::common::interfaces::Clock;
+use agent_application::common::interfaces::{AgentDeleteObserver, AgentStore, Clock};
 use jiff::tz::TimeZone;
 use kernel::{AgentId, Timestamp};
 use usage_application::common::interfaces::{
@@ -346,6 +345,12 @@ impl UsageReadings for UsageService {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(listener);
+    }
+}
+
+impl AgentDeleteObserver for UsageService {
+    fn agent_deleted(&self, agent_id: AgentId, name: &str) {
+        UsageService::agent_deleted(self, agent_id, name.to_owned());
     }
 }
 
