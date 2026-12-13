@@ -257,8 +257,11 @@ impl StartTaskSessionHandler {
         if let Some(reason) = prepared.cannot_continue_reason() {
             return self.cannot_reopen(&mut task_session, request, reason);
         }
-        if let Presence::Missing(reason) = self.presence_of(agent, &prepared, &cli_session_id)? {
-            return self.cannot_reopen(&mut task_session, request, &reason);
+        if let Some(reason) = self
+            .presence_of(agent, &prepared, &cli_session_id)?
+            .reason_to_refuse()
+        {
+            return self.cannot_reopen(&mut task_session, request, reason);
         }
         let outcome = self.replace_run(agent, &kind, prepared)?;
         if let Some(failure) = outcome.failure {
@@ -296,6 +299,7 @@ impl StartTaskSessionHandler {
         Ok(self.services.presence.check(&PresenceQuery {
             program: place.program,
             fixed_arguments: &fixed_arguments,
+            flags: place.flags,
             cli_session_id,
             working_folder: place.working_folder,
             environment: place.environment,

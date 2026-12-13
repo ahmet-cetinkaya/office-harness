@@ -14,6 +14,7 @@ mod gemini;
 mod generic;
 mod opencode;
 mod pi;
+mod pi_sessions;
 mod registry;
 mod session_presence;
 mod session_titler;

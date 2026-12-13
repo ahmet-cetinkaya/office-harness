@@ -35,7 +35,8 @@ use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
-    FailureReporter, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore, SessionStore,
+    FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore,
+    SessionStore,
     SessionTracking, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost, WorktreeCreate,
     WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
 };
@@ -1499,28 +1500,34 @@ impl WorktreeManager for FakeWorktrees {
     }
 }
 
-/// A CLI that has every session, or none after `lose_every_session` (0052
-/// D10).
+/// A CLI that has every session, or none after `lose_every_session`, or
+/// cannot tell after `leave_every_session_unchecked` (0052 D10, 0053 D6). It
+/// keeps the flags of every query.
 #[derive(Default)]
 pub struct FakePresence {
-    missing: Mutex<Option<String>>,
+    answer: Mutex<Option<Presence>>,
+    flags_seen: Mutex<Vec<Vec<String>>>,
 }
 
 impl FakePresence {
     pub fn lose_every_session(&self, reason: &str) {
-        *locked(&self.missing) = Some(reason.to_owned());
+        *locked(&self.answer) = Some(Presence::Missing(reason.to_owned()));
+    }
+
+    pub fn leave_every_session_unchecked(&self, reason: &str) {
+        *locked(&self.answer) = Some(Presence::Unchecked(reason.to_owned()));
+    }
+
+    /// The additions' flags of each query, in order.
+    pub fn flags_seen(&self) -> Vec<Vec<String>> {
+        locked(&self.flags_seen).clone()
     }
 }
 
 impl crate::common::interfaces::SessionPresence for FakePresence {
-    fn check(
-        &self,
-        _query: &crate::common::interfaces::PresenceQuery<'_>,
-    ) -> crate::common::interfaces::Presence {
-        locked(&self.missing).clone().map_or(
-            crate::common::interfaces::Presence::Present,
-            crate::common::interfaces::Presence::Missing,
-        )
+    fn check(&self, query: &crate::common::interfaces::PresenceQuery<'_>) -> Presence {
+        locked(&self.flags_seen).push(query.flags.to_vec());
+        locked(&self.answer).clone().unwrap_or(Presence::Present)
     }
 }
 

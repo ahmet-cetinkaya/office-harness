@@ -16,12 +16,14 @@ use serde_json::Value;
 
 use super::agy_sessions::{conversation_id, conversations_folder};
 use super::codex_sessions::{is_session_file, sessions_folder};
+use super::pi_sessions;
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
 };
 
 /// How long one check may take.
 const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(10);
+const PI_STEM: &str = "pi";
 const HOME_VARIABLES: [&str; 2] = ["HOME", "USERPROFILE"];
 const CLAUDE_CONFIG_VARIABLE: &str = "CLAUDE_CONFIG_DIR";
 const CLAUDE_FOLDER: &str = ".claude";
@@ -42,13 +44,13 @@ const GEMINI_FILE_PREFIX: &str = "session-";
 const GEMINI_ID_FIELD: &str = "sessionId";
 /// A chat file names its session in its first line; the read of a longer
 /// line stops here.
-const MAX_FIRST_LINE_BYTES: u64 = 1024 * 1024;
+pub(super) const MAX_FIRST_LINE_BYTES: u64 = 1024 * 1024;
 const OPENCODE_SERVER_FLAG: &str = "--server";
 pub(super) const OPENCODE_STANDALONE_FLAG: &str = "--standalone";
 pub(super) const STDERR_LIMIT_BYTES: usize = 4096;
 
-const REASON_NO_HOME: &str = "the home folder of the CLI is not known";
-const REASON_TIMED_OUT: &str = "the check timed out";
+pub(super) const REASON_NO_HOME: &str = "the home folder of the CLI is not known";
+pub(super) const REASON_TIMED_OUT: &str = "the check timed out";
 const REASON_UNSUPPORTED: &str = "the CLI cannot reopen a session";
 const REASON_NO_ID: &str = "the session has no id";
 
@@ -64,7 +66,8 @@ impl CliSessionPresence {
         Self::with_time_limit(DEFAULT_TIME_LIMIT)
     }
 
-    /// A shorter (or longer) limit for the process of `opencode`.
+    /// A shorter (or longer) limit for every check: the process of `opencode`
+    /// and the reads of the others.
     #[must_use]
     pub fn with_time_limit(time_limit: Duration) -> Self {
         Self { time_limit }
@@ -85,6 +88,7 @@ impl SessionPresence for CliSessionPresence {
         // One deadline for the whole check, whichever CLI it asks.
         let deadline = Instant::now() + self.time_limit;
         let outcome = match program_stem(query.program).as_deref() {
+            Some(PI_STEM) => return pi_sessions::check_within(query, deadline),
             Some("agy") => check_agy(query, deadline),
             Some("claude") => check_claude(query, deadline),
             Some("codex") => check_codex(query, deadline),
@@ -276,7 +280,7 @@ fn variable(environment: &[(String, String)], name: &str) -> Option<PathBuf> {
         .map(|(_, value)| PathBuf::from(value))
 }
 
-fn home_folder(environment: &[(String, String)]) -> Option<PathBuf> {
+pub(super) fn home_folder(environment: &[(String, String)]) -> Option<PathBuf> {
     HOME_VARIABLES
         .iter()
         .find_map(|name| variable(environment, name))

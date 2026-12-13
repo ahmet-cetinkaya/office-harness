@@ -21,13 +21,17 @@ const LOST_REASON: &str = "Session not found";
 /// `lose_every_session`, and keeps the ids it was asked about.
 #[derive(Default)]
 struct FakePresence {
-    missing: Mutex<Option<String>>,
+    answer: Mutex<Option<Presence>>,
     checked: Mutex<Vec<String>>,
 }
 
 impl FakePresence {
     fn lose_every_session(&self) {
-        *self.missing.lock().expect("missing") = Some(LOST_REASON.to_owned());
+        *self.answer.lock().expect("answer") = Some(Presence::Missing(LOST_REASON.to_owned()));
+    }
+
+    fn leave_every_session_unchecked(&self) {
+        *self.answer.lock().expect("answer") = Some(Presence::Unchecked(LOST_REASON.to_owned()));
     }
 
     fn checked(&self) -> Vec<String> {
@@ -41,11 +45,11 @@ impl SessionPresence for FakePresence {
             .lock()
             .expect("checked")
             .push(query.cli_session_id.to_owned());
-        self.missing
+        self.answer
             .lock()
-            .expect("missing")
+            .expect("answer")
             .clone()
-            .map_or(Presence::Present, Presence::Missing)
+            .unwrap_or(Presence::Present)
     }
 }
 
@@ -448,6 +452,23 @@ fn a_task_session_that_the_cli_lost_cannot_be_reopened_and_a_new_one_opens() {
     let entries = setup.entries_of(AgentAction::TaskSessionReopened);
     let recorded_for: Vec<AgentId> = entries.iter().map(|entry| entry.agent_id).collect();
     assert_eq!(recorded_for, vec![setup.sender.id, setup.target.id]);
+    assert_eq!(entries[0].failure.as_deref(), Some(LOST_REASON));
+    assert!(detail_of(&entries[0]).contains("cannot be reopened"));
+}
+
+#[test]
+fn a_task_session_that_the_cli_could_not_check_cannot_be_reopened_either() {
+    let setup = Setup::new("named");
+    let first = setup.open(&setup.request());
+    setup.mark_submitted(&first.task_session);
+    setup.end_run();
+    setup.presence.leave_every_session_unchecked();
+
+    let opened = setup.open(&setup.request());
+
+    assert_eq!(opened.opened_in, OpenedIn::NewRun);
+    assert!(!setup.task_session(first.task_session.id).can_reopen);
+    let entries = setup.entries_of(AgentAction::TaskSessionReopened);
     assert_eq!(entries[0].failure.as_deref(), Some(LOST_REASON));
     assert!(detail_of(&entries[0]).contains("cannot be reopened"));
 }

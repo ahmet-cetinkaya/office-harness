@@ -148,6 +148,8 @@ pub struct LaunchPlace<'a> {
     pub program: &'a str,
     pub working_folder: &'a Path,
     pub environment: &'a [(String, String)],
+    /// The flags of the additions.
+    pub flags: &'a [String],
 }
 
 impl PreparedStart {
@@ -162,6 +164,7 @@ impl PreparedStart {
             program: &prepared.launch.program,
             working_folder: &prepared.folder,
             environment: &prepared.launch.environment,
+            flags: self.additions.flags(),
         })
     }
 

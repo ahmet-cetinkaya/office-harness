@@ -10,7 +10,7 @@ use crate::common::command_line::split_command;
 use crate::common::continuation::{adapter_of, continuation_of};
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
-    AgentStore, CliAdapters, Presence, PresenceQuery, SessionPresence, SessionStore, TaskStore,
+    AgentStore, CliAdapters, PresenceQuery, SessionPresence, SessionStore, TaskStore,
 };
 use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
@@ -133,11 +133,12 @@ impl ContinueSessionHandler {
         let presence = self.presence.check(&PresenceQuery {
             program: place.program,
             fixed_arguments: &fixed_arguments,
+            flags: place.flags,
             cli_session_id,
             working_folder: place.working_folder,
             environment: place.environment,
         });
-        let Presence::Missing(reason) = presence else {
+        let Some(reason) = presence.reason_to_refuse() else {
             return Ok(());
         };
         *task_session = self
@@ -150,7 +151,7 @@ impl ContinueSessionHandler {
         self.journal.record_detailed(
             agent.id,
             AgentAction::TaskSessionReopened,
-            Some(&reason),
+            Some(reason),
             Some(&detail),
         )?;
         Err(ApplicationError::Refused(format!(

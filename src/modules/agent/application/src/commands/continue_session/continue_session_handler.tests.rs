@@ -352,6 +352,59 @@ fn a_task_run_of_an_archived_agent_is_not_reopened_and_its_task_session_stays_re
 }
 
 #[test]
+fn a_task_session_that_the_cli_could_not_check_is_listed_as_cannot_reopen() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "claude");
+    let task_session = task_session_on(&office, &agent, &first);
+    office.presence.leave_every_session_unchecked(LOST_REASON);
+
+    let error = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("refused");
+
+    assert!(
+        matches!(&error, ApplicationError::Refused(text)
+            if text.contains("cannot be reopened") && text.contains(LOST_REASON)),
+        "{error:?}"
+    );
+    assert_eq!(office.terminals.started().len(), 1);
+    let stored = office
+        .tasks
+        .find_task_session(task_session.id)
+        .expect("find")
+        .expect("stored");
+    assert!(!stored.can_reopen);
+}
+
+#[test]
+fn the_additions_flags_reach_the_presence_check() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "claude");
+    task_session_on(&office, &agent, &first);
+    office
+        .set_additions()
+        .handle(
+            agent.id,
+            crate::common::additions_input::AdditionsInput {
+                flags: vec!["--session-dir".to_owned(), "/x".to_owned()],
+                ..Default::default()
+            },
+        )
+        .expect("additions");
+
+    office
+        .continue_session()
+        .handle(first.id)
+        .expect("continue");
+
+    assert_eq!(
+        office.presence.flags_seen(),
+        vec![vec!["--session-dir".to_owned(), "/x".to_owned()]]
+    );
+}
+
+#[test]
 fn a_lost_session_without_a_task_session_is_still_continued() {
     let office = Office::new();
     let (_, first) = ended_session(&office, "Ana", "claude");
