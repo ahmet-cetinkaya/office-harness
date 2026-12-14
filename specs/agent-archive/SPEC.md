@@ -24,7 +24,7 @@ Requirements of other capabilities that 0044 modified, with their final text the
 |---|---|
 | 0001/FR-012 | [Server and terminal](../server-and-terminal/SPEC.md), Change 0001 |
 | 0002/SC-005 | [Agent hierarchy and directives](../agent-hierarchy/SPEC.md), Change 0002 |
-| 0040/FR-001, 0040/FR-007 | [Organization view](../organization-view/SPEC.md), Change 0040 |
+| 0040/FR-001, 0040/FR-007, 0040/FR-008 | [Organization view](../organization-view/SPEC.md), Change 0040 |
 
 ## Change 0044: Archive an agent instead of deleting it
 
@@ -34,7 +34,7 @@ Before this change, a delete of an agent stopped it and removed it for good: its
 
 ### Context
 
-- This change was written for the capability `server-and-terminal` ([living spec](../server-and-terminal/SPEC.md)), which owns create, start, stop, and delete of an agent (0001/FR-012). It shipped as the new capability `agent-archive`. It modifies 0001/FR-012 there, 0002/SC-005 of [Agent hierarchy and directives](../agent-hierarchy/SPEC.md), and 0040/FR-001 and 0040/FR-007 of the [Organization view](../organization-view/SPEC.md). 0002/FR-006 keeps its text: it now applies to the permanent delete of FR-007.
+- This change was written for the capability `server-and-terminal` ([living spec](../server-and-terminal/SPEC.md)), which owns create, start, stop, and delete of an agent (0001/FR-012). It shipped as the new capability `agent-archive`. It modifies 0001/FR-012 there, 0002/SC-005 of [Agent hierarchy and directives](../agent-hierarchy/SPEC.md), and 0040/FR-001, 0040/FR-007, and 0040/FR-008 of the [Organization view](../organization-view/SPEC.md). 0002/FR-006 keeps its text: it now applies to the permanent delete of FR-007.
 - This change built on 0040 (the Organization view), which shipped first.
 - What a delete did before this change, in short (all of it stays true for the permanent delete of FR-007):
   - The office stops the agent if it runs, with the grace of a normal stop. A stop that fails keeps the agent.
@@ -44,7 +44,7 @@ Before this change, a delete of an agent stopped it and removed it for good: its
   - The action record keeps its entries (0001/FR-011). Every window shows the change.
   - A temp that ends is removed as a delete does (0020/FR-006). An agent cannot delete an agent from inside its session.
 - No part of the earlier delete removed the team of a deleted lead. With this change a lead reaches the permanent delete only through the archive, together with its team (FR-003, FR-007).
-- 0040/FR-008 keeps its text. Its "delete question of FR-007" is the archive question on an active agent row and the permanent delete question on an archived agent row, as 0040/FR-007 offers them. On a temp row the Delete key asks the End temp question.
+- 0040/FR-008 is modified: the Delete key asks the archive question on an active agent row, the permanent delete question on an archived agent row, as 0040/FR-007 offers them, and the End temp question on a temp row.
 
 ### Terms
 
@@ -161,6 +161,14 @@ Before this change, a delete of an agent stopped it and removed it for good: its
 - **A-9:** Secret grants of an archived agent stay. No request in its name is answered while it is archived (FR-004). The person can still revoke them in the secrets view (0026).
 - **A-10:** A hold on an archived agent stays and comes back on with the restore (FR-002, FR-006), so that an archive and a restore never clear a hold, also an automatic one (0007/FR-008), without the person releasing it. For the same reason an archive turns a covering hold of an ancestor into the agent's own hold (FR-001), so that a restore to another place, or a change of the ancestor's hold, does not drop it.
 
+### Out of scope
+
+- A remove of a team, a project, or a schedule into an archive. The team delete of 0040 keeps its behavior (0044/PB-5).
+- Automatic removal of archived agents by age or count.
+- Export or move of an archived agent to another office or machine.
+- Editing an archived agent: rename, Move to, definition edit, or a new task. The person restores it first. The office refuses these requests for an archived agent with the reason that it is archived, as it refuses a start (0044/FR-002): the definition change, the task text, the office additions, and the commit view of its files.
+- Archive by an agent from inside its session (0044/FR-004).
+
 ### Notes from Deviations
 
 - 2026-12-13, `agent.list_archived` is a new request, not a second list in one snapshot answer. The contract planned one person snapshot with `agents` and `archived_agents`. The server answers `agent.list` with the active agents only and `agent.list_archived` with the archived ones, each with `archive: { at, by, set_id, last_place }`. Reason: `agent.list` is the answer that every active consumer already reads, so it filters at the source (plan D3), and a client that does not ask for the archive never reads it. The window reads both and keeps two lists. The events `agent.archived` and `agent.restored` move agents between them. No requirement changes.
@@ -168,6 +176,7 @@ Before this change, a delete of an agent stopped it and removed it for good: its
 - 2026-12-13, the temps of an archived set end with the existing text "stopped by the person". The archive stops each temp through the stop of the agent module, and a temp that a stop ends gets the end reason of a stop (0020/FR-005, 0020/FR-006). The finished temp entry does not say that an archive caused it. The record of the archived agent has the archive entry, which names the set. The owner may ask for its own end reason.
 - 2026-12-13, the agent migration is 0015, after 0052. The plan wrote 0014. 0052 merged to `main` first with `0014_task_sessions.sql`, so this change renamed its script to `0015_agent_archive.sql` and added it after that script (PLAN.md T2 rule a). Its migration test starts from a version 14 database with the task rows of 0052.
 - 2026-12-13, O1 default, decided on the owner's behalf (the owner may overturn it). A database used before this change can hold teams whose lead was deleted. The change leaves them as they are and does not show them as archived teams. A permanent delete of an archived lead removes its team, so the change adds no such team. Removing the old rows needs a separate fix or an owner decision for option (b) or (c) of the plan.
+- 2026-12-13, 0040/FR-008 is modified. The spec first kept its text, but that text asks the archive question on every agent row, and an archived agent row asks the permanent delete. Its entry in the Organization view now has the final text.
 - 2026-12-13, capability: the change ships as the new living spec `specs/agent-archive/SPEC.md`, not into `specs/server-and-terminal/SPEC.md`, which would have passed its size limit. Its MODIFIED entries replace the text in place in the living specs that hold them. Split approved by the maintainer; the owner may overturn it.
 
 ## History
