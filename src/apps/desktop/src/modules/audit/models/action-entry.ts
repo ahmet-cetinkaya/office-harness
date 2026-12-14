@@ -71,6 +71,8 @@ const DETAIL_ACTIONS: readonly string[] = [
   "task_cut_off",
   "entry_withdrawn",
   "entry_edited",
+  "entries_kept",
+  "entries_lost",
 ];
 
 /**
