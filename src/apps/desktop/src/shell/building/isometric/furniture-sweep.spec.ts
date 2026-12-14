@@ -5,26 +5,24 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { NeedsYouItem } from "../../../modules/needs-you";
-import { CEO_FLOOR_COLUMNS } from "../floor-layout";
-import { CEO_PIN_MIN_HEIGHT } from "../../layout-mode";
 import {
   arrangementOf,
+  fitsAt,
   differentArrangements,
   slotCentreOf,
-  slotsOf,
-  usableSubPositionCount,
 } from "./arrangement";
-import {
-  officeOf,
-  leadIdOf,
-  type OfficeSeed,
-  type TeamSeed,
-} from "./furniture-fixtures";
+import { leadIdOf, type OfficeSeed, type TeamSeed } from "./furniture-fixtures";
 import { isRoundKind } from "./furniture";
-import { ROOM_FOOTPRINTS, type RoomKind } from "./furniture-kinds";
+import {
+  DESK_FOOTPRINTS,
+  DESK_KINDS,
+  ROOM_FOOTPRINTS,
+} from "./furniture-kinds";
 import {
   boxCorners,
   characterBoxAt,
+  deskBoxAt,
+  DESK_SIZE,
   DOOR_WIDTH,
   floorViewAt,
   FOCUS_MARK_OFFSET_PX,
@@ -32,13 +30,11 @@ import {
   furnitureOf,
   GLASS_HEIGHT,
   GLASS_THICKNESS,
-  isometricLayout,
-  placementFrameOf,
-  propObstaclesOf,
   sceneContentKey,
   sceneContentOf,
   screenBoundsOf,
   type IsometricFloor,
+  type IsometricDesk,
   type IsometricLayout,
   type SceneBox,
   type ScreenBox,
@@ -51,19 +47,28 @@ import {
   worldBoxesOverlap,
   type WorldBox,
 } from "./prop-obstacles";
-import {
-  placeRoomProps,
-  type PlacedRoomProp,
-  type PlacementFrame,
-  type PropObstacles,
-} from "./prop-placement";
+import { placeRoomProps, type PlacedRoomProp } from "./prop-placement";
 import {
   PROP_SIZES,
   STRIP_HEIGHT,
   STRIP_WIDTH,
-  type RoomFrame,
   type ScenePropPlacement,
 } from "./room-furniture";
+import {
+  buildingWidthOf,
+  capacitySpotsOf,
+  columnsOf,
+  FLOOR_TYPES,
+  floorBoxesOf,
+  floorOfKind,
+  layoutOf,
+  placementOf,
+  roomOf,
+  seedOfType,
+  TEAM_SIZES,
+  WIDEST_WIDTH_PER_COLUMNS,
+  type Placement,
+} from "./placement-measure";
 import { buildProp } from "./room-props";
 import type { SceneTone } from "./scene-colors";
 
@@ -73,17 +78,10 @@ import type { SceneTone } from "./scene-colors";
  * The clearance check below is written apart from the placement code.
  */
 
-const AREA = CEO_PIN_MIN_HEIGHT - 1;
-/** The building is at most this wide, and the view keeps this much padding. */
-const REGION_CAP = 1152;
-const VIEW_PADDING = 24;
 const SWEEP_REGIONS = [336, 480, 700, 1200, 1600] as const;
-const TEAM_SIZES = Array.from({ length: 14 }, (_, index) => index + 1);
 const CEO_TEMPS = [0, 1, 3] as const;
 const REGION_1200 = 1200;
 const BUILDING_WIDTH_1200 = buildingWidthOf(REGION_1200);
-/** The widest building width of 1, 2, 3, 4, and 5 desk columns (research R1). */
-const WIDEST_WIDTH_PER_COLUMNS = [407, 599, 791, 983, 1128] as const;
 const PLACE_TOLERANCE = 1;
 /** Boxes that only touch, or a sum of floats, differ by less than this. */
 const GEOMETRY_TOLERANCE = 1e-6;
@@ -103,23 +101,6 @@ const WALL_PIECE_TONES: readonly SceneTone[] = [
   "paper",
 ];
 const WALL_PIECE_MAX_DEPTH = 20;
-
-function buildingWidthOf(region: number): number {
-  return Math.min(region, REGION_CAP) - VIEW_PADDING;
-}
-
-function layoutOf(
-  seed: OfficeSeed,
-  width: number,
-  hasProps = true,
-): IsometricLayout {
-  return isometricLayout({
-    building: officeOf(seed),
-    width,
-    floorAreaHeight: AREA,
-    hasProps,
-  });
-}
 
 interface SweepCase {
   label: string;
@@ -165,16 +146,6 @@ function sweepGrid(): SweepEntry[] {
 
 const GRID = sweepGrid();
 
-function floorBoxesOf(
-  layout: IsometricLayout,
-  floor: IsometricFloor,
-): SceneBox[] {
-  const views = layout.floors.map(({ view }) => view);
-  return layout.boxes.filter(
-    ({ center }) => floorViewAt(views, center.y) === floor.view,
-  );
-}
-
 /**
  * Whether a scene box is a part of a room prop or of the wall board: it lies
  * wholly inside the footprint of one. FR-005 keeps every footprint clear of
@@ -197,9 +168,38 @@ function footprintsOf(layout: IsometricLayout): WorldBox[] {
   return layout.floors.flatMap(placedBoxesOf);
 }
 
-/** The boxes of a layout that are no part of a room prop or a wall board. */
+/** The laptop is 30 wide in the middle of a desk, and a desk prop stands on either side of it. */
+const LAPTOP_WIDTH = 30;
+/** From a character's base to the front of its desk: the desk depth, the gap, and the character's half depth. */
+const CHARACTER_TO_DESK_FRONT = DESK_SIZE.depth + 2 + 1;
+const TALLEST_DESK_PROP = Math.max(
+  ...DESK_KINDS.map((kind) => DESK_FOOTPRINTS[kind].height),
+);
+
+/** The two places on a desk top beside the laptop, where the desk props of the desks of a layout stand. */
+function deskPropFootprintsOf(layout: IsometricLayout): WorldBox[] {
+  const sideWidth = (DESK_SIZE.width - LAPTOP_WIDTH) / 2;
+  return layout.desks.flatMap(({ home }) => {
+    const desk = deskBoxAt(home.x, home.y, home.z + CHARACTER_TO_DESK_FRONT);
+    return [-1, 1].map((side) => ({
+      center: {
+        x: desk.center.x + (side * (LAPTOP_WIDTH + sideWidth)) / 2,
+        y: desk.center.y + desk.size.y / 2 + TALLEST_DESK_PROP / 2,
+        z: desk.center.z,
+      },
+      size: { x: sideWidth, y: TALLEST_DESK_PROP, z: desk.size.z },
+    }));
+  });
+}
+
+/** A desk as the layout gives it with props hidden: its desk prop key is empty. */
+function withoutDeskPropsKey(desk: IsometricDesk): IsometricDesk {
+  return { ...desk, propsKey: "" };
+}
+
+/** The boxes of a layout that are no part of a room prop, a wall board, or a desk prop. */
 function boxesWithoutPropParts(layout: IsometricLayout): SceneBox[] {
-  const footprints = footprintsOf(layout);
+  const footprints = [...footprintsOf(layout), ...deskPropFootprintsOf(layout)];
   return layout.boxes.filter((part) => !isPropPart(part, footprints));
 }
 
@@ -307,50 +307,10 @@ function isLeadProp({ slot }: PlacedRoomProp): boolean {
   return slot.startsWith(LEAD_SLOT_PREFIX);
 }
 
-/** The desk columns of a floor that a width of `columns` columns gives it. */
-function columnsOf(floor: IsometricFloor, columns: number): number {
-  return floor.floor.kind === "ceo"
-    ? Math.min(columns, CEO_FLOOR_COLUMNS)
-    : columns;
-}
-
 /** The new kinds that show on the floor, the wall board included (SC-001). */
 function visibleKindCount(floor: IsometricFloor): number {
   const shown = furnitureOf(floor).filter(({ isVisible }) => isVisible);
   return new Set(shown.map(({ kind }) => kind)).size;
-}
-
-/** The room of a floor in world units, from its slab and its back wall. */
-function roomOf(floor: IsometricFloor, boxes: readonly SceneBox[]): RoomFrame {
-  const slab = boxes.find(({ tone }) => tone === "floor")!;
-  const backWall = boxes.find(({ tone }) => tone === "wall")!;
-  return {
-    left: floor.left,
-    right: floor.left + floor.width,
-    floorY: slab.center.y + slab.size.y / 2,
-    wallTop: backWall.center.y + backWall.size.y / 2,
-    depth: slab.center.z + slab.size.z / 2,
-  };
-}
-
-interface Placement {
-  frame: PlacementFrame;
-  obstacles: PropObstacles;
-}
-
-/** What the room props of a floor of a layout without props are judged against. */
-function placementOf(
-  layout: IsometricLayout,
-  floor: IsometricFloor,
-  columns: number,
-): Placement {
-  const views = layout.floors.map(({ view }) => view);
-  const boxes = floorBoxesOf(layout, floor);
-  const instanced = layout.props.filter(
-    ({ base }) => floorViewAt(views, base.y) === floor.view,
-  );
-  const frame = placementFrameOf(roomOf(floor, boxes), columns, floor.view);
-  return { frame, obstacles: propObstaclesOf(floor, boxes, instanced, frame) };
 }
 
 function isWindowStrip({ tone, center, size }: SceneBox): boolean {
@@ -397,13 +357,6 @@ function wallPiecesOf(
   return pieces
     .sort((first, second) => first.x - second.x)
     .map(({ name }) => name);
-}
-
-function floorOfKind(
-  layout: IsometricLayout,
-  kind: IsometricFloor["floor"]["kind"],
-): IsometricFloor {
-  return layout.floors.find(({ floor }) => floor.kind === kind)!;
 }
 
 function teamFloorsOf(layout: IsometricLayout): IsometricFloor[] {
@@ -523,8 +476,10 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
         ...withProps,
         boxes: boxesWithoutPropParts(withProps),
         props: shapesWithoutPropParts(withProps),
+        desks: withProps.desks.map(withoutDeskPropsKey),
         floors: withProps.floors.map((floor) => ({
           ...floor,
+          desks: floor.desks.map(withoutDeskPropsKey),
           roomProps: [],
           wallBoard: null,
         })),
@@ -945,7 +900,7 @@ describe("SC-002 on the placed props (0064/FR-002)", () => {
   const RESEARCH_FILE = join(
     import.meta.dir,
     "../../../../../../..",
-    "specs/changes/0064-office-furniture/research.md",
+    "specs/changes/archive/0064-office-furniture/research.md",
   );
 
   /** The seed of the SC-002 check is the first line of research.md. */
@@ -1251,7 +1206,6 @@ function largestCentreGap(
 }
 
 describe("the worst-case visibility guard (0064/OD-23)", () => {
-  const FLOOR_TYPES = ["team", "ceo", "no-team"] as const;
   const GUARD_TIMEOUT_MS = 300_000;
 
   interface Candidate {
@@ -1261,52 +1215,13 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
     depth: number;
   }
 
-  function guardSeedOf(
-    type: (typeof FLOOR_TYPES)[number],
-    deskCount: number,
-  ): OfficeSeed {
-    if (type === "team") return { teams: [{ id: "alpha", size: deskCount }] };
-    if (type === "ceo") return { hasCeo: true, temps: deskCount - 1 };
-    return { looseAgents: deskCount };
-  }
-
-  interface DrawnSpot {
-    /** The slot without its sub-position. */
-    slot: string;
-    kind: RoomKind;
-    /** The slot as an arrangement names it, with its sub-position. */
-    spot: string;
-  }
-
-  /** Every kind of the capacity of every slot of the floor, at every sub-position of the slot. */
-  function drawnSpotsOf(floor: IsometricFloor, columns: number): DrawnSpot[] {
-    const input = {
-      floorKey: floor.floor.id,
-      columns,
-      deskCount: floor.desks.length,
-    };
-    const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(input);
-    const slots = [leadSlot, ...floorSlots, leadMiddleSlot].flatMap(
-      (slot) => slot ?? [],
-    );
-    return slots.flatMap(({ name, kinds }) => {
-      const count = usableSubPositionCount(input, name);
-      const names = Array.from({ length: count }, (_, position) =>
-        count > 1 ? `${name}/${position}` : name,
-      );
-      return names.flatMap((spot) =>
-        kinds.map((kind) => ({ slot: name, kind, spot })),
-      );
-    });
-  }
-
   /** Every kind at every sub-position of every slot of the floor that the check of D3 lets stand. */
   function candidatesOf(
     floor: IsometricFloor,
     columns: number,
     { frame, obstacles }: Placement,
   ): Candidate[] {
-    return drawnSpotsOf(floor, columns).flatMap(({ slot, kind, spot }) => {
+    return capacitySpotsOf(floor, columns).flatMap(({ slot, kind, spot }) => {
       const [placed] = placeRoomProps([{ kind, slot: spot }], frame, obstacles);
       if (placed.box === null) return [];
       return [
@@ -1361,7 +1276,7 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
       const failures = FLOOR_TYPES.flatMap((type) =>
         WIDEST_WIDTH_PER_COLUMNS.flatMap((width, index) =>
           TEAM_SIZES.flatMap((deskCount) => {
-            const seed = guardSeedOf(type, deskCount);
+            const seed = seedOfType(type, deskCount);
             const layout = layoutOf(seed, width, false);
             const floor = floorOfKind(layout, type);
             const columns = columnsOf(floor, index + 1);
@@ -1392,25 +1307,36 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
   );
 
   /**
-   * Fails today, and is marked so, to keep the gap in view without a red
-   * run: the capacity of a slot (OD-18) is never measured against the
-   * placement. At the widest width of 1 to 3 columns the lanes
-   * (`margin-end:0`, `side-wall:0`), the second lead slot, and the CEO office
-   * slots leave out most kinds at some sub-position or desk count. Remove
-   * `failing` when the capacities or the slots follow the placement.
+   * The drift guard of the fit table (0064/T12a, OD-18): every kind that the
+   * table lists for a spot is placed, not left out, at the widest width of
+   * each column count and at every team size, and no prop that the draw
+   * makes is left out. When placement changes, run
+   * `bun run scripts/generate-fit-table.ts` to make the table again.
    */
-  test.failing(
-    "every kind of the capacity of every slot is placed, not left out, when drawn into it, at the widest width of each column count (0064/OD-18)",
+  test(
+    "every kind that the fit table lists for a spot, and every drawn prop, is placed, not left out, at the widest width of each column count (0064/OD-18)",
     () => {
       let checkedCount = 0;
       const leftOut = FLOOR_TYPES.flatMap((type) =>
         WIDEST_WIDTH_PER_COLUMNS.flatMap((width, index) =>
           TEAM_SIZES.flatMap((deskCount) => {
-            const layout = layoutOf(guardSeedOf(type, deskCount), width, false);
+            const layout = layoutOf(seedOfType(type, deskCount), width, false);
             const floor = floorOfKind(layout, type);
             const columns = columnsOf(floor, index + 1);
             const { frame, obstacles } = placementOf(layout, floor, columns);
-            return drawnSpotsOf(floor, columns).flatMap(({ kind, spot }) => {
+            const input = {
+              floorKey: floor.floor.id,
+              columns,
+              deskCount: floor.desks.length,
+            };
+            const drawn = arrangementOf(input).map(({ kind, slot }) => ({
+              kind,
+              spot: slot,
+            }));
+            const listed = capacitySpotsOf(floor, columns).filter(
+              ({ kind, spot }) => fitsAt(input, spot, kind),
+            );
+            return [...drawn, ...listed].flatMap(({ kind, spot }) => {
               checkedCount += 1;
               const [placed] = placeRoomProps(
                 [{ kind, slot: spot }],

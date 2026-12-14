@@ -176,7 +176,6 @@ describe("window state and the last view", () => {
     terminal_open: true,
     view: "organization" as const,
     agent_tab: "files" as const,
-    office_style: "flat" as const,
     scene_check: {
       result: "unavailable" as const,
       reason: "too_slow" as const,
@@ -214,22 +213,38 @@ describe("window state and the last view", () => {
     },
   );
 
-  test("a stored view restores the office style and the check result (0051)", () => {
+  test("a stored view restores the check result (0051)", () => {
     const state = restoreWindowState(stored, PROJECTS, AGENTS);
-    expect(state.officeStyle).toBe("flat");
     expect(state.sceneCheck).toEqual(stored.scene_check);
-    expect(toLastView(state, null).office_style).toBe("flat");
     expect(toLastView(state, null).scene_check).toEqual(stored.scene_check);
   });
 
-  test("a later write of another field keeps the style and the check result", () => {
+  test("a style that an earlier version stored restores the same state, and the next store drops it (0070/FR-001)", async () => {
+    const restoredFrom = async (extra: Record<string, unknown>) => {
+      const client = {
+        sendRequest: async () => ({
+          value: JSON.stringify({ ...stored, ...extra }),
+        }),
+      } as unknown as CoreClient;
+      const parsed = await readLastView(client);
+      if (parsed === null) throw new Error("The stored view was not parsed.");
+      return restoreWindowState(parsed, PROJECTS, AGENTS);
+    };
+    const withoutStyle = await restoredFrom({});
+    for (const legacy of ["flat", "isometric", "3d", 1, {}]) {
+      const state = await restoredFrom({ office_style: legacy });
+      expect(state).toEqual(withoutStyle);
+      expect(toLastView(state, "p-site")).not.toHaveProperty("office_style");
+    }
+  });
+
+  test("a later write of another field keeps the check result", () => {
     const later = showAgentTab(
       openView(restoreWindowState(stored, PROJECTS, AGENTS), "tasks"),
       "details",
     );
     expect(toLastView(later, null)).toMatchObject({
       agent_tab: "details",
-      office_style: "flat",
       scene_check: stored.scene_check,
     });
   });
@@ -254,7 +269,6 @@ describe("window state and the last view", () => {
       terminal_open: false,
       view: "organization",
       agent_tab: "details",
-      office_style: "isometric",
       scene_check: null,
     });
   });

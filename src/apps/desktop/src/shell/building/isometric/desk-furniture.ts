@@ -141,13 +141,19 @@ function laptopOn(deskBox: Extent, laptop: LaptopState): SceneBox[] {
   return parts;
 }
 
-/** A desk in `deskBox`, with a laptop in `laptop`'s state, or none at an empty desk. */
+/**
+ * A desk in `deskBox`, with a laptop in `laptop`'s state and the boxes of its
+ * props on it, or none of them at an empty desk (0064/OD-10).
+ */
 export function deskFurniture(
   deskBox: Extent,
   laptop: LaptopState | null,
+  propBoxes: readonly SceneBox[] = [],
 ): SceneBox[] {
   const body = deskBody(deskBox);
-  return laptop === null ? body : [...body, ...laptopOn(deskBox, laptop)];
+  return laptop === null
+    ? body
+    : [...body, ...laptopOn(deskBox, laptop), ...propBoxes];
 }
 
 /**

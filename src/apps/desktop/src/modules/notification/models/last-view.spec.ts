@@ -15,7 +15,6 @@ describe("last view parse", () => {
       terminal_open: true,
       view: "office",
       agent_tab: "terminal",
-      office_style: "isometric",
       scene_check: null,
     });
     expect(
@@ -28,7 +27,6 @@ describe("last view parse", () => {
       terminal_open: false,
       view: "office",
       agent_tab: "terminal",
-      office_style: "isometric",
       scene_check: null,
     });
   });
@@ -88,7 +86,7 @@ describe("last view parse", () => {
   });
 });
 
-describe("office style and scene check (0051)", () => {
+describe("scene check (0051) and the dropped style (0070)", () => {
   const stored = (extra: Record<string, unknown>) =>
     parseLastView(
       JSON.stringify({
@@ -100,14 +98,15 @@ describe("office style and scene check (0051)", () => {
     );
   const AVAILABLE = { result: "available", reason: null, app_version: "1.2.3" };
 
-  test("each style parses, and a missing or unknown style means Isometric", () => {
-    expect(stored({ office_style: "flat" })?.office_style).toBe("flat");
-    expect(stored({ office_style: "isometric" })?.office_style).toBe(
-      "isometric",
-    );
-    expect(stored({ office_style: "3d" })?.office_style).toBe("isometric");
-    expect(stored({ office_style: 1 })?.office_style).toBe("isometric");
-    expect(stored({})?.office_style).toBe("isometric");
+  test("a style that an earlier version stored is ignored, whatever its value (0070/FR-001)", () => {
+    const withoutStyle = stored({ scene_check: AVAILABLE });
+    expect(withoutStyle).not.toBeNull();
+    expect(withoutStyle).not.toHaveProperty("office_style");
+    for (const legacy of ["flat", "isometric", "3d", 1, {}, null]) {
+      expect(stored({ office_style: legacy, scene_check: AVAILABLE })).toEqual(
+        withoutStyle,
+      );
+    }
   });
 
   test("a well-formed check result parses", () => {
@@ -162,7 +161,6 @@ describe("office style and scene check (0051)", () => {
       terminal_open: true,
       view: "agents",
       agent_tab: "settings",
-      office_style: "isometric",
       scene_check: {
         result: "unavailable",
         reason: "cannot_start",
@@ -186,7 +184,6 @@ describe("last view resolve", () => {
         terminal_open: true,
         view: "organization",
         agent_tab: "terminal",
-        office_style: "isometric",
         scene_check: null,
       },
       PROJECTS,
@@ -204,7 +201,6 @@ describe("last view resolve", () => {
         terminal_open: false,
         view: "organization",
         agent_tab: "terminal",
-        office_style: "isometric",
         scene_check: null,
       },
       PROJECTS,
@@ -222,7 +218,6 @@ describe("last view resolve", () => {
         terminal_open: true,
         view: "organization",
         agent_tab: "terminal",
-        office_style: "isometric",
         scene_check: null,
       },
       PROJECTS,
@@ -240,7 +235,6 @@ describe("last view resolve", () => {
         terminal_open: false,
         view: "organization",
         agent_tab: "terminal",
-        office_style: "isometric",
         scene_check: null,
       },
       PROJECTS,

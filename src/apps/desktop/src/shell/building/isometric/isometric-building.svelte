@@ -418,6 +418,7 @@
           sceneArt={{
             width: placedDesk.artBox.width,
             height: placedDesk.artBox.height,
+            propsKey: placedDesk.propsKey,
           }}
         />
       </div>

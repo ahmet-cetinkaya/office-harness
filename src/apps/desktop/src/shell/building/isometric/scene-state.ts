@@ -25,7 +25,8 @@ export type SceneEvent =
   | "start-failed"
   | "draw-failed"
   | "context-lost"
-  | "try-again";
+  | "try-again"
+  | "preparing-timed-out";
 
 /** What the scene itself reports when it stops drawing. */
 export type SceneFailure = Extract<
@@ -97,5 +98,74 @@ export function nextSceneState(
         : { state: unavailable("lost"), outcome: null };
     case "context-lost":
       return { state: unavailable("lost"), outcome: null };
+    // The limit ends only a check that still runs (0070/FR-005).
+    case "preparing-timed-out":
+      return isChecking
+        ? stored(unavailable("cannot_start"), "cannot_start")
+        : unchanged;
   }
+}
+
+/** What the Office view shows in place of the building (0070/D1). */
+export type OfficeShow = "preparing" | "scene" | "fallback";
+
+/**
+ * The one rule for what the Office view shows: the Flat building only in the
+ * fallback, which always holds its notice (0070/FR-004), and the Preparing
+ * state until the last view and the app version are read and the check ends
+ * (0070/FR-005). An unknown version (`""`) counts as read (0051/FR-006).
+ * The limit of the Preparing state can end it before the last view or the
+ * version is read, so an Unavailable state shows the fallback first (D5).
+ */
+export function officeShowOf({
+  isLastViewRestored,
+  appVersion,
+  sceneState,
+}: {
+  isLastViewRestored: boolean;
+  appVersion: string | null;
+  sceneState: SceneState | null;
+}): OfficeShow {
+  if (sceneState?.kind === "unavailable") return "fallback";
+  const isReady =
+    isLastViewRestored && appVersion !== null && sceneState !== null;
+  return isReady && sceneState.kind === "available" ? "scene" : "preparing";
+}
+
+/** The notice of each reason: what happened, the fallback, and one next step (0070/FR-002). */
+export const SCENE_NOTICES: Record<UnavailableReason, string> = {
+  cannot_start:
+    "The 3D office cannot start on this computer. The flat office shows instead. Select Try again to check again.",
+  too_slow:
+    "This computer draws the 3D office too slowly. The flat office shows instead. Close other busy apps, then select Try again.",
+  lost: "The 3D office stopped drawing. The flat office shows instead. Select Try again to start it again.",
+};
+
+/** The text in place of the building while the scene prepares (0070/FR-005). */
+export const PREPARING_TEXT = "Preparing the 3D office.";
+
+/** How long the Preparing state may show before the scene counts as not able to start (0070/FR-005). */
+export const PREPARING_LIMIT_MS = 10_000;
+
+/** Where the speed check stands: its scene loads, or it draws its frames. */
+export type CheckStage = "loading" | "checking";
+
+/**
+ * The step that was still waiting when the Preparing state reached its limit,
+ * for the log, so a slow read or load can be told apart from a scene that
+ * failed (0070/D5, review N2). A check that has not reported a stage yet is
+ * still loading its scene.
+ */
+export function preparingCauseOf({
+  isLastViewRestored,
+  appVersion,
+  checkStage,
+}: {
+  isLastViewRestored: boolean;
+  appVersion: string | null;
+  checkStage: CheckStage | null;
+}): string {
+  if (!isLastViewRestored) return "the stored last view";
+  if (appVersion === null) return "the app version";
+  return checkStage === "checking" ? "the speed check" : "the scene load";
 }

@@ -16,7 +16,7 @@
     type CheckDisplay,
     type CheckedScene,
   } from "./scene-check";
-  import type { CheckReport } from "./scene-state";
+  import type { CheckReport, CheckStage } from "./scene-state";
 
   interface Props {
     layout: IsometricLayout;
@@ -24,9 +24,26 @@
     height: number;
     /** How the check ended; nothing is reported when it was stopped. */
     onresult: (report: CheckReport, error?: unknown) => void;
+    /** Where the check stands, for the log of the Preparing limit (0070/D5). */
+    onstage: (stage: CheckStage) => void;
   }
 
-  let { layout, width, height, onresult }: Props = $props();
+  let { layout, width, height, onresult, onstage }: Props = $props();
+
+  /** A check that tests hold for a set time and then end with a set report. */
+  interface HeldCheck {
+    holdMs: number;
+    report: Extract<
+      CheckReport,
+      "check-passed" | "check-too-slow" | "start-failed"
+    >;
+  }
+
+  // Tests set this window global before the page loads to hold the check and
+  // end it with a given report, without the real scene (0070/D6, 0051/A12);
+  // nothing in the app writes it.
+  const heldCheck = (window as Window & { __OFFICE_SCENE_CHECK__?: HeldCheck })
+    .__OFFICE_SCENE_CHECK__;
 
   let canvas = $state<HTMLCanvasElement | null>(null);
   // A hidden page shows no frames, so the check stops and starts again once
@@ -63,8 +80,17 @@
   }
 
   $effect(() => {
+    if (canvas === null || heldCheck === undefined) return;
+    const held = heldCheck;
+    untrack(() => onstage("checking"));
+    const timer = window.setTimeout(() => onresult(held.report), held.holdMs);
+    return () => window.clearTimeout(timer);
+  });
+
+  $effect(() => {
     const target = canvas;
-    if (target === null) return;
+    if (target === null || heldCheck !== undefined) return;
+    untrack(() => onstage("loading"));
     // The check draws the building as it is when the check starts.
     const checkedLayout = untrack(() => layout);
     const size = untrack(() => ({ width, height }));
@@ -91,6 +117,7 @@
           scene.dispose();
           return;
         }
+        onstage("checking");
         try {
           scene.setContent(sceneContentOf(checkedLayout));
         } catch (error) {

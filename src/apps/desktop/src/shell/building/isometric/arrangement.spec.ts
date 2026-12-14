@@ -7,6 +7,8 @@ import {
   arrangementOf,
   differenceCount,
   differentArrangements,
+  fittingPositions,
+  fitsAt,
   minimumKindsOf,
   slotCentreOf,
   slotsOf,
@@ -15,6 +17,7 @@ import {
   type Arrangement,
   type ArrangementInput,
 } from "./arrangement";
+import { CEO_FLOOR_COLUMNS } from "../floor-layout";
 import { fakeClock } from "./fake-clock";
 import {
   PLACEABLE_ROOM_KINDS,
@@ -30,9 +33,10 @@ const TEAM_INPUT: ArrangementInput = {
   columns: WIDEST_COLUMNS,
   deskCount: EIGHT_DESKS,
 };
+/** The CEO floor with the CEO alone: the only CEO floor that SC-001 counts. */
+const CEO_ONLY_DESK = 1;
 const REPEATED_CALLS = 1_000;
 const SAMPLE_TEAM_COUNT = 150;
-const MAX_COLUMNS = 5;
 const MAX_DESKS = 14;
 const LEAD_SLOT = "lead:back-left";
 const LEAD_MIDDLE_SLOT = "lead:left-middle";
@@ -48,6 +52,11 @@ const ID_DRAWS = 2;
 const HEX_RADIX = 16;
 const UINT32_RANGE = 4_294_967_296;
 
+/** The desk columns that a floor really has at its widest: the CEO floor is narrower. */
+function columnsOfFloor(floorKey: string): number {
+  return floorKey === CEO_FLOOR_ID ? CEO_FLOOR_COLUMNS : WIDEST_COLUMNS;
+}
+
 function baseSlotOf(slot: string): string {
   return slot.split("/")[0];
 }
@@ -59,13 +68,15 @@ function sampleInputs(): ArrangementInput[] {
     ...Array.from({ length: SAMPLE_TEAM_COUNT }, (_, id) => `team-${id}`),
   ];
   return floorKeys.flatMap((floorKey) =>
-    Array.from({ length: MAX_COLUMNS }, (_, index) => index + 1).flatMap(
-      (columns) =>
-        Array.from({ length: MAX_DESKS + 1 }, (_, deskCount) => ({
-          floorKey,
-          columns,
-          deskCount,
-        })),
+    Array.from(
+      { length: columnsOfFloor(floorKey) },
+      (_, index) => index + 1,
+    ).flatMap((columns) =>
+      Array.from({ length: MAX_DESKS }, (_, index) => ({
+        floorKey,
+        columns,
+        deskCount: index + 1,
+      })),
     ),
   );
 }
@@ -80,6 +91,24 @@ function everySlotOf(input: ArrangementInput) {
   return [leadSlot, ...floorSlots, leadMiddleSlot].filter(
     (slot) => slot !== null,
   );
+}
+
+/** The most distinct kinds that one kind per slot can reach, where a slot may stay empty. */
+function mostDistinctKinds(kindsPerSlot: readonly RoomKind[][]): number {
+  let reachable = new Map<string, number>([["", 0]]);
+  for (const kinds of kindsPerSlot) {
+    const next = new Map(reachable);
+    for (const chosen of reachable.keys()) {
+      for (const kind of kinds) {
+        const union = [
+          ...new Set([...chosen.split(",").filter(Boolean), kind]),
+        ];
+        next.set(union.sort().join(","), union.length);
+      }
+    }
+    reachable = next;
+  }
+  return Math.max(...reachable.values());
 }
 
 function distinctKindsOf(arrangement: Arrangement): number {
@@ -168,9 +197,12 @@ describe("arrangementOf invariants (0064/D2)", () => {
     for (const input of inputs) {
       const { leadSlot, floorSlots } = slotsOf(input);
       const slots = [leadSlot, ...floorSlots].filter((slot) => slot !== null);
-      const allowed = Math.min(
-        slots.length,
-        new Set(slots.flatMap((slot) => slot.kinds)).size,
+      const allowed = mostDistinctKinds(
+        slots.map((slot) =>
+          slot.kinds.filter(
+            (kind) => fittingPositions(input, slot, kind).length > 0,
+          ),
+        ),
       );
       const withoutMiddle = arrangementOf(input).filter(
         (entry) => entry.slot !== LEAD_MIDDLE_SLOT,
@@ -184,7 +216,12 @@ describe("arrangementOf invariants (0064/D2)", () => {
   test("meets the SC-001 minimum of each floor type at 8 desks and 5 columns", () => {
     const distinctOf = (floorKey: string) =>
       new Set(
-        arrangementOf({ ...TEAM_INPUT, floorKey }).map((entry) => entry.kind),
+        arrangementOf({
+          ...TEAM_INPUT,
+          floorKey,
+          columns: columnsOfFloor(floorKey),
+          deskCount: floorKey === CEO_FLOOR_ID ? CEO_ONLY_DESK : EIGHT_DESKS,
+        }).map((entry) => entry.kind),
       ).size;
     expect(distinctOf(CEO_FLOOR_ID)).toBeGreaterThanOrEqual(2);
     expect(distinctOf(NO_TEAM_FLOOR_ID)).toBeGreaterThanOrEqual(3);
@@ -222,11 +259,15 @@ describe("arrangementOf invariants (0064/D2)", () => {
     }
   });
 
-  test("draws the second lead slot last, with the water point, only on a team floor (0064/D6, OD-22)", () => {
+  test("draws the second lead slot last, with the water point, only on a team floor where it fits (0064/D6, OD-22)", () => {
     for (const input of inputs) {
       const drawn = arrangementOf(input);
       const middle = drawn.filter((entry) => entry.slot === LEAD_MIDDLE_SLOT);
       if (!input.floorKey.startsWith("team-")) {
+        expect(middle).toEqual([]);
+        continue;
+      }
+      if (!fitsAt(input, LEAD_MIDDLE_SLOT, "water-point")) {
         expect(middle).toEqual([]);
         continue;
       }

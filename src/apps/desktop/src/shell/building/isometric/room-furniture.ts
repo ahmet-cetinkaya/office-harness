@@ -13,10 +13,16 @@ import type { SceneTone } from "./scene-colors";
  */
 
 /**
- * The round parts of the room props of 0064/D5: a shape of one color that the
+ * The round parts of the room props and the desk props of 0064/D5: a shape of one color that the
  * scene tints with the tone of its part, so a theme change recolors it.
  */
-export type RoundPropKind = "lamp-base" | "lamp-shade" | "water-jug";
+export type RoundPropKind =
+  | "lamp-base"
+  | "lamp-shade"
+  | "water-jug"
+  | "cup-body"
+  | "desk-lamp-shade"
+  | "plant-pot";
 
 /** A shape the scene draws from its own geometry, standing on `base`. */
 export type PropKind = "plant" | "hill" | RoundPropKind;
@@ -31,6 +37,9 @@ export const PROP_SIZES: Record<PropKind, WorldPoint> = {
   "lamp-base": { x: 14, y: 2, z: 14 },
   "lamp-shade": { x: 14, y: 14, z: 14 },
   "water-jug": { x: 16, y: 18, z: 16 },
+  "cup-body": { x: 10, y: 8.4, z: 10 },
+  "desk-lamp-shade": { x: 13, y: 5, z: 13 },
+  "plant-pot": { x: 12, y: 5, z: 12 },
 };
 
 export interface ScenePropPlacement {

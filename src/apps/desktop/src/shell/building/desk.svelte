@@ -23,7 +23,7 @@
      * In the Isometric style the scene draws the desk and its character, and
      * the desk leaves this much room for them instead of drawing its own art.
      */
-    sceneArt?: { width: number; height: number } | null;
+    sceneArt?: { width: number; height: number; propsKey: string } | null;
   }
 
   const ESCAPE = "Escape";
@@ -166,6 +166,7 @@
         style:width="{sceneArt.width}px"
         style:height="{sceneArt.height}px"
         data-scene-art
+        data-desk-props={sceneArt.propsKey}
       >
         {@render needsYouSign()}
       </span>

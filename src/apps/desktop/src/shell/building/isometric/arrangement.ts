@@ -7,6 +7,7 @@ import {
   ROOM_KINDS,
   type RoomKind,
 } from "./furniture-kinds";
+import { FIT_TABLE, FIT_TABLE_MAX_DESKS } from "./fit-table";
 import { hashText, seededPicker } from "./prop-identity";
 
 /*
@@ -44,7 +45,7 @@ export interface SlotCentre {
 /** The slot centre of a placed prop, by the slot name it stands in. */
 export type CentreOf = (slot: string) => SlotCentre;
 
-interface Slot {
+export interface Slot {
   name: string;
   /** The kinds whose footprint cap fits at every sub-position (capacity, OD-18). */
   kinds: readonly RoomKind[];
@@ -264,12 +265,60 @@ function shuffled<Item>(items: readonly Item[], next: () => number): Item[] {
   return copy;
 }
 
-/** Puts `kind` in `slot`, at a seeded sub-position when the slot has several (lever b). */
+/** The name of one sub-position of a slot: only a slot with several carries an index. */
+function spotName(slotName: string, index: number, count: number): string {
+  return count > 1 ? `${slotName}/${index}` : slotName;
+}
+
+/**
+ * The key of a spot in the fit table: the floor type, the columns, the rows
+ * (at most as many as the table was measured with), and the spot. A cell is
+ * named by its column only, because the rows are in the key (0064/T12a).
+ */
+export function fitKeyOf(input: ArrangementInput, spot: string): string {
+  const { floorKey, columns, deskCount } = input;
+  const rows = Math.min(
+    Math.ceil(deskCount / columns),
+    Math.ceil(FIT_TABLE_MAX_DESKS / columns),
+  );
+  const cell = /^cell:\d+:/.exec(spot);
+  const place = cell === null ? spot : `cell:${spot.slice(cell[0].length)}`;
+  return [floorTypeOf(floorKey), columns, rows, place].join("|");
+}
+
+/**
+ * Whether `kind` was measured to be placed, not left out, at `spot` of the
+ * floor at the widest width of its columns (0064/T12a, OD-18). A spot that the
+ * table does not list holds no kind.
+ */
+export function fitsAt(
+  input: ArrangementInput,
+  spot: string,
+  kind: RoomKind,
+): boolean {
+  return FIT_TABLE[fitKeyOf(input, spot)]?.includes(kind) ?? false;
+}
+
+/** The sub-positions of `slot` where the draw may put `kind`. */
+export function fittingPositions(
+  input: ArrangementInput,
+  slot: Slot,
+  kind: RoomKind,
+): number[] {
+  if (!slot.kinds.includes(kind)) return [];
+  const count = usableSubPositionCount(input, slot.name);
+  return Array.from({ length: count }, (_, index) => index).filter((index) =>
+    fitsAt(input, spotName(slot.name, index, count), kind),
+  );
+}
+
+/** Puts `kind` in `slot` at a seeded sub-position where it fits (lever b); leaves it out where none does. */
 function placeKind(draft: Draft, slot: Slot, kind: RoomKind): void {
-  const positionCount = usableSubPositionCount(draft.input, slot.name);
-  const index = Math.floor(draft.next() * positionCount);
-  const name = positionCount > 1 ? `${slot.name}/${index}` : slot.name;
-  draft.props.push({ kind, slot: name });
+  const positions = fittingPositions(draft.input, slot, kind);
+  if (positions.length === 0) return;
+  const index = positions[Math.floor(draft.next() * positions.length)];
+  const count = usableSubPositionCount(draft.input, slot.name);
+  draft.props.push({ kind, slot: spotName(slot.name, index, count) });
 }
 
 /** Puts each kind still missing in a seeded free slot that can hold it, up to the minimum. */
@@ -282,19 +331,24 @@ function fillMinimum(
   for (const kind of shuffled(PLACEABLE_ROOM_KINDS, draft.next)) {
     if (distinctKindCount(draft.props) >= minimum) break;
     if (draft.props.some((prop) => prop.kind === kind)) continue;
-    const at = free.findIndex((slot) => slot.kinds.includes(kind));
+    const at = free.findIndex(
+      (slot) => fittingPositions(draft.input, slot, kind).length > 0,
+    );
     if (at < 0) continue;
     placeKind(draft, free.splice(at, 1)[0], kind);
   }
   return free;
 }
 
-/** Lever a: once the minimum is met, a free slot may take a kind again. */
+/** Lever a: once the minimum is met, a free slot may take a kind that fits it again. */
 function repeatKinds(draft: Draft, freeSlots: readonly Slot[]): void {
   for (const slot of freeSlots) {
     if (draft.next() >= REPEAT_ODDS) continue;
-    const kind = slot.kinds[Math.floor(draft.next() * slot.kinds.length)];
-    placeKind(draft, slot, kind);
+    const kinds = slot.kinds.filter(
+      (kind) => fittingPositions(draft.input, slot, kind).length > 0,
+    );
+    if (kinds.length === 0) continue;
+    placeKind(draft, slot, kinds[Math.floor(draft.next() * kinds.length)]);
   }
 }
 

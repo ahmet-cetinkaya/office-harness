@@ -25,7 +25,7 @@ import {
 
 const THIRTY_AGENTS = { teamSizes: [8, 8, 8], looseAgents: 5 };
 const MIN_FOCUS_OUTLINE_PX = 2;
-/** Tab passes the style control and Next waiting, then reaches the first desk. */
+/** Tab passes Next waiting and the Try again of the fallback notice, then reaches the first desk. */
 const TABS_FROM_SEARCH_TO_DESK = 3;
 
 const focusedDeskId = (page: Page): Promise<string | null> =>
@@ -57,8 +57,9 @@ test("SC-004: the keys reach each of 30 desks, Enter opens, Space selects, and n
   await openFlatWindow(page, { agents, projects: [], hierarchy });
   await expect(allDesks(page)).toHaveCount(30);
 
-  // The style control and Next waiting follow the search in the header (0051).
-  await expect(page.getByRole("radio", { checked: true })).toBeVisible();
+  // Next waiting follows the search in the header, and the notice of the Flat
+  // fallback stands above the floors with its Try again (0070/FR-002).
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await searchField(page).focus();
   for (let stop = 0; stop < TABS_FROM_SEARCH_TO_DESK; stop += 1) {
     await page.keyboard.press("Tab");

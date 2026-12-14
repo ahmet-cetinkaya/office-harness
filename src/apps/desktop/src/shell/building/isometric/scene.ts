@@ -265,6 +265,9 @@ export function createOfficeScene(
     "lamp-base": propGeometry("lamp-base"),
     "lamp-shade": propGeometry("lamp-shade"),
     "water-jug": propGeometry("water-jug"),
+    "cup-body": propGeometry("cup-body"),
+    "desk-lamp-shade": propGeometry("desk-lamp-shade"),
+    "plant-pot": propGeometry("plant-pot"),
   };
 
   const matrix = new Matrix4();

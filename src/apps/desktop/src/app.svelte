@@ -43,7 +43,11 @@
   import Character from "./shell/assets/characters/character.svelte";
   import type { Building } from "./shell/building/building";
   import BuildingView from "./shell/building/building-view.svelte";
-  import type { SceneState } from "./shell/building/isometric/scene-state";
+  import {
+    officeShowOf,
+    PREPARING_TEXT,
+    type SceneState,
+  } from "./shell/building/isometric/scene-state";
   import { createLastViewWriter } from "./shell/last-view-writer";
   import { restoreLastView } from "./shell/restore-last-view";
   import { createShowOpenedAgent } from "./shell/show-opened-agent";
@@ -104,6 +108,13 @@
       () => (isLastViewRestored = true),
     );
   });
+  // While the Office view prepares, a Floors list row in it says so instead
+  // of moving focus to a floor that does not show yet (0070/D10).
+  const announcePreparing = $derived(
+    officeShowOf({ isLastViewRestored, appVersion, sceneState }) === "preparing"
+      ? () => announce(PREPARING_TEXT)
+      : null,
+  );
   let lastWrittenView = "";
   $effect(() => {
     if (!isConnected || !isLastViewRestored) return;
@@ -328,8 +339,6 @@
       onopen={openFrom("desk")}
       onselect={actions.select}
       onannounce={announce}
-      officeStyle={windowStore.state.officeStyle}
-      onOfficeStyle={windowStore.setOfficeStyle}
       {isLastViewRestored}
       sceneCheck={windowStore.state.sceneCheck}
       {appVersion}
@@ -409,6 +418,7 @@
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
     onannounce={announce}
+    {announcePreparing}
     bind:agentRegion
   >
     {#snippet banner()}

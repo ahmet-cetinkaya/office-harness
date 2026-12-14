@@ -7,6 +7,8 @@ import type {
   HierarchyTreeTeam,
 } from "../../src/modules/hierarchy/models/hierarchy";
 import {
+  checkedUnavailable,
+  MOCK_APP_VERSION,
   storedOfficeView,
   type MockCoreOptions,
   type OfficeSeed,
@@ -112,18 +114,25 @@ export function pushStatus(
 }
 
 /**
- * Opens the window with the Office in the Flat style, for the specs of the
- * Flat building, which keeps its behavior (0051/PB-1). A spec's own stored
- * view still wins.
+ * Opens the window with the Office in the Flat fallback, for the specs of the
+ * Flat building, which keeps its behavior (0051/PB-1): the scene is stored as
+ * not able to start on this app version, so the fallback shows at once with
+ * its notice and no check (0070/D8). A spec's own stored view still wins.
  */
 export function openFlatWindow(
   page: Page,
   office: OfficeSeed = {},
   options: Partial<MockCoreOptions> = {},
 ): Promise<void> {
+  const appVersion = options.appVersion ?? MOCK_APP_VERSION;
   return openWindow(
     page,
-    { lastView: storedOfficeView("flat"), ...office },
+    {
+      lastView: storedOfficeView(
+        checkedUnavailable("cannot_start", appVersion),
+      ),
+      ...office,
+    },
     options,
   );
 }
