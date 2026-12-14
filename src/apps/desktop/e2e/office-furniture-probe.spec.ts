@@ -473,4 +473,51 @@ test.describe("the reserved places hold the real overlay (0064/OD-16, FR-005)", 
       }
     });
   }
+
+  /**
+   * Letter spacing that pushes the text past the width of its place on any
+   * font, and that 2 lines still hold: the guard does not depend on the fonts
+   * of the machine. The button belongs to the "no-agents" note.
+   */
+  const WIDENED_NOTES: { note: FloorNote; letterSpacing: string }[] = [
+    { note: "no-agents", letterSpacing: "8px" },
+    { note: "ceo-outside-choice", letterSpacing: "4px" },
+  ];
+  const WRAPPED_MIN_HEIGHT_PX = 30;
+
+  for (const { note, letterSpacing } of WIDENED_NOTES) {
+    test(`the floor note "${note}" with widened letters wraps and stays inside the place of the floor`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({
+        width: WIDEST_WINDOW,
+        height: WINDOW_HEIGHT,
+      });
+      const { office: officeOf, search } = NOTE_CASES.find(
+        (entry) => entry.note === note,
+      )!;
+      const office = officeOf();
+      await openOffice(page, office);
+      if (search !== undefined) await searchField(page).fill(search);
+      const text = page.getByText(FLOOR_NOTE_TEXT[note]);
+      await expect(text).toBeVisible();
+      await text.evaluate((element, spacing) => {
+        element.style.letterSpacing = spacing;
+      }, letterSpacing);
+
+      const measured = await measureOverlay(page);
+      const withNote = measured.floors.find(({ note: rect }) => rect !== null)!;
+      const floor = layoutOfPage(office, measured.width, search).find(
+        ({ id }) => id === withNote.floorId,
+      )!;
+      expect((await text.boundingBox())!.height).toBeGreaterThan(
+        WRAPPED_MIN_HEIGHT_PX,
+      );
+      expectHeld(
+        placesOf(floor, "floor-note", null),
+        withNote.note!,
+        "the widened floor note with its button",
+      );
+    });
+  }
 });

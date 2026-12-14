@@ -383,18 +383,29 @@ test.describe("the arrangement stays equal across the events of SC-003", () => {
     expect(await settledTexts(page)).toEqual(first);
   });
 
-  test("SC-003: a team above deleted keeps the arrangement of the floors below", async ({
+  test("SC-003: a team deleted below keeps the arrangement of the floors that take new numbers", async ({
     page,
   }) => {
     const first = await openOffice(page, seedOf(SC003_SHAPE));
-    expect(first["team-3"]).toBeDefined();
+    const floorLabelOf = (teamId: string) =>
+      page.locator(`[data-floor="${teamId}"]`).getAttribute("aria-label");
+    expect(await floorLabelOf("team-2")).toMatch(/^Floor 2\b/);
+    expect(await floorLabelOf("team-3")).toMatch(/^Floor 3\b/);
 
-    await page.evaluate(() => window.__mockCore.deleteTeamElsewhere("team-3"));
-    await expect(page.locator('[data-floor="team-3"]')).toHaveCount(0);
+    await page.evaluate(() => window.__mockCore.deleteTeamElsewhere("team-1"));
+    await expect(page.locator('[data-floor="team-1"]')).toHaveCount(0);
+    await expect(page.locator('[data-floor="team-2"]')).toHaveAttribute(
+      "aria-label",
+      /^Floor 1\b/,
+    );
+    await expect(page.locator('[data-floor="team-3"]')).toHaveAttribute(
+      "aria-label",
+      /^Floor 2\b/,
+    );
 
     const after = await settledTexts(page);
-    expect(after["team-1"]).toBe(first["team-1"]);
     expect(after["team-2"]).toBe(first["team-2"]);
+    expect(after["team-3"]).toBe(first["team-3"]);
   });
 
   test("SC-003: a rename of a team keeps its arrangement", async ({ page }) => {

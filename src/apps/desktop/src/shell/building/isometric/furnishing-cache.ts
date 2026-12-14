@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { PlacedRoomProp } from "./prop-placement";
+import type { PlacementVerdict } from "./prop-placement";
 
 /*
  * The placed room props of the floors (0064/D8). A rebuild of the building
@@ -8,16 +8,18 @@ import type { PlacedRoomProp } from "./prop-placement";
  * finds the props of each floor here and places none again. The key of a
  * floor holds every input of the placement in terms of the floor itself and
  * never its height in the building, so a floor that only moved down or up is
- * a hit and its props take the boxes of their new frame.
+ * a hit and its props take the boxes of their new frame. A floor keeps the
+ * kind, the slot, and whether each prop is placed and shows.
  *
  * Only the entries of the last two builds stay, so the cache cannot grow
  * with the widths that a resize passes through.
  */
 
+/** Only what a hit reads: the boxes are rebuilt from the slots in the frame of the floor. */
 export interface PlacedFurniture {
-  roomProps: readonly PlacedRoomProp[];
+  roomProps: readonly PlacementVerdict[];
   /** Null where the floor has no wall board. */
-  wallBoard: PlacedRoomProp | null;
+  wallBoard: PlacementVerdict | null;
 }
 
 export interface FurnishingCacheStats {

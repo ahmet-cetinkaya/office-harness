@@ -247,9 +247,7 @@ export function slotCentreOf(columns: number, roomWidth?: number): CentreOf {
 
 interface Draft {
   next: () => number;
-  columns: number;
-  /** How many sub-positions of a slot lie inside the room. */
-  maxPositions: number;
+  input: ArrangementInput;
   props: ArrangedProp[];
 }
 
@@ -268,10 +266,7 @@ function shuffled<Item>(items: readonly Item[], next: () => number): Item[] {
 
 /** Puts `kind` in `slot`, at a seeded sub-position when the slot has several (lever b). */
 function placeKind(draft: Draft, slot: Slot, kind: RoomKind): void {
-  const positionCount = Math.min(
-    subPositionCount(draft.columns, slot.name),
-    draft.maxPositions,
-  );
+  const positionCount = usableSubPositionCount(draft.input, slot.name);
   const index = Math.floor(draft.next() * positionCount);
   const name = positionCount > 1 ? `${slot.name}/${index}` : slot.name;
   draft.props.push({ kind, slot: name });
@@ -303,15 +298,24 @@ function repeatKinds(draft: Draft, freeSlots: readonly Slot[]): void {
   }
 }
 
-export function arrangementOf(input: ArrangementInput): Arrangement {
+/** How many sub-positions of a slot the draw may use on this floor: a floor of one row is shallow. */
+export function usableSubPositionCount(
+  input: ArrangementInput,
+  baseName: string,
+): number {
   const { floorKey, columns, deskCount } = input;
   const isOneRow = deskCount <= Math.max(1, columns);
+  const limit = isOneRow
+    ? ONE_ROW_LANE_POSITIONS[floorTypeOf(floorKey)]
+    : Number.POSITIVE_INFINITY;
+  return Math.min(subPositionCount(columns, baseName), limit);
+}
+
+export function arrangementOf(input: ArrangementInput): Arrangement {
+  const { floorKey, columns, deskCount } = input;
   const draft: Draft = {
     next: seededPicker(hashText(`${floorKey}|${columns}|${deskCount}`)),
-    columns,
-    maxPositions: isOneRow
-      ? ONE_ROW_LANE_POSITIONS[floorTypeOf(floorKey)]
-      : Number.POSITIVE_INFINITY,
+    input,
     props: [],
   };
   const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(input);

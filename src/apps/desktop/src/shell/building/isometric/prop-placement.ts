@@ -49,6 +49,12 @@ export interface PlacedRoomProp extends ArrangedProp {
   isVisible: boolean;
 }
 
+/** What a cached placement keeps of a prop: whether it is placed and whether it shows (0064/D8). */
+export interface PlacementVerdict extends ArrangedProp {
+  isPlaced: boolean;
+  isVisible: boolean;
+}
+
 /** What the `data-furniture` text says for a prop that is not placed, or not visible. */
 const LEFT_OUT_MARK = "left-out";
 const HIDDEN_MARK = "hidden";
@@ -119,6 +125,9 @@ function isShown(
   obstacles: PropObstacles,
 ): boolean {
   const depth = frame.depthOf(box);
+  // Nearer is the depth of the box centre. A short box in front of a tall one
+  // can count as behind it, so the rule is approximate; the sweeps of the
+  // visibility checks use the same rule, so they measure what the app does.
   const isNearer = (other: WorldBox) =>
     other !== box && frame.depthOf(other) > depth;
   const covers = [
@@ -151,6 +160,15 @@ export function placeRoomProps(
   }));
 }
 
+export function verdictOf({
+  kind,
+  slot,
+  box,
+  isVisible,
+}: PlacedRoomProp): PlacementVerdict {
+  return { kind, slot, isPlaced: box !== null, isVisible };
+}
+
 /**
  * The props of an earlier placement with their boxes in `frame` again. Whether
  * a prop is placed and shows depends on the shape of its floor and not on the
@@ -158,12 +176,14 @@ export function placeRoomProps(
  * verdicts and takes the boxes of its own frame (0064/D8).
  */
 export function relocatedRoomProps(
-  props: readonly PlacedRoomProp[],
+  verdicts: readonly PlacementVerdict[],
   frame: PlacementFrame,
 ): PlacedRoomProp[] {
-  return props.map((prop) => ({
-    ...prop,
-    box: prop.box === null ? null : footprintBoxAt(prop, frame),
+  return verdicts.map(({ kind, slot, isPlaced, isVisible }) => ({
+    kind,
+    slot,
+    box: isPlaced ? footprintBoxAt({ kind, slot }, frame) : null,
+    isVisible,
   }));
 }
 

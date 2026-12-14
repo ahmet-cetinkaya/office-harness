@@ -1146,24 +1146,46 @@ describe("the placement cache of the room props (0064/D8)", () => {
     expect(second).toEqual(first);
   });
 
-  test("a floor that only moves down keeps its props, shifted, equal to a build with no cache", () => {
-    const small = officeOf(SEED);
-    const [, above, below] = layoutOf(small).floors;
-    const grown = officeOf({
-      ...SEED,
-      teams: SEED.teams!.map((team) =>
-        team.id === above.floor.id ? { ...team, size: 20 } : team,
-      ),
+  const MOVE_SEEDS: OfficeSeed[] = [
+    SEED,
+    {
+      teams: [
+        { id: "gamma", size: 3 },
+        { id: "delta", size: 14 },
+        { id: "epsilon", size: 6 },
+      ],
+      hasCeo: true,
+    },
+    {
+      teams: [
+        { id: "zeta", size: 5 },
+        { id: "eta", size: 2 },
+      ],
+      hasCeo: true,
+      looseAgents: 1,
+    },
+  ];
+
+  for (const [index, seed] of MOVE_SEEDS.entries()) {
+    test(`a floor that only moves down keeps its props, shifted, equal to a build with no cache (office ${index + 1})`, () => {
+      const small = officeOf(seed);
+      const [, above, below] = layoutOf(small).floors;
+      const grown = officeOf({
+        ...seed,
+        teams: seed.teams!.map((team) =>
+          team.id === above.floor.id ? { ...team, size: 20 } : team,
+        ),
+      });
+      const missesBefore = misses();
+      const hitsBefore = hits();
+      const moved = layoutOf(grown);
+      expect(floorOf(moved, below.floor.id).top).toBeGreaterThan(below.top);
+      // Only the grown floor is placed again; the others are hits at a new height.
+      expect(misses() - missesBefore).toBe(1);
+      expect(hits() - hitsBefore).toBe(moved.floors.length - 1);
+      expect(moved).toEqual(uncachedLayoutOf(grown));
     });
-    const missesBefore = misses();
-    const hitsBefore = hits();
-    const moved = layoutOf(grown);
-    expect(floorOf(moved, below.floor.id).top).toBeGreaterThan(below.top);
-    // Only the grown floor is placed again; the others are hits at a new height.
-    expect(misses() - missesBefore).toBe(1);
-    expect(hits() - hitsBefore).toBe(moved.floors.length - 1);
-    expect(moved).toEqual(uncachedLayoutOf(grown));
-  });
+  }
 
   test("a different width across a column step is placed again and equals a build with no cache", () => {
     const building = officeOf(SEED);
@@ -1196,14 +1218,23 @@ describe("the placement cache of the room props (0064/D8)", () => {
     }
   });
 
-  test("the state of a laptop is placed again and equals a build with no cache", () => {
+  test("a status change that changes the laptop leaves every prop and board as they were, and every floor is a hit (0051/FR-008)", () => {
     const building = officeOf(SEED);
-    layoutOf(building);
-    const missesBefore = misses();
+    const before = uncachedLayoutOf(building);
+    const hitsBefore = hits();
     const exited = withStatus(building, "exited");
-    const cached = layoutOf(exited);
-    expect(misses() - missesBefore).toBeGreaterThan(0);
-    expect(cached).toEqual(uncachedLayoutOf(exited));
+    const after = layoutOf(exited);
+    expect(after.boxes).not.toEqual(before.boxes);
+    expect(hits() - hitsBefore).toBe(after.floors.length);
+    expect(after.floors.map(({ roomProps }) => roomProps)).toEqual(
+      before.floors.map(({ roomProps }) => roomProps),
+    );
+    expect(after.floors.map(({ wallBoard }) => wallBoard)).toEqual(
+      before.floors.map(({ wallBoard }) => wallBoard),
+    );
+    expect(after.floors.map(({ roomProps }) => roomProps)).toEqual(
+      uncachedLayoutOf(exited).floors.map(({ roomProps }) => roomProps),
+    );
   });
 
   test("a team name changes no place, so every floor is a hit equal to a build with no cache", () => {
@@ -1218,9 +1249,7 @@ describe("the placement cache of the room props (0064/D8)", () => {
     });
     const cached = layoutOf(renamed);
     expect(hits() - hitsBefore).toBe(cached.floors.length);
-    expect(cached.floors.map(({ roomProps }) => roomProps)).toEqual(
-      uncachedLayoutOf(renamed).floors.map(({ roomProps }) => roomProps),
-    );
+    expect(cached.floors).toEqual(uncachedLayoutOf(renamed).floors);
   });
 
   test("holds only the floors of the last build", () => {

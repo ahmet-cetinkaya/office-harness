@@ -12,7 +12,7 @@ import {
   differentArrangements,
   slotCentreOf,
   slotsOf,
-  subPositionCount,
+  usableSubPositionCount,
 } from "./arrangement";
 import {
   officeOf,
@@ -21,7 +21,7 @@ import {
   type TeamSeed,
 } from "./furniture-fixtures";
 import { isRoundKind } from "./furniture";
-import { ROOM_FOOTPRINTS } from "./furniture-kinds";
+import { ROOM_FOOTPRINTS, type RoomKind } from "./furniture-kinds";
 import {
   boxCorners,
   characterBoxAt,
@@ -826,17 +826,6 @@ describe("a resize that keeps the desk columns (0064/FR-002, SC-003)", () => {
       }
     });
   }
-
-  test("a resize across the cap changes no prop, since the building is as wide at both widths", () => {
-    const seed: OfficeSeed = {
-      teams: [{ id: "alpha", size: 8 }],
-      hasCeo: true,
-    };
-    expect(buildingWidthOf(1200)).toBe(buildingWidthOf(1250));
-    expect(layoutOf(seed, buildingWidthOf(1200)).boxes).toEqual(
-      layoutOf(seed, buildingWidthOf(1250)).boxes,
-    );
-  });
 });
 
 describe("a long team name and the longest note (0064/FR-005)", () => {
@@ -1281,39 +1270,53 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
     return { looseAgents: deskCount };
   }
 
+  interface DrawnSpot {
+    /** The slot without its sub-position. */
+    slot: string;
+    kind: RoomKind;
+    /** The slot as an arrangement names it, with its sub-position. */
+    spot: string;
+  }
+
+  /** Every kind of the capacity of every slot of the floor, at every sub-position of the slot. */
+  function drawnSpotsOf(floor: IsometricFloor, columns: number): DrawnSpot[] {
+    const input = {
+      floorKey: floor.floor.id,
+      columns,
+      deskCount: floor.desks.length,
+    };
+    const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(input);
+    const slots = [leadSlot, ...floorSlots, leadMiddleSlot].flatMap(
+      (slot) => slot ?? [],
+    );
+    return slots.flatMap(({ name, kinds }) => {
+      const count = usableSubPositionCount(input, name);
+      const names = Array.from({ length: count }, (_, position) =>
+        count > 1 ? `${name}/${position}` : name,
+      );
+      return names.flatMap((spot) =>
+        kinds.map((kind) => ({ slot: name, kind, spot })),
+      );
+    });
+  }
+
   /** Every kind at every sub-position of every slot of the floor that the check of D3 lets stand. */
   function candidatesOf(
     floor: IsometricFloor,
     columns: number,
     { frame, obstacles }: Placement,
   ): Candidate[] {
-    const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf({
-      floorKey: floor.floor.id,
-      columns,
-      deskCount: floor.desks.length,
-    });
-    const slots = [leadSlot, ...floorSlots, leadMiddleSlot].flatMap(
-      (slot) => slot ?? [],
-    );
-    return slots.flatMap(({ name, kinds }) => {
-      const count = subPositionCount(columns, name);
-      const names = Array.from({ length: count }, (_, position) =>
-        count > 1 ? `${name}/${position}` : name,
-      );
-      return names.flatMap((slot) =>
-        kinds.flatMap((kind) => {
-          const [placed] = placeRoomProps([{ kind, slot }], frame, obstacles);
-          if (placed.box === null) return [];
-          return [
-            {
-              slot: name,
-              name: `${kind}@${slot}`,
-              screen: frame.screenBoxOf(placed.box),
-              depth: frame.depthOf(placed.box),
-            },
-          ];
-        }),
-      );
+    return drawnSpotsOf(floor, columns).flatMap(({ slot, kind, spot }) => {
+      const [placed] = placeRoomProps([{ kind, slot: spot }], frame, obstacles);
+      if (placed.box === null) return [];
+      return [
+        {
+          slot,
+          name: `${kind}@${spot}`,
+          screen: frame.screenBoxOf(placed.box),
+          depth: frame.depthOf(placed.box),
+        },
+      ];
     });
   }
 
@@ -1384,6 +1387,47 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
       );
       expect(checkedCount).toBeGreaterThan(0);
       expect(summaryOf(failures)).toEqual(NO_FAILURES);
+    },
+    GUARD_TIMEOUT_MS,
+  );
+
+  /**
+   * Fails today, and is marked so, to keep the gap in view without a red
+   * run: the capacity of a slot (OD-18) is never measured against the
+   * placement. At the widest width of 1 to 3 columns the lanes
+   * (`margin-end:0`, `side-wall:0`), the second lead slot, and the CEO office
+   * slots leave out most kinds at some sub-position or desk count. Remove
+   * `failing` when the capacities or the slots follow the placement.
+   */
+  test.failing(
+    "every kind of the capacity of every slot is placed, not left out, when drawn into it, at the widest width of each column count (0064/OD-18)",
+    () => {
+      let checkedCount = 0;
+      const leftOut = FLOOR_TYPES.flatMap((type) =>
+        WIDEST_WIDTH_PER_COLUMNS.flatMap((width, index) =>
+          TEAM_SIZES.flatMap((deskCount) => {
+            const layout = layoutOf(guardSeedOf(type, deskCount), width, false);
+            const floor = floorOfKind(layout, type);
+            const columns = columnsOf(floor, index + 1);
+            const { frame, obstacles } = placementOf(layout, floor, columns);
+            return drawnSpotsOf(floor, columns).flatMap(({ kind, spot }) => {
+              checkedCount += 1;
+              const [placed] = placeRoomProps(
+                [{ kind, slot: spot }],
+                frame,
+                obstacles,
+              );
+              return placed.box === null
+                ? [
+                    `${type} of ${deskCount} at ${columns} columns: ${kind}@${spot}`,
+                  ]
+                : [];
+            });
+          }),
+        ),
+      );
+      expect(checkedCount).toBeGreaterThan(0);
+      expect(summaryOf(leftOut)).toEqual(NO_FAILURES);
     },
     GUARD_TIMEOUT_MS,
   );

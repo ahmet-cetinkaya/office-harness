@@ -35,8 +35,10 @@ import {
   placeWallBoard,
   relocatedRoomProps,
   roomPropPlacesOf,
+  verdictOf,
   type PlacedRoomProp,
   type PlacementFrame,
+  type PlacementVerdict,
   type PropObstacles,
 } from "./prop-placement";
 import {
@@ -883,11 +885,18 @@ function laptopOf(desk: Desk | null): LaptopState | null {
   return desk === null ? null : lookOf(desk.agent.status).laptop;
 }
 
+/**
+ * The laptop that placement assumes on an occupied desk: the largest state
+ * (lit, with its glow), so no prop changes with an agent's status (0064/D3,
+ * 0051/FR-008).
+ */
+const LARGEST_LAPTOP: LaptopState = "lit";
+
 function deskBoxes(
   x: number,
   floorY: number,
   deskFront: number,
-  desk: Desk | null,
+  laptop: LaptopState | null,
 ): SceneBox[] {
   const deskBox = deskBoxAt(x, floorY, deskFront);
   const shadowWidth = DESK_SIZE.width + 2 * SHADOW_OVERHANG;
@@ -902,7 +911,6 @@ function deskBoxes(
     size: { x: shadowWidth, y: SHADOW_THICKNESS, z: shadowDepth },
   };
   const home = homeAt(x, floorY, deskFront);
-  const laptop = laptopOf(desk);
   return [
     shadow,
     ...deskFurniture(deskBox, laptop),
@@ -959,14 +967,23 @@ const SELECTED_MARK_SIZE_PX = 12;
 /** The focus mark of `app.css`: 2 px wide, set off by 2 px. */
 export const FOCUS_MARK_WIDTH_PX = 2;
 export const FOCUS_MARK_OFFSET_PX = 2;
-/** `NOTE_INSET` of the building view: from the back wall's left end and from the ground. */
-const NOTE_INSET_PX = 12;
+/** The note's distance from the back wall's left end and from the ground. */
+export const NOTE_INSET_PX = 12;
 /**
- * The longest note text, which says that the CEO is outside the project
- * choice (318.4 px measured), and the height of one line of it (20.1 px).
+ * The width the note may take, which the building view sets as its maximum
+ * width. The longest note text, which says that the CEO is outside the
+ * project choice, is 318.4 px wide on the font measured here, and a text
+ * wider than this wraps.
  */
-const NOTE_LONGEST_WIDTH_PX = 320;
+export const NOTE_LONGEST_WIDTH_PX = 320;
+/** The height of one line of the note (20.1 px measured). */
 const NOTE_TEXT_HEIGHT_PX = 21;
+/**
+ * The lines the place of the note holds. The note wraps at its maximum
+ * width, and 2 lines hold the longest text on a font up to about twice as
+ * wide as the one measured.
+ */
+const NOTE_MAX_LINES = 2;
 /** The New agent button under the note, and the gap before it. */
 const NOTE_BUTTON_HEIGHT_PX = 24;
 const NOTE_BUTTON_GAP_PX = 8;
@@ -1111,13 +1128,16 @@ function floorSignBoxOf(sign: FloorSign, floorTop: number): ScreenBox {
   };
 }
 
-/** The note at its longest text, with the button that only one note has. */
+/** The note at its longest text, wrapped to `NOTE_MAX_LINES`, with the button that only one note has. */
 function floorNoteBoxOf(groundTop: number, backLeft: number): ScreenBox {
   return {
     left: backLeft + NOTE_INSET_PX,
     top: groundTop + NOTE_INSET_PX,
     width: NOTE_LONGEST_WIDTH_PX,
-    height: NOTE_TEXT_HEIGHT_PX + NOTE_BUTTON_GAP_PX + NOTE_BUTTON_HEIGHT_PX,
+    height:
+      NOTE_MAX_LINES * NOTE_TEXT_HEIGHT_PX +
+      NOTE_BUTTON_GAP_PX +
+      NOTE_BUTTON_HEIGHT_PX,
   };
 }
 
@@ -1183,7 +1203,8 @@ function isWallPiece({ tone, center, size }: SceneBox): boolean {
   );
 }
 
-/** What the key of a floor holds for a desk slot with no desk. */
+/** What the key of a floor holds for a desk slot with an agent, and for one with none. */
+const OCCUPIED_DESK_KEY = "agent";
 const EMPTY_DESK_KEY = "empty";
 
 /** The desks that a floor draws: its office desk, if any, and its member desks, empty or not (0064/OD-10). */
@@ -1279,17 +1300,17 @@ function wallBoardOf(
  * and never of its height in the building (0064/D8): the floor id, which
  * seeds its arrangement, and its kind; its plan (widths, columns, and the
  * lengths of the rows, which give the desk count and the depth) and its left
- * edge, which the perspective of the floor is aimed from; and the laptop of
- * each desk slot in placing order, since a laptop changes the shape of a
- * desk and an empty slot holds no character. A name, a status word, or a
- * note changes no place, since a reserved place has the size of the longest
- * text it can hold.
+ * edge, which the perspective of the floor is aimed from; and whether each
+ * desk slot holds an agent, in placing order, since an occupied desk has a
+ * laptop and a character and an empty one has neither. A name, a status, or
+ * a note changes no place, since a reserved place has the size of the
+ * longest text it can hold and placement assumes the largest laptop.
  */
 function furnitureKeyOf(
   floor: Floor,
   plan: FloorPlan,
   left: number,
-  laptops: readonly string[],
+  occupancy: readonly string[],
 ): string {
   const { memberRows, ...shape } = plan;
   return JSON.stringify([
@@ -1298,43 +1319,56 @@ function furnitureKeyOf(
     shape,
     left,
     memberRows.map((row) => row.length),
-    laptops,
+    occupancy,
   ]);
 }
 
 /** The wall board of an earlier placement, in `secondStrip` of this floor. */
 function relocatedWallBoard(
-  board: PlacedRoomProp | null,
+  board: PlacementVerdict | null,
   secondStrip: SecondStrip | null,
 ): PlacedRoomProp | null {
   if (board === null || secondStrip === null) return null;
-  return { ...board, box: board.box === null ? null : secondStrip.board };
+  const { kind, slot, isPlaced, isVisible } = board;
+  return { kind, slot, box: isPlaced ? secondStrip.board : null, isVisible };
 }
 
 /**
  * The boxes and the shapes of a floor with its room props and wall board,
  * which it places and records on `floor` (0064/D2, D12). A board that shows
  * takes the place of the boxes of the second window strip; no other box
- * changes. The placement is kept under `key` (0064/D8).
+ * changes. `placementBoxes` are the boxes that placement judges against, with
+ * the largest laptop on each occupied desk, and `boxes` are the boxes that
+ * are drawn. The placement is kept under `key` (0064/D8).
  */
 function furnishFloor(
   floor: IsometricFloor,
   plan: FloorPlan,
   room: RoomFrame,
   boxes: readonly SceneBox[],
+  placementBoxes: readonly SceneBox[],
   instanced: readonly ScenePropPlacement[],
   secondStrip: SecondStrip | null,
   key: string,
 ): Furnishing {
   const frame = placementFrameOf(room, plan.columns, floor.view);
   const placed = furnitureFor(key, () => {
-    const roomProps = roomPropsOf(floor, plan, frame, boxes, instanced);
+    const roomProps = roomPropsOf(
+      floor,
+      plan,
+      frame,
+      placementBoxes,
+      instanced,
+    );
     floor.roomProps = roomProps;
     const wallBoard =
       secondStrip === null
         ? null
-        : wallBoardOf(floor, frame, boxes, instanced, secondStrip);
-    return { roomProps, wallBoard };
+        : wallBoardOf(floor, frame, placementBoxes, instanced, secondStrip);
+    return {
+      roomProps: roomProps.map(verdictOf),
+      wallBoard: wallBoard === null ? null : verdictOf(wallBoard),
+    };
   });
   floor.roomProps = relocatedRoomProps(placed.roomProps, frame);
   floor.wallBoard = relocatedWallBoard(placed.wallBoard, secondStrip);
@@ -1390,18 +1424,23 @@ function placeFloor(
   const wall = wallFurnishing(room, choice, leadRoom);
   const ground = floorFurnishing(room, memberAreaOf(plan, gridLeft, leadRoom));
   const desks: IsometricDesk[] = [];
-  const boxes = [
+  const roomBoxes = [
     ...shellBoxes(room),
     ...wall.boxes,
     ...ground.boxes,
     ...officeBoxes(plan, room, gridLeft, leadRoom),
   ];
+  const boxes = [...roomBoxes];
 
-  const laptops: string[] = [];
+  const occupancy: string[] = [];
+  const placementDeskBoxes: SceneBox[] = [];
   const placeDesk = (desk: Desk | null, x: number, row: number) => {
-    laptops.push(laptopOf(desk) ?? EMPTY_DESK_KEY);
+    occupancy.push(desk === null ? EMPTY_DESK_KEY : OCCUPIED_DESK_KEY);
     const deskFront = deskFrontOf(row);
-    boxes.push(...deskBoxes(x, floorY, deskFront, desk));
+    boxes.push(...deskBoxes(x, floorY, deskFront, laptopOf(desk)));
+    placementDeskBoxes.push(
+      ...deskBoxes(x, floorY, deskFront, desk === null ? null : LARGEST_LAPTOP),
+    );
     if (desk === null) return;
     desks.push({
       desk,
@@ -1463,9 +1502,10 @@ function placeFloor(
         plan,
         room,
         boxes,
+        [...roomBoxes, ...placementDeskBoxes],
         instanced,
         wall.secondStrip,
-        furnitureKeyOf(floor, plan, left, laptops),
+        furnitureKeyOf(floor, plan, left, occupancy),
       )
     : { boxes, props: instanced };
   return {

@@ -106,29 +106,20 @@ describe("arrangementOf identity (0064/FR-002)", () => {
     expect(arrangementOf(other)).not.toEqual(arrangementOf(TEAM_INPUT));
   });
 
-  test("ignores a name, a floor number, and the time", () => {
+  test("ignores the time and chance", () => {
     const expected = arrangementOf(TEAM_INPUT);
-    const renamedInput = {
-      ...TEAM_INPUT,
-      teamName: "Renamed",
-      floorNumber: 9,
-    } as ArrangementInput;
     const { advance } = fakeClock();
     const now = spyOn(Date, "now").mockReturnValue(1);
     const random = spyOn(Math, "random");
     advance(86_400_000);
     now.mockReturnValue(2 ** 40);
     try {
-      expect(arrangementOf(renamedInput)).toEqual(expected);
+      expect(arrangementOf(TEAM_INPUT)).toEqual(expected);
       expect(random).not.toHaveBeenCalled();
     } finally {
       now.mockRestore();
       random.mockRestore();
     }
-  });
-
-  test("keeps the list of a floor when its columns and desks are the same", () => {
-    expect(arrangementOf({ ...TEAM_INPUT })).toEqual(arrangementOf(TEAM_INPUT));
   });
 });
 

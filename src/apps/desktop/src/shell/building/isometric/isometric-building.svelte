@@ -22,6 +22,8 @@
   import { isMoving } from "./character-pose";
   import {
     furnitureOf,
+    NOTE_INSET_PX,
+    NOTE_LONGEST_WIDTH_PX,
     sceneContentKey,
     sceneContentOf,
     type IsometricFloor,
@@ -82,7 +84,6 @@
    * (`focus-within:z-1001`) still come over the selected one.
    */
   const SELECTED_LAYER = 900;
-  const NOTE_INSET = 12;
   /** Far past the sides, so a desk card that opens past the floors stays whole. */
   const CLIP_OUTSET = "-100vmax";
   /** The attribute of the root that `followSystemTheme` sets. */
@@ -383,11 +384,12 @@
     {#if floor.note !== null}
       <div
         class="absolute flex flex-col items-start gap-2"
-        style:top="{placed.groundTop - placed.top + NOTE_INSET}px"
-        style:left="{placed.backLeft + NOTE_INSET}px"
+        style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
+        style:left="{placed.backLeft + NOTE_INSET_PX}px"
       >
         <p
           class="rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
+          style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
         >
           {floorNoteText(floor.note)}
         </p>
