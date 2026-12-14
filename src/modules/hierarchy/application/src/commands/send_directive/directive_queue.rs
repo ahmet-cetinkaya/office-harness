@@ -726,8 +726,14 @@ impl DirectiveQueue {
     pub fn take_head(&self, claimed: &WaitingDirective) -> bool {
         self.locked_reporting(|queues, messages| {
             let Queues {
-                by_target, alerted, ..
+                by_target,
+                closed,
+                alerted,
+                ..
             } = queues;
+            if *closed {
+                return false;
+            }
             let Some(queue) = by_target.get_mut(&claimed.target) else {
                 return false;
             };
@@ -793,8 +799,14 @@ impl DirectiveQueue {
     pub fn begin_steps(&self, target: AgentId, entry_id: EntryId, version: u32) -> bool {
         self.locked_reporting(|queues, messages| {
             let Queues {
-                by_target, alerted, ..
+                by_target,
+                closed,
+                alerted,
+                ..
             } = queues;
+            if *closed {
+                return false;
+            }
             let Some(head) = by_target
                 .get_mut(&target)
                 .and_then(|queue| queue.waiting.front_mut())
@@ -1087,6 +1099,12 @@ impl DirectiveQueue {
     pub fn close(&self) {
         self.locked().closed = true;
         self.work.notify_all();
+    }
+
+    /// Whether the queue is closed.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.locked().closed
     }
 
     /// The targets that have directives waiting.

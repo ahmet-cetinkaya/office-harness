@@ -463,6 +463,10 @@ impl SendDirectiveHandler {
                 .queue
                 .claim_empty(report.parent, self.clock.steady_now())
         {
+            if self.queue.is_closed() {
+                self.queue.release(report.parent);
+                return Err(HierarchyApplicationError::Refused(STOPPING.to_owned()));
+            }
             if self.targets.readiness(report.parent) == Ok(Readiness::Ready) {
                 return self.type_report_now(report);
             }
@@ -688,6 +692,10 @@ impl SendDirectiveHandler {
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
         let target = directive.target;
         if self.queue.claim_empty(target, self.clock.steady_now()) {
+            if self.queue.is_closed() {
+                self.queue.release(target);
+                return Err(self.push_refusal(target, DirectivePush::Closed));
+            }
             if self.targets.readiness(target) == Ok(Readiness::Ready) {
                 return self.type_scheduled_now(directive);
             }
@@ -1025,6 +1033,16 @@ impl SendDirectiveHandler {
         slot: Option<DirectiveSlot>,
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
         if self.queue.claim_empty(target, self.clock.steady_now()) {
+            if self.queue.is_closed() {
+                self.queue.release(target);
+                self.release_slot(slot);
+                return Err(self.journaled(
+                    sender,
+                    target,
+                    text,
+                    HierarchyApplicationError::Refused(STOPPING.to_owned()),
+                ));
+            }
             if self.targets.readiness(target) == Ok(Readiness::Ready) {
                 return self.type_accepted(sender, target, text);
             }

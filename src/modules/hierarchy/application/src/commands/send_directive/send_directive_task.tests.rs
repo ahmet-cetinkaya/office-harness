@@ -842,7 +842,7 @@ fn a_failed_typing_mark_clearing_at_the_stop_leaves_the_entry_marked_for_the_nex
 }
 
 #[test]
-fn after_a_stop_the_first_step_sets_typing_begun_again() {
+fn after_a_stop_the_closed_queue_begins_no_step_and_keeps_typing_begun_clear() {
     let family = family();
     let (harness, _registry, _opener) = with_opener(
         ready_harness(&family),
@@ -855,13 +855,13 @@ fn after_a_stop_the_first_step_sets_typing_begun_again() {
     assert!(!entry.typing_begun);
 
     assert!(
-        harness
+        !harness
             .handler
             .queue
             .begin_steps(family.member, entry.entry_id, entry.version)
     );
 
-    assert!(harness.handler.queue.entries(family.member)[0].typing_begun);
+    assert!(!harness.handler.queue.entries(family.member)[0].typing_begun);
 }
 
 #[test]

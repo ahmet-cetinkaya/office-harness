@@ -235,6 +235,19 @@ fn a_closed_queue_claims_no_expired_entry_and_removes_no_row() {
 }
 
 #[test]
+fn a_closed_queue_refuses_take_head_and_begin_steps() {
+    let queue = new_queue();
+    queue.push(waiting("task", at(Duration::ZERO)));
+    let claimed = queue
+        .claim_head(target(), at(Duration::ZERO))
+        .head
+        .expect("head claimed");
+    queue.close();
+    assert!(!queue.take_head(&claimed));
+    assert!(!queue.begin_steps(target(), claimed.entry_id, claimed.version));
+}
+
+#[test]
 fn a_second_report_of_a_sender_replaces_its_waiting_one_in_place_with_its_own_time() {
     let queue = new_queue();
     queue.push(waiting("directive", at(Duration::ZERO)));
