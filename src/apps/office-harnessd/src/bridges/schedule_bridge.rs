@@ -615,13 +615,11 @@ fn notifies(result: RunResult, reason: Option<&str>) -> bool {
 }
 
 /// True while the schedule is off for a reason that only the person clears
-/// and that a lost target must not replace. `Imported` is the exception: the
-/// lost target is the more useful reason, and keeping `imported` would let the
-/// schedule be switched on again without an edit.
+/// and that a lost target must not replace. `Imported` stays too, so an agent
+/// cannot edit in a new target and switch the schedule on; the person's switch
+/// on checks the target again.
 fn keeps_reason_when_target_is_lost(schedule: &Schedule) -> bool {
-    schedule
-        .off_reason
-        .is_some_and(|reason| reason.is_office_off() && reason != OffReason::Imported)
+    schedule.off_reason.is_some_and(OffReason::is_office_off)
 }
 
 /// The agent that a schedule follows, with the reason that its removal

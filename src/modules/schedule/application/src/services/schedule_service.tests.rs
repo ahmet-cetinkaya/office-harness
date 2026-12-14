@@ -1397,6 +1397,29 @@ fn the_person_switches_on_an_imported_schedule_without_an_edit_and_the_reason_cl
     assert_eq!(on.off_reason, None);
 }
 
+/// An imported schedule keeps its reason when its target is deleted, so the
+/// person's switch on checks the target and names the loss (0061).
+#[test]
+fn the_person_switch_on_of_an_imported_schedule_whose_target_is_gone_is_refused() {
+    let fixture = fixture();
+    let saved = made_by_person(&fixture, "One", true);
+    let lost = Schedule {
+        target: Target::Agent(AgentId::generate()),
+        ..saved
+    };
+    switched_off_by_the_office(&fixture, &lost, OffReason::Imported);
+
+    assert_eq!(
+        fixture
+            .service
+            .switch(&Actor::Person, None, lost.id, true)
+            .map(|_| ()),
+        Err(ScheduleApplicationError::SwitchRefused(
+            SwitchRefusal::TargetDeleted
+        ))
+    );
+}
+
 #[test]
 fn an_imported_once_schedule_whose_time_passed_is_refused_the_switch_on() {
     let fixture = fixture();

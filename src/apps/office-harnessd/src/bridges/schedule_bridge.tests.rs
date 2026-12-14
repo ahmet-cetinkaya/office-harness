@@ -102,12 +102,10 @@ fn off_for(reason: Option<OffReason>) -> Schedule {
 }
 
 #[test]
-fn a_lost_target_replaces_imported_and_no_other_office_reason() {
-    assert!(!keeps_reason_when_target_is_lost(&off_for(Some(
-        OffReason::Imported
-    ))));
+fn a_lost_target_replaces_no_office_reason() {
     assert!(!keeps_reason_when_target_is_lost(&off_for(None)));
     for reason in [
+        OffReason::Imported,
         OffReason::AgentSwitchOff,
         OffReason::MakerGone,
         OffReason::SwitchedOffByPerson,
