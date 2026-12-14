@@ -99,3 +99,40 @@ export function nextSceneState(
       return { state: unavailable("lost"), outcome: null };
   }
 }
+
+/** What the Office view shows in place of the building (0070/D1). */
+export type OfficeShow = "preparing" | "scene" | "fallback";
+
+/**
+ * The one rule for what the Office view shows: the Flat building only in the
+ * fallback, which always holds its notice (0070/FR-004), and the Preparing
+ * state until the last view and the app version are read and the check ends
+ * (0070/FR-005). An unknown version (`""`) counts as read (0051/FR-006).
+ */
+export function officeShowOf({
+  isLastViewRestored,
+  appVersion,
+  sceneState,
+}: {
+  isLastViewRestored: boolean;
+  appVersion: string | null;
+  sceneState: SceneState | null;
+}): OfficeShow {
+  if (!isLastViewRestored || appVersion === null || sceneState === null) {
+    return "preparing";
+  }
+  if (sceneState.kind === "available") return "scene";
+  return sceneState.kind === "unavailable" ? "fallback" : "preparing";
+}
+
+/** The notice of each reason: what happened, the fallback, and one next step (0070/FR-002). */
+export const SCENE_NOTICES: Record<UnavailableReason, string> = {
+  cannot_start:
+    "The 3D office cannot start on this computer. The flat office shows instead. Select Try again to check again.",
+  too_slow:
+    "This computer draws the 3D office too slowly. The flat office shows instead. Close other busy apps, then select Try again.",
+  lost: "The 3D office stopped drawing. The flat office shows instead. Select Try again to start it again.",
+};
+
+/** The text in place of the building while the scene prepares (0070/FR-005). */
+export const PREPARING_TEXT = "Preparing the 3D office.";
