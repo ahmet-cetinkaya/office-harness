@@ -1844,6 +1844,74 @@ mod hold_guard {
     }
 
     #[test]
+    fn a_report_the_store_could_not_keep_gives_its_rate_slot_back() {
+        let family = family();
+        let limits = RateLimits {
+            report: 1,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        guarded.harness.kept_store.fail_on("insert");
+
+        let report = ParentReport {
+            sender: family.member,
+            parent: family.lead,
+            line: "report text".to_owned(),
+            record_text: "record".to_owned(),
+            kind: ReportKind::Done,
+        };
+        let refused = guarded
+            .harness
+            .handler
+            .send_report(&report, &family.rows)
+            .expect_err("not kept");
+        assert!(matches!(refused, HierarchyApplicationError::Storage(_)));
+
+        guarded.harness.kept_store.stop_failing("insert");
+        let accepted = guarded
+            .harness
+            .handler
+            .send_report(&report, &family.rows)
+            .expect("the report slot is free again");
+        assert!(matches!(accepted, DirectiveOutcome::Waiting { .. }));
+    }
+
+    #[test]
+    fn a_scheduled_directive_the_store_could_not_keep_gives_its_rate_slot_back() {
+        let family = family();
+        let limits = RateLimits {
+            directive_target: 1,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        guarded.harness.kept_store.fail_on("insert");
+
+        let directive = ScheduledDirective {
+            schedule: ScheduleId::from_u128(1),
+            schedule_name: "schedule".to_owned(),
+            target: family.member,
+            text: "scheduled task".to_owned(),
+            run_id: 1,
+        };
+        let refused = guarded
+            .harness
+            .handler
+            .queue_scheduled(&directive)
+            .expect_err("not kept");
+        assert!(matches!(refused, HierarchyApplicationError::Storage(_)));
+
+        guarded.harness.kept_store.stop_failing("insert");
+        let accepted = guarded
+            .harness
+            .handler
+            .queue_scheduled(&directive)
+            .expect("the scheduled slot is free again");
+        assert!(matches!(accepted, DirectiveOutcome::Waiting { .. }));
+    }
+
+    #[test]
     fn a_held_target_refuses_a_task_directive_and_stores_no_task() {
         let family = family();
         let mut guarded = guarded(&family, ToggledTargets::all_running());

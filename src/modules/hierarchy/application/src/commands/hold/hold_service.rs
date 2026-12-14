@@ -77,6 +77,19 @@ pub(crate) struct DirectiveSlot {
     taken_at: Timestamp,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ReportSlot {
+    caller: AgentId,
+    target: AgentId,
+    taken_at: Timestamp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ScheduledSlot {
+    target: AgentId,
+    taken_at: Timestamp,
+}
+
 /// Why `guard` refused an agent action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuardRefusal {
@@ -338,6 +351,58 @@ impl HoldService {
             .release_directive(slot.caller, slot.target, slot.taken_at);
     }
 
+    pub(crate) fn reserve_report(
+        &self,
+        caller: AgentId,
+        target: AgentId,
+        rows: &[TreeRow],
+    ) -> Result<ReportSlot, GuardRefusal> {
+        match self.decide(caller, AgentAction::Report, Some(target), rows) {
+            Ok(taken_at) => Ok(ReportSlot {
+                caller,
+                target,
+                taken_at,
+            }),
+            Err(refused) => Err(self.refuse(caller, refused)),
+        }
+    }
+
+    pub(crate) fn release_report(&self, slot: ReportSlot) {
+        self.locked()
+            .windows
+            .release_report(slot.caller, slot.taken_at);
+    }
+
+    pub(crate) fn reserve_scheduled(
+        &self,
+        target: AgentId,
+        rows: &[TreeRow],
+    ) -> Result<ScheduledSlot, GuardRefusal> {
+        let mut state = self.locked();
+        if let Some(refusal) = hold_refusal(&state.holds, rows, target, None) {
+            return Err(GuardRefusal {
+                reason: refusal.to_string(),
+            });
+        }
+        let limits = self.limits.limits();
+        let now = self.clock.steady_now();
+        match state.windows.try_take_scheduled(target, &limits, now) {
+            Ok(()) => Ok(ScheduledSlot {
+                target,
+                taken_at: now,
+            }),
+            Err(limit) => Err(GuardRefusal {
+                reason: limit.to_string(),
+            }),
+        }
+    }
+
+    pub(crate) fn release_scheduled(&self, slot: ScheduledSlot) {
+        self.locked()
+            .windows
+            .release_scheduled(slot.target, slot.taken_at);
+    }
+
     /// Checks one board change by an agent like `guard` does, and returns the
     /// slot it took. The caller hands the slot to `release_board_change` when
     /// the request kept nothing, so the limit counts kept changes only
@@ -474,23 +539,15 @@ impl HoldService {
         target: AgentId,
         rows: &[TreeRow],
     ) -> Result<(), GuardRefusal> {
-        let mut state = self.locked();
-        if let Some(refusal) = hold_refusal(&state.holds, rows, target, None) {
-            return Err(GuardRefusal {
+        if matches!(action, AgentAction::Directive { .. }) {
+            return self.reserve_scheduled(target, rows).map(drop);
+        }
+        match hold_refusal(&self.locked().holds, rows, target, None) {
+            Some(refusal) => Err(GuardRefusal {
                 reason: refusal.to_string(),
-            });
+            }),
+            None => Ok(()),
         }
-        if !matches!(action, AgentAction::Directive { .. }) {
-            return Ok(());
-        }
-        let limits = self.limits.limits();
-        let now = self.clock.steady_now();
-        state
-            .windows
-            .try_take_scheduled(target, &limits, now)
-            .map_err(|limit| GuardRefusal {
-                reason: limit.to_string(),
-            })
     }
 
     fn decide(

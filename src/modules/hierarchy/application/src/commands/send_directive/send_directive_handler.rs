@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hierarchy_domain::{
-    AgentAction, EntryId, HierarchyError, ReportKind, ReportReceiver, TreeRow, check_descendant,
+    EntryId, HierarchyError, ReportKind, ReportReceiver, TreeRow, check_descendant,
     report_receiver, validate_directive_text,
 };
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
@@ -20,7 +20,7 @@ use super::directive_queue::{
     ReportPush, ReportRoom, Sender, WaitingDirective, at_least,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
-use crate::commands::hold::{DirectiveSlot, HoldService};
+use crate::commands::hold::{DirectiveSlot, HoldService, ReportSlot, ScheduledSlot};
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
@@ -430,6 +430,12 @@ impl SendDirectiveHandler {
         }
     }
 
+    fn release_report(&self, slot: Option<ReportSlot>) {
+        if let (Some(slot), Some(hold_guard)) = (slot, &self.hold_guard) {
+            hold_guard.release_report(slot);
+        }
+    }
+
     /// Puts a report in its parent's queue, or types it at once when nothing
     /// waits there and the parent is ready (0015/FR-004). Room comes first,
     /// so a refused report takes no rate-window slot (0015/FR-010), then the
@@ -448,16 +454,15 @@ impl SendDirectiveHandler {
     ) -> Result<DirectiveOutcome, HierarchyApplicationError> {
         let room = self.queue.report_room(report.parent, report.sender);
         self.check_report_room(report.parent, room)?;
-        if let Some(hold_guard) = &self.hold_guard {
-            hold_guard
-                .guard(
-                    report.sender,
-                    AgentAction::Report,
-                    Some(report.parent),
-                    rows,
-                )
-                .map_err(|refusal| HierarchyApplicationError::Refused(refusal.reason))?;
-        }
+        let report_slot = match &self.hold_guard {
+            Some(hold_guard) => {
+                match hold_guard.reserve_report(report.sender, report.parent, rows) {
+                    Ok(slot) => Some(slot),
+                    Err(refusal) => return Err(HierarchyApplicationError::Refused(refusal.reason)),
+                }
+            }
+            None => None,
+        };
         if room == ReportRoom::Add
             && self
                 .queue
@@ -465,6 +470,7 @@ impl SendDirectiveHandler {
         {
             if self.queue.is_closed() {
                 self.queue.release(report.parent);
+                self.release_report(report_slot);
                 return Err(HierarchyApplicationError::Refused(STOPPING.to_owned()));
             }
             if self.targets.readiness(report.parent) == Ok(Readiness::Ready) {
@@ -472,7 +478,15 @@ impl SendDirectiveHandler {
             }
             self.queue.release(report.parent);
         }
-        self.queue_report(report)
+        match self.queue_report(report) {
+            Ok(outcome) => Ok(outcome),
+            Err(error) => {
+                if matches!(error, HierarchyApplicationError::Storage(_)) {
+                    self.release_report(report_slot);
+                }
+                Err(error)
+            }
+        }
     }
 
     fn check_report_room(
@@ -654,8 +668,12 @@ impl SendDirectiveHandler {
         if self.queue.waiting_count(target) >= QUEUE_LIMIT {
             return Err(self.queue_full(target));
         }
-        self.guard_scheduled_directive(target)?;
-        self.accept_scheduled(directive, false)
+        let scheduled_slot = self.reserve_scheduled_directive(target)?;
+        let outcome = self.accept_scheduled(directive, false);
+        if let Err(HierarchyApplicationError::Storage(_)) = &outcome {
+            self.release_scheduled(scheduled_slot);
+        }
+        outcome
     }
 
     /// Puts the objective of the temp that a schedule run just made in the
@@ -675,14 +693,24 @@ impl SendDirectiveHandler {
         self.accept_scheduled(directive, true)
     }
 
-    fn guard_scheduled_directive(&self, target: AgentId) -> Result<(), HierarchyApplicationError> {
+    fn reserve_scheduled_directive(
+        &self,
+        target: AgentId,
+    ) -> Result<Option<ScheduledSlot>, HierarchyApplicationError> {
         let Some(hold_guard) = &self.hold_guard else {
-            return Ok(());
+            return Ok(None);
         };
         let snapshot = self.store.snapshot()?;
-        hold_guard
-            .guard_scheduled(AgentAction::Directive { target }, target, &snapshot.rows)
-            .map_err(|refusal| HierarchyApplicationError::Refused(refusal.reason))
+        match hold_guard.reserve_scheduled(target, &snapshot.rows) {
+            Ok(slot) => Ok(Some(slot)),
+            Err(refusal) => Err(HierarchyApplicationError::Refused(refusal.reason)),
+        }
+    }
+
+    fn release_scheduled(&self, slot: Option<ScheduledSlot>) {
+        if let (Some(slot), Some(hold_guard)) = (slot, &self.hold_guard) {
+            hold_guard.release_scheduled(slot);
+        }
     }
 
     fn accept_scheduled(
