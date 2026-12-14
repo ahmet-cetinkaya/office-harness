@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// 0051: the Office view in the Isometric style. The scene is checked on the
-// mock's app version unless a test stores its own last view (spec A12); the
+// 0051 and 0070: the Office view shows the Isometric scene, or the Flat
+// fallback with a notice. The scene is checked on the mock's app version
+// unless a test stores its own last view (spec A12); the
 // desks are HTML over the canvas, so most checks need no pixels. A test that
 // runs the speed check pauses the page's clock, so the result does not depend
 // on how fast this computer draws in software.
 
 import { expect, test, type Page } from "@playwright/test";
-import type { Agent, Project } from "../src/modules/agent/models/agent";
 import { recordAnnouncements, spokenTexts } from "./support/announcements";
 import {
   agentId,
@@ -19,11 +19,10 @@ import {
   STATUS_WORDS,
 } from "./support/building-fixtures";
 import { FIRST_FRAME_LIMIT_MS } from "../src/shell/building/isometric/first-frame-watch";
-import { CHECK_DURATION_MS } from "../src/shell/building/isometric/scene-check";
-import { chooseOption } from "./support/choice-field";
 import {
   expectSaidOnce,
   focusedDeskId,
+  holdSceneCheck,
   isPlateShown,
   loseSceneContext,
   pauseClock,
@@ -34,9 +33,12 @@ import {
   sceneCheckCanvas,
   sceneNotice,
   setPageHidden,
-  styleChoice,
 } from "./support/isometric-fixtures";
-import { MOCK_APP_VERSION, storedOfficeView } from "./support/mock-core";
+import {
+  checkedUnavailable,
+  MOCK_APP_VERSION,
+  storedOfficeView,
+} from "./support/mock-core";
 import {
   agentHeading,
   agentRegion,
@@ -55,9 +57,9 @@ const THIRTY_AGENTS = { teamSizes: [8, 8, 8], looseAgents: 5 };
 const SC001_LIMIT_MS = 10_000;
 const NOTICE_LIMIT_MS = 2_000;
 const NOTICE_TRIES = 10;
-const RESTARTS = 5;
-const ROUND_TRIPS = 5;
 const IDLE_WINDOW_MS = 10_000;
+/** A held check that ends well inside the limit of the Preparing state. */
+const PB2_HOLD_MS = 1_500;
 const SETTLE_MS = 1_000;
 const MOTION_WINDOW_MS = 5_000;
 const FRAME_TEST_LIMIT_MS = 60_000;
@@ -67,27 +69,21 @@ const CHANGED_AGENTS = 4;
 const PHONE = { width: 360, height: 800 };
 /** From the top of the heading to the bottom of a control on the same row. */
 const HEADER_ROW_MAX_HEIGHT_PX = 48;
-/** Tab passes the style control and Next waiting, then reaches the desk. */
-const TABS_FROM_SEARCH_TO_DESK = 3;
-const TABS_FROM_STYLE_TO_DESK = 2;
+/** Tab passes Next waiting, then reaches the desk. */
+const TABS_FROM_SEARCH_TO_DESK = 2;
 /** The least text height on a plate, in CSS px (0051/FR-002). */
 const PLATE_TEXT_MIN_PX = 11;
 /** The layer of the focused desk, over every row (isometric-building). */
 const FOCUSED_LAYER = 1001;
 const OPAQUE = 255;
 const RGBA_CHANNELS = 4;
-const TOO_SLOW_TEXT = "draws it too slowly";
-const LOST_TEXT = "its drawing stopped";
-const CANNOT_START_TEXT = "it cannot start on this computer";
-const FLAT_WRITTEN = '"office_style":"flat"';
+const TOO_SLOW_TEXT = "draws the 3D office too slowly";
+const LOST_TEXT = "The 3D office stopped drawing";
+const CANNOT_START_TEXT = "The 3D office cannot start on this computer";
 const AVAILABLE_WRITTEN = `"scene_check":{"result":"available","reason":null,"app_version":"${MOCK_APP_VERSION}"}`;
 
-const UNAVAILABLE_TOO_SLOW = storedOfficeView("isometric", {
-  result: "unavailable",
-  reason: "too_slow",
-  app_version: MOCK_APP_VERSION,
-});
-const NOT_CHECKED = storedOfficeView("isometric", null);
+const UNAVAILABLE_TOO_SLOW = storedOfficeView(checkedUnavailable("too_slow"));
+const NOT_CHECKED = storedOfficeView(null);
 const TOO_SLOW_WRITTEN = `"scene_check":{"result":"unavailable","reason":"too_slow","app_version":"${MOCK_APP_VERSION}"}`;
 const CANNOT_START_WRITTEN = `"scene_check":{"result":"unavailable","reason":"cannot_start","app_version":"${MOCK_APP_VERSION}"}`;
 
@@ -228,22 +224,11 @@ async function floorLabels(page: Page): Promise<string[]> {
     );
 }
 
-/** Chooses Flat and returns the last view the app then stores. */
-async function chooseFlatAndReadStored(page: Page): Promise<string> {
-  await styleChoice(page, "Flat").check();
-  await expect.poll(() => hasWritten(page, FLAT_WRITTEN)).toBe(true);
-  return String(await lastWrittenView(page));
-}
-
-test("SC-001: with no stored style the Office shows Isometric, and a named agent opens in under 10 seconds", async ({
+test("SC-001: the Office shows the scene, and a named agent opens in under 10 seconds", async ({
   page,
 }) => {
   const startedAt = Date.now();
-  await openWindow(page, {
-    ...twelveAgents(),
-    lastView: storedOfficeView(null),
-  });
-  await expect(styleChoice(page, "Isometric")).toBeChecked();
+  await openWindow(page, twelveAgents());
   await expect(sceneCanvas(page)).toBeVisible();
 
   await searchField(page).fill(agentName(7));
@@ -252,7 +237,7 @@ test("SC-001: with no stored style the Office shows Isometric, and a named agent
   expect(Date.now() - startedAt).toBeLessThan(SC001_LIMIT_MS);
 });
 
-test("SC-002: the plates and floor labels of 12 agents are equal and in the same order in both styles", async ({
+test("SC-002: the plates and floor labels of 12 agents are equal and in the same order in the scene and the fallback", async ({
   page,
 }) => {
   const office = twelveAgents();
@@ -269,7 +254,8 @@ test("SC-002: the plates and floor labels of 12 agents are equal and in the same
   const isometricPlates = await plateTexts(page);
   const isometricFloors = await floorLabels(page);
 
-  await styleChoice(page, "Flat").check();
+  await loseSceneContext(page);
+  await expect(sceneNotice(page)).toBeVisible();
   await expect(sceneCanvas(page)).toHaveCount(0);
   await expect(allDesks(page)).toHaveCount(12);
   expect(await plateTexts(page)).toEqual(isometricPlates);
@@ -306,34 +292,13 @@ test("SC-003: Try again checks the scene again and shows it once it draws", asyn
   await expect(sceneNotice(page)).toHaveCount(0);
 });
 
-test("SC-003: after the user chooses Flat, the notice shows 0 times in 5 restarts", async ({
-  page,
-  context,
-}) => {
-  const office = twelveAgents();
-  await openWindow(page, { ...office, lastView: UNAVAILABLE_TOO_SLOW });
-  await expect(sceneNotice(page)).toBeVisible();
-  const stored = await chooseFlatAndReadStored(page);
-  await expect(sceneNotice(page)).toHaveCount(0);
-  await page.close();
-
-  for (let restart = 0; restart < RESTARTS; restart += 1) {
-    const reopened = await context.newPage();
-    await openWindow(reopened, { ...office, lastView: stored });
-    await expect(styleChoice(reopened, "Flat")).toBeChecked();
-    await expect(allDesks(reopened)).toHaveCount(12);
-    await expect(sceneNotice(reopened)).toHaveCount(0);
-    await reopened.close();
-  }
-});
-
-test("FR-006: with no stored result the Flat building shows Preparing, then the scene, and the pass is stored", async ({
+test("FR-006: with no stored result the Office shows only Preparing, then the scene, and the pass is stored", async ({
   page,
 }) => {
   await page.clock.install();
   await openWindow(page, { ...twelveAgents(), lastView: NOT_CHECKED });
-  await expect(preparingText(page)).toHaveText("Preparing the scene.");
-  await expect(allDesks(page)).toHaveCount(12);
+  await expect(preparingText(page)).toHaveText("Preparing the 3D office.");
+  await expect(allDesks(page)).toHaveCount(0);
   await pauseClock(page);
   await runClockUntil(page, () => isSceneShown(page));
   await expect(preparingText(page)).toHaveCount(0);
@@ -389,12 +354,15 @@ test("SC-007: a scene that draws no frame within 2 seconds shows Flat and the no
 test("FR-006: a check whose display frames stop after 2 frames ends at 2 seconds with Flat and stores too slow", async ({
   page,
 }) => {
+  // On the paused clock the load time of the scene never reaches the limit
+  // of the Preparing state (0070/D5, review N1).
+  await page.clock.install();
   await stopDisplayFramesAfterCheckFrames(page, 2);
   await openWindow(page, { ...twelveAgents(), lastView: NOT_CHECKED });
   await expect(preparingText(page)).toBeVisible();
-  await expect(sceneNotice(page)).toContainText(TOO_SLOW_TEXT, {
-    timeout: CHECK_DURATION_MS + NOTICE_LIMIT_MS,
-  });
+  await pauseClock(page);
+  await runClockUntil(page, async () => (await sceneNotice(page).count()) > 0);
+  await expect(sceneNotice(page)).toContainText(TOO_SLOW_TEXT);
   await expect(preparingText(page)).toHaveCount(0);
   await expect(allDesks(page)).toHaveCount(12);
   await expect.poll(() => hasWritten(page, TOO_SLOW_WRITTEN)).toBe(true);
@@ -432,41 +400,57 @@ test("FR-005: a desk with focus keeps it when the scene is lost and Flat shows",
   await expect(deskOf(page, agentId(3))).toBeFocused();
 });
 
-test("FR-006: a desk with focus keeps it when the check passes and the scene shows", async ({
+test("PB-2: while the Office prepares, the check canvas has the size of the visible view, unclipped and not hidden, and the area then returns to the building's height", async ({
   page,
 }) => {
-  await page.clock.install();
+  await holdSceneCheck(page, PB2_HOLD_MS, "check-passed");
   await openWindow(page, { ...twelveAgents(), lastView: NOT_CHECKED });
-  await expect(preparingText(page)).toBeVisible();
-  await deskOf(page, agentId(3)).focus();
-  await pauseClock(page);
-  await runClockUntil(page, () => isSceneShown(page));
-  await expect(deskOf(page, agentId(3))).toBeFocused();
-});
-
-test("FR-006: the check canvas adds nothing to the height of the scroll area", async ({
-  page,
-}) => {
-  await page.clock.install();
-  const { agents } = company({ teamSizes: [], looseAgents: 2 });
-  await openWindow(page, { agents, projects: [], lastView: NOT_CHECKED });
   await expect(sceneCheckCanvas(page)).toHaveCount(1);
-  await pauseClock(page);
-  // The clip is what keeps a canvas taller than the Flat floors from growing the area.
-  await expect(sceneCheckCanvas(page).locator("..")).toHaveCSS(
-    "overflow",
-    "clip",
-  );
-  const area = page.locator("[data-scroll-area]");
-  const heightWithCheck = await area.evaluate(
-    (element) => element.scrollHeight,
-  );
-  // A hidden page stops the check and removes its canvas, and the rest stays.
-  await setPageHidden(page, true);
+  const measures = await sceneCheckCanvas(page).evaluate((canvas) => {
+    const clip = canvas.parentElement!;
+    const container = clip.parentElement!;
+    const area = canvas.closest("[data-scroll-area]")!;
+    const header = canvas
+      .closest("[data-building-view]")!
+      .querySelector("h1")!.parentElement!;
+    const own = canvas.getBoundingClientRect();
+    const clipBox = clip.getBoundingClientRect();
+    const style = getComputedStyle(canvas);
+    return {
+      own: { width: own.width, height: own.height },
+      clip: { width: clipBox.width, height: clipBox.height },
+      view: {
+        width: container.clientWidth,
+        height:
+          Math.min(area.clientHeight, window.innerHeight) - header.offsetHeight,
+      },
+      opacity: style.opacity,
+      display: style.display,
+      visibility: style.visibility,
+    };
+  });
+  expect(measures.own.width).toBe(measures.view.width);
+  expect(measures.own.height).toBeCloseTo(measures.view.height, 0);
+  expect(measures.clip.width).toBeGreaterThanOrEqual(measures.own.width);
+  expect(measures.clip.height).toBeGreaterThanOrEqual(measures.own.height);
+  expect(measures.opacity).toBe("0.01");
+  expect(measures.display).not.toBe("none");
+  expect(measures.visibility).toBe("visible");
+
+  // Once the scene shows, the container holds the building at its own height.
+  await expect(sceneCanvas(page)).toBeVisible({ timeout: PB2_HOLD_MS * 2 });
   await expect(sceneCheckCanvas(page)).toHaveCount(0);
-  await expect(preparingText(page)).toBeVisible();
-  const heightWithout = await area.evaluate((element) => element.scrollHeight);
-  expect(heightWithCheck).toBe(heightWithout);
+  const container = await page
+    .locator("[data-isometric-building]")
+    .evaluate((building) => ({
+      minHeight: building.parentElement!.style.minHeight,
+      height: building.parentElement!.scrollHeight,
+      building: (building as HTMLElement).offsetHeight,
+    }));
+  expect(container.minHeight).toBe("");
+  expect(Math.abs(container.height - container.building)).toBeLessThanOrEqual(
+    1,
+  );
 });
 
 test("FR-002: the plate text is at least 11 CSS px tall in the Isometric style", async ({
@@ -520,7 +504,7 @@ test("FR-001: with no agent the header shows no style control and no Next waitin
 }) => {
   await openWindow(page, { agents: [], projects: [] });
   await expect(officeHeading(page)).toBeVisible();
-  await expect(styleChoice(page, "Isometric")).toHaveCount(0);
+  await expect(page.getByRole("radio")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Next waiting" })).toHaveCount(
     0,
   );
@@ -568,7 +552,7 @@ test("SC-004: the keys reach each of 30 desks with the plate shown, Enter opens,
   await expect(terminalInput(page, agentName(4))).toBeFocused();
 });
 
-test("SC-005: 20 status changes give exactly 20 announcements in the Isometric style", async ({
+test("SC-005: 20 status changes give exactly 20 announcements in the scene", async ({
   page,
 }) => {
   const { agents } = company({ teamSizes: [], looseAgents: 3 });
@@ -676,59 +660,6 @@ test("the scene draws the rooms: a pixel under a desk is drawn", async ({
   expect(pixel![RGBA_CHANNELS - 1]).toBe(OPAQUE);
 });
 
-test("SC-011: a round trip of the style keeps the project, the search, the agent, and the focused desk, 5 of 5", async ({
-  page,
-}) => {
-  const projects: Project[] = [
-    { id: "p-alpha", name: "Alpha", folder: "/work/alpha" },
-    { id: "p-beta", name: "Beta", folder: "/work/beta" },
-  ];
-  const { agents, hierarchy } = company(TWELVE_AGENTS);
-  const inBeta: Agent[] = agents.map((entry) => ({
-    ...entry,
-    project_id: "p-beta",
-  }));
-  await openWindow(page, { agents: inBeta, projects, hierarchy });
-  await expect(sceneCanvas(page)).toBeVisible();
-  await chooseOption(projectSwitcher(page), { label: "Beta" });
-  await searchField(page).fill("Agent");
-  await deskOf(page, agentId(5)).focus();
-  await page.keyboard.press("Space");
-  await expect(agentHeading(page)).toHaveText(new RegExp(agentName(5)));
-  await deskOf(page, agentId(3)).focus();
-
-  for (let trip = 0; trip < ROUND_TRIPS; trip += 1) {
-    await styleChoice(page, "Flat").check();
-    await expect(sceneCanvas(page)).toHaveCount(0);
-    await styleChoice(page, "Isometric").check();
-    await expect(sceneCanvas(page)).toBeVisible();
-    await expect(projectSwitcher(page)).toContainText("Beta");
-    await expect(searchField(page)).toHaveValue("Agent");
-    await expect(agentHeading(page)).toHaveText(new RegExp(agentName(5)));
-    for (let stop = 0; stop < TABS_FROM_STYLE_TO_DESK; stop += 1) {
-      await page.keyboard.press("Tab");
-    }
-    expect(await focusedDeskId(page)).toBe(agentId(3));
-  }
-});
-
-test("SC-011: after the user chooses Flat and restarts, the Office shows Flat", async ({
-  page,
-  context,
-}) => {
-  const office = twelveAgents();
-  await openWindow(page, office);
-  await expect(sceneCanvas(page)).toBeVisible();
-  const stored = await chooseFlatAndReadStored(page);
-  await page.close();
-
-  const reopened = await context.newPage();
-  await openWindow(reopened, { ...office, lastView: stored });
-  await expect(styleChoice(reopened, "Flat")).toBeChecked();
-  await expect(sceneCanvas(reopened)).toHaveCount(0);
-  await expect(allDesks(reopened)).toHaveCount(12);
-});
-
 test("axe finds no serious violation in the header, the overlay, or the notice", async ({
   page,
 }) => {
@@ -754,8 +685,6 @@ test("FR-001: at 1440 CSS px beside the agent region, the header holds every con
   for (const control of [
     projectSwitcher(page),
     searchField(page),
-    styleChoice(page, "Isometric"),
-    styleChoice(page, "Flat"),
     page.getByRole("button", { name: "Next waiting" }),
   ]) {
     const box = await control.boundingBox();
@@ -783,8 +712,6 @@ test("a 360 CSS px wide window has no side scroll and no cut-off control", async
   expect(sideScrolls).toEqual([0, 0]);
   for (const control of [
     searchField(page),
-    styleChoice(page, "Isometric"),
-    styleChoice(page, "Flat"),
     page.getByRole("button", { name: "Next waiting" }),
   ]) {
     const box = await control.boundingBox();

@@ -2,11 +2,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { deskOf, openFlatWindow } from "./building-fixtures";
-import type {
-  MockCoreOptions,
-  OfficeSeed,
-  StoredOfficeStyle,
-} from "./mock-core";
+import type { MockCoreOptions, OfficeSeed } from "./mock-core";
 import { openWindow } from "./window-fixtures";
 
 /** How long a test waits for the scene to load and its check to end. */
@@ -32,16 +28,16 @@ export const preparingText = (page: Page): Locator =>
   page.locator("[data-scene-preparing]");
 export const sceneCheckCanvas = (page: Page): Locator =>
   page.locator("[data-scene-check]");
-export const styleChoice = (page: Page, name: "Isometric" | "Flat"): Locator =>
-  page.getByRole("radio", { name });
+/** What the Office view shows once it is ready: the scene or the Flat fallback (0070/D1). */
+export type OfficeShown = "scene" | "fallback";
 
-/** Opens the window with the Office in the given style, the scene checked. */
-export function openStyledWindow(
+/** Opens the window with the Office view showing the scene or the fallback, with no check. */
+export function openOfficeWindow(
   page: Page,
-  style: StoredOfficeStyle,
+  shown: OfficeShown,
   office: OfficeSeed,
 ): Promise<void> {
-  return style === "flat"
+  return shown === "fallback"
     ? openFlatWindow(page, office)
     : openWindow(page, office);
 }

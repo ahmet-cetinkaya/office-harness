@@ -4,8 +4,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
 import { CEO_PIN_MIN_HEIGHT } from "../src/shell/layout-mode";
 import { openView } from "./support/navigation";
-import { isPlateShown, openStyledWindow } from "./support/isometric-fixtures";
-import type { StoredOfficeStyle } from "./support/mock-core";
+import {
+  isPlateShown,
+  openOfficeWindow,
+  type OfficeShown,
+} from "./support/isometric-fixtures";
 import {
   agent,
   expectNoViolations,
@@ -69,14 +72,14 @@ function floor(page: Page, label: string): Locator {
   return officeScene(page).getByRole("group", { name: `Floor ${label}` });
 }
 
-/** The styles the Floors list works in (0051/FR-004). */
-const STYLES: StoredOfficeStyle[] = ["isometric", "flat"];
+/** The shows of the Office view the Floors list works in (0051/FR-004). */
+const SHOWS: OfficeShown[] = ["scene", "fallback"];
 
 async function openCompany(
   page: Page,
-  style: StoredOfficeStyle = "flat",
+  shown: OfficeShown = "fallback",
 ): Promise<void> {
-  await openStyledWindow(page, style, {
+  await openOfficeWindow(page, shown, {
     agents: AGENTS,
     projects: [],
     hierarchy: TREE,
@@ -105,11 +108,11 @@ test("the Floors list names each floor from the top with its Needs you count", a
   await expectNoViolations(page);
 });
 
-for (const style of STYLES) {
-  test(`a row scrolls to its floor and focuses the first desk of the floor, with its plate shown (${style})`, async ({
+for (const shown of SHOWS) {
+  test(`a row scrolls to its floor and focuses the first desk of the floor, with its plate shown (${shown})`, async ({
     page,
   }) => {
-    await openCompany(page, style);
+    await openCompany(page, shown);
 
     await floorRow(page, /^1 · Backend/).click();
 
@@ -138,7 +141,7 @@ test("a row shows the Office view when another view shows", async ({
 test("a floor with no desk sends focus to the first desk below it", async ({
   page,
 }) => {
-  await openStyledWindow(page, "flat", {
+  await openOfficeWindow(page, "fallback", {
     agents: [agent("agent-dee", "Dee")],
     projects: [],
   });
@@ -153,7 +156,7 @@ test("a floor with no desk sends focus to the first desk below it", async ({
 test("a floor with no desk and none below leaves focus on the row", async ({
   page,
 }) => {
-  await openStyledWindow(page, "flat", { agents: [], projects: [] });
+  await openOfficeWindow(page, "fallback", { agents: [], projects: [] });
 
   const row = floorRow(page, /^1 · CEO office/);
   await row.click();
