@@ -19,7 +19,7 @@ Spec: `specs/changes/0070-isometric-only/SPEC.md`; Status: draft; Shape: full; D
 - [x] At most three `[NEEDS CLARIFICATION]` markers (none).
 - [x] No vague words and no placeholders without an observable. "Plain words" in A5 is bounded by SC-004 (a reviewer names cause and next step, at most 25 words; the texts have 19, 21, and 17).
 - [x] Terminology is consistent: reason, notice, Preparing state, stored style value, scene, Flat building, Flat fallback; one verb, "select", for "Try again" in the stories, the requirements, and the notice texts.
-- [x] The spec meets the spec contract's Size rule: 6 ADDED requirements and 3 MODIFIED requirements (0051/FR-001, FR-005, FR-006), 9 in all, in one capability; the two agent panel rows are Key entities, merged by the ship step.
+- [x] The spec meets the spec contract's Size rule: 7 ADDED requirements and 3 MODIFIED requirements (0051/FR-001, FR-005, FR-006), 10 in all, in one capability; the two agent panel rows are Key entities, merged by the ship step.
 
 ## Notes
 
