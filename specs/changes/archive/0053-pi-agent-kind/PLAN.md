@@ -1,6 +1,6 @@
 ---
 status: draft
-spec: specs/changes/0053-pi-agent-kind/SPEC.md
+spec: specs/changes/archive/0053-pi-agent-kind/SPEC.md
 commits: per-task
 approved_by:
 approved_at:
@@ -30,7 +30,7 @@ An agent whose program is `pi` becomes a known kind. The office starts each Pi s
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0053-pi-agent-kind/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run with the installed Pi, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
+Every FR, SC, and PB of `specs/changes/archive/0053-pi-agent-kind/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run with the installed Pi, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
 
 ## Context
 
@@ -73,7 +73,7 @@ Abbreviations: `M/` = `src/modules/agent`, `T/` = `src/modules/terminal`, `H/` =
   - Present: continue.
   - Missing(reason): a person's pick is refused with "cannot be continued: `<reason>`" and nothing starts; a bulk resume (0013) or a wake (0018) starts a new session by FR-002 through `start_new_session` (the path of `continue_or_start_new`), with note N4 and the action record entry with the reason; a task session follows 0052's "cannot be reopened" branch.
   - Unchecked(reason): a pick, a bulk resume, or a wake continues on the id with note N5; a task session takes the "cannot be reopened" branch.
-  Where it runs: the check of D6 reads files for up to 10 s, so it runs before the request takes the status order (`ORDERED_REQUESTS` holds `session.continue`, `agent.resume`, `agent.wake`, and `HookStatusBridge::apply` takes the same lock), as D3 runs the version probe and 0019 D13 runs the sign-in check. `H/server/agent_requests.rs` takes one ahead scope for a start (`StartChecksScope`, the version scope of D3 plus a `Presence` for the continue), the handlers read the `Presence` from the scope, and a continue with no scope (a task reopen, a `claim_starting` retry) checks in place. So a slow or unreachable session folder never holds the status of other agents (SC-003). The gate sits in `continue_session_handler.rs` and `resume_agent_handler.rs` (`continue_or_start_new`); T5 searches for every other call of `continue_session` and puts it behind the gate or proves with a test that it passes through one of these.
+    Where it runs: the check of D6 reads files for up to 10 s, so it runs before the request takes the status order (`ORDERED_REQUESTS` holds `session.continue`, `agent.resume`, `agent.wake`, and `HookStatusBridge::apply` takes the same lock), as D3 runs the version probe and 0019 D13 runs the sign-in check. `H/server/agent_requests.rs` takes one ahead scope for a start (`StartChecksScope`, the version scope of D3 plus a `Presence` for the continue), the handlers read the `Presence` from the scope, and a continue with no scope (a task reopen, a `claim_starting` retry) checks in place. So a slow or unreachable session folder never holds the status of other agents (SC-003). The gate sits in `continue_session_handler.rs` and `resume_agent_handler.rs` (`continue_or_start_new`); T5 searches for every other call of `continue_session` and puts it behind the gate or proves with a test that it passes through one of these.
 - **D6 Presence check for Pi (FR-003, PB-2).** `cli_adapters/pi_sessions.rs` behind 0052's port, with the arm `Some("pi")` in `session_presence.rs`. `Presence` gains `Unchecked(String)`; 0052's call sites treat it as `Missing`, the D5 gate as "continue with a note". `PresenceQuery` gains the additions' flags if it does not carry them. Pi's working folder is the physical path (`process.cwd()`), so the check first canonicalizes the agent's working folder (symbolic links resolved, the Windows `\\?\` prefix removed) and uses that path for the folder name and every compare; a folder that cannot be canonicalized gives Unchecked. Steps, all within 10 s, else Unchecked:
   1. Configuration folder: `--agent-dir <value>` in the arguments or flags, else `PI_CODING_AGENT_DIR` of the launch environment, else `<home>/.pi/agent`.
   2. Session folder: `--session-dir <value>`, else `PI_CODING_AGENT_SESSION_DIR`, else `sessionDir` of `<working folder>/.pi/settings.json`, else of `<configuration folder>/settings.json`, else the default `<configuration folder>/sessions/--<encoded working folder>--` (research.md).
@@ -81,7 +81,7 @@ Abbreviations: `M/` = `src/modules/agent`, `T/` = `src/modules/terminal`, `H/` =
   - Forms: only the forms Pi parses. Pi reads `--session-dir <value>` and `--agent-dir <value>` as two arguments and does not read `--session-dir=<value>` (`args.js`); the office reads the same two-argument form and ignores the `=` form, as Pi does. The last occurrence wins, as in Pi. T1 (c) confirms each form and the `=` form on the installed Pi. Only the `sessionDir` key is read; a missing file means no setting; a file that cannot be read or parsed gives Unchecked.
   3. A missing session folder gives Missing("pi stores no session for this folder"); one that cannot be listed gives Unchecked.
   4. For each `*.jsonl` file, files whose name ends in `_<id>.jsonl` first: read the first line only, at most 1 MiB, and compare `type` `session` and `id`. In the default folder of the working folder, a matching id is Present. In any other folder, the header's `cwd` must also equal the working folder (resolved, case-folded on Windows). No match gives Missing("pi no longer stores session `<id>` for this folder"); no match and a first line that could not be read gives Unchecked.
-  The check opens files read-only and never creates, changes, locks, or deletes anything.
+     The check opens files read-only and never creates, changes, locks, or deletes anything.
 - **D7 Status channel (FR-005, 0001/FR-020, 0024/FR-021).**
   - Launch: `H/bridges/program_status_plan.rs` decides for each start of an adapter that reports program status and passed D3. Hook status off: estimated with today's "hook status is off". The login environment or the additions set `PI_PROGRAM_STATUS`: the office keeps the value; `1` turns the channel on; any other value gives R4 "the command or the login environment turns pi's status reports off" (OD-5). D4 mode without the interface: R5 "pi runs without its terminal interface, so it reports no status". Windows with no report within one quiet period after the first output (D8): R6 "no status report from pi arrived, so the status is estimated (on Windows the terminal layer may not pass them)". Otherwise the office adds `PI_PROGRAM_STATUS=1` to the child environment and asks the terminal to scan the run. R1 to R6 are status reasons (the status is estimated); N1 to N5 are notes (D12).
   - Terminal: `T/domain/src/services/program_status_scanner.rs`, a stateful scanner by contracts/interfaces.md section 1, and `TerminalEvent::ProgramStatus { state: ProgramState, at: Instant }` with `ProgramState { Working, Blocked, Done, Error, Idle }` and the monotonic instant at which `handle_output` read the bytes. The terminal start request gets `scan_program_status`; `handle_output` feeds the raw bytes to the scanner before the emulator and changes no byte. The scanner never decodes or keeps `msg`, `kind`, or `app`. The rate limit (50 per second per run) is applied in the terminal session, before the event enters the shared broadcast, so a flood of reports cannot push other events out of it (`terminal_events.rs` holds 256 events for all agents).
@@ -96,7 +96,7 @@ Abbreviations: `M/` = `src/modules/agent`, `T/` = `src/modules/terminal`, `H/` =
 - **D11 Test data.** Hands-on runs and the ignored real-Pi test use a scratch working folder, a scratch Pi folder (`PI_CODING_AGENT_DIR`), a scratch office data folder, and a local stub model server on 127.0.0.1 (OpenAI-compatible, fixed answers, an error on demand) declared as a custom provider in the scratch `models.json`. Never the person's Pi folder, a credential, a network provider, or the owner's real office database (OD-10).
 - **D12 Texts and notes (UX).** `HookState` gains `note`, sent as `note` on `hook.changed` (contracts/interfaces.md section 2). A note says why the office cannot continue or did not continue a session as expected; why the status is not exact stays a reason (R1 to R6). Notes: N1 "the command chooses its own pi session, so the office cannot continue it"; N2 "the command holds --, so the office adds no pi option and cannot continue it"; N4 "pi no longer stores the earlier session, so a new session started"; N5 "the office could not check that pi still stores this session: `<reason>`". Agent details show "Session note: `<note>`" under the status source. The session list shows a refused pick as "cannot be continued: `<reason>`" on that line, as text. Settings texts: `HOOK_STATUS_HELP_TEXT` "claude and pi agents report their turns, questions, and permission requests to the office, so the status is exact. Off: the office guesses the status from the quiet period. The change applies from the next session start of each agent."; `SWITCH_ON_TEXT` "On: claude and pi sessions report their status."; `SUMMARY` "claude and pi agents report their status to the office." The card title stays.
 - **D13 Desktop kind and art (FR-001, 0047/FR-001, 0051/FR-009 modified).**
-  - Preset `{ program: "pi", label: "Pi" }` between OpenCode and Aider.
+  - Preset `{ program: "pi", label: "Pi" }` between OpenCode and Custom.
   - `characterKindOf` reads the program name of the command's first word: folder (`/` or `\`) removed, one extension removed, lower case, as the server's `program_stem` does. This also fixes the kind of every command with arguments (OD-4). `pi` joins `CHARACTER_KINDS` before `general`.
   - Flat `pi.svg`: original art in the style of the five others, body sage green `#7fae8f` with shade `#5b8a6c`, feature a round leaf on top of the head, standard eye anchors; no Pi logo color.
   - Isometric `piBlocks`: unit boxes, one unit deep, on the 4 by 4 grid of A7: coral row 0 columns 0 to 2 and row 1 column 2; blue column 0 rows 1 to 3 and row 2 column 1; yellow column 3 rows 2 and 3. Eyes on the front of the top bar, dark eye ink, see-through when faded like the others. Colors sampled from the owner's reference image, which stays outside the repository.
@@ -107,20 +107,20 @@ Abbreviations: `M/` = `src/modules/agent`, `T/` = `src/modules/terminal`, `H/` =
 
 ### Decisions taken for the owner (the owner may overturn any)
 
-| Id | Decision | Why |
-|---|---|---|
-| OD-1 | Continue with `--session-id`, not `--session`. | It never asks the fork question; a session gone between check and start opens empty under its id, as the spec already accepts for a check that cannot tell. |
-| OD-2 | A command with `--` gets no office option. | The spec allows it; placing options before `--` can break an option whose value is `--`. |
-| OD-3 | Pi screen markers apply only to `pi` agents. | PB-1: other CLIs keep today's check. |
-| OD-4 | The desktop picks the kind from the program name. | Spec Terms; today `pi --x` would draw the general character. It also fixes `claude --model x`. |
-| OD-5 | A person's `PI_PROGRAM_STATUS` other than `1` counts as off. | Pi then waits for a terminal answer that the office does not give. |
-| OD-6 | A "Session note" line in the agent details. | The status reason shows only for a session that is not exact; a cannot-continue note must also show for an exact one. |
-| OD-7 | The mascot build guard covers every kind. | 0051/FR-009 as modified states it for every mascot; 0051 has no guard today. |
-| OD-8 | One PR. | Same shape as 0052; a clean split point exists. |
-| OD-9 | No bundled Windows pseudo console. | A new shipped binary is out of scope; A1 gives the fallback. |
-| OD-10 | A local stub model for every real-Pi run. | No credentials, no network, repeatable answers. |
-| OD-11 | On Windows the office decides at runtime: no report within one quiet period after the first output gives R6. | Pseudo console behavior differs across Windows builds; no build-time guess. |
-| OD-12 | The startup prompt for Pi waits for bracketed paste and, without status reports, one quiet period. | A raw line break could act as Enter in a Pi question; the cost is a short delay before the prompt shows. |
+| Id    | Decision                                                                                                     | Why                                                                                                                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OD-1  | Continue with `--session-id`, not `--session`.                                                               | It never asks the fork question; a session gone between check and start opens empty under its id, as the spec already accepts for a check that cannot tell. |
+| OD-2  | A command with `--` gets no office option.                                                                   | The spec allows it; placing options before `--` can break an option whose value is `--`.                                                                    |
+| OD-3  | Pi screen markers apply only to `pi` agents.                                                                 | PB-1: other CLIs keep today's check.                                                                                                                        |
+| OD-4  | The desktop picks the kind from the program name.                                                            | Spec Terms; today `pi --x` would draw the general character. It also fixes `claude --model x`.                                                              |
+| OD-5  | A person's `PI_PROGRAM_STATUS` other than `1` counts as off.                                                 | Pi then waits for a terminal answer that the office does not give.                                                                                          |
+| OD-6  | A "Session note" line in the agent details.                                                                  | The status reason shows only for a session that is not exact; a cannot-continue note must also show for an exact one.                                       |
+| OD-7  | The mascot build guard covers every kind.                                                                    | 0051/FR-009 as modified states it for every mascot; 0051 has no guard today.                                                                                |
+| OD-8  | One PR.                                                                                                      | Same shape as 0052; a clean split point exists.                                                                                                             |
+| OD-9  | No bundled Windows pseudo console.                                                                           | A new shipped binary is out of scope; A1 gives the fallback.                                                                                                |
+| OD-10 | A local stub model for every real-Pi run.                                                                    | No credentials, no network, repeatable answers.                                                                                                             |
+| OD-11 | On Windows the office decides at runtime: no report within one quiet period after the first output gives R6. | Pseudo console behavior differs across Windows builds; no build-time guess.                                                                                 |
+| OD-12 | The startup prompt for Pi waits for bracketed paste and, without status reports, one quiet period.           | A raw line break could act as Enter in a Pi question; the cost is a short delay before the prompt shows.                                                    |
 
 ## Scope
 
@@ -195,7 +195,7 @@ Done when: `cargo test --workspace --exclude office-harness-desktop`, `cargo cli
 ### T9 Desktop (D12, D13 except the mascot)
 
 Files: `command-preset.ts` and spec, `character-kind.ts` and spec, `pi.svg`, `eye-anchors.ts`, `hook-status.ts`, `hook-status-section.svelte`, `agent.ts` (`note`), `agent-details.svelte`, `session-list.svelte`, `E/support/mock-core.ts` (Pi agents, `note`, the refusal).
-Tests: preset order `claude`, `codex`, `gemini`, `opencode`, `pi`, `aider`, Custom; `pi --x`, `/usr/bin/pi`, `C:\tools\pi.cmd --x`, and `PI` give `pi`; `pip`, `pi-agent`, and `npx pi` give general; `claude --model x` gives `claude`; six body colors differ (fills read from the SVG files); `pi.svg` under 20 KB with no text or image; the note line and the refusal show as text; the three settings texts.
+Tests: preset order `claude`, `codex`, `gemini`, `opencode`, `pi`, Custom; `pi --x`, `/usr/bin/pi`, `C:\tools\pi.cmd --x`, and `PI` give `pi`; `pip`, `pi-agent`, and `npx pi` give general; `claude --model x` gives `claude`; six body colors differ (fills read from the SVG files); `pi.svg` under 20 KB with no text or image; the note line and the refusal show as text; the three settings texts.
 Depends on: T6 (wire `note`).
 Done when: `bun test src`, `svelte-check` (0 errors), eslint, and prettier pass.
 
@@ -214,7 +214,7 @@ Done when: these specs pass locally, and the full Playwright suite passes in CI.
 
 ### T12 Docs and ship step
 
-Files: `README.md` (the Pi kind: what the office adds, `PI_PROGRAM_STATUS`, that it never passes `--approve`, what the presence check reads, the Windows result of D8), `docs/ARCHITECTURE.md` (a "Status from terminal output" part beside "Status Hook Route"), the living specs: `specs/server-and-terminal/SPEC.md` (a `## Change 0053` section from the ADDED entries, Terms, User experience, Key entities, Success criteria, Edge cases, Assumptions, and Out of scope; 0001/FR-020 replaced), `specs/agent-status/SPEC.md` (0024/FR-021 replaced), `specs/agent-panel/SPEC.md` (0047/FR-001 replaced), `specs/office-scene/SPEC.md` (0051/FR-009 replaced; the term Character kind adds `pi`), a History line in each; the spec's Deviations (the D8 branch, any T1 fallback); `status: shipped`; move to `specs/changes/archive/`; `qa-report.md`.
+Files: `README.md` (the Pi kind: what the office adds, `PI_PROGRAM_STATUS`, that it never passes `--approve`, what the presence check reads, the Windows result of D8), `docs/ARCHITECTURE.md` (a "Status from terminal output" part beside "Status Hook Route"), the living specs: `specs/server-and-terminal/SPEC.md` (a `## Change 0053` section from the ADDED entries, Terms, User experience, Key entities, Success criteria, Edge cases, Assumptions, and Out of scope; 0001/FR-020 replaced), `specs/agent-status/SPEC.md` (0024/FR-021 replaced), `specs/agent-panel/SPEC.md` (0047/FR-001 replaced), `specs/office-scene/SPEC.md` (the term Character kind adds `pi`), `specs/office-isometric/SPEC.md` (0051/FR-009 replaced; change 0070 moved the entries of 0051 there before this change shipped), a History line in each; the spec's Deviations (the D8 branch, any T1 fallback); `status: shipped`; move to `specs/changes/archive/`; `qa-report.md`.
 Depends on: T1 to T11 and the final verification.
 Done when: the living specs hold the entries, no PRESERVED line is carried over, `git grep -n "changes/0053"` shows no broken path, and the public-text scan (no em dash, no internal names) is clean.
 
@@ -241,35 +241,37 @@ Reverting the PR is enough. There is no migration (D14) and no new stored data: 
 
 ## Traceability
 
-| ID | Tasks | Evidence |
-|---|---|---|
-| FR-001 | T2, T9, T10 | stem tests; version gate R1 to R3 and process tree end; kind kept on fallback; preset, character, mascot |
-| FR-002 | T3, T5 | `--session-id` argument; id draw; own option and `--` rules with N1 and N2 |
-| FR-003 | T4, T5 | presence check in Pi's folder order; pick refused; bulk resume and wake start new with N4; unchecked continues with N5; task branch |
-| FR-004 | T3, T5, T8 | `--name` as one element; restart on the same id; batch rule on Windows; name shown check |
-| FR-005 | T6 | scanner contract rows; mapping; rate and size limits; exact at first report; reasons when off |
-| FR-006 | T3, T7, T8 | no trust or off option or value; hold rule; Pi markers; startup gate; directives wait |
-| 0001/FR-020 (MODIFIED) | T3, T6, T12 | environment difference is only `PI_PROGRAM_STATUS=1`; living spec |
-| 0024/FR-021 (MODIFIED) | T6, T12 | Pi channel follows the exact machine; others unchanged; living spec |
-| 0047/FR-001 (MODIFIED) | T9, T11, T12 | preset order unit and e2e; living spec |
-| 0051/FR-009 (MODIFIED) | T10, T11, T12 | Pi blocks look; fallback guard; six mascots; living spec |
-| SC-001 | QA | hands-on Linux; macOS and Windows by hand or open |
-| SC-002 | T5, T8, QA | 10 ids, 10 continues on their own ids, no start by name or latest |
-| SC-003 | T6, T8, QA | status within 1 s, source exact, 20 turns; Windows by D8 |
-| SC-004 | T7, T8, QA | asks permission within 1 s; 0 characters typed; no sleep; false reports; custom dialogs |
-| SC-005 | T2, T6 | estimated with reason for hook off, `PI_PROGRAM_STATUS=0`, old version |
-| SC-006 | T5, T8, QA | first input of a new session; names in `/resume` |
-| SC-007 | T9, T10, T11 | six kinds and six mascots differ; no vendor art in Flat; eight eye forms; no Pi project file |
-| SC-008 | T11 | `pi --x` and `pi`, 10 of 10 |
-| SC-009 | T4, T6, QA | Pi tree unchanged; bad reports change nothing; other agents unchanged |
-| SC-010 | T3, T8 | hostile names stay one element; Windows `.cmd` without the name |
-| PB-1 | T2, T6, T7 | other adapters unchanged; reports in other sessions ignored; today's screen check unchanged |
-| PB-2 | T4, QA | read-only check; tree listing equal |
-| PB-3 | T6, T9 | eight statuses; texts, not only art |
-| PB-4 | T9, T10 | other kinds' art unchanged (snapshot of their SVG and mascot parts) |
-| PB-5 | T7 | queue, holds, and screen checks unchanged; reports only add holds |
-| PB-6 | T2, T9 | `pip`, `pi-agent`, `npx` keep their kind |
+| ID                     | Tasks         | Evidence                                                                                                                            |
+| ---------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| FR-001                 | T2, T9, T10   | stem tests; version gate R1 to R3 and process tree end; kind kept on fallback; preset, character, mascot                            |
+| FR-002                 | T3, T5        | `--session-id` argument; id draw; own option and `--` rules with N1 and N2                                                          |
+| FR-003                 | T4, T5        | presence check in Pi's folder order; pick refused; bulk resume and wake start new with N4; unchecked continues with N5; task branch |
+| FR-004                 | T3, T5, T8    | `--name` as one element; restart on the same id; batch rule on Windows; name shown check                                            |
+| FR-005                 | T6            | scanner contract rows; mapping; rate and size limits; exact at first report; reasons when off                                       |
+| FR-006                 | T3, T7, T8    | no trust or off option or value; hold rule; Pi markers; startup gate; directives wait                                               |
+| 0001/FR-020 (MODIFIED) | T3, T6, T12   | environment difference is only `PI_PROGRAM_STATUS=1`; living spec                                                                   |
+| 0024/FR-021 (MODIFIED) | T6, T12       | Pi channel follows the exact machine; others unchanged; living spec                                                                 |
+| 0047/FR-001 (MODIFIED) | T9, T11, T12  | preset order unit and e2e; living spec                                                                                              |
+| 0051/FR-009 (MODIFIED) | T10, T11, T12 | Pi blocks look; fallback guard; six mascots; living spec                                                                            |
+| SC-001                 | QA            | hands-on Linux; macOS and Windows by hand or open                                                                                   |
+| SC-002                 | T5, T8, QA    | 10 ids, 10 continues on their own ids, no start by name or latest                                                                   |
+| SC-003                 | T6, T8, QA    | status within 1 s, source exact, 20 turns; Windows by D8                                                                            |
+| SC-004                 | T7, T8, QA    | asks permission within 1 s; 0 characters typed; no sleep; false reports; custom dialogs                                             |
+| SC-005                 | T2, T6        | estimated with reason for hook off, `PI_PROGRAM_STATUS=0`, old version                                                              |
+| SC-006                 | T5, T8, QA    | first input of a new session; names in `/resume`                                                                                    |
+| SC-007                 | T9, T10, T11  | six kinds and six mascots differ; no vendor art in Flat; eight eye forms; no Pi project file                                        |
+| SC-008                 | T11           | `pi --x` and `pi`, 10 of 10                                                                                                         |
+| SC-009                 | T4, T6, QA    | Pi tree unchanged; bad reports change nothing; other agents unchanged                                                               |
+| SC-010                 | T3, T8        | hostile names stay one element; Windows `.cmd` without the name                                                                     |
+| PB-1                   | T2, T6, T7    | other adapters unchanged; reports in other sessions ignored; today's screen check unchanged                                         |
+| PB-2                   | T4, QA        | read-only check; tree listing equal                                                                                                 |
+| PB-3                   | T6, T9        | eight statuses; texts, not only art                                                                                                 |
+| PB-4                   | T9, T10       | other kinds' art unchanged (snapshot of their SVG and mascot parts)                                                                 |
+| PB-5                   | T7            | queue, holds, and screen checks unchanged; reports only add holds                                                                   |
+| PB-6                   | T2, T9        | `pip`, `pi-agent`, `npx` keep their kind                                                                                            |
 
 ## Deviations
 
 - **DV-1 (T10, D13).** The eyes of the Pi mascot do not sit on the front of the top bar. Every mascot draws its eyes in one shared eye box (`EYES_BOX`, art rows 21 to 33), and a 4 by 4 grid of square cells that stands on the floor (art row 46) has its top bar at art rows 6 to 16. The eyes show on the front of the mascot over grid rows 1 and 2, as for the other kinds. Moving them onto the bar needs a per-kind eye box in the character atlas, which is outside T10's files.
+- **DV-2 (T8, D11).** `tests/hands_on_pi.rs` sets no `PI_CODING_AGENT_DIR`: Pi uses its default folder inside the scratch home of the fake CLIs, so the presence check reads that default folder, as for a person who never set the variable. The folder is still a scratch one, and the test asks the real Pi for its version through the same scratch environment, so the version gate of D3 meets the real Pi.
+- **DV-3 (T8).** The fake Pi draws a question 50 ms after its first output in the scenarios with a startup prompt, well inside the 400 ms quiet period, so a slow runner cannot type the prompt first. The scenario of three prompts (US2) keeps 300 ms: with 50 ms, the key that ends the ask can leave a quiet-period waiting item that takes in the item of the first turn.

@@ -10,6 +10,7 @@ Archived change specs merged here:
 
 - [0005-office-scene](../changes/archive/0005-office-scene/SPEC.md)
 - [0032-office-building](../changes/archive/0032-office-building/SPEC.md)
+- [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies the term Character kind of 0032 only; its other entries are in [Server and terminal](../server-and-terminal/SPEC.md))
 
 0031, 0032, and 0033 shipped together; their QA report is [qa-report.md](../changes/archive/0031-window-regions/qa-report.md).
 
@@ -40,7 +41,7 @@ Changes of other capabilities that this file names:
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
-- 0001: [Server and terminal](../server-and-terminal/SPEC.md)
+- 0001, 0053: [Server and terminal](../server-and-terminal/SPEC.md)
 
 ## Change 0005: Office scene
 
@@ -120,7 +121,7 @@ The owner wants an office that he can read at a glance: the CEO on top in its ow
 | Desk                                                                                     | One agent in the building: a desk with the agent's character behind it and a plate in front of it.                                                                                                                      |
 | Plate                                                                                    | The text of a desk. Line 1 is the agent's name, followed by "CEO", "lead", or "temp" for those agents. Line 2 is the status.                                                                                            |
 | Character                                                                                | The picture of an agent at its desk, with eyes. It is decoration: it carries no fact that the plate and the accessible name do not carry.                                                                               |
-| Character kind                                                                           | The look of a character. It follows the agent's CLI command: one kind each for `claude`, `codex`, `gemini`, and `opencode`, and one general kind for any other command.                                                 |
+| Character kind                                                                           | The look of a character. It follows the agent's CLI command: one kind each for `claude`, `codex`, `gemini`, `opencode`, and `pi`, and one general kind for any other command. (`pi` added by 0053)                      |
 | Sleep sign                                                                               | The "z z" beside the character of an `asleep` agent.                                                                                                                                                                    |
 | Needs you signs                                                                          | The signs on the desk of an agent with a Needs you item: a dashed ring around the plate and a bell beside the character.                                                                                                |
 | Focus card                                                                               | A small card next to a desk that shows while the desk has keyboard focus or the pointer is over it.                                                                                                                     |
@@ -234,5 +235,6 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0005-office-scene - 2026-11-23
 - 0032-office-building - 2026-12-03
+- 0053-pi-agent-kind - 2026-12-13 (the term Character kind only)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
 - split - 2026-12-14 - split to `specs/office-isometric/SPEC.md` (0051 and 0064)

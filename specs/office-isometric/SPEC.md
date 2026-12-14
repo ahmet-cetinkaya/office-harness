@@ -9,6 +9,7 @@ The Office view draws the building of [Office scene](../office-scene/SPEC.md) in
 Archived change specs merged here:
 
 - [0051-office-3d-view](../changes/archive/0051-office-3d-view/SPEC.md)
+- [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0051/FR-009 only; its other entries are in [Server and terminal](../server-and-terminal/SPEC.md))
 - [0070-isometric-only](../changes/archive/0070-isometric-only/SPEC.md)
 
 ## How to read this file
@@ -24,6 +25,7 @@ Archived change specs merged here:
   | 0032/FR-001, 0032/SC-007 (Isometric style only)                                                                       | 0051        |
   | 0005/FR-003 (Isometric style only)                                                                                    | 0051        |
   | 0051/FR-008                                                                                                           | 0064        |
+  | 0051/FR-009                                                                                                           | 0053        |
   | 0051/FR-001, FR-005, FR-006, SC-001, SC-003, SC-005, PB-1, PB-3, A1, A4, A9, A12                                      | 0070        |
   | 0051 Intent, Terms (Style, Isometric, Flat, Unavailable), Key entities (Speed check result), Edge cases, Out of scope | 0070        |
 
@@ -31,7 +33,7 @@ Changes of other capabilities that this file names:
 
 - 0005, 0032: [Office scene](../office-scene/SPEC.md)
 - 0064: [Office furniture](../office-furniture/SPEC.md)
-- 0001: [Server and terminal](../server-and-terminal/SPEC.md)
+- 0001, 0053: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0003, 0031: [Agent panel](../agent-panel/SPEC.md)
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)
@@ -72,7 +74,7 @@ Where a requirement of 0005 or 0032 names "the building", "a desk", "a floor", "
 - **0051/FR-006** (US3): WHEN the Office view is to show the scene and no check result of this app version is stored on this computer, which holds at the first show on this computer, at the first show after an update of the app, and at each start WHILE the app cannot tell its own version, or WHEN the user selects "Try again", THE SYSTEM SHALL show the Preparing state of 0070/FR-005 while it loads the scene and then draws the current building in it, unseen, for at most 2 seconds counted from its first frame; SHALL show the scene when it has drawn at least 30 frames in that time with a median of 50 ms or less for a frame, and SHALL treat the scene as Unavailable otherwise, also when no first frame comes within 2 seconds; and IF the Preparing state reaches its limit of 10 seconds of 0070/FR-005 before the check ends, THEN SHALL treat the scene as Unavailable with the reason "cannot start"; and SHALL store the result with its reason and the app version on this computer and use it until the next check, except the reason "lost", which it SHALL NOT store, and except WHILE the app cannot tell its own version, when it SHALL store no result that a later start uses. (modified by 0070)
 - **0051/FR-007** (US5): WHILE the Isometric style shows, THE SYSTEM SHALL draw no frame while nothing changes and no animation runs, SHALL draw no frame while the window is hidden or minimized, and SHALL keep the motion limits of 0032/FR-005 and 0005/FR-009.
 - **0051/FR-008** (0051 US1; 0064 US1, US2, US3): WHILE the Isometric style shows, THE SYSTEM SHALL draw every object of the scene (the floors, the walls, the windows, the desks, the chairs, the laptops, the shelves and their books, the plants, the picture, the mascots, and the room props and desk props of 0064) as a solid object, lit by one fixed light so that its top, its front, and its sides show in different shades, in the light theme and in the dark theme; and SHALL draw no object as a flat picture or as a picture that turns to face the viewer, except the sleep sign of 0032, the eyes of a mascot on a thin panel on its face, and the marks painted on a solid object. In addition, for the props of 0064, THE SYSTEM SHALL show a room prop that hangs on a wall with at least its front and one edge in different shades, which for such a prop takes the place of the top, front, and sides of the rule above because a thin object on a wall shows little of its top and sides, and which changes that rule for no other object; SHALL show on no prop a logo, a wordmark, a brand, or a readable word; SHALL ship no image or model file for a prop that is taken from another party; SHALL animate no prop: a prop does not move, flash, or change with the time, an agent's status, a Needs you item, the pointer, or keyboard focus, and only its shades change with the theme; SHALL draw no frame because of a prop while nothing else changes (FR-007); and IF a prop cannot be made, THEN THE SYSTEM SHALL leave that prop out and leave the rest of the scene unchanged. (modified by 0064)
-- **0051/FR-009** (US1): WHILE the Isometric style shows, THE SYSTEM SHALL draw each agent's character as the mascot of its kind: the provider mascot of the kind WHERE A15 allows it, else the kind mascot of the kind, and the general mascot for every other program; SHALL make each mascot itself, in code or in a model file of its own, and SHALL ship no image or model file taken from a provider; SHALL use no logo, wordmark, or icon of a provider on a mascot, and the brand color of a provider only WHERE A15 allows that provider's mascot; SHALL show on each mascot the eyes of the agent's status, the sleep sign, and the faded look as 0032 does; and IF the model of a mascot cannot be made, THEN THE SYSTEM SHALL draw the kind mascot of its kind, or else the general mascot, and leave the plate unchanged.
+- **0051/FR-009** (US1): WHILE the Isometric style shows, THE SYSTEM SHALL draw each agent's character as the mascot of its kind: the provider mascot of the kind WHERE A15 allows it, or, for `pi`, WHERE 0053/A7 ([Server and terminal](../server-and-terminal/SPEC.md)) allows it, else the kind mascot of the kind, and the general mascot for every other program; SHALL make each mascot itself, in code or in a model file of its own, and SHALL ship no image or model file taken from a provider; SHALL use no logo, wordmark, or icon of a provider on a mascot, and the brand color of a provider only WHERE that provider's mascot is allowed, except that the provider mascot of `pi` is a look-alike of the Pi logo that the owner chose: simple solid blocks in the shape and the three colors of that logo (0053/A7), with no file of the Pi project; SHALL show on each mascot the eyes of the agent's status, the sleep sign, and the faded look as 0032 does; and IF the model of a mascot cannot be made, THEN THE SYSTEM SHALL draw the kind mascot of its kind, or else the general mascot, and leave the plate unchanged. (modified by 0053)
 
 This change modified 0032/FR-001, 0032/SC-007, and 0005/FR-003 for the Isometric style only. The notes under those entries say how. `FR-002` above is the text that Amendment 1 of 0051 modified; the earlier text is not repeated.
 
@@ -302,6 +304,7 @@ This change modified 0051/FR-001, FR-005, FR-006, SC-001, SC-003, SC-005, PB-1, 
 Each line is a change that was folded into this file, with the date its spec was archived. 0064 stays for its change of 0051/FR-008. The first split line records the split from the office scene spec, and the last line records the split of this file.
 
 - 0051-office-3d-view - 2026-12-12
+- 0053-pi-agent-kind - 2026-12-13 (0051/FR-009 only)
 - 0064-office-furniture - 2026-12-14
 - 0070-isometric-only - 2026-12-14
 - split - 2026-12-14 - from `specs/office-scene/SPEC.md` (capability `office-scene`)
