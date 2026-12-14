@@ -13,11 +13,6 @@ const ORGANIZATION_ALIASES: readonly string[] = [
   "team",
 ];
 
-export const OFFICE_STYLES = ["isometric", "flat"] as const;
-export type OfficeStyle = (typeof OFFICE_STYLES)[number];
-/** The style while none is stored, for new and old users alike (0051/FR-001). */
-export const DEFAULT_OFFICE_STYLE: OfficeStyle = "isometric";
-
 export const SCENE_CHECK_RESULTS = ["available", "unavailable"] as const;
 export type SceneCheckResult = (typeof SCENE_CHECK_RESULTS)[number];
 export const SCENE_CHECK_FAILURES = ["cannot_start", "too_slow"] as const;
@@ -44,8 +39,6 @@ export interface LastView {
   view: "office" | "organization";
   /** The tab of the agent region. `terminal_open` is true when it is the terminal, so an older app still restores a terminal. */
   agent_tab: AgentTab;
-  /** The style of the Office view (0051/FR-001). */
-  office_style: OfficeStyle;
   /** The speed check result, or null when the scene was never checked. */
   scene_check: SceneCheck | null;
 }
@@ -54,9 +47,9 @@ export interface LastView {
  * ignored, so the app falls back to its default view (D6). A missing or
  * unknown `view` means Office, the old `scene` means Office, and the old
  * `panel`, `agents`, and `team` mean Organization (0040 D10). A missing or
- * unknown `agent_tab` means the terminal. A missing or unknown `office_style`
- * means Isometric, and a malformed `scene_check` means not checked (0051
- * data model). */
+ * unknown `agent_tab` means the terminal. A malformed `scene_check` means not
+ * checked (0051 data model). An `office_style` that an earlier version stored
+ * is ignored, so the next store drops it (0070/FR-001). */
 export function parseLastView(text: unknown): LastView | null {
   if (typeof text !== "string" || text === "") return null;
   let view: unknown;
@@ -85,9 +78,6 @@ export function parseLastView(text: unknown): LastView | null {
       : "office",
     agent_tab:
       AGENT_TABS.find((tab) => tab === fields.agent_tab) ?? DEFAULT_AGENT_TAB,
-    office_style:
-      OFFICE_STYLES.find((style) => style === fields.office_style) ??
-      DEFAULT_OFFICE_STYLE,
     scene_check: parseSceneCheck(fields.scene_check),
   };
 }

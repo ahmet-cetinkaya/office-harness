@@ -323,8 +323,6 @@
       onopen={openFrom("desk")}
       onselect={actions.select}
       onannounce={announce}
-      officeStyle={windowStore.state.officeStyle}
-      onOfficeStyle={windowStore.setOfficeStyle}
       {isLastViewRestored}
       sceneCheck={windowStore.state.sceneCheck}
       {appVersion}

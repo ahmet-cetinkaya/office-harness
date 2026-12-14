@@ -13,7 +13,6 @@
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
   import {
     currentSceneCheck,
-    type OfficeStyle,
     type SceneCheck,
   } from "../../modules/notification";
   import {
@@ -42,7 +41,6 @@
     type UnavailableReason,
   } from "./isometric/scene-state";
   import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
-  import OfficeStyleControl from "./office-style-control.svelte";
   import { revealDesk } from "./show-floor";
 
   interface Props {
@@ -63,10 +61,7 @@
     searchText: string;
     /** Says a text through the window's one live region. */
     onannounce: (text: string) => void;
-    /** The style of the building, stored with the last view (0051/FR-001). */
-    officeStyle: OfficeStyle;
-    onOfficeStyle: (style: OfficeStyle) => void;
-    /** False until the stored last view is read, so the style is not known yet. */
+    /** False until the stored last view is read, so the check result is not known yet. */
     isLastViewRestored: boolean;
     /** The stored result of the scene's speed check, or null (0051/FR-006). */
     sceneCheck: SceneCheck | null;
@@ -91,8 +86,6 @@
     onopen,
     onselect,
     onannounce,
-    officeStyle,
-    onOfficeStyle,
     isLastViewRestored,
     sceneCheck,
     appVersion,
@@ -171,9 +164,7 @@
     lost: "The isometric view is not available: its drawing stopped.",
   };
   let buildingWidth = $state(0);
-  const isIsometricChosen = $derived(
-    isLastViewRestored && officeStyle === "isometric" && appVersion !== null,
-  );
+  const isIsometricChosen = $derived(isLastViewRestored && appVersion !== null);
   $effect(() => {
     if (!isIsometricChosen || appVersion === null || sceneState !== null)
       return;
@@ -412,7 +403,6 @@
   bind:this={buildingRoot}
   bind:clientWidth={regionWidth}
   data-building-view
-  data-office-style={isLastViewRestored ? officeStyle : undefined}
   role="region"
   aria-labelledby={HEADING_ID}
   style:--header-height="{headerHeight}px"
@@ -439,10 +429,6 @@
       />
       <div class="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1">
         <AgentSearch bind:value={searchText} />
-        <!-- A choice made before the stored style is read would be lost to it. -->
-        {#if isLastViewRestored}
-          <OfficeStyleControl value={officeStyle} onchange={onOfficeStyle} />
-        {/if}
         <Button
           variant="secondary"
           size="compact"
