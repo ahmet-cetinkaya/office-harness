@@ -12,6 +12,7 @@ pub mod backup_mapping;
 pub mod backup_rules;
 mod board_directory;
 mod board_journal;
+mod current_sessions;
 mod definition_agent_settings_source;
 mod directive_bridges;
 mod hold_bridges;
@@ -75,6 +76,7 @@ pub use agent_line_bridge::AgentLineBridge;
 pub use agent_status_bridge::{AgentStatusBridge, StatusOrder, StoppingFlag};
 pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
+pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{
     DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge,

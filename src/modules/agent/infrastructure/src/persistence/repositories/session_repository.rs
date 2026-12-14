@@ -159,6 +159,36 @@ impl SessionRepository {
         })
     }
 
+    /// The first stored session of the chain of continues that ends at `id`,
+    /// in one query (0055 D2).
+    ///
+    /// # Errors
+    /// `NotFound` when no session has the id.
+    pub fn root_of(&self, id: SessionId) -> Result<SessionId, PersistenceError> {
+        self.connection.with(|connection| {
+            let root: Option<String> = connection
+                .query_row(
+                    "WITH RECURSIVE chain(id, continued_from, depth) AS ( \
+                         SELECT id, continued_from, 0 FROM agent_sessions WHERE id = ?1 \
+                         UNION ALL \
+                         SELECT earlier.id, earlier.continued_from, chain.depth + 1 \
+                         FROM agent_sessions AS earlier \
+                         JOIN chain ON earlier.id = chain.continued_from \
+                     ) \
+                     SELECT id FROM chain ORDER BY depth DESC LIMIT 1",
+                    [id.to_string()],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            let Some(root) = root else {
+                return Err(PersistenceError::NotFound {
+                    what: format!("session {id}"),
+                });
+            };
+            Ok(root.parse()?)
+        })
+    }
+
     /// # Errors
     /// `NotFound` when no session has the id.
     pub fn set_cli_session_id(
