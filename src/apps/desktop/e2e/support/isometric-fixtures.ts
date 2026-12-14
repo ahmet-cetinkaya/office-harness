@@ -2,7 +2,11 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { deskOf, openFlatWindow } from "./building-fixtures";
-import type { OfficeSeed, StoredOfficeStyle } from "./mock-core";
+import type {
+  MockCoreOptions,
+  OfficeSeed,
+  StoredOfficeStyle,
+} from "./mock-core";
 import { openWindow } from "./window-fixtures";
 
 /** How long a test waits for the scene to load and its check to end. */
@@ -40,6 +44,23 @@ export function openStyledWindow(
   return style === "flat"
     ? openFlatWindow(page, office)
     : openWindow(page, office);
+}
+
+/**
+ * Opens the window with the Office in the Isometric style, drawn without room
+ * props (0064/A14): the page reads its window global once, at start.
+ */
+export async function openWithoutProps(
+  page: Page,
+  office: OfficeSeed,
+  options: Partial<MockCoreOptions> = {},
+): Promise<void> {
+  await page.addInitScript(() => {
+    (
+      window as Window & { __OFFICE_SCENE_PROPS__?: boolean }
+    ).__OFFICE_SCENE_PROPS__ = false;
+  });
+  await openWindow(page, office, options);
 }
 
 export const focusedDeskId = (page: Page): Promise<string | null> =>

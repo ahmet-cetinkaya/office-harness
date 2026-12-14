@@ -36,7 +36,13 @@ import {
   floorViewValues,
   seeInFloorView,
 } from "./floor-perspective";
-import { propGeometry } from "./furniture";
+import {
+  isRoundKind,
+  propGeometry,
+  ROUND_PROP_TONES,
+  tintRoundProps,
+  type TintedPropMesh,
+} from "./furniture";
 import {
   EMPTY_DEPTH,
   eyesQuadAt,
@@ -256,6 +262,9 @@ export function createOfficeScene(
   const propGeometries: Record<PropKind, BufferGeometry> = {
     plant: propGeometry("plant"),
     hill: propGeometry("hill"),
+    "lamp-base": propGeometry("lamp-base"),
+    "lamp-shade": propGeometry("lamp-shade"),
+    "water-jug": propGeometry("water-jug"),
   };
 
   const matrix = new Matrix4();
@@ -269,6 +278,7 @@ export function createOfficeScene(
   let meshGeometries: BufferGeometry[] = [];
   let floorViews: readonly FloorView[] = [];
   let boxMeshes: BoxMesh[] = [];
+  let tintedPropMeshes: TintedPropMesh[] = [];
   let characters: PlacedCharacter[] = [];
   let depth = EMPTY_DEPTH;
   let drawnSize = { width: 0, height: 0, pixelRatio: 0 };
@@ -331,6 +341,7 @@ export function createOfficeScene(
     meshes = [];
     meshGeometries = [];
     boxMeshes = [];
+    tintedPropMeshes = [];
     characters = [];
   }
 
@@ -362,6 +373,9 @@ export function createOfficeScene(
       position.set(base.x, base.y, base.z);
       mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
     });
+    if (isRoundKind(kind)) {
+      tintedPropMeshes.push({ mesh, tone: ROUND_PROP_TONES[kind] });
+    }
   }
 
   function mascotGeometryOf(kind: ArtKind, isFaded: boolean): BufferGeometry {
@@ -510,6 +524,7 @@ export function createOfficeScene(
       );
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
     }
+    tintRoundProps(tintedPropMeshes, colors);
     setSpriteTint(signMaterial, colors["sleep-sign"]);
   }
 

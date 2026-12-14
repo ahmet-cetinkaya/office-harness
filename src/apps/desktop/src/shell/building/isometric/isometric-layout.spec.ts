@@ -4,32 +4,47 @@ import { describe, expect, test } from "bun:test";
 
 import type { Agent } from "../../../modules/agent";
 import type { HierarchyTreeTeam } from "../../../modules/hierarchy";
+import {
+  CHARACTER_KINDS,
+  PLACEHOLDER_KIND,
+  type ArtKind,
+} from "../../assets/characters/character-kind";
 import { CEO_PIN_MIN_HEIGHT } from "../../layout-mode";
 import { buildBuilding, type Building } from "../building";
 import {
   BACK_WALL_SHRINK,
   boxCorners,
+  BOB_LIFT_PX,
+  BREATHE_SCALE,
+  DRIFT_LIFT_PX,
   ISOMETRIC_COLUMN_WIDTH,
   characterBoxAt,
   floorViewAt,
   isometricLayout,
+  liftToWorld,
   project,
   projectInFloor,
   sceneContentKey,
   sceneContentOf,
   screenBoundsOf,
   shrinkIn,
+  sleepSignQuadAt,
   viewMatrix,
   type IsometricDesk,
   type IsometricFloor,
   type IsometricLayout,
+  type ReservedPlace,
+  type ReservedPlaceKind,
   type ScreenBox,
   type ScreenPoint,
   type SceneBox,
   type WorldPoint,
 } from "./isometric-layout";
 import { chairAt, deskFurniture } from "./desk-furniture";
+import { furnishingCacheStats, resetFurnishingCache } from "./furnishing-cache";
+import { officeOf, type OfficeSeed } from "./furniture-fixtures";
 import { propGeometry } from "./furniture";
+import { mascotGeometry } from "./mascots";
 import type { SceneTone } from "./scene-colors";
 import { boxShapeOf, meshGroupsOf } from "./solid-shapes";
 
@@ -98,8 +113,9 @@ function layoutOf(
   building: Building,
   width = WIDE,
   floorAreaHeight = SHORT_AREA,
+  hasProps = true,
 ): IsometricLayout {
-  return isometricLayout({ building, width, floorAreaHeight });
+  return isometricLayout({ building, width, floorAreaHeight, hasProps });
 }
 
 function cornersOfBox(box: Omit<SceneBox, "tone">): WorldPoint[] {
@@ -396,8 +412,9 @@ describe("the desks of the scene (0051/D16)", () => {
       search: "",
       needsYou: [],
     });
-    return layoutOf(building).boxes.filter(({ tone }) =>
-      ["laptop", "screen-lit"].includes(tone),
+    // The marks of the room props are laptop-toned too, so the desks stand alone.
+    return layoutOf(building, WIDE, SHORT_AREA, false).boxes.filter(
+      ({ tone }) => ["laptop", "screen-lit"].includes(tone),
     );
   }
 
@@ -453,7 +470,7 @@ describe("the solid scene (0051/FR-008, D18)", () => {
   test("a floor of 30 desks needs the same meshes as a floor of 1", () => {
     const meshesOf = (memberCount: number) => {
       const groups = meshGroupsOf(
-        sceneContentOf(layoutOf(office(memberCount))),
+        sceneContentOf(layoutOf(office(memberCount), WIDE, SHORT_AREA, false)),
       );
       return [...groups.boxes.keys(), ...groups.props.keys()].sort();
     };
@@ -777,5 +794,469 @@ describe("sceneContentKey (0051/FR-007)", () => {
     expect(
       sceneContentKey(sceneContentOf(layoutOf(building, NARROW))),
     ).not.toBe(keyOf(building));
+  });
+});
+
+describe("the reserved places of a floor (0064/D3, FR-005)", () => {
+  const DESK_PLACE_KINDS: ReservedPlaceKind[] = [
+    "plate",
+    "needs-you-sign",
+    "selected-mark",
+    "focus-mark",
+    "sleep-sign",
+    "mascot",
+  ];
+  /** Measured from the real overlay (0064/research.md R1), in CSS px. */
+  const PLATE_WIDTHS = [91, 100, 132];
+  const BUTTON_WIDTHS = [96, 110, 140];
+  const PLATE_HEIGHT = 34;
+  const ART_PLATE_GAP = 2;
+  const RING_OUTSET = 4;
+  const NEEDS_YOU_SIGN_SIZE = 20;
+  const NEEDS_YOU_SIGN_OUTSET = 12;
+  const SELECTED_MARK_SIZE = 12;
+  const SELECTED_MARK_LEFT_INSET = 9;
+  const SELECTED_MARK_TOP_INSET = 3;
+  const BUTTON_PADDING = 4;
+  const FOCUS_OFFSET = 2;
+  const FOCUS_WIDTH = 2;
+  const NOTE_INSET = 12;
+  const LONGEST_NOTE = { width: 318.41, height: 20.13 };
+  const NEW_AGENT_BUTTON_HEIGHT = 24;
+  const NOTE_BUTTON_GAP = 8;
+  const MASCOT_KINDS: readonly ArtKind[] = [
+    ...CHARACTER_KINDS,
+    PLACEHOLDER_KIND,
+  ];
+  const WIDTHS = [NARROW, 520, WIDE];
+
+  function officeWithLooseAgent(): Building {
+    return buildBuilding({
+      agents: [agent("ceo"), agent("lead"), agent("m0"), agent("loose")],
+      tree: {
+        ceo: { id: "ceo", role: "ceo" },
+        teams: [team("team", "lead", ["m0"])],
+        unassigned: [],
+      },
+      projectChoice: null,
+      search: "",
+      needsYou: [],
+    });
+  }
+
+  function placesOf(
+    floor: IsometricFloor,
+    kind: ReservedPlaceKind,
+    agentId: string | null = null,
+  ): ReservedPlace[] {
+    return floor.reservedPlaces.filter(
+      (place) =>
+        place.kind === kind && (agentId === null || place.agentId === agentId),
+    );
+  }
+
+  function isHeldByOne(places: ReservedPlace[], inner: ScreenBox): boolean {
+    return places.some(({ box }) => holds(box, inner));
+  }
+
+  function plateAt(desk: IsometricDesk, width: number): ScreenBox {
+    const { artBox } = desk;
+    return {
+      left: centerX(artBox) - width / 2,
+      top: artBox.top + artBox.height + ART_PLATE_GAP,
+      width,
+      height: PLATE_HEIGHT,
+    };
+  }
+
+  function grown(box: ScreenBox, outset: number): ScreenBox {
+    return {
+      left: box.left - outset,
+      top: box.top - outset,
+      width: box.width + 2 * outset,
+      height: box.height + 2 * outset,
+    };
+  }
+
+  /** The four bands of a mark of `FOCUS_WIDTH` around `button`, set off by `FOCUS_OFFSET`. */
+  function focusBandsAround(button: ScreenBox): ScreenBox[] {
+    const outer = grown(button, FOCUS_OFFSET + FOCUS_WIDTH);
+    return [
+      { ...outer, height: FOCUS_WIDTH },
+      {
+        ...outer,
+        top: outer.top + outer.height - FOCUS_WIDTH,
+        height: FOCUS_WIDTH,
+      },
+      { ...outer, width: FOCUS_WIDTH },
+      {
+        ...outer,
+        left: outer.left + outer.width - FOCUS_WIDTH,
+        width: FOCUS_WIDTH,
+      },
+    ];
+  }
+
+  function withEveryState(building: Building): Building {
+    return {
+      ...building,
+      floors: building.floors.map((floor) => ({
+        ...floor,
+        others: floor.others.map((desk) => ({
+          ...desk,
+          hasNeedsYou: true,
+          agent: { ...desk.agent, status: "asleep" },
+        })),
+      })),
+    };
+  }
+
+  test("every desk has each of its places", () => {
+    for (const width of WIDTHS) {
+      for (const floor of layoutOf(office(9, 2), width).floors) {
+        for (const { desk } of floor.desks) {
+          const kinds = floor.reservedPlaces
+            .filter(({ agentId }) => agentId === desk.agentId)
+            .map(({ kind }) => kind);
+          expect(new Set(kinds)).toEqual(new Set(DESK_PLACE_KINDS));
+        }
+      }
+    }
+  });
+
+  test("the places do not change with a status or a Needs you sign", () => {
+    const building = office(6);
+    const placesOfLayout = (source: Building) =>
+      layoutOf(source).floors.map(({ reservedPlaces }) => reservedPlaces);
+    expect(placesOfLayout(withEveryState(building))).toEqual(
+      placesOfLayout(building),
+    );
+  });
+
+  test("the plate place holds the plate at every width, and its Needs you ring", () => {
+    for (const width of WIDTHS) {
+      for (const floor of layoutOf(office(9), width).floors) {
+        for (const desk of floor.desks) {
+          const places = placesOf(floor, "plate", desk.desk.agentId);
+          for (const plateWidth of PLATE_WIDTHS) {
+            const plate = plateAt(desk, plateWidth);
+            expect(isHeldByOne(places, plate)).toBe(true);
+            expect(isHeldByOne(places, grown(plate, RING_OUTSET))).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  test("the Needs you place holds the sign at the right end of the art", () => {
+    for (const floor of layoutOf(office(9)).floors) {
+      for (const { desk, artBox } of floor.desks) {
+        const sign: ScreenBox = {
+          left:
+            artBox.left +
+            artBox.width +
+            NEEDS_YOU_SIGN_OUTSET -
+            NEEDS_YOU_SIGN_SIZE,
+          top: artBox.top,
+          width: NEEDS_YOU_SIGN_SIZE,
+          height: NEEDS_YOU_SIGN_SIZE,
+        };
+        expect(
+          isHeldByOne(placesOf(floor, "needs-you-sign", desk.agentId), sign),
+        ).toBe(true);
+      }
+    }
+  });
+
+  test("the selected place holds the mark in a plate of any width", () => {
+    for (const floor of layoutOf(office(9)).floors) {
+      for (const desk of floor.desks) {
+        const places = placesOf(floor, "selected-mark", desk.desk.agentId);
+        for (const plateWidth of PLATE_WIDTHS) {
+          const plate = plateAt(desk, plateWidth);
+          const mark: ScreenBox = {
+            left: plate.left + SELECTED_MARK_LEFT_INSET,
+            top: plate.top + SELECTED_MARK_TOP_INSET,
+            width: SELECTED_MARK_SIZE,
+            height: SELECTED_MARK_SIZE,
+          };
+          expect(isHeldByOne(places, mark)).toBe(true);
+        }
+      }
+    }
+  });
+
+  test("the focus places hold the focus mark around a desk button of any width", () => {
+    for (const floor of layoutOf(office(9)).floors) {
+      for (const desk of floor.desks) {
+        const places = placesOf(floor, "focus-mark", desk.desk.agentId);
+        const { artBox } = desk;
+        for (const buttonWidth of BUTTON_WIDTHS) {
+          const button: ScreenBox = {
+            left: centerX(artBox) - buttonWidth / 2,
+            top: artBox.top - BUTTON_PADDING,
+            width: buttonWidth,
+            height:
+              2 * BUTTON_PADDING + artBox.height + ART_PLATE_GAP + PLATE_HEIGHT,
+          };
+          for (const band of focusBandsAround(button)) {
+            expect(isHeldByOne(places, band)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  test("the sleep sign place holds the sign at every height of the bob and the drift, on a desk that is not asleep too", () => {
+    for (const floor of layoutOf(office(5)).floors) {
+      for (const { desk, home } of floor.desks) {
+        const places = placesOf(floor, "sleep-sign", desk.agentId);
+        expect(places).toHaveLength(1);
+        for (const lift of [0, BOB_LIFT_PX]) {
+          for (const signLift of [0, DRIFT_LIFT_PX]) {
+            const quad = sleepSignQuadAt(home, lift, signLift);
+            const bounds = screenBoundsOf(floor.view, cornersOfBox(quad));
+            expect(isHeldByOne(places, bounds)).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  test("the mascot place holds the mascot of every kind, resting, at the top of its bob, and breathing in", () => {
+    const floor = floorOf(layoutOf(office(2)), "team");
+    for (const { desk, home } of floor.desks) {
+      const places = placesOf(floor, "mascot", desk.agentId);
+      expect(places).toHaveLength(1);
+      for (const kind of MASCOT_KINDS) {
+        const geometry = mascotGeometry(kind, false);
+        const positions = geometry.getAttribute("position");
+        for (const lift of [0, liftToWorld(BOB_LIFT_PX)]) {
+          for (const scale of [1, BREATHE_SCALE]) {
+            const points = Array.from(
+              { length: positions.count },
+              (_, index) => ({
+                x: home.x + positions.getX(index) * scale,
+                y: home.y + lift + positions.getY(index) * scale,
+                z: home.z + positions.getZ(index) * scale,
+              }),
+            );
+            const bounds = screenBoundsOf(floor.view, points);
+            expect(isHeldByOne(places, bounds)).toBe(true);
+          }
+        }
+        geometry.dispose();
+      }
+    }
+  });
+
+  test("the mascot place holds the character's box, which the pointer reaches", () => {
+    const floor = floorOf(layoutOf(office(3)), "team");
+    for (const { desk, home } of floor.desks) {
+      const box = screenBoundsOf(
+        floor.view,
+        cornersOfBox(characterBoxAt(home)),
+      );
+      expect(isHeldByOne(placesOf(floor, "mascot", desk.agentId), box)).toBe(
+        true,
+      );
+    }
+  });
+
+  test("the floor sign place is the sign at its longest name, centred over a lead room or at the left", () => {
+    const layout = layoutOf(office(4));
+    for (const floor of layout.floors) {
+      const [place] = placesOf(floor, "floor-sign");
+      const { sign } = floor;
+      const left = sign.isCentered ? sign.x - sign.maxWidth / 2 : sign.x;
+      expect(place.box.left).toBeCloseTo(left, 6);
+      expect(place.box.top).toBeCloseTo(floor.top + sign.top, 6);
+      expect(place.box.width).toBeCloseTo(sign.maxWidth, 6);
+      expect(place.box.height).toBeCloseTo(sign.height, 6);
+    }
+    expect(floorOf(layout, "ceo").sign.isCentered).toBe(false);
+    expect(floorOf(layout, "team").sign.isCentered).toBe(true);
+  });
+
+  test("a floor that can show a note keeps the place of its longest text and the New agent button", () => {
+    for (const width of WIDTHS) {
+      for (const floor of layoutOf(officeWithLooseAgent(), width).floors) {
+        const places = placesOf(floor, "floor-note");
+        if (floor.floor.kind === "no-team") {
+          expect(places).toHaveLength(0);
+          continue;
+        }
+        expect(places).toHaveLength(1);
+        const longest: ScreenBox = {
+          left: floor.backLeft + NOTE_INSET,
+          top: floor.groundTop + NOTE_INSET,
+          width: LONGEST_NOTE.width,
+          height:
+            LONGEST_NOTE.height + NOTE_BUTTON_GAP + NEW_AGENT_BUTTON_HEIGHT,
+        };
+        expect(holds(places[0].box, longest)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("the placement cache of the room props (0064/D8)", () => {
+  const SEED: OfficeSeed = {
+    teams: [
+      { id: "alpha", size: 8 },
+      { id: "beta", size: 5 },
+    ],
+    hasCeo: true,
+    looseAgents: 3,
+  };
+  /** Builds with a cold cache: the answer that no cache can have changed. */
+  function uncachedLayoutOf(building: Building, width = WIDE) {
+    resetFurnishingCache();
+    return layoutOf(building, width);
+  }
+
+  function misses(): number {
+    return furnishingCacheStats().misses;
+  }
+
+  function hits(): number {
+    return furnishingCacheStats().hits;
+  }
+
+  function withStatus(building: Building, status: string): Building {
+    return {
+      ...building,
+      floors: building.floors.map((floor) => ({
+        ...floor,
+        others: floor.others.map((desk, index) =>
+          index === 0 ? { ...desk, agent: { ...desk.agent, status } } : desk,
+        ),
+      })),
+    };
+  }
+
+  test("a second build with the same input reuses every floor and equals the first", () => {
+    const building = officeOf(SEED);
+    const first = uncachedLayoutOf(building);
+    const floorCount = first.floors.length;
+    expect(misses()).toBe(floorCount);
+    const second = layoutOf(building);
+    expect(misses()).toBe(floorCount);
+    expect(hits()).toBe(floorCount);
+    expect(second).toEqual(first);
+  });
+
+  const MOVE_SEEDS: OfficeSeed[] = [
+    SEED,
+    {
+      teams: [
+        { id: "gamma", size: 3 },
+        { id: "delta", size: 14 },
+        { id: "epsilon", size: 6 },
+      ],
+      hasCeo: true,
+    },
+    {
+      teams: [
+        { id: "zeta", size: 5 },
+        { id: "eta", size: 2 },
+      ],
+      hasCeo: true,
+      looseAgents: 1,
+    },
+  ];
+
+  for (const [index, seed] of MOVE_SEEDS.entries()) {
+    test(`a floor that only moves down keeps its props, shifted, equal to a build with no cache (office ${index + 1})`, () => {
+      const small = officeOf(seed);
+      const [, above, below] = layoutOf(small).floors;
+      const grown = officeOf({
+        ...seed,
+        teams: seed.teams!.map((team) =>
+          team.id === above.floor.id ? { ...team, size: 20 } : team,
+        ),
+      });
+      const missesBefore = misses();
+      const hitsBefore = hits();
+      const moved = layoutOf(grown);
+      expect(floorOf(moved, below.floor.id).top).toBeGreaterThan(below.top);
+      // Only the grown floor is placed again; the others are hits at a new height.
+      expect(misses() - missesBefore).toBe(1);
+      expect(hits() - hitsBefore).toBe(moved.floors.length - 1);
+      expect(moved).toEqual(uncachedLayoutOf(grown));
+    });
+  }
+
+  test("a different width across a column step is placed again and equals a build with no cache", () => {
+    const building = officeOf(SEED);
+    const COLUMN_STEP = [599, 600];
+    layoutOf(building, COLUMN_STEP[0]);
+    const missesBefore = misses();
+    const stepped = layoutOf(building, COLUMN_STEP[1]);
+    expect(misses()).toBeGreaterThan(missesBefore);
+    expect(stepped).toEqual(uncachedLayoutOf(building, COLUMN_STEP[1]));
+  });
+
+  test("another desk count or another floor id is placed again and equals a build with no cache", () => {
+    layoutOf(officeOf(SEED));
+    for (const changed of [
+      {
+        ...SEED,
+        teams: [{ id: "alpha", size: 9 }, ...SEED.teams!.slice(1)],
+      },
+      {
+        ...SEED,
+        teams: [{ id: "gamma", size: 8 }, ...SEED.teams!.slice(1)],
+      },
+    ]) {
+      const missesBefore = misses();
+      const building = officeOf(changed);
+      const cached = layoutOf(building);
+      expect(misses() - missesBefore).toBe(1);
+      expect(cached).toEqual(uncachedLayoutOf(building));
+      layoutOf(officeOf(SEED));
+    }
+  });
+
+  test("a status change that changes the laptop leaves every prop and board as they were, and every floor is a hit (0051/FR-008)", () => {
+    const building = officeOf(SEED);
+    const before = uncachedLayoutOf(building);
+    const hitsBefore = hits();
+    const exited = withStatus(building, "exited");
+    const after = layoutOf(exited);
+    expect(after.boxes).not.toEqual(before.boxes);
+    expect(hits() - hitsBefore).toBe(after.floors.length);
+    expect(after.floors.map(({ roomProps }) => roomProps)).toEqual(
+      before.floors.map(({ roomProps }) => roomProps),
+    );
+    expect(after.floors.map(({ wallBoard }) => wallBoard)).toEqual(
+      before.floors.map(({ wallBoard }) => wallBoard),
+    );
+    expect(after.floors.map(({ roomProps }) => roomProps)).toEqual(
+      uncachedLayoutOf(exited).floors.map(({ roomProps }) => roomProps),
+    );
+  });
+
+  test("a team name changes no place, so every floor is a hit equal to a build with no cache", () => {
+    layoutOf(officeOf(SEED));
+    const hitsBefore = hits();
+    const renamed = officeOf({
+      ...SEED,
+      teams: [
+        { id: "alpha", size: 8, name: "A team with another and longer name" },
+        ...SEED.teams!.slice(1),
+      ],
+    });
+    const cached = layoutOf(renamed);
+    expect(hits() - hitsBefore).toBe(cached.floors.length);
+    expect(cached.floors).toEqual(uncachedLayoutOf(renamed).floors);
+  });
+
+  test("holds only the floors of the last build", () => {
+    resetFurnishingCache();
+    const widths = [400, 500, 600, 700, 800, 900];
+    for (const width of widths) layoutOf(officeOf(SEED), width);
+    const floorCount = layoutOf(officeOf(SEED)).floors.length;
+    expect(furnishingCacheStats().size).toBe(floorCount);
   });
 });

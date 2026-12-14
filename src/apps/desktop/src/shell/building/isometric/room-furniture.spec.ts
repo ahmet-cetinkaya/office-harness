@@ -11,6 +11,7 @@ import {
   type MemberArea,
   type RoomFrame,
 } from "./room-furniture";
+import type { SceneTone } from "./scene-colors";
 
 /** A team room at the widest middle region, and one at 360 CSS px. */
 const WIDE_ROOM_WIDTH = 672;
@@ -92,6 +93,36 @@ describe("wallFurnishing (0051/D16)", () => {
         wallFurnishing(room, { hasPicture: false, hasShelf: false }, null),
       );
     }
+  });
+});
+
+describe("the second window strip (0064/D12)", () => {
+  const STRIP_TONES: SceneTone[] = ["frame", "pane", "pane", "pane", "sill"];
+
+  test("is null where the wall holds fewer than 2 strips", () => {
+    const wall = wallFurnishing(roomOf(NARROW_ROOM_WIDTH), TEAM_ROOM, null);
+    expect(wall.secondStrip).toBeNull();
+  });
+
+  test("holds the frame, panes, and sill of the second strip, as the wall holds them", () => {
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
+    const strip = wall.secondStrip!;
+    expect(strip.boxes.map(({ tone }) => tone)).toEqual(STRIP_TONES);
+    for (const part of strip.boxes) expect(wall.boxes).toContain(part);
+    const [firstPane] = panesOf(wall);
+    expect(strip.boxes).not.toContain(firstPane);
+  });
+
+  test("gives the wall board a place centred on the strip, its top at the strip top, hung on the wall", () => {
+    const wall = wallFurnishing(roomOf(WIDE_ROOM_WIDTH), TEAM_ROOM, null);
+    const { boxes, board } = wall.secondStrip!;
+    const frame = boxes.find(({ tone }) => tone === "frame")!;
+    expect(board.center.x).toBe(frame.center.x);
+    expect(board.center.y + board.size.y / 2).toBe(
+      frame.center.y + frame.size.y / 2,
+    );
+    expect(board.center.z - board.size.z / 2).toBe(0);
+    expect(board.size).toEqual({ x: 52, y: 30, z: 4 });
   });
 });
 

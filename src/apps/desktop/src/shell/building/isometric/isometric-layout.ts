@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { lookOf } from "../../assets/characters/character-eyes";
+import {
+  lookOf,
+  type LaptopState,
+} from "../../assets/characters/character-eyes";
 import {
   characterKindOf,
   type CharacterKind,
@@ -24,7 +27,20 @@ import {
   SLEEP_SIGN_BOX,
   type ArtBox,
 } from "./character-atlas";
+import { arrangementOf } from "./arrangement";
 import { chairAt, deskFurniture } from "./desk-furniture";
+import { furnitureFor, endFurnishingBuild } from "./furnishing-cache";
+import {
+  placeRoomProps,
+  placeWallBoard,
+  relocatedRoomProps,
+  roomPropPlacesOf,
+  verdictOf,
+  type PlacedRoomProp,
+  type PlacementFrame,
+  type PlacementVerdict,
+  type PropObstacles,
+} from "./prop-placement";
 import {
   box,
   floorFurnishing,
@@ -33,9 +49,12 @@ import {
   wallFurnishing,
   type LeadRoomCorner,
   type MemberArea,
+  type Furnishing,
   type RoomFrame,
   type ScenePropPlacement,
+  type SecondStrip,
 } from "./room-furniture";
+import { propPartsOf } from "./room-props";
 import type { SceneTone } from "./scene-colors";
 
 /*
@@ -76,11 +95,11 @@ const WALL_THICKNESS = 6;
 const SLAB_HEIGHT = 20;
 /** The caption of a floor stands below its slab, on the view background. */
 const CAPTION_SPACE_PX = 21;
-const GLASS_HEIGHT = 46;
-const GLASS_THICKNESS = 2;
+export const GLASS_HEIGHT = 46;
+export const GLASS_THICKNESS = 2;
 const RAIL_SIZE = 3;
 /** The door of a lead room in the corner: an opening at the front of its side wall. */
-const DOOR_WIDTH = 90;
+export const DOOR_WIDTH = 90;
 const CARPET_THICKNESS = 1;
 
 export const DESK_SIZE = { width: 84, height: 24, depth: 40 } as const;
@@ -113,6 +132,10 @@ const DEPTH_MARGIN = 4;
 export const EMPTY_DEPTH: DepthRange = { near: 1, far: -1 };
 /** The highest a character rises in its bob, in CSS px on screen (0032/A11). */
 export const BOB_LIFT_PX = 2;
+/** How much a breathing character grows, from its base. */
+export const BREATHE_SCALE = 1.03;
+/** How far the sleep sign rises in its drift, in CSS px on screen. */
+export const DRIFT_LIFT_PX = 2;
 
 /** From the back wall to the back of the first character. */
 const BACK_GAP = 40;
@@ -201,6 +224,36 @@ export interface IsometricFloor {
   sign: FloorSign;
   view: FloorView;
   desks: IsometricDesk[];
+  /** What the overlay and the scene can use on screen, whatever the state (0064/D3). */
+  reservedPlaces: ReservedPlace[];
+  /** The room props of the floor with their state; empty while props are hidden (0064/D7). */
+  roomProps: PlacedRoomProp[];
+  /**
+   * The wall board in place of the second window strip, or left out (0064/D12);
+   * null where the back wall holds fewer than 2 strips, or while props are hidden.
+   */
+  wallBoard: PlacedRoomProp | null;
+}
+
+export type ReservedPlaceKind =
+  | "plate"
+  | "needs-you-sign"
+  | "selected-mark"
+  | "focus-mark"
+  | "sleep-sign"
+  | "mascot"
+  | "floor-sign"
+  | "floor-note";
+
+/**
+ * A place on screen that a prop must stay clear of: the largest place that
+ * `kind` takes in any state. `agentId` names the desk it belongs to, or is
+ * null for a place of the floor.
+ */
+export interface ReservedPlace {
+  kind: ReservedPlaceKind;
+  agentId: string | null;
+  box: ScreenBox;
 }
 
 /** Where the floor sign stands, in CSS px. */
@@ -258,6 +311,8 @@ export interface IsometricLayoutInput {
   width: number;
   /** The height of the area in which the floors scroll, in CSS px. */
   floorAreaHeight: number;
+  /** Whether the floors hold room props; tests hide them (0064/A14). Default true. */
+  hasProps?: boolean;
 }
 
 /** A rise of `px` CSS px on screen, in world height. */
@@ -825,11 +880,23 @@ function officeBoxes(
   ];
 }
 
+/** The state of the laptop on a desk, or null at an empty desk. */
+function laptopOf(desk: Desk | null): LaptopState | null {
+  return desk === null ? null : lookOf(desk.agent.status).laptop;
+}
+
+/**
+ * The laptop that placement assumes on an occupied desk: the largest state
+ * (lit, with its glow), so no prop changes with an agent's status (0064/D3,
+ * 0051/FR-008).
+ */
+const LARGEST_LAPTOP: LaptopState = "lit";
+
 function deskBoxes(
   x: number,
   floorY: number,
   deskFront: number,
-  desk: Desk | null,
+  laptop: LaptopState | null,
 ): SceneBox[] {
   const deskBox = deskBoxAt(x, floorY, deskFront);
   const shadowWidth = DESK_SIZE.width + 2 * SHADOW_OVERHANG;
@@ -844,7 +911,6 @@ function deskBoxes(
     size: { x: shadowWidth, y: SHADOW_THICKNESS, z: shadowDepth },
   };
   const home = homeAt(x, floorY, deskFront);
-  const laptop = desk === null ? null : lookOf(desk.agent.status).laptop;
   return [
     shadow,
     ...deskFurniture(deskBox, laptop),
@@ -869,6 +935,462 @@ function memberAreaOf(
   };
 }
 
+/*
+ * The sizes of the overlay, in CSS px. The components keep them as Tailwind
+ * classes (`desk.svelte`) and as a local inset (`isometric-building.svelte`);
+ * an e2e probe fails when a class and its constant drift apart (0064/OD-16).
+ */
+/** `p-1` of the desk button. */
+const DESK_BUTTON_PADDING_PX = 4;
+/** `max-w-35` and `min-w-24` of the desk button. */
+const DESK_BUTTON_MAX_WIDTH_PX = 140;
+const DESK_BUTTON_MIN_WIDTH_PX = 96;
+/** `gap-0.5` between the art and the plate. */
+const ART_PLATE_GAP_PX = 2;
+/** `h-[34px]` and `min-w-[91px]` of the plate. */
+const PLATE_HEIGHT_PX = 34;
+const PLATE_MIN_WIDTH_PX = 91;
+/** The plate fills the button's content box at the most. */
+const PLATE_MAX_WIDTH_PX =
+  DESK_BUTTON_MAX_WIDTH_PX - 2 * DESK_BUTTON_PADDING_PX;
+/** `border` and `px-2` of the plate, and `leading-4` of its lines. */
+const PLATE_BORDER_PX = 1;
+const PLATE_PADDING_X_PX = 8;
+const PLATE_LINE_HEIGHT_PX = 16;
+/** `outline-2 outline-offset-2` of the Needs you ring around the plate. */
+const NEEDS_YOU_RING_OUTSET_PX = 4;
+/** `h-5 w-5` and `-right-3` of the Needs you sign over the art. */
+const NEEDS_YOU_SIGN_SIZE_PX = 20;
+const NEEDS_YOU_SIGN_OUTSET_PX = 12;
+/** `h-3 w-3` of the selected mark in the plate. */
+const SELECTED_MARK_SIZE_PX = 12;
+/** The focus mark of `app.css`: 2 px wide, set off by 2 px. */
+export const FOCUS_MARK_WIDTH_PX = 2;
+export const FOCUS_MARK_OFFSET_PX = 2;
+/** The note's distance from the back wall's left end and from the ground. */
+export const NOTE_INSET_PX = 12;
+/**
+ * The width the note may take, which the building view sets as its maximum
+ * width. The longest note text, which says that the CEO is outside the
+ * project choice, is 318.4 px wide on the font measured here, and a text
+ * wider than this wraps.
+ */
+export const NOTE_LONGEST_WIDTH_PX = 320;
+/** The height of one line of the note (20.1 px measured). */
+const NOTE_TEXT_HEIGHT_PX = 21;
+/**
+ * The lines the place of the note holds. The note wraps at its maximum
+ * width, and 2 lines hold the longest text on a font up to about twice as
+ * wide as the one measured.
+ */
+const NOTE_MAX_LINES = 2;
+/** The New agent button under the note, and the gap before it. */
+const NOTE_BUTTON_HEIGHT_PX = 24;
+const NOTE_BUTTON_GAP_PX = 8;
+
+function centerXOf(box: ScreenBox): number {
+  return box.left + box.width / 2;
+}
+
+function plateTopOf(art: ScreenBox): number {
+  return art.top + art.height + ART_PLATE_GAP_PX;
+}
+
+/** The plate in its widest state, with the room of its Needs you ring. */
+function plateBoxOf(art: ScreenBox): ScreenBox {
+  return {
+    left: centerXOf(art) - PLATE_MAX_WIDTH_PX / 2 - NEEDS_YOU_RING_OUTSET_PX,
+    top: plateTopOf(art) - NEEDS_YOU_RING_OUTSET_PX,
+    width: PLATE_MAX_WIDTH_PX + 2 * NEEDS_YOU_RING_OUTSET_PX,
+    height: PLATE_HEIGHT_PX + 2 * NEEDS_YOU_RING_OUTSET_PX,
+  };
+}
+
+function needsYouSignBoxOf(art: ScreenBox): ScreenBox {
+  return {
+    left:
+      art.left + art.width + NEEDS_YOU_SIGN_OUTSET_PX - NEEDS_YOU_SIGN_SIZE_PX,
+    top: art.top,
+    width: NEEDS_YOU_SIGN_SIZE_PX,
+    height: NEEDS_YOU_SIGN_SIZE_PX,
+  };
+}
+
+/** The mark stands at the left of the plate, which is as wide as its text needs. */
+function selectedMarkBoxOf(art: ScreenBox): ScreenBox {
+  const inset = PLATE_BORDER_PX + PLATE_PADDING_X_PX;
+  const widest = centerXOf(art) - PLATE_MAX_WIDTH_PX / 2 + inset;
+  const narrowest = centerXOf(art) - PLATE_MIN_WIDTH_PX / 2 + inset;
+  return {
+    left: widest,
+    top:
+      plateTopOf(art) +
+      PLATE_BORDER_PX +
+      (PLATE_LINE_HEIGHT_PX - SELECTED_MARK_SIZE_PX) / 2,
+    width: narrowest - widest + SELECTED_MARK_SIZE_PX,
+    height: SELECTED_MARK_SIZE_PX,
+  };
+}
+
+/**
+ * The four bands of the focus mark around the desk button, from the narrowest
+ * button to the widest, so that one box holds the mark at any width.
+ */
+function focusMarkBoxesOf(art: ScreenBox): ScreenBox[] {
+  const reach = FOCUS_MARK_OFFSET_PX + FOCUS_MARK_WIDTH_PX;
+  const center = centerXOf(art);
+  const widest = DESK_BUTTON_MAX_WIDTH_PX / 2;
+  const narrowest = DESK_BUTTON_MIN_WIDTH_PX / 2;
+  const buttonTop = art.top - DESK_BUTTON_PADDING_PX;
+  const buttonBottom =
+    plateTopOf(art) + PLATE_HEIGHT_PX + DESK_BUTTON_PADDING_PX;
+  const sideBand = (left: number): ScreenBox => ({
+    left,
+    top: buttonTop - reach,
+    width: widest - narrowest + FOCUS_MARK_WIDTH_PX,
+    height: buttonBottom - buttonTop + 2 * reach,
+  });
+  const crossBand = (top: number): ScreenBox => ({
+    left: center - widest - reach,
+    top,
+    width: 2 * (widest + reach),
+    height: FOCUS_MARK_WIDTH_PX,
+  });
+  return [
+    sideBand(center - widest - reach),
+    sideBand(center + narrowest + FOCUS_MARK_OFFSET_PX),
+    crossBand(buttonTop - reach),
+    crossBand(buttonBottom + FOCUS_MARK_OFFSET_PX),
+  ];
+}
+
+/** The sleep sign at rest and at the top of its drift, on a character at rest and at the top of its bob. */
+function sleepSignBoxOf(view: FloorView, home: WorldPoint): ScreenBox {
+  const quads = [0, BOB_LIFT_PX].flatMap((liftPx) =>
+    [0, DRIFT_LIFT_PX].map((signLiftPx) =>
+      sleepSignQuadAt(home, liftPx, signLiftPx),
+    ),
+  );
+  return screenBoundsOf(
+    view,
+    quads.flatMap(({ center, size }) => boxCorners(center, size)),
+  );
+}
+
+/**
+ * The mascot of every kind in every pose: each stays inside the character's
+ * box (checked in `mascots.spec.ts`), at rest and at the top of its
+ * bob, and a breath grows it from its base.
+ */
+function mascotBoxOf(view: FloorView, home: WorldPoint): ScreenBox {
+  const { center, size } = characterBoxAt(home);
+  const grown = (value: number, base: number) =>
+    base + (value - base) * BREATHE_SCALE;
+  const grownCenter = {
+    x: grown(center.x, home.x),
+    y: grown(center.y, home.y),
+    z: grown(center.z, home.z),
+  };
+  const grownSize = {
+    x: size.x * BREATHE_SCALE,
+    y: size.y * BREATHE_SCALE,
+    z: size.z * BREATHE_SCALE,
+  };
+  return screenBoundsOf(view, [
+    ...boxCorners(center, size),
+    ...boxCorners(grownCenter, grownSize),
+  ]);
+}
+
+function deskPlacesOf(view: FloorView, placed: IsometricDesk): ReservedPlace[] {
+  const { artBox, home } = placed;
+  const agentId = placed.desk.agentId;
+  return [
+    { kind: "plate", agentId, box: plateBoxOf(artBox) },
+    { kind: "needs-you-sign", agentId, box: needsYouSignBoxOf(artBox) },
+    { kind: "selected-mark", agentId, box: selectedMarkBoxOf(artBox) },
+    ...focusMarkBoxesOf(artBox).map((box): ReservedPlace => ({
+      kind: "focus-mark",
+      agentId,
+      box,
+    })),
+    { kind: "sleep-sign", agentId, box: sleepSignBoxOf(view, home) },
+    { kind: "mascot", agentId, box: mascotBoxOf(view, home) },
+  ];
+}
+
+function floorSignBoxOf(sign: FloorSign, floorTop: number): ScreenBox {
+  return {
+    left: sign.isCentered ? sign.x - sign.maxWidth / 2 : sign.x,
+    top: floorTop + sign.top,
+    width: sign.maxWidth,
+    height: sign.height,
+  };
+}
+
+/** The note at its longest text, wrapped to `NOTE_MAX_LINES`, with the button that only one note has. */
+function floorNoteBoxOf(groundTop: number, backLeft: number): ScreenBox {
+  return {
+    left: backLeft + NOTE_INSET_PX,
+    top: groundTop + NOTE_INSET_PX,
+    width: NOTE_LONGEST_WIDTH_PX,
+    height:
+      NOTE_MAX_LINES * NOTE_TEXT_HEIGHT_PX +
+      NOTE_BUTTON_GAP_PX +
+      NOTE_BUTTON_HEIGHT_PX,
+  };
+}
+
+/**
+ * Every place of a floor that the overlay and the scene can use, in every
+ * state. Every floor but the No team floor can show a note, and the note
+ * comes and goes with the agents and the search, so its place is kept always.
+ */
+function reservedPlacesOf(floor: IsometricFloor): ReservedPlace[] {
+  const places = floor.desks.flatMap((desk) => deskPlacesOf(floor.view, desk));
+  places.push({
+    kind: "floor-sign",
+    agentId: null,
+    box: floorSignBoxOf(floor.sign, floor.top),
+  });
+  if (floor.floor.kind === "no-team") return places;
+  places.push({
+    kind: "floor-note",
+    agentId: null,
+    box: floorNoteBoxOf(floor.groundTop, floor.backLeft),
+  });
+  return places;
+}
+
+/** Parts that lie under a prop (a prop may stand on them) and so are no obstacle. */
+const FLOOR_COVERING_TONES: ReadonlySet<SceneTone> = new Set([
+  "floor",
+  "plank",
+  "rug",
+  "carpet",
+]);
+/** The parts of a desk that a room prop may not cover on screen. */
+const DESK_TONES: ReadonlySet<SceneTone> = new Set([
+  "desk",
+  "laptop",
+  "screen-lit",
+]);
+/** The parts that can stand in front of a prop and hide it. */
+const HIDING_TONES: ReadonlySet<SceneTone> = new Set([
+  ...DESK_TONES,
+  "chair",
+  "pot",
+]);
+/**
+ * What stands on the back wall: windows with sills, the picture, and the
+ * shelf. The books stand on the shelf, not on the wall, and are no piece.
+ */
+const WALL_PIECE_TONES: ReadonlySet<SceneTone> = new Set([
+  "pane",
+  "frame",
+  "sill",
+  "paper",
+]);
+/** The deepest a piece on the back wall stands out of it (the shelf, 18 units). */
+const WALL_PIECE_MAX_DEPTH = 20;
+/** A part whose back face is this near the back wall stands on it. */
+const BACK_WALL_TOLERANCE = 1e-6;
+
+function isWallPiece({ tone, center, size }: SceneBox): boolean {
+  const isOnBackWall = center.z - size.z / 2 < BACK_WALL_TOLERANCE;
+  return (
+    WALL_PIECE_TONES.has(tone) && isOnBackWall && size.z <= WALL_PIECE_MAX_DEPTH
+  );
+}
+
+/** What the key of a floor holds for a desk slot with an agent, and for one with none. */
+const OCCUPIED_DESK_KEY = "agent";
+const EMPTY_DESK_KEY = "empty";
+
+/** The desks that a floor draws: its office desk, if any, and its member desks, empty or not (0064/OD-10). */
+function deskCountOf(plan: FloorPlan): number {
+  return (plan.hasOffice ? 1 : 0) + plan.memberRows.flat().length;
+}
+
+/** Where the room props of a floor stand and show; exported for the sweeps of 0064/T5. */
+export function placementFrameOf(
+  room: RoomFrame,
+  columns: number,
+  view: FloorView,
+): PlacementFrame {
+  return {
+    room,
+    columns,
+    screenBoxOf: ({ center, size }) =>
+      screenBoundsOf(view, boxCorners(center, size)),
+    depthOf: ({ center }) => viewDepth(center),
+  };
+}
+
+/** What a room prop keeps clear of on this floor (0064/D3); exported for the sweeps of 0064/T5. */
+export function propObstaclesOf(
+  floor: IsometricFloor,
+  boxes: readonly SceneBox[],
+  instanced: readonly ScenePropPlacement[],
+  frame: PlacementFrame,
+): PropObstacles {
+  const characters = floor.desks.map(({ home }) => characterBoxAt(home));
+  const instancedBoxes = instanced.map(propBoxOf);
+  return {
+    world: [
+      ...boxes.filter(({ tone }) => !FLOOR_COVERING_TONES.has(tone)),
+      ...instancedBoxes,
+      ...characters,
+    ],
+    screen: [
+      ...roomPropPlacesOf(floor.reservedPlaces),
+      ...boxes
+        .filter((part) => isWallPiece(part) || DESK_TONES.has(part.tone))
+        .map(frame.screenBoxOf),
+    ],
+    hiding: [
+      ...boxes.filter(({ tone }) => HIDING_TONES.has(tone)),
+      ...instancedBoxes,
+      ...characters,
+    ],
+  };
+}
+
+/** The room props of a floor at its columns and desk count, placed or left out. */
+function roomPropsOf(
+  floor: IsometricFloor,
+  plan: FloorPlan,
+  frame: PlacementFrame,
+  boxes: readonly SceneBox[],
+  instanced: readonly ScenePropPlacement[],
+): PlacedRoomProp[] {
+  const arrangement = arrangementOf({
+    floorKey: floor.floor.id,
+    columns: plan.columns,
+    deskCount: deskCountOf(plan),
+  });
+  return placeRoomProps(
+    arrangement,
+    frame,
+    propObstaclesOf(floor, boxes, instanced, frame),
+  );
+}
+
+/** The wall board of a floor, judged against the floor without the strip it would replace (0064/D12). */
+function wallBoardOf(
+  floor: IsometricFloor,
+  frame: PlacementFrame,
+  boxes: readonly SceneBox[],
+  instanced: readonly ScenePropPlacement[],
+  secondStrip: SecondStrip,
+): PlacedRoomProp {
+  const withoutStrip = boxes.filter(
+    (part) => !secondStrip.boxes.includes(part),
+  );
+  return placeWallBoard(
+    secondStrip.board,
+    floor.roomProps,
+    frame,
+    propObstaclesOf(floor, withoutStrip, instanced, frame),
+  );
+}
+
+/**
+ * What decides where the room props of a floor stand, in terms of the floor
+ * and never of its height in the building (0064/D8): the floor id, which
+ * seeds its arrangement, and its kind; its plan (widths, columns, and the
+ * lengths of the rows, which give the desk count and the depth) and its left
+ * edge, which the perspective of the floor is aimed from; and whether each
+ * desk slot holds an agent, in placing order, since an occupied desk has a
+ * laptop and a character and an empty one has neither. A name, a status, or
+ * a note changes no place, since a reserved place has the size of the
+ * longest text it can hold and placement assumes the largest laptop.
+ */
+function furnitureKeyOf(
+  floor: Floor,
+  plan: FloorPlan,
+  left: number,
+  occupancy: readonly string[],
+): string {
+  const { memberRows, ...shape } = plan;
+  return JSON.stringify([
+    floor.id,
+    floor.kind,
+    shape,
+    left,
+    memberRows.map((row) => row.length),
+    occupancy,
+  ]);
+}
+
+/** The wall board of an earlier placement, in `secondStrip` of this floor. */
+function relocatedWallBoard(
+  board: PlacementVerdict | null,
+  secondStrip: SecondStrip | null,
+): PlacedRoomProp | null {
+  if (board === null || secondStrip === null) return null;
+  const { kind, slot, isPlaced, isVisible } = board;
+  return { kind, slot, box: isPlaced ? secondStrip.board : null, isVisible };
+}
+
+/**
+ * The boxes and the shapes of a floor with its room props and wall board,
+ * which it places and records on `floor` (0064/D2, D12). A board that shows
+ * takes the place of the boxes of the second window strip; no other box
+ * changes. `placementBoxes` are the boxes that placement judges against, with
+ * the largest laptop on each occupied desk, and `boxes` are the boxes that
+ * are drawn. The placement is kept under `key` (0064/D8).
+ */
+function furnishFloor(
+  floor: IsometricFloor,
+  plan: FloorPlan,
+  room: RoomFrame,
+  boxes: readonly SceneBox[],
+  placementBoxes: readonly SceneBox[],
+  instanced: readonly ScenePropPlacement[],
+  secondStrip: SecondStrip | null,
+  key: string,
+): Furnishing {
+  const frame = placementFrameOf(room, plan.columns, floor.view);
+  const placed = furnitureFor(key, () => {
+    const roomProps = roomPropsOf(
+      floor,
+      plan,
+      frame,
+      placementBoxes,
+      instanced,
+    );
+    floor.roomProps = roomProps;
+    const wallBoard =
+      secondStrip === null
+        ? null
+        : wallBoardOf(floor, frame, placementBoxes, instanced, secondStrip);
+    return {
+      roomProps: roomProps.map(verdictOf),
+      wallBoard: wallBoard === null ? null : verdictOf(wallBoard),
+    };
+  });
+  floor.roomProps = relocatedRoomProps(placed.roomProps, frame);
+  floor.wallBoard = relocatedWallBoard(placed.wallBoard, secondStrip);
+  const isBoardShowing = (floor.wallBoard?.box ?? null) !== null;
+  const replaced = isBoardShowing ? (secondStrip?.boxes ?? []) : [];
+  const parts = propPartsOf(furnitureOf(floor));
+  return {
+    boxes: [
+      ...boxes.filter((part) => !replaced.includes(part)),
+      ...parts.boxes,
+    ],
+    props: [...instanced, ...parts.shapes],
+  };
+}
+
+/** The room props of a floor and its wall board, if any: what `data-furniture` lists. */
+export function furnitureOf(floor: IsometricFloor): PlacedRoomProp[] {
+  return floor.wallBoard === null
+    ? floor.roomProps
+    : [...floor.roomProps, floor.wallBoard];
+}
+
 interface PlacedFloor {
   floor: IsometricFloor;
   boxes: SceneBox[];
@@ -882,6 +1404,7 @@ function placeFloor(
   top: number,
   left: number,
   isPinned: boolean,
+  hasProps: boolean,
 ): PlacedFloor {
   const floorY = floorYOf(top);
   const room: RoomFrame = {
@@ -901,16 +1424,23 @@ function placeFloor(
   const wall = wallFurnishing(room, choice, leadRoom);
   const ground = floorFurnishing(room, memberAreaOf(plan, gridLeft, leadRoom));
   const desks: IsometricDesk[] = [];
-  const boxes = [
+  const roomBoxes = [
     ...shellBoxes(room),
     ...wall.boxes,
     ...ground.boxes,
     ...officeBoxes(plan, room, gridLeft, leadRoom),
   ];
+  const boxes = [...roomBoxes];
 
+  const occupancy: string[] = [];
+  const placementDeskBoxes: SceneBox[] = [];
   const placeDesk = (desk: Desk | null, x: number, row: number) => {
+    occupancy.push(desk === null ? EMPTY_DESK_KEY : OCCUPIED_DESK_KEY);
     const deskFront = deskFrontOf(row);
-    boxes.push(...deskBoxes(x, floorY, deskFront, desk));
+    boxes.push(...deskBoxes(x, floorY, deskFront, laptopOf(desk)));
+    placementDeskBoxes.push(
+      ...deskBoxes(x, floorY, deskFront, desk === null ? null : LARGEST_LAPTOP),
+    );
     if (desk === null) return;
     desks.push({
       desk,
@@ -948,22 +1478,40 @@ function placeFloor(
     y: floorY - SLAB_HEIGHT,
     z: room.depth,
   });
+  const placedFloor: IsometricFloor = {
+    floor,
+    top,
+    height: slabFoot.y - top + CAPTION_SPACE_PX,
+    left,
+    width: plan.roomWidth,
+    isPinned,
+    groundTop: wallFoot.y,
+    backLeft: wallFoot.x,
+    sign: floorSignOf(room, view, top, leadRoom),
+    view,
+    desks,
+    reservedPlaces: [],
+    roomProps: [],
+    wallBoard: null,
+  };
+  placedFloor.reservedPlaces = reservedPlacesOf(placedFloor);
+  const instanced = [...wall.props, ...ground.props];
+  const furnished = hasProps
+    ? furnishFloor(
+        placedFloor,
+        plan,
+        room,
+        boxes,
+        [...roomBoxes, ...placementDeskBoxes],
+        instanced,
+        wall.secondStrip,
+        furnitureKeyOf(floor, plan, left, occupancy),
+      )
+    : { boxes, props: instanced };
   return {
-    floor: {
-      floor,
-      top,
-      height: slabFoot.y - top + CAPTION_SPACE_PX,
-      left,
-      width: plan.roomWidth,
-      isPinned,
-      groundTop: wallFoot.y,
-      backLeft: wallFoot.x,
-      sign: floorSignOf(room, view, top, leadRoom),
-      view,
-      desks,
-    },
-    boxes,
-    props: [...wall.props, ...ground.props],
+    floor: placedFloor,
+    boxes: furnished.boxes,
+    props: furnished.props,
     rows: keyRowsOf(plan, floor.lead?.agentId ?? null),
   };
 }
@@ -1003,7 +1551,7 @@ function depthRangeOf(placed: readonly PlacedFloor[]): DepthRange {
  * rows from the back, wrapping so that nothing reaches past `width`.
  */
 export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
-  const { building, width, floorAreaHeight } = input;
+  const { building, width, floorAreaHeight, hasProps = true } = input;
   const flat = floorLayout({ regionWidth: width, floorAreaHeight });
   const placed: PlacedFloor[] = [];
   let top = 0;
@@ -1011,10 +1559,11 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
     const plan = floorPlanOf(floor, width);
     const left = (width - plan.roomWidth) / 2;
     const isPinned = isFloorPinned(flat, floor);
-    const floorPlaced = placeFloor(floor, plan, top, left, isPinned);
+    const floorPlaced = placeFloor(floor, plan, top, left, isPinned, hasProps);
     placed.push(floorPlaced);
     top += floorPlaced.floor.height + FLOOR_GAP;
   }
+  if (hasProps) endFurnishingBuild();
   const pinned = placed.find(({ floor }) => floor.isPinned);
   return {
     floors: placed.map(({ floor }) => floor),

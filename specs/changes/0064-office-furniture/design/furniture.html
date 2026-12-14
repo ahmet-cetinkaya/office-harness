@@ -1,0 +1,1588 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Furniture look</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #141414;
+        --card: #181818;
+        --s1: #1a1a1a;
+        --hair: #2b2b2b;
+        --fg: #e6e6e6;
+        --mut: #9a9a9a;
+        --acc: #f2b441;
+        --pri: #7cb7ff;
+        --note-bg: #2a2214;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f3f3f2;
+        --card: #ffffff;
+        --s1: #ebebea;
+        --hair: #d6d6d4;
+        --fg: #1c1c1c;
+        --mut: #5c5c5c;
+        --acc: #8a5300;
+        --pri: #1a58c4;
+        --note-bg: #fbf1dc;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+      }
+      @media (prefers-color-scheme: light) {
+        :root:not([data-theme]) {
+          color-scheme: light;
+          --bg: #f3f3f2;
+          --card: #ffffff;
+          --s1: #ebebea;
+          --hair: #d6d6d4;
+          --fg: #1c1c1c;
+          --mut: #5c5c5c;
+          --acc: #8a5300;
+          --pri: #1a58c4;
+          --note-bg: #fbf1dc;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          16px/1.5 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      main {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 16px 16px 64px;
+      }
+      header.top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 24px;
+        align-items: flex-start;
+        justify-content: space-between;
+      }
+      h1 {
+        margin: 8px 0 4px;
+        font-size: 1.7rem;
+      }
+      h2 {
+        margin: 40px 0 8px;
+        font-size: 1.3rem;
+        border-bottom: 1px solid var(--hair);
+        padding-bottom: 6px;
+      }
+      h3 {
+        margin: 0;
+        font-size: 1.05rem;
+      }
+      p {
+        margin: 8px 0;
+        max-width: 78ch;
+      }
+      .muted {
+        color: var(--mut);
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      #theme-toggle {
+        background: var(--s1);
+        border: 1px solid var(--mut);
+        border-radius: 6px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--pri);
+        outline-offset: 2px;
+      }
+      .scene-wrap {
+        overflow-x: auto;
+        background: var(--card);
+        border: 1px solid var(--hair);
+        border-radius: 8px;
+      }
+      .scene-wrap svg {
+        display: block;
+        width: 100%;
+        min-width: 760px;
+        height: auto;
+      }
+      .legend {
+        columns: 2 280px;
+        margin: 8px 0 0;
+        padding-left: 24px;
+      }
+      .kinds {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+        gap: 16px;
+      }
+      .kind {
+        background: var(--card);
+        border: 1px solid var(--hair);
+        border-radius: 8px;
+        padding: 14px;
+      }
+      .kind .cap {
+        margin: 2px 0 10px;
+        color: var(--mut);
+      }
+      .forms {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 10px;
+      }
+      .form {
+        display: block;
+        width: 100%;
+        background: var(--s1);
+        border: 2px solid var(--hair);
+        border-radius: 8px;
+        padding: 6px;
+        margin: 0;
+      }
+      .form svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .form .label {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 0.9rem;
+      }
+      .form .label strong {
+        font-size: 1rem;
+      }
+      .swatches {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+        align-items: center;
+      }
+      .swatch {
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        background: var(--s1);
+        border: 2px solid var(--hair);
+        border-radius: 999px;
+        padding: 4px 12px 4px 6px;
+      }
+      .chip {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 1px solid var(--mut);
+      }
+      .table-wrap {
+        overflow-x: auto;
+      }
+      table {
+        border-collapse: collapse;
+        background: var(--card);
+        min-width: 480px;
+      }
+      caption {
+        text-align: left;
+        font-weight: 600;
+        padding: 8px 0;
+      }
+      th,
+      td {
+        border: 1px solid var(--hair);
+        padding: 6px 10px;
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        background: var(--s1);
+      }
+      .finding {
+        background: var(--note-bg);
+        border: 2px solid var(--acc);
+        border-radius: 8px;
+        padding: 12px 16px;
+        margin: 16px 0;
+      }
+      .finding h3 {
+        color: var(--acc);
+      }
+      .question {
+        background: var(--card);
+        border: 1px solid var(--hair);
+        border-radius: 8px;
+        padding: 8px 16px 16px;
+      }
+      .question ol > li {
+        margin: 12px 0;
+      }
+      .question ul {
+        margin: 4px 0;
+      }
+      .cap-line {
+        fill: none;
+        stroke: var(--fg);
+        stroke-width: 1.2;
+        stroke-dasharray: 4 3;
+        opacity: 0.7;
+      }
+      noscript {
+        display: block;
+        padding: 12px;
+        border: 2px solid var(--acc);
+        border-radius: 8px;
+      }
+      @media (max-width: 600px) {
+        h1 {
+          font-size: 1.4rem;
+        }
+      }
+    </style>
+    <script>
+      (function () {
+        var query = window.matchMedia("(prefers-color-scheme: dark)");
+        document.documentElement.setAttribute(
+          "data-theme",
+          query.matches ? "dark" : "light",
+        );
+      })();
+    </script>
+  </head>
+  <body>
+    <main>
+      <header class="top">
+        <div>
+          <h1>Furniture look: the chosen forms and colors</h1>
+          <p class="muted">
+            Change 0064. The fixed copy of the owner pick of 2026-12-13. This
+            page works offline. It makes no network request.
+          </p>
+        </div>
+        <button
+          id="theme-toggle"
+          type="button"
+          aria-pressed="false"
+          title="Switch between the light and the dark theme"
+        >
+          Theme: light
+        </button>
+      </header>
+
+      <noscript
+        >The shapes on this page are drawn by a script. Turn scripts on to see
+        them.</noscript
+      >
+
+      <p>
+        This page is the fixed copy of the chosen look: low-poly solid shapes,
+        one flat color on each face, in the palette and the light of the
+        isometric room. Each kind has one form (form A) in its first color. The
+        owner chose them on 2026-12-13.
+      </p>
+      <p>
+        The dashed box on each form is the size cap of the kind, in world units
+        (width x depth x height). A form never goes outside its cap.
+      </p>
+
+      <h2>1. The team floor in context</h2>
+      <p>
+        A team floor of 8 agents at 1200 px (building width 1128, 5 desk
+        columns). It is an example. The real places come from the arrangement
+        rules, not from this page. The back wall reads window, board, window.
+        The mascots are plain blocks.
+      </p>
+      <div class="scene-wrap">
+        <div id="scene"></div>
+      </div>
+      <ol class="legend" id="legend"></ol>
+
+      <h2>2. Room kinds</h2>
+      <p>
+        A room kind is a piece that stands on the floor or hangs on a wall. The
+        form is drawn on a floor tile. The dashed box is the cap.
+      </p>
+      <div class="kinds" id="room-kinds"></div>
+
+      <h2>3. Desk kinds</h2>
+      <p>
+        A desk prop stands on the desk top, left or right of the laptop. The
+        form is drawn with the laptop on its right. The laptop is a charcoal
+        block.
+      </p>
+      <div class="kinds" id="desk-kinds"></div>
+
+      <h2>4. Numbers from the measurement</h2>
+      <p>
+        These numbers come from the measurements of the plan, the last one after
+        the owner answers. They are measured at a middle region of 1200 px,
+        which gives a building 1128 px wide with 5 desk columns.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <caption>
+            New room kinds on a floor (SC-001), at 1200 px
+          </caption>
+          <thead>
+            <tr>
+              <th>Floor</th>
+              <th>Kinds shown</th>
+              <th>Target</th>
+              <th>Deviation</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Team floor of 8 (1,000 floors)</td>
+              <td>Minimum 4 (965 of 1,000 show 5, 35 show 4)</td>
+              <td>4</td>
+              <td>None</td>
+            </tr>
+            <tr>
+              <td>CEO floor</td>
+              <td>2</td>
+              <td>2</td>
+              <td>None</td>
+            </tr>
+            <tr>
+              <td>No team floor of 8</td>
+              <td>3</td>
+              <td>3</td>
+              <td>None</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">
+        The lead room places count toward the team floor. Without the wall
+        board, 35 of 1,000 team floors would show 3 kinds. The board brings each
+        of them to 4.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <caption>
+            Floors that differ (SC-002), on placed props
+          </caption>
+          <thead>
+            <tr>
+              <th>Result</th>
+              <th>Target</th>
+              <th>Reaches the target</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1.000</td>
+              <td>0.9</td>
+              <td>Yes</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <caption>
+            Desk top: free height beside the laptop, smallest over 38 desks
+            (world units)
+          </caption>
+          <thead>
+            <tr>
+              <th>Desk kind (cap height)</th>
+              <th>Left of laptop</th>
+              <th>Right of laptop</th>
+              <th>Behind laptop</th>
+              <th>In front</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Cup (9)</td>
+              <td>17.0</td>
+              <td>17.0</td>
+              <td>5.3</td>
+              <td>No room</td>
+            </tr>
+            <tr>
+              <td>Desk lamp (14, lowered from 22)</td>
+              <td>14.7</td>
+              <td>14.7</td>
+              <td>2.9</td>
+              <td>No room</td>
+            </tr>
+            <tr>
+              <td>Stack of paper (6)</td>
+              <td>14.7</td>
+              <td>14.7</td>
+              <td>2.9</td>
+              <td>No room</td>
+            </tr>
+            <tr>
+              <td>Small plant (14)</td>
+              <td>14.7</td>
+              <td>14.7</td>
+              <td>2.9</td>
+              <td>No room</td>
+            </tr>
+            <tr>
+              <td>Book (4)</td>
+              <td>15.2</td>
+              <td>15.2</td>
+              <td>3.5</td>
+              <td>No room</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li>
+          The desk lamp cap is lowered from 22 to 14 high, so the lamp stays
+          clear of the mascot.
+        </li>
+        <li>
+          Desk props stand only left or right of the laptop. Behind it there are
+          under 6 units and in front there is no room.
+        </li>
+      </ul>
+
+      <h3>Lead room</h3>
+      <p>
+        Room props may stand where the focus ring of a desk can show, because
+        the ring is drawn over the scene. The lead room has 2 places, measured
+        from the inner left wall and the back wall: back-left (14, 28) holds the
+        floor lamp, and left-middle (18, 66) holds a floor lamp or a water or
+        coffee point. Over 8 team ids and 182 scenes (1,456), 0 scenes show no
+        lead prop, 1,056 show 1, and 400 show 2.
+      </p>
+
+      <h3>CEO office slots</h3>
+      <ul>
+        <li>
+          Left of the CEO desk: a water or coffee point or a floor lamp when
+          there are no temp agents (free space 40 x 58). Only the floor lamp
+          with 3 temp agents (14 x 18). Nothing at the narrowest width.
+        </li>
+        <li>
+          Right of the CEO desk: a cabinet, seating, or a water or coffee point
+          with 0 to 3 temp agents (free width 156). Nothing at the narrowest
+          width.
+        </li>
+        <li>With 1 or more temp agents, the empty cells add more room.</li>
+      </ul>
+
+      <div class="finding">
+        <h3>Wall board</h3>
+        <p>
+          The wall board hangs in place of the second window strip of the back
+          wall, where it fits. The back wall reads window, board, window. On a
+          team floor of 8 at 1200 px it is visible on 1,000 of 1,000 floors.
+          Over team sizes 1 to 14, it shows on 2 of 14 at building width 791 and
+          on 3 of 14 at 984. It never shows on the CEO floor and the No team
+          floor.
+        </p>
+      </div>
+
+      <h2>5. Owner decisions</h2>
+      <div class="question">
+        <p>Decided on 2026-12-13. No question is pending.</p>
+        <ol>
+          <li>
+            Forms: form A for all 10 kinds, one form each. Read "forms" as looks
+            of a kind, not as how many props of the kind stand on a floor.
+          </li>
+          <li>Colors: color 1, the first swatch, for all 10 kinds.</li>
+          <li>
+            Wall board: kept, 52 x 4 x 30, form A in color 1. It hangs in place
+            of the second window strip of the back wall where it fits.
+          </li>
+          <li>
+            Lead room: room props may stand where the focus ring can show. There
+            are 2 places: back-left, a floor lamp, and left-middle, a floor lamp
+            or a water or coffee point.
+          </li>
+        </ol>
+        <p class="muted">
+          The pick changes no slot, capacity, or arrangement rule beyond what
+          these answers state.
+        </p>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* ---------- Palette (design copy of the 0051 room) ---------- */
+        var THEME_TONES = {
+          light: {
+            floor: "#e3c8a0",
+            plank: "#c7a67c",
+            wall: "#f3e6cf",
+            frame: "#8a6f4d",
+            rug: "#d0b691",
+            carpet: "#cfa982",
+            glass: "#a0c8d7",
+            desk: "#b48d68",
+            shadow: "#c4a886",
+            pane: "#d5dee8",
+            laptop: "#3a3a3a",
+            pot: "#8a6c55",
+          },
+          dark: {
+            floor: "#3b3026",
+            plank: "#33291f",
+            wall: "#2e2720",
+            frame: "#6e5a45",
+            rug: "#463a2e",
+            carpet: "#4a3c2f",
+            glass: "#5a7a88",
+            desk: "#7d654f",
+            shadow: "#2c241c",
+            pane: "#232a33",
+            laptop: "#3a3a3a",
+            pot: "#6e5644",
+          },
+        };
+        var FIXED_TONES = {
+          bookRed: "#c46a4a",
+          bookBlue: "#4f7fa8",
+          bookGold: "#d8b24a",
+          bookGreen: "#6a9a6f",
+          bookPlum: "#9a6aa8",
+          paper: "#f7efe0",
+          hill: "#7ea58a",
+          leafDark: "#3f7a4d",
+          leafMid: "#4f8a5b",
+          leafLight: "#5f9d6b",
+          screenLit: "#f4e9a8",
+          chair: "#5d6873",
+        };
+        var TONE_NAMES = {
+          desk: "Wood",
+          frame: "Dark wood",
+          pot: "Clay",
+          laptop: "Charcoal",
+          glass: "Glass blue",
+          chair: "Slate",
+          hill: "Sage",
+          bookRed: "Brick red",
+          bookBlue: "Blue",
+          bookGold: "Gold",
+          bookGreen: "Green",
+          paper: "Paper",
+          screenLit: "Warm glow",
+        };
+
+        /* ---------- Light, as in the 0051 scene ---------- */
+        var LIGHT_DIRECTION = unit([-0.163, 1, 0.4]);
+        var DIRECT_SHARE = 0.708;
+        var AMBIENT_SHARE = 0.35;
+
+        /* ---------- View: 30 degree pitch, depth leans to the right ---------- */
+        var HEIGHT_TO_SCREEN = Math.cos((30 * Math.PI) / 180);
+        var DEPTH_TO_SCREEN = Math.sin((30 * Math.PI) / 180);
+        var DEPTH_LEAN = 0.3;
+        var TOWARD_VIEWER = [DEPTH_LEAN, DEPTH_TO_SCREEN / HEIGHT_TO_SCREEN, 1];
+
+        var state = { theme: "light", picks: {} };
+
+        function unit(v) {
+          var length = Math.hypot(v[0], v[1], v[2]);
+          return [v[0] / length, v[1] / length, v[2] / length];
+        }
+        function dot(a, b) {
+          return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        }
+        function shadeOf(normal) {
+          return (
+            AMBIENT_SHARE +
+            DIRECT_SHARE * Math.max(0, dot(normal, LIGHT_DIRECTION))
+          );
+        }
+        function hexToRgb(hex) {
+          return [1, 3, 5].map(function (i) {
+            return parseInt(hex.slice(i, i + 2), 16);
+          });
+        }
+        function shadeHex(hex, share) {
+          return (
+            "#" +
+            hexToRgb(hex)
+              .map(function (channel) {
+                var value = Math.min(255, Math.round(channel * share));
+                return (value < 16 ? "0" : "") + value.toString(16);
+              })
+              .join("")
+          );
+        }
+        function tone(name) {
+          return THEME_TONES[state.theme][name] || FIXED_TONES[name];
+        }
+        function trim(n) {
+          return String(Math.round(n * 10) / 10);
+        }
+
+        /* ---------- Solids: one flat color per face ---------- */
+        function ring(cx, cz, sides, rx, rz, rot, scale, y) {
+          var points = [];
+          for (var i = 0; i < sides; i++) {
+            var angle = rot + (2 * Math.PI * i) / sides;
+            points.push([
+              cx + scale * rx * Math.cos(angle),
+              y,
+              cz + scale * rz * Math.sin(angle),
+            ]);
+          }
+          return points;
+        }
+        function sub(a, b) {
+          return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+        }
+        function cross(a, b) {
+          return [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+          ];
+        }
+        function frustum(o) {
+          var top = o.top === undefined ? 1 : o.top;
+          var rot = o.rot || 0;
+          var low = ring(o.cx, o.cz, o.sides, o.rx, o.rz, rot, 1, o.y0);
+          var high = ring(
+            o.cx,
+            o.cz,
+            o.sides,
+            o.rx,
+            o.rz,
+            rot,
+            top,
+            o.y0 + o.h,
+          );
+          var faces = [{ pts: high, normal: [0, 1, 0] }];
+          for (var i = 0; i < o.sides; i++) {
+            var j = (i + 1) % o.sides;
+            var quad = [low[i], low[j], high[j], high[i]];
+            var normal = unit(cross(sub(low[j], low[i]), sub(high[i], low[i])));
+            var outward = [
+              (low[i][0] + low[j][0]) / 2 - o.cx,
+              0,
+              (low[i][2] + low[j][2]) / 2 - o.cz,
+            ];
+            if (dot(normal, outward) < 0) {
+              normal = [-normal[0], -normal[1], -normal[2]];
+            }
+            faces.push({ pts: quad, normal: normal });
+          }
+          return { faces: faces, tone: o.tone, alpha: o.alpha || 1 };
+        }
+        function box(x0, z0, w, d, y0, h, color, top, alpha) {
+          return frustum({
+            cx: x0 + w / 2,
+            cz: z0 + d / 2,
+            y0: y0,
+            h: h,
+            sides: 4,
+            rx: w / Math.SQRT2,
+            rz: d / Math.SQRT2,
+            rot: Math.PI / 4,
+            top: top,
+            tone: color,
+            alpha: alpha,
+          });
+        }
+        function round(cx, cz, y0, h, sides, radius, top, color) {
+          return frustum({
+            cx: cx,
+            cz: cz,
+            y0: y0,
+            h: h,
+            sides: sides,
+            rx: radius,
+            rz: radius,
+            top: top,
+            tone: color,
+          });
+        }
+        function mapSolids(solids, mapPoint) {
+          return solids.map(function (solid) {
+            return {
+              tone: solid.tone,
+              alpha: solid.alpha,
+              faces: solid.faces.map(function (face) {
+                return { normal: face.normal, pts: face.pts.map(mapPoint) };
+              }),
+            };
+          });
+        }
+        function shift(solids, dx, dy, dz) {
+          return mapSolids(solids, function (p) {
+            return [p[0] + dx, p[1] + dy, p[2] + dz];
+          });
+        }
+        function scaleSolids(solids, factor) {
+          return mapSolids(solids, function (p) {
+            return [p[0] * factor, p[1] * factor, p[2] * factor];
+          });
+        }
+        function pointsOf(solids) {
+          var all = [];
+          solids.forEach(function (solid) {
+            solid.faces.forEach(function (face) {
+              face.pts.forEach(function (p) {
+                all.push(p);
+              });
+            });
+          });
+          return all;
+        }
+        function extentOf(solids) {
+          var all = pointsOf(solids);
+          var lows = [Infinity, Infinity, Infinity];
+          var highs = [-Infinity, -Infinity, -Infinity];
+          all.forEach(function (p) {
+            for (var axis = 0; axis < 3; axis++) {
+              lows[axis] = Math.min(lows[axis], p[axis]);
+              highs[axis] = Math.max(highs[axis], p[axis]);
+            }
+          });
+          return { lows: lows, highs: highs };
+        }
+
+        /* ---------- Drawing ---------- */
+        function makeView(scale, ox, oy) {
+          return function (p) {
+            return [
+              ox + scale * (p[0] - DEPTH_LEAN * p[2]),
+              oy + scale * (DEPTH_TO_SCREEN * p[2] - HEIGHT_TO_SCREEN * p[1]),
+            ];
+          };
+        }
+        function fitView(points, width, height, padding) {
+          var unitView = makeView(1, 0, 0);
+          var screen = points.map(unitView);
+          var xs = screen.map(function (s) {
+            return s[0];
+          });
+          var ys = screen.map(function (s) {
+            return s[1];
+          });
+          var minX = Math.min.apply(null, xs);
+          var maxX = Math.max.apply(null, xs);
+          var minY = Math.min.apply(null, ys);
+          var maxY = Math.max.apply(null, ys);
+          var scale = Math.min(
+            (width - 2 * padding) / (maxX - minX),
+            (height - 2 * padding) / (maxY - minY),
+          );
+          var ox = (width - scale * (maxX - minX)) / 2 - scale * minX;
+          var oy = (height - scale * (maxY - minY)) / 2 - scale * minY;
+          return makeView(scale, ox, oy);
+        }
+        function pointList(points, view) {
+          return points
+            .map(function (p) {
+              var s = view(p);
+              return s[0].toFixed(1) + "," + s[1].toFixed(1);
+            })
+            .join(" ");
+        }
+        function drawSolids(solids, view) {
+          var out = [];
+          solids.forEach(function (solid) {
+            solid.faces.forEach(function (face) {
+              if (dot(face.normal, TOWARD_VIEWER) <= 0.001) return;
+              var fill = shadeHex(solid.tone, shadeOf(face.normal));
+              out.push(
+                '<polygon points="' +
+                  pointList(face.pts, view) +
+                  '" fill="' +
+                  fill +
+                  '" stroke="' +
+                  fill +
+                  '" stroke-width="0.6" stroke-linejoin="round"' +
+                  (solid.alpha < 1
+                    ? ' fill-opacity="' + solid.alpha + '"'
+                    : "") +
+                  "/>",
+              );
+            });
+          });
+          return out.join("");
+        }
+        function flat(points, view, fill, extra) {
+          return (
+            '<polygon points="' +
+            pointList(points, view) +
+            '" fill="' +
+            fill +
+            '"' +
+            (extra || "") +
+            "/>"
+          );
+        }
+        function line(a, b, view, stroke, width) {
+          var sa = view(a);
+          var sb = view(b);
+          return (
+            '<line x1="' +
+            sa[0].toFixed(1) +
+            '" y1="' +
+            sa[1].toFixed(1) +
+            '" x2="' +
+            sb[0].toFixed(1) +
+            '" y2="' +
+            sb[1].toFixed(1) +
+            '" stroke="' +
+            stroke +
+            '" stroke-width="' +
+            width +
+            '"/>'
+          );
+        }
+        function capOutline(cap, view) {
+          var hx = cap[0] / 2;
+          var hz = cap[1] / 2;
+          var h = cap[2];
+          var faces = [
+            [
+              [-hx, 0, hz],
+              [hx, 0, hz],
+              [hx, h, hz],
+              [-hx, h, hz],
+            ],
+            [
+              [hx, 0, hz],
+              [hx, 0, -hz],
+              [hx, h, -hz],
+              [hx, h, hz],
+            ],
+            [
+              [-hx, h, hz],
+              [hx, h, hz],
+              [hx, h, -hz],
+              [-hx, h, -hz],
+            ],
+          ];
+          return faces
+            .map(function (pts) {
+              return flat(pts, view, "none", ' class="cap-line"');
+            })
+            .join("");
+        }
+
+        /* ---------- The forms of each kind ---------- */
+        /* Each form returns solids centered on x = 0 and z = 0, standing at y = 0. */
+        function mark(x0, y0, w, h, z, color) {
+          return box(x0, z, w, 0.5, y0, h, color);
+        }
+
+        var KINDS = [
+          {
+            id: "cabinet",
+            group: "room",
+            name: "Closed cabinet",
+            cap: [56, 24, 40],
+            colors: ["desk"],
+            forms: {
+              A: function (c) {
+                return [
+                  box(-25, -11, 50, 22, 0, 38, c.main),
+                  mark(-0.75, 4, 1.5, 30, 11, c.dark),
+                  mark(-5, 18, 2.4, 2.4, 11, c.dark),
+                  mark(2.6, 18, 2.4, 2.4, 11, c.dark),
+                ];
+              },
+            },
+          },
+          {
+            id: "seating",
+            group: "room",
+            name: "Seating",
+            cap: [64, 30, 30],
+            colors: ["chair"],
+            forms: {
+              A: function (c) {
+                return [
+                  box(-32, -15, 64, 30, 0, 11, c.main),
+                  box(-32, -15, 64, 10, 11, 19, c.main),
+                  box(-32, -5, 8, 20, 11, 11, c.main),
+                  box(24, -5, 8, 20, 11, 11, c.main),
+                ];
+              },
+            },
+          },
+          {
+            id: "water",
+            group: "room",
+            name: "Water or coffee point",
+            cap: [24, 22, 44],
+            colors: ["paper"],
+            forms: {
+              A: function (c) {
+                return [
+                  box(-10, -9, 20, 18, 0, 24, c.main),
+                  round(0, 0, 24, 18, 6, 8, 0.9, tone("glass")),
+                  mark(-3, 15, 6, 2, 9, c.dark),
+                  mark(-1, 19, 2, 2, 9, tone("bookBlue")),
+                ];
+              },
+            },
+          },
+          {
+            id: "lamp",
+            group: "room",
+            name: "Floor lamp",
+            cap: [14, 14, 56],
+            colors: ["paper"],
+            forms: {
+              A: function (c) {
+                return [
+                  round(0, 0, 0, 2, 8, 7, 1, c.dark),
+                  box(-1, -1, 2, 2, 2, 38, c.dark),
+                  round(0, 0, 40, 14, 6, 7, 0.55, c.main),
+                ];
+              },
+            },
+          },
+          {
+            id: "board",
+            group: "room",
+            hung: true,
+            name: "Wall board",
+            cap: [52, 4, 30],
+            colors: ["paper"],
+            forms: {
+              A: function (c) {
+                return [
+                  box(-26, -2, 52, 2.8, 0, 30, c.dark),
+                  box(-22, 0.8, 44, 0.7, 4, 22, c.main),
+                  mark(-17, 19, 18, 2, 1.5, c.dark),
+                  mark(-17, 14, 24, 2, 1.5, c.dark),
+                  mark(9, 19, 3, 3, 1.5, c.dark),
+                  mark(14, 19, 3, 3, 1.5, c.dark),
+                ];
+              },
+            },
+          },
+          {
+            id: "cup",
+            group: "desk",
+            name: "Cup",
+            cap: [10, 10, 9],
+            colors: ["paper"],
+            forms: {
+              A: function (c) {
+                return [
+                  round(0, 0, 0, 8.4, 6, 4.1, 1.2, c.main),
+                  round(0, 0, 8.4, 0.6, 6, 4.9, 1, tone("frame")),
+                ];
+              },
+            },
+          },
+          {
+            id: "deskLamp",
+            group: "desk",
+            name: "Desk lamp",
+            cap: [14, 14, 14],
+            colors: ["laptop"],
+            forms: {
+              A: function (c) {
+                return [
+                  round(0, 0, 0, 1.5, 6, 6.5, 1, tone("frame")),
+                  box(-0.8, -0.8, 1.6, 1.6, 1.5, 7.5, tone("frame")),
+                  round(0, 0, 9, 5, 6, 6.5, 0.6, c.main),
+                ];
+              },
+            },
+          },
+          {
+            id: "paper",
+            group: "desk",
+            name: "Stack of paper",
+            cap: [18, 14, 6],
+            colors: ["paper"],
+            forms: {
+              A: function (c) {
+                return [
+                  box(-8, -6, 16, 12, 0, 2, c.main),
+                  box(-8.5, -6, 16, 12, 2, 2, c.main),
+                  box(-7.5, -6, 16, 12, 4, 2, c.main),
+                ];
+              },
+            },
+          },
+          {
+            id: "plant",
+            group: "desk",
+            name: "Small plant",
+            cap: [14, 14, 14],
+            colors: ["pot"],
+            forms: {
+              A: function (c) {
+                return [
+                  round(0, 0, 0, 5, 6, 4.5, 1.3, c.main),
+                  frustum({
+                    cx: -3,
+                    cz: 0.5,
+                    y0: 5,
+                    h: 7,
+                    sides: 4,
+                    rx: 2.5,
+                    rz: 2.5,
+                    top: 0.05,
+                    rot: Math.PI / 4,
+                    tone: tone("leafDark"),
+                  }),
+                  frustum({
+                    cx: 3,
+                    cz: -0.5,
+                    y0: 5,
+                    h: 7,
+                    sides: 4,
+                    rx: 2.5,
+                    rz: 2.5,
+                    top: 0.05,
+                    rot: Math.PI / 4,
+                    tone: tone("leafLight"),
+                  }),
+                  frustum({
+                    cx: 0,
+                    cz: 0,
+                    y0: 5,
+                    h: 9,
+                    sides: 4,
+                    rx: 2.5,
+                    rz: 2.5,
+                    top: 0.05,
+                    rot: Math.PI / 4,
+                    tone: tone("leafMid"),
+                  }),
+                ];
+              },
+            },
+          },
+          {
+            id: "book",
+            group: "desk",
+            name: "Book",
+            cap: [18, 13, 4],
+            colors: ["bookRed"],
+            forms: {
+              A: function (c) {
+                return [
+                  box(-9, -6.5, 18, 13, 0, 1, c.main),
+                  box(-8, -6, 16.8, 12, 1, 2, tone("paper")),
+                  box(-9, -6.5, 18, 13, 2.7, 1, c.main),
+                  mark(-5, 3.7, 9, 0.3, -2, c.dark),
+                  mark(5, 3.7, 1.2, 0.3, -2, c.dark),
+                ];
+              },
+            },
+          },
+        ];
+
+        var KIND_BY_ID = {};
+        KINDS.forEach(function (kind) {
+          KIND_BY_ID[kind.id] = kind;
+          state.picks[kind.id] = { form: "A", color: 0 };
+        });
+
+        function colorsOf(kind, colorIndex) {
+          var names = kind.colors;
+          var main = tone(names[colorIndex]);
+          var alt = tone(names[(colorIndex + 1) % names.length]);
+          var useDark =
+            main === tone("laptop") ? tone("chair") : tone("laptop");
+          var useLight =
+            main === tone("paper") ? tone("screenLit") : tone("paper");
+          return { main: main, alt: alt, dark: useDark, light: useLight };
+        }
+        function formSolids(kind, formKey, colorIndex) {
+          return kind.forms[formKey](colorsOf(kind, colorIndex));
+        }
+        function pickedSolids(kindId) {
+          var pick = state.picks[kindId];
+          return formSolids(KIND_BY_ID[kindId], pick.form, pick.color);
+        }
+
+        /* ---------- Cards ---------- */
+        var CARD_WIDTH = 260;
+        var CARD_HEIGHT = 190;
+        var CARD_PADDING = 14;
+
+        function previewBase(kind) {
+          if (kind.hung) {
+            return [box(-38, -10, 76, 8, -4, 44, tone("wall"))];
+          }
+          if (kind.group === "room") {
+            return [
+              box(
+                -(kind.cap[0] + 16) / 2,
+                -(kind.cap[1] + 16) / 2,
+                kind.cap[0] + 16,
+                kind.cap[1] + 16,
+                -2,
+                2,
+                tone("floor"),
+              ),
+            ];
+          }
+          return [
+            box(-26, -14, 64, 28, -3, 3, tone("desk")),
+            box(6, -4, 26, 14, 0, 1.5, tone("laptop")),
+            box(6, -4, 26, 1.5, 1.5, 9, tone("laptop")),
+          ];
+        }
+        function previewFor(kind, formKey) {
+          var base = previewBase(kind);
+          var form = formSolids(kind, formKey, state.picks[kind.id].color);
+          if (kind.group === "desk") form = shift(form, -12, 0, 0);
+          var capCorners = [];
+          var offsetX = kind.group === "desk" ? -12 : 0;
+          var hx = kind.cap[0] / 2;
+          var hz = kind.cap[1] / 2;
+          [-hx, hx].forEach(function (x) {
+            [-hz, hz].forEach(function (z) {
+              [0, kind.cap[2]].forEach(function (y) {
+                capCorners.push([x + offsetX, y, z]);
+              });
+            });
+          });
+          var focus = pointsOf(form).concat(capCorners);
+          if (kind.group === "desk") {
+            focus.push([offsetX - hx - 6, -3, -hz - 6]);
+            focus.push([offsetX + hx + 22, kind.cap[2] + 4, hz + 6]);
+          }
+          var view = fitView(focus, CARD_WIDTH, CARD_HEIGHT, CARD_PADDING);
+          var capView = function (p) {
+            return view([p[0] + offsetX, p[1], p[2]]);
+          };
+          return (
+            '<svg viewBox="0 0 ' +
+            CARD_WIDTH +
+            " " +
+            CARD_HEIGHT +
+            '" role="img" aria-label="Form ' +
+            formKey +
+            " of " +
+            kind.name.toLowerCase() +
+            '">' +
+            drawSolids(base, view) +
+            drawSolids(form, view) +
+            capOutline(kind.cap, capView) +
+            "</svg>"
+          );
+        }
+        function usedSize(kind, formKey) {
+          var extent = extentOf(formSolids(kind, formKey, 0));
+          return [0, 2, 1]
+            .map(function (axis) {
+              return extent.highs[axis] - extent.lows[axis];
+            })
+            .map(trim)
+            .join(" x ");
+        }
+        function swatchLabel(name) {
+          return TONE_NAMES[name] || name;
+        }
+        function cardHtml(kind) {
+          return (
+            '<section class="kind" aria-label="' +
+            kind.name +
+            '"><h3>' +
+            kind.name +
+            "</h3>" +
+            '<p class="cap">Cap: ' +
+            kind.cap.join(" x ") +
+            " units (w x d x h)" +
+            (kind.hung ? ", hangs on a wall" : "") +
+            "</p>" +
+            '<div class="forms"><figure class="form">' +
+            previewFor(kind, "A") +
+            '<figcaption class="label"><strong>Form A</strong><span class="muted">uses ' +
+            usedSize(kind, "A") +
+            "</span></figcaption></figure></div>" +
+            '<div class="swatches"><span class="swatch"><span class="chip" style="background:' +
+            tone(kind.colors[0]) +
+            '"></span>Color 1: ' +
+            swatchLabel(kind.colors[0]) +
+            "</span></div></section>"
+          );
+        }
+
+        /* ---------- The team floor ---------- */
+        var ROOM_WIDTH = 1128;
+        var ROOM_DEPTH = 450;
+        var WALL_HEIGHT = 70;
+        var DESK_WIDTH = 84;
+        var DESK_DEPTH = 40;
+        var DESK_HEIGHT = 24;
+        var MASCOTS = [
+          "bookPlum",
+          "bookBlue",
+          "bookGold",
+          "bookGreen",
+          "bookRed",
+          "chair",
+          "bookBlue",
+          "bookGold",
+        ];
+
+        function deskGroup(centerX, frontZ, mascotIndex, props) {
+          var mascotTone = tone(MASCOTS[mascotIndex % MASCOTS.length]);
+          var ink = tone("laptop");
+          var solids = [
+            box(centerX - 16, frontZ - 18, 32, 18, 0, 46, mascotTone),
+            box(centerX - 8, frontZ, 4, 0.5, 34, 5, ink),
+            box(centerX + 4, frontZ, 4, 0.5, 34, 5, ink),
+            box(
+              centerX - DESK_WIDTH / 2,
+              frontZ,
+              DESK_WIDTH,
+              DESK_DEPTH,
+              0,
+              DESK_HEIGHT,
+              tone("desk"),
+            ),
+            box(centerX - 13, frontZ + 14, 26, 14, DESK_HEIGHT, 1.5, ink),
+            box(centerX - 13, frontZ + 14, 26, 1.5, DESK_HEIGHT + 1.5, 9, ink),
+          ];
+          props.forEach(function (prop) {
+            var side = prop.side === "left" ? -30 : 30;
+            solids = solids.concat(
+              shift(
+                pickedSolids(prop.kind),
+                centerX + side,
+                DESK_HEIGHT,
+                frontZ + 22,
+              ),
+            );
+          });
+          return { key: frontZ + DESK_DEPTH, solids: solids };
+        }
+        function propGroup(kindId, x, z) {
+          var solids = shift(pickedSolids(kindId), x, 0, z);
+          var extent = extentOf(solids);
+          return { key: extent.highs[2], solids: solids };
+        }
+        function plantGroup(x, z) {
+          var plant = KIND_BY_ID.plant.forms.A(colorsOf(KIND_BY_ID.plant, 0));
+          var solids = shift(scaleSolids(plant, 2.2), x, 0, z);
+          return { key: z + 12, solids: solids };
+        }
+
+        function sceneSvg() {
+          var scale = 0.9;
+          var view = makeView(scale, 24 + scale * DEPTH_LEAN * ROOM_DEPTH, 72);
+          var parts = [];
+          var frame = tone("frame");
+          var corners = function (x0, x1, y0, y1, z) {
+            return [
+              [x0, y0, z],
+              [x1, y0, z],
+              [x1, y1, z],
+              [x0, y1, z],
+            ];
+          };
+
+          parts.push(
+            flat(
+              [
+                [0, 0, 0],
+                [ROOM_WIDTH, 0, 0],
+                [ROOM_WIDTH, 0, ROOM_DEPTH],
+                [0, 0, ROOM_DEPTH],
+              ],
+              view,
+              tone("floor"),
+            ),
+          );
+          for (var x = 64; x < ROOM_WIDTH; x += 64) {
+            parts.push(
+              line([x, 0, 0], [x, 0, ROOM_DEPTH], view, tone("plank"), 1),
+            );
+          }
+          parts.push(
+            flat(
+              [
+                [330, 0, 170],
+                [780, 0, 170],
+                [780, 0, 400],
+                [330, 0, 400],
+              ],
+              view,
+              tone("rug"),
+            ),
+          );
+          parts.push(
+            flat(corners(0, ROOM_WIDTH, 0, WALL_HEIGHT, 0), view, tone("wall")),
+          );
+          parts.push(
+            flat(
+              [
+                [0, 0, 0],
+                [0, 0, ROOM_DEPTH],
+                [0, WALL_HEIGHT, ROOM_DEPTH],
+                [0, WALL_HEIGHT, 0],
+              ],
+              view,
+              shadeHex(tone("wall"), 0.88),
+            ),
+          );
+          parts.push(line([0, 0, 0], [ROOM_WIDTH, 0, 0], view, frame, 3));
+          [
+            [260, 440],
+            [860, 1000],
+          ].forEach(function (span) {
+            parts.push(
+              flat(
+                corners(span[0], span[1], 34, 62, 0),
+                view,
+                tone("pane"),
+                ' stroke="' + frame + '" stroke-width="2"',
+              ),
+            );
+            var third = (span[1] - span[0]) / 3;
+            for (var m = 1; m < 3; m++) {
+              parts.push(
+                line(
+                  [span[0] + m * third, 34, 0],
+                  [span[0] + m * third, 62, 0],
+                  view,
+                  frame,
+                  1.5,
+                ),
+              );
+            }
+          });
+          parts.push(
+            flat(
+              corners(520, 572, 34, 58, 0),
+              view,
+              tone("glass"),
+              ' stroke="' + frame + '" stroke-width="2"',
+            ),
+          );
+          parts.push(
+            flat(
+              [
+                [524, 37, 0],
+                [548, 52, 0],
+                [568, 37, 0],
+              ],
+              view,
+              tone("hill"),
+            ),
+          );
+
+          var groups = [];
+          var shelfBooks = [
+            tone("bookRed"),
+            tone("bookBlue"),
+            tone("bookGold"),
+            tone("bookGreen"),
+            tone("bookPlum"),
+          ];
+          var shelf = [box(1030, 0, 80, 8, 34, 2, frame)];
+          shelfBooks.forEach(function (color, index) {
+            shelf.push(
+              box(
+                1034 + index * 7.5,
+                1,
+                6,
+                6,
+                36,
+                11 + (index % 3) * 1.5,
+                color,
+              ),
+            );
+          });
+          groups.push({ key: 8, solids: shelf });
+
+          var carpet = box(0, 0, 196, 200, 0, 0.6, tone("carpet"));
+          groups.push({ key: 1, solids: [carpet] });
+          groups.push(propGroup("lamp", 14, 28));
+          groups.push(propGroup("water", 18, 66));
+          groups.push({
+            key: 2,
+            solids: shift(pickedSolids("board"), 710, 34, 2),
+          });
+          groups.push(deskGroup(108, 100, 0, [{ kind: "cup", side: "right" }]));
+          groups.push({
+            key: 141,
+            solids: [box(194, 0, 2, 200, 0, 32, tone("glass"), 1, 0.4)],
+          });
+          groups.push({
+            key: 201,
+            solids: [box(0, 198, 196, 2, 0, 32, tone("glass"), 1, 0.4)],
+          });
+
+          groups.push(
+            deskGroup(300, 100, 1, [
+              { kind: "cup", side: "left" },
+              { kind: "paper", side: "right" },
+            ]),
+          );
+          groups.push(
+            deskGroup(492, 100, 2, [
+              { kind: "plant", side: "left" },
+              { kind: "book", side: "right" },
+            ]),
+          );
+          groups.push(
+            deskGroup(684, 100, 3, [{ kind: "deskLamp", side: "left" }]),
+          );
+          groups.push(
+            deskGroup(876, 100, 4, [
+              { kind: "book", side: "left" },
+              { kind: "cup", side: "right" },
+            ]),
+          );
+          groups.push(
+            deskGroup(108, 290, 5, [{ kind: "paper", side: "left" }]),
+          );
+          groups.push(
+            deskGroup(300, 290, 6, [{ kind: "plant", side: "right" }]),
+          );
+          groups.push(
+            deskGroup(492, 290, 7, [
+              { kind: "book", side: "left" },
+              { kind: "cup", side: "right" },
+            ]),
+          );
+          groups.push(propGroup("cabinet", 1022, 228));
+          groups.push(propGroup("water", 1088, 316));
+          groups.push(propGroup("seating", 684, 308));
+          groups.push(plantGroup(1098, 56));
+          groups.push(plantGroup(30, 410));
+          groups.sort(function (a, b) {
+            return a.key - b.key;
+          });
+          groups.forEach(function (group) {
+            parts.push(drawSolids(group.solids, view));
+          });
+
+          parts.push(
+            flat(
+              [
+                [0, 0, ROOM_DEPTH],
+                [ROOM_WIDTH, 0, ROOM_DEPTH],
+                [ROOM_WIDTH, -6, ROOM_DEPTH],
+                [0, -6, ROOM_DEPTH],
+              ],
+              view,
+              shadeHex(tone("shadow"), 0.9),
+            ),
+          );
+
+          var badges = [
+            [1, 14, 74, 28],
+            [2, 1022, 56, 228],
+            [3, 1088, 60, 316],
+            [4, 684, 44, 308],
+            [5, 492, 60, 140],
+            [6, 710, 72, 2],
+            [7, 18, 56, 66],
+          ];
+          badges.forEach(function (badge) {
+            var at = view([badge[1], badge[2], badge[3]]);
+            parts.push(
+              '<g class="badge"><circle cx="' +
+                at[0].toFixed(1) +
+                '" cy="' +
+                at[1].toFixed(1) +
+                '" r="10" fill="#1c1c1c" stroke="#f3f3f2" stroke-width="1.5"/><text x="' +
+                at[0].toFixed(1) +
+                '" y="' +
+                (at[1] + 4).toFixed(1) +
+                '" text-anchor="middle" font-size="12" font-weight="700" fill="#f3f3f2" font-family="system-ui,sans-serif">' +
+                badge[0] +
+                "</text></g>",
+            );
+          });
+          return (
+            '<svg viewBox="0 0 1200 300" role="img" aria-label="A team floor of 8 desks with example props">' +
+            parts.join("") +
+            "</svg>"
+          );
+        }
+
+        var LEGEND = [
+          "Floor lamp in the lead room, back-left place.",
+          "Closed cabinet at the right end of the desk rows.",
+          "Water or coffee point beside the right wall.",
+          "Seating in an empty cell of the last row.",
+          "Desk props: cup, desk lamp, stack of paper, small plant, and book, left or right of the laptops.",
+          "Wall board in place of the second window strip.",
+          "Water or coffee point in the lead room, left-middle place.",
+        ];
+
+        /* ---------- Page ---------- */
+        function renderAll() {
+          document.getElementById("scene").innerHTML = sceneSvg();
+          document.getElementById("legend").innerHTML = LEGEND.map(
+            function (text) {
+              return "<li>" + text + "</li>";
+            },
+          ).join("");
+          document.getElementById("room-kinds").innerHTML = KINDS.filter(
+            function (kind) {
+              return kind.group === "room";
+            },
+          )
+            .map(cardHtml)
+            .join("");
+          document.getElementById("desk-kinds").innerHTML = KINDS.filter(
+            function (kind) {
+              return kind.group === "desk";
+            },
+          )
+            .map(cardHtml)
+            .join("");
+          var toggle = document.getElementById("theme-toggle");
+          toggle.textContent = "Theme: " + state.theme;
+          toggle.setAttribute("aria-pressed", String(state.theme === "dark"));
+        }
+        function setTheme(theme) {
+          state.theme = theme;
+          document.documentElement.setAttribute("data-theme", theme);
+          renderAll();
+        }
+        var query = window.matchMedia("(prefers-color-scheme: dark)");
+        state.theme =
+          document.documentElement.getAttribute("data-theme") ||
+          (query.matches ? "dark" : "light");
+        document
+          .getElementById("theme-toggle")
+          .addEventListener("click", function () {
+            setTheme(state.theme === "dark" ? "light" : "dark");
+          });
+        if (query.addEventListener) {
+          query.addEventListener("change", function (event) {
+            setTheme(event.matches ? "dark" : "light");
+          });
+        }
+        renderAll();
+      })();
+    </script>
+  </body>
+</html>

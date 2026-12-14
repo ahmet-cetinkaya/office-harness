@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type { RoomKind } from "./furniture-kinds";
+import type { SceneBox, WorldPoint } from "./isometric-layout";
+import type { WorldBox } from "./prop-obstacles";
+import type { PlacedRoomProp } from "./prop-placement";
+import type { RoundPropKind, ScenePropPlacement } from "./room-furniture";
+import type { SceneTone } from "./scene-colors";
+
+/*
+ * The shapes of the room props (0064/D4, D5): each kind is a few solid boxes,
+ * and round parts where the design copy has them, built inside the footprint
+ * box that the placement gave it. The owner picked one form for each kind
+ * (0064/OD-12), so there is no look to choose and no look argument. A part is
+ * only a tone and a place, never text. The numbers follow form A of
+ * `design/furniture.html`: a form stands on x = 0, z = 0 at y = 0, in world
+ * units, and a part at (x, y, z) goes to the footprint's centre plus (x, z)
+ * and its bottom plus y. The wall board hangs, so its z of -2 to 2 is the
+ * footprint's z of 0 to 4 the same way.
+ */
+
+export interface PropParts {
+  boxes: SceneBox[];
+  shapes: ScenePropPlacement[];
+}
+
+/** Makes the parts of a kind inside `place`, or null when it cannot. */
+export type PropBuilder = (kind: RoomKind, place: WorldBox) => PropParts | null;
+
+/** A mark is a thin box on a face, so it shows as a line or a dot. */
+const MARK_DEPTH = 0.5;
+
+/** Where a form's origin lies in the world: its footprint's centre, at the footprint's bottom. */
+type Origin = WorldPoint;
+
+function solid(
+  origin: Origin,
+  tone: SceneTone,
+  [left, front, width, depth]: readonly [number, number, number, number],
+  [bottom, height]: readonly [number, number],
+): SceneBox {
+  return {
+    tone,
+    center: {
+      x: origin.x + left + width / 2,
+      y: origin.y + bottom + height / 2,
+      z: origin.z + front + depth / 2,
+    },
+    size: { x: width, y: height, z: depth },
+  };
+}
+
+/** A mark on the face at depth `z`: `left` and `bottom` are its corner. */
+function mark(
+  origin: Origin,
+  tone: SceneTone,
+  [left, bottom, width, height]: readonly [number, number, number, number],
+  z: number,
+): SceneBox {
+  return solid(origin, tone, [left, z, width, MARK_DEPTH], [bottom, height]);
+}
+
+function roundPart(
+  origin: Origin,
+  kind: RoundPropKind,
+  bottom: number,
+): ScenePropPlacement {
+  return { kind, base: { ...origin, y: origin.y + bottom } };
+}
+
+function cabinetOf(origin: Origin): PropParts {
+  const faceZ = 11;
+  return {
+    boxes: [
+      solid(origin, "desk", [-25, -11, 50, 22], [0, 38]),
+      mark(origin, "laptop", [-0.75, 4, 1.5, 30], faceZ),
+      mark(origin, "laptop", [-5, 18, 2.4, 2.4], faceZ),
+      mark(origin, "laptop", [2.6, 18, 2.4, 2.4], faceZ),
+    ],
+    shapes: [],
+  };
+}
+
+function seatingOf(origin: Origin): PropParts {
+  return {
+    boxes: [
+      solid(origin, "chair", [-32, -15, 64, 30], [0, 11]),
+      solid(origin, "chair", [-32, -15, 64, 10], [11, 19]),
+      solid(origin, "chair", [-32, -5, 8, 20], [11, 11]),
+      solid(origin, "chair", [24, -5, 8, 20], [11, 11]),
+    ],
+    shapes: [],
+  };
+}
+
+function waterPointOf(origin: Origin): PropParts {
+  const bodyHeight = 24;
+  const faceZ = 9;
+  return {
+    boxes: [
+      solid(origin, "paper", [-10, -9, 20, 18], [0, bodyHeight]),
+      mark(origin, "laptop", [-3, 15, 6, 2], faceZ),
+      mark(origin, "book-blue", [-1, 19, 2, 2], faceZ),
+    ],
+    shapes: [roundPart(origin, "water-jug", bodyHeight)],
+  };
+}
+
+function floorLampOf(origin: Origin): PropParts {
+  const baseHeight = 2;
+  const poleHeight = 38;
+  return {
+    boxes: [solid(origin, "laptop", [-1, -1, 2, 2], [baseHeight, poleHeight])],
+    shapes: [
+      roundPart(origin, "lamp-base", 0),
+      roundPart(origin, "lamp-shade", baseHeight + poleHeight),
+    ],
+  };
+}
+
+function wallBoardOf(origin: Origin): PropParts {
+  const markZ = 1.5;
+  return {
+    boxes: [
+      solid(origin, "laptop", [-26, -2, 52, 2.8], [0, 30]),
+      solid(origin, "paper", [-22, 0.8, 44, 0.7], [4, 22]),
+      mark(origin, "laptop", [-17, 19, 18, 2], markZ),
+      mark(origin, "laptop", [-17, 14, 24, 2], markZ),
+      mark(origin, "laptop", [9, 19, 3, 3], markZ),
+      mark(origin, "laptop", [14, 19, 3, 3], markZ),
+    ],
+    shapes: [],
+  };
+}
+
+const FORMS: Record<RoomKind, (origin: Origin) => PropParts> = {
+  cabinet: cabinetOf,
+  seating: seatingOf,
+  "water-point": waterPointOf,
+  "floor-lamp": floorLampOf,
+  "wall-board": wallBoardOf,
+};
+
+function hasVolume({ size }: WorldBox): boolean {
+  return size.x > 0 && size.y > 0 && size.z > 0;
+}
+
+/** The parts of a room prop of `kind` inside `place`, or null for a place with no volume. */
+export function buildProp(kind: RoomKind, place: WorldBox): PropParts | null {
+  if (!hasVolume(place)) return null;
+  const { center, size } = place;
+  return FORMS[kind]({ ...center, y: center.y - size.y / 2 });
+}
+
+/**
+ * The parts of every placed prop that has a place. A prop that cannot be
+ * built, because the builder fails or gives nothing, is left out and the
+ * others still draw (0051/FR-008).
+ */
+export function propPartsOf(
+  props: readonly PlacedRoomProp[],
+  build: PropBuilder = buildProp,
+): PropParts {
+  const parts: PropParts = { boxes: [], shapes: [] };
+  for (const { kind, box } of props) {
+    if (box === null) continue;
+    const built = tryBuild(build, kind, box);
+    if (built === null) continue;
+    parts.boxes.push(...built.boxes);
+    parts.shapes.push(...built.shapes);
+  }
+  return parts;
+}
+
+function tryBuild(
+  build: PropBuilder,
+  kind: RoomKind,
+  place: WorldBox,
+): PropParts | null {
+  try {
+    return build(kind, place);
+  } catch {
+    // The prop is left out on purpose; the room draws without it.
+    return null;
+  }
+}
