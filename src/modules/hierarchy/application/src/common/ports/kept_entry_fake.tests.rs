@@ -45,6 +45,7 @@ fn the_alerts_keep_each_message() {
 fn load_answers_what_the_test_set() {
     let store = FakeKeptStore::default();
     let lost = LostRow {
+        rowid: 0,
         entry_id: None,
         target: None,
         run_id: Some(7),

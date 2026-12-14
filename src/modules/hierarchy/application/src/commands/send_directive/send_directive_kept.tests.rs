@@ -7,7 +7,7 @@
 use super::withdraw_by_person::queued;
 use super::*;
 use crate::common::ports::kept_entry_fake::{FAKE_STORE_FAILURE, FakeKeptStore, KeptCall};
-use crate::common::ports::{KeptEntryStore, KeptLoad};
+use crate::common::ports::{KeptEntryStore, KeptLoad, KeptRowKey};
 
 const NOT_KEPT_WORDS: &str = "storage failed: the office could not keep the entry";
 
@@ -133,8 +133,8 @@ impl KeptEntryStore for JournalWatchingStore {
         self.inner.remove_all(entry_ids)
     }
 
-    fn remove_raw(&self, raw_entry_ids: &[String]) -> Result<(), String> {
-        self.inner.remove_raw(raw_entry_ids)
+    fn remove_raw(&self, keys: &[KeptRowKey]) -> Result<(), String> {
+        self.inner.remove_raw(keys)
     }
 
     fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String> {

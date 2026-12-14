@@ -10,7 +10,7 @@ use super::task_directives::{named, send_task, with_registry};
 use super::withdraw_by_person::with_outcomes;
 use super::*;
 use crate::common::ports::kept_entry_fake::KeptCall;
-use crate::common::ports::{KeptChange, KeptRow};
+use crate::common::ports::{KeptChange, KeptRow, KeptRowKey};
 
 const CUT_OFF_REASON: &str = "the background server ended during typing";
 const ORPHAN_RUN: i64 = 41;
@@ -184,7 +184,7 @@ fn rows_removed_or_cleared_at_the_start_arm_the_write_log_checkpoint() {
 
     harness
         .handler
-        .remove_kept_rows(&["not an id".to_owned()])
+        .remove_kept_rows(&[KeptRowKey::EntryId("not an id".to_owned())])
         .expect("removed");
     harness.handler.checkpoint_log().expect("truncated");
     assert_eq!(checkpoints(&harness), 1);
@@ -194,7 +194,12 @@ fn rows_removed_or_cleared_at_the_start_arm_the_write_log_checkpoint() {
     assert_eq!(checkpoints(&harness), 2);
 
     harness.kept_store.fail_on("remove_raw");
-    assert!(harness.handler.remove_kept_rows(&["x".to_owned()]).is_err());
+    assert!(
+        harness
+            .handler
+            .remove_kept_rows(&[KeptRowKey::EntryId("x".to_owned())])
+            .is_err()
+    );
     harness.handler.checkpoint_log().expect("nothing to do");
     assert_eq!(checkpoints(&harness), 2);
 }

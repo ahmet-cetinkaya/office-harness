@@ -25,8 +25,9 @@ use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    KeptChange, KeptEntryStore, KeptRow, KeptStoreAlerts, PersonChange, Readiness, ReportJournal,
-    ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener, TempObjectives,
+    KeptChange, KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts, PersonChange, Readiness,
+    ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener,
+    TempObjectives,
 };
 
 /// Why a target that does not run refuses a directive or a report: asleep
@@ -869,8 +870,8 @@ impl SendDirectiveHandler {
     ///
     /// # Errors
     /// The storage message; then no row left.
-    pub fn remove_kept_rows(&self, raw_entry_ids: &[String]) -> Result<(), String> {
-        self.queue.remove_raw_rows(raw_entry_ids)
+    pub fn remove_kept_rows(&self, keys: &[KeptRowKey]) -> Result<(), String> {
+        self.queue.remove_raw_rows(keys)
     }
 
     /// Removes every row of a table that cannot be read (0063/D9 step 1) and

@@ -6,7 +6,9 @@ use std::time::Duration;
 use hierarchy_application::commands::send_directive::{
     Origin, QueuedTask, Sender, WaitingDirective,
 };
-use hierarchy_application::common::ports::{KeptEntryStore, KeptLoad, KeptRow, LostRow};
+use hierarchy_application::common::ports::{
+    KeptEntryStore, KeptLoad, KeptRow, KeptRowKey, LostRow,
+};
 use hierarchy_domain::{EntryId, ReportKind, validate_directive_text};
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 use rusqlite::{Connection, Row, params};
@@ -281,6 +283,7 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
 /// its run and its delivery.
 fn read_lost_row(row: &Row<'_>) -> LostRow {
     LostRow {
+        rowid: row.get("rowid").unwrap_or(0),
         entry_id: row.get("entry_id").ok(),
         target: row
             .get::<_, String>("target_id")
@@ -387,18 +390,27 @@ impl KeptEntryStore for KeptEntryRepository {
     }
 
     fn remove_all(&self, entry_ids: &[EntryId]) -> Result<(), String> {
-        let texts: Vec<String> = entry_ids.iter().map(EntryId::as_uuid_text).collect();
-        self.remove_raw(&texts)
+        let keys: Vec<KeptRowKey> = entry_ids
+            .iter()
+            .map(|entry_id| KeptRowKey::EntryId(entry_id.as_uuid_text()))
+            .collect();
+        self.remove_raw(&keys)
     }
 
-    fn remove_raw(&self, raw_entry_ids: &[String]) -> Result<(), String> {
+    fn remove_raw(&self, keys: &[KeptRowKey]) -> Result<(), String> {
         self.locked(|connection| {
             let transaction = connection.transaction()?;
-            for raw_entry_id in raw_entry_ids {
-                transaction.execute(
-                    "DELETE FROM hierarchy_kept_entries WHERE entry_id = ?1",
-                    params![raw_entry_id],
-                )?;
+            for key in keys {
+                match key {
+                    KeptRowKey::EntryId(entry_id) => transaction.execute(
+                        "DELETE FROM hierarchy_kept_entries WHERE entry_id = ?1",
+                        params![entry_id],
+                    )?,
+                    KeptRowKey::RowId(rowid) => transaction.execute(
+                        "DELETE FROM hierarchy_kept_entries WHERE rowid = ?1",
+                        params![rowid],
+                    )?,
+                };
             }
             transaction.commit()
         })
@@ -431,7 +443,7 @@ impl KeptEntryStore for KeptEntryRepository {
     fn load(&self) -> Result<KeptLoad, String> {
         self.locked(|connection| {
             let mut statement = connection.prepare(
-                "SELECT entry_id, target_id, run_id, delivery_id, typing_begun, \
+                "SELECT rowid, entry_id, target_id, run_id, delivery_id, typing_begun, \
                  counted_ms, kept_since, body \
                  FROM hierarchy_kept_entries ORDER BY target_id, seq",
             )?;

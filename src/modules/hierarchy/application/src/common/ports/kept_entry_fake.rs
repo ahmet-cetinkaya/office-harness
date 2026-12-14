@@ -7,7 +7,7 @@ use std::time::Duration;
 use hierarchy_domain::EntryId;
 use kernel::{AgentId, Timestamp};
 
-use super::{KeptEntryStore, KeptLoad, KeptStoreAlerts};
+use super::{KeptEntryStore, KeptLoad, KeptRowKey, KeptStoreAlerts};
 use crate::commands::send_directive::WaitingDirective;
 
 /// One call a queue test made on the store, with what it passed.
@@ -19,7 +19,7 @@ pub(crate) enum KeptCall {
     UpdateBody(EntryId),
     Remove(EntryId),
     RemoveAll(Vec<EntryId>),
-    RemoveRaw(Vec<String>),
+    RemoveRaw(Vec<KeptRowKey>),
     SaveCounts(Vec<(EntryId, Duration)>),
     RunsAgain(AgentId),
     Load,
@@ -128,8 +128,8 @@ impl KeptEntryStore for FakeKeptStore {
         self.record(KeptCall::RemoveAll(entry_ids.to_vec()))
     }
 
-    fn remove_raw(&self, raw_entry_ids: &[String]) -> Result<(), String> {
-        self.record(KeptCall::RemoveRaw(raw_entry_ids.to_vec()))
+    fn remove_raw(&self, keys: &[KeptRowKey]) -> Result<(), String> {
+        self.record(KeptCall::RemoveRaw(keys.to_vec()))
     }
 
     fn save_counts(&self, counts: &[(EntryId, Duration)]) -> Result<(), String> {

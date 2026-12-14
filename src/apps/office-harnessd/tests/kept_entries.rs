@@ -752,6 +752,26 @@ fn now_millis() -> i64 {
     .expect("millis")
 }
 
+#[tokio::test]
+async fn a_kept_row_with_null_entry_id_is_removed_at_start_and_reported_no_more() {
+    let lab = Lab::new();
+    let seed = lab.seed();
+    let member = seed.member;
+    seed.connection()
+        .execute(
+            "INSERT INTO hierarchy_kept_entries (entry_id, target_id, seq, body) VALUES (NULL, ?1, 1, 'invalid')",
+            params![member.to_string()],
+        )
+        .expect("insert null id");
+    drop(seed);
+
+    let _restarted = lab.restart().await;
+    assert_eq!(lab.kept_row_count(), 0);
+
+    let _restarted_again = lab.restart().await;
+    assert_eq!(lab.kept_row_count(), 0);
+}
+
 /// What a person or sender does to a waiting entry just before a kill.
 #[derive(Debug, Clone, Copy)]
 enum Step {

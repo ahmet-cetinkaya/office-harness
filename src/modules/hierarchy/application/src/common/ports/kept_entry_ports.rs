@@ -52,13 +52,12 @@ pub trait KeptEntryStore: Send + Sync {
     /// The storage message; then no row left.
     fn remove_all(&self, entry_ids: &[EntryId]) -> Result<(), String>;
 
-    /// Removes the rows with these id texts in one transaction. The start
-    /// step uses it for a row whose id is no entry id, which `remove_all`
-    /// cannot name.
+    /// Removes the rows with these keys in one transaction. The start step
+    /// uses it for a row that did not read, which `remove_all` cannot name.
     ///
     /// # Errors
     /// The storage message; then no row left.
-    fn remove_raw(&self, raw_entry_ids: &[String]) -> Result<(), String>;
+    fn remove_raw(&self, keys: &[KeptRowKey]) -> Result<(), String>;
 
     /// Writes the counted time of each entry; an entry with no row is
     /// skipped, because a removal may have run since the count was read.
@@ -117,10 +116,20 @@ pub struct KeptRow {
     pub kept_since: Option<Timestamp>,
 }
 
+/// How the start step names a row to remove: a row that read by its entry
+/// id, a row that did not read by its row id, which every row has even when
+/// its id column is null or not text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeptRowKey {
+    EntryId(String),
+    RowId(i64),
+}
+
 /// A row that did not read. Each field is set when its column reads, so the
 /// start can still settle the run and the task delivery of the entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LostRow {
+    pub rowid: i64,
     pub entry_id: Option<String>,
     pub target: Option<AgentId>,
     pub run_id: Option<i64>,

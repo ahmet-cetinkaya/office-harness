@@ -14,7 +14,7 @@ use agent_application::common::interfaces::{Clock, TaskStore};
 use agent_application::common::models::AgentAction;
 use agent_domain::entities::{DeliveryEnd, TaskDelivery};
 use hierarchy_application::commands::send_directive::{Origin, QUEUE_LIMIT, WaitingDirective};
-use hierarchy_application::common::ports::{KeptRow, LostRow};
+use hierarchy_application::common::ports::{KeptRow, KeptRowKey, LostRow};
 use hierarchy_domain::EntryId;
 use kernel::{Actor, AgentId, Timestamp};
 use schedule_application::common::models::RunId;
@@ -58,8 +58,8 @@ struct Table {
 
 /// An entry that the start counts as lost, with what settles it.
 struct LostEntry {
-    /// The id text of the row; unset only when the id column cannot be read.
-    raw_entry_id: Option<String>,
+    /// How the removal names the row.
+    key: KeptRowKey,
     target: Option<AgentId>,
     run_id: Option<i64>,
     delivery_id: Option<String>,
@@ -68,7 +68,7 @@ struct LostEntry {
 impl LostEntry {
     fn of_row(row: &KeptRow) -> Self {
         Self {
-            raw_entry_id: Some(row.entry.entry_id.as_uuid_text()),
+            key: KeptRowKey::EntryId(row.entry.entry_id.as_uuid_text()),
             target: Some(row.entry.target),
             run_id: run_of(&row.entry),
             delivery_id: delivery_of(&row.entry),
@@ -77,7 +77,7 @@ impl LostEntry {
 
     fn of_unreadable(row: &LostRow) -> Self {
         Self {
-            raw_entry_id: row.entry_id.clone(),
+            key: KeptRowKey::RowId(row.rowid),
             target: row.target,
             run_id: row.run_id,
             delivery_id: row.delivery_id.clone(),
@@ -90,10 +90,8 @@ impl LostEntry {
 /// rows for the next start, which then finds each entry once.
 #[derive(Default)]
 struct Tally {
-    /// The id texts of the rows to remove.
-    removals: Vec<String>,
-    /// Rows whose id column cannot be read, so no removal can name them.
-    unremovable: usize,
+    /// The rows to remove.
+    removals: Vec<KeptRowKey>,
     cut_off: Vec<WaitingDirective>,
     withdrawn: Vec<(WaitingDirective, String)>,
     lost: Vec<LostEntry>,
@@ -107,10 +105,7 @@ impl Tally {
     /// settlement after it.
     fn lose(&mut self, entries: Vec<LostEntry>) {
         for entry in entries {
-            match &entry.raw_entry_id {
-                Some(raw_entry_id) => self.removals.push(raw_entry_id.clone()),
-                None => self.unremovable += 1,
-            }
+            self.removals.push(entry.key.clone());
             self.lost.push(entry);
         }
     }
@@ -362,7 +357,9 @@ impl Restore<'_> {
     ) -> Vec<KeptRow> {
         let (typed, untyped): (Vec<_>, Vec<_>) = rows.into_iter().partition(|row| row.typing_begun);
         for row in typed {
-            tally.removals.push(row.entry.entry_id.as_uuid_text());
+            tally
+                .removals
+                .push(KeptRowKey::EntryId(row.entry.entry_id.as_uuid_text()));
             if !self.is_settled_elsewhere(&row.entry, adoptions) {
                 tally.cut_off.push(row.entry);
             }
@@ -380,9 +377,11 @@ impl Restore<'_> {
             .send_directive
             .refused_at_start(&entries);
         let withdrawn: HashSet<EntryId> = refused.iter().map(|(entry, _)| entry.entry_id).collect();
-        tally
-            .removals
-            .extend(withdrawn.iter().map(EntryId::as_uuid_text));
+        tally.removals.extend(
+            withdrawn
+                .iter()
+                .map(|entry_id| KeptRowKey::EntryId(entry_id.as_uuid_text())),
+        );
         tally.withdrawn.extend(refused);
         rows.into_iter()
             .filter(|row| !withdrawn.contains(&row.entry.entry_id))
@@ -406,12 +405,6 @@ impl Restore<'_> {
     /// whether they are gone; when not, an alert is raised and nothing of
     /// them is settled.
     fn remove_rows(&self, tally: &Tally) -> bool {
-        if tally.unremovable > 0 {
-            self.alert(&format!(
-                "{} unreadable waiting entries have no valid id and stay in the table",
-                tally.unremovable
-            ));
-        }
         if tally.removals.is_empty() {
             return true;
         }

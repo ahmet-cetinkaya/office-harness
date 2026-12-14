@@ -8,7 +8,7 @@ use std::time::Duration;
 use hierarchy_domain::{EntryId, HierarchyError, ReportKind};
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 
-use crate::common::ports::{KeptEntryStore, KeptRow, KeptStoreAlerts};
+use crate::common::ports::{KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts};
 
 /// How many directives may wait for one target (0012/FR-004).
 pub const QUEUE_LIMIT: usize = 20;
@@ -518,13 +518,13 @@ impl DirectiveQueue {
         Ok(())
     }
 
-    /// Removes the rows with these id texts, for the start step, and notes
+    /// Removes the rows with these keys, for the start step, and notes
     /// that the write log may hold their text.
     ///
     /// # Errors
     /// The storage message; then no row left.
-    pub fn remove_raw_rows(&self, raw_entry_ids: &[String]) -> Result<(), String> {
-        self.store.remove_raw(raw_entry_ids)?;
+    pub fn remove_raw_rows(&self, keys: &[KeptRowKey]) -> Result<(), String> {
+        self.store.remove_raw(keys)?;
         self.rows_deleted.store(true, Ordering::SeqCst);
         Ok(())
     }

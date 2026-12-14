@@ -21,7 +21,9 @@ pub use directive_ports::{
     WaitCause,
 };
 pub use hold_ports::{HoldClock, HoldJournal, HoldNotifier, RateLimitSource};
-pub use kept_entry_ports::{KeptEntryStore, KeptLoad, KeptRow, KeptStoreAlerts, LostRow};
+pub use kept_entry_ports::{
+    KeptEntryStore, KeptLoad, KeptRow, KeptRowKey, KeptStoreAlerts, LostRow,
+};
 pub use place_change_ports::{KnownProjects, PlaceChangeJournal, PlaceChangePorts, TempAgents};
 pub use report_ports::{PersonReports, ReportJournal};
 pub use subtree_ports::{

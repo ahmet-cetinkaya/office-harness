@@ -6,7 +6,7 @@ use std::time::Duration;
 use hierarchy_application::commands::send_directive::{
     Origin, QueuedTask, Sender, WaitingDirective,
 };
-use hierarchy_application::common::ports::{KeptEntryStore, KeptLoad};
+use hierarchy_application::common::ports::{KeptEntryStore, KeptLoad, KeptRowKey};
 use hierarchy_domain::{EntryId, ReportKind};
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 use rusqlite::{Connection, params};
@@ -741,7 +741,7 @@ fn remove_raw_deletes_a_row_whose_id_is_no_entry_id_and_nothing_else() {
 
     fixture
         .repository
-        .remove_raw(&["not an id".to_owned()])
+        .remove_raw(&[KeptRowKey::EntryId("not an id".to_owned())])
         .expect("remove raw");
 
     assert_eq!(fixture.count(), 1);
