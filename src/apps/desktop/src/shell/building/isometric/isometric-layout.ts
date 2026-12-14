@@ -29,7 +29,12 @@ import {
 } from "./character-atlas";
 import { arrangementOf } from "./arrangement";
 import { chairAt, deskFurniture } from "./desk-furniture";
-import { deskPropPartsOf, deskPropSetOf, type DeskProp } from "./desk-props";
+import {
+  deskPropPartsOf,
+  deskPropSetKey,
+  deskPropSetOf,
+  type DeskProp,
+} from "./desk-props";
 import { furnitureFor, endFurnishingBuild } from "./furnishing-cache";
 import {
   placeRoomProps,
@@ -192,6 +197,8 @@ export interface IsometricDesk {
   row: number;
   home: WorldPoint;
   artBox: ScreenBox;
+  /** The key of the desk props this desk draws, empty when it draws none. */
+  propsKey: string;
 }
 
 /**
@@ -1458,13 +1465,8 @@ function placeFloor(
     // The desk props stay out of the cached part: they come from the agent id,
     // which the key of the room props does not hold, and room props are
     // placed against desks without props (0064/D8).
-    const drawn = deskBoxes(
-      x,
-      floorY,
-      deskFront,
-      laptopOf(desk),
-      deskPropsOf(desk, hasProps),
-    );
+    const props = deskPropsOf(desk, hasProps);
+    const drawn = deskBoxes(x, floorY, deskFront, laptopOf(desk), props);
     boxes.push(...drawn.boxes);
     deskShapes.push(...drawn.shapes);
     placementDeskBoxes.push(
@@ -1483,6 +1485,7 @@ function placeFloor(
       row,
       home: homeAt(x, floorY, deskFront),
       artBox: artBoxOf(x, floorY, deskFront, view),
+      propsKey: props.length === 0 ? "" : deskPropSetKey(props),
     });
   };
 

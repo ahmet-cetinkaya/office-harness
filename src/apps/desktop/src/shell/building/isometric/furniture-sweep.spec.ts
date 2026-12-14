@@ -34,6 +34,7 @@ import {
   sceneContentOf,
   screenBoundsOf,
   type IsometricFloor,
+  type IsometricDesk,
   type IsometricLayout,
   type SceneBox,
   type ScreenBox,
@@ -189,6 +190,11 @@ function deskPropFootprintsOf(layout: IsometricLayout): WorldBox[] {
       size: { x: sideWidth, y: TALLEST_DESK_PROP, z: desk.size.z },
     }));
   });
+}
+
+/** A desk as the layout gives it with props hidden: its desk prop key is empty. */
+function withoutDeskPropsKey(desk: IsometricDesk): IsometricDesk {
+  return { ...desk, propsKey: "" };
 }
 
 /** The boxes of a layout that are no part of a room prop, a wall board, or a desk prop. */
@@ -470,8 +476,10 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
         ...withProps,
         boxes: boxesWithoutPropParts(withProps),
         props: shapesWithoutPropParts(withProps),
+        desks: withProps.desks.map(withoutDeskPropsKey),
         floors: withProps.floors.map((floor) => ({
           ...floor,
+          desks: floor.desks.map(withoutDeskPropsKey),
           roomProps: [],
           wallBoard: null,
         })),
