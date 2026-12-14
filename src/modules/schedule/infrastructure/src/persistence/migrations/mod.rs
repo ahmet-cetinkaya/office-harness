@@ -14,4 +14,5 @@ pub const SCRIPTS: &[&str] = &[
     include_str!("0005_schedule_switched_off_by_person.sql"),
     include_str!("0006_schedule_template_refused.sql"),
     include_str!("0007_schedule_imported.sql"),
+    include_str!("0008_schedule_agent_archived.sql"),
 ];

@@ -10,6 +10,9 @@ pub mod value_objects;
 
 pub use entities::{Team, TeamId};
 pub use errors::HierarchyError;
+pub use services::archive::{
+    ArchiveSet, ArchivedRow, archive_kept_holds, archive_set, archived_below,
+};
 pub use services::auto_hold_tracker::{AUTO_HOLD_REFUSAL_COUNT, AutoHoldTracker};
 pub use services::call_rules::{
     DIRECTIVE_MAX_CHARS, check_descendant, creation_parent, validate_directive_text,
@@ -23,6 +26,9 @@ pub use services::rate_windows::{AgentAction, RateWindows};
 pub use services::report_rules::{
     REPORT_MAX_CHARS, ReportKind, ReportReceiver, end_notice_line, report_line, report_receiver,
     report_record_text, validate_report_text,
+};
+pub use services::restore::{
+    NoPlaceReason, RestoreRefusal, RestoredPlace, restore_places, restore_set,
 };
 pub use services::tree_rules::{
     Placement, TreeRow, check_placement, descendants_in_tree_order, descendants_of,

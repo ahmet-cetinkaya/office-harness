@@ -1,13 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import type { Agent } from "../../agent";
+import type { Agent, ArchiveMark } from "../../agent";
 import type { AgentPlace } from "./organization-tree";
 import { removeAction, rowActions } from "./row-actions";
 
 function agentRow(place: AgentPlace, status: string) {
   const agent = { id: "a", name: "Ada", status } as Agent;
-  return { kind: "agent" as const, agent, place };
+  return { kind: "agent" as const, agent, place, archive: null };
+}
+
+const ARCHIVE: ArchiveMark = {
+  at: 1,
+  by: "user",
+  set_id: "set-1",
+  last_place: {
+    role: "member",
+    parent_id: null,
+    parent_name: null,
+    team_id: null,
+    team_name: null,
+    project_id: null,
+  },
+};
+
+function archivedRow() {
+  const agent = { id: "a", name: "Ada", status: "stopped" } as Agent;
+  return {
+    kind: "agent" as const,
+    agent,
+    place: "member" as const,
+    archive: ARCHIVE,
+  };
 }
 
 const labelsOf = (row: Parameters<typeof rowActions>[0]) =>
@@ -15,7 +39,9 @@ const labelsOf = (row: Parameters<typeof rowActions>[0]) =>
 
 describe("rowActions", () => {
   test("a project row offers the project actions (FR-007)", () => {
-    expect(labelsOf({ kind: "project", agent: null, place: null })).toEqual([
+    expect(
+      labelsOf({ kind: "project", agent: null, place: null, archive: null }),
+    ).toEqual([
       "Rename",
       "New team",
       "New agent",
@@ -25,7 +51,9 @@ describe("rowActions", () => {
   });
 
   test("a team row offers the team actions", () => {
-    expect(labelsOf({ kind: "team", agent: null, place: null })).toEqual([
+    expect(
+      labelsOf({ kind: "team", agent: null, place: null, archive: null }),
+    ).toEqual([
       "Rename",
       "Move to",
       "Change lead",
@@ -35,10 +63,12 @@ describe("rowActions", () => {
     ]);
   });
 
-  test("a group row has no menu", () => {
-    expect(rowActions({ kind: "no_team", agent: null, place: null })).toEqual(
-      [],
-    );
+  test("a group row has no menu, the Archived group too", () => {
+    for (const kind of ["no_team", "archived"] as const) {
+      expect(
+        rowActions({ kind, agent: null, place: null, archive: null }),
+      ).toEqual([]);
+    }
   });
 
   test("a stopped agent offers Start, a running one Stop, an asleep one Wake", () => {
@@ -48,7 +78,7 @@ describe("rowActions", () => {
       "Rename",
       "Move to",
       "Make lead",
-      "Delete",
+      "Archive",
     ]);
     expect(labelsOf(agentRow("none", "working"))).toEqual([
       "Open",
@@ -56,15 +86,48 @@ describe("rowActions", () => {
       "Rename",
       "Move to",
       "Make lead",
-      "Delete",
+      "Archive",
     ]);
     expect(labelsOf(agentRow("lead", "asleep"))).toEqual([
       "Open",
       "Wake",
       "Rename",
       "Change lead",
-      "Delete",
+      "Archive",
     ]);
+  });
+
+  test("an active agent that is not a temp offers Archive and never Delete permanently (US3 scenario 1)", () => {
+    for (const place of ["ceo", "lead", "member", "none"] as const) {
+      const ids = rowActions(agentRow(place, "stopped")).map(
+        (action) => action.id,
+      );
+      expect(ids).toContain("archive_agent");
+      expect(ids).not.toContain("delete_permanently");
+      expect(ids).not.toContain("restore_agent");
+    }
+  });
+
+  test("an archived agent offers Open, Restore, and Delete permanently, and no other action (FR-005)", () => {
+    expect(labelsOf(archivedRow())).toEqual([
+      "Open",
+      "Restore",
+      "Delete permanently",
+    ]);
+  });
+
+  test("Delete permanently is set off by a separator and has the danger tone; Archive has not (design)", () => {
+    const actions = rowActions(archivedRow());
+    expect(actions.map((action) => action.group)).toEqual([
+      "run",
+      "run",
+      "remove",
+    ]);
+    expect(actions.filter((action) => action.isDanger)).toHaveLength(1);
+    const archive = rowActions(agentRow("member", "stopped")).find(
+      (action) => action.id === "archive_agent",
+    );
+    expect(archive?.isDanger).toBe(false);
   });
 
   test("the CEO row also offers New team", () => {
@@ -73,7 +136,7 @@ describe("rowActions", () => {
       "Start",
       "Rename",
       "New team",
-      "Delete",
+      "Archive",
     ]);
   });
 
@@ -88,7 +151,7 @@ describe("rowActions", () => {
     }
   });
 
-  test("a running temp offers End temp and no Delete", () => {
+  test("a running temp offers End temp and no Archive (PB-2, US3 scenario 4)", () => {
     expect(labelsOf(agentRow("temp", "working"))).toEqual([
       "Open",
       "End temp",
@@ -101,12 +164,18 @@ describe("rowActions", () => {
       kind: "project",
       agent: null,
       place: null,
+      archive: null,
     }).map((action) => action.group);
     expect(groups).toEqual(["place", "add", "add", "add", "remove"]);
   });
 
   test("only the remove actions carry the danger tone", () => {
-    const danger = rowActions({ kind: "project", agent: null, place: null })
+    const danger = rowActions({
+      kind: "project",
+      agent: null,
+      place: null,
+      archive: null,
+    })
       .filter((action) => action.isDanger)
       .map((action) => action.id);
     expect(danger).toEqual(["delete_project"]);
@@ -115,16 +184,27 @@ describe("rowActions", () => {
 
 describe("removeAction", () => {
   test("Delete asks the question of the row's kind (FR-008)", () => {
-    expect(removeAction({ kind: "project", agent: null, place: null })).toBe(
-      "delete_project",
-    );
-    expect(removeAction({ kind: "team", agent: null, place: null })).toBe(
-      "delete_team",
-    );
-    expect(removeAction(agentRow("member", "working"))).toBe("delete_agent");
+    expect(
+      removeAction({
+        kind: "project",
+        agent: null,
+        place: null,
+        archive: null,
+      }),
+    ).toBe("delete_project");
+    expect(
+      removeAction({ kind: "team", agent: null, place: null, archive: null }),
+    ).toBe("delete_team");
+    expect(removeAction(agentRow("member", "working"))).toBe("archive_agent");
+    expect(removeAction(archivedRow())).toBe("delete_permanently");
     expect(removeAction(agentRow("temp", "working"))).toBe("end_temp");
-    expect(removeAction({ kind: "no_project", agent: null, place: null })).toBe(
-      null,
-    );
+    expect(
+      removeAction({
+        kind: "no_project",
+        agent: null,
+        place: null,
+        archive: null,
+      }),
+    ).toBe(null);
   });
 });

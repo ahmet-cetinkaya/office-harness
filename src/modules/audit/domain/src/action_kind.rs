@@ -71,10 +71,16 @@ pub enum ActionKind {
     EntriesKept,
     /// Waiting entries could not be read at a server start (0063).
     EntriesLost,
+    /// The person archived an agent, alone or with its set; the detail names
+    /// the set, the team of a lead, and the hold the agent kept (0044 D12).
+    Archive,
+    /// The person restored an archived agent; the detail names the place it
+    /// came back to (0044 D12).
+    Restore,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 39] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -112,6 +118,8 @@ impl ActionKind {
         Self::Import,
         Self::EntriesKept,
         Self::EntriesLost,
+        Self::Archive,
+        Self::Restore,
     ];
 
     /// The stored and wire name.
@@ -155,6 +163,8 @@ impl ActionKind {
             Self::Import => "import",
             Self::EntriesKept => "entries_kept",
             Self::EntriesLost => "entries_lost",
+            Self::Archive => "archive",
+            Self::Restore => "restore",
         }
     }
 }

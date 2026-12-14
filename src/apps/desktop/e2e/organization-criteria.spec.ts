@@ -6,6 +6,16 @@ import type { HierarchyTree } from "../src/modules/hierarchy";
 import { sentTerminalInputs, type TemplateSeed } from "./support/mock-core";
 import { openView, shownView } from "./support/navigation";
 import {
+  filterCounts,
+  statusBarAgentCount,
+  statusFilterGroup,
+} from "./support/organization-counts";
+import {
+  countPointerActions,
+  pointerActionCount,
+  runMenuAction,
+} from "./support/organization-keys";
+import {
   agent,
   agentHeading,
   agentTreeRow,
@@ -18,7 +28,6 @@ import {
   organizationTree,
   searchField,
   SECOND_MS,
-  statusBar,
   terminalInput,
 } from "./support/window-fixtures";
 
@@ -47,6 +56,8 @@ const LIFECYCLE_KINDS = [
   "wake.start",
   "resume.start",
   "temp.end",
+  "agent.archive",
+  "agent.restore",
   "agent.delete",
 ];
 
@@ -177,31 +188,6 @@ function buildOffice(shape: OfficeShape): BuiltOffice {
 
 // ---- The status filter --------------------------------------------------
 
-const statusFilterGroup = (page: Page): Locator =>
-  page.getByRole("group", { name: "Status filter" });
-
-interface FilterCounts {
-  all: number;
-  running: number;
-  needsYou: number;
-}
-
-/** The numbers that the three filter buttons show as text. */
-async function filterCounts(page: Page): Promise<FilterCounts> {
-  const texts = await statusFilterGroup(page)
-    .getByRole("button")
-    .allInnerTexts();
-  const [all, running, needsYou] = texts.map((text) =>
-    Number(text.match(/(\d+)\s*$/)?.[1] ?? Number.NaN),
-  );
-  return { all, running, needsYou };
-}
-
-async function statusBarAgentCount(page: Page): Promise<number> {
-  const text = (await statusBar(page).innerText()).replaceAll("\n", " ");
-  return Number(text.match(/(\d+) agents?/)?.[1] ?? Number.NaN);
-}
-
 async function needsYouViewItemCount(page: Page): Promise<number> {
   const heading = await shownView(page, "Needs you")
     .getByRole("heading", { level: 1 })
@@ -211,61 +197,6 @@ async function needsYouViewItemCount(page: Page): Promise<number> {
 }
 
 // ---- Keyboard helpers ---------------------------------------------------
-
-interface PointerTally {
-  count: number;
-}
-declare global {
-  interface Window {
-    __pointerTally?: PointerTally;
-  }
-}
-
-/** Counts every pointer press in the page, so a keyboard run can show 0. */
-async function countPointerActions(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const tally: PointerTally = { count: 0 };
-    window.__pointerTally = tally;
-    const count = () => (tally.count += 1);
-    window.addEventListener("pointerdown", count, true);
-    window.addEventListener("mousedown", count, true);
-    // A pointer click has a click count; a key press that activates a button has none.
-    window.addEventListener(
-      "click",
-      (event) => {
-        if (event.detail > 0) count();
-      },
-      true,
-    );
-  });
-}
-
-const pointerActionCount = (page: Page): Promise<number> =>
-  page.evaluate(() => window.__pointerTally?.count ?? -1);
-
-/** Opens the row action menu of a row with the keys, then picks one action with the arrow keys and Enter. */
-async function runMenuAction(
-  page: Page,
-  row: Locator,
-  menuName: string,
-  label: string,
-  openKey = "Shift+F10",
-): Promise<void> {
-  await row.focus();
-  await page.keyboard.press(openKey);
-  const menu = page.getByRole("menu", { name: menuName });
-  await expect(menu).toBeVisible();
-  const labels = await menu.getByRole("menuitem").allInnerTexts();
-  const index = labels.map((text) => text.trim()).indexOf(label);
-  expect(index, `${menuName} offers ${label}`).toBeGreaterThanOrEqual(0);
-  for (let step = 0; step < index; step += 1) {
-    await page.keyboard.press("ArrowDown");
-  }
-  await expect(
-    menu.getByRole("menuitem", { name: label, exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
-}
 
 async function menuLabels(
   page: Page,
@@ -852,6 +783,7 @@ async function expectKeysOpen(
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(rowOf(target)).toBeFocused();
+  // The Delete key of an active agent row asks the archive question (0044).
   await page.keyboard.press("Delete");
   const question = page.getByRole("dialog", { name: deleteQuestion });
   await expect(question).toBeVisible();
@@ -902,9 +834,9 @@ async function endTempStep(
     .toContain(agentId);
 }
 
-async function deleteStep(target: RowTarget): Promise<void> {
-  await pick(target, "Delete");
-  await confirmByKeys(target.page, `Delete ${target.name}?`, "Delete agent");
+async function archiveStep(target: RowTarget): Promise<void> {
+  await pick(target, "Archive");
+  await confirmByKeys(target.page, `Archive ${target.name}?`, "Archive");
   await expect(rowOf(target)).toHaveCount(0);
 }
 
@@ -950,8 +882,14 @@ test("0040/SC-006: every action of the CEO row runs with the keys alone and 0 po
 }) => {
   await openActionOffice(page);
   const ada = agentTarget(page, "Ada", "agent-ceo");
-  await expectMenuOffers(ada, ["Open", "Stop", "Rename", "New team", "Delete"]);
-  await expectKeysOpen(ada, "Delete Ada?");
+  await expectMenuOffers(ada, [
+    "Open",
+    "Stop",
+    "Rename",
+    "New team",
+    "Archive",
+  ]);
+  await expectKeysOpen(ada, "Archive Ada?");
 
   await openStep(ada);
   await renameAndRestore(ada);
@@ -966,7 +904,7 @@ test("0040/SC-006: every action of the CEO row runs with the keys alone and 0 po
   ).toBeVisible();
   await stopStep(ada);
   await startStep(ada);
-  await deleteStep(ada);
+  await archiveStep(ada);
 
   await expectNoPointerActions(page);
 });
@@ -1056,16 +994,16 @@ test("0040/SC-006: every action of a lead row runs with the keys alone and 0 poi
     "Start",
     "Rename",
     "Change lead",
-    "Delete",
+    "Archive",
   ]);
-  await expectKeysOpen(bo, "Delete Bo?");
+  await expectKeysOpen(bo, "Archive Bo?");
 
   await openStep(bo);
   await renameAndRestore(bo);
   await changeLeadStep(eve, "Change the lead of team API", "Change lead");
   await startStep(bo);
   await stopStep(bo);
-  await deleteStep(bo);
+  await archiveStep(bo);
 
   await expectNoPointerActions(page);
 });
@@ -1081,9 +1019,9 @@ test("0040/SC-006: every action of a member row runs with the keys alone and 0 p
     "Rename",
     "Move to",
     "Make lead",
-    "Delete",
+    "Archive",
   ]);
-  await expectKeysOpen(cy, "Delete Cy?");
+  await expectKeysOpen(cy, "Archive Cy?");
 
   await openStep(cy);
   await renameAndRestore(cy);
@@ -1095,7 +1033,7 @@ test("0040/SC-006: every action of a member row runs with the keys alone and 0 p
   );
   await stopStep(cy);
   await startStep(cy);
-  await deleteStep(cy);
+  await archiveStep(cy);
 
   await expectNoPointerActions(page);
 });
@@ -1111,7 +1049,7 @@ test("0040/SC-006: every action of a row of an agent without a role runs with th
     "Rename",
     "Move to",
     "Make lead",
-    "Delete",
+    "Archive",
   ]);
   await expectMenuOffers(agentTarget(page, "Sol"), [
     "Open",
@@ -1119,9 +1057,9 @@ test("0040/SC-006: every action of a row of an agent without a role runs with th
     "Rename",
     "Move to",
     "Make lead",
-    "Delete",
+    "Archive",
   ]);
-  await expectKeysOpen(di, "Delete Di?");
+  await expectKeysOpen(di, "Archive Di?");
 
   await openStep(di);
   await renameAndRestore(di);
@@ -1137,7 +1075,7 @@ test("0040/SC-006: every action of a row of an agent without a role runs with th
     .toBe(1);
   await startStep(di);
   await stopStep(di);
-  await deleteStep(di);
+  await archiveStep(di);
 
   await expectNoPointerActions(page);
 });

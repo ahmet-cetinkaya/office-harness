@@ -75,3 +75,15 @@ fn the_effective_folder_is_the_working_folder_else_the_project_folder() {
     );
     assert_eq!(agent.effective_folder(None), None);
 }
+
+#[test]
+fn a_new_agent_is_active_until_it_has_an_archive_mark() {
+    let mut agent = agent_with(Some(PathBuf::from(ABSOLUTE_FOLDER)), None).expect("valid");
+    assert!(!agent.is_archived());
+    agent.archive = Some(ArchiveMark {
+        at: Timestamp::from_unix_millis(5),
+        by: kernel::Actor::User,
+        set_id: kernel::ArchiveSetId::generate(),
+    });
+    assert!(agent.is_archived());
+}

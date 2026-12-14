@@ -11,7 +11,7 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::{WorktreeManager, WorktreeStatus};
 use agent_domain::entities::{Agent, FinishedReport};
 use agent_domain::enums::AgentStatus;
-use hierarchy_application::TreeQuery;
+use hierarchy_application::{HierarchyApplicationError, TreeQuery};
 use hierarchy_domain::{TreeRow, end_notice_line};
 use kernel::{Actor, AgentId, visible_text};
 use serde_json::{Map, Value, json};
@@ -220,11 +220,12 @@ impl TempEnder {
         if agent.temp.is_none() {
             return Err(EndOutcome::NotATemp);
         }
-        let rows = self
-            .parts
-            .tree
-            .store_snapshot()
-            .map_err(|error| EndOutcome::Failed(error.to_string()))?;
+        // The parent may be archived by now: a temp that an archive stopped
+        // ends after the archive is written, and its entry still names the
+        // parent (0044/FR-001).
+        let failed = |error: HierarchyApplicationError| EndOutcome::Failed(error.to_string());
+        let mut rows = self.parts.tree.store_snapshot().map_err(failed)?;
+        rows.extend(self.parts.tree.archived_rows().map_err(failed)?);
         Ok((agent, rows))
     }
 

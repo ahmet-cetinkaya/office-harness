@@ -111,6 +111,16 @@ impl FieldFailure {
         )
     }
 
+    /// An archived agent has the name, ignoring case (0044 D13).
+    #[must_use]
+    pub fn name_taken_by_archived() -> Self {
+        Self::new(
+            DefinitionField::Name,
+            DefinitionRule::Taken,
+            "an archived agent already has this name; restore or delete it first",
+        )
+    }
+
     /// The project does not exist (anymore).
     #[must_use]
     pub fn unknown_project() -> Self {

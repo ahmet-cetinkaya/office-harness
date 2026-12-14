@@ -332,6 +332,8 @@ async fn deleting_an_agent_clears_its_cards_and_keeps_every_other_field() {
         drop(changed_card(&mut watcher).await);
     }
 
+    let archived = client.archive(&agent_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = client
         .ask("agent.delete", json!({"agent_id": agent_id}))
         .await;
@@ -369,6 +371,8 @@ async fn a_subtree_delete_clears_the_cards_of_every_agent_it_removes() {
         drop(changed_card(&mut watcher).await);
     }
 
+    let archived = client.archive(&ceo).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = client
         .ask(
             "agent.delete",

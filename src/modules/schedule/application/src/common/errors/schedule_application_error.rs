@@ -22,6 +22,8 @@ pub enum SwitchRefusal {
     OfficeOff,
     #[error("an agent does not switch on a schedule of the person")]
     MakerIsPerson,
+    #[error("the agent that it follows is archived; restore the agent or edit the schedule")]
+    AgentArchived,
 }
 
 impl From<OffReason> for SwitchRefusal {
@@ -36,6 +38,7 @@ impl From<OffReason> for SwitchRefusal {
             | OffReason::OutOfSubtree
             | OffReason::ChangedByAgent
             | OffReason::TemplateRefused
+            | OffReason::AgentArchived
             | OffReason::Imported
             | OffReason::SwitchedOffByPerson => Self::OfficeOff,
         }

@@ -18,6 +18,10 @@ pub enum ApplicationError {
     Conflict(String),
     #[error("{0}")]
     Refused(String),
+    /// The agent is archived (0044/FR-002): no start, wake, continue, new
+    /// task, or input reaches it.
+    #[error("{0}")]
+    Archived(String),
     #[error("{0}")]
     Internal(String),
     #[error("storage failure: {message}")]
@@ -71,6 +75,7 @@ impl ApplicationError {
             Self::NotFound(text) => Self::NotFound(add(text)),
             Self::Conflict(text) => Self::Conflict(add(text)),
             Self::Refused(text) => Self::Refused(add(text)),
+            Self::Archived(text) => Self::Archived(add(text)),
             Self::Internal(text) => Self::Internal(add(text)),
             Self::Storage {
                 message,

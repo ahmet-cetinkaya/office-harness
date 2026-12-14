@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use hierarchy_application::common::errors::HierarchyApplicationError;
 use hierarchy_application::common::interfaces::{
-    HierarchyStore, PlaceChangeStore, PlaceChangeWrite, TeamNameStore, TreeExclusion, TreeSnapshot,
+    ArchiveStore, ArchiveWrite, ArchivedSnapshot, HierarchyStore, PlaceChangeStore,
+    PlaceChangeWrite, RestoreWrite, TeamNameStore, TreeExclusion, TreeSnapshot,
 };
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::value_objects::{Role, TeamName};
@@ -13,7 +14,7 @@ use kernel::{AgentId, Timestamp};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use super::hold_repository::write_hold;
-use crate::services::agent_places::AgentPlaces;
+use crate::services::agent_places::{ARCHIVED_AGENT_IDS, AgentPlaces};
 
 /// SQLite storage of the hierarchy: the team tables this module owns, and
 /// the place columns of the agent module, written through `AgentPlaces`. The
@@ -63,6 +64,24 @@ impl HierarchyRepository {
         self.locked(|connection| places.adopt_parentless_leads_into_the_only_ceo(connection))
     }
 
+    /// The teams of the active tree (`archived` false) or the archived teams,
+    /// those whose lead is archived (0044 D2), in creation order.
+    fn read_teams(connection: &Connection, archived: bool) -> Result<Vec<Team>, String> {
+        let membership = if archived { "IN" } else { "NOT IN" };
+        connection
+            .prepare(&format!(
+                "SELECT id, name, project_id, lead_agent_id, created_at \
+                 FROM hierarchy_teams WHERE lead_agent_id {membership} ({ARCHIVED_AGENT_IDS}) \
+                 ORDER BY rowid"
+            ))
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], Self::read_team)
+                    .and_then(std::iter::Iterator::collect)
+            })
+            .map_err(|error| error.to_string())
+    }
+
     fn read_team(row: &Row<'_>) -> rusqlite::Result<Team> {
         let id: String = row.get(0)?;
         let name: String = row.get(1)?;
@@ -88,23 +107,30 @@ impl HierarchyStore for HierarchyRepository {
         let places = &self.places;
         self.locked(|connection| {
             let rows = places.read_tree(connection)?;
-            let teams = connection
-                .prepare(
-                    "SELECT id, name, project_id, lead_agent_id, created_at \
-                     FROM hierarchy_teams ORDER BY rowid",
-                )
-                .and_then(|mut statement| {
-                    statement
-                        .query_map([], Self::read_team)
-                        .and_then(std::iter::Iterator::collect)
-                })
-                .map_err(|error| error.to_string())?;
+            let teams = Self::read_teams(connection, false)?;
             Ok(TreeSnapshot { rows, teams })
         })
     }
 
     fn tree_exclusion(&self) -> TreeExclusion<'_> {
         TreeExclusion::new(&self.tree_writes)
+    }
+
+    fn team_name_is_archived(&self, key: &str) -> Result<bool, HierarchyApplicationError> {
+        self.locked(|connection| {
+            connection
+                .query_row(
+                    &format!(
+                        "SELECT 1 FROM hierarchy_teams WHERE name_key = ?1 \
+                         AND lead_agent_id IN ({ARCHIVED_AGENT_IDS})"
+                    ),
+                    params![key],
+                    |_| Ok(()),
+                )
+                .optional()
+                .map(|found| found.is_some())
+                .map_err(|error| error.to_string())
+        })
     }
 
     fn team_name_taken(&self, key: &str) -> Result<bool, HierarchyApplicationError> {
@@ -275,6 +301,113 @@ impl HierarchyStore for HierarchyRepository {
                         .transpose()
                 })
         })
+    }
+}
+
+impl ArchiveStore for HierarchyRepository {
+    fn archived(&self) -> Result<ArchivedSnapshot, HierarchyApplicationError> {
+        let places = &self.places;
+        self.locked(|connection| {
+            Ok(ArchivedSnapshot {
+                agents: places.read_archived(connection)?,
+                teams: Self::read_teams(connection, true)?,
+            })
+        })
+    }
+
+    fn write_archive_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        write: &ArchiveWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        let places = &self.places;
+        self.locked(|connection| {
+            let transaction = connection
+                .transaction()
+                .map_err(|error| error.to_string())?;
+            for agent_id in &write.agent_ids {
+                places.write_archive_marks(
+                    &transaction,
+                    *agent_id,
+                    write.archived_at,
+                    write.set_id,
+                )?;
+            }
+            for hold in &write.kept_holds {
+                write_hold(&transaction, hold).map_err(|error| error.to_string())?;
+            }
+            transaction.commit().map_err(|error| error.to_string())
+        })
+    }
+
+    fn write_restore_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        write: &RestoreWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        let places = &self.places;
+        self.locked(|connection| {
+            let transaction = connection
+                .transaction()
+                .map_err(|error| error.to_string())?;
+            for place in &write.places {
+                places.clear_archive_marks(&transaction, place.agent_id)?;
+                places.write_place(
+                    &transaction,
+                    place.agent_id,
+                    place.role,
+                    place.parent_agent_id,
+                    place.team_id,
+                )?;
+            }
+            // The team leads made while the CEO was archived have no parent;
+            // the CEO that comes back is the one they belong under (0002 A5,
+            // 0044 A-2), as the CEO that is placed adopts them.
+            for ceo in write
+                .places
+                .iter()
+                .filter(|place| place.role == Some(Role::Ceo))
+            {
+                places.adopt_parentless_leads(&transaction, ceo.agent_id)?;
+            }
+            transaction.commit().map_err(|error| error.to_string())
+        })
+    }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        self.locked(|connection| {
+            let transaction = connection
+                .transaction()
+                .map_err(|error| error.to_string())?;
+            for lead_agent_id in lead_agent_ids {
+                Self::delete_teams_led_by(&transaction, *lead_agent_id)?;
+            }
+            transaction.commit().map_err(|error| error.to_string())
+        })
+    }
+}
+
+impl HierarchyRepository {
+    fn delete_teams_led_by(connection: &Connection, lead_agent_id: AgentId) -> Result<(), String> {
+        let lead = lead_agent_id.as_uuid_text();
+        connection
+            .execute(
+                "DELETE FROM hierarchy_team_members WHERE team_id IN \
+                 (SELECT id FROM hierarchy_teams WHERE lead_agent_id = ?1)",
+                params![lead],
+            )
+            .map_err(|error| error.to_string())?;
+        connection
+            .execute(
+                "DELETE FROM hierarchy_teams WHERE lead_agent_id = ?1",
+                params![lead],
+            )
+            .map(|_| ())
+            .map_err(|error| error.to_string())
     }
 }
 

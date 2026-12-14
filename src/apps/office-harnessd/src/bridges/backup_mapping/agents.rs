@@ -10,9 +10,12 @@ use std::path::Path;
 
 use agent_domain::value_objects::TaskSessionId;
 use agent_infrastructure::persistence::backup_store::{
-    AgentBackupRows, AgentRow, ProjectRow, SettingRow, TaskRow, TaskSessionRow,
+    AgentBackupRows, AgentRow, ArchiveMarks, ProjectRow, SettingRow, TaskRow, TaskSessionRow,
 };
-use backup_domain::{Agent, AgentRole, Hold, Link, Project, Settings, Task, TaskSession};
+use backup_domain::{
+    ARCHIVED_BY_PERSON, Agent, AgentRole, Archive, Hold, Link, Project, Settings, Task, TaskSession,
+};
+use kernel::ArchiveSetId;
 use serde_json::{Map, Value};
 
 use super::{ExportRefs, ImportIds};
@@ -20,6 +23,8 @@ use super::{ExportRefs, ImportIds};
 const ROLE_CEO: &str = "ceo";
 const ROLE_LEAD: &str = "lead";
 const ROLE_MEMBER: &str = "member";
+/// How the office stores the person as the actor of an archive.
+const STORED_PERSON: &str = "user";
 
 /// Gives every project and agent its ref (`p1`.., `a1`.., in rowid order) and
 /// records the shown name of every temp, then returns the project records.
@@ -57,6 +62,7 @@ pub fn export_agents<S: BuildHasher>(
     refs: &ExportRefs,
     holds_by_agent: &HashMap<String, Vec<Hold>, S>,
 ) -> Vec<Agent> {
+    let set_labels = archive_set_labels(&rows.agents);
     rows.agents
         .iter()
         .filter_map(|row| {
@@ -83,11 +89,26 @@ pub fn export_agents<S: BuildHasher>(
                 flags: row.flags.clone(),
                 startup_prompt: row.startup_prompt.clone(),
                 env_names: row.env_names.clone(),
-                archive: None,
+                archive: row.archive.as_ref().map(|marks| Archive {
+                    archived_at: marks.archived_at,
+                    archived_by: file_actor(&marks.archived_by),
+                    archive_set: set_labels[marks.archive_set_id.as_str()].clone(),
+                }),
                 worktree_branch: row.worktree_branch.clone(),
             })
         })
         .collect()
+}
+
+/// A label local to the file for each stored archive set (`s1`.., in the
+/// order the agents first name them), so that no stored id leaves the office.
+fn archive_set_labels(agents: &[AgentRow]) -> HashMap<&str, String> {
+    let mut labels = HashMap::new();
+    for marks in agents.iter().filter_map(|agent| agent.archive.as_ref()) {
+        let next = format!("s{}", labels.len() + 1);
+        labels.entry(marks.archive_set_id.as_str()).or_insert(next);
+    }
+    labels
 }
 
 /// The folder a new agent is created in. An agent with its own worktree works
@@ -174,8 +195,8 @@ pub fn export_settings(rows: &AgentBackupRows) -> Result<Settings, serde_json::E
 /// The rows of an import with their new ids. Environment names come in with
 /// no value. An agent whose parent the file does not carry has no role,
 /// parent, or team (plan D8), and a task session whose agent the file does
-/// not carry is left out (OD-5). Archive and `worktree_branch` are not read
-/// back: an import makes no worktree (A8).
+/// not carry is left out (OD-5). Each archive set label becomes one new set.
+/// `worktree_branch` is not read back: an import makes no worktree (A8).
 ///
 /// # Errors
 /// A settings record that cannot be turned into rows.
@@ -212,6 +233,7 @@ fn import_projects(projects: &[Project], ids: &ImportIds) -> Vec<ProjectRow> {
 }
 
 fn import_agent_rows(agents: &[Agent], ids: &ImportIds) -> Vec<AgentRow> {
+    let new_sets = new_archive_sets(agents);
     agents
         .iter()
         .filter_map(|agent| {
@@ -247,9 +269,33 @@ fn import_agent_rows(agents: &[Agent], ids: &ImportIds) -> Vec<AgentRow> {
                 worktree_repository: None,
                 worktree_folder: None,
                 worktree_branch: None,
+                archive: agent.archive.as_ref().map(|archive| ArchiveMarks {
+                    archived_at: archive.archived_at,
+                    archived_by: STORED_PERSON.to_owned(),
+                    archive_set_id: new_sets[archive.archive_set.as_str()].clone(),
+                }),
             })
         })
         .collect()
+}
+
+/// The person under the name of the file; any other actor stays as stored,
+/// and an import refuses it.
+fn file_actor(stored: &str) -> String {
+    if stored == STORED_PERSON {
+        ARCHIVED_BY_PERSON.to_owned()
+    } else {
+        stored.to_owned()
+    }
+}
+
+fn new_archive_sets(agents: &[Agent]) -> HashMap<&str, String> {
+    let mut sets = HashMap::new();
+    for archive in agents.iter().filter_map(|agent| agent.archive.as_ref()) {
+        sets.entry(archive.archive_set.as_str())
+            .or_insert_with(|| ArchiveSetId::generate().as_uuid_text());
+    }
+    sets
 }
 
 fn import_task(task: &Task) -> TaskRow {

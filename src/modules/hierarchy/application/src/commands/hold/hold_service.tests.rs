@@ -438,6 +438,24 @@ fn an_agent_hold_covers_a_held_target_and_a_held_ancestor() {
 }
 
 #[test]
+fn a_view_without_the_archived_agents_keeps_the_holds_of_the_other_agents() {
+    let fixture = fixture();
+    fixture
+        .service
+        .set_hold(HoldScope::Agent(id(LEAD)))
+        .expect("set");
+    let view = fixture
+        .service
+        .set_hold(HoldScope::Agent(id(MEMBER)))
+        .expect("set");
+
+    let shown = view.without_agents(&HashSet::from([id(MEMBER)]));
+
+    let held: Vec<HoldScope> = shown.agents.iter().map(|hold| hold.scope).collect();
+    assert_eq!(held, [HoldScope::Agent(id(LEAD))]);
+}
+
+#[test]
 fn hold_refusals_neither_count_in_windows_nor_feed_the_tracker() {
     let fixture = fixture();
     fixture

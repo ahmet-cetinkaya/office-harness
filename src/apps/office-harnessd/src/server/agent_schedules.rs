@@ -6,11 +6,14 @@ use access_application::commands::authenticate_agent_call::AgentGrant;
 use hierarchy_domain::TreeRow;
 use kernel::AgentId;
 use schedule_application::common::models::Requester;
+use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{Request, Response};
 
 use super::agent_board::{caller_of, record_refused_change, refuse, role_refusal, unreadable};
-use super::agent_call::{MAX_REFUSAL_TEXT_CHARS, smuggled_field, truncated};
+use super::agent_call::{
+    MAX_REFUSAL_TEXT_CHARS, refuse_archived_target, smuggled_field, truncated,
+};
 use super::schedule_requests::Admission;
 use super::server_state::ServerState;
 
@@ -18,7 +21,9 @@ use super::server_state::ServerState;
 /// (0035). `schedule.list` reads; the rest change a schedule. Run now and
 /// every other request stay the person's.
 const READ: &str = "schedule.list";
-const CHANGES: [&str; 3] = ["schedule.save", "schedule.switch", "schedule.delete"];
+const SAVE: &str = "schedule.save";
+const NEW_TEMP_TARGET: &str = "new_temp";
+const CHANGES: [&str; 3] = [SAVE, "schedule.switch", "schedule.delete"];
 
 const MEMBER_REFUSAL: &str = "schedules are for CEO and team lead agents; this agent is a member";
 const NO_ROLE_REFUSAL: &str = "schedules are for CEO and team lead agents; this agent has no role";
@@ -62,6 +67,11 @@ pub(super) async fn answer_schedule_request(
     if let Some(reason) = role_refusal(caller.as_ref(), MEMBER_REFUSAL, NO_ROLE_REFUSAL) {
         return refuse(state, caller_id, &request, reason.to_owned());
     }
+    if let Some(followed) = followed_agent(&request)
+        && let Some(response) = refuse_archived_target(state, caller_id, &request, followed).await
+    {
+        return response;
+    }
     let requester = Requester::Agent {
         id: caller_id,
         name: caller.map_or_default(|caller| caller.name),
@@ -71,6 +81,24 @@ pub(super) async fn answer_schedule_request(
     } else {
         run_change(state, caller_id, request, requester, &rows).await
     }
+}
+
+/// The agent that a save follows: the target, or the parent of a new temp. An
+/// archived one answers with the archive, where the reach rule that follows
+/// would only say that it is out of reach (0044/FR-004).
+fn followed_agent(request: &Request) -> Option<AgentId> {
+    if request.kind != SAVE {
+        return None;
+    }
+    let field = match request.fields.get("target_kind").and_then(Value::as_str) {
+        Some(NEW_TEMP_TARGET) => "parent_agent_id",
+        _ => "target_agent_id",
+    };
+    request
+        .fields
+        .get(field)
+        .and_then(Value::as_str)
+        .and_then(AgentId::from_uuid_text)
 }
 
 async fn run_read(

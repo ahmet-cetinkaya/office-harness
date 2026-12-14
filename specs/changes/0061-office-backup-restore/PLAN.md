@@ -310,7 +310,7 @@ T1 first. T2 after T1. T3, T4, T5, T6, T7 after T2 and run in parallel (they wri
 
 ## Deviations
 
-- DV-1 (D1, start gate): the build started from `main` with 0052 merged and 0044 not yet merged. The file format carries the `archive` field of `agents[]`, but the agent store does not read or write the archive columns and the import does not run the archive rules, because those columns and rules do not exist on `main`. A follow-up commit adds them after 0044 merges, with the archived rows of the golden fixture and the coverage lines of the archive columns. Decided on the owner's behalf on 2026-12-13; the owner may overturn it.
+- DV-1 (D1, start gate): the build started from `main` with 0052 merged and 0044 not yet merged. The file format carries the `archive` field of `agents[]`, but the agent store does not read or write the archive columns and the import does not run the archive rules, because those columns and rules do not exist on `main`. A follow-up commit adds them after 0044 merges, with the archived rows of the golden fixture and the coverage lines of the archive columns. Decided on the owner's behalf on 2026-12-13; the owner may overturn it. Closed on 2026-12-14 in the merge with 0044: the store, the mapping, the archive rules of D7, the three coverage lines, and the host test `an_archived_lead_with_its_team_comes_back_archived_and_restores_its_tree`.
 - DV-2: 0054 dropped by owner; the D18 coverage lines for the usage tables and the usage migration ledger removed (T1).
 - DV-3: 0056 dropped by owner; the D18 coverage lines for the breaker tables and ledger, and the six `breaker_*` setting keys of OD-17, removed (T1, T8).
 - DV-4: 0060 dropped by owner; the D18 coverage lines for the compaction tables and ledger removed (T1).

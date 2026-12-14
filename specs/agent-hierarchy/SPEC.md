@@ -20,17 +20,19 @@ Archived change specs merged here:
 
 Modified requirements:
 
-| Requirement | Modified by | Final text is under |
-|---|---|---|
-| 0002/FR-008 | 0014, 0015, 0026, 0030, 0035, 0037 | Change 0002, Requirements |
-| 0002/FR-009 | 0007 | Change 0002, Requirements |
-| 0002/FR-010 | 0012 | Change 0002, Requirements |
-| 0002/FR-004, 0002/SC-002 | 0040 | Change 0002 |
+| Requirement              | Modified by                        | Final text is under           |
+| ------------------------ | ---------------------------------- | ----------------------------- |
+| 0002/FR-008              | 0014, 0015, 0026, 0030, 0035, 0037 | Change 0002, Requirements     |
+| 0002/FR-009              | 0007                               | Change 0002, Requirements     |
+| 0002/FR-010              | 0012                               | Change 0002, Requirements     |
+| 0002/FR-004, 0002/SC-002 | 0040                               | Change 0002                   |
+| 0002/SC-005              | 0044                               | Change 0002, Success criteria |
 
 Changes of other capabilities that this file names:
 
 - 0012: [Directive delivery](../directive-delivery/SPEC.md)
 - 0040: [Organization view](../organization-view/SPEC.md)
+- 0044: [Agent archive](../agent-archive/SPEC.md)
 - 0011: [Agent panel](../agent-panel/SPEC.md)
 - 0014, 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
 - 0026: [Secrets that reach running agents](../agent-secrets/SPEC.md)
@@ -71,12 +73,12 @@ With 12 or more agents, a flat set of terminals is hard to follow. This change o
 
 ### Key entities
 
-| Entity | Represents | Key attributes | Identity and relationships |
-|---|---|---|---|
-| Agent (extends 0001) | One agent CLI that office-harness runs. | role (optional), parent agent (optional), team (optional) | Has at most one parent and belongs to at most one team. A member's team is its lead's team. |
-| Team | A group of agents for one area or project. | name, project (optional) | Name is unique in the office. Has one team lead and zero or more members. |
-| Directive | Text that a parent agent sends to a descendant. | sender agent, target agent, text, time | Recorded as an action record entry. |
-| Action record entry (extends 0001) | One recorded action. | action now also `directive` and `refused`; actor can be a named agent | Belongs to the office and shows in the target agent's details; a refused directive also shows in the sender's details. |
+| Entity                             | Represents                                      | Key attributes                                                        | Identity and relationships                                                                                             |
+| ---------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Agent (extends 0001)               | One agent CLI that office-harness runs.         | role (optional), parent agent (optional), team (optional)             | Has at most one parent and belongs to at most one team. A member's team is its lead's team.                            |
+| Team                               | A group of agents for one area or project.      | name, project (optional)                                              | Name is unique in the office. Has one team lead and zero or more members.                                              |
+| Directive                          | Text that a parent agent sends to a descendant. | sender agent, target agent, text, time                                | Recorded as an action record entry.                                                                                    |
+| Action record entry (extends 0001) | One recorded action.                            | action now also `directive` and `refused`; actor can be a named agent | Belongs to the office and shows in the target agent's details; a refused directive also shows in the sender's details. |
 
 ### Success criteria
 
@@ -85,7 +87,7 @@ With 12 or more agents, a flat set of terminals is hard to follow. This change o
 - **0002/SC-003:** In a test of 20 agent requests that FR-008 does not allow, 100% are refused, and 100% show in the action record with the actor and the reason.
 - **0002/SC-004:** In a test of 100 directives sent while the user types in the target terminal, 100% arrive as one unbroken input followed by Enter.
   - Amended by 0012: while the user types, or leaves typed text unsent, the directives wait in the target's queue and are typed after the user's input, each as one unbroken input followed by Enter (0012/FR-002, 0012/SC-003, 0012/SC-008).
-- **0002/SC-005:** Deleting a team lead with N members removes exactly N + 1 agents after the user confirms, and 0 agents when the user cancels.
+- **0002/SC-005:** Archiving a team lead with N members archives exactly N + 1 agents after the user confirms, and 0 agents when the user cancels; deleting that archived lead permanently removes exactly N + 1 agents after the user confirms, and 0 when the user cancels. (modified by 0044)
 - **0002/SC-006:** A team lead agent creates a member and gives it a directive with 0 user actions between the two steps.
 
 ### Notes from Deviations
@@ -100,26 +102,26 @@ A lead's directive went into the session that its member's CLI already showed, s
 
 ### Terms
 
-| Term | Meaning |
-|---|---|
-| Agent, project, CLI, office additions, startup prompt | As defined in 0001. |
-| Run | A session as 0001 defines it: one run of an agent CLI, from its start to its end. |
-| Parent agent, team lead, member, directive | As defined in 0002. |
-| Delivery conditions | The conditions of 0012/FR-002 (as modified here) under which the office may type into a target's terminal. |
-| Office input | Any text that the office types into a terminal: a directive, a report (0015), an end notice (0020/FR-007), a scheduled directive (0025), a startup prompt, and the inputs of this change. |
-| Task text, task line | As defined in 0011. |
-| Task directive | A directive that a parent agent sends as a task: it carries a task name, a task id, or both, with its text. |
-| Plain directive | A directive that is not a task directive. |
-| Task | The work that task directives name. It has one task id and one task name. |
-| Task id | The text that names one task in the office. The sender gives it, or the office gives the next free id of the form `T-<number>`. |
-| Task session | The CLI's own session (its conversation and history) that the office opened for one task on one agent. |
-| Session name | The text `<project> <task name> <task id>`, formed by FR-003. |
-| Name in the CLI | The session name as the CLI's own session list shows it. |
-| CLI session id | The id that the CLI itself gives a session, and with which the CLI can reopen it. |
-| Current task session | The task session that the agent's CLI shows now, if any. |
-| Reopen | Bring a task session back into the agent's CLI, with its history, by its CLI session id. |
-| New session shown | The office learns a CLI session id for the target other than the one before, or, for a new run, the run has started. |
-| Previous session, last session | Where 0001/FR-025, 0013, and 0018 say "previous session" or "last session", they mean a task session of the agent when the run holds task sessions: the one that the person picks, or the current task session (FR-008). |
+| Term                                                  | Meaning                                                                                                                                                                                                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Agent, project, CLI, office additions, startup prompt | As defined in 0001.                                                                                                                                                                                                      |
+| Run                                                   | A session as 0001 defines it: one run of an agent CLI, from its start to its end.                                                                                                                                        |
+| Parent agent, team lead, member, directive            | As defined in 0002.                                                                                                                                                                                                      |
+| Delivery conditions                                   | The conditions of 0012/FR-002 (as modified here) under which the office may type into a target's terminal.                                                                                                               |
+| Office input                                          | Any text that the office types into a terminal: a directive, a report (0015), an end notice (0020/FR-007), a scheduled directive (0025), a startup prompt, and the inputs of this change.                                |
+| Task text, task line                                  | As defined in 0011.                                                                                                                                                                                                      |
+| Task directive                                        | A directive that a parent agent sends as a task: it carries a task name, a task id, or both, with its text.                                                                                                              |
+| Plain directive                                       | A directive that is not a task directive.                                                                                                                                                                                |
+| Task                                                  | The work that task directives name. It has one task id and one task name.                                                                                                                                                |
+| Task id                                               | The text that names one task in the office. The sender gives it, or the office gives the next free id of the form `T-<number>`.                                                                                          |
+| Task session                                          | The CLI's own session (its conversation and history) that the office opened for one task on one agent.                                                                                                                   |
+| Session name                                          | The text `<project> <task name> <task id>`, formed by FR-003.                                                                                                                                                            |
+| Name in the CLI                                       | The session name as the CLI's own session list shows it.                                                                                                                                                                 |
+| CLI session id                                        | The id that the CLI itself gives a session, and with which the CLI can reopen it.                                                                                                                                        |
+| Current task session                                  | The task session that the agent's CLI shows now, if any.                                                                                                                                                                 |
+| Reopen                                                | Bring a task session back into the agent's CLI, with its history, by its CLI session id.                                                                                                                                 |
+| New session shown                                     | The office learns a CLI session id for the target other than the one before, or, for a new run, the run has started.                                                                                                     |
+| Previous session, last session                        | Where 0001/FR-025, 0013, and 0018 say "previous session" or "last session", they mean a task session of the agent when the run holds task sessions: the one that the person picks, or the current task session (FR-008). |
 
 ### Requirements
 
@@ -148,12 +150,12 @@ This change modified: 0012/FR-002 (final text under Change 0012 in [Directive de
 
 ### Key entities
 
-| Entity | Represents | Key attributes | Identity and relationships |
-|---|---|---|---|
-| Task | The work that task directives name. | task id, task name, time first sent | The task id is unique in the office. A task can have task sessions on more than one agent. |
-| Task session | The CLI session that the office opened for one task on one agent. | session name, name in the CLI (yes or no), CLI session id, can be reopened (yes or no), start time, time of last use, last submitted text | Belongs to one agent and one task, and to one run. An agent has at most one task session for each task that can be reopened; earlier ones stay listed as "cannot be reopened" (FR-005). |
-| Directive (extends 0002) | Text that a parent agent sends to a descendant. | adds: task (optional) | A task directive refers to one task. |
-| Action record entry (extends 0002) | One recorded action. | adds the actions: task session opened, named, name kept in the office, reopened, new run, withdrawn, cut off; each with the task id | Shows in the target agent's details; a withdrawal and a cut-off also show in the sender's details. |
+| Entity                             | Represents                                                        | Key attributes                                                                                                                            | Identity and relationships                                                                                                                                                              |
+| ---------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Task                               | The work that task directives name.                               | task id, task name, time first sent                                                                                                       | The task id is unique in the office. A task can have task sessions on more than one agent.                                                                                              |
+| Task session                       | The CLI session that the office opened for one task on one agent. | session name, name in the CLI (yes or no), CLI session id, can be reopened (yes or no), start time, time of last use, last submitted text | Belongs to one agent and one task, and to one run. An agent has at most one task session for each task that can be reopened; earlier ones stay listed as "cannot be reopened" (FR-005). |
+| Directive (extends 0002)           | Text that a parent agent sends to a descendant.                   | adds: task (optional)                                                                                                                     | A task directive refers to one task.                                                                                                                                                    |
+| Action record entry (extends 0002) | One recorded action.                                              | adds the actions: task session opened, named, name kept in the office, reopened, new run, withdrawn, cut off; each with the task id       | Shows in the target agent's details; a withdrawal and a cut-off also show in the sender's details.                                                                                      |
 
 ### Success criteria
 
@@ -167,27 +169,27 @@ This change modified: 0012/FR-002 (final text under Change 0012 in [Directive de
 
 ### Edge cases
 
-| Case | Kind | Required behavior |
-|---|---|---|
-| Task name is empty, longer than 80 characters, has a line break, a control or format character, or a leading or trailing space. | Invalid | The office refuses the task directive, names the rule, and records the refusal (0002/FR-009). Nothing is typed. |
-| Task id has a space, a `/`, a non-ASCII letter, or more than 32 characters. | Invalid | Refused as above. |
-| The sender gives no task name and a task id that names no task. | Invalid | Refused; the answer says that a new task needs a task name (FR-001). |
-| The sender gives a task id of an existing task and no task name. | Boundary | The office uses that task's name (FR-001, US2 scenario 2). |
-| The sender gives a task id that exists with another task name. | Concurrent | Refused; the answer says that the id names another task and does not name that task (FR-001). |
-| The project name holds a character that the task name rules forbid. | Invalid | That character becomes a space in the session name (FR-003). |
-| The session name is longer than the CLI's limit or 100 characters. | Boundary | The task name is shortened; the project and the task id stay whole (FR-003). |
-| The task name starts with `/` or holds text that looks like a CLI command. | Unauthorized | The name is only the argument of the name command, on one line, and the office types a name command only to a CLI that is known to run it (FR-003, SC-007). |
-| Two agents in the same folder and CLI have task sessions with the same name. | Concurrent | Each reopen uses the CLI session id of its own agent (FR-008). |
-| The target works on a turn of another task when the task directive arrives. | Concurrent | The directive waits in the queue (0012); the new session opens only when the delivery conditions hold. The office never interrupts a turn. |
-| A plain directive waits behind a task directive in the same queue. | Concurrent | It goes, in order, into the session that the CLI shows after the task directive: the new task session. |
-| A report or an end notice comes for the target while the steps of FR-002 run. | Concurrent | It waits until the task is submitted (FR-002). |
-| The target is a temp, or an agent that has just started, and its run has had no input but the startup prompt. | Boundary | The office uses that run's session for the task only when the run continues no earlier session, holds no task session, and its CLI session id is known; it opens no second session then (FR-002). Otherwise a new task run starts. The task session ends no temp (PB-4). |
-| A member sends a task directive, or a lead sends one outside its subtree. | Unauthorized | Refused with the reason and recorded, as any directive (0002/FR-009). |
-| The target's CLI is not `claude`, `codex`, `gemini`, or `opencode`. | Boundary | Each task gets a new run (0001/FR-024); the name is kept in the office only; the session cannot be reopened (FR-005, FR-009). |
-| The CLI opens a new session inside the run but the office cannot learn its CLI session id. | Failure | No new session shows; the office types no task into it and starts a new run, in which it knows the id (FR-006). |
-| A task session was deleted outside the office, so the CLI cannot reopen it. | Failure | The reopen fails with the CLI's reason; the office opens a new task session, lists the earlier one as "cannot be reopened", and tells the sender (FR-005). |
-| The server ends without a normal stop during the steps. | Failure | The task session stays listed; the cut-off task directive is recorded at the next start (FR-010). |
-| The target is on hold or the sender is over its rate limit. | Unauthorized | Refused as any directive (PB-5). |
+| Case                                                                                                                            | Kind         | Required behavior                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Task name is empty, longer than 80 characters, has a line break, a control or format character, or a leading or trailing space. | Invalid      | The office refuses the task directive, names the rule, and records the refusal (0002/FR-009). Nothing is typed.                                                                                                                                                          |
+| Task id has a space, a `/`, a non-ASCII letter, or more than 32 characters.                                                     | Invalid      | Refused as above.                                                                                                                                                                                                                                                        |
+| The sender gives no task name and a task id that names no task.                                                                 | Invalid      | Refused; the answer says that a new task needs a task name (FR-001).                                                                                                                                                                                                     |
+| The sender gives a task id of an existing task and no task name.                                                                | Boundary     | The office uses that task's name (FR-001, US2 scenario 2).                                                                                                                                                                                                               |
+| The sender gives a task id that exists with another task name.                                                                  | Concurrent   | Refused; the answer says that the id names another task and does not name that task (FR-001).                                                                                                                                                                            |
+| The project name holds a character that the task name rules forbid.                                                             | Invalid      | That character becomes a space in the session name (FR-003).                                                                                                                                                                                                             |
+| The session name is longer than the CLI's limit or 100 characters.                                                              | Boundary     | The task name is shortened; the project and the task id stay whole (FR-003).                                                                                                                                                                                             |
+| The task name starts with `/` or holds text that looks like a CLI command.                                                      | Unauthorized | The name is only the argument of the name command, on one line, and the office types a name command only to a CLI that is known to run it (FR-003, SC-007).                                                                                                              |
+| Two agents in the same folder and CLI have task sessions with the same name.                                                    | Concurrent   | Each reopen uses the CLI session id of its own agent (FR-008).                                                                                                                                                                                                           |
+| The target works on a turn of another task when the task directive arrives.                                                     | Concurrent   | The directive waits in the queue (0012); the new session opens only when the delivery conditions hold. The office never interrupts a turn.                                                                                                                               |
+| A plain directive waits behind a task directive in the same queue.                                                              | Concurrent   | It goes, in order, into the session that the CLI shows after the task directive: the new task session.                                                                                                                                                                   |
+| A report or an end notice comes for the target while the steps of FR-002 run.                                                   | Concurrent   | It waits until the task is submitted (FR-002).                                                                                                                                                                                                                           |
+| The target is a temp, or an agent that has just started, and its run has had no input but the startup prompt.                   | Boundary     | The office uses that run's session for the task only when the run continues no earlier session, holds no task session, and its CLI session id is known; it opens no second session then (FR-002). Otherwise a new task run starts. The task session ends no temp (PB-4). |
+| A member sends a task directive, or a lead sends one outside its subtree.                                                       | Unauthorized | Refused with the reason and recorded, as any directive (0002/FR-009).                                                                                                                                                                                                    |
+| The target's CLI is not `claude`, `codex`, `gemini`, or `opencode`.                                                             | Boundary     | Each task gets a new run (0001/FR-024); the name is kept in the office only; the session cannot be reopened (FR-005, FR-009).                                                                                                                                            |
+| The CLI opens a new session inside the run but the office cannot learn its CLI session id.                                      | Failure      | No new session shows; the office types no task into it and starts a new run, in which it knows the id (FR-006).                                                                                                                                                          |
+| A task session was deleted outside the office, so the CLI cannot reopen it.                                                     | Failure      | The reopen fails with the CLI's reason; the office opens a new task session, lists the earlier one as "cannot be reopened", and tells the sender (FR-005).                                                                                                               |
+| The server ends without a normal stop during the steps.                                                                         | Failure      | The task session stays listed; the cut-off task directive is recorded at the next start (FR-010).                                                                                                                                                                        |
+| The target is on hold or the sender is over its rate limit.                                                                     | Unauthorized | Refused as any directive (PB-5).                                                                                                                                                                                                                                         |
 
 ### Assumptions
 
@@ -231,5 +233,6 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0012-safe-directive-delivery - 2026-11-23
 - 0037-edit-agent-definition - 2026-12-12
 - 0052-task-sessions - 2026-12-13
+- 0044-agent-archive - 2026-12-13 - modified 0002/SC-005; the change itself is folded into [Agent archive](../agent-archive/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
 - split - 2026-12-13 - 0012/FR-001 to 0012/FR-005 and the rest of change 0012 moved to `specs/directive-delivery/SPEC.md` (capability `directive-delivery`)

@@ -3,8 +3,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
-import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
-import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import {
+  installMockCore,
+  type OfficeSeed,
+  type SeededArchivedAgent,
+} from "./support/mock-core";
 import { openView, openAgentTab } from "./support/navigation";
 import { chooseOption } from "./support/choice-field";
 import { organizationTree, agentTreeRow } from "./support/window-fixtures";
@@ -156,22 +159,58 @@ test("turning the choice on sends the base and the branch name, and the details 
   await expectNoSeriousViolations(page);
 });
 
-test("a delete asks keep or remove, keep is focused, and keeping lists the kept branch and folder", async ({
-  page,
-}) => {
+/** An archived agent that keeps a worktree: only its permanent delete asks about it (0044/FR-007). */
+const ARCHIVED_ADA = {
+  ...agent(withWorktree("agent-ada", "office-harness/ada")),
+  archive: {
+    at: 1,
+    by: "user",
+    set_id: "set-ada",
+    last_place: {
+      role: null,
+      parent_id: null,
+      parent_name: null,
+      team_id: null,
+      team_name: null,
+      project_id: null,
+    },
+  },
+};
+
+async function openArchivedAda(page: Page): Promise<void> {
   await openOffice(page, {
-    agents: [agent(withWorktree("agent-ada", "office-harness/ada"))],
+    agents: [],
+    archivedAgents: [ARCHIVED_ADA],
+    hierarchy: { ceo: null, teams: [], unassigned: [] },
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
-  await agentTreeRow(page, "Ada").click();
-  await openAgentTab(page, "Details");
+}
 
-  await pressOn(page, "Delete agent");
-  const dialog = page.getByRole("dialog", { name: "Delete Ada?" });
+/** Asks the permanent delete of Ada with the Delete key on her archived row. */
+async function askPermanentDeleteOfAda(page: Page): Promise<void> {
+  const group = organizationTree(page).getByRole("treeitem", {
+    name: /^Archived,/,
+  });
+  if ((await group.getAttribute("aria-expanded")) === "false") {
+    await group.focus();
+    await page.keyboard.press("Enter");
+  }
+  await agentTreeRow(page, "Ada").focus();
+  await page.keyboard.press("Delete");
+}
+
+test("a permanent delete asks keep or remove, keep is focused, and keeping lists the kept branch and folder", async ({
+  page,
+}) => {
+  await openArchivedAda(page);
+
+  await askPermanentDeleteOfAda(page);
+  const dialog = page.getByRole("dialog", { name: "Delete Ada permanently?" });
   await expect(
     dialog.getByRole("button", { name: "Keep worktrees" }),
   ).toBeFocused();
   await expect(dialog).toContainText("3 changed files");
+  await expect(dialog).toContainText("This cannot be undone.");
   await expect(dialog).toContainText(IGNORED_FILES_NOTE);
   await expectNoSeriousViolations(page);
 
@@ -179,25 +218,20 @@ test("a delete asks keep or remove, keep is focused, and keeping lists the kept 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const [sent] = await sentFields(page, "agent.delete");
   expect(sent).toMatchObject({ worktrees: "keep" });
-  await expect(
-    page.getByText("Kept branches: office-harness/ada."),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Kept folders: /data/worktrees/agent-ada."),
-  ).toBeVisible();
+  await expect(page.locator("[data-place-result]")).toContainText(
+    "Kept branches: office-harness/ada.",
+  );
+  await expect(page.locator("[data-place-result]")).toContainText(
+    "Kept folders: /data/worktrees/agent-ada.",
+  );
 });
 
 test("removing a worktree with changes asks again with the counts, and cancel keeps it", async ({
   page,
 }) => {
-  await openOffice(page, {
-    agents: [agent(withWorktree("agent-ada", "office-harness/ada"))],
-    worktreeStates: { "agent-ada": { changedFiles: 3 } },
-  });
-  await agentTreeRow(page, "Ada").click();
-  await openAgentTab(page, "Details");
+  await openArchivedAda(page);
 
-  await pressOn(page, "Delete agent");
+  await askPermanentDeleteOfAda(page);
   await pressOn(page, "Remove worktrees");
   const dialog = page.getByRole("dialog", {
     name: "Remove worktrees with changes?",
@@ -211,11 +245,9 @@ test("removing a worktree with changes asks again with the counts, and cancel ke
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await sentFields(page, "agent.delete")).toEqual([]);
-  await expect(
-    page.getByRole("heading", { name: "Ada", exact: true }),
-  ).toBeVisible();
+  await expect(agentTreeRow(page, "Ada")).toBeVisible();
 
-  await pressOn(page, "Delete agent");
+  await askPermanentDeleteOfAda(page);
   await pressOn(page, "Remove worktrees");
   await pressOn(page, "Remove worktrees and changes");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -224,53 +256,54 @@ test("removing a worktree with changes asks again with the counts, and cancel ke
     worktrees: "remove",
     confirmed_status: { "agent-ada": "hash-agent-ada-3" },
   });
-  await expect(
-    page.getByText("Deleted branches: office-harness/ada."),
-  ).toBeVisible();
+  await expect(page.locator("[data-place-result]")).toContainText(
+    "Deleted branches: office-harness/ada.",
+  );
 });
 
-const COMPANY_TREE: HierarchyTree = {
-  ceo: null,
-  teams: [
-    {
-      id: "team-backend",
-      name: "Backend",
-      project_id: null,
-      created_at: 1,
-      lead: { id: "agent-bo", role: "lead" },
-      members: [
-        { id: "agent-cy", role: "member" },
-        { id: "agent-dee", role: "member" },
-      ],
+/** An agent of the archive set of Bo, with the place that its team had. */
+function archivedWithWorktree(
+  id: string,
+  name: string,
+  branch: string,
+  parentId: string | null,
+): SeededArchivedAgent {
+  return {
+    ...agent({ id, name, ...withWorktree(id, branch) }),
+    archive: {
+      at: 1,
+      by: "user",
+      set_id: "set-backend",
+      last_place: {
+        role: parentId === null ? "lead" : "member",
+        parent_id: parentId,
+        parent_name: parentId === null ? null : "Bo",
+        team_id: null,
+        team_name: "Backend",
+        project_id: null,
+      },
     },
-  ],
-  unassigned: [{ id: "agent-eve", role: null }],
-};
+  };
+}
 
 test("a subtree delete shows one question listing every worktree", async ({
   page,
 }) => {
+  // The delete of today is the permanent delete of an archived lead with its
+  // archived team (0044/FR-007); the Delete key of an active row archives.
   await openOffice(page, {
-    agents: [
-      agent({ id: "agent-eve", name: "Eve" }),
-      agent({
-        id: "agent-bo",
-        name: "Bo",
-        ...withWorktree("agent-bo", "b-bo"),
-      }),
-      agent({
-        id: "agent-cy",
-        name: "Cy",
-        ...withWorktree("agent-cy", "b-cy"),
-      }),
-      agent({
-        id: "agent-dee",
-        name: "Dee",
-        ...withWorktree("agent-dee", "b-dee"),
-      }),
-    ],
     // Eve stays, so the hierarchy view is not rebuilt for an empty office.
-    hierarchy: COMPANY_TREE,
+    agents: [agent({ id: "agent-eve", name: "Eve" })],
+    archivedAgents: [
+      archivedWithWorktree("agent-bo", "Bo", "b-bo", null),
+      archivedWithWorktree("agent-cy", "Cy", "b-cy", "agent-bo"),
+      archivedWithWorktree("agent-dee", "Dee", "b-dee", "agent-bo"),
+    ],
+    hierarchy: {
+      ceo: null,
+      teams: [],
+      unassigned: [{ id: "agent-eve", role: null }],
+    },
     worktreeStates: {
       "agent-bo": { changedFiles: 2 },
       "agent-cy": { changedFiles: 0 },
@@ -278,14 +311,17 @@ test("a subtree delete shows one question listing every worktree", async ({
     },
   });
   await openView(page, "Organization");
-  // A team starts expanded, so Bo's row is there without a key press.
-  await expect(
-    organizationTree(page).getByRole("treeitem", { name: /^Team Backend,/ }),
-  ).toHaveAttribute("aria-expanded", "true");
+  // The Archived group starts collapsed.
+  const archivedGroup = organizationTree(page).getByRole("treeitem", {
+    name: /^Archived,/,
+  });
+  await archivedGroup.focus();
+  await page.keyboard.press("Enter");
+  await expect(archivedGroup).toHaveAttribute("aria-expanded", "true");
   await agentTreeRow(page, "Bo").focus();
   await page.keyboard.press("Delete");
   await expect(page.getByRole("dialog")).toHaveCount(1);
-  const dialog = page.getByRole("dialog", { name: "Delete Bo?" });
+  const dialog = page.getByRole("dialog", { name: "Delete Bo permanently?" });
   await expect(dialog).toContainText("2 agents below Bo");
   await expect(dialog).toContainText("Bo, branch b-bo: 2 changed files");
   await expect(dialog).toContainText("Cy, branch b-cy: no changes");

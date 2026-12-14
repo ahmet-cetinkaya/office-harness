@@ -48,10 +48,10 @@ use agent_domain::entities::{
 use agent_domain::enums::AgentStatus;
 use agent_domain::services::RelativePath;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId,
-    Settings, TaskDeliveryId, TaskSessionId, TaskSource, TaskText,
+    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, ExitResult, MachineId, Objective,
+    ProjectId, SessionId, Settings, TaskDeliveryId, TaskSessionId, TaskSource, TaskText, TempMark,
 };
-use kernel::{Actor, AgentId, Timestamp};
+use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
 use serde_json::{Value, json};
 use wire::{Request, Response};
 
@@ -88,6 +88,36 @@ impl FakeAgents {
         )
         .expect("agent");
         locked(&self.agents).push(Agent { status, ..agent });
+    }
+
+    fn insert_temp(&self, agent_id: AgentId) {
+        self.insert_new(agent_id, AgentStatus::Stopped);
+        if let Some(agent) = locked(&self.agents)
+            .iter_mut()
+            .find(|agent| agent.id == agent_id)
+        {
+            agent.temp = Some(TempMark {
+                objective: Objective::new("scout the logs").expect("objective"),
+                creator: Actor::User,
+                creator_label: None,
+                creator_maker: None,
+            });
+        }
+    }
+
+    /// An agent that an archive already stopped and marked.
+    fn insert_archived(&self, agent_id: AgentId) {
+        self.insert_new(agent_id, AgentStatus::Stopped);
+        if let Some(agent) = locked(&self.agents)
+            .iter_mut()
+            .find(|agent| agent.id == agent_id)
+        {
+            agent.archive = Some(ArchiveMark {
+                at: Timestamp::from_unix_millis(0),
+                by: Actor::User,
+                set_id: ArchiveSetId::generate(),
+            });
+        }
     }
 
     fn insert_with_folder_and_project(&self, agent_id: AgentId) {
@@ -902,7 +932,8 @@ fn agent_id_field(agent_id: AgentId) -> Value {
 fn a_delete_with_the_bridge_emits_one_deleted_event_per_agent() {
     let lead = AgentId::generate();
     let member = AgentId::generate();
-    let (_agents, handlers) = office(FakeSubtree::default().deleting(&[member, lead]));
+    let (agents, handlers) = office(FakeSubtree::default().deleting(&[member, lead]));
+    agents.insert_archived(lead);
 
     let handled = handlers.handle(&request("agent.delete", &agent_id_field(lead)));
 
@@ -937,10 +968,11 @@ fn a_stop_with_the_bridge_emits_one_stopped_event_per_agent() {
 #[test]
 fn a_failed_subtree_action_answers_the_wire_failure_without_events() {
     let lead = AgentId::generate();
-    let (_agents, handlers) = office(FakeSubtree::default().failing(SubtreeResult::Failed {
+    let (agents, handlers) = office(FakeSubtree::default().failing(SubtreeResult::Failed {
         code: wire::ErrorCode::Conflict,
         message: "the agent still has 1 descendant".to_owned(),
     }));
+    agents.insert_archived(lead);
 
     let handled = handlers.handle(&request("agent.delete", &agent_id_field(lead)));
 
@@ -951,10 +983,57 @@ fn a_failed_subtree_action_answers_the_wire_failure_without_events() {
 }
 
 #[test]
+fn a_delete_of_an_active_agent_that_is_not_a_temp_is_refused_as_not_archived() {
+    let (agents, handlers) = office(FakeSubtree::default());
+    let agent_id = AgentId::generate();
+    agents.insert_new(agent_id, AgentStatus::Stopped);
+
+    let handled = handlers.handle(&request("agent.delete", &agent_id_field(agent_id)));
+
+    let Response::Failure { code, fields, .. } = &handled.response else {
+        panic!("expected a failure, got {:?}", handled.response);
+    };
+    assert_eq!(code.as_str(), "refused");
+    assert_eq!(fields.as_ref().expect("fields")["reason"], "not_archived");
+    assert_eq!(agents.delete_order(), []);
+    assert_eq!(handled.events, []);
+}
+
+#[test]
+fn a_delete_that_the_bridge_finds_active_again_names_the_same_reason_as_the_first_check() {
+    let agent_id = AgentId::generate();
+    let (agents, handlers) = office(FakeSubtree::default().failing(SubtreeResult::NotArchived(
+        "the agent is active; archive it first".to_owned(),
+    )));
+    agents.insert_archived(agent_id);
+
+    let handled = handlers.handle(&request("agent.delete", &agent_id_field(agent_id)));
+
+    let Response::Failure { code, fields, .. } = &handled.response else {
+        panic!("expected a failure, got {:?}", handled.response);
+    };
+    assert_eq!(code.as_str(), "refused");
+    assert_eq!(fields.as_ref().expect("fields")["reason"], "not_archived");
+    assert_eq!(handled.events, []);
+}
+
+#[test]
+fn a_delete_of_a_temp_goes_on_as_before() {
+    let (agents, handlers) = single_agent_office();
+    let temp_id = AgentId::generate();
+    agents.insert_temp(temp_id);
+
+    let handled = handlers.handle(&request("agent.delete", &agent_id_field(temp_id)));
+
+    assert!(matches!(handled.response, Response::Success { .. }));
+    assert_eq!(agents.delete_order(), [temp_id]);
+}
+
+#[test]
 fn a_delete_without_the_bridge_keeps_the_single_agent_behavior() {
     let (agents, handlers) = single_agent_office();
     let agent_id = AgentId::generate();
-    agents.insert_new(agent_id, AgentStatus::Stopped);
+    agents.insert_archived(agent_id);
 
     let handled = handlers.handle(&request("agent.delete", &agent_id_field(agent_id)));
 
@@ -985,6 +1064,7 @@ fn a_second_bridge_attach_is_refused_and_the_first_stays_in_place() {
     let stores = stores();
     let handlers = AgentHandlers::new(use_cases(&stores));
     let deleted_agent = AgentId::generate();
+    stores.agents.insert_archived(deleted_agent);
     let first = Arc::new(FakeSubtree::default().deleting(&[deleted_agent]));
     let second = Arc::new(FakeSubtree::default());
 

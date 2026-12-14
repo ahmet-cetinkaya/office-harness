@@ -11,6 +11,10 @@ use crate::persistence::{PersistenceError, SharedConnection};
 
 const SELECT_PROJECT: &str = "SELECT id, name, folder FROM agent_projects";
 
+/// Follows the name of an archived agent in the refusal of a project delete
+/// (0044 D13).
+const ARCHIVED_MARK: &str = "(archived)";
+
 pub struct ProjectRepository {
     connection: SharedConnection,
 }
@@ -156,10 +160,19 @@ fn agent_names_using(
     transaction: &Transaction<'_>,
     id: ProjectId,
 ) -> Result<Vec<String>, PersistenceError> {
-    let mut statement = transaction
-        .prepare("SELECT name FROM agent_agents WHERE project_id = ?1 ORDER BY name_key")?;
+    let mut statement = transaction.prepare(
+        "SELECT name, archived_at IS NOT NULL FROM agent_agents WHERE project_id = ?1 \
+         ORDER BY name_key",
+    )?;
     let names = statement
-        .query_map([id.to_string()], |row| row.get(0))?
+        .query_map([id.to_string()], |row| {
+            let (name, is_archived): (String, bool) = (row.get(0)?, row.get(1)?);
+            Ok(if is_archived {
+                format!("{name} {ARCHIVED_MARK}")
+            } else {
+                name
+            })
+        })?
         .collect::<rusqlite::Result<Vec<String>>>()?;
     Ok(names)
 }

@@ -69,10 +69,10 @@ impl RenameTeamHandler {
         }
         let name = TeamName::parse(&request.name).map_err(name_refusal)?;
         let is_own_name = name.key() == team.name().key();
-        if !is_own_name && self.store.team_name_taken(name.key())? {
+        if !is_own_name && let Some(message) = self.store.taken_team_name_message(&name)? {
             return Err(TeamRenameRefusal::Name {
                 rule: NameRule::Taken,
-                message: format!("a team named {} already exists", name.display()),
+                message,
             });
         }
         self.names.rename_team_held(&tree, team.id(), &name)?;

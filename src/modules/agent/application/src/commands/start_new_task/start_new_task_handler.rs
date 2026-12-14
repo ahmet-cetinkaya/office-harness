@@ -7,7 +7,7 @@ use kernel::AgentId;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::AgentStore;
-use crate::common::lookup::require_agent;
+use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LaunchKind, SessionLauncher, StartOutcome};
@@ -41,11 +41,11 @@ impl StartNewTaskHandler {
     }
 
     /// # Errors
-    /// As `StartAgentHandler`, and `Internal` when the running child cannot
+    /// As `StartAgentHandler` (`Archived` included), and `Internal` when the running child cannot
     /// be ended.
     pub fn handle(&self, agent_id: AgentId) -> Result<StartOutcome, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
-        let outcome = self.begin(agent);
+        let outcome = refuse_archived(&agent).and_then(|()| self.begin(agent));
         self.journal
             .record_start(agent_id, AgentAction::NewTask, &outcome, None)?;
         outcome

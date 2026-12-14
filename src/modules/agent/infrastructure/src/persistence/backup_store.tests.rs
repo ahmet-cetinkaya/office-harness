@@ -13,6 +13,8 @@ const ENV_VALUE: &str = "hunter2-value";
 const OWN_WORKTREE_AGENT: &str = "agent-10";
 const TEMP_AGENT: &str = "agent-12";
 const MACHINE_ID: &str = "machine-1";
+const ARCHIVED_AGENT: &str = "agent-6";
+const ARCHIVED_AT: i64 = 1_700_000_000_000;
 
 fn new_database() -> Connection {
     let connection = Connection::open_in_memory().expect("open");
@@ -31,8 +33,8 @@ fn new_database() -> Connection {
     connection
 }
 
-/// Twelve agents: ten plain, `agent-10` with an own worktree, `agent-12` a
-/// temp; three projects; two tasks; a session of a permanent agent and one
+/// Twelve agents: ten plain, `agent-6` archived, `agent-10` with an own
+/// worktree, `agent-12` a temp; three projects; two tasks; a session of a permanent agent and one
 /// of the temp; settings that are carried and not carried.
 fn seeded_office() -> Connection {
     let connection = new_database();
@@ -52,6 +54,13 @@ fn seeded_office() -> Connection {
     for number in 1..=12 {
         insert_agent(&connection, number);
     }
+    connection
+        .execute(
+            "UPDATE agent_agents SET archived_at = ?1, archived_by = 'person', \
+             archive_set_id = 'set-1' WHERE id = ?2",
+            params![ARCHIVED_AT, ARCHIVED_AGENT],
+        )
+        .expect("archive");
     connection
         .execute(
             "INSERT INTO agent_tasks (task_id, name, first_sent_at) VALUES ('T-1', 'Fix', 100), ('t-Two', 'Ship', 200)",
@@ -182,6 +191,28 @@ fn read_gives_the_carried_rows_and_none_of_a_temp() {
     assert_eq!(worktree.worktree_folder.as_deref(), Some("/worktrees/ten"));
     assert_eq!(worktree.worktree_branch.as_deref(), Some("feature"));
     assert_eq!(rows.tasks.len(), 2);
+}
+
+#[test]
+fn read_gives_the_archive_marks_of_an_archived_agent_only() {
+    let rows = read(&seeded_office()).expect("read");
+
+    let archived: Vec<_> = rows
+        .agents
+        .iter()
+        .filter_map(|agent| Some((agent.id.as_str(), agent.archive.clone()?)))
+        .collect();
+    assert_eq!(
+        archived,
+        vec![(
+            ARCHIVED_AGENT,
+            ArchiveMarks {
+                archived_at: ARCHIVED_AT,
+                archived_by: "person".to_owned(),
+                archive_set_id: "set-1".to_owned(),
+            }
+        )]
+    );
 }
 
 #[test]

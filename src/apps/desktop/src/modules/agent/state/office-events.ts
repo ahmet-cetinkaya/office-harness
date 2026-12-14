@@ -2,6 +2,7 @@
 
 import type { ServerEvent } from "../../../core/api";
 import type { ActionEntry } from "../../audit";
+import type { ArchivedAgent } from "../models/archive";
 import {
   readHook,
   type AdditionsView,
@@ -17,6 +18,8 @@ export const EVENT_AGENT_LINE = "agent.line";
 export const EVENT_AGENT_TASK = "agent.task";
 export const EVENT_HOOK_CHANGED = "hook.changed";
 export const EVENT_AGENT_DELETED = "agent.deleted";
+export const EVENT_AGENT_ARCHIVED = "agent.archived";
+export const EVENT_AGENT_RESTORED = "agent.restored";
 export const EVENT_PROJECT_CHANGED = "project.changed";
 export const EVENT_ADDITIONS_CHANGED = "agent.additions.changed";
 export const EVENT_ACTION_RECORDED = "action.recorded";
@@ -155,7 +158,10 @@ export function readLineEvent(event: ServerEvent): string {
   return typeof event.line === "string" ? event.line : "";
 }
 
-export function withoutAgent(agents: Agent[], agentId: string): Agent[] {
+export function withoutAgent<Row extends Agent>(
+  agents: Row[],
+  agentId: string,
+): Row[] {
   return agents.filter((agent) => agent.id !== agentId);
 }
 
@@ -177,6 +183,43 @@ export function readDefinitionChanged(event: ServerEvent): Agent {
 
 export function readAgentDeleted(event: ServerEvent): string {
   return event.agent_id as string;
+}
+
+/** The ids that left the active list and the agents that joined the archive. */
+export function readAgentArchived(event: ServerEvent) {
+  return {
+    agentIds: listOfEvent<string>(event.agent_ids),
+    archivedAgents: listOfEvent<ArchivedAgent>(event.archived_agents),
+  };
+}
+
+/** The agents that came back to the active list. */
+export function readAgentRestored(event: ServerEvent): Agent[] {
+  return listOfEvent<Agent>(event.agents);
+}
+
+function listOfEvent<Item>(value: unknown): Item[] {
+  return Array.isArray(value) ? (value as Item[]) : [];
+}
+
+/** The archived agents with these ones added or replaced. */
+export function withArchived(
+  archivedAgents: ArchivedAgent[],
+  added: ArchivedAgent[],
+): ArchivedAgent[] {
+  const addedIds = new Set(added.map((agent) => agent.id));
+  return [
+    ...archivedAgents.filter((agent) => !addedIds.has(agent.id)),
+    ...added,
+  ];
+}
+
+/** The agents without these ids. */
+export function withoutAgents<Row extends Agent>(
+  agents: Row[],
+  agentIds: readonly string[],
+): Row[] {
+  return agents.filter((agent) => !agentIds.includes(agent.id));
 }
 
 export function readAdditionsChanged(event: ServerEvent) {

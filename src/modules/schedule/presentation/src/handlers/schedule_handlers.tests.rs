@@ -171,6 +171,10 @@ impl TargetCheck for OnlyTarget {
     fn exists(&self, agent_id: AgentId) -> bool {
         agent_id == AgentId::from_u128(42)
     }
+
+    fn is_archived(&self, _agent_id: AgentId) -> bool {
+        false
+    }
 }
 
 const LEAD: u128 = 7;

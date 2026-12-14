@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The place of each agent in the company tree, judged by the real
-//! `check_placement` over the rows of the file. An import writes every agent
-//! as active, whatever its archive record says, so the check reads the tree
-//! as it will be written: an archived agent counts like any other.
+//! The place of each agent in the company tree. The real `check_placement`
+//! judges the active agents over the active rows of the file, as the office
+//! leaves archived agents out of its tree. The archive rules of 0044 judge
+//! the archived agents: an archived agent keeps its last place, which a
+//! restore checks again, but no active agent sits under it and its team has
+//! no other lead.
 
 use std::collections::HashMap;
 
-use backup_domain::{Agent, AgentRole, Link, OfficeDocument, Refusal};
+use backup_domain::{ARCHIVED_BY_PERSON, Agent, AgentRole, Link, OfficeDocument, Refusal};
 use hierarchy_domain::{HierarchyError, Placement, Role, TeamId, TreeRow, check_placement};
 use kernel::AgentId;
 
@@ -44,6 +46,7 @@ pub fn check(document: &OfficeDocument) -> Result<(), Refusal> {
         .collect();
     let rows: Vec<TreeRow> = places
         .iter()
+        .filter(|(_, agent, _)| agent.archive.is_none())
         .map(|(_, agent, place)| TreeRow {
             agent_id: agent_ids[agent.reference.as_str()],
             name: agent.name.clone(),
@@ -53,7 +56,59 @@ pub fn check(document: &OfficeDocument) -> Result<(), Refusal> {
         })
         .collect();
     for (index, agent, place) in &places {
-        check_agent(*index, place, &rows, agent_ids[agent.reference.as_str()])?;
+        check_archive_rules(*index, agent, place, &places)?;
+        if agent.archive.is_none() {
+            check_agent(*index, place, &rows, agent_ids[agent.reference.as_str()])?;
+        }
+    }
+    Ok(())
+}
+
+/// An archive by another actor than the person, an active agent under an
+/// archived one, or a second lead of a team where either lead is archived.
+/// The office makes none of them: only the person archives, an archive takes
+/// every active agent below, and a restore never gives a team a second lead.
+fn check_archive_rules(
+    index: usize,
+    agent: &Agent,
+    place: &EffectivePlace,
+    places: &[(usize, &Agent, EffectivePlace)],
+) -> Result<(), Refusal> {
+    let record = record_of(SECTION, index);
+    if agent
+        .archive
+        .as_ref()
+        .is_some_and(|archive| archive.archived_by != ARCHIVED_BY_PERSON)
+    {
+        return Err(Refusal::new(
+            record,
+            "archive.archived_by",
+            "only the person archives an agent",
+        ));
+    }
+    let parent_is_archived = place.parent.is_some()
+        && agent.parent.reference().is_some_and(|reference| {
+            places
+                .iter()
+                .any(|(_, other, _)| other.reference == reference && other.archive.is_some())
+        });
+    if agent.archive.is_none() && parent_is_archived {
+        return Err(Refusal::new(
+            record,
+            "parent",
+            "an active agent cannot sit under an archived agent",
+        ));
+    }
+    let is_lead_of =
+        |place: &EffectivePlace| place.role == Some(Role::Lead) && place.team.is_some();
+    let has_earlier_lead = is_lead_of(place)
+        && places[..index].iter().any(|(_, other, other_place)| {
+            is_lead_of(other_place)
+                && other_place.team == place.team
+                && (agent.archive.is_some() || other.archive.is_some())
+        });
+    if has_earlier_lead {
+        return Err(Refusal::new(record, "role", "the team has a second lead"));
     }
     Ok(())
 }

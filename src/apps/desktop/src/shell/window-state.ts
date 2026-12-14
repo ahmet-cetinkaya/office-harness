@@ -257,13 +257,20 @@ export function showAgentTab(state: WindowState, tab: AgentTab): WindowState {
   return { ...state, agentTab: tab, shouldFocusTerminal: true };
 }
 
-/** Drops the selection and the file tabs of agents that no longer exist. */
+/**
+ * Drops the selection and the file tabs of agents that no longer exist. An
+ * archived agent stays selected, but it has no settings and no files (0044/
+ * FR-005): its unsaved settings and its file tabs go.
+ */
 export function forgetMissingAgent(
   state: WindowState,
   agentIds: readonly string[],
+  archivedAgentIds: readonly string[] = [],
 ): WindowState {
+  const selected = state.selectedAgentId;
+  const isArchived = selected !== null && archivedAgentIds.includes(selected);
   const isMissing =
-    state.selectedAgentId !== null && !agentIds.includes(state.selectedAgentId);
+    selected !== null && !agentIds.includes(selected) && !isArchived;
   const withoutSelection = isMissing
     ? {
         ...state,
@@ -271,7 +278,9 @@ export function forgetMissingAgent(
         origin: null,
         hasUnsavedSettings: false,
       }
-    : state;
+    : isArchived && state.hasUnsavedSettings
+      ? { ...state, hasUnsavedSettings: false }
+      : state;
   return state.fileTabs
     .filter((tab) => !agentIds.includes(tab.agentId))
     .reduce(closeFileTab, withoutSelection);

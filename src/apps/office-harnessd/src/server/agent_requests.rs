@@ -29,6 +29,7 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Event, Request, Response};
 
 use super::agent_call::recorded_and_published;
+use super::archived_agents::fill_last_places;
 use super::board_requests::BoardGateway;
 use super::event_hub::EventHub;
 use super::hold_requests::HoldGateway;
@@ -48,6 +49,7 @@ use crate::sweep::{ServerStopping, SweepGate};
 /// at a time, and apart from the status bridge, so that a delete never
 /// overtakes a slow start, and a stop never races an exit.
 const DELETE_REQUEST: &str = "agent.delete";
+const LIST_ARCHIVED_REQUEST: &str = "agent.list_archived";
 const SET_SETTING_REQUEST: &str = "settings.set";
 const SWITCH_OFF_TEXT: &str = "off";
 const PROJECT_DELETE_REQUEST: &str = "project.delete";
@@ -494,6 +496,9 @@ impl AgentGateway {
         if request.kind.starts_with(AGENT_PREFIX) {
             self.add_places(&mut response);
         }
+        if request.kind == LIST_ARCHIVED_REQUEST {
+            self.add_last_places(&mut response);
+        }
         // The agent's own events go first, so a client knows a new agent
         // before the tree names it.
         let tree_change = tree_cause(request, &response, had_place).map(tree_event);
@@ -686,6 +691,20 @@ impl AgentGateway {
             return;
         };
         fill_hook_states(result, &|agent_id| hooks.state(agent_id));
+    }
+
+    /// Fills `archive.last_place` into every archived agent object the
+    /// response carries, read from the hierarchy at answer time. A failed
+    /// read raises the storage alert and leaves each place null.
+    fn add_last_places(&self, response: &mut Response) {
+        let Response::Success { result, .. } = response else {
+            return;
+        };
+        let places = self.hierarchy.last_places().unwrap_or_else(|error| {
+            self.raise(Some(&error.to_string()));
+            HashMap::new()
+        });
+        fill_last_places(result, &places);
     }
 
     /// Fills `role` and `team` into every agent object the response

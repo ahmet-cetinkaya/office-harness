@@ -22,6 +22,7 @@ Modified requirements:
 | Requirement | Modified by | Final text is under |
 |---|---|---|
 | 0001/FR-011 | 0030, 0035, 0037 | Change 0001, Requirements |
+| 0001/FR-012 | 0044 | Change 0001, Requirements |
 | 0001/FR-014 | 0018, 0024 | Change 0001, Requirements |
 | 0001/FR-017 | 0003, 0008 | [Change 0008](../needs-you-queue/SPEC.md), Requirements (the entry under Change 0001 is read with it) |
 | 0001/FR-020 | 0024 | Change 0001, Requirements |
@@ -36,6 +37,7 @@ Changes of other capabilities that this file names:
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0017: [Leftover processes and ended commands](../process-cleanup/SPEC.md)
 - 0037: [Agent definition](../agent-definition/SPEC.md)
+- 0044: [Agent archive](../agent-archive/SPEC.md)
 
 ## Change 0001: Office server and terminal
 
@@ -56,7 +58,7 @@ The owner runs many AI coding agent CLIs and opens a separate terminal for each 
 - **0001/FR-009** (US1): THE SYSTEM SHALL make the office token and the stored terminal output readable only by the OS user who owns the office.
 - **0001/FR-010** (US1): WHEN the user regenerates the office token, THE SYSTEM SHALL reject the old token and close every open connection that used it.
 - **0001/FR-011** (US1): THE SYSTEM SHALL record each create, start, stop, and delete action with its actor, its target agent, and its time, and each delete of a board card by an agent with the agent as actor, the card's title, and its time, and each schedule change by an agent with the agent as actor, the schedule's name and id, the kind of change, the names of the fields that changed, and its time, and each definition change with its actor, its target agent, the names of the fields that changed, for a rename the old and the new name, and its time, and no command value, and SHALL show these entries in the details of the target agent, or of the actor agent for a card or a schedule. (modified by 0030, 0035, 0037)
-- **0001/FR-012** (US1): THE SYSTEM SHALL let the user create an agent with a name, a CLI command, a working folder, and an optional project, and start, stop, and delete it from the desktop app.
+- **0001/FR-012** (US1): THE SYSTEM SHALL let the user create an agent with a name, a CLI command, a working folder, and an optional project, and start, stop, and archive it from the desktop app, and restore and delete permanently an archived agent (0044). (modified by 0044)
 - **0001/FR-013** (US1): THE SYSTEM SHALL let the user create a project with a name and a folder, and assign each agent to at most one project.
 - **0001/FR-014** (US1): THE SYSTEM SHALL show every agent of the office with its name and its status as text, where the status is one of `starting`, `working`, `waiting for input`, `exited`, `failed`, `stopped`, `interrupted`, or `asleep`; for an estimated or late session, `waiting for input` means that the CLI runs and produced no output during the quiet period; for an exact session it means that no turn runs and no compaction runs, or that a permission ask is open (0024/FR-011, 0024/FR-013); and `asleep` means that the office ended the CLI after an idle time and keeps its last session for a wake (0018/FR-003). (modified by 0018, 0024)
 - **0001/FR-015** (US1): THE SYSTEM SHALL run each agent CLI in its own pseudo-terminal, so that full-screen display, colors, cursor movement, and control keys behave as in the user's native terminal.
@@ -115,4 +117,5 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0001-office-server-and-terminal - 2026-11-23
 - 0037-edit-agent-definition - 2026-12-12
+- 0044-agent-archive - 2026-12-13 - modified 0001/FR-012; the change itself is folded into [Agent archive](../agent-archive/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

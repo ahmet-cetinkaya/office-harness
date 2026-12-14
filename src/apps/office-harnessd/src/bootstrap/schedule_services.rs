@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use agent_application::common::command_line::split_command;
-use agent_application::common::interfaces::SettingsStore;
+use agent_application::common::interfaces::{AgentStore, SettingsStore};
 use agent_domain::value_objects::AgentCommand;
 use agent_infrastructure::persistence::SharedConnection;
 use hierarchy_application::TreeQuery;
@@ -47,15 +47,22 @@ pub fn build_schedule_services(
 
 /// Answers whether an agent can be the parent of a scheduled new temp: it is
 /// in the tree with the role of a team lead (0034/FR-001). A tree that cannot
-/// be read answers `Missing`, so a save is refused and nothing is kept.
+/// be read answers `Missing`, so a save is refused and nothing is kept. An
+/// agent that is outside the active tree and archived answers `Archived`
+/// (0044/FR-002).
 pub struct TreeParentCheck {
     tree: Arc<TreeQuery>,
+    agents: Arc<dyn AgentStore>,
 }
 
 impl TreeParentCheck {
     #[must_use]
-    pub fn new(tree: Arc<TreeQuery>) -> Self {
-        Self { tree }
+    pub fn new(tree: Arc<TreeQuery>, agents: Arc<dyn AgentStore>) -> Self {
+        Self { tree, agents }
+    }
+
+    fn is_archived(&self, agent_id: AgentId) -> bool {
+        matches!(self.agents.find(agent_id), Ok(Some(agent)) if agent.is_archived())
     }
 }
 
@@ -65,6 +72,7 @@ impl ParentCheck for TreeParentCheck {
             return ParentStanding::Missing;
         };
         match rows.iter().find(|row| row.agent_id == agent_id) {
+            None if self.is_archived(agent_id) => ParentStanding::Archived,
             None => ParentStanding::Missing,
             Some(row) if row.role == Some(Role::Lead) => ParentStanding::TeamLead,
             Some(_) => ParentStanding::NotTeamLead,

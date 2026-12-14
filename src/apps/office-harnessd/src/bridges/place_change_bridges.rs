@@ -7,15 +7,14 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use agent_application::common::interfaces::{AgentStore, Clock};
+use agent_application::common::interfaces::AgentStore;
 use agent_application::queries::list_projects::ListProjectsHandler;
 use audit_application::commands::record_action::RecordActionHandler;
-use audit_domain::{ActionKind, ActionRecord, ActionResult};
-use audit_presentation::action_recorded_event;
+use audit_domain::ActionKind;
 use hierarchy_application::common::ports::{KnownProjects, PlaceChangeJournal, TempAgents};
-use kernel::{Actor, AgentId, ProjectId};
+use kernel::{AgentId, ProjectId};
 
-use super::SystemClock;
+use super::person_entries::PersonEntries;
 use crate::bootstrap::StorageAlerts;
 use crate::server::EventHub;
 
@@ -87,10 +86,8 @@ impl KnownProjects for ProjectsBridge {
 /// actor, and tells the clients with `action.recorded`. A failed record
 /// write is the bridge's to report: the change itself is already stored.
 pub struct PlaceChangeJournalBridge {
-    record: RecordActionHandler,
+    entries: PersonEntries,
     projects: ProjectsBridge,
-    hub: EventHub,
-    alerts: StorageAlerts,
 }
 
 impl PlaceChangeJournalBridge {
@@ -102,29 +99,14 @@ impl PlaceChangeJournalBridge {
         alerts: StorageAlerts,
     ) -> Self {
         Self {
-            record,
+            entries: PersonEntries::new(record, hub, alerts),
             projects,
-            hub,
-            alerts,
         }
     }
 
     fn record_entry(&self, agent_id: AgentId, detail: String) {
-        let stored = self.record.handle(&ActionRecord {
-            actor: Actor::User,
-            target_agent_id: Some(agent_id),
-            action: ActionKind::PlaceChange,
-            result: ActionResult::Ok,
-            detail: Some(detail),
-            actor_label: None,
-            at: SystemClock.now(),
-        });
-        match stored {
-            Ok(entry) => self.hub.publish(&action_recorded_event(&entry)),
-            Err(error) => self
-                .alerts
-                .report_disk_failure(&format!("the action record failed: {error}")),
-        }
+        self.entries
+            .write(ActionKind::PlaceChange, agent_id, detail);
     }
 }
 

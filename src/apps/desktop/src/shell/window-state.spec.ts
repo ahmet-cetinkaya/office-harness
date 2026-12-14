@@ -137,6 +137,13 @@ describe("window state agents", () => {
     expect(cleared.origin).toBeNull();
   });
 
+  test("an archived agent stays selected and drops its unsaved settings", () => {
+    const state = { ...selectAgent(base, "a"), hasUnsavedSettings: true };
+    const kept = forgetMissingAgent(state, [], ["a"]);
+    expect(kept.selectedAgentId).toBe("a");
+    expect(kept.hasUnsavedSettings).toBe(false);
+  });
+
   test("a present agent stays selected", () => {
     const state = selectAgent(base, "a");
     expect(forgetMissingAgent(state, ["a"])).toBe(state);

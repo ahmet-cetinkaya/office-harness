@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type { OrganizationRow } from "./organization-tree";
+import { isGroupKind, type OrganizationRow } from "./organization-tree";
 
 type KeyRow = Pick<
   OrganizationRow,
@@ -14,7 +14,7 @@ export type TreeKeyAction =
   | { kind: "collapse"; key: string }
   /** Enter on an agent row opens it (0031/FR-004). */
   | { kind: "open"; agentId: string }
-  /** Space on an agent, project, or team row makes it the selected item. */
+  /** Space on an agent, project, or team row makes it the selected item; on the Archived group it toggles it as Enter does. */
   | { kind: "select"; row: KeyRow }
   | { kind: "typeahead"; text: string }
   /** F2 on a project, team, or agent row starts its inline rename (FR-005). */
@@ -69,6 +69,7 @@ export function treeKeyAction(
     case "Enter":
       return enterAction(row);
     case " ":
+      if (row.kind === "archived") return enterAction(row);
       return isGroup(row) ? NONE : { kind: "select", row };
     case "F2":
       return isGroup(row) ? NONE : { kind: "rename", row };
@@ -83,9 +84,9 @@ export function treeKeyAction(
   }
 }
 
-/** A No project or No team group: it has no menu and no selection. */
+/** A No project, No team, or Archived group: it has no menu and no selection. */
 function isGroup(row: KeyRow): boolean {
-  return row.kind === "no_project" || row.kind === "no_team";
+  return isGroupKind(row.kind);
 }
 
 function enterAction(row: KeyRow): TreeKeyAction {

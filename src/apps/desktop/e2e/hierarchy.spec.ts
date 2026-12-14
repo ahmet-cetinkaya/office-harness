@@ -4,7 +4,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Agent } from "../src/modules/agent/models/agent";
 import type { HierarchyTree } from "../src/modules/hierarchy/models/hierarchy";
-import { installMockCore, type OfficeSeed } from "./support/mock-core";
+import {
+  installMockCore,
+  type OfficeSeed,
+  type SeededArchivedAgent,
+} from "./support/mock-core";
 import { navigationRow, openView } from "./support/navigation";
 
 /** An agent row by its name and the role and status parts of its accessible name, in any order. */
@@ -99,6 +103,82 @@ async function openCompany(page: Page): Promise<void> {
     projects: [{ id: "project-site", name: "Site", folder: "/work/site" }],
     hierarchy: COMPANY_TREE,
   });
+}
+
+/** Bo with Cy and Dee as the archive set of Bo's team, as an archive of Bo leaves them (0044/FR-007). */
+function archivedBackend(): SeededArchivedAgent[] {
+  const place = (
+    role: "lead" | "member",
+    parentId: string,
+    parentName: string,
+  ) => ({
+    role,
+    parent_id: parentId,
+    parent_name: parentName,
+    team_id: "team-backend",
+    team_name: "Backend",
+    project_id: "project-site",
+  });
+  const archived = (
+    id: string,
+    name: string,
+    last_place: SeededArchivedAgent["archive"]["last_place"],
+  ): SeededArchivedAgent => ({
+    ...agent({ id, name, status: "stopped" }),
+    archive: { at: 1, by: "user", set_id: "set-backend", last_place },
+  });
+  return [
+    archived("agent-lead-bo", "Bo", place("lead", "agent-ceo", "Ada")),
+    archived("agent-member-cy", "Cy", place("member", "agent-lead-bo", "Bo")),
+    archived("agent-member-dee", "Dee", place("member", "agent-lead-bo", "Bo")),
+  ];
+}
+
+/** Ada, El's team, and Bo's team in the archive: the delete of today is the permanent delete. */
+async function openCompanyWithArchivedBackend(
+  page: Page,
+  office: OfficeSeed = {},
+): Promise<void> {
+  const activeIds = [
+    "agent-ceo",
+    "agent-lead-el",
+    "agent-member-fay",
+    "agent-member-gus",
+  ];
+  await openOffice(page, {
+    agents: COMPANY_AGENTS.filter((known) => activeIds.includes(known.id)),
+    archivedAgents: archivedBackend(),
+    archivedTeams: [
+      {
+        id: "team-backend",
+        name: "Backend",
+        project_id: "project-site",
+        lead_id: "agent-lead-bo",
+        member_ids: ["agent-member-cy", "agent-member-dee"],
+      },
+    ],
+    projects: [{ id: "project-site", name: "Site", folder: "/work/site" }],
+    hierarchy: {
+      ceo: COMPANY_TREE.ceo,
+      teams: COMPANY_TREE.teams.filter((team) => team.id === "team-web"),
+      unassigned: [],
+    },
+    ...office,
+  });
+}
+
+/** Asks the permanent delete of Bo with the Delete key on his archived row. */
+async function askPermanentDeleteOfBo(page: Page): Promise<void> {
+  const group = page
+    .getByRole("tree", { name: "Organization" })
+    .getByRole("treeitem", { name: /^Archived,/ });
+  await group.focus();
+  await page.keyboard.press("Enter");
+  await page
+    .getByRole("tree", { name: "Organization" })
+    .getByRole("treeitem", { name: /^Bo,/ })
+    .focus();
+  await page.keyboard.press("Delete");
 }
 
 async function openCompanyWithRunningBo(page: Page): Promise<void> {
@@ -844,31 +924,27 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
   await expectNoSeriousViolations(page);
 });
 
-test("the delete confirmation states the counted descendants and cancel deletes 0", async ({
+test("the permanent delete confirmation states the counted descendants and cancel deletes 0", async ({
   page,
 }) => {
-  await openCompany(page);
+  await openCompanyWithArchivedBackend(page);
 
   const tree = page.getByRole("tree", { name: "Organization" });
-  const boRow = tree.getByRole("treeitem", {
-    name: agentRowName("Bo", "lead", "stopped"),
-  });
-  await pickRowAction(page, boRow, "Delete");
+  await askPermanentDeleteOfBo(page);
 
-  const dialog = page.getByRole("dialog", { name: "Delete Bo?" });
+  const dialog = page.getByRole("dialog", { name: "Delete Bo permanently?" });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("2 agents below Bo");
   await expect(dialog).toContainText("3 agents in all");
+  await expect(dialog).toContainText("This cannot be undone.");
 
   // Cancel keeps every agent.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  for (const name of [
-    agentRowName("Bo", "lead", "stopped"),
-    agentRowName("Cy", "member", "waiting for input"),
-    agentRowName("Dee", "member", "exited"),
-  ]) {
-    await expect(tree.getByRole("treeitem", { name })).toBeVisible();
+  for (const name of ["Bo", "Cy", "Dee"]) {
+    await expect(
+      tree.getByRole("treeitem", { name: new RegExp(`^${name},`) }),
+    ).toBeVisible();
   }
   const deletes = await page.evaluate(() => window.__mockCore.calls);
   expect(
@@ -879,45 +955,38 @@ test("the delete confirmation states the counted descendants and cancel deletes 
   ).toEqual([]);
 });
 
-test("a confirmed lead delete removes the lead and its 2 members", async ({
+test("a confirmed permanent delete of a lead removes the lead, its 2 members, and its team", async ({
   page,
 }) => {
-  await openCompany(page);
+  await openCompanyWithArchivedBackend(page);
 
   const tree = page.getByRole("tree", { name: "Organization" });
-  const boRow = tree.getByRole("treeitem", {
-    name: agentRowName("Bo", "lead", "stopped"),
-  });
-  await pickRowAction(page, boRow, "Delete");
+  await askPermanentDeleteOfBo(page);
 
   await page
-    .getByRole("dialog", { name: "Delete Bo?" })
-    .getByRole("button", { name: "Delete agent" })
+    .getByRole("dialog", { name: "Delete Bo permanently?" })
+    .getByRole("button", { name: "Delete permanently" })
     .click();
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(boRow).toHaveCount(0);
-  await expect(
-    tree.getByRole("treeitem", {
-      name: agentRowName("Cy", "member", "waiting for input"),
-    }),
-  ).toHaveCount(0);
-  await expect(
-    tree.getByRole("treeitem", {
-      name: agentRowName("Dee", "member", "exited"),
-    }),
-  ).toHaveCount(0);
-  // The team went with its lead: the tree lists a team only while its lead
-  // row exists (SC-005 counts the agents, not the teams).
-  await expect(
-    tree.getByRole("treeitem", { name: /^Team Backend,/ }),
-  ).toHaveCount(0);
+  // Nothing stays archived, so the Archived group is gone with the 3 agents.
+  await expect(tree.getByRole("treeitem", { name: /^Archived,/ })).toHaveCount(
+    0,
+  );
+  for (const name of ["Bo", "Cy", "Dee"]) {
+    await expect(
+      tree.getByRole("treeitem", { name: new RegExp(`^${name},`) }),
+    ).toHaveCount(0);
+  }
   await expect(
     tree.getByRole("treeitem", { name: agentRowName("Ada", "CEO", "working") }),
   ).toBeVisible();
   await expect(
     tree.getByRole("treeitem", { name: agentRowName("El", "lead", "working") }),
   ).toBeVisible();
+  await expect(page.locator("[data-place-result]")).toHaveText(
+    "Bo and 2 agents were deleted.",
+  );
 
   const deletes = await page.evaluate(() => window.__mockCore.calls);
   const sent = deletes.find(
@@ -1129,7 +1198,7 @@ test("a refused create shows the server's refusal text (FR-003)", async ({
 const agentRegion = (page: Page) =>
   page.getByRole("complementary", { name: "Agent" });
 
-test("Delete in the agent region's Details asks with the descendant count (0002/FR-006)", async ({
+test("Archive in the agent region's Details asks with the count of agents below (0044/FR-001)", async ({
   page,
 }) => {
   await openCompany(page);
@@ -1138,24 +1207,31 @@ test("Delete in the agent region's Details asks with the descendant count (0002/
     .getByRole("treeitem", { name: agentRowName("Bo", "lead", "stopped") })
     .click();
   await agentRegion(page).getByRole("tab", { name: "Details" }).click();
+  await expect(
+    agentRegion(page).getByRole("button", { name: "Delete agent" }),
+  ).toHaveCount(0);
 
-  await agentRegion(page).getByRole("button", { name: "Delete agent" }).click();
-  const dialog = page.getByRole("dialog", { name: "Delete Bo?" });
-  await expect(dialog).toContainText("2 agents");
-  await dialog.getByRole("button", { name: "Delete agent" }).click();
+  await agentRegion(page).getByRole("button", { name: "Archive" }).click();
+  const dialog = page.getByRole("dialog", { name: "Archive Bo?" });
+  await expect(dialog).toContainText("Bo and 2 agents below it");
+  await expect(dialog).toContainText("3 agents in all");
+  await dialog.getByRole("button", { name: "Archive", exact: true }).click();
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const calls = await page.evaluate(() => window.__mockCore.calls);
-  const deletes = calls.filter(
+  const archives = calls.filter(
     (call) =>
-      call.command === "send_request" && call.args.kind === "agent.delete",
+      call.command === "send_request" && call.args.kind === "agent.archive",
   );
-  expect(deletes).toHaveLength(1);
-  expect(deletes[0]?.args.fields).toMatchObject({
+  expect(archives).toHaveLength(1);
+  expect(archives[0]?.args.fields).toMatchObject({
     agent_id: "agent-lead-bo",
-    include_descendants: true,
-    descendant_count: 2,
+    expected_team_ids: ["team-backend"],
   });
+  expect(
+    (archives[0]?.args.fields as { expected_agent_ids: string[] })
+      .expected_agent_ids,
+  ).toHaveLength(3);
 });
 
 test("Stop in the agent header offers to stop the descendants too (0002/FR-007)", async ({
@@ -1201,28 +1277,10 @@ test("Stop in the agent header of an agent without descendants keeps the plain c
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("a stale counted delete shows the server's recount refusal", async ({
+test("a stale counted permanent delete shows the server's recount refusal", async ({
   page,
 }) => {
-  await openOffice(page, {
-    agents: COMPANY_AGENTS.slice(0, 4),
-    hierarchy: {
-      ceo: { id: "agent-ceo", role: "ceo" },
-      teams: [
-        {
-          id: "team-backend",
-          name: "Backend",
-          project_id: null,
-          created_at: 1,
-          lead: { id: "agent-lead-bo", role: "lead" },
-          members: [
-            { id: "agent-member-cy", role: "member" },
-            { id: "agent-member-dee", role: "member" },
-          ],
-        },
-      ],
-      unassigned: [],
-    },
+  await openCompanyWithArchivedBackend(page, {
     refusals: {
       "agent.delete": {
         code: "conflict",
@@ -1232,20 +1290,17 @@ test("a stale counted delete shows the server's recount refusal", async ({
   });
 
   const tree = page.getByRole("tree", { name: "Organization" });
-  const boRow = tree.getByRole("treeitem", {
-    name: agentRowName("Bo", "lead", "stopped"),
-  });
-  await pickRowAction(page, boRow, "Delete");
+  await askPermanentDeleteOfBo(page);
   await page
-    .getByRole("dialog", { name: "Delete Bo?" })
-    .getByRole("button", { name: "Delete agent" })
+    .getByRole("dialog", { name: "Delete Bo permanently?" })
+    .getByRole("button", { name: "Delete permanently" })
     .click();
 
   await expect(page.getByRole("alert")).toContainText(
     "the confirmation counted 2 descendants, but there are 3",
   );
   await expect(
-    tree.getByRole("treeitem", { name: agentRowName("Bo", "lead", "stopped") }),
+    tree.getByRole("treeitem", { name: /^Bo, lead, archived,/ }),
   ).toBeVisible();
 });
 
@@ -1413,7 +1468,7 @@ test("the create flows run with the keyboard alone and axe stays clean", async (
   await expectNoSeriousViolations(page);
 });
 
-test("the stop and delete confirmations run axe clean while open", async ({
+test("the stop, archive, and permanent delete confirmations run axe clean while open", async ({
   page,
 }) => {
   await openCompanyWithRunningBo(page);
@@ -1429,9 +1484,23 @@ test("the stop and delete confirmations run axe clean while open", async ({
   await expectNoSeriousViolations(page);
   await page.keyboard.press("Escape");
 
-  // The counted delete confirmation.
-  await pickRowAction(page, boRow, "Delete");
-  await expect(page.getByRole("dialog", { name: "Delete Bo?" })).toBeVisible();
+  // The counted archive confirmation.
+  await pickRowAction(page, boRow, "Archive");
+  await expect(page.getByRole("dialog", { name: "Archive Bo?" })).toBeVisible();
+  await expectNoSeriousViolations(page);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("the counted permanent delete confirmation runs axe clean while open", async ({
+  page,
+}) => {
+  await openCompanyWithArchivedBackend(page);
+
+  await askPermanentDeleteOfBo(page);
+  await expect(
+    page.getByRole("dialog", { name: "Delete Bo permanently?" }),
+  ).toBeVisible();
   await expectNoSeriousViolations(page);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -183,6 +183,12 @@ impl WaitingDirective {
         self.origin.report_text().is_some() && self.sender == sender
     }
 
+    /// True when the entry waits for one of `agents` or was sent by one.
+    fn involves(&self, agents: &HashSet<AgentId>) -> bool {
+        agents.contains(&self.target)
+            || matches!(self.sender, Sender::Agent(sender) if agents.contains(&sender))
+    }
+
     /// Whether `claimed` still names this entry in the text it had when the
     /// round claimed it: an edit raises the version (0058/D2).
     fn is_same_entry(&self, claimed: &Self) -> bool {
@@ -1056,6 +1062,42 @@ impl DirectiveQueue {
             .map_or_else(Vec::new, |queue| {
                 queue.typing.iter().chain(&queue.waiting).cloned().collect()
             })
+    }
+
+    /// Takes every waiting entry out that waits for one of `agents` or was
+    /// sent by one, wherever it waits (0044/FR-002), in one store
+    /// transaction. When the store cannot remove them, they all stay and
+    /// nothing is taken.
+    pub fn take_involving(&self, agents: &HashSet<AgentId>) -> Vec<WaitingDirective> {
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let entry_ids: Vec<EntryId> = by_target
+                .values()
+                .flat_map(|queue| queue.waiting.iter())
+                .filter(|waiting| waiting.involves(agents))
+                .map(|waiting| waiting.entry_id)
+                .collect();
+            if entry_ids.is_empty() {
+                return Vec::new();
+            }
+            if let Err(message) = self.remove_rows(&entry_ids) {
+                alerted.note(&entry_ids, &message, messages);
+                return Vec::new();
+            }
+            alerted.forgive(&entry_ids);
+            let mut taken = Vec::new();
+            for queue in by_target.values_mut() {
+                let (involved, kept): (VecDeque<_>, VecDeque<_>) = queue
+                    .waiting
+                    .drain(..)
+                    .partition(|waiting| waiting.involves(agents));
+                queue.waiting = kept;
+                taken.extend(involved);
+            }
+            taken
+        })
     }
 
     /// The targets that have an entry waiting or being typed.

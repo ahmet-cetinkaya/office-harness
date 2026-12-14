@@ -542,12 +542,16 @@ async fn the_changer_is_the_name_at_the_change_and_an_old_card_shows_the_person_
     assert_eq!(linked["ok"], true, "{linked}");
 
     let member_id = fixture.member_id.clone();
+    let archived = fixture.client.archive(&member_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = fixture
         .client
         .ask("agent.delete", json!({"agent_id": member_id}))
         .await;
     assert_eq!(deleted["ok"], true, "{deleted}");
     let lead_id = fixture.lead_id.clone();
+    let archived_lead = fixture.client.archive(&lead_id).await;
+    assert_eq!(archived_lead["ok"], true, "{archived_lead}");
     let deleted_lead = fixture
         .client
         .ask("agent.delete", json!({"agent_id": lead_id}))

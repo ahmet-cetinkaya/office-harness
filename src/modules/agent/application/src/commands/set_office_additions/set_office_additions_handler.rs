@@ -8,7 +8,7 @@ use kernel::AgentId;
 use crate::common::additions_input::AdditionsInput;
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AdditionsStore, AgentStore, Clock};
-use crate::common::lookup::require_agent;
+use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AdditionsView;
 
 /// Stores an agent's office additions (`agent.additions.set`, FR-022). A
@@ -36,14 +36,15 @@ impl SetOfficeAdditionsHandler {
     }
 
     /// # Errors
-    /// `NotFound` for an unknown agent, and `Invalid` naming the malformed
-    /// entry, so nothing is stored.
+    /// `NotFound` for an unknown agent, `Archived` for an archived one, and
+    /// `Invalid` naming the malformed entry, so nothing is stored.
     pub fn handle(
         &self,
         agent_id: AgentId,
         input: AdditionsInput,
     ) -> Result<AdditionsView, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
+        refuse_archived(&agent)?;
         let record = AdditionsRecord {
             additions: input.into_additions()?,
             updated_at: self.clock.now(),

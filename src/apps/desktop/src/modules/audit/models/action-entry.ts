@@ -49,6 +49,8 @@ const ACTION_TEXT: Record<string, string> = {
   entry_edited: "Edited a waiting entry",
   entries_kept: "Kept across restart",
   entries_lost: "Lost at start",
+  archive: "Archived",
+  restore: "Restored",
 };
 
 /**
@@ -73,6 +75,8 @@ const DETAIL_ACTIONS: readonly string[] = [
   "entry_edited",
   "entries_kept",
   "entries_lost",
+  "archive",
+  "restore",
 ];
 
 /**

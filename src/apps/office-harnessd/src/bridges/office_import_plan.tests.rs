@@ -3,6 +3,7 @@
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
 use backup_domain::{Archive, Link};
+use kernel::ArchiveSetId;
 
 use super::ImportPlan;
 use crate::bridges::office_backup_fixtures::{IMPORTED_AT, us1_document};
@@ -44,19 +45,40 @@ fn a_team_whose_lead_has_no_place_is_not_written_and_its_members_join_no_team() 
     );
 }
 
-#[test]
-fn the_agents_whose_archive_state_does_not_come_in_are_named() {
-    let mut document = us1_document();
-    document.agents[FIRST_TEAM_MEMBER].archive = Some(Archive {
+fn archive_labelled(label: &str) -> Archive {
+    Archive {
         archived_at: IMPORTED_AT,
         archived_by: "person".to_owned(),
-        archive_set: "set-1".to_owned(),
-    });
+        archive_set: label.to_owned(),
+    }
+}
+
+#[test]
+fn each_archive_set_label_becomes_one_new_set() {
+    let mut document = us1_document();
+    document.agents[0].archive = Some(archive_labelled("s2"));
+    document.agents[FIRST_TEAM_LEAD].archive = Some(archive_labelled("s1"));
+    document.agents[FIRST_TEAM_MEMBER].archive = Some(archive_labelled("s1"));
 
     let plan = ImportPlan::of(&document, IMPORTED_AT).expect("plan");
 
-    assert_eq!(
-        plan.archive_dropped_agents(),
-        [document.agents[FIRST_TEAM_MEMBER].name.clone()]
+    let marks: Vec<_> = plan.agents.agents[..=FIRST_TEAM_MEMBER]
+        .iter()
+        .map(|agent| agent.archive.clone().expect("archived"))
+        .collect();
+    assert!(marks.iter().all(|mark| mark.archived_at == IMPORTED_AT));
+    assert!(
+        marks
+            .iter()
+            .all(|mark| ArchiveSetId::from_uuid_text(&mark.archive_set_id).is_some()),
+        "{marks:?}"
+    );
+    assert_eq!(marks[1].archive_set_id, marks[2].archive_set_id);
+    assert_ne!(marks[0].archive_set_id, marks[1].archive_set_id);
+    assert!(
+        plan.agents.agents[FIRST_TEAM_MEMBER + 1..]
+            .iter()
+            .all(|agent| agent.archive.is_none()),
+        "an active agent stays active"
     );
 }

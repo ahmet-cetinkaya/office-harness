@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -16,6 +16,10 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 use wire::{ClientHandshake, HandshakeError};
 
 const WAIT: Duration = Duration::from_secs(10);
+/// The request ids of the two steps of `archive_agent`, far from the ids that
+/// tests number by hand.
+const ARCHIVE_QUESTION_ID: u32 = 900_001;
+const ARCHIVE_CONFIRM_ID: u32 = 900_002;
 
 /// What the next WebSocket message was.
 #[derive(Debug, PartialEq, Eq)]
@@ -158,6 +162,37 @@ impl WireClient {
         self.receive_json().await
     }
 
+    /// Archives an agent as the person does: the first request names no set,
+    /// the stale answer carries the current one, and the second request
+    /// confirms it. Returns the answer of the archive, or the first answer
+    /// when it was not a stale one.
+    pub async fn archive_agent(&mut self, agent_id: &str) -> Value {
+        let first = self
+            .answer_to(
+                ARCHIVE_QUESTION_ID,
+                &archive_request(agent_id, &Value::Null),
+            )
+            .await;
+        let Some(current) = first["error"]["fields"].as_object() else {
+            return first;
+        };
+        let confirmed = archive_request(agent_id, &Value::Object(current.clone()));
+        self.answer_to(ARCHIVE_CONFIRM_ID, &confirmed).await
+    }
+
+    /// Sends a request body with its id and reads until its answer arrives.
+    async fn answer_to(&mut self, id: u32, body: &Value) -> Value {
+        let mut body = body.clone();
+        body["id"] = json!(id);
+        self.send_text(&body.to_string()).await;
+        loop {
+            let message = self.receive_json().await;
+            if message["id"] == json!(id) {
+                return message;
+            }
+        }
+    }
+
     /// The next text message as JSON. Binary frames that come first are kept
     /// for `receive_binary`.
     pub async fn receive_json(&mut self) -> Value {
@@ -198,4 +233,17 @@ pub enum HandshakeFailure {
     Protocol(HandshakeError),
     /// The server closed instead of sending `auth.ok`.
     Refused(Option<u16>),
+}
+
+/// An `agent.archive` request that expects the set in `current` (the `fields`
+/// of a stale answer), or no agent, temp, or team when it is null.
+pub fn archive_request(agent_id: &str, current: &Value) -> Value {
+    let list = |key: &str| current.get(key).cloned().unwrap_or_else(|| json!([]));
+    json!({
+        "type": "agent.archive",
+        "agent_id": agent_id,
+        "expected_agent_ids": list("agent_ids"),
+        "expected_temp_ids": list("temp_ids"),
+        "expected_team_ids": list("team_ids"),
+    })
 }

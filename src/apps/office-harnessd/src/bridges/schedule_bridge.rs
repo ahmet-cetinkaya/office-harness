@@ -43,6 +43,8 @@ use crate::server::{EventHub, ResumeContext};
 
 const TARGET_REMOVED_NOTICE: &str = "its target was deleted or removed, so the schedule is off";
 const PARENT_REMOVED_NOTICE: &str = "its parent was deleted or removed, so the schedule is off";
+const TARGET_ARCHIVED_NOTICE: &str = "its target is archived, so the schedule is off";
+const PARENT_ARCHIVED_NOTICE: &str = "its parent is archived, so the schedule is off";
 
 /// The reason of the run result that the person's withdrawal of a waiting
 /// directive gives (0058/D11).
@@ -260,7 +262,9 @@ impl ScheduleBridge {
     /// comes first (0035 D10). It runs after each delete, a subtree delete
     /// and the end of a temp included, and after each delete of a team, and is
     /// idempotent. The end of a temp that a new-temp schedule made is no loss:
-    /// that schedule has no target.
+    /// that schedule has no target. A schedule that is on and follows an
+    /// archived agent, or whose maker is archived, goes off with the reason
+    /// that the agent is archived (0044/FR-002); the restore switches nothing on.
     pub fn forget_removed_targets(&self) {
         let _locked = self.lock_schedules();
         let schedules = match self.parts.store.list() {
@@ -275,6 +279,9 @@ impl ScheduleBridge {
                 }
                 None if self.has_lost_its_agent(schedule) => {
                     self.switch_off_for_removed_target(schedule);
+                }
+                None if self.follows_archived_agent(schedule) => {
+                    self.switch_off_for_archived_agent(schedule);
                 }
                 None => {}
             }
@@ -333,6 +340,30 @@ impl ScheduleBridge {
 
     pub(super) fn target_is_gone(&self, target: AgentId) -> bool {
         matches!(self.parts.agents.find(target), Ok(None))
+    }
+
+    /// True while the agent is archived. A failed read is no proof, so it
+    /// counts as active; the check before each run reads again.
+    pub(super) fn agent_is_archived(&self, agent_id: AgentId) -> bool {
+        matches!(self.parts.agents.find(agent_id), Ok(Some(agent)) if agent.is_archived())
+    }
+
+    /// True while a schedule that is on follows an archived agent (0044/FR-002)
+    /// and no reason of the office comes first.
+    fn follows_archived_agent(&self, schedule: &Schedule) -> bool {
+        schedule.switched_on
+            && !schedule.off_reason.is_some_and(OffReason::is_office_off)
+            && self.agent_is_archived(followed_agent(schedule).0)
+    }
+
+    /// Switches one schedule off because its target, or the parent of a
+    /// new-temp schedule, is archived. The caller holds the schedule lock.
+    fn switch_off_for_archived_agent(&self, schedule: &Schedule) {
+        let notice = match schedule.target {
+            Target::Agent(_) => TARGET_ARCHIVED_NOTICE,
+            Target::NewTemp(_) => PARENT_ARCHIVED_NOTICE,
+        };
+        self.switch_off_by_office(schedule, OffReason::AgentArchived, notice);
     }
 
     /// Sends the notification of a result that FR-011 names, unless one went
@@ -531,6 +562,10 @@ impl TargetCheck for ScheduleBridge {
         // again before it acts.
         !self.target_is_gone(agent_id)
     }
+
+    fn is_archived(&self, agent_id: AgentId) -> bool {
+        self.agent_is_archived(agent_id)
+    }
 }
 
 impl RunNow for ScheduleBridge {
@@ -672,9 +707,13 @@ fn notifies(result: RunResult, reason: Option<&str>) -> bool {
 /// True while the schedule is off for a reason that only the person clears
 /// and that a lost target must not replace. `Imported` stays too, so an agent
 /// cannot edit in a new target and switch the schedule on; the person's switch
-/// on checks the target again.
+/// on checks the target again. `AgentArchived` is the exception: an archived
+/// agent that is deleted for good cannot be restored, so the removal is the
+/// truer reason (0044/FR-007).
 fn keeps_reason_when_target_is_lost(schedule: &Schedule) -> bool {
-    schedule.off_reason.is_some_and(OffReason::is_office_off)
+    schedule
+        .off_reason
+        .is_some_and(|reason| reason.is_office_off() && reason != OffReason::AgentArchived)
 }
 
 /// The agent that a schedule follows, with the reason that its removal

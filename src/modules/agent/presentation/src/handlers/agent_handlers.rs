@@ -54,10 +54,10 @@ use crate::contracts::{
 };
 use crate::mappings::{
     additions_changed_event, additions_json, agent_changed_event, agent_deleted_event, agent_json,
-    agent_json_with_task, agent_status_event, agent_task_event, changes_json, commit_json,
-    comparison_json, content_json, definition_changed_event, diff_json, history_json, listing_json,
-    project_changed_event, project_json, session_json, session_line_json, setting_json,
-    worktree_info_json, worktree_outcome_json, worktree_status_json,
+    agent_json_with_task, agent_status_event, agent_task_event, archived_agent_json, changes_json,
+    commit_json, comparison_json, content_json, definition_changed_event, diff_json, history_json,
+    listing_json, project_changed_event, project_json, session_json, session_line_json,
+    setting_json, worktree_info_json, worktree_outcome_json, worktree_status_json,
 };
 
 const PROJECT_CREATED: &str = "created";
@@ -225,6 +225,7 @@ impl AgentHandlers {
             "project.delete" => self.delete_project(request),
             "project.rename" => self.rename_project(request),
             "agent.list" => self.list_agents(),
+            "agent.list_archived" => self.list_archived_agents(),
             "agent.create" => self.create_agent(request),
             "agent.delete" => self.delete_agent(request),
             "agent.worktree_info" => self.worktree_info(request),
@@ -296,13 +297,26 @@ impl AgentHandlers {
             .with_event(project_changed_event(PROJECT_RENAMED, project.id)))
     }
 
+    /// The active agents. An archived agent shows in `agent.list_archived`
+    /// only (0044 D3).
     fn list_agents(&self) -> Result<Success, HandlerError> {
         let agents = self.use_cases.list_agents.handle()?;
-        let agents = agents
+        let active = agents
             .iter()
+            .filter(|agent| !agent.is_archived())
             .map(|agent| self.agent_wire(agent))
             .collect::<Result<_, _>>()?;
-        Ok(Success::result(Value::Array(agents)))
+        Ok(Success::result(Value::Array(active)))
+    }
+
+    fn list_archived_agents(&self) -> Result<Success, HandlerError> {
+        let agents = self.use_cases.list_agents.handle()?;
+        let archived = agents
+            .iter()
+            .filter(|agent| agent.is_archived())
+            .map(archived_agent_json)
+            .collect();
+        Ok(Success::result(Value::Array(archived)))
     }
 
     fn create_agent(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -373,6 +387,7 @@ impl AgentHandlers {
     fn delete_agent(&self, request: &Request) -> Result<Success, HandlerError> {
         let body = DeleteAgentRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id: AgentId = parse_id("agent_id", &body.agent_id)?;
+        self.require_archived_or_temp(agent_id)?;
         if let Some(subtree) = self.subtree.get() {
             return subtree_delete(subtree.as_ref(), request, agent_id, &body.worktrees);
         }
@@ -382,6 +397,20 @@ impl AgentHandlers {
             .handle(agent_id, &body.worktrees)?;
         Ok(Success::result(worktree_outcome_json(&outcome))
             .with_event(agent_deleted_event(agent_id)))
+    }
+
+    /// A delete is the second step of a remove: only an archived agent or a
+    /// temp reaches it (0044 D9). A temp ends through `temp.end` or its own
+    /// end, which delete it as they always did.
+    fn require_archived_or_temp(&self, agent_id: AgentId) -> Result<(), HandlerError> {
+        let agent = self.use_cases.list_agents.handle_one(agent_id)?;
+        if agent.is_archived() || agent.temp.is_some() {
+            return Ok(());
+        }
+        Err(HandlerError::not_archived(format!(
+            "{} is active; archive it first",
+            agent.name
+        )))
     }
 
     fn worktree_info(&self, request: &Request) -> Result<Success, HandlerError> {
@@ -690,6 +719,7 @@ fn subtree_outcome(
 ) -> Result<Success, HandlerError> {
     match result {
         SubtreeResult::Failed { code, message } => Err(HandlerError::with_code(code, message)),
+        SubtreeResult::NotArchived(message) => Err(HandlerError::not_archived(message)),
         SubtreeResult::Stopped(ids) => Ok(Success {
             result: Value::Null,
             events: ids.into_iter().map(event_of).collect(),

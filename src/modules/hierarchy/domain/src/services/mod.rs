@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+pub mod archive;
 pub mod auto_hold_tracker;
 pub mod call_rules;
 pub mod hold;
@@ -7,8 +8,10 @@ pub mod place_change;
 pub mod rate_limits;
 pub mod rate_windows;
 pub mod report_rules;
+pub mod restore;
 pub mod tree_rules;
 
+pub use archive::{ArchiveSet, ArchivedRow, archive_kept_holds, archive_set, archived_below};
 pub use auto_hold_tracker::{AUTO_HOLD_REFUSAL_COUNT, AutoHoldTracker};
 pub use call_rules::{
     DIRECTIVE_MAX_CHARS, check_descendant, creation_parent, validate_directive_text,
@@ -24,6 +27,7 @@ pub use report_rules::{
     REPORT_MAX_CHARS, ReportKind, ReportReceiver, end_notice_line, report_line, report_receiver,
     report_record_text, validate_report_text,
 };
+pub use restore::{NoPlaceReason, RestoreRefusal, RestoredPlace, restore_places, restore_set};
 pub use tree_rules::{
     Placement, TreeRow, check_placement, descendants_in_tree_order, descendants_of,
     is_descendant_of, resolved_parent,

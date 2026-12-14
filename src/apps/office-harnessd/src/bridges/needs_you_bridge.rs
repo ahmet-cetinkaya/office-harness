@@ -121,11 +121,12 @@ impl NeedsYouBridge {
         self.publish_if_changed("cleared by a read", notification_id, outcome);
     }
 
-    /// Drops the items of agents that no longer exist: after a delete, and at
-    /// start for agents deleted while the server was down.
+    /// Drops the items of agents that no longer exist or are archived: after
+    /// a delete, and at start for agents deleted or archived while the server
+    /// was down (a crash between an archive and its cleanup, 0044/FR-002).
     pub fn forget_deleted_agents(&self) {
         let _turn = self.take_turn();
-        let outcome = self.existing_agents().and_then(|existing| {
+        let outcome = self.active_agents().and_then(|existing| {
             self.service
                 .forget_missing(&existing)
                 .map_err(|error| error.to_string())
@@ -134,6 +135,23 @@ impl NeedsYouBridge {
             Ok(removed) => self.publish_when(removed),
             Err(error) => self.report_cleanup_failure(&error),
         }
+    }
+
+    /// Drops the items of agents that an archive took out of the active
+    /// office (0044/FR-002), and tells the clients once.
+    pub fn forget_archived_agents(&self, agent_ids: &[AgentId]) {
+        let _turn = self.take_turn();
+        let mut changed = false;
+        for agent_id in agent_ids {
+            match self.service.clear(*agent_id, NeedsYouClearReason::Stopped) {
+                Ok(cleared) => changed |= cleared,
+                Err(error) => self.report(
+                    &format!("the item of the archived agent {agent_id} was not removed"),
+                    &error,
+                ),
+            }
+        }
+        self.publish_when(changed);
     }
 
     /// A failed cleanup leaves items of agents that are gone, so it raises
@@ -147,9 +165,13 @@ impl NeedsYouBridge {
         self.turn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn existing_agents(&self) -> Result<Vec<AgentId>, String> {
+    fn active_agents(&self) -> Result<Vec<AgentId>, String> {
         let listed = self.agents.list().map_err(|error| error.to_string())?;
-        Ok(listed.iter().map(|agent| agent.id).collect())
+        Ok(listed
+            .iter()
+            .filter(|agent| !agent.is_archived())
+            .map(|agent| agent.id)
+            .collect())
     }
 
     fn publish_if_changed(

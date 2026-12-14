@@ -316,7 +316,22 @@ impl TemplateCreateBridge {
             .store
             .team_name_taken(name.key())
             .map_err(|error| TemplateCreateError::from_hierarchy(&error))?;
-        Ok(taken.then(|| format!("team name \"{}\" is already used", name.display())))
+        if !taken {
+            return Ok(None);
+        }
+        let is_archived = self
+            .store
+            .team_name_is_archived(name.key())
+            .map_err(|error| TemplateCreateError::from_hierarchy(&error))?;
+        let owner = if is_archived {
+            " by an archived team"
+        } else {
+            ""
+        };
+        Ok(Some(format!(
+            "team name \"{}\" is already used{owner}",
+            name.display()
+        )))
     }
 
     fn apply_direct(

@@ -160,7 +160,7 @@ fn the_template_refused_reason_survives_a_reopen() {
 }
 
 #[test]
-fn the_script_of_the_template_refused_reason_keeps_every_schedule_and_run() {
+fn the_script_of_the_agent_archived_reason_keeps_every_schedule_and_run() {
     let connection = Connection::open_in_memory().expect("open");
     connection
         .execute_batch("PRAGMA foreign_keys = ON")
@@ -175,9 +175,14 @@ fn the_script_of_the_template_refused_reason_keeps_every_schedule_and_run() {
     kept.switched_on = false;
     kept.off_reason = Some(OffReason::SwitchedOffByPerson);
     repository.save(&kept, cap(50)).expect("save");
+    let mut imported = hourly(2, "Imported");
+    imported.switched_on = false;
+    imported.off_reason = Some(OffReason::Imported);
+    repository.save(&imported, cap(50)).expect("save");
     repository
         .record_run(&run(1, 10, Some(outcome(RunResult::Missed))))
         .expect("run before the script");
+    let before = repository.list().expect("list");
 
     shared
         .lock()
@@ -185,7 +190,8 @@ fn the_script_of_the_template_refused_reason_keeps_every_schedule_and_run() {
         .execute_batch(last[0])
         .expect("last script");
 
-    assert_eq!(repository.list().expect("list"), [kept]);
+    assert_eq!(repository.list().expect("list"), before);
+    assert_eq!(before.len(), 2);
     assert_eq!(
         repository
             .history(ScheduleId::from_u128(1))
@@ -1160,6 +1166,7 @@ fn a_new_policy_off_reason_is_stored_and_loaded() {
         OffReason::OutOfSubtree,
         OffReason::ChangedByAgent,
         OffReason::SwitchedOffByPerson,
+        OffReason::AgentArchived,
     ]
     .into_iter()
     .enumerate()
@@ -1358,7 +1365,8 @@ fn the_imported_script_keeps_every_old_row_and_accepts_only_known_reasons() {
     connection
         .execute_batch("PRAGMA foreign_keys = ON")
         .expect("pragma");
-    let imported_script = SCRIPTS.len() - 1;
+    // `0007_schedule_imported.sql`; a later script rebuilds the table again.
+    let imported_script = 6;
     for script in &SCRIPTS[..imported_script] {
         connection.execute_batch(script).expect("older script");
     }

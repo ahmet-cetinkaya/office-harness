@@ -14,10 +14,10 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId,
-    Settings, TaskSessionId, TaskText,
+    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, ExitResult, MachineId, ProjectId,
+    SessionId, Settings, TaskSessionId, TaskText,
 };
-use kernel::{AgentId, Timestamp};
+use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
 
 use crate::commands::continue_session::ContinueSessionHandler;
 use crate::commands::create_agent::CreateAgentHandler;
@@ -95,6 +95,20 @@ impl MemoryAgents {
     #[must_use]
     pub fn all(&self) -> Vec<Agent> {
         locked(&self.0).clone()
+    }
+
+    /// Marks the agent archived, as the archive of the hierarchy module does.
+    pub fn archive(&self, id: AgentId) {
+        let mut agents = locked(&self.0);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .expect("an agent to archive");
+        agent.archive = Some(ArchiveMark {
+            at: Timestamp::from_unix_millis(NOW_MILLIS),
+            by: Actor::User,
+            set_id: ArchiveSetId::generate(),
+        });
     }
 
     #[must_use]

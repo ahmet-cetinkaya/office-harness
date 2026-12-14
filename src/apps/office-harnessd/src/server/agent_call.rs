@@ -24,6 +24,7 @@ use wire::{CLOSE_UNAUTHORIZED, ErrorCode, Request, Response};
 use super::agent_board::answer_board_request;
 use super::agent_definitions::answer_definition_request;
 use super::agent_schedules::{answer_schedule_request, is_agent_schedule_request};
+use super::archive_guard::{ArchiveGuard, archived_reason, archived_refusal};
 use super::connection::{CLOSE_GOING_AWAY, close_with, send_text};
 use super::event_hub::EventHub;
 use super::server_state::ServerState;
@@ -42,9 +43,12 @@ const ALLOWED_REQUESTS: [&str; 10] = [
     "agent.stop",
     "directive.send",
     REPORT_SEND,
-    "secret.available",
-    "secret.get",
+    SECRET_AVAILABLE,
+    SECRET_GET,
 ];
+
+const SECRET_AVAILABLE: &str = "secret.available";
+const SECRET_GET: &str = "secret.get";
 
 /// The requests of this family that an agent may send go to the agent schedule
 /// path (0035). Run now and any other type stay the person's: an agent that
@@ -139,6 +143,9 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
             "the frame is not a request with an id and a type",
         );
     };
+    if let Some(response) = refuse_archived_caller(state, grant, &request).await {
+        return response;
+    }
     let refusal = if ALLOWED_REQUESTS.contains(&request.kind.as_str()) {
         if let Some(field) = smuggled_field(&request.fields) {
             Refusal::SmuggledField(field)
@@ -153,10 +160,10 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
                 "agent.subtree" => return answer_subtree(state, grant, &request).await,
                 "directive.send" => return answer_directive(state, grant, &request).await,
                 REPORT_SEND => return answer_report(state, grant, &request).await,
-                "secret.available" => {
+                SECRET_AVAILABLE => {
                     return state.secrets.agent_available(grant.agent_id, request).await;
                 }
-                "secret.get" => return state.secrets.agent_get(grant.agent_id, request).await,
+                SECRET_GET => return state.secrets.agent_get(grant.agent_id, request).await,
                 "agent.create" | "agent.start" | "agent.new_task" | "agent.stop" => {
                     return answer_office_request(state, grant, &request).await;
                 }
@@ -190,6 +197,92 @@ async fn answer_request(state: &ServerState, grant: &AgentGrant, frame: &str) ->
         journal_refusal(state, grant.agent_id, &reason);
     }
     Response::failure(request.id, ErrorCode::Refused, reason)
+}
+
+/// Asks the archive guard on a blocking thread. A failed read is the text of
+/// the failure, so the caller refuses and does not guess.
+async fn ask_archive_guard(
+    state: &ServerState,
+    ask: impl FnOnce(&ArchiveGuard) -> Result<bool, String> + Send + 'static,
+) -> Result<bool, String> {
+    let guard = state.archive_guard.clone();
+    spawn_blocking(move || ask(&guard))
+        .await
+        .map_err(|error| format!("the request task failed: {error}"))?
+}
+
+/// A request in the name of an archived agent, or of an agent that an archive
+/// is stopping, is refused and recorded; a secret read answers as a secret
+/// that was never granted (0044/FR-004, 0026/FR-007). The credential of an
+/// archived agent ends with its session, so this guards the moment between
+/// the confirm and the stop.
+async fn refuse_archived_caller(
+    state: &ServerState,
+    grant: &AgentGrant,
+    request: &Request,
+) -> Option<Response> {
+    let caller = grant.agent_id;
+    match ask_archive_guard(state, move |guard| guard.is_archived(caller)).await {
+        Ok(false) => None,
+        Ok(true) => Some(answer_archived_caller(state, caller, request).await),
+        Err(message) => {
+            let message = truncated(&message, MAX_REFUSAL_TEXT_CHARS);
+            journal_refusal(state, caller, &message);
+            Some(Response::failure(request.id, ErrorCode::Internal, message))
+        }
+    }
+}
+
+async fn answer_archived_caller(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Response {
+    state.log.refusal(&format!(
+        "agent {caller} asked for {:?} while archived",
+        truncated(&request.kind, MAX_REFUSAL_TEXT_CHARS)
+    ));
+    if request.kind == SECRET_GET {
+        return state
+            .secrets
+            .agent_get_archived(caller, request.clone())
+            .await;
+    }
+    let reason = archived_reason(caller);
+    if request.kind == REPORT_SEND {
+        journal_report_refusal(state, caller, &request.fields, &reason).await;
+    } else {
+        journal_refusal(state, caller, &reason);
+    }
+    archived_refusal(request.id, caller)
+}
+
+/// Refuses an action on an archived agent that the caller could have taken at
+/// its last place, with the reason that the agent is archived (0044/FR-004).
+/// A target outside the caller's subtree gets the answer of 0002/FR-009 from
+/// the rules that follow.
+pub(super) async fn refuse_archived_target(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+    target: AgentId,
+) -> Option<Response> {
+    match ask_archive_guard(state, move |guard| {
+        guard.is_archived_in_subtree(caller, target)
+    })
+    .await
+    {
+        Ok(false) => None,
+        Ok(true) => {
+            journal_refusal(state, caller, &archived_reason(target));
+            Some(archived_refusal(request.id, target))
+        }
+        Err(message) => {
+            let message = truncated(&message, MAX_REFUSAL_TEXT_CHARS);
+            journal_refusal(state, caller, &message);
+            Some(Response::failure(request.id, ErrorCode::Internal, message))
+        }
+    }
 }
 
 /// Replaces a secret value in every text of the request before anything
@@ -337,6 +430,9 @@ async fn answer_directive(state: &ServerState, grant: &AgentGrant, request: &Req
         }
     };
     let sender = grant.agent_id;
+    if let Some(response) = refuse_archived_target(state, sender, request, directive.target).await {
+        return response;
+    }
     let handler = Arc::clone(&state.send_directive);
     let events = state.events.clone();
     let sent = spawn_blocking(move || {
@@ -590,6 +686,9 @@ async fn answer_office_request(
         ));
         journal_refusal(state, caller, &reason);
         return Response::failure(request.id, ErrorCode::Refused, reason);
+    }
+    if let Some(response) = refuse_archived_target(state, caller, request, target).await {
+        return response;
     }
     // The gates run on a fresh snapshot, on the blocking pool, before the
     // gateway sees the request: an agent that names a stranger (as a target
@@ -1148,7 +1247,8 @@ fn wire_code(error: &HierarchyApplicationError) -> ErrorCode {
             | HierarchyError::NotRunning { .. }
             | HierarchyError::Asleep { .. },
         )
-        | HierarchyApplicationError::Refused(_) => ErrorCode::Refused,
+        | HierarchyApplicationError::Refused(_)
+        | HierarchyApplicationError::NotArchived(_) => ErrorCode::Refused,
         // The id is taken by a task with another name (0052/FR-001).
         HierarchyApplicationError::Invalid(HierarchyError::TaskIdNamesAnotherTask { .. })
         | HierarchyApplicationError::ConflictInput(_)

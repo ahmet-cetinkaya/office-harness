@@ -264,6 +264,9 @@ const OTHER_TEXT_COLUMNS: &[&str] = &[
     "schedule_schedules.temp_parent_id",
     "schedule_schedules.temp_working_folder",
     "schedule_schedules.text",
+    "agent_agents.archive_set_id",
+    // The actor that archived the agent: `user`, never a typed text (0044).
+    "agent_agents.archived_by",
     "agent_agents.id",
     "agent_agents.machine_id",
     "agent_agents.parent_agent_id",

@@ -44,6 +44,20 @@ impl HoldsView {
     }
 }
 
+impl HoldsView {
+    /// The view without the holds of `hidden` agents, such as the archived
+    /// ones: the office keeps their holds, and the panel does not list them
+    /// (0044/FR-002).
+    #[must_use]
+    pub fn without_agents(mut self, hidden: &HashSet<AgentId>) -> Self {
+        self.agents.retain(|hold| match hold.scope {
+            HoldScope::Agent(agent_id) => !hidden.contains(&agent_id),
+            HoldScope::Office => true,
+        });
+        self
+    }
+}
+
 /// The board-change slot that `reserve_board_change` took. Handing it back
 /// frees that reservation's own entry, and no other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -17,6 +17,7 @@ use tokio::sync::{Semaphore, watch};
 
 use super::agent_call::recorded_and_published;
 use super::agent_requests::AgentGateway;
+use super::archive_guard::ArchiveGuard;
 use super::board_requests::BoardGateway;
 use super::dispatcher::Dispatcher;
 use super::event_hub::EventHub;
@@ -180,7 +181,10 @@ fn schedule_gateway(
         cap: Arc::clone(&services.schedule.cap),
         agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
         agent_settings: Arc::clone(&services.schedule.agent_settings),
-        parents: Arc::new(TreeParentCheck::new(Arc::clone(&services.hierarchy.tree))),
+        parents: Arc::new(TreeParentCheck::new(
+            Arc::clone(&services.hierarchy.tree),
+            Arc::clone(&services.agent_bridge_store),
+        )),
         commands: Arc::new(AgentCommandCheck),
         time,
         stopping: stopping.clone(),
@@ -218,7 +222,10 @@ fn schedule_gateway(
         agent_cap: Arc::clone(&services.schedule.agent_settings) as Arc<dyn AgentCapSource>,
         reach: Arc::new(TreeScheduleReach::new(Arc::clone(&services.hierarchy.tree))),
         targets: Arc::new(bridge.clone()),
-        parents: Arc::new(TreeParentCheck::new(Arc::clone(&services.hierarchy.tree))),
+        parents: Arc::new(TreeParentCheck::new(
+            Arc::clone(&services.hierarchy.tree),
+            Arc::clone(&services.agent_bridge_store),
+        )),
         commands: Arc::new(AgentCommandCheck),
         zone: Arc::new(SharedScheduleTime(time)),
     });
@@ -336,7 +343,16 @@ fn terminal_gateway(services: &Services) -> Arc<TerminalGateway> {
         services.terminal.handlers.clone(),
         services.agent.saved_outputs.clone(),
         services.terminal.person_input.clone(),
+        archive_guard(services),
     ))
+}
+
+fn archive_guard(services: &Services) -> ArchiveGuard {
+    ArchiveGuard::new(
+        services.hierarchy.archiving.clone(),
+        services.agent.agent_reader.clone(),
+        Arc::clone(&services.hierarchy.tree),
+    )
 }
 
 /// The user's `notification.*` and `needs_you.*` requests.
@@ -352,8 +368,14 @@ fn hierarchy_gateway(services: &Services, events: &EventHub) -> HierarchyGateway
         Arc::clone(&services.hierarchy.handlers),
         services.agent.agent_reader.clone(),
         Arc::clone(&services.hierarchy.holds),
+        Arc::clone(&services.hierarchy.tree),
         events.clone(),
         services.storage_alerts.clone(),
+    )
+    .with_archive_effects(
+        Arc::clone(&services.agent.status_order),
+        services.needs_you_bridge.clone(),
+        Arc::clone(&services.hierarchy.send_directive),
     )
 }
 
@@ -560,6 +582,7 @@ impl Server {
             send_directive: Arc::clone(&services.hierarchy.send_directive),
             send_report: Arc::clone(&services.hierarchy.send_report),
             hierarchy_tree: Arc::clone(&services.hierarchy.tree),
+            archive_guard: archive_guard(services),
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
             notification: notification_gateway(services),

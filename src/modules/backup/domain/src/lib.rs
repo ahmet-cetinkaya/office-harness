@@ -23,9 +23,9 @@ pub use placeholders::{
     SECRET_NAME_MAX_CHARS, count_nameless, is_named_placeholder, is_secret_name, make_nameless,
 };
 pub use records::{
-    Agent, AgentRole, Archive, Card, CardColumn, Counts, Hold, HoldSetter, Maker, NewTemp,
-    OfficeDocument, Project, Repeat, RepeatKind, Schedule, Settings, Target, Task, TaskSession,
-    Team, Template, TemplateKind, UnixMillis,
+    ARCHIVED_BY_PERSON, Agent, AgentRole, Archive, Card, CardColumn, Counts, Hold, HoldSetter,
+    Maker, NewTemp, OfficeDocument, Project, Repeat, RepeatKind, Schedule, Settings, Target, Task,
+    TaskSession, Team, Template, TemplateKind, UnixMillis,
 };
 pub use refusal::Refusal;
 

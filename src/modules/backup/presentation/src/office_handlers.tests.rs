@@ -60,7 +60,6 @@ impl OfficeWriter for CountingWriter {
         Ok(WriteOutcome {
             counts: Counts::of(document),
             schedule_off_reasons: vec!["imported".to_owned(); document.schedules.len()],
-            archive_dropped_agents: Vec::new(),
             holds_in_force: true,
         })
     }

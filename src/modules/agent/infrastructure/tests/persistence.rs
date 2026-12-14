@@ -11,15 +11,16 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    AgentCommand, DisplayName, EnvEntry, ExitResult, FinishedTempId, MachineId, Objective,
-    OfficeAdditions, ProjectId, SessionId, SettingKey, Settings, TaskSource, TaskText, TempMark,
+    AgentCommand, ArchiveMark, DisplayName, EnvEntry, ExitResult, FinishedTempId, MachineId,
+    Objective, OfficeAdditions, ProjectId, SessionId, SettingKey, Settings, TaskSource, TaskText,
+    TempMark,
 };
 use agent_infrastructure::persistence::{
     AdditionsRepository, AgentRepository, FinishedTempRepository, MachineRepository,
     PersistenceError, ProjectRepository, SCRIPTS, SessionProcessRepository, SessionRepository,
     SettingsRepository, SharedConnection,
 };
-use kernel::{Actor, AgentId, Timestamp};
+use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -349,6 +350,75 @@ fn agent_and_project_names_are_unique_ignoring_case() {
     assert!(
         matches!(project_error, PersistenceError::Duplicate { .. }),
         "{project_error}"
+    );
+}
+
+/// Marks the agent archived as the hierarchy module writes it, through a
+/// second connection to the same file.
+fn archive_in_database(database: &Path, agent_id: AgentId, set_id: ArchiveSetId) {
+    Connection::open(database)
+        .expect("open database")
+        .execute(
+            "UPDATE agent_agents SET archived_at = 42, archived_by = 'user', \
+             archive_set_id = ?2 WHERE id = ?1",
+            rusqlite::params![agent_id.to_string(), set_id.to_string()],
+        )
+        .expect("archive marks");
+}
+
+#[test]
+fn an_archived_agent_reads_back_with_its_mark_and_an_active_one_without() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let office = open_office(&database);
+    let archived = agent_named(&office, "Ana", None);
+    let active = agent_named(&office, "Bo", None);
+    office.agents.insert(&archived).expect("archived agent");
+    office.agents.insert(&active).expect("active agent");
+    let set_id = ArchiveSetId::generate();
+
+    archive_in_database(&database, archived.id, set_id);
+
+    let found = office
+        .agents
+        .find(archived.id)
+        .expect("find")
+        .expect("agent");
+    assert_eq!(
+        found.archive,
+        Some(ArchiveMark {
+            at: Timestamp::from_unix_millis(42),
+            by: Actor::User,
+            set_id,
+        })
+    );
+    assert!(found.is_archived());
+    let listed = office.agents.list().expect("list");
+    assert_eq!(listed.len(), 2, "the list keeps every row with its mark");
+    assert!(
+        listed
+            .iter()
+            .any(|agent| agent.id == active.id && !agent.is_archived())
+    );
+}
+
+#[test]
+fn an_archived_agent_keeps_its_name_taken() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let office = open_office(&database);
+    let archived = agent_named(&office, "Ana", None);
+    office.agents.insert(&archived).expect("agent");
+    archive_in_database(&database, archived.id, ArchiveSetId::generate());
+
+    let error = office
+        .agents
+        .insert(&agent_named(&office, "ANA", None))
+        .expect_err("the name is taken");
+
+    assert!(
+        matches!(error, PersistenceError::Duplicate { .. }),
+        "{error}"
     );
 }
 
@@ -1697,6 +1767,16 @@ fn a_session_origin_survives_a_reopen() {
     );
 }
 
+/// The definition columns script and every script after it, so the open that
+/// follows finds the database at the current version.
+fn run_scripts_from_definition_columns(connection: &Connection) {
+    for script in &SCRIPTS[12..] {
+        connection
+            .execute_batch(script)
+            .expect("definition migration");
+    }
+}
+
 #[test]
 fn rows_of_every_kind_from_before_the_definition_columns_keep_their_values() {
     let folder = tempfile::tempdir().expect("folder");
@@ -1768,9 +1848,7 @@ fn rows_of_every_kind_from_before_the_definition_columns_keep_their_values() {
             [session.to_string(), plain.to_string()],
         )
         .expect("session");
-    for script in &SCRIPTS[12..] {
-        connection.execute_batch(script).expect("migrate");
-    }
+    run_scripts_from_definition_columns(&connection);
     drop(connection);
 
     let office = open_office(&database);

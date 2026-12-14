@@ -29,6 +29,8 @@
      * whose tree lags behind it. */
     hasDescendantsOnServer: () => Promise<boolean>;
     onasksubtreedelete: () => void;
+    /** Opens the archive question of this agent (0044/FR-001). */
+    onarchive: () => void;
   }
 
   let {
@@ -39,6 +41,7 @@
     asksDeleteElsewhere,
     hasDescendantsOnServer,
     onasksubtreedelete,
+    onarchive,
   }: Props = $props();
 
   const office = $derived(store.office.snapshot);
@@ -98,6 +101,7 @@
       void controller.continueSession(agent.id, sessionId)}
     {asksDeleteElsewhere}
     ondelete={() => void deleteAgent()}
+    {onarchive}
     onsavetask={(text) => controller.saveTask(agent.id, text)}
     onsaveastemplate={() => (isSavingTemplate = true)}
     onretry={controller.retryDetails}
