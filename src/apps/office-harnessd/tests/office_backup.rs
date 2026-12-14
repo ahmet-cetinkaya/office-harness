@@ -1268,6 +1268,60 @@ async fn the_golden_fixture_of_version_one_previews_and_imports() {
     office.serving.stop().await;
 }
 
+/// 0044/FR-002 after an import: an archived agent keeps its hold, and the
+/// `hold.changed` that the import sends leaves it out of the list of agents
+/// on hold, as every other `hold.changed` does.
+#[tokio::test]
+async fn an_imported_archived_agent_keeps_its_hold_and_the_hold_event_leaves_it_out() {
+    let source = Office::open().await;
+    let mut client = source.client().await;
+    let (_ceo, team_agents, _team) = office_with_team(&mut client, &source).await;
+    ok(&mut client, "hold.set", json!({"agent_id": team_agents[0]})).await;
+    let archived = client.archive(&team_agents[0]).await;
+    assert_eq!(archived["ok"], true, "{archived}");
+    let (text, _) = export_text(&mut client).await;
+    let target = Office::open().await;
+    let mut watcher = target.client().await;
+    let mut other = target.client().await;
+
+    import_text(&mut other, text.as_bytes()).await;
+
+    let event = watcher.next_event("hold.changed").await;
+    let archived_ids: Vec<Value> = ok(&mut other, "agent.list_archived", json!({}))
+        .await
+        .as_array()
+        .expect("archived agents")
+        .iter()
+        .map(|agent| agent["id"].clone())
+        .collect();
+    assert_eq!(archived_ids.len(), AGENTS_PER_TEAM);
+    let held = event["agents"].as_array().expect("agent holds");
+    assert!(
+        held.iter()
+            .all(|hold| !archived_ids.contains(&hold["agent_id"])),
+        "{event}"
+    );
+    let stored_scopes: Vec<Value> = database(&target)
+        .prepare("SELECT scope FROM hierarchy_holds")
+        .expect("prepare")
+        .query_map([], |row| row.get::<_, String>(0))
+        .expect("query")
+        .map(|scope| Value::String(scope.expect("scope")))
+        .collect();
+    assert!(
+        !stored_scopes.is_empty(),
+        "the archived agents keep their holds"
+    );
+    assert!(
+        stored_scopes
+            .iter()
+            .all(|scope| archived_ids.contains(scope)),
+        "{stored_scopes:?}"
+    );
+    source.serving.stop().await;
+    target.serving.stop().await;
+}
+
 /// The archive of each agent by name: its time, its actor, and its set.
 async fn archives_by_name(client: &mut Client) -> BTreeMap<String, (i64, String, String)> {
     ok(client, "agent.list_archived", json!({}))

@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use agent_application::common::interfaces::AgentStore;
 use audit_presentation::action_recorded_event;
 use backup_presentation::{OfficeBackupHandlers, handles};
 use hierarchy_application::HoldService;
@@ -13,7 +14,7 @@ use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Event, Request, Response};
 
 use super::event_hub::EventHub;
-use super::hold_requests::hold_changed_event;
+use super::hold_requests::{hold_changed_event, without_archived};
 use super::idle_sleep_run::IdleSetting;
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{IdleTimeSink, OfficeChange, OfficeChangePublisher};
@@ -73,6 +74,7 @@ impl OfficeBackupGateway {
 pub struct OfficeEventPublisher {
     events: EventHub,
     holds: Arc<HoldService>,
+    agents: Arc<dyn AgentStore>,
     templates: Arc<dyn TemplateStore>,
     alerts: StorageAlerts,
 }
@@ -82,15 +84,26 @@ impl OfficeEventPublisher {
     pub fn new(
         events: EventHub,
         holds: Arc<HoldService>,
+        agents: Arc<dyn AgentStore>,
         templates: Arc<dyn TemplateStore>,
         alerts: StorageAlerts,
     ) -> Self {
         Self {
             events,
             holds,
+            agents,
             templates,
             alerts,
         }
+    }
+
+    /// The holds of the active agents: an imported archived agent keeps its
+    /// hold, but the list of agents on hold does not show it (0044/FR-002).
+    /// A failed read of the agents leaves the view whole, as every other
+    /// `hold.changed` does.
+    fn hold_event(&self) -> Event {
+        let agents = self.agents.list().unwrap_or_default();
+        hold_changed_event(&without_archived(self.holds.list(), &agents))
     }
 
     fn template_event(&self) -> Option<Event> {
@@ -108,7 +121,7 @@ impl OfficeChangePublisher for OfficeEventPublisher {
     fn publish(&self, change: &OfficeChange) {
         let event = match change {
             OfficeChange::Hierarchy => Some(tree_event(CAUSE_OFFICE_IMPORTED)),
-            OfficeChange::Holds => Some(hold_changed_event(&self.holds.list())),
+            OfficeChange::Holds => Some(self.hold_event()),
             OfficeChange::Templates => self.template_event(),
             OfficeChange::ActionRecorded(entry) => Some(action_recorded_event(entry)),
             OfficeChange::OfficeReplaced => Some(Event::new(OFFICE_REPLACED_EVENT, Map::new())),
