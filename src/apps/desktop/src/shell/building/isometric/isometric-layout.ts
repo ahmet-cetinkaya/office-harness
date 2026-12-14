@@ -88,11 +88,11 @@ const WALL_THICKNESS = 6;
 const SLAB_HEIGHT = 20;
 /** The caption of a floor stands below its slab, on the view background. */
 const CAPTION_SPACE_PX = 21;
-const GLASS_HEIGHT = 46;
-const GLASS_THICKNESS = 2;
+export const GLASS_HEIGHT = 46;
+export const GLASS_THICKNESS = 2;
 const RAIL_SIZE = 3;
 /** The door of a lead room in the corner: an opening at the front of its side wall. */
-const DOOR_WIDTH = 90;
+export const DOOR_WIDTH = 90;
 const CARPET_THICKNESS = 1;
 
 export const DESK_SIZE = { width: 84, height: 24, depth: 40 } as const;

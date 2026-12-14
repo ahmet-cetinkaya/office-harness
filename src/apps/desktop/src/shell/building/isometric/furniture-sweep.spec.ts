@@ -24,10 +24,13 @@ import { isRoundKind } from "./furniture";
 import {
   boxCorners,
   characterBoxAt,
+  DOOR_WIDTH,
   floorViewAt,
   FOCUS_MARK_OFFSET_PX,
   FOCUS_MARK_WIDTH_PX,
   furnitureOf,
+  GLASS_HEIGHT,
+  GLASS_THICKNESS,
   isometricLayout,
   placementFrameOf,
   propObstaclesOf,
@@ -1393,5 +1396,370 @@ describe("the scene key with props (0064/D8, 0051/FR-007)", () => {
       needsYou: [waitingSince(leadIdOf(team), at)],
     });
     expect(keyOf(waiting(1_000))).toBe(keyOf(waiting(90_000)));
+  });
+});
+
+describe("the lead room (0064/T7, FR-004, US3)", () => {
+  const LEAD_DESK_TONES: readonly SceneTone[] = [
+    ...DESK_TONES,
+    "chair",
+    "shadow",
+  ];
+  const LEAD_PLACE_KINDS = [
+    "plate",
+    "mascot",
+    "needs-you-sign",
+    "selected-mark",
+    "sleep-sign",
+  ];
+  /** The search that matches the members of a team and not its lead. */
+  const MEMBERS_ONLY_SEARCH = "member";
+  const MIN_SIZE_WITH_MEMBERS = 2;
+
+  interface LeadRoomCase {
+    label: string;
+    layout: IsometricLayout;
+    withoutProps: IsometricLayout;
+    floor: IsometricFloor;
+  }
+
+  function leadRoomCasesOf(entries: readonly SweepEntry[]): LeadRoomCase[] {
+    return entries.flatMap(({ label, withProps, withoutProps }) =>
+      teamFloorsOf(withProps).map((floor) => ({
+        label,
+        layout: withProps,
+        withoutProps,
+        floor,
+      })),
+    );
+  }
+
+  const LEAD_ROOM_CASES = leadRoomCasesOf(GRID);
+
+  function carpetOf(layout: IsometricLayout, floor: IsometricFloor): SceneBox {
+    return floorBoxesOf(layout, floor).find(({ tone }) => tone === "carpet")!;
+  }
+
+  function leadPropsOf(floor: IsometricFloor) {
+    return floor.roomProps.filter(isLeadProp);
+  }
+
+  function leadDeskOf(floor: IsometricFloor) {
+    return floor.desks.find(({ desk }) => desk.tag === "lead");
+  }
+
+  function spanOnAxis(part: WorldBox, axis: "x" | "y" | "z") {
+    return {
+      from: part.center[axis] - part.size[axis] / 2,
+      to: part.center[axis] + part.size[axis] / 2,
+    };
+  }
+
+  /** Why a placed lead prop does not stand on the floor of the lead room, one text each. */
+  function standingProblemsOf(
+    layout: IsometricLayout,
+    floor: IsometricFloor,
+  ): string[] {
+    const carpet = carpetOf(layout, floor);
+    const slab = floorBoxesOf(layout, floor).find(
+      ({ tone }) => tone === "floor",
+    )!;
+    const floorTop = spanOnAxis(slab, "y").to;
+    const room = {
+      x: spanOnAxis(carpet, "x"),
+      z: spanOnAxis(carpet, "z"),
+    };
+    return leadPropsOf(floor).flatMap(({ kind, box }) => {
+      if (box === null) return [];
+      const name = `${floor.floor.id} ${kind}`;
+      const problems: string[] = [];
+      const bottom = spanOnAxis(box, "y").from;
+      if (Math.abs(bottom - floorTop) > PLACE_TOLERANCE) {
+        problems.push(`${name} does not stand on the floor`);
+      }
+      const x = spanOnAxis(box, "x");
+      const z = spanOnAxis(box, "z");
+      const isInside =
+        x.from >= room.x.from - GEOMETRY_TOLERANCE &&
+        x.to <= room.x.to - GLASS_THICKNESS + GEOMETRY_TOLERANCE &&
+        z.from >= room.z.from - GEOMETRY_TOLERANCE &&
+        z.to <= room.z.to + GEOMETRY_TOLERANCE;
+      if (!isInside) problems.push(`${name} is not inside the lead room`);
+      return problems;
+    });
+  }
+
+  /** The boxes of a lead room that a prop may not cross: the desk, the chair, the laptop, and the lead. */
+  function leadWorldPartsOf(
+    layout: IsometricLayout,
+    floor: IsometricFloor,
+  ): WorldBox[] {
+    const carpet = carpetOf(layout, floor);
+    const roomX = spanOnAxis(carpet, "x");
+    const roomZ = spanOnAxis(carpet, "z");
+    const footprints = footprintsOf(layout);
+    const parts = floorBoxesOf(layout, floor)
+      .filter((part) => !isPropPart(part, footprints))
+      .filter(
+        ({ tone, center }) =>
+          LEAD_DESK_TONES.includes(tone) &&
+          center.x > roomX.from &&
+          center.x < roomX.to &&
+          center.z < roomZ.to,
+      );
+    const lead = leadDeskOf(floor);
+    return lead === undefined ? parts : [...parts, characterBoxAt(lead.home)];
+  }
+
+  /** The opening in the glass side wall: its front part, up to the glass top (SPEC A13). */
+  function doorOpeningOf(
+    layout: IsometricLayout,
+    floor: IsometricFloor,
+  ): WorldBox {
+    const carpet = carpetOf(layout, floor);
+    const roomX = spanOnAxis(carpet, "x");
+    const roomZ = spanOnAxis(carpet, "z");
+    const floorTop = spanOnAxis(carpet, "y").from;
+    return {
+      center: {
+        x: roomX.to - GLASS_THICKNESS / 2,
+        y: floorTop + GLASS_HEIGHT / 2,
+        z: roomZ.to - DOOR_WIDTH / 2,
+      },
+      size: {
+        x: GLASS_THICKNESS,
+        y: GLASS_HEIGHT,
+        z: DOOR_WIDTH,
+      },
+    };
+  }
+
+  /** What the lead room shows on screen that a prop may not cover: the desk, the lead's places, the window, the floor sign. */
+  function leadScreenPlacesOf(
+    layout: IsometricLayout,
+    floor: IsometricFloor,
+  ): ScreenBox[] {
+    const roomX = spanOnAxis(carpetOf(layout, floor), "x");
+    const lead = leadDeskOf(floor);
+    const own = lead === undefined ? [] : [lead.artBox];
+    const places = floor.reservedPlaces.filter(
+      ({ kind, agentId }) =>
+        kind === "floor-sign" ||
+        (agentId !== null &&
+          agentId === lead?.desk.agentId &&
+          LEAD_PLACE_KINDS.includes(kind)),
+    );
+    const isInRoom = ({ center }: SceneBox) =>
+      center.x > roomX.from && center.x < roomX.to;
+    const isBackWallPiece = ({ center, size }: SceneBox) =>
+      center.z - size.z / 2 < GEOMETRY_TOLERANCE &&
+      size.z <= WALL_PIECE_MAX_DEPTH;
+    const footprints = footprintsOf(layout);
+    const parts = floorBoxesOf(layout, floor).filter(
+      (part) =>
+        (!isPropPart(part, footprints) &&
+          DESK_TONES.includes(part.tone) &&
+          isInRoom(part)) ||
+        (WALL_PIECE_TONES.includes(part.tone) &&
+          isInRoom(part) &&
+          isBackWallPiece(part)),
+    );
+    return [
+      ...own,
+      ...places.map(({ box }) => box),
+      ...parts.map((part) => screenOf(floor, part)),
+    ];
+  }
+
+  /** Why a placed lead prop crosses or covers a part of the lead room, one text each. */
+  function coverProblemsOf(
+    layout: IsometricLayout,
+    floor: IsometricFloor,
+  ): string[] {
+    const world = [
+      ...leadWorldPartsOf(layout, floor),
+      doorOpeningOf(layout, floor),
+    ];
+    const screen = [
+      ...leadScreenPlacesOf(layout, floor),
+      screenOf(floor, doorOpeningOf(layout, floor)),
+    ];
+    return leadPropsOf(floor).flatMap(({ kind, box }) => {
+      if (box === null) return [];
+      const name = `${floor.floor.id} ${kind}`;
+      const problems: string[] = [];
+      if (world.some((part) => worldBoxesOverlap(box, part))) {
+        problems.push(`${name} crosses a part of the lead room`);
+      }
+      const onScreen = screenOf(floor, box);
+      if (screen.some((place) => screenBoxesOverlap(onScreen, place))) {
+        problems.push(`${name} covers a place of the lead room on screen`);
+      }
+      return problems;
+    });
+  }
+
+  function visibleLeadPropCount(floor: IsometricFloor): number {
+    return leadPropsOf(floor).filter(({ isVisible }) => isVisible).length;
+  }
+
+  function failuresOf(
+    cases: readonly LeadRoomCase[],
+    check: (entry: LeadRoomCase) => string[],
+  ): string[] {
+    return cases.flatMap((entry) =>
+      check(entry).map((problem) => `${entry.label}: ${problem}`),
+    );
+  }
+
+  test("the sweep holds a lead room at every width and team size", () => {
+    expect(LEAD_ROOM_CASES).toHaveLength(
+      TEAM_SIZES.length * SWEEP_REGIONS.length,
+    );
+    expect(
+      LEAD_ROOM_CASES.every(({ floor }) => leadDeskOf(floor) !== undefined),
+    ).toBe(true);
+  });
+
+  test("each lead room holds a visible room prop that stands on its floor inside the room", () => {
+    const failures = failuresOf(LEAD_ROOM_CASES, ({ layout, floor }) => [
+      ...(visibleLeadPropCount(floor) === 0
+        ? [`${floor.floor.id} has no visible lead room prop`]
+        : []),
+      ...standingProblemsOf(layout, floor),
+    ]);
+    expect(summaryOf(failures)).toEqual(NO_FAILURES);
+  });
+
+  test("no lead room prop crosses or covers the desk, chair, laptop, lead, plate, window, floor sign, or door opening", () => {
+    const failures = failuresOf(LEAD_ROOM_CASES, ({ layout, floor }) =>
+      coverProblemsOf(layout, floor),
+    );
+    expect(summaryOf(failures)).toEqual(NO_FAILURES);
+  });
+
+  test("the lead room keeps its size with props shown", () => {
+    const failures = failuresOf(
+      LEAD_ROOM_CASES,
+      ({ layout, withoutProps, floor }) => {
+        const hiddenFloor = floorOfKind(withoutProps, "team");
+        const isSame = (tone: SceneTone) =>
+          JSON.stringify(
+            floorBoxesOf(layout, floor).filter((part) => part.tone === tone),
+          ) ===
+          JSON.stringify(
+            floorBoxesOf(withoutProps, hiddenFloor).filter(
+              (part) => part.tone === tone,
+            ),
+          );
+        const tones: SceneTone[] = ["carpet", "glass"];
+        return tones
+          .filter((tone) => !isSame(tone))
+          .map((tone) => `${floor.floor.id} changes its ${tone}`);
+      },
+    );
+    expect(summaryOf(failures)).toEqual(NO_FAILURES);
+  });
+
+  describe("the empty lead room, where the lead does not match the search", () => {
+    const EMPTY_ROOM_CASES = leadRoomCasesOf(
+      SWEEP_REGIONS.flatMap((region) =>
+        TEAM_SIZES.filter((size) => size >= MIN_SIZE_WITH_MEMBERS).map(
+          (size) => {
+            const seed: OfficeSeed = {
+              teams: [{ id: "alpha", size }],
+              search: MEMBERS_ONLY_SEARCH,
+            };
+            const width = buildingWidthOf(region);
+            return {
+              label: `team of ${size} at region ${region}`,
+              withProps: layoutOf(seed, width),
+              withoutProps: layoutOf(seed, width, false),
+            };
+          },
+        ),
+      ),
+    );
+
+    test("shows no lead desk", () => {
+      expect(EMPTY_ROOM_CASES.length).toBeGreaterThan(0);
+      expect(
+        EMPTY_ROOM_CASES.filter(({ floor }) => leadDeskOf(floor) !== undefined),
+      ).toEqual([]);
+    });
+
+    test("keeps its visible props, clear of what the room holds", () => {
+      const failures = failuresOf(EMPTY_ROOM_CASES, ({ layout, floor }) => [
+        ...(visibleLeadPropCount(floor) === 0
+          ? [`${floor.floor.id} has no visible lead room prop`]
+          : []),
+        ...standingProblemsOf(layout, floor),
+        ...coverProblemsOf(layout, floor),
+      ]);
+      expect(summaryOf(failures)).toEqual(NO_FAILURES);
+    });
+
+    test("keeps its size, its label, and its sign", () => {
+      const failures = failuresOf(
+        EMPTY_ROOM_CASES,
+        ({ layout, withoutProps, floor }) => {
+          const hiddenFloor = floorOfKind(withoutProps, "team");
+          const problems: string[] = [];
+          if (floor.floor.label !== hiddenFloor.floor.label) {
+            problems.push(`${floor.floor.id} changes its label`);
+          }
+          if (JSON.stringify(floor.sign) !== JSON.stringify(hiddenFloor.sign)) {
+            problems.push(`${floor.floor.id} changes its sign`);
+          }
+          if (
+            JSON.stringify(carpetOf(layout, floor)) !==
+            JSON.stringify(carpetOf(withoutProps, hiddenFloor))
+          ) {
+            problems.push(`${floor.floor.id} changes its size`);
+          }
+          return problems;
+        },
+      );
+      expect(summaryOf(failures)).toEqual(NO_FAILURES);
+    });
+  });
+
+  describe("a team with only a lead", () => {
+    const LEAD_ONLY_CASES = leadRoomCasesOf(
+      SWEEP_REGIONS.map((region) => {
+        const seed: OfficeSeed = { teams: [{ id: "alpha", size: 1 }] };
+        const width = buildingWidthOf(region);
+        return {
+          label: `region ${region}`,
+          withProps: layoutOf(seed, width),
+          withoutProps: layoutOf(seed, width, false),
+        };
+      }),
+    );
+
+    function notePlaceOf(floor: IsometricFloor): ScreenBox {
+      return floor.reservedPlaces.find(({ kind }) => kind === "floor-note")!
+        .box;
+    }
+
+    test("shows the note that says it has no members, and a visible lead room prop", () => {
+      expect(LEAD_ONLY_CASES).toHaveLength(SWEEP_REGIONS.length);
+      for (const { floor } of LEAD_ONLY_CASES) {
+        expect(floor.floor.note).toBe("no-members");
+        expect(visibleLeadPropCount(floor)).toBeGreaterThan(0);
+      }
+    });
+
+    test("keeps the place of the floor note clear of every room prop", () => {
+      const failures = failuresOf(LEAD_ONLY_CASES, ({ floor }) =>
+        furnitureOf(floor)
+          .filter(({ box }) => box !== null)
+          .filter(({ box }) =>
+            screenBoxesOverlap(screenOf(floor, box!), notePlaceOf(floor)),
+          )
+          .map(({ kind }) => `${floor.floor.id} ${kind} covers the floor note`),
+      );
+      expect(summaryOf(failures)).toEqual(NO_FAILURES);
+    });
   });
 });
