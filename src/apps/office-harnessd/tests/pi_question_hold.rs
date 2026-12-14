@@ -165,7 +165,7 @@ impl PiOffice {
 
 fn trust_question(script: PiScript, signal: &Path) -> PiScript {
     script
-        .asking_trust_after_ms(QUESTION_DELAY_MS)
+        .asking_after_ms(QUESTION_DELAY_MS)
         .closing_the_question_when(signal)
 }
 

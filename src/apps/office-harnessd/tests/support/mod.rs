@@ -10,6 +10,7 @@ pub mod git_repository;
 pub mod guard;
 pub mod hook_client;
 pub mod kept_lab;
+pub mod lead;
 pub mod office_client;
 pub mod running_office;
 pub mod scratch_office;

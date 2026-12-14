@@ -566,8 +566,14 @@ const PI_STORE_LINES: &str = concat!(
     "d=\"$agent/sessions/--$encoded--\"; mkdir -p \"$d\"\n",
     "file=\"$d/$(date -u +%Y-%m-%dT%H-%M-%S-000Z)_$id.jsonl\"\n",
     "printf '{\"type\":\"session\",\"version\":3,\"id\":\"%s\",\"cwd\":\"%s\"}\\n' \"$id\" \"$PWD\" > \"$file\"\n",
-    "if [ -n \"$name\" ]; then printf '{\"type\":\"session_info\",\"name\":\"%s\"}\\n' \"$name\" >> \"$file\"; fi\n",
+    "escaped=$(printf '%s' \"$name\" | sed 's/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g')\n",
+    "if [ -n \"$name\" ]; then printf '{\"type\":\"session_info\",\"name\":\"%s\"}\\n' \"$escaped\" >> \"$file\"; fi\n",
 );
+
+/// How long the fake `pi` stays in a state that `reporting_every_turn`
+/// gave it, in seconds.
+#[cfg(unix)]
+const TURN_REPORT_PAUSE: &str = "0.4";
 
 /// The scripted behavior of a fake `pi` (`FakeClis::add_pi_cli`). Each knob
 /// shapes what the fake prints at its pseudo terminal; the session file is
@@ -597,6 +603,53 @@ pub struct PiScript {
     pub trust_reports_blocked: bool,
     pub question_answered_when: Option<std::path::PathBuf>,
     pub custom_dialog_after_ms: Option<u32>,
+    pub question: PiQuestion,
+    pub false_reports_after_question: u32,
+    pub turn_reports: Vec<String>,
+    pub environment_folder: Option<std::path::PathBuf>,
+}
+
+/// The question that `asking_after_ms` draws, with the title, the
+/// choices, and the key hint of the screens that Pi 1.10.0 showed (T1 (f)),
+/// and the kind of blocked report that Pi sends with it.
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PiQuestion {
+    /// The project trust question.
+    Trust,
+    /// The first-time setup question.
+    FirstTimeSetup,
+    /// A select dialog of an extension.
+    ExtensionSelect,
+}
+
+#[cfg(unix)]
+impl PiQuestion {
+    fn blocked_report(self) -> &'static str {
+        match self {
+            Self::Trust | Self::FirstTimeSetup => "blocked:kind=permission",
+            Self::ExtensionSelect => "blocked:kind=question",
+        }
+    }
+
+    fn screen(self) -> &'static str {
+        match self {
+            Self::Trust => concat!(
+                "Trust project folder?\\r\\n  1. Yes, trust this folder\\r\\n",
+                "  2. No, do not trust it\\r\\n"
+            ),
+            Self::FirstTimeSetup => concat!(
+                "Welcome to pi, the minimal coding agent.\\r\\n",
+                "Opt-in to anonymous usage data sharing?\\r\\n",
+                "\u{2192} Share anonymous usage data\\r\\n  Don'\\''t share\\r\\n",
+                "\u{2191}\u{2193} navigate  enter finish  escape/ctrl+c skip setup\\r\\n"
+            ),
+            Self::ExtensionSelect => concat!(
+                "Pick a flavor\\r\\n\u{2192} Vanilla\\r\\n  Chocolate\\r\\n  Mint\\r\\n",
+                "\u{2191}\u{2193} navigate  enter select  escape/ctrl+c cancel\\r\\n"
+            ),
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -610,6 +663,10 @@ impl Default for PiScript {
             trust_reports_blocked: true,
             question_answered_when: None,
             custom_dialog_after_ms: None,
+            question: PiQuestion::Trust,
+            false_reports_after_question: 0,
+            turn_reports: Vec::new(),
+            environment_folder: None,
         }
     }
 }
@@ -635,7 +692,7 @@ impl PiScript {
     }
 
     #[must_use]
-    pub fn asking_trust_after_ms(mut self, delay_ms: u32) -> Self {
+    pub fn asking_after_ms(mut self, delay_ms: u32) -> Self {
         self.trust_question_after_ms = Some(delay_ms);
         self
     }
@@ -646,6 +703,38 @@ impl PiScript {
     #[must_use]
     pub fn asking_custom_dialog_after_ms(mut self, delay_ms: u32) -> Self {
         self.custom_dialog_after_ms = Some(delay_ms);
+        self
+    }
+
+    /// Draws `question` instead of the trust question, with the blocked
+    /// report of its kind.
+    #[must_use]
+    pub fn asking(mut self, question: PiQuestion) -> Self {
+        self.question = question;
+        self
+    }
+
+    /// Each start writes its environment to `environment-<pid>` in `folder`.
+    #[must_use]
+    pub fn recording_its_environment_in(mut self, folder: &Path) -> Self {
+        self.environment_folder = Some(folder.to_path_buf());
+        self
+    }
+
+    /// While the question shows, the fake reports `idle` and `done`, `count`
+    /// reports in all, as a tool of the person that prints false reports
+    /// does.
+    #[must_use]
+    pub fn reporting_false_idle_while_asking(mut self, count: u32) -> Self {
+        self.false_reports_after_question = count;
+        self
+    }
+
+    /// Each submitted input, the first one included, gets `states` as
+    /// reports, a pause after each so that a test sees every state.
+    #[must_use]
+    pub fn reporting_every_turn(mut self, states: &[&str]) -> Self {
+        self.turn_reports = states.iter().map(|state| (*state).to_owned()).collect();
         self
     }
 
@@ -664,23 +753,50 @@ impl PiScript {
         } else {
             ""
         };
-        format!("{paste}{}", report_lines(&self.startup_reports))
+        let environment = self
+            .environment_folder
+            .as_ref()
+            .map_or_else(String::new, |folder| {
+                format!("env > \"{}/environment-$$\"\n", folder.display())
+            });
+        format!(
+            "{environment}{paste}{}",
+            report_lines(&self.startup_reports)
+        )
     }
 
     /// The shell lines that run after the session was stored.
     fn submit_lines(&self) -> String {
-        report_lines(&self.submit_reports)
+        let first = report_lines(&self.submit_reports);
+        if self.turn_reports.is_empty() {
+            return first;
+        }
+        let paced = self
+            .turn_reports
+            .iter()
+            .fold(String::new(), |mut lines, state| {
+                use std::fmt::Write as _;
+                let _ = writeln!(
+                    lines,
+                    "{}sleep {TURN_REPORT_PAUSE}",
+                    report_lines(std::slice::from_ref(state))
+                );
+                lines
+            });
+        format!(
+            "{first}turns=0\nwhile true; do\nuntil [ \"$(tr -cd '\\r' < \"$typed\" | wc -c)\" -gt \"$turns\" ]; do sleep 0.05; done\nturns=$((turns+1))\n{paced}done\n"
+        )
     }
 
     /// The shell lines that draw the trust question in the background, after
     /// the first output.
-    fn trust_question_lines(&self) -> String {
+    fn question_lines(&self) -> String {
         let custom = self.custom_dialog_lines();
         let Some(delay_ms) = self.trust_question_after_ms else {
             return custom;
         };
         let blocked = if self.trust_reports_blocked {
-            report_lines(&["blocked:kind=permission".to_owned()])
+            report_lines(&[self.question.blocked_report().to_owned()])
         } else {
             String::new()
         };
@@ -694,10 +810,16 @@ impl PiScript {
                     report_lines(&["idle".to_owned()])
                 )
             });
+        let false_reports = report_lines(
+            &(0..self.false_reports_after_question)
+                .map(|number| if number % 2 == 0 { "idle" } else { "done" }.to_owned())
+                .collect::<Vec<_>>(),
+        );
         format!(
-            "( sleep {}.{:03}; {blocked}printf 'Trust project folder?\\r\\n  1. Yes, trust this folder\\r\\n  2. No, do not trust it\\r\\n'; {closing} ) &\n",
+            "( sleep {}.{:03}; {blocked}printf '{}'; {false_reports}{closing} ) &\n",
             delay_ms / 1000,
-            delay_ms % 1000
+            delay_ms % 1000,
+            self.question.screen()
         ) + &custom
     }
 
@@ -751,7 +873,7 @@ pub fn session_store_body_scripted(shape: CliShape, records: &Path, script: &PiS
     let (start, trust, submit) = if shape == CliShape::Pi {
         (
             script.start_lines(),
-            script.trust_question_lines(),
+            script.question_lines(),
             script.submit_lines(),
         )
     } else {
