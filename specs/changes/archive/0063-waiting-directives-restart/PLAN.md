@@ -1,6 +1,6 @@
 ---
-status: draft
-spec: specs/changes/0063-waiting-directives-restart/SPEC.md
+status: completed
+spec: specs/changes/archive/0063-waiting-directives-restart/SPEC.md
 commits: per-task
 approved_by:
 approved_at:

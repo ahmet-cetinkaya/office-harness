@@ -1,5 +1,5 @@
 ---
-status: approved
+status: shipped
 shape: full
 capability: agent-hierarchy
 supersedes: 0012/FR-005, 0025/FR-011
