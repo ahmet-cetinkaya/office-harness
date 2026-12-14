@@ -1,9 +1,9 @@
 ---
-status: draft
+status: approved
 spec: specs/changes/0061-office-backup-restore/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya (on the owner's behalf; the plan passed an independent review at 49c0052 on 2026-12-13; the owner may overturn it)
+approved_at: 2026-12-13
 ---
 
 # Plan: Office backup and restore (0061)
