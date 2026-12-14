@@ -141,6 +141,8 @@ The prop base lies on the desk top. Height is the height at which the prop box s
 
 Both sides of the laptop have room for every kind, so there is no early stop (OD-5). Only the desk lamp cap goes down, from 22 to 14. Do not place props behind the laptop (under 6 units) or in front of it (no room).
 
+At T11 each desk prop stands at the outer end of its side of the laptop and at the front edge of the desk top, 1 unit from each edge, so it is as far as it can be from the laptop and as low on screen as it can be, below the mascot. The props reuse the tones the design page names, so no tone is added. One difference from D5: the leaves of the small plant are three narrow boxes, not round shapes; at desk size they read as leaves (stills `design/t11-desk-props-light.png` and `design/t11-desk-props-dark.png`). With 100 agents the layout build with every prop shown costs about 0.55 to 0.67 ms more than with props hidden (a rough local run; T13 measures it for OD-17).
+
 ## R5: measured again after the owner's answers (2026-12-13)
 
 The owner answered the questions of the mockup page at the late stop of T5: a room prop may stand where the focus mark of a desk can show, the lead room gets a second place, and the wall board shows by the free width of the back wall (SPEC, Clarifications). Measured on the T5 placement code with placeholder boxes, in a throwaway copy, seed `0064-sc002`. Widths are building widths.

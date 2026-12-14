@@ -21,10 +21,17 @@ import {
   type TeamSeed,
 } from "./furniture-fixtures";
 import { isRoundKind } from "./furniture";
-import { ROOM_FOOTPRINTS, type RoomKind } from "./furniture-kinds";
+import {
+  DESK_FOOTPRINTS,
+  DESK_KINDS,
+  ROOM_FOOTPRINTS,
+  type RoomKind,
+} from "./furniture-kinds";
 import {
   boxCorners,
   characterBoxAt,
+  deskBoxAt,
+  DESK_SIZE,
   DOOR_WIDTH,
   floorViewAt,
   FOCUS_MARK_OFFSET_PX,
@@ -197,9 +204,33 @@ function footprintsOf(layout: IsometricLayout): WorldBox[] {
   return layout.floors.flatMap(placedBoxesOf);
 }
 
-/** The boxes of a layout that are no part of a room prop or a wall board. */
+/** The laptop is 30 wide in the middle of a desk, and a desk prop stands on either side of it. */
+const LAPTOP_WIDTH = 30;
+/** From a character's base to the front of its desk: the desk depth, the gap, and the character's half depth. */
+const CHARACTER_TO_DESK_FRONT = DESK_SIZE.depth + 2 + 1;
+const TALLEST_DESK_PROP = Math.max(
+  ...DESK_KINDS.map((kind) => DESK_FOOTPRINTS[kind].height),
+);
+
+/** The two places on a desk top beside the laptop, where the desk props of the desks of a layout stand. */
+function deskPropFootprintsOf(layout: IsometricLayout): WorldBox[] {
+  const sideWidth = (DESK_SIZE.width - LAPTOP_WIDTH) / 2;
+  return layout.desks.flatMap(({ home }) => {
+    const desk = deskBoxAt(home.x, home.y, home.z + CHARACTER_TO_DESK_FRONT);
+    return [-1, 1].map((side) => ({
+      center: {
+        x: desk.center.x + (side * (LAPTOP_WIDTH + sideWidth)) / 2,
+        y: desk.center.y + desk.size.y / 2 + TALLEST_DESK_PROP / 2,
+        z: desk.center.z,
+      },
+      size: { x: sideWidth, y: TALLEST_DESK_PROP, z: desk.size.z },
+    }));
+  });
+}
+
+/** The boxes of a layout that are no part of a room prop, a wall board, or a desk prop. */
 function boxesWithoutPropParts(layout: IsometricLayout): SceneBox[] {
-  const footprints = footprintsOf(layout);
+  const footprints = [...footprintsOf(layout), ...deskPropFootprintsOf(layout)];
   return layout.boxes.filter((part) => !isPropPart(part, footprints));
 }
 

@@ -31,9 +31,9 @@ export type PropBuilder = (kind: RoomKind, place: WorldBox) => PropParts | null;
 const MARK_DEPTH = 0.5;
 
 /** Where a form's origin lies in the world: its footprint's centre, at the footprint's bottom. */
-type Origin = WorldPoint;
+export type Origin = WorldPoint;
 
-function solid(
+export function solid(
   origin: Origin,
   tone: SceneTone,
   [left, front, width, depth]: readonly [number, number, number, number],
@@ -51,7 +51,7 @@ function solid(
 }
 
 /** A mark on the face at depth `z`: `left` and `bottom` are its corner. */
-function mark(
+export function mark(
   origin: Origin,
   tone: SceneTone,
   [left, bottom, width, height]: readonly [number, number, number, number],
@@ -60,7 +60,7 @@ function mark(
   return solid(origin, tone, [left, z, width, MARK_DEPTH], [bottom, height]);
 }
 
-function roundPart(
+export function roundPart(
   origin: Origin,
   kind: RoundPropKind,
   bottom: number,

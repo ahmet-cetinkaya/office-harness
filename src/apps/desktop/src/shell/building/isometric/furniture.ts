@@ -116,6 +116,15 @@ const JUG_RADIUS = 8;
 const JUG_HEIGHT = 18;
 const JUG_TOP_SHARE = 0.9;
 const HEXAGON_SIDES = 6;
+const CUP_RADIUS = 4.1;
+const CUP_HEIGHT = 8.4;
+const CUP_TOP_SHARE = 1.2;
+const DESK_SHADE_RADIUS = 6.5;
+const DESK_SHADE_HEIGHT = 5;
+const DESK_SHADE_TOP_SHARE = 0.6;
+const POT_RADIUS = 4.5;
+const POT_HEIGHT = 5;
+const POT_TOP_SHARE = 1.3;
 /*
  * A vertex of a three.js cylinder lies at (r sin t, r cos t), and the design
  * copy puts its first vertex on +x. A hexagon needs a start of a sixth of a
@@ -131,6 +140,9 @@ export const ROUND_PROP_TONES: Record<RoundPropKind, SceneTone> = {
   "lamp-base": "laptop",
   "lamp-shade": "paper",
   "water-jug": "glass",
+  "cup-body": "paper",
+  "desk-lamp-shade": "laptop",
+  "plant-pot": "pot",
 };
 
 /** A closed cylinder or frustum standing on y = 0, with its sides in the design copy's places. */
@@ -174,6 +186,30 @@ const ROUND_PARTS: Record<RoundPropKind, () => BufferGeometry> = {
       JUG_RADIUS * JUG_TOP_SHARE,
       JUG_RADIUS,
       JUG_HEIGHT,
+      HEXAGON_SIDES,
+      HEXAGON_START,
+    ),
+  "cup-body": () =>
+    roundPart(
+      CUP_RADIUS * CUP_TOP_SHARE,
+      CUP_RADIUS,
+      CUP_HEIGHT,
+      HEXAGON_SIDES,
+      HEXAGON_START,
+    ),
+  "desk-lamp-shade": () =>
+    roundPart(
+      DESK_SHADE_RADIUS * DESK_SHADE_TOP_SHARE,
+      DESK_SHADE_RADIUS,
+      DESK_SHADE_HEIGHT,
+      HEXAGON_SIDES,
+      HEXAGON_START,
+    ),
+  "plant-pot": () =>
+    roundPart(
+      POT_RADIUS * POT_TOP_SHARE,
+      POT_RADIUS,
+      POT_HEIGHT,
       HEXAGON_SIDES,
       HEXAGON_START,
     ),

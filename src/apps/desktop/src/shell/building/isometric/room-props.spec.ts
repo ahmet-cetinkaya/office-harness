@@ -42,6 +42,9 @@ const STANDING_KINDS = ROOM_KINDS.filter(
   (kind) => ROOM_FOOTPRINTS[kind].mounting === "standing",
 );
 const ROUND_KINDS = ["lamp-base", "lamp-shade", "water-jug"] as const;
+/** The round parts that only desk props use (0064/T11). */
+const DESK_ROUND_KINDS = ["cup-body", "desk-lamp-shade", "plant-pot"] as const;
+const ALL_ROUND_KINDS = [...ROUND_KINDS, ...DESK_ROUND_KINDS];
 
 function placeOf(kind: RoomKind): WorldBox {
   const { width, height, depth } = ROOM_FOOTPRINTS[kind];
@@ -150,7 +153,7 @@ describe("buildProp (0064/D5)", () => {
   });
 
   test("a round part is a closed solid: each edge of its geometry joins two triangles", () => {
-    for (const kind of ROUND_KINDS) {
+    for (const kind of ALL_ROUND_KINDS) {
       const geometry = propGeometry(kind);
       for (const count of edgeUseCounts(geometry).values()) {
         expect(count).toBe(2);
@@ -256,8 +259,10 @@ describe("propPartsOf (0051/FR-008, 0064/D5)", () => {
 describe("the round parts of the room props", () => {
   test("the tint map covers exactly the new round kinds, each with a scene tone", () => {
     const colors = sceneColorsOf({ getPropertyValue: () => "#ffffff" });
-    expect(Object.keys(ROUND_PROP_TONES).sort()).toEqual([...ROUND_KINDS]);
-    for (const kind of ROUND_KINDS) {
+    expect(Object.keys(ROUND_PROP_TONES).sort()).toEqual(
+      [...ALL_ROUND_KINDS].sort(),
+    );
+    for (const kind of ALL_ROUND_KINDS) {
       expect(isRoundKind(kind)).toBe(true);
       expect(colors).toHaveProperty(ROUND_PROP_TONES[kind]);
     }
@@ -271,7 +276,7 @@ describe("the round parts of the room props", () => {
       dark: sceneColorsOf({ getPropertyValue: () => "#102030" }),
     };
     const INSTANCES = 3;
-    for (const kind of ROUND_KINDS) {
+    for (const kind of ALL_ROUND_KINDS) {
       const mesh = new InstancedMesh(
         propGeometry(kind),
         new MeshBasicMaterial(),

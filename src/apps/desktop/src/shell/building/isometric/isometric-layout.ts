@@ -29,6 +29,7 @@ import {
 } from "./character-atlas";
 import { arrangementOf } from "./arrangement";
 import { chairAt, deskFurniture } from "./desk-furniture";
+import { deskPropPartsOf, deskPropSetOf, type DeskProp } from "./desk-props";
 import { furnitureFor, endFurnishingBuild } from "./furnishing-cache";
 import {
   placeRoomProps,
@@ -892,12 +893,19 @@ function laptopOf(desk: Desk | null): LaptopState | null {
  */
 const LARGEST_LAPTOP: LaptopState = "lit";
 
+/** The boxes and the round shapes of one desk, its props included. */
+interface DeskParts {
+  boxes: SceneBox[];
+  shapes: ScenePropPlacement[];
+}
+
 function deskBoxes(
   x: number,
   floorY: number,
   deskFront: number,
   laptop: LaptopState | null,
-): SceneBox[] {
+  props: readonly DeskProp[],
+): DeskParts {
   const deskBox = deskBoxAt(x, floorY, deskFront);
   const shadowWidth = DESK_SIZE.width + 2 * SHADOW_OVERHANG;
   const shadowDepth = DESK_SIZE.depth + 2 * SHADOW_OVERHANG;
@@ -911,11 +919,20 @@ function deskBoxes(
     size: { x: shadowWidth, y: SHADOW_THICKNESS, z: shadowDepth },
   };
   const home = homeAt(x, floorY, deskFront);
-  return [
-    shadow,
-    ...deskFurniture(deskBox, laptop),
-    ...chairAt({ ...home, z: home.z - CHARACTER_SIZE.depth / 2 }),
-  ];
+  const propParts = deskPropPartsOf(props, deskBox);
+  return {
+    boxes: [
+      shadow,
+      ...deskFurniture(deskBox, laptop, propParts.boxes),
+      ...chairAt({ ...home, z: home.z - CHARACTER_SIZE.depth / 2 }),
+    ],
+    shapes: propParts.shapes,
+  };
+}
+
+/** The props of the desk of an agent; an empty desk shows none (0064/OD-10). */
+function deskPropsOf(desk: Desk | null, hasProps: boolean): DeskProp[] {
+  return desk === null || !hasProps ? [] : [...deskPropSetOf(desk.agentId)];
 }
 
 /** The space of the member desks, from the back of their characters to their front row. */
@@ -1434,12 +1451,30 @@ function placeFloor(
 
   const occupancy: string[] = [];
   const placementDeskBoxes: SceneBox[] = [];
+  const deskShapes: ScenePropPlacement[] = [];
   const placeDesk = (desk: Desk | null, x: number, row: number) => {
     occupancy.push(desk === null ? EMPTY_DESK_KEY : OCCUPIED_DESK_KEY);
     const deskFront = deskFrontOf(row);
-    boxes.push(...deskBoxes(x, floorY, deskFront, laptopOf(desk)));
+    // The desk props stay out of the cached part: they come from the agent id,
+    // which the key of the room props does not hold, and room props are
+    // placed against desks without props (0064/D8).
+    const drawn = deskBoxes(
+      x,
+      floorY,
+      deskFront,
+      laptopOf(desk),
+      deskPropsOf(desk, hasProps),
+    );
+    boxes.push(...drawn.boxes);
+    deskShapes.push(...drawn.shapes);
     placementDeskBoxes.push(
-      ...deskBoxes(x, floorY, deskFront, desk === null ? null : LARGEST_LAPTOP),
+      ...deskBoxes(
+        x,
+        floorY,
+        deskFront,
+        desk === null ? null : LARGEST_LAPTOP,
+        [],
+      ).boxes,
     );
     if (desk === null) return;
     desks.push({
@@ -1511,7 +1546,7 @@ function placeFloor(
   return {
     floor: placedFloor,
     boxes: furnished.boxes,
-    props: furnished.props,
+    props: [...furnished.props, ...deskShapes],
     rows: keyRowsOf(plan, floor.lead?.agentId ?? null),
   };
 }
