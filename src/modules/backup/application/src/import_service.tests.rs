@@ -74,7 +74,6 @@ impl OfficeWriter for FakeWriter {
         Ok(WriteOutcome {
             counts: Counts::of(document),
             schedule_off_reasons: Vec::new(),
-            archive_dropped_agents: Vec::new(),
             holds_in_force: true,
         })
     }

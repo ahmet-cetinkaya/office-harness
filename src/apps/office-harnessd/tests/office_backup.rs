@@ -13,7 +13,7 @@
 
 mod support;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -24,6 +24,7 @@ use base64::engine::general_purpose::STANDARD;
 use office_harnessd::bridges::backup_rules::coverage::{Coverage, TABLES, TableCoverage};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use support::archive_office::{AGENTS_PER_TEAM, ids_of, office_with_team, restore};
 use support::backup_transfer::{
     actions, confirm, export_text, import_text, not_holding, ok, preview, preview_answer, reason_of,
 };
@@ -209,8 +210,8 @@ const CHANGED_ON_THE_WAY: [(&str, &str); 4] = [
 ];
 
 /// Values for the carried columns that the seeded office leaves empty: a once
-/// schedule, an agent-made schedule, and a new-temp schedule with its own
-/// worktree.
+/// schedule, an agent-made schedule, a new-temp schedule with its own
+/// worktree, and a member archived alone (0044).
 fn fill_every_carried_column(connection: &Connection) {
     let agent_id = |name: &str| -> String {
         connection
@@ -241,6 +242,13 @@ fn fill_every_carried_column(connection: &Connection) {
             [],
         )
         .expect("own worktree of a new temp");
+    connection
+        .execute(
+            "UPDATE agent_agents SET archived_at = 1700000300000, archived_by = 'user', \
+             archive_set_id = ?1, status = 'stopped' WHERE name = 'Beta-member-5'",
+            [kernel::ArchiveSetId::generate().as_uuid_text()],
+        )
+        .expect("archived member");
 }
 
 /// Plan D13: every column that the manifest marks carried holds a value
@@ -525,8 +533,8 @@ async fn create_card(client: &mut Client, key: &str, note: &str, extra: Value) -
 /// projects, 2 teams, 4 templates, 5 schedules, 30 cards, 2 tasks with 6 task
 /// sessions, 3 secrets, 4 changed settings, 5 environment values, 3 secret
 /// placeholders, a hold of the person and a hold of the office. Own worktrees
-/// and archived agents are not seeded: the first needs a git repository and
-/// the second is not on this branch (0044).
+/// are not seeded: they need a git repository. The archive of a lead with its
+/// team has its own round trip test.
 async fn seeded_office() -> Office {
     let office = Office::open().await;
     let mut client = office.client().await;
@@ -1249,7 +1257,107 @@ async fn the_golden_fixture_of_version_one_previews_and_imports() {
             .all(|agent| agent["worktree"].is_null() && agent["status"] == "stopped"),
         "an own worktree or a running agent came"
     );
+    let archived = ok(&mut client, "agent.list_archived", json!({})).await;
+    let archived_names: Vec<&str> = archived
+        .as_array()
+        .expect("archived agents")
+        .iter()
+        .map(|agent| agent["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(archived_names, ["Old Olga"]);
     office.serving.stop().await;
+}
+
+/// The archive of each agent by name: its time, its actor, and its set.
+async fn archives_by_name(client: &mut Client) -> BTreeMap<String, (i64, String, String)> {
+    ok(client, "agent.list_archived", json!({}))
+        .await
+        .as_array()
+        .expect("archived agents")
+        .iter()
+        .map(|agent| {
+            let archive = &agent["archive"];
+            (
+                agent["name"].as_str().expect("name").to_owned(),
+                (
+                    archive["at"].as_i64().expect("at"),
+                    archive["by"].as_str().expect("by").to_owned(),
+                    archive["set_id"].as_str().expect("set").to_owned(),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// SC-001, 0044 part: a lead archived with its team comes back archived, in
+/// one new archive set, at the same time and by the same actor, and a
+/// restore in the new office brings back the tree that the old office had.
+#[tokio::test]
+async fn an_archived_lead_with_its_team_comes_back_archived_and_restores_its_tree() {
+    let source = Office::open().await;
+    let mut client = source.client().await;
+    let (_ceo, team_agents, _team) = office_with_team(&mut client, &source).await;
+    let tree_before_the_archive = named_tree(&mut client).await;
+    let lead_name = names_of_ids(&mut client)
+        .await
+        .into_iter()
+        .find(|(id, _)| *id == team_agents[0])
+        .map(|(_, name)| name)
+        .expect("lead name");
+    let archived = client.archive(&team_agents[0]).await;
+    assert_eq!(archived["ok"], true, "{archived}");
+    let archives_before = archives_by_name(&mut client).await;
+    assert_eq!(archives_before.len(), AGENTS_PER_TEAM);
+
+    let (text, _) = export_text(&mut client).await;
+    let file = file_of(&text);
+    let sets_in_file: Vec<&Value> = file["agents"]
+        .as_array()
+        .expect("agents")
+        .iter()
+        .filter_map(|agent| agent["archive"].get("archive_set"))
+        .collect();
+    assert_eq!(sets_in_file, vec![&json!("s1"); AGENTS_PER_TEAM]);
+    let target = Office::open().await;
+    let mut other = target.client().await;
+    import_text(&mut other, text.as_bytes()).await;
+
+    let archives_after = archives_by_name(&mut other).await;
+    let without_set = |archives: &BTreeMap<String, (i64, String, String)>| {
+        archives
+            .iter()
+            .map(|(name, (at, by, _))| (name.clone(), *at, by.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(without_set(&archives_after), without_set(&archives_before));
+    let new_sets: HashSet<&String> = archives_after.values().map(|(_, _, set)| set).collect();
+    assert_eq!(new_sets.len(), 1, "{archives_after:?}");
+    assert!(
+        !archives_before
+            .values()
+            .any(|(_, _, set)| new_sets.contains(set)),
+        "the set has a new id"
+    );
+    assert_eq!(ids_of(&mut other, "agent.list").await.len(), 1);
+    let new_lead = ok(&mut other, "agent.list_archived", json!({}))
+        .await
+        .as_array()
+        .expect("archived agents")
+        .iter()
+        .find(|agent| agent["name"] == json!(lead_name))
+        .map(|agent| agent["id"].as_str().expect("id").to_owned())
+        .expect("archived lead");
+    let restored = restore(&mut other, &new_lead).await;
+    assert_eq!(restored["ok"], true, "{restored}");
+    let places = restored["result"]["restored"].as_array().expect("places");
+    assert_eq!(places.len(), AGENTS_PER_TEAM);
+    assert!(
+        places.iter().all(|place| place["reason"].is_null()),
+        "{places:?}"
+    );
+    assert_eq!(named_tree(&mut other).await, tree_before_the_archive);
+    source.serving.stop().await;
+    target.serving.stop().await;
 }
 
 // ---------------------------------------------------------------------------

@@ -39,8 +39,6 @@ const LEFT_EDIT_SCHEDULES: &str =
 const LEFT_RELEASE_HOLDS: &str = "Release the holds that you do not want to keep.";
 const LEFT_CHECK_LINKS: &str =
     "Check the cards, task sessions, and schedules that came without a link.";
-const LEFT_ARCHIVE_AGAIN: &str =
-    "Archive again the agents that the file marked archived; they came in active.";
 const LEFT_RESTART_FOR_HOLDS: &str =
     "Restart the server: the imported holds could not be loaded and apply from the next start.";
 
@@ -52,7 +50,6 @@ pub struct ImportResult {
     pub schedules_off: Vec<ScheduleOff>,
     pub links_not_carried: LinksNotCarried,
     pub agents_held: Vec<AgentHeld>,
-    pub agents_came_in_active: Vec<String>,
     pub holds_in_force: bool,
     pub secrets_not_carried: bool,
     pub left_to_do: Vec<String>,
@@ -116,7 +113,6 @@ impl ImportResult {
             schedules_off,
             links_not_carried,
             agents_held,
-            agents_came_in_active: outcome.archive_dropped_agents.clone(),
             holds_in_force: outcome.holds_in_force,
             secrets_not_carried: true,
             left_to_do: Vec::new(),
@@ -142,7 +138,6 @@ impl ImportResult {
             (has_schedules_to_edit, LEFT_EDIT_SCHEDULES),
             (!self.agents_held.is_empty(), LEFT_RELEASE_HOLDS),
             (has_any(&self.links_not_carried), LEFT_CHECK_LINKS),
-            (!self.agents_came_in_active.is_empty(), LEFT_ARCHIVE_AGAIN),
             (!self.holds_in_force, LEFT_RESTART_FOR_HOLDS),
         ]
         .into_iter()

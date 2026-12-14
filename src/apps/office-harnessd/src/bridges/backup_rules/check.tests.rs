@@ -589,12 +589,41 @@ fn a_team_of_two_leads_is_refused() {
     assert_names(&refused(document), "agents[3]", "role");
 }
 
-/// The import writes every agent as active, so an archived lead is judged
-/// like any lead.
 #[test]
-fn an_archived_lead_with_members_is_judged_as_the_active_tree_it_becomes() {
+fn an_archived_lead_with_its_archived_member_is_accepted() {
     let mut document = valid_document();
     document.agents[1].archive = Some(archive());
+    document.agents[2].archive = Some(archive());
+
+    accepted(document);
+}
+
+#[test]
+fn an_archived_lead_whose_member_is_active_is_refused() {
+    let mut document = valid_document();
+    document.agents[1].archive = Some(archive());
+
+    assert_names(&refused(document), "agents[2]", "parent");
+}
+
+#[test]
+fn an_archive_by_another_actor_than_the_person_is_refused() {
+    let mut document = valid_document();
+    let mut by_agent = archive();
+    by_agent.archived_by = "agent".to_owned();
+    document.agents[2].archive = Some(by_agent);
+
+    assert_names(&refused(document), "agents[2]", "archive.archived_by");
+}
+
+/// The office leaves an archived CEO out of its tree, so a second CEO may be
+/// active beside it.
+#[test]
+fn an_archived_ceo_beside_an_active_ceo_is_accepted() {
+    let mut document = valid_document();
+    let mut archived_ceo = agent("a4", "Old", Some(AgentRole::Ceo), Link::None);
+    archived_ceo.archive = Some(archive());
+    document.agents.push(archived_ceo);
 
     accepted(document);
 }

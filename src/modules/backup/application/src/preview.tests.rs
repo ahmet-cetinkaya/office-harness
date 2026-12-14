@@ -284,7 +284,7 @@ fn every_folder_of_another_system_is_named_in_a_warning() {
 }
 
 #[test]
-fn an_archived_agent_is_named_as_coming_in_active() {
+fn an_archived_agent_gives_no_warning() {
     let mut document = rich_document();
     document.agents[1].archive = Some(Archive {
         archived_at: 1_700_000_200_000,
@@ -294,11 +294,12 @@ fn an_archived_agent_is_named_as_coming_in_active() {
 
     let preview = Preview::of(&document, &Settings::default());
 
-    let archived: Vec<&String> = preview
-        .warnings
-        .iter()
-        .filter(|warning| warning.contains("comes in active"))
-        .collect();
-    assert_eq!(archived.len(), 1, "{:?}", preview.warnings);
-    assert!(archived[0].starts_with("Agent \"Bob\""), "{archived:?}");
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .all(|warning| !warning.contains("archived")),
+        "{:?}",
+        preview.warnings
+    );
 }

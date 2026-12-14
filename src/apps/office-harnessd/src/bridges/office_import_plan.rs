@@ -37,7 +37,6 @@ pub(super) struct ImportPlan {
     schedules: ScheduleBackupRows,
     cards: BoardBackupRows,
     imported_at: i64,
-    archive_dropped_agents: Vec<String>,
 }
 
 impl ImportPlan {
@@ -65,7 +64,6 @@ impl ImportPlan {
             schedules: import_schedules(&document.schedules, &ids, &agent_names),
             cards: import_cards(&document.cards, &ids),
             imported_at,
-            archive_dropped_agents: archive_dropped_agents(document),
         })
     }
 
@@ -104,12 +102,6 @@ impl ImportPlan {
                     .map_or_else(String::new, |reason| reason.as_str().to_owned())
             })
             .collect()
-    }
-
-    /// The name of each agent that the file marks archived: it comes in
-    /// active, because the office has no archive yet.
-    pub(super) fn archive_dropped_agents(&self) -> &[String] {
-        &self.archive_dropped_agents
     }
 
     /// The new id of each created agent, in the order of the file.
@@ -152,15 +144,6 @@ fn lead_has_place(document: &OfficeDocument, team: &Team) -> bool {
         .iter()
         .find(|agent| agent.reference == team.lead)
         .is_none_or(|lead| !matches!(lead.parent, Link::NotCarried(_)))
-}
-
-fn archive_dropped_agents(document: &OfficeDocument) -> Vec<String> {
-    document
-        .agents
-        .iter()
-        .filter(|agent| agent.archive.is_some())
-        .map(|agent| agent.name.clone())
-        .collect()
 }
 
 fn new_id_for<'a>(
