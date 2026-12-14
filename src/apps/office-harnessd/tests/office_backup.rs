@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use office_harnessd::bridges::backup_rules::coverage::{Coverage, TABLES, TableCoverage};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use support::backup_transfer::{
@@ -164,6 +165,122 @@ fn snapshot(office: &Office) -> Snapshot {
             (*table, rows)
         })
         .collect()
+}
+
+/// The values of one column, sorted, as text.
+fn column_values(office: &Office, table: &str, column: &str) -> Vec<rusqlite::types::Value> {
+    let connection = database(office);
+    let mut statement = connection
+        .prepare(&format!("SELECT {column} FROM {table}"))
+        .expect("prepare");
+    let mut values: Vec<rusqlite::types::Value> = statement
+        .query_map([], |row| row.get(0))
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("values");
+    values.sort_by_key(|value| format!("{value:?}"));
+    values
+}
+
+fn is_default(value: &rusqlite::types::Value) -> bool {
+    use rusqlite::types::Value as Stored;
+    match value {
+        Stored::Null => true,
+        Stored::Integer(number) => *number == 0,
+        Stored::Real(number) => *number == 0.0,
+        Stored::Text(text) => text.is_empty(),
+        Stored::Blob(bytes) => bytes.is_empty(),
+    }
+}
+
+/// Carried in the file as plain text and not written back: an import makes no
+/// worktree (A8). The mapping tests cover its export.
+const IN_THE_FILE_ONLY: [(&str, &str); 1] = [("agent_agents", "worktree_branch")];
+
+/// Carried, and changed on the way by a rule of the spec, so only the number
+/// of set values must match: an agent id (a hold scope), environment values
+/// written empty (FR-002, A5), and secret placeholders without their names
+/// (A12).
+const CHANGED_ON_THE_WAY: [(&str, &str); 4] = [
+    ("hierarchy_holds", "scope"),
+    ("agent_office_additions", "additions"),
+    ("schedule_schedules", "text"),
+    ("board_cards", "note"),
+];
+
+/// Values for the carried columns that the seeded office leaves empty: a once
+/// schedule, an agent-made schedule, and a new-temp schedule with its own
+/// worktree.
+fn fill_every_carried_column(connection: &Connection) {
+    let agent_id = |name: &str| -> String {
+        connection
+            .query_row(
+                "SELECT id FROM agent_agents WHERE name = ?1",
+                [name],
+                |row| row.get(0),
+            )
+            .expect("agent")
+    };
+    connection
+        .execute(
+            "UPDATE schedule_schedules SET repeat_kind = 'once', repeat_date = '2030-01-02' \
+             WHERE name = 'Beta daily'",
+            [],
+        )
+        .expect("once schedule");
+    connection
+        .execute(
+            "UPDATE schedule_schedules SET maker_kind = 'agent', maker_agent_id = ?1, \
+             maker_name = 'Chief' WHERE name = 'Lead sweep'",
+            [agent_id("Chief")],
+        )
+        .expect("agent maker");
+    connection
+        .execute(
+            "UPDATE schedule_schedules SET temp_own_worktree = 1 WHERE name = 'Fresh helper'",
+            [],
+        )
+        .expect("own worktree of a new temp");
+}
+
+/// Plan D13: every column that the manifest marks carried holds a value
+/// other than its default in the seeded office, and the imported office
+/// holds the same values. A link column (`..._id`) gets a new identity, so
+/// only the number of its set values must match. A carried column that a
+/// store never writes fails here instead of being dropped silently.
+fn carried_column_gaps(source: &Office, target: &Office) -> Vec<String> {
+    let mut gaps = Vec::new();
+    for (table, coverage) in TABLES {
+        let TableCoverage::Columns(columns) = coverage else {
+            continue;
+        };
+        for (column, _) in columns.iter().filter(|(_, how)| *how == Coverage::Carried) {
+            if IN_THE_FILE_ONLY.contains(&(*table, *column)) {
+                continue;
+            }
+            let before = column_values(source, table, column);
+            if before.iter().all(is_default) {
+                gaps.push(format!(
+                    "{table}.{column}: the seeded office holds no value"
+                ));
+                continue;
+            }
+            let after = column_values(target, table, column);
+            let same = if column.ends_with("_id") || CHANGED_ON_THE_WAY.contains(&(*table, *column))
+            {
+                let set = |values: &[rusqlite::types::Value]| {
+                    values.iter().filter(|value| !is_default(value)).count()
+                };
+                set(&before) == set(&after)
+            } else {
+                before == after
+            };
+            if !same {
+                gaps.push(format!("{table}.{column}: the import holds other values"));
+            }
+        }
+    }
+    gaps
 }
 
 fn row_count(office: &Office, table: &str) -> i64 {
@@ -841,7 +958,7 @@ fn assert_preview_shows_every_record(preview: &Value, file: &Value) {
     let temp = schedule_target_named(shown_schedules, "Fresh helper");
     assert_eq!(temp["new_temp"]["command"], "claude");
     assert!(temp["new_temp"]["working_folder"].is_string());
-    assert_eq!(temp["new_temp"]["own_worktree"], false);
+    assert_eq!(temp["new_temp"]["own_worktree"], true);
     assert_eq!(preview["projects"].as_array().expect("projects").len(), 3);
     assert_eq!(preview["templates"].as_array().expect("templates").len(), 4);
     assert_eq!(
@@ -949,6 +1066,7 @@ async fn assert_one_create_each(client: &mut Client) {
 #[tokio::test]
 async fn the_whole_office_exports_and_imports_equal_field_by_field_and_nothing_runs() {
     let source = Box::pin(seeded_office()).await;
+    let source = edit_stored(source, fill_every_carried_column).await;
     let mut client = source.client().await;
     let before_tree = named_tree(&mut client).await;
     let before_agents = named_agents(&mut client).await;
@@ -989,6 +1107,8 @@ async fn the_whole_office_exports_and_imports_equal_field_by_field_and_nothing_r
 
     assert_eq!(result["counts"], file["counts"]);
     assert_result_tells_what_is_left(&result);
+    let gaps = carried_column_gaps(&source, &target);
+    assert!(gaps.is_empty(), "{gaps:#?}");
     let (again, _) = export_text(&mut other).await;
     assert_same_files(&again, &text);
     assert_eq!(named_tree(&mut other).await, before_tree);
