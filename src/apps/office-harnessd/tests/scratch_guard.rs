@@ -198,8 +198,11 @@ fn a_scratch_office_lies_under_the_temp_folder_and_outside_the_owners_folder() {
     let scratch = ScratchOffice::new();
     let folder = scratch.config().data_folder;
 
-    // Raw against raw, as the scratch root is built: on Windows a canonical
-    // path has the `\\?\` prefix and long names, so it never matches a raw one.
-    assert!(folder.starts_with(std::env::temp_dir()));
+    // Canonical against canonical, on the scratch root that exists: the
+    // temp folder is a link on macOS and has short 8.3 names on Windows, so a
+    // raw and a canonical path of the same folder differ.
+    let root = folder.parent().expect("the scratch root");
+    let canonical_root = root.canonicalize().expect("the scratch root exists");
+    assert!(canonical_root.starts_with(std::env::temp_dir().canonicalize().expect("temp")));
     assert!(!folder.starts_with(support::scratch_office::owner_data_folder()));
 }
