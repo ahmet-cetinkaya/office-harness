@@ -82,8 +82,8 @@ const DEEP_ROW_ZONE = [140, 228, 316, 404] as const;
 const LAST_ROW_Z = 472;
 const CELL_ZONE = [308, 396] as const;
 
-/** The lead room lamp stands in the back left corner: 20 units from the left wall. */
-const LEAD_LAMP: Position = { x: 8, z: 36 };
+/** The lead room lamp stands in the back left corner (research R5). */
+const LEAD_LAMP: Position = { x: 14, z: 28 };
 
 const ALL_KINDS_SLOTS = (levers: Levers): Slot[] => [
   {
@@ -116,7 +116,8 @@ const ALL_KINDS_SLOTS = (levers: Levers): Slot[] => [
         {
           name: "side-wall:1",
           family: "side-wall" as const,
-          kinds: FLOOR_KINDS,
+          // Seating here hides behind a plant of the 0051 set (OD-23).
+          kinds: FLOOR_KINDS.filter((kind) => kind !== "seating"),
           positions: [{ x: GRID_RIGHT + LANE_OUTER, z: LAST_ROW_Z }],
         },
       ]
@@ -140,6 +141,14 @@ const LEAD_SLOT: Slot = {
   family: "lead",
   kinds: ["lamp"],
   positions: [LEAD_LAMP],
+};
+
+/** The second lead room slot: drawn last, never counted toward the minimum (D6, OD-22). */
+const LEAD_MIDDLE_SLOT: Slot = {
+  name: "lead:left-middle",
+  family: "lead",
+  kinds: ["water"],
+  positions: [{ x: 18, z: 66 }],
 };
 
 /** The CEO office beside the CEO desk (one row, 3 columns). */
@@ -238,6 +247,7 @@ function arrangementOf(
       place(slot, slot.kinds[Math.floor(next() * slot.kinds.length)]);
     }
   }
+  if (leadSlot !== null) place(LEAD_MIDDLE_SLOT, LEAD_MIDDLE_SLOT.kinds[0]);
   return props;
 }
 
@@ -362,7 +372,11 @@ function simulate(seedText: string, levers: Levers): Result {
     for (let a = 0; a < floors.length; a++) {
       minimumDistinctKinds = Math.min(
         minimumDistinctKinds,
-        new Set(floors[a].map((prop) => prop.kind)).size,
+        new Set(
+          floors[a]
+            .filter((prop) => prop.slot !== LEAD_MIDDLE_SLOT.name)
+            .map((prop) => prop.kind),
+        ).size,
       );
       for (let b = a + 1; b < floors.length; b++) {
         if (!doFloorsDiffer(floors[a], floors[b])) sameCount += 1;
