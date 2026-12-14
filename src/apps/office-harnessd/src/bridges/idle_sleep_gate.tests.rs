@@ -145,11 +145,7 @@ fn an_item_that_recorded_more_than_waits_keeps_the_agent_awake() {
             "{kind:?}"
         );
     }
-    let report = ItemReport {
-        kind: "question".to_owned(),
-        text: "pick one".to_owned(),
-        at: NOW,
-    };
+    let report = ItemReport::new("question".to_owned(), "pick one".to_owned(), NOW);
     let reported = record_report(None, agent(), report, None);
     assert_eq!(
         verdict(&[reported], &clear),

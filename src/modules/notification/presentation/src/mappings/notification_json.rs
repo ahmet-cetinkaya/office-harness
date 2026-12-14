@@ -38,7 +38,9 @@ pub fn needs_you_item_json(item: &NeedsYouItem) -> Value {
         "first_event_at": item.first_event_at.as_unix_millis(),
         "latest_at": item.latest.at.as_unix_millis(),
         "origin_notification_id": item.origin.map(|origin| origin.as_uuid_text()),
+        "event_id": item.latest_id,
         "report": item.report.as_ref().map(|report| json!({
+            "id": report.id,
             "kind": report.kind,
             "text": report.text,
             "at": report.at.as_unix_millis(),

@@ -26,12 +26,12 @@ fn a_dismissed_agent_starts_a_new_item_at_the_new_time() {
     let needs_you = service();
     let agent = AgentId::generate();
     needs_you
-        .record(agent, event(AttentionKind::Bell, 10), None)
+        .record(agent, event(AttentionKind::Bell, 10), None, None)
         .expect("record");
     needs_you.dismiss(agent).expect("dismiss");
 
     let item = needs_you
-        .record(agent, event(AttentionKind::Bell, 90), None)
+        .record(agent, event(AttentionKind::Bell, 90), None, None)
         .expect("record again");
 
     assert_eq!(item.first_event_at, Timestamp::from_unix_millis(90));
@@ -56,6 +56,7 @@ fn reading_the_origin_notification_clears_the_item() {
             AgentId::generate(),
             event(AttentionKind::Exited, 10),
             Some(origin),
+            None,
         )
         .expect("record");
 
@@ -72,13 +73,23 @@ fn a_hold_release_clears_an_auto_hold_or_resume_hold_item_only() {
     let resume_held = AgentId::generate();
     let waiting = AgentId::generate();
     needs_you
-        .record(held, event(AttentionKind::AutoHold, 10), None)
+        .record(held, event(AttentionKind::AutoHold, 10), None, None)
         .expect("record");
     needs_you
-        .record(resume_held, event(AttentionKind::ResumeHold, 15), None)
+        .record(
+            resume_held,
+            event(AttentionKind::ResumeHold, 15),
+            None,
+            None,
+        )
         .expect("record");
     needs_you
-        .record(waiting, event(AttentionKind::WaitingForInput, 20), None)
+        .record(
+            waiting,
+            event(AttentionKind::WaitingForInput, 20),
+            None,
+            None,
+        )
         .expect("record");
 
     let held_cleared = needs_you
@@ -101,7 +112,7 @@ fn a_status_change_clears_the_item() {
     let needs_you = service();
     let agent = AgentId::generate();
     needs_you
-        .record(agent, event(AttentionKind::Failed, 10), None)
+        .record(agent, event(AttentionKind::Failed, 10), None, None)
         .expect("record");
 
     let cleared = needs_you
@@ -118,7 +129,7 @@ fn forgetting_missing_agents_keeps_the_existing_ones() {
     let deleted = AgentId::generate();
     for agent in [kept, deleted] {
         needs_you
-            .record(agent, event(AttentionKind::Bell, 10), None)
+            .record(agent, event(AttentionKind::Bell, 10), None, None)
             .expect("record");
     }
 
@@ -135,11 +146,11 @@ fn forgetting_missing_agents_keeps_the_existing_ones() {
 }
 
 fn report(at: i64) -> ItemReport {
-    ItemReport {
-        kind: "question".to_owned(),
-        text: "which branch?".to_owned(),
-        at: Timestamp::from_unix_millis(at),
-    }
+    ItemReport::new(
+        "question".to_owned(),
+        "which branch?".to_owned(),
+        Timestamp::from_unix_millis(at),
+    )
 }
 
 #[test]
@@ -147,13 +158,14 @@ fn a_report_survives_a_resume_and_a_hold_release_but_not_a_stop() {
     let needs_you = service();
     let agent = AgentId::generate();
     needs_you
-        .record(agent, event(AttentionKind::AutoHold, 5), None)
+        .record(agent, event(AttentionKind::AutoHold, 5), None, None)
         .expect("held");
+    let held_report = report(10);
     needs_you
-        .record_report(agent, report(10), None)
+        .record_report(agent, held_report.clone(), None, None)
         .expect("report");
     needs_you
-        .record(agent, event(AttentionKind::ResumeHold, 20), None)
+        .record(agent, event(AttentionKind::ResumeHold, 20), None, None)
         .expect("resume hold");
 
     let resumed = needs_you
@@ -170,7 +182,7 @@ fn a_report_survives_a_resume_and_a_hold_release_but_not_a_stop() {
     assert!(!resumed);
     assert!(!released);
     assert_eq!(kept.len(), 1);
-    assert_eq!(kept[0].report, Some(report(10)));
+    assert_eq!(kept[0].report, Some(held_report));
     assert_eq!(kept[0].first_event_at, Timestamp::from_unix_millis(5));
     assert!(stopped);
 }
@@ -180,7 +192,7 @@ fn an_item_without_a_report_still_leaves_on_a_resume() {
     let needs_you = service();
     let agent = AgentId::generate();
     needs_you
-        .record(agent, event(AttentionKind::WaitingForInput, 10), None)
+        .record(agent, event(AttentionKind::WaitingForInput, 10), None, None)
         .expect("record");
 
     let cleared = needs_you
@@ -197,7 +209,7 @@ fn opening_the_terminal_or_dismissing_clears_a_report_item() {
     let dismissed = AgentId::generate();
     for agent in [opened, dismissed] {
         needs_you
-            .record_report(agent, report(10), None)
+            .record_report(agent, report(10), None, None)
             .expect("report");
     }
 
@@ -208,4 +220,25 @@ fn opening_the_terminal_or_dismissing_clears_a_report_item() {
 
     assert!(cleared);
     assert_eq!(left, Vec::<notification_domain::NeedsYouItem>::new());
+}
+
+#[test]
+fn a_new_event_and_a_new_report_each_record_the_current_session() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    let session = Some("root-1".to_owned());
+
+    let waited = needs_you
+        .record(agent, event(AttentionKind::Bell, 10), None, session.clone())
+        .expect("record");
+    let reported = needs_you
+        .record_report(agent, report(20), None, session.clone())
+        .expect("report");
+
+    assert_eq!(waited.latest_session, session);
+    assert_eq!(reported.latest_session, session);
+    assert_eq!(reported.answer_session(), session.as_deref());
+    assert_ne!(waited.latest_id, reported.latest_id);
+    let stored = needs_you.list().expect("list");
+    assert_eq!(stored, vec![reported]);
 }

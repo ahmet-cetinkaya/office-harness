@@ -10,6 +10,7 @@ use notification_application::common::interfaces::AgentNameLookup;
 use notification_domain::{AttentionEvent, ItemReport, NeedsYouItem, NotificationId};
 use notification_presentation::NeedsYouUseCases;
 
+use super::CurrentSessions;
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
 
@@ -51,6 +52,7 @@ pub struct NeedsYouBridge {
     hub: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
+    sessions: Arc<CurrentSessions>,
     turn: Arc<Mutex<()>>,
 }
 
@@ -62,6 +64,7 @@ impl NeedsYouBridge {
         hub: EventHub,
         alerts: StorageAlerts,
         log: ServerLog,
+        sessions: Arc<CurrentSessions>,
     ) -> Self {
         Self {
             service,
@@ -69,6 +72,7 @@ impl NeedsYouBridge {
             hub,
             alerts,
             log,
+            sessions,
             turn: Arc::new(Mutex::new(())),
         }
     }
@@ -85,7 +89,11 @@ impl NeedsYouBridge {
         announce_origin: impl FnOnce(),
     ) {
         let _turn = self.take_turn();
-        let outcome = self.service.record(agent_id, event, origin).map(|_| true);
+        let session = self.sessions.key_of(agent_id);
+        let outcome = self
+            .service
+            .record(agent_id, event, origin, session)
+            .map(|_| true);
         announce_origin();
         self.publish_if_changed("recorded", agent_id, outcome);
     }
@@ -100,9 +108,10 @@ impl NeedsYouBridge {
         announce_origin: impl FnOnce(),
     ) {
         let _turn = self.take_turn();
+        let session = self.sessions.key_of(agent_id);
         let outcome = self
             .service
-            .record_report(agent_id, report, origin)
+            .record_report(agent_id, report, origin, session)
             .map(|_| true);
         announce_origin();
         self.publish_if_changed("recorded", agent_id, outcome);
@@ -225,7 +234,14 @@ impl NeedsYouBridge {
             Arc::new(store),
             Arc::new(AgentNames::new(Arc::clone(&agents))),
         );
-        Self::new(service, agents, hub, alerts, log)
+        Self::new(
+            service,
+            agents,
+            hub,
+            alerts,
+            log,
+            Arc::new(CurrentSessions::default()),
+        )
     }
 
     /// The queue as the clients see it.

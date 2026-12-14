@@ -188,6 +188,9 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
     ("notification_needs_you.report_text", "derived"),
     ("notification_needs_you.latest_detail", "derived"),
     ("notification_needs_you.report_kind", "derived"),
+    ("notification_needs_you.answer_quoted_kind", "derived"),
+    // A hold or wake reason in it is built from replaced names.
+    ("notification_needs_you.answer_reason", "derived"),
     ("hierarchy_holds.reason", "derived"),
     // Every agent text of a kept entry was replaced at the agent call frame
     // before it reached the queue; the person's edit text is typed as is
@@ -212,6 +215,16 @@ const AGENT_TEXT_COLUMNS: &[(&str, &str)] = &[
 /// Columns that hold ids, fixed words, paths, numbers as text, settings, and
 /// what the person typed: no agent-supplied text.
 const OTHER_TEXT_COLUMNS: &[&str] = &[
+    // The ids, session keys, and fixed words of an item, and the text that
+    // the person typed in an answer that was not delivered (0055/OD-6).
+    "notification_needs_you.latest_id",
+    "notification_needs_you.latest_session",
+    "notification_needs_you.report_id",
+    "notification_needs_you.report_session",
+    "notification_needs_you.answer_entry",
+    "notification_needs_you.answer_state",
+    "notification_needs_you.answer_report_id",
+    "notification_needs_you.answer_text",
     // The ids of a task session, its runs and deliveries, the CLI's own
     // session id, and the fixed words of a delivery end (0052).
     "agent_sessions.task_session_id",

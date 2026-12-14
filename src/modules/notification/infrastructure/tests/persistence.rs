@@ -9,8 +9,8 @@ use kernel::{AgentId, Timestamp};
 use notification_application::common::interfaces::NeedsYouStore;
 use notification_application::queries::list_notifications::LIST_LIMIT;
 use notification_domain::{
-    AttentionEvent, AttentionKind, ItemReport, NeedsYouItem, Notification, NotificationEvent,
-    NotificationId,
+    AnswerState, AttentionEvent, AttentionKind, ItemAnswer, ItemReport, NeedsYouItem, Notification,
+    NotificationEvent, NotificationId,
 };
 use notification_infrastructure::persistence::{
     NeedsYouRepository, NotificationRepository, SCRIPTS,
@@ -268,6 +268,9 @@ fn waiting_item(agent_id: AgentId, first_event_at: i64) -> NeedsYouItem {
         origin: Some(NotificationId::generate()),
         report: None,
         waits_only: true,
+        latest_id: NotificationId::generate().as_uuid_text(),
+        latest_session: None,
+        answer: None,
     }
 }
 
@@ -383,11 +386,11 @@ fn a_report_on_an_item_reads_back_and_a_0003_item_has_none() {
     }
     let repository = NeedsYouRepository::new(Arc::clone(&handle));
     let mut reported = waiting_item(AgentId::generate(), 10);
-    reported.report = Some(ItemReport {
-        kind: "question".to_owned(),
-        text: "which branch? \u{241b}[31m".to_owned(),
-        at: Timestamp::from_unix_millis(12),
-    });
+    reported.report = Some(ItemReport::new(
+        "question".to_owned(),
+        "which branch? \u{241b}[31m".to_owned(),
+        Timestamp::from_unix_millis(12),
+    ));
     repository.save(&reported).expect("save");
 
     let old = repository.find(old_agent).expect("find").expect("old item");
@@ -509,4 +512,107 @@ fn the_agent_optional_migration_keeps_every_event_kind_with_its_id_and_read_stat
     }
     let unread = expected.iter().filter(|stored| stored.is_unread()).count();
     assert_eq!(repository.list_unread().expect("unread").len(), unread);
+}
+
+fn is_uuid_v4_text(text: &str) -> bool {
+    let digits = text.as_bytes();
+    text.len() == 36
+        && [8, 13, 18, 23].iter().all(|at| digits[*at] == b'-')
+        && digits[14] == b'4'
+        && matches!(digits[19], b'8' | b'9' | b'a' | b'b')
+        && text
+            .chars()
+            .all(|digit| digit == '-' || matches!(digit, '0'..='9' | 'a'..='f'))
+}
+
+#[test]
+fn a_0006_database_migrates_to_no_answer_with_distinct_event_ids_and_a_read_writes_nothing() {
+    let handle = Arc::new(Mutex::new(Connection::open_in_memory().expect("open")));
+    let (up_to_0006, from_0007) = SCRIPTS.split_at(6);
+    for script in up_to_0006 {
+        handle
+            .lock()
+            .expect("lock")
+            .execute_batch(script)
+            .expect("migrate to 0006");
+    }
+    let old_agents = [
+        AgentId::generate(),
+        AgentId::generate(),
+        AgentId::generate(),
+    ];
+    for agent in old_agents {
+        handle
+            .lock()
+            .expect("lock")
+            .execute(
+                "INSERT INTO notification_needs_you \
+                 (agent_id, first_event_at, latest_kind, latest_detail, latest_at, origin, \
+                 report_kind, report_text, report_at) \
+                 VALUES (?1, 5, 'report', 'done', 5, NULL, 'done', 'text', 5)",
+                [agent.to_string()],
+            )
+            .expect("old row");
+    }
+    for script in from_0007 {
+        handle
+            .lock()
+            .expect("lock")
+            .execute_batch(script)
+            .expect("migrate to 0007");
+    }
+    let repository = NeedsYouRepository::new(Arc::clone(&handle));
+    let changes_before = handle.lock().expect("lock").total_changes();
+
+    let items = repository.list().expect("list");
+    let found = repository.find(old_agents[0]).expect("find");
+
+    assert_eq!(handle.lock().expect("lock").total_changes(), changes_before);
+    assert_eq!(items.len(), 3);
+    assert!(found.is_some());
+    let mut event_ids: Vec<&str> = items.iter().map(|item| item.latest_id.as_str()).collect();
+    assert!(event_ids.iter().all(|id| is_uuid_v4_text(id)));
+    event_ids.sort_unstable();
+    event_ids.dedup();
+    assert_eq!(event_ids.len(), 3);
+    for item in &items {
+        assert_eq!(item.answer, None);
+        assert_eq!(item.latest_session, None);
+        let report = item.report.as_ref().expect("report");
+        assert!(is_uuid_v4_text(&report.id));
+        assert_eq!(report.session, None);
+    }
+}
+
+#[test]
+fn the_answer_and_the_ids_round_trip_through_a_save() {
+    let repository = memory_office_items();
+    let mut item = waiting_item(AgentId::generate(), 10);
+    item.latest_session = Some("root-1".to_owned());
+    item.report = Some(ItemReport {
+        id: "00000000-0000-4000-8000-000000000001".to_owned(),
+        kind: "question".to_owned(),
+        text: "which?".to_owned(),
+        at: Timestamp::from_unix_millis(12),
+        session: Some("root-1".to_owned()),
+    });
+    item.answer = Some(ItemAnswer {
+        entry: "entry-1".to_owned(),
+        state: AnswerState::NotDelivered,
+        reason: Some("lost at the start".to_owned()),
+        text: Some("my own text".to_owned()),
+        report_id: Some("00000000-0000-4000-8000-000000000001".to_owned()),
+        quoted_kind: Some("question".to_owned()),
+        quoted_at: Some(Timestamp::from_unix_millis(12)),
+    });
+
+    repository.save(&item).expect("save");
+
+    assert_eq!(repository.find(item.agent_id).expect("find"), Some(item));
+}
+
+fn memory_office_items() -> NeedsYouRepository {
+    NeedsYouRepository::new(Arc::new(Mutex::new(migrated_connection(
+        Connection::open_in_memory().expect("open"),
+    ))))
 }

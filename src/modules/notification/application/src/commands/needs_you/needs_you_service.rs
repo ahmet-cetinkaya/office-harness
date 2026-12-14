@@ -29,7 +29,7 @@ impl NeedsYouService {
     }
 
     /// Records an attention event: a new item, or a new latest event on the
-    /// agent's item.
+    /// agent's item. `session` is the agent's current session key.
     ///
     /// # Errors
     /// `Storage`.
@@ -38,9 +38,10 @@ impl NeedsYouService {
         agent_id: AgentId,
         event: AttentionEvent,
         origin: Option<NotificationId>,
+        session: Option<String>,
     ) -> Result<NeedsYouItem, NotificationApplicationError> {
         let existing = self.store.find(agent_id)?;
-        let item = record_event(existing, agent_id, event, origin);
+        let item = record_event(existing, agent_id, event, origin).in_session(session);
         self.store.save(&item)?;
         Ok(item)
     }
@@ -55,9 +56,10 @@ impl NeedsYouService {
         agent_id: AgentId,
         report: ItemReport,
         origin: Option<NotificationId>,
+        session: Option<String>,
     ) -> Result<NeedsYouItem, NotificationApplicationError> {
         let existing = self.store.find(agent_id)?;
-        let item = record_report(existing, agent_id, report, origin);
+        let item = record_report(existing, agent_id, report, origin).in_session(session);
         self.store.save(&item)?;
         Ok(item)
     }
