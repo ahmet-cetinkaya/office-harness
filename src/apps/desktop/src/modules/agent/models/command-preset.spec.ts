@@ -53,7 +53,7 @@ describe("presetOfCommand", () => {
     expect(presetOfCommand("agy --model m1").id).toBe("antigravity");
   });
 
-  test("a stored aider command, with no preset of its own, is Custom with the whole command", () => {
+  test("a stored aider command, with no preset of its own, is Custom, and a preset chosen for it keeps its arguments", () => {
     expect(presetOfCommand("aider --model m1")).toBe(CUSTOM_PRESET);
     expect(argumentsOf("aider --model m1")).toBe("--model m1");
   });
