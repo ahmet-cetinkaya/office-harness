@@ -21,6 +21,7 @@ pub enum EntryKind {
     TempObjective,
     EndNotice,
     ScheduledDirective,
+    Answer,
 }
 
 impl EntryKind {
@@ -34,6 +35,7 @@ impl EntryKind {
                 objective: true, ..
             } => Self::TempObjective,
             Origin::EndNotice { .. } => Self::EndNotice,
+            Origin::Answer(_) => Self::Answer,
             Origin::Scheduled {
                 objective: false, ..
             } => Self::ScheduledDirective,
@@ -50,6 +52,7 @@ impl EntryKind {
             Self::TempObjective => "temp_objective",
             Self::EndNotice => "end_notice",
             Self::ScheduledDirective => "scheduled_directive",
+            Self::Answer => "answer",
         }
     }
 }
@@ -70,6 +73,7 @@ impl DisplaySender {
     fn of(entry: &WaitingDirective) -> Self {
         let name = entry.sender_name.clone();
         match (&entry.origin, entry.sender) {
+            (_, Sender::Person) => Self::Person,
             (Origin::Objective { by }, _) => match *by {
                 Actor::User => Self::Person,
                 Actor::Office => Self::Office,
@@ -107,6 +111,8 @@ pub struct ListedEntry {
     pub place: usize,
     pub kind: EntryKind,
     pub report_kind: Option<ReportKind>,
+    /// When the office accepted the report that an answer quotes.
+    pub quoted_at: Option<Timestamp>,
     pub task: Option<ListedTask>,
     pub sender: DisplaySender,
     /// The wall time the entry was accepted at.
@@ -171,8 +177,14 @@ fn listed(entry: &WaitingDirective, place: usize, reason: ListedReason) -> Liste
         kind: EntryKind::of(&entry.origin),
         report_kind: match &entry.origin {
             Origin::Report { kind, .. } => Some(*kind),
+            Origin::Answer(answer) => answer.quoted.as_ref().map(|quoted| quoted.kind),
             _ => None,
         },
+        quoted_at: entry
+            .origin
+            .answer()
+            .and_then(|answer| answer.quoted.as_ref())
+            .map(|quoted| quoted.at),
         task: entry.origin.task().map(|task| ListedTask {
             id: task.task_id.clone(),
             name: task.name.clone(),

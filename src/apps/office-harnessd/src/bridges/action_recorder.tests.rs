@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use agent_application::common::models::AnswerEvent;
+
 use super::*;
 
 #[test]
@@ -14,6 +16,22 @@ fn each_task_session_action_maps_to_its_kind() {
     ];
     for (action, wire) in mapped {
         assert_eq!(action_kind(action).as_str(), wire);
+    }
+}
+
+#[test]
+fn each_answer_event_maps_to_the_answer_kind() {
+    let events = [
+        AnswerEvent::Accepted,
+        AnswerEvent::Refused,
+        AnswerEvent::Submitted,
+        AnswerEvent::Unsubmitted,
+        AnswerEvent::Withdrawn,
+        AnswerEvent::CutOff,
+        AnswerEvent::Lost,
+    ];
+    for event in events {
+        assert_eq!(action_kind(AgentAction::Answer(event)).as_str(), "answer");
     }
 }
 

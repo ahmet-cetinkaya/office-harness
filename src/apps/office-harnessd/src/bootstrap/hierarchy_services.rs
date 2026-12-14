@@ -33,13 +33,13 @@ use kernel::AgentId;
 use super::directive_delivery::spawn_directive_delivery;
 use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
 use crate::bridges::{
-    AgentCreatorBridge, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
-    DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
-    NotificationBridge, OpenerServices, PersonReportsBridge, PlaceChangeJournalBridge,
-    ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
-    SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
-    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge,
-    spawn_waiting_list_watch,
+    AgentCreatorBridge, AnswerOutcomesBridge, DirectiveJournalBridge, DirectiveReceiptBridge,
+    DirectiveTargetBridge, DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge,
+    NeedsYouBridge, NotificationBridge, OpenerServices, PersonReportsBridge,
+    PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge, ScheduleLabels,
+    ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
+    TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
+    TempAgentsBridge, TempObjectiveBridge, spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -238,6 +238,9 @@ pub fn build_hierarchy_services(
         .with_hold_guard(Arc::clone(&holds))
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
+        .with_answer_outcomes(Arc::new(AnswerOutcomesBridge::new(
+            directive_journal.as_ref().clone(),
+        )))
         .with_temp_objectives(Arc::new(TempObjectiveBridge::new(
             Arc::clone(&agents),
             events.clone(),

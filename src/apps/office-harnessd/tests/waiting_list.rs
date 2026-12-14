@@ -21,13 +21,15 @@ use std::time::{Duration, Instant};
 use agent_domain::enums::AgentStatus;
 use agent_infrastructure::persistence::SharedConnection;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
-use hierarchy_application::commands::send_directive::{SendDirectiveHandler, TaskRequest};
+use hierarchy_application::commands::send_directive::{
+    AnswerEntry, AnswerItemState, QuotedAnswer, SendDirectiveHandler, TaskRequest,
+};
 use hierarchy_application::commands::send_report::Report;
 use hierarchy_application::common::interfaces::HierarchyStore;
 use hierarchy_domain::{ReportKind, Role};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
-use kernel::{Actor, AgentId};
+use kernel::{Actor, AgentId, Timestamp};
 use office_harnessd::bootstrap::{self, Services};
 use office_harnessd::bridges::spawn_waiting_list_watch;
 use office_harnessd::server::ServerOptions;
@@ -589,6 +591,72 @@ async fn withdrawing_all_twenty_types_nothing_records_each_and_settles_four_runs
     sleep(NOTHING_MORE_WAIT).await;
     assert_eq!(world.typed("Member"), "");
     assert_eq!(world.typed("Lead"), "");
+    world.stop().await;
+}
+
+// 0055/FR-006: an answer in the list, and the records of its withdraw and edit.
+
+const QUOTED_AT_MILLIS: i64 = 1_700_000_000_000;
+
+fn answer_entry() -> AnswerEntry {
+    AnswerEntry {
+        quoted: Some(QuotedAnswer {
+            report_id: "report-1".to_owned(),
+            kind: ReportKind::Question,
+            at: Timestamp::from_unix_millis(QUOTED_AT_MILLIS),
+            quote: "Use option A or B?".to_owned(),
+        }),
+        session: "session-1".to_owned(),
+        item_state: AnswerItemState {
+            report_id: Some("report-1".to_owned()),
+            event_id: "event-1".to_owned(),
+        },
+        awaiting_wake: false,
+    }
+}
+
+#[tokio::test]
+async fn an_answer_is_listed_as_the_persons_editable_entry_and_its_edit_and_withdrawal_are_recorded()
+ {
+    let mut world = World::open().await;
+    let (_lead, member) = world.lead_and_stored_member().await;
+    world
+        .handler()
+        .queue_answer(agent_id(&member), "use option B", answer_entry())
+        .expect("accepted");
+
+    let list = world.list(&member).await;
+
+    let shown = &entries(&list)[0];
+    assert_eq!(shown["kind"], "answer", "{shown}");
+    assert_eq!(shown["report_kind"], "question", "{shown}");
+    assert_eq!(shown["quoted_at"], QUOTED_AT_MILLIS, "{shown}");
+    assert_eq!(
+        shown["sender"],
+        json!({ "kind": "person", "id": null, "name": "" })
+    );
+    assert_eq!(shown["editable"], true, "{shown}");
+    assert_eq!(shown["text"], "use option B", "{shown}");
+
+    let edited = world.edit(&member, shown, "use option C").await;
+    assert_eq!(edited["edited"], true, "{edited}");
+    let edits = world.actions_of(&member, "entry_edited").await;
+    assert_eq!(edits.len(), 1, "{edits:?}");
+    let detail = edits[0]["detail"].as_str().expect("detail");
+    assert!(detail.contains("edited by the person: answer"), "{detail}");
+
+    let list = world.list(&member).await;
+    let withdrawn = world.withdraw(&member, &entries(&list)[0]).await;
+    assert_eq!(withdrawn["withdrawn"], true, "{withdrawn}");
+    let entry_records = world.actions_of(&member, "entry_withdrawn").await;
+    assert!(entry_records.is_empty(), "{entry_records:?}");
+    let answers = world.actions_of(&member, "answer").await;
+    assert_eq!(answers.len(), 1, "{answers:?}");
+    assert_eq!(answers[0]["actor"], "user", "{answers:?}");
+    assert_eq!(
+        answers[0]["detail"],
+        "answer withdrawn: withdrawn by the person: use option C"
+    );
     world.stop().await;
 }
 

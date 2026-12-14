@@ -71,10 +71,13 @@ pub enum ActionKind {
     EntriesKept,
     /// Waiting entries could not be read at a server start (0063).
     EntriesLost,
+    /// The person answered a report from Needs you, or the answer was
+    /// refused, typed, or taken back; the detail says which (0055).
+    Answer,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 38] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -112,6 +115,7 @@ impl ActionKind {
         Self::Import,
         Self::EntriesKept,
         Self::EntriesLost,
+        Self::Answer,
     ];
 
     /// The stored and wire name.
@@ -155,6 +159,7 @@ impl ActionKind {
             Self::Import => "import",
             Self::EntriesKept => "entries_kept",
             Self::EntriesLost => "entries_lost",
+            Self::Answer => "answer",
         }
     }
 }

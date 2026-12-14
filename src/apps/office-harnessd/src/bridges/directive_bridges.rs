@@ -55,6 +55,8 @@ const EDITED_DETAIL_MAX_CHARS: usize = 2 * DIRECTIVE_MAX_CHARS + PERSON_CHANGE_F
 
 const TEMP_OBJECTIVE_LABEL: &str = "temp objective";
 
+const ANSWER_LABEL: &str = "answer";
+
 /// How many characters of a schedule's id its short form in a detail keeps,
 /// as the desktop shows it.
 const SCHEDULE_ID_SHORT_CHARS: usize = 8;
@@ -536,7 +538,7 @@ impl DirectiveJournalBridge {
         self.record_as(Actor::Agent(actor), None, target, action, failure, detail);
     }
 
-    fn record_as(
+    pub(super) fn record_as(
         &self,
         actor: Actor,
         label: Option<Arc<str>>,
@@ -665,7 +667,8 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::TaskDirective(_)
             | Origin::Report { .. }
             | Origin::EndNotice { .. }
-            | Origin::Scheduled { .. },
+            | Origin::Scheduled { .. }
+            | Origin::Answer(_),
             _,
         ) => None,
     }
@@ -751,6 +754,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::Objective { .. } => TEMP_OBJECTIVE_LABEL.to_owned(),
         Origin::EndNotice { .. } => "end notice".to_owned(),
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
+        Origin::Answer(_) => ANSWER_LABEL.to_owned(),
     }
 }
 
@@ -808,7 +812,7 @@ fn capped_at_journal_bound(escaped: &str) -> String {
 
 /// The text itself when it has at most `max_chars` characters; otherwise its
 /// first characters, one ellipsis, and the hash, in `max_chars` in all.
-fn capped_at(escaped: &str, max_chars: usize) -> String {
+pub(super) fn capped_at(escaped: &str, max_chars: usize) -> String {
     if escaped.chars().count() <= max_chars {
         return escaped.to_owned();
     }
@@ -822,7 +826,7 @@ fn capped_at(escaped: &str, max_chars: usize) -> String {
 /// Control characters cannot travel the record as themselves, so each
 /// becomes its `\u00xx` escape; `escape_debug` would also quote and shorten,
 /// which the record must not show.
-fn escape_control_characters(text: &str) -> String {
+pub(super) fn escape_control_characters(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         if character.is_control() {

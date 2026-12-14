@@ -65,7 +65,9 @@ fn heading_with_report(report: QuotedReport<'_>, today: LocalDate) -> String {
     )
 }
 
-fn time_of(moment: LocalMoment, today: LocalDate) -> String {
+/// The clock time of the moment, with its date when that day is not `today`.
+#[must_use]
+pub fn time_of(moment: LocalMoment, today: LocalDate) -> String {
     let clock = format!("{:02}:{:02}", moment.hour, moment.minute);
     if moment.date == today {
         return clock;

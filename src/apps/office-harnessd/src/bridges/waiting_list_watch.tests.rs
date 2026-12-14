@@ -16,6 +16,7 @@ fn list_with(reason: ListedReason) -> WaitingList {
             place: 1,
             kind: EntryKind::TempObjective,
             report_kind: None,
+            quoted_at: None,
             task: None,
             sender: DisplaySender::Agent {
                 id: AgentId::generate(),

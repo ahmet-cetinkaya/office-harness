@@ -39,6 +39,8 @@ const TOO_LONG_RULE: &str = "the text is longer than 8,192 characters";
 pub enum Sender {
     Agent(AgentId),
     Schedule(ScheduleId),
+    /// The person, who sends an answer from Needs you (0055/D5).
+    Person,
 }
 
 /// Why an entry waits, which decides how it is recorded and when the tree
@@ -62,6 +64,41 @@ pub enum Origin {
     Scheduled { run_id: i64, objective: bool },
     /// A directive that a sender sent as a task (0052/FR-001).
     TaskDirective(QueuedTask),
+    /// The person's answer to a report from Needs you (0055/FR-002).
+    Answer(AnswerEntry),
+}
+
+/// What an answer entry keeps besides its text (0055 data-model): the
+/// report it replies to, the session it belongs to, and the item state that
+/// Send carried.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerEntry {
+    pub quoted: Option<QuotedAnswer>,
+    /// The plain string of the session key of the agent's session at accept.
+    pub session: String,
+    pub item_state: AnswerItemState,
+    /// True from accept until the wake of an asleep agent ends. Kept in
+    /// memory only, so a restored answer never blocks its queue (0055/D8).
+    pub awaiting_wake: bool,
+}
+
+/// The report that an answer replies to, as the item held it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuotedAnswer {
+    pub report_id: String,
+    pub kind: ReportKind,
+    /// The time the office accepted the report.
+    pub at: Timestamp,
+    /// The report text as the item stores it.
+    pub quote: String,
+}
+
+/// The shown item state that Send carried: the held report, if any, and the
+/// latest event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerItemState {
+    pub report_id: Option<String>,
+    pub event_id: String,
 }
 
 /// The task of a task directive in a queue (0052): the task as stored, and
@@ -83,7 +120,8 @@ impl Origin {
             Self::Directive
             | Self::Objective { .. }
             | Self::Scheduled { .. }
-            | Self::TaskDirective(_) => None,
+            | Self::TaskDirective(_)
+            | Self::Answer(_) => None,
         }
     }
 
@@ -101,6 +139,21 @@ impl Origin {
             Self::EndNotice { text } => Some(text),
             Self::Directive
             | Self::Objective { .. }
+            | Self::Scheduled { .. }
+            | Self::TaskDirective(_)
+            | Self::Answer(_) => None,
+        }
+    }
+
+    /// The answer attributes of an answer.
+    #[must_use]
+    pub fn answer(&self) -> Option<&AnswerEntry> {
+        match self {
+            Self::Answer(answer) => Some(answer),
+            Self::Directive
+            | Self::Report { .. }
+            | Self::Objective { .. }
+            | Self::EndNotice { .. }
             | Self::Scheduled { .. }
             | Self::TaskDirective(_) => None,
         }
@@ -187,6 +240,27 @@ impl WaitingDirective {
     /// round claimed it: an edit raises the version (0058/D2).
     fn is_same_entry(&self, claimed: &Self) -> bool {
         self.entry_id == claimed.entry_id && self.version == claimed.version
+    }
+}
+
+#[cfg(test)]
+impl AnswerEntry {
+    /// An answer to a report of the shown item, for tests.
+    pub(crate) fn for_test() -> Self {
+        Self {
+            quoted: Some(QuotedAnswer {
+                report_id: "report-1".to_owned(),
+                kind: ReportKind::Question,
+                at: Timestamp::from_unix_millis(1_700_000_000_000),
+                quote: "Use option A or B?".to_owned(),
+            }),
+            session: "session-1".to_owned(),
+            item_state: AnswerItemState {
+                report_id: Some("report-1".to_owned()),
+                event_id: "event-1".to_owned(),
+            },
+            awaiting_wake: false,
+        }
     }
 }
 
@@ -324,6 +398,20 @@ pub enum DirectivePush {
     NotKept,
 }
 
+/// What became of an answer put at the end of its target's queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnswerPush {
+    /// Its place, counted from 1.
+    Added {
+        position: usize,
+    },
+    /// An answer to this target waits or is being typed already.
+    AlreadyWaiting,
+    Closed,
+    /// The store could not keep the entry; nothing changed (0063/D3).
+    NotKept,
+}
+
 /// What a delivery round found at the head of one target's queue.
 #[derive(Debug, Default)]
 pub struct HeadClaim {
@@ -400,11 +488,27 @@ impl TargetQueue {
         Ok(index)
     }
 
+    /// How many waiting entries count toward `QUEUE_LIMIT`: an answer is
+    /// outside it (0055/D5).
+    fn limited_count(&self) -> usize {
+        self.waiting
+            .iter()
+            .filter(|waiting| waiting.origin.answer().is_none())
+            .count()
+    }
+
+    fn has_answer(&self) -> bool {
+        self.typing
+            .iter()
+            .chain(&self.waiting)
+            .any(|entry| entry.origin.answer().is_some())
+    }
+
     fn report_room(&self, sender: Sender) -> ReportRoom {
         if self.replaceable_report_of(sender).is_some() {
             return ReportRoom::Replace;
         }
-        if self.waiting.len() >= QUEUE_LIMIT {
+        if self.limited_count() >= QUEUE_LIMIT {
             return ReportRoom::Full;
         }
         let reports = self
@@ -556,12 +660,23 @@ impl DirectiveQueue {
         answer
     }
 
+    /// How many entries wait for `target`, an answer included.
     #[must_use]
     pub fn waiting_count(&self, target: AgentId) -> usize {
         self.locked()
             .by_target
             .get(&target)
             .map_or(0, |queue| queue.waiting.len())
+    }
+
+    /// How many waiting entries count toward `QUEUE_LIMIT`: all but an
+    /// answer (0055/D5).
+    #[must_use]
+    pub fn limited_count(&self, target: AgentId) -> usize {
+        self.locked()
+            .by_target
+            .get(&target)
+            .map_or(0, TargetQueue::limited_count)
     }
 
     /// Claims the delivery to `target` for a directive that has not entered
@@ -591,20 +706,53 @@ impl DirectiveQueue {
                 return DirectivePush::Closed;
             }
             let queue = queues.by_target.entry(directive.target).or_default();
-            if queue.waiting.len() >= QUEUE_LIMIT {
+            if queue.limited_count() >= QUEUE_LIMIT {
                 return DirectivePush::Full;
             }
-            if let Err(message) = self.store.insert(&directive) {
-                messages.push(format!("{ALERT_PREFIX}{message}"));
-                return DirectivePush::NotKept;
-            }
-            queue.waiting.push_back(directive);
-            DirectivePush::Added {
-                position: queue.place_of(queue.waiting.len() - 1),
+            match self.append(queue, directive, messages) {
+                Some(position) => DirectivePush::Added { position },
+                None => DirectivePush::NotKept,
             }
         });
         self.work.notify_all();
         pushed
+    }
+
+    /// Adds an answer at the end of its target's queue under one lock: one
+    /// answer per target, and it counts toward neither `QUEUE_LIMIT` nor
+    /// `REPORT_SHARE` (0055/D5). The store keeps it first.
+    pub fn push_answer(&self, answer: WaitingDirective) -> AnswerPush {
+        let pushed = self.locked_reporting(|queues, messages| {
+            if queues.closed {
+                return AnswerPush::Closed;
+            }
+            let queue = queues.by_target.entry(answer.target).or_default();
+            if queue.has_answer() {
+                return AnswerPush::AlreadyWaiting;
+            }
+            match self.append(queue, answer, messages) {
+                Some(position) => AnswerPush::Added { position },
+                None => AnswerPush::NotKept,
+            }
+        });
+        self.work.notify_all();
+        pushed
+    }
+
+    /// Keeps `entry` in the store, then puts it at the end of `queue`; says
+    /// its place, or `None` when the store could not keep it.
+    fn append(
+        &self,
+        queue: &mut TargetQueue,
+        entry: WaitingDirective,
+        messages: &mut Vec<String>,
+    ) -> Option<usize> {
+        if let Err(message) = self.store.insert(&entry) {
+            messages.push(format!("{ALERT_PREFIX}{message}"));
+            return None;
+        }
+        queue.waiting.push_back(entry);
+        Some(queue.place_of(queue.waiting.len() - 1))
     }
 
     /// Where a report of `sender` would go in `target`'s queue now.

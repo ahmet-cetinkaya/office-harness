@@ -1162,3 +1162,125 @@ fn a_report_replace_arms_the_write_log_checkpoint() {
 
     assert_eq!(store.calls().last(), Some(&KeptCall::CheckpointLog));
 }
+
+fn answer(text: &str) -> WaitingDirective {
+    WaitingDirective::for_test(
+        Sender::Person,
+        target(),
+        text,
+        at(Duration::ZERO),
+        Origin::Answer(AnswerEntry::for_test()),
+    )
+}
+
+fn fill_with_directives(queue: &DirectiveQueue, count: usize) {
+    for number in 0..count {
+        queue.push(waiting(&format!("task {number}"), at(Duration::ZERO)));
+    }
+}
+
+#[test]
+fn an_answer_joins_the_end_of_a_full_queue_and_a_directive_is_then_refused() {
+    let queue = new_queue();
+    fill_with_directives(&queue, QUEUE_LIMIT);
+
+    assert_eq!(
+        queue.push_answer(answer("use option B")),
+        AnswerPush::Added {
+            position: QUEUE_LIMIT + 1
+        }
+    );
+
+    assert_eq!(queue.waiting_count(target()), QUEUE_LIMIT + 1);
+    assert_eq!(queue.limited_count(target()), QUEUE_LIMIT);
+    assert_eq!(
+        queue.push(waiting("one more", at(Duration::ZERO))),
+        DirectivePush::Full
+    );
+    let last = queue.waiting_of(target()).pop().expect("the answer");
+    assert_eq!(last.text, "use option B");
+}
+
+#[test]
+fn a_full_report_share_and_ten_directives_still_leave_room_for_an_answer() {
+    let queue = new_queue();
+    for sender in 0..u128::try_from(REPORT_SHARE).expect("small share") {
+        queue.push_report(report_from(sender + 100, "done", at(Duration::ZERO)));
+    }
+    fill_with_directives(&queue, QUEUE_LIMIT - REPORT_SHARE);
+
+    assert_eq!(
+        queue.push_answer(answer("go on")),
+        AnswerPush::Added {
+            position: QUEUE_LIMIT + 1
+        }
+    );
+    assert_eq!(
+        queue.report_room(target(), AgentId::from_u128(999)),
+        ReportRoom::Full
+    );
+}
+
+#[test]
+fn an_answer_counts_toward_the_report_share_of_no_report() {
+    let queue = new_queue();
+    queue.push_answer(answer("go on"));
+    for sender in 0..u128::try_from(REPORT_SHARE).expect("small share") {
+        assert!(matches!(
+            queue.push_report(report_from(sender + 100, "done", at(Duration::ZERO))),
+            ReportPush::Added { .. }
+        ));
+    }
+}
+
+#[test]
+fn a_second_answer_to_one_target_is_refused_and_another_target_takes_its_own() {
+    let (queue, store, _alerts) = queue_with_fakes();
+    queue.push_answer(answer("first"));
+    let inserts = store.calls().len();
+
+    assert_eq!(
+        queue.push_answer(answer("second")),
+        AnswerPush::AlreadyWaiting
+    );
+
+    assert_eq!(store.calls().len(), inserts, "nothing was stored");
+    let mut other = answer("other");
+    other.target = AgentId::from_u128(8);
+    assert_eq!(queue.push_answer(other), AnswerPush::Added { position: 1 });
+}
+
+#[test]
+fn an_answer_that_is_being_typed_still_blocks_a_second_one() {
+    let queue = new_queue();
+    queue.push_answer(answer("first"));
+    let claimed = queue
+        .claim_head(target(), at(Duration::ZERO))
+        .head
+        .expect("the answer is the head");
+    assert!(queue.take_head(&claimed));
+
+    assert_eq!(
+        queue.push_answer(answer("second")),
+        AnswerPush::AlreadyWaiting
+    );
+}
+
+#[test]
+fn an_answer_the_store_cannot_keep_is_not_queued() {
+    let (queue, store, alerts) = queue_with_fakes();
+    store.fail_on("insert");
+
+    assert_eq!(queue.push_answer(answer("first")), AnswerPush::NotKept);
+
+    assert_eq!(queue.waiting_count(target()), 0);
+    assert_eq!(alerts.messages().len(), 1);
+}
+
+#[test]
+fn a_closed_queue_takes_no_answer() {
+    let queue = new_queue();
+    queue.close();
+
+    assert_eq!(queue.push_answer(answer("first")), AnswerPush::Closed);
+}

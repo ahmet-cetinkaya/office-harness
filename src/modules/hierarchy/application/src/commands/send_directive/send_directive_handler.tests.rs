@@ -23,6 +23,9 @@ mod withdraw_by_person;
 #[path = "send_directive_edit.tests.rs"]
 mod edit_by_person;
 
+#[path = "send_directive_answer.tests.rs"]
+mod answers;
+
 #[path = "send_directive_kept.tests.rs"]
 mod kept_entries;
 
