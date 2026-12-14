@@ -1,9 +1,11 @@
 ---
-status: draft
+status: approved
 shape: full
 capability: agent-briefing
-plan:
+plan: specs/changes/0068-agent-briefing/PLAN.md
 supersedes:
+approved_by: owner (independent gate PASS at cefb8c1)
+approved_at: 2026-12-13T19:09:00Z
 ---
 
 # 0068: Agent briefing and the office channel
