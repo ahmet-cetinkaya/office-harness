@@ -355,6 +355,38 @@ describe("the desk props follow the agent and nothing else (0064/FR-003)", () =>
     expect(second.props).toEqual(fresh.props);
   });
 
+  test("a rebuild that changes no desk reuses the parts of each desk (OD-17)", () => {
+    resetFurnishingCache();
+    const first = layoutOf(building, 1128);
+    const second = layoutOf(building, 1128);
+    const firstDeskTops = new Set(first.boxes.filter(isDeskTop));
+    const secondDeskTops = second.boxes.filter(isDeskTop);
+    expect(secondDeskTops.length).toBeGreaterThan(0);
+    expect(secondDeskTops.every((top) => firstDeskTops.has(top))).toBe(true);
+    expect(second.boxes).toEqual(first.boxes);
+    expect(second.props).toEqual(first.props);
+  });
+
+  test("a change of status or of width builds the desk parts again, equal to a fresh build (OD-17)", () => {
+    const starting = withAgents(building, {
+      status: "starting",
+      command: "sh",
+    });
+    resetFurnishingCache();
+    layoutOf(building, 1128);
+    const cachedStatus = layoutOf(starting, 1128);
+    const cachedWidth = layoutOf(starting, 900);
+    resetFurnishingCache();
+    const freshStatus = layoutOf(starting, 1128);
+    resetFurnishingCache();
+    const freshWidth = layoutOf(starting, 900);
+    expect(cachedStatus.boxes).toEqual(freshStatus.boxes);
+    expect(cachedStatus.props).toEqual(freshStatus.props);
+    expect(cachedWidth.boxes).toEqual(freshWidth.boxes);
+    expect(cachedWidth.props).toEqual(freshWidth.props);
+    expect(cachedStatus.boxes).not.toEqual(layoutOf(building, 1128).boxes);
+  });
+
   test("a desk with no agent shows no prop", () => {
     const hidingLead = officeOf({
       teams: [{ id: "alpha", size: 4 }],

@@ -35,7 +35,11 @@ import {
   deskPropSetOf,
   type DeskProp,
 } from "./desk-props";
-import { furnitureFor, endFurnishingBuild } from "./furnishing-cache";
+import {
+  createBuildCache,
+  endFurnishingBuild,
+  furnitureFor,
+} from "./furnishing-cache";
 import {
   placeRoomProps,
   placeWallBoard,
@@ -937,9 +941,43 @@ function deskBoxes(
   };
 }
 
+/** The props of a desk and the text that names them, empty when it has none. */
+interface DeskPropChoice {
+  props: readonly DeskProp[];
+  key: string;
+}
+
+const NO_DESK_PROPS: DeskPropChoice = { props: [], key: "" };
+
+// A rebuild that changes no desk, such as a wait time of Needs you, reuses
+// the prop choice of each agent and the parts of each desk (0064/OD-17).
+const deskPropChoices = createBuildCache<DeskPropChoice>();
+const deskParts = createBuildCache<DeskParts>();
+
 /** The props of the desk of an agent; an empty desk shows none (0064/OD-10). */
-function deskPropsOf(desk: Desk | null, hasProps: boolean): DeskProp[] {
-  return desk === null || !hasProps ? [] : [...deskPropSetOf(desk.agentId)];
+function deskPropChoiceOf(
+  desk: Desk | null,
+  hasProps: boolean,
+): DeskPropChoice {
+  if (desk === null || !hasProps) return NO_DESK_PROPS;
+  return deskPropChoices.valueFor(desk.agentId, () => {
+    const props = deskPropSetOf(desk.agentId);
+    return { props, key: deskPropSetKey(props) };
+  });
+}
+
+/** `deskBoxes`, kept by every input it reads. */
+function cachedDeskBoxes(
+  x: number,
+  floorY: number,
+  deskFront: number,
+  laptop: LaptopState | null,
+  choice: DeskPropChoice,
+): DeskParts {
+  const key = [x, floorY, deskFront, laptop ?? "", choice.key].join("|");
+  return deskParts.valueFor(key, () =>
+    deskBoxes(x, floorY, deskFront, laptop, choice.props),
+  );
 }
 
 /** The space of the member desks, from the back of their characters to their front row. */
@@ -1462,20 +1500,20 @@ function placeFloor(
   const placeDesk = (desk: Desk | null, x: number, row: number) => {
     occupancy.push(desk === null ? EMPTY_DESK_KEY : OCCUPIED_DESK_KEY);
     const deskFront = deskFrontOf(row);
-    // The desk props stay out of the cached part: they come from the agent id,
-    // which the key of the room props does not hold, and room props are
-    // placed against desks without props (0064/D8).
-    const props = deskPropsOf(desk, hasProps);
-    const drawn = deskBoxes(x, floorY, deskFront, laptopOf(desk), props);
+    // The desk props stay out of the key of the room props: they come from
+    // the agent id, which that key does not hold, and room props are placed
+    // against desks without props (0064/D8).
+    const choice = deskPropChoiceOf(desk, hasProps);
+    const drawn = cachedDeskBoxes(x, floorY, deskFront, laptopOf(desk), choice);
     boxes.push(...drawn.boxes);
     deskShapes.push(...drawn.shapes);
     placementDeskBoxes.push(
-      ...deskBoxes(
+      ...cachedDeskBoxes(
         x,
         floorY,
         deskFront,
         desk === null ? null : LARGEST_LAPTOP,
-        [],
+        NO_DESK_PROPS,
       ).boxes,
     );
     if (desk === null) return;
@@ -1485,7 +1523,7 @@ function placeFloor(
       row,
       home: homeAt(x, floorY, deskFront),
       artBox: artBoxOf(x, floorY, deskFront, view),
-      propsKey: props.length === 0 ? "" : deskPropSetKey(props),
+      propsKey: choice.key,
     });
   };
 
@@ -1602,6 +1640,8 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
     top += floorPlaced.floor.height + FLOOR_GAP;
   }
   if (hasProps) endFurnishingBuild();
+  deskPropChoices.endBuild();
+  deskParts.endBuild();
   const pinned = placed.find(({ floor }) => floor.isPinned);
   return {
     floors: placed.map(({ floor }) => floor),
