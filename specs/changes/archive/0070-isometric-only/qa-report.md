@@ -3,7 +3,7 @@
 ## Delivered state
 
 - **Head checked:** 3518d8b (T1 to T5), with the T6 change of `docs/ARCHITECTURE.md` in the working tree. The T6 check changes no product code.
-- **Build:** a release build of the app and its server (not a development build), made through the floor build slot.
+- **Build:** a release build of the app and its server (not a development build).
 - **Computer:** AMD Ryzen 7 7800X3D with an RTX 4080 SUPER and a real display. The load average (1 minute) at the start of the runs was 4.7 to 17; other jobs shared the computer.
 - **Setup:** a private copy of the 0051 hands-on harness, kept outside the repository and not committed. A private server with 12 agents in 3 teams. Each start of the app goes through WebDriver with private home, data, configuration, and session bus folders, and closes its window at the end. No real office data, settings, command-line tool configurations, or credentials were used, and no other window was touched. No app process was left open after a run.
 
