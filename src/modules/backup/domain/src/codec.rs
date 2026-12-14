@@ -3,8 +3,14 @@
 //! The text form of the export file: pretty JSON in fixed key order (so two
 //! exports of one office are equal byte for byte) and a strict reader.
 
-use serde::de::DeserializeOwned;
-use serde_json::{Map, Value, error::Category};
+use std::collections::BTreeMap;
+use std::fmt;
+use std::marker::PhantomData;
+
+use serde::Deserializer;
+use serde::de::{DeserializeOwned, DeserializeSeed, IgnoredAny, SeqAccess, Visitor};
+use serde_json::error::Category;
+use serde_json::value::RawValue;
 
 use crate::format::{FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES};
 use crate::records::{Counts, OfficeDocument};
@@ -25,6 +31,9 @@ const KNOWN_SECTIONS: [&str; 12] = [
     "task_sessions",
 ];
 const DOCUMENT: &str = "document";
+
+/// The top-level keys of the file, each with its value unread.
+type Sections<'a> = BTreeMap<String, &'a RawValue>;
 const UNLOCATED_FIELD: &str = "(a field of the record)";
 
 /// The file text of a document.
@@ -63,14 +72,14 @@ pub fn read(bytes: &[u8]) -> Result<OfficeDocument, Refusal> {
     check_size(bytes.len())?;
     let text = std::str::from_utf8(bytes)
         .map_err(|_| Refusal::new("file", "content", "the file is not text"))?;
-    let mut sections = read_object(text)?;
+    let mut sections = read_sections(text)?;
     check_header(&sections)?;
     refuse_unknown_sections(&sections)?;
     let document = OfficeDocument {
         format: FORMAT_NAME.to_owned(),
         version: FORMAT_VERSION,
-        counts: read_record(take(&mut sections, "counts")?, "counts")?,
-        settings: read_record(take(&mut sections, "settings")?, "settings")?,
+        counts: read_record(take(&mut sections, "counts")?, || "counts".to_owned())?,
+        settings: read_record(take(&mut sections, "settings")?, || "settings".to_owned())?,
         projects: read_list(&mut sections, "projects")?,
         agents: read_list(&mut sections, "agents")?,
         teams: read_list(&mut sections, "teams")?,
@@ -84,20 +93,13 @@ pub fn read(bytes: &[u8]) -> Result<OfficeDocument, Refusal> {
     Ok(document)
 }
 
-fn read_object(text: &str) -> Result<Map<String, Value>, Refusal> {
-    match serde_json::from_str::<Value>(text) {
-        Ok(Value::Object(sections)) => Ok(sections),
-        Ok(_) => Err(Refusal::new(
-            DOCUMENT,
-            "-",
-            "the file is not an office export file",
-        )),
-        Err(error) if error.classify() == Category::Eof => Err(Refusal::new(
-            DOCUMENT,
-            "-",
-            "the file ends before the document does",
-        )),
-        Err(error) => Err(Refusal::new(
+/// The sections of the file as slices of its text: nothing is copied until a
+/// record is read into its type, so memory stays near the file size (OD-12).
+fn read_sections(text: &str) -> Result<Sections<'_>, Refusal> {
+    serde_json::from_str::<Sections<'_>>(text).map_err(|error| match error.classify() {
+        Category::Data => Refusal::new(DOCUMENT, "-", "the file is not an office export file"),
+        Category::Eof => Refusal::new(DOCUMENT, "-", "the file ends before the document does"),
+        Category::Syntax | Category::Io => Refusal::new(
             DOCUMENT,
             "-",
             format!(
@@ -105,21 +107,27 @@ fn read_object(text: &str) -> Result<Map<String, Value>, Refusal> {
                 error.line(),
                 error.column()
             ),
-        )),
-    }
+        ),
+    })
 }
 
 /// The header is judged before any other key, so a newer version is refused as
 /// a newer version and not as an unknown field.
-fn check_header(sections: &Map<String, Value>) -> Result<(), Refusal> {
-    if sections.get("format").and_then(Value::as_str) != Some(FORMAT_NAME) {
+fn check_header(sections: &Sections<'_>) -> Result<(), Refusal> {
+    let format = sections
+        .get("format")
+        .and_then(|raw| serde_json::from_str::<String>(raw.get()).ok());
+    if format.as_deref() != Some(FORMAT_NAME) {
         return Err(Refusal::new(
             DOCUMENT,
             "format",
             "the file is not an office export file",
         ));
     }
-    let Some(version) = sections.get("version").and_then(Value::as_u64) else {
+    let Some(version) = sections
+        .get("version")
+        .and_then(|raw| serde_json::from_str::<u64>(raw.get()).ok())
+    else {
         return Err(Refusal::new(
             DOCUMENT,
             "version",
@@ -136,7 +144,7 @@ fn check_header(sections: &Map<String, Value>) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn refuse_unknown_sections(sections: &Map<String, Value>) -> Result<(), Refusal> {
+fn refuse_unknown_sections(sections: &Sections<'_>) -> Result<(), Refusal> {
     match sections
         .keys()
         .find(|key| !KNOWN_SECTIONS.contains(&key.as_str()))
@@ -146,28 +154,69 @@ fn refuse_unknown_sections(sections: &Map<String, Value>) -> Result<(), Refusal>
     }
 }
 
-fn take(sections: &mut Map<String, Value>, name: &str) -> Result<Value, Refusal> {
+fn take<'a>(sections: &mut Sections<'a>, name: &str) -> Result<&'a RawValue, Refusal> {
     sections
         .remove(name)
         .ok_or_else(|| Refusal::new(DOCUMENT, name, "missing field"))
 }
 
 fn read_list<T: DeserializeOwned>(
-    sections: &mut Map<String, Value>,
+    sections: &mut Sections<'_>,
     name: &str,
 ) -> Result<Vec<T>, Refusal> {
-    let Value::Array(items) = take(sections, name)? else {
-        return Err(Refusal::new(DOCUMENT, name, "must be a list"));
-    };
-    items
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| read_record(item, &format!("{name}[{index}]")))
-        .collect()
+    let raw = take(sections, name)?;
+    let mut list = serde_json::Deserializer::from_str(raw.get());
+    ListSeed {
+        name,
+        records: PhantomData,
+    }
+    .deserialize(&mut list)
+    .map_err(|_| Refusal::new(DOCUMENT, name, "must be a list"))?
 }
 
-fn read_record<T: DeserializeOwned>(value: Value, record: &str) -> Result<T, Refusal> {
-    serde_json::from_value(value).map_err(|error| refusal_of(record, &error))
+fn read_record<T: DeserializeOwned>(
+    raw: &RawValue,
+    record: impl FnOnce() -> String,
+) -> Result<T, Refusal> {
+    serde_json::from_str(raw.get()).map_err(|error| refusal_of(&record(), &error))
+}
+
+/// Reads a list one record at a time, each from its slice of the text, and
+/// stops reading records at the first refusal (the rest is skipped unread).
+struct ListSeed<'n, T> {
+    name: &'n str,
+    records: PhantomData<T>,
+}
+
+impl<'de, T: DeserializeOwned> DeserializeSeed<'de> for ListSeed<'_, T> {
+    type Value = Result<Vec<T>, Refusal>;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Self::Value, D::Error> {
+        deserializer.deserialize_seq(self)
+    }
+}
+
+impl<'de, T: DeserializeOwned> Visitor<'de> for ListSeed<'_, T> {
+    type Value = Result<Vec<T>, Refusal>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a list")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Self::Value, A::Error> {
+        let mut records = Vec::new();
+        while let Some(raw) = items.next_element::<&'de RawValue>()? {
+            let index = records.len();
+            match read_record(raw, || format!("{}[{index}]", self.name)) {
+                Ok(record) => records.push(record),
+                Err(refusal) => {
+                    while items.next_element::<IgnoredAny>()?.is_some() {}
+                    return Ok(Err(refusal));
+                }
+            }
+        }
+        Ok(Ok(records))
+    }
 }
 
 /// A refusal from a parse error. The error text may quote a value of the
@@ -180,6 +229,7 @@ fn refusal_of(record: &str, error: &serde_json::Error) -> Refusal {
     ] {
         if let Some(rest) = message.strip_prefix(prefix) {
             let name = rest.split("`, ").next().unwrap_or_default();
+            let name = name.split_once("` at line ").map_or(name, |(name, _)| name);
             let name = name.strip_suffix('`').unwrap_or(name);
             return Refusal::new(record, shown_name(name), reason);
         }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use serde_json::Value;
+
 use super::*;
 use crate::test_support::{FIXTURE, sample, text_of};
 
