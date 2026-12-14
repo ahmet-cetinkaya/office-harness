@@ -262,12 +262,16 @@ test("a deleted selected agent shows the text and moves focus to the view headin
   page,
 }) => {
   await openOffice(page, {
-    agents: [agent(), agent({ id: "agent-bo", name: "Bo" })],
+    agents: [
+      agent({ temp: { objective: "one job", creator: "agent-bo" } }),
+      agent({ id: "agent-bo", name: "Bo" }),
+    ],
   });
   await openView(page, "Organization");
   await agentTreeRow(page, "Ada").click();
   await region(page).getByRole("tab", { name: "Details" }).click();
 
+  // Only a temp is deleted from here; an agent is archived first (0044/FR-007).
   await region(page).getByRole("button", { name: "Delete agent" }).click();
   await page
     .getByRole("dialog")

@@ -613,6 +613,13 @@ fn one_failing_stop_names_the_agent_and_writes_nothing() {
         }])
     );
     assert!(error.to_string().contains("agent-4"));
+    let stopped = locked(&f.agents.stops).clone();
+    assert_eq!(stopped.len(), 4, "every stop is tried before the refusal");
+    assert_eq!(
+        stopped[0],
+        agent(TEMP),
+        "the temp ends first and stays ended"
+    );
     assert_eq!(f.office.archive_writes(), Vec::new());
     assert_eq!(f.office.tree(), office());
     assert_eq!(f.office.archived(), ArchivedSnapshot::default());

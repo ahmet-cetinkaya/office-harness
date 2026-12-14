@@ -86,6 +86,8 @@
     announcement?: string | null;
     /** Changes with each text, so the same text is spoken again. */
     announcementCount?: number;
+    /** Says a text for the window's live region to speak. */
+    onannounce: (text: string) => void;
     /** The agent region's element, for the views that open an agent in it. */
     agentRegion?: HTMLElement | null;
   }
@@ -104,6 +106,7 @@
     banner,
     announcement = null,
     announcementCount = 0,
+    onannounce,
     agentRegion = $bindable(null),
   }: Props = $props();
 
@@ -463,7 +466,11 @@
       {#if !isOneRegion}
         <div class="flex h-[38px] shrink-0 items-center justify-end">
           {#if agentTabs !== null}
-            <AgentTabs tab={agentTabs.tab} onshow={agentTabs.onshow} />
+            <AgentTabs
+              tab={agentTabs.tab}
+              tabs={agentTabs.tabs}
+              onshow={agentTabs.onshow}
+            />
           {/if}
         </div>
       {/if}
@@ -494,6 +501,7 @@
           {windowStore}
           {actions}
           {focusMiddleHeading}
+          {onannounce}
         />
       </div>
     </div>

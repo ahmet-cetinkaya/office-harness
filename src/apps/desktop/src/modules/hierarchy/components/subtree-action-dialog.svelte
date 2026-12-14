@@ -20,6 +20,15 @@
     refusal: FailureText;
     deleteResult: string | null;
     asksAgain: boolean;
+    /** The agents a delete removed, the asked agent included; 0 otherwise. */
+    deletedAgentCount: number;
+  }
+
+  /** The archive facts of an archived agent that a permanent delete asks about
+   * (0044/FR-007): the agents of its set below it, and its archived team. */
+  export interface ArchivedSubject {
+    descendantIds: readonly string[];
+    teamName: string | null;
   }
 </script>
 
@@ -35,6 +44,7 @@
   import { descendantIdsOf } from "../models/hierarchy";
   import {
     deleteQuestionText,
+    permanentDeleteQuestionText,
     stopChoiceTexts,
     stopConfirmLabel,
     stopQuestionText,
@@ -50,6 +60,9 @@
     kind: "delete" | "stop";
     agentId: string;
     agentName: string;
+    /** Set for an archived agent, whose delete is permanent (0044/FR-007);
+     * left out, the tree gives the agents below. */
+    archived?: ArchivedSubject;
     /** Called once the request was sent, or the worktree read failed. The
      * caller closes the dialog unless `asksAgain` is set. */
     onfinish: (result: SubtreeActionResult) => void;
@@ -62,6 +75,7 @@
     kind,
     agentId,
     agentName,
+    archived,
     onfinish,
     oncancel,
   }: Props = $props();
@@ -80,9 +94,15 @@
     isTemp: agents.some((known) => known.id === agentId && known.temp != null),
   });
   const question = $derived(
-    kind === "delete"
-      ? deleteQuestionText(agentName, descendantCount)
-      : stopQuestionText(stopSubject, descendantCount),
+    kind === "stop"
+      ? stopQuestionText(stopSubject, descendantCount)
+      : archived === undefined
+        ? deleteQuestionText(agentName, descendantCount)
+        : permanentDeleteQuestionText(
+            agentName,
+            archived.descendantIds.map(nameOf),
+            archived.teamName,
+          ),
   );
   const body = $derived(
     countFailure === null
@@ -92,18 +112,29 @@
   const hasStopChoice = $derived(kind === "stop" && descendantCount > 0);
   const stopChoices = $derived(stopChoiceTexts(stopSubject, descendantCount));
   const confirmLabel = $derived(
-    kind === "delete"
-      ? "Delete agent"
-      : stopConfirmLabel(stopSubject, descendantCount, stopsDescendants),
+    kind === "stop"
+      ? stopConfirmLabel(stopSubject, descendantCount, stopsDescendants)
+      : archived === undefined
+        ? "Delete agent"
+        : "Delete permanently",
   );
+
+  function nameOf(id: string): string {
+    return agents.find((known) => known.id === id)?.name ?? id;
+  }
+
+  /** The agents below this one: those of its archive set, or those of the tree. */
+  function descendantIds(): readonly string[] {
+    return (
+      archived?.descendantIds ??
+      descendantIdsOf(controller.snapshot.tree, agentId)
+    );
+  }
 
   /** The worktrees among the agents a delete removes, or null after the
    * read failure was handed back. */
   async function readWorktrees(): Promise<WorktreeStatus[] | null> {
-    const ids = [
-      agentId,
-      ...descendantIdsOf(controller.snapshot.tree, agentId),
-    ];
+    const ids = [agentId, ...descendantIds()];
     const hasWorktree = agents.some(
       (known) => ids.includes(known.id) && known.worktree,
     );
@@ -115,6 +146,7 @@
         refusal: controller.describeCountFailure(rejection),
         deleteResult: null,
         asksAgain: false,
+        deletedAgentCount: 0,
       });
       return null;
     }
@@ -150,6 +182,7 @@
         refusal: await controller.stopSubtree(agentId, includeDescendants),
         deleteResult: null,
         asksAgain: false,
+        deletedAgentCount: 0,
       });
       return;
     }
@@ -157,6 +190,7 @@
       agentId,
       includeDescendants,
       descendantCount,
+      descendantIds(),
       choice,
     );
     if (outcome.kind === "deleted") {
@@ -164,12 +198,18 @@
         refusal: null,
         deleteResult: deleteResultText(outcome.result),
         asksAgain: false,
+        deletedAgentCount: includeDescendants ? descendantCount + 1 : 1,
       });
       return;
     }
     // A worktree changed after the question, so the question is asked again.
     const asksAgain = outcome.kind === "changed";
-    onfinish({ refusal: outcome.message, deleteResult: null, asksAgain });
+    onfinish({
+      refusal: outcome.message,
+      deleteResult: null,
+      asksAgain,
+      deletedAgentCount: 0,
+    });
     if (asksAgain) await ask();
   }
 

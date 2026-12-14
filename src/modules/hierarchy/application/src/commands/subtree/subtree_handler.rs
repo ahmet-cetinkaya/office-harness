@@ -187,7 +187,7 @@ impl SubtreeHandler {
         if temps.contains(&agent_id) {
             return Ok(());
         }
-        Err(HierarchyApplicationError::Refused(format!(
+        Err(HierarchyApplicationError::NotArchived(format!(
             "the agent {agent_id} is active; archive it first"
         )))
     }

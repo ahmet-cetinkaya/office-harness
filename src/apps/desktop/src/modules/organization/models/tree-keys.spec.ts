@@ -127,4 +127,27 @@ describe("organization tree keys (FR-008)", () => {
     expect(at("F10", 0)).toEqual({ kind: "none" });
     expect(at("ContextMenu", 2)).toEqual({ kind: "none" });
   });
+
+  test("treats the Archived group as a group: Enter and Space toggle it, and it has no menu, rename, remove, or selection (0044/FR-005)", () => {
+    const archivedRows: Row[] = [
+      {
+        key: "archived-group",
+        kind: "archived",
+        id: null,
+        parentKey: null,
+        hasRows: true,
+        isExpanded: false,
+      },
+    ];
+    const onGroup = (key: string) => treeKeyAction(press(key), archivedRows, 0);
+
+    expect(onGroup("Enter")).toEqual({
+      kind: "expand",
+      key: "archived-group",
+    });
+    expect(onGroup(" ")).toEqual({ kind: "expand", key: "archived-group" });
+    for (const key of ["ContextMenu", "Delete", "F2"]) {
+      expect(onGroup(key)).toEqual({ kind: "none" });
+    }
+  });
 });

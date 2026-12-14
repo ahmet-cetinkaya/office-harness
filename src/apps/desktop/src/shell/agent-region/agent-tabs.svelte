@@ -12,16 +12,18 @@
 
   interface Props {
     tab: AgentTab;
+    /** The parts that the agent has; an archived agent has fewer (0044). */
+    tabs?: readonly AgentTab[];
     /** The user asks for a part; the owner may ask before it shows. */
     onshow: (tab: AgentTab) => void;
   }
 
-  let { tab, onshow }: Props = $props();
+  let { tab, tabs = AGENT_TABS, onshow }: Props = $props();
 
   let list = $state<HTMLElement | null>(null);
 
   function onkeydown(event: KeyboardEvent): void {
-    const next = tabAfterKey(tab, event.key);
+    const next = tabAfterKey(tab, event.key, tabs);
     if (next === null) return;
     event.preventDefault();
     onshow(next);
@@ -37,7 +39,7 @@
   aria-label="Agent parts"
   class="flex max-w-full gap-0.5 rounded-[7px] border border-hair bg-s1 p-0.5"
 >
-  {#each AGENT_TABS as name (name)}
+  {#each tabs as name (name)}
     <button
       type="button"
       role="tab"

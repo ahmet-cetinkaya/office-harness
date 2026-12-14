@@ -663,17 +663,34 @@ test("0040/SC-001 inventory Team 16: the text of the branches and folders that a
   page,
 }) => {
   const repository = "/work/repo";
-  const worktreeAgent = agent("agent-ada", "Ada", "stopped", {
-    working_folder: repository,
-    worktree: {
-      repository,
-      base: "main",
-      branch: "office-harness/ada",
-      folder: "/data/worktrees/agent-ada",
+  // Ada is archived: the delete of today is the permanent delete (0044/FR-007).
+  const worktreeAgent = {
+    ...agent("agent-ada", "Ada", "stopped", {
+      working_folder: repository,
+      worktree: {
+        repository,
+        base: "main",
+        branch: "office-harness/ada",
+        folder: "/data/worktrees/agent-ada",
+      },
+    }),
+    archive: {
+      at: 1,
+      by: "user",
+      set_id: "set-ada",
+      last_place: {
+        role: null,
+        parent_id: null,
+        parent_name: null,
+        team_id: null,
+        team_name: null,
+        project_id: null,
+      },
     },
-  });
+  };
   await openOrganization(page, {
-    agents: [worktreeAgent],
+    agents: [],
+    archivedAgents: [worktreeAgent],
     projects: [],
     hierarchy: { ceo: null, teams: [], unassigned: [] },
     repositories: {
@@ -686,9 +703,11 @@ test("0040/SC-001 inventory Team 16: the text of the branches and folders that a
     worktreeStates: { "agent-ada": { changedFiles: 3 } },
   });
 
-  await pickFromMenu(page, /^Ada,/, "Delete");
+  await page.getByRole("treeitem", { name: /^Archived,/ }).focus();
+  await page.keyboard.press("Enter");
+  await pickFromMenu(page, /^Ada,/, "Delete permanently");
   await page
-    .getByRole("dialog", { name: "Delete Ada?" })
+    .getByRole("dialog", { name: "Delete Ada permanently?" })
     .getByRole("button", { name: "Keep worktrees" })
     .click();
 

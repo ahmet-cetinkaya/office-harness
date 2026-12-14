@@ -27,6 +27,7 @@ Modified requirements:
 | 0002/FR-009 | 0007 | Change 0002, Requirements |
 | 0002/FR-010 | 0012 | Change 0002, Requirements |
 | 0002/FR-004, 0002/SC-002 | 0040 | Change 0002 |
+| 0002/SC-005 | 0044 | Change 0002, Success criteria |
 | 0012/FR-002 | 0024, 0052 | Change 0012, Requirements |
 | 0012/FR-003 | 0025 | Change 0012, Requirements |
 | 0012/FR-005 | 0025 | Change 0012, Requirements |
@@ -34,6 +35,7 @@ Modified requirements:
 Changes of other capabilities that this file names:
 
 - 0040: [Organization view](../organization-view/SPEC.md)
+- 0044: [Agent archive](../agent-archive/SPEC.md)
 - 0011: [Agent panel](../agent-panel/SPEC.md)
 - 0014, 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
 - 0026: [Secrets that reach running agents](../agent-secrets/SPEC.md)
@@ -88,7 +90,7 @@ With 12 or more agents, a flat set of terminals is hard to follow. This change o
 - **0002/SC-003:** In a test of 20 agent requests that FR-008 does not allow, 100% are refused, and 100% show in the action record with the actor and the reason.
 - **0002/SC-004:** In a test of 100 directives sent while the user types in the target terminal, 100% arrive as one unbroken input followed by Enter.
   - Amended by 0012: while the user types, or leaves typed text unsent, the directives wait in the target's queue and are typed after the user's input, each as one unbroken input followed by Enter (0012/FR-002, 0012/SC-003, 0012/SC-008).
-- **0002/SC-005:** Deleting a team lead with N members removes exactly N + 1 agents after the user confirms, and 0 agents when the user cancels.
+- **0002/SC-005:** Archiving a team lead with N members archives exactly N + 1 agents after the user confirms, and 0 agents when the user cancels; deleting that archived lead permanently removes exactly N + 1 agents after the user confirms, and 0 when the user cancels. (modified by 0044)
 - **0002/SC-006:** A team lead agent creates a member and gives it a directive with 0 user actions between the two steps.
 
 ### Notes from Deviations
@@ -284,4 +286,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0012-safe-directive-delivery - 2026-11-23
 - 0037-edit-agent-definition - 2026-12-12
 - 0052-task-sessions - 2026-12-13
+- 0044-agent-archive - 2026-12-13 - modified 0002/SC-005; the change itself is folded into [Agent archive](../agent-archive/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

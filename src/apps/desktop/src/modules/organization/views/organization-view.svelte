@@ -6,8 +6,15 @@
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import ProjectSwitcher from "$shared/ui/project-switcher.svelte";
-  import { taskLabel, taskRowText, type Agent } from "../../agent";
   import {
+    taskLabel,
+    taskRowText,
+    type Agent,
+    type ArchiveMark,
+  } from "../../agent";
+  import {
+    archivedSubjectOf,
+    deletedText,
     HIERARCHY_REFUSAL_LEAD,
     type HierarchyController,
     INITIAL_HIERARCHY,
@@ -24,14 +31,18 @@
   } from "../../panel";
   import { interruptedCount, ResumeAction } from "../../resume";
   import { SweepStatus } from "../../sweep";
+  import ArchiveDialog from "../components/archive-dialog.svelte";
   import OrganizationRowView from "../components/organization-row.svelte";
   import PlaceDialogs, {
     type PlaceRequest,
   } from "../components/place-dialogs.svelte";
   import RenameField from "../components/rename-field.svelte";
+  import RestoreDialog from "../components/restore-dialog.svelte";
   import RowActionMenu from "../components/row-action-menu.svelte";
   import {
+    ARCHIVED_GROUP_KEY,
     buildOrganization,
+    INITIAL_COLLAPSED_KEYS,
     type OrganizationInput,
     type OrganizationRow,
     type SelectedPlace,
@@ -44,7 +55,11 @@
     type RowActionId,
   } from "../models/row-actions";
   import { agentPlaceIn } from "../models/place-choices";
-  import { holdMark, type AgentRowExtras } from "../models/row-text";
+  import {
+    archivedFactsOf,
+    holdMark,
+    type AgentRowExtras,
+  } from "../models/row-text";
   import { nextFocusKey, typeaheadKey } from "../models/tree-focus";
   import { treeKeyAction } from "../models/tree-keys";
   import { renameTarget, type RenameTarget } from "../state/rename-target";
@@ -105,7 +120,7 @@
   let holdSnapshot = $state<HoldSnapshot>(INITIAL_HOLD);
   $effect(() => store.hold.subscribe((next) => (holdSnapshot = next)));
 
-  const collapsedKeys = new SvelteSet<string>();
+  const collapsedKeys = new SvelteSet<string>(INITIAL_COLLAPSED_KEYS);
   const itemByAgent = $derived(
     new Map(needsYouItems.map((item) => [item.agent_id, item])),
   );
@@ -123,6 +138,7 @@
     return {
       tree: treeSnapshot.tree,
       agents: office.agents,
+      archivedAgents: office.archivedAgents,
       projects: office.projects,
       needsYouAgentIds: new Set(itemByAgent.keys()),
       projectChoice: choice,
@@ -177,9 +193,28 @@
     return parts.length === 0 ? null : parts.join(" · ");
   }
 
+  function archivedExtrasOf(
+    agent: Agent,
+    archive: ArchiveMark,
+  ): AgentRowExtras {
+    return {
+      isStopping: false,
+      holdMark: null,
+      needsYouEvent: null,
+      parentName: null,
+      otherProjectName: null,
+      secondLine: agent.last_line === "" ? null : agent.last_line,
+      archived: archivedFactsOf(
+        archive,
+        projectNameById.get(agent.project_id ?? "") ?? null,
+      ),
+    };
+  }
+
   function extrasOf(row: OrganizationRow): AgentRowExtras | null {
     const { agent } = row;
     if (agent === null) return null;
+    if (row.archive !== null) return archivedExtrasOf(agent, row.archive);
     const item = itemByAgent.get(agent.id);
     return {
       isStopping: office.stoppingAgentIds.has(agent.id),
@@ -195,15 +230,19 @@
         ? (projectNameById.get(agent.project_id ?? "") ?? "No project")
         : null,
       secondLine: secondLineOf(agent),
+      archived: null,
     };
   }
 
+  const archivedIds = $derived(
+    new Set(office.archivedAgents.map((agent) => agent.id)),
+  );
   const selectedKey = $derived(
     selectedPlace !== null
       ? `${selectedPlace.kind}:${selectedPlace.id}`
       : selectedAgentId === null
         ? null
-        : `agent:${selectedAgentId}`,
+        : `${archivedIds.has(selectedAgentId) ? "archived-agent" : "agent"}:${selectedAgentId}`,
   );
 
   // Focus: one tab stop that follows the focused row (roving tabindex).
@@ -232,6 +271,18 @@
     target?.focus();
   }
 
+  // Whether focus is in the tree is read before the rows change: afterwards a
+  // swap elsewhere (the agent region of an agent archived in another window)
+  // has dropped focus to the page, and the tree must not take it.
+  let hadTreeFocusBeforeChange = false;
+  $effect.pre(() => {
+    void rows;
+    untrack(() => {
+      hadTreeFocusBeforeChange =
+        treeElement?.contains(document.activeElement) ?? false;
+    });
+  });
+
   // A focused row that leaves the tree hands focus on and is announced (FR-008).
   let previousRows: OrganizationRow[] = [];
   $effect(() => {
@@ -241,14 +292,14 @@
       if (left !== null && !rowIndexByKey.has(left)) {
         const leftRow = previousRows.find((row) => row.key === left);
         const next = nextFocusKey(previousRows, current, left);
-        if (hasTreeFocus) {
+        if (hadTreeFocusBeforeChange) {
           void focusRow(next);
           if (leftRow !== undefined)
             onannounce(`${leftRow.name} left the tree.`);
         } else {
           focusedKey = next;
         }
-      } else if (left !== null && hasTreeFocus) {
+      } else if (left !== null && hadTreeFocusBeforeChange) {
         void keepFocusOnMovedRow(left);
       }
       previousRows = current;
@@ -439,8 +490,9 @@
     if (!isPicked && key !== null) void focusRow(key);
   }
 
-  // The stop and delete question for an agent and the agents below it
-  // (0002/FR-007). The delete is today's until the archive of 0044 lands.
+  // The stop question for an agent and the agents below it (0002/FR-007), and
+  // the permanent delete of an archived agent, which is the delete of today
+  // (0044/FR-007).
   let agentQuestion = $state<{
     kind: "delete" | "stop";
     agentId: string;
@@ -455,12 +507,55 @@
   }
 
   function finishAgentQuestion(result: SubtreeActionResult): void {
+    const deleted = agentQuestion;
     if (!result.asksAgain) closeAgentQuestion();
     if (result.refusal !== null) {
       controller.showNotice(HIERARCHY_REFUSAL_LEAD, result.refusal);
-    } else if (result.deleteResult !== null) {
-      showPlaceResult(result.deleteResult);
+    } else if (deleted?.kind === "delete") {
+      const text = deletedText(deleted.agentName, result.deletedAgentCount - 1);
+      showPlaceResult([text, result.deleteResult].filter(Boolean).join(" "));
     }
+  }
+
+  // The archive and restore questions of an agent (0044/FR-001, FR-006).
+  let archiveQuestion = $state<{
+    kind: "archive" | "restore";
+    agentId: string;
+    agentName: string;
+    rowKey: string;
+  } | null>(null);
+
+  function closeArchiveQuestion(): void {
+    const key = archiveQuestion?.rowKey ?? null;
+    archiveQuestion = null;
+    if (key !== null) void returnFocusTo(key);
+  }
+
+  function finishArchive(text: string): void {
+    closeArchiveQuestion();
+    showPlaceResult(text);
+  }
+
+  /** A restored agent has its active row, or the Archived group while a
+   * search or filter hides it (0044 design, "Focus and announcements"). */
+  async function finishRestore(text: string): Promise<void> {
+    const restoredKey = `agent:${archiveQuestion?.agentId}`;
+    archiveQuestion = null;
+    showPlaceResult(text);
+    await tick();
+    if (parentByKey.has(restoredKey)) {
+      expandAncestorsOf(restoredKey);
+      await tick();
+    }
+    const target = [restoredKey, ARCHIVED_GROUP_KEY].find((key) =>
+      rowIndexByKey.has(key),
+    );
+    await returnFocusTo(target ?? tabStopKey ?? restoredKey);
+  }
+
+  function refuseArchive(message: string): void {
+    closeArchiveQuestion();
+    controller.showNotice(HIERARCHY_REFUSAL_LEAD, message);
   }
 
   /** Runs one row action (FR-007) on the row it was picked for. */
@@ -538,9 +633,25 @@
           rowKey: row.key,
         };
         break;
-      case "delete_agent":
+      case "delete_permanently":
         agentQuestion = {
           kind: "delete",
+          agentId: rowId,
+          agentName: row.name,
+          rowKey: row.key,
+        };
+        break;
+      case "archive_agent":
+        archiveQuestion = {
+          kind: "archive",
+          agentId: rowId,
+          agentName: row.name,
+          rowKey: row.key,
+        };
+        break;
+      case "restore_agent":
+        archiveQuestion = {
+          kind: "restore",
           agentId: rowId,
           agentName: row.name,
           rowKey: row.key,
@@ -559,7 +670,8 @@
   let renaming = $state<{ key: string; target: RenameTarget } | null>(null);
 
   function startRename(row: OrganizationRow): void {
-    if (row.id === null) return;
+    // An archived agent is not edited; the person restores it first (0044).
+    if (row.id === null || row.archive !== null) return;
     if (row.kind !== "project" && row.kind !== "team" && row.kind !== "agent")
       return;
     focusedKey = row.key;
@@ -643,7 +755,7 @@
           value={choice}
           onchange={store.setProjectChoice}
         />
-        {#if office.agents.length > 0}
+        {#if office.agents.length > 0 || office.archivedAgents.length > 0}
           <AgentSearch bind:value={searchText} />
           <div role="group" aria-label="Status filter" class="flex gap-1">
             {#each FILTERS as filter (filter.value)}
@@ -705,7 +817,7 @@
           Try again
         </Button>
       </div>
-    {:else if office.agents.length === 0 && office.projects.length === 0}
+    {:else if office.agents.length === 0 && office.archivedAgents.length === 0 && office.projects.length === 0}
       <section
         aria-labelledby={EMPTY_HEADING_ID}
         class="flex flex-col items-start gap-3"
@@ -824,12 +936,39 @@
   {#key agentQuestion}
     <SubtreeActionDialog
       controller={hierarchy}
-      agents={office.agents}
+      agents={[...office.agents, ...office.archivedAgents]}
       kind={agentQuestion.kind}
       agentId={agentQuestion.agentId}
       agentName={agentQuestion.agentName}
+      archived={archivedSubjectOf(office.archivedAgents, agentQuestion.agentId)}
       onfinish={finishAgentQuestion}
       oncancel={closeAgentQuestion}
+    />
+  {/key}
+{/if}
+{#if archiveQuestion?.kind === "archive"}
+  {#key archiveQuestion}
+    <ArchiveDialog
+      controller={hierarchy}
+      agents={office.agents}
+      agentId={archiveQuestion.agentId}
+      agentName={archiveQuestion.agentName}
+      ondone={finishArchive}
+      onrefused={refuseArchive}
+      oncancel={closeArchiveQuestion}
+    />
+  {/key}
+{:else if archiveQuestion?.kind === "restore"}
+  {#key archiveQuestion}
+    <RestoreDialog
+      controller={hierarchy}
+      agents={office.agents}
+      archivedAgents={office.archivedAgents}
+      agentId={archiveQuestion.agentId}
+      agentName={archiveQuestion.agentName}
+      ondone={(text) => void finishRestore(text)}
+      onrefused={refuseArchive}
+      oncancel={closeArchiveQuestion}
     />
   {/key}
 {/if}

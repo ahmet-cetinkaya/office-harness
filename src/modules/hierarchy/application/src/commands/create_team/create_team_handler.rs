@@ -71,13 +71,16 @@ impl CreateTeamHandler {
     /// another tree rule, naming the reason.
     pub fn handle(&self, request: &CreateTeamRequest) -> Result<Team, HierarchyApplicationError> {
         let name = self.free_name(&request.name)?;
-        self.refuse_archived_lead(request.lead_agent_id)?;
         let team = Team::new(
             name,
             request.project_id,
             request.lead_agent_id,
             self.clock.now(),
         );
+        // The archive is read under the exclusion an archive writes under,
+        // so none can commit between the check and the team write.
+        let exclusion = self.store.tree_exclusion();
+        self.refuse_archived_lead(request.lead_agent_id)?;
         let snapshot = self.store.snapshot()?;
         // The lead is checked against the current tree first, so a refusal
         // writes nothing.
@@ -85,7 +88,8 @@ impl CreateTeamHandler {
         check_placement(&snapshot.rows, placement)
             .map_err(HierarchyApplicationError::from_place)?;
         let parent = resolved_parent(&snapshot.rows, placement);
-        self.store.save_team_and_place_lead(&team, parent)?;
+        self.store
+            .save_team_and_place_lead_held(&exclusion, &team, parent)?;
         Ok(team)
     }
 

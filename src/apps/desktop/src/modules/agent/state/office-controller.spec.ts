@@ -8,10 +8,12 @@ import {
 } from "../../../core/api";
 import type { ActionEntry } from "../../audit";
 import type { Agent, AdditionsView, AgentHook } from "../models/agent";
+import type { ArchivedAgent } from "../models/archive";
 import {
   createOfficeController,
   type OfficeSnapshot,
 } from "./office-controller";
+import { createAgentService } from "../services/agent-service";
 import { namesLostNotifications } from "./office-events";
 
 function agent(id: string, status = "stopped"): Agent {
@@ -333,6 +335,35 @@ describe("office controller", () => {
 
     expect(state().selectedAgentId).toBeNull();
     expect(state().notice).toBeNull();
+  });
+
+  test("a delete that is marked as this window's own closes the details without a notice", async () => {
+    const { client, push } = fakeClient(officeHandler([agent("a")]));
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+    controller.select("a");
+    await settle();
+
+    controller.markOwnDeletes(["a"]);
+    push({ type: "agent.deleted", agent_id: "a" });
+
+    expect(state().selectedAgentId).toBeNull();
+    expect(state().notice).toBeNull();
+  });
+
+  test("a delete whose mark was taken back says that another client removed the agent", async () => {
+    const { client, push } = fakeClient(officeHandler([agent("a")]));
+    const { controller, state } = observe(client);
+    await controller.watch();
+    await controller.load();
+    controller.select("a");
+    await settle();
+
+    controller.markOwnDeletes(["a"])();
+    push({ type: "agent.deleted", agent_id: "a" });
+
+    expect(state().notice?.lead).toBe("The agent was deleted.");
   });
 
   test("a delete that kept a branch shows the result as a notice", async () => {
@@ -785,5 +816,216 @@ describe("office controller definition (0037)", () => {
         message: `answer ${code}`,
       });
     }
+  });
+});
+
+describe("office controller archive (0044)", () => {
+  function archived(id: string): ArchivedAgent {
+    return {
+      ...agent(id),
+      archive: {
+        at: 5,
+        by: "user",
+        set_id: "set-1",
+        last_place: {
+          role: null,
+          parent_id: null,
+          parent_name: null,
+          team_id: null,
+          team_name: null,
+          project_id: null,
+        },
+      },
+    };
+  }
+
+  const ids = (agents: Agent[]) => agents.map((known) => known.id);
+
+  /** An office that answers the snapshot with both lists and logs every change. */
+  async function loadedOffice(active: Agent[], archivedList: ArchivedAgent[]) {
+    const { client, push } = fakeClient((kind, fields) => {
+      if (kind === "agent.list") return active;
+      if (kind === "agent.list_archived") return archivedList;
+      return officeHandler([])(kind, fields);
+    });
+    const changes: OfficeSnapshot[] = [];
+    const controller = createOfficeController(
+      client,
+      (next) => changes.push(next),
+      { list: async () => [], merge: (entries) => entries },
+    );
+    await controller.watch();
+    await controller.load();
+    const loadedCount = changes.length;
+    return {
+      controller,
+      push,
+      state: () => changes[changes.length - 1] as OfficeSnapshot,
+      changesSinceLoad: () => changes.length - loadedCount,
+    };
+  }
+
+  test("the snapshot fills both lists", async () => {
+    const { state } = await loadedOffice([agent("a")], [archived("z")]);
+
+    expect(ids(state().agents)).toEqual(["a"]);
+    expect(ids(state().archivedAgents)).toEqual(["z"]);
+  });
+
+  test("the active list holds the active agents only and the archived list comes from its own request", async () => {
+    const office = await loadedOffice([agent("a")], [archived("z")]);
+
+    expect(ids(office.state().agents)).toEqual(["a"]);
+    expect(ids(office.state().archivedAgents)).toEqual(["z"]);
+  });
+
+  test("load drops archived agent ids from agents if present in both lists", async () => {
+    const { state } = await loadedOffice(
+      [agent("a"), agent("z")],
+      [archived("z")],
+    );
+
+    expect(ids(state().agents)).toEqual(["a"]);
+    expect(ids(state().archivedAgents)).toEqual(["z"]);
+  });
+
+  test("an archive moves the agents between the lists in one event", async () => {
+    const office = await loadedOffice([agent("a"), agent("b"), agent("c")], []);
+
+    office.push({
+      type: "agent.archived",
+      agent_ids: ["a", "b"],
+      archived_agents: [archived("a"), archived("b")],
+    });
+
+    expect(office.changesSinceLoad()).toBe(1);
+    expect(ids(office.state().agents)).toEqual(["c"]);
+    expect(ids(office.state().archivedAgents)).toEqual(["a", "b"]);
+  });
+
+  test("a restore moves the agents back in one event", async () => {
+    const office = await loadedOffice(
+      [agent("c")],
+      [archived("a"), archived("b")],
+    );
+
+    office.push({ type: "agent.restored", agents: [agent("a")] });
+
+    expect(office.changesSinceLoad()).toBe(1);
+    expect(ids(office.state().agents)).toEqual(["c", "a"]);
+    expect(ids(office.state().archivedAgents)).toEqual(["b"]);
+  });
+
+  test("a permanent delete removes an archived agent from its list", async () => {
+    const office = await loadedOffice(
+      [agent("c")],
+      [archived("a"), archived("b")],
+    );
+
+    office.push({ type: "agent.deleted", agent_id: "a" });
+
+    expect(office.changesSinceLoad()).toBe(1);
+    expect(ids(office.state().agents)).toEqual(["c"]);
+    expect(ids(office.state().archivedAgents)).toEqual(["b"]);
+  });
+
+  test("an archive twice keeps one row per agent", async () => {
+    const office = await loadedOffice([agent("a")], []);
+    const event = {
+      type: "agent.archived",
+      agent_ids: ["a"],
+      archived_agents: [archived("a")],
+    };
+
+    office.push(event);
+    office.push(event);
+
+    expect(ids(office.state().archivedAgents)).toEqual(["a"]);
+  });
+
+  test("an open agent that is archived stays selected", async () => {
+    const office = await loadedOffice([agent("a")], []);
+    office.controller.select("a");
+    await settle();
+
+    office.push({
+      type: "agent.archived",
+      agent_ids: ["a"],
+      archived_agents: [archived("a")],
+    });
+
+    expect(office.state().selectedAgentId).toBe("a");
+  });
+
+  test("a reload keeps the selection of an archived agent", async () => {
+    const office = await loadedOffice([], [archived("z")]);
+    office.controller.select("z");
+    await settle();
+
+    await office.controller.load();
+
+    expect(office.state().selectedAgentId).toBe("z");
+  });
+});
+
+describe("archive services (0044)", () => {
+  test("archive sends the sets that the question named", async () => {
+    const { client, requests } = fakeClient(() => ({
+      archived: ["a", "b"],
+      ended_temps: ["t"],
+      teams: ["team-1"],
+      kept_holds: [{ agent_id: "b", set_by: "user", reason: "r" }],
+    }));
+    const service = createAgentService(client);
+
+    const result = await service.archiveAgent("a", {
+      agentIds: ["a", "b"],
+      tempIds: ["t"],
+      teamIds: ["team-1"],
+    });
+
+    expect(requests).toEqual([
+      {
+        kind: "agent.archive",
+        fields: {
+          agent_id: "a",
+          expected_agent_ids: ["a", "b"],
+          expected_temp_ids: ["t"],
+          expected_team_ids: ["team-1"],
+        },
+      },
+    ]);
+    expect(result.archived).toEqual(["a", "b"]);
+    expect(result.endedTemps).toEqual(["t"]);
+    expect(result.keptHolds[0]?.agent_id).toBe("b");
+  });
+
+  test("restore sends the expected agents and team", async () => {
+    const { client, requests } = fakeClient(() => ({
+      restored: [
+        {
+          agent_id: "a",
+          role: null,
+          parent_id: null,
+          team_id: null,
+          reason: { code: "lead_not_active", text: "its lead is not active" },
+        },
+      ],
+      team_id: null,
+    }));
+    const service = createAgentService(client);
+
+    const result = await service.restoreAgent("a", ["a"], null);
+
+    expect(requests[0]).toEqual({
+      kind: "agent.restore",
+      fields: {
+        agent_id: "a",
+        expected_agent_ids: ["a"],
+        expected_team_id: null,
+      },
+    });
+    expect(result.restored[0]?.reason?.code).toBe("lead_not_active");
+    expect(result.teamId).toBeNull();
   });
 });

@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { isActive, type Agent, type Project } from "../../agent";
+import {
+  isActive,
+  type Agent,
+  type ArchiveMark,
+  type ArchivedAgent,
+  type LastRole,
+  type Project,
+} from "../../agent";
 import type { HierarchyTree, HierarchyTreeTeam } from "../../hierarchy";
 import { matchesAgentName } from "../../panel";
 
@@ -13,7 +20,13 @@ export interface SelectedPlace {
   id: string;
 }
 
-export type RowKind = "agent" | "project" | "team" | "no_project" | "no_team";
+export type RowKind =
+  "agent" | "project" | "team" | "no_project" | "no_team" | "archived";
+
+/** A group row has no menu and no selection (FR-001, 0044/FR-005). */
+export function isGroupKind(kind: RowKind): boolean {
+  return kind === "no_project" || kind === "no_team" || kind === "archived";
+}
 
 /** What an agent row says about the agent's place (FR-001). */
 export type AgentPlace = "ceo" | "lead" | "member" | "temp" | "none";
@@ -26,7 +39,7 @@ export interface PlaceCounts {
 }
 
 export interface OrganizationRow {
-  /** Stable across builds: `agent:<id>`, `project:<id>`, `team:<id>`, `no-project`, `no-team:<project id or none>`. */
+  /** Stable across builds: `agent:<id>`, `archived-agent:<id>`, `project:<id>`, `team:<id>`, `no-project`, `no-team:<project id or none>`, `archived-group`. */
   key: string;
   kind: RowKind;
   /** The agent, project, or team id; null for a group row. */
@@ -43,6 +56,8 @@ export interface OrganizationRow {
   isExpanded: boolean;
   agent: Agent | null;
   place: AgentPlace | null;
+  /** The mark of an archived agent row; null on every other row (0044/FR-005). */
+  archive: ArchiveMark | null;
   /** A lead or member whose own project differs from its team's project. */
   isCrossProject: boolean;
   /** The agent above an agent in the hierarchy (0002/FR-004): a lead's CEO, a member's lead, a temp's maker. */
@@ -55,6 +70,8 @@ export interface OrganizationRow {
 export interface OrganizationInput {
   tree: HierarchyTree;
   agents: readonly Agent[];
+  /** The archived agents; the tree shows them in the Archived group (0044/FR-005). */
+  archivedAgents: readonly ArchivedAgent[];
   projects: readonly Project[];
   needsYouAgentIds: ReadonlySet<string>;
   /** A project id, or null for all projects; a project that is gone counts as all. */
@@ -79,6 +96,10 @@ export interface Organization {
 
 export const NO_PROJECT_NAME = "No project";
 export const NO_TEAM_NAME = "No team";
+export const ARCHIVED_NAME = "Archived";
+export const ARCHIVED_GROUP_KEY = "archived-group";
+/** The rows a new window starts with collapsed: the Archived group (0044/FR-005). */
+export const INITIAL_COLLAPSED_KEYS: readonly string[] = [ARCHIVED_GROUP_KEY];
 /** The temp creator word for a temp the person made (0020). */
 const PERSON_CREATOR = "user";
 /** The map key of the temps without a parent. */
@@ -91,6 +112,7 @@ interface TreeNode {
   name: string;
   agent: Agent | null;
   place: AgentPlace | null;
+  archive: ArchiveMark | null;
   isCrossProject: boolean;
   parentAgentId: string | null;
   /** A project or team row of the project choice, shown while browsing. */
@@ -108,6 +130,8 @@ interface Rules {
   choice: string | null;
   isBrowsing: boolean;
   matches: (agent: Agent) => boolean;
+  /** An archived agent shows only with the status filter All: it is stopped and has no item. */
+  matchesArchived: (agent: Agent) => boolean;
   isInChoice: (agent: Agent) => boolean;
   needsYouAgentIds: ReadonlySet<string>;
 }
@@ -125,7 +149,7 @@ export function buildOrganization(input: OrganizationInput): Organization {
   return {
     rows,
     filterCounts,
-    isNoMatch: !rules.isBrowsing && filterCounts[input.statusFilter] === 0,
+    isNoMatch: !rules.isBrowsing && !rows.some((row) => row.kind === "agent"),
     isBrowsing: rules.isBrowsing,
   };
 }
@@ -152,6 +176,10 @@ function rulesOf(input: OrganizationInput): Rules {
       isInChoice(agent) &&
       matchesAgentName(agent, input.search) &&
       meetsFilter(agent),
+    matchesArchived: (agent) =>
+      isInChoice(agent) &&
+      matchesAgentName(agent, input.search) &&
+      input.statusFilter === "all",
     needsYouAgentIds: input.needsYouAgentIds,
   };
 }
@@ -241,7 +269,38 @@ function treeNodes(
             children: noProjectChildren,
           },
         ]),
+    ...archivedGroup(input.archivedAgents),
   ];
+}
+
+/** The Archived group, last at level 1, with its agents by name; none while nothing is archived (0044/FR-005). */
+function archivedGroup(archivedAgents: readonly ArchivedAgent[]): TreeNode[] {
+  if (archivedAgents.length === 0) return [];
+  return [
+    {
+      ...baseNode(ARCHIVED_GROUP_KEY, "archived", null, ARCHIVED_NAME),
+      children: [...archivedAgents]
+        .sort(byNameIgnoringCase)
+        .map(archivedAgentNode),
+    },
+  ];
+}
+
+/** The place that an archived agent's last role gives its row. */
+const ARCHIVED_PLACE: Record<LastRole, AgentPlace> = {
+  ceo: "ceo",
+  lead: "lead",
+  member: "member",
+};
+
+function archivedAgentNode(agent: ArchivedAgent): TreeNode {
+  const { role } = agent.archive.last_place;
+  return {
+    ...baseNode(`archived-agent:${agent.id}`, "agent", agent.id, agent.name),
+    agent,
+    place: role === null ? "none" : ARCHIVED_PLACE[role],
+    archive: agent.archive,
+  };
 }
 
 /** An agent row with its temps below it, and their temps in turn. */
@@ -390,9 +449,10 @@ function evaluate(node: TreeNode, rules: Rules): ShownNode | null {
     const shown = evaluate(child, rules);
     return shown === null ? [] : [shown];
   });
+  const matches = node.archive === null ? rules.matches : rules.matchesArchived;
   const isShown =
     children.length > 0 ||
-    (node.agent !== null && rules.matches(node.agent)) ||
+    (node.agent !== null && matches(node.agent)) ||
     (rules.isBrowsing && node.isKeptWhileBrowsing);
   if (!isShown) return null;
   return {
@@ -443,6 +503,7 @@ function flatten(
       isExpanded,
       agent: node.agent,
       place: node.place,
+      archive: node.archive,
       isCrossProject: node.isCrossProject,
       parentAgentId: node.parentAgentId,
       needsYou:
@@ -468,6 +529,7 @@ function baseNode(
     name,
     agent: null,
     place: null,
+    archive: null,
     isCrossProject: false,
     parentAgentId: null,
     isKeptWhileBrowsing: false,
@@ -479,7 +541,7 @@ function byCreation(a: Agent, b: Agent): number {
   return a.created_at - b.created_at;
 }
 
-function byNameIgnoringCase(a: Project, b: Project): number {
+function byNameIgnoringCase(a: { name: string }, b: { name: string }): number {
   return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
 }
 

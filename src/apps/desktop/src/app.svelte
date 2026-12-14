@@ -54,7 +54,10 @@
   const connection = createConnectionStore(client);
   const windowStore = createWindowStore();
   const panel = createPanelStore(client, () => windowStore.terminalAgentId);
-  const hierarchy = createHierarchyController(client);
+  const hierarchy = createHierarchyController(
+    client,
+    panel.office.controller.markOwnDeletes,
+  );
   const snapshot = $derived(connection.snapshot);
   const isConnected = $derived(snapshot.state.status === "connected");
 
@@ -117,8 +120,10 @@
   // window follows.
   $effect(() => {
     if (panel.office.snapshot.phase !== "ready") return;
-    const agentIds = panel.office.snapshot.agents.map((agent) => agent.id);
-    untrack(() => windowStore.forgetMissingAgent(agentIds));
+    const { agents, archivedAgents } = panel.office.snapshot;
+    const agentIds = agents.map((agent) => agent.id);
+    const archivedAgentIds = archivedAgents.map((agent) => agent.id);
+    untrack(() => windowStore.forgetMissingAgent(agentIds, archivedAgentIds));
   });
 
   const shownView = $derived(windowStore.state.middleView);
@@ -330,6 +335,7 @@
           controller={panel.board}
           projects={panel.office.snapshot.projects}
           agents={panel.office.snapshot.agents}
+          archivedAgents={panel.office.snapshot.archivedAgents}
           projectChoice={effectiveChoice(
             panel.office.snapshot.projects,
             panel.projectChoice,
@@ -377,6 +383,7 @@
     {middle}
     announcement={officeAnnouncement}
     announcementCount={officeAnnouncementCount}
+    onannounce={announce}
     bind:agentRegion
   >
     {#snippet banner()}

@@ -19,6 +19,7 @@ import {
   type Project,
   type Session,
 } from "../models/agent";
+import type { ArchivedAgent } from "../models/archive";
 import type { DefinitionChanges } from "../models/definition";
 import {
   deleteResultText,
@@ -35,9 +36,11 @@ import {
   changesTaskSession,
   EVENT_ACTION_RECORDED,
   EVENT_ADDITIONS_CHANGED,
+  EVENT_AGENT_ARCHIVED,
   EVENT_AGENT_CHANGED,
   EVENT_AGENT_DELETED,
   EVENT_AGENT_LINE,
+  EVENT_AGENT_RESTORED,
   EVENT_AGENT_STATUS,
   EVENT_AGENT_TASK,
   EVENT_CLIENT_RESYNC,
@@ -47,8 +50,10 @@ import {
   EVENT_STORAGE_ERROR,
   readActionRecorded,
   readAdditionsChanged,
+  readAgentArchived,
   readAgentChanged,
   readAgentDeleted,
+  readAgentRestored,
   readDefinitionChanged,
   readHookEvent,
   readLineEvent,
@@ -57,7 +62,9 @@ import {
   readStorageError,
   namesLostNotifications,
   upsertAgent,
+  withArchived,
   withoutAgent,
+  withoutAgents,
   withDefinition,
   withTaskLabels,
   withHook,
@@ -84,6 +91,12 @@ export interface OfficeSnapshot {
   phase: "loading" | "ready" | "failed";
   failure: string | null;
   agents: Agent[];
+  /**
+   * The archived agents (0044). Only the Organization view, the agent region,
+   * the board's assignee name, and the audit view read them; every other view
+   * reads `agents` and so never sees an archived agent.
+   */
+  archivedAgents: ArchivedAgent[];
   projects: Project[];
   /** The text that came with a status, for example why an agent failed. */
   statusDetails: Record<string, string>;
@@ -106,6 +119,7 @@ export const INITIAL_OFFICE: OfficeSnapshot = {
   phase: "loading",
   failure: null,
   agents: [],
+  archivedAgents: [],
   projects: [],
   statusDetails: {},
   stoppingAgentIds: new Set(),
@@ -137,6 +151,15 @@ export function createOfficeController(
   function update(changes: Partial<OfficeSnapshot>): void {
     snapshot = { ...snapshot, ...changes };
     onChange(snapshot);
+  }
+
+  /** Marks agents that this client deletes, so their events are no news.
+   * The returned function takes the marks back when the request failed. */
+  function markOwnDeletes(agentIds: readonly string[]): () => void {
+    for (const agentId of agentIds) ownDeletes.add(agentId);
+    return () => {
+      for (const agentId of agentIds) ownDeletes.delete(agentId);
+    };
   }
 
   function updateDetails(
@@ -316,6 +339,7 @@ export function createOfficeController(
     const wasOwn = ownDeletes.delete(agentId);
     update({
       agents: withoutAgent(snapshot.agents, agentId),
+      archivedAgents: withoutAgent(snapshot.archivedAgents, agentId),
       ...(wasSelected ? { selectedAgentId: null, details: null } : {}),
       ...(wasSelected && !wasOwn
         ? {
@@ -325,6 +349,25 @@ export function createOfficeController(
             },
           }
         : {}),
+    });
+  }
+
+  /** An archive moves agents from the active list to the archived list in one update. */
+  function handleArchived(event: ServerEvent): void {
+    const { agentIds, archivedAgents } = readAgentArchived(event);
+    update({
+      agents: withoutAgents(snapshot.agents, agentIds),
+      archivedAgents: withArchived(snapshot.archivedAgents, archivedAgents),
+    });
+  }
+
+  /** A restore moves agents from the archived list to the active list in one update. */
+  function handleRestored(event: ServerEvent): void {
+    const restored = readAgentRestored(event);
+    const restoredIds = restored.map((agent) => agent.id);
+    update({
+      agents: restored.reduce(upsertAgent, snapshot.agents),
+      archivedAgents: withoutAgents(snapshot.archivedAgents, restoredIds),
     });
   }
 
@@ -373,6 +416,10 @@ export function createOfficeController(
       }
       case EVENT_AGENT_DELETED:
         return handleDeleted(event);
+      case EVENT_AGENT_ARCHIVED:
+        return handleArchived(event);
+      case EVENT_AGENT_RESTORED:
+        return handleRestored(event);
       case EVENT_ADDITIONS_CHANGED: {
         const { agentId, additions } = readAdditionsChanged(event);
         return updateDetails(agentId, { additions });
@@ -398,15 +445,26 @@ export function createOfficeController(
 
   async function load(): Promise<void> {
     try {
-      const [agents, projects] = await Promise.all([
+      const [agentsRaw, archivedAgents, projects] = await Promise.all([
         service.listAgents(),
+        service.listArchivedAgents(),
         service.listProjects(),
       ]);
-      update({ phase: "ready", failure: null, agents, projects });
+      const archivedIds = new Set(archivedAgents.map((agent) => agent.id));
+      const agents = agentsRaw.filter((agent) => !archivedIds.has(agent.id));
+      update({
+        phase: "ready",
+        failure: null,
+        agents,
+        archivedAgents,
+        projects,
+      });
       const selected = snapshot.selectedAgentId;
       if (selected === null) return;
-      if (agents.some((agent) => agent.id === selected))
-        await loadDetails(selected);
+      const isKnown = [...agents, ...archivedAgents].some(
+        (agent) => agent.id === selected,
+      );
+      if (isKnown) await loadDetails(selected);
       else update({ selectedAgentId: null, details: null });
     } catch (rejection) {
       update({ phase: "failed", failure: describe(rejection) });
@@ -546,12 +604,12 @@ export function createOfficeController(
     ): Promise<DeleteOutcome> => {
       let outcome: DeleteOutcome = { kind: "refused", message: "" };
       await perform("The agent was not deleted.", async () => {
-        ownDeletes.add(agentId);
+        const unmarkOwnDelete = markOwnDeletes([agentId]);
         let result: DeleteResult;
         try {
           result = await service.deleteAgent(agentId, choice);
         } catch (rejection) {
-          ownDeletes.delete(agentId);
+          unmarkOwnDelete();
           const failed = failedOutcome(rejection, choice ?? KEEP_WORKTREES);
           outcome = failed;
           if (failed.kind === "refused") throw rejection;
@@ -571,6 +629,8 @@ export function createOfficeController(
       });
       return outcome;
     },
+
+    markOwnDeletes,
 
     /** The worktree request of a form (0010, FR-001). It rejects, and the
      * form hides the choice. */

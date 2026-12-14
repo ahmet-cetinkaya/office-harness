@@ -760,7 +760,7 @@ fn a_delete_of_a_lead_that_a_restore_made_active_is_refused_and_deletes_nothing(
 
     assert_eq!(
         error,
-        HierarchyApplicationError::Refused(format!(
+        HierarchyApplicationError::NotArchived(format!(
             "the agent {} is active; archive it first",
             team.lead
         ))

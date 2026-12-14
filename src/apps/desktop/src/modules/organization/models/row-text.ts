@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { listStatusText, type Agent } from "../../agent";
+import {
+  listStatusText,
+  type Agent,
+  type ArchiveMark,
+  type LastPlace,
+} from "../../agent";
 import { holdOfAgent, type HoldState } from "../../hold";
-import type {
-  AgentPlace,
-  OrganizationRow,
-  PlaceCounts,
+import { formatTimestamp } from "$shared/utils";
+import {
+  NO_TEAM_NAME,
+  type AgentPlace,
+  type OrganizationRow,
+  type PlaceCounts,
 } from "./organization-tree";
 
 /** The word an agent row shows after the name; a member and an agent without a role show none (FR-001). */
@@ -26,15 +33,19 @@ const UNMARKED_ROLE_NAME: Record<AgentPlace, string | null> = {
   none: "no role",
 };
 
-const ROW_KIND_NAME: Record<OrganizationRow["kind"], string> = {
+/** The word before a row's name in its accessible name; the Archived group says "Archived" itself. */
+const ROW_KIND_NAME: Record<OrganizationRow["kind"], string | null> = {
   agent: "Agent",
   project: "Project",
   team: "Team",
   no_project: "Group",
   no_team: "Group",
+  archived: null,
 };
 
 export const ON_HOLD_MARK = "On hold";
+/** The status text of an archived agent row, in place of "stopped" (0044/FR-005). */
+export const ARCHIVED_STATUS_TEXT = "archived";
 
 /** "6 agents, 4 running, 1 needs you"; a zero part is left out, except the agents. */
 export function countsText(counts: PlaceCounts): string {
@@ -68,6 +79,38 @@ export function holdMark(
   return null;
 }
 
+/** What an archived agent row says besides its name and status (0044/FR-005). */
+export interface ArchivedFacts {
+  /** "was in Team web, project: shop"; null for a CEO, which has no place. */
+  placeText: string | null;
+  /** "archived 12 Dec 2026, 10:00:00", in the date form of the action record. */
+  dateText: string;
+}
+
+/** The text of an archived agent's last place and own project; null for a CEO. */
+export function archivedPlaceText(
+  lastPlace: LastPlace,
+  ownProjectName: string | null,
+): string | null {
+  if (lastPlace.role === "ceo") return null;
+  const team =
+    lastPlace.team_name === null ? NO_TEAM_NAME : `Team ${lastPlace.team_name}`;
+  return [
+    `was in ${team}`,
+    ...(ownProjectName === null ? [] : [`project: ${ownProjectName}`]),
+  ].join(", ");
+}
+
+export function archivedFactsOf(
+  archive: ArchiveMark,
+  ownProjectName: string | null,
+): ArchivedFacts {
+  return {
+    placeText: archivedPlaceText(archive.last_place, ownProjectName),
+    dateText: `archived ${formatTimestamp(archive.at)}`,
+  };
+}
+
 /** What an agent row's accessible name says besides the agent itself. */
 export interface AgentRowFacts {
   agent: Agent;
@@ -81,6 +124,8 @@ export interface AgentRowFacts {
   otherProjectName: string | null;
   /** The visible second line, so that the name holds all visible text. */
   secondLine: string | null;
+  /** Set on an archived agent row; null on an active one. */
+  archived: ArchivedFacts | null;
 }
 
 /** What the view knows about an agent row beyond the tree. */
@@ -93,6 +138,7 @@ export type AgentRowExtras = Omit<AgentRowFacts, "agent" | "place">;
  * and the parent follow.
  */
 export function agentRowName(facts: AgentRowFacts): string {
+  if (facts.archived !== null) return archivedRowName(facts, facts.archived);
   const isNeedsYou = facts.needsYouEvent !== null;
   return [
     facts.agent.name,
@@ -112,8 +158,28 @@ export function agentRowName(facts: AgentRowFacts): string {
     .join(", ");
 }
 
+/** An archived agent row's name: the visible text in its order, "archived" as the status (0044/FR-005). */
+function archivedRowName(
+  facts: AgentRowFacts,
+  archived: ArchivedFacts,
+): string {
+  return [
+    facts.agent.name,
+    PLACE_MARK[facts.place],
+    ARCHIVED_STATUS_TEXT,
+    archived.placeText,
+    archived.dateText,
+    facts.secondLine,
+  ]
+    .filter((part) => part !== null)
+    .join(", ");
+}
+
 /** A project, team, or group row's accessible name: its kind, name, and counts (FR-008). */
 export function placeRowName(row: OrganizationRow): string {
   const counts = row.counts === null ? [] : [countsText(row.counts)];
-  return [`${ROW_KIND_NAME[row.kind]} ${row.name}`, ...counts].join(", ");
+  const kind = ROW_KIND_NAME[row.kind];
+  return [kind === null ? row.name : `${kind} ${row.name}`, ...counts].join(
+    ", ",
+  );
 }

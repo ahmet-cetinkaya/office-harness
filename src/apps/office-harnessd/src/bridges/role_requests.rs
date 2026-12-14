@@ -156,7 +156,9 @@ fn wire_code(error: &HierarchyApplicationError) -> ErrorCode {
             ErrorCode::Conflict
         }
         // A hold or a rate limit refused the action (0007).
-        HierarchyApplicationError::Refused(_) => ErrorCode::Refused,
+        HierarchyApplicationError::Refused(_) | HierarchyApplicationError::NotArchived(_) => {
+            ErrorCode::Refused
+        }
         HierarchyApplicationError::Storage(_) => ErrorCode::Internal,
     }
 }

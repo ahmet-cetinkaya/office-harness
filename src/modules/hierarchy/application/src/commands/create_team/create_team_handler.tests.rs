@@ -370,3 +370,67 @@ fn an_archived_agent_is_refused_as_the_lead_of_a_new_team_and_keeps_its_last_pla
     );
     assert_eq!(store.saved(), Vec::<Team>::new());
 }
+
+/// An archive that notes whether the store's tree exclusion was held while
+/// it was read. A held exclusion is what keeps an archive from committing
+/// between the read and the team write.
+struct ExclusionProbe {
+    store: Arc<TeamStore>,
+    held_when_read: Mutex<Option<bool>>,
+}
+
+impl ArchiveStore for ExclusionProbe {
+    fn archived(&self) -> Result<ArchivedSnapshot, HierarchyApplicationError> {
+        let held = self.store.tree_writes.try_lock().is_err();
+        *locked(&self.held_when_read) = Some(held);
+        Ok(ArchivedSnapshot::default())
+    }
+
+    fn write_archive_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &ArchiveWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn write_restore_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _write: &RestoreWrite,
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+
+    fn delete_teams_led_by_held(
+        &self,
+        _exclusion: &TreeExclusion<'_>,
+        _lead_agent_ids: &[AgentId],
+    ) -> Result<(), HierarchyApplicationError> {
+        never_called()
+    }
+}
+
+#[test]
+fn the_archive_is_read_under_the_tree_exclusion_the_team_write_holds() {
+    let store = Arc::new(TeamStore::with_ceo());
+    let archive = Arc::new(ExclusionProbe {
+        store: Arc::clone(&store),
+        held_when_read: Mutex::new(None),
+    });
+
+    CreateTeamHandler::new(
+        Arc::clone(&store) as Arc<dyn HierarchyStore>,
+        Arc::new(FixedClock),
+    )
+    .with_archive(Arc::clone(&archive) as Arc<dyn ArchiveStore>)
+    .handle(&CreateTeamRequest {
+        name: "Backend".to_owned(),
+        project_id: None,
+        lead_agent_id: AgentId::generate(),
+    })
+    .expect("the team is created");
+
+    assert_eq!(*locked(&archive.held_when_read), Some(true));
+    assert_eq!(store.saved().len(), 1);
+}
