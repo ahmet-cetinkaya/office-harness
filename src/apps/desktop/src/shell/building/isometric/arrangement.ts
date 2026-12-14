@@ -86,8 +86,19 @@ const CELL_ZONE = [308, 396] as const;
 /** The lead room slots of research R5, from the inner face of its left wall and the back wall. */
 const LEAD_CENTRE: SlotCentre = { x: 14, z: 28 };
 const LEAD_MIDDLE_CENTRE: SlotCentre = { x: 18, z: 66 };
-const CEO_LEFT_CENTRE: SlotCentre = { x: 2, z: 100 };
-const CEO_RIGHT_CENTRE: SlotCentre = { x: COLUMN_WIDTH * 2.625, z: 100 };
+/** From the left edge of the desk grid, and from the CEO desk, to the two CEO office slots (R1). */
+const CEO_LEFT_OFFSET = 14;
+const CEO_RIGHT_OFFSET = 216;
+/** The CEO desk stands in the middle of the 3 columns of the CEO floor. */
+const CEO_DESK_X = ROOM_PADDING + COLUMN_WIDTH * 1.5;
+const CEO_LEFT_CENTRE: SlotCentre = {
+  x: ROOM_PADDING + CEO_LEFT_OFFSET,
+  z: 100,
+};
+const CEO_RIGHT_CENTRE: SlotCentre = {
+  x: CEO_DESK_X + CEO_RIGHT_OFFSET,
+  z: 100,
+};
 
 const LEAD_SLOT_NAME = "lead:back-left";
 const LEAD_MIDDLE_SLOT: Slot = {

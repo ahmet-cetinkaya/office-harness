@@ -24,7 +24,16 @@ import {
   SLEEP_SIGN_BOX,
   type ArtBox,
 } from "./character-atlas";
+import { arrangementOf } from "./arrangement";
 import { chairAt, deskFurniture } from "./desk-furniture";
+import {
+  placeRoomProps,
+  placeWallBoard,
+  roomPropPlacesOf,
+  type PlacedRoomProp,
+  type PlacementFrame,
+  type PropObstacles,
+} from "./prop-placement";
 import {
   box,
   floorFurnishing,
@@ -35,6 +44,7 @@ import {
   type MemberArea,
   type RoomFrame,
   type ScenePropPlacement,
+  type SecondStrip,
 } from "./room-furniture";
 import type { SceneTone } from "./scene-colors";
 
@@ -207,6 +217,13 @@ export interface IsometricFloor {
   desks: IsometricDesk[];
   /** What the overlay and the scene can use on screen, whatever the state (0064/D3). */
   reservedPlaces: ReservedPlace[];
+  /** The room props of the floor with their state; empty while props are hidden (0064/D7). */
+  roomProps: PlacedRoomProp[];
+  /**
+   * The wall board in place of the second window strip, or left out (0064/D12);
+   * null where the back wall holds fewer than 2 strips, or while props are hidden.
+   */
+  wallBoard: PlacedRoomProp | null;
 }
 
 export type ReservedPlaceKind =
@@ -285,6 +302,8 @@ export interface IsometricLayoutInput {
   width: number;
   /** The height of the area in which the floors scroll, in CSS px. */
   floorAreaHeight: number;
+  /** Whether the floors hold room props; tests hide them (0064/A14). Default true. */
+  hasProps?: boolean;
 }
 
 /** A rise of `px` CSS px on screen, in world height. */
@@ -926,8 +945,8 @@ const NEEDS_YOU_SIGN_OUTSET_PX = 12;
 /** `h-3 w-3` of the selected mark in the plate. */
 const SELECTED_MARK_SIZE_PX = 12;
 /** The focus mark of `app.css`: 2 px wide, set off by 2 px. */
-const FOCUS_MARK_WIDTH_PX = 2;
-const FOCUS_MARK_OFFSET_PX = 2;
+export const FOCUS_MARK_WIDTH_PX = 2;
+export const FOCUS_MARK_OFFSET_PX = 2;
 /** `NOTE_INSET` of the building view: from the back wall's left end and from the ground. */
 const NOTE_INSET_PX = 12;
 /**
@@ -1111,6 +1130,178 @@ function reservedPlacesOf(floor: IsometricFloor): ReservedPlace[] {
   return places;
 }
 
+/** Parts that lie under a prop (a prop may stand on them) and so are no obstacle. */
+const FLOOR_COVERING_TONES: ReadonlySet<SceneTone> = new Set([
+  "floor",
+  "plank",
+  "rug",
+  "carpet",
+]);
+/** The parts of a desk that a room prop may not cover on screen. */
+const DESK_TONES: ReadonlySet<SceneTone> = new Set([
+  "desk",
+  "laptop",
+  "screen-lit",
+]);
+/** The parts that can stand in front of a prop and hide it. */
+const HIDING_TONES: ReadonlySet<SceneTone> = new Set([
+  ...DESK_TONES,
+  "chair",
+  "pot",
+]);
+/** What the back wall carries: windows with sills, the picture, the shelf and its books. */
+const WALL_PIECE_TONES: ReadonlySet<SceneTone> = new Set([
+  "pane",
+  "frame",
+  "sill",
+  "paper",
+  "book-red",
+  "book-blue",
+  "book-gold",
+  "book-green",
+  "book-plum",
+]);
+/** The deepest a piece on the back wall stands out of it (the shelf, 18 units). */
+const WALL_PIECE_MAX_DEPTH = 20;
+/** A part whose back face is this near the back wall stands on it. */
+const BACK_WALL_TOLERANCE = 1e-6;
+
+function isWallPiece({ tone, center, size }: SceneBox): boolean {
+  const isOnBackWall = center.z - size.z / 2 < BACK_WALL_TOLERANCE;
+  return (
+    WALL_PIECE_TONES.has(tone) && isOnBackWall && size.z <= WALL_PIECE_MAX_DEPTH
+  );
+}
+
+/** The desks that a floor draws: its office desk, if any, and its member desks, empty or not (0064/OD-10). */
+function deskCountOf(plan: FloorPlan): number {
+  return (plan.hasOffice ? 1 : 0) + plan.memberRows.flat().length;
+}
+
+/** Where the room props of a floor stand and show; exported for the sweeps of 0064/T5. */
+export function placementFrameOf(
+  room: RoomFrame,
+  columns: number,
+  view: FloorView,
+): PlacementFrame {
+  return {
+    room,
+    columns,
+    screenBoxOf: ({ center, size }) =>
+      screenBoundsOf(view, boxCorners(center, size)),
+    depthOf: ({ center }) => viewDepth(center),
+  };
+}
+
+/** What a room prop keeps clear of on this floor (0064/D3); exported for the sweeps of 0064/T5. */
+export function propObstaclesOf(
+  floor: IsometricFloor,
+  boxes: readonly SceneBox[],
+  instanced: readonly ScenePropPlacement[],
+  frame: PlacementFrame,
+): PropObstacles {
+  const characters = floor.desks.map(({ home }) => characterBoxAt(home));
+  const instancedBoxes = instanced.map(propBoxOf);
+  return {
+    world: [
+      ...boxes.filter(({ tone }) => !FLOOR_COVERING_TONES.has(tone)),
+      ...instancedBoxes,
+      ...characters,
+    ],
+    screen: [
+      ...roomPropPlacesOf(floor.reservedPlaces),
+      ...boxes
+        .filter((part) => isWallPiece(part) || DESK_TONES.has(part.tone))
+        .map(frame.screenBoxOf),
+    ],
+    hiding: [
+      ...boxes.filter(({ tone }) => HIDING_TONES.has(tone)),
+      ...instancedBoxes,
+      ...characters,
+    ],
+  };
+}
+
+/** The room props of a floor at its columns and desk count, placed or left out. */
+function roomPropsOf(
+  floor: IsometricFloor,
+  plan: FloorPlan,
+  frame: PlacementFrame,
+  boxes: readonly SceneBox[],
+  instanced: readonly ScenePropPlacement[],
+): PlacedRoomProp[] {
+  const arrangement = arrangementOf({
+    floorKey: floor.floor.id,
+    columns: plan.columns,
+    deskCount: deskCountOf(plan),
+  });
+  return placeRoomProps(
+    arrangement,
+    frame,
+    propObstaclesOf(floor, boxes, instanced, frame),
+  );
+}
+
+/** The wall board of a floor, judged against the floor without the strip it would replace (0064/D12). */
+function wallBoardOf(
+  floor: IsometricFloor,
+  frame: PlacementFrame,
+  boxes: readonly SceneBox[],
+  instanced: readonly ScenePropPlacement[],
+  secondStrip: SecondStrip,
+): PlacedRoomProp {
+  const withoutStrip = boxes.filter(
+    (part) => !secondStrip.boxes.includes(part),
+  );
+  return placeWallBoard(
+    secondStrip.board,
+    floor.roomProps,
+    frame,
+    propObstaclesOf(floor, withoutStrip, instanced, frame),
+  );
+}
+
+/** One box of the tone of its kind for each placed room prop, until the shapes of 0064/T6. */
+function roomPropBoxesOf(props: readonly PlacedRoomProp[]): SceneBox[] {
+  return props.flatMap(({ kind, box }) =>
+    box === null ? [] : [{ tone: kind, ...box }],
+  );
+}
+
+/**
+ * The boxes of a floor with its room props and wall board, which it places
+ * and records on `floor` (0064/D2, D12). A board that shows takes the place
+ * of the boxes of the second window strip; no other box changes.
+ */
+function furnishFloor(
+  floor: IsometricFloor,
+  plan: FloorPlan,
+  room: RoomFrame,
+  boxes: readonly SceneBox[],
+  instanced: readonly ScenePropPlacement[],
+  secondStrip: SecondStrip | null,
+): SceneBox[] {
+  const frame = placementFrameOf(room, plan.columns, floor.view);
+  floor.roomProps = roomPropsOf(floor, plan, frame, boxes, instanced);
+  floor.wallBoard =
+    secondStrip === null
+      ? null
+      : wallBoardOf(floor, frame, boxes, instanced, secondStrip);
+  const isBoardShowing = (floor.wallBoard?.box ?? null) !== null;
+  const replaced = isBoardShowing ? (secondStrip?.boxes ?? []) : [];
+  return [
+    ...boxes.filter((part) => !replaced.includes(part)),
+    ...roomPropBoxesOf(furnitureOf(floor)),
+  ];
+}
+
+/** The room props of a floor and its wall board, if any: what `data-furniture` lists. */
+export function furnitureOf(floor: IsometricFloor): PlacedRoomProp[] {
+  return floor.wallBoard === null
+    ? floor.roomProps
+    : [...floor.roomProps, floor.wallBoard];
+}
+
 interface PlacedFloor {
   floor: IsometricFloor;
   boxes: SceneBox[];
@@ -1124,6 +1315,7 @@ function placeFloor(
   top: number,
   left: number,
   isPinned: boolean,
+  hasProps: boolean,
 ): PlacedFloor {
   const floorY = floorYOf(top);
   const room: RoomFrame = {
@@ -1203,12 +1395,24 @@ function placeFloor(
     view,
     desks,
     reservedPlaces: [],
+    roomProps: [],
+    wallBoard: null,
   };
   placedFloor.reservedPlaces = reservedPlacesOf(placedFloor);
+  const instanced = [...wall.props, ...ground.props];
   return {
     floor: placedFloor,
-    boxes,
-    props: [...wall.props, ...ground.props],
+    boxes: hasProps
+      ? furnishFloor(
+          placedFloor,
+          plan,
+          room,
+          boxes,
+          instanced,
+          wall.secondStrip,
+        )
+      : boxes,
+    props: instanced,
     rows: keyRowsOf(plan, floor.lead?.agentId ?? null),
   };
 }
@@ -1248,7 +1452,7 @@ function depthRangeOf(placed: readonly PlacedFloor[]): DepthRange {
  * rows from the back, wrapping so that nothing reaches past `width`.
  */
 export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
-  const { building, width, floorAreaHeight } = input;
+  const { building, width, floorAreaHeight, hasProps = true } = input;
   const flat = floorLayout({ regionWidth: width, floorAreaHeight });
   const placed: PlacedFloor[] = [];
   let top = 0;
@@ -1256,7 +1460,7 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
     const plan = floorPlanOf(floor, width);
     const left = (width - plan.roomWidth) / 2;
     const isPinned = isFloorPinned(flat, floor);
-    const floorPlaced = placeFloor(floor, plan, top, left, isPinned);
+    const floorPlaced = placeFloor(floor, plan, top, left, isPinned, hasProps);
     placed.push(floorPlaced);
     top += floorPlaced.floor.height + FLOOR_GAP;
   }

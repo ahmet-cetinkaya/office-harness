@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type { DecorTone } from "./art/decor-colors";
+import { ROOM_FOOTPRINTS } from "./furniture-kinds";
 import type { SceneBox, WorldPoint } from "./isometric-layout";
 import type { SceneTone } from "./scene-colors";
 
@@ -29,6 +30,19 @@ export interface ScenePropPlacement {
 export interface Furnishing {
   boxes: SceneBox[];
   props: ScenePropPlacement[];
+}
+
+/** The second window strip of the back wall, which the wall board of 0064/D12 may take the place of. */
+export interface SecondStrip {
+  /** The frame, pane, and sill boxes of the strip, as `boxes` of the wall holds them. */
+  boxes: SceneBox[];
+  /** The place of the wall board: centred on the strip, its top at the strip top. */
+  board: Omit<SceneBox, "tone">;
+}
+
+export interface WallFurnishing extends Furnishing {
+  /** Null where the back wall holds fewer than 2 window strips. */
+  secondStrip: SecondStrip | null;
 }
 
 /** The room a floor draws, in world units. */
@@ -70,10 +84,10 @@ export interface FurnishingChoice {
 const WALL_MARGIN = 60;
 /** The top left of the back wall carries the floor sign, so the windows start past it. */
 export const FLOOR_SIGN_SPACE = 110;
-const STRIP_WIDTH = 160;
+export const STRIP_WIDTH = 160;
 /** A wall too short for a full strip gets one shorter strip, down to this width. */
 const MIN_STRIP_WIDTH = 90;
-const STRIP_HEIGHT = 44;
+export const STRIP_HEIGHT = 44;
 const STRIP_GAP = 100;
 /** From the top of the back wall to the top of its windows. */
 export const STRIP_TOP_GAP = 9;
@@ -286,14 +300,15 @@ export function wallFurnishing(
   room: RoomFrame,
   choice: FurnishingChoice,
   leadRoom: LeadRoomCorner | null,
-): Furnishing {
+): WallFurnishing {
   const piecesStart = wallPiecesStart(room, leadRoom);
   const hasShelf = choice.hasShelf && shelfLeftOf(room) >= piecesStart;
   const stripsEnd = hasShelf
     ? shelfLeftOf(room) - SHELF_CLEARANCE
     : room.right - WALL_MARGIN;
   const spans = windowSpans(piecesStart, stripsEnd);
-  const boxes = spans.flatMap((span) => windowStrip(span, room));
+  const strips = spans.map((span) => windowStrip(span, room));
+  const boxes = strips.flat();
   if (leadRoom !== null) {
     boxes.push(...windowStrip(leadRoomWindow(leadRoom), room));
   }
@@ -306,7 +321,29 @@ export function wallFurnishing(
     boxes.push(...framed.boxes);
     props.push(...framed.props);
   }
-  return { boxes, props };
+  return { boxes, props, secondStrip: secondStripOf(spans, strips, room) };
+}
+
+function secondStripOf(
+  spans: readonly WallSpan[],
+  strips: readonly SceneBox[][],
+  room: RoomFrame,
+): SecondStrip | null {
+  if (spans.length < 2) return null;
+  const { left, width } = spans[1];
+  const board = ROOM_FOOTPRINTS["wall-board"];
+  const top = room.wallTop - STRIP_TOP_GAP;
+  return {
+    boxes: strips[1],
+    board: {
+      center: {
+        x: left + width / 2,
+        y: top - board.height / 2,
+        z: board.depth / 2,
+      },
+      size: { x: board.width, y: board.height, z: board.depth },
+    },
+  };
 }
 
 function planks(room: RoomFrame): SceneBox[] {

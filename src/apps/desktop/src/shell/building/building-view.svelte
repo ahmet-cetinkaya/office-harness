@@ -107,6 +107,12 @@
 
   let isCreatingAgent = $state(false);
 
+  // Tests set this window global before the page loads to show the scene
+  // without room props (0064/A14); nothing in the app writes it.
+  const arePropsShown =
+    (window as Window & { __OFFICE_SCENE_PROPS__?: boolean })
+      .__OFFICE_SCENE_PROPS__ !== false;
+
   const office = $derived(store.snapshot);
   const controller = $derived(store.controller);
 
@@ -215,7 +221,12 @@
   });
   const isometric = $derived(
     isIsometric || isCheckingScene
-      ? isometricLayout({ building, width: buildingWidth, floorAreaHeight })
+      ? isometricLayout({
+          building,
+          width: buildingWidth,
+          floorAreaHeight,
+          hasProps: arePropsShown,
+        })
       : null,
   );
   const checkViewHeight = $derived(

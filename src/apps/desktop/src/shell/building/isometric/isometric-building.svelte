@@ -21,6 +21,7 @@
   import { isMotionOff, REDUCED_MOTION_QUERY } from "../motion";
   import { isMoving } from "./character-pose";
   import {
+    furnitureOf,
     sceneContentKey,
     sceneContentOf,
     type IsometricFloor,
@@ -38,6 +39,7 @@
     type TickClock,
   } from "./motion-tick";
   import { loadOfficeScene } from "./load-office-scene";
+  import { furnitureTextOf } from "./prop-placement";
   import type { OfficeScene } from "./scene";
   import { sceneColorsOf } from "./scene-colors";
   import type { SceneFailure } from "./scene-state";
@@ -358,6 +360,7 @@
     role="group"
     aria-label="Floor {floor.label}"
     data-floor={floor.id}
+    data-furniture={furnitureTextOf(furnitureOf(placed))}
     class="absolute inset-x-0"
     style:top="{placed.top - offset}px"
     style:height="{placed.height}px"

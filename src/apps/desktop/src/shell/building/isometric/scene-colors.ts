@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { DECOR_COLORS, type DecorTone } from "./art/decor-colors";
+import type { RoomKind } from "./furniture-kinds";
 
 /** A part of the rooms whose color follows the theme. */
 export type TokenTone =
@@ -17,7 +18,9 @@ export type TokenTone =
   | "shadow"
   | "laptop"
   | "pot"
-  | "sleep-sign";
+  | "sleep-sign"
+  // The placeholder tone of each room prop kind, one for each kind (0064/T5).
+  | RoomKind;
 
 /** What a box of the scene shows; the scene picks its colors. */
 export type SceneTone = TokenTone | DecorTone;
@@ -42,6 +45,11 @@ export const TONE_TOKENS: Record<TokenTone, string> = {
   laptop: "--lap-k",
   pot: "--pot-t",
   "sleep-sign": "--fg",
+  cabinet: "--iso-cabinet",
+  seating: "--iso-seating",
+  "water-point": "--iso-water-point",
+  "wall-board": "--iso-wall-board",
+  "floor-lamp": "--iso-floor-lamp",
 };
 
 export type SceneColors = Record<SceneTone, string>;
