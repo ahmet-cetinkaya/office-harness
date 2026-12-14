@@ -101,6 +101,8 @@ fn chosen_folder(row: &AgentRow) -> Option<String> {
         return Some(folder.clone());
     };
     match Path::new(folder).strip_prefix(worktree_folder) {
+        // A join with an empty subfolder would add a trailing separator.
+        Ok(subfolder) if subfolder.as_os_str().is_empty() => Some(repository.clone()),
         Ok(subfolder) => Some(
             Path::new(repository)
                 .join(subfolder)

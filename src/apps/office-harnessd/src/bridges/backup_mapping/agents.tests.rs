@@ -190,6 +190,21 @@ fn export_keeps_names_only_and_the_repository_folder_of_a_worktree() {
 }
 
 #[test]
+fn an_agent_at_the_root_of_its_worktree_exports_the_repository_folder_as_it_is() {
+    let connection = seeded_office("agent-9");
+    connection
+        .execute(
+            "UPDATE agent_agents SET working_folder = worktree_folder WHERE id = 'agent-1'",
+            [],
+        )
+        .expect("root of the worktree");
+
+    let (exported, _) = export_all(&connection);
+
+    assert_eq!(exported.agents[0].working_folder.as_deref(), Some("/repo"));
+}
+
+#[test]
 fn a_session_of_a_temp_is_exported_not_carried_and_not_imported() {
     let (exported, _) = export_all(&seeded_office("agent-9"));
 
