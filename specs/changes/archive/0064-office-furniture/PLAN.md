@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/0064-office-furniture/SPEC.md
+status: completed
+spec: specs/changes/archive/0064-office-furniture/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya (approval confirmed on his behalf after the plan review passed, 2026-12-13)
 approved_at: 2026-12-13
