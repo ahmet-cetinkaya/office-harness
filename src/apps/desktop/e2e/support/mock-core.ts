@@ -302,6 +302,9 @@ export interface MockCoreOptions {
   machineName?: string;
   /** The app version that the build set; `MOCK_APP_VERSION` when left out (0042). */
   appVersion?: string;
+  /** True makes the read of the app version fail, so the app cannot tell its
+   * version (0070/D6). It answers when left out. */
+  appVersionFailure?: boolean;
   /** Each `open_repository_link` call fails with this; opens when left out. */
   linkOpenFailure?: { code: string; message: string };
   /** The login item. Not registered, and registering works, when left out. */
@@ -4340,6 +4343,9 @@ export async function installMockCore(
           case "machine_name":
             return mock.machineName ?? "test-machine";
           case "plugin:app|version":
+            if (mock.appVersionFailure) {
+              throw { code: "internal", message: "The version is not known." };
+            }
             return mock.appVersion;
           case "open_repository_link":
             if (mock.linkOpenFailure) throw mock.linkOpenFailure;

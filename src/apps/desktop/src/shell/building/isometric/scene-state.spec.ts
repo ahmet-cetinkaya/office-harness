@@ -12,6 +12,7 @@ import {
   PREPARING_TEXT,
   SCENE_NOTICES,
   sceneStateAtStart,
+  preparingCauseOf,
   type SceneEvent,
   type SceneState,
   type UnavailableReason,
@@ -133,15 +134,10 @@ describe("nextSceneState (0051/D8)", () => {
 });
 
 describe("what the Office view shows (0070/FR-004, FR-005)", () => {
-  const CANNOT_START: SceneState = {
-    kind: "unavailable",
-    reason: "cannot_start",
-  };
   const ready = { isLastViewRestored: true, appVersion: VERSION };
 
   test("it prepares until the last view and the version are read and the check ends", () => {
-    const states = [null, PREPARING, AVAILABLE, LOST];
-    for (const sceneState of states) {
+    for (const sceneState of [null, PREPARING, AVAILABLE]) {
       expect(
         officeShowOf({ ...ready, isLastViewRestored: false, sceneState }),
       ).toBe("preparing");
@@ -151,6 +147,16 @@ describe("what the Office view shows (0070/FR-004, FR-005)", () => {
     }
     expect(officeShowOf({ ...ready, sceneState: null })).toBe("preparing");
     expect(officeShowOf({ ...ready, sceneState: PREPARING })).toBe("preparing");
+  });
+
+  test("the limit can end the Preparing state before the last view or the version is read (0070/D5)", () => {
+    expect(
+      officeShowOf({
+        isLastViewRestored: false,
+        appVersion: null,
+        sceneState: CANNOT_START,
+      }),
+    ).toBe("fallback");
   });
 
   test("an available scene shows the scene, and each reason shows the fallback", () => {
@@ -192,5 +198,46 @@ describe("the texts of the Office view (0070/FR-002, FR-005, SC-004)", () => {
       lost: "The 3D office stopped drawing. The flat office shows instead. Select Try again to start it again.",
     });
     expect(PREPARING_TEXT).toBe("Preparing the 3D office.");
+  });
+});
+
+describe("the limit of the Preparing state (0070/FR-005, D5)", () => {
+  test("it ends the check as cannot start and stores it", () => {
+    expect(nextSceneState(PREPARING, "preparing-timed-out")).toEqual({
+      state: CANNOT_START,
+      outcome: { result: "unavailable", reason: "cannot_start" },
+    });
+  });
+
+  test("it changes nothing once the check has ended", () => {
+    for (const state of [AVAILABLE, CANNOT_START, TOO_SLOW, LOST]) {
+      expect(nextSceneState(state, "preparing-timed-out")).toEqual({
+        state,
+        outcome: null,
+      });
+    }
+  });
+
+  test("the log names the first step that was still waiting", () => {
+    const allRead = { isLastViewRestored: true, appVersion: VERSION };
+    expect(
+      preparingCauseOf({
+        isLastViewRestored: false,
+        appVersion: null,
+        checkStage: null,
+      }),
+    ).toBe("the stored last view");
+    expect(
+      preparingCauseOf({ ...allRead, appVersion: null, checkStage: null }),
+    ).toBe("the app version");
+    expect(preparingCauseOf({ ...allRead, checkStage: null })).toBe(
+      "the scene load",
+    );
+    expect(preparingCauseOf({ ...allRead, checkStage: "loading" })).toBe(
+      "the scene load",
+    );
+    expect(preparingCauseOf({ ...allRead, checkStage: "checking" })).toBe(
+      "the speed check",
+    );
   });
 });

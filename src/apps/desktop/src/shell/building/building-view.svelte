@@ -36,9 +36,12 @@
   import {
     nextSceneState,
     officeShowOf,
+    PREPARING_LIMIT_MS,
     PREPARING_TEXT,
+    preparingCauseOf,
     SCENE_NOTICES,
     sceneStateAtStart,
+    type CheckStage,
     type SceneEvent,
     type SceneState,
   } from "./isometric/scene-state";
@@ -215,6 +218,53 @@
     const text = shownStatusText;
     if (text !== null) untrack(() => onannounce(text));
   });
+
+  // The Preparing state may show for 10 s while the page is visible; a hidden
+  // window draws no frames, so its time is not counted, and each new show
+  // starts the count again (0070/D5, OD-1).
+  let checkStage = $state<CheckStage | null>(null);
+  let isPageShown = $state(!document.hidden);
+  $effect(() => {
+    const onVisibility = () => (isPageShown = !document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  });
+  $effect(() => {
+    if (!isCheckingScene) checkStage = null;
+  });
+  const isPreparingCounted = $derived(
+    shownStatusText === PREPARING_TEXT && isPageShown,
+  );
+  $effect(() => {
+    if (!isPreparingCounted) return;
+    const timer = window.setTimeout(endPreparing, PREPARING_LIMIT_MS);
+    return () => window.clearTimeout(timer);
+  });
+
+  function onCheckStage(stage: CheckStage): void {
+    checkStage = stage;
+  }
+
+  // The log names the step that was still waiting, so a slow read or load can
+  // be told apart from a scene that failed (review N2).
+  function endPreparing(): void {
+    console.warn(
+      "office-harness stopped preparing the 3D office after 10 s and stored that it cannot start; still waiting for:",
+      preparingCauseOf({ isLastViewRestored, appVersion, checkStage }),
+    );
+    if (sceneState !== null) {
+      onSceneEvent("preparing-timed-out");
+      return;
+    }
+    sceneState = { kind: "unavailable", reason: "cannot_start" };
+    if (appVersion !== null) {
+      onSceneCheck({
+        result: "unavailable",
+        reason: "cannot_start",
+        app_version: appVersion,
+      });
+    }
+  }
   const isometric = $derived(
     officeShow === "scene" || isCheckingScene
       ? isometricLayout({
@@ -560,6 +610,7 @@
             width={buildingWidth}
             height={checkViewHeight}
             onresult={onSceneReport}
+            onstage={onCheckStage}
           />
         {/if}
       </div>

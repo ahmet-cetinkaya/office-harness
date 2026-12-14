@@ -46,6 +46,32 @@ export function openStyledWindow(
     : openWindow(page, office);
 }
 
+/** How a held check ends (0070/D6). */
+export type HeldCheckReport =
+  "check-passed" | "check-too-slow" | "start-failed";
+
+/**
+ * Makes every speed check of the page hold for `holdMs` and then end with
+ * `report`, without the real scene (0070/D6). Call it before the page loads:
+ * the check reads its window global once, when it starts.
+ */
+export async function holdSceneCheck(
+  page: Page,
+  holdMs: number,
+  report: HeldCheckReport,
+): Promise<void> {
+  await page.addInitScript(
+    (held) => {
+      (
+        window as Window & {
+          __OFFICE_SCENE_CHECK__?: { holdMs: number; report: string };
+        }
+      ).__OFFICE_SCENE_CHECK__ = held;
+    },
+    { holdMs, report },
+  );
+}
+
 /**
  * Opens the window with the Office in the Isometric style, drawn without room
  * props (0064/A14): the page reads its window global once, at start.
