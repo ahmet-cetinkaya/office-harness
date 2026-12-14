@@ -14,7 +14,7 @@ use crate::links::Link;
 use crate::placeholders::is_named_placeholder;
 use crate::records::{Agent, Maker, OfficeDocument, Schedule, Target, TemplateKind};
 use crate::refusal::Refusal;
-use crate::string_walk::for_each_string;
+use crate::string_walk::first_string_where;
 
 pub const MAX_SCHEDULES: usize = 200;
 pub const MAX_SCHEDULES_PER_MAKER: usize = 50;
@@ -47,27 +47,14 @@ pub fn check(document: &OfficeDocument, now_ms: i64) -> Result<(), Refusal> {
 }
 
 fn check_strings(document: &OfficeDocument) -> Result<(), Refusal> {
-    let Ok(mut tree) = serde_json::to_value(document) else {
-        return Err(Refusal::new(
-            DOCUMENT,
-            "-",
-            "the document could not be read",
-        ));
-    };
-    let mut refusal = None;
-    for_each_string(&mut tree, &mut |location, text| {
-        if refusal.is_some() {
-            return;
-        }
-        if is_named_placeholder(text) {
-            refusal = Some(Refusal::new(
-                &location.record,
-                &location.field,
-                "names a secret in a placeholder",
-            ));
-        }
-    });
-    refusal.map_or(Ok(()), Err)
+    match first_string_where(document, &mut |text| is_named_placeholder(text))? {
+        Some(found) => Err(Refusal::new(
+            found.record,
+            found.field,
+            "names a secret in a placeholder",
+        )),
+        None => Ok(()),
+    }
 }
 
 fn check_template_env_values(document: &OfficeDocument) -> Result<(), Refusal> {

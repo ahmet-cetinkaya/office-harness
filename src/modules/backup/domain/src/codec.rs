@@ -8,7 +8,7 @@ use serde_json::{Map, Value, error::Category};
 
 use crate::format::{FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES};
 use crate::records::{Counts, OfficeDocument};
-use crate::refusal::Refusal;
+use crate::refusal::{Refusal, shown_name};
 
 const KNOWN_SECTIONS: [&str; 12] = [
     "format",
@@ -26,7 +26,6 @@ const KNOWN_SECTIONS: [&str; 12] = [
 ];
 const DOCUMENT: &str = "document";
 const UNLOCATED_FIELD: &str = "(a field of the record)";
-const MAX_NAMED_FIELD_CHARS: usize = 64;
 
 /// The file text of a document.
 ///
@@ -142,7 +141,7 @@ fn refuse_unknown_sections(sections: &Map<String, Value>) -> Result<(), Refusal>
         .keys()
         .find(|key| !KNOWN_SECTIONS.contains(&key.as_str()))
     {
-        Some(key) => Err(Refusal::new(DOCUMENT, shortened(key), "unknown field")),
+        Some(key) => Err(Refusal::new(DOCUMENT, shown_name(key), "unknown field")),
         None => Ok(()),
     }
 }
@@ -182,14 +181,10 @@ fn refusal_of(record: &str, error: &serde_json::Error) -> Refusal {
         if let Some(rest) = message.strip_prefix(prefix) {
             let name = rest.split("`, ").next().unwrap_or_default();
             let name = name.strip_suffix('`').unwrap_or(name);
-            return Refusal::new(record, shortened(name), reason);
+            return Refusal::new(record, shown_name(name), reason);
         }
     }
     Refusal::new(record, UNLOCATED_FIELD, "wrong type or value")
-}
-
-fn shortened(name: &str) -> String {
-    name.chars().take(MAX_NAMED_FIELD_CHARS).collect()
 }
 
 fn check_counts(document: &OfficeDocument) -> Result<(), Refusal> {

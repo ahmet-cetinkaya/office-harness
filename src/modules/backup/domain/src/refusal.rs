@@ -2,6 +2,12 @@
 
 use std::fmt;
 
+/// The longest name taken from the file that a refusal shows.
+const MAX_SHOWN_NAME_CHARS: usize = 64;
+/// The longest record, field, or reason that a refusal keeps, so a refusal
+/// stays small in an answer and in the action record.
+const MAX_PART_CHARS: usize = 512;
+
 /// Why a file is refused: the record, the field, and the reason. It never
 /// holds a value from the file, so showing it cannot leak one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,9 +25,9 @@ impl Refusal {
         reason: impl Into<String>,
     ) -> Self {
         Self {
-            record: record.into(),
-            field: field.into(),
-            reason: reason.into(),
+            record: capped(record.into()),
+            field: capped(field.into()),
+            reason: capped(reason.into()),
         }
     }
 
@@ -52,3 +58,21 @@ impl fmt::Display for Refusal {
 }
 
 impl std::error::Error for Refusal {}
+
+/// A name taken from the file (an unknown field, a key of a template body):
+/// shortened, and with control and bidirectional characters escaped, so a
+/// refusal can show it.
+#[must_use]
+pub fn shown_name(name: &str) -> String {
+    name.chars()
+        .take(MAX_SHOWN_NAME_CHARS)
+        .flat_map(char::escape_debug)
+        .collect()
+}
+
+fn capped(part: String) -> String {
+    match part.char_indices().nth(MAX_PART_CHARS) {
+        Some((end, _)) => part[..end].to_owned(),
+        None => part,
+    }
+}

@@ -119,3 +119,29 @@ fn missing_section_is_refused() {
     assert_eq!(refusal.field(), "cards");
     assert_eq!(refusal.reason(), "missing field");
 }
+
+#[test]
+fn an_unknown_key_with_a_hidden_character_is_escaped() {
+    let text = fixture_with(|tree| {
+        tree["\u{202e}note"] = Value::Null;
+    });
+
+    let refusal = refusal_of_text(&text);
+
+    assert_eq!(refusal.field(), "\\u{202e}note");
+}
+
+#[test]
+fn a_refusal_keeps_each_part_short() {
+    let long = "x".repeat(1 << 20);
+
+    let refusal = Refusal::new(&long, &long, &long);
+
+    for part in [refusal.record(), refusal.field(), refusal.reason()] {
+        assert!(
+            part.chars().count() <= 512,
+            "{} chars",
+            part.chars().count()
+        );
+    }
+}

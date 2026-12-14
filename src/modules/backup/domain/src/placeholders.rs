@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use crate::records::OfficeDocument;
 use crate::refusal::Refusal;
-use crate::string_walk::for_each_string;
+use crate::string_walk::{first_string_where, for_each_string_mut};
 
 const PLACEHOLDER_OPENING: &str = "[secret ";
 const PLACEHOLDER_CLOSING: u8 = b']';
@@ -74,7 +74,7 @@ pub fn make_nameless(document: &mut OfficeDocument) -> Result<usize, Refusal> {
     let rebuild_failure = |_| Refusal::new("document", "-", "the document could not be rebuilt");
     let mut tree = serde_json::to_value(&*document).map_err(rebuild_failure)?;
     let mut replaced = 0;
-    for_each_string(&mut tree, &mut |_, text| {
+    for_each_string_mut(&mut tree, &mut |text| {
         replaced += make_text_nameless(text);
     });
     if replaced > 0 {
@@ -90,12 +90,11 @@ pub fn make_nameless(document: &mut OfficeDocument) -> Result<usize, Refusal> {
 /// A `Refusal` when the document cannot be walked, which a document made of
 /// this crate's own types never causes.
 pub fn count_nameless(document: &OfficeDocument) -> Result<usize, Refusal> {
-    let mut tree = serde_json::to_value(document)
-        .map_err(|_| Refusal::new("document", "-", "the document could not be read"))?;
     let mut counted = 0;
-    for_each_string(&mut tree, &mut |_, text| {
+    first_string_where(document, &mut |text| {
         counted += text.matches(NAMELESS_PLACEHOLDER).count();
-    });
+        false
+    })?;
     Ok(counted)
 }
 
