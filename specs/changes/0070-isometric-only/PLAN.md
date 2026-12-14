@@ -1,7 +1,9 @@
 ---
-status: draft
+status: in_progress
 spec: specs/changes/0070-isometric-only/SPEC.md
 commits: per-task
+approved_by: owner (approval confirmed on his behalf after the plan review passed at 24d9844)
+approved_at: 2026-12-14T13:44:49Z
 ---
 
 # Plan: The Isometric office is the only office view (0070)
@@ -105,7 +107,7 @@ Files: `I/scene-state.ts` (+ spec: `preparing-timed-out`, `preparingCauseOf`), `
 Steps: D5, D6.
 Tests first: `nextSceneState(preparing, "preparing-timed-out")` gives `unavailable` `cannot_start` with the stored outcome; the event does nothing in `available` and `unavailable`; `preparingCauseOf` gives each of the four causes in order (last view first, then version, then load, then check).
 Depends on: T2.
-Done when: the unit tests pass; `svelte-check`, eslint, and prettier are clean; a manual run (T2) with the global set to a hold of 12 s shows the Flat building and the "cannot start" notice at 10 s of the Preparing state, and the warning names `the speed check`; a manual run with the office list held 12 s (`listDelayMs`) shows the loading state of the office, no Preparing text, no notice, and stores nothing.
+Done when: the unit tests pass; `svelte-check`, eslint, and prettier are clean; a manual run (T2) with the global set to a hold of 12 s shows the Flat building and the "cannot start" notice at 10 s of the Preparing state, and the warning names `the speed check`; a manual run with the office list held 12 s (`agentListDelayMs`) shows the loading state of the office, no Preparing text, no notice, and stores nothing.
 
 ### T4 The Floors list during Preparing (FR-005)
 
@@ -127,7 +129,7 @@ Steps: first, on the branch head, run `git grep -n "openFlatWindow\|openStyledWi
 - SC-005: with a stored "too slow", the notice at 5 of 5 restarts with 0 controls that hide it; after a passing "Try again", 0 notices in 5 restarts; after a failing one, the notice of the new reason, 5 of 5.
 - SC-006: 30 agents, a focused desk, a search, a selected agent; a loss leaves focus on the same agent's desk in the Flat building and the search and selection unchanged, 10 of 10; a passing "Try again" leaves the search and selection unchanged, 10 of 10.
 - 0051/SC-005: 20 status changes give 20 status announcements in the scene and in the fallback, the notice's one announcement not counted.
-- Office not loaded (review B1): with the office list held 12 s (`listDelayMs`), and with a failed office load left for 12 s, the loading or failure state of the office shows, with no Preparing text, no notice, no announcement of either, and no `scene_check` written; once the office loads, the Preparing state and then the scene show.
+- Office not loaded (review B1): with the office list held 12 s (`agentListDelayMs`), and with a failed office load left for 12 s, the loading or failure state of the office shows, with no Preparing text, no notice, no announcement of either, and no `scene_check` written; once the office loads, the Preparing state and then the scene show.
 - FR-005 edges: Next waiting and a Floors list row during Preparing keep focus and announce the Preparing text once; the empty office shows the Preparing text and the New agent button, then the notice above the empty office when Unavailable; "No agent matches the search." shows above the notice.
 - PB-2: during Preparing the check canvas's size equals the visible view's, it is not clipped (its clip box equals its own box), and its computed opacity is 0.01, not hidden; the scroll area returns to the building's height after the Preparing state.
 - PB-5 and accessibility: "Try again" works with Enter and Space, shows a focus mark, and moves focus to the heading; the notice and the Preparing text wrap at a middle region of 360 CSS px and at 200 percent zoom with "Try again" in view and no scroll to the side.

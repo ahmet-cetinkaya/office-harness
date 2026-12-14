@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in_progress
 shape: full
 capability: office-scene
 supersedes: 0051/FR-001, 0051/FR-005, 0051/FR-006, 0051/SC-001, 0051/SC-003, 0051/SC-005, 0051/SC-011, 0051/PB-1, 0051/PB-3, 0051/A1, 0051/A4, 0051/A5, 0051/A9, 0051/A12
