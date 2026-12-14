@@ -17,7 +17,7 @@ const SITE = { id: "project-site", name: "Site", folder: "/work/site" };
 const RESTORE_DELAY_MS = 300;
 
 const spoken = (page: Page): Locator =>
-  page.locator("p.sr-only[aria-live='polite']");
+  page.locator("p.sr-only[aria-live='polite']:not([role='status'])");
 
 const group = (page: Page): Locator =>
   organizationTree(page).getByRole("treeitem", { name: /^Archived,/ });

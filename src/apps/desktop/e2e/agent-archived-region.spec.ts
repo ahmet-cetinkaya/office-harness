@@ -87,7 +87,7 @@ async function archiveElsewhere(page: Page, agentId: string): Promise<void> {
 const group = (page: Page): Locator =>
   organizationTree(page).getByRole("treeitem", { name: /^Archived,/ });
 const spoken = (page: Page): Locator =>
-  page.locator("p.sr-only[aria-live='polite']");
+  page.locator("p.sr-only[aria-live='polite']:not([role='status'])");
 const terminalInputOf = (page: Page): Locator =>
   page.getByLabel("Terminal of Lea", { exact: true });
 

@@ -78,7 +78,7 @@ const group = (page: Page): Locator =>
 const dialog = (page: Page, name: string | RegExp): Locator =>
   page.getByRole("dialog", { name });
 const spoken = (page: Page): Locator =>
-  page.locator("p.sr-only[aria-live='polite']");
+  page.locator("p.sr-only[aria-live='polite']:not([role='status'])");
 const result = (page: Page): Locator => page.locator("[data-place-result]");
 const tab = (page: Page, name: string): Locator =>
   agentRegion(page).getByRole("tab", { name });
