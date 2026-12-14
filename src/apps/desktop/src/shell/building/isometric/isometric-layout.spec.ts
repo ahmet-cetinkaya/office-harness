@@ -41,6 +41,8 @@ import {
   type WorldPoint,
 } from "./isometric-layout";
 import { chairAt, deskFurniture } from "./desk-furniture";
+import { furnishingCacheStats, resetFurnishingCache } from "./furnishing-cache";
+import { officeOf, type OfficeSeed } from "./furniture-fixtures";
 import { propGeometry } from "./furniture";
 import { mascotGeometry } from "./mascots";
 import type { SceneTone } from "./scene-colors";
@@ -1095,5 +1097,137 @@ describe("the reserved places of a floor (0064/D3, FR-005)", () => {
         expect(holds(places[0].box, longest)).toBe(true);
       }
     }
+  });
+});
+
+describe("the placement cache of the room props (0064/D8)", () => {
+  const SEED: OfficeSeed = {
+    teams: [
+      { id: "alpha", size: 8 },
+      { id: "beta", size: 5 },
+    ],
+    hasCeo: true,
+    looseAgents: 3,
+  };
+  /** Builds with a cold cache: the answer that no cache can have changed. */
+  function uncachedLayoutOf(building: Building, width = WIDE) {
+    resetFurnishingCache();
+    return layoutOf(building, width);
+  }
+
+  function misses(): number {
+    return furnishingCacheStats().misses;
+  }
+
+  function hits(): number {
+    return furnishingCacheStats().hits;
+  }
+
+  function withStatus(building: Building, status: string): Building {
+    return {
+      ...building,
+      floors: building.floors.map((floor) => ({
+        ...floor,
+        others: floor.others.map((desk, index) =>
+          index === 0 ? { ...desk, agent: { ...desk.agent, status } } : desk,
+        ),
+      })),
+    };
+  }
+
+  test("a second build with the same input reuses every floor and equals the first", () => {
+    const building = officeOf(SEED);
+    const first = uncachedLayoutOf(building);
+    const floorCount = first.floors.length;
+    expect(misses()).toBe(floorCount);
+    const second = layoutOf(building);
+    expect(misses()).toBe(floorCount);
+    expect(hits()).toBe(floorCount);
+    expect(second).toEqual(first);
+  });
+
+  test("a floor that only moves down keeps its props, shifted, equal to a build with no cache", () => {
+    const small = officeOf(SEED);
+    const [, above, below] = layoutOf(small).floors;
+    const grown = officeOf({
+      ...SEED,
+      teams: SEED.teams!.map((team) =>
+        team.id === above.floor.id ? { ...team, size: 20 } : team,
+      ),
+    });
+    const missesBefore = misses();
+    const hitsBefore = hits();
+    const moved = layoutOf(grown);
+    expect(floorOf(moved, below.floor.id).top).toBeGreaterThan(below.top);
+    // Only the grown floor is placed again; the others are hits at a new height.
+    expect(misses() - missesBefore).toBe(1);
+    expect(hits() - hitsBefore).toBe(moved.floors.length - 1);
+    expect(moved).toEqual(uncachedLayoutOf(grown));
+  });
+
+  test("a different width across a column step is placed again and equals a build with no cache", () => {
+    const building = officeOf(SEED);
+    const COLUMN_STEP = [599, 600];
+    layoutOf(building, COLUMN_STEP[0]);
+    const missesBefore = misses();
+    const stepped = layoutOf(building, COLUMN_STEP[1]);
+    expect(misses()).toBeGreaterThan(missesBefore);
+    expect(stepped).toEqual(uncachedLayoutOf(building, COLUMN_STEP[1]));
+  });
+
+  test("another desk count or another floor id is placed again and equals a build with no cache", () => {
+    layoutOf(officeOf(SEED));
+    for (const changed of [
+      {
+        ...SEED,
+        teams: [{ id: "alpha", size: 9 }, ...SEED.teams!.slice(1)],
+      },
+      {
+        ...SEED,
+        teams: [{ id: "gamma", size: 8 }, ...SEED.teams!.slice(1)],
+      },
+    ]) {
+      const missesBefore = misses();
+      const building = officeOf(changed);
+      const cached = layoutOf(building);
+      expect(misses() - missesBefore).toBe(1);
+      expect(cached).toEqual(uncachedLayoutOf(building));
+      layoutOf(officeOf(SEED));
+    }
+  });
+
+  test("the state of a laptop is placed again and equals a build with no cache", () => {
+    const building = officeOf(SEED);
+    layoutOf(building);
+    const missesBefore = misses();
+    const exited = withStatus(building, "exited");
+    const cached = layoutOf(exited);
+    expect(misses() - missesBefore).toBeGreaterThan(0);
+    expect(cached).toEqual(uncachedLayoutOf(exited));
+  });
+
+  test("a team name changes no place, so every floor is a hit equal to a build with no cache", () => {
+    layoutOf(officeOf(SEED));
+    const hitsBefore = hits();
+    const renamed = officeOf({
+      ...SEED,
+      teams: [
+        { id: "alpha", size: 8, name: "A team with another and longer name" },
+        ...SEED.teams!.slice(1),
+      ],
+    });
+    const cached = layoutOf(renamed);
+    expect(hits() - hitsBefore).toBe(cached.floors.length);
+    expect(cached.floors.map(({ roomProps }) => roomProps)).toEqual(
+      uncachedLayoutOf(renamed).floors.map(({ roomProps }) => roomProps),
+    );
+  });
+
+  test("holds only the floors of the last build", () => {
+    resetFurnishingCache();
+    const widths = [400, 500, 600, 700, 800, 900];
+    for (const width of widths) layoutOf(officeOf(SEED), width);
+    const floorCount = layoutOf(officeOf(SEED)).floors.length;
+    expect(furnishingCacheStats().size).toBe(floorCount);
   });
 });

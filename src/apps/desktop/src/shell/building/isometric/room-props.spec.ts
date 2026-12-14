@@ -3,8 +3,19 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Vector3, type BufferGeometry } from "three";
-import { isRoundKind, propGeometry, ROUND_PROP_TONES } from "./furniture";
+import {
+  Color,
+  InstancedMesh,
+  MeshBasicMaterial,
+  Vector3,
+  type BufferGeometry,
+} from "three";
+import {
+  isRoundKind,
+  propGeometry,
+  ROUND_PROP_TONES,
+  tintRoundProps,
+} from "./furniture";
 import { ROOM_FOOTPRINTS, ROOM_KINDS, type RoomKind } from "./furniture-kinds";
 import type { WorldBox } from "./prop-obstacles";
 import type { PlacedRoomProp } from "./prop-placement";
@@ -252,6 +263,35 @@ describe("the round parts of the room props", () => {
     }
     expect(isRoundKind("plant")).toBe(false);
     expect(isRoundKind("hill")).toBe(false);
+  });
+
+  test("each instance of a round part takes the color of its tone in the theme that paints it", () => {
+    const themes = {
+      light: sceneColorsOf({ getPropertyValue: () => "#f0e0d0" }),
+      dark: sceneColorsOf({ getPropertyValue: () => "#102030" }),
+    };
+    const INSTANCES = 3;
+    for (const kind of ROUND_KINDS) {
+      const mesh = new InstancedMesh(
+        propGeometry(kind),
+        new MeshBasicMaterial(),
+        INSTANCES,
+      );
+      const meshes = [{ mesh, tone: ROUND_PROP_TONES[kind] }];
+      for (const [theme, colors] of Object.entries(themes)) {
+        tintRoundProps(meshes, colors);
+        const expected = new Color(colors[ROUND_PROP_TONES[kind]]);
+        const tinted = new Color();
+        for (let index = 0; index < INSTANCES; index += 1) {
+          mesh.getColorAt(index, tinted);
+          expect({ kind, theme, color: tinted.getHexString() }).toEqual({
+            kind,
+            theme,
+            color: expected.getHexString(),
+          });
+        }
+      }
+    }
   });
 
   test("a form's round parts are the kinds of the tint map", () => {

@@ -71,7 +71,11 @@ export function roomPropPlacesOf(
 }
 
 function footprintBoxAt(prop: ArrangedProp, frame: PlacementFrame): WorldBox {
-  const { x, z } = slotCentreOf(frame.columns)(prop.slot);
+  const { room } = frame;
+  const { x, z } = slotCentreOf(
+    frame.columns,
+    room.right - room.left,
+  )(prop.slot);
   const { width, depth, height } = ROOM_FOOTPRINTS[prop.kind];
   return {
     center: {
@@ -144,6 +148,22 @@ export function placeRoomProps(
   return fitted.map((prop) => ({
     ...prop,
     isVisible: prop.box !== null && isShown(prop.box, placed, frame, obstacles),
+  }));
+}
+
+/**
+ * The props of an earlier placement with their boxes in `frame` again. Whether
+ * a prop is placed and shows depends on the shape of its floor and not on the
+ * floor's height in the building, so a floor that only moved keeps the
+ * verdicts and takes the boxes of its own frame (0064/D8).
+ */
+export function relocatedRoomProps(
+  props: readonly PlacedRoomProp[],
+  frame: PlacementFrame,
+): PlacedRoomProp[] {
+  return props.map((prop) => ({
+    ...prop,
+    box: prop.box === null ? null : footprintBoxAt(prop, frame),
   }));
 }
 

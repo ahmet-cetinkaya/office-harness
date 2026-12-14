@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { lookOf } from "../../assets/characters/character-eyes";
+import {
+  lookOf,
+  type LaptopState,
+} from "../../assets/characters/character-eyes";
 import {
   characterKindOf,
   type CharacterKind,
@@ -26,9 +29,11 @@ import {
 } from "./character-atlas";
 import { arrangementOf } from "./arrangement";
 import { chairAt, deskFurniture } from "./desk-furniture";
+import { furnitureFor, endFurnishingBuild } from "./furnishing-cache";
 import {
   placeRoomProps,
   placeWallBoard,
+  relocatedRoomProps,
   roomPropPlacesOf,
   type PlacedRoomProp,
   type PlacementFrame,
@@ -873,6 +878,11 @@ function officeBoxes(
   ];
 }
 
+/** The state of the laptop on a desk, or null at an empty desk. */
+function laptopOf(desk: Desk | null): LaptopState | null {
+  return desk === null ? null : lookOf(desk.agent.status).laptop;
+}
+
 function deskBoxes(
   x: number,
   floorY: number,
@@ -892,7 +902,7 @@ function deskBoxes(
     size: { x: shadowWidth, y: SHADOW_THICKNESS, z: shadowDepth },
   };
   const home = homeAt(x, floorY, deskFront);
-  const laptop = desk === null ? null : lookOf(desk.agent.status).laptop;
+  const laptop = laptopOf(desk);
   return [
     shadow,
     ...deskFurniture(deskBox, laptop),
@@ -1151,17 +1161,15 @@ const HIDING_TONES: ReadonlySet<SceneTone> = new Set([
   "chair",
   "pot",
 ]);
-/** What the back wall carries: windows with sills, the picture, the shelf and its books. */
+/**
+ * What stands on the back wall: windows with sills, the picture, and the
+ * shelf. The books stand on the shelf, not on the wall, and are no piece.
+ */
 const WALL_PIECE_TONES: ReadonlySet<SceneTone> = new Set([
   "pane",
   "frame",
   "sill",
   "paper",
-  "book-red",
-  "book-blue",
-  "book-gold",
-  "book-green",
-  "book-plum",
 ]);
 /** The deepest a piece on the back wall stands out of it (the shelf, 18 units). */
 const WALL_PIECE_MAX_DEPTH = 20;
@@ -1174,6 +1182,9 @@ function isWallPiece({ tone, center, size }: SceneBox): boolean {
     WALL_PIECE_TONES.has(tone) && isOnBackWall && size.z <= WALL_PIECE_MAX_DEPTH
   );
 }
+
+/** What the key of a floor holds for a desk slot with no desk. */
+const EMPTY_DESK_KEY = "empty";
 
 /** The desks that a floor draws: its office desk, if any, and its member desks, empty or not (0064/OD-10). */
 function deskCountOf(plan: FloorPlan): number {
@@ -1264,10 +1275,47 @@ function wallBoardOf(
 }
 
 /**
+ * What decides where the room props of a floor stand, in terms of the floor
+ * and never of its height in the building (0064/D8): the floor id, which
+ * seeds its arrangement, and its kind; its plan (widths, columns, and the
+ * lengths of the rows, which give the desk count and the depth) and its left
+ * edge, which the perspective of the floor is aimed from; and the laptop of
+ * each desk slot in placing order, since a laptop changes the shape of a
+ * desk and an empty slot holds no character. A name, a status word, or a
+ * note changes no place, since a reserved place has the size of the longest
+ * text it can hold.
+ */
+function furnitureKeyOf(
+  floor: Floor,
+  plan: FloorPlan,
+  left: number,
+  laptops: readonly string[],
+): string {
+  const { memberRows, ...shape } = plan;
+  return JSON.stringify([
+    floor.id,
+    floor.kind,
+    shape,
+    left,
+    memberRows.map((row) => row.length),
+    laptops,
+  ]);
+}
+
+/** The wall board of an earlier placement, in `secondStrip` of this floor. */
+function relocatedWallBoard(
+  board: PlacedRoomProp | null,
+  secondStrip: SecondStrip | null,
+): PlacedRoomProp | null {
+  if (board === null || secondStrip === null) return null;
+  return { ...board, box: board.box === null ? null : secondStrip.board };
+}
+
+/**
  * The boxes and the shapes of a floor with its room props and wall board,
  * which it places and records on `floor` (0064/D2, D12). A board that shows
  * takes the place of the boxes of the second window strip; no other box
- * changes.
+ * changes. The placement is kept under `key` (0064/D8).
  */
 function furnishFloor(
   floor: IsometricFloor,
@@ -1276,13 +1324,20 @@ function furnishFloor(
   boxes: readonly SceneBox[],
   instanced: readonly ScenePropPlacement[],
   secondStrip: SecondStrip | null,
+  key: string,
 ): Furnishing {
   const frame = placementFrameOf(room, plan.columns, floor.view);
-  floor.roomProps = roomPropsOf(floor, plan, frame, boxes, instanced);
-  floor.wallBoard =
-    secondStrip === null
-      ? null
-      : wallBoardOf(floor, frame, boxes, instanced, secondStrip);
+  const placed = furnitureFor(key, () => {
+    const roomProps = roomPropsOf(floor, plan, frame, boxes, instanced);
+    floor.roomProps = roomProps;
+    const wallBoard =
+      secondStrip === null
+        ? null
+        : wallBoardOf(floor, frame, boxes, instanced, secondStrip);
+    return { roomProps, wallBoard };
+  });
+  floor.roomProps = relocatedRoomProps(placed.roomProps, frame);
+  floor.wallBoard = relocatedWallBoard(placed.wallBoard, secondStrip);
   const isBoardShowing = (floor.wallBoard?.box ?? null) !== null;
   const replaced = isBoardShowing ? (secondStrip?.boxes ?? []) : [];
   const parts = propPartsOf(furnitureOf(floor));
@@ -1342,7 +1397,9 @@ function placeFloor(
     ...officeBoxes(plan, room, gridLeft, leadRoom),
   ];
 
+  const laptops: string[] = [];
   const placeDesk = (desk: Desk | null, x: number, row: number) => {
+    laptops.push(laptopOf(desk) ?? EMPTY_DESK_KEY);
     const deskFront = deskFrontOf(row);
     boxes.push(...deskBoxes(x, floorY, deskFront, desk));
     if (desk === null) return;
@@ -1401,7 +1458,15 @@ function placeFloor(
   placedFloor.reservedPlaces = reservedPlacesOf(placedFloor);
   const instanced = [...wall.props, ...ground.props];
   const furnished = hasProps
-    ? furnishFloor(placedFloor, plan, room, boxes, instanced, wall.secondStrip)
+    ? furnishFloor(
+        placedFloor,
+        plan,
+        room,
+        boxes,
+        instanced,
+        wall.secondStrip,
+        furnitureKeyOf(floor, plan, left, laptops),
+      )
     : { boxes, props: instanced };
   return {
     floor: placedFloor,
@@ -1458,6 +1523,7 @@ export function isometricLayout(input: IsometricLayoutInput): IsometricLayout {
     placed.push(floorPlaced);
     top += floorPlaced.floor.height + FLOOR_GAP;
   }
+  if (hasProps) endFurnishingBuild();
   const pinned = placed.find(({ floor }) => floor.isPinned);
   return {
     floors: placed.map(({ floor }) => floor),

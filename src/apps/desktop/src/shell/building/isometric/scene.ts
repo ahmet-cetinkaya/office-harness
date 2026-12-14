@@ -36,7 +36,13 @@ import {
   floorViewValues,
   seeInFloorView,
 } from "./floor-perspective";
-import { isRoundKind, propGeometry, ROUND_PROP_TONES } from "./furniture";
+import {
+  isRoundKind,
+  propGeometry,
+  ROUND_PROP_TONES,
+  tintRoundProps,
+  type TintedPropMesh,
+} from "./furniture";
 import {
   EMPTY_DEPTH,
   eyesQuadAt,
@@ -59,7 +65,7 @@ import {
   mascotGeometry,
 } from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
-import type { SceneColors, SceneTone } from "./scene-colors";
+import type { SceneColors } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
 import {
   atlasTexture,
@@ -181,12 +187,6 @@ interface MascotGroup {
 /** The mesh of a mascot: one for each kind, and its faded ones apart. */
 function mascotKeyOf(kind: ArtKind, isFaded: boolean): string {
   return `${kind}:${isFaded ? "faded" : "solid"}`;
-}
-
-/** A mesh of round room-prop parts, which the scene tints with the tone of the part. */
-interface TintedPropMesh {
-  mesh: InstancedMesh;
-  tone: SceneTone;
 }
 
 interface BoxMesh {
@@ -524,12 +524,7 @@ export function createOfficeScene(
       );
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
     }
-    for (const { mesh, tone } of tintedPropMeshes) {
-      for (let index = 0; index < mesh.count; index += 1) {
-        mesh.setColorAt(index, color.set(colors[tone]));
-      }
-      if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
-    }
+    tintRoundProps(tintedPropMeshes, colors);
     setSpriteTint(signMaterial, colors["sleep-sign"]);
   }
 

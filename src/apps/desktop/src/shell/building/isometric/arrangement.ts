@@ -82,23 +82,35 @@ const LANE_OFFSETS: Record<string, number> = {
 /** Sub-positions of the first lane slot, 88 units apart: more than the widest kind. */
 const DEEP_ROW_ZONE = [140, 228, 316, 404] as const;
 const LAST_ROW_ZONE = [472] as const;
+/** The depth of a cell zone behind the desks of row 1; a cell of a later last row lies one row pitch deeper per row. */
 const CELL_ZONE = [308, 396] as const;
-/** The lead room slots of research R5, from the inner face of its left wall and the back wall. */
+const CELL_ZONE_ROW = 1;
+/** From one row of desks to the next, in world units: `ROW_DEPTH` of the layout. */
+const ROW_PITCH = 352;
+/**
+ * How many sub-positions of a lane slot lie inside a floor of one row: the
+ * room is 252 units deep on a team floor and 180 on the No team floor.
+ */
+const ONE_ROW_LANE_POSITIONS: Record<FloorKind, number> = {
+  team: 2,
+  ceo: 1,
+  "no-team": 1,
+};
+/** The lead room slots of research R5, from the outer face of its left wall and the back wall. */
 const LEAD_CENTRE: SlotCentre = { x: 14, z: 28 };
 const LEAD_MIDDLE_CENTRE: SlotCentre = { x: 18, z: 66 };
 /** From the left edge of the desk grid, and from the CEO desk, to the two CEO office slots (R1). */
 const CEO_LEFT_OFFSET = 14;
 const CEO_RIGHT_OFFSET = 216;
-/** The CEO desk stands in the middle of the 3 columns of the CEO floor. */
-const CEO_DESK_X = ROOM_PADDING + COLUMN_WIDTH * 1.5;
-const CEO_LEFT_CENTRE: SlotCentre = {
-  x: ROOM_PADDING + CEO_LEFT_OFFSET,
-  z: 100,
-};
-const CEO_RIGHT_CENTRE: SlotCentre = {
-  x: CEO_DESK_X + CEO_RIGHT_OFFSET,
-  z: 100,
-};
+const CEO_SLOT_Z = 100;
+/** The CEO desk stands in the middle of the room, at every width of the CEO floor. */
+function ceoDeskX(roomWidth: number): number {
+  return roomWidth / 2;
+}
+/** The room of `columns` columns at its widest, which the slot table of research R1 is measured at. */
+function widestRoomWidthOf(columns: number): number {
+  return 2 * ROOM_PADDING + columns * COLUMN_WIDTH;
+}
 
 const LEAD_SLOT_NAME = "lead:back-left";
 const LEAD_MIDDLE_SLOT: Slot = {
@@ -154,6 +166,8 @@ function cellSlotsOf(columns: number, deskCount: number): Slot[] {
   const filledInLastRow = deskCount % columns;
   if (filledInLastRow === 0) return [];
   const lastRow = Math.ceil(deskCount / columns) - 1;
+  // A floor of one row is too shallow for a cell behind its desks.
+  if (lastRow < CELL_ZONE_ROW) return [];
   const emptyColumns = Array.from(
     { length: columns - filledInLastRow },
     (_, offset) => filledInLastRow + offset,
@@ -185,7 +199,11 @@ export function slotsOf(input: ArrangementInput): FloorSlots {
 }
 
 /** The sub-position centres of a slot (without the `/<index>` suffix). */
-function positionsOf(columns: number, baseName: string): SlotCentre[] {
+function positionsOf(
+  columns: number,
+  baseName: string,
+  roomWidth: number = widestRoomWidthOf(columns),
+): SlotCentre[] {
   const [family, ...place] = baseName.split(":");
   const gridRight = ROOM_PADDING + columns * COLUMN_WIDTH;
   if (Object.hasOwn(LANE_OFFSETS, family)) {
@@ -195,12 +213,17 @@ function positionsOf(columns: number, baseName: string): SlotCentre[] {
   if (family === "cell") {
     const column = Number(place[1]);
     const x = ROOM_PADDING + COLUMN_WIDTH * (column + 0.5);
-    return CELL_ZONE.map((z) => ({ x, z }));
+    const shift = (Number(place[0]) - CELL_ZONE_ROW) * ROW_PITCH;
+    return CELL_ZONE.map((z) => ({ x, z: z + shift }));
   }
   if (baseName === LEAD_SLOT_NAME) return [LEAD_CENTRE];
   if (baseName === LEAD_MIDDLE_SLOT.name) return [LEAD_MIDDLE_CENTRE];
-  if (baseName === CEO_SLOTS[0].name) return [CEO_LEFT_CENTRE];
-  if (baseName === CEO_SLOTS[1].name) return [CEO_RIGHT_CENTRE];
+  if (baseName === CEO_SLOTS[0].name) {
+    return [{ x: ROOM_PADDING + CEO_LEFT_OFFSET, z: CEO_SLOT_Z }];
+  }
+  if (baseName === CEO_SLOTS[1].name) {
+    return [{ x: ceoDeskX(roomWidth) + CEO_RIGHT_OFFSET, z: CEO_SLOT_Z }];
+  }
   throw new Error(`Unknown prop slot: ${baseName}`);
 }
 
@@ -210,19 +233,23 @@ export function subPositionCount(columns: number, baseName: string): number {
 }
 
 /**
- * The centre of each slot at the widest width of its column count, in world
- * units. T5 replaces it with the placed centre of each prop.
+ * The centre of each slot, in world units from the left wall: at the widest
+ * width of its column count unless `roomWidth` says otherwise. Only the right
+ * slot of the CEO office reads the width, since it keeps its place from the
+ * CEO desk, which stands in the middle of the room (0064/FR-002).
  */
-export function slotCentreOf(columns: number): CentreOf {
+export function slotCentreOf(columns: number, roomWidth?: number): CentreOf {
   return (slot) => {
     const [baseName, index = "0"] = slot.split("/");
-    return positionsOf(columns, baseName)[Number(index)];
+    return positionsOf(columns, baseName, roomWidth)[Number(index)];
   };
 }
 
 interface Draft {
   next: () => number;
   columns: number;
+  /** How many sub-positions of a slot lie inside the room. */
+  maxPositions: number;
   props: ArrangedProp[];
 }
 
@@ -241,7 +268,10 @@ function shuffled<Item>(items: readonly Item[], next: () => number): Item[] {
 
 /** Puts `kind` in `slot`, at a seeded sub-position when the slot has several (lever b). */
 function placeKind(draft: Draft, slot: Slot, kind: RoomKind): void {
-  const positionCount = subPositionCount(draft.columns, slot.name);
+  const positionCount = Math.min(
+    subPositionCount(draft.columns, slot.name),
+    draft.maxPositions,
+  );
   const index = Math.floor(draft.next() * positionCount);
   const name = positionCount > 1 ? `${slot.name}/${index}` : slot.name;
   draft.props.push({ kind, slot: name });
@@ -275,9 +305,13 @@ function repeatKinds(draft: Draft, freeSlots: readonly Slot[]): void {
 
 export function arrangementOf(input: ArrangementInput): Arrangement {
   const { floorKey, columns, deskCount } = input;
+  const isOneRow = deskCount <= Math.max(1, columns);
   const draft: Draft = {
     next: seededPicker(hashText(`${floorKey}|${columns}|${deskCount}`)),
     columns,
+    maxPositions: isOneRow
+      ? ONE_ROW_LANE_POSITIONS[floorTypeOf(floorKey)]
+      : Number.POSITIVE_INFINITY,
     props: [],
   };
   const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(input);

@@ -21,6 +21,7 @@ import {
   type TeamSeed,
 } from "./furniture-fixtures";
 import { isRoundKind } from "./furniture";
+import { ROOM_FOOTPRINTS } from "./furniture-kinds";
 import {
   boxCorners,
   characterBoxAt,
@@ -100,11 +101,6 @@ const WALL_PIECE_TONES: readonly SceneTone[] = [
   "frame",
   "sill",
   "paper",
-  "book-red",
-  "book-blue",
-  "book-gold",
-  "book-green",
-  "book-plum",
 ];
 const WALL_PIECE_MAX_DEPTH = 20;
 
@@ -591,8 +587,49 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
   });
 });
 
+/** The slot table of research R1, written out apart from the arrangement code. */
+const TABLE_COLUMN_WIDTH = 192;
+const TABLE_PADDING = 12;
+const TABLE_LANE_X: Record<string, number> = {
+  "margin-end": 50,
+  "side-wall": 116,
+};
+const TABLE_LANE_Z = [140, 228, 316, 404];
+const TABLE_LAST_ROW_LANE_Z = 472;
+const TABLE_CELL_Z = [308, 396];
+const TABLE_ROW_PITCH = 352;
+const CEO_LEFT_SLOT = "ceo-office:left";
+const CEO_RIGHT_SLOT = "ceo-office:right";
+const TABLE_CEO_Z = 100;
+const TABLE_CEO_LEFT_X = 26;
+const TABLE_CEO_RIGHT_FROM_DESK = 216;
+
+/** The centre of a slot by the table of research R1, for a room `roomWidth` wide. */
+function tableCentreOf(slot: string, columns: number, roomWidth: number) {
+  const [name, subIndex] = slot.split("/");
+  const [family, row, column] = name.split(":");
+  const index = Number(subIndex ?? 0);
+  const gridRight = TABLE_PADDING + columns * TABLE_COLUMN_WIDTH;
+  if (name === "lead:back-left") return { x: 14, z: 28 };
+  if (name === "lead:left-middle") return { x: 18, z: 66 };
+  if (name === CEO_LEFT_SLOT) return { x: TABLE_CEO_LEFT_X, z: TABLE_CEO_Z };
+  if (name === "ceo-office:right") {
+    return { x: roomWidth / 2 + TABLE_CEO_RIGHT_FROM_DESK, z: TABLE_CEO_Z };
+  }
+  if (family === "cell") {
+    return {
+      x: TABLE_PADDING + TABLE_COLUMN_WIDTH * (Number(column) + 0.5),
+      z: TABLE_CELL_Z[index] + (Number(row) - 1) * TABLE_ROW_PITCH,
+    };
+  }
+  return {
+    x: gridRight + TABLE_LANE_X[family],
+    z: row === "0" ? TABLE_LANE_Z[index] : TABLE_LAST_ROW_LANE_Z,
+  };
+}
+
 describe("the slot places (0064/D2)", () => {
-  test("each placed centre equals the table centre at the widest width of its column count, within 1 unit", () => {
+  test("each placed centre equals the table centre of research R1, within 1 unit", () => {
     let comparedCount = 0;
     const seeds: OfficeSeed[] = [
       { teams: [{ id: "alpha", size: 14 }], hasCeo: true, temps: 3 },
@@ -602,10 +639,13 @@ describe("the slot places (0064/D2)", () => {
       const columns = index + 1;
       for (const seed of seeds) {
         for (const floor of layoutOf(seed, width).floors) {
-          const centreOf = slotCentreOf(columnsOf(floor, columns));
           for (const { slot, box } of floor.roomProps) {
             if (box === null) continue;
-            const table = centreOf(slot);
+            const table = tableCentreOf(
+              slot,
+              columnsOf(floor, columns),
+              floor.width,
+            );
             expect(Math.abs(box.center.x - floor.left - table.x)).toBeLessThan(
               PLACE_TOLERANCE,
             );
@@ -621,10 +661,99 @@ describe("the slot places (0064/D2)", () => {
   });
 });
 
+describe("the arranged slots of every floor shape (0064/D2)", () => {
+  const CEO_DESK_TO_RIGHT_SLOT = 216;
+  const shapes: OfficeSeed[] = [
+    ...TEAM_SIZES.map((size) => ({ teams: [{ id: "alpha", size }] })),
+    ...TEAM_SIZES.map((size) => ({ looseAgents: size })),
+    { hasCeo: true },
+  ];
+
+  test("no arranged slot leaves its room, and no cell slot crosses a desk, a chair, or a character", () => {
+    let checkedCount = 0;
+    WIDEST_WIDTH_PER_COLUMNS.forEach((width, index) => {
+      for (const seed of shapes) {
+        const layout = layoutOf(seed, width);
+        const bare = layoutOf(seed, width, false);
+        for (const floor of layout.floors) {
+          const room = roomOf(floor, floorBoxesOf(layout, floor));
+          const columns = columnsOf(floor, index + 1);
+          const centreOf = slotCentreOf(columns, floor.width);
+          const arrangement = arrangementOf({
+            floorKey: floor.floor.id,
+            columns,
+            deskCount: floor.desks.length,
+          });
+          const bareFloor = bare.floors.find(
+            ({ floor: other }) => other.id === floor.floor.id,
+          )!;
+          const deskParts = [
+            ...floorBoxesOf(bare, bareFloor).filter(
+              ({ tone }) => DESK_TONES.includes(tone) || tone === "chair",
+            ),
+            ...floor.desks.map(({ home }) => characterBoxAt(home)),
+          ];
+          for (const { kind, slot } of arrangement) {
+            const { x, z } = centreOf(slot);
+            const { width: kindWidth, depth } = ROOM_FOOTPRINTS[kind];
+            expect(z - depth / 2).toBeGreaterThanOrEqual(0);
+            expect(z + depth / 2).toBeLessThanOrEqual(room.depth);
+            // The right slot of the CEO office leaves a narrow room, and the placement leaves its prop out.
+            if (!slot.startsWith(CEO_RIGHT_SLOT)) {
+              expect(x - kindWidth / 2).toBeGreaterThanOrEqual(0);
+              expect(x + kindWidth / 2).toBeLessThanOrEqual(floor.width);
+            }
+            if (!slot.startsWith("cell:")) continue;
+            const footprint: WorldBox = {
+              center: { x: room.left + x, y: room.floorY + 1, z },
+              size: { x: kindWidth, y: 2, z: depth },
+            };
+            const crossed = deskParts.filter((part) =>
+              worldBoxesOverlap(footprint, part),
+            );
+            expect({ width, slot, kind, crossed }).toEqual({
+              width,
+              slot,
+              kind,
+              crossed: [],
+            });
+            checkedCount += 1;
+          }
+        }
+      }
+    });
+    expect(checkedCount).toBeGreaterThan(0);
+  });
+
+  test("the right prop of the CEO office keeps its place from the CEO desk at 2 and at 3 columns", () => {
+    const placedOffsets = [556, 599, 600, 791].map((width) => {
+      const floor = floorOfKind(layoutOf({ hasCeo: true }, width), "ceo");
+      const right = floor.roomProps.find(({ slot }) => slot === CEO_RIGHT_SLOT);
+      return right?.box == null
+        ? null
+        : right.box.center.x - floor.desks[0].home.x;
+    });
+    const placed = placedOffsets.filter((offset) => offset !== null);
+    expect(placed.length).toBeGreaterThanOrEqual(2);
+    for (const offset of placed) {
+      expect(offset).toBeCloseTo(CEO_DESK_TO_RIGHT_SLOT, 6);
+    }
+  });
+});
+
 describe("a resize that keeps the desk columns (0064/FR-002, SC-003)", () => {
+  /**
+   * The region widths at both ends of each column count, whose building
+   * widths are 216 and 407, 408 and 599, 600 and 791, 792 and 983, and 984
+   * and 1128, and the pair 556 and 599 of the CEO floor (2 columns).
+   */
   const RESIZES = [
-    [1200, 1250],
-    [700, 750],
+    [240, 431],
+    [432, 623],
+    [624, 815],
+    [816, 1007],
+    [1008, 1152],
+    [580, 623],
   ] as const;
 
   interface Offset {
@@ -641,17 +770,24 @@ describe("a resize that keeps the desk columns (0064/FR-002, SC-003)", () => {
    * window strip, which moves with the width (0064/FR-007).
    */
   function offsetsOf(floor: IsometricFloor): Map<string, Offset> {
-    const reference = floor.desks[0]?.home ?? { x: floor.left, z: 0 };
+    const desk = floor.desks[0]?.home ?? { x: floor.left, z: 0 };
     return new Map(
-      floor.roomProps.map(({ kind, slot, box }) => [
-        slot,
-        {
+      floor.roomProps.map(({ kind, slot, box }) => {
+        // The left slot of the CEO office hangs on the left wall, and the right
+        // one on the middle of the room, where the CEO desk stands, with or without the CEO.
+        const reference =
+          {
+            [CEO_LEFT_SLOT]: { x: floor.left, z: desk.z },
+            [CEO_RIGHT_SLOT]: { x: floor.left + floor.width / 2, z: desk.z },
+          }[slot] ?? desk;
+        const offset: Offset = {
           kind,
           isPlaced: box !== null,
           dx: box === null ? 0 : box.center.x - reference.x,
           dz: box === null ? 0 : box.center.z - reference.z,
-        },
-      ]),
+        };
+        return [slot, offset];
+      }),
     );
   }
 

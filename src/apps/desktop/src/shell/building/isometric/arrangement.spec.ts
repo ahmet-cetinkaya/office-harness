@@ -300,6 +300,66 @@ describe("arrangementOf invariants (0064/D2)", () => {
   });
 });
 
+describe("the slots of floors of one row and of three rows (0064/D2)", () => {
+  /** The rooms are 252 units deep on a team floor and 180 on the No team floor, at one row. */
+  const ONE_ROW_SUB_POSITIONS = { team: 2, "no-team": 1 } as const;
+  const ROW_PITCH = 352;
+
+  test("a floor of one row has no cell slot, whatever its desk count", () => {
+    for (const columns of [2, 3, 5]) {
+      for (let deskCount = 1; deskCount <= columns; deskCount++) {
+        const { floorSlots } = slotsOf({
+          floorKey: "team-alpha",
+          columns,
+          deskCount,
+        });
+        expect(floorSlots.some(({ name }) => name.startsWith("cell:"))).toBe(
+          false,
+        );
+      }
+    }
+  });
+
+  test("a floor of one row places no prop past the sub-positions that lie inside its room", () => {
+    const cases = [
+      ...Array.from({ length: SAMPLE_TEAM_COUNT }, (_, id) => ({
+        floorKey: `team-${id}`,
+        limit: ONE_ROW_SUB_POSITIONS.team,
+      })),
+      { floorKey: NO_TEAM_FLOOR_ID, limit: ONE_ROW_SUB_POSITIONS["no-team"] },
+    ];
+    for (const { floorKey, limit } of cases) {
+      for (const { slot } of arrangementOf({
+        floorKey,
+        columns: 5,
+        deskCount: 5,
+      })) {
+        const index = Number(slot.split("/")[1] ?? 0);
+        expect(index).toBeLessThan(limit);
+      }
+    }
+  });
+
+  test("a cell of a later last row lies one row pitch deeper per row", () => {
+    const firstRow = slotCentreOf(5)("cell:1:3/0");
+    expect(slotCentreOf(5)("cell:2:3/0")).toEqual({
+      x: firstRow.x,
+      z: firstRow.z + ROW_PITCH,
+    });
+    expect(slotCentreOf(5)("cell:3:4/1").z).toBe(396 + 2 * ROW_PITCH);
+  });
+
+  test("the right slot of the CEO office keeps its offset from the CEO desk at every room width", () => {
+    const CEO_DESK_TO_RIGHT_SLOT = 216;
+    for (const roomWidth of [408, 500, 599, 600]) {
+      const roomMiddle = roomWidth / 2;
+      expect(slotCentreOf(3, roomWidth)("ceo-office:right").x).toBe(
+        roomMiddle + CEO_DESK_TO_RIGHT_SLOT,
+      );
+    }
+  });
+});
+
 describe("differentArrangements (SPEC Terms, 0064/D2)", () => {
   const base: Arrangement = [
     prop("floor-lamp", LEAD_SLOT),

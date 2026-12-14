@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+  Color,
   ConeGeometry,
   CylinderGeometry,
+  type InstancedMesh,
   Quaternion,
   Shape,
   ShapeGeometry,
@@ -13,7 +15,7 @@ import { DECOR_COLORS, type DecorTone } from "./art/decor-colors";
 import { mergedParts } from "./colored-parts";
 import { liftToWorld } from "./isometric-layout";
 import type { PropKind, RoundPropKind } from "./room-furniture";
-import type { SceneTone } from "./scene-colors";
+import type { SceneColors, SceneTone } from "./scene-colors";
 
 /*
  * The props that are not boxes (0051/D18): the leaves of a plant, solid
@@ -179,6 +181,26 @@ const ROUND_PARTS: Record<RoundPropKind, () => BufferGeometry> = {
 
 export function isRoundKind(kind: PropKind): kind is RoundPropKind {
   return kind in ROUND_PROP_TONES;
+}
+
+/** A mesh of round room-prop parts, which the scene tints with the tone of the part. */
+export interface TintedPropMesh {
+  mesh: InstancedMesh;
+  tone: SceneTone;
+}
+
+/** Sets the color of the tone of each tinted mesh, in the theme that `colors` holds, on every instance. */
+export function tintRoundProps(
+  meshes: readonly TintedPropMesh[],
+  colors: SceneColors,
+): void {
+  const color = new Color();
+  for (const { mesh, tone } of meshes) {
+    for (let index = 0; index < mesh.count; index += 1) {
+      mesh.setColorAt(index, color.set(colors[tone]));
+    }
+    if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
+  }
 }
 
 function roundGeometry(kind: RoundPropKind): BufferGeometry {
