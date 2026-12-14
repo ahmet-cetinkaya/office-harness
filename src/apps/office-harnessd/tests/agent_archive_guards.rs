@@ -58,7 +58,9 @@ async fn refusals_with(client: &mut Client, agent_id: &str, needle: &str) -> usi
         .count()
 }
 
-/// An agent that has run once and ended, with its session, archived.
+/// An agent that has run once and ended, with its session, archived. It
+/// returns after the exit was handled, which revokes every hook secret of the
+/// agent, so a secret that a test issues later stays valid.
 async fn archived_agent_with_session(office: &Office, client: &mut Client) -> (String, String) {
     office.clis.add("worker", "echo ready; sleep 30");
     let agent = client.create_agent(office, "Ana", "worker", None).await;
@@ -66,6 +68,7 @@ async fn archived_agent_with_session(office: &Office, client: &mut Client) -> (S
     client.wait_for_status(&agent, "waiting_for_input").await;
     let archived = client.archive(&agent).await;
     assert_eq!(archived["ok"], true, "{archived}");
+    client.wait_for_session_end(&agent).await;
     (agent, session["id"].as_str().expect("session").to_owned())
 }
 

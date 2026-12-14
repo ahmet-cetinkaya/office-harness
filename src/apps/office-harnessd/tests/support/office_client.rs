@@ -268,6 +268,26 @@ impl Client {
         answer["result"].as_array().expect("sessions").clone()
     }
 
+    /// Waits until the last session of the agent has ended: its exit has been
+    /// handled, so the hook secrets of the agent are gone by then.
+    pub async fn wait_for_session_end(&mut self, agent_id: &str) {
+        let deadline = Instant::now() + WAIT_LIMIT;
+        loop {
+            let sessions = self.sessions(agent_id).await;
+            if sessions
+                .first()
+                .is_some_and(|session| !session["ended_at"].is_null())
+            {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for the session end: {sessions:?}"
+            );
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
     pub async fn status_of(&mut self, agent_id: &str) -> String {
         let listed = self.ask("agent.list", json!({})).await;
         listed["result"]
