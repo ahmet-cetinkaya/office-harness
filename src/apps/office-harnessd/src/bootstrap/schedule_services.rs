@@ -12,7 +12,6 @@ use kernel::AgentId;
 use schedule_application::common::interfaces::{
     CommandCheck, ParentCheck, ParentStanding, ScheduleCapSource, ScheduleStore,
 };
-use schedule_application::services::RunBook;
 use schedule_infrastructure::persistence::ScheduleRepository;
 
 use super::ServerLog;
@@ -29,9 +28,9 @@ pub struct ScheduleServices {
     pub agent_settings: Arc<ScheduleAgentSettings>,
 }
 
-/// Builds the schedule services over the shared connection. A run that has no
-/// result is a run that a stop cut short: it fails with the reason that the
-/// server stopped, and nothing is started for it (0025 D4, PB-1).
+/// Builds the schedule services over the shared connection. The runs that a
+/// stop cut short are settled by the start step of the kept entries, which
+/// knows which of them an entry holds (0063/D9 step 3).
 #[must_use]
 pub fn build_schedule_services(
     connection: &SharedConnection,
@@ -39,11 +38,6 @@ pub fn build_schedule_services(
     log: &ServerLog,
 ) -> ScheduleServices {
     let store: Arc<dyn ScheduleStore> = Arc::new(ScheduleRepository::new(connection.handle()));
-    match RunBook::new(Arc::clone(&store)).fail_open_runs() {
-        Ok(0) => {}
-        Ok(failed) => log.info(&format!("schedule runs failed at start: {failed}")),
-        Err(error) => log.error(&format!("the open schedule runs were not failed: {error}")),
-    }
     ScheduleServices {
         store,
         cap: Arc::new(SettingsScheduleCap::new(Arc::clone(&settings), log.clone())),

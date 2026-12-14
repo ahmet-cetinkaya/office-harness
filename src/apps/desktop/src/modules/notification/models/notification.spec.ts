@@ -8,6 +8,7 @@ import {
   isUnread,
   leftoverKeptBody,
   opensSchedules,
+  osNotificationTitle,
   rowText,
   sortRows,
   unreadCount,
@@ -182,6 +183,30 @@ describe("schedule notifications (0025)", () => {
   test("a schedule row opens the schedules view", () => {
     expect(opensSchedules(missed)).toBe(true);
     expect(opensSchedules({ ...missed, event: "exited" })).toBe(false);
+  });
+});
+
+describe("waiting entries lost notifications (0063)", () => {
+  const lost: NotificationRow = {
+    id: "w1",
+    agent_id: null,
+    agent_name: "",
+    event: "waiting_entries_lost",
+    detail: "1 waiting entry could not be read at the server start.",
+    created_at: 1,
+    read_at: null,
+  };
+
+  test("the OS title is fixed and the body is the detail as sent", () => {
+    expect(osNotificationTitle(lost)).toBe("Waiting entries lost at the start");
+    expect(announcementText(lost)).toBe(lost.detail ?? "");
+  });
+
+  test("the row reads title then detail, opens nothing, and is never deleted", () => {
+    expect(rowText(lost, false)).toBe(
+      "Waiting entries lost at the start, 1 waiting entry could not be read at the server start.",
+    );
+    expect(opensSchedules(lost)).toBe(false);
   });
 });
 

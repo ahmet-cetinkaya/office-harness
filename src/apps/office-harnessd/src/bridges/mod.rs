@@ -18,6 +18,7 @@ mod hold_bridges;
 mod hook_sessions;
 mod hook_status_bridge;
 mod idle_sleep_gate;
+mod kept_entry_journal;
 mod needs_you_bridge;
 mod notification_bridge;
 mod office_backup_bridge;
@@ -86,6 +87,7 @@ pub use hook_sessions::{
 };
 pub use hook_status_bridge::HookStatusBridge;
 pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
+pub use kept_entry_journal::KeptEntryJournal;
 pub use needs_you_bridge::{AgentNames, NeedsYouBridge};
 pub use notification_bridge::NotificationBridge;
 pub use office_backup_bridge::{
@@ -105,7 +107,7 @@ pub use role_requests::{AgentCreatorBridge, RoleRequestsBridge};
 pub use saved_output::{SavedOutputError, SavedOutputs};
 pub use schedule_agent_changes::{AgentChange, DELETED, kind_words};
 pub use schedule_agent_settings_source::ScheduleAgentSettings;
-pub use schedule_bridge::{ScheduleBridge, ScheduleParts};
+pub use schedule_bridge::{RunAdoption, ScheduleBridge, ScheduleParts};
 pub use schedule_cap_source::SettingsScheduleCap;
 pub use schedule_links::{ScheduleLabels, ScheduledOutcomeRelay, lasting_agent};
 pub use schedule_time::{ScheduleTime, SharedScheduleTime, SystemScheduleTime};

@@ -69,6 +69,12 @@ impl TaskRegistry for MemoryRegistry {
     fn submitted(&self, _delivery_id: &str) {}
 
     fn withdrawn(&self, _delivery_id: &str) {}
+
+    fn cut_off(&self, _delivery_id: &str) {}
+
+    fn is_open(&self, _delivery_id: &str) -> Result<bool, String> {
+        Ok(true)
+    }
 }
 
 fn request(name: Option<&str>, task_id: Option<&str>) -> TaskRequest {

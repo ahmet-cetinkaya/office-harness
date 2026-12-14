@@ -17,7 +17,7 @@ use agent_infrastructure::persistence::{
 use agent_presentation::mappings::agent_json;
 use hierarchy_application::commands::send_directive::QueuedTask;
 use hierarchy_application::common::ports::{
-    Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, Readiness, WaitCause,
+    Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, KeptChange, Readiness, WaitCause,
 };
 use hierarchy_domain::{EntryId, ReportKind, TASK_ID_MAX_CHARS};
 use kernel::{AgentId, ScheduleId, Timestamp};
@@ -1225,7 +1225,9 @@ fn entry_of(origin: Origin, sender: Sender, text: &str) -> WaitingDirective {
         sender_name: "Nightly".to_owned(),
         target: AgentId::from_u128(TARGET),
         text: text.to_owned(),
-        accepted_at: at,
+        counted: Duration::ZERO,
+        count_from: Some(at),
+        kept_since: None,
         accepted_wall: at,
         origin,
         from_temp: false,
@@ -1692,4 +1694,269 @@ fn a_replaced_objective_of_an_agent_that_is_no_temp_is_an_alert_and_publishes_no
             .contains("the temp objective failed")
     );
     assert_eq!(office.objective_in_temps_view(office.plain), None);
+}
+
+fn guarded_bridge(
+    status: AgentStatus,
+    agent_id: AgentId,
+    guard: &ResumeGuard,
+) -> DirectiveTargetBridge {
+    let store = Arc::new(OneAgent(agent_with_status(agent_id, "Ana", status)));
+    let runtime = Arc::new(RecordingRuntime::idle(agent_id));
+    DirectiveTargetBridge::new(store, runtime, PersonInput::default())
+        .with_resume_guard(guard.clone())
+}
+
+#[test]
+fn an_interrupted_agent_keeps_its_entries_and_its_cause_never_drains() {
+    let agent_id = AgentId::generate();
+    let bridge = guarded_bridge(AgentStatus::Interrupted, agent_id, &ResumeGuard::default());
+
+    assert_eq!(bridge.keeps_entries(agent_id), Ok(true));
+    assert_eq!(bridge.runs(agent_id), Ok(false));
+    let cause = bridge.wait_cause(agent_id, false).expect("readable");
+    assert_eq!(
+        cause,
+        WaitCause::NotRunning {
+            status_word: "interrupted".to_owned(),
+            drains: false
+        }
+    );
+    assert_eq!(cause.code(), "not_running");
+    assert_eq!(bridge.readiness(agent_id), Ok(Readiness::Busy));
+    assert_eq!(bridge.readiness_for_task(agent_id), Ok(Readiness::Busy));
+}
+
+#[test]
+fn a_guarded_running_agent_lists_resume_check_and_does_not_run() {
+    let agent_id = AgentId::generate();
+    let guard = ResumeGuard::default();
+    let token = guard.add(agent_id);
+    for status in [AgentStatus::WaitingForInput, AgentStatus::Working] {
+        let bridge = guarded_bridge(status, agent_id, &guard);
+
+        assert_eq!(bridge.keeps_entries(agent_id), Ok(true));
+        assert_eq!(bridge.runs(agent_id), Ok(false));
+        let cause = bridge.wait_cause(agent_id, false).expect("readable");
+        assert_eq!(cause, WaitCause::ResumeCheck);
+        assert_eq!(cause.code(), "resume_check");
+        assert_eq!(bridge.readiness(agent_id), Ok(Readiness::Busy));
+    }
+
+    drop(token);
+    let bridge = guarded_bridge(AgentStatus::WaitingForInput, agent_id, &guard);
+    assert_eq!(bridge.keeps_entries(agent_id), Ok(false));
+    assert_eq!(bridge.runs(agent_id), Ok(true));
+    assert_eq!(bridge.wait_cause(agent_id, false), Ok(WaitCause::Ready));
+}
+
+#[test]
+fn a_guarded_agent_that_exited_inside_the_check_period_does_not_drain() {
+    let agent_id = AgentId::generate();
+    let guard = ResumeGuard::default();
+    let _token = guard.add(agent_id);
+
+    for status in [
+        AgentStatus::Exited,
+        AgentStatus::Failed,
+        AgentStatus::Starting,
+    ] {
+        let bridge = guarded_bridge(status, agent_id, &guard);
+        assert_eq!(
+            bridge.readiness(agent_id),
+            Ok(Readiness::Busy),
+            "{status:?}"
+        );
+        assert_eq!(bridge.runs(agent_id), Ok(false));
+    }
+}
+
+#[test]
+fn a_missing_agent_keeps_nothing_runs_not_and_is_deleted() {
+    let known = AgentId::generate();
+    let guard = ResumeGuard::default();
+    let missing = AgentId::generate();
+    let _token = guard.add(missing);
+    let bridge = guarded_bridge(AgentStatus::WaitingForInput, known, &guard);
+
+    assert_eq!(bridge.keeps_entries(missing), Ok(false));
+    assert_eq!(bridge.runs(missing), Ok(false));
+    assert!(bridge.is_deleted(missing));
+    assert!(!bridge.is_deleted(known));
+    assert_eq!(bridge.readiness(missing), Ok(Readiness::Gone));
+}
+
+#[test]
+fn a_stopped_or_working_agent_without_a_guard_keeps_nothing() {
+    let agent_id = AgentId::generate();
+    for status in [
+        AgentStatus::Stopped,
+        AgentStatus::Working,
+        AgentStatus::WaitingForInput,
+    ] {
+        let bridge = guarded_bridge(status, agent_id, &ResumeGuard::default());
+        assert_eq!(bridge.keeps_entries(agent_id), Ok(false), "{status:?}");
+    }
+    let bridge = guarded_bridge(AgentStatus::Working, agent_id, &ResumeGuard::default());
+    assert_eq!(bridge.runs(agent_id), Ok(true));
+}
+
+/// One record entry as the table below names it: agent, actor, action.
+type RecordedAt = (AgentId, Actor, AgentAction);
+
+/// The kinds of entry with the agents and the actor that each shows in, as
+/// contracts section 3 and 0058 contracts section 5 name them.
+fn kept_record_rows() -> Vec<(WaitingDirective, Vec<RecordedAt>)> {
+    let sender = AgentId::from_u128(SENDER);
+    let target = AgentId::from_u128(TARGET);
+    let schedule = Actor::Schedule(ScheduleId::from_u128(SCHEDULE));
+    let office = |agents: &[AgentId], action: AgentAction| {
+        agents
+            .iter()
+            .map(|agent| (*agent, Actor::Office, action))
+            .collect::<Vec<_>>()
+    };
+    let report = Origin::Report {
+        text: "done: built".to_owned(),
+        kind: ReportKind::Done,
+    };
+    let end_notice = Origin::EndNotice {
+        text: "[temp ended]".to_owned(),
+    };
+    vec![
+        (
+            entry_of(Origin::Directive, from_agent(), "t"),
+            office(&[sender, target], AgentAction::Directive),
+        ),
+        (
+            entry_of(task_directive("T-1"), from_agent(), "t"),
+            office(&[sender, target], AgentAction::Directive),
+        ),
+        (
+            entry_of(
+                Origin::Objective {
+                    by: Actor::Agent(sender),
+                },
+                Sender::Agent(target),
+                "t",
+            ),
+            office(&[sender, target], AgentAction::Directive),
+        ),
+        (
+            entry_of(
+                Origin::Objective { by: Actor::User },
+                Sender::Agent(target),
+                "t",
+            ),
+            office(&[target], AgentAction::Directive),
+        ),
+        (
+            entry_of(report, from_agent(), "t"),
+            office(&[sender, target], AgentAction::Report),
+        ),
+        (
+            entry_of(end_notice, from_agent(), "t"),
+            office(&[target], AgentAction::Report),
+        ),
+        (
+            scheduled(false),
+            vec![(target, schedule, AgentAction::Directive)],
+        ),
+        (
+            scheduled(true),
+            vec![(target, schedule, AgentAction::Directive)],
+        ),
+    ]
+}
+
+#[test]
+fn a_kept_withdrawal_is_written_per_kind_at_the_targets_of_the_kind() {
+    for (entry, expected) in kept_record_rows() {
+        let recorder = Arc::new(RecordingRecorder::default());
+        let journal = journal_of(&recorder);
+
+        journal.record_kept(
+            &entry,
+            KeptChange::Withdrawn("the target did not run again within 24 hours".to_owned()),
+        );
+
+        let written: Vec<_> = recorder
+            .entries()
+            .iter()
+            .map(|written| (written.agent_id, written.actor, written.action))
+            .collect();
+        assert_eq!(written, expected, "{:?}", entry.origin);
+        for written in recorder.entries() {
+            let failure = written.failure.expect("a failure text");
+            assert!(
+                failure.trim_start_matches("task T-1: ").starts_with(
+                    "withdrawn before typing: the target did not run again within 24 hours"
+                ),
+                "{failure}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_failure_texts_of_a_kept_change_are_the_words_of_the_contract() {
+    let directive = entry_of(Origin::Directive, from_agent(), "please deploy");
+    let task = entry_of(task_directive("T-1"), from_agent(), "please deploy");
+    let cases = [
+        (
+            &directive,
+            KeptChange::CutOff,
+            "cut off: the background server ended during typing: please deploy",
+        ),
+        (
+            &directive,
+            KeptChange::Withdrawn("the target was deleted".to_owned()),
+            "withdrawn before typing: the target was deleted: please deploy",
+        ),
+        (
+            &task,
+            KeptChange::Withdrawn("the target was deleted".to_owned()),
+            "task T-1: withdrawn before typing: the target was deleted: please deploy",
+        ),
+    ];
+    for (entry, change, expected) in cases {
+        let recorder = Arc::new(RecordingRecorder::default());
+
+        journal_of(&recorder).record_kept(entry, change);
+
+        let first = recorder.entries().into_iter().next().expect("written");
+        assert_eq!(first.failure.as_deref(), Some(expected));
+    }
+}
+
+#[test]
+fn a_typed_scheduled_entry_with_no_run_writes_the_submitted_entry_with_the_schedule_as_actor() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let schedule = ScheduleId::from_u128(77);
+    let entry = entry_of(
+        Origin::Scheduled {
+            run_id: 5,
+            objective: false,
+        },
+        Sender::Schedule(schedule),
+        "nightly",
+    );
+
+    journal_of(&recorder).record_kept(&entry, KeptChange::Typed);
+
+    let written = recorder.entries();
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0].actor, Actor::Schedule(schedule));
+    assert_eq!(written[0].action, AgentAction::Directive);
+    assert_eq!(written[0].failure, None);
+}
+
+#[test]
+fn a_typed_entry_of_any_other_sender_writes_nothing() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let entry = entry_of(Origin::Directive, from_agent(), "please deploy");
+
+    journal_of(&recorder).record_kept(&entry, KeptChange::Typed);
+
+    assert_eq!(recorder.entries().len(), 0);
 }

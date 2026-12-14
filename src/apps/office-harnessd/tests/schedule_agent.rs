@@ -152,47 +152,50 @@ async fn fixture() -> Fixture {
     fixture_on(Office::open().await).await
 }
 
-async fn fixture_on(office: Office) -> Fixture {
-    for name in ["lead", "member", "loner", "other"] {
-        office.clis.add(name, &env_cli(office.records_path(), name));
-    }
-    let mut client = office.client().await;
-    let lead_id = client.create_agent(&office, "Lead", "lead", None).await;
-    place_lead_with_team(&office, &lead_id, "The Team");
-    let member_id = client.create_agent(&office, "Member", "member", None).await;
-    place_member(&office, &member_id, &lead_id);
-    let loner_id = client.create_agent(&office, "Loner", "loner", None).await;
-    let other_lead_id = client
-        .create_agent(&office, "Other Lead", "other", None)
-        .await;
-    place_lead_with_team(&office, &other_lead_id, "Another Team");
-    let other_member_id = client
-        .create_agent(&office, "Other Member", "member", None)
-        .await;
-    place_member(&office, &other_member_id, &other_lead_id);
-    for id in [&lead_id, &member_id, &loner_id, &other_lead_id] {
-        client.start(id).await;
-    }
-    let records = office.records_path().to_owned();
-    let (lead, member, loner, other_lead) = (
-        sender_of(&records, "lead").await,
-        sender_of(&records, "member").await,
-        sender_of(&records, "loner").await,
-        sender_of(&records, "other").await,
-    );
-    Fixture {
-        office,
-        client,
-        lead_id,
-        lead,
-        member_id,
-        member,
-        loner_id,
-        loner,
-        other_lead_id,
-        other_lead,
-        other_member_id,
-    }
+/// Boxed because the fixture future is too large to sit on the stack.
+fn fixture_on(office: Office) -> std::pin::Pin<Box<impl std::future::Future<Output = Fixture>>> {
+    Box::pin(async move {
+        for name in ["lead", "member", "loner", "other"] {
+            office.clis.add(name, &env_cli(office.records_path(), name));
+        }
+        let mut client = office.client().await;
+        let lead_id = client.create_agent(&office, "Lead", "lead", None).await;
+        place_lead_with_team(&office, &lead_id, "The Team");
+        let member_id = client.create_agent(&office, "Member", "member", None).await;
+        place_member(&office, &member_id, &lead_id);
+        let loner_id = client.create_agent(&office, "Loner", "loner", None).await;
+        let other_lead_id = client
+            .create_agent(&office, "Other Lead", "other", None)
+            .await;
+        place_lead_with_team(&office, &other_lead_id, "Another Team");
+        let other_member_id = client
+            .create_agent(&office, "Other Member", "member", None)
+            .await;
+        place_member(&office, &other_member_id, &other_lead_id);
+        for id in [&lead_id, &member_id, &loner_id, &other_lead_id] {
+            client.start(id).await;
+        }
+        let records = office.records_path().to_owned();
+        let (lead, member, loner, other_lead) = (
+            sender_of(&records, "lead").await,
+            sender_of(&records, "member").await,
+            sender_of(&records, "loner").await,
+            sender_of(&records, "other").await,
+        );
+        Fixture {
+            office,
+            client,
+            lead_id,
+            lead,
+            member_id,
+            member,
+            loner_id,
+            loner,
+            other_lead_id,
+            other_lead,
+            other_member_id,
+        }
+    })
 }
 
 fn save_fields(name: &str, target: &str) -> Value {

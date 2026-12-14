@@ -5,7 +5,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use jiff::civil::Date;
 use kernel::{AgentId, ScheduleId, Timestamp};
 use rusqlite::ffi::{ErrorCode, SQLITE_CONSTRAINT_UNIQUE};
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use rusqlite::types::Value;
+use rusqlite::{
+    Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params, params_from_iter,
+};
 use schedule_application::common::errors::{ConflictReason, ScheduleApplicationError};
 use schedule_application::common::interfaces::{SaveLimits, ScheduleStore};
 use schedule_application::common::models::{
@@ -1002,17 +1005,42 @@ impl ScheduleStore for ScheduleRepository {
         rows.into_iter().map(RunRow::into_run).collect()
     }
 
-    fn fail_open_runs(&self, reason: &str) -> Result<usize, ScheduleApplicationError> {
+    fn fail_open_runs(
+        &self,
+        reason: &str,
+        keep: &[RunId],
+    ) -> Result<usize, ScheduleApplicationError> {
+        // One placeholder per kept run, numbered after the three fixed ones.
+        let kept_places = (0..keep.len())
+            .map(|index| format!("?{}", index + 4))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "UPDATE schedule_runs SET result = ?1, reason = ?2 \
+             WHERE (result IS NULL OR result = ?3) AND id NOT IN ({kept_places})"
+        );
+        let fixed = [
+            Value::from(RunResult::Failed.as_str().to_owned()),
+            Value::from(reason.to_owned()),
+            Value::from(RunResult::Waiting.as_str().to_owned()),
+        ];
+        let kept = keep.iter().map(|id| Value::from(id.0));
         self.connection()
-            .execute(
-                "UPDATE schedule_runs SET result = ?1, reason = ?2 \
-                 WHERE result IS NULL OR result = ?3",
-                params![
-                    RunResult::Failed.as_str(),
-                    reason,
-                    RunResult::Waiting.as_str()
-                ],
-            )
+            .execute(&sql, params_from_iter(fixed.into_iter().chain(kept)))
+            .map_err(|error| storage_failure(&error))
+    }
+
+    fn waiting_run_ids(&self) -> Result<Vec<RunId>, ScheduleApplicationError> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare("SELECT id FROM schedule_runs WHERE result = ?1 ORDER BY id")
+            .map_err(|error| storage_failure(&error))?;
+        statement
+            .query_map(params![RunResult::Waiting.as_str()], |row| {
+                row.get(0).map(RunId)
+            })
+            .map_err(|error| storage_failure(&error))?
+            .collect::<Result<Vec<_>, _>>()
             .map_err(|error| storage_failure(&error))
     }
 }

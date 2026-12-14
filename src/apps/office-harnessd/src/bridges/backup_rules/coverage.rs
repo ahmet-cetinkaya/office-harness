@@ -151,6 +151,7 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
     ("agent_finished_temps", RUNTIME_TABLE),
     ("agent_maintenance", RUNTIME_TABLE),
     ("agent_task_deliveries", RUNTIME_TABLE),
+    ("hierarchy_kept_entries", RUNTIME_TABLE),
     (
         "hierarchy_teams",
         TableCoverage::Columns(&[

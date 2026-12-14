@@ -11,6 +11,7 @@ mod support;
 use kernel::AgentId;
 use office_harnessd::bootstrap;
 use office_harnessd::config::Config;
+use office_harnessd::server::{Server, ServerOptions};
 use rusqlite::{Connection, params};
 use support::{agent_named, config_in};
 
@@ -21,6 +22,22 @@ const SEEDED_AT: i64 = 1_700_000_000_000;
 fn start_server_state(config: &Config) -> bootstrap::Services {
     let log = bootstrap::open_log(config).expect("log");
     bootstrap::start(config, &log).expect("start")
+}
+
+/// A start that runs the start step of the kept entries too, which cuts off
+/// the open deliveries (0063/D9 step 8): the bind of the server.
+async fn bind_server_state(config: &Config) -> (bootstrap::Services, Server) {
+    let log = bootstrap::open_log(config).expect("log");
+    let services = bootstrap::start(config, &log).expect("start");
+    let server = Box::pin(Server::bind(
+        config,
+        &services,
+        &log,
+        ServerOptions::default(),
+    ))
+    .await
+    .expect("bind");
+    (services, server)
 }
 
 fn open_office(config: &Config) -> Connection {
@@ -77,8 +94,8 @@ fn cut_off_entries(config: &Config, agent: AgentId) -> Vec<(String, Option<Strin
         .expect("rows")
 }
 
-#[test]
-fn a_start_ends_an_open_delivery_as_cut_off_and_records_it_for_both_agents() {
+#[tokio::test]
+async fn a_start_ends_an_open_delivery_as_cut_off_and_records_it_for_both_agents() {
     let folder = tempfile::tempdir().expect("folder");
     let config = config_in(&folder);
     let first = start_server_state(&config);
@@ -89,7 +106,7 @@ fn a_start_ends_an_open_delivery_as_cut_off_and_records_it_for_both_agents() {
     seed_open_delivery(&config, sender.id, target.id);
     drop(first);
 
-    let _second = start_server_state(&config);
+    let _second = bind_server_state(&config).await;
 
     assert_eq!(end_reason(&config).as_deref(), Some("cut_off"));
     let expected_detail = Some(format!("task {TASK_ID}"));
@@ -102,8 +119,8 @@ fn a_start_ends_an_open_delivery_as_cut_off_and_records_it_for_both_agents() {
     assert!(sender_entries[0].0.contains(&sender.id.to_string()));
 }
 
-#[test]
-fn a_second_start_cuts_nothing_off_again() {
+#[tokio::test]
+async fn a_second_start_cuts_nothing_off_again() {
     let folder = tempfile::tempdir().expect("folder");
     let config = config_in(&folder);
     let first = start_server_state(&config);
@@ -113,9 +130,9 @@ fn a_second_start_cuts_nothing_off_again() {
     first.agents.insert(&target).expect("target");
     seed_open_delivery(&config, sender.id, target.id);
     drop(first);
-    drop(start_server_state(&config));
+    drop(bind_server_state(&config).await);
 
-    let _third = start_server_state(&config);
+    let _third = bind_server_state(&config).await;
 
     assert_eq!(cut_off_entries(&config, sender.id).len(), 1);
 }

@@ -7,8 +7,8 @@ use schedule_application::services::MissedBatch;
 use schedule_domain::{Actor, Changer, LastTemp, OffReason, Repeat, Schedule, Target};
 
 use super::{
-    SERVER_STOPPED, SETTLED_AT_START_REASON, WITHDRAWN_BY_PERSON, keeps_reason_when_target_is_lost,
-    local_text, missed_reason, new_temp_subject, notifies,
+    LOST_AT_START_REASON, SETTLED_AT_START_REASON, WITHDRAWN_BY_PERSON,
+    keeps_reason_when_target_is_lost, local_text, missed_reason, new_temp_subject, notifies,
 };
 
 const DAY_MILLIS: i64 = 86_400_000;
@@ -44,7 +44,7 @@ fn a_missed_entry_names_the_count_and_the_first_and_last_time() {
 }
 
 #[test]
-fn a_result_notifies_unless_it_is_a_success_a_wait_or_a_stop_of_the_server() {
+fn a_result_notifies_unless_it_is_a_success_a_wait_or_a_loss_at_the_start() {
     for result in [
         RunResult::Skipped,
         RunResult::Failed,
@@ -54,7 +54,7 @@ fn a_result_notifies_unless_it_is_a_success_a_wait_or_a_stop_of_the_server() {
         assert!(notifies(result, Some("why")), "{}", result.as_str());
     }
     assert!(notifies(RunResult::Withdrawn, Some("10 minutes")));
-    assert!(!notifies(RunResult::Withdrawn, Some(SERVER_STOPPED)));
+    assert!(!notifies(RunResult::Withdrawn, Some(LOST_AT_START_REASON)));
     assert!(!notifies(RunResult::Withdrawn, Some(WITHDRAWN_BY_PERSON)));
     assert!(!notifies(RunResult::Failed, Some(SETTLED_AT_START_REASON)));
     for result in [RunResult::Submitted, RunResult::Waiting, RunResult::Missed] {

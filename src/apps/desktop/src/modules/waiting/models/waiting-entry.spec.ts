@@ -73,6 +73,7 @@ describe("wait reason texts", () => {
     ["question_on_screen", "a question shows on the screen"],
     ["permission_ask_open", "a permission ask is open"],
     ["compaction_runs", "a compaction runs"],
+    ["resume_check", "a resume checks the agent"],
     ["ready", "ready to be typed"],
   ];
   for (const [code, text] of cases) {
@@ -268,6 +269,12 @@ describe("withdraw confirmation and refusal texts", () => {
     );
     expect(refusalText("invalid", "the text is blank")).toBe(
       "Not done: Not saved: the text is blank",
+    );
+  });
+
+  test("the refusal not_kept has its text", () => {
+    expect(refusalText("not_kept", null)).toBe(
+      "Not done: The office could not save the change.",
     );
   });
 

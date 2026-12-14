@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::fake_cli::FakeClis;
-use super::running_office::{ServingOffice, serve_office_with};
+use super::running_office::{
+    CrashImage, ServingOffice, serve_again_with, serve_office_with, stop_normally,
+};
 use super::wire_client::WireClient;
 
 const QUIET_PERIOD_MS: u64 = 400;
@@ -24,6 +26,15 @@ const POLL: Duration = Duration::from_millis(25);
 /// A batch file's `echo` ends the value with a line ending; a shell's `printf`
 /// does not.
 const LINE_ENDINGS: [char; 2] = ['\r', '\n'];
+
+/// How the server of an office ends before it starts again on the same data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leave {
+    /// The stop path: the agents are interrupted and the entries kept.
+    Normally,
+    /// As a kill leaves the data folder (see `CrashImage`).
+    ByCrash,
+}
 
 pub struct Office {
     pub serving: ServingOffice,
@@ -64,6 +75,44 @@ impl Office {
             clis,
             work_folder: tempfile::tempdir().expect("work folder"),
             records: tempfile::tempdir().expect("records"),
+        }
+    }
+
+    /// Ends the server the way `how` says and starts it again on the same
+    /// data, with the same fake CLIs and records; `edit` changes the database
+    /// file between the end and the start, as the wait of hours or minutes
+    /// would have. Drop every client first.
+    pub async fn restart_editing(
+        self,
+        how: Leave,
+        options: ServerOptions,
+        edit: impl FnOnce(&Path),
+    ) -> Self {
+        let Self {
+            serving,
+            clis,
+            work_folder,
+            records,
+        } = self;
+        let login = clis.login_setup();
+        let serving = match how {
+            Leave::Normally => {
+                let stopped = Box::pin(stop_normally(serving)).await;
+                edit(&stopped.config.database_path());
+                Box::pin(serve_again_with(stopped, login, options)).await
+            }
+            Leave::ByCrash => {
+                let image = CrashImage::of(&serving.office);
+                drop(serving.stop().await);
+                edit(&image.config.database_path());
+                Box::pin(image.serve(login, options)).await
+            }
+        };
+        Self {
+            serving,
+            clis,
+            work_folder,
+            records,
         }
     }
 

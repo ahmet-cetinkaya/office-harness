@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::collections::{HashMap, VecDeque};
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use hierarchy_domain::{EntryId, HierarchyError, ReportKind};
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
+
+use crate::common::ports::{KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts};
 
 /// How many directives may wait for one target (0012/FR-004).
 pub const QUEUE_LIMIT: usize = 20;
@@ -16,6 +19,10 @@ pub const REPORT_SHARE: usize = 10;
 
 /// How long a directive may wait before it is withdrawn (0012/FR-005).
 pub const WAIT_LIMIT: Duration = Duration::from_mins(10);
+
+/// How long the entries of a target that does not run stay kept, counted
+/// from the first server start since the target last ran (0063/D5).
+pub const KEPT_LIMIT: Duration = Duration::from_hours(24);
 
 /// The least time between two deliveries to one target, so the target's
 /// status has left `waiting for input` for the previous one before the gate
@@ -118,7 +125,11 @@ impl Origin {
 /// `entry_id` names the entry for good and `version` counts its edits from 1,
 /// so a person's action on a stale view finds the entry changed instead of
 /// acting on other text (0058/D2). `accepted_wall` is the time the person
-/// reads, `accepted_at` the steady time the wait limit counts from.
+/// reads. The wait limit counts `counted` plus the steady time since
+/// `count_from`; `count_from` is `None` while the count is paused, which is
+/// the case for an entry kept across a server restart until its target runs
+/// again (0063/D5). `kept_since` is the wall time of the first server start
+/// since the target last ran, `None` while the target runs.
 /// `sender_name` is the name of the sender the list shows, at accept time, and
 /// empty for the person and the office. `typing_begun` stays true once the
 /// typing of the entry began (0058/D3).
@@ -130,7 +141,9 @@ pub struct WaitingDirective {
     pub sender_name: String,
     pub target: AgentId,
     pub text: String,
-    pub accepted_at: Timestamp,
+    pub counted: Duration,
+    pub count_from: Option<Timestamp>,
+    pub kept_since: Option<Timestamp>,
     pub accepted_wall: Timestamp,
     pub origin: Origin,
     pub from_temp: bool,
@@ -138,6 +151,28 @@ pub struct WaitingDirective {
 }
 
 impl WaitingDirective {
+    /// How long the entry has waited with its count running (0012/FR-005).
+    #[must_use]
+    pub fn waited(&self, now: Timestamp) -> Duration {
+        let running = self.count_from.map_or(Duration::ZERO, |from| {
+            let millis = now.as_unix_millis().saturating_sub(from.as_unix_millis());
+            Duration::from_millis(u64::try_from(millis).unwrap_or(0))
+        });
+        self.counted.saturating_add(running)
+    }
+
+    /// Whether the target of the entry did not run for the whole `KEPT_LIMIT`
+    /// since the first start that kept it; `wall_now` is the wall time, as
+    /// `kept_since` is.
+    pub(super) fn is_kept_too_long(&self, wall_now: Timestamp) -> bool {
+        self.kept_since
+            .is_some_and(|since| at_least(since, wall_now, KEPT_LIMIT))
+    }
+
+    fn is_expired(&self, now: Timestamp) -> bool {
+        self.waited(now) >= WAIT_LIMIT
+    }
+
     /// A report and an end notice share the report share and the one place
     /// per sender, so the person can only withdraw them (0058/D8).
     pub(super) fn is_editable(&self) -> bool {
@@ -173,7 +208,9 @@ impl WaitingDirective {
             sender_name: String::new(),
             target,
             text: text.to_owned(),
-            accepted_at,
+            counted: Duration::ZERO,
+            count_from: Some(accepted_at),
+            kept_since: None,
             accepted_wall: accepted_at,
             origin,
             from_temp: false,
@@ -197,6 +234,9 @@ pub enum EntryRefusal {
     NotEditable,
     /// The new text breaks a directive text rule; `rule` says which.
     Invalid { rule: String },
+    /// The store could not write the change, so the entry is unchanged
+    /// (0063/D3).
+    NotKept,
 }
 
 impl EntryRefusal {
@@ -209,6 +249,7 @@ impl EntryRefusal {
             Self::Changed => "changed",
             Self::NotEditable => "not_editable",
             Self::Invalid { .. } => "invalid",
+            Self::NotKept => "not_kept",
         }
     }
 
@@ -249,6 +290,10 @@ pub enum ReportRoom {
 }
 
 /// What became of a report put in its parent's queue.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "the replaced entry is returned by value once per push; boxing it would only add an allocation"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReportPush {
     /// It took the place of the sender's waiting report, which is returned.
@@ -261,6 +306,8 @@ pub enum ReportPush {
     },
     Refused(ReportRoom),
     Closed,
+    /// The store could not keep the report; nothing changed (0063/D3).
+    NotKept,
 }
 
 /// What became of a directive put at the end of its target's queue.
@@ -273,6 +320,8 @@ pub enum DirectivePush {
     /// `QUEUE_LIMIT` entries wait already (0012/FR-004).
     Full,
     Closed,
+    /// The store could not keep the entry; nothing changed (0063/D3).
+    NotKept,
 }
 
 /// What a delivery round found at the head of one target's queue.
@@ -296,6 +345,13 @@ struct TargetQueue {
     /// their order (0011 D2) without one lock across every target.
     delivering: bool,
     last_typed: Option<Timestamp>,
+    /// Entries that `take_head` took for typing whose outcome `typed_settled`
+    /// has not recorded yet. A later round may overwrite `typing` before an
+    /// earlier outcome is recorded, so `typing` alone cannot tell (0063/D8).
+    unsettled: usize,
+    /// Whether the current claim took an entry with `take_head`; its
+    /// `release` then lowers `unsettled`, because no `typed_settled` follows.
+    claim_took_entry: bool,
 }
 
 impl TargetQueue {
@@ -362,9 +418,48 @@ impl TargetQueue {
         ReportRoom::Add
     }
 
+    fn start_claim(&mut self) {
+        self.delivering = true;
+        self.claim_took_entry = false;
+    }
+
+    /// Whether a delivery runs or a typed entry has no recorded outcome yet.
+    fn is_in_flight(&self) -> bool {
+        self.delivering || self.unsettled > 0
+    }
+
     fn settled(&self, now: Timestamp) -> bool {
         self.last_typed
             .is_none_or(|typed| at_least(typed, now, SETTLE_AFTER_TYPING))
+    }
+}
+
+/// The words that start every alert of a failed store write; the store's own
+/// message follows.
+const ALERT_PREFIX: &str = "the office could not update a kept waiting entry: ";
+
+/// The entries whose failed store write was alerted already, so a retry every
+/// round raises no second alert for the same entry (0063/D3).
+#[derive(Default)]
+struct AlertedEntries(HashSet<EntryId>);
+
+impl AlertedEntries {
+    /// Adds the alert text to `messages` when any of `entry_ids` has none yet.
+    fn note(&mut self, entry_ids: &[EntryId], message: &str, messages: &mut Vec<String>) {
+        let mut is_new = false;
+        for entry_id in entry_ids {
+            is_new |= self.0.insert(*entry_id);
+        }
+        if is_new {
+            messages.push(format!("{ALERT_PREFIX}{message}"));
+        }
+    }
+
+    /// A write for the entry went through, so a later failure alerts again.
+    fn forgive(&mut self, entry_ids: &[EntryId]) {
+        for entry_id in entry_ids {
+            self.0.remove(entry_id);
+        }
     }
 }
 
@@ -372,22 +467,93 @@ impl TargetQueue {
 #[derive(Default)]
 struct Queues {
     by_target: HashMap<AgentId, TargetQueue>,
-    /// Set by `close`: no directive enters after it, so none waits without
-    /// an outcome (0012/FR-005).
+    /// Set by `close`: no directive enters and nothing is claimed after it,
+    /// and the entries stay kept (0063/D7).
     closed: bool,
+    /// Entries whose typing ended and whose row could not be removed; every
+    /// pass of the delivery thread tries them again (0063/D3).
+    unremoved: Vec<EntryId>,
+    alerted: AlertedEntries,
 }
 
-/// The waiting directives of every target, oldest first per target. It lives
-/// in memory only (spec A4).
-#[derive(Default)]
+/// The waiting directives of every target, oldest first per target. Every
+/// change of an entry writes the store first, under the queue lock, so the
+/// stored rows equal the queue (0063/D2, D3).
 pub struct DirectiveQueue {
     queues: Mutex<Queues>,
     work: Condvar,
+    store: Arc<dyn KeptEntryStore>,
+    alerts: Arc<dyn KeptStoreAlerts>,
+    /// Set when a row was removed, cleared by the write log checkpoint that
+    /// follows (0063/D6).
+    rows_deleted: AtomicBool,
+    /// Set after a failed count checkpoint raised its alert, so a store that
+    /// keeps failing alerts once, not every 30 seconds (0063/D3).
+    counts_alerted: AtomicBool,
 }
 
 impl DirectiveQueue {
+    #[must_use]
+    pub fn with_store(store: Arc<dyn KeptEntryStore>, alerts: Arc<dyn KeptStoreAlerts>) -> Self {
+        Self {
+            queues: Mutex::default(),
+            work: Condvar::new(),
+            store,
+            alerts,
+            rows_deleted: AtomicBool::new(false),
+            counts_alerted: AtomicBool::new(false),
+        }
+    }
+
+    /// Removes one row and notes that the write log may hold its text.
+    fn remove_row(&self, entry_id: EntryId) -> Result<(), String> {
+        self.store.remove(entry_id)?;
+        self.rows_deleted.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn remove_rows(&self, entry_ids: &[EntryId]) -> Result<(), String> {
+        self.store.remove_all(entry_ids)?;
+        self.rows_deleted.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// Removes the rows with these keys, for the start step, and notes
+    /// that the write log may hold their text.
+    ///
+    /// # Errors
+    /// The storage message; then no row left.
+    pub fn remove_raw_rows(&self, keys: &[KeptRowKey]) -> Result<(), String> {
+        self.store.remove_raw(keys)?;
+        self.rows_deleted.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    /// Removes every row, for the start of an unreadable table, and notes
+    /// that the write log may hold their text.
+    ///
+    /// # Errors
+    /// The storage message.
+    pub fn clear_rows(&self) -> Result<(), String> {
+        self.store.clear()?;
+        self.rows_deleted.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
     fn locked(&self) -> MutexGuard<'_, Queues> {
         self.queues.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Runs `work` under the queue lock and, once the lock is released,
+    /// raises the alerts that `work` collected: the alert port never runs
+    /// under the queue lock.
+    fn locked_reporting<T>(&self, work: impl FnOnce(&mut Queues, &mut Vec<String>) -> T) -> T {
+        let mut messages = Vec::new();
+        let answer = work(&mut self.locked(), &mut messages);
+        for message in messages {
+            self.alerts.store_failed(&message);
+        }
+        answer
     }
 
     #[must_use]
@@ -411,27 +577,34 @@ impl DirectiveQueue {
         let queue = queues.by_target.entry(target).or_default();
         let free = queue.waiting.is_empty() && !queue.delivering && queue.settled(now);
         if free {
-            queue.delivering = true;
+            queue.start_claim();
         }
         free
     }
 
     /// Adds a directive at the end of its target's queue under one lock, so
-    /// two senders cannot both pass the queue limit (0012/FR-004).
+    /// two senders cannot both pass the queue limit (0012/FR-004). The store
+    /// keeps it first; when it cannot, nothing is queued.
     pub fn push(&self, directive: WaitingDirective) -> DirectivePush {
-        let mut queues = self.locked();
-        if queues.closed {
-            return DirectivePush::Closed;
-        }
-        let queue = queues.by_target.entry(directive.target).or_default();
-        if queue.waiting.len() >= QUEUE_LIMIT {
-            return DirectivePush::Full;
-        }
-        queue.waiting.push_back(directive);
-        let position = queue.place_of(queue.waiting.len() - 1);
-        drop(queues);
+        let pushed = self.locked_reporting(|queues, messages| {
+            if queues.closed {
+                return DirectivePush::Closed;
+            }
+            let queue = queues.by_target.entry(directive.target).or_default();
+            if queue.waiting.len() >= QUEUE_LIMIT {
+                return DirectivePush::Full;
+            }
+            if let Err(message) = self.store.insert(&directive) {
+                messages.push(format!("{ALERT_PREFIX}{message}"));
+                return DirectivePush::NotKept;
+            }
+            queue.waiting.push_back(directive);
+            DirectivePush::Added {
+                position: queue.place_of(queue.waiting.len() - 1),
+            }
+        });
         self.work.notify_all();
-        DirectivePush::Added { position }
+        pushed
     }
 
     /// Where a report of `sender` would go in `target`'s queue now.
@@ -448,139 +621,304 @@ impl DirectiveQueue {
     /// Puts a report in its parent's queue under one lock: it replaces the
     /// sender's waiting report in place, or joins the end when the queue and
     /// the report share have room (0015/FR-010). The replacement keeps the
-    /// place but its own acceptance time, so the wait limit counts from it.
+    /// place but its own count, so the wait limit counts from it. The store
+    /// keeps it first; when it cannot, nothing changes.
     pub fn push_report(&self, report: WaitingDirective) -> ReportPush {
-        let mut queues = self.locked();
-        if queues.closed {
-            return ReportPush::Closed;
-        }
-        let queue = queues.by_target.entry(report.target).or_default();
-        let pushed = match queue.report_room(report.sender) {
-            ReportRoom::Replace => {
-                let index = queue
+        let pushed = self.locked_reporting(|queues, messages| {
+            if queues.closed {
+                return ReportPush::Closed;
+            }
+            let queue = queues.by_target.entry(report.target).or_default();
+            let room = queue.report_room(report.sender);
+            if !matches!(room, ReportRoom::Replace | ReportRoom::Add) {
+                return ReportPush::Refused(room);
+            }
+            let replaced_at = (room == ReportRoom::Replace).then(|| {
+                queue
                     .replaceable_report_of(report.sender)
-                    .unwrap_or_default();
+                    .unwrap_or_default()
+            });
+            let stored = match replaced_at {
+                Some(index) => self.store.replace(queue.waiting[index].entry_id, &report),
+                None => self.store.insert(&report),
+            };
+            if let Err(message) = stored {
+                messages.push(format!("{ALERT_PREFIX}{message}"));
+                return ReportPush::NotKept;
+            }
+            if let Some(index) = replaced_at {
+                // The replace deleted the old row, whose text the log holds.
+                self.rows_deleted.store(true, Ordering::SeqCst);
                 let replaced = std::mem::replace(&mut queue.waiting[index], report);
-                ReportPush::Replaced {
+                return ReportPush::Replaced {
                     position: queue.place_of(index),
                     replaced,
-                }
+                };
             }
-            ReportRoom::Add => {
-                queue.waiting.push_back(report);
-                ReportPush::Added {
-                    position: queue.place_of(queue.waiting.len() - 1),
-                }
+            queue.waiting.push_back(report);
+            ReportPush::Added {
+                position: queue.place_of(queue.waiting.len() - 1),
             }
-            refused => ReportPush::Refused(refused),
-        };
-        drop(queues);
+        });
         self.work.notify_all();
         pushed
     }
 
     /// Takes every expired entry out, wherever it waits: a replaced report
-    /// keeps its place with a newer time, so an older entry behind it must
-    /// not wait for it (0012/FR-005). Then, when the target is free and
-    /// settled, claims the delivery of the next head. A closed queue holds
-    /// no head.
+    /// keeps its place with a newer count, so an older entry behind it must
+    /// not wait for it (0012/FR-005). An entry with a paused count never
+    /// expires. Then, when the target is free and settled, claims the
+    /// delivery of the next head. A closed queue holds no head. When the
+    /// store cannot remove an expired entry, it stays and nothing is claimed
+    /// for the target in this round, so it is never typed after its limit.
     pub fn claim_head(&self, target: AgentId, now: Timestamp) -> HeadClaim {
-        let mut queues = self.locked();
-        let Some(queue) = queues.by_target.get_mut(&target) else {
-            return HeadClaim::default();
-        };
-        let (expired, kept): (VecDeque<_>, VecDeque<_>) = queue
-            .waiting
-            .drain(..)
-            .partition(|waiting| at_least(waiting.accepted_at, now, WAIT_LIMIT));
-        queue.waiting = kept;
-        let mut claim = HeadClaim {
-            expired: expired.into(),
-            head: None,
-        };
-        if !queue.delivering && queue.settled(now) {
-            claim.head = queue.waiting.front().cloned();
-            queue.delivering = claim.head.is_some();
-        }
-        claim
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target,
+                closed,
+                alerted,
+                ..
+            } = queues;
+            if *closed {
+                return HeadClaim::default();
+            }
+            let Some(queue) = by_target.get_mut(&target) else {
+                return HeadClaim::default();
+            };
+            let mut claim = HeadClaim::default();
+            let expired_ids: Vec<EntryId> = queue
+                .waiting
+                .iter()
+                .filter(|waiting| waiting.is_expired(now))
+                .map(|waiting| waiting.entry_id)
+                .collect();
+            if !expired_ids.is_empty() {
+                if let Err(message) = self.remove_rows(&expired_ids) {
+                    alerted.note(&expired_ids, &message, messages);
+                    return claim;
+                }
+                alerted.forgive(&expired_ids);
+                let (expired, kept): (VecDeque<_>, VecDeque<_>) = queue
+                    .waiting
+                    .drain(..)
+                    .partition(|waiting| waiting.is_expired(now));
+                queue.waiting = kept;
+                claim.expired = expired.into();
+            }
+            if !queue.delivering && queue.settled(now) {
+                claim.head = queue.waiting.front().cloned();
+                if claim.head.is_some() {
+                    queue.start_claim();
+                }
+            }
+            claim
+        })
     }
 
     /// Takes the claimed head out of the waiting entries for typing and says
-    /// whether it was still there with the same version: a server stop or a
-    /// person's withdrawal may have taken it, and an edit may have changed it
-    /// since the claim. The entry moves to `typing` with `typing_begun` set.
+    /// whether it was still there with the same version: a server stop may
+    /// have kept it, a person's withdrawal may have taken it, and an edit may
+    /// have changed it since the claim. The store marks the typing first, so
+    /// a crash never types it again; when it cannot, the entry stays and
+    /// nothing is typed. The entry moves to `typing` with `typing_begun` set.
     /// The claim stays until `finish` or `release`.
     #[must_use]
     pub fn take_head(&self, claimed: &WaitingDirective) -> bool {
-        let mut queues = self.locked();
-        let Some(queue) = queues.by_target.get_mut(&claimed.target) else {
-            return false;
-        };
-        let Some(mut head) = queue
-            .waiting
-            .pop_front_if(|head| head.is_same_entry(claimed))
-        else {
-            return false;
-        };
-        head.typing_begun = true;
-        queue.typing = Some(head);
-        true
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target,
+                closed,
+                alerted,
+                ..
+            } = queues;
+            if *closed {
+                return false;
+            }
+            let Some(queue) = by_target.get_mut(&claimed.target) else {
+                return false;
+            };
+            let Some(head) = queue
+                .waiting
+                .front()
+                .filter(|head| head.is_same_entry(claimed))
+            else {
+                return false;
+            };
+            let entry_id = head.entry_id;
+            if let Err(message) = self.store.mark_typing(entry_id, true) {
+                alerted.note(&[entry_id], &message, messages);
+                return false;
+            }
+            alerted.forgive(&[entry_id]);
+            let Some(mut head) = queue.waiting.pop_front() else {
+                return false;
+            };
+            head.typing_begun = true;
+            queue.typing = Some(head);
+            queue.unsettled += 1;
+            queue.claim_took_entry = true;
+            true
+        })
     }
 
     /// As `take_head`, for an entry that leaves the queue untyped: the office
-    /// withdraws it, so it never shows as being typed.
+    /// withdraws it, so it never shows as being typed. The store removes the
+    /// row first; when it cannot, the entry stays for the next round.
     #[must_use]
     pub fn take_head_untyped(&self, claimed: &WaitingDirective) -> bool {
-        self.locked()
-            .by_target
-            .get_mut(&claimed.target)
-            .and_then(|queue| {
-                queue
-                    .waiting
-                    .pop_front_if(|head| head.is_same_entry(claimed))
-            })
-            .is_some()
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let Some(queue) = by_target.get_mut(&claimed.target) else {
+                return false;
+            };
+            let Some(head) = queue
+                .waiting
+                .front()
+                .filter(|head| head.is_same_entry(claimed))
+            else {
+                return false;
+            };
+            let entry_id = head.entry_id;
+            if let Err(message) = self.remove_row(entry_id) {
+                alerted.note(&[entry_id], &message, messages);
+                return false;
+            }
+            alerted.forgive(&[entry_id]);
+            queue.waiting.pop_front().is_some()
+        })
     }
 
     /// Marks the claimed task directive as typing begun when it is still at
     /// the head with the same version, and says whether it was. A task
     /// directive stays in the queue between its steps, so this is the moment
-    /// a person's withdrawal or edit stops winning (0058/D3).
+    /// a person's withdrawal or edit stops winning (0058/D3). The store
+    /// marks it first; when it cannot, nothing begins.
     #[must_use]
     pub fn begin_steps(&self, target: AgentId, entry_id: EntryId, version: u32) -> bool {
-        let mut queues = self.locked();
-        let Some(head) = queues
-            .by_target
-            .get_mut(&target)
-            .and_then(|queue| queue.waiting.front_mut())
-            .filter(|head| head.entry_id == entry_id && head.version == version)
-        else {
-            return false;
-        };
-        head.typing_begun = true;
-        true
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target,
+                closed,
+                alerted,
+                ..
+            } = queues;
+            if *closed {
+                return false;
+            }
+            let Some(head) = by_target
+                .get_mut(&target)
+                .and_then(|queue| queue.waiting.front_mut())
+                .filter(|head| head.entry_id == entry_id && head.version == version)
+            else {
+                return false;
+            };
+            if let Err(message) = self.store.mark_typing(entry_id, true) {
+                alerted.note(&[entry_id], &message, messages);
+                return false;
+            }
+            alerted.forgive(&[entry_id]);
+            head.typing_begun = true;
+            true
+        })
+    }
+
+    /// Ends the typing begun of the waiting task directive `entry_id`, which
+    /// a normal stop does for a directive between its two steps, so the entry
+    /// is not cut off at the next start (0063/D8 step 3). The store writes
+    /// first; when it cannot, `typing_begun` stays set in memory too, and the
+    /// entry is cut off at the next start. Says whether it was cleared.
+    pub fn end_typing_begun(&self, target: AgentId, entry_id: EntryId) -> bool {
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let Some(entry) = by_target
+                .get_mut(&target)
+                .and_then(|queue| {
+                    queue
+                        .waiting
+                        .iter_mut()
+                        .find(|entry| entry.entry_id == entry_id)
+                })
+                .filter(|entry| entry.typing_begun)
+            else {
+                return false;
+            };
+            if let Err(message) = self.store.mark_typing(entry_id, false) {
+                alerted.note(&[entry_id], &message, messages);
+                return false;
+            }
+            alerted.forgive(&[entry_id]);
+            entry.typing_begun = false;
+            true
+        })
     }
 
     /// Takes the entry `entry_id` of `version` out of `target`'s queue for the
     /// person who withdraws it, or says why not (0058/D7). It may be the
     /// claimed head: the claim's `take_head` then finds it gone, so nothing of
-    /// it is typed.
+    /// it is typed. The store removes the row first, so a withdrawn entry
+    /// never comes back.
     ///
     /// # Errors
-    /// The first refusal of contracts section 4 that applies.
+    /// The first refusal of contracts section 4 that applies, or `NotKept`
+    /// when the store cannot remove the row; the entry stays then.
     pub fn remove_by_person(
         &self,
         target: AgentId,
         entry_id: EntryId,
         version: u32,
     ) -> Result<WaitingDirective, EntryRefusal> {
-        let mut queues = self.locked();
-        let queue = queues
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let queue = by_target.get_mut(&target).ok_or(EntryRefusal::LeftQueue)?;
+            let index = queue.index_for_person(entry_id, version)?;
+            if let Err(message) = self.remove_row(entry_id) {
+                alerted.note(&[entry_id], &message, messages);
+                return Err(EntryRefusal::NotKept);
+            }
+            alerted.forgive(&[entry_id]);
+            queue.waiting.remove(index).ok_or(EntryRefusal::LeftQueue)
+        })
+    }
+
+    /// Takes the waiting entry `entry_id` out of `target`'s queue for the
+    /// office, which withdraws it while the target keeps its entries
+    /// (0063/D5). `None` when the entry is gone already, for example because
+    /// the person withdrew it first, so one removal records once. The store
+    /// removes the row first; when it cannot, the entry stays for the next
+    /// round.
+    pub fn remove_by_office(&self, target: AgentId, entry_id: EntryId) -> Option<WaitingDirective> {
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let queue = by_target.get_mut(&target)?;
+            let index = queue
+                .waiting
+                .iter()
+                .position(|waiting| waiting.entry_id == entry_id)?;
+            if let Err(message) = self.remove_row(entry_id) {
+                alerted.note(&[entry_id], &message, messages);
+                return None;
+            }
+            alerted.forgive(&[entry_id]);
+            queue.waiting.remove(index)
+        })
+    }
+
+    /// The waiting entries of one target in order, without the one being
+    /// typed.
+    #[must_use]
+    pub fn waiting_of(&self, target: AgentId) -> Vec<WaitingDirective> {
+        self.locked()
             .by_target
-            .get_mut(&target)
-            .ok_or(EntryRefusal::LeftQueue)?;
-        let index = queue.index_for_person(entry_id, version)?;
-        queue.waiting.remove(index).ok_or(EntryRefusal::LeftQueue)
+            .get(&target)
+            .map_or_else(Vec::new, |queue| queue.waiting.iter().cloned().collect())
     }
 
     /// Replaces the text of the entry `entry_id` of `version` in `target`'s
@@ -588,11 +926,12 @@ impl DirectiveQueue {
     /// why not (0058/D8). `text_check` is the verdict on the new text, reported
     /// only after the kind check, so the order of contracts section 4 holds
     /// while the pure check ran before the lock. A claimed head that is edited
-    /// is not typed: the claim's `take_head` finds another version.
+    /// is not typed: the claim's `take_head` finds another version. The store
+    /// writes the new body first, so an old text is never typed after a crash.
     ///
     /// # Errors
-    /// The first refusal of contracts section 4 that applies; nothing changes
-    /// then.
+    /// The first refusal of contracts section 4 that applies, or `NotKept`
+    /// when the store cannot write the body; nothing changes then.
     pub fn replace_text_by_person(
         &self,
         target: AgentId,
@@ -601,22 +940,29 @@ impl DirectiveQueue {
         text: &str,
         text_check: Result<(), EntryRefusal>,
     ) -> Result<EditedEntry, EntryRefusal> {
-        let mut queues = self.locked();
-        let queue = queues
-            .by_target
-            .get_mut(&target)
-            .ok_or(EntryRefusal::LeftQueue)?;
-        let index = queue.index_for_person(entry_id, version)?;
-        let entry = &mut queue.waiting[index];
-        if !entry.is_editable() {
-            return Err(EntryRefusal::NotEditable);
-        }
-        text_check?;
-        let old_text = std::mem::replace(&mut entry.text, text.to_owned());
-        entry.version = entry.version.saturating_add(1);
-        Ok(EditedEntry {
-            old_text,
-            entry: entry.clone(),
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let queue = by_target.get_mut(&target).ok_or(EntryRefusal::LeftQueue)?;
+            let index = queue.index_for_person(entry_id, version)?;
+            if !queue.waiting[index].is_editable() {
+                return Err(EntryRefusal::NotEditable);
+            }
+            text_check?;
+            let mut edited = queue.waiting[index].clone();
+            let old_text = std::mem::replace(&mut edited.text, text.to_owned());
+            edited.version = edited.version.saturating_add(1);
+            if let Err(message) = self.store.update_body(&edited) {
+                alerted.note(&[entry_id], &message, messages);
+                return Err(EntryRefusal::NotKept);
+            }
+            alerted.forgive(&[entry_id]);
+            queue.waiting[index] = edited.clone();
+            Ok(EditedEntry {
+                old_text,
+                entry: edited,
+            })
         })
     }
 
@@ -625,31 +971,79 @@ impl DirectiveQueue {
     pub fn finish(&self, target: AgentId, now: Timestamp) {
         if let Some(queue) = self.locked().by_target.get_mut(&target) {
             queue.delivering = false;
+            queue.claim_took_entry = false;
             queue.last_typed = Some(now);
         }
+        self.work.notify_all();
     }
 
     /// Ends a claim that typed nothing. The entry in `typing` belongs to an
     /// earlier round whose outcome is not recorded yet, so it stays until
-    /// `typed_settled`.
+    /// `typed_settled`; an entry that this claim took and never typed has no
+    /// outcome to wait for, so it stops counting as unsettled.
     pub fn release(&self, target: AgentId) {
         if let Some(queue) = self.locked().by_target.get_mut(&target) {
             queue.delivering = false;
+            if std::mem::take(&mut queue.claim_took_entry) {
+                queue.unsettled = queue.unsettled.saturating_sub(1);
+            }
         }
+        self.work.notify_all();
     }
 
     /// Ends the "being typed" state of `entry_id`, once its outcome is
-    /// recorded. A later round may have moved the next head to `typing`
-    /// already, which this leaves alone.
+    /// recorded, and removes its row, also when a later round moved the next
+    /// head to `typing` already, which this leaves alone. Its outcome is
+    /// recorded, so a failed removal goes on: the entry joins the retry list
+    /// of `retry_unremoved` and one alert is raised.
     pub fn typed_settled(&self, target: AgentId, entry_id: EntryId) {
-        if let Some(queue) = self.locked().by_target.get_mut(&target)
-            && queue
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target,
+                unremoved,
+                alerted,
+                ..
+            } = queues;
+            match self.remove_row(entry_id) {
+                Ok(()) => alerted.forgive(&[entry_id]),
+                Err(message) => {
+                    if !unremoved.contains(&entry_id) {
+                        unremoved.push(entry_id);
+                    }
+                    alerted.note(&[entry_id], &message, messages);
+                }
+            }
+            let Some(queue) = by_target.get_mut(&target) else {
+                return;
+            };
+            if queue
                 .typing
                 .as_ref()
                 .is_some_and(|typing| typing.entry_id == entry_id)
-        {
-            queue.typing = None;
-        }
+            {
+                queue.typing = None;
+            }
+            queue.unsettled = queue.unsettled.saturating_sub(1);
+        });
+        self.work.notify_all();
+    }
+
+    /// Tries again to remove the rows of typed entries whose removal failed.
+    pub fn retry_unremoved(&self) {
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                unremoved, alerted, ..
+            } = queues;
+            for entry_id in std::mem::take(unremoved) {
+                match self.remove_row(entry_id) {
+                    Ok(()) => alerted.forgive(&[entry_id]),
+                    Err(message) => {
+                        unremoved.push(entry_id);
+                        alerted.note(&[entry_id], &message, messages);
+                    }
+                }
+            }
+        });
     }
 
     /// The entries of one target as the list shows them: the entry being
@@ -675,24 +1069,42 @@ impl DirectiveQueue {
             .collect()
     }
 
-    /// Takes every waiting directive of one target out of the queue.
+    /// Takes every waiting directive of one target out of the queue, in one
+    /// store transaction. When the store cannot remove them, they all stay
+    /// and nothing is taken; the next round tries again.
     pub fn drain(&self, target: AgentId) -> Vec<WaitingDirective> {
-        self.locked()
-            .by_target
-            .get_mut(&target)
-            .map_or_else(Vec::new, |queue| queue.waiting.drain(..).collect())
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let Some(queue) = by_target.get_mut(&target) else {
+                return Vec::new();
+            };
+            let entry_ids: Vec<EntryId> = queue.waiting.iter().map(|w| w.entry_id).collect();
+            if entry_ids.is_empty() {
+                return Vec::new();
+            }
+            if let Err(message) = self.remove_rows(&entry_ids) {
+                alerted.note(&entry_ids, &message, messages);
+                return Vec::new();
+            }
+            alerted.forgive(&entry_ids);
+            queue.waiting.drain(..).collect()
+        })
     }
 
-    /// Closes the queue for a server stop and takes every waiting directive
-    /// of every target out: from now on nothing enters or is claimed.
-    pub fn close(&self) -> Vec<WaitingDirective> {
-        let mut queues = self.locked();
-        queues.closed = true;
-        queues
-            .by_target
-            .values_mut()
-            .flat_map(|queue| queue.waiting.drain(..))
-            .collect()
+    /// Closes the queue for a server stop: from now on nothing enters or is
+    /// claimed, and every waiting entry stays kept (0063/D7). Ends of
+    /// deliveries wake the waiter of `wait_until_idle`.
+    pub fn close(&self) {
+        self.locked().closed = true;
+        self.work.notify_all();
+    }
+
+    /// Whether the queue is closed.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        self.locked().closed
     }
 
     /// The targets that have directives waiting.
@@ -724,10 +1136,133 @@ impl DirectiveQueue {
             .values()
             .any(|queue| !queue.waiting.is_empty())
     }
+
+    /// Blocks until no target has a delivery in flight and no taken entry
+    /// has an unrecorded outcome, or `timeout` passes, and says whether the
+    /// queue is idle. A normal stop waits here after `close` (0063/D8).
+    pub fn wait_until_idle(&self, timeout: Duration) -> bool {
+        let queues = self.locked();
+        let (queues, _) = self
+            .work
+            .wait_timeout_while(queues, timeout, |queues| {
+                queues.by_target.values().any(TargetQueue::is_in_flight)
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        !queues.by_target.values().any(TargetQueue::is_in_flight)
+    }
+
+    /// The counted time of every entry whose count runs, for the checkpoint
+    /// of the stored counts (0063/D6).
+    #[must_use]
+    pub fn entries_counting(&self, now: Timestamp) -> Vec<(EntryId, Duration)> {
+        self.locked()
+            .by_target
+            .values()
+            .flat_map(|queue| queue.waiting.iter())
+            .filter(|waiting| waiting.count_from.is_some())
+            .map(|waiting| (waiting.entry_id, waiting.waited(now)))
+            .collect()
+    }
+
+    /// Writes the counted time of every entry whose count runs, so a crash
+    /// loses at most the time since the last call (0063/D6). Nothing is
+    /// written when no count runs. A failure raises one storage alert until a
+    /// later checkpoint succeeds.
+    ///
+    /// # Errors
+    /// The storage message.
+    pub fn save_counts(&self, now: Timestamp) -> Result<(), String> {
+        let counts = self.entries_counting(now);
+        if counts.is_empty() {
+            return Ok(());
+        }
+        let saved = self.store.save_counts(&counts);
+        match &saved {
+            Ok(()) => self.counts_alerted.store(false, Ordering::SeqCst),
+            Err(message) => {
+                if !self.counts_alerted.swap(true, Ordering::SeqCst) {
+                    self.alerts
+                        .store_failed(&format!("{ALERT_PREFIX}{message}"));
+                }
+            }
+        }
+        saved
+    }
+
+    /// Truncates the write log when a row was removed since the last call, so
+    /// the text of a removed entry leaves the disk. A failed truncation is
+    /// tried again by the next call (0063/D6).
+    ///
+    /// # Errors
+    /// The storage message, for example a reader that keeps the log busy.
+    pub fn checkpoint_log_after_removal(&self) -> Result<(), String> {
+        if !self.rows_deleted.swap(false, Ordering::SeqCst) {
+            return Ok(());
+        }
+        self.store.checkpoint_log().inspect_err(|_| {
+            self.rows_deleted.store(true, Ordering::SeqCst);
+        })
+    }
+
+    /// The target runs again: its paused counts start from `now` and its
+    /// `kept_since` ends. The store clears `kept_since` first, and only when
+    /// the target has a paused entry or a `kept_since`. Says whether the
+    /// entries run now; when the store cannot write, they stay paused and the
+    /// next round tries again (0063/D5).
+    pub fn runs_again(&self, target: AgentId, now: Timestamp) -> bool {
+        self.locked_reporting(|queues, messages| {
+            let Queues {
+                by_target, alerted, ..
+            } = queues;
+            let Some(queue) = by_target.get_mut(&target) else {
+                return true;
+            };
+            let needs_start = queue
+                .waiting
+                .iter()
+                .any(|waiting| waiting.count_from.is_none() || waiting.kept_since.is_some());
+            if !needs_start {
+                return true;
+            }
+            if let Err(message) = self.store.runs_again(target) {
+                let entry_ids: Vec<EntryId> = queue.waiting.iter().map(|w| w.entry_id).collect();
+                alerted.note(&entry_ids, &message, messages);
+                return false;
+            }
+            for waiting in &mut queue.waiting {
+                waiting.count_from.get_or_insert(now);
+                waiting.kept_since = None;
+            }
+            true
+        })
+    }
+
+    /// Puts the entries that the start step kept back into their queues in
+    /// the order given, with the count paused and no store write: the rows
+    /// are there already. A row without `kept_since` gets `kept_since_default`,
+    /// so the 24 hours of 0063/D5 run for the entries of a first restart too.
+    pub fn restore(&self, rows: Vec<KeptRow>, kept_since_default: Timestamp) {
+        let mut queues = self.locked();
+        for row in rows {
+            let mut entry = row.entry;
+            entry.typing_begun = row.typing_begun;
+            entry.counted = row.counted;
+            entry.count_from = None;
+            entry.kept_since = row.kept_since.or(Some(kept_since_default));
+            queues
+                .by_target
+                .entry(entry.target)
+                .or_default()
+                .waiting
+                .push_back(entry);
+        }
+        drop(queues);
+        self.work.notify_all();
+    }
 }
 
 /// True when at least `span` lies between `earlier` and `now`.
-fn at_least(earlier: Timestamp, now: Timestamp, span: Duration) -> bool {
+pub(super) fn at_least(earlier: Timestamp, now: Timestamp, span: Duration) -> bool {
     let span_millis = i64::try_from(span.as_millis()).unwrap_or(i64::MAX);
     now.as_unix_millis()
         .saturating_sub(earlier.as_unix_millis())

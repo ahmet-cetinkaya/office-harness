@@ -67,10 +67,14 @@ pub enum ActionKind {
     /// The person imported a file into an empty office, or the office refused
     /// the file (0061); the detail holds the counts or the reason name.
     Import,
+    /// Waiting entries were kept across a server restart (0063).
+    EntriesKept,
+    /// Waiting entries could not be read at a server start (0063).
+    EntriesLost,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 37] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -106,6 +110,8 @@ impl ActionKind {
         Self::EntryEdited,
         Self::Export,
         Self::Import,
+        Self::EntriesKept,
+        Self::EntriesLost,
     ];
 
     /// The stored and wire name.
@@ -147,6 +153,8 @@ impl ActionKind {
             Self::EntryEdited => "entry_edited",
             Self::Export => "export",
             Self::Import => "import",
+            Self::EntriesKept => "entries_kept",
+            Self::EntriesLost => "entries_lost",
         }
     }
 }

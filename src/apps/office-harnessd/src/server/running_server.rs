@@ -15,6 +15,7 @@ use schedule_presentation::ScheduleHandlers;
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
 
+use super::agent_call::recorded_and_published;
 use super::agent_requests::AgentGateway;
 use super::board_requests::BoardGateway;
 use super::dispatcher::Dispatcher;
@@ -44,7 +45,9 @@ use super::temp_run::{QuietBoard, TempWatcher, WatcherParts};
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
 use super::waiting_requests::WaitingGateway;
-use crate::bootstrap::{AgentCommandCheck, ServerLog, Services, TreeParentCheck};
+use crate::bootstrap::{
+    AgentCommandCheck, ServerLog, Services, TreeParentCheck, restore_kept_entries,
+};
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, BoardJournal, DefinitionAgentSettings, HookStatusBridge,
     PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
@@ -131,6 +134,7 @@ fn resume_context(
         alerts: services.storage_alerts.clone(),
         check_period,
         labels: services.hierarchy.schedule_labels.clone(),
+        guard: services.hierarchy.resume_guard.clone(),
     }
 }
 
@@ -189,6 +193,11 @@ fn schedule_gateway(
         .connect(Arc::new(bridge.clone()));
     agents.connect_schedules(bridge.clone());
     hierarchy.connect_schedules(bridge.clone());
+    // After the bridge can settle runs and before the runner or any request
+    // can start one: the kept entries and their runs are settled once here.
+    recorded_and_published(events, || {
+        restore_kept_entries(services, &bridge, events, log);
+    });
     // A delete or a move that the last run missed switches its schedules off now.
     bridge.forget_removed_targets();
     ScheduleRunner::new(RunnerParts {

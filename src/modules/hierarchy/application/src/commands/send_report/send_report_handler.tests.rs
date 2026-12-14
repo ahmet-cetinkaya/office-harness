@@ -8,6 +8,7 @@ use kernel::Timestamp;
 use super::*;
 use crate::commands::send_directive::{DirectivePorts, REPORT_SHARE};
 use crate::common::interfaces::{HoldStore, TreeExclusion, TreeSnapshot};
+use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore};
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveWriter, HoldClock,
     HoldJournal, HoldNotifier, RateLimitSource, Readiness, WaitCause,
@@ -224,6 +225,13 @@ impl DirectiveJournal for Recorder {
         _change: crate::common::ports::PersonChange,
     ) {
     }
+
+    fn record_kept(
+        &self,
+        _entry: &crate::commands::send_directive::WaitingDirective,
+        _change: crate::common::ports::KeptChange,
+    ) {
+    }
 }
 
 struct NoHoldStore;
@@ -325,6 +333,8 @@ fn harness_with(rows: Vec<TreeRow>) -> Harness {
             journal: recorder.clone(),
             receipt: recorder.clone(),
             clock: Arc::new(FixedClock),
+            kept_store: Arc::new(FakeKeptStore::default()),
+            kept_alerts: Arc::new(FakeKeptAlerts::default()),
         })
         .with_hold_guard(Arc::clone(&holds))
         .with_report_journal(recorder.clone()),
