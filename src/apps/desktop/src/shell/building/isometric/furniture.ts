@@ -2,6 +2,7 @@
 
 import {
   ConeGeometry,
+  CylinderGeometry,
   Quaternion,
   Shape,
   ShapeGeometry,
@@ -11,7 +12,8 @@ import {
 import { DECOR_COLORS, type DecorTone } from "./art/decor-colors";
 import { mergedParts } from "./colored-parts";
 import { liftToWorld } from "./isometric-layout";
-import type { PropKind } from "./room-furniture";
+import type { PropKind, RoundPropKind } from "./room-furniture";
+import type { SceneTone } from "./scene-colors";
 
 /*
  * The props that are not boxes (0051/D18): the leaves of a plant, solid
@@ -89,13 +91,106 @@ const HILL_PARTS: readonly Part[] = [
   },
 ];
 
-const PARTS_BY_KIND: Record<PropKind, readonly Part[]> = {
+const PARTS_BY_KIND: Record<
+  Exclude<PropKind, RoundPropKind>,
+  readonly Part[]
+> = {
   plant: PLANT_PARTS,
   hill: HILL_PARTS,
 };
 
+/*
+ * The round parts of the room props (0064/D5): the base and the shade of the
+ * floor lamp and the jug of the water point, as the design copy draws them.
+ * Each has one scene tone, which the scene sets on every instance, so the
+ * vertices are white and the tone is their only color.
+ */
+const LAMP_BASE_RADIUS = 7;
+const LAMP_BASE_HEIGHT = 2;
+const LAMP_BASE_SIDES = 8;
+const LAMP_SHADE_HEIGHT = 14;
+const LAMP_SHADE_TOP_SHARE = 0.55;
+const JUG_RADIUS = 8;
+const JUG_HEIGHT = 18;
+const JUG_TOP_SHARE = 0.9;
+const HEXAGON_SIDES = 6;
+/*
+ * A vertex of a three.js cylinder lies at (r sin t, r cos t), and the design
+ * copy puts its first vertex on +x. A hexagon needs a start of a sixth of a
+ * half turn to match; an octagon, whose vertices repeat every eighth turn,
+ * needs none.
+ */
+const HEXAGON_START = Math.PI / 6;
+const OCTAGON_START = 0;
+const WHITE = "white";
+
+/** The tone that the scene sets on each instance of a round part. */
+export const ROUND_PROP_TONES: Record<RoundPropKind, SceneTone> = {
+  "lamp-base": "laptop",
+  "lamp-shade": "paper",
+  "water-jug": "glass",
+};
+
+/** A closed cylinder or frustum standing on y = 0, with its sides in the design copy's places. */
+function roundPart(
+  topRadius: number,
+  bottomRadius: number,
+  height: number,
+  sides: number,
+  start: number,
+): BufferGeometry {
+  return new CylinderGeometry(
+    topRadius,
+    bottomRadius,
+    height,
+    sides,
+    1,
+    false,
+    start,
+  ).translate(0, height / 2, 0);
+}
+
+const ROUND_PARTS: Record<RoundPropKind, () => BufferGeometry> = {
+  "lamp-base": () =>
+    roundPart(
+      LAMP_BASE_RADIUS,
+      LAMP_BASE_RADIUS,
+      LAMP_BASE_HEIGHT,
+      LAMP_BASE_SIDES,
+      OCTAGON_START,
+    ),
+  "lamp-shade": () =>
+    roundPart(
+      LAMP_BASE_RADIUS * LAMP_SHADE_TOP_SHARE,
+      LAMP_BASE_RADIUS,
+      LAMP_SHADE_HEIGHT,
+      HEXAGON_SIDES,
+      HEXAGON_START,
+    ),
+  "water-jug": () =>
+    roundPart(
+      JUG_RADIUS * JUG_TOP_SHARE,
+      JUG_RADIUS,
+      JUG_HEIGHT,
+      HEXAGON_SIDES,
+      HEXAGON_START,
+    ),
+};
+
+export function isRoundKind(kind: PropKind): kind is RoundPropKind {
+  return kind in ROUND_PROP_TONES;
+}
+
+function roundGeometry(kind: RoundPropKind): BufferGeometry {
+  const part = ROUND_PARTS[kind]();
+  const merged = mergedParts([{ geometry: part, color: WHITE }]);
+  part.dispose();
+  return merged;
+}
+
 /** One geometry for all parts of a prop, colored per vertex, with a normal per face. */
 export function propGeometry(kind: PropKind): BufferGeometry {
+  if (isRoundKind(kind)) return roundGeometry(kind);
   return mergedParts(
     PARTS_BY_KIND[kind].map(({ geometry, tone }) => ({
       geometry,

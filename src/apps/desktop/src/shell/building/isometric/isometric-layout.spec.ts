@@ -111,8 +111,9 @@ function layoutOf(
   building: Building,
   width = WIDE,
   floorAreaHeight = SHORT_AREA,
+  hasProps = true,
 ): IsometricLayout {
-  return isometricLayout({ building, width, floorAreaHeight });
+  return isometricLayout({ building, width, floorAreaHeight, hasProps });
 }
 
 function cornersOfBox(box: Omit<SceneBox, "tone">): WorldPoint[] {
@@ -409,8 +410,9 @@ describe("the desks of the scene (0051/D16)", () => {
       search: "",
       needsYou: [],
     });
-    return layoutOf(building).boxes.filter(({ tone }) =>
-      ["laptop", "screen-lit"].includes(tone),
+    // The marks of the room props are laptop-toned too, so the desks stand alone.
+    return layoutOf(building, WIDE, SHORT_AREA, false).boxes.filter(
+      ({ tone }) => ["laptop", "screen-lit"].includes(tone),
     );
   }
 
@@ -466,7 +468,7 @@ describe("the solid scene (0051/FR-008, D18)", () => {
   test("a floor of 30 desks needs the same meshes as a floor of 1", () => {
     const meshesOf = (memberCount: number) => {
       const groups = meshGroupsOf(
-        sceneContentOf(layoutOf(office(memberCount))),
+        sceneContentOf(layoutOf(office(memberCount), WIDE, SHORT_AREA, false)),
       );
       return [...groups.boxes.keys(), ...groups.props.keys()].sort();
     };

@@ -12,13 +12,25 @@ import type { SceneTone } from "./scene-colors";
  * as in the layout: one unit across is one CSS px.
  */
 
-/** A shape the scene draws from its own geometry, standing on `base`. */
-export type PropKind = "plant" | "hill";
+/**
+ * The round parts of the room props of 0064/D5: a shape of one color that the
+ * scene tints with the tone of its part, so a theme change recolors it.
+ */
+export type RoundPropKind = "lamp-base" | "lamp-shade" | "water-jug";
 
-/** The size of each prop in world units: the leaves of a plant, and a painting one unit thick. */
+/** A shape the scene draws from its own geometry, standing on `base`. */
+export type PropKind = "plant" | "hill" | RoundPropKind;
+
+/**
+ * The size of each prop in world units: the leaves of a plant, a painting one
+ * unit thick, and the box around each round part of a room prop.
+ */
 export const PROP_SIZES: Record<PropKind, WorldPoint> = {
   plant: { x: 34, y: 46, z: 20 },
   hill: { x: 32, y: 14, z: 1 },
+  "lamp-base": { x: 14, y: 2, z: 14 },
+  "lamp-shade": { x: 14, y: 14, z: 14 },
+  "water-jug": { x: 16, y: 18, z: 16 },
 };
 
 export interface ScenePropPlacement {

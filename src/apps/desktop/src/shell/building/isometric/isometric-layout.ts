@@ -42,10 +42,12 @@ import {
   wallFurnishing,
   type LeadRoomCorner,
   type MemberArea,
+  type Furnishing,
   type RoomFrame,
   type ScenePropPlacement,
   type SecondStrip,
 } from "./room-furniture";
+import { propPartsOf } from "./room-props";
 import type { SceneTone } from "./scene-colors";
 
 /*
@@ -1261,17 +1263,11 @@ function wallBoardOf(
   );
 }
 
-/** One box of the tone of its kind for each placed room prop, until the shapes of 0064/T6. */
-function roomPropBoxesOf(props: readonly PlacedRoomProp[]): SceneBox[] {
-  return props.flatMap(({ kind, box }) =>
-    box === null ? [] : [{ tone: kind, ...box }],
-  );
-}
-
 /**
- * The boxes of a floor with its room props and wall board, which it places
- * and records on `floor` (0064/D2, D12). A board that shows takes the place
- * of the boxes of the second window strip; no other box changes.
+ * The boxes and the shapes of a floor with its room props and wall board,
+ * which it places and records on `floor` (0064/D2, D12). A board that shows
+ * takes the place of the boxes of the second window strip; no other box
+ * changes.
  */
 function furnishFloor(
   floor: IsometricFloor,
@@ -1280,7 +1276,7 @@ function furnishFloor(
   boxes: readonly SceneBox[],
   instanced: readonly ScenePropPlacement[],
   secondStrip: SecondStrip | null,
-): SceneBox[] {
+): Furnishing {
   const frame = placementFrameOf(room, plan.columns, floor.view);
   floor.roomProps = roomPropsOf(floor, plan, frame, boxes, instanced);
   floor.wallBoard =
@@ -1289,10 +1285,14 @@ function furnishFloor(
       : wallBoardOf(floor, frame, boxes, instanced, secondStrip);
   const isBoardShowing = (floor.wallBoard?.box ?? null) !== null;
   const replaced = isBoardShowing ? (secondStrip?.boxes ?? []) : [];
-  return [
-    ...boxes.filter((part) => !replaced.includes(part)),
-    ...roomPropBoxesOf(furnitureOf(floor)),
-  ];
+  const parts = propPartsOf(furnitureOf(floor));
+  return {
+    boxes: [
+      ...boxes.filter((part) => !replaced.includes(part)),
+      ...parts.boxes,
+    ],
+    props: [...instanced, ...parts.shapes],
+  };
 }
 
 /** The room props of a floor and its wall board, if any: what `data-furniture` lists. */
@@ -1400,19 +1400,13 @@ function placeFloor(
   };
   placedFloor.reservedPlaces = reservedPlacesOf(placedFloor);
   const instanced = [...wall.props, ...ground.props];
+  const furnished = hasProps
+    ? furnishFloor(placedFloor, plan, room, boxes, instanced, wall.secondStrip)
+    : { boxes, props: instanced };
   return {
     floor: placedFloor,
-    boxes: hasProps
-      ? furnishFloor(
-          placedFloor,
-          plan,
-          room,
-          boxes,
-          instanced,
-          wall.secondStrip,
-        )
-      : boxes,
-    props: instanced,
+    boxes: furnished.boxes,
+    props: furnished.props,
     rows: keyRowsOf(plan, floor.lead?.agentId ?? null),
   };
 }

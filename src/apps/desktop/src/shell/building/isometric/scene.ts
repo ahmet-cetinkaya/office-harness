@@ -36,7 +36,7 @@ import {
   floorViewValues,
   seeInFloorView,
 } from "./floor-perspective";
-import { propGeometry } from "./furniture";
+import { isRoundKind, propGeometry, ROUND_PROP_TONES } from "./furniture";
 import {
   EMPTY_DEPTH,
   eyesQuadAt,
@@ -59,7 +59,7 @@ import {
   mascotGeometry,
 } from "./mascots";
 import type { PropKind, ScenePropPlacement } from "./room-furniture";
-import type { SceneColors } from "./scene-colors";
+import type { SceneColors, SceneTone } from "./scene-colors";
 import { meshGroupsOf, type BoxShape } from "./solid-shapes";
 import {
   atlasTexture,
@@ -183,6 +183,12 @@ function mascotKeyOf(kind: ArtKind, isFaded: boolean): string {
   return `${kind}:${isFaded ? "faded" : "solid"}`;
 }
 
+/** A mesh of round room-prop parts, which the scene tints with the tone of the part. */
+interface TintedPropMesh {
+  mesh: InstancedMesh;
+  tone: SceneTone;
+}
+
 interface BoxMesh {
   boxes: readonly SceneBox[];
   mesh: InstancedMesh;
@@ -256,6 +262,9 @@ export function createOfficeScene(
   const propGeometries: Record<PropKind, BufferGeometry> = {
     plant: propGeometry("plant"),
     hill: propGeometry("hill"),
+    "lamp-base": propGeometry("lamp-base"),
+    "lamp-shade": propGeometry("lamp-shade"),
+    "water-jug": propGeometry("water-jug"),
   };
 
   const matrix = new Matrix4();
@@ -269,6 +278,7 @@ export function createOfficeScene(
   let meshGeometries: BufferGeometry[] = [];
   let floorViews: readonly FloorView[] = [];
   let boxMeshes: BoxMesh[] = [];
+  let tintedPropMeshes: TintedPropMesh[] = [];
   let characters: PlacedCharacter[] = [];
   let depth = EMPTY_DEPTH;
   let drawnSize = { width: 0, height: 0, pixelRatio: 0 };
@@ -331,6 +341,7 @@ export function createOfficeScene(
     meshes = [];
     meshGeometries = [];
     boxMeshes = [];
+    tintedPropMeshes = [];
     characters = [];
   }
 
@@ -362,6 +373,9 @@ export function createOfficeScene(
       position.set(base.x, base.y, base.z);
       mesh.setMatrixAt(index, matrix.compose(position, noTurn, scale));
     });
+    if (isRoundKind(kind)) {
+      tintedPropMeshes.push({ mesh, tone: ROUND_PROP_TONES[kind] });
+    }
   }
 
   function mascotGeometryOf(kind: ArtKind, isFaded: boolean): BufferGeometry {
@@ -508,6 +522,12 @@ export function createOfficeScene(
       boxes.forEach((box, index) =>
         mesh.setColorAt(index, color.set(colors[box.tone])),
       );
+      if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
+    }
+    for (const { mesh, tone } of tintedPropMeshes) {
+      for (let index = 0; index < mesh.count; index += 1) {
+        mesh.setColorAt(index, color.set(colors[tone]));
+      }
       if (mesh.instanceColor !== null) mesh.instanceColor.needsUpdate = true;
     }
     setSpriteTint(signMaterial, colors["sleep-sign"]);

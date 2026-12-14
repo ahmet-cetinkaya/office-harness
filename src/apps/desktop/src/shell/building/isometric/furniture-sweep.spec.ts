@@ -20,7 +20,7 @@ import {
   type OfficeSeed,
   type TeamSeed,
 } from "./furniture-fixtures";
-import { ROOM_KINDS } from "./furniture-kinds";
+import { isRoundKind } from "./furniture";
 import {
   boxCorners,
   characterBoxAt,
@@ -58,7 +58,9 @@ import {
   STRIP_HEIGHT,
   STRIP_WIDTH,
   type RoomFrame,
+  type ScenePropPlacement,
 } from "./room-furniture";
+import { buildProp } from "./room-props";
 import type { SceneTone } from "./scene-colors";
 
 /*
@@ -102,7 +104,6 @@ const WALL_PIECE_TONES: readonly SceneTone[] = [
   "book-plum",
 ];
 const WALL_PIECE_MAX_DEPTH = 20;
-const ROOM_KIND_TONES: readonly SceneTone[] = ROOM_KINDS;
 
 function buildingWidthOf(region: number): number {
   return Math.min(region, REGION_CAP) - VIEW_PADDING;
@@ -175,23 +176,53 @@ function floorBoxesOf(
   );
 }
 
+/**
+ * Whether a scene box is a part of a room prop or of the wall board: it lies
+ * wholly inside the footprint of one. FR-005 keeps every footprint clear of
+ * every other part, and the planks and the rug, which are never wholly inside
+ * one, are the only parts that may cross it.
+ */
+function isPropPart(part: SceneBox, footprints: readonly WorldBox[]): boolean {
+  const isInsideOn = (axis: "x" | "y" | "z", { center, size }: WorldBox) =>
+    part.center[axis] - part.size[axis] / 2 >=
+      center[axis] - size[axis] / 2 - GEOMETRY_TOLERANCE &&
+    part.center[axis] + part.size[axis] / 2 <=
+      center[axis] + size[axis] / 2 + GEOMETRY_TOLERANCE;
+  return footprints.some((footprint) =>
+    (["x", "y", "z"] as const).every((axis) => isInsideOn(axis, footprint)),
+  );
+}
+
+/** The footprints of the room props and the wall boards of every floor of a layout. */
+function footprintsOf(layout: IsometricLayout): WorldBox[] {
+  return layout.floors.flatMap(placedBoxesOf);
+}
+
+/** The boxes of a layout that are no part of a room prop or a wall board. */
+function boxesWithoutPropParts(layout: IsometricLayout): SceneBox[] {
+  const footprints = footprintsOf(layout);
+  return layout.boxes.filter((part) => !isPropPart(part, footprints));
+}
+
+/** The scene props of a layout that are no round part of a room prop. */
+function shapesWithoutPropParts(layout: IsometricLayout): ScenePropPlacement[] {
+  return layout.props.filter(({ kind }) => !isRoundKind(kind));
+}
+
 function worldObstaclesOf(
   layout: IsometricLayout,
   floor: IsometricFloor,
   boxes: readonly SceneBox[],
 ): WorldBox[] {
   const views = layout.floors.map(({ view }) => view);
-  const instanced = layout.props
+  const instanced = shapesWithoutPropParts(layout)
     .filter(({ base }) => floorViewAt(views, base.y) === floor.view)
     .map(({ kind, base }) => ({
       center: { x: base.x, y: base.y + PROP_SIZES[kind].y / 2, z: base.z },
       size: PROP_SIZES[kind],
     }));
   return [
-    ...boxes.filter(
-      ({ tone }) =>
-        !FLOOR_COVERING_TONES.includes(tone) && !ROOM_KIND_TONES.includes(tone),
-    ),
+    ...boxes.filter(({ tone }) => !FLOOR_COVERING_TONES.includes(tone)),
     ...instanced,
     ...floor.desks.map(({ home }) => characterBoxAt(home)),
   ];
@@ -227,8 +258,11 @@ function placedBoxesOf(floor: IsometricFloor): WorldBox[] {
 /** Why each placed prop of every floor of the layout is not clear, one text each. */
 function clearanceProblemsOf(layout: IsometricLayout): string[] {
   const slabs = layout.boxes.filter(({ tone }) => tone === "floor");
+  const footprints = footprintsOf(layout);
   return layout.floors.flatMap((floor, index) => {
-    const boxes = floorBoxesOf(layout, floor);
+    const boxes = floorBoxesOf(layout, floor).filter(
+      (part) => !isPropPart(part, footprints),
+    );
     const world = worldObstaclesOf(layout, floor, boxes);
     const screen = screenObstaclesOf(floor, boxes);
     const slab = slabs[index];
@@ -488,9 +522,8 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
     for (const { label, withProps, withoutProps } of GRID) {
       const stripped: IsometricLayout = {
         ...withProps,
-        boxes: withProps.boxes.filter(
-          ({ tone }) => !ROOM_KIND_TONES.includes(tone),
-        ),
+        boxes: boxesWithoutPropParts(withProps),
+        props: shapesWithoutPropParts(withProps),
         floors: withProps.floors.map((floor) => ({
           ...floor,
           roomProps: [],
@@ -512,29 +545,45 @@ describe("the SC-005 sweep of the placed room props (0064/FR-005)", () => {
     }
   });
 
-  test("a layout with props hidden holds no room prop, no wall board, and no box of a prop tone", () => {
-    for (const { withoutProps } of GRID) {
+  test("a layout with props hidden holds no room prop, no wall board, and no part of a prop", () => {
+    for (const { withProps, withoutProps } of GRID) {
       expect(
         withoutProps.floors.every(({ roomProps }) => roomProps.length === 0),
       ).toBe(true);
       expect(
         withoutProps.floors.every(({ wallBoard }) => wallBoard === null),
       ).toBe(true);
+      const partTexts = new Set(
+        withProps.floors.flatMap((floor) =>
+          furnitureOf(floor).flatMap(({ kind, box }) =>
+            box === null
+              ? []
+              : buildProp(kind, box)!.boxes.map((part) => JSON.stringify(part)),
+          ),
+        ),
+      );
       expect(
-        withoutProps.boxes.some(({ tone }) => ROOM_KIND_TONES.includes(tone)),
+        withoutProps.boxes.some((part) => partTexts.has(JSON.stringify(part))),
       ).toBe(false);
+      expect(withoutProps.props).toEqual(shapesWithoutPropParts(withoutProps));
     }
   });
 
-  test("the props are drawn as boxes of the tone of their kind", () => {
+  test("every placed prop is drawn as its parts, which lie inside its footprint", () => {
     const layout = layoutOf({ looseAgents: 8 }, BUILDING_WIDTH_1200);
     const floor = floorOfKind(layout, "no-team");
-    const drawn = floor.roomProps.flatMap(({ kind, box }) =>
-      box === null ? [] : [{ tone: kind, ...box }],
-    );
-    expect(drawn.length).toBeGreaterThan(0);
-    for (const part of drawn) {
-      expect(layout.boxes).toContainEqual(part);
+    const placed = furnitureOf(floor).filter(({ box }) => box !== null);
+    expect(placed.length).toBeGreaterThan(0);
+    for (const { kind, box } of placed) {
+      const parts = buildProp(kind, box!)!;
+      expect(parts.boxes.length).toBeGreaterThan(0);
+      for (const part of parts.boxes) {
+        expect(isPropPart(part, [box!])).toBe(true);
+        expect(layout.boxes).toContainEqual(part);
+      }
+      for (const shape of parts.shapes) {
+        expect(layout.props).toContainEqual(shape);
+      }
     }
   });
 });
@@ -927,8 +976,8 @@ describe("the wall board (0064/D12, FR-007)", () => {
       const strips = stripFramesOf(withoutProps, bare);
       const fullStrips = stripCountOf(withoutProps, bare);
       const shown = floor.wallBoard?.box ?? null;
-      const boardBoxes = floorBoxesOf(withProps, floor).filter(
-        ({ tone }) => tone === "wall-board",
+      const boardBoxes = floorBoxesOf(withProps, floor).filter((part) =>
+        isPropPart(part, shown === null ? [] : [shown]),
       );
       if (fullStrips < 2) {
         return floor.wallBoard === null
@@ -949,9 +998,8 @@ describe("the wall board (0064/D12, FR-007)", () => {
       const isReplaced =
         JSON.stringify(keptFrames) ===
           JSON.stringify(strips.filter((frame) => frame !== second)) &&
-        boardBoxes.length === 1 &&
-        JSON.stringify(boardBoxes[0]) ===
-          JSON.stringify({ tone: "wall-board", ...shown });
+        JSON.stringify(boardBoxes) ===
+          JSON.stringify(buildProp("wall-board", shown)!.boxes);
       return isCentred && isReplaced
         ? []
         : [`${name} shows a board that is not in place of its second strip`];

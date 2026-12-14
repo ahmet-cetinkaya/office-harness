@@ -71,12 +71,6 @@
   --iso-carpet: #4a3c2f;
   --iso-shadow: #2c241c;
   --iso-glass: #5a7a88;
-  /* Placeholder tones of the room props, until the owner picks the look (0064). */
-  --iso-cabinet: #7a5b42;
-  --iso-seating: #4f6b78;
-  --iso-water-point: #5a8a96;
-  --iso-wall-board: #a58a4a;
-  --iso-floor-lamp: #c9a95a;
 }
 
 /* Both colour-scheme rules keep the native controls with the theme. */
@@ -144,9 +138,4 @@
   --iso-carpet: #cfa982;
   --iso-shadow: #c4a886;
   --iso-glass: #a0c8d7;
-  --iso-cabinet: #a47b55;
-  --iso-seating: #6f93a5;
-  --iso-water-point: #7fb0bd;
-  --iso-wall-board: #c9a24f;
-  --iso-floor-lamp: #d9b24f;
 }
