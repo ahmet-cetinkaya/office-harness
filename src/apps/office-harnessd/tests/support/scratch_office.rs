@@ -23,7 +23,7 @@ use super::server_process::ServerProcess;
 const OFFICE_FOLDER: &str = "office";
 const OFFICE_ID_FILE: &str = "secret-office-id";
 const HOME_FOLDER: &str = "home";
-const ENVIRONMENT_FOLDERS: [(&str, &str); 7] = [
+const ENVIRONMENT_FOLDERS: [(&str, &str); 10] = [
     ("HOME", HOME_FOLDER),
     ("USERPROFILE", HOME_FOLDER),
     ("XDG_DATA_HOME", "xdg-data"),
@@ -31,7 +31,15 @@ const ENVIRONMENT_FOLDERS: [(&str, &str); 7] = [
     ("XDG_STATE_HOME", "xdg-state"),
     ("XDG_CACHE_HOME", "xdg-cache"),
     ("LOCALAPPDATA", "local-app-data"),
+    ("APPDATA", "app-data"),
+    ("TEMP", "temp"),
+    ("TMP", "temp"),
 ];
+/// Variables that name Windows' own folders, not the person's. A process
+/// without `SystemRoot` cannot start its sockets or its random source, so the
+/// server would not start.
+#[cfg(windows)]
+const WINDOWS_SYSTEM_VARIABLES: [&str; 3] = ["SystemRoot", "windir", "ComSpec"];
 static FOLDER_COUNTER: AtomicUsize = AtomicUsize::new(0);
 static DEFAULT_FOLDER: OnceLock<PathBuf> = OnceLock::new();
 
@@ -96,6 +104,12 @@ impl ScratchOffice {
             .env("SHELL", clis.tool_folder().with_file_name("login-shell"));
         for (variable, folder) in ENVIRONMENT_FOLDERS {
             command.env(variable, self.root.join(folder));
+        }
+        #[cfg(windows)]
+        for variable in WINDOWS_SYSTEM_VARIABLES {
+            if let Some(value) = std::env::var_os(variable) {
+                command.env(variable, value);
+            }
         }
         command.envs(variables.iter().copied());
         ServerProcess(
