@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::links::Link;
 use crate::placeholders::is_named_placeholder;
-use crate::records::{Agent, Maker, OfficeDocument, Schedule, Target, TemplateKind};
+use crate::records::{Agent, Hold, Maker, OfficeDocument, Schedule, Target, TemplateKind};
 use crate::refusal::Refusal;
 use crate::string_walk::first_string_where;
 
@@ -21,6 +21,10 @@ pub const MAX_SCHEDULES_PER_MAKER: usize = 50;
 pub const MAX_CARDS: usize = 200;
 pub const MAX_TEAM_TEMPLATE_AGENTS: u64 = 50;
 pub const MAX_HOLDS_PER_AGENT: usize = 1;
+/// A hold reason is a text of the office (a limit, a failed resume, a hold
+/// kept on a change of place), never one that a person types, so a longer
+/// one did not come from an office.
+pub const MAX_HOLD_REASON_CHARS: usize = 1_000;
 
 /// 2000-01-01T00:00:00Z in Unix milliseconds: no stored time is older.
 pub const EARLIEST_TIME_MS: i64 = 946_684_800_000;
@@ -316,6 +320,22 @@ fn check_holds(document: &OfficeDocument) -> Result<(), Refusal> {
                 format!("agents[{index}]"),
                 "holds",
                 "an agent has at most one hold",
+            ));
+        }
+        let reason_chars = |hold: &Hold| {
+            hold.reason
+                .as_deref()
+                .map_or(0, |text| text.chars().count())
+        };
+        if agent
+            .holds
+            .iter()
+            .any(|hold| reason_chars(hold) > MAX_HOLD_REASON_CHARS)
+        {
+            return Err(Refusal::new(
+                format!("agents[{index}]"),
+                "holds.reason",
+                format!("must have at most {MAX_HOLD_REASON_CHARS} characters"),
             ));
         }
     }

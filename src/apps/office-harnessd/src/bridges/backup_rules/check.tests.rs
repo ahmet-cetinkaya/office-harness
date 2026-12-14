@@ -745,6 +745,21 @@ fn a_not_carried_link_is_accepted_in_every_link_field() {
     accepted(document);
 }
 
+/// The name of a `not_carried` maker is stored with the schedule, so a name
+/// that the office would refuse as an agent name is refused.
+#[test]
+fn a_not_carried_name_longer_than_an_agent_name_is_refused() {
+    let long = || Link::NotCarried("n".repeat(2 << 20));
+    let mut document = valid_document();
+    document.schedules = vec![daily_schedule(
+        "Agent target",
+        Target::Agent(reference("a1")),
+        Maker::Agent(long()),
+    )];
+
+    assert_names(&refused(document), "schedules[0]", "maker");
+}
+
 #[test]
 fn archived_and_active_members_whose_lead_is_not_carried_come_in_with_no_place() {
     let mut document = valid_document();

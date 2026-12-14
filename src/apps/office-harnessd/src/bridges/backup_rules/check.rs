@@ -5,7 +5,7 @@
 
 use backup_domain::{OfficeDocument, Refusal};
 
-use super::{agents, cards, projects, schedules, settings, tasks, teams, templates, tree};
+use super::{agents, cards, links, projects, schedules, settings, tasks, teams, templates, tree};
 
 /// # Errors
 /// The `Refusal` of the first record that the office would refuse to create.
@@ -13,6 +13,7 @@ pub fn check_document(document: &OfficeDocument, now_ms: i64) -> Result<(), Refu
     projects::check(document)?;
     agents::check(document)?;
     tree::check(document)?;
+    links::check(document)?;
     teams::check(document)?;
     templates::check(document)?;
     schedules::check(document, now_ms)?;

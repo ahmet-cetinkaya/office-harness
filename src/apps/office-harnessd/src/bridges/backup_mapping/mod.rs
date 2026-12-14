@@ -47,7 +47,7 @@ impl ExportRefs {
             .not_carried_agent_names
             .get(agent_id)
             .map(String::as_str)
-            .or(kept_name)
+            .or(kept_name.filter(|name| !name.trim().is_empty()))
             .unwrap_or(DELETED_AGENT_NAME);
         Link::NotCarried(shown_name.to_owned())
     }
@@ -74,3 +74,7 @@ impl ImportIds {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "mod.tests.rs"]
+mod tests;

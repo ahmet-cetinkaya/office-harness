@@ -241,6 +241,26 @@ fn a_second_hold_of_one_agent_is_refused() {
     assert_eq!((refusal.record(), refusal.field()), ("agents[0]", "holds"));
 }
 
+#[test]
+fn a_hold_reason_longer_than_an_office_text_is_refused() {
+    let mut document = sample();
+    let hold = |reason: String| Hold {
+        set_by: HoldSetter::Office,
+        reason: Some(reason),
+        since: EARLIEST_TIME_MS,
+    };
+    document.agents[0].holds = vec![hold("r".repeat(MAX_HOLD_REASON_CHARS))];
+    check(&document, NOW_MS).expect("a reason at the limit is allowed");
+    document.agents[0].holds = vec![hold("r".repeat(2 << 20))];
+
+    let refusal = refused(&document);
+
+    assert_eq!(
+        (refusal.record(), refusal.field()),
+        ("agents[0]", "holds.reason")
+    );
+}
+
 fn many_schedules(count: usize, maker: impl Fn(usize) -> Maker) -> Vec<Schedule> {
     (0..count)
         .map(|index| schedule(&format!("s{index}"), maker(index)))
