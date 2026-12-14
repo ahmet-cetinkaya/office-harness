@@ -70,12 +70,34 @@ export function archivedText(name: string, belowCount: number): string {
     : `${name} and ${countAgentsText(belowCount)} were archived.`;
 }
 
-/** The refusal of an archive whose stop failed: nothing was archived. */
-export function stopFailedText(
-  name: string,
-  failedNames: readonly string[],
-): string {
-  return `${name} was not archived because ${listText(failedNames)} did not stop. Nothing changed.`;
+/** What a refused archive did before one of its stops failed. */
+export interface StopFailedFacts {
+  name: string;
+  /** The agents and temps whose stop failed. */
+  failedNames: readonly string[];
+  /** The other agents of the set: the office tried every stop, so they are stopped. */
+  stoppedNames: readonly string[];
+  /** The temps below the set that the office ended before it refused. */
+  endedTempNames: readonly string[];
+}
+
+/** The refusal of an archive whose stop failed: nothing was archived, but
+ * the other stops and the temp ends of the attempt stay. */
+export function stopFailedText(facts: StopFailedFacts): string {
+  const refusal = `${facts.name} was not archived because ${listText(facts.failedNames)} did not stop.`;
+  const changes = [
+    ...(facts.stoppedNames.length === 0
+      ? []
+      : [
+          `${listText(facts.stoppedNames)} ${facts.stoppedNames.length === 1 ? "is" : "are"} stopped`,
+        ]),
+    ...(facts.endedTempNames.length === 0
+      ? []
+      : [`${listText(facts.endedTempNames)} ended`]),
+  ];
+  return changes.length === 0
+    ? refusal
+    : `${refusal} ${changes.join(", and ")}. Every agent stays active.`;
 }
 
 /** What the restore question says about the agents it brings back. */

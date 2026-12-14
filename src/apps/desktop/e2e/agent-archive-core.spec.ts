@@ -149,7 +149,7 @@ test("an archive of a lead takes its team, member, and temp out of the active tr
   await expect(agentTreeRow(page, "Tmp")).toHaveCount(0);
 });
 
-test("an archive refuses a temp, a stale set, and a failed stop, and changes nothing", async ({
+test("an archive refuses a temp and a stale set and changes nothing, and a failed stop archives nothing but keeps the temp it ended ended", async ({
   page,
 }) => {
   await openOrganization(page);
@@ -186,6 +186,9 @@ test("an archive refuses a temp, a stale set, and a failed stop, and changes not
     fields: { reason: "stop_failed", agent_ids: ["agent-member"] },
   });
   await expect(agentTreeRow(page, "Cy")).toBeVisible();
+  // The office tries every stop, the temp first, before it refuses.
+  await expect(agentTreeRow(page, "Tmp")).toHaveCount(0);
+  const setAfterTheFailedStop = { ...LEAD_SET, expected_temp_ids: [] };
 
   await page.evaluate(() =>
     window.__mockCore.archive.healStopOf("agent-member"),
@@ -194,13 +197,13 @@ test("an archive refuses a temp, a stale set, and a failed stop, and changes not
   expect(
     await request(page, "agent.archive", {
       agent_id: "agent-lead",
-      ...LEAD_SET,
+      ...setAfterTheFailedStop,
     }),
   ).toMatchObject({ code: "conflict" });
   expect(
     await request(page, "agent.archive", {
       agent_id: "agent-lead",
-      ...LEAD_SET,
+      ...setAfterTheFailedStop,
     }),
   ).toMatchObject({ answer: { archived: ["agent-lead", "agent-member"] } });
 });

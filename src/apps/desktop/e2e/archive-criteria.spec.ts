@@ -689,7 +689,7 @@ test("0044/SC-005 states 1 and 2: the Archive question names the agents, the tea
   await page.evaluate(() => window.__mockCore.archive.failStopOf("agent-cy"));
   await answerByKeys(page, box, "Archive");
   await expect(box.getByRole("alert")).toHaveText(
-    "Bo was not archived because Cy did not stop. Nothing changed.",
+    "Bo was not archived because Cy did not stop. Bo and Dee are stopped. Every agent stays active.",
   );
   await expect(group(page)).toHaveCount(0);
 

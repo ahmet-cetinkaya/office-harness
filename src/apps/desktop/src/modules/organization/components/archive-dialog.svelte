@@ -3,7 +3,8 @@
   The archive question for one agent (0044/FR-001). It names the agents, the
   temps that end, and the teams as the window sees them now, and sends that
   set with the request. A changed set is asked again with the current one; a
-  failed stop keeps the dialog open and names the agents that did not stop.
+  failed stop keeps the dialog open, names the agents that did not stop, and
+  says which agents stopped and which temps ended before the refusal.
 -->
 <script lang="ts">
   import type { Agent, ArchiveExpectation } from "../../agent";
@@ -16,6 +17,7 @@
     archivedText,
     archiveQuestionText,
     stopFailedText,
+    type StopFailedFacts,
   } from "../models/archive-text";
   import QuestionDialog from "./question-dialog.svelte";
 
@@ -55,8 +57,13 @@
   let status = $state<string | null>(null);
   let alert = $state<string | null>(null);
 
+  // A temp that the archive ends leaves `agents` before its refusal is shown.
+  // svelte-ignore state_referenced_locally
+  const namesAtOpen = new Map(agents.map((agent) => [agent.id, agent.name]));
   const nameOf = (id: string) =>
-    agents.find((known) => known.id === id)?.name ?? NAME_FALLBACK;
+    agents.find((known) => known.id === id)?.name ??
+    namesAtOpen.get(id) ??
+    NAME_FALLBACK;
   const question = $derived(
     archiveQuestionText({
       name: agentName,
@@ -69,6 +76,16 @@
       isCeo: tree.ceo?.id === agentId,
     }),
   );
+
+  function stopFailedFactsOf(failedIds: readonly string[]): StopFailedFacts {
+    const isDone = (id: string) => !failedIds.includes(id);
+    return {
+      name: agentName,
+      failedNames: failedIds.map(nameOf),
+      stoppedNames: expected.agentIds.filter(isDone).map(nameOf),
+      endedTempNames: expected.tempIds.filter(isDone).map(nameOf),
+    };
+  }
 
   async function confirm(): Promise<void> {
     isBusy = true;
@@ -85,7 +102,15 @@
         status = ARCHIVE_SET_CHANGED_TEXT;
         break;
       case "stop_failed":
-        alert = stopFailedText(agentName, outcome.agentIds.map(nameOf));
+        alert = stopFailedText(stopFailedFactsOf(outcome.agentIds));
+        // The office ended the other temps before it refused, so a retry
+        // expects only the temps whose end failed.
+        expected = {
+          ...expected,
+          tempIds: expected.tempIds.filter((id) =>
+            outcome.agentIds.includes(id),
+          ),
+        };
         break;
       case "refused":
         onrefused(outcome.message);

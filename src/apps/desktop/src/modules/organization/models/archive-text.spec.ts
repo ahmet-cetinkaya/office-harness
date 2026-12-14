@@ -75,12 +75,25 @@ describe("the archive result and refusal", () => {
     expect(archivedText("Bo", 4)).toBe("Bo and 4 agents were archived.");
   });
 
-  test("a failed stop names the agents that did not stop and says nothing changed", () => {
-    expect(stopFailedText("Bo", ["Cy"])).toBe(
-      "Bo was not archived because Cy did not stop. Nothing changed.",
+  test("a failed stop names the agents that did not stop and what the attempt stopped and ended", () => {
+    const facts = { name: "Bo", stoppedNames: [], endedTempNames: [] };
+    expect(stopFailedText({ ...facts, failedNames: ["Bo"] })).toBe(
+      "Bo was not archived because Bo did not stop.",
     );
-    expect(stopFailedText("Bo", ["Cy", "Dee"])).toBe(
-      "Bo was not archived because Cy and Dee did not stop. Nothing changed.",
+    expect(
+      stopFailedText({ ...facts, failedNames: ["Cy"], stoppedNames: ["Bo"] }),
+    ).toBe(
+      "Bo was not archived because Cy did not stop. Bo is stopped. Every agent stays active.",
+    );
+    expect(
+      stopFailedText({
+        name: "Bo",
+        failedNames: ["Cy", "Dee"],
+        stoppedNames: ["Bo", "Eve"],
+        endedTempNames: ["Tia"],
+      }),
+    ).toBe(
+      "Bo was not archived because Cy and Dee did not stop. Bo and Eve are stopped, and Tia ended. Every agent stays active.",
     );
   });
 });

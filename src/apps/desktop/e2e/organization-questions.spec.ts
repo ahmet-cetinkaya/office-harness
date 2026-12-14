@@ -399,7 +399,7 @@ test("0044/US1 scenario 4: Cancel and Escape change nothing and ask nothing of t
   expect(await requestsOf(page, "agent.archive")).toEqual([]);
 });
 
-test("0044/US1 scenario 5: a failed stop keeps the question open, names the agent that did not stop, changes nothing, and a retry after the stop works archives the set", async ({
+test("0044/US1 scenario 5: a failed stop keeps the question open, names the agent that did not stop and what the attempt stopped and ended, archives nothing, keeps the ended temp ended, and a retry after the stop works archives the set with one confirm", async ({
   page,
 }) => {
   await openOrganization(page);
@@ -407,15 +407,19 @@ test("0044/US1 scenario 5: a failed stop keeps the question open, names the agen
 
   await pickFromMenu(agentTreeRow(page, "Bo"), "Archive");
   const box = dialog(page, "Archive Bo?");
+  await expect(box).toContainText("1 temp below them ends: Tmp.");
   await confirm(box, "Archive");
 
   await expect(box.getByRole("alert")).toHaveText(
-    "Bo was not archived because Cy did not stop. Nothing changed.",
+    "Bo was not archived because Cy did not stop. Bo and Dee are stopped, and Tmp ended. Every agent stays active.",
   );
   await expect(box).toBeVisible();
+  await expect(box).not.toContainText("Tmp.");
   for (const name of ["Bo", "Cy", "Dee"]) {
     await expect(agentTreeRow(page, name)).toBeVisible();
   }
+  await expect(agentTreeRow(page, "Bo")).toContainText(/stopped/i);
+  await expect(agentTreeRow(page, "Tmp")).toHaveCount(0);
   await expect(group(page)).toHaveCount(0);
 
   await page.evaluate(() => window.__mockCore.archive.healStopOf("agent-cy"));
@@ -424,6 +428,9 @@ test("0044/US1 scenario 5: a failed stop keeps the question open, names the agen
   await expect(box).toHaveCount(0);
   await expect(group(page)).toHaveAccessibleName("Archived, 3 agents");
   await expect(spoken(page)).toHaveText("Bo and 2 agents were archived.");
+  await expect(agentTreeRow(page, "Tmp")).toHaveCount(0);
+  const [, retry] = await requestsOf(page, "agent.archive");
+  expect(retry).toMatchObject({ expected_temp_ids: [] });
 });
 
 test("0044/US1 scenario 5 and the edge case of a changed set: the question is asked again with the current agents, in a status that is spoken, and the second confirm archives them", async ({

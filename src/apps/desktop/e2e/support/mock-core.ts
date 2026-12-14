@@ -1388,6 +1388,14 @@ export async function installMockCore(
         office.archiveStopFailures.has(id),
       );
       if (failed.length > 0) {
+        // The office tries every stop, temps first, before it refuses.
+        for (const id of [...set.tempIds].reverse())
+          endTempRow(findAgent(id), "ended by an archive");
+        for (const id of set.agentIds.filter((id) => !failed.includes(id))) {
+          const row = findAgent(id);
+          endSessions(id);
+          if (row.status !== "stopped") setStatus(row, "stopped");
+        }
         refuse(
           "refused",
           `refused: stop_failed: ${failed.map(nameOfAgent).join(", ")} did not stop`,
