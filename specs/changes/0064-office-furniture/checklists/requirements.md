@@ -19,7 +19,7 @@ Spec: `specs/changes/0064-office-furniture/SPEC.md` · Status: approved · Shape
 - [x] At most three `[NEEDS CLARIFICATION]` markers (none).
 - [x] No vague words and no placeholders without an observable. "Small" in the term Desk prop is bounded by FR-005 (no cover of the laptop, the mascot, the plate, or the places of the signs and marks).
 - [x] Terminology is consistent across stories, requirements, entities, and criteria (0051 set, room kinds, new kind, room prop, desk prop, desk kinds, prop, visible prop, arrangement, different arrangements, desk prop set, cover, cross, lead room, floor note).
-- [x] The spec meets the spec contract's Size rule: 6 ADDED requirements and 1 MODIFIED requirement in one capability.
+- [x] The spec meets the spec contract's Size rule: 7 ADDED requirements (FR-001 to FR-007) and 1 MODIFIED requirement in one capability.
 
 ## Notes
 
@@ -49,3 +49,4 @@ Spec: `specs/changes/0064-office-furniture/SPEC.md` · Status: approved · Shape
   - NITs: the 336 px edge case says "at least 1 prop"; FR-002, the Intent, and A1 say "every window of the same width"; the wall-prop reason in 0051/FR-008 reads "a thin object on a wall shows little of its top and sides".
 - **Text rules:** no vendor, product, person, or office names; no em dash and no zero-width characters.
 - **Owner answers at the late stop (2026-12-13), checked again:** FR-005 now keeps only desk props clear of the focus mark and requires the focus mark to be drawn over every prop; FR-007 adds the wall board in place of the second window strip, with US1 scenario 7, a UX state, three edge cases, and exceptions in Context, PB-2, FR-005, and Out of scope for the one strip that the board replaces. The wall board is outside the Arrangement term, so FR-002, SC-002, and SC-003 do not change. Every item above still passes.
+- **Plan review of the owner answers (CHANGES NEEDED at a25e354), spec part fixed in place:** L1: the Design paragraph points to the fixed design in `design/` instead of "no fixed design yet"; this checklist counts 7 ADDED requirements. L3: FR-007 says the board is decided from the window strips and from the check of FR-005 and the visible prop rule, and a board that would be hidden leaves the strip in place (Clarifications, edge case). The other findings are plan and research changes. Every item above still passes.

@@ -18,7 +18,7 @@ Columns = floor((width - 24) / 192). Building width ranges: 1 column 336 to 407,
 
 ### Slots at the widest width of 5 columns (1128), team floor of 8 desks
 
-Centres are in world units from the left wall of the room (x) and from the back wall (z). The desk grid ends at x = 972. One column is 192 units.
+Centres are in world units from the left wall of the room (x) and from the back wall (z). The desk grid ends at x = 972. One column is 192 units. The lead row is superseded by R5 and R5c: `lead:back-left` at (14, 28) and `lead:left-middle` at (18, 66).
 
 | Slot                                  | Centre x                         | Sub-position z     | Kinds that fit at the cap     |
 | ------------------------------------- | -------------------------------- | ------------------ | ----------------------------- |
@@ -28,7 +28,7 @@ Centres are in world units from the left wall of the room (x) and from the back 
 | side-wall:1                           | 1088                             | 472                | cabinet, seating, water, lamp |
 | cell:1:3 (empty cell of the last row) | 684                              | 308, 396           | cabinet, seating, water, lamp |
 | cell:1:4 (empty cell of the last row) | 876                              | 308, 396           | cabinet, seating, water, lamp |
-| lead:back-left                        | 13 to 19 from the room left face | 28 or 192          | lamp                          |
+| lead:back-left (superseded by R5)     | 13 to 19 from the room left face | 28 or 192          | lamp                          |
 
 The strip beside the last column is 150 units wide at 1128 (grid right edge 972, inner right wall 1122). The empty cells of a partly filled last row hold a large free area (free depth 210 to 272, free width 222 to 400).
 
@@ -50,7 +50,7 @@ So capacity is judged at the widest width of a column count, and a family with n
 
 - Stay: margin-end, cell, lead, ceo-office.
 - Add: side-wall (lever c, a second lane 66 units beyond the margin-end lane; it passes the cap test at the widest width of each column count).
-- Drop: back-wall. A wall board of 52, 40, 30, or 24 units wide fits 0 of 349 boundary positions: the window strips, the picture, the shelf, and the desk art, plates, and Needs you signs cover the back wall above the desks. The wall board kind is therefore not placeable and is not counted. Four floor kinds remain: cabinet, seating, water point, floor lamp. Also dropped: front (no reserved free place was found in front of the last row that kept a clear walk to the door).
+- Drop: back-wall. (Superseded by R5 for the wall board: it is not a slot, but stands in place of the second window strip, FR-007.) A wall board of 52, 40, 30, or 24 units wide fits 0 of 349 boundary positions: the window strips, the picture, the shelf, and the desk art, plates, and Needs you signs cover the back wall above the desks. The wall board kind is therefore not placeable and is not counted. Four floor kinds remain: cabinet, seating, water point, floor lamp. Also dropped: front (no reserved free place was found in front of the last row that kept a clear walk to the door).
 
 ### Footprint caps (D4, OD-9)
 
@@ -60,7 +60,7 @@ So capacity is judged at the widest width of a column count, and a family with n
 | seating               | 64 x 30 x 30    | confirmed                                    |
 | water or coffee point | 24 x 22 x 44    | confirmed                                    |
 | floor lamp            | 14 x 14 x 56    | confirmed                                    |
-| wall board            | 52 x 4 x 30     | no position found; kind not placed           |
+| wall board            | 52 x 4 x 30     | no slot; in place of the second strip (R5)   |
 | cup                   | 10 x 10 x 9     | confirmed                                    |
 | desk lamp             | 14 x 14 x 22    | lowered to 14 x 14 x 14                      |
 | stack of paper        | 18 x 14 x 6     | confirmed                                    |
@@ -68,6 +68,8 @@ So capacity is judged at the widest width of a column count, and a family with n
 | book                  | 18 x 13 x 4     | confirmed                                    |
 
 ### Lead room corners (A13 measure)
+
+Superseded by R5 (measured with the focus mark place open to room props) and R5c (the kinds of each lead slot). The R1 text stays as the record of the first measure.
 
 The lead room is 196 wide and about 200 deep in the back left corner. Only the lamp cap (14 x 14 x 56) fits, and only near the left wall: a corner pocket (x 13 to 30 from the left wall, z 8 to 72) and a front left pocket (x 13 to 26, z 130 to 192). Over 336 scenes (width by team size) the two spots (x 13, z 192) and (x 19, z 28) together cover every scene, so the lamp fits at every width and team size at one of them. The water point fits only in a few pockets at wide widths with at most 3 desks. Cabinet and seating do not fit at all (the window, the wall, and the reserved places leave 14 to 20 units beside the left wall).
 
@@ -177,8 +179,73 @@ Team floors (teams of 1 to 14) that show the board, 52 wide, top at the strip to
 
 Without the wall board, 35 of 1,000 team floors show 3 kinds (the seating of `side-wall:1` left out); the board brings each of them to 4. No count change is needed. The summary and the raw outputs are kept outside the repository with the evidence of the plan.
 
+The lead room and count rows of R5 come from `lead:left-middle` drawn second; R5b and R5c below replace them.
+
+## R5b: the draw order of the plan review (2026-12-14)
+
+`lead:left-middle` drawn last, after the SC-001 minimum and lever (a), from the floor lamp and the water point, a repeat allowed, not counted toward the minimum; the focus mark places neither obstacles nor covers for room props (they were both on the T5 code, which left out `lead:back-left` on 685 of 1,000 floors). Same seed and placeholder boxes.
+
+| Team floor of 8 at building 1128 | 4 kinds or more | 3 kinds | 2 kinds | Minimum |
+| -------------------------------- | --------------- | ------- | ------- | ------- |
+| 1,000 ids, no board              | 650             | 338     | 12      | 2       |
+| 1,000 ids, with board            | 988             | 12      | 0       | 3       |
+| 10,000 ids, no board             | 6,394           | 3,498   | 108     | 2       |
+| 10,000 ids, with board           | 9,892           | 108     | 0       | 3       |
+
+SC-001 fails with this order. No prop is left out by an obstacle; two are placed but not visible. The lamp of `lead:back-left` is hidden on 339 floors: the middle slot drew a lamp on 486 floors, which stands nearer and hides more than half of it. The seating of `side-wall:1` is hidden on 40 floors: a plant of the 0051 set hides 0.442 of it, under the limit of 0.5, and a cabinet at `margin-end:1` adds 0.09.
+
+**Window strips and the wall board.** n = floor((W + 100) / 260), where W is the free wall width (strip 160, gap 100): 2 strips from W 420, 3 from W 680. The team size does not change W.
+
+| Building width | Team floor: n / W / boards of 14 | CEO floor: n / W / boards of 3 | No team floor: n / W / boards of 14 |
+| -------------- | -------------------------------- | ------------------------------ | ----------------------------------- |
+| 312            | 0 / 24 / 0                       | 0 / 78 / 0                     | 0 / 142 / 0                         |
+| 336            | 0 / -16 / 0                      | 0 / 102 / 0                    | 1 / 166 / 0                         |
+| 407            | 0 / 55 / 0                       | 1 / 173 / 0                    | 1 / 237 / 0                         |
+| 408            | 0 / 56 / 0                       | 1 / 174 / 0                    | 1 / 238 / 0                         |
+| 600            | 1 / 248 / 0                      | 1 / 366 / 0                    | 2 / 430 / 0                         |
+| 676            | 1 / 324 / 0                      | 1 / 366 / 0                    | 2 / 506 / 0                         |
+| 791            | 2 / 439 / 2                      | 1 / 366 / 0                    | 2 / 621 / 0                         |
+| 792            | 2 / 440 / 2                      | 1 / 366 / 0                    | 2 / 622 / 0                         |
+| 983            | 2 / 631 / 3                      | 1 / 366 / 0                    | 3 / 813 / 0                         |
+| 984            | 2 / 632 / 3                      | 1 / 366 / 0                    | 3 / 814 / 0                         |
+| 1128           | 3 / 776 / 14                     | 1 / 366 / 0                    | 4 / 958 / 0                         |
+
+The smallest building width with 2 strips is 772 for a team floor and 590 for the No team floor, and with 3 strips 1032 and 850; the CEO floor stays at 1 (its W stops at 366). Named scenes: window and board, a team floor of 1 at 792; window, board, and window, a team floor of 8 at 1128. No No team floor shows a board.
+
+**Focus ring.** Contrast of `--foc` against the faces of each kind (top, front, side; face shades 1.00, 0.61, 0.35 of color 1 on each channel, with the seating and the paper color taken as the same in both themes):
+
+| Theme and kind                  | Top   | Front | Side  |
+| ------------------------------- | ----- | ----- | ----- |
+| Light: cabinet                  | 5.64  | 2.49  | 1.36  |
+| Light: seating                  | 3.00  | 1.60  | 1.09  |
+| Light: water point, lamp, board | 14.91 | 5.51  | 2.25  |
+| Dark: cabinet                   | 4.37  | 8.25  | 12.33 |
+| Dark: seating                   | 4.56  | 8.53  | 12.49 |
+| Dark: water point, lamp, board  | 1.09  | 2.48  | 6.07  |
+
+Against the floor: 10.58 (light) and 10.28 (dark). Of 3,094 desks, 173 have a ring that crosses a room prop, all at the lead desk: the lamp of `lead:back-left` 7.7 to 9.3 percent of the ring's length, the lamp of `lead:left-middle` 7.8 to 8.0, the water point 6.9 to 7.2. Screen boxes are whole rectangles, so these are upper bounds.
+
+## R5c: the rules of OD-22 and OD-23 (2026-12-14)
+
+`lead:left-middle` holds the water point only (drawn last, a repeat allowed, not counted); `side-wall:1` holds no seating at any column count; the rest as R5b.
+
+| Check                               | Result                                                                       |
+| ----------------------------------- | ---------------------------------------------------------------------------- |
+| SC-001 team floor of 8 (1,000 ids)  | 4 kinds on all without the board, 5 on all with it; the board visible on all |
+| SC-001 team floor of 8 (10,000 ids) | 4 kinds on all without the board, 5 on all with it                           |
+| SC-001 CEO floor                    | 2 kinds with no temp (target 2); 1 with 1 or 3 temps (not a target)          |
+| SC-001 No team floor of 8           | 3 kinds (target 3), no board (a mascot blocks it)                            |
+| FR-004 (1,456 team floors)          | 0 without a visible lead prop; 840 with 1, 616 with 2                        |
+| Lamp of `lead:back-left` hidden     | 0 of 1,456; the water point hides at most 0.496 of it                        |
+| SC-002 on placed props              | 0.997 (target 0.9)                                                           |
+| Focus ring over room props          | at most 9.3 percent of a ring, lead desk only; no desk above 10              |
+
+SC-002 simulation by lever: none 0.000, (a) 0.129, (a) and (b) 0.747, all three 0.997, so all three levers of D2 stay needed. Over the SC-005 grid, 107 floors that were below their SC-001 minimum in R5 now meet it and 4 fall below it (at 407, 599, and 1128 with other team sizes than 8); the narrow widths cannot reach the minimum by design (A7).
+
+**Worst-case visibility guard.** For each column count at its widest width (407, 599, 791, 983, 1128) and team sizes 1 to 14 on a team floor, every slot, sub-position, and kind of its capacity (2,160 candidates), against the fixed scene plus, for every nearer slot, the kind and sub-position that hide it most, all at once: no candidate is hidden by more than half. With the two removed pairs put back, the guard reports exactly them (the lamp of `lead:back-left` behind a lamp of `lead:left-middle`, 52 of 70 floors, worst 0.65; the seating of `side-wall:1` behind a cabinet of `margin-end:1`, 5 floors, worst 0.53). The CEO and No team floors were not covered; the guard test of T5 adds them.
+
 ## Gaps and judgement calls
 
 - The slot table is a draft for T2 and T3. Centres of the lead and CEO slots are relative to the room or desk, not measured in one world frame; the SC-002 simulation uses them only for distances.
-- The wall board kind has no position and is not counted toward SC-001. The T2 page shows this to the owner with the B1 question: as measured, no wall board shows on any floor.
+- Superseded by R5: the wall board has no slot, but stands in place of the second window strip where it fits and is visible (FR-007), and then counts toward SC-001. Before the owner's answers, as R1 measured, no wall board showed on any floor.
 - Raw outputs and the command log are in `.agents/work/0064-office-furniture/evidence/` (not committed).
