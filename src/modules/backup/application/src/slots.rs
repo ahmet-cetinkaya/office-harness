@@ -25,7 +25,6 @@ struct Slot<T> {
 pub struct SlotHolder<T> {
     clock: Arc<dyn SlotClock>,
     id_prefix: &'static str,
-    ids_made: u64,
     slot: Option<Slot<T>>,
 }
 
@@ -35,15 +34,15 @@ impl<T> SlotHolder<T> {
         Self {
             clock,
             id_prefix,
-            ids_made: 0,
             slot: None,
         }
     }
 
-    /// Stores `value` in place of any earlier one and answers its new id.
+    /// Stores `value` in place of any earlier one and answers its new id. The
+    /// id is random, so an id from before a server restart or from another
+    /// window never names the new slot.
     pub fn put(&mut self, value: T) -> String {
-        self.ids_made += 1;
-        let id = format!("{}-{}", self.id_prefix, self.ids_made);
+        let id = format!("{}-{}", self.id_prefix, uuid::Uuid::new_v4());
         self.slot = Some(Slot {
             id: id.clone(),
             value,

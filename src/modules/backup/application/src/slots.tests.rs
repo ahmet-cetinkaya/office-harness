@@ -112,3 +112,14 @@ fn restart_gives_the_slot_of_the_id_a_full_lifetime_and_no_other() {
 
     assert_eq!(holder.get(&id), Some(&1));
 }
+
+/// A counter started again at a server restart, so an id from before named
+/// the new slot.
+#[test]
+fn a_new_holder_never_gives_an_id_of_an_earlier_one() {
+    let clock = FakeClock::new();
+    let first = SlotHolder::new(clock.clone(), "export").put(1);
+    let second = SlotHolder::new(clock, "export").put(1);
+
+    assert_ne!(first, second);
+}
