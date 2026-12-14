@@ -88,6 +88,8 @@
     announcementCount?: number;
     /** The agent region's element, for the views that open an agent in it. */
     agentRegion?: HTMLElement | null;
+    /** Says that the Office view still prepares, or null while it shows a building (0070/D10). */
+    announcePreparing: (() => void) | null;
   }
 
   // The name shows until the core answers, and when it cannot.
@@ -105,6 +107,7 @@
     announcement = null,
     announcementCount = 0,
     agentRegion = $bindable(null),
+    announcePreparing,
   }: Props = $props();
 
   let notifications = $state<NotificationSnapshot>(INITIAL_NOTIFICATIONS);
@@ -291,8 +294,16 @@
   }
 
   // The Floors list shows the Office view at a floor, whichever view shows.
+  // While the Office view prepares it has no floor: a row clicked there keeps
+  // focus and says why, and a row that opens the Office view leaves the
+  // saying to the view, so the text is not said twice (0070/D10).
   async function showOfficeFloor(floorId: string): Promise<void> {
     isDrawerOpen = false;
+    const wasOfficeShown = shownView === "office";
+    if (wasOfficeShown && announcePreparing !== null) {
+      announcePreparing();
+      return;
+    }
     windowStore.openView("office");
     await tick();
     if (main !== null) showFloor(main, floorId);
