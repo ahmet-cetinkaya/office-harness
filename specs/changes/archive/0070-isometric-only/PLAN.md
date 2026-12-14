@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/0070-isometric-only/SPEC.md
+status: completed
+spec: specs/changes/archive/0070-isometric-only/SPEC.md
 commits: per-task
 approved_by: owner (approval confirmed on his behalf after the plan review passed at 24d9844)
 approved_at: 2026-12-14T13:44:49Z
