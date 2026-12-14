@@ -691,3 +691,28 @@ fn reports_are_an_allowed_type_and_the_refusal_names_them() {
     assert!(ALLOWED_REQUESTS.contains(&"report.send"));
     assert!(NOT_ALLOWED.contains("send reports to its parent or the person"));
 }
+
+#[test]
+fn the_allowlist_offers_none_of_the_office_backup_requests() {
+    let kinds = [
+        "office.export.prepare",
+        "office.export.chunk",
+        "office.export.done",
+        "office.export.cancel",
+        "office.import.chunk",
+        "office.import.preview",
+        "office.import.preview_page",
+        "office.import.confirm",
+        "office.import.result_page",
+        "office.import.cancel",
+    ];
+    for kind in kinds {
+        assert!(!ALLOWED_REQUESTS.contains(&kind), "{kind} is allowed");
+        assert!(
+            !kind.starts_with(BOARD_PREFIX)
+                && !kind.starts_with(SCHEDULE_PREFIX)
+                && kind != DEFINITION_UPDATE,
+            "{kind} reaches a gateway path of agents"
+        );
+    }
+}

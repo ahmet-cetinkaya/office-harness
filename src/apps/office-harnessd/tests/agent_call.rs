@@ -115,6 +115,16 @@ async fn an_agent_may_not_ask_for_a_type_outside_the_allowlist() {
         ("wake_start", "wake.start"),
         ("agent_wake", "agent.wake"),
         ("agent_sleep", "agent.sleep"),
+        ("export_prepare", "office.export.prepare"),
+        ("export_chunk", "office.export.chunk"),
+        ("export_done", "office.export.done"),
+        ("export_cancel", "office.export.cancel"),
+        ("import_chunk", "office.import.chunk"),
+        ("import_preview", "office.import.preview"),
+        ("import_preview_page", "office.import.preview_page"),
+        ("import_confirm", "office.import.confirm"),
+        ("import_result_page", "office.import.result_page"),
+        ("import_cancel", "office.import.cancel"),
     ];
     office
         .clis
@@ -130,6 +140,14 @@ async fn an_agent_may_not_ask_for_a_type_outside_the_allowlist() {
         assert_eq!(answer["ok"], false, "{kind}");
         assert_eq!(answer["error"]["code"], "refused", "{kind}");
     }
+    // Every refusal, the office backup requests included, is in the record
+    // (PB-6).
+    let entries = actions_of(&mut client, &agent).await;
+    let recorded = entries
+        .iter()
+        .filter(|entry| entry["action"] == "refused")
+        .count();
+    assert!(recorded >= kinds.len(), "{recorded} of {}", kinds.len());
 }
 
 #[tokio::test]

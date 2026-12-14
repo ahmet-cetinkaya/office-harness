@@ -7,6 +7,9 @@ mod action_recorder;
 mod agent_definition_bridge;
 mod agent_line_bridge;
 mod agent_status_bridge;
+mod backup_failpoints;
+pub mod backup_mapping;
+pub mod backup_rules;
 mod board_directory;
 mod board_journal;
 mod definition_agent_settings_source;
@@ -17,6 +20,12 @@ mod hook_status_bridge;
 mod idle_sleep_gate;
 mod needs_you_bridge;
 mod notification_bridge;
+mod office_backup_bridge;
+#[cfg(test)]
+mod office_backup_fixtures;
+mod office_backup_journal;
+mod office_backup_rules_bridge;
+mod office_import_plan;
 mod person_input;
 mod person_refusal_journal;
 mod person_reports;
@@ -79,6 +88,11 @@ pub use hook_status_bridge::HookStatusBridge;
 pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
 pub use needs_you_bridge::{AgentNames, NeedsYouBridge};
 pub use notification_bridge::NotificationBridge;
+pub use office_backup_bridge::{
+    IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,
+};
+pub use office_backup_journal::OfficeBackupJournal;
+pub use office_backup_rules_bridge::OfficeRulesBridge;
 pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput};
 pub use person_refusal_journal::PersonRefusalJournal;
 pub use person_reports::PersonReportsBridge;

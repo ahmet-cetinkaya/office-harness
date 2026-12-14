@@ -989,6 +989,7 @@ fn an_agent_never_clears_an_office_off_reason_and_the_person_does() {
         OffReason::MakerGone,
         OffReason::MakerRole,
         OffReason::OutOfSubtree,
+        OffReason::Imported,
     ] {
         let fixture = fixture();
         let made = made_by_lead(&fixture, "One", true);
@@ -1331,6 +1332,7 @@ fn an_agent_delete_of_an_office_off_schedule_is_refused_and_names_the_reason() {
         OffReason::OutOfSubtree,
         OffReason::ChangedByAgent,
         OffReason::SwitchedOffByPerson,
+        OffReason::Imported,
     ] {
         let fixture = fixture();
         let made = made_by_lead(&fixture, "One", true);
@@ -1377,4 +1379,91 @@ fn an_agent_edit_that_changes_no_field_keeps_nothing() {
 
     assert_eq!(same, made);
     assert_eq!(fixture.service.changes(made.id).expect("changes").len(), 1);
+}
+
+#[test]
+fn the_person_switches_on_an_imported_schedule_without_an_edit_and_the_reason_clears() {
+    let fixture = fixture();
+    let saved = made_by_person(&fixture, "One", true);
+    switched_off_by_the_office(&fixture, &saved, OffReason::Imported);
+
+    let on = fixture
+        .service
+        .switch(&Actor::Person, None, saved.id, true)
+        .map(|switched| switched.schedule)
+        .expect("switched on");
+
+    assert!(on.switched_on);
+    assert_eq!(on.off_reason, None);
+}
+
+/// An imported schedule keeps its reason when its target is deleted, so the
+/// person's switch on checks the target and names the loss (0061).
+#[test]
+fn the_person_switch_on_of_an_imported_schedule_whose_target_is_gone_is_refused() {
+    let fixture = fixture();
+    let saved = made_by_person(&fixture, "One", true);
+    let lost = Schedule {
+        target: Target::Agent(AgentId::generate()),
+        ..saved
+    };
+    switched_off_by_the_office(&fixture, &lost, OffReason::Imported);
+
+    assert_eq!(
+        fixture
+            .service
+            .switch(&Actor::Person, None, lost.id, true)
+            .map(|_| ()),
+        Err(ScheduleApplicationError::SwitchRefused(
+            SwitchRefusal::TargetDeleted
+        ))
+    );
+}
+
+#[test]
+fn an_imported_once_schedule_whose_time_passed_is_refused_the_switch_on() {
+    let fixture = fixture();
+    let once = Repeat::Once {
+        date: date(2026, 6, 1),
+        time: time(13, 0, 0, 0),
+    };
+    let saved = fixture
+        .service
+        .save(&Actor::Person, None, input("Once", once, true))
+        .expect("save");
+    switched_off_by_the_office(&fixture, &saved, OffReason::Imported);
+    fixture.clock.set(NOW + 2 * HOUR);
+
+    assert_eq!(
+        fixture
+            .service
+            .switch(&Actor::Person, None, saved.id, true)
+            .map(|_| ()),
+        Err(ScheduleApplicationError::SwitchRefused(
+            SwitchRefusal::OnceTimePassed
+        ))
+    );
+    let kept = fixture.service.get(saved.id).expect("get");
+    assert!(!kept.switched_on);
+    assert_eq!(kept.off_reason, Some(OffReason::Imported));
+}
+
+#[test]
+fn the_person_needs_an_edit_for_a_target_deleted_or_parent_removed_schedule() {
+    for (reason, refusal) in [
+        (OffReason::TargetDeleted, SwitchRefusal::TargetDeleted),
+        (OffReason::ParentRemoved, SwitchRefusal::ParentRemoved),
+    ] {
+        let fixture = fixture();
+        let saved = made_by_person(&fixture, "One", true);
+        switched_off_by_the_office(&fixture, &saved, reason);
+
+        assert_eq!(
+            fixture
+                .service
+                .switch(&Actor::Person, None, saved.id, true)
+                .map(|_| ()),
+            Err(ScheduleApplicationError::SwitchRefused(refusal))
+        );
+    }
 }

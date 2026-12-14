@@ -25,6 +25,7 @@ use super::hook_events::hook_changed_event;
 use super::hook_requests::{HookGateway, HookReportSink};
 use super::idle_sleep_run::IdleSleeper;
 use super::notification_requests::NotificationGateway;
+use super::office_backup_requests::OfficeBackupGateway;
 use super::process_scan::spawn_process_scan;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
@@ -521,6 +522,7 @@ impl Server {
         services.orphan_sweep.spawn(&events);
         let sleeper = idle_sleeper(services, &agents, log, &options);
         agents.connect_idle_setting(sleeper.setting());
+        services.backup.idle_time.connect(sleeper.setting());
         sleeper.spawn(stopping.clone());
         let temps = temp_gateway(services, &agents, &temp_hooks, log, &options, &stopping);
         let schedules = schedule_gateway(
@@ -552,6 +554,10 @@ impl Server {
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
             notification: notification_gateway(services),
+            office_backup: OfficeBackupGateway::new(
+                Arc::clone(&services.backup.handlers),
+                services.storage_alerts.clone(),
+            ),
             secrets,
             redactor: Arc::clone(&services.terminal.redactor),
             templates: template_gateway(services),

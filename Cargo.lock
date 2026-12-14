@@ -464,6 +464,45 @@ dependencies = [
 ]
 
 [[package]]
+name = "backup-application"
+version = "0.1.0"
+dependencies = [
+ "backup-domain",
+ "icu_normalizer",
+ "kernel",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "backup-domain"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "backup-infrastructure"
+version = "0.1.0"
+dependencies = [
+ "backup-application",
+]
+
+[[package]]
+name = "backup-presentation"
+version = "0.1.0"
+dependencies = [
+ "backup-application",
+ "backup-domain",
+ "base64 0.22.1",
+ "serde_json",
+ "wire",
+]
+
+[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3366,7 +3405,13 @@ dependencies = [
  "audit-presentation",
  "auto-launch",
  "axum",
+ "backup-application",
+ "backup-domain",
+ "backup-infrastructure",
+ "backup-presentation",
+ "base64 0.22.1",
  "board-application",
+ "board-domain",
  "board-infrastructure",
  "board-presentation",
  "console-control",

@@ -144,6 +144,24 @@ impl HoldService {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Reads the holds from the store again, so a hold that another writer
+    /// stored (an office import) refuses and shows with no restart. The rate
+    /// windows and the automatic-hold tracker stay as they are.
+    ///
+    /// The service takes its state lock before the store takes the
+    /// connection, so the caller must not hold the connection: a caller that
+    /// does would wait for the connection while this call waits for it, in
+    /// the opposite order to every other holder of the state lock.
+    ///
+    /// # Errors
+    /// `Storage` when the holds cannot be read, in which case the holds in
+    /// memory stay.
+    pub fn reload(&self) -> Result<(), HierarchyApplicationError> {
+        let mut state = self.locked();
+        state.holds = self.store.load_holds()?;
+        Ok(())
+    }
+
     #[must_use]
     pub fn list(&self) -> HoldsView {
         HoldsView::from_holds(&self.locked().holds)

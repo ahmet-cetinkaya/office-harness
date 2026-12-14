@@ -22,7 +22,6 @@ use hierarchy_application::common::ports::{
 use hierarchy_application::{
     CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler, TreeQuery,
 };
-use hierarchy_infrastructure::persistence::migrations::{LEDGER_TABLE, SCRIPTS};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::persistence::repositories::hold_repository::HoldRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
@@ -30,9 +29,7 @@ use hierarchy_presentation::{HierarchyHandlers, HierarchyUseCases};
 use kernel::AgentId;
 
 use super::directive_delivery::spawn_directive_delivery;
-use super::{
-    AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices, run_migrations,
-};
+use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
 use crate::bridges::{
     AgentCreatorBridge, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
     DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
@@ -105,7 +102,7 @@ fn team_creation(
         .with_creator(Arc::clone(creator))
 }
 
-/// Runs the hierarchy migrations and builds its services. The subtree ports
+/// Builds its services. The subtree ports
 /// call the agent module's own stop and delete use cases, so a subtree stop
 /// or delete behaves exactly like the single-agent one (FR-006, FR-007). The
 /// directive use case writes through the terminal runtime and journals into
@@ -115,7 +112,7 @@ fn team_creation(
 /// no longer exist (0007 D10).
 ///
 /// # Errors
-/// A migration failure, or holds that cannot be read.
+/// Holds that cannot be read.
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -131,7 +128,7 @@ pub fn build_hierarchy_services(
     notifications: &NotificationBridge,
     needs_you: &NeedsYouBridge,
 ) -> Result<HierarchyServices, StartupError> {
-    let repository = open_repository(connection, log)?;
+    let repository = open_repository(connection, log);
     let store: Arc<dyn HierarchyStore> = Arc::clone(&repository) as Arc<dyn HierarchyStore>;
     // The agent handlers and the hierarchy handlers each hold a subtree use
     // case over the same store and the same agent ports, so both answers
@@ -295,22 +292,12 @@ fn place_change_service(
     )
 }
 
-/// Runs the hierarchy migrations and opens the repository over the shared
-/// connection, with the parentless leads of an old office repaired.
-fn open_repository(
-    connection: &SharedConnection,
-    log: &ServerLog,
-) -> Result<Arc<HierarchyRepository>, StartupError> {
-    let handle = connection.handle();
-    let mut guard = handle
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // The hierarchy ledger guards no hand-edited data, so it needs no checks.
-    run_migrations(&mut guard, LEDGER_TABLE, SCRIPTS, &[])?;
-    drop(guard);
+/// Opens the repository over the shared connection, with the parentless
+/// leads of an old office repaired. The tables exist: `migrate_all` ran.
+fn open_repository(connection: &SharedConnection, log: &ServerLog) -> Arc<HierarchyRepository> {
     let repository = HierarchyRepository::new(connection.handle(), AgentPlaces::new());
     repair_parentless_leads(&repository, log);
-    Ok(Arc::new(repository))
+    Arc::new(repository)
 }
 
 fn build_hold_service(

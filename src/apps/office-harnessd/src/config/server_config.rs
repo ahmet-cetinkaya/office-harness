@@ -111,7 +111,12 @@ impl Config {
     }
 }
 
-fn default_data_folder() -> Result<PathBuf, ConfigError> {
+/// The user's own data folder, where the server keeps the office unless
+/// `--data-folder` names another one. Public so a test can refuse to touch it.
+///
+/// # Errors
+/// `NoHomeFolder` when the OS names no home folder.
+pub fn default_data_folder() -> Result<PathBuf, ConfigError> {
     ProjectDirs::from(QUALIFIER, ORGANIZATION, APPLICATION)
         .map(|directories| directories.data_local_dir().to_path_buf())
         .ok_or(ConfigError::NoHomeFolder)

@@ -18,6 +18,9 @@ use board_infrastructure::persistence::{
     LEDGER_TABLE as BOARD_LEDGER_TABLE, SCRIPTS as BOARD_SCRIPTS,
 };
 use gethostname::gethostname;
+use hierarchy_infrastructure::persistence::migrations::{
+    LEDGER_TABLE as HIERARCHY_LEDGER_TABLE, SCRIPTS as HIERARCHY_SCRIPTS,
+};
 use kernel::{Actor, TextRedactor};
 use notification_infrastructure::persistence::{
     LEDGER_TABLE as NOTIFICATION_LEDGER_TABLE, SCRIPTS as NOTIFICATION_SCRIPTS,
@@ -35,12 +38,13 @@ use template_infrastructure::persistence::{
 
 use super::start_maintenance::clear_freed_text;
 use super::{
-    AccessServices, AgentServices, BoardServices, HierarchyServices, LoginSetup,
+    AccessServices, AgentServices, BackupServices, BoardServices, HierarchyServices, LoginSetup,
     NotificationServices, ScheduleServices, SecretServices, ServerLog, StartupError, StorageAlerts,
     TemplateServices, TerminalServices, build_access_services, build_agent_services,
-    build_board_services, build_hierarchy_services, build_notification_services,
-    build_schedule_services, build_secret_services, build_template_services,
-    build_terminal_services, open_database, refuse_memory_dumps, run_migrations,
+    build_backup_services, build_board_services, build_hierarchy_services,
+    build_notification_services, build_schedule_services, build_secret_services,
+    build_template_services, build_terminal_services, open_database, refuse_memory_dumps,
+    run_migrations,
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
@@ -68,6 +72,7 @@ pub struct Services {
     pub template: TemplateServices,
     pub schedule: ScheduleServices,
     pub board: BoardServices,
+    pub backup: BackupServices,
     pub secret: SecretServices,
     /// Writes the notification rows; the hold notifier shares it with the
     /// status stream (0007 D7).
@@ -145,11 +150,13 @@ fn cut_off_delivery(
     true
 }
 
-/// Runs each module's migrations, every module on its own ledger.
+/// Runs each module's migrations, every module on its own ledger, the
+/// hierarchy's included. The one place that knows every ledger, so a test sees
+/// the same tables as a start.
 ///
 /// # Errors
 /// The first migration that fails.
-fn migrate_modules(connection: &mut rusqlite::Connection) -> Result<(), StartupError> {
+pub fn migrate_all(connection: &mut rusqlite::Connection) -> Result<(), StartupError> {
     run_migrations(connection, LEDGER_TABLE, SCRIPTS, PRE_MIGRATION_CHECKS)?;
     run_migrations(connection, AUDIT_LEDGER_TABLE, AUDIT_SCRIPTS, &[])?;
     run_migrations(
@@ -162,6 +169,8 @@ fn migrate_modules(connection: &mut rusqlite::Connection) -> Result<(), StartupE
     run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
     run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
     run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
+    // The hierarchy ledger guards no hand-edited data, so it needs no checks.
+    run_migrations(connection, HIERARCHY_LEDGER_TABLE, HIERARCHY_SCRIPTS, &[])?;
     Ok(())
 }
 
@@ -203,7 +212,7 @@ pub fn start_with(
         ));
     }
     let mut connection = open_database(&config.database_path())?;
-    migrate_modules(&mut connection)?;
+    migrate_all(&mut connection)?;
 
     let connection = SharedConnection::new(connection);
     let agents = AgentRepository::new(connection.clone());
@@ -327,6 +336,14 @@ pub fn start_with(
         Arc::new(ProjectRepository::new(connection.clone())),
     );
     let board = build_board_services(connection.handle(), Arc::new(board_directory));
+    let backup = build_backup_services(
+        &connection,
+        Arc::clone(&hierarchy.holds),
+        Arc::clone(&template.templates),
+        agent.record_action.clone(),
+        &events,
+        &storage_alerts,
+    );
     let services = Services {
         machine,
         agents,
@@ -343,6 +360,7 @@ pub fn start_with(
         schedule,
         board,
         secret,
+        backup,
         notification_bridge,
         needs_you_bridge,
         agent_bridge_store,
