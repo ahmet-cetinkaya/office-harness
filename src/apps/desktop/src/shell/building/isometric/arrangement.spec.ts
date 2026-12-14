@@ -35,6 +35,7 @@ const SAMPLE_TEAM_COUNT = 150;
 const MAX_COLUMNS = 5;
 const MAX_DESKS = 14;
 const LEAD_SLOT = "lead:back-left";
+const LEAD_MIDDLE_SLOT = "lead:left-middle";
 const centreAtFiveColumns = slotCentreOf(WIDEST_COLUMNS);
 
 /** The seed text of the SC-002 check: the first line of research.md. */
@@ -71,6 +72,18 @@ function sampleInputs(): ArrangementInput[] {
 
 function prop(kind: RoomKind, slot: string): ArrangedProp {
   return { kind, slot };
+}
+
+/** Every slot of a floor: the lead slot, the floor slots, and the second lead slot. */
+function everySlotOf(input: ArrangementInput) {
+  const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(input);
+  return [leadSlot, ...floorSlots, leadMiddleSlot].filter(
+    (slot) => slot !== null,
+  );
+}
+
+function distinctKindsOf(arrangement: Arrangement): number {
+  return new Set(arrangement.map((entry) => entry.kind)).size;
 }
 
 describe("arrangementOf identity (0064/FR-002)", () => {
@@ -141,10 +154,7 @@ describe("arrangementOf invariants (0064/D2)", () => {
 
   test("uses each slot at most once and only slots that exist", () => {
     for (const input of inputs) {
-      const { leadSlot, floorSlots } = slotsOf(input);
-      const existing = [...floorSlots, ...(leadSlot ? [leadSlot] : [])].map(
-        (slot) => slot.name,
-      );
+      const existing = everySlotOf(input).map((slot) => slot.name);
       const used = arrangementOf(input).map((entry) => baseSlotOf(entry.slot));
       expect(new Set(used).size).toBe(used.length);
       for (const name of used) expect(existing).toContain(name);
@@ -153,8 +163,7 @@ describe("arrangementOf invariants (0064/D2)", () => {
 
   test("never puts a kind in a slot whose capacity it exceeds", () => {
     for (const input of inputs) {
-      const { leadSlot, floorSlots } = slotsOf(input);
-      const slots = [...floorSlots, ...(leadSlot ? [leadSlot] : [])];
+      const slots = everySlotOf(input);
       for (const { kind, slot } of arrangementOf(input)) {
         const home = slots.find(
           (candidate) => candidate.name === baseSlotOf(slot),
@@ -164,16 +173,18 @@ describe("arrangementOf invariants (0064/D2)", () => {
     }
   });
 
-  test("holds at least the smaller of the SC-001 minimum and what the slots allow", () => {
+  test("holds at least the smaller of the SC-001 minimum and what the slots allow, without the second lead slot (0064/D6)", () => {
     for (const input of inputs) {
       const { leadSlot, floorSlots } = slotsOf(input);
-      const slots = [...floorSlots, ...(leadSlot ? [leadSlot] : [])];
+      const slots = [leadSlot, ...floorSlots].filter((slot) => slot !== null);
       const allowed = Math.min(
         slots.length,
         new Set(slots.flatMap((slot) => slot.kinds)).size,
       );
-      const distinct = new Set(arrangementOf(input).map((entry) => entry.kind));
-      expect(distinct.size).toBeGreaterThanOrEqual(
+      const withoutMiddle = arrangementOf(input).filter(
+        (entry) => entry.slot !== LEAD_MIDDLE_SLOT,
+      );
+      expect(distinctKindsOf(withoutMiddle)).toBeGreaterThanOrEqual(
         Math.min(minimumKindsOf(input.floorKey), allowed),
       );
     }
@@ -191,14 +202,15 @@ describe("arrangementOf invariants (0064/D2)", () => {
     }
   });
 
-  test("repeats a kind only after the minimum is met, except in the lead slot", () => {
+  test("repeats a kind only after the minimum is met, except in the two lead slots", () => {
     for (const input of inputs) {
       const minimum = minimumKindsOf(input.floorKey);
       const drawn = arrangementOf(input);
       drawn.forEach((entry, index) => {
         const earlier = drawn.slice(0, index);
         const isRepeat = earlier.some((other) => other.kind === entry.kind);
-        if (!isRepeat || entry.slot === LEAD_SLOT) return;
+        const isLeadSlot = [LEAD_SLOT, LEAD_MIDDLE_SLOT].includes(entry.slot);
+        if (!isRepeat || isLeadSlot) return;
         const distinctBefore = new Set(earlier.map((other) => other.kind)).size;
         expect(distinctBefore).toBeGreaterThanOrEqual(minimum);
       });
@@ -219,11 +231,33 @@ describe("arrangementOf invariants (0064/D2)", () => {
     }
   });
 
+  test("draws the second lead slot last, with the water point, only on a team floor (0064/D6, OD-22)", () => {
+    for (const input of inputs) {
+      const drawn = arrangementOf(input);
+      const middle = drawn.filter((entry) => entry.slot === LEAD_MIDDLE_SLOT);
+      if (!input.floorKey.startsWith("team-")) {
+        expect(middle).toEqual([]);
+        continue;
+      }
+      expect(middle).toEqual([prop("water-point", LEAD_MIDDLE_SLOT)]);
+      expect(drawn.at(-1)).toEqual(prop("water-point", LEAD_MIDDLE_SLOT));
+    }
+  });
+
+  test("never puts seating in side-wall:1 (0064/OD-23)", () => {
+    for (const input of inputs) {
+      const seatings = arrangementOf(input).filter(
+        (entry) =>
+          entry.kind === "seating" && baseSlotOf(entry.slot) === "side-wall:1",
+      );
+      expect(seatings).toEqual([]);
+    }
+  });
+
   test("keeps the sub-positions of a slot further apart than its widest kind", () => {
     for (const input of inputs) {
       const centreOf = slotCentreOf(input.columns);
-      const { leadSlot, floorSlots } = slotsOf(input);
-      for (const slot of [...floorSlots, ...(leadSlot ? [leadSlot] : [])]) {
+      for (const slot of everySlotOf(input)) {
         const widest = Math.max(
           ...slot.kinds.map((kind) => ROOM_FOOTPRINTS[kind].width),
         );
@@ -243,8 +277,14 @@ describe("arrangementOf invariants (0064/D2)", () => {
   });
 
   test("lists the slots of 8 desks at 5 columns from the table of research R1", () => {
-    const { leadSlot, floorSlots } = slotsOf(TEAM_INPUT);
-    expect(leadSlot?.name).toBe(LEAD_SLOT);
+    const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(TEAM_INPUT);
+    expect(leadSlot).toEqual({ name: LEAD_SLOT, kinds: ["floor-lamp"] });
+    expect(leadMiddleSlot).toEqual({
+      name: LEAD_MIDDLE_SLOT,
+      kinds: ["water-point"],
+    });
+    expect(centreAtFiveColumns(LEAD_SLOT)).toEqual({ x: 14, z: 28 });
+    expect(centreAtFiveColumns(LEAD_MIDDLE_SLOT)).toEqual({ x: 18, z: 66 });
     expect(floorSlots.map((slot) => slot.name)).toEqual([
       "margin-end:0",
       "side-wall:0",

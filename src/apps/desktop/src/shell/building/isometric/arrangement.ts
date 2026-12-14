@@ -54,6 +54,11 @@ export interface FloorSlots {
   /** The lead room slot, drawn first; only a team floor has one. */
   leadSlot: Slot | null;
   floorSlots: readonly Slot[];
+  /**
+   * The second lead room slot, drawn last and never counted toward the SC-001
+   * minimum, so the minimum holds where its prop is left out (0064/D6).
+   */
+  leadMiddleSlot: Slot | null;
 }
 
 /** SC-001 minimum of distinct new kinds on a floor, the lead room lamp included. */
@@ -78,11 +83,25 @@ const LANE_OFFSETS: Record<string, number> = {
 const DEEP_ROW_ZONE = [140, 228, 316, 404] as const;
 const LAST_ROW_ZONE = [472] as const;
 const CELL_ZONE = [308, 396] as const;
-const LEAD_CENTRE: SlotCentre = { x: 19, z: 28 };
+/** The lead room slots of research R5, from the inner face of its left wall and the back wall. */
+const LEAD_CENTRE: SlotCentre = { x: 14, z: 28 };
+const LEAD_MIDDLE_CENTRE: SlotCentre = { x: 18, z: 66 };
 const CEO_LEFT_CENTRE: SlotCentre = { x: 2, z: 100 };
 const CEO_RIGHT_CENTRE: SlotCentre = { x: COLUMN_WIDTH * 2.625, z: 100 };
 
 const LEAD_SLOT_NAME = "lead:back-left";
+const LEAD_MIDDLE_SLOT: Slot = {
+  name: "lead:left-middle",
+  // A lamp here would stand in front of the lamp of the first slot and hide it (OD-22).
+  kinds: ["water-point"],
+};
+/**
+ * Slots whose capacity leaves out a kind that fits but would not show: the
+ * seating of `side-wall:1` hides behind a plant of the 0051 set (OD-23).
+ */
+const KINDS_OF_SLOT: Readonly<Record<string, readonly RoomKind[]>> = {
+  "side-wall:1": PLACEABLE_ROOM_KINDS.filter((kind) => kind !== "seating"),
+};
 const LANE_FAMILIES = ["margin-end", "side-wall"] as const;
 const FIRST_ROW_NAME = "0";
 const LAST_ROW_NAME = "1";
@@ -107,7 +126,7 @@ export function minimumKindsOf(floorKey: string): number {
 }
 
 function slotOf(name: string): Slot {
-  return { name, kinds: PLACEABLE_ROOM_KINDS };
+  return { name, kinds: KINDS_OF_SLOT[name] ?? PLACEABLE_ROOM_KINDS };
 }
 
 function laneSlotsOf(rows: number): Slot[] {
@@ -134,18 +153,24 @@ function cellSlotsOf(columns: number, deskCount: number): Slot[] {
 /** The slots that exist for a floor: they depend only on its type, columns, and desks. */
 export function slotsOf(input: ArrangementInput): FloorSlots {
   const type = floorTypeOf(input.floorKey);
-  if (type === "ceo") return { leadSlot: null, floorSlots: CEO_SLOTS };
+  if (type === "ceo") {
+    return { leadSlot: null, floorSlots: CEO_SLOTS, leadMiddleSlot: null };
+  }
   const columns = Math.max(1, input.columns);
   const rows = Math.max(1, Math.ceil(input.deskCount / columns));
   const floorSlots = [
     ...laneSlotsOf(rows),
     ...cellSlotsOf(columns, input.deskCount),
   ];
-  const leadSlot =
-    type === "team"
-      ? { name: LEAD_SLOT_NAME, kinds: ["floor-lamp" as const] }
-      : null;
-  return { leadSlot, floorSlots };
+  const isTeam = type === "team";
+  const leadSlot = isTeam
+    ? { name: LEAD_SLOT_NAME, kinds: ["floor-lamp" as const] }
+    : null;
+  return {
+    leadSlot,
+    floorSlots,
+    leadMiddleSlot: isTeam ? LEAD_MIDDLE_SLOT : null,
+  };
 }
 
 /** The sub-position centres of a slot (without the `/<index>` suffix). */
@@ -162,6 +187,7 @@ function positionsOf(columns: number, baseName: string): SlotCentre[] {
     return CELL_ZONE.map((z) => ({ x, z }));
   }
   if (baseName === LEAD_SLOT_NAME) return [LEAD_CENTRE];
+  if (baseName === LEAD_MIDDLE_SLOT.name) return [LEAD_MIDDLE_CENTRE];
   if (baseName === CEO_SLOTS[0].name) return [CEO_LEFT_CENTRE];
   if (baseName === CEO_SLOTS[1].name) return [CEO_RIGHT_CENTRE];
   throw new Error(`Unknown prop slot: ${baseName}`);
@@ -243,12 +269,15 @@ export function arrangementOf(input: ArrangementInput): Arrangement {
     columns,
     props: [],
   };
-  const { leadSlot, floorSlots } = slotsOf(input);
+  const { leadSlot, floorSlots, leadMiddleSlot } = slotsOf(input);
   if (leadSlot !== null) placeKind(draft, leadSlot, leadSlot.kinds[0]);
   const minimum = minimumKindsOf(floorKey);
   const freeSlots = fillMinimum(draft, floorSlots, minimum);
   if (distinctKindCount(draft.props) >= minimum) {
     repeatKinds(draft, freeSlots);
+  }
+  if (leadMiddleSlot !== null) {
+    placeKind(draft, leadMiddleSlot, leadMiddleSlot.kinds[0]);
   }
   return draft.props;
 }
