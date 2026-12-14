@@ -14,426 +14,24 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use agent_domain::enums::AgentStatus;
-use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
-use hierarchy_application::commands::send_directive::{
-    Origin, QueuedTask, Sender, WaitingDirective,
-};
-use hierarchy_application::common::interfaces::HierarchyStore;
-use hierarchy_application::common::ports::{ScheduledOutcome, ScheduledOutcomes};
-use hierarchy_domain::{EntryId, HoldScope, Role};
-use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
-use hierarchy_infrastructure::services::agent_places::AgentPlaces;
-use kernel::{AgentId, ScheduleId, Timestamp};
-use office_harnessd::bootstrap::{self, Services, StorageAlert};
+use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
+use hierarchy_application::common::ports::ScheduledOutcome;
+use hierarchy_domain::HoldScope;
+use kernel::{AgentId, ScheduleId};
+use office_harnessd::bootstrap::{self};
 use office_harnessd::bridges::take_recorded_events;
-use office_harnessd::config::Config;
 use office_harnessd::server::{Server, ServerOptions};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{SaveLimits, ScheduleStore};
-use schedule_application::common::models::{
-    NewRun, RunId, RunOutcome, RunResult, RunVia, ScheduleRun,
+use schedule_application::common::models::{NewRun, RunId, RunOutcome, RunResult, ScheduleRun};
+use schedule_domain::{LastTemp, Schedule, ScheduleCap, ScheduleChange, Target, TempTemplate};
+use support::agent_named;
+use support::kept_lab::{
+    CUT_OFF_REASON, CUT_OFF_TEXT, LOST_REASON, Lab, QUEUE_LIMIT, Restarted, any_says,
+    assert_nothing, entry,
 };
-use schedule_application::services::RunBook;
-use schedule_domain::{
-    Actor as ScheduleMaker, Changer, FIRST_VERSION, LastTemp, Repeat, Schedule, ScheduleCap,
-    ScheduleChange, Target, TempTemplate,
-};
-use support::{agent_named, config_in};
-use tempfile::TempDir;
-use tokio::sync::broadcast::{Receiver, error::TryRecvError};
-
-const NOW_MILLIS: i64 = 1_700_000_000_000;
-const FAR_FUTURE_MILLIS: i64 = 4_000_000_000_000;
-const LOST_REASON: &str = "the entry could not be read at the server start";
-const CUT_OFF_REASON: &str = "the background server ended during typing";
-const CUT_OFF_TEXT: &str = "cut off: the background server ended during typing";
-const DEAD_BODY: &str = "this is not json";
-const SCHEDULE_CAP: i64 = 50;
-const QUEUE_LIMIT: usize = 20;
-
-/// The office folder of one test, seeded before a start and read after it.
-struct Lab {
-    _folder: TempDir,
-    config: Config,
-}
-
-impl Lab {
-    fn new() -> Self {
-        let folder = tempfile::tempdir().expect("folder");
-        let config = config_in(&folder);
-        Self {
-            _folder: folder,
-            config,
-        }
-    }
-
-    /// Starts the services once, with a lead over a member whose status is
-    /// `interrupted`, as the stop of a server leaves them.
-    fn seed(&self) -> Seed {
-        let log = bootstrap::open_log(&self.config).expect("log");
-        let services = bootstrap::start(&self.config, &log).expect("start");
-        let lead = agent_named(services.machine.id, "Lead");
-        let member = agent_named(services.machine.id, "Member");
-        let other = agent_named(services.machine.id, "Other");
-        for agent in [&lead, &member, &other] {
-            services.agents.insert(agent).expect("agent");
-        }
-        let seed = Seed {
-            services,
-            config: self.config.clone(),
-            lead: lead.id,
-            member: member.id,
-            other: other.id,
-        };
-        seed.place(seed.lead, Role::Ceo, None);
-        seed.place(seed.member, Role::Lead, Some(seed.lead));
-        seed.place(seed.other, Role::Lead, Some(seed.lead));
-        seed.interrupt(seed.member);
-        seed
-    }
-
-    /// Starts the server again on the folder, as a restart of the process
-    /// does, and keeps what the test listens to from before the bind.
-    async fn restart(&self) -> Restarted {
-        let log = bootstrap::open_log(&self.config).expect("log");
-        let services = bootstrap::start(&self.config, &log).expect("restart");
-        let events = services.events.subscribe();
-        let alerts = services.storage_alerts.subscribe();
-        drop(take_recorded_events());
-        let server = Box::pin(Server::bind(
-            &self.config,
-            &services,
-            &log,
-            ServerOptions::default(),
-        ))
-        .await
-        .expect("bind");
-        Restarted {
-            services,
-            events,
-            alerts,
-            _server: server,
-        }
-    }
-
-    fn database(&self) -> Connection {
-        Connection::open(self.config.database_path()).expect("database")
-    }
-
-    fn records(&self, target: Option<AgentId>, action: &str) -> Vec<Record> {
-        self.database()
-            .prepare(
-                "SELECT actor, result, detail FROM audit_actions \
-                 WHERE target_agent_id IS ?1 AND action = ?2 ORDER BY id",
-            )
-            .expect("prepare")
-            .query_map(
-                params![target.map(|agent| agent.to_string()), action],
-                |row| {
-                    Ok(Record {
-                        actor: row.get(0)?,
-                        result: row.get(1)?,
-                        detail: row.get(2)?,
-                    })
-                },
-            )
-            .expect("query")
-            .collect::<Result<_, _>>()
-            .expect("rows")
-    }
-
-    fn run_result(&self, run: RunId) -> (String, Option<String>) {
-        self.database()
-            .query_row(
-                "SELECT result, reason FROM schedule_runs WHERE id = ?1",
-                [run.0],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .expect("run row")
-    }
-
-    fn notifications(&self) -> Vec<(String, Option<String>, Option<String>)> {
-        self.database()
-            .prepare(
-                "SELECT event, detail, agent_id FROM notification_notifications ORDER BY created_at",
-            )
-            .expect("prepare")
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .expect("query")
-            .collect::<Result<_, _>>()
-            .expect("rows")
-    }
-
-    fn kept_row_count(&self) -> i64 {
-        self.database()
-            .query_row("SELECT COUNT(*) FROM hierarchy_kept_entries", [], |row| {
-                row.get(0)
-            })
-            .expect("count")
-    }
-
-    fn kept_since_of_all_rows(&self) -> Vec<Option<i64>> {
-        self.database()
-            .prepare("SELECT kept_since FROM hierarchy_kept_entries ORDER BY seq")
-            .expect("prepare")
-            .query_map([], |row| row.get(0))
-            .expect("query")
-            .collect::<Result<_, _>>()
-            .expect("rows")
-    }
-
-    fn delivery_end(&self, delivery_id: &str) -> Option<String> {
-        self.database()
-            .query_row(
-                "SELECT end_reason FROM agent_task_deliveries WHERE id = ?1",
-                [delivery_id],
-                |row| row.get(0),
-            )
-            .expect("delivery row")
-    }
-}
-
-#[derive(Debug)]
-struct Record {
-    actor: String,
-    result: String,
-    detail: Option<String>,
-}
-
-/// The services of the first start, which only seed the folder.
-struct Seed {
-    services: Services,
-    config: Config,
-    lead: AgentId,
-    member: AgentId,
-    other: AgentId,
-}
-
-impl Seed {
-    fn place(&self, agent: AgentId, role: Role, parent: Option<AgentId>) {
-        let connection = Connection::open(self.config.database_path()).expect("database");
-        let store: Arc<dyn HierarchyStore> = Arc::new(HierarchyRepository::new(
-            agent_infrastructure::persistence::SharedConnection::new(connection).handle(),
-            AgentPlaces::new(),
-        ));
-        PlaceAgentHandler::new(store)
-            .handle(PlaceAgentRequest {
-                agent_id: agent,
-                role,
-                parent_agent_id: parent,
-                team_id: None,
-            })
-            .expect("placement");
-    }
-
-    fn interrupt(&self, agent: AgentId) {
-        self.services
-            .agents
-            .update_status(agent, AgentStatus::Interrupted)
-            .expect("status");
-    }
-
-    /// A schedule whose next run is far away, so no run starts in a test.
-    fn schedule(&self, name: &str, target: Target) -> Schedule {
-        let schedule = Schedule {
-            id: ScheduleId::generate(),
-            name: name.to_owned(),
-            text: "ship the report".to_owned(),
-            target,
-            repeat: Repeat::EveryHours { hours: 3 },
-            switched_on: true,
-            anchor: Timestamp::from_unix_millis(NOW_MILLIS),
-            next_due: Some(Timestamp::from_unix_millis(FAR_FUTURE_MILLIS)),
-            last_handled_due: None,
-            last_missed: None,
-            off_reason: None,
-            notified_since_success: false,
-            last_temp: None,
-            maker: ScheduleMaker::Person,
-            last_changer: Changer::Person,
-            version: FIRST_VERSION,
-        };
-        self.services
-            .schedule
-            .store
-            .save(&schedule, ScheduleCap::new(SCHEDULE_CAP).expect("cap"))
-            .expect("schedule");
-        schedule
-    }
-
-    fn run_of(&self, schedule: &Schedule, result: Option<RunResult>) -> RunId {
-        self.services
-            .schedule
-            .store
-            .record_run(&NewRun {
-                schedule_id: schedule.id,
-                due: Timestamp::from_unix_millis(NOW_MILLIS),
-                started: Timestamp::from_unix_millis(NOW_MILLIS),
-                via: RunVia::Due,
-                outcome: result.map(|result| RunOutcome {
-                    result,
-                    reason: None,
-                    queue_entry: None,
-                }),
-            })
-            .expect("run")
-    }
-
-    fn waiting_run(&self, schedule: &Schedule) -> RunId {
-        self.run_of(schedule, Some(RunResult::Waiting))
-    }
-
-    /// Keeps an entry as the queue does at its accept; with `typed`, as it
-    /// stands once its typing began.
-    fn keep(&self, entry: &WaitingDirective, typed: bool) {
-        let store = &self.services.hierarchy.kept_store;
-        store.insert(entry).expect("insert");
-        if typed {
-            store.mark_typing(entry.entry_id, true).expect("mark");
-        }
-    }
-
-    fn keep_directive(&self, text: &str) -> WaitingDirective {
-        let entry = entry(
-            Sender::Agent(self.lead),
-            self.member,
-            text,
-            Origin::Directive,
-        );
-        self.keep(&entry, false);
-        entry
-    }
-
-    /// A task directive with its open delivery, as the accept leaves it.
-    fn task_entry(&self, text: &str) -> (WaitingDirective, String) {
-        let registry = &self.services.hierarchy.task_registry;
-        let task = registry.register("T-1", "fix login").expect("task");
-        let delivery_id = registry
-            .accepted(&task.task_id, self.lead, self.member)
-            .expect("delivery");
-        let entry = entry(
-            Sender::Agent(self.lead),
-            self.member,
-            text,
-            Origin::TaskDirective(QueuedTask {
-                task_id: task.task_id,
-                name: task.name,
-                delivery_id: delivery_id.clone(),
-            }),
-        );
-        (entry, delivery_id)
-    }
-
-    /// Damages the body of a stored row, so it cannot be read but its
-    /// columns still name its target, run, and delivery.
-    fn damage(&self, entry: &WaitingDirective) {
-        self.connection()
-            .execute(
-                "UPDATE hierarchy_kept_entries SET body = ?2 WHERE entry_id = ?1",
-                params![entry.entry_id.as_uuid_text(), DEAD_BODY],
-            )
-            .expect("damage");
-    }
-
-    fn connection(&self) -> Connection {
-        Connection::open(self.config.database_path()).expect("database")
-    }
-}
-
-/// The services after the restart, with the listeners that were set before
-/// the bind.
-struct Restarted {
-    services: Services,
-    events: Receiver<Arc<str>>,
-    alerts: Receiver<StorageAlert>,
-    _server: Server,
-}
-
-impl Restarted {
-    fn waiting_texts(&self, target: AgentId) -> Vec<String> {
-        self.services
-            .hierarchy
-            .send_directive
-            .waiting_list(target)
-            .expect("list")
-            .entries
-            .into_iter()
-            .map(|entry| entry.text)
-            .collect()
-    }
-
-    fn waiting_count(&self, target: AgentId) -> usize {
-        self.services.hierarchy.send_directive.waiting_count(target)
-    }
-
-    /// The `action.recorded` events that reached the hub during the bind.
-    fn recorded_events(&mut self) -> usize {
-        let mut count = 0;
-        loop {
-            match self.events.try_recv() {
-                Ok(event) if event.contains("action.recorded") => count += 1,
-                Ok(_) | Err(TryRecvError::Lagged(_)) => {}
-                Err(TryRecvError::Empty | TryRecvError::Closed) => return count,
-            }
-        }
-    }
-
-    fn alert_messages(&mut self) -> Vec<String> {
-        let mut messages = Vec::new();
-        while let Ok(alert) = self.alerts.try_recv() {
-            messages.push(alert.message);
-        }
-        messages
-    }
-
-    /// The queue's word to the schedule module, as the delivery thread
-    /// sends it once the entry is typed.
-    fn settled(&self, run: RunId, outcome: ScheduledOutcome) -> bool {
-        self.services
-            .hierarchy
-            .scheduled_outcomes
-            .settled(run.0, outcome)
-    }
-
-    fn skip_reason(&self, schedule: &Schedule) -> Option<&'static str> {
-        RunBook::new(Arc::clone(&self.services.schedule.store))
-            .skip_reason(schedule.id)
-            .expect("skip reason")
-    }
-}
-
-fn entry(sender: Sender, target: AgentId, text: &str, origin: Origin) -> WaitingDirective {
-    WaitingDirective {
-        entry_id: EntryId::generate(),
-        version: 1,
-        sender,
-        sender_name: String::new(),
-        target,
-        text: text.to_owned(),
-        counted: Duration::ZERO,
-        count_from: None,
-        kept_since: None,
-        accepted_wall: Timestamp::from_unix_millis(NOW_MILLIS),
-        origin,
-        from_temp: false,
-        typing_begun: false,
-    }
-}
-
-/// Whether any record of `records` has `needle` in its failure or detail.
-fn any_says(records: &[Record], needle: &str) -> bool {
-    records.iter().any(|record| {
-        record.result.contains(needle)
-            || record
-                .detail
-                .as_deref()
-                .is_some_and(|detail| detail.contains(needle))
-    })
-}
 
 fn scheduled_entry(schedule: &Schedule, run: RunId, target: AgentId) -> WaitingDirective {
     entry(
@@ -445,11 +43,6 @@ fn scheduled_entry(schedule: &Schedule, run: RunId, target: AgentId) -> WaitingD
             objective: matches!(schedule.target, Target::NewTemp(_)),
         },
     )
-}
-
-/// Fails with what was found when `found` is not empty.
-fn assert_nothing<T: std::fmt::Debug>(found: &[T]) {
-    assert!(found.is_empty(), "{found:?}");
 }
 
 fn task_cut_off_records(lab: &Lab, agent: AgentId) -> usize {
@@ -838,6 +431,9 @@ async fn a_kept_temp_objective_writes_its_submitted_record_at_the_temp_not_the_p
     let seed = lab.seed();
     let temp = agent_named(seed.services.machine.id, "Nightly temp");
     seed.services.agents.insert(&temp).expect("temp");
+    // As the stop left it; a temp that does not keep its entries would have
+    // them drained by the delivery thread before the test reads them.
+    seed.interrupt(temp.id);
     let template = TempTemplate {
         parent: seed.member,
         cli_command: "claude".to_owned(),
@@ -874,7 +470,7 @@ async fn a_kept_temp_objective_writes_its_submitted_record_at_the_temp_not_the_p
         .into_iter()
         .filter(|record| record.actor.contains(&schedule.id.to_string()))
         .collect();
-    assert_eq!(at_temp.len(), 1);
+    assert_eq!(at_temp.len(), 1, "{at_temp:?}");
     assert!(
         lab.records(Some(member), "directive").is_empty(),
         "nothing lands at the parent"
@@ -1261,4 +857,102 @@ async fn when_the_clear_fails_too_an_alert_is_raised_and_a_later_start_counts_th
     assert_eq!(lab.kept_row_count(), 1);
     let notifications = lab.notifications();
     assert_eq!(notifications.len(), 2, "{notifications:?}");
+}
+
+// A row whose id is no entry id is removed by its id text, so it is counted
+// lost once and its text leaves the table.
+#[tokio::test]
+async fn a_row_whose_entry_id_does_not_parse_is_counted_lost_once() {
+    let lab = Lab::new();
+    let seed = lab.seed();
+    let broken = seed.keep_directive("broken id");
+    seed.damage(&broken);
+    seed.connection()
+        .execute(
+            "UPDATE hierarchy_kept_entries SET entry_id = 'not an id' WHERE entry_id = ?1",
+            [broken.entry_id.as_uuid_text()],
+        )
+        .expect("id");
+    let member = seed.member;
+    drop(seed);
+
+    drop(lab.restart().await);
+
+    assert_eq!(lab.kept_row_count(), 0);
+    assert_eq!(lab.records(Some(member), "entries_lost").len(), 1);
+    assert_eq!(lab.notifications().len(), 1);
+
+    drop(lab.restart().await);
+
+    assert_eq!(lab.records(Some(member), "entries_lost").len(), 1);
+    assert_eq!(lab.notifications().len(), 1);
+}
+
+// 0063/D3: a failed removal writes nothing for its rows, and the next start
+// that can remove them records each once.
+#[tokio::test]
+async fn a_failed_removal_at_the_start_writes_nothing_and_the_next_start_records_each_once() {
+    let lab = Lab::new();
+    let seed = lab.seed();
+    let moved = entry(
+        Sender::Agent(seed.other),
+        seed.member,
+        "from a moved sender",
+        Origin::Directive,
+    );
+    seed.keep(&moved, false);
+    let half_typed = entry(
+        Sender::Agent(seed.lead),
+        seed.member,
+        "half typed",
+        Origin::Directive,
+    );
+    seed.keep(&half_typed, true);
+    let connection = seed.connection();
+    connection
+        .execute_batch(
+            "CREATE TRIGGER keep_rows BEFORE DELETE ON hierarchy_kept_entries \
+             BEGIN SELECT RAISE(ABORT, 'delete refused'); END",
+        )
+        .expect("trigger");
+    let (member, other) = (seed.member, seed.other);
+    drop(connection);
+    drop(seed);
+
+    let mut failed = lab.restart().await;
+
+    let alerts = failed.alert_messages();
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    assert_eq!(lab.kept_row_count(), 2, "the rows stay");
+    assert_eq!(failed.waiting_count(member), 0, "none is restored");
+    assert!(!any_says(
+        &lab.records(Some(member), "directive"),
+        "withdrawn before typing:"
+    ));
+    assert!(!any_says(
+        &lab.records(Some(member), "directive"),
+        CUT_OFF_TEXT
+    ));
+    drop(failed);
+    lab.database()
+        .execute_batch("DROP TRIGGER keep_rows")
+        .expect("drop trigger");
+
+    drop(lab.restart().await);
+
+    assert_eq!(lab.kept_row_count(), 0);
+    let at_member = lab.records(Some(member), "directive");
+    let cut_off = at_member
+        .iter()
+        .filter(|record| record.result.contains(CUT_OFF_TEXT))
+        .count();
+    let withdrawn = at_member
+        .iter()
+        .filter(|record| record.result.contains("withdrawn before typing:"))
+        .count();
+    assert_eq!((cut_off, withdrawn), (1, 1));
+    assert!(any_says(
+        &lab.records(Some(other), "directive"),
+        "withdrawn before typing:"
+    ));
 }

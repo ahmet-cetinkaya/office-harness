@@ -2,6 +2,7 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
+use std::fs;
 use std::path::PathBuf;
 
 use agent_domain::value_objects::SettingKey;
@@ -135,6 +136,79 @@ pub async fn serve_again_with(
         server: Some(server),
         _folder: folder,
     })
+}
+
+/// The data of a live office at one instant, as a kill of the server process
+/// leaves it: every committed row, and no step of a stop. A kill cannot be
+/// made inside the test process, and a server that is only dropped would go
+/// on typing and writing rows in the shared file, so the test copies the
+/// database through SQLite (one consistent read) and starts the next server
+/// on the copy without the process identities of the live agents. What the
+/// live office does after the copy reaches the old folder alone.
+pub struct CrashImage {
+    pub config: Config,
+    _folder: TempDir,
+}
+
+impl CrashImage {
+    pub fn of(live: &RunningOffice) -> Self {
+        let folder = tempfile::tempdir().expect("image folder");
+        let config = Config {
+            data_folder: folder.path().join("office"),
+        };
+        fs::create_dir_all(&config.data_folder).expect("image data folder");
+        let source =
+            rusqlite::Connection::open(live.config.database_path()).expect("live database");
+        source
+            .busy_timeout(IMAGE_BUSY_TIMEOUT)
+            .expect("busy timeout");
+        source
+            .execute(
+                "VACUUM INTO ?1",
+                [config.database_path().to_str().expect("utf-8 path")],
+            )
+            .expect("copy of the database");
+        // The process identities in the copy are the live office's own
+        // agents; the leftover sweep of the image server would end them.
+        rusqlite::Connection::open(config.database_path())
+            .expect("image database")
+            .execute("DELETE FROM agent_session_processes", [])
+            .expect("forget the live processes");
+        Self {
+            config,
+            _folder: folder,
+        }
+    }
+
+    /// Starts a server on the image.
+    pub async fn serve(self, login: LoginSetup, options: ServerOptions) -> ServingOffice {
+        let Self {
+            config,
+            _folder: folder,
+        } = self;
+        let log = bootstrap::open_log(&config).expect("log");
+        let services = bootstrap::start_with(&config, &log, login).expect("restart");
+        let server = Box::pin(Server::bind(&config, &services, &log, options))
+            .await
+            .expect("bind");
+        serve_bound(RunningOffice {
+            port: server.port(),
+            config,
+            services,
+            log,
+            server: Some(server),
+            _folder: folder,
+        })
+    }
+}
+
+const IMAGE_BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Ends the server the way the stop path of the process does: the agents are
+/// interrupted, so every entry stays kept, and the server stops.
+pub async fn stop_normally(serving: ServingOffice) -> RunningOffice {
+    bootstrap::interrupt_running_agents(&serving.office.services, &serving.office.log).await;
+    serving.stop().await
 }
 
 impl RunningOffice {

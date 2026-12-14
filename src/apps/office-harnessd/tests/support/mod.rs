@@ -7,6 +7,7 @@ pub mod fake_cli;
 pub mod git_repo;
 pub mod guard;
 pub mod hook_client;
+pub mod kept_lab;
 pub mod office_client;
 pub mod running_office;
 pub mod scratch_office;
