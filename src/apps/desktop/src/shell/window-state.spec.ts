@@ -176,6 +176,12 @@ describe("window state and the last view", () => {
     terminal_open: true,
     view: "organization" as const,
     agent_tab: "files" as const,
+    office_style: "flat" as const,
+    scene_check: {
+      result: "unavailable" as const,
+      reason: "too_slow" as const,
+      app_version: "1.0.0",
+    },
   };
 
   test("a stored view restores the view, the tab, and the agent", () => {
@@ -208,6 +214,26 @@ describe("window state and the last view", () => {
     },
   );
 
+  test("a stored view restores the office style and the check result (0051)", () => {
+    const state = restoreWindowState(stored, PROJECTS, AGENTS);
+    expect(state.officeStyle).toBe("flat");
+    expect(state.sceneCheck).toEqual(stored.scene_check);
+    expect(toLastView(state, null).office_style).toBe("flat");
+    expect(toLastView(state, null).scene_check).toEqual(stored.scene_check);
+  });
+
+  test("a later write of another field keeps the style and the check result", () => {
+    const later = showAgentTab(
+      openView(restoreWindowState(stored, PROJECTS, AGENTS), "tasks"),
+      "details",
+    );
+    expect(toLastView(later, null)).toMatchObject({
+      agent_tab: "details",
+      office_style: "flat",
+      scene_check: stored.scene_check,
+    });
+  });
+
   test("a deleted agent and a deleted project restore no selection", () => {
     const state = restoreWindowState(
       { ...stored, project: "p-gone", agent: "agent-gone" },
@@ -228,6 +254,8 @@ describe("window state and the last view", () => {
       terminal_open: false,
       view: "organization",
       agent_tab: "details",
+      office_style: "isometric",
+      scene_check: null,
     });
   });
 

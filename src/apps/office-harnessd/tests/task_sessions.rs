@@ -24,6 +24,7 @@ use hierarchy_application::common::interfaces::HierarchyStore;
 use hierarchy_domain::Role;
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
+use office_harnessd::bootstrap;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::fake_cli::{CliShape, FakeClis};
@@ -1343,7 +1344,30 @@ impl TaskOffice {
     }
 }
 
+impl TaskOffice {
+    /// Stops the server through the stop path of the process, which keeps
+    /// the waiting entries (0063/D8), and keeps the data folder.
+    async fn stop_normally_for_restart(self) -> StoppedTaskOffice {
+        let running = &self.office.serving.office;
+        bootstrap::interrupt_running_agents(&running.services, &running.log).await;
+        Box::pin(self.stop_for_restart()).await
+    }
+}
+
 impl StoppedTaskOffice {
+    /// The kept rows, and how many of them have their typing begun.
+    fn kept_rows(&self) -> (i64, i64) {
+        let connection =
+            rusqlite::Connection::open(self.stopped.config.database_path()).expect("database");
+        connection
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(typing_begun), 0) FROM hierarchy_kept_entries",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("kept rows")
+    }
+
     /// Leaves the deliveries open, as a crash before the submit would.
     fn reopen_deliveries(&self) {
         let connection =
@@ -1471,5 +1495,70 @@ async fn a_restart_after_a_cut_off_delivery_lists_its_task_session_and_records_t
     for entry in lead_entries.iter().chain(&member_entries) {
         assert!(detail_of(entry).contains("T-1"), "{entry}");
     }
+    Box::pin(office.stop()).await;
+}
+
+const NORMAL_STOPS_DURING_A_TASK_STEP: usize = 5;
+
+/// 0063 SC-006 and D8 step 3: a normal stop between the open step and the
+/// submit of a task directive keeps the entry untyped; after the restart the
+/// first step opens a task session again, not the abandoned one, and the task
+/// is submitted once.
+#[tokio::test]
+async fn five_normal_stops_during_a_task_step_keep_the_directive_and_submit_it_once() {
+    for round in 0..NORMAL_STOPS_DURING_A_TASK_STEP {
+        Box::pin(a_normal_stop_during_a_task_step_keeps_the_directive(round)).await;
+    }
+}
+
+async fn a_normal_stop_during_a_task_step_keeps_the_directive(round: usize) {
+    let mut office =
+        TaskOffice::open_with_quiet_period(CliShape::Claude, None, SLOW_QUIET_PERIOD_MS).await;
+    office.person_types().await;
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+    wait_for("the task run to be ready", || {
+        let runs = office.runs();
+        runs.get(1)
+            .is_some_and(|run| run.typed.is_some())
+            .then_some(())
+    })
+    .await;
+    let abandoned = office.runs()[1]
+        .argument_after("--session-id")
+        .expect("the task session id")
+        .to_owned();
+
+    let stopped = Box::pin(office.stop_normally_for_restart()).await;
+    assert_eq!(stopped.kept_rows(), (1, 0), "round {round}");
+    let mut office = Box::pin(stopped.start_again()).await;
+    office.start_agents_again().await;
+
+    let submitted = wait_for("the task to be submitted", || {
+        office
+            .runs()
+            .iter()
+            .rposition(|run| run.typed().contains(TASK_TEXT))
+    })
+    .await;
+    tokio::time::sleep(NOTHING_MORE_WAIT).await;
+    let runs = office.runs();
+    let submits: usize = runs
+        .iter()
+        .map(|run| run.typed().matches(TASK_TEXT).count())
+        .sum();
+    assert_eq!(submits, 1, "round {round}: {runs:?}");
+    assert!(submitted >= 2, "round {round}: {runs:?}");
+    let task_run = &runs[submitted];
+    assert_ne!(
+        task_run.argument_after("--session-id"),
+        Some(abandoned.as_str()),
+        "round {round}: {runs:?}"
+    );
+    assert!(
+        !task_run.has_arguments(&continue_arguments(CliShape::Claude, &abandoned)),
+        "round {round}: {runs:?}"
+    );
     Box::pin(office.stop()).await;
 }

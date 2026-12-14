@@ -32,6 +32,8 @@ function harness() {
     terminal_open: false,
     view: "office",
     agent_tab: "terminal",
+    office_style: "isometric",
+    scene_check: null,
     ...overrides,
   });
   return { writer, recorded, view, advance: (ms: number) => (clock += ms) };

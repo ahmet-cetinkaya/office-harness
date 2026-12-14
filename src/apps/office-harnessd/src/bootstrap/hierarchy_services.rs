@@ -18,24 +18,23 @@ use hierarchy_application::common::interfaces::{
 };
 use hierarchy_application::common::ports::{
     AgentCreator, ArchiveAgents, ArchiveJournal, ArchivePorts, DirectiveJournal, DirectiveTarget,
-    HoldClock, HoldJournal, HoldNotifier, PlaceChangePorts, RateLimitSource, ReportJournal,
-    SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, WorktreeReport,
+    HoldClock, HoldJournal, HoldNotifier, KeptEntryStore, KeptStoreAlerts, PlaceChangePorts,
+    RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover,
+    SubtreeWorktrees, TaskRegistry, WorktreeReport,
 };
 use hierarchy_application::{
     ArchiveService, ArchivingList, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService,
     RenameTeamHandler, RestoreService, TreeQuery,
 };
-use hierarchy_infrastructure::persistence::migrations::{LEDGER_TABLE, SCRIPTS};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::persistence::repositories::hold_repository::HoldRepository;
+use hierarchy_infrastructure::persistence::repositories::kept_entry_repository::KeptEntryRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use hierarchy_presentation::{HierarchyHandlers, HierarchyUseCases};
 use kernel::AgentId;
 
 use super::directive_delivery::spawn_directive_delivery;
-use super::{
-    AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices, run_migrations,
-};
+use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
 use crate::bridges::{
     AgentCreatorBridge, ArchiveAgentsBridge, ArchiveJournalBridge, DirectiveJournalBridge,
     DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge, HoldJournalBridge,
@@ -43,9 +42,9 @@ use crate::bridges::{
     PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge, ScheduleLabels,
     ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
     TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
-    TempAgentsBridge,
+    TempAgentsBridge, TempObjectiveBridge, spawn_waiting_list_watch,
 };
-use crate::server::EventHub;
+use crate::server::{EventHub, ResumeGuard};
 
 /// The hierarchy services: the store, the use cases, and the handlers.
 pub struct HierarchyServices {
@@ -80,6 +79,15 @@ pub struct HierarchyServices {
     /// The hook checks of task session names (0052 D11); the hook status
     /// bridge hands them the prompt reports.
     pub task_name_checks: TaskNameChecks,
+    /// The agents that a bulk resume still checks; the target bridge and the
+    /// resume run share it (0063/D4).
+    pub resume_guard: ResumeGuard,
+    /// The table of kept waiting entries, which the start step reads before
+    /// any delivery (0063/D9).
+    pub kept_store: Arc<dyn KeptEntryStore>,
+    /// The task deliveries, which the start step settles for the kept and
+    /// the lost task directives (0063/D9).
+    pub task_registry: Arc<dyn TaskRegistry>,
 }
 
 /// One target bridge for directives and reports: both read whether the
@@ -89,6 +97,7 @@ fn directive_targets(
     agents: &Arc<dyn AgentStore>,
     agent: &AgentServices,
     terminal: &TerminalServices,
+    resume_guard: &ResumeGuard,
 ) -> Arc<dyn DirectiveTarget> {
     Arc::new(
         DirectiveTargetBridge::new(
@@ -97,7 +106,8 @@ fn directive_targets(
             terminal.person_input.clone(),
         )
         .with_sleeping(agent.sleep_gate.sleeping())
-        .with_hook_sessions(terminal.hook_sessions.clone()),
+        .with_hook_sessions(terminal.hook_sessions.clone())
+        .with_resume_guard(resume_guard.clone()),
     )
 }
 
@@ -113,7 +123,7 @@ fn team_creation(
         .with_archive(Arc::clone(archive))
 }
 
-/// Runs the hierarchy migrations and builds its services. The subtree ports
+/// Builds its services. The subtree ports
 /// call the agent module's own stop and delete use cases, so a subtree stop
 /// or delete behaves exactly like the single-agent one (FR-006, FR-007). The
 /// directive use case writes through the terminal runtime and journals into
@@ -123,7 +133,7 @@ fn team_creation(
 /// no longer exist (0007 D10).
 ///
 /// # Errors
-/// A migration failure, or holds that cannot be read.
+/// Holds that cannot be read.
 #[allow(
     clippy::too_many_arguments,
     clippy::too_many_lines,
@@ -139,7 +149,7 @@ pub fn build_hierarchy_services(
     notifications: &NotificationBridge,
     needs_you: &NeedsYouBridge,
 ) -> Result<HierarchyServices, StartupError> {
-    let repository = open_repository(connection, log)?;
+    let repository = open_repository(connection, log);
     let store: Arc<dyn HierarchyStore> = Arc::clone(&repository) as Arc<dyn HierarchyStore>;
     // The agent handlers and the hierarchy handlers each hold a subtree use
     // case over the same store and the same agent ports, so both answers
@@ -205,7 +215,8 @@ pub fn build_hierarchy_services(
         DirectiveJournalBridge::new(agent.journal.clone(), alerts.clone())
             .with_schedule_labels(schedule_labels.clone()),
     );
-    let targets = directive_targets(&agents, agent, terminal);
+    let resume_guard = ResumeGuard::default();
+    let targets = directive_targets(&agents, agent, terminal, &resume_guard);
     let task_stores = TaskSessionStores {
         agents: Arc::clone(&agents),
         sessions: Arc::clone(&agent.sessions),
@@ -216,6 +227,13 @@ pub fn build_hierarchy_services(
         alerts: alerts.clone(),
     };
     let task_name_checks = TaskNameChecks::new(task_stores.clone());
+    let kept_store: Arc<dyn KeptEntryStore> =
+        Arc::new(KeptEntryRepository::new(connection.handle()));
+    let task_registry: Arc<dyn TaskRegistry> = Arc::new(TaskRegistryBridge::new(
+        Arc::clone(&agent.tasks),
+        Arc::new(SystemClock),
+        alerts.clone(),
+    ));
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -232,16 +250,19 @@ pub fn build_hierarchy_services(
                 Arc::clone(&agent.task_order),
             )),
             clock: Arc::new(SteadyClock::default()),
+            kept_store: Arc::clone(&kept_store),
+            kept_alerts: Arc::new(KeptStoreAlertsBridge(alerts.clone())),
         })
         .with_hold_guard(Arc::clone(&holds))
         .with_archiving(archiving.clone())
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
-        .with_task_registry(Arc::new(TaskRegistryBridge::new(
-            Arc::clone(&agent.tasks),
-            Arc::new(SystemClock),
+        .with_temp_objectives(Arc::new(TempObjectiveBridge::new(
+            Arc::clone(&agents),
+            events.clone(),
             alerts.clone(),
         )))
+        .with_task_registry(Arc::clone(&task_registry))
         .with_task_opener(Arc::new(TaskSessionOpenerBridge::new(
             agent.start_task_session.clone(),
             task_stores,
@@ -254,7 +275,8 @@ pub fn build_hierarchy_services(
             },
         ))),
     );
-    spawn_directive_delivery(&send_directive, events.clone());
+    spawn_directive_delivery(&send_directive, events.clone(), log.clone());
+    spawn_waiting_list_watch(&send_directive, events.clone());
     let send_report = Arc::new(
         SendReportHandler::new(ReportPorts {
             store: Arc::clone(&store),
@@ -278,6 +300,9 @@ pub fn build_hierarchy_services(
         schedule_labels,
         scheduled_outcomes,
         task_name_checks,
+        resume_guard,
+        kept_store,
+        task_registry,
     })
 }
 
@@ -367,22 +392,12 @@ fn restore_service(
     )
 }
 
-/// Runs the hierarchy migrations and opens the repository over the shared
-/// connection, with the parentless leads of an old office repaired.
-fn open_repository(
-    connection: &SharedConnection,
-    log: &ServerLog,
-) -> Result<Arc<HierarchyRepository>, StartupError> {
-    let handle = connection.handle();
-    let mut guard = handle
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // The hierarchy ledger guards no hand-edited data, so it needs no checks.
-    run_migrations(&mut guard, LEDGER_TABLE, SCRIPTS, &[])?;
-    drop(guard);
+/// Opens the repository over the shared connection, with the parentless
+/// leads of an old office repaired. The tables exist: `migrate_all` ran.
+fn open_repository(connection: &SharedConnection, log: &ServerLog) -> Arc<HierarchyRepository> {
     let repository = HierarchyRepository::new(connection.handle(), AgentPlaces::new());
     repair_parentless_leads(&repository, log);
-    Ok(Arc::new(repository))
+    Arc::new(repository)
 }
 
 fn build_hold_service(
@@ -446,6 +461,16 @@ fn prune_holds(holds: &HoldService, agents: &dyn AgentStore, log: &ServerLog) {
     };
     if let Err(error) = holds.prune(&existing) {
         log.error(&format!("the stale holds were not pruned: {error}"));
+    }
+}
+
+/// Raises a storage alert for a failed write of a kept waiting entry
+/// (0063/D3); the store message goes to the log and the alert only.
+struct KeptStoreAlertsBridge(StorageAlerts);
+
+impl KeptStoreAlerts for KeptStoreAlertsBridge {
+    fn store_failed(&self, message: &str) {
+        self.0.report_disk_failure(message);
     }
 }
 

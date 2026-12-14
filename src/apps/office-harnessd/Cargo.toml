@@ -14,11 +14,16 @@ agent-application = { path = "../../modules/agent/application" }
 agent-domain = { path = "../../modules/agent/domain" }
 agent-infrastructure = { path = "../../modules/agent/infrastructure" }
 agent-presentation = { path = "../../modules/agent/presentation" }
+backup-application = { path = "../../modules/backup/application" }
+backup-domain = { path = "../../modules/backup/domain" }
+backup-infrastructure = { path = "../../modules/backup/infrastructure" }
+backup-presentation = { path = "../../modules/backup/presentation" }
 hierarchy-application = { path = "../../modules/hierarchy/application" }
 hierarchy-domain = { path = "../../modules/hierarchy/domain" }
 hierarchy-infrastructure = { path = "../../modules/hierarchy/infrastructure" }
 hierarchy-presentation = { path = "../../modules/hierarchy/presentation" }
 board-application = { path = "../../modules/board/application" }
+board-domain = { path = "../../modules/board/domain" }
 board-infrastructure = { path = "../../modules/board/infrastructure" }
 board-presentation = { path = "../../modules/board/presentation" }
 audit-application = { path = "../../modules/audit/application" }
@@ -72,8 +77,14 @@ wire = { path = "../../shared/wire" }
 nix = { workspace = true, features = ["resource", "process"] }
 
 [dev-dependencies]
+base64.workspace = true
 tempfile.workspace = true
 tower.workspace = true
+
+# Crash and pause hooks for the backup tests (0061 SC-006). Never on by
+# default and never in a release build.
+[features]
+backup-failpoints = ["rusqlite/hooks"]
 
 [lints]
 workspace = true

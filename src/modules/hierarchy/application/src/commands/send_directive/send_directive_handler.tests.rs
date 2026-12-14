@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::atomic::{AtomicI64, Ordering as AtomicOrdering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering as AtomicOrdering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use super::*;
 use hierarchy_domain::{Role, TreeRow};
@@ -10,10 +11,26 @@ use kernel::{Actor, ScheduleId, Timestamp};
 use crate::commands::send_directive::{QUEUE_LIMIT, SETTLE_AFTER_TYPING, WAIT_LIMIT};
 
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
-use crate::common::ports::DirectiveReceipt;
+use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore, KeptCall};
+use crate::common::ports::{DirectiveReceipt, KeptChange, PersonChange, WaitCause};
 
 #[path = "send_directive_task.tests.rs"]
 mod task_directives;
+
+#[path = "send_directive_withdraw.tests.rs"]
+mod withdraw_by_person;
+
+#[path = "send_directive_edit.tests.rs"]
+mod edit_by_person;
+
+#[path = "send_directive_kept.tests.rs"]
+mod kept_entries;
+
+#[path = "send_directive_kept_delivery.tests.rs"]
+mod kept_delivery;
+
+#[path = "send_directive_kept_start.tests.rs"]
+mod kept_start;
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -103,6 +120,11 @@ struct ToggledTargets {
     readiness: Mutex<Readiness>,
     asleep: Mutex<Option<AgentId>>,
     temps: Vec<AgentId>,
+    /// What `keeps_entries` answers, for every agent.
+    keeps: Mutex<Result<bool, String>>,
+    /// What `runs` answers; `None` answers as `is_running` does.
+    runs: Mutex<Option<bool>>,
+    deleted: AtomicBool,
 }
 
 impl ToggledTargets {
@@ -121,6 +143,9 @@ impl ToggledTargets {
             readiness: Mutex::new(Readiness::Ready),
             asleep: Mutex::new(None),
             temps: Vec::new(),
+            keeps: Mutex::new(Ok(false)),
+            runs: Mutex::new(None),
+            deleted: AtomicBool::new(false),
         }
     }
 
@@ -136,6 +161,9 @@ impl ToggledTargets {
             readiness: Mutex::new(Readiness::Ready),
             asleep: Mutex::new(None),
             temps: Vec::new(),
+            keeps: Mutex::new(Ok(false)),
+            runs: Mutex::new(None),
+            deleted: AtomicBool::new(false),
         }
     }
 }
@@ -153,6 +181,19 @@ impl DirectiveTarget for ToggledTargets {
         self.temps.contains(&agent_id)
     }
 
+    fn is_deleted(&self, _agent_id: AgentId) -> bool {
+        self.deleted.load(AtomicOrdering::SeqCst)
+    }
+
+    fn keeps_entries(&self, _agent_id: AgentId) -> Result<bool, String> {
+        locked(&self.keeps).clone()
+    }
+
+    fn runs(&self, agent_id: AgentId) -> Result<bool, String> {
+        let answer = *locked(&self.runs);
+        answer.map_or_else(|| self.is_running(agent_id), Ok)
+    }
+
     fn name_of(&self, agent_id: AgentId) -> Option<String> {
         self.names
             .iter()
@@ -160,8 +201,8 @@ impl DirectiveTarget for ToggledTargets {
             .map(|(_, name)| (*name).to_owned())
     }
 
-    fn readiness(&self, _agent_id: AgentId) -> Result<Readiness, String> {
-        Ok(*locked(&self.readiness))
+    fn wait_cause(&self, _agent_id: AgentId, _for_task: bool) -> Result<WaitCause, String> {
+        Ok(WaitCause::standing_for(*locked(&self.readiness)))
     }
 }
 
@@ -221,6 +262,10 @@ impl ManualClock {
     }
 }
 
+/// How far the wall time of `ManualClock` runs ahead of its steady time, so a
+/// test sees which of the two an entry kept.
+const WALL_AHEAD_MILLIS: i64 = 5_000;
+
 impl DirectiveClock for ManualClock {
     fn steady_now(&self) -> Timestamp {
         let hook = locked(&self.on_next_read).take();
@@ -228,6 +273,10 @@ impl DirectiveClock for ManualClock {
             hook();
         }
         Timestamp::from_unix_millis(self.millis.load(AtomicOrdering::SeqCst))
+    }
+
+    fn wall_now(&self) -> Timestamp {
+        Timestamp::from_unix_millis(self.millis.load(AtomicOrdering::SeqCst) + WALL_AHEAD_MILLIS)
     }
 }
 
@@ -237,6 +286,12 @@ struct RecordingJournal {
     attempts: Mutex<Vec<Journaled>>,
     objectives: Mutex<Vec<(Actor, AgentId)>>,
     scheduled: Mutex<Vec<ScheduledRecord>>,
+    by_person: Mutex<Vec<(WaitingDirective, PersonChange)>>,
+    kept: Mutex<Vec<(WaitingDirective, KeptChange)>>,
+    /// How long `record` takes, to hold an outcome record open.
+    record_hold: Mutex<Duration>,
+    /// Set while `record` holds, so a test starts a stop meanwhile.
+    is_recording: AtomicBool,
 }
 
 /// One scheduled directive's record: schedule, target, text, failure.
@@ -254,10 +309,23 @@ impl RecordingJournal {
     fn objectives(&self) -> Vec<(Actor, AgentId)> {
         locked(&self.objectives).clone()
     }
+
+    fn by_person(&self) -> Vec<(WaitingDirective, PersonChange)> {
+        locked(&self.by_person).clone()
+    }
+
+    fn kept(&self) -> Vec<(WaitingDirective, KeptChange)> {
+        locked(&self.kept).clone()
+    }
 }
 
 impl DirectiveJournal for RecordingJournal {
     fn record(&self, sender: AgentId, target: AgentId, text: &str, failure: Option<&str>) {
+        let hold = *locked(&self.record_hold);
+        if !hold.is_zero() {
+            self.is_recording.store(true, AtomicOrdering::SeqCst);
+            std::thread::sleep(hold);
+        }
         locked(&self.attempts).push(Journaled {
             sender,
             target,
@@ -272,6 +340,14 @@ impl DirectiveJournal for RecordingJournal {
 
     fn record_scheduled(&self, schedule: ScheduleId, target: AgentId, text: &str, failure: &str) {
         locked(&self.scheduled).push((schedule, target, text.to_owned(), failure.to_owned()));
+    }
+
+    fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange) {
+        locked(&self.by_person).push((entry.clone(), change));
+    }
+
+    fn record_kept(&self, entry: &WaitingDirective, change: KeptChange) {
+        locked(&self.kept).push((entry.clone(), change));
     }
 }
 
@@ -295,6 +371,31 @@ impl DirectiveReceipt for RecordingReceipt {
             text: text.to_owned(),
         });
     }
+}
+
+/// Keeps every outcome that the queue settled, and answers whether it
+/// stored the run's result: yes, unless told it does not.
+#[derive(Default)]
+struct RecordingOutcomes {
+    settled: Mutex<Vec<(i64, ScheduledOutcome)>>,
+    stores_nothing: AtomicBool,
+}
+
+impl RecordingOutcomes {
+    fn stores_nothing(&self) {
+        self.stores_nothing.store(true, AtomicOrdering::SeqCst);
+    }
+}
+
+impl ScheduledOutcomes for RecordingOutcomes {
+    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) -> bool {
+        locked(&self.settled).push((run_id, outcome));
+        !self.stores_nothing.load(AtomicOrdering::SeqCst)
+    }
+}
+
+fn outcomes_of(outcomes: &RecordingOutcomes) -> Vec<(i64, ScheduledOutcome)> {
+    locked(&outcomes.settled).clone()
 }
 
 /// ceo > lead > member, the smallest tree where a member is a descendant of
@@ -339,6 +440,8 @@ struct Harness {
     journal: Arc<RecordingJournal>,
     receipt: Arc<RecordingReceipt>,
     clock: Arc<ManualClock>,
+    kept_store: Arc<FakeKeptStore>,
+    kept_alerts: Arc<FakeKeptAlerts>,
 }
 
 impl Harness {
@@ -381,6 +484,8 @@ fn harness_for(family: &Family, targets: ToggledTargets, writer: RecordingWriter
     let journal = Arc::new(RecordingJournal::default());
     let receipt = Arc::new(RecordingReceipt::default());
     let clock = Arc::new(ManualClock::new());
+    let kept_store = Arc::new(FakeKeptStore::default());
+    let kept_alerts = Arc::new(FakeKeptAlerts::default());
     let handler = SendDirectiveHandler::new(DirectivePorts {
         store: store.clone(),
         targets: targets.clone(),
@@ -388,6 +493,8 @@ fn harness_for(family: &Family, targets: ToggledTargets, writer: RecordingWriter
         journal: journal.clone(),
         receipt: receipt.clone(),
         clock: clock.clone(),
+        kept_store: kept_store.clone(),
+        kept_alerts: kept_alerts.clone(),
     });
     Harness {
         handler,
@@ -397,6 +504,8 @@ fn harness_for(family: &Family, targets: ToggledTargets, writer: RecordingWriter
         journal,
         receipt,
         clock,
+        kept_store,
+        kept_alerts,
     }
 }
 
@@ -996,30 +1105,52 @@ fn a_waiting_directive_whose_text_does_not_show_is_recorded_unsubmitted() {
 }
 
 #[test]
-fn a_server_stop_withdraws_every_waiting_directive() {
+fn a_server_stop_keeps_every_waiting_directive_and_records_nothing() {
     let family = family();
     let harness = ready_harness(&family);
     harness.set_readiness(Readiness::Busy);
     send(&harness, &family, "first");
     send(&harness, &family, "second");
 
-    harness.handler.withdraw_all("the office server stopped");
+    let problems = harness.handler.stop_for_server_end(Duration::ZERO);
 
-    assert_eq!(
-        harness.failures(),
-        [
-            "withdrawn before typing: the office server stopped",
-            "withdrawn before typing: the office server stopped",
-        ]
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(harness.handler.waiting_count(family.member), 2);
+    let emptied = harness.failures();
+    assert!(emptied.is_empty(), "{emptied:?}");
+    assert!(
+        !harness
+            .kept_store
+            .calls()
+            .iter()
+            .any(|call| matches!(call, KeptCall::Remove(_) | KeptCall::RemoveAll(_)))
     );
-    assert!(!harness.handler.wait_for_waiting(std::time::Duration::ZERO));
+}
+
+#[test]
+fn a_stop_while_the_head_waits_for_the_delivery_conditions_types_nothing_and_keeps_it() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+
+    harness.handler.stop_for_server_end(Duration::ZERO);
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert!(harness.writer.lines().is_empty());
+    let entries = harness.handler.queue.entries(family.member);
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].typing_begun);
+    let emptied = harness.failures();
+    assert!(emptied.is_empty(), "{emptied:?}");
 }
 
 #[test]
 fn a_directive_sent_after_a_server_stop_is_refused_and_recorded() {
     let family = family();
     let harness = ready_harness(&family);
-    harness.handler.withdraw_all("the office server stopped");
+    harness.handler.stop_for_server_end(Duration::ZERO);
 
     let error = harness
         .handler
@@ -1035,30 +1166,104 @@ fn a_directive_sent_after_a_server_stop_is_refused_and_recorded() {
     assert!(!harness.handler.wait_for_waiting(std::time::Duration::ZERO));
 }
 
+/// Holds the record of an outcome, so a stop that begins meanwhile has to wait
+/// for it.
+const RECORD_HOLD: Duration = Duration::from_millis(400);
+
 #[test]
-fn a_head_claimed_before_a_server_stop_is_not_typed() {
+fn a_stop_during_a_typing_waits_for_its_record_and_the_row_removal() {
+    let family = family();
+    let harness = ready_harness(&family);
+    *locked(&harness.writer.delivery) = Delivery::Unsubmitted;
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "please deploy");
+    harness.set_readiness(Readiness::Ready);
+    // After the accept, whose record is not held.
+    *locked(&harness.journal.record_hold) = RECORD_HOLD;
+    let entry_id = harness.handler.queue.entries(family.member)[0].entry_id;
+
+    let started = std::time::Instant::now();
+    let problems = std::thread::scope(|scope| {
+        scope.spawn(|| harness.handler.deliver_waiting());
+        while !harness.journal.is_recording.load(AtomicOrdering::SeqCst) {
+            std::thread::yield_now();
+        }
+        harness.handler.stop_for_server_end(Duration::from_secs(30))
+    });
+
+    assert!(problems.is_empty(), "{problems:?}");
+    // The wait ended at the hold of the record, not at the cap.
+    assert!(started.elapsed() < Duration::from_secs(10));
+    assert_eq!(harness.failures(), [UNSUBMITTED]);
+    // The row went before the stop's own checkpoint, so no cut off follows.
+    let calls = harness.kept_store.calls();
+    assert_eq!(
+        calls[calls.len() - 2..],
+        [KeptCall::Remove(entry_id), KeptCall::CheckpointLog]
+    );
+    let emptied = harness.handler.queue.entries(family.member);
+    assert!(emptied.is_empty(), "{emptied:?}");
+}
+
+#[test]
+fn a_stop_at_the_cap_reports_it_and_goes_on_with_the_typed_entry_still_marked() {
     let family = family();
     let harness = ready_harness(&family);
     harness.set_readiness(Readiness::Busy);
     send(&harness, &family, "please deploy");
-    // The delivery thread claims the head, and the stop withdraws it before
-    // the thread types it.
     let head = harness
         .handler
         .queue
         .claim_head(family.member, harness.clock.steady_now())
         .head
         .expect("the head is claimed");
-    harness.handler.withdraw_all("the office server stopped");
+    assert!(harness.handler.queue.take_head(&head));
 
-    harness.handler.deliver_head(&head);
+    let problems = harness
+        .handler
+        .stop_for_server_end(Duration::from_millis(20));
 
-    assert!(harness.writer.lines().is_empty());
-    assert!(harness.receipt.received().is_empty());
     assert_eq!(
-        harness.failures(),
-        ["withdrawn before typing: the office server stopped"]
+        problems,
+        ["a delivery did not end within 0 seconds of the stop"]
     );
+    let entries = harness.handler.queue.entries(family.member);
+    assert!(entries[0].typing_begun);
+}
+
+#[test]
+fn a_stop_saves_the_exact_counts_and_checkpoints_the_log() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    harness.clock.advance(Duration::from_secs(90));
+
+    harness.handler.stop_for_server_end(Duration::ZERO);
+
+    let entry_id = harness.handler.queue.entries(family.member)[0].entry_id;
+    let calls = harness.kept_store.calls();
+    assert!(
+        calls.contains(&KeptCall::SaveCounts(vec![(
+            entry_id,
+            Duration::from_secs(90)
+        )])),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn a_stop_reports_a_count_save_that_failed() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    harness.kept_store.fail_on("save_counts");
+
+    let problems = harness.handler.stop_for_server_end(Duration::ZERO);
+
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].contains("not saved"), "{problems:?}");
 }
 
 const TEMP_REASON: &str = "idle for 30 minutes";
@@ -1079,7 +1284,210 @@ fn parent_report(family: &Family) -> ParentReport {
         parent: family.lead,
         line: "[report from Member: done] built".to_owned(),
         record_text: "done: built".to_owned(),
+        kind: ReportKind::Done,
     }
+}
+
+fn named_harness(family: &Family) -> Harness {
+    harness_for(
+        family,
+        ToggledTargets::with_names(vec![(family.lead, "Lead"), (family.member, "Member")]),
+        RecordingWriter::new(None),
+    )
+}
+
+#[test]
+fn every_push_gets_a_new_id_version_1_the_wall_time_and_the_sender_name() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+
+    send(&harness, &family, "same text");
+    send(&harness, &family, "same text");
+
+    let entries = harness.handler.queue.entries(family.member);
+    assert_eq!(entries.len(), 2);
+    assert_ne!(entries[0].entry_id, entries[1].entry_id);
+    for entry in &entries {
+        assert_eq!(entry.version, 1);
+        assert_eq!(entry.sender_name, "Lead");
+        assert!(!entry.typing_begun);
+        assert_eq!(entry.accepted_wall, harness.clock.wall_now());
+        assert_eq!(entry.counted, Duration::ZERO);
+        assert_eq!(entry.count_from, Some(harness.clock.steady_now()));
+        assert_eq!(entry.kept_since, None);
+    }
+    assert_ne!(Some(entries[0].accepted_wall), entries[0].count_from);
+}
+
+#[test]
+fn a_report_lists_its_kind_its_own_words_and_the_name_of_its_sender() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+
+    harness
+        .handler
+        .send_report(&parent_report(&family), &family.rows)
+        .expect("queued");
+
+    let entries = harness.handler.queue.entries(family.lead);
+    assert!(matches!(
+        entries[0].origin,
+        Origin::Report {
+            kind: ReportKind::Done,
+            ..
+        }
+    ));
+    assert_eq!(entries[0].origin.report_words(), Some("built"));
+    assert_eq!(entries[0].sender_name, "Member");
+}
+
+#[test]
+fn a_replaced_report_has_a_new_id_at_the_same_place() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    harness
+        .handler
+        .send_report(&parent_report(&family), &family.rows)
+        .expect("first");
+    let first = harness.handler.queue.entries(family.lead);
+
+    let second = harness
+        .handler
+        .send_report(&parent_report(&family), &family.rows)
+        .expect("replaces the first");
+
+    let entries = harness.handler.queue.entries(family.lead);
+    assert_eq!(second, DirectiveOutcome::Waiting { position: 1 });
+    assert_eq!(entries.len(), 1);
+    assert_ne!(entries[0].entry_id, first[0].entry_id);
+    assert_eq!(entries[0].version, 1);
+}
+
+#[test]
+fn the_end_notice_of_a_temp_lists_the_temp_as_its_sender() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+
+    assert!(
+        harness
+            .handler
+            .push_end_notice(family.member, family.lead, "[temp ended: Member]")
+    );
+
+    let entries = harness.handler.queue.entries(family.lead);
+    assert_eq!(entries[0].sender_name, "Member");
+}
+
+/// Claims the head of `target` as a delivery round does, and hands back what
+/// the round now owns.
+fn claimed_head(harness: &Harness, target: AgentId) -> WaitingDirective {
+    harness
+        .handler
+        .queue
+        .claim_head(target, harness.clock.steady_now())
+        .head
+        .expect("the head is claimed")
+}
+
+/// Replaces the claimed entry in its queue with the same entry at the next
+/// version, as an edit between the claim and the take does.
+fn edit_after_claim(harness: &Harness, claimed: &WaitingDirective) {
+    harness.handler.queue.drain(claimed.target);
+    let mut edited = claimed.clone();
+    edited.text = "edited text".to_owned();
+    edited.version += 1;
+    harness.handler.queue.push(edited);
+}
+
+#[test]
+fn a_head_edited_after_the_claim_is_not_typed_and_the_next_round_types_the_new_text() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "old text");
+    harness.set_readiness(Readiness::Ready);
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+    edit_after_claim(&harness, &claimed);
+
+    harness.handler.deliver_head(&claimed);
+
+    assert_eq!(harness.texts_written(), Vec::<String>::new());
+    assert_eq!(harness.handler.queue.entries(family.member).len(), 1);
+    harness.deliver_all();
+    assert_eq!(harness.texts_written(), ["edited text"]);
+}
+
+#[test]
+fn a_typed_directive_is_listed_as_being_typed_until_its_outcome_is_settled() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "typed text");
+    harness.set_readiness(Readiness::Ready);
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+    assert!(harness.handler.queue.take_head(&claimed));
+    harness
+        .handler
+        .queue
+        .finish(family.member, harness.clock.steady_now());
+    assert_eq!(harness.handler.queue.entries(family.member).len(), 1);
+
+    harness
+        .handler
+        .settle_typed(&claimed, Ok(Delivery::Submitted));
+
+    let entries = harness.handler.queue.entries(family.member);
+    assert!(entries.is_empty(), "{entries:?}");
+}
+
+#[test]
+fn every_path_of_a_delivery_ends_the_being_typed_state() {
+    let family = family();
+    let harness = named_harness(&family);
+    let delivers_leaving_nothing = || {
+        harness.set_readiness(Readiness::Busy);
+        send(&harness, &family, "text");
+        harness.set_readiness(Readiness::Ready);
+        harness.deliver_all();
+        let entries = harness.handler.queue.entries(family.member);
+        assert!(entries.is_empty(), "{entries:?}");
+    };
+
+    delivers_leaving_nothing();
+    *locked(&harness.writer.delivery) = Delivery::Unsubmitted;
+    delivers_leaving_nothing();
+    *locked(&harness.writer.failing) = Some(family.member);
+    delivers_leaving_nothing();
+}
+
+#[test]
+fn withdraw_head_never_shows_the_entry_as_being_typed() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "withdrawn");
+    harness.set_readiness(Readiness::Ready);
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+
+    harness
+        .handler
+        .withdraw_head(&claimed, "the office stopped it");
+
+    let entries = harness.handler.queue.entries(family.member);
+    assert!(entries.is_empty(), "{entries:?}");
+    let targets = harness.handler.queue.targets();
+    assert!(targets.is_empty(), "{targets:?}");
+    assert_eq!(
+        harness.failures(),
+        ["withdrawn before typing: the office stopped it"]
+    );
 }
 
 fn remove_member(harness: &Harness, family: &Family) {
@@ -1121,6 +1529,25 @@ fn an_objective_waits_for_its_own_temp_and_is_recorded_once_with_the_creator() {
 }
 
 #[test]
+fn an_objective_lists_the_creator_as_its_sender_and_not_the_temp() {
+    let family = family();
+    let harness = temp_harness(&family, true);
+    let queued_by = |creator: Actor| {
+        harness
+            .handler
+            .queue_objective(family.member, "build it", creator)
+            .expect("queued");
+        let entries = harness.handler.queue.entries(family.member);
+        harness.handler.queue.drain(family.member);
+        entries[0].sender_name.clone()
+    };
+
+    assert_eq!(queued_by(Actor::Agent(family.lead)), "Lead");
+    assert_eq!(queued_by(Actor::User), "");
+    assert_eq!(queued_by(Actor::Office), "");
+}
+
+#[test]
 fn an_objective_is_refused_when_its_text_breaks_the_directive_rules() {
     let family = family();
     let harness = temp_harness(&family, true);
@@ -1147,7 +1574,8 @@ fn a_waiting_report_of_a_removed_temp_stays_and_is_typed_as_a_report() {
     assert_eq!(
         waiting[0].origin,
         Origin::Report {
-            text: "done: built".to_owned()
+            text: "done: built".to_owned(),
+            kind: ReportKind::Done,
         }
     );
     assert!(waiting[0].from_temp);
@@ -1304,9 +1732,7 @@ fn an_end_notice_is_not_queued_when_the_report_share_is_used_or_the_server_stops
             .push_end_notice(family.member, family.lead, "[ended]")
     );
 
-    harness
-        .handler
-        .withdraw_all("the office server is stopping");
+    harness.handler.stop_for_server_end(Duration::ZERO);
     assert!(
         !harness
             .handler
@@ -1393,13 +1819,13 @@ mod hold_guard {
         fn resume_held(&self, _agent: AgentId, _reason: &str) {}
     }
 
-    struct Guarded {
-        harness: Harness,
-        service: Arc<HoldService>,
+    pub(super) struct Guarded {
+        pub(super) harness: Harness,
+        pub(super) service: Arc<HoldService>,
         counting: Arc<Counting>,
     }
 
-    fn guarded(family: &Family, targets: ToggledTargets) -> Guarded {
+    pub(super) fn guarded(family: &Family, targets: ToggledTargets) -> Guarded {
         guarded_with(family, targets, RateLimits::default())
     }
 
@@ -1449,6 +1875,102 @@ mod hold_guard {
             Some("the office is on hold")
         );
         assert_eq!(guarded.counting.storage_failures.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_push_the_store_could_not_keep_gives_its_rate_slot_back() {
+        let family = family();
+        let limits = RateLimits {
+            directive: 1,
+            directive_target: 1,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        guarded.harness.kept_store.fail_on("insert");
+
+        let refused = guarded
+            .harness
+            .handler
+            .handle(family.lead, family.member, "first")
+            .expect_err("not kept");
+        assert!(matches!(refused, HierarchyApplicationError::Storage(_)));
+
+        guarded.harness.kept_store.stop_failing("insert");
+        let accepted = guarded
+            .harness
+            .handler
+            .handle(family.lead, family.member, "second")
+            .expect("the slot is free again");
+        assert_eq!(accepted, DirectiveOutcome::Waiting { position: 1 });
+    }
+
+    #[test]
+    fn a_report_the_store_could_not_keep_gives_its_rate_slot_back() {
+        let family = family();
+        let limits = RateLimits {
+            report: 1,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        guarded.harness.kept_store.fail_on("insert");
+
+        let report = ParentReport {
+            sender: family.member,
+            parent: family.lead,
+            line: "report text".to_owned(),
+            record_text: "record".to_owned(),
+            kind: ReportKind::Done,
+        };
+        let refused = guarded
+            .harness
+            .handler
+            .send_report(&report, &family.rows)
+            .expect_err("not kept");
+        assert!(matches!(refused, HierarchyApplicationError::Storage(_)));
+
+        guarded.harness.kept_store.stop_failing("insert");
+        let accepted = guarded
+            .harness
+            .handler
+            .send_report(&report, &family.rows)
+            .expect("the report slot is free again");
+        assert!(matches!(accepted, DirectiveOutcome::Waiting { .. }));
+    }
+
+    #[test]
+    fn a_scheduled_directive_the_store_could_not_keep_gives_its_rate_slot_back() {
+        let family = family();
+        let limits = RateLimits {
+            directive_target: 1,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        guarded.harness.kept_store.fail_on("insert");
+
+        let directive = ScheduledDirective {
+            schedule: ScheduleId::from_u128(1),
+            schedule_name: "schedule".to_owned(),
+            target: family.member,
+            text: "scheduled task".to_owned(),
+            run_id: 1,
+        };
+        let refused = guarded
+            .harness
+            .handler
+            .queue_scheduled(&directive)
+            .expect_err("not kept");
+        assert!(matches!(refused, HierarchyApplicationError::Storage(_)));
+
+        guarded.harness.kept_store.stop_failing("insert");
+        let accepted = guarded
+            .harness
+            .handler
+            .queue_scheduled(&directive)
+            .expect("the scheduled slot is free again");
+        assert!(matches!(accepted, DirectiveOutcome::Waiting { .. }));
     }
 
     #[test]
@@ -1629,14 +2151,13 @@ mod hold_guard {
         let rival = Arc::downgrade(&handler);
         *locked(&clock.on_next_read) = Some(Box::new(move || {
             let handler = rival.upgrade().expect("the handler lives");
-            let pushed = handler.queue.push(WaitingDirective {
-                sender: Sender::Agent(lead),
-                target: member,
-                text: "the rival".to_owned(),
-                accepted_at: Timestamp::from_unix_millis(NOW_MILLIS),
-                origin: Origin::Directive,
-                from_temp: false,
-            });
+            let pushed = handler.queue.push(WaitingDirective::for_test(
+                Sender::Agent(lead),
+                member,
+                "the rival",
+                Timestamp::from_unix_millis(NOW_MILLIS),
+                Origin::Directive,
+            ));
             assert_eq!(
                 pushed,
                 DirectivePush::Added {
@@ -1726,18 +2247,53 @@ mod hold_guard {
         assert!(guarded.harness.journal.attempts().is_empty());
     }
 
-    #[derive(Default)]
-    struct RecordingOutcomes(Mutex<Vec<(i64, ScheduledOutcome)>>);
+    #[test]
+    fn a_withdrawal_by_the_person_meets_no_hold_and_takes_no_rate_slot() {
+        let family = family();
+        let limits = RateLimits {
+            directive: 2,
+            directive_target: 2,
+            ..RateLimits::default()
+        };
+        let guarded = guarded_with(&family, ToggledTargets::all_running(), limits);
+        guarded.harness.set_readiness(Readiness::Busy);
+        let handler = &guarded.harness.handler;
+        handler
+            .handle(family.lead, family.member, "first")
+            .expect("slot 1 of 2");
+        let entry = handler.queue.entries(family.member)[0].clone();
+        guarded.service.set_hold(HoldScope::Office).expect("hold");
+        guarded
+            .service
+            .set_hold(HoldScope::Agent(family.member))
+            .expect("hold");
 
-    impl ScheduledOutcomes for RecordingOutcomes {
-        fn settled(&self, run_id: i64, outcome: ScheduledOutcome) {
-            locked(&self.0).push((run_id, outcome));
-        }
+        handler
+            .withdraw_by_person(family.member, entry.entry_id, entry.version)
+            .expect("no hold stops the person");
+
+        assert_eq!(guarded.counting.notifications.load(Ordering::SeqCst), 0);
+        guarded
+            .service
+            .release_hold(HoldScope::Office)
+            .expect("release");
+        guarded
+            .service
+            .release_hold(HoldScope::Agent(family.member))
+            .expect("release");
+        handler
+            .handle(family.lead, family.member, "second")
+            .expect("slot 2 of 2: the withdrawal took none");
+        assert!(matches!(
+            handler.handle(family.lead, family.member, "third"),
+            Err(HierarchyApplicationError::Refused(_))
+        ));
+        assert_eq!(guarded.harness.journal.by_person().len(), 1);
     }
 
     const SCHEDULE: u128 = 90;
     const RUN: i64 = 7;
-    const WITHDRAWN_BY_STOP: &str = "the office server stopped";
+    const SCHEDULE_NAME: &str = "Nightly";
 
     fn schedule() -> ScheduleId {
         ScheduleId::from_u128(SCHEDULE)
@@ -1746,6 +2302,7 @@ mod hold_guard {
     fn scheduled(family: &Family, text: &str) -> ScheduledDirective {
         ScheduledDirective {
             schedule: schedule(),
+            schedule_name: SCHEDULE_NAME.to_owned(),
             target: family.member,
             text: text.to_owned(),
             run_id: RUN,
@@ -1764,10 +2321,6 @@ mod hold_guard {
             .handler
             .with_scheduled_outcomes(outcomes.clone());
         (guarded, outcomes)
-    }
-
-    fn outcomes_of(outcomes: &RecordingOutcomes) -> Vec<(i64, ScheduledOutcome)> {
-        locked(&outcomes.0).clone()
     }
 
     #[test]
@@ -1803,7 +2356,14 @@ mod hold_guard {
         assert_eq!(outcome, DirectiveOutcome::Waiting { position: 1 });
         let waiting = waiting_of(&guarded.harness, family.member);
         assert_eq!(waiting[0].sender, Sender::Schedule(schedule()));
-        assert_eq!(waiting[0].origin, Origin::Scheduled { run_id: RUN });
+        assert_eq!(
+            waiting[0].origin,
+            Origin::Scheduled {
+                run_id: RUN,
+                objective: false
+            }
+        );
+        assert_eq!(waiting[0].sender_name, SCHEDULE_NAME);
 
         guarded.harness.set_readiness(Readiness::Ready);
         guarded.harness.deliver_all();
@@ -1857,7 +2417,7 @@ mod hold_guard {
     }
 
     #[test]
-    fn a_scheduled_directive_is_withdrawn_once_on_timeout_stop_and_server_stop() {
+    fn a_scheduled_directive_is_withdrawn_once_on_timeout_and_stop_and_a_server_stop_keeps_it() {
         let family = family();
         let (guarded, outcomes) = scheduled_guarded(&family, RateLimits::default());
         guarded.harness.set_readiness(Readiness::Busy);
@@ -1883,11 +2443,11 @@ mod hold_guard {
             .handler
             .queue_scheduled(&scheduled(&family, "stopping"))
             .expect("accepted");
-        guarded.harness.handler.withdraw_all(WITHDRAWN_BY_STOP);
+        guarded.harness.handler.stop_for_server_end(Duration::ZERO);
 
         let records = guarded.harness.journal.scheduled();
         let texts: Vec<_> = records.iter().map(|record| record.2.as_str()).collect();
-        assert_eq!(texts, ["slow", "stopped", "stopping"]);
+        assert_eq!(texts, ["slow", "stopped"]);
         assert!(records.iter().all(|record| record.0 == schedule()));
         assert_eq!(
             records[0].3,
@@ -1897,13 +2457,10 @@ mod hold_guard {
             records[1].3,
             "withdrawn before typing: Member is no longer running"
         );
-        assert_eq!(
-            records[2].3,
-            format!("withdrawn before typing: {WITHDRAWN_BY_STOP}")
-        );
+        assert_eq!(guarded.harness.handler.waiting_count(family.member), 1);
         assert!(guarded.harness.journal.attempts().is_empty());
         let settled = outcomes_of(&outcomes);
-        assert_eq!(settled.len(), 3);
+        assert_eq!(settled.len(), 2);
         assert_eq!(
             settled[0],
             (
@@ -2002,6 +2559,30 @@ mod hold_guard {
             .queue_scheduled(&scheduled(&family, "the last slot"))
             .expect("one slot is left");
         assert!(guarded.harness.journal.attempts().is_empty());
+    }
+
+    #[test]
+    fn the_objective_of_a_scheduled_temp_lists_the_schedule_as_its_sender() {
+        let family = family();
+        let (guarded, _) = scheduled_guarded(&family, RateLimits::default());
+        guarded.harness.set_readiness(Readiness::Busy);
+
+        guarded
+            .harness
+            .handler
+            .queue_scheduled_objective(&scheduled(&family, "build it"))
+            .expect("queued");
+
+        let entries = guarded.harness.handler.queue.entries(family.member);
+        assert_eq!(
+            entries[0].origin,
+            Origin::Scheduled {
+                run_id: RUN,
+                objective: true
+            }
+        );
+        assert_eq!(entries[0].sender, Sender::Schedule(schedule()));
+        assert_eq!(entries[0].sender_name, SCHEDULE_NAME);
     }
 
     #[test]

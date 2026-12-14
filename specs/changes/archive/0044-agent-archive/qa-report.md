@@ -139,6 +139,6 @@ Also fixed: L1 and L2 (the story tags of 0040/FR-001 and FR-007 are back, and 00
 ## Changes during the work
 
 - The server answers `agent.list` with the active agents and `agent.list_archived` with the archived ones. The contract had one snapshot with both lists. See Deviations in the spec.
-- A new schedule migration, number 0007, adds the off reason `agent_archived`. The agent migration is 0015, after the task sessions script 0014 of 0052.
+- A new schedule migration, number 0008 (renumbered after the import migration 0007 of 0061), adds the off reason `agent_archived`. The agent migration is 0015, after the task sessions script 0014 of 0052.
 - A permanent delete from the window that asked for it is treated as its own delete and shows no notice of another client (`agent-own-delete.spec.ts`).
 - The spec ships as the new living spec [agent-archive](../../../agent-archive/SPEC.md), because `server-and-terminal` would have passed its size limit. Its modified requirements replace their text in place in the living specs that hold them.

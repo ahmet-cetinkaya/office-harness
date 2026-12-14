@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -331,6 +331,25 @@ impl NotificationBridge {
         }
     }
 
+    /// Records that waiting entries could not be read at the server start
+    /// (0063/FR-003): one notification with no agent. `count` is `None` when
+    /// the table could not be read at all. `schedules` names the schedules
+    /// whose runs were lost; the text lists them sorted, each once.
+    pub fn entries_lost(&self, count: Option<usize>, schedules: &[String]) {
+        let created = self.create.handle(CreateNotification {
+            agent_id: None,
+            agent_name: String::new(),
+            event: NotificationEvent::WaitingEntriesLost,
+            at: self.clock.now(),
+            detail: Some(entries_lost_detail(count, schedules)),
+        });
+        match created {
+            Ok(Some(notification)) => self.hub.publish(&created_event(&notification)),
+            Ok(None) => {}
+            Err(error) => self.report_schedule_row(&error),
+        }
+    }
+
     /// Records that an agent changed the definition of `target` (0037/FR-008):
     /// the target's id and its name now, and the text of the change as the
     /// detail. It adds no Needs you item, because the change needs nothing
@@ -563,6 +582,25 @@ impl NotificationBridge {
 const DELETED_AGENT_NAME: &str = "deleted agent";
 const MILLIS_PER_MINUTE: i64 = 60_000;
 
+/// The detail of the notification of lost waiting entries (0063 contracts
+/// section 5): the count, then the lost schedule runs when there were any.
+fn entries_lost_detail(count: Option<usize>, schedules: &[String]) -> String {
+    let subject = match count {
+        None => "An unknown number of waiting entries".to_owned(),
+        Some(1) => "1 waiting entry".to_owned(),
+        Some(count) => format!("{count} waiting entries"),
+    };
+    let mut detail = format!("{subject} could not be read at the server start.");
+    let names: BTreeSet<&str> = schedules.iter().map(String::as_str).collect();
+    if !names.is_empty() {
+        let listed = names.into_iter().collect::<Vec<_>>().join(", ");
+        detail.push_str(" Lost schedule runs: ");
+        detail.push_str(&listed);
+        detail.push('.');
+    }
+    detail
+}
+
 /// The missed-runs notification of one minute, with the number of schedules
 /// that it counts.
 struct MissedNotice {
@@ -643,7 +681,8 @@ const fn attention_kind_of(event: NotificationEvent) -> Option<AttentionKind> {
         NotificationEvent::PermissionAsked => AttentionKind::PermissionAsked,
         NotificationEvent::TempEnded
         | NotificationEvent::Schedule
-        | NotificationEvent::DefinitionChanged => return None,
+        | NotificationEvent::DefinitionChanged
+        | NotificationEvent::WaitingEntriesLost => return None,
     })
 }
 

@@ -56,9 +56,6 @@ impl Agent {
         machine_id: MachineId,
         created_at: Timestamp,
     ) -> Result<Self, AgentError> {
-        if working_folder.is_none() && project_id.is_none() {
-            return Err(AgentError::NoWorkingFolderOrProject);
-        }
         if working_folder
             .as_ref()
             .is_some_and(|folder| !folder.is_absolute())
@@ -66,6 +63,35 @@ impl Agent {
             return Err(AgentError::RelativePath {
                 field: "working folder",
             });
+        }
+        Self::stored(
+            id,
+            name,
+            command,
+            working_folder,
+            project_id,
+            machine_id,
+            created_at,
+        )
+    }
+
+    /// An agent as the office stored it. Its working folder is not judged
+    /// again: an import may bring a folder of another system (0061), which the
+    /// agent cannot start in until the person edits it.
+    ///
+    /// # Errors
+    /// `NoWorkingFolderOrProject` when the agent has neither.
+    pub fn stored(
+        id: AgentId,
+        name: DisplayName,
+        command: AgentCommand,
+        working_folder: Option<PathBuf>,
+        project_id: Option<ProjectId>,
+        machine_id: MachineId,
+        created_at: Timestamp,
+    ) -> Result<Self, AgentError> {
+        if working_folder.is_none() && project_id.is_none() {
+            return Err(AgentError::NoWorkingFolderOrProject);
         }
         Ok(Self {
             id,

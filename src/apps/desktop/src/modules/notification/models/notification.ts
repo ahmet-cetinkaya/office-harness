@@ -37,6 +37,9 @@ const EVENT_TEMP_ENDED = "temp_ended";
 export const EVENT_SCHEDULE = "schedule";
 /** An agent changed the definition of another agent (0037, FR-008). */
 const EVENT_DEFINITION_CHANGED = "definition_changed";
+/** Waiting entries that could not be read at the server start (0063, FR-003). */
+const EVENT_WAITING_ENTRIES_LOST = "waiting_entries_lost";
+const WAITING_ENTRIES_LOST_TITLE = "Waiting entries lost at the start";
 /** An agent's leftover process that the sweep could not end (0017, FR-006). */
 export const EVENT_LEFTOVER_KEPT = "leftover_kept";
 /**
@@ -84,7 +87,9 @@ export function eventText(event: string, detail: string | null = null): string {
     const base = "had its definition changed";
     return detail === null ? base : `${base}: ${detail}`;
   }
-  if (event === EVENT_SCHEDULE) return detail ?? "";
+  if (event === EVENT_SCHEDULE || event === EVENT_WAITING_ENTRIES_LOST) {
+    return detail ?? "";
+  }
   if (event === EVENT_WAITING_FOR_INPUT && detail !== null) {
     return TURN_DETAIL_TEXT[detail] ?? EVENT_TEXT[event];
   }
@@ -104,7 +109,7 @@ export const DELETED_TEXT = "agent deleted";
 
 /** The row's name as one sentence, in the row's reading order (D11). */
 export function rowText(row: NotificationRow, agentExists: boolean): string {
-  const parts = [row.agent_name, eventText(row.event, row.detail)];
+  const parts = [osNotificationTitle(row), eventText(row.event, row.detail)];
   if (row.agent_id !== null && !agentExists) parts.push(DELETED_TEXT);
   return parts.filter((part) => part !== "").join(", ");
 }
@@ -112,6 +117,13 @@ export function rowText(row: NotificationRow, agentExists: boolean): string {
 /** What the live region announces for one new notification. */
 export function announcementText(row: NotificationRow): string {
   return `${row.agent_name} ${eventText(row.event, row.detail)}`.trim();
+}
+
+/** The title of the OS notification of one row; the lost entries have no agent name. */
+export function osNotificationTitle(row: NotificationRow): string {
+  return row.event === EVENT_WAITING_ENTRIES_LOST
+    ? WAITING_ENTRIES_LOST_TITLE
+    : row.agent_name;
 }
 
 /** True while the user has not opened the notification (FR-007). */

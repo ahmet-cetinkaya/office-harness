@@ -16,10 +16,16 @@ export {
 export { readLastView } from "./services/last-view-service";
 export {
   AGENT_TABS,
+  currentSceneCheck,
   DEFAULT_AGENT_TAB,
+  DEFAULT_OFFICE_STYLE,
+  OFFICE_STYLES,
   resolveLastView,
   type AgentTab,
   type LastView,
+  type OfficeStyle,
+  type SceneCheck,
+  type SceneCheckFailure,
 } from "./models/last-view";
 export {
   createOsNotificationService,

@@ -14,6 +14,17 @@ use super::wait_tracker::WaitTracker;
 /// that terminal (0012/FR-002).
 pub const PERSON_TYPING_PAUSE: Duration = Duration::from_secs(30);
 
+/// Which of the person's holds keeps directives out of a terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DirectiveHold {
+    /// The person typed within the typing pause.
+    PersonTyped,
+    /// The person's typed text waits unsent at the input line.
+    UnsentPersonText,
+    /// Office text typed without Enter waits for the person.
+    PendingOfficeText,
+}
+
 #[derive(Default)]
 struct TerminalInput {
     last_input: Option<Instant>,
@@ -166,14 +177,40 @@ impl PersonInput {
         current_run: Option<RunId>,
         now: Instant,
     ) -> bool {
+        self.directive_hold_at(agent_id, current_run, now).is_some()
+    }
+
+    /// Which hold keeps directives out of the agent's terminal, the first
+    /// that applies in the order of `DirectiveHold` (0058/FR-002).
+    #[must_use]
+    pub fn directive_hold(
+        &self,
+        agent_id: AgentId,
+        current_run: Option<RunId>,
+    ) -> Option<DirectiveHold> {
+        self.directive_hold_at(agent_id, current_run, Instant::now())
+    }
+
+    fn directive_hold_at(
+        &self,
+        agent_id: AgentId,
+        current_run: Option<RunId>,
+        now: Instant,
+    ) -> Option<DirectiveHold> {
         let terminals = self.locked();
-        let Some(terminal) = terminals.get(&agent_id) else {
-            return false;
-        };
-        let typed_recently = terminal
+        let terminal = terminals.get(&agent_id)?;
+        if terminal
             .last_input
-            .is_some_and(|at| now.duration_since(at) < self.typing_pause());
-        typed_recently || terminal.has_waiting_text(current_run)
+            .is_some_and(|at| now.duration_since(at) < self.typing_pause())
+        {
+            Some(DirectiveHold::PersonTyped)
+        } else if terminal.draft.is_unsent() {
+            Some(DirectiveHold::UnsentPersonText)
+        } else if terminal.office_text_waits(current_run) {
+            Some(DirectiveHold::PendingOfficeText)
+        } else {
+            None
+        }
     }
 
     /// True while the person's typed text waits unsent at the input line, or
@@ -199,10 +236,12 @@ impl PersonInput {
 
 impl TerminalInput {
     /// Office text from an older run is ignored.
+    fn office_text_waits(&self, current_run: Option<RunId>) -> bool {
+        self.pending_office_text.is_some() && self.pending_office_text == current_run
+    }
+
     fn has_waiting_text(&self, current_run: Option<RunId>) -> bool {
-        let office_text_waits =
-            self.pending_office_text.is_some() && self.pending_office_text == current_run;
-        self.draft.is_unsent() || office_text_waits
+        self.draft.is_unsent() || self.office_text_waits(current_run)
     }
 }
 

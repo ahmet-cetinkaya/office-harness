@@ -79,7 +79,7 @@ clean_metadata() {
   cat <<'JSON'
 {
   "workspace_root": "/w",
-  "workspace_members": ["kernel", "wire", "agent-domain", "agent-application", "agent-infrastructure", "agent-presentation", "terminal-domain", "notification-domain", "notification-application", "notification-infrastructure", "notification-presentation", "template-domain", "template-application", "template-infrastructure", "template-presentation", "office-harnessd", "desktop"],
+  "workspace_members": ["kernel", "wire", "agent-domain", "agent-application", "agent-infrastructure", "agent-presentation", "terminal-domain", "notification-domain", "notification-application", "notification-infrastructure", "notification-presentation", "template-domain", "template-application", "template-infrastructure", "template-presentation", "backup-domain", "backup-application", "backup-infrastructure", "backup-presentation", "office-harnessd", "desktop"],
   "packages": [
     {"id": "kernel", "name": "kernel", "manifest_path": "/w/src/kernel/Cargo.toml", "dependencies": [{"name": "serde"}]},
     {"id": "wire", "name": "wire", "manifest_path": "/w/src/shared/wire/Cargo.toml", "dependencies": [{"name": "serde"}]},
@@ -96,6 +96,10 @@ clean_metadata() {
     {"id": "template-application", "name": "template-application", "manifest_path": "/w/src/modules/template/application/Cargo.toml", "dependencies": [{"name": "template-domain"}]},
     {"id": "template-infrastructure", "name": "template-infrastructure", "manifest_path": "/w/src/modules/template/infrastructure/Cargo.toml", "dependencies": [{"name": "template-application"}, {"name": "template-domain"}, {"name": "rusqlite"}]},
     {"id": "template-presentation", "name": "template-presentation", "manifest_path": "/w/src/modules/template/presentation/Cargo.toml", "dependencies": [{"name": "template-application"}, {"name": "template-domain"}, {"name": "wire"}]},
+    {"id": "backup-domain", "name": "backup-domain", "manifest_path": "/w/src/modules/backup/domain/Cargo.toml", "dependencies": [{"name": "serde"}, {"name": "serde_json"}]},
+    {"id": "backup-application", "name": "backup-application", "manifest_path": "/w/src/modules/backup/application/Cargo.toml", "dependencies": [{"name": "backup-domain"}]},
+    {"id": "backup-infrastructure", "name": "backup-infrastructure", "manifest_path": "/w/src/modules/backup/infrastructure/Cargo.toml", "dependencies": [{"name": "backup-application"}, {"name": "backup-domain"}]},
+    {"id": "backup-presentation", "name": "backup-presentation", "manifest_path": "/w/src/modules/backup/presentation/Cargo.toml", "dependencies": [{"name": "backup-application"}, {"name": "backup-domain"}, {"name": "wire"}]},
     {"id": "office-harnessd", "name": "office-harnessd", "manifest_path": "/w/src/apps/office-harnessd/Cargo.toml", "dependencies": [{"name": "agent-presentation"}, {"name": "agent-infrastructure"}, {"name": "notification-presentation"}, {"name": "notification-infrastructure"}, {"name": "axum"}, {"name": "tokio"}]},
     {"id": "desktop", "name": "desktop", "manifest_path": "/w/src/apps/desktop/src-tauri/Cargo.toml", "dependencies": [{"name": "wire"}, {"name": "tauri"}]}
   ]
@@ -162,6 +166,14 @@ readonly PLANTED_CASES=(
   "template-domain template-infrastructure 6"
   "template-infrastructure template-presentation 6"
   "template-domain office-harnessd 9"
+  "backup-domain rusqlite 1"
+  "backup-application tokio 1"
+  "backup-presentation rusqlite 2"
+  "agent-infrastructure backup-domain 3"
+  "backup-application agent-domain 3"
+  "backup-domain backup-infrastructure 6"
+  "backup-infrastructure backup-presentation 6"
+  "backup-domain office-harnessd 9"
 )
 
 check_planted_case() {

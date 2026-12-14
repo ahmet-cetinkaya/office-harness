@@ -26,7 +26,8 @@ Modified requirements:
 
 Changes of other capabilities that this file names:
 
-- 0002, 0012: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0012: [Directive delivery](../directive-delivery/SPEC.md)
 - 0003, 0011: [Agent panel](../agent-panel/SPEC.md)
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)

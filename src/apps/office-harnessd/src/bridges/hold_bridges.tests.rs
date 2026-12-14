@@ -169,6 +169,14 @@ impl AgentStore for NoAgents {
     ) -> Result<(), PortError> {
         Ok(())
     }
+
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
 }
 
 fn attention_of(kind: AttentionKind) -> AttentionEvent {

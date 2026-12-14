@@ -11,7 +11,7 @@ mod sign_in;
 mod start_terminal;
 
 pub use additions_view::AdditionsView;
-pub use agent_action::{AgentAction, AgentActionEntry};
+pub use agent_action::{AgentAction, AgentActionEntry, entries_lost_detail};
 pub use file_view::{
     BaseKind, BranchComparison, CappedCount, ChangeKind, ChangeList, ChangedFile, CommitDetail,
     CommitPage, CommitSummary, Compared, ComparedTip, ContentState, DiffState, EntryKind,

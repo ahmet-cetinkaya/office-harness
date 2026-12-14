@@ -2,7 +2,7 @@
 
 -- The off reason of a schedule whose target, new-temp parent, or maker is
 -- archived (0044/FR-002). The off reason CHECK cannot grow in place, so the
--- schedules are rebuilt as in 0006; the runs and the changes go to holding
+-- schedules are rebuilt as in 0007; the runs and the changes go to holding
 -- tables first because dropping the schedules while they refer to them would
 -- delete them.
 CREATE TABLE schedule_runs_held AS SELECT * FROM schedule_runs;
@@ -53,7 +53,8 @@ CREATE TABLE schedule_schedules_made (
     off_reason             TEXT CHECK (off_reason IN
         ('target_deleted', 'time_missed', 'parent_removed', 'agent_switch_off',
          'maker_gone', 'maker_role', 'out_of_subtree', 'changed_by_agent',
-         'switched_off_by_person', 'template_refused', 'agent_archived')),
+         'switched_off_by_person', 'template_refused', 'imported',
+         'agent_archived')),
     notified_since_success INTEGER NOT NULL CHECK (notified_since_success IN (0, 1)),
     -- Who made the schedule: person, or agent with its id and the name it had
     -- at the make. A row from before agents is the person's.

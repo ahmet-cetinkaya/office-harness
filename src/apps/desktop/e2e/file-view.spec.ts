@@ -470,6 +470,40 @@ test.describe("reveal", () => {
       reveal: true,
     });
   });
+
+  test("moves focus to the diff when Enter on Reveal shows it", async ({
+    page,
+  }) => {
+    const dialog = await openFileView(page);
+    await openTab(page, "Changes");
+    await page.getByRole("button", { name: /notes\.txt/ }).click();
+    await dialog.getByRole("button", { name: "Reveal" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("region", { name: "Diff" })).toBeFocused();
+  });
+
+  test("leaves focus alone when another file opens while a reveal loads", async ({
+    page,
+  }) => {
+    const dialog = await openFileView(page);
+    await openTab(page, "Changes");
+    await page.getByRole("button", { name: /notes\.txt/ }).click();
+    await page.evaluate(
+      (ms) => window.__mockCore.delayFileView(ms),
+      SLOW_OFFICE_MS,
+    );
+    await dialog.getByRole("button", { name: "Reveal" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByText("Loading the diff.")).toBeVisible();
+
+    const other = page.getByRole("button", { name: /new\.txt/ });
+    await other.click();
+    await expect(page.getByRole("region", { name: "Diff" })).toContainText(
+      "brand new line",
+    );
+    await expect(page.getByRole("region", { name: "Diff" })).not.toBeFocused();
+    await expect(other).toBeFocused();
+  });
 });
 
 test.describe("hostile text", () => {

@@ -57,6 +57,20 @@ pub enum ActionKind {
     TaskSessionReopened,
     /// A task's steps were cut off by a crash before they ended (0052).
     TaskCutOff,
+    /// The person withdrew a waiting entry of an agent's queue (0058).
+    EntryWithdrawn,
+    /// The person edited the text of a waiting entry (0058).
+    EntryEdited,
+    /// The person exported the office to a file (0061); the detail holds the
+    /// counts of each kind, never a value.
+    Export,
+    /// The person imported a file into an empty office, or the office refused
+    /// the file (0061); the detail holds the counts or the reason name.
+    Import,
+    /// Waiting entries were kept across a server restart (0063).
+    EntriesKept,
+    /// Waiting entries could not be read at a server start (0063).
+    EntriesLost,
     /// The person archived an agent, alone or with its set; the detail names
     /// the set, the team of a lead, and the hold the agent kept (0044 D12).
     Archive,
@@ -66,7 +80,7 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 39] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -98,6 +112,12 @@ impl ActionKind {
         Self::TaskNameInOffice,
         Self::TaskSessionReopened,
         Self::TaskCutOff,
+        Self::EntryWithdrawn,
+        Self::EntryEdited,
+        Self::Export,
+        Self::Import,
+        Self::EntriesKept,
+        Self::EntriesLost,
         Self::Archive,
         Self::Restore,
     ];
@@ -137,6 +157,12 @@ impl ActionKind {
             Self::TaskNameInOffice => "task_name_in_office",
             Self::TaskSessionReopened => "task_session_reopened",
             Self::TaskCutOff => "task_cut_off",
+            Self::EntryWithdrawn => "entry_withdrawn",
+            Self::EntryEdited => "entry_edited",
+            Self::Export => "export",
+            Self::Import => "import",
+            Self::EntriesKept => "entries_kept",
+            Self::EntriesLost => "entries_lost",
             Self::Archive => "archive",
             Self::Restore => "restore",
         }

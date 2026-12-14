@@ -113,7 +113,15 @@ impl ScheduleStore for MemorySchedules {
         Ok(Vec::new())
     }
 
-    fn fail_open_runs(&self, _reason: &str) -> Result<usize, ScheduleApplicationError> {
+    fn fail_open_runs(
+        &self,
+        _reason: &str,
+        _keep: &[RunId],
+    ) -> Result<usize, ScheduleApplicationError> {
+        unreachable!("these tests never start a server")
+    }
+
+    fn waiting_run_ids(&self) -> Result<Vec<RunId>, ScheduleApplicationError> {
         unreachable!("these tests never start a server")
     }
 }

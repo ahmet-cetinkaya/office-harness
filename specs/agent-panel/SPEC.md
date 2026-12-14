@@ -38,7 +38,8 @@ Modified requirements:
 
 Changes of other capabilities that this file names:
 
-- 0002, 0012, 0052: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0002, 0052: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0012: [Directive delivery](../directive-delivery/SPEC.md)
 - 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
 - 0022: [Idle sleep](../idle-sleep/SPEC.md)
@@ -90,7 +91,7 @@ This change modified: 0001/FR-017. The final text is under [Change 0001](../serv
 |---|---|---|---|
 | Agent (extends 0001) | One agent CLI that office-harness runs. | last output line | As in 0001. |
 | Notification | An event that the user must see. | agent (optional), schedule (optional), event (`exited`, `failed`, `waiting for input`, bell, and the events that later changes add, a schedule run result and missed runs of 0025 included), time, read or unread | Belongs to the office. Refers to one agent, or to one schedule of 0025 and to its target while the target exists, or, for the missed runs of one minute (0025/FR-006), to no agent and no schedule. (modified by 0025) |
-| Last view | Where the user was when the desktop app closed. | project choice, selected agent, agent tab, last middle view (Office or Agents) | One per desktop app on the machine. The open view tabs are not kept (0031/A4). (modified by 0005, 0031) |
+| Last view | Where the user was when the desktop app closed. | project choice, selected agent, agent tab, last middle view (Office or Agents), `office_style` (`isometric` or `flat`), `scene_check` (an object with `result`, `reason`, and `app_version`) | One per desktop app on the machine. The open view tabs are not kept (0031/A4). `office_style` and `scene_check` are stored on this computer; a value that is missing or not known reads as `isometric` and as not checked. (modified by 0005, 0031; extended by 0051) |
 
 ### Success criteria
 
@@ -221,7 +222,7 @@ The window replaces the panel (0031). The meanings below apply wherever an earli
 
 | Entity | Represents | Key attributes | Identity and relationships |
 |---|---|---|---|
-| Last view (modified, extends 0003 and 0005) | Where the user left the app. | project choice, selected agent, agent tab, last middle view (Office or Agents) | One per desktop app on the machine, as in 0003 A4. The open view tabs are not kept. |
+| Last view (modified, extends 0003 and 0005) | Where the user left the app. | project choice, selected agent, agent tab, last middle view (Office or Agents), `office_style`, `scene_check` | One per desktop app on the machine, as in 0003 A4. The open view tabs are not kept. `office_style` is `isometric` or `flat`; `scene_check` has `result` (`available` or `unavailable`), `reason` (`cannot_start`, `too_slow`, or null), and `app_version` (extended by 0051). |
 
 ### Success criteria
 

@@ -2,11 +2,8 @@
 
 use std::sync::Arc;
 
-use agent_application::common::action_journal::ActionJournal;
-use agent_application::common::actor_scope::ActorScope;
-use agent_application::common::interfaces::{Clock, TaskStore};
-use agent_application::common::models::AgentAction;
-use agent_domain::entities::{DeliveryEnd, Machine, TaskDelivery};
+use agent_application::common::interfaces::Clock;
+use agent_domain::entities::Machine;
 use agent_infrastructure::persistence::{
     AgentRepository, LEDGER_TABLE, MachineRepository, PRE_MIGRATION_CHECKS, ProjectRepository,
     SCRIPTS, SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
@@ -18,7 +15,10 @@ use board_infrastructure::persistence::{
     LEDGER_TABLE as BOARD_LEDGER_TABLE, SCRIPTS as BOARD_SCRIPTS,
 };
 use gethostname::gethostname;
-use kernel::{Actor, TextRedactor};
+use hierarchy_infrastructure::persistence::migrations::{
+    LEDGER_TABLE as HIERARCHY_LEDGER_TABLE, SCRIPTS as HIERARCHY_SCRIPTS,
+};
+use kernel::TextRedactor;
 use notification_infrastructure::persistence::{
     LEDGER_TABLE as NOTIFICATION_LEDGER_TABLE, SCRIPTS as NOTIFICATION_SCRIPTS,
 };
@@ -35,12 +35,13 @@ use template_infrastructure::persistence::{
 
 use super::start_maintenance::clear_freed_text;
 use super::{
-    AccessServices, AgentServices, BoardServices, HierarchyServices, LoginSetup,
+    AccessServices, AgentServices, BackupServices, BoardServices, HierarchyServices, LoginSetup,
     NotificationServices, ScheduleServices, SecretServices, ServerLog, StartupError, StorageAlerts,
     TemplateServices, TerminalServices, build_access_services, build_agent_services,
-    build_board_services, build_hierarchy_services, build_notification_services,
-    build_schedule_services, build_secret_services, build_template_services,
-    build_terminal_services, open_database, refuse_memory_dumps, run_migrations,
+    build_backup_services, build_board_services, build_hierarchy_services,
+    build_notification_services, build_schedule_services, build_secret_services,
+    build_template_services, build_terminal_services, open_database, refuse_memory_dumps,
+    run_migrations,
 };
 use crate::bridges::{
     AgentCalls, BoardDirectory, CallHelper, GateInputs, NeedsYouBridge, NotificationBridge,
@@ -68,6 +69,7 @@ pub struct Services {
     pub template: TemplateServices,
     pub schedule: ScheduleServices,
     pub board: BoardServices,
+    pub backup: BackupServices,
     pub secret: SecretServices,
     /// Writes the notification rows; the hold notifier shares it with the
     /// status stream (0007 D7).
@@ -93,63 +95,13 @@ pub struct Services {
     pub hook_reports: Option<Arc<dyn crate::server::HookReportSink>>,
 }
 
-/// Ends the task deliveries that a crash left open and records the cut-off in
-/// the sender's and the target's action records (0052 D13, FR-010). It runs
-/// before any agent starts. A failure goes to the log and the server starts
-/// anyway.
-fn cut_off_open_deliveries(tasks: &dyn TaskStore, journal: &ActionJournal, log: &ServerLog) {
-    let open = match tasks.open_deliveries() {
-        Ok(open) => open,
-        Err(error) => {
-            log.error(&format!("could not read the open task deliveries: {error}"));
-            return;
-        }
-    };
-    let cut_off = open
-        .iter()
-        .filter(|delivery| cut_off_delivery(tasks, journal, delivery, log))
-        .count();
-    log.info(&format!("task deliveries cut off at start: {cut_off}"));
-}
-
-/// True when the row ended with `cut_off` and both records say so.
-fn cut_off_delivery(
-    tasks: &dyn TaskStore,
-    journal: &ActionJournal,
-    delivery: &TaskDelivery,
-    log: &ServerLog,
-) -> bool {
-    match tasks.end_delivery(delivery.id, DeliveryEnd::CutOff, SystemClock.now()) {
-        Ok(true) => {}
-        Ok(false) => return false,
-        Err(error) => {
-            log.error(&format!(
-                "could not end the task delivery of {}: {error}",
-                delivery.task_id
-            ));
-            return false;
-        }
-    }
-    let _actor = ActorScope::enter(Actor::Agent(delivery.sender_id));
-    let detail = format!("task {}", delivery.task_id);
-    for agent_id in [delivery.sender_id, delivery.target_id] {
-        if let Err(error) =
-            journal.record_detailed(agent_id, AgentAction::TaskCutOff, None, Some(&detail))
-        {
-            log.error(&format!(
-                "could not record the cut-off of task {}: {error}",
-                delivery.task_id
-            ));
-        }
-    }
-    true
-}
-
-/// Runs each module's migrations, every module on its own ledger.
+/// Runs each module's migrations, every module on its own ledger, the
+/// hierarchy's included. The one place that knows every ledger, so a test sees
+/// the same tables as a start.
 ///
 /// # Errors
 /// The first migration that fails.
-fn migrate_modules(connection: &mut rusqlite::Connection) -> Result<(), StartupError> {
+pub fn migrate_all(connection: &mut rusqlite::Connection) -> Result<(), StartupError> {
     run_migrations(connection, LEDGER_TABLE, SCRIPTS, PRE_MIGRATION_CHECKS)?;
     run_migrations(connection, AUDIT_LEDGER_TABLE, AUDIT_SCRIPTS, &[])?;
     run_migrations(
@@ -162,6 +114,8 @@ fn migrate_modules(connection: &mut rusqlite::Connection) -> Result<(), StartupE
     run_migrations(connection, SCHEDULE_LEDGER_TABLE, SCHEDULE_SCRIPTS, &[])?;
     run_migrations(connection, SECRET_LEDGER_TABLE, SECRET_SCRIPTS, &[])?;
     run_migrations(connection, BOARD_LEDGER_TABLE, BOARD_SCRIPTS, &[])?;
+    // The hierarchy ledger guards no hand-edited data, so it needs no checks.
+    run_migrations(connection, HIERARCHY_LEDGER_TABLE, HIERARCHY_SCRIPTS, &[])?;
     Ok(())
 }
 
@@ -203,7 +157,7 @@ pub fn start_with(
         ));
     }
     let mut connection = open_database(&config.database_path())?;
-    migrate_modules(&mut connection)?;
+    migrate_all(&mut connection)?;
 
     let connection = SharedConnection::new(connection);
     let agents = AgentRepository::new(connection.clone());
@@ -257,7 +211,6 @@ pub fn start_with(
         log,
         agent_calls,
     );
-    cut_off_open_deliveries(&*agent.tasks, &agent.journal, log);
     // The bridges read the agent name through the agent module's own store
     // adapter; the repository is only a handle on the connection.
     let agent_bridge_store: Arc<dyn agent_application::common::interfaces::AgentStore> =
@@ -327,6 +280,14 @@ pub fn start_with(
         Arc::new(ProjectRepository::new(connection.clone())),
     );
     let board = build_board_services(connection.handle(), Arc::new(board_directory));
+    let backup = build_backup_services(
+        &connection,
+        Arc::clone(&hierarchy.holds),
+        Arc::clone(&template.templates),
+        agent.record_action.clone(),
+        &events,
+        &storage_alerts,
+    );
     let services = Services {
         machine,
         agents,
@@ -343,6 +304,7 @@ pub fn start_with(
         schedule,
         board,
         secret,
+        backup,
         notification_bridge,
         needs_you_bridge,
         agent_bridge_store,

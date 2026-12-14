@@ -44,6 +44,54 @@ pub enum AgentAction {
     TaskSessionReopened,
     /// A crash cut off the steps of a task before they ended (0052 D12).
     TaskCutOff,
+    /// The person withdrew a waiting entry of an agent's queue (0058/FR-003).
+    EntryWithdrawn,
+    /// The person edited the text of a waiting entry (0058/FR-004).
+    EntryEdited,
+    /// The start kept `count` waiting entries of the target across the
+    /// server restart (0063/FR-001).
+    EntriesKept {
+        count: usize,
+    },
+    /// The start could not read `count` waiting entries of the target
+    /// (0063/FR-003).
+    EntriesLost {
+        count: usize,
+    },
+}
+
+impl AgentAction {
+    /// The detail that the entry shows when its writer gave none: what the
+    /// counted entries of a restart say (0063 contracts section 3).
+    #[must_use]
+    pub fn standing_detail(self) -> Option<String> {
+        match self {
+            Self::EntriesKept { count } => Some(format!(
+                "kept across the server restart: {}",
+                waiting_entries(count)
+            )),
+            Self::EntriesLost { count } => Some(entries_lost_detail(Some(count))),
+            _ => None,
+        }
+    }
+}
+
+/// The detail of an `EntriesLost` entry; `None` is an unknown count, for a
+/// table that could not be read at all (0063 contracts section 3).
+#[must_use]
+pub fn entries_lost_detail(count: Option<usize>) -> String {
+    let subject = count.map_or_else(
+        || "an unknown number of waiting entries".to_owned(),
+        waiting_entries,
+    );
+    format!("lost at the server start: {subject} could not be read")
+}
+
+fn waiting_entries(count: usize) -> String {
+    match count {
+        1 => "1 waiting entry".to_owned(),
+        count => format!("{count} waiting entries"),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

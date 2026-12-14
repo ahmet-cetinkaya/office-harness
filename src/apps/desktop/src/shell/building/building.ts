@@ -11,8 +11,8 @@ export function ceoFloorLabel(teamCount: number): string {
   return `${teamCount + 1} · CEO office`;
 }
 
-const NO_TEAM_FLOOR_ID = "no-team";
-const CEO_FLOOR_ID = "ceo";
+export const NO_TEAM_FLOOR_ID = "no-team";
+export const CEO_FLOOR_ID = "ceo";
 const USER_CREATOR = "user";
 
 export type DeskTag = "CEO" | "lead" | "temp";
@@ -25,6 +25,18 @@ export type FloorKind = "ceo" | "team" | "no-team";
  */
 export type FloorNote =
   "no-agents" | "no-ceo" | "ceo-outside-choice" | "no-members";
+
+const FLOOR_NOTE_TEXT: Record<FloorNote, string> = {
+  "no-agents": "The office has no agents yet.",
+  "no-ceo": "The office has no CEO.",
+  "ceo-outside-choice": "The CEO is outside the project choice or the search.",
+  "no-members": "This team has no members.",
+};
+
+/** What a floor's note says, the same in both styles. */
+export function floorNoteText(note: FloorNote): string {
+  return FLOOR_NOTE_TEXT[note];
+}
 
 /** One desk: the plate texts of 0032 and what the view needs to draw it. */
 export interface Desk {

@@ -1174,3 +1174,27 @@ fn a_scheduled_refusal_check_counts_nothing_and_a_hold_refusal_takes_no_slot() {
         assert_eq!(scheduled_directive(&fixture, MEMBER), Ok(()));
     }
 }
+
+#[test]
+fn reload_shows_a_hold_that_another_writer_stored_and_refuses_the_agent() {
+    let fixture = fixture();
+    let stored = Hold {
+        scope: HoldScope::Agent(id(MEMBER)),
+        set_by: HoldSetter::User,
+        since: Timestamp::from_unix_millis(START_MILLIS),
+        reason: Some("imported".to_owned()),
+    };
+    locked(&fixture.store.holds).push(stored.clone());
+    assert!(
+        fixture.lifecycle(MEMBER).is_ok(),
+        "the stored hold is not read yet"
+    );
+
+    fixture.service.reload().expect("reload");
+
+    assert_eq!(fixture.service.list().agents, [stored]);
+    assert!(
+        fixture.lifecycle(MEMBER).is_err(),
+        "the held agent is refused"
+    );
+}

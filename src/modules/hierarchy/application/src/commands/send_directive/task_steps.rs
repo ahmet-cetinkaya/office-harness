@@ -68,6 +68,14 @@ impl SendDirectiveHandler {
         let Sender::Agent(sender) = head.sender else {
             return self.withdraw_head(head, "a task directive needs an agent as sender");
         };
+        // The person withdrew or edited the entry since the claim: their
+        // action is recorded, so nothing opens and nothing is recorded here.
+        if !self
+            .queue
+            .begin_steps(head.target, head.entry_id, head.version)
+        {
+            return self.queue.release(head.target);
+        }
         let opening = task_opener.open(&OpenRequest {
             delivery_id: &task.delivery_id,
             task_id: &task.task_id,
@@ -105,7 +113,7 @@ impl SendDirectiveHandler {
             Ok(false) => return self.withdraw_head(head, RUN_CHANGED),
             Err(reason) => return self.withdraw_head(head, &reason),
         }
-        // Not taken: a server stop withdrew it, so it stays untyped.
+        // Not taken: the person withdrew or edited it, so it stays untyped.
         if !self.queue.take_head(head) {
             self.queue.release(head.target);
             return;
@@ -122,13 +130,13 @@ impl SendDirectiveHandler {
         self.settle_typed(head, typed);
     }
 
-    fn task_step(&self, task: &QueuedTask) -> Option<TaskStep> {
+    pub(super) fn task_step(&self, task: &QueuedTask) -> Option<TaskStep> {
         self.task_steps().get(&task.delivery_id).cloned()
     }
 
-    /// Keeps the step, unless a server stop already withdrew every
-    /// directive: then no delivery is left to finish the step, so an open
-    /// task session of it is abandoned instead.
+    /// Keeps the step, unless a server stop already ended the steps: then no
+    /// delivery is left to finish the step, so an open task session of it is
+    /// abandoned instead.
     pub(super) fn keep_task_step(&self, target: AgentId, task: &QueuedTask, step: TaskStep) {
         let refused = {
             let mut steps = self.task_steps();

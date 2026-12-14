@@ -124,6 +124,27 @@ fn definitions_and_settings_survive_a_restart() {
     assert_eq!(second.settings.load().expect("settings"), settings);
 }
 
+/// An import may bring folders of another system (0061): the office keeps
+/// them as they are and still lists the agent and the project.
+#[test]
+fn a_stored_folder_of_another_system_loads() {
+    let elsewhere = PathBuf::from(if cfg!(windows) { "/work" } else { "C:\\work" });
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = Project::stored(
+        ProjectId::generate(),
+        DisplayName::parse("name", "Website").expect("name"),
+        elsewhere.clone(),
+    );
+    office.projects.insert(&project).expect("project");
+    let mut agent = agent_named(&office, "Ana", Some(project.id));
+    agent.working_folder = Some(elsewhere);
+    office.agents.insert(&agent).expect("agent");
+
+    assert_eq!(office.agents.list().expect("agents"), [agent]);
+    assert_eq!(office.projects.list().expect("projects"), [project]);
+}
+
 #[test]
 fn settings_default_until_saved() {
     let folder = tempfile::tempdir().expect("folder");
@@ -773,6 +794,37 @@ fn a_temp_mark_survives_a_reopen_for_each_kind_of_creator() {
         second.agents.list().expect("agents"),
         [by_user, by_agent, plain]
     );
+}
+
+#[test]
+fn a_temp_objective_replaced_survives_a_reopen_and_a_plain_agent_is_not_found() {
+    let folder = tempfile::tempdir().expect("folder");
+    let database = database_in(&folder);
+    let first = open_office(&database);
+    let mut temp = agent_named(&first, "Ana", None);
+    temp.temp = Some(temp_mark(Actor::User));
+    let plain = agent_named(&first, "Ben", None);
+    first.agents.insert(&temp).expect("agent");
+    first.agents.insert(&plain).expect("agent");
+    let newer = Objective::new("fix the flaky test instead").expect("objective");
+
+    first
+        .agents
+        .update_temp_objective(temp.id, &newer)
+        .expect("replace");
+    let refused = first.agents.update_temp_objective(plain.id, &newer);
+    let unknown = first
+        .agents
+        .update_temp_objective(AgentId::generate(), &newer);
+    drop(first);
+
+    let second = open_office(&database);
+    let stored = second.agents.find(temp.id).expect("find").expect("agent");
+    assert_eq!(stored.temp.expect("temp").objective, newer);
+    assert!(matches!(refused, Err(PersistenceError::NotFound { .. })));
+    assert!(matches!(unknown, Err(PersistenceError::NotFound { .. })));
+    let untouched = second.agents.find(plain.id).expect("find").expect("agent");
+    assert_eq!(untouched.temp, None);
 }
 
 #[test]

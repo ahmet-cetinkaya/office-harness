@@ -56,5 +56,17 @@ fn the_definition_changed_event_has_its_own_wire_name() {
         "definition_changed".parse::<NotificationEvent>(),
         Ok(NotificationEvent::DefinitionChanged)
     );
-    assert_eq!(NotificationEvent::ALL.len(), 12);
+    assert_eq!(NotificationEvent::ALL.len(), 13);
+}
+
+#[test]
+fn the_waiting_entries_lost_event_has_its_own_wire_name() {
+    assert_eq!(
+        NotificationEvent::WaitingEntriesLost.as_str(),
+        "waiting_entries_lost"
+    );
+    assert_eq!(
+        "waiting_entries_lost".parse::<NotificationEvent>(),
+        Ok(NotificationEvent::WaitingEntriesLost)
+    );
 }

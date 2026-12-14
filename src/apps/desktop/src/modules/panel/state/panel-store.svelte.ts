@@ -18,14 +18,15 @@ import { createTempsController } from "../../temps";
 import { createTemplateController } from "../../template";
 import { createHookStatusController } from "../../hook-status";
 import { createTokenController } from "../../token";
+import { createWaitingController } from "../../waiting";
 import { createWorktreeDependenciesController } from "../../worktree-dependencies";
 
 /**
  * The panel's stores over one client: the office, the project choice, the
  * notification list with its OS notifications, the holds (0007), Needs you
  * (0008), the resume of interrupted agents (0013), the orphan sweep (0017),
- * and the templates (0009). `terminalAgentId` names the agent whose Terminal
- * tab shows, which the attention rule needs (0031 D9).
+ * the templates (0009), and the waiting lists (0058). `terminalAgentId` names
+ * the agent whose Terminal tab shows, which the attention rule needs (0031 D9).
  */
 export function createPanelStore(
   client: CoreClient,
@@ -33,6 +34,7 @@ export function createPanelStore(
 ) {
   const office = createOfficeStore(client, () => void notifications.load());
   const needsYou = createNeedsYouController(client);
+  const waiting = createWaitingController(client);
   const notifications = createNotificationController(
     client,
     createOsNotificationService(),
@@ -77,6 +79,7 @@ export function createPanelStore(
     },
     notifications,
     needsYou,
+    waiting,
     hold,
     resume,
     sweep,

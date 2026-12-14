@@ -51,7 +51,10 @@ impl ActionRecorder for ActionRecorderBridge {
                 .failure
                 .clone()
                 .map_or(ActionResult::Ok, ActionResult::Failed),
-            detail: entry.detail.clone(),
+            detail: entry
+                .detail
+                .clone()
+                .or_else(|| entry.action.standing_detail()),
             actor_label: entry.actor_label.clone(),
             at: entry.at,
         });
@@ -93,6 +96,10 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::TaskNameInOffice => ActionKind::TaskNameInOffice,
         AgentAction::TaskSessionReopened => ActionKind::TaskSessionReopened,
         AgentAction::TaskCutOff => ActionKind::TaskCutOff,
+        AgentAction::EntryWithdrawn => ActionKind::EntryWithdrawn,
+        AgentAction::EntryEdited => ActionKind::EntryEdited,
+        AgentAction::EntriesKept { .. } => ActionKind::EntriesKept,
+        AgentAction::EntriesLost { .. } => ActionKind::EntriesLost,
     }
 }
 

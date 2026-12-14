@@ -34,6 +34,13 @@ pub enum StatusSource {
     Late,
 }
 
+/// What a session's reports say that keeps the office from typing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypingBlock {
+    PermissionAsk,
+    Compaction,
+}
+
 /// What the office knows of one session from its reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HookState {
@@ -163,8 +170,21 @@ impl HookSessions {
     /// (0024/FR-016).
     #[must_use]
     pub fn blocks_typing(&self, agent_id: AgentId) -> bool {
-        self.state(agent_id)
-            .is_some_and(|state| state.ask_open || state.compacting)
+        self.typing_block(agent_id).is_some()
+    }
+
+    /// Which of the two reports blocks typing, a permission ask before a
+    /// compaction when both hold (0058/FR-002).
+    #[must_use]
+    pub fn typing_block(&self, agent_id: AgentId) -> Option<TypingBlock> {
+        let state = self.state(agent_id)?;
+        if state.ask_open {
+            Some(TypingBlock::PermissionAsk)
+        } else if state.compacting {
+            Some(TypingBlock::Compaction)
+        } else {
+            None
+        }
     }
 
     /// Whether a terminal event of the agent reaches the status machine. In

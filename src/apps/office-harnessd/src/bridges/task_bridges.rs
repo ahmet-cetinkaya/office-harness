@@ -98,4 +98,20 @@ impl TaskRegistry for TaskRegistryBridge {
     fn withdrawn(&self, delivery_id: &str) {
         self.end(delivery_id, DeliveryEnd::Withdrawn);
     }
+
+    fn cut_off(&self, delivery_id: &str) {
+        self.end(delivery_id, DeliveryEnd::CutOff);
+    }
+
+    fn is_open(&self, delivery_id: &str) -> Result<bool, String> {
+        // An id that is not one of the store's names no open delivery.
+        let Some(id) = TaskDeliveryId::from_uuid_text(delivery_id) else {
+            return Ok(false);
+        };
+        let open = self
+            .tasks
+            .open_deliveries()
+            .map_err(|error| error.to_string())?;
+        Ok(open.iter().any(|delivery| delivery.id == id))
+    }
 }

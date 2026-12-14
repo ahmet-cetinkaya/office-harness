@@ -9,6 +9,7 @@ import {
   announcementText,
   EVENT_LEFTOVER_KEPT,
   isNeverReadOnArrival,
+  osNotificationTitle,
   leftoverKeptBody,
   sortRows,
   type NotificationRow,
@@ -176,7 +177,7 @@ export function createNotificationController(
       return;
     }
     if (await os.isAllowed()) {
-      os.show(row.agent_id, row.agent_name, announcementText(row));
+      os.show(row.agent_id, osNotificationTitle(row), announcementText(row));
     }
   }
 

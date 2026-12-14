@@ -320,7 +320,7 @@ fn opencode_that_cannot_start_is_missing() {
 
 #[test]
 fn another_program_is_missing() {
-    let missing = check("aider", &[], &[]);
+    let missing = check("unlisted-cli", &[], &[]);
 
     assert_eq!(missing, Presence::Missing(REASON_UNSUPPORTED.to_owned()));
 }

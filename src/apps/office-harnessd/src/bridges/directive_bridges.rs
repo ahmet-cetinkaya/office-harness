@@ -10,11 +10,13 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::{AgentStore, Clock};
 use agent_application::common::models::AgentAction;
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{TaskSource, TaskText};
+use agent_domain::value_objects::{Objective, TaskSource, TaskText};
 use agent_presentation::agent_task_event;
+use agent_presentation::mappings::agent_changed_event;
+use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
 use hierarchy_application::common::ports::{
-    Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, Readiness,
-    ReportJournal,
+    Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, KeptChange,
+    PersonChange, ReportJournal, TempObjectives, WaitCause,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
 use kernel::{Actor, AgentId, ScheduleId};
@@ -23,9 +25,12 @@ use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_domain::services::{shows_open_question, shows_typed_text};
 use terminal_domain::value_objects::ScreenView;
 
-use super::{HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock};
+use super::{
+    DirectiveHold, HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock,
+    TypingBlock,
+};
 use crate::bootstrap::StorageAlerts;
-use crate::server::EventHub;
+use crate::server::{EventHub, ResumeGuard};
 
 /// The longest text the journal keeps: the directive bound itself, so the
 /// journal never holds more than a directive may carry.
@@ -34,9 +39,25 @@ const JOURNAL_MAX_CHARS: usize = DIRECTIVE_MAX_CHARS;
 /// The hex digits of the hash that names what a capped text dropped.
 const HASH_HEX_CHARS: usize = 16;
 
-/// How many characters a capped text keeps before the ellipsis and the hash;
-/// the one is the ellipsis itself.
-const PREFIX_CHARS: usize = JOURNAL_MAX_CHARS - 1 - HASH_HEX_CHARS;
+/// The words around the text in the detail of a person's change: the fixed
+/// words, the kind label, the task id, and the schedule name and short id.
+/// The longest of them (a task id of 32 characters, a schedule name of 100)
+/// stays below it, which a test checks.
+pub(super) const PERSON_CHANGE_FRAME_MAX_CHARS: usize = 256;
+
+/// The detail of a withdrawal keeps the text whole, so its bound is the text
+/// bound plus the frame, not `JOURNAL_MAX_CHARS` (0058/D8).
+const WITHDRAWN_DETAIL_MAX_CHARS: usize = DIRECTIVE_MAX_CHARS + PERSON_CHANGE_FRAME_MAX_CHARS;
+
+/// The detail of an edit holds the old and the new text, each up to the text
+/// bound, so neither is cut (0058/D8).
+const EDITED_DETAIL_MAX_CHARS: usize = 2 * DIRECTIVE_MAX_CHARS + PERSON_CHANGE_FRAME_MAX_CHARS;
+
+const TEMP_OBJECTIVE_LABEL: &str = "temp objective";
+
+/// How many characters of a schedule's id its short form in a detail keeps,
+/// as the desktop shows it.
+const SCHEDULE_ID_SHORT_CHARS: usize = 8;
 
 /// How long a typed directive may take to show at the input line before the
 /// office gives up on its Enter (0012/FR-003).
@@ -46,6 +67,10 @@ const INPUT_LINE_WAIT: Duration = Duration::from_secs(2);
 const INPUT_LINE_POLL: Duration = Duration::from_millis(50);
 
 const ENTER: &[u8] = b"\r";
+
+/// The status word of a target that no longer exists: the word the agent row
+/// shows for a session that is gone.
+const MISSING_AGENT_STATUS_WORD: &str = "stopped";
 
 /// Answers the hierarchy's target port: whether the member's session runs,
 /// the name a refusal shows, and whether a directive may be typed now
@@ -58,6 +83,8 @@ pub struct DirectiveTargetBridge {
     /// A permission ask or a compaction keeps the directive in its queue
     /// (0024/FR-016).
     hooks: HookSessions,
+    /// The agents that a bulk resume still checks (0063/D4).
+    resume_guard: ResumeGuard,
 }
 
 impl DirectiveTargetBridge {
@@ -73,7 +100,16 @@ impl DirectiveTargetBridge {
             person_input,
             sleeping: SleepingAgents::default(),
             hooks: HookSessions::default(),
+            resume_guard: ResumeGuard::default(),
         }
+    }
+
+    /// Shares the guard that a bulk resume holds while it checks an agent, so
+    /// the waiting entries of that agent stay kept (0063/D4).
+    #[must_use]
+    pub fn with_resume_guard(mut self, resume_guard: ResumeGuard) -> Self {
+        self.resume_guard = resume_guard;
+        self
     }
 
     /// Shares the state that the reports of `claude` sessions keep (0024).
@@ -143,49 +179,96 @@ impl DirectiveTarget for DirectiveTargetBridge {
             .is_some_and(|agent| agent.temp.is_some())
     }
 
-    fn readiness(&self, agent_id: AgentId) -> Result<Readiness, String> {
-        self.readiness_of_target(agent_id, false)
+    fn is_deleted(&self, agent_id: AgentId) -> bool {
+        matches!(self.agents.find(agent_id), Ok(None))
     }
 
-    fn readiness_for_task(&self, agent_id: AgentId) -> Result<Readiness, String> {
-        self.readiness_of_target(agent_id, true)
+    fn wait_cause(&self, agent_id: AgentId, for_task: bool) -> Result<WaitCause, String> {
+        self.wait_cause_of_target(agent_id, for_task)
+    }
+
+    fn keeps_entries(&self, agent_id: AgentId) -> Result<bool, String> {
+        Ok(self
+            .stored_status(agent_id)?
+            .is_some_and(|status| self.keeps_entries_in(agent_id, status)))
+    }
+
+    fn runs(&self, agent_id: AgentId) -> Result<bool, String> {
+        Ok(self.stored_status(agent_id)?.is_some_and(|status| {
+            matches!(status, AgentStatus::Working | AgentStatus::WaitingForInput)
+                && !self.keeps_entries_in(agent_id, status)
+                && !self.sleeping.contains(agent_id)
+        }))
     }
 }
 
 impl DirectiveTargetBridge {
-    /// With `ignore_waiting_startup_prompt`, the office text that waits in a
-    /// run that had no other input does not hold the target, because a task
-    /// joins that prompt (0052 D5, D8). A run that had no input has no person
-    /// typing or draft either, so nothing else of the person is skipped.
-    fn readiness_of_target(
+    /// The stored status of the agent, or `None` for a missing agent.
+    fn stored_status(&self, agent_id: AgentId) -> Result<Option<AgentStatus>, String> {
+        self.agents
+            .find(agent_id)
+            .map(|found| found.map(|agent| agent.status))
+            .map_err(|error| error.to_string())
+    }
+
+    /// The target keeps its entries while it shows `interrupted` or a bulk
+    /// resume still checks it (0063/D4).
+    fn keeps_entries_in(&self, agent_id: AgentId, status: AgentStatus) -> bool {
+        status == AgentStatus::Interrupted || self.resume_guard.contains(agent_id)
+    }
+
+    /// The first condition that holds the target, in the order of the spec
+    /// (0058/FR-002), one check per cause. With `ignore_waiting_startup_prompt`,
+    /// the office text that waits in a run that had no other input does not
+    /// hold the target, because a task joins that prompt (0052 D5, D8).
+    fn wait_cause_of_target(
         &self,
         agent_id: AgentId,
         ignore_waiting_startup_prompt: bool,
-    ) -> Result<Readiness, String> {
-        let status = self
-            .agents
-            .find(agent_id)
-            .map_err(|error| error.to_string())?
-            .map(|agent| agent.status);
-        let Some(status) = status.filter(|status| status.is_running()) else {
-            return Ok(Readiness::Gone);
-        };
-        let held_by_person = !(ignore_waiting_startup_prompt
-            && self.person_input.had_no_input(agent_id))
-            && self
-                .person_input
-                .holds_directives(agent_id, self.runtime.current_run(agent_id));
-        if status != AgentStatus::WaitingForInput
-            || held_by_person
-            || self.hooks.blocks_typing(agent_id)
-        {
-            return Ok(Readiness::Busy);
+    ) -> Result<WaitCause, String> {
+        let status = self.stored_status(agent_id)?;
+        let keeps = status.is_some_and(|status| self.keeps_entries_in(agent_id, status));
+        match status {
+            Some(AgentStatus::Working | AgentStatus::WaitingForInput) if keeps => {
+                return Ok(WaitCause::ResumeCheck);
+            }
+            Some(AgentStatus::WaitingForInput) => {}
+            Some(AgentStatus::Working) => return Ok(WaitCause::WorkingOnTurn),
+            _ => return Ok(not_running(status, keeps)),
         }
-        Ok(if self.screen_is_clear(agent_id) {
-            Readiness::Ready
-        } else {
-            Readiness::Busy
+        let hold = self
+            .person_input
+            .directive_hold(agent_id, self.runtime.current_run(agent_id));
+        match hold {
+            Some(DirectiveHold::PersonTyped) => return Ok(WaitCause::PersonTyped),
+            Some(DirectiveHold::UnsentPersonText) => return Ok(WaitCause::UnsentPersonText),
+            Some(DirectiveHold::PendingOfficeText)
+                if !(ignore_waiting_startup_prompt && self.person_input.had_no_input(agent_id)) =>
+            {
+                return Ok(WaitCause::PendingOfficeText);
+            }
+            _ => {}
+        }
+        if !self.screen_is_clear(agent_id) {
+            return Ok(WaitCause::QuestionOnScreen);
+        }
+        Ok(match self.hooks.typing_block(agent_id) {
+            Some(TypingBlock::PermissionAsk) => WaitCause::PermissionAskOpen,
+            Some(TypingBlock::Compaction) => WaitCause::CompactionRuns,
+            None => WaitCause::Ready,
         })
+    }
+}
+
+/// The cause for a status that takes no input and is not a turn. A session
+/// that is not running drains the queue; a starting one only waits, and a
+/// target that keeps its entries never drains them (0063/D5).
+fn not_running(status: Option<AgentStatus>, keeps_entries: bool) -> WaitCause {
+    WaitCause::NotRunning {
+        status_word: status
+            .map_or(MISSING_AGENT_STATUS_WORD, AgentStatus::as_str)
+            .to_owned(),
+        drains: !keeps_entries && !status.is_some_and(AgentStatus::is_running),
     }
 }
 
@@ -309,6 +392,50 @@ impl DirectiveReceipt for DirectiveReceiptBridge {
     }
 }
 
+/// Stores the objective that the person edited in a waiting entry and
+/// publishes `agent.changed`, so an open temps view shows the new objective
+/// (0058/D8). A failed store write is the bridge's to report: the entry holds
+/// the new text already, so the edit still answers Ok.
+pub struct TempObjectiveBridge {
+    agents: Arc<dyn AgentStore>,
+    events: EventHub,
+    alerts: StorageAlerts,
+}
+
+impl TempObjectiveBridge {
+    #[must_use]
+    pub fn new(agents: Arc<dyn AgentStore>, events: EventHub, alerts: StorageAlerts) -> Self {
+        Self {
+            agents,
+            events,
+            alerts,
+        }
+    }
+
+    fn store(&self, temp: AgentId, text: &str) -> Result<(), String> {
+        let objective = Objective::new(text).map_err(|error| error.to_string())?;
+        self.agents
+            .update_temp_objective(temp, &objective)
+            .map_err(|error| error.to_string())?;
+        let stored = self
+            .agents
+            .find(temp)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "the temp is gone".to_owned())?;
+        self.events.publish(&agent_changed_event(&stored));
+        Ok(())
+    }
+}
+
+impl TempObjectives for TempObjectiveBridge {
+    fn replace(&self, temp: AgentId, text: &str) {
+        if let Err(error) = self.store(temp, text) {
+            self.alerts
+                .report_disk_failure(&format!("the temp objective failed: {error}"));
+        }
+    }
+}
+
 /// Writes the directive attempts into the action record under the sender's
 /// actor (a refusal in the sender's record and the target's, an accepted
 /// directive in the target's), and owns a failed record write (the port's
@@ -378,6 +505,26 @@ impl DirectiveJournalBridge {
         self.record_detailed_entry(actor, target, action, failure, None);
     }
 
+    /// The `directive` entry that the settle of a submitted run writes, for a
+    /// restored scheduled entry whose run no longer exists (0063/D10).
+    fn record_typed_by_schedule(&self, entry: &WaitingDirective) {
+        let Sender::Schedule(schedule) = entry.sender else {
+            return;
+        };
+        let label = self
+            .schedule_labels
+            .as_ref()
+            .and_then(|labels| labels.get(schedule));
+        self.record_as(
+            Actor::Schedule(schedule),
+            label,
+            entry.target,
+            AgentAction::Directive,
+            None,
+            None,
+        );
+    }
+
     fn record_detailed_entry(
         &self,
         actor: AgentId,
@@ -431,6 +578,38 @@ impl DirectiveJournal for DirectiveJournalBridge {
         self.record_as(creator, None, temp, AgentAction::Directive, None, None);
     }
 
+    fn record_by_person(&self, entry: &WaitingDirective, change: PersonChange) {
+        let (action, detail) = match change {
+            PersonChange::Withdrawn => (AgentAction::EntryWithdrawn, withdrawn_detail(entry)),
+            PersonChange::Edited { old, new } => {
+                (AgentAction::EntryEdited, edited_detail(entry, &old, &new))
+            }
+        };
+        for target in entry_record_targets(entry) {
+            self.record_as(Actor::User, None, target, action, None, Some(&detail));
+        }
+    }
+
+    fn record_kept(&self, entry: &WaitingDirective, change: KeptChange) {
+        let Some(failure) = kept_failure(entry, &change) else {
+            return self.record_typed_by_schedule(entry);
+        };
+        if let Sender::Schedule(schedule) = entry.sender {
+            self.record_scheduled(schedule, entry.target, &entry.text, &failure);
+            return;
+        }
+        let action = if entry.origin.report_text().is_some() {
+            AgentAction::Report
+        } else {
+            AgentAction::Directive
+        };
+        let text = entry.origin.report_text().unwrap_or(&entry.text);
+        let journaled = refused_attempt(&failure, Some(text));
+        for target in entry_record_targets(entry) {
+            self.record_as(Actor::Office, None, target, action, Some(&journaled), None);
+        }
+    }
+
     fn record_scheduled(&self, schedule: ScheduleId, target: AgentId, text: &str, failure: &str) {
         let journaled = refused_attempt(failure, Some(text));
         let label = self
@@ -445,6 +624,143 @@ impl DirectiveJournal for DirectiveJournalBridge {
             Some(&journaled),
             None,
         );
+    }
+}
+
+/// The failure text of an office change of a kept entry, with the task of a
+/// task directive in front (contracts section 3); `None` for a typed entry.
+fn kept_failure(entry: &WaitingDirective, change: &KeptChange) -> Option<String> {
+    let failure = change.failure_text()?;
+    Some(match entry.origin.task() {
+        Some(task) => format!("task {}: {failure}", task.task_id),
+        None => failure,
+    })
+}
+
+/// Whose action record shows a person's change to `entry` (contracts section
+/// 5): the sender first, then the target. A report to a parent and a directive
+/// show in both; an end notice, a temp objective of the person or the office,
+/// and an entry of a schedule show in the target's record only.
+pub(super) fn entry_record_targets(entry: &WaitingDirective) -> Vec<AgentId> {
+    recording_sender(entry)
+        .filter(|sender| *sender != entry.target)
+        .into_iter()
+        .chain([entry.target])
+        .collect()
+}
+
+/// The agent whose record shows the entry besides the target, if any.
+fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
+    match (&entry.origin, entry.sender) {
+        (Origin::Objective { by }, _) => match by {
+            Actor::Agent(creator) => Some(*creator),
+            Actor::User | Actor::Office | Actor::Schedule(_) => None,
+        },
+        (
+            Origin::Directive | Origin::TaskDirective(_) | Origin::Report { .. },
+            Sender::Agent(sender),
+        ) => Some(sender),
+        (
+            Origin::Directive
+            | Origin::TaskDirective(_)
+            | Origin::Report { .. }
+            | Origin::EndNotice { .. }
+            | Origin::Scheduled { .. },
+            _,
+        ) => None,
+    }
+}
+
+/// The detail of a withdrawal by the person (contracts section 5): the kind
+/// of the entry and its text, with the task of a task directive in front and
+/// the schedule of a scheduled entry after the kind.
+pub(super) fn withdrawn_detail(entry: &WaitingDirective) -> String {
+    let text = entry.origin.report_words().unwrap_or(&entry.text);
+    withdrawn_detail_of(
+        &entry_kind_label(&entry.origin),
+        entry.origin.task().map(|task| task.task_id.as_str()),
+        schedule_of(entry),
+        text,
+    )
+}
+
+/// The detail of an edit by the person (contracts section 5): as the detail
+/// of a withdrawal, with the old and the new text. Only an entry that is not
+/// a report or an end notice is edited, so its own text is the text.
+pub(super) fn edited_detail(entry: &WaitingDirective, old: &str, new: &str) -> String {
+    let (task, schedule) = detail_frame(
+        entry.origin.task().map(|task| task.task_id.as_str()),
+        schedule_of(entry),
+    );
+    let kind_label = entry_kind_label(&entry.origin);
+    let detail =
+        format!("{task}edited by the person: {kind_label}{schedule} from \"{old}\" to \"{new}\"");
+    capped_at(&escape_control_characters(&detail), EDITED_DETAIL_MAX_CHARS)
+}
+
+/// The schedule that a scheduled entry belongs to, with its name.
+fn schedule_of(entry: &WaitingDirective) -> Option<(&str, ScheduleId)> {
+    match (&entry.origin, entry.sender) {
+        (Origin::Scheduled { .. }, Sender::Schedule(schedule)) => {
+            Some((entry.sender_name.as_str(), schedule))
+        }
+        _ => None,
+    }
+}
+
+/// The words of a detail that depend on the task and the schedule of the
+/// entry: `task <id>: ` in front, ` of schedule <name> (<short id>)` after the
+/// kind label.
+fn detail_frame(task_id: Option<&str>, schedule: Option<(&str, ScheduleId)>) -> (String, String) {
+    let task = task_id.map_or_else(String::new, |task_id| format!("task {task_id}: "));
+    let schedule = schedule.map_or_else(String::new, |(name, schedule)| {
+        let short_id: String = schedule
+            .as_uuid_text()
+            .chars()
+            .take(SCHEDULE_ID_SHORT_CHARS)
+            .collect();
+        format!(" of schedule {name} ({short_id})")
+    });
+    (task, schedule)
+}
+
+/// The one writer of the withdrawal detail, which the schedule bridge also
+/// uses for the run result entry (0058/D11).
+pub(super) fn withdrawn_detail_of(
+    kind_label: &str,
+    task_id: Option<&str>,
+    schedule: Option<(&str, ScheduleId)>,
+    text: &str,
+) -> String {
+    let (task, schedule) = detail_frame(task_id, schedule);
+    let detail = format!("{task}withdrawn by the person: {kind_label}{schedule} \"{text}\"");
+    capped_at(
+        &escape_control_characters(&detail),
+        WITHDRAWN_DETAIL_MAX_CHARS,
+    )
+}
+
+/// The kind label of an entry in a person's record entry (contracts sections
+/// 5 and 6). The match names every origin, so a kind that a later change adds
+/// must name its label.
+pub(super) fn entry_kind_label(origin: &Origin) -> String {
+    match origin {
+        Origin::Directive => "directive".to_owned(),
+        Origin::TaskDirective(_) => "task directive".to_owned(),
+        Origin::Report { kind, .. } => format!("report ({kind})"),
+        Origin::Objective { .. } => TEMP_OBJECTIVE_LABEL.to_owned(),
+        Origin::EndNotice { .. } => "end notice".to_owned(),
+        Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
+    }
+}
+
+/// The kind label of the entry of a schedule run: its directive, or the
+/// objective of the temp that the run created.
+pub(super) const fn scheduled_kind_label(objective: bool) -> &'static str {
+    if objective {
+        TEMP_OBJECTIVE_LABEL
+    } else {
+        "scheduled directive"
     }
 }
 
@@ -487,10 +803,17 @@ fn refused_attempt(reason: &str, text: Option<&str>) -> String {
 /// the bound it keeps the first characters, one ellipsis, and the hash of
 /// the whole.
 fn capped_at_journal_bound(escaped: &str) -> String {
-    if escaped.chars().count() <= JOURNAL_MAX_CHARS {
+    capped_at(escaped, JOURNAL_MAX_CHARS)
+}
+
+/// The text itself when it has at most `max_chars` characters; otherwise its
+/// first characters, one ellipsis, and the hash, in `max_chars` in all.
+fn capped_at(escaped: &str, max_chars: usize) -> String {
+    if escaped.chars().count() <= max_chars {
         return escaped.to_owned();
     }
-    let mut capped: String = escaped.chars().take(PREFIX_CHARS).collect();
+    let prefix_chars = max_chars - 1 - HASH_HEX_CHARS;
+    let mut capped: String = escaped.chars().take(prefix_chars).collect();
     capped.push('…');
     capped.push_str(&text_hash(escaped));
     capped

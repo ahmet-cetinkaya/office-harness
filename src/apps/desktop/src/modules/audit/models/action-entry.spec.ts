@@ -103,6 +103,19 @@ describe("task session entries (0052)", () => {
   });
 });
 
+describe("kept entries records (0063)", () => {
+  test("the two record kinds read as text with a Detail line", () => {
+    expect(actionText("entries_kept")).toBe("Kept across restart");
+    expect(actionText("entries_lost")).toBe("Lost at start");
+    expect(
+      detailText({ ...entry(1), action: "entries_kept", detail: "2 entries" }),
+    ).toBe("Detail: 2 entries");
+    expect(
+      detailText({ ...entry(1), action: "entries_lost", detail: "1 entry" }),
+    ).toBe("Detail: 1 entry");
+  });
+});
+
 describe("sweep entries", () => {
   const LEFTOVER_DETAIL =
     "identity 12: ended by force: pid 4242, session s1, node server.js";

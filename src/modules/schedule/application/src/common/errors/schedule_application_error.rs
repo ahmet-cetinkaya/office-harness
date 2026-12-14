@@ -39,6 +39,7 @@ impl From<OffReason> for SwitchRefusal {
             | OffReason::ChangedByAgent
             | OffReason::TemplateRefused
             | OffReason::AgentArchived
+            | OffReason::Imported
             | OffReason::SwitchedOffByPerson => Self::OfficeOff,
         }
     }

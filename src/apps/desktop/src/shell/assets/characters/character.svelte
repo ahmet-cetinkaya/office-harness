@@ -1,8 +1,16 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import { ART_SIZE, EYE_ANCHORS, type Point } from "./eye-anchors";
+  import { ART_SIZE, EYE_ANCHORS } from "./eye-anchors";
   import { characterArtOf, characterKindOf } from "./character-kind";
   import { lookOf } from "./character-eyes";
+  import { SOURCE_BY_KIND } from "./character-sources";
+  import {
+    EYE_STROKE_WIDTH,
+    INK,
+    SLEEP_STROKE_WIDTH,
+    eyeMarksOf,
+    sleepSignPathsOf,
+  } from "./eye-shapes";
 
   interface Props {
     /** The program of the agent (`agent.command`). */
@@ -11,42 +19,15 @@
     status: string;
   }
 
-  const INK = "#1d1d22";
-  const WHITE = "#ffffff";
-  const PUPIL_SHARE = 0.5;
-  const CROSS_SHARE = 0.7;
-  const CLOSED_DROOP = 0.8;
-  const SLEEP_SIGN_SIZE = 5;
-  const SMALL_SIGN_SIZE = 3.5;
-  const SMALL_SIGN_OFFSET = { x: 6, y: -6 };
-
-  // The art files ship inside the app, so they load at build time.
-  const sources = import.meta.glob<string>("./*.svg", {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  });
-  const sourceByKind = Object.fromEntries(
-    Object.entries(sources).map(([path, source]) => [
-      path.slice(2, -".svg".length),
-      source,
-    ]),
-  );
-
   let { command, status }: Props = $props();
 
-  const art = $derived(characterArtOf(characterKindOf(command), sourceByKind));
+  const art = $derived(
+    characterArtOf(characterKindOf(command), SOURCE_BY_KIND),
+  );
   const anchors = $derived(EYE_ANCHORS[art.kind]);
   const look = $derived(lookOf(status));
-  const eyes = $derived([anchors.left, anchors.right]);
-
-  function zed(corner: Point, size: number): string {
-    return `M${corner.x} ${corner.y}h${size}l${-size} ${size}h${size}`;
-  }
-
-  function lowerHalf(centre: Point, radius: number): string {
-    return `M${centre.x - radius} ${centre.y}A${radius} ${radius} 0 0 0 ${centre.x + radius} ${centre.y}Z`;
-  }
+  const eyeMarks = $derived(eyeMarksOf(anchors, look.shape, look.gaze));
+  const sleepSignPaths = $derived(sleepSignPathsOf(anchors.sleepSign));
 </script>
 
 <span
@@ -63,56 +44,27 @@
     viewBox="0 0 {ART_SIZE} {ART_SIZE}"
     fill="none"
     stroke={INK}
-    stroke-width="1.2"
+    stroke-width={EYE_STROKE_WIDTH}
     stroke-linecap="round"
   >
     <g class:blink={look.blinks} data-shape={look.shape}>
-      {#each eyes as eye (eye.x)}
-        {@const radius = anchors.radius}
-        {@const pupil = {
-          x: eye.x + look.gaze.x * radius,
-          y: eye.y + look.gaze.y * radius,
-        }}
-        {#if look.shape === "open"}
-          <circle cx={eye.x} cy={eye.y} r={radius} fill={WHITE} />
-          <circle
-            cx={pupil.x}
-            cy={pupil.y}
-            r={radius * PUPIL_SHARE}
-            fill={INK}
-          />
-        {:else if look.shape === "half"}
-          <path d={lowerHalf(eye, radius)} fill={WHITE} />
-          <path d={lowerHalf(pupil, radius * PUPIL_SHARE)} fill={INK} />
-        {:else if look.shape === "closed"}
-          <path
-            d="M{eye.x - radius} {eye.y}Q{eye.x} {eye.y +
-              radius * CLOSED_DROOP} {eye.x + radius} {eye.y}"
-          />
+      {#each eyeMarks as mark, index (index)}
+        {#if mark.type === "circle"}
+          <circle cx={mark.cx} cy={mark.cy} r={mark.r} fill={mark.fill} />
         {:else}
-          {@const reach = radius * CROSS_SHARE}
-          <path
-            d="M{eye.x - reach} {eye.y - reach}L{eye.x + reach} {eye.y +
-              reach}M{eye.x + reach} {eye.y - reach}L{eye.x - reach} {eye.y +
-              reach}"
-            stroke-width="1.8"
-          />
+          <path d={mark.d} fill={mark.fill} stroke-width={mark.strokeWidth} />
         {/if}
       {/each}
     </g>
     {#if look.hasSleepSign}
-      {@const sign = anchors.sleepSign}
-      <g class="sleep-sign" stroke="var(--fg)" stroke-width="1.6">
-        <path d={zed(sign, SLEEP_SIGN_SIZE)} />
-        <path
-          d={zed(
-            {
-              x: sign.x + SMALL_SIGN_OFFSET.x,
-              y: sign.y + SMALL_SIGN_OFFSET.y,
-            },
-            SMALL_SIGN_SIZE,
-          )}
-        />
+      <g
+        class="sleep-sign"
+        stroke="var(--fg)"
+        stroke-width={SLEEP_STROKE_WIDTH}
+      >
+        {#each sleepSignPaths as path (path)}
+          <path d={path} />
+        {/each}
       </g>
     {/if}
   </svg>

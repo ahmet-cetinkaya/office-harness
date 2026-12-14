@@ -32,7 +32,7 @@ fn hold_and_release_have_their_wire_names() {
     assert_eq!(ActionKind::Release.as_str(), "release");
     assert_eq!("hold".parse::<ActionKind>(), Ok(ActionKind::Hold));
     assert_eq!("release".parse::<ActionKind>(), Ok(ActionKind::Release));
-    assert_eq!(ActionKind::ALL.len(), 33);
+    assert_eq!(ActionKind::ALL.len(), 39);
 }
 
 #[test]
@@ -116,6 +116,43 @@ fn the_task_session_kinds_have_their_wire_names() {
     for (kind, wire) in kinds {
         assert_eq!(kind.as_str(), wire);
         assert_eq!(wire.parse::<ActionKind>(), Ok(kind));
+    }
+}
+
+#[test]
+fn the_entry_withdrawn_kind_has_its_wire_name() {
+    assert_eq!(ActionKind::EntryWithdrawn.as_str(), "entry_withdrawn");
+    assert_eq!(
+        "entry_withdrawn".parse::<ActionKind>(),
+        Ok(ActionKind::EntryWithdrawn)
+    );
+}
+
+#[test]
+fn the_entry_edited_kind_has_its_wire_name() {
+    assert_eq!(ActionKind::EntryEdited.as_str(), "entry_edited");
+    assert_eq!(
+        "entry_edited".parse::<ActionKind>(),
+        Ok(ActionKind::EntryEdited)
+    );
+}
+
+#[test]
+fn the_backup_kinds_have_their_wire_names() {
+    assert_eq!(ActionKind::Export.as_str(), "export");
+    assert_eq!("export".parse::<ActionKind>(), Ok(ActionKind::Export));
+    assert_eq!(ActionKind::Import.as_str(), "import");
+    assert_eq!("import".parse::<ActionKind>(), Ok(ActionKind::Import));
+}
+
+#[test]
+fn the_kept_and_lost_entry_kinds_have_their_wire_names() {
+    for (kind, word) in [
+        (ActionKind::EntriesKept, "entries_kept"),
+        (ActionKind::EntriesLost, "entries_lost"),
+    ] {
+        assert_eq!(kind.as_str(), word);
+        assert_eq!(word.parse::<ActionKind>(), Ok(kind));
     }
 }
 

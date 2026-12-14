@@ -25,6 +25,7 @@ use agent_infrastructure::persistence::SharedConnection;
 use agent_infrastructure::services::find_program;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
 use hierarchy_application::common::interfaces::HierarchyStore;
+use hierarchy_application::common::ports::{ScheduledOutcome, ScheduledOutcomes};
 use hierarchy_domain::Role;
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
@@ -754,59 +755,61 @@ async fn the_fourth_schedule_for_one_target_in_a_minute_is_refused_with_the_limi
 
 /// A world with the agent "Ana" asleep: when it wakes, it keeps what is typed
 /// to it, and it does not fall asleep again.
-async fn world_with_asleep_ana() -> (World, String) {
-    Box::pin(world_with_asleep_ana_that_wakes_into(|records| {
+fn world_with_asleep_ana() -> Later<(World, String)> {
+    world_with_asleep_ana_that_wakes_into(|records| {
         format!(
             "echo ready; stty raw echo; cat >> {}/typed-Ana",
             records.display()
         )
-    }))
-    .await
+    })
 }
 
 /// A world with the agent "Ana" asleep, whose CLI runs `after_wake(records)`
-/// in every session after the first.
-async fn world_with_asleep_ana_that_wakes_into(
-    after_wake: impl Fn(&Path) -> String,
-) -> (World, String) {
-    let time = FakeTime::leak(start_of_day());
-    let mut world = World::open_with(
-        FakeClis::new(),
-        ServerOptions {
-            idle_sleep_tick: TICK,
-            idle_sleep_minute: Duration::from_millis(100),
-            ..options(time)
-        },
-        time,
-    )
-    .await;
-    let records = world.records();
-    let body = format!(
-        "cd {}\nif [ ! -e first-run-done ]; then : > first-run-done; echo ready; sleep 30; fi\n{}",
-        records.display(),
-        after_wake(&records)
-    );
-    world.office.clis.add("claude", &body);
-    let agent = world
-        .client
-        .create_agent(&world.office, "Ana", "claude", None)
+/// in every session after the first. Boxed, as `World::stop` is, because the
+/// world is large.
+fn world_with_asleep_ana_that_wakes_into(
+    after_wake: impl Fn(&Path) -> String + 'static,
+) -> Later<(World, String)> {
+    Box::pin(async move {
+        let time = FakeTime::leak(start_of_day());
+        let mut world = World::open_with(
+            FakeClis::new(),
+            ServerOptions {
+                idle_sleep_tick: TICK,
+                idle_sleep_minute: Duration::from_millis(100),
+                ..options(time)
+            },
+            time,
+        )
         .await;
-    world.client.start(&agent).await;
-    world
-        .client
-        .wait_for_status(&agent, "waiting_for_input")
-        .await;
-    world.client.dismiss_needs_you(&agent).await;
-    world.client.set_setting("idle_sleep_minutes", "5").await;
-    world.client.wait_for_status(&agent, "asleep").await;
-    // The woken agent must not fall asleep again.
-    world.client.set_setting("idle_sleep_minutes", "1440").await;
-    (world, agent)
+        let records = world.records();
+        let body = format!(
+            "cd {}\nif [ ! -e first-run-done ]; then : > first-run-done; echo ready; sleep 30; fi\n{}",
+            records.display(),
+            after_wake(&records)
+        );
+        world.office.clis.add("claude", &body);
+        let agent = world
+            .client
+            .create_agent(&world.office, "Ana", "claude", None)
+            .await;
+        world.client.start(&agent).await;
+        world
+            .client
+            .wait_for_status(&agent, "waiting_for_input")
+            .await;
+        world.client.dismiss_needs_you(&agent).await;
+        world.client.set_setting("idle_sleep_minutes", "5").await;
+        world.client.wait_for_status(&agent, "asleep").await;
+        // The woken agent must not fall asleep again.
+        world.client.set_setting("idle_sleep_minutes", "1440").await;
+        (world, agent)
+    })
 }
 
 #[tokio::test]
 async fn an_asleep_target_is_woken_by_the_schedule_and_then_gets_the_directive() {
-    let (mut world, agent) = Box::pin(world_with_asleep_ana()).await;
+    let (mut world, agent) = world_with_asleep_ana().await;
     let id = world.saved("wake", &agent, "wake up", every_hours(1)).await;
 
     world.time.advance(HOUR + SECOND);
@@ -939,6 +942,153 @@ async fn run_now_twice_waits_the_first_and_skips_the_second_for_the_previous_run
     fs::write(flag, "").expect("flag");
     world.wait_for_result(&id, "submitted").await;
     world.wait_for_typed("Ana", "later\r").await;
+    world.stop().await;
+}
+
+/// The text of the directive that waits behind a busy agent in the tests of
+/// a withdrawal by the person.
+const WAITING_TEXT: &str = "later";
+
+impl World {
+    /// A busy agent, a schedule on it, and a Run now that waits in its queue:
+    /// the agent, the schedule, the run id, and the flag file that frees it.
+    async fn waiting_run(&mut self) -> (String, String, i64, PathBuf) {
+        let flag = self.records().join("go");
+        let body = format!(
+            "while [ ! -e {flag} ]; do echo tick; sleep 0.1; done\n{}",
+            self.typing_body("Ana"),
+            flag = flag.display()
+        );
+        self.office.clis.add("cli-Ana", &body);
+        let agent = self
+            .client
+            .create_agent(&self.office, "Ana", "cli-Ana", None)
+            .await;
+        self.client.start(&agent).await;
+        self.client.wait_for_status(&agent, "working").await;
+        let id = self
+            .saved("busy", &agent, WAITING_TEXT, every_hours(24))
+            .await;
+        self.client
+            .ask("schedule.run_now", json!({"schedule_id": id}))
+            .await;
+        let waiting = self.wait_for_result(&id, "waiting").await;
+        let run_id = waiting["id"].as_i64().expect("run id");
+        (agent, id, run_id, flag)
+    }
+
+    /// The queue's word that the person withdrew the waiting directive.
+    fn withdraw_run(&self, run_id: i64) -> bool {
+        self.office
+            .serving
+            .office
+            .services
+            .hierarchy
+            .scheduled_outcomes
+            .settled(
+                run_id,
+                ScheduledOutcome::WithdrawnByPerson {
+                    text: WAITING_TEXT.to_owned(),
+                    objective: false,
+                },
+            )
+    }
+
+    async fn withdrawal_entries(&mut self, agent: &str) -> Vec<Value> {
+        self.actions_of(agent)
+            .await
+            .into_iter()
+            .filter(|entry| entry["action"] == "entry_withdrawn")
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn a_withdrawal_by_the_person_settles_the_run_withdrawn_with_one_entry_and_no_notice() {
+    let mut world = World::open().await;
+    let (agent, id, run_id, flag) = world.waiting_run().await;
+
+    assert!(world.withdraw_run(run_id), "this call stored the result");
+
+    let run = world.wait_for_result(&id, "withdrawn").await;
+    assert_eq!(run["reason"], "withdrawn by the person");
+    let entries = world.withdrawal_entries(&agent).await;
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0]["actor"], "user");
+    assert_eq!(
+        entries[0]["detail"],
+        format!(
+            "withdrawn by the person: scheduled directive of schedule busy ({}) \"{WAITING_TEXT}\"",
+            &id[..8]
+        )
+    );
+    let notifications = world.schedule_notifications().await;
+    assert!(notifications.is_empty(), "{notifications:?}");
+    assert!(!world.withdraw_run(run_id), "the run is settled already");
+    assert_eq!(world.withdrawal_entries(&agent).await.len(), 1);
+    fs::write(flag, "").expect("flag");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn the_next_run_after_a_withdrawal_by_the_person_waits_and_is_not_skipped() {
+    let mut world = World::open().await;
+    let (_agent, id, run_id, flag) = world.waiting_run().await;
+    assert!(world.withdraw_run(run_id));
+    world.wait_for_result(&id, "withdrawn").await;
+
+    world
+        .client
+        .ask("schedule.run_now", json!({"schedule_id": id}))
+        .await;
+
+    let waiting = world.wait_for_result(&id, "waiting").await;
+    assert_ne!(waiting["id"].as_i64(), Some(run_id));
+    assert!(
+        world
+            .history(&id)
+            .await
+            .iter()
+            .all(|run| run["result"] != "skipped")
+    );
+    fs::write(flag, "").expect("flag");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_settle_says_true_only_for_the_call_that_stored_a_submitted_result() {
+    let mut world = World::open().await;
+    let (_agent, id, run_id, flag) = world.waiting_run().await;
+    let outcomes = &world
+        .office
+        .serving
+        .office
+        .services
+        .hierarchy
+        .scheduled_outcomes;
+
+    assert!(outcomes.settled(run_id, ScheduledOutcome::Submitted));
+    assert!(!outcomes.settled(run_id, ScheduledOutcome::Submitted));
+
+    world.wait_for_result(&id, "submitted").await;
+    fs::write(flag, "").expect("flag");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_withdrawal_of_a_run_of_a_deleted_schedule_stores_nothing_and_writes_nothing() {
+    let mut world = World::open().await;
+    let (agent, id, run_id, flag) = world.waiting_run().await;
+    world
+        .client
+        .ask("schedule.delete", json!({"schedule_id": id}))
+        .await;
+
+    assert!(!world.withdraw_run(run_id));
+
+    let withdrawals = world.withdrawal_entries(&agent).await;
+    assert!(withdrawals.is_empty(), "{withdrawals:?}");
+    fs::write(flag, "").expect("flag");
     world.stop().await;
 }
 
@@ -1437,7 +1587,7 @@ async fn a_failed_save_of_one_schedule_in_a_round_loses_no_due_time_of_the_other
 
 #[tokio::test]
 async fn an_unreadable_tree_fails_the_run_of_an_asleep_target_and_wakes_nothing() {
-    let (mut world, agent) = Box::pin(world_with_asleep_ana()).await;
+    let (mut world, agent) = world_with_asleep_ana().await;
     let id = world
         .saved("wake", &agent, "wake up", every_hours(24))
         .await;
@@ -1476,7 +1626,7 @@ async fn an_unreadable_tree_fails_the_run_of_an_asleep_target_and_wakes_nothing(
 
 #[tokio::test]
 async fn two_schedules_due_together_for_one_asleep_target_both_deliver() {
-    let (mut world, agent) = Box::pin(world_with_asleep_ana()).await;
+    let (mut world, agent) = world_with_asleep_ana().await;
     let first = world.saved("a-first", &agent, "one", every_hours(1)).await;
     let second = world.saved("b-second", &agent, "two", every_hours(1)).await;
 
@@ -2567,10 +2717,7 @@ async fn a_target_that_is_going_to_sleep_is_waited_for_before_the_run_goes_on() 
 
 #[tokio::test]
 async fn a_wake_that_ends_on_hold_fails_the_run_with_the_reason_of_the_wake_and_types_nothing() {
-    let (mut world, agent) = Box::pin(world_with_asleep_ana_that_wakes_into(|_| {
-        "exit 1".to_owned()
-    }))
-    .await;
+    let (mut world, agent) = world_with_asleep_ana_that_wakes_into(|_| "exit 1".to_owned()).await;
     let id = world
         .saved("wake", &agent, "wake up", every_hours(24))
         .await;
@@ -2589,10 +2736,8 @@ async fn a_wake_that_ends_on_hold_fails_the_run_with_the_reason_of_the_wake_and_
 
 #[tokio::test]
 async fn a_wake_whose_session_does_not_start_fails_the_run_and_types_nothing() {
-    let (mut world, agent) = Box::pin(world_with_asleep_ana_that_wakes_into(|_| {
-        "echo ready".to_owned()
-    }))
-    .await;
+    let (mut world, agent) =
+        world_with_asleep_ana_that_wakes_into(|_| "echo ready".to_owned()).await;
     fs::remove_file(world.office.clis.tool_folder().join("claude")).expect("remove the CLI");
     let id = world
         .saved("wake", &agent, "wake up", every_hours(24))

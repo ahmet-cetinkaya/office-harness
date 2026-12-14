@@ -147,6 +147,14 @@ impl AgentStore for BrokenStore {
         Ok(())
     }
 
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
     fn delete(&self, _id: AgentId) -> Result<(), PortError> {
         Ok(())
     }
@@ -202,6 +210,14 @@ impl AgentStore for OneAgent {
         &self,
         _id: AgentId,
         _task: Option<&agent_domain::value_objects::TaskText>,
+    ) -> Result<(), PortError> {
+        Ok(())
+    }
+
+    fn update_temp_objective(
+        &self,
+        _id: AgentId,
+        _objective: &agent_domain::value_objects::Objective,
     ) -> Result<(), PortError> {
         Ok(())
     }
@@ -953,4 +969,46 @@ mod needs_you_queue {
             sent[0]
         );
     }
+}
+
+#[test]
+fn the_lost_entries_text_has_the_singular_the_unknown_count_and_sorted_unique_names() {
+    let names = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        entries_lost_detail(Some(2), &[]),
+        "2 waiting entries could not be read at the server start."
+    );
+    assert_eq!(
+        entries_lost_detail(Some(1), &names(&["Zeta", "Alpha", "Zeta"])),
+        "1 waiting entry could not be read at the server start. Lost schedule runs: Alpha, Zeta."
+    );
+    assert_eq!(
+        entries_lost_detail(None, &names(&["Nightly"])),
+        "An unknown number of waiting entries could not be read at the server start. \
+         Lost schedule runs: Nightly."
+    );
+}
+
+#[test]
+fn the_lost_entries_notification_has_no_agent_and_the_lost_event() {
+    let agent = agent_named("Worker");
+    let (bridge, store, _agents, _hub) = bridge_for(&agent, None);
+
+    bridge.entries_lost(Some(3), &["Nightly".to_owned()]);
+
+    let rows = store.all();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].event, NotificationEvent::WaitingEntriesLost);
+    assert_eq!(rows[0].agent_id, None);
+    assert_eq!(
+        rows[0].detail.as_deref(),
+        Some(
+            "3 waiting entries could not be read at the server start. Lost schedule runs: Nightly."
+        )
+    );
 }

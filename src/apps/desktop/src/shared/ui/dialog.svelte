@@ -124,7 +124,7 @@ the whole dialog scrolls as one (0045/FR-003). -->
       role={isBodyFocusable ? "region" : undefined}
       aria-labelledby={isBodyFocusable ? titleId : undefined}
       tabindex={isBodyFocusable ? 0 : undefined}
-      class={`flex min-h-20 flex-1 flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] ${size === "wide" ? "h-full" : ""}`}
+      class={`flex min-h-20 flex-1 flex-col gap-3 overflow-y-auto px-[18px] pb-[18px] has-data-dialog-footer:pb-0 ${size === "wide" ? "h-full" : ""}`}
     >
       {@render children()}
     </div>

@@ -6,19 +6,20 @@ use std::sync::atomic::Ordering;
 use agent_presentation::agent_status_event;
 use tokio::task::spawn_blocking;
 
-use super::directive_delivery::withdraw_waiting_directives;
+use super::directive_delivery::stop_delivery;
 use super::{ServerLog, Services};
 
 /// Ends the running agents before the server stops (FR-004): each child is
 /// stopped, and the agent and its session become `interrupted`. Every client
 /// that is still connected hears about it. A child that cannot be ended is
-/// logged, and the others still end. Waiting directives are withdrawn first,
-/// with the server stop as the reason (0012/FR-005). A request that waits for
-/// the sweep of 0017 is refused at once.
+/// logged, and the others still end. The delivery of waiting directives stops
+/// first: the typing in flight ends, and every waiting entry stays kept for
+/// the next start (0063/D8). A request that waits for the sweep of 0017 is
+/// refused at once.
 pub async fn interrupt_running_agents(services: &Services, log: &ServerLog) {
     // A start that waits for the sweep is refused now, not after the sweep.
     services.orphan_sweep.gate().stop();
-    withdraw_waiting_directives(&services.hierarchy.send_directive, &services.events, log).await;
+    stop_delivery(&services.hierarchy.send_directive, &services.events, log).await;
     let handler = services.agent.interrupt_agents.clone();
     let order = std::sync::Arc::clone(&services.agent.status_order);
     let stopping = std::sync::Arc::clone(&services.agent.stopping);

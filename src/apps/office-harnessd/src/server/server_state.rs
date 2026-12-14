@@ -25,6 +25,7 @@ use super::hierarchy_requests::HierarchyGateway;
 use super::hold_requests::HoldGateway;
 use super::hook_requests::HookGateway;
 use super::notification_requests::NotificationGateway;
+use super::office_backup_requests::OfficeBackupGateway;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
 use super::schedule_requests::ScheduleGateway;
@@ -33,6 +34,7 @@ use super::server_options::ServerOptions;
 use super::temp_requests::TempGateway;
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
+use super::waiting_requests::WaitingGateway;
 use crate::bootstrap::ServerLog;
 
 /// What every connection needs; cloned for each of them.
@@ -70,6 +72,9 @@ pub struct ServerState {
     /// answers with the session secret, never with the office token.
     pub hooks: HookGateway,
     pub notification: NotificationGateway,
+    /// The user's `office.export.*` and `office.import.*` requests (0061).
+    /// The agent connection never routes requests to it.
+    pub office_backup: OfficeBackupGateway,
     /// The user's `secret.*` requests and the agent's `secret.available` and
     /// `secret.get` (0026). Only the agent connection routes the second pair.
     pub secrets: SecretGateway,
@@ -100,6 +105,9 @@ pub struct ServerState {
     /// the agent connection reaches it only through the agent board path
     /// (0030), after the role, hold, and limit checks.
     pub board: BoardGateway,
+    /// The user's `directive.waiting.*` requests (0058). The agent
+    /// connection never routes them: they are not in its allowlist.
+    pub waiting: WaitingGateway,
     /// Writes the deletes of cards by agents into the action record (0030).
     pub board_journal: Arc<BoardJournal>,
     pub events: EventHub,

@@ -214,7 +214,11 @@ impl ScheduleStore for MemoryStore {
         Ok(runs)
     }
 
-    fn fail_open_runs(&self, reason: &str) -> Result<usize, ScheduleApplicationError> {
+    fn fail_open_runs(
+        &self,
+        reason: &str,
+        keep: &[RunId],
+    ) -> Result<usize, ScheduleApplicationError> {
         let mut rows = self.rows();
         let mut count = 0;
         let is_unsettled = |run: &ScheduleRun| {
@@ -222,7 +226,11 @@ impl ScheduleStore for MemoryStore {
                 .as_ref()
                 .is_none_or(|outcome| outcome.result == RunResult::Waiting)
         };
-        for run in rows.runs.iter_mut().filter(|run| is_unsettled(run)) {
+        for run in rows
+            .runs
+            .iter_mut()
+            .filter(|run| is_unsettled(run) && !keep.contains(&run.id))
+        {
             run.outcome = Some(RunOutcome {
                 result: RunResult::Failed,
                 reason: Some(reason.to_owned()),
@@ -231,6 +239,20 @@ impl ScheduleStore for MemoryStore {
             count += 1;
         }
         Ok(count)
+    }
+
+    fn waiting_run_ids(&self) -> Result<Vec<RunId>, ScheduleApplicationError> {
+        Ok(self
+            .rows()
+            .runs
+            .iter()
+            .filter(|run| {
+                run.outcome
+                    .as_ref()
+                    .is_some_and(|outcome| outcome.result == RunResult::Waiting)
+            })
+            .map(|run| run.id)
+            .collect())
     }
 }
 

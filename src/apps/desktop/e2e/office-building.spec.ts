@@ -19,6 +19,7 @@ import {
   EYE_SHAPES,
   floorOf,
   STATUS_WORDS,
+  openFlatWindow,
 } from "./support/building-fixtures";
 import { openView } from "./support/navigation";
 import {
@@ -26,7 +27,6 @@ import {
   expectNoViolations,
   item,
   officeScene,
-  openWindow,
   organizationTree,
   projectSwitcher,
   SECOND_MS,
@@ -89,7 +89,7 @@ test("SC-001: the building shows the floors, the lead offices, the members, and 
   page,
 }) => {
   const { agents, hierarchy } = sampleOffice();
-  await openWindow(page, { agents, projects: [], hierarchy });
+  await openFlatWindow(page, { agents, projects: [], hierarchy });
   const viewOrder = await agentsViewOrder(page);
 
   for (let sample = 0; sample < SAMPLES; sample += 1) {
@@ -172,7 +172,7 @@ test("SC-002: the plate of each of the 8 statuses shows the full word, with the 
   const agents = statuses.map((status, index) =>
     agent(agentId(index), agentName(index), status),
   );
-  await openWindow(page, { agents, projects: [] });
+  await openFlatWindow(page, { agents, projects: [] });
   await expect(allDesks(page)).toHaveCount(statuses.length);
 
   await page.addStyleTag({ content: ".character { display: none; }" });
@@ -220,7 +220,7 @@ test("SC-003: 5 desks on 3 floors show the signs, the text, and the counts of th
   page,
 }) => {
   const { agents, hierarchy } = company({ teamSizes: [3, 3], looseAgents: 0 });
-  await openWindow(page, {
+  await openFlatWindow(page, {
     agents,
     projects: [],
     hierarchy,
@@ -268,7 +268,7 @@ test("SC-003: 5 desks on 3 floors show the signs, the text, and the counts of th
   }
 });
 
-const CLI_COMMANDS = ["claude", "codex", "gemini", "opencode", "aider"];
+const CLI_COMMANDS = ["claude", "codex", "gemini", "opencode", "unlisted-cli"];
 
 test("SC-007: 5 commands show 5 character kinds with no request for art, and the plate does not change", async ({
   page,
@@ -283,7 +283,7 @@ test("SC-007: 5 commands show 5 character kinds with no request for art, and the
   const agents = CLI_COMMANDS.map((command, index) =>
     agent(agentId(index), agentName(index), "working", { command }),
   );
-  await openWindow(page, { agents, projects: [] });
+  await openFlatWindow(page, { agents, projects: [] });
   await expect(allDesks(page)).toHaveCount(CLI_COMMANDS.length);
 
   const art = await officeScene(page)
@@ -341,7 +341,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
     page,
   }) => {
     const { agents, hierarchy } = crowdedOffice();
-    await openWindow(page, { agents, projects: PROJECTS, hierarchy });
+    await openFlatWindow(page, { agents, projects: PROJECTS, hierarchy });
 
     for (let sample = 0; sample < SAMPLES; sample += 1) {
       await page.reload();
@@ -374,7 +374,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
   }) => {
     const { agents, hierarchy } = crowdedOffice({ hasCeoTemp: false });
     await page.setViewportSize(DESKTOP);
-    await openWindow(page, { agents, projects: PROJECTS, hierarchy });
+    await openFlatWindow(page, { agents, projects: PROJECTS, hierarchy });
     const chrome =
       DESKTOP.height -
       (await page
@@ -401,7 +401,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
   }) => {
     const { agents, hierarchy } = crowdedOffice();
     await page.setViewportSize(DESKTOP);
-    await openWindow(page, { agents, projects: PROJECTS, hierarchy });
+    await openFlatWindow(page, { agents, projects: PROJECTS, hierarchy });
     const chrome =
       DESKTOP.height -
       (await page
@@ -420,7 +420,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
     page,
   }) => {
     const { agents, hierarchy } = crowdedOffice({ hasCeoTemp: false });
-    await openWindow(page, { agents, projects: PROJECTS, hierarchy });
+    await openFlatWindow(page, { agents, projects: PROJECTS, hierarchy });
 
     for (const width of [DESKTOP.width, 900, 700]) {
       await page.setViewportSize({
@@ -468,7 +468,7 @@ test.describe("SC-008: the CEO floor, the project choice, and the sizes", () => 
   }) => {
     const { agents, hierarchy } = crowdedOffice();
     await page.setViewportSize(PHONE);
-    await openWindow(page, { agents, projects: PROJECTS, hierarchy });
+    await openFlatWindow(page, { agents, projects: PROJECTS, hierarchy });
 
     for (let sample = 0; sample < SAMPLES; sample += 1) {
       await page.reload();
@@ -495,7 +495,7 @@ test("a team of its lead and a temp still says that it has no members", async ({
   const temp = agent(TEMP_ID, "Tempo", "working", {
     temp: { objective: "Check the docs", creator: agentId(1) },
   });
-  await openWindow(page, {
+  await openFlatWindow(page, {
     agents: [...agents, temp],
     projects: [],
     hierarchy,

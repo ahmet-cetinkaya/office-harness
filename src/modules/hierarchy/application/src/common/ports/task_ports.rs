@@ -46,6 +46,17 @@ pub trait TaskRegistry: Send + Sync {
 
     /// The task directive of the delivery left the queue untyped.
     fn withdrawn(&self, delivery_id: &str);
+
+    /// Ends the delivery as cut off by the end of the server and writes no
+    /// record: the start step writes the one record of the cut-off
+    /// (0063/D9).
+    fn cut_off(&self, delivery_id: &str);
+
+    /// Whether the delivery has not ended yet (0063/D9).
+    ///
+    /// # Errors
+    /// The store's message.
+    fn is_open(&self, delivery_id: &str) -> Result<bool, String>;
 }
 
 /// What the open step of one task directive needs (0052 D8 step 1).

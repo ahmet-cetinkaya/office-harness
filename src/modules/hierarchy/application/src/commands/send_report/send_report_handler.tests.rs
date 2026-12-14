@@ -8,9 +8,10 @@ use kernel::Timestamp;
 use super::*;
 use crate::commands::send_directive::{DirectivePorts, REPORT_SHARE};
 use crate::common::interfaces::{HoldStore, TreeExclusion, TreeSnapshot};
+use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore};
 use crate::common::ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveWriter, HoldClock,
-    HoldJournal, HoldNotifier, RateLimitSource, Readiness,
+    HoldJournal, HoldNotifier, RateLimitSource, Readiness, WaitCause,
 };
 
 const CEO: u128 = 1;
@@ -130,14 +131,14 @@ impl DirectiveTarget for Targets {
         ))
     }
 
-    fn readiness(&self, _agent_id: AgentId) -> Result<Readiness, String> {
-        Ok(if *locked(&self.gone) {
+    fn wait_cause(&self, _agent_id: AgentId, _for_task: bool) -> Result<WaitCause, String> {
+        Ok(WaitCause::standing_for(if *locked(&self.gone) {
             Readiness::Gone
         } else if *locked(&self.busy) {
             Readiness::Busy
         } else {
             Readiness::Ready
-        })
+        }))
     }
 }
 
@@ -217,6 +218,20 @@ impl DirectiveJournal for Recorder {
     }
 
     fn record_objective(&self, _creator: kernel::Actor, _temp: AgentId) {}
+
+    fn record_by_person(
+        &self,
+        _entry: &crate::commands::send_directive::WaitingDirective,
+        _change: crate::common::ports::PersonChange,
+    ) {
+    }
+
+    fn record_kept(
+        &self,
+        _entry: &crate::commands::send_directive::WaitingDirective,
+        _change: crate::common::ports::KeptChange,
+    ) {
+    }
 }
 
 struct NoHoldStore;
@@ -263,6 +278,10 @@ impl HoldClock for FixedClock {
 
 impl DirectiveClock for FixedClock {
     fn steady_now(&self) -> Timestamp {
+        Timestamp::from_unix_millis(NOW_MILLIS)
+    }
+
+    fn wall_now(&self) -> Timestamp {
         Timestamp::from_unix_millis(NOW_MILLIS)
     }
 }
@@ -314,6 +333,8 @@ fn harness_with(rows: Vec<TreeRow>) -> Harness {
             journal: recorder.clone(),
             receipt: recorder.clone(),
             clock: Arc::new(FixedClock),
+            kept_store: Arc::new(FakeKeptStore::default()),
+            kept_alerts: Arc::new(FakeKeptAlerts::default()),
         })
         .with_hold_guard(Arc::clone(&holds))
         .with_report_journal(recorder.clone()),

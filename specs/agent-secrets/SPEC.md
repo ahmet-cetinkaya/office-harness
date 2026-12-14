@@ -19,7 +19,8 @@ Archived change specs merged here:
 
 Changes of other capabilities that this file names:
 
-- 0002, 0012: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
+- 0012: [Directive delivery](../directive-delivery/SPEC.md)
 - 0011: [Agent panel](../agent-panel/SPEC.md)
 - 0015: [Agent state and reports in the hierarchy](../agent-reports/SPEC.md)
 - 0009: [Agent and team templates](../agent-templates/SPEC.md)

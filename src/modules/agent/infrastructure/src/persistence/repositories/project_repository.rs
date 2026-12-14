@@ -35,11 +35,11 @@ impl ProjectRow {
     }
 
     fn into_project(self) -> Result<Project, PersistenceError> {
-        Ok(Project::new(
+        Ok(Project::stored(
             self.id.parse()?,
             DisplayName::parse("project name", &self.name)?,
             PathBuf::from(self.folder),
-        )?)
+        ))
     }
 }
 

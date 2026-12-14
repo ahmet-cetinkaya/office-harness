@@ -22,14 +22,14 @@ const NEXT_SEQ: &str = "(SELECT COALESCE(MAX(seq), 0) + 1 FROM board_cards)";
 const FIRST_VERSION: i64 = 1;
 const FIRST_REVISION: i64 = 1;
 
-fn corrupt(field: &'static str, text: &str) -> BoardApplicationError {
+pub(super) fn corrupt(field: &'static str, text: &str) -> BoardApplicationError {
     BoardApplicationError::Storage {
         message: format!("stored data is invalid, {field}: {text}"),
         is_disk_failure: false,
     }
 }
 
-fn storage_failure(error: &rusqlite::Error) -> BoardApplicationError {
+pub(super) fn storage_failure(error: &rusqlite::Error) -> BoardApplicationError {
     let is_disk_failure = matches!(
         error.sqlite_error_code(),
         Some(

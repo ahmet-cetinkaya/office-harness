@@ -36,5 +36,5 @@ pub use services::tree_rules::{
 };
 pub use services::visible_text;
 pub use value_objects::{
-    Role, TASK_ID_MAX_CHARS, TASK_NAME_MAX_CHARS, TaskId, TaskName, TeamName, parse_role,
+    EntryId, Role, TASK_ID_MAX_CHARS, TASK_NAME_MAX_CHARS, TaskId, TaskName, TeamName, parse_role,
 };

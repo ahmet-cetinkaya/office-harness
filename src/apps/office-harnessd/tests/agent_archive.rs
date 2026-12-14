@@ -800,8 +800,10 @@ async fn a_server_that_stops_after_some_stops_and_before_the_write_leaves_everyt
     for agent in std::iter::once(&ceo).chain(&agents) {
         for entry in actions_of(&mut client, agent).await {
             assert_ne!(entry["action"], "archive", "{entry}");
+            // A kept entry that a hold refuses at the start is withdrawn
+            // (0063); only a withdraw for the archive would be wrong here.
             let text = entry["result"].as_str().unwrap_or_default();
-            assert!(!text.contains("withdrawn"), "{entry}");
+            assert!(!text.contains("the agent was archived"), "{entry}");
         }
     }
 }

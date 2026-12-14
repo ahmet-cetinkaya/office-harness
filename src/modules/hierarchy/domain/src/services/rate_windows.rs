@@ -222,6 +222,19 @@ impl RateWindows {
             .release(caller, taken_at.as_unix_millis());
     }
 
+    /// Gives back the report slot that `try_take` took at `taken_at`, for a
+    /// report that was not kept.
+    pub fn release_report(&mut self, caller: AgentId, taken_at: Timestamp) {
+        self.reports.release(caller, taken_at.as_unix_millis());
+    }
+
+    /// Gives back the scheduled directive slot that `try_take_scheduled` took at
+    /// `taken_at`, for a scheduled directive that was not kept.
+    pub fn release_scheduled(&mut self, target: AgentId, taken_at: Timestamp) {
+        self.scheduled_directives
+            .release(target, taken_at.as_unix_millis());
+    }
+
     /// Takes one slot in the schedule window of `target`, which holds the
     /// same limit as the agents' per-target window but counts apart from it.
     ///

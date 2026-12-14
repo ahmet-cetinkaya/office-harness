@@ -92,13 +92,23 @@ impl RunBook {
         }
     }
 
-    /// Fails every open run and every run that waits at a server start: the
-    /// queue that held them is gone, and nothing is started again.
+    /// Fails every open run and every run that waits at a server start,
+    /// except the runs in `keep`: the queue that held them is gone, and
+    /// nothing is started again. A kept run stays `waiting` because its entry
+    /// was kept across the restart.
     ///
     /// # Errors
     /// `Storage`.
-    pub fn fail_open_runs(&self) -> Result<usize, ScheduleApplicationError> {
-        self.store.fail_open_runs(SETTLED_AT_START_REASON)
+    pub fn fail_open_runs_except(&self, keep: &[RunId]) -> Result<usize, ScheduleApplicationError> {
+        self.store.fail_open_runs(SETTLED_AT_START_REASON, keep)
+    }
+
+    /// The ids of every run that waits for its directive to be typed.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn waiting_run_ids(&self) -> Result<Vec<RunId>, ScheduleApplicationError> {
+        self.store.waiting_run_ids()
     }
 }
 

@@ -10,6 +10,7 @@
   let { value = $bindable() }: Props = $props();
 </script>
 
+<!-- 192 px keeps the Office header to one row beside the agent region (0051/FR-001). -->
 <div>
   <label for="agent-search" class="sr-only">Search agents</label>
   <input
@@ -18,6 +19,6 @@
     type="search"
     autocomplete="off"
     placeholder="Search agents"
-    class="{COMPACT_FIELD_CLASS} w-56 placeholder:text-mut"
+    class="{COMPACT_FIELD_CLASS} w-48 placeholder:text-mut"
   />
 </div>

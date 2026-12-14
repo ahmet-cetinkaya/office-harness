@@ -98,6 +98,66 @@ async function requestCount(page: Page, kind: string): Promise<number> {
   ).length;
 }
 
+/**
+ * The footer is held at the bottom of the body. The body's height can hold a
+ * part of a pixel, and the browser rounds the scroll range to whole pixels,
+ * so at the end of the scroll the footer can sit up to that part of a pixel
+ * higher, which no one can see: less than one CSS px counts as 0 (0045/SC-001).
+ */
+const SCROLL_ROUNDING_PX = 1;
+
+function expectSameFooterPlace(
+  before: number | undefined,
+  after: number | undefined,
+): void {
+  if (before === undefined || after === undefined)
+    throw new Error("The footer is not on screen.");
+  expect(Math.abs(after - before)).toBeLessThan(SCROLL_ROUNDING_PX);
+}
+
+/**
+ * How far the footer reaches over the body's content once the body is
+ * scrolled to its end, in CSS px; 0 or less means it covers nothing. Text
+ * for screen readers only takes no room on screen, so it does not count.
+ */
+function footerOverlap(dialog: Locator): Promise<number> {
+  return dialog.locator("[data-dialog-body]").evaluate((body) => {
+    body.scrollTop = body.scrollHeight;
+    const footer = body.querySelector("[data-dialog-footer]");
+    if (footer === null) throw new Error("The dialog has no footer.");
+    const contentBottoms = [...body.querySelectorAll("*")]
+      .filter((element) => !footer.contains(element))
+      .filter((element) => !element.contains(footer))
+      .filter((element) => element.closest(".sr-only") === null)
+      .map((element) => element.getBoundingClientRect())
+      .filter((box) => box.height > 0)
+      .map((box) => box.bottom);
+    return Math.max(...contentBottoms) - footer.getBoundingClientRect().top;
+  });
+}
+
+/**
+ * The room between the footer and the bottom edge of the body's visible area,
+ * in CSS px, at the top and at the end of the body's scroll. A sticky footer
+ * stops at the body's bottom padding, so any room here means the body kept
+ * its padding while it holds a footer.
+ */
+function footerGapsBelow(dialog: Locator): Promise<number[]> {
+  return dialog.locator("[data-dialog-body]").evaluate((body) => {
+    const footer = body.querySelector("[data-dialog-footer]");
+    if (footer === null) throw new Error("The dialog has no footer.");
+    const gapBelowFooter = (): number => {
+      const visibleBottom =
+        body.getBoundingClientRect().top + body.clientTop + body.clientHeight;
+      return visibleBottom - footer.getBoundingClientRect().bottom;
+    };
+    body.scrollTop = 0;
+    const atTop = gapBelowFooter();
+    body.scrollTop = body.scrollHeight;
+    return [atTop, gapBelowFooter()];
+  });
+}
+
 async function expectNoSeriousViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page }).analyze();
   const violations = results.violations.filter((v) =>
@@ -152,7 +212,7 @@ test.describe("0045 dialog footer and header close button", () => {
     let footerBoxAfter = await footer.boundingBox();
     let headerBoxAfter = await header.boundingBox();
 
-    expect(footerBoxAfter?.y).toBe(footerBoxBefore?.y);
+    expectSameFooterPlace(footerBoxBefore?.y, footerBoxAfter?.y);
     expect(headerBoxAfter?.y).toBe(headerBoxBefore?.y);
     await dialog.getByRole("button", { name: "Cancel" }).click();
 
@@ -173,7 +233,7 @@ test.describe("0045 dialog footer and header close button", () => {
     });
     footerBoxAfter = await footer.boundingBox();
     headerBoxAfter = await header.boundingBox();
-    expect(footerBoxAfter?.y).toBe(footerBoxBefore?.y);
+    expectSameFooterPlace(footerBoxBefore?.y, footerBoxAfter?.y);
     expect(headerBoxAfter?.y).toBe(headerBoxBefore?.y);
     await dialog.getByRole("button", { name: "Cancel" }).click();
 
@@ -194,7 +254,7 @@ test.describe("0045 dialog footer and header close button", () => {
     });
     footerBoxAfter = await footer.boundingBox();
     headerBoxAfter = await header.boundingBox();
-    expect(footerBoxAfter?.y).toBe(footerBoxBefore?.y);
+    expectSameFooterPlace(footerBoxBefore?.y, footerBoxAfter?.y);
     expect(headerBoxAfter?.y).toBe(headerBoxBefore?.y);
     await dialog.getByRole("button", { name: "Cancel" }).click();
 
@@ -215,7 +275,7 @@ test.describe("0045 dialog footer and header close button", () => {
     });
     footerBoxAfter = await footer.boundingBox();
     headerBoxAfter = await header.boundingBox();
-    expect(footerBoxAfter?.y).toBe(footerBoxBefore?.y);
+    expectSameFooterPlace(footerBoxBefore?.y, footerBoxAfter?.y);
     expect(headerBoxAfter?.y).toBe(headerBoxBefore?.y);
     await dialog.getByRole("button", { name: "Cancel" }).click();
   });
@@ -390,6 +450,48 @@ test.describe("0045 dialog footer and header close button", () => {
 
       await expectNoSeriousViolations(page);
       await page.keyboard.press("Escape");
+    }
+  });
+
+  test("the footer covers no line of the body, at 1440x900 and when the body scrolls at 1280x360", async ({
+    page,
+  }) => {
+    await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 360 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const kind of DIALOG_KINDS) {
+        await (await kind.opener(page)).click();
+        const dialog = page.getByRole("dialog", { name: kind.title });
+        await expect(dialog).toBeVisible();
+        expect(await footerOverlap(dialog)).toBeLessThanOrEqual(0);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+      }
+    }
+  });
+
+  test("the footer sits on the bottom edge of the body, at 1440x900 and when the body scrolls at 1280x360", async ({
+    page,
+  }) => {
+    await openWindow(page, { agents: [agent("agent-ada", "Ada")] });
+    for (const viewport of [
+      { width: 1440, height: 900 },
+      { width: 1280, height: 360 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const kind of DIALOG_KINDS) {
+        await (await kind.opener(page)).click();
+        const dialog = page.getByRole("dialog", { name: kind.title });
+        await expect(dialog).toBeVisible();
+        for (const gap of await footerGapsBelow(dialog)) {
+          expect(Math.abs(gap)).toBeLessThan(SCROLL_ROUNDING_PX);
+        }
+        await page.keyboard.press("Escape");
+        await expect(dialog).toBeHidden();
+      }
     }
   });
 

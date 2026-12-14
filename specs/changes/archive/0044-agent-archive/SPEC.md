@@ -30,24 +30,24 @@ Today a delete of an agent stops it and removes it for good: its row, its sessio
 
 ## Terms
 
-| Term | Meaning |
-|---|---|
-| Agent, status, project, CLI, desktop app, action record, session | As defined in 0001. |
-| Role, team, CEO, team lead, member, agent without a role, descendant | As defined in 0002. |
-| Hold | As defined in 0007. |
-| Needs you, item | As defined in 0008. |
-| Temp, finished temp entry | As defined in 0020. |
-| Secret grant | As defined in 0026. |
-| Organization view, tree, row, group row, row action menu, selected item | As defined in 0040. |
-| Active agent | An agent that is not archived. Every agent today is active. |
-| Archive (verb) | The person's action that makes an agent archived (FR-001). It replaces the delete of today in every place where the person deletes an agent that is not a temp. |
-| Archived agent | An agent that the office keeps but does not run, count, or show in the active organization (FR-002). |
-| Archive set | The agents that one archive action archived together: the agent the person picked and its descendants that are not temps. |
-| Last place | The parent, role, and team that an agent had when it was archived. |
-| Archived team | A team whose lead was archived (FR-003). It keeps its name, project, lead, and members. |
-| Restore | The person's action that makes an archived agent active again (FR-006). |
-| Delete permanently | The delete of today, offered only for an archived agent (FR-007). |
-| Archived group | The group row at the end of the tree that holds the archived agents (FR-005). |
+| Term                                                                    | Meaning                                                                                                                                                         |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent, status, project, CLI, desktop app, action record, session        | As defined in 0001.                                                                                                                                             |
+| Role, team, CEO, team lead, member, agent without a role, descendant    | As defined in 0002.                                                                                                                                             |
+| Hold                                                                    | As defined in 0007.                                                                                                                                             |
+| Needs you, item                                                         | As defined in 0008.                                                                                                                                             |
+| Temp, finished temp entry                                               | As defined in 0020.                                                                                                                                             |
+| Secret grant                                                            | As defined in 0026.                                                                                                                                             |
+| Organization view, tree, row, group row, row action menu, selected item | As defined in 0040.                                                                                                                                             |
+| Active agent                                                            | An agent that is not archived. Every agent today is active.                                                                                                     |
+| Archive (verb)                                                          | The person's action that makes an agent archived (FR-001). It replaces the delete of today in every place where the person deletes an agent that is not a temp. |
+| Archived agent                                                          | An agent that the office keeps but does not run, count, or show in the active organization (FR-002).                                                            |
+| Archive set                                                             | The agents that one archive action archived together: the agent the person picked and its descendants that are not temps.                                       |
+| Last place                                                              | The parent, role, and team that an agent had when it was archived.                                                                                              |
+| Archived team                                                           | A team whose lead was archived (FR-003). It keeps its name, project, lead, and members.                                                                         |
+| Restore                                                                 | The person's action that makes an archived agent active again (FR-006).                                                                                         |
+| Delete permanently                                                      | The delete of today, offered only for an archived agent (FR-007).                                                                                               |
+| Archived group                                                          | The group row at the end of the tree that holds the archived agents (FR-005).                                                                                   |
 
 ## User stories
 
@@ -149,17 +149,17 @@ None.
 
 **Visible states:**
 
-| State | What the person sees | Covered by |
-|---|---|---|
-| Archive question | The agent, the count below it, the total, the team that goes with a lead, and that everything can be restored. | FR-001, US1 scenario 2 |
-| Archive refused | The reason (a failed stop, or a changed set with the new question). | FR-001, US1 scenario 5 |
-| No archived agent | No Archived group. | FR-005 |
-| Archived group | The group row last in the tree with its number as text, collapsed until opened or until a search matches in it. | FR-005, US2 scenarios 1 and 2 |
-| Archived agent open | Details and Terminal tabs, read only, with Restore and Delete permanently. | FR-005, US2 scenario 3 |
-| Restore question and result | The agents and team that come back; the reason for each agent that comes back without its last place. | FR-006, US2 scenarios 5 and 6 |
-| Restore refused | The reason, for example that the office has a CEO. | FR-006, US2 scenario 7 |
-| Permanent delete questions | The count, the worktree question, and that it cannot be undone. | FR-007, US3 scenario 2 |
-| Loading, server not reachable, not authorized | The states of 0001. An action sent before shows its failure, and nothing changes. | Edge cases |
+| State                                         | What the person sees                                                                                            | Covered by                    |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| Archive question                              | The agent, the count below it, the total, the team that goes with a lead, and that everything can be restored.  | FR-001, US1 scenario 2        |
+| Archive refused                               | The reason (a failed stop, or a changed set with the new question).                                             | FR-001, US1 scenario 5        |
+| No archived agent                             | No Archived group.                                                                                              | FR-005                        |
+| Archived group                                | The group row last in the tree with its number as text, collapsed until opened or until a search matches in it. | FR-005, US2 scenarios 1 and 2 |
+| Archived agent open                           | Details and Terminal tabs, read only, with Restore and Delete permanently.                                      | FR-005, US2 scenario 3        |
+| Restore question and result                   | The agents and team that come back; the reason for each agent that comes back without its last place.           | FR-006, US2 scenarios 5 and 6 |
+| Restore refused                               | The reason, for example that the office has a CEO.                                                              | FR-006, US2 scenario 7        |
+| Permanent delete questions                    | The count, the worktree question, and that it cannot be undone.                                                 | FR-007, US3 scenario 2        |
+| Loading, server not reachable, not authorized | The states of 0001. An action sent before shows its failure, and nothing changes.                               | Edge cases                    |
 
 **Accessibility:**
 
@@ -170,12 +170,12 @@ None.
 
 ## Key entities
 
-| Entity | Represents | Key attributes | Identity and relationships |
-|---|---|---|---|
-| Agent (extends 0001, 0002) | One agent CLI that the office runs or keeps. | archived or active; when archived: archive time, archive actor, last place, archive set | Same identity across archive and restore. An archived agent has no active child; its last place may name an active parent. |
-| Team (extends 0002) | A group with one lead. | archived or active | Archived with its lead (FR-003). Its name stays taken. |
-| Archive set | The agents one archive action archived. | the agent the person picked, the agents below it, the time | Restore and Delete permanently act on the members of a set that are still archived (FR-006, FR-007). |
-| Action record entry (extends 0001) | One recorded action. | kinds archive and restore, with the person as actor | Kept by a permanent delete. |
+| Entity                             | Represents                                   | Key attributes                                                                          | Identity and relationships                                                                                                 |
+| ---------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Agent (extends 0001, 0002)         | One agent CLI that the office runs or keeps. | archived or active; when archived: archive time, archive actor, last place, archive set | Same identity across archive and restore. An archived agent has no active child; its last place may name an active parent. |
+| Team (extends 0002)                | A group with one lead.                       | archived or active                                                                      | Archived with its lead (FR-003). Its name stays taken.                                                                     |
+| Archive set                        | The agents one archive action archived.      | the agent the person picked, the agents below it, the time                              | Restore and Delete permanently act on the members of a set that are still archived (FR-006, FR-007).                       |
+| Action record entry (extends 0001) | One recorded action.                         | kinds archive and restore, with the person as actor                                     | Kept by a permanent delete.                                                                                                |
 
 ## Success criteria
 
@@ -194,26 +194,26 @@ None.
 
 ## Edge cases
 
-| Case | Kind | Required behavior |
-|---|---|---|
-| No agent is archived. | Empty | The Archived group does not show. |
-| The person archives the CEO with every agent below it. | Boundary | The question names the total. Every lead, member, and team below the CEO goes to the archive, and every temp below it ends. Agents without a role stay active. The Organization view offers Create CEO (0040/FR-004). |
-| The archived agent is asleep. | Boundary | It is not woken. It is archived with its sessions. |
-| The person picks a temp. | Boundary | Archive does not show; End temp does (PB-2). |
-| A temp is below the archived agent. | Boundary | The temp ends as a stop with an ancestor ends it, with its keep rule, and is not in the archive set (FR-001, 0020/FR-006). |
-| An agent below the archived agent is already archived from an earlier set. | Boundary | It stays in its own set and is not counted again. |
-| A member is restored while its lead is still archived. | Boundary | The member comes back as an agent without a role in the No team group of its own project, and the window says why (FR-006). |
-| The last place's team was deleted, or its role is now taken. | Boundary | The agent comes back without a role in the No team group (FR-006). |
-| A name of an archived agent or team is typed for a new agent, a new team, or a rename. | Invalid | The office refuses with the reason that an archived agent or team has the name (FR-003). |
-| A project that only archived agents use is deleted. | Invalid | The office refuses and names them as archived (FR-007). |
-| A schedule targets the archived agent. | Boundary | It is switched off with the off reason that the agent is archived. A restore does not switch it on. |
-| A board card is assigned to the archived agent. | Boundary | The card keeps the link and shows the agent as archived. An agent that asks to assign a card to it is refused (FR-004). |
-| The agent is on hold, or a hold of an ancestor covers it. | Boundary | A hold of an ancestor that covers the agent becomes the agent's own hold at the archive (FR-001). A hold on the agent stays while it is archived, leaves the list of agents on hold, and is on again after the restore (FR-002, FR-006). A hold of an ancestor does not block (PB-4). A restore under a held ancestor puts the agent under that hold (PB-4). |
-| The stop of one agent of a set fails. | Failure | No agent of the set is archived, the agent whose stop failed is named, and the reason shows (FR-001). A temp that the archive had already stopped stays ended for good. |
-| Another window archives, restores, or deletes the same agent while a question is open. | Concurrent | The office refuses a stale question, changes nothing, and asks again with the current agents (FR-001, FR-006). |
-| An agent sends a directive or a report to an agent while it is archived. | Concurrent | The office refuses it with the reason that the agent is archived (FR-004). |
-| The server stops, or rejects the token, during an archive or a restore. | Failure, Unauthorized | The states of 0001 show. The agents that the office archived or restored before the stop stay so after the restart; the rest stay as they were. |
-| An agent asks from inside its session to archive, restore, or delete permanently. | Unauthorized | The office refuses and records it (FR-004). |
+| Case                                                                                   | Kind                  | Required behavior                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No agent is archived.                                                                  | Empty                 | The Archived group does not show.                                                                                                                                                                                                                                                                                                                            |
+| The person archives the CEO with every agent below it.                                 | Boundary              | The question names the total. Every lead, member, and team below the CEO goes to the archive, and every temp below it ends. Agents without a role stay active. The Organization view offers Create CEO (0040/FR-004).                                                                                                                                        |
+| The archived agent is asleep.                                                          | Boundary              | It is not woken. It is archived with its sessions.                                                                                                                                                                                                                                                                                                           |
+| The person picks a temp.                                                               | Boundary              | Archive does not show; End temp does (PB-2).                                                                                                                                                                                                                                                                                                                 |
+| A temp is below the archived agent.                                                    | Boundary              | The temp ends as a stop with an ancestor ends it, with its keep rule, and is not in the archive set (FR-001, 0020/FR-006).                                                                                                                                                                                                                                   |
+| An agent below the archived agent is already archived from an earlier set.             | Boundary              | It stays in its own set and is not counted again.                                                                                                                                                                                                                                                                                                            |
+| A member is restored while its lead is still archived.                                 | Boundary              | The member comes back as an agent without a role in the No team group of its own project, and the window says why (FR-006).                                                                                                                                                                                                                                  |
+| The last place's team was deleted, or its role is now taken.                           | Boundary              | The agent comes back without a role in the No team group (FR-006).                                                                                                                                                                                                                                                                                           |
+| A name of an archived agent or team is typed for a new agent, a new team, or a rename. | Invalid               | The office refuses with the reason that an archived agent or team has the name (FR-003).                                                                                                                                                                                                                                                                     |
+| A project that only archived agents use is deleted.                                    | Invalid               | The office refuses and names them as archived (FR-007).                                                                                                                                                                                                                                                                                                      |
+| A schedule targets the archived agent.                                                 | Boundary              | It is switched off with the off reason that the agent is archived. A restore does not switch it on.                                                                                                                                                                                                                                                          |
+| A board card is assigned to the archived agent.                                        | Boundary              | The card keeps the link and shows the agent as archived. An agent that asks to assign a card to it is refused (FR-004).                                                                                                                                                                                                                                      |
+| The agent is on hold, or a hold of an ancestor covers it.                              | Boundary              | A hold of an ancestor that covers the agent becomes the agent's own hold at the archive (FR-001). A hold on the agent stays while it is archived, leaves the list of agents on hold, and is on again after the restore (FR-002, FR-006). A hold of an ancestor does not block (PB-4). A restore under a held ancestor puts the agent under that hold (PB-4). |
+| The stop of one agent of a set fails.                                                  | Failure               | No agent of the set is archived, the agent whose stop failed is named, and the reason shows (FR-001). A temp that the archive had already stopped stays ended for good.                                                                                                                                                                                      |
+| Another window archives, restores, or deletes the same agent while a question is open. | Concurrent            | The office refuses a stale question, changes nothing, and asks again with the current agents (FR-001, FR-006).                                                                                                                                                                                                                                               |
+| An agent sends a directive or a report to an agent while it is archived.               | Concurrent            | The office refuses it with the reason that the agent is archived (FR-004).                                                                                                                                                                                                                                                                                   |
+| The server stops, or rejects the token, during an archive or a restore.                | Failure, Unauthorized | The states of 0001 show. The agents that the office archived or restored before the stop stay so after the restart; the rest stay as they were.                                                                                                                                                                                                              |
+| An agent asks from inside its session to archive, restore, or delete permanently.      | Unauthorized          | The office refuses and records it (FR-004).                                                                                                                                                                                                                                                                                                                  |
 
 ## Assumptions
 
@@ -255,7 +255,7 @@ The owner accepted the recommended default of each open decision.
 ## Deviations
 
 - 2026-12-13, `agent.list_archived` is a new request, not a second list in one snapshot answer. The contract planned one person snapshot with `agents` and `archived_agents`. The server answers `agent.list` with the active agents only and `agent.list_archived` with the archived ones, each with `archive: { at, by, set_id, last_place }`. Reason: `agent.list` is the answer that every active consumer already reads, so it filters at the source (plan D3), and a client that does not ask for the archive never reads it. The window reads both and keeps two lists. The events `agent.archived` and `agent.restored` move agents between them. No requirement changes.
-- 2026-12-13, an extra schedule migration, number 0007 (`0007_schedule_agent_archived.sql`). The plan named only the agent migration. The off reason `agent_archived` of FR-002 is a value of a `CHECK` constraint on the schedule table, which cannot grow in place, so the migration rebuilds the schedule table as 0006 did and keeps every schedule, run, and change. Its test is `the_script_of_the_agent_archived_reason_keeps_every_schedule_and_run`.
+- 2026-12-13, an extra schedule migration, number 0008 (`0008_schedule_agent_archived.sql`, first written as 0007 and renumbered after the import migration 0007 of 0061 reached main). The plan named only the agent migration. The off reason `agent_archived` of FR-002 is a value of a `CHECK` constraint on the schedule table, which cannot grow in place, so the migration rebuilds the schedule table as 0006 did and keeps the off reason `imported` of 0007 and keeps every schedule, run, and change. Its test is `the_script_of_the_agent_archived_reason_keeps_every_schedule_and_run`.
 - 2026-12-13, the temps of an archived set end with the existing text "stopped by the person". The archive stops each temp through the stop of the agent module, and a temp that a stop ends gets the end reason of a stop (0020/FR-005, 0020/FR-006). The finished temp entry does not say that an archive caused it. The record of the archived agent has the archive entry, which names the set. The owner may ask for its own end reason.
 - 2026-12-13, the agent migration is 0015, after 0052. The plan wrote 0014. 0052 merged to `main` first with `0014_task_sessions.sql`, so this change renamed its script to `0015_agent_archive.sql` and added it after that script (PLAN.md T2 rule a). Its migration test starts from a version 14 database with the task rows of 0052.
 - 2026-12-13, O1 default, decided on the owner's behalf (the owner may overturn it). A database used before this change can hold teams whose lead was deleted. The change leaves them as they are and does not show them as archived teams. A permanent delete of an archived lead removes its team, so the change adds no such team. Removing the old rows needs a separate fix or an owner decision for option (b) or (c) of the plan.

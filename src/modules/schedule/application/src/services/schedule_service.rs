@@ -320,6 +320,7 @@ impl ScheduleService {
         if on {
             self.refuse_archived_followed(&schedule)?;
             refuse_broken_field(&schedule)?;
+            self.refuse_lost_agent(&schedule)?;
             schedule.off_reason = None;
             schedule.anchor = now;
             schedule.mark_handled_through(now);
@@ -413,6 +414,24 @@ impl Reach<'_> {
         } else {
             Err(ScheduleApplicationError::OutOfReach)
         }
+    }
+}
+
+impl ScheduleService {
+    /// No requester switches on a schedule whose target or parent is gone: an
+    /// office-off reason (an imported schedule) stays when the agent is lost,
+    /// so the loss is checked again here (0061).
+    fn refuse_lost_agent(&self, schedule: &Schedule) -> Result<(), ScheduleApplicationError> {
+        let refusal = match &schedule.target {
+            Target::Agent(target) if !self.targets.exists(*target) => SwitchRefusal::TargetDeleted,
+            Target::NewTemp(template)
+                if self.parents.standing(template.parent) == ParentStanding::Missing =>
+            {
+                SwitchRefusal::ParentRemoved
+            }
+            Target::Agent(_) | Target::NewTemp(_) => return Ok(()),
+        };
+        Err(ScheduleApplicationError::SwitchRefused(refusal))
     }
 }
 

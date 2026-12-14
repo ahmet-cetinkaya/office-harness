@@ -20,7 +20,6 @@ const PRESET_LABELS = [
   "Codex",
   "Antigravity CLI",
   "OpenCode",
-  "Aider",
   "Custom",
 ];
 

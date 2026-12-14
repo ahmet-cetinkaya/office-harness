@@ -142,6 +142,33 @@ describe("notification controller", () => {
     ]);
   });
 
+  test("a lost-entries row pings the OS with its title, its detail, and no agent", async () => {
+    const { client, push } = fakeClient(() => []);
+    const { os, shown } = fakeOs();
+    const { controller } = observe(client, os, () => null);
+    await controller.load();
+
+    push({
+      type: "notification.created",
+      notification: row({
+        id: "w1",
+        agent_id: null,
+        agent_name: "",
+        event: "waiting_entries_lost",
+        detail: "2 waiting entries could not be read at the server start.",
+      }),
+    });
+    await settle();
+
+    expect(shown).toEqual([
+      {
+        agentId: null,
+        title: "Waiting entries lost at the start",
+        body: "2 waiting entries could not be read at the server start.",
+      },
+    ]);
+  });
+
   test("the same id arriving again replaces the row, it is not duplicated", async () => {
     const { client, push } = fakeClient(() => []);
     const { os } = fakeOs();

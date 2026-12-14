@@ -18,6 +18,16 @@ function firstDeskFrom(
 }
 
 /**
+ * Puts keyboard focus on a desk and brings it into view with the least
+ * scroll, its plate clear of the sticky header and the pinned CEO floor
+ * (0051/FR-004): the desk's scroll margin holds both heights.
+ */
+export function revealDesk(desk: HTMLElement): void {
+  desk.focus({ preventScroll: true });
+  desk.scrollIntoView({ block: "nearest" });
+}
+
+/**
  * Scrolls to a floor and puts focus on its first desk in reading order, or on
  * the first desk below it when the floor has none. With no desk below, focus
  * stays where it is, on the control that asked.

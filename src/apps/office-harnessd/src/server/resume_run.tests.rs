@@ -8,8 +8,9 @@ use wire::ErrorCode;
 
 use super::{
     Flow, ResumeResult, SessionEnd, Started, WakeResult, end_of, fallback_refused_reason,
-    final_wake_result, hold_reason, is_server_stopping, status_of,
+    final_wake_result, guard_after_start, hold_reason, is_server_stopping, status_of,
 };
+use crate::server::ResumeGuard;
 
 fn event_body(result: &ResumeResult, agent_id: AgentId) -> Value {
     serde_json::from_str(&result.event(Flow::Resume, agent_id).encode()).expect("event json")
@@ -234,4 +235,42 @@ fn the_final_wake_results_map_to_what_a_run_does_next() {
         }),
         Some(WakeResult::Refused("no longer asleep".to_owned()))
     );
+}
+
+#[test]
+fn a_start_that_continued_keeps_its_guard_for_the_watch() {
+    let guard = ResumeGuard::default();
+    let agent_id = AgentId::generate();
+
+    let kept = guard_after_start(guard.add(agent_id), &started(true, None));
+
+    assert!(kept.is_some());
+    assert!(guard.contains(agent_id));
+    drop(kept);
+    assert!(!guard.contains(agent_id));
+}
+
+#[test]
+fn a_start_of_a_new_session_leaves_no_guard() {
+    let guard = ResumeGuard::default();
+    let agent_id = AgentId::generate();
+
+    let kept = guard_after_start(guard.add(agent_id), &started(false, None));
+
+    assert!(kept.is_none());
+    assert!(!guard.contains(agent_id));
+}
+
+#[test]
+fn a_second_resume_that_ends_at_once_leaves_the_guard_of_the_first_in_place() {
+    let guard = ResumeGuard::default();
+    let agent_id = AgentId::generate();
+    let first = guard_after_start(guard.add(agent_id), &started(true, None));
+
+    // The second resume fails at once: its token drops without a watch.
+    drop(guard.add(agent_id));
+    assert!(guard.contains(agent_id));
+
+    drop(first);
+    assert!(!guard.contains(agent_id));
 }

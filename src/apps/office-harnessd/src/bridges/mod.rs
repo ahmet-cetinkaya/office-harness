@@ -8,6 +8,9 @@ mod agent_definition_bridge;
 mod agent_line_bridge;
 mod agent_status_bridge;
 mod archive_bridges;
+mod backup_failpoints;
+pub mod backup_mapping;
+pub mod backup_rules;
 mod board_directory;
 mod board_journal;
 mod definition_agent_settings_source;
@@ -16,8 +19,15 @@ mod hold_bridges;
 mod hook_sessions;
 mod hook_status_bridge;
 mod idle_sleep_gate;
+mod kept_entry_journal;
 mod needs_you_bridge;
 mod notification_bridge;
+mod office_backup_bridge;
+#[cfg(test)]
+mod office_backup_fixtures;
+mod office_backup_journal;
+mod office_backup_rules_bridge;
+mod office_import_plan;
 mod person_entries;
 mod person_input;
 mod person_refusal_journal;
@@ -59,6 +69,7 @@ mod terminal_host;
 mod terminal_launcher;
 mod typed_input;
 mod wait_tracker;
+mod waiting_list_watch;
 
 pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
 pub use agent_definition_bridge::AgentDefinitionBridge;
@@ -70,18 +81,24 @@ pub use board_journal::BoardJournal;
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{
     DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge,
-    TaskOrder,
+    TaskOrder, TempObjectiveBridge,
 };
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{
     DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED, HookSessions, HookState,
-    StatusSource,
+    StatusSource, TypingBlock,
 };
 pub use hook_status_bridge::HookStatusBridge;
 pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
+pub use kept_entry_journal::KeptEntryJournal;
 pub use needs_you_bridge::{AgentNames, NeedsYouBridge};
 pub use notification_bridge::NotificationBridge;
-pub use person_input::{PERSON_TYPING_PAUSE, PersonInput};
+pub use office_backup_bridge::{
+    IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,
+};
+pub use office_backup_journal::OfficeBackupJournal;
+pub use office_backup_rules_bridge::OfficeRulesBridge;
+pub use person_input::{DirectiveHold, PERSON_TYPING_PAUSE, PersonInput};
 pub use person_refusal_journal::PersonRefusalJournal;
 pub use person_reports::PersonReportsBridge;
 pub use place_change_bridges::{PlaceChangeJournalBridge, ProjectsBridge, TempAgentsBridge};
@@ -93,7 +110,7 @@ pub use role_requests::{AgentCreatorBridge, RoleRequestsBridge};
 pub use saved_output::{SavedOutputError, SavedOutputs};
 pub use schedule_agent_changes::{AgentChange, DELETED, kind_words};
 pub use schedule_agent_settings_source::ScheduleAgentSettings;
-pub use schedule_bridge::{ScheduleBridge, ScheduleParts};
+pub use schedule_bridge::{RunAdoption, ScheduleBridge, ScheduleParts};
 pub use schedule_cap_source::SettingsScheduleCap;
 pub use schedule_links::{ScheduleLabels, ScheduledOutcomeRelay, lasting_agent};
 pub use schedule_time::{ScheduleTime, SharedScheduleTime, SystemScheduleTime};
@@ -123,3 +140,4 @@ pub use terminal_launcher::{
     TerminalLauncher,
 };
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
+pub use waiting_list_watch::spawn_waiting_list_watch;

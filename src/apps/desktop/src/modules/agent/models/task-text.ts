@@ -24,6 +24,11 @@ const HEX_DIGITS = 4;
  */
 const BIDI_FORMAT = /^[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]$/u;
 
+/** True when the one character is a bidirectional format character. */
+export function isBidiFormat(character: string): boolean {
+  return BIDI_FORMAT.test(character);
+}
+
 // \p{Cc} is C0, DEL, and C1.
 const UNSAFE_CHARACTER =
   /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;

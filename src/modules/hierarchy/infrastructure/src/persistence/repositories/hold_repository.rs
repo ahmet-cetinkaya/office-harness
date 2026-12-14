@@ -8,7 +8,7 @@ use hierarchy_domain::{Hold, HoldScope, HoldSetter};
 use kernel::{AgentId, Timestamp};
 use rusqlite::{Connection, Row, params};
 
-const OFFICE_SCOPE: &str = "office";
+pub(crate) const OFFICE_SCOPE: &str = "office";
 const USER_SETTER: &str = "user";
 const OFFICE_SETTER: &str = "office";
 
@@ -68,7 +68,7 @@ pub fn write_hold(connection: &Connection, hold: &Hold) -> rusqlite::Result<()> 
         .map(|_| ())
 }
 
-fn read_hold(row: &Row<'_>) -> rusqlite::Result<Hold> {
+pub(crate) fn read_hold(row: &Row<'_>) -> rusqlite::Result<Hold> {
     let scope: String = row.get(0)?;
     let set_by: String = row.get(1)?;
     let scope = if scope == OFFICE_SCOPE {

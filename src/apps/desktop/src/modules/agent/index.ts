@@ -48,7 +48,15 @@ export {
   type RestoreOutcome,
 } from "./models/archive-outcome";
 export { confirmationText } from "./services/confirmations";
-export { taskLabel, taskRowText, visibleText } from "./models/task-text";
+export {
+  TASK_LINE_MAX_GRAPHEMES,
+  isBidiFormat,
+  taskAge,
+  taskLabel,
+  taskLine,
+  taskRowText,
+  visibleText,
+} from "./models/task-text";
 export {
   environmentLineText,
   formatEnvironment,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+pub mod backup_store;
 mod board_repository;
 pub mod migrations;
 

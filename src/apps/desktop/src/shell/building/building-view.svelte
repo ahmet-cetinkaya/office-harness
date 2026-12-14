@@ -5,12 +5,17 @@
   A desk opens or selects an agent in the agent region and embeds no terminal.
 -->
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import AgentSearch from "$shared/ui/agent-search.svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { AgentFormDialog, type OfficeStore } from "../../modules/agent";
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
+  import {
+    currentSceneCheck,
+    type OfficeStyle,
+    type SceneCheck,
+  } from "../../modules/notification";
   import {
     effectiveChoice,
     projectNameOf,
@@ -26,6 +31,19 @@
   import { deskFacts } from "./desk-text";
   import { columnsFor, floorLayout, memberRows } from "./floor-layout";
   import FloorView from "./floor.svelte";
+  import IsometricBuilding from "./isometric/isometric-building.svelte";
+  import { isometricLayout } from "./isometric/isometric-layout";
+  import SceneCheckCanvas from "./isometric/scene-check-canvas.svelte";
+  import {
+    nextSceneState,
+    sceneStateAtStart,
+    type SceneEvent,
+    type SceneState,
+    type UnavailableReason,
+  } from "./isometric/scene-state";
+  import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
+  import OfficeStyleControl from "./office-style-control.svelte";
+  import { revealDesk } from "./show-floor";
 
   interface Props {
     store: OfficeStore;
@@ -45,6 +63,22 @@
     searchText: string;
     /** Says a text through the window's one live region. */
     onannounce: (text: string) => void;
+    /** The style of the building, stored with the last view (0051/FR-001). */
+    officeStyle: OfficeStyle;
+    onOfficeStyle: (style: OfficeStyle) => void;
+    /** False until the stored last view is read, so the style is not known yet. */
+    isLastViewRestored: boolean;
+    /** The stored result of the scene's speed check, or null (0051/FR-006). */
+    sceneCheck: SceneCheck | null;
+    /** The version of the running app, or null until it is read. */
+    appVersion: string | null;
+    onSceneCheck: (check: SceneCheck) => void;
+    /**
+     * Whether this computer shows the scene, or null before the first show.
+     * The window keeps it across views, so a loss of this session holds
+     * until "Try again" (0051/FR-005).
+     */
+    sceneState: SceneState | null;
   }
 
   let {
@@ -57,12 +91,27 @@
     onopen,
     onselect,
     onannounce,
+    officeStyle,
+    onOfficeStyle,
+    isLastViewRestored,
+    sceneCheck,
+    appVersion,
+    onSceneCheck,
+    sceneState = $bindable(),
     searchText = $bindable(),
   }: Props = $props();
 
   const HEADING_ID = "building-heading";
+  const NEXT_WAITING_HINT_ID = "next-waiting-hint";
+  const NO_WAITING_SHOWN_MS = 5_000;
 
   let isCreatingAgent = $state(false);
+
+  // Tests set this window global before the page loads to show the scene
+  // without room props (0064/A14); nothing in the app writes it.
+  const arePropsShown =
+    (window as Window & { __OFFICE_SCENE_PROPS__?: boolean })
+      .__OFFICE_SCENE_PROPS__ !== false;
 
   const office = $derived(store.snapshot);
   const controller = $derived(store.controller);
@@ -111,8 +160,84 @@
     );
     return [...lead, ...members];
   }
+  // The Isometric style shows once the stored style and the app version are
+  // read, after a speed check of this computer, and gives way to the Flat
+  // style with a notice when the scene is not available (0051/FR-005, D8).
+  const SCENE_NOTICES: Record<UnavailableReason, string> = {
+    cannot_start:
+      "The isometric view is not available: it cannot start on this computer.",
+    too_slow:
+      "The isometric view is not available: this computer draws it too slowly.",
+    lost: "The isometric view is not available: its drawing stopped.",
+  };
+  let buildingWidth = $state(0);
+  const isIsometricChosen = $derived(
+    isLastViewRestored && officeStyle === "isometric" && appVersion !== null,
+  );
+  $effect(() => {
+    if (!isIsometricChosen || appVersion === null || sceneState !== null)
+      return;
+    sceneState = sceneStateAtStart(
+      currentSceneCheck(
+        untrack(() => sceneCheck),
+        appVersion,
+      ),
+    );
+  });
+  function onSceneEvent(event: SceneEvent): void {
+    if (sceneState === null) return;
+    const step = nextSceneState(sceneState, event);
+    sceneState = step.state;
+    if (step.outcome !== null && appVersion !== null) {
+      onSceneCheck({ ...step.outcome, app_version: appVersion });
+    }
+  }
+  // The scene and its check report here; a failure carries its error.
+  function onSceneReport(event: SceneEvent, error?: unknown): void {
+    if (error !== undefined) {
+      console.warn(
+        "office-harness could not draw the isometric office:",
+        event,
+        error,
+      );
+    }
+    onSceneEvent(event);
+  }
+  const isIsometric = $derived(
+    isIsometricChosen && sceneState?.kind === "available",
+  );
+  const isCheckingScene = $derived(
+    isIsometricChosen && sceneState?.kind === "preparing",
+  );
+  const sceneNotice = $derived(
+    isIsometricChosen && sceneState?.kind === "unavailable"
+      ? SCENE_NOTICES[sceneState.reason]
+      : null,
+  );
+  // The notice is said once each time it shows.
+  $effect(() => {
+    const notice = sceneNotice;
+    if (notice !== null) untrack(() => onannounce(notice));
+  });
+  const isometric = $derived(
+    isIsometric || isCheckingScene
+      ? isometricLayout({
+          building,
+          width: buildingWidth,
+          floorAreaHeight,
+          hasProps: arePropsShown,
+        })
+      : null,
+  );
+  const checkViewHeight = $derived(
+    isometric === null
+      ? 0
+      : Math.max(0, Math.min(floorAreaHeight - headerHeight, isometric.height)),
+  );
   const floorRows = $derived(
-    building.floors.map(rowsOf).filter((rows) => rows.length > 0),
+    isIsometric && isometric !== null
+      ? isometric.rows
+      : building.floors.map(rowsOf).filter((rows) => rows.length > 0),
   );
   const shownDeskIds = $derived(floorRows.flat(2));
 
@@ -145,11 +270,21 @@
     );
   }
 
+  function revealDeskOf(agentId: string): void {
+    const desk = deskElement(agentId);
+    if (desk !== null) revealDesk(desk);
+  }
+
   function ondeskkey(event: KeyboardEvent, desk: Desk): void {
+    if (isNextWaitingKey(event)) {
+      event.preventDefault();
+      goToNextWaiting();
+      return;
+    }
     const result = deskKey(floorRows, desk.agentId, event.key);
     if (result === null) return;
     event.preventDefault();
-    if (result.action === "focus") deskElement(result.agentId)?.focus();
+    if (result.action === "focus") revealDeskOf(result.agentId);
     else if (result.action === "open")
       onopen(result.agentId, event.currentTarget as HTMLElement);
     else onselect(result.agentId);
@@ -192,9 +327,77 @@
     );
   }
 
+  // Next waiting starts from the desk that has, or last had, keyboard focus,
+  // so a press of the header button counts from the desk it left.
+  let noWaitingMessage = $state<string | null>(null);
+  let noWaitingTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function goToNextWaiting(): void {
+    const order = needsYou.items.map((item) => item.agent_id);
+    const next = nextWaiting(order, shownDeskIds, focusedDeskId);
+    if (next.kind === "desk") revealDeskOf(next.agentId);
+    else showNoWaiting(noWaitingText(next.reason));
+  }
+
+  function showNoWaiting(text: string): void {
+    noWaitingMessage = text;
+    onannounce(text);
+    if (noWaitingTimer !== null) clearTimeout(noWaitingTimer);
+    noWaitingTimer = setTimeout(
+      () => (noWaitingMessage = null),
+      NO_WAITING_SHOWN_MS,
+    );
+  }
+
+  $effect(() => () => {
+    if (noWaitingTimer !== null) clearTimeout(noWaitingTimer);
+  });
+
   function onfocusout(event: FocusEvent): void {
     if (buildingRoot?.contains(event.relatedTarget as Node | null)) return;
     void moveFocusFromGoneDesk();
+  }
+
+  // Changing the style replaces every desk element, and the desk keeps its
+  // id, so the gone-desk move above does not apply: the desk that had focus
+  // gets it back, and a screen reader user keeps their place. Whether a desk
+  // had focus is read before the elements are replaced, so a desk the user
+  // left earlier does not take the focus back.
+  let deskHadFocus = false;
+
+  function isDeskFocused(): boolean {
+    if (focusedDeskId === null) return false;
+    return (
+      deskElement(focusedDeskId)?.contains(document.activeElement) ?? false
+    );
+  }
+
+  async function restoreFocusToSameDesk(): Promise<void> {
+    if (!deskHadFocus) return;
+    await tick();
+    const hasLostFocus =
+      document.activeElement === null ||
+      document.activeElement === document.body;
+    if (!hasLostFocus || focusedDeskId === null) return;
+    deskElement(focusedDeskId)?.focus({ preventScroll: true });
+  }
+
+  $effect.pre(() => {
+    void isIsometric;
+    deskHadFocus = untrack(isDeskFocused);
+  });
+
+  $effect(() => {
+    void isIsometric;
+    void restoreFocusToSameDesk();
+  });
+
+  // The notice and its button stop showing once the check starts, so the
+  // focus moves to the heading, as it does for a gone desk.
+  async function tryAgain(): Promise<void> {
+    onSceneEvent("try-again");
+    await tick();
+    buildingRoot?.querySelector<HTMLElement>("h1")?.focus();
   }
 
   // Not every browser sends focusout when the focused element is removed, so
@@ -209,6 +412,7 @@
   bind:this={buildingRoot}
   bind:clientWidth={regionWidth}
   data-building-view
+  data-office-style={isLastViewRestored ? officeStyle : undefined}
   role="region"
   aria-labelledby={HEADING_ID}
   style:--header-height="{headerHeight}px"
@@ -233,8 +437,27 @@
         value={choice}
         onchange={onProjectChoice}
       />
-      <div class="ml-auto">
+      <div class="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1">
         <AgentSearch bind:value={searchText} />
+        <!-- A choice made before the stored style is read would be lost to it. -->
+        {#if isLastViewRestored}
+          <OfficeStyleControl value={officeStyle} onchange={onOfficeStyle} />
+        {/if}
+        <Button
+          variant="secondary"
+          size="compact"
+          describedby={NEXT_WAITING_HINT_ID}
+          onclick={goToNextWaiting}
+        >
+          Next waiting
+        </Button>
+        <span id={NEXT_WAITING_HINT_ID} class="sr-only">
+          Moves focus to the desk of the next agent that needs you. N on a desk
+          does the same.
+        </span>
+        {#if noWaitingMessage !== null}
+          <p class="text-xs text-mut" data-no-waiting>{noWaitingMessage}</p>
+        {/if}
       </div>
     {/if}
   </div>
@@ -269,22 +492,67 @@
           </Button>
         </div>
       {/if}
-      <div class="flex flex-col gap-5" {onfocusout}>
-        {#each building.floors as floor (floor.id)}
-          <FloorView
-            {floor}
-            {layout}
-            bind:pinnedHeight
-            {headerHeight}
-            {factsOf}
-            {selectedAgentId}
-            {tabStopAgentId}
-            onkey={ondeskkey}
-            {onopen}
-            onfocusdesk={ondeskfocus}
-            oncreateagent={() => (isCreatingAgent = true)}
+      {#if sceneNotice !== null}
+        <div class="flex flex-wrap items-center gap-3" data-scene-notice>
+          <p class="text-fg">{sceneNotice}</p>
+          <Button variant="secondary" onclick={() => void tryAgain()}>
+            Try again
+          </Button>
+        </div>
+      {:else if isCheckingScene}
+        <p class="text-mut" data-scene-preparing>
+          <span role="status">Preparing the scene.</span>
+        </p>
+      {/if}
+      <div
+        class="relative flex flex-col gap-5"
+        bind:clientWidth={buildingWidth}
+        {onfocusout}
+      >
+        {#if isIsometric && isometric !== null}
+          <!-- An error while the overlay renders shows the Flat style (0051/D8). -->
+          <svelte:boundary
+            onerror={(error) => onSceneReport("draw-failed", error)}
+          >
+            <IsometricBuilding
+              layout={isometric}
+              {headerHeight}
+              {floorAreaHeight}
+              {factsOf}
+              {selectedAgentId}
+              {tabStopAgentId}
+              onkey={ondeskkey}
+              {onopen}
+              onfocusdesk={ondeskfocus}
+              oncreateagent={() => (isCreatingAgent = true)}
+              onfailure={onSceneReport}
+            />
+          </svelte:boundary>
+        {:else}
+          {#each building.floors as floor (floor.id)}
+            <FloorView
+              {floor}
+              {layout}
+              bind:pinnedHeight
+              {headerHeight}
+              {factsOf}
+              {selectedAgentId}
+              {tabStopAgentId}
+              onkey={ondeskkey}
+              {onopen}
+              onfocusdesk={ondeskfocus}
+              oncreateagent={() => (isCreatingAgent = true)}
+            />
+          {/each}
+        {/if}
+        {#if isCheckingScene && isometric !== null && buildingWidth > 0 && checkViewHeight > 0}
+          <SceneCheckCanvas
+            layout={isometric}
+            width={buildingWidth}
+            height={checkViewHeight}
+            onresult={onSceneReport}
           />
-        {/each}
+        {/if}
       </div>
     {/if}
   </div>

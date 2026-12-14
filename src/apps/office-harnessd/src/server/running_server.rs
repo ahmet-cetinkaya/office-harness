@@ -15,6 +15,7 @@ use schedule_presentation::ScheduleHandlers;
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, watch};
 
+use super::agent_call::recorded_and_published;
 use super::agent_requests::AgentGateway;
 use super::archive_guard::ArchiveGuard;
 use super::board_requests::BoardGateway;
@@ -26,6 +27,7 @@ use super::hook_events::hook_changed_event;
 use super::hook_requests::{HookGateway, HookReportSink};
 use super::idle_sleep_run::IdleSleeper;
 use super::notification_requests::NotificationGateway;
+use super::office_backup_requests::OfficeBackupGateway;
 use super::process_scan::spawn_process_scan;
 use super::restart_signal::RestartSignal;
 use super::resume_requests::ResumeGateway;
@@ -43,7 +45,10 @@ use super::temp_requests::TempGateway;
 use super::temp_run::{QuietBoard, TempWatcher, WatcherParts};
 use super::template_requests::TemplateGateway;
 use super::terminal_requests::TerminalGateway;
-use crate::bootstrap::{AgentCommandCheck, ServerLog, Services, TreeParentCheck};
+use super::waiting_requests::WaitingGateway;
+use crate::bootstrap::{
+    AgentCommandCheck, ServerLog, Services, TreeParentCheck, restore_kept_entries,
+};
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, BoardJournal, DefinitionAgentSettings, HookStatusBridge,
     PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
@@ -130,6 +135,7 @@ fn resume_context(
         alerts: services.storage_alerts.clone(),
         check_period,
         labels: services.hierarchy.schedule_labels.clone(),
+        guard: services.hierarchy.resume_guard.clone(),
     }
 }
 
@@ -191,6 +197,11 @@ fn schedule_gateway(
         .connect(Arc::new(bridge.clone()));
     agents.connect_schedules(bridge.clone());
     hierarchy.connect_schedules(bridge.clone());
+    // After the bridge can settle runs and before the runner or any request
+    // can start one: the kept entries and their runs are settled once here.
+    recorded_and_published(events, || {
+        restore_kept_entries(services, &bridge, events, log);
+    });
     // A delete or a move that the last run missed switches its schedules off now.
     bridge.forget_removed_targets();
     ScheduleRunner::new(RunnerParts {
@@ -542,6 +553,7 @@ impl Server {
         services.orphan_sweep.spawn(&events);
         let sleeper = idle_sleeper(services, &agents, log, &options);
         agents.connect_idle_setting(sleeper.setting());
+        services.backup.idle_time.connect(sleeper.setting());
         sleeper.spawn(stopping.clone());
         let temps = temp_gateway(services, &agents, &temp_hooks, log, &options, &stopping);
         let schedules = schedule_gateway(
@@ -574,6 +586,10 @@ impl Server {
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
             notification: notification_gateway(services),
+            office_backup: OfficeBackupGateway::new(
+                Arc::clone(&services.backup.handlers),
+                services.storage_alerts.clone(),
+            ),
             secrets,
             redactor: Arc::clone(&services.terminal.redactor),
             templates: template_gateway(services),
@@ -587,6 +603,11 @@ impl Server {
             )),
             notifications: Arc::new(services.notification_bridge.clone()),
             board,
+            waiting: WaitingGateway::new(
+                Arc::clone(&services.hierarchy.send_directive),
+                Arc::clone(&services.agent_bridge_store),
+                events.clone(),
+            ),
             board_journal: board_journal(services),
             events,
             restart: RestartSignal::default(),

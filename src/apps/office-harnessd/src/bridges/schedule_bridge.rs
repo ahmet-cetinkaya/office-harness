@@ -32,18 +32,39 @@ use schedule_presentation::schedule_changed_event;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+use super::directive_bridges::{scheduled_kind_label, withdrawn_detail_of};
 use super::schedule_maker::is_loss_notice;
 use super::{
     NotificationBridge, ScheduleAgentSettings, ScheduleLabels, ScheduleTime, SleepingAgents,
     lasting_agent, take_recorded_events,
 };
-use crate::bootstrap::{SERVER_STOPPED, ServerLog, StorageAlerts};
+use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::{EventHub, ResumeContext};
 
 const TARGET_REMOVED_NOTICE: &str = "its target was deleted or removed, so the schedule is off";
 const PARENT_REMOVED_NOTICE: &str = "its parent was deleted or removed, so the schedule is off";
 const TARGET_ARCHIVED_NOTICE: &str = "its target is archived, so the schedule is off";
 const PARENT_ARCHIVED_NOTICE: &str = "its parent is archived, so the schedule is off";
+
+/// The reason of the run result that the person's withdrawal of a waiting
+/// directive gives (0058/D11).
+const WITHDRAWN_BY_PERSON: &str = "withdrawn by the person";
+
+/// The reason of the run result of an entry that could not be read at the
+/// server start (0063 contracts section 4).
+const LOST_AT_START_REASON: &str = "the entry could not be read at the server start";
+
+/// What the bridge found for the run of a kept entry at the server start
+/// (0063/D9 step 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunAdoption {
+    /// The run waits, and the bridge settles it from now on.
+    Adopted,
+    /// The run exists and no longer waits: an earlier start ended it.
+    Ended,
+    /// The run or its schedule no longer exists, or cannot be read.
+    Missing,
+}
 
 /// What the bridge reads and writes. Every field is shared state or a handle.
 #[derive(Clone)]
@@ -287,7 +308,7 @@ impl ScheduleBridge {
     fn has_lost_its_agent(&self, schedule: &Schedule) -> bool {
         let (agent, own_reason) = followed_agent(schedule);
         let keeps_reason =
-            schedule.off_reason == Some(own_reason) || has_final_office_off_reason(schedule);
+            schedule.off_reason == Some(own_reason) || keeps_reason_when_target_is_lost(schedule);
         !keeps_reason && self.target_is_gone(agent)
     }
 
@@ -296,7 +317,7 @@ impl ScheduleBridge {
     /// office stays as it is, so that fixing the target later cannot let an
     /// agent switch it on. The caller holds the schedule lock.
     pub(super) fn switch_off_for_removed_target(&self, schedule: &Schedule) {
-        if has_final_office_off_reason(schedule) {
+        if keeps_reason_when_target_is_lost(schedule) {
             return;
         }
         let (reason, notice) = match schedule.target {
@@ -331,7 +352,7 @@ impl ScheduleBridge {
     /// and no reason of the office comes first.
     fn follows_archived_agent(&self, schedule: &Schedule) -> bool {
         schedule.switched_on
-            && !has_office_off_reason(schedule)
+            && !schedule.off_reason.is_some_and(OffReason::is_office_off)
             && self.agent_is_archived(followed_agent(schedule).0)
     }
 
@@ -416,6 +437,35 @@ impl ScheduleBridge {
         }
     }
 
+    /// The run result entry of a withdrawal by the person: one entry in the
+    /// target's record with the person as actor, so the detail names the
+    /// schedule (0058/D11).
+    fn write_withdrawn_by_person(
+        &self,
+        schedule: &Schedule,
+        target: AgentId,
+        text: &str,
+        objective: bool,
+    ) {
+        let detail = withdrawn_detail_of(
+            scheduled_kind_label(objective),
+            None,
+            Some((&schedule.name, schedule.id)),
+            text,
+        );
+        let _actor = ActorScope::enter(Actor::User);
+        if let Err(error) = self.parts.journal.record_detailed(
+            target,
+            AgentAction::EntryWithdrawn,
+            None,
+            Some(&detail),
+        ) {
+            self.parts
+                .alerts
+                .report_disk_failure(&format!("the action record failed: {error}"));
+        }
+    }
+
     pub fn publish_changed(&self, schedule_id: ScheduleId) {
         if let Ok(Some(schedule)) = self.parts.store.get(schedule_id) {
             self.parts
@@ -451,6 +501,41 @@ impl ScheduleBridge {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&run.0);
+    }
+
+    /// Takes over the run of an entry that the start kept: a run that still
+    /// waits is registered with its schedule and name, so every later settle,
+    /// the owner rule, and the record labels work as before the restart.
+    /// `target` is where the entry waits, or `None` when it is not known:
+    /// the temp that the run made, else the schedule's lasting agent. Only
+    /// the start step calls it (0063/D9).
+    #[must_use]
+    pub fn adopt_waiting(&self, run_id: RunId, target: Option<AgentId>) -> RunAdoption {
+        let Ok(Some(run)) = self.parts.store.get_run(run_id) else {
+            return RunAdoption::Missing;
+        };
+        if run.outcome.as_ref().map(|outcome| outcome.result) != Some(RunResult::Waiting) {
+            return RunAdoption::Ended;
+        }
+        let Ok(Some(schedule)) = self.parts.store.get(run.schedule_id) else {
+            return RunAdoption::Missing;
+        };
+        let target = target.unwrap_or_else(|| {
+            run.temp
+                .map_or_else(|| lasting_agent(&schedule), |temp| temp.id)
+        });
+        self.parts.labels.remember(schedule.id, &schedule.name);
+        self.register_waiting(run_id, &schedule, target);
+        RunAdoption::Adopted
+    }
+
+    /// Settles an adopted run as lost at the start and gives the name of its
+    /// schedule when this call stored the result (0063/D9 step 4).
+    #[must_use]
+    pub fn settle_lost_at_start(&self, run_id: RunId) -> Option<String> {
+        let name = self.waiting_schedule(run_id.0)?.name.clone();
+        self.settled(run_id.0, ScheduledOutcome::LostAtStart)
+            .then_some(name)
     }
 
     fn waiting_schedule(&self, run: i64) -> Option<Schedule> {
@@ -498,21 +583,29 @@ impl ScheduledOutcomes for ScheduleBridge {
     }
 
     /// The queue's word on a scheduled directive that had waited. It runs on
-    /// the delivery thread, inside the queue's own record-and-publish.
-    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) {
+    /// the delivery thread, inside the queue's own record-and-publish, or on
+    /// the request thread of the person's withdrawal. Says whether this call
+    /// stored the run's result.
+    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) -> bool {
         let Some(WaitingRun { schedule, target }) = self.take_waiting(run_id) else {
-            return;
+            return false;
         };
         let schedule_id = schedule.id;
         let label = self.parts.labels.get(schedule_id);
         let name = label.as_deref().unwrap_or_default();
-        let (result, reason) = match outcome {
+        let (result, reason) = match &outcome {
             ScheduledOutcome::Submitted => {
                 self.write_entry(schedule_id, name, target, AgentAction::Directive, None);
                 (RunResult::Submitted, None)
             }
-            ScheduledOutcome::Unsubmitted(reason) => (RunResult::Unsubmitted, Some(reason)),
-            ScheduledOutcome::Withdrawn(reason) => (RunResult::Withdrawn, Some(reason)),
+            ScheduledOutcome::Unsubmitted(reason) => (RunResult::Unsubmitted, Some(reason.clone())),
+            ScheduledOutcome::Withdrawn(reason) => (RunResult::Withdrawn, Some(reason.clone())),
+            ScheduledOutcome::LostAtStart => {
+                (RunResult::Withdrawn, Some(LOST_AT_START_REASON.to_owned()))
+            }
+            ScheduledOutcome::WithdrawnByPerson { .. } => {
+                (RunResult::Withdrawn, Some(WITHDRAWN_BY_PERSON.to_owned()))
+            }
         };
         let _locked = self.lock_schedules();
         let settled = RunOutcome {
@@ -525,9 +618,13 @@ impl ScheduledOutcomes for ScheduleBridge {
             if !matches!(error, ScheduleApplicationError::NotFound(_)) {
                 self.report_storage(&error);
             }
-            return;
+            return false;
+        }
+        if let ScheduledOutcome::WithdrawnByPerson { text, objective } = &outcome {
+            self.write_withdrawn_by_person(&schedule, target, text, *objective);
         }
         self.after_result(schedule_id, result, reason.as_deref(), None);
+        true
     }
 }
 
@@ -590,30 +687,33 @@ fn new_temp_subject(parent: Option<&str>, temp: Option<&LastTemp>) -> String {
 }
 
 /// True for the results that FR-011 tells the person about. A hold refusal is
-/// told apart before this call; a withdrawal or a failure at a server stop is
-/// not news, because the person stopped the server, and neither is one for a
+/// told apart before this call; a failure at a server stop is not news,
+/// because the person stopped the server, and neither is an entry lost at the
+/// start, which the start tells once for all (0063/FR-003), nor one for a
 /// loss that the switch off told already.
 fn notifies(result: RunResult, reason: Option<&str>) -> bool {
     match result {
         RunResult::Skipped | RunResult::Refused | RunResult::Unsubmitted => true,
         RunResult::Failed => reason != Some(SETTLED_AT_START_REASON),
         RunResult::Withdrawn => {
-            reason != Some(SERVER_STOPPED) && !reason.is_some_and(is_loss_notice)
+            reason != Some(LOST_AT_START_REASON)
+                && reason != Some(WITHDRAWN_BY_PERSON)
+                && !reason.is_some_and(is_loss_notice)
         }
         RunResult::Submitted | RunResult::Waiting | RunResult::Missed => false,
     }
 }
 
-/// True while the schedule is off for a reason that only the person clears.
-fn has_office_off_reason(schedule: &Schedule) -> bool {
-    schedule.off_reason.is_some_and(OffReason::is_office_off)
-}
-
-/// An office reason that a removal of the followed agent does not replace. An
-/// archived agent that is deleted for good cannot be restored, so the
-/// removal is the truer reason (0044/FR-007).
-fn has_final_office_off_reason(schedule: &Schedule) -> bool {
-    has_office_off_reason(schedule) && schedule.off_reason != Some(OffReason::AgentArchived)
+/// True while the schedule is off for a reason that only the person clears
+/// and that a lost target must not replace. `Imported` stays too, so an agent
+/// cannot edit in a new target and switch the schedule on; the person's switch
+/// on checks the target again. `AgentArchived` is the exception: an archived
+/// agent that is deleted for good cannot be restored, so the removal is the
+/// truer reason (0044/FR-007).
+fn keeps_reason_when_target_is_lost(schedule: &Schedule) -> bool {
+    schedule
+        .off_reason
+        .is_some_and(|reason| reason.is_office_off() && reason != OffReason::AgentArchived)
 }
 
 /// The agent that a schedule follows, with the reason that its removal

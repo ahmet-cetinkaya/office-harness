@@ -9,6 +9,7 @@
     tooLargeText,
     visibleLine,
     type DiffLineKind,
+    type DiffTarget,
   } from "../models/file-view";
   import type { ViewedDiff } from "../state/file-view.svelte";
 
@@ -44,6 +45,29 @@
     added: "added",
     removed: "removed",
   };
+
+  let diffRegion = $state<HTMLDivElement | null>(null);
+  // The diff that Reveal asked for; a reveal re-reads the same target, so a
+  // different target is another file, and its diff keeps the focus where it is.
+  let revealedTarget = $state.raw<DiffTarget | null>(null);
+
+  function reveal(): void {
+    revealedTarget = viewed?.target ?? null;
+    onreveal();
+  }
+
+  // The Reveal button leaves the page when the diff replaces it, so focus
+  // moves to the diff once the request ends instead of dropping to the body.
+  $effect(() => {
+    if (revealedTarget === null) return;
+    if (viewed?.target !== revealedTarget) {
+      revealedTarget = null;
+      return;
+    }
+    if (viewed.phase === "loading") return;
+    revealedTarget = null;
+    diffRegion?.focus();
+  });
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-col gap-3">
@@ -62,7 +86,7 @@
       />
     {:else if viewed.diff?.state === "secret"}
       <p role="status" class="text-fg">{SECRET_DIFF_TEXT}</p>
-      <div><Button onclick={onreveal}>Reveal</Button></div>
+      <div><Button onclick={reveal}>Reveal</Button></div>
     {:else if viewed.diff?.state === "too_large"}
       <p role="status" class="text-fg">
         {tooLargeText("This change", viewed.diff.size)}
@@ -75,6 +99,7 @@
       <!-- Focusable, so the keyboard can scroll it. -->
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <div
+        bind:this={diffRegion}
         role="region"
         aria-label="Diff"
         tabindex="0"

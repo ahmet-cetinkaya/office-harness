@@ -32,10 +32,12 @@ pub enum NotificationEvent {
     /// An agent changed the definition of an agent of its subtree
     /// (0037/FR-008).
     DefinitionChanged,
+    /// Waiting entries could not be read at a server start (0063/FR-003).
+    WaitingEntriesLost,
 }
 
 impl NotificationEvent {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Exited,
         Self::Failed,
         Self::WaitingForInput,
@@ -48,6 +50,7 @@ impl NotificationEvent {
         Self::PermissionAsked,
         Self::Schedule,
         Self::DefinitionChanged,
+        Self::WaitingEntriesLost,
     ];
 
     /// The stored and wire name.
@@ -66,6 +69,7 @@ impl NotificationEvent {
             Self::PermissionAsked => "permission_asked",
             Self::Schedule => "schedule",
             Self::DefinitionChanged => "definition_changed",
+            Self::WaitingEntriesLost => "waiting_entries_lost",
         }
     }
 }
@@ -84,7 +88,7 @@ impl FromStr for NotificationEvent {
             .into_iter()
             .find(|event| event.as_str() == text)
             .ok_or_else(|| NotificationError(format!(
-                "notification event is not one of exited, failed, waiting_for_input, bell, auto_hold, resume_hold, leftover_kept, report, temp_ended, permission_asked, schedule, definition_changed: {text}"
+                "notification event is not one of exited, failed, waiting_for_input, bell, auto_hold, resume_hold, leftover_kept, report, temp_ended, permission_asked, schedule, definition_changed, waiting_entries_lost: {text}"
             )))
     }
 }

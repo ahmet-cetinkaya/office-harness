@@ -19,7 +19,6 @@ describe("command presets", () => {
       "codex",
       "agy",
       "opencode",
-      "aider",
       null,
     ]);
     expect(DEFAULT_PRESET.program).toBe("claude");
@@ -40,7 +39,7 @@ describe("command presets", () => {
 describe("presetOfCommand", () => {
   test("the first word picks the preset", () => {
     expect(presetOfCommand("codex --model m1").id).toBe("codex");
-    expect(presetOfCommand("  aider  ").id).toBe("aider");
+    expect(presetOfCommand("  opencode  ").id).toBe("opencode");
   });
 
   test("a first word that only starts like a program is Custom", () => {
@@ -52,6 +51,11 @@ describe("presetOfCommand", () => {
   test("a gemini command, with no preset of its own, is Custom with the whole command (0066/SC-003)", () => {
     expect(presetOfCommand("gemini --model m1")).toBe(CUSTOM_PRESET);
     expect(presetOfCommand("agy --model m1").id).toBe("antigravity");
+  });
+
+  test("a stored aider command, with no preset of its own, is Custom, and a preset chosen for it keeps its arguments", () => {
+    expect(presetOfCommand("aider --model m1")).toBe(CUSTOM_PRESET);
+    expect(argumentsOf("aider --model m1")).toBe("--model m1");
   });
 
   test("an empty command takes the default preset", () => {
@@ -91,6 +95,6 @@ describe("composeCommand", () => {
   });
 
   test("another program's name stays an argument", () => {
-    expect(composeCommand("aider", "codex")).toBe("aider codex");
+    expect(composeCommand("claude", "codex")).toBe("claude codex");
   });
 });

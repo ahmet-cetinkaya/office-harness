@@ -85,7 +85,7 @@ The person chooses a project or a folder inside a git repository and sees the Gi
 
 ### ADDED
 
-- **FR-001** (US1): THE SYSTEM SHALL show a Command preset field directly below the Command field of the new agent form, with the presets Claude Code (program `claude`), Codex (`codex`), Gemini CLI (`gemini`), OpenCode (`opencode`), Aider (`aider`), and Custom, in this order.
+- **FR-001** (US1): THE SYSTEM SHALL show a Command preset field directly below the Command field of the new agent form, with the presets Claude Code (program `claude`), Codex (`codex`), Gemini CLI (`gemini`), OpenCode (`opencode`), and Custom, in this order. (modified by the removal of the Aider preset, owner decision: Aider removed, no release since 2025)
 - **FR-002** (US1): WHILE a preset other than Custom is chosen, THE SYSTEM SHALL show the program of that preset as fixed text at the start of the Command field, SHALL let the person edit only the arguments after it, and SHALL send the program, a space, and the trimmed arguments as the command, or the program alone when the arguments are empty.
 - **FR-003** (US1): IF the first word of the arguments, up to the first space, is equal to the program of the chosen preset, THEN THE SYSTEM SHALL send the command without that word, so the program is sent once, and SHALL leave the text of the arguments box as the person typed it.
 - **FR-004** (US1): WHEN the person picks a preset other than Custom, THE SYSTEM SHALL put the program of that preset before the current arguments, where, coming from Custom, the arguments are the command without its first word; WHEN the person picks Custom, THE SYSTEM SHALL show the current full command as one editable text.
@@ -163,7 +163,7 @@ The person chooses a project or a folder inside a git repository and sees the Gi
 
 ## Assumptions
 
-- **A1:** The program names come from each CLI's own install guide: `claude`, `codex`, `gemini`, `opencode`, and `aider`. A program under another name, a wrapper, or a full path uses Custom.
+- **A1:** The program names come from each CLI's own install guide: `claude`, `codex`, `gemini`, and `opencode`. A program under another name, a wrapper, or a full path uses Custom.
 - **A2:** Claude Code is the first preset and the default, because it is the CLI most used in this office and the old hint named it.
 - **A3:** The new agent form opens with an empty command today, so FR-006 gives Claude Code there; the full rule holds for any later form that opens with a stored command, and SC-003 checks it at the unit level.
 - **A4:** The reported case had no project and a working folder outside a git repository, so the server answered "outside a repository" and the form correctly offered nothing. The fix is the outside-repository note, the place of the choice, and Add project; the server lookup does not change.

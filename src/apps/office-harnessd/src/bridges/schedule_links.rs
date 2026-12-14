@@ -60,13 +60,17 @@ impl ScheduledOutcomeRelay {
 }
 
 impl ScheduledOutcomes for ScheduledOutcomeRelay {
-    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) {
-        if let Some(target) = self.target.get() {
-            target.settled(run_id, outcome);
-        }
+    fn settled(&self, run_id: i64, outcome: ScheduledOutcome) -> bool {
+        self.target
+            .get()
+            .is_some_and(|target| target.settled(run_id, outcome))
     }
 
     fn refusal(&self, run_id: i64) -> Option<String> {
         self.target.get()?.refusal(run_id)
     }
 }
+
+#[cfg(test)]
+#[path = "schedule_links.tests.rs"]
+mod tests;

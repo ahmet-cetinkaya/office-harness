@@ -4,4 +4,4 @@ mod config_error;
 mod server_config;
 
 pub use config_error::ConfigError;
-pub use server_config::Config;
+pub use server_config::{Config, default_data_folder};

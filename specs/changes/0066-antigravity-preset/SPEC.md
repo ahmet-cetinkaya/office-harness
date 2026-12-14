@@ -17,7 +17,7 @@ The owner wants the app to name the agent kind that follows Gemini CLI as Antigr
 
 ### MODIFIED
 
-- **0047/FR-001** (US1): THE SYSTEM SHALL show a Command preset field directly below the Command field of the new agent form, with the presets Claude Code (program `claude`), Codex (`codex`), Antigravity CLI (`agy`), OpenCode (`opencode`), Aider (`aider`), and Custom, in this order. _Was:_ Gemini CLI (`gemini`) in the place of Antigravity CLI.
+- **0047/FR-001** (US1): THE SYSTEM SHALL show a Command preset field directly below the Command field of the new agent form, with the presets Claude Code (program `claude`), Codex (`codex`), Antigravity CLI (`agy`), OpenCode (`opencode`), and Custom, in this order. _Was:_ Gemini CLI (`gemini`) in the place of Antigravity CLI. (modified by the removal of the Aider preset, owner decision: Aider removed, no release since 2025)
 
 ### ADDED
 

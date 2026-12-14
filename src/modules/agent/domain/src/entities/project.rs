@@ -22,6 +22,13 @@ impl Project {
                 field: "project folder",
             });
         }
-        Ok(Self { id, name, folder })
+        Ok(Self::stored(id, name, folder))
+    }
+
+    /// A project as the office stored it. Its folder is not judged again: an
+    /// import may bring a folder of another system (0061).
+    #[must_use]
+    pub fn stored(id: ProjectId, name: DisplayName, folder: PathBuf) -> Self {
+        Self { id, name, folder }
     }
 }

@@ -175,9 +175,14 @@ fn the_script_of_the_agent_archived_reason_keeps_every_schedule_and_run() {
     kept.switched_on = false;
     kept.off_reason = Some(OffReason::SwitchedOffByPerson);
     repository.save(&kept, cap(50)).expect("save");
+    let mut imported = hourly(2, "Imported");
+    imported.switched_on = false;
+    imported.off_reason = Some(OffReason::Imported);
+    repository.save(&imported, cap(50)).expect("save");
     repository
         .record_run(&run(1, 10, Some(outcome(RunResult::Missed))))
         .expect("run before the script");
+    let before = repository.list().expect("list");
 
     shared
         .lock()
@@ -185,7 +190,8 @@ fn the_script_of_the_agent_archived_reason_keeps_every_schedule_and_run() {
         .execute_batch(last[0])
         .expect("last script");
 
-    assert_eq!(repository.list().expect("list"), [kept]);
+    assert_eq!(repository.list().expect("list"), before);
+    assert_eq!(before.len(), 2);
     assert_eq!(
         repository
             .history(ScheduleId::from_u128(1))
@@ -340,7 +346,7 @@ fn open_and_waiting_runs_are_failed_at_a_start_and_settled_ones_stay() {
         .record_run(&run(1, 3, Some(outcome(RunResult::Waiting))))
         .expect("waiting");
 
-    assert_eq!(repository.fail_open_runs("the server stopped"), Ok(2));
+    assert_eq!(repository.fail_open_runs("the server stopped", &[]), Ok(2));
 
     let failed = repository
         .get_run(open)
@@ -362,6 +368,42 @@ fn open_and_waiting_runs_are_failed_at_a_start_and_settled_ones_stay() {
         .expect("outcome");
     assert_eq!(failed_waiting.result, RunResult::Failed);
     assert_eq!(failed_waiting.reason.as_deref(), Some("the server stopped"));
+}
+
+#[test]
+fn a_kept_waiting_run_stays_waiting_at_a_start_and_the_others_fail() {
+    let repository = memory_repository();
+    repository.save(&hourly(1, "One"), cap(50)).expect("one");
+    let kept = repository
+        .record_run(&run(1, 1, Some(outcome(RunResult::Waiting))))
+        .expect("kept");
+    let lost = repository
+        .record_run(&run(1, 2, Some(outcome(RunResult::Waiting))))
+        .expect("lost");
+    let open = repository.record_run(&run(1, 3, None)).expect("open");
+
+    assert_eq!(
+        repository.waiting_run_ids(),
+        Ok(vec![kept, lost]),
+        "only waiting runs are listed"
+    );
+    assert_eq!(
+        repository.fail_open_runs("the server stopped", &[kept]),
+        Ok(2)
+    );
+
+    let result_of = |id| {
+        repository
+            .get_run(id)
+            .expect("get")
+            .expect("row")
+            .outcome
+            .expect("outcome")
+            .result
+    };
+    assert_eq!(result_of(kept), RunResult::Waiting);
+    assert_eq!(result_of(lost), RunResult::Failed);
+    assert_eq!(result_of(open), RunResult::Failed);
 }
 
 #[test]
@@ -1315,4 +1357,54 @@ fn the_person_off_reason_migration_keeps_schedules_runs_and_changes() {
     };
     repository.save(&switched_off, cap(50)).expect("saved");
     assert_eq!(repository.get(switched_off.id), Ok(Some(switched_off)));
+}
+
+#[test]
+fn the_imported_script_keeps_every_old_row_and_accepts_only_known_reasons() {
+    let connection = Connection::open_in_memory().expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON")
+        .expect("pragma");
+    // `0007_schedule_imported.sql`; a later script rebuilds the table again.
+    let imported_script = 6;
+    for script in &SCRIPTS[..imported_script] {
+        connection.execute_batch(script).expect("older script");
+    }
+    let shared = Arc::new(Mutex::new(connection));
+    let repository = ScheduleRepository::new(Arc::clone(&shared));
+    for (number, reason) in [
+        (1, None),
+        (2, Some(OffReason::TemplateRefused)),
+        (3, Some(OffReason::TargetDeleted)),
+    ] {
+        let mut old = hourly(number, &format!("Old {number}"));
+        old.switched_on = reason.is_none();
+        old.off_reason = reason;
+        repository.save(&old, cap(50)).expect("save");
+    }
+    let before = repository.list().expect("list");
+
+    shared
+        .lock()
+        .expect("lock")
+        .execute_batch(SCRIPTS[imported_script])
+        .expect("imported script");
+
+    assert_eq!(repository.list().expect("list"), before);
+    let connection = shared.lock().expect("lock");
+    assert_eq!(
+        connection.execute(
+            "UPDATE schedule_schedules SET off_reason = 'imported' WHERE id = ?1",
+            [ScheduleId::from_u128(1).to_string()]
+        ),
+        Ok(1)
+    );
+    assert!(
+        connection
+            .execute(
+                "UPDATE schedule_schedules SET off_reason = 'imported_twice'",
+                []
+            )
+            .is_err()
+    );
 }

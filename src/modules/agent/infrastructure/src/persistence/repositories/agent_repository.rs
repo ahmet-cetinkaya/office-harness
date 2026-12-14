@@ -176,7 +176,7 @@ impl AgentRow {
     }
 
     fn into_agent(self) -> Result<Agent, PersistenceError> {
-        let mut agent = Agent::new(
+        let mut agent = Agent::stored(
             self.id.parse()?,
             DisplayName::parse("agent name", &self.name)?,
             AgentCommand::parse(&self.command)?,
@@ -323,6 +323,25 @@ impl AgentRepository {
                     task.map(|task| task.set_at().as_unix_millis()),
                     task.map(|task| task.source().as_str()),
                 ],
+            )?;
+            require_one_row(changed, id)
+        })
+    }
+
+    /// Replaces the objective of a temp agent.
+    ///
+    /// # Errors
+    /// `NotFound` when no temp agent has the id.
+    pub fn update_temp_objective(
+        &self,
+        id: AgentId,
+        objective: &Objective,
+    ) -> Result<(), PersistenceError> {
+        self.connection.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE agent_agents SET temp_objective = ?2 \
+                 WHERE id = ?1 AND temp_objective IS NOT NULL",
+                params![id.to_string(), objective.as_str()],
             )?;
             require_one_row(changed, id)
         })
