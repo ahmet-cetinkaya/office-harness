@@ -227,6 +227,9 @@ export interface OfficeSeed {
   /** Milliseconds the `agent.list` read waits before it answers, as an
    * office that is slow to load. Answers at once when left out. */
   agentListDelayMs?: number;
+  /** Each `agent.list` read fails with this, so the office does not load.
+   * It answers when left out. */
+  agentListFailure?: { code: string; message: string };
   /** The git repositories the faked server knows, by their folder. A folder
    * inside one answers `agent.worktree_info` as in a repository; any other
    * folder answers as outside one (0010). */
@@ -302,6 +305,9 @@ export interface MockCoreOptions {
   machineName?: string;
   /** The app version that the build set; `MOCK_APP_VERSION` when left out (0042). */
   appVersion?: string;
+  /** True makes the read of the app version fail, so the app cannot tell its
+   * version (0070/D6). It answers when left out. */
+  appVersionFailure?: boolean;
   /** Each `open_repository_link` call fails with this; opens when left out. */
   linkOpenFailure?: { code: string; message: string };
   /** The login item. Not registered, and registering works, when left out. */
@@ -526,8 +532,6 @@ type SeededMockCore = MockCoreOptions & {
 /** The app version of the mock build when a test sets none (0042). */
 export const MOCK_APP_VERSION = "0.1.0";
 
-export type StoredOfficeStyle = "isometric" | "flat";
-
 /** A stored result of the scene's speed check (0051 data model). */
 export interface StoredSceneCheck {
   result: "available" | "unavailable";
@@ -542,13 +546,22 @@ export function checkedAvailable(
   return { result: "available", reason: null, app_version: appVersion };
 }
 
+/** A check that failed on the app version with the given reason (0051 spec A12). */
+export function checkedUnavailable(
+  reason: "cannot_start" | "too_slow",
+  appVersion = MOCK_APP_VERSION,
+): StoredSceneCheck {
+  return { result: "unavailable", reason, app_version: appVersion };
+}
+
 /**
- * The stored `last_view` of a window on the Office view. A null style or
- * check leaves the field out, as an app from before 0051 stored it.
+ * The stored `last_view` of a window on the Office view. A null check leaves
+ * the field out, as an app from before 0051 stored it; `legacyStyle` writes
+ * the `office_style` that an app from before 0070 stored (0070/FR-001).
  */
 export function storedOfficeView(
-  style: StoredOfficeStyle | null,
   sceneCheck: StoredSceneCheck | null = checkedAvailable(),
+  { legacyStyle }: { legacyStyle?: unknown } = {},
 ): string {
   return JSON.stringify({
     project: null,
@@ -556,7 +569,7 @@ export function storedOfficeView(
     terminal_open: false,
     view: "office",
     agent_tab: "terminal",
-    ...(style === null ? {} : { office_style: style }),
+    ...(legacyStyle === undefined ? {} : { office_style: legacyStyle }),
     ...(sceneCheck === null ? {} : { scene_check: sceneCheck }),
   });
 }
@@ -580,7 +593,7 @@ export async function installMockCore(
             ...options.office,
             lastView:
               options.office.lastView === undefined
-                ? storedOfficeView("isometric", checkedAvailable(appVersion))
+                ? storedOfficeView(checkedAvailable(appVersion))
                 : options.office.lastView,
           },
     appVersion,
@@ -2618,6 +2631,12 @@ export async function installMockCore(
               setTimeout(resolve, mock.office?.agentListDelayMs),
             );
           }
+          if (mock.office?.agentListFailure) {
+            refuse(
+              mock.office.agentListFailure.code,
+              mock.office.agentListFailure.message,
+            );
+          }
           return office.agents;
         case "hierarchy.tree": {
           if (mock.hierarchyTreeFailure && !hierarchyTreeFailedOnce) {
@@ -4340,6 +4359,9 @@ export async function installMockCore(
           case "machine_name":
             return mock.machineName ?? "test-machine";
           case "plugin:app|version":
+            if (mock.appVersionFailure) {
+              throw { code: "internal", message: "The version is not known." };
+            }
             return mock.appVersion;
           case "open_repository_link":
             if (mock.linkOpenFailure) throw mock.linkOpenFailure;

@@ -8,9 +8,14 @@ import {
 } from "../../../modules/notification";
 import {
   nextSceneState,
+  officeShowOf,
+  PREPARING_TEXT,
+  SCENE_NOTICES,
   sceneStateAtStart,
+  preparingCauseOf,
   type SceneEvent,
   type SceneState,
+  type UnavailableReason,
 } from "./scene-state";
 
 const VERSION = "1.2.0";
@@ -125,5 +130,114 @@ describe("nextSceneState (0051/D8)", () => {
     for (const [state, event] of late) {
       expect(nextSceneState(state, event)).toEqual({ state, outcome: null });
     }
+  });
+});
+
+describe("what the Office view shows (0070/FR-004, FR-005)", () => {
+  const ready = { isLastViewRestored: true, appVersion: VERSION };
+
+  test("it prepares until the last view and the version are read and the check ends", () => {
+    for (const sceneState of [null, PREPARING, AVAILABLE]) {
+      expect(
+        officeShowOf({ ...ready, isLastViewRestored: false, sceneState }),
+      ).toBe("preparing");
+      expect(officeShowOf({ ...ready, appVersion: null, sceneState })).toBe(
+        "preparing",
+      );
+    }
+    expect(officeShowOf({ ...ready, sceneState: null })).toBe("preparing");
+    expect(officeShowOf({ ...ready, sceneState: PREPARING })).toBe("preparing");
+  });
+
+  test("the limit can end the Preparing state before the last view or the version is read (0070/D5)", () => {
+    expect(
+      officeShowOf({
+        isLastViewRestored: false,
+        appVersion: null,
+        sceneState: CANNOT_START,
+      }),
+    ).toBe("fallback");
+  });
+
+  test("an available scene shows the scene, and each reason shows the fallback", () => {
+    expect(officeShowOf({ ...ready, sceneState: AVAILABLE })).toBe("scene");
+    for (const sceneState of [CANNOT_START, TOO_SLOW, LOST]) {
+      expect(officeShowOf({ ...ready, sceneState })).toBe("fallback");
+    }
+  });
+
+  test("an unknown version counts as read (0051/FR-006)", () => {
+    expect(
+      officeShowOf({ ...ready, appVersion: "", sceneState: AVAILABLE }),
+    ).toBe("scene");
+    expect(
+      officeShowOf({ ...ready, appVersion: "", sceneState: PREPARING }),
+    ).toBe("preparing");
+  });
+});
+
+describe("the texts of the Office view (0070/FR-002, FR-005, SC-004)", () => {
+  const REASONS: UnavailableReason[] = ["cannot_start", "too_slow", "lost"];
+  const wordsOf = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+  test("each notice says what happened, that the flat office shows, and one next step, in at most 25 words", () => {
+    for (const reason of REASONS) {
+      const notice = SCENE_NOTICES[reason];
+      expect(wordsOf(notice)).toBeLessThanOrEqual(25);
+      expect(notice).toContain("The flat office shows instead.");
+      expect(notice).toContain("Try again");
+    }
+  });
+
+  test("the notices are the texts of the spec", () => {
+    expect(SCENE_NOTICES).toEqual({
+      cannot_start:
+        "The 3D office cannot start on this computer. The flat office shows instead. Select Try again to check again.",
+      too_slow:
+        "This computer draws the 3D office too slowly. The flat office shows instead. Close other busy apps, then select Try again.",
+      lost: "The 3D office stopped drawing. The flat office shows instead. Select Try again to start it again.",
+    });
+    expect(PREPARING_TEXT).toBe("Preparing the 3D office.");
+  });
+});
+
+describe("the limit of the Preparing state (0070/FR-005, D5)", () => {
+  test("it ends the check as cannot start and stores it", () => {
+    expect(nextSceneState(PREPARING, "preparing-timed-out")).toEqual({
+      state: CANNOT_START,
+      outcome: { result: "unavailable", reason: "cannot_start" },
+    });
+  });
+
+  test("it changes nothing once the check has ended", () => {
+    for (const state of [AVAILABLE, CANNOT_START, TOO_SLOW, LOST]) {
+      expect(nextSceneState(state, "preparing-timed-out")).toEqual({
+        state,
+        outcome: null,
+      });
+    }
+  });
+
+  test("the log names the first step that was still waiting", () => {
+    const allRead = { isLastViewRestored: true, appVersion: VERSION };
+    expect(
+      preparingCauseOf({
+        isLastViewRestored: false,
+        appVersion: null,
+        checkStage: null,
+      }),
+    ).toBe("the stored last view");
+    expect(
+      preparingCauseOf({ ...allRead, appVersion: null, checkStage: null }),
+    ).toBe("the app version");
+    expect(preparingCauseOf({ ...allRead, checkStage: null })).toBe(
+      "the scene load",
+    );
+    expect(preparingCauseOf({ ...allRead, checkStage: "loading" })).toBe(
+      "the scene load",
+    );
+    expect(preparingCauseOf({ ...allRead, checkStage: "checking" })).toBe(
+      "the speed check",
+    );
   });
 });

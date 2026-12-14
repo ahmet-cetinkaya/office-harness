@@ -13,7 +13,6 @@
   import type { NeedsYouSnapshot } from "../../modules/needs-you";
   import {
     currentSceneCheck,
-    type OfficeStyle,
     type SceneCheck,
   } from "../../modules/notification";
   import {
@@ -36,13 +35,17 @@
   import SceneCheckCanvas from "./isometric/scene-check-canvas.svelte";
   import {
     nextSceneState,
+    officeShowOf,
+    PREPARING_LIMIT_MS,
+    PREPARING_TEXT,
+    preparingCauseOf,
+    SCENE_NOTICES,
     sceneStateAtStart,
+    type CheckStage,
     type SceneEvent,
     type SceneState,
-    type UnavailableReason,
   } from "./isometric/scene-state";
   import { isNextWaitingKey, nextWaiting, noWaitingText } from "./next-waiting";
-  import OfficeStyleControl from "./office-style-control.svelte";
   import { revealDesk } from "./show-floor";
 
   interface Props {
@@ -63,10 +66,7 @@
     searchText: string;
     /** Says a text through the window's one live region. */
     onannounce: (text: string) => void;
-    /** The style of the building, stored with the last view (0051/FR-001). */
-    officeStyle: OfficeStyle;
-    onOfficeStyle: (style: OfficeStyle) => void;
-    /** False until the stored last view is read, so the style is not known yet. */
+    /** False until the stored last view is read, so the check result is not known yet. */
     isLastViewRestored: boolean;
     /** The stored result of the scene's speed check, or null (0051/FR-006). */
     sceneCheck: SceneCheck | null;
@@ -91,8 +91,6 @@
     onopen,
     onselect,
     onannounce,
-    officeStyle,
-    onOfficeStyle,
     isLastViewRestored,
     sceneCheck,
     appVersion,
@@ -160,22 +158,12 @@
     );
     return [...lead, ...members];
   }
-  // The Isometric style shows once the stored style and the app version are
+  // The scene shows once the stored check result and the app version are
   // read, after a speed check of this computer, and gives way to the Flat
-  // style with a notice when the scene is not available (0051/FR-005, D8).
-  const SCENE_NOTICES: Record<UnavailableReason, string> = {
-    cannot_start:
-      "The isometric view is not available: it cannot start on this computer.",
-    too_slow:
-      "The isometric view is not available: this computer draws it too slowly.",
-    lost: "The isometric view is not available: its drawing stopped.",
-  };
+  // building with a notice when the scene is not available (0070/D1).
   let buildingWidth = $state(0);
-  const isIsometricChosen = $derived(
-    isLastViewRestored && officeStyle === "isometric" && appVersion !== null,
-  );
   $effect(() => {
-    if (!isIsometricChosen || appVersion === null || sceneState !== null)
+    if (!isLastViewRestored || appVersion === null || sceneState !== null)
       return;
     sceneState = sceneStateAtStart(
       currentSceneCheck(
@@ -203,24 +191,82 @@
     }
     onSceneEvent(event);
   }
-  const isIsometric = $derived(
-    isIsometricChosen && sceneState?.kind === "available",
+  const officeShow = $derived(
+    officeShowOf({ isLastViewRestored, appVersion, sceneState }),
   );
   const isCheckingScene = $derived(
-    isIsometricChosen && sceneState?.kind === "preparing",
+    officeShow === "preparing" && sceneState?.kind === "preparing",
   );
   const sceneNotice = $derived(
-    isIsometricChosen && sceneState?.kind === "unavailable"
+    officeShow === "fallback" && sceneState?.kind === "unavailable"
       ? SCENE_NOTICES[sceneState.reason]
       : null,
   );
-  // The notice is said once each time it shows.
+  // The Preparing text and the notice show only where the view renders a
+  // building, once the office is loaded (0070/D1).
+  const isOfficeReady = $derived(office.phase === "ready");
+  const shownStatusText = $derived(
+    !isOfficeReady
+      ? null
+      : officeShow === "preparing"
+        ? PREPARING_TEXT
+        : sceneNotice,
+  );
+  // Each text is said once each time it shows, through the one live region
+  // of the window, so the visible text needs no role of its own (0070/D4).
   $effect(() => {
-    const notice = sceneNotice;
-    if (notice !== null) untrack(() => onannounce(notice));
+    const text = shownStatusText;
+    if (text !== null) untrack(() => onannounce(text));
   });
+
+  // The Preparing state may show for 10 s while the page is visible; a hidden
+  // window draws no frames, so its time is not counted, and each new show
+  // starts the count again (0070/D5, OD-1).
+  let checkStage = $state<CheckStage | null>(null);
+  let isPageShown = $state(!document.hidden);
+  $effect(() => {
+    const onVisibility = () => (isPageShown = !document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  });
+  $effect(() => {
+    if (!isCheckingScene) checkStage = null;
+  });
+  const isPreparingCounted = $derived(
+    shownStatusText === PREPARING_TEXT && isPageShown,
+  );
+  $effect(() => {
+    if (!isPreparingCounted) return;
+    const timer = window.setTimeout(endPreparing, PREPARING_LIMIT_MS);
+    return () => window.clearTimeout(timer);
+  });
+
+  function onCheckStage(stage: CheckStage): void {
+    checkStage = stage;
+  }
+
+  // The log names the step that was still waiting, so a slow read or load can
+  // be told apart from a scene that failed (review N2).
+  function endPreparing(): void {
+    console.warn(
+      "office-harness stopped preparing the 3D office after 10 s and stored that it cannot start; still waiting for:",
+      preparingCauseOf({ isLastViewRestored, appVersion, checkStage }),
+    );
+    if (sceneState !== null) {
+      onSceneEvent("preparing-timed-out");
+      return;
+    }
+    sceneState = { kind: "unavailable", reason: "cannot_start" };
+    if (appVersion !== null) {
+      onSceneCheck({
+        result: "unavailable",
+        reason: "cannot_start",
+        app_version: appVersion,
+      });
+    }
+  }
   const isometric = $derived(
-    isIsometric || isCheckingScene
+    officeShow === "scene" || isCheckingScene
       ? isometricLayout({
           building,
           width: buildingWidth,
@@ -234,11 +280,14 @@
       ? 0
       : Math.max(0, Math.min(floorAreaHeight - headerHeight, isometric.height)),
   );
-  const floorRows = $derived(
-    isIsometric && isometric !== null
-      ? isometric.rows
-      : building.floors.map(rowsOf).filter((rows) => rows.length > 0),
-  );
+  const floorRows = $derived(floorRowsOf(officeShow));
+
+  // The Preparing state has no desk, so the keys have no row to move in.
+  function floorRowsOf(show: typeof officeShow): FloorRows[] {
+    if (show === "preparing") return [];
+    if (show === "scene" && isometric !== null) return isometric.rows;
+    return building.floors.map(rowsOf).filter((rows) => rows.length > 0);
+  }
   const shownDeskIds = $derived(floorRows.flat(2));
 
   // The desk that last had focus keeps the tab stop, so that Tab leaves and
@@ -333,6 +382,11 @@
   let noWaitingTimer: ReturnType<typeof setTimeout> | null = null;
 
   function goToNextWaiting(): void {
+    // No desk shows yet, so focus stays and the user hears why (0070/D10).
+    if (officeShow === "preparing") {
+      onannounce(PREPARING_TEXT);
+      return;
+    }
     const order = needsYou.items.map((item) => item.agent_id);
     const next = nextWaiting(order, shownDeskIds, focusedDeskId);
     if (next.kind === "desk") revealDeskOf(next.agentId);
@@ -358,7 +412,8 @@
     void moveFocusFromGoneDesk();
   }
 
-  // Changing the style replaces every desk element, and the desk keeps its
+  // A change between the scene, the Preparing state, and the fallback
+  // replaces every desk element, and the desk keeps its
   // id, so the gone-desk move above does not apply: the desk that had focus
   // gets it back, and a screen reader user keeps their place. Whether a desk
   // had focus is read before the elements are replaced, so a desk the user
@@ -383,12 +438,12 @@
   }
 
   $effect.pre(() => {
-    void isIsometric;
+    void officeShow;
     deskHadFocus = untrack(isDeskFocused);
   });
 
   $effect(() => {
-    void isIsometric;
+    void officeShow;
     void restoreFocusToSameDesk();
   });
 
@@ -412,7 +467,6 @@
   bind:this={buildingRoot}
   bind:clientWidth={regionWidth}
   data-building-view
-  data-office-style={isLastViewRestored ? officeStyle : undefined}
   role="region"
   aria-labelledby={HEADING_ID}
   style:--header-height="{headerHeight}px"
@@ -439,10 +493,6 @@
       />
       <div class="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1">
         <AgentSearch bind:value={searchText} />
-        <!-- A choice made before the stored style is read would be lost to it. -->
-        {#if isLastViewRestored}
-          <OfficeStyleControl value={officeStyle} onchange={onOfficeStyle} />
-        {/if}
         <Button
           variant="secondary"
           size="compact"
@@ -499,17 +549,26 @@
             Try again
           </Button>
         </div>
-      {:else if isCheckingScene}
-        <p class="text-mut" data-scene-preparing>
-          <span role="status">Preparing the scene.</span>
-        </p>
+      {:else if officeShow === "preparing"}
+        <div class="flex flex-col items-start gap-3" data-scene-preparing>
+          <p class="text-mut">{PREPARING_TEXT}</p>
+          {#if office.agents.length === 0}
+            <Button size="compact" onclick={() => (isCreatingAgent = true)}>
+              New agent
+            </Button>
+          {/if}
+        </div>
       {/if}
+      <!-- While the scene prepares, the container keeps the height of the
+        visible view, so the clip holds the check canvas at its full size
+        and the check measures the work of the real scene (0070/D3). -->
       <div
         class="relative flex flex-col gap-5"
+        style:min-height={isCheckingScene ? `${checkViewHeight}px` : undefined}
         bind:clientWidth={buildingWidth}
         {onfocusout}
       >
-        {#if isIsometric && isometric !== null}
+        {#if officeShow === "scene" && isometric !== null}
           <!-- An error while the overlay renders shows the Flat style (0051/D8). -->
           <svelte:boundary
             onerror={(error) => onSceneReport("draw-failed", error)}
@@ -528,7 +587,7 @@
               onfailure={onSceneReport}
             />
           </svelte:boundary>
-        {:else}
+        {:else if officeShow === "fallback"}
           {#each building.floors as floor (floor.id)}
             <FloorView
               {floor}
@@ -551,6 +610,7 @@
             width={buildingWidth}
             height={checkViewHeight}
             onresult={onSceneReport}
+            onstage={onCheckStage}
           />
         {/if}
       </div>

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // 0051 SC-006: Next waiting moves keyboard focus to the desks of the agents
-// that need the user, in the order of Needs you, in both styles.
+// that need the user, in the order of Needs you, in the scene and in the
+// Flat fallback.
 
 import { expect, test, type Page } from "@playwright/test";
 import type { OfficeSeed } from "./support/mock-core";
@@ -15,7 +16,7 @@ import {
   expectSaidOnce,
   focusedDeskId,
   isPlateShown,
-  openStyledWindow,
+  openOfficeWindow,
   recordLiveTexts,
 } from "./support/isometric-fixtures";
 import {
@@ -67,11 +68,11 @@ async function countOutOfView(page: Page): Promise<number> {
   return outOfView;
 }
 
-for (const style of ["isometric", "flat"] as const) {
-  test(`SC-006 (${style}): 5 uses reach the 5 desks in the order of Needs you, and the 6th wraps, with 0 opens`, async ({
+for (const shown of ["scene", "fallback"] as const) {
+  test(`SC-006 (${shown}): 5 uses reach the 5 desks in the order of Needs you, and the 6th wraps, with 0 opens`, async ({
     page,
   }) => {
-    await openStyledWindow(page, style, waitingOffice());
+    await openOfficeWindow(page, shown, waitingOffice());
     await expect(deskOf(page, agentId(WAITING_AGENTS[0]))).toBeVisible();
     await expect(statusBar(page)).toContainText("Needs you: 5");
     const shownAtStart = await agentHeading(page).textContent();
@@ -92,11 +93,11 @@ for (const style of ["isometric", "flat"] as const) {
     await expect(statusBar(page)).toContainText("Needs you: 5");
   });
 
-  test(`SC-006 (${style}): with no item, Next waiting keeps the view and focus and says so once`, async ({
+  test(`SC-006 (${shown}): with no item, Next waiting keeps the view and focus and says so once`, async ({
     page,
   }) => {
     const { agents, hierarchy } = company(TALL_OFFICE);
-    await openStyledWindow(page, style, { agents, projects: [], hierarchy });
+    await openOfficeWindow(page, shown, { agents, projects: [], hierarchy });
     await expect(deskOf(page, agentId(1))).toBeVisible();
     const area = page.locator("[data-scroll-area]");
     await area.evaluate(
@@ -116,10 +117,10 @@ for (const style of ["isometric", "flat"] as const) {
     await expectSaidOnce(page, NOBODY_TEXT);
   });
 
-  test(`SC-006 (${style}): items that the search hides give the hidden text once`, async ({
+  test(`SC-006 (${shown}): items that the search hides give the hidden text once`, async ({
     page,
   }) => {
-    await openStyledWindow(page, style, waitingOffice());
+    await openOfficeWindow(page, shown, waitingOffice());
     await expect(deskOf(page, agentId(WAITING_AGENTS[0]))).toBeVisible();
     await searchField(page).fill(agentName(1));
     await expect(deskOf(page, agentId(1))).toBeVisible();

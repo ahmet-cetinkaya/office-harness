@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import type {
-  AgentTab,
-  OfficeStyle,
-  SceneCheck,
-} from "../modules/notification";
+import type { AgentTab, SceneCheck } from "../modules/notification";
 import type { LayoutMode } from "./layout-mode";
 import {
   closeFileTab as closeFileTabIn,
@@ -35,9 +31,8 @@ import {
 export function createWindowStore() {
   let state = $state.raw(initialWindowState());
   // A view the user chose before the stored one was read wins over it, and so
-  // do a style and a check result that came before it (0051).
+  // does a check result that came before it (0051).
   let hasUserSwitched = false;
-  let hasOwnStyle = false;
   let hasOwnSceneCheck = false;
 
   return {
@@ -94,11 +89,6 @@ export function createWindowStore() {
     forgetMissingAgent(agentIds: readonly string[]): void {
       state = forgetMissingAgentIn(state, agentIds);
     },
-    /** The user's style choice for the Office view (0051/FR-001). */
-    setOfficeStyle(style: OfficeStyle): void {
-      hasOwnStyle = true;
-      state = { ...state, officeStyle: style };
-    },
     /** The result of a speed check, stored with the last view (0051/FR-006). */
     setSceneCheck(check: SceneCheck): void {
       hasOwnSceneCheck = true;
@@ -113,7 +103,6 @@ export function createWindowStore() {
         shownFileTab: state.shownFileTab,
         shownRegion: state.shownRegion,
         layoutMode: state.layoutMode,
-        officeStyle: hasOwnStyle ? state.officeStyle : stored.officeStyle,
         sceneCheck: hasOwnSceneCheck ? state.sceneCheck : stored.sceneCheck,
       };
       state = hasUserSwitched

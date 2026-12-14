@@ -2,11 +2,9 @@
 
 import {
   DEFAULT_AGENT_TAB,
-  DEFAULT_OFFICE_STYLE,
   resolveLastView,
   type AgentTab,
   type LastView,
-  type OfficeStyle,
   type SceneCheck,
 } from "../modules/notification";
 import type { SelectedPlace, StatusFilter } from "../modules/organization";
@@ -89,9 +87,7 @@ export interface WindowState {
   shownRegion: ShownRegion;
   /** The layout that the shell measured, for the attention rule (D9). */
   layoutMode: LayoutMode;
-  /** The style of the Office view, stored with the last view (0051/FR-001). */
-  officeStyle: OfficeStyle;
-  /** The stored speed check result of the Isometric style (0051/FR-006). */
+  /** The stored speed check result of the Isometric office (0051/FR-006). */
   sceneCheck: SceneCheck | null;
 }
 
@@ -112,7 +108,6 @@ export function initialWindowState(): WindowState {
     origin: null,
     shownRegion: "middle",
     layoutMode: "three",
-    officeStyle: DEFAULT_OFFICE_STYLE,
     sceneCheck: null,
   };
 }
@@ -309,7 +304,6 @@ export function restoreWindowState(
     ...openView(initialWindowState(), stored.view),
     selectedAgentId: plan.agent.kind === "present" ? plan.agent.agentId : null,
     agentTab: stored.agent_tab,
-    officeStyle: stored.office_style,
     sceneCheck: stored.scene_check,
   };
 }
@@ -328,7 +322,6 @@ export function toLastView(
     terminal_open: state.agentTab === "terminal",
     view: state.lastBrowseView,
     agent_tab: state.agentTab,
-    office_style: state.officeStyle,
     scene_check: state.sceneCheck,
   };
 }

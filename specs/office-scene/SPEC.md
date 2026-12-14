@@ -2,7 +2,7 @@
 
 ## Intent
 
-An optional scene draws the agents as people in an office, beside the same list and terminals. This file is the current truth of the part of that capability that has shipped and merged here: the building of 0005 and 0032, drawn as the Flat style. The Isometric style of 0051 and the furniture of 0064 are in [Office isometric](../office-isometric/SPEC.md). Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
+An optional scene draws the agents as people in an office, beside the same list and terminals. This file is the current truth of the part of that capability that has shipped and merged here: the building of 0005 and 0032, drawn as the Flat style. The Isometric style of 0051 and 0070 is in [Office isometric](../office-isometric/SPEC.md), and the furniture of 0064 in [Office furniture](../office-furniture/SPEC.md). Each requirement id has the number of its source change as a prefix, so every id is unique and traceable.
 
 ## Sources
 
@@ -33,7 +33,8 @@ Archived change specs merged here:
 
 Changes of other capabilities that this file names:
 
-- 0051, 0064: [Office isometric](../office-isometric/SPEC.md)
+- 0051, 0070: [Office isometric](../office-isometric/SPEC.md)
+- 0064: [Office furniture](../office-furniture/SPEC.md)
 - 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - 0003, 0031: [Agent panel](../agent-panel/SPEC.md)
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)

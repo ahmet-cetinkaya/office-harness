@@ -31,7 +31,8 @@ Modified requirements:
 | 0003/SC-004 | 0022 | Change 0003, Success criteria |
 | 0003/FR-008 | 0005, 0031 | Change 0003, Requirements |
 | 0003 Key entities, Notification | 0025 | Change 0003, Key entities |
-| 0003 Key entities, Last view | 0005, 0031 | Change 0003, Key entities |
+| 0003 Key entities, Last view | 0005, 0031, 0070 | Change 0003, Key entities |
+| 0031 Key entities, Last view | 0070 | Change 0031, Key entities |
 | 0031/FR-005 | layout fix after 0031 shipped (#206) | Change 0031, Requirements |
 | 0031/FR-001, 0031/SC-001 | 0040 | Change 0031 |
 | 0011/PB-2 | 0052 | Change 0011, Preserved behaviors |
@@ -45,6 +46,7 @@ Changes of other capabilities that this file names:
 - 0022: [Idle sleep](../idle-sleep/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0005, 0032: [Office scene](../office-scene/SPEC.md)
+- 0051, 0070: [Office isometric](../office-isometric/SPEC.md)
 - 0027, 0029: [Task board](../task-board/SPEC.md)
 - 0033: [Window accessibility](../window-accessibility/SPEC.md)
 - 0017: [Leftover processes and ended commands](../process-cleanup/SPEC.md)
@@ -91,7 +93,7 @@ This change modified: 0001/FR-017. The final text is under [Change 0001](../serv
 |---|---|---|---|
 | Agent (extends 0001) | One agent CLI that office-harness runs. | last output line | As in 0001. |
 | Notification | An event that the user must see. | agent (optional), schedule (optional), event (`exited`, `failed`, `waiting for input`, bell, and the events that later changes add, a schedule run result and missed runs of 0025 included), time, read or unread | Belongs to the office. Refers to one agent, or to one schedule of 0025 and to its target while the target exists, or, for the missed runs of one minute (0025/FR-006), to no agent and no schedule. (modified by 0025) |
-| Last view | Where the user was when the desktop app closed. | project choice, selected agent, agent tab, last middle view (Office or Agents), `office_style` (`isometric` or `flat`), `scene_check` (an object with `result`, `reason`, and `app_version`) | One per desktop app on the machine. The open view tabs are not kept (0031/A4). `office_style` and `scene_check` are stored on this computer; a value that is missing or not known reads as `isometric` and as not checked. (modified by 0005, 0031; extended by 0051) |
+| Last view | Where the user was when the desktop app closed. | project choice, selected agent, agent tab, last middle view (Office or Agents), `scene_check` (an object with `result`, `reason`, and `app_version`) | One per desktop app on the machine. The open view tabs are not kept (0031/A4). `scene_check` is stored on this computer; a value that is missing or not known reads as not checked. A style value that an earlier version stored is ignored and left out at the next store (0070/FR-001). (modified by 0005, 0031; extended by 0051; modified by 0070) |
 
 ### Success criteria
 
@@ -222,7 +224,7 @@ The window replaces the panel (0031). The meanings below apply wherever an earli
 
 | Entity | Represents | Key attributes | Identity and relationships |
 |---|---|---|---|
-| Last view (modified, extends 0003 and 0005) | Where the user left the app. | project choice, selected agent, agent tab, last middle view (Office or Agents), `office_style`, `scene_check` | One per desktop app on the machine, as in 0003 A4. The open view tabs are not kept. `office_style` is `isometric` or `flat`; `scene_check` has `result` (`available` or `unavailable`), `reason` (`cannot_start`, `too_slow`, or null), and `app_version` (extended by 0051). |
+| Last view (modified, extends 0003 and 0005) | Where the user left the app. | project choice, selected agent, agent tab, last middle view (Office or Agents), `scene_check` | One per desktop app on the machine, as in 0003 A4. The open view tabs are not kept. `scene_check` has `result` (`available` or `unavailable`), `reason` (`cannot_start`, `too_slow`, or null), and `app_version` (extended by 0051). A style value that an earlier version stored is ignored and left out at the next store (0070/FR-001). (modified by 0070) |
 
 ### Success criteria
 
@@ -288,4 +290,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0011-task-line - 2026-11-28
 - 0052-task-sessions - 2026-12-13
 - 0031-window-regions - 2026-12-03
+- 0070-isometric-only - 2026-12-14
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
