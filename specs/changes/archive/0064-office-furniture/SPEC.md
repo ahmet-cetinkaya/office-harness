@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: shipped
 shape: full
 capability: office-scene
 supersedes: 0051/FR-008
@@ -15,7 +15,7 @@ The owner wants the Isometric office to look like a furnished office that people
 
 ## Context
 
-- This change extends the capability `office-scene` ([living spec](../../office-scene/SPEC.md)). It builds on 0051 (the Isometric style, the solid objects of 0051/FR-008, the lead room of the 0051 Deviations, the speed check of 0051/FR-006, and the budgets 0051/SC-007 to 0051/SC-010), on 0032 (the building, the plate, the Needs you signs, and the motion limits), and on 0005 (the keys of 0005/FR-008).
+- This change extends the capability `office-scene` ([living spec](../../../office-isometric/SPEC.md)). It builds on 0051 (the Isometric style, the solid objects of 0051/FR-008, the lead room of the 0051 Deviations, the speed check of 0051/FR-006, and the budgets 0051/SC-007 to 0051/SC-010), on 0032 (the building, the plate, the Needs you signs, and the motion limits), and on 0005 (the keys of 0005/FR-008).
 - The rooms of 0051 already hold the 0051 set: the window strips with their sills, the open shelf with its books, the picture, the plants, the rug, and the plank lines on the floor. This change does not touch the 0051 set: each of its objects keeps its 0051 place, also where that place follows the width of the floor, and its 0051 rules, except that the MODIFIED 0051/FR-008 names both themes for it (see the point on 0051/FR-008 below), and that a wall board shows in place of the second window strip of a back wall (FR-007). For the props of this change, the 0051 set is a fixed obstacle.
 - This change moves no desk and makes no floor larger: the props use only space that is free today.
 - The MODIFIED 0051/FR-008 names the light and the dark theme for every object of the scene, the 0051 objects included, on purpose: 0051 checked the shades in one still, and a prop must not be the only object held to both themes.
@@ -214,4 +214,7 @@ Independent test: with a team of 8 agents in a middle region 1200 CSS px wide an
 
 ## Deviations
 
-None yet.
+Both were recorded by task T13 (final measurements) of the plan and change no requirement. The numbers are in the [QA report](qa-report.md).
+
+- **SC-006, scroll on the integrated graphics: 2 of 6 runs under 0.95.** Requirement (SC-006, the budget of 0051/SC-008): at least 95 percent of the frames of a 10-second scroll take 17 ms or less, on the computers and setups of the 0051 QA report. Measured on the Radeon 610M of the reference desktop, with props: 0.9583, 0.9507, 0.9403, 0.9920, 0.9903, and 0.8851 (load 9.7 to 18); with props hidden: 0.9920, 0.9904, 0.9896, and 0.8794 (load 10.9 to 14.8). The scroll with the graphics card passed in 6 of 6 runs. A run with props hidden also fell under 0.95 at a similar load, so the dips follow the load of the computer, which other jobs shared the whole time, but no quiet computer was available to prove it. Decision 2026-12-14, on the owner's behalf, which the owner may overturn: recorded as a trend value on a loaded computer (plan OD-7); a later task measures the scroll again on a quiet computer. Recorded 2026-12-14.
+- **Plan OD-17 on the slowed setup: the layout build with props costs more than 2 ms over hidden.** Budget (plan OD-17, D8): with 100 agents, the layout build plus `sceneContentKey` with props takes at most 2 ms more per rebuild than with props hidden, as the median of the rebuilds, on the slowed setup. Measured, 4 runs of 102 rebuilds per mode each time, with the browser throttled to a quarter of the speed of the reference desktop: on the head of the desk props, 13.41 ms with props and 11.11 ms hidden, 2.30 ms more (load 10 to 34); after the props of each agent and the parts of each desk were kept between builds (fbebd00), 12.24 ms with props and 8.92 ms hidden, 3.32 ms more (load 10 to 37). The kept parts made a rebuild with props 1.2 ms faster, but a rebuild with props hidden 2.2 ms faster, because the parts of a desk without props are kept too. On the development computer without a throttle the difference is 1.04 ms, inside the budget. The throttle is not a laptop of the A8 class of 0051, and the computer was loaded. Decision 2026-12-14, on the owner's behalf, which the owner may overturn: recorded as a trend value; the kept parts stay, because the app always draws the props and that rebuild is faster; a later task measures again on a quiet computer or on a laptop of the A8 class. Recorded 2026-12-14.

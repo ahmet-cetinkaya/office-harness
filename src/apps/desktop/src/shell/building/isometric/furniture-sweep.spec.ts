@@ -900,7 +900,7 @@ describe("SC-002 on the placed props (0064/FR-002)", () => {
   const RESEARCH_FILE = join(
     import.meta.dir,
     "../../../../../../..",
-    "specs/changes/0064-office-furniture/research.md",
+    "specs/changes/archive/0064-office-furniture/research.md",
   );
 
   /** The seed of the SC-002 check is the first line of research.md. */
