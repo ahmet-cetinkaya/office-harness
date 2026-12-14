@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use backup_domain::{
     Agent, Hold, HoldSetter, Link, OfficeDocument, Schedule, Settings, Target, Template,
-    TemplateKind,
+    TemplateKind, is_absolute_here,
 };
 use kernel::visible_text;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,9 @@ const PERMISSION_SWITCHES: [&str; 2] = ["agents_manage_schedules", "agents_edit_
 
 const NOT_CARRIED_SUFFIX: &str = "(not in the file)";
 const NO_LINK_TEXT: &str = "none";
+const FOLDER_OF_ANOTHER_SYSTEM: &str = "is not an absolute path on this system. It comes in as \
+                                        it is, and no agent can start in it until you edit it.";
+const ARCHIVE_NOT_CARRIED: &str = "this version does not carry the archive state yet.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preview {
@@ -31,6 +34,9 @@ pub struct Preview {
     pub schedules: Vec<PreviewSchedule>,
     pub templates: Vec<PreviewTemplate>,
     pub settings: Vec<PreviewSetting>,
+    /// What comes in otherwise than the file says, or cannot be used as it
+    /// is, one plain sentence each.
+    pub warnings: Vec<String>,
 }
 
 /// The kinds that the preview counts instead of listing.
@@ -133,6 +139,7 @@ impl Preview {
                 .collect(),
             templates: document.templates.iter().map(preview_template).collect(),
             settings: differing_settings(&document.settings, current_settings),
+            warnings: warnings(document),
         }
     }
 
@@ -214,6 +221,52 @@ fn preview_template(template: &Template) -> PreviewTemplate {
         name: visible_text(&template.name),
         body: visible_text(&template.body.to_string()),
     }
+}
+
+/// A folder that is absolute only on another system comes in as it is, and
+/// an agent cannot start in it until the person edits it. An archived agent
+/// comes in active, because this build does not carry the archive state yet
+/// (deviation DV-1).
+fn warnings(document: &OfficeDocument) -> Vec<String> {
+    let projects = document.projects.iter().filter_map(|project| {
+        folder_warning(
+            &format!("Project \"{}\"", visible_text(&project.name)),
+            &project.folder,
+        )
+    });
+    let agents = document.agents.iter().flat_map(|agent| {
+        let record = format!("Agent \"{}\"", visible_text(&agent.name));
+        let folder = agent
+            .working_folder
+            .as_deref()
+            .and_then(|folder| folder_warning(&record, folder));
+        let archive = agent.archive.as_ref().map(|_| {
+            format!("{record} is archived in the file and comes in active: {ARCHIVE_NOT_CARRIED}")
+        });
+        folder.into_iter().chain(archive)
+    });
+    let schedules = document
+        .schedules
+        .iter()
+        .filter_map(|schedule| match &schedule.target {
+            Target::NewTemp(temp) => temp.working_folder.as_deref().and_then(|folder| {
+                folder_warning(
+                    &format!("Schedule \"{}\"", visible_text(&schedule.name)),
+                    folder,
+                )
+            }),
+            Target::Agent(_) => None,
+        });
+    projects.chain(agents).chain(schedules).collect()
+}
+
+fn folder_warning(record: &str, folder: &str) -> Option<String> {
+    (!is_absolute_here(folder)).then(|| {
+        format!(
+            "{record}: the folder {} {FOLDER_OF_ANOTHER_SYSTEM}",
+            visible_text(folder)
+        )
+    })
 }
 
 /// The settings that the file sets to a value other than the office's

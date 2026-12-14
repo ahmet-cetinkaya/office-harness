@@ -6,6 +6,7 @@
 //! host maps between these records and the rows of each module.
 
 mod codec;
+mod folders;
 mod format;
 mod links;
 mod placeholders;
@@ -15,6 +16,7 @@ mod string_walk;
 pub mod structural_checks;
 
 pub use codec::{check_size, read, write};
+pub use folders::{is_absolute_here, is_absolute_on_some_system};
 pub use format::{CHUNK_BYTES, FORMAT_NAME, FORMAT_VERSION, MAX_FILE_BYTES};
 pub use links::Link;
 pub use placeholders::{

@@ -146,7 +146,7 @@ impl AgentRow {
     }
 
     fn into_agent(self) -> Result<Agent, PersistenceError> {
-        let mut agent = Agent::new(
+        let mut agent = Agent::stored(
             self.id.parse()?,
             DisplayName::parse("agent name", &self.name)?,
             AgentCommand::parse(&self.command)?,

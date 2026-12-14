@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use backup_domain::{
-    Agent, AgentRole, Hold, HoldSetter, Link, Maker, NewTemp, OfficeDocument, Project, Repeat,
-    RepeatKind, Schedule, Settings, Target, Task, Team, Template, TemplateKind,
+    Agent, AgentRole, Archive, Hold, HoldSetter, Link, Maker, NewTemp, OfficeDocument, Project,
+    Repeat, RepeatKind, Schedule, Settings, Target, Task, Team, Template, TemplateKind,
 };
 use serde_json::json;
 
@@ -220,4 +220,85 @@ fn shows_control_and_bidirectional_characters_as_visible_symbols() {
             .any(|character| character.is_control() || character == '\u{202e}'),
         "the text holds a raw control or bidirectional character"
     );
+}
+
+/// A folder that is absolute on this system, and one that is absolute only on
+/// the other.
+fn folders_here_and_elsewhere() -> (&'static str, &'static str) {
+    if cfg!(windows) {
+        ("C:\\work", "/work")
+    } else {
+        ("/work", "C:\\work")
+    }
+}
+
+fn with_folders(folder: &str) -> OfficeDocument {
+    let mut document = rich_document();
+    document.projects[0].folder = folder.to_owned();
+    for agent in &mut document.agents {
+        agent.working_folder = Some(folder.to_owned());
+    }
+    if let Target::NewTemp(temp) = &mut document.schedules[1].target {
+        temp.working_folder = Some(folder.to_owned());
+    }
+    document
+}
+
+#[test]
+fn folders_of_this_system_give_no_warning() {
+    let (here, _) = folders_here_and_elsewhere();
+
+    let preview = Preview::of(&with_folders(here), &Settings::default());
+
+    assert_eq!(preview.warnings, Vec::<String>::new());
+}
+
+#[test]
+fn every_folder_of_another_system_is_named_in_a_warning() {
+    let (_, elsewhere) = folders_here_and_elsewhere();
+
+    let preview = Preview::of(&with_folders(elsewhere), &Settings::default());
+
+    let records: Vec<&str> = preview
+        .warnings
+        .iter()
+        .map(|warning| warning.split(':').next().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        records,
+        [
+            "Project \"Site\"",
+            "Agent \"Ada\"",
+            "Agent \"Bob\"",
+            "Schedule \"Sweep\""
+        ]
+    );
+    assert!(
+        preview
+            .warnings
+            .iter()
+            .all(|warning| warning.contains(elsewhere) && warning.contains("edit it")),
+        "{:?}",
+        preview.warnings
+    );
+}
+
+#[test]
+fn an_archived_agent_is_named_as_coming_in_active() {
+    let mut document = rich_document();
+    document.agents[1].archive = Some(Archive {
+        archived_at: 1_700_000_200_000,
+        archived_by: "person".to_owned(),
+        archive_set: "s1".to_owned(),
+    });
+
+    let preview = Preview::of(&document, &Settings::default());
+
+    let archived: Vec<&String> = preview
+        .warnings
+        .iter()
+        .filter(|warning| warning.contains("comes in active"))
+        .collect();
+    assert_eq!(archived.len(), 1, "{:?}", preview.warnings);
+    assert!(archived[0].starts_with("Agent \"Bob\""), "{archived:?}");
 }

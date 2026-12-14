@@ -3,18 +3,12 @@
 //! Agent rules: name, command, folder, and the office additions (flags,
 //! environment names, startup prompt). The place in the tree is `tree.rs`.
 
-use std::path::PathBuf;
-
-use agent_domain::entities::Agent;
 use agent_domain::errors::AgentError;
-use agent_domain::value_objects::{
-    AgentCommand, DisplayName, EnvEntry, MachineId, OfficeAdditions, ProjectId,
-};
-use backup_domain::{OfficeDocument, Refusal};
-use kernel::{AgentId, Timestamp};
+use agent_domain::value_objects::{AgentCommand, DisplayName, EnvEntry, OfficeAdditions};
+use backup_domain::{Agent, OfficeDocument, Refusal, is_absolute_on_some_system};
 
 use super::names::{UniqueNames, record_of};
-use super::projects::name_reason;
+use super::projects::{ABSOLUTE_PATH_REASON, name_reason};
 
 const SECTION: &str = "agents";
 
@@ -26,18 +20,9 @@ pub fn check(document: &OfficeDocument) -> Result<(), Refusal> {
         let place = record_of(SECTION, index);
         let name = DisplayName::parse("agent name", &record.name)
             .map_err(|error| Refusal::new(&place, "name", name_reason(&error)))?;
-        let command = AgentCommand::parse(&record.command)
+        AgentCommand::parse(&record.command)
             .map_err(|_| Refusal::new(&place, "command", "must not be blank"))?;
-        Agent::new(
-            AgentId::generate(),
-            name.clone(),
-            command,
-            record.working_folder.as_ref().map(PathBuf::from),
-            record.project.as_ref().map(|_| ProjectId::generate()),
-            MachineId::generate(),
-            Timestamp::from_unix_millis(record.created_at),
-        )
-        .map_err(|error| folder_refusal(&place, &error))?;
+        check_folder(record).map_err(|reason| Refusal::new(&place, "working_folder", reason))?;
         check_additions(
             &record.flags,
             record.env_names.iter().map(String::as_str),
@@ -49,12 +34,14 @@ pub fn check(document: &OfficeDocument) -> Result<(), Refusal> {
     Ok(())
 }
 
-fn folder_refusal(place: &str, error: &AgentError) -> Refusal {
-    let reason = match error {
-        AgentError::RelativePath { .. } => "must be an absolute path",
-        _ => "needs a working folder or a project",
-    };
-    Refusal::new(place, "working_folder", reason)
+/// The folder rules of a new agent, with a folder that is absolute on some
+/// system: the file may come from a machine that runs another system.
+fn check_folder(record: &Agent) -> Result<(), &'static str> {
+    match &record.working_folder {
+        None if record.project.is_none() => Err("needs a working folder or a project"),
+        Some(folder) if !is_absolute_on_some_system(folder) => Err(ABSOLUTE_PATH_REASON),
+        _ => Ok(()),
+    }
 }
 
 /// The office additions through the constructors of the agent module. The

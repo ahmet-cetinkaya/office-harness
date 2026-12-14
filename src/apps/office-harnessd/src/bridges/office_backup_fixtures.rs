@@ -7,6 +7,7 @@
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -270,12 +271,19 @@ fn link(prefix: &str, number: usize) -> Link {
     Link::Ref(reference(prefix, number))
 }
 
+/// A folder under an absolute root of this system, so a fixture is a folder
+/// that the office of this system would make.
+pub fn work_folder(name: &str) -> String {
+    let root = if cfg!(windows) { "C:\\work" } else { "/work" };
+    Path::new(root).join(name).to_string_lossy().into_owned()
+}
+
 fn plain_agent(number: usize, role: AgentRole, parent: Link, team: Option<&str>) -> Agent {
     Agent {
         reference: reference("a", number),
         name: format!("Agent {number}"),
         command: "claude".to_owned(),
-        working_folder: Some(format!("/work/project-{}", number % 3 + 1)),
+        working_folder: Some(work_folder(&format!("project-{}", number % 3 + 1))),
         project: Some(reference("p", number % 3 + 1)),
         role: Some(role),
         parent,
@@ -382,7 +390,7 @@ fn us1_schedules() -> Vec<Schedule> {
             Target::NewTemp(NewTemp {
                 parent: link("a", 2),
                 command: "claude".to_owned(),
-                working_folder: Some("/work/project-1".to_owned()),
+                working_folder: Some(work_folder("project-1")),
                 own_worktree: true,
             }),
             Maker::Agent(link("a", 2)),
@@ -450,7 +458,7 @@ pub fn us1_document() -> OfficeDocument {
         .map(|number| Project {
             reference: reference("p", number),
             name: format!("Project {number}"),
-            folder: format!("/work/project-{number}"),
+            folder: work_folder(&format!("project-{number}")),
         })
         .collect();
     document.agents = us1_agents();

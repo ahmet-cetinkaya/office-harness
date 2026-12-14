@@ -180,7 +180,11 @@ fn export_keeps_names_only_and_the_repository_folder_of_a_worktree() {
     let agent = &exported.agents[0];
     assert_eq!(agent.env_names, vec!["TOKEN".to_owned()]);
     assert!(!format!("{:?}", exported.agents).contains(ENV_VALUE));
-    assert_eq!(agent.working_folder.as_deref(), Some("/repo/sub"));
+    let repository_folder = Path::new("/repo").join("sub");
+    assert_eq!(
+        agent.working_folder.as_deref(),
+        Some(repository_folder.to_string_lossy().as_ref())
+    );
     assert_eq!(agent.worktree_branch.as_deref(), Some("feature"));
     assert_eq!(agent.role, Some(AgentRole::Ceo));
 }

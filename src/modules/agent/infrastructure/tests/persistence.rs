@@ -123,6 +123,27 @@ fn definitions_and_settings_survive_a_restart() {
     assert_eq!(second.settings.load().expect("settings"), settings);
 }
 
+/// An import may bring folders of another system (0061): the office keeps
+/// them as they are and still lists the agent and the project.
+#[test]
+fn a_stored_folder_of_another_system_loads() {
+    let elsewhere = PathBuf::from(if cfg!(windows) { "/work" } else { "C:\\work" });
+    let folder = tempfile::tempdir().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let project = Project::stored(
+        ProjectId::generate(),
+        DisplayName::parse("name", "Website").expect("name"),
+        elsewhere.clone(),
+    );
+    office.projects.insert(&project).expect("project");
+    let mut agent = agent_named(&office, "Ana", Some(project.id));
+    agent.working_folder = Some(elsewhere);
+    office.agents.insert(&agent).expect("agent");
+
+    assert_eq!(office.agents.list().expect("agents"), [agent]);
+    assert_eq!(office.projects.list().expect("projects"), [project]);
+}
+
 #[test]
 fn settings_default_until_saved() {
     let folder = tempfile::tempdir().expect("folder");

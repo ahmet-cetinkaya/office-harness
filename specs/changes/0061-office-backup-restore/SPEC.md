@@ -260,6 +260,7 @@ The person imports the file into an empty office. The person sees what it will c
 - Q: Which settings are carried? Answer: the limits, caps, timing values, and the two permission switches; not the editor command, shortcuts, terminal look, or last view, which belong to the machine or the desktop app; decided on the owner's behalf, owner may overturn (table of Context, A10).
 - Q: Are holds of agents carried? Answer: every hold of each agent, the person's and those that the office set itself (marked as such), yes, so that an agent held for a loop does not come back unheld; the office hold itself, no; decided on the owner's behalf, owner may overturn (table of Context, FR-006).
 - Q: Does the import check whether folders exist? Answer: no, it checks no path and contacts nothing; 0037 reports a missing folder when the agent starts; decided on the owner's behalf, owner may overturn (FR-003, A7).
+- Q: Is a file exported on one system (for example Linux) accepted on another (for example Windows), where its folders are not absolute paths? Answer: yes; a folder that is absolute on some system is accepted, and a folder that is not absolute on this system comes in as it is, with a preview warning that names the record and says that no agent can start in it until the person edits it; the agent comes in stopped, as every imported agent does; decided on the owner's behalf, owner may overturn (FR-004, FR-007, A7).
 
 ## Deviations
 

@@ -14,7 +14,7 @@ use backup_domain::{
 use serde_json::{Value, json};
 
 use super::check_document;
-use crate::bridges::office_backup_fixtures::ManualClock;
+use crate::bridges::office_backup_fixtures::{ManualClock, work_folder};
 
 const NOW_MS: i64 = 1_800_000_000_000;
 const CREATED_AT_MS: i64 = 1_700_000_000_000;
@@ -101,7 +101,7 @@ fn agent(reference: &str, name: &str, role: Option<AgentRole>, parent: Link) -> 
         reference: reference.to_owned(),
         name: name.to_owned(),
         command: "claude".to_owned(),
-        working_folder: Some("/work/site".to_owned()),
+        working_folder: Some(work_folder("site")),
         project: Some("p1".to_owned()),
         role,
         parent,
@@ -140,7 +140,7 @@ fn agent_entry_body() -> Value {
     json!({
         "name_pattern": "worker-{n}",
         "command": "claude",
-        "working_folder": "/work/site",
+        "working_folder": work_folder("site"),
         "additions": {"env": [{"name": "API_KEY", "value": null}], "flags": [], "startup_prompt": null},
         "role": "member",
         "own_worktree": false
@@ -160,7 +160,7 @@ fn valid_document() -> OfficeDocument {
     document.projects.push(Project {
         reference: "p1".to_owned(),
         name: "Site".to_owned(),
-        folder: "/work/site".to_owned(),
+        folder: work_folder("site"),
     });
     let ceo = agent("a1", "Ada", Some(AgentRole::Ceo), Link::None);
     let mut lead = agent("a2", "Lin", Some(AgentRole::Lead), reference("a1"));
@@ -681,8 +681,8 @@ fn an_old_team_created_at_is_not_judged() {
 #[test]
 fn a_missing_folder_is_no_reason() {
     let mut document = valid_document();
-    document.projects[0].folder = "/no/such/place/anywhere".to_owned();
-    document.agents[0].working_folder = Some("/no/such/agent/folder".to_owned());
+    document.projects[0].folder = work_folder("no-such-place");
+    document.agents[0].working_folder = Some(work_folder("no-such-agent-folder"));
 
     accepted(document);
 }
@@ -693,6 +693,30 @@ fn a_relative_folder_is_refused() {
     document.projects[0].folder = "relative/folder".to_owned();
 
     assert_names(&refused(document), "projects[0]", "folder");
+}
+
+#[test]
+fn a_relative_working_folder_is_refused() {
+    let mut document = valid_document();
+    document.agents[0].working_folder = Some("relative/folder".to_owned());
+
+    assert_names(&refused(document), "agents[0]", "working_folder");
+}
+
+/// A file exported on another system holds folders of that system: they are
+/// absolute there, so the file is accepted, and the preview warns.
+#[test]
+fn a_folder_of_another_system_is_accepted() {
+    let elsewhere = if cfg!(windows) {
+        "/work/site"
+    } else {
+        "C:\\work\\site"
+    };
+    let mut document = valid_document();
+    document.projects[0].folder = elsewhere.to_owned();
+    document.agents[0].working_folder = Some(elsewhere.to_owned());
+
+    accepted(document);
 }
 
 #[test]
@@ -709,7 +733,7 @@ fn a_not_carried_link_is_accepted_in_every_link_field() {
             Target::NewTemp(NewTemp {
                 parent: gone(),
                 command: "claude".to_owned(),
-                working_folder: Some("/work/site".to_owned()),
+                working_folder: Some(work_folder("site")),
                 own_worktree: false,
             }),
             Maker::Person(true),
@@ -771,7 +795,7 @@ fn paths_that_do_not_exist_and_a_fifo_path_preview_within_two_seconds() {
     assert!(made.success(), "mkfifo failed");
     let mut document = valid_document();
     document.projects[0].folder = fifo.to_string_lossy().into_owned();
-    document.agents[0].working_folder = Some("/no/such/path/at/all".to_owned());
+    document.agents[0].working_folder = Some(work_folder("no-such-path"));
     document.agents[1].working_folder = Some(fifo.to_string_lossy().into_owned());
 
     let started = Instant::now();
