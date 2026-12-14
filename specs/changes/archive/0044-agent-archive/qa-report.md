@@ -125,16 +125,35 @@ The review of pull request 279 found seven MEDIUM items and some LOW items. Each
 
 Also fixed: L1 and L2 (the story tags of 0040/FR-001 and FR-007 are back, and 0040/FR-008 is a MODIFIED entry for the Delete key on an archived row), L3 (this report cites the CI run), and L5 (`load()` drops archived ids from the active agents, test "load drops archived agent ids from agents if present in both lists"). L4 and L6 to L12 stay open.
 
+## Hands-on run on Linux
+
+Run on 2026-12-14 at head `c57939c`, in the debug build of the desktop app with its server, on a private X display and a private session bus. HOME, the office data folder, and the config folder were new scratch folders, so no run read or wrote the owner's office. Each agent ran a stand-in CLI that prints one line and stays up, named by its absolute path. A WebDriver script drove the window through the same menus and questions as the person. The office was a CEO and the team Web (a lead and two members) made from a team template. The third run passed every row below; the first two runs found faults in the script only (the stand-in was not on the login path, and the check read the buttons before it opened the Details tab).
+
+| Check | Result | Observed |
+| --- | --- | --- |
+| US1 scenario 2, the archive question | PASS | "Web-lead and 2 agents below it go to the archive, 3 agents in all. The team Web goes to the archive with its lead." |
+| US1 scenario 5, a failed stop | PASS | With one member running and the stop grace setting damaged in the scratch database (as the host test does), the question stays open and says "Web-lead was not archived because Web-member-2 did not stop. Web-lead and Web-member-1 are stopped. Every agent stays active." All three agents stay in the tree, and no Archived group shows. |
+| US1 scenario 5, the retry | PASS | With the setting repaired, one more Archive closes the question and shows "Archived, 3 agents". |
+| FR-002, stopped and kept over a restart | PASS | The three agents are stopped with the person as actor. After a stop and a start of the server, the group still shows 3 agents with "was in Team Web" and the archive time. |
+| FR-005, the archived agent | PASS | The agent region shows "archived", "Archived ... by the person. Everything is kept.", and a terminal that takes no input. No Start, Wake, Stop, or Continue shows; the Details tab offers Restore and Delete permanently. |
+| US2, restore of the lead | PASS | The question names the 3 agents and the team. After the confirm, the team Web is back under the CEO with the lead and both members, stopped. |
+| FR-007, permanent delete | PASS | An archived member is deleted from the archive; it is in no list after the delete. |
+
+Not proven by this run:
+
+- Screenshots of the questions in the light theme and at 360 px. The script set the light theme and the width, but the shot at 360 px shows the agent region (the window shows one region at that width), not the question.
+- A real CLI: the stand-in has no session, so continuing the last session after a restore is not shown.
+- The Terminal tab of an archived agent that never ran says "Start it to see its terminal" under the archived notice (follow-up L9).
+
 ## Unproven items
 
-- **Hands-on:** not run. No one ran the packaged app against the real server, and no real CLI ran an archive, a restore, or a continued session. The host tests use a fake CLI. SC-001 is proven with that fake CLI only.
+- **Hands-on with a real CLI:** the hands-on run above used a stand-in CLI. No real CLI ran an archive, a restore, or a continued session, and no packaged build was run. SC-001 is proven with stand-in CLIs only.
 - **SC-006 and screen readers:** axe only. No manual pass with a screen reader.
 - **Keyboard rows:** the tests reach the first row with `focus()` and then press keys. They do not start from a Tab sequence through the window.
 - **SC-003:** checked on the mock core in the browser, and on the server in host tests with fewer agents than 30 and 20.
 - **Two windows:** the mock core keeps its state per page. The server host tests show the events that tell every client; no browser test shows one change in two windows.
 - **Terminal of an archived agent on the real server:** not tested (US2 scenario 3).
 - **File rules of an archived row (PB-6, second sentence):** no test reads them. The archive adds no file, and its data lives in the office database.
-- **A scratch office:** the plan asks for hands-on runs with a scratch office data folder. None was made.
 
 ## Changes during the work
 
