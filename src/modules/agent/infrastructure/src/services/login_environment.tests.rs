@@ -45,23 +45,12 @@ fn removes_the_path_entries_inside_the_app_image() {
 
 #[cfg(unix)]
 mod unix_shell {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-    use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::Instant;
 
     use tempfile::TempDir;
 
     use super::*;
-
-    static SHELL_TESTS: Mutex<()> = Mutex::new(());
-
-    /// A script that was just written cannot be started while another thread
-    /// holds a forked copy of its still-open file ("text file busy"), so the
-    /// tests that write and start a script take turns.
-    fn one_at_a_time() -> MutexGuard<'static, ()> {
-        SHELL_TESTS.lock().unwrap_or_else(PoisonError::into_inner)
-    }
+    use crate::services::executable_fixture::write_executable;
 
     const GENEROUS_TIMEOUT: Duration = Duration::from_secs(5);
     const SHORT_TIMEOUT: Duration = Duration::from_millis(400);
@@ -80,14 +69,12 @@ mod unix_shell {
             MARKER = login_shell::MARKER_FOR_TESTS,
         );
         let path = folder.path().join("stand-in-shell");
-        fs::write(&path, script).expect("write script");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("make executable");
+        write_executable(&path, &script);
         path
     }
 
     #[test]
     fn returns_the_login_shell_path_from_an_empty_environment() {
-        let _turn = one_at_a_time();
         let folder = TempDir::new().expect("temp folder");
         let shell = stand_in_shell(&folder, "PATH=/login/bin\\0HOME=/user/home\\0", false);
         let service = LoginEnvironment::with_shells(Some(shell), None, GENEROUS_TIMEOUT);
@@ -103,7 +90,6 @@ mod unix_shell {
 
     #[test]
     fn falls_back_with_a_warning_when_the_shell_start_files_hang() {
-        let _turn = one_at_a_time();
         let folder = TempDir::new().expect("temp folder");
         let shell = stand_in_shell(&folder, "PATH=/fallback/bin\\0", true);
         let service =
@@ -133,7 +119,6 @@ mod unix_shell {
 
     #[test]
     fn removes_the_app_image_variables_from_the_shell_answer() {
-        let _turn = one_at_a_time();
         let folder = TempDir::new().expect("temp folder");
         let shell = stand_in_shell(
             &folder,
