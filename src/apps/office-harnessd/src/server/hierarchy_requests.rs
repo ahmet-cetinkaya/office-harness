@@ -26,8 +26,6 @@ const TEAM_CREATE_REQUEST: &str = "team.create";
 const TEAM_DELETE_REQUEST: &str = "team.delete";
 const ARCHIVE_REQUEST: &str = "agent.archive";
 const RESTORE_REQUEST: &str = "agent.restore";
-/// Why a waiting directive or report of an archived agent was withdrawn.
-const ARCHIVED_WITHDRAWAL: &str = "the agent was archived";
 
 /// Runs the `team.*` and `hierarchy.*` requests, and the `agent.*` requests
 /// that change the tree. The use cases block, so each call runs on a
@@ -193,9 +191,7 @@ impl HierarchyGateway {
         let mut agent_ids = agent_ids_at(result, "/archived", None);
         agent_ids.extend(agent_ids_at(result, "/ended_temps", None));
         effects.needs_you.forget_archived_agents(&agent_ids);
-        effects
-            .directives
-            .withdraw_for(&agent_ids, ARCHIVED_WITHDRAWAL);
+        effects.directives.withdraw_for(&agent_ids);
     }
 
     /// `hold.changed` after a change of place that gave agents holds of their

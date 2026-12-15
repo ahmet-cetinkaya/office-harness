@@ -1181,7 +1181,7 @@ fn taking_the_entries_of_agents_takes_those_sent_to_them_and_those_they_sent() {
     queue.push(unrelated.clone());
     let agents: HashSet<AgentId> = [target()].into();
 
-    let taken = queue.take_involving(&agents);
+    let taken = queue.take_involving(&agents).expect("removed");
 
     assert_eq!(taken.len(), 2);
     assert!(taken.contains(&sent_to_set));
@@ -1197,10 +1197,13 @@ fn a_failed_take_of_the_entries_of_agents_keeps_every_entry_and_alerts() {
     store.fail_on("remove_all");
     let agents: HashSet<AgentId> = [target()].into();
 
-    assert_eq!(queue.take_involving(&agents), []);
+    assert_eq!(queue.take_involving(&agents), None);
 
     assert_eq!(queue.waiting_count(target()), 1);
     assert_eq!(alerts.messages().len(), 1);
     store.stop_failing("remove_all");
-    assert_eq!(queue.take_involving(&agents).len(), 1);
+    assert_eq!(
+        queue.take_involving(&agents).map(|taken| taken.len()),
+        Some(1)
+    );
 }

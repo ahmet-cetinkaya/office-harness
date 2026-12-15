@@ -1066,9 +1066,9 @@ impl DirectiveQueue {
 
     /// Takes every waiting entry out that waits for one of `agents` or was
     /// sent by one, wherever it waits (0044/FR-002), in one store
-    /// transaction. When the store cannot remove them, they all stay and
-    /// nothing is taken.
-    pub fn take_involving(&self, agents: &HashSet<AgentId>) -> Vec<WaitingDirective> {
+    /// transaction. When the store cannot remove them, they all stay and the
+    /// answer is `None`.
+    pub fn take_involving(&self, agents: &HashSet<AgentId>) -> Option<Vec<WaitingDirective>> {
         self.locked_reporting(|queues, messages| {
             let Queues {
                 by_target, alerted, ..
@@ -1080,11 +1080,11 @@ impl DirectiveQueue {
                 .map(|waiting| waiting.entry_id)
                 .collect();
             if entry_ids.is_empty() {
-                return Vec::new();
+                return Some(Vec::new());
             }
             if let Err(message) = self.remove_rows(&entry_ids) {
                 alerted.note(&entry_ids, &message, messages);
-                return Vec::new();
+                return None;
             }
             alerted.forgive(&entry_ids);
             let mut taken = Vec::new();
@@ -1096,7 +1096,7 @@ impl DirectiveQueue {
                 queue.waiting = kept;
                 taken.extend(involved);
             }
-            taken
+            Some(taken)
         })
     }
 
