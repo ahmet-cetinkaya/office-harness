@@ -240,6 +240,13 @@ pub(super) fn physical_folder(folder: &Path) -> Outcome<PathBuf> {
 
 #[cfg(windows)]
 pub(super) fn physical_folder(folder: &Path) -> Outcome<PathBuf> {
+    // `absolute` does not look at the disk, so a folder that is gone or is
+    // not a folder is refused here, as `canonicalize` refuses it on Unix.
+    let metadata = fs::metadata(folder)
+        .map_err(|error| format!("{REASON_WORKING_FOLDER_UNKNOWN}: {error}"))?;
+    if !metadata.is_dir() {
+        return Err(format!("{REASON_WORKING_FOLDER_UNKNOWN}: not a folder"));
+    }
     std::path::absolute(folder)
         .map(|absolute| absolute.components().collect())
         .map_err(|error| format!("{REASON_WORKING_FOLDER_UNKNOWN}: {error}"))

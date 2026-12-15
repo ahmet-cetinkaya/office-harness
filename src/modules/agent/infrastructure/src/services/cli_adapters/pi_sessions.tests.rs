@@ -885,7 +885,9 @@ fn list_tree(root: &Path) -> BTreeMap<PathBuf, (u64, Option<SystemTime>)> {
     while let Some(folder) = pending.pop() {
         for entry in fs::read_dir(&folder).expect("folder") {
             let entry = entry.expect("entry");
-            let metadata = entry.metadata().expect("metadata");
+            // `DirEntry::metadata` on Windows reads the copy in the parent
+            // folder's listing, which the file system updates late.
+            let metadata = fs::metadata(entry.path()).expect("metadata");
             if metadata.is_dir() {
                 pending.push(entry.path());
             }
