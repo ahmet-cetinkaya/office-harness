@@ -31,6 +31,10 @@ mod unix_scenarios {
     use crate::support::session_runs::{Run, runs_of};
 
     const QUIET_PERIOD_MS: u64 = 400;
+    /// A quiet period that one turn of the fake cannot outlast on a loaded
+    /// runner, for a test that needs each turn to end with its own report:
+    /// a turn that stays quiet for a whole quiet period turns late (0024).
+    const TURN_SAFE_QUIET_PERIOD_MS: u64 = 3_000;
     const POLL: Duration = Duration::from_millis(25);
     const LIMIT: Duration = Duration::from_secs(10);
     /// The exact status shows within a second of the report (SC-003).
@@ -114,8 +118,17 @@ mod unix_scenarios {
     }
 
     async fn open_office(clis: FakeClis, options: ServerOptions, script: &PiScript) -> Office {
+        open_office_with_quiet_period(clis, options, script, QUIET_PERIOD_MS).await
+    }
+
+    async fn open_office_with_quiet_period(
+        clis: FakeClis,
+        options: ServerOptions,
+        script: &PiScript,
+        quiet_period_ms: u64,
+    ) -> Office {
         let office =
-            Office::open_with_options_and_quiet_period(clis, options, QUIET_PERIOD_MS).await;
+            Office::open_with_options_and_quiet_period(clis, options, quiet_period_ms).await;
         office.clis.add_pi_cli(office.records_path(), script);
         office
     }
@@ -433,7 +446,13 @@ mod unix_scenarios {
         let signal = signal_folder.path().join(ANSWERED_SIGNAL);
         let script = trust_script(&signal, SETTLED_QUESTION_DELAY_MS)
             .reporting_every_turn(&["working", "done"]);
-        let office = open_office(FakeClis::new(), ServerOptions::default(), &script).await;
+        let office = open_office_with_quiet_period(
+            FakeClis::new(),
+            ServerOptions::default(),
+            &script,
+            TURN_SAFE_QUIET_PERIOD_MS,
+        )
+        .await;
         let mut client = office.client().await;
         let agent = client.create_agent(&office, "Ana", "pi", None).await;
         client.start(&agent).await;
