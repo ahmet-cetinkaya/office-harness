@@ -4,6 +4,8 @@
 //! command lines and reads the CLI's session files; it never writes a file
 //! of the CLI (FR-021).
 
+mod agy;
+mod agy_sessions;
 mod claude;
 mod codex;
 mod codex_sessions;

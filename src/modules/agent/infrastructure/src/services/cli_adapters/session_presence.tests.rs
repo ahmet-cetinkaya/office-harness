@@ -163,6 +163,42 @@ fn codex_says_archived_for_a_rollout_only_in_the_archive() {
     assert!(missing_reason(missing).contains("archived"));
 }
 
+const AGY_CONVERSATIONS: &str = ".gemini/antigravity-cli/conversations";
+
+#[test]
+fn agy_finds_the_conversation_file_in_the_data_folder() {
+    let root = root();
+    write(
+        &root
+            .path()
+            .join(format!("{AGY_CONVERSATIONS}/{SESSION_ID}.db")),
+        "",
+    );
+
+    let found = check("agy", &[], &environment(&[("HOME", root.path())]));
+
+    assert_eq!(found, Presence::Present);
+}
+
+#[test]
+fn agy_is_missing_without_the_conversation_file() {
+    let root = root();
+    write(
+        &root
+            .path()
+            .join(format!("{AGY_CONVERSATIONS}/{SESSION_ID}.db-wal")),
+        "",
+    );
+
+    let missing = check("agy", &[], &environment(&[("HOME", root.path())]));
+
+    assert!(missing_reason(missing).contains("no conversation file"));
+    assert_eq!(
+        missing_reason(check("agy", &[], &[])),
+        REASON_NO_HOME.to_owned()
+    );
+}
+
 fn gemini_chat(root: &Path, first_line: &str) {
     write(
         &root.join(".gemini/tmp/project-hash/chats/session-2026-11-15T10-00-abc.jsonl"),

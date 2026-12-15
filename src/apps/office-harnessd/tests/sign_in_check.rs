@@ -4,8 +4,8 @@
 #![cfg(unix)]
 
 //! 0019 at protocol level: the sign-in status command before a start and
-//! the watch of the first seconds, with fake CLIs named `claude` and
-//! `gemini` behind a real socket.
+//! the watch of the first seconds, with fake CLIs named `claude`, `gemini`,
+//! and `agy` behind a real socket.
 
 mod support;
 
@@ -24,6 +24,8 @@ const NOT_SIGNED_IN: &str = "echo '{\"token\": \"sk-test-never-shown\"}'; printf
 const SIGNED_IN: &str = "echo 'Logged in. sk-test-never-shown'; exit 0";
 const KEEPS_RUNNING: &str = "echo running; sleep 30";
 const SIGN_IN_SCREEN: &str = "How would you like to authenticate for this project?";
+/// The first screen of `agy` 1.4.8 when it is not signed in.
+const AGY_SIGN_IN_SCREEN: &str = "Welcome to the Antigravity CLI. You are currently not signed in.\nSelect login method:\n> 1. Google OAuth\n  2. Use a Google Cloud project";
 const ENDED_WITHIN: Duration = Duration::from_secs(6);
 const POLL: Duration = Duration::from_millis(100);
 
@@ -266,6 +268,30 @@ async fn a_sign_in_screen_in_the_first_seconds_ends_the_cli_as_not_signed_in() {
         .filter(|row| row["agent_id"] == agent.as_str() && row["event"] == "failed")
         .count();
     assert_eq!(failures, 1, "{notifications}");
+}
+
+#[tokio::test]
+async fn the_sign_in_screen_of_agy_ends_it_as_not_signed_in() {
+    let office = Office::open().await;
+    office.clis.add(
+        "agy",
+        &format!("printf '{AGY_SIGN_IN_SCREEN}\\n'; sleep 30"),
+    );
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "agy", None).await;
+
+    client.start(&agent).await;
+
+    assert_eq!(
+        wait_for_end(&mut client, &agent, ENDED_WITHIN).await,
+        "failed"
+    );
+    let sessions = client.sessions(&agent).await;
+    let ended = sessions[0]["exit_result"].as_str().expect("exit result");
+    assert!(
+        ended.starts_with("not-signed-in: agy is not signed in: its first screen asks to sign in."),
+        "{ended}"
+    );
 }
 
 #[tokio::test]
