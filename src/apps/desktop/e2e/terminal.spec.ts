@@ -201,6 +201,31 @@ test("a stopped agent that never ran says so instead of a terminal problem", asy
   await expect(page.getByText("The terminal has a problem.")).toHaveCount(0);
 });
 
+test("the terminal of an agent that never ran has a Start button that starts it", async ({
+  page,
+}) => {
+  await installMockCore(page, {
+    initialState: { status: "connected" },
+    office: {
+      agents: [{ ...runningAgent(), status: "stopped" }],
+      neverRunAgentIds: [AGENT_ID],
+    },
+  });
+  await page.goto("/");
+  await openView(page, "Organization");
+  await agentTreeRowWithStatus(page, "Ada", "stopped").click();
+
+  await page.getByRole("button", { name: "Start agent" }).click();
+
+  await expect
+    .poll(async () =>
+      (await page.evaluate(() => window.__mockCore.calls))
+        .filter((call) => call.command === "send_request")
+        .map((call) => String(call.args.kind)),
+    )
+    .toContain("agent.start");
+});
+
 test("a resize keeps the last output of a stopped agent without a problem", async ({
   page,
 }) => {

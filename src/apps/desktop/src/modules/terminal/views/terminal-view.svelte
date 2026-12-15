@@ -6,6 +6,7 @@
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
   import { onMount } from "svelte";
+  import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
   import { toCoreRequestError, type CoreClient } from "../../../core/api";
   import {
@@ -54,6 +55,10 @@
     sleep?: SleepController;
     /** False keeps the keyboard focus where it is when the terminal attaches. */
     shouldFocus?: boolean;
+    /** Starts the agent; without it an agent that never ran has no Start here. */
+    onstart?: () => void;
+    /** True while the office works on another request; Start waits then. */
+    isBusy?: boolean;
   }
 
   let {
@@ -64,6 +69,8 @@
     status,
     sleep,
     shouldFocus = true,
+    onstart,
+    isBusy = false,
   }: Props = $props();
 
   const RESIZE_DEBOUNCE_MS = 100;
@@ -461,6 +468,11 @@
       The agent is asleep. The terminal shows the output of its last session.
     {:else if !isRunning && hasNeverRun}
       The agent has not run yet. Start it to see its terminal.
+      {#if onstart !== undefined}
+        <Button size="compact" disabled={isBusy} onclick={onstart}
+          >Start agent</Button
+        >
+      {/if}
     {:else if !isRunning}
       The agent is stopped. The terminal shows the output of its last session.
     {:else if hasShortcuts}
