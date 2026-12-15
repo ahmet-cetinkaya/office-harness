@@ -13,6 +13,7 @@ import {
   differentArrangements,
   slotCentreOf,
 } from "./arrangement";
+import { FIT_TABLE } from "./fit-table";
 import { lookOf } from "../../assets/characters/character-eyes";
 import { leadIdOf, type OfficeSeed, type TeamSeed } from "./furniture-fixtures";
 import { isRoundKind } from "./furniture";
@@ -1316,8 +1317,8 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
    * table lists a kind for a key exactly when placement keeps it in every
    * measurement of that key, at the widest width of each column count and at
    * every team size; so a listed kind that stops fitting, and a kind that
-   * fits everywhere but is not listed, both fail. Every drawn prop is placed
-   * too. When placement changes, run `bun run scripts/generate-fit-table.ts`
+   * fits everywhere but is not listed, both fail, and so does an entry that
+   * no measurement reaches. Every drawn prop is placed too. When placement changes, run `bun run scripts/generate-fit-table.ts`
    * to make the table again.
    */
   test(
@@ -1373,6 +1374,13 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
           drift.push(
             `${where}: ${kind}@${spot} is ${keptEverywhere.get(id) ? "kept, not listed" : "listed, not kept"}`,
           );
+        }
+      }
+      for (const [key, kinds] of Object.entries(FIT_TABLE)) {
+        for (const kind of kinds) {
+          if (!keptEverywhere.has(`${key}|${kind}`)) {
+            drift.push(`${key}: ${kind} is listed, not measured`);
+          }
         }
       }
       expect(measurements.length).toBeGreaterThan(0);
