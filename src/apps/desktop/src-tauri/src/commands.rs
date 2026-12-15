@@ -8,6 +8,7 @@
 #![allow(clippy::needless_pass_by_value)]
 
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -96,12 +97,12 @@ fn start_failed(error: impl std::fmt::Display) -> ApiError {
 
 #[tauri::command]
 pub async fn start_server(connection: State<'_, Connection>) -> Result<(), ApiError> {
-    let has_exited = tokio::task::spawn_blocking(server_process::start_with_fresh_login_copy)
+    let server_exit = tokio::task::spawn_blocking(server_process::start_with_fresh_login_copy)
         .await
         .map_err(start_failed)?
         .map_err(start_failed)?;
     connection.retry_now();
-    if wait_while_server_runs(&connection, &has_exited, START_WAIT).await {
+    if wait_while_server_runs(&connection, &server_exit, START_WAIT).await {
         return Ok(());
     }
     Err(ApiError::new(
@@ -112,10 +113,12 @@ pub async fn start_server(connection: State<'_, Connection>) -> Result<(), ApiEr
 
 /// True when the connection settled. It keeps waiting up to `limit` while the
 /// server process runs, and gives up once that process has exited and the
-/// connection still has not settled.
+/// connection still has not settled. A process that exits because another
+/// server is already running does not end the wait: that server may still be
+/// booting, and it is the one the connection waits for.
 async fn wait_while_server_runs(
     connection: &Connection,
-    has_exited: &AtomicBool,
+    server_exit: &OnceLock<Option<i32>>,
     limit: Duration,
 ) -> bool {
     let started_at = Instant::now();
@@ -123,10 +126,18 @@ async fn wait_while_server_runs(
         if connection.wait_until_settled(START_POLL).await {
             return true;
         }
-        if has_exited.load(Ordering::Acquire) || started_at.elapsed() >= limit {
+        if started_at.elapsed() >= limit || ended_for_another_reason(server_exit) {
             return false;
         }
     }
+}
+
+/// True when the started server has exited for any reason but finding another
+/// server already running.
+fn ended_for_another_reason(server_exit: &OnceLock<Option<i32>>) -> bool {
+    server_exit
+        .get()
+        .is_some_and(|code| *code != Some(server_process::ALREADY_RUNNING_EXIT_CODE))
 }
 
 /// The sidecar runs for a moment and may touch the OS, so it must not hold

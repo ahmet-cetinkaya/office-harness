@@ -6,7 +6,6 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread;
 
@@ -59,9 +58,17 @@ pub fn sidecar_build_id() -> Option<&'static str> {
         .as_deref()
 }
 
+/// The exit code of a server that finds another one running for the same data
+/// folder; it is `ALREADY_RUNNING_EXIT_CODE` of the server.
+pub const ALREADY_RUNNING_EXIT_CODE: i32 = 75;
+
+/// Set once the started server process has ended, to its exit code, or to none
+/// when the system ended it without one.
+pub type ServerExit = Arc<OnceLock<Option<i32>>>;
+
 /// Starts the sidecar that sits next to the app, as a process of its own. The
-/// flag it returns turns true when that process has exited.
-pub fn start_detached() -> Result<Arc<AtomicBool>, StartServerError> {
+/// exit it returns is set when that process has ended.
+pub fn start_detached() -> Result<ServerExit, StartServerError> {
     let mut command = Command::new(locate_sidecar().map_err(StartServerError::NoAppFolder)?);
     command
         .stdin(Stdio::null())
@@ -69,16 +76,16 @@ pub fn start_detached() -> Result<Arc<AtomicBool>, StartServerError> {
         .stderr(Stdio::null());
     detach(&mut command);
     let mut child = command.spawn().map_err(StartServerError::Spawn)?;
-    let has_exited = Arc::new(AtomicBool::new(false));
-    let exit_flag = Arc::clone(&has_exited);
+    let exit = ServerExit::default();
+    let exit_to_set = Arc::clone(&exit);
     // The server keeps running after the app. This collects the exit status of
     // a server that stops while the app is still open, and tells the start
     // that waits for it.
     thread::spawn(move || {
-        let _ = child.wait();
-        exit_flag.store(true, Ordering::Release);
+        let code = child.wait().ok().and_then(|status| status.code());
+        let _ = exit_to_set.set(code);
     });
-    Ok(has_exited)
+    Ok(exit)
 }
 
 /// Brings the login copy up to date, then starts the sidecar. On Windows the
@@ -86,7 +93,7 @@ pub fn start_detached() -> Result<Arc<AtomicBool>, StartServerError> {
 /// would start again at the next login; once that server has stopped, for
 /// example after a Restart, the copy is free (0048). A failed refresh is
 /// logged and the start goes on.
-pub fn start_with_fresh_login_copy() -> Result<Arc<AtomicBool>, StartServerError> {
+pub fn start_with_fresh_login_copy() -> Result<ServerExit, StartServerError> {
     start_after_refresh(refresh_login_start, start_detached)
 }
 
