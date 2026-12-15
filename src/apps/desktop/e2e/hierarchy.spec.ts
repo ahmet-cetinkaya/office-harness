@@ -836,6 +836,9 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
     await page.keyboard.press("Tab");
     await page.keyboard.type("claude");
     await page.keyboard.press("Tab");
+    // Past the lead's working folder and its choose-folder button.
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
     await expect(
       page.getByRole("button", { name: "Create team", exact: true }),
     ).toBeFocused();
@@ -922,6 +925,35 @@ test("US1 builds a company from an empty office with the keyboard alone", async 
   expect(memberRoles[0]).not.toBe(memberRoles[2]);
   expect(await sentRequestKinds(page)).toContain("team.create");
   await expectNoSeriousViolations(page);
+});
+
+test("New team without a project sends the lead's working folder", async ({
+  page,
+}) => {
+  await openOffice(page, EMPTY_OFFICE_SEED);
+
+  await pressOn(page, "New team");
+  const dialog = page.getByRole("dialog", { name: "New team" });
+  await dialog.getByLabel("Team name").fill("Ops");
+  await dialog.getByLabel("Team lead name").fill("Lu");
+  await dialog.getByLabel("Team lead command").fill("claude");
+  await dialog.getByLabel("Team lead working folder").fill("/work/ops");
+  await dialog.getByRole("button", { name: "Create team" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  const calls = await page.evaluate(() => window.__mockCore.calls);
+  const teamFields = calls
+    .filter(
+      (call) =>
+        call.command === "send_request" && call.args.kind === "team.create",
+    )
+    .map((call) => call.args.fields);
+  expect(teamFields).toEqual([
+    {
+      name: "Ops",
+      lead: { name: "Lu", command: "claude", working_folder: "/work/ops" },
+    },
+  ]);
 });
 
 test("the permanent delete confirmation states the counted descendants and cancel deletes 0", async ({
