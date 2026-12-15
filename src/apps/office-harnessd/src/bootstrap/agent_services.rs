@@ -196,9 +196,12 @@ pub fn build_agent_services(
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
-    // One launcher, so every start sees the tracking that a task run holds
-    // until its submit (amendment A1).
+    // One launcher, so every start sees the tracking that a run holds until
+    // its submit (amendment A1).
     let launcher = launcher_of(&wiring);
+    terminal
+        .person_input
+        .set_line_listener(Box::new(launcher.first_line_listener()));
     AgentServices {
         handlers: Arc::new(AgentHandlers::new(use_cases(
             &wiring,

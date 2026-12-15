@@ -16,6 +16,12 @@ pub trait SessionTracking: Send {
     /// belongs to someone else. Only a CLI that writes its session at the
     /// first submit needs this.
     fn forget_earlier_sessions(&mut self) {}
+
+    /// True when the CLI writes its session only at the first submit, so
+    /// that the look for it starts there, not at the start (amendment A1).
+    fn appears_at_first_submit(&self) -> bool {
+        false
+    }
 }
 
 /// What one CLI needs to start a new session or to continue one (research

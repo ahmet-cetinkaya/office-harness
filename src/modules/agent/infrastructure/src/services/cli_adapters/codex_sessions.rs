@@ -239,6 +239,10 @@ impl SessionTracking for CodexTracking {
     fn forget_earlier_sessions(&mut self) {
         self.known_files = session_files(&self.sessions_folder).into_iter().collect();
     }
+
+    fn appears_at_first_submit(&self) -> bool {
+        true
+    }
 }
 
 struct SessionMeta {

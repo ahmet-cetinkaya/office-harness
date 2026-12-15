@@ -6,13 +6,17 @@ use std::time::{Duration, Instant};
 
 use kernel::AgentId;
 use terminal_application::common::models::RunId;
-use terminal_domain::services::InputDraft;
+use terminal_domain::services::{InputDraft, SentLine};
 
 use super::wait_tracker::WaitTracker;
 
 /// How long after a person's last input the office keeps directives out of
 /// that terminal (0012/FR-002).
 pub const PERSON_TYPING_PAUSE: Duration = Duration::from_secs(30);
+
+/// Told of each line that a person or the office is about to send into an
+/// agent's terminal.
+pub type LineListener = Box<dyn Fn(AgentId) + Send + Sync>;
 
 /// Which of the person's holds keeps directives out of a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +52,7 @@ pub struct PersonInput {
     terminals: Arc<Mutex<HashMap<AgentId, TerminalInput>>>,
     waits: WaitTracker,
     typing_pause: Arc<OnceLock<Duration>>,
+    line_listener: Arc<OnceLock<LineListener>>,
 }
 
 impl PersonInput {
@@ -69,6 +74,20 @@ impl PersonInput {
     /// first call counts, and later calls change nothing.
     pub fn set_typing_pause(&self, typing_pause: Duration) {
         let _ = self.typing_pause.set(typing_pause);
+    }
+
+    /// Sets the listener of sent lines for every clone. Only the first call
+    /// counts, and later calls change nothing.
+    pub fn set_line_listener(&self, listener: LineListener) {
+        let _ = self.line_listener.set(listener);
+    }
+
+    /// Called before the line reaches the CLI, so that a listener that looks
+    /// for what the line creates starts in time.
+    fn line_sent(&self, agent_id: AgentId) {
+        if let Some(listener) = self.line_listener.get() {
+            listener(agent_id);
+        }
     }
 
     fn typing_pause(&self) -> Duration {
@@ -94,11 +113,25 @@ impl PersonInput {
     fn stamp_at(&self, agent_id: AgentId, bytes: &[u8], at: Instant) {
         // Before the status event that the input causes (0022 D2).
         self.waits.wait_end(agent_id);
-        let mut terminals = self.locked();
-        let terminal = terminals.entry(agent_id).or_default();
-        terminal.last_input = Some(at);
-        terminal.draft.feed(bytes);
-        terminal.pending_office_text = None;
+        let sends_a_line = {
+            let mut terminals = self.locked();
+            let terminal = terminals.entry(agent_id).or_default();
+            terminal.last_input = Some(at);
+            let office_text_waited = terminal.pending_office_text.take().is_some();
+            match terminal.draft.feed(bytes) {
+                SentLine::WithText => true,
+                SentLine::Empty => office_text_waited,
+                SentLine::Nothing => false,
+            }
+        };
+        if sends_a_line {
+            self.line_sent(agent_id);
+        }
+    }
+
+    /// The office is about to press Enter after a directive it typed.
+    pub fn office_line_sending(&self, agent_id: AgentId) {
+        self.line_sent(agent_id);
     }
 
     /// True when a person's input reached the agent's terminal at or after

@@ -84,11 +84,29 @@ pub struct SessionLauncher {
     failures: Arc<dyn FailureReporter>,
     processes: SessionProcessRecorder,
     sign_in: SignInChecker,
-    /// The tracking of each agent's task run that waits for its submit.
+    /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
 }
 
-type HeldTracking = HashMap<kernel::AgentId, (SessionId, Box<dyn SessionTracking>)>;
+type HeldTracking = HashMap<kernel::AgentId, Held>;
+
+/// The tracking of a run whose CLI writes its session only at the first
+/// submit (amendment A1).
+struct Held {
+    session_id: SessionId,
+    until: HeldUntil,
+    tracking: Box<dyn SessionTracking>,
+}
+
+/// The submit that starts a held tracking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeldUntil {
+    /// The submit of the task that the run was started for.
+    TaskSubmit,
+    /// The first line that a person or the office sends into a run that was
+    /// started without a task.
+    FirstLine,
+}
 
 /// What a launcher needs besides the stores.
 pub struct LauncherServices {
@@ -336,9 +354,7 @@ impl SessionLauncher {
             }
             LaunchKind::Continue { cli_session_id, .. } => Some((*cli_session_id).to_owned()),
         };
-        // The agent's earlier run ended, so its held tracking has nothing to
-        // wait for.
-        self.held_tracking().remove(&agent.id);
+        self.drop_held_without_submit(agent.id);
         // Taken after the running session ended, so its files are not new.
         let tracking = launch.adapter.track_new_session(&TrackingRequest {
             working_folder: &launch.folder,
@@ -519,9 +535,12 @@ impl SessionLauncher {
         self.processes.record_cli(&session);
         if let Some(tracking) = tracking {
             match kind {
+                LaunchKind::NewTask if tracking.appears_at_first_submit() => {
+                    self.hold(agent.id, session.id, HeldUntil::FirstLine, tracking);
+                }
                 LaunchKind::NewTask => self.follow(session.id, tracking, None),
                 LaunchKind::TaskSession { .. } => {
-                    self.hold_until_submit(agent.id, session.id, tracking);
+                    self.hold(agent.id, session.id, HeldUntil::TaskSubmit, tracking);
                 }
                 LaunchKind::Continue { .. } => Self::hold_attribution_window(tracking),
             }
@@ -558,35 +577,73 @@ impl SessionLauncher {
         tracking: Box<dyn SessionTracking>,
         then: Option<Box<dyn FnOnce(TrackedSession) + Send>>,
     ) {
-        let sessions = Arc::clone(&self.sessions);
-        let failures = Arc::clone(&self.failures);
-        tracking.follow(Box::new(move |tracked| {
-            if let TrackedSession::Found(cli_session_id) = &tracked {
-                match sessions.set_cli_session_id(session_id, cli_session_id) {
-                    // A deleted agent takes its sessions along, so nothing is
-                    // left to report to.
-                    Ok(()) | Err(PortError::NotFound { .. }) => {}
-                    Err(error) => failures.report(&error),
-                }
-            }
-            if let Some(then) = then {
-                then(tracked);
-            }
-        }));
+        follow_tracking(&self.sessions, &self.failures, session_id, tracking, then);
     }
 
     /// A CLI that writes its session only at the first submit (`codex`,
     /// amendment A1): the tracking of a task run starts its time at the
-    /// submit. A later start of the same agent drops a tracking that never
-    /// started, which frees its folder for other starts.
-    fn hold_until_submit(
+    /// task's submit, and that of a run without a task at its first line. A
+    /// later start drops a tracking whose run ended before it started, which
+    /// frees its folder for other starts.
+    fn hold(
         &self,
         agent_id: kernel::AgentId,
         session_id: SessionId,
+        until: HeldUntil,
         tracking: Box<dyn SessionTracking>,
     ) {
-        self.held_tracking()
-            .insert(agent_id, (session_id, tracking));
+        self.held_tracking().insert(
+            agent_id,
+            Held {
+                session_id,
+                until,
+                tracking,
+            },
+        );
+    }
+
+    /// The agent's earlier run ended, so its held tracking has nothing to
+    /// wait for; nor has the tracking of any other run that ended without a
+    /// submit, which would keep its folder from matching this start. A run
+    /// whose row cannot be read keeps its tracking: ambiguity is safe.
+    fn drop_held_without_submit(&self, agent_id: kernel::AgentId) {
+        let sessions = &self.sessions;
+        self.held_tracking().retain(|held_agent, held| {
+            *held_agent != agent_id && !run_has_ended(sessions.as_ref(), held.session_id)
+        });
+    }
+
+    /// What to call when a person or the office is about to send a line
+    /// into an agent's run: in a run started without a task, the first line
+    /// starts the tracking that the run holds, before the CLI writes its
+    /// session. It keeps no launcher alive, since the terminal that sends
+    /// the lines belongs to the launcher.
+    pub fn first_line_listener(&self) -> impl Fn(kernel::AgentId) + Send + Sync + 'static {
+        let held_tracking = Arc::downgrade(&self.held_tracking);
+        let sessions = Arc::clone(&self.sessions);
+        let failures = Arc::clone(&self.failures);
+        move |agent_id| {
+            let Some(held_tracking) = held_tracking.upgrade() else {
+                return;
+            };
+            let held = {
+                let mut held = held_tracking.lock().unwrap_or_else(PoisonError::into_inner);
+                match held.get(&agent_id) {
+                    Some(Held { until, .. }) if *until == HeldUntil::FirstLine => {
+                        held.remove(&agent_id)
+                    }
+                    _ => None,
+                }
+            };
+            if let Some(Held {
+                session_id,
+                tracking,
+                ..
+            }) = held
+            {
+                follow_tracking(&sessions, &failures, session_id, tracking, None);
+            }
+        }
     }
 
     /// Starts the tracking that a task run of `session_id` holds, after its
@@ -602,11 +659,14 @@ impl SessionLauncher {
         let held = {
             let mut held = self.held_tracking();
             match held.get(&agent_id) {
-                Some((held_session, _)) if *held_session == session_id => held.remove(&agent_id),
+                Some(Held {
+                    session_id: held_session,
+                    ..
+                }) if *held_session == session_id => held.remove(&agent_id),
                 _ => None,
             }
         };
-        let Some((_, tracking)) = held else {
+        let Some(Held { tracking, .. }) = held else {
             return false;
         };
         self.follow(session_id, tracking, Some(then));
@@ -616,10 +676,10 @@ impl SessionLauncher {
     /// The task of the run `session_id` is about to be submitted: its held
     /// tracking takes no session that exists before the submit.
     pub fn before_submit(&self, agent_id: kernel::AgentId, session_id: SessionId) {
-        if let Some((held_session, tracking)) = self.held_tracking().get_mut(&agent_id)
-            && *held_session == session_id
+        if let Some(held) = self.held_tracking().get_mut(&agent_id)
+            && held.session_id == session_id
         {
-            tracking.forget_earlier_sessions();
+            held.tracking.forget_earlier_sessions();
         }
     }
 
@@ -629,7 +689,7 @@ impl SessionLauncher {
         let mut held = self.held_tracking();
         if held
             .get(&agent_id)
-            .is_some_and(|(held_session, _)| *held_session == session_id)
+            .is_some_and(|held| held.session_id == session_id)
         {
             held.remove(&agent_id);
         }
@@ -729,6 +789,39 @@ impl SessionLauncher {
     fn now(&self) -> kernel::Timestamp {
         self.clock.now()
     }
+}
+
+/// Follows `tracking` in the background and stores the id it finds on the
+/// run `session_id`.
+fn follow_tracking(
+    sessions: &Arc<dyn SessionStore>,
+    failures: &Arc<dyn FailureReporter>,
+    session_id: SessionId,
+    tracking: Box<dyn SessionTracking>,
+    then: Option<Box<dyn FnOnce(TrackedSession) + Send>>,
+) {
+    let sessions = Arc::clone(sessions);
+    let failures = Arc::clone(failures);
+    tracking.follow(Box::new(move |tracked| {
+        if let TrackedSession::Found(cli_session_id) = &tracked {
+            match sessions.set_cli_session_id(session_id, cli_session_id) {
+                // A deleted agent takes its sessions along, so nothing is
+                // left to report to.
+                Ok(()) | Err(PortError::NotFound { .. }) => {}
+                Err(error) => failures.report(&error),
+            }
+        }
+        if let Some(then) = then {
+            then(tracked);
+        }
+    }));
+}
+
+/// True when the run ended, or its row is gone with its agent.
+fn run_has_ended(sessions: &dyn SessionStore, session_id: SessionId) -> bool {
+    sessions
+        .find(session_id)
+        .is_ok_and(|run| run.is_none_or(|run| run.ended_at.is_some()))
 }
 
 /// Refuses the start of an agent whose worktree is gone or no longer linked
