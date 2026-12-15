@@ -29,6 +29,9 @@ mod answers;
 #[path = "send_directive_kept.tests.rs"]
 mod kept_entries;
 
+#[path = "send_directive_answer_delivery.tests.rs"]
+mod answer_delivery;
+
 #[path = "send_directive_kept_delivery.tests.rs"]
 mod kept_delivery;
 
@@ -403,6 +406,7 @@ fn outcomes_of(outcomes: &RecordingOutcomes) -> Vec<(i64, ScheduledOutcome)> {
 
 /// ceo > lead > member, the smallest tree where a member is a descendant of
 /// a lead but not of another lead.
+#[derive(Clone)]
 struct Family {
     lead: AgentId,
     other_lead: AgentId,

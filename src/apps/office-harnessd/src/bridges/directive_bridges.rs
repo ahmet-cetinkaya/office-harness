@@ -19,12 +19,14 @@ use hierarchy_application::common::ports::{
     PersonChange, ReportJournal, TempObjectives, WaitCause,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
+use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId};
 use sha2::{Digest, Sha256};
 use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_domain::services::{shows_open_question, shows_typed_text};
 use terminal_domain::value_objects::ScreenView;
 
+use super::answer_outcomes::typed_line_of;
 use super::{
     DirectiveHold, HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock,
     TypingBlock,
@@ -312,6 +314,12 @@ impl DirectiveWriterBridge {
 }
 
 impl DirectiveWriter for DirectiveWriterBridge {
+    fn deliver_answer(&self, answer: &WaitingDirective) -> Result<Delivery, String> {
+        let now_millis = jiff::Timestamp::now().as_millisecond();
+        let line = typed_line_of(answer, now_millis, &TimeZone::system());
+        self.deliver(answer.target, &line)
+    }
+
     fn deliver(&self, agent_id: AgentId, text: &str) -> Result<Delivery, String> {
         let before = self.runtime.screen(agent_id).unwrap_or_default();
         let run = self.runtime.current_run(agent_id);
@@ -341,8 +349,10 @@ impl DirectiveWriter for DirectiveWriterBridge {
 /// so that clients see the events in the order the texts were stored (0011).
 ///
 /// Lock order: `write_order` (the directive handler) or `StatusOrder` (the
-/// agent gateway) comes first, and this lock is always the innermost. Nothing
-/// that takes either of those runs while this one is held.
+/// agent gateway) comes first. Nothing that takes either of those runs while
+/// this one is held. A new task session started under it withdraws the
+/// agent's waiting answer, which takes the directive handler's locks after
+/// this one; no holder of those takes this lock (0055/D10).
 pub type TaskOrder = Arc<Mutex<()>>;
 
 /// Keeps the text of a received directive as the target's task text (0011,

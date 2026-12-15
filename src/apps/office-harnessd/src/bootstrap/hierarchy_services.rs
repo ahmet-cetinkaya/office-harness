@@ -15,10 +15,10 @@ use hierarchy_application::commands::send_report::{ReportPorts, SendReportHandle
 use hierarchy_application::commands::subtree::SubtreeHandler;
 use hierarchy_application::common::interfaces::{HierarchyStore, HoldStore, PlaceChangeStore};
 use hierarchy_application::common::ports::{
-    AgentCreator, DirectiveJournal, DirectiveTarget, HoldClock, HoldJournal, HoldNotifier,
-    KeptEntryStore, KeptStoreAlerts, PlaceChangePorts, RateLimitSource, ReportJournal,
-    SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees, TaskRegistry,
-    WorktreeReport,
+    AgentCreator, AnswerSessions, DirectiveJournal, DirectiveTarget, HoldClock, HoldJournal,
+    HoldNotifier, KeptEntryStore, KeptStoreAlerts, PlaceChangePorts, RateLimitSource,
+    ReportJournal, SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover, SubtreeWorktrees,
+    TaskRegistry, WorktreeReport,
 };
 use hierarchy_application::{
     CreateTeamHandler, PlaceAgentHandler, PlaceChangeService, RenameTeamHandler, TreeQuery,
@@ -33,9 +33,9 @@ use kernel::AgentId;
 use super::directive_delivery::spawn_directive_delivery;
 use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
 use crate::bridges::{
-    AgentCreatorBridge, AnswerOutcomesBridge, DirectiveJournalBridge, DirectiveReceiptBridge,
-    DirectiveTargetBridge, DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge,
-    NeedsYouBridge, NotificationBridge, OpenerServices, PersonReportsBridge,
+    AgentCreatorBridge, AnswerOutcomesBridge, CurrentSessions, DirectiveJournalBridge,
+    DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge, HoldJournalBridge,
+    HoldNotifierBridge, NeedsYouBridge, NotificationBridge, OpenerServices, PersonReportsBridge,
     PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge, ScheduleLabels,
     ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
     TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
@@ -241,6 +241,7 @@ pub fn build_hierarchy_services(
         .with_answer_outcomes(Arc::new(AnswerOutcomesBridge::new(
             directive_journal.as_ref().clone(),
         )))
+        .with_answer_sessions(Arc::clone(&agent.current_sessions) as Arc<dyn AnswerSessions>)
         .with_temp_objectives(Arc::new(TempObjectiveBridge::new(
             Arc::clone(&agents),
             events.clone(),
@@ -259,6 +260,7 @@ pub fn build_hierarchy_services(
             },
         ))),
     );
+    withdraw_answers_on_session_change(&agent.current_sessions, &send_directive);
     spawn_directive_delivery(&send_directive, events.clone(), log.clone());
     spawn_waiting_list_watch(&send_directive, events.clone());
     let send_report = Arc::new(
@@ -287,6 +289,21 @@ pub fn build_hierarchy_services(
         kept_store,
         task_registry,
     })
+}
+
+/// Withdraws the waiting answers of an agent when its conversation changes
+/// (0055/D6). The listener runs after the session map lock is released, so
+/// it may take the locks of the handler.
+fn withdraw_answers_on_session_change(
+    sessions: &CurrentSessions,
+    send_directive: &Arc<SendDirectiveHandler>,
+) {
+    let handler = Arc::downgrade(send_directive);
+    sessions.on_change(Arc::new(move |change| {
+        if let Some(handler) = handler.upgrade() {
+            handler.session_changed(change.agent_id);
+        }
+    }));
 }
 
 /// The one use case of every change of place (0040 D4), over the same

@@ -16,7 +16,7 @@ mod team_ports;
 pub use agent_creator_ports::{
     AgentCreator, AgentSeed, CreatorError, CreatorErrorKind, SeedAdditions, SeedWorktree, TempSeed,
 };
-pub use answer_ports::AnswerOutcomes;
+pub use answer_ports::{AnswerOutcomes, AnswerSessions};
 pub use directive_ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
     KeptChange, PersonChange, Readiness, ScheduledOutcome, ScheduledOutcomes, TempObjectives,

@@ -236,3 +236,47 @@ fn a_control_character_in_a_reason_reaches_the_record_as_an_escape() {
         Some("answer refused: a\\u0007b")
     );
 }
+
+const HOUR_MILLIS: i64 = 3_600_000;
+const DAY_MILLIS: i64 = 24 * HOUR_MILLIS;
+
+#[test]
+fn the_typed_line_of_an_answer_names_the_quoted_report_and_its_time_of_day() {
+    let entry = entry_with("use option B", true);
+
+    let line = typed_line_of(&entry, QUOTED_AT_MILLIS + HOUR_MILLIS, &TimeZone::UTC);
+
+    assert_eq!(
+        line,
+        "[answer from the person to your question report of 22:13: \"Use option A or B?\"] use option B"
+    );
+}
+
+#[test]
+fn the_typed_line_of_an_answer_to_an_earlier_day_names_that_day() {
+    let entry = entry_with("use option B", true);
+
+    let line = typed_line_of(&entry, QUOTED_AT_MILLIS + DAY_MILLIS, &TimeZone::UTC);
+
+    assert!(line.contains("report of 22:13 on 2023-11-14:"), "{line}");
+}
+
+#[test]
+fn the_typed_line_of_an_answer_without_a_report_has_the_short_heading() {
+    let entry = entry_with("use option B", false);
+
+    let line = typed_line_of(&entry, QUOTED_AT_MILLIS, &TimeZone::UTC);
+
+    assert_eq!(line, "[answer from the person] use option B");
+}
+
+#[test]
+fn the_typed_line_of_a_directive_is_its_text() {
+    let mut entry = entry_with("deploy", false);
+    entry.origin = Origin::Directive;
+
+    assert_eq!(
+        typed_line_of(&entry, QUOTED_AT_MILLIS, &TimeZone::UTC),
+        "deploy"
+    );
+}

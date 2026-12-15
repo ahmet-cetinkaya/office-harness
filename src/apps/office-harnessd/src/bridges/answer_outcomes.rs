@@ -4,7 +4,9 @@ use agent_application::common::models::{AgentAction, AnswerEvent};
 use hierarchy_application::commands::send_directive::WaitingDirective;
 use hierarchy_application::common::ports::AnswerOutcomes;
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
-use hierarchy_domain::services::answer_heading::{LocalDate, LocalMoment, time_of};
+use hierarchy_domain::services::answer_heading::{
+    LocalDate, LocalMoment, QuotedReport, answer_line, time_of,
+};
 use hierarchy_domain::visible_text;
 use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, Timestamp};
@@ -137,6 +139,20 @@ fn accepted_detail(
             format!(", to the {} report of {time}", quoted.kind)
         });
     format!("answer accepted at place {position}{quoted}: {text}")
+}
+
+/// The one line that the office types for an answer, in the server's local
+/// time (0055/FR-004). An entry that is no answer types its text as it is.
+pub(super) fn typed_line_of(entry: &WaitingDirective, now_millis: i64, zone: &TimeZone) -> String {
+    let Some(answer) = entry.origin.answer() else {
+        return entry.text.clone();
+    };
+    let quoted = answer.quoted.as_ref().map(|quoted| QuotedReport {
+        kind: quoted.kind,
+        text: &quoted.quote,
+        accepted_at: local_moment(quoted.at, zone),
+    });
+    answer_line(quoted, &entry.text, local_date_of(now_millis, zone))
 }
 
 /// The moment in the server's local time, as the heading of an answer

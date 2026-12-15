@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use agent_application::common::errors::PortError;
 use agent_application::common::interfaces::{SessionKeys, SessionStore};
 use agent_application::common::session_key::session_key_of;
+use hierarchy_application::common::ports::AnswerSessions;
 use kernel::AgentId;
 
 /// The agent's conversation `from` ended: `to` replaced it, or nothing did yet
@@ -103,6 +104,12 @@ impl SessionKeys for CurrentSessions {
 
     fn stored(&self, agent_id: AgentId, key: String) {
         self.replace(agent_id, Some(key));
+    }
+}
+
+impl AnswerSessions for CurrentSessions {
+    fn current_key(&self, agent_id: AgentId) -> Option<String> {
+        self.key_of(agent_id)
     }
 }
 

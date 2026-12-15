@@ -1275,6 +1275,24 @@ fn answer_entry() -> WaitingDirective {
 }
 
 #[test]
+fn the_writer_types_an_answer_as_its_heading_and_text_in_one_paste() {
+    let agent_id = AgentId::from_u128(TARGET);
+    let runtime = Arc::new(RecordingRuntime::idle(agent_id));
+    let writer = DirectiveWriterBridge::new(runtime.clone(), PersonInput::default());
+
+    assert_eq!(
+        writer.deliver_answer(&answer_entry()),
+        Ok(Delivery::Submitted)
+    );
+
+    assert_eq!(
+        *locked(&runtime.pasted),
+        ["[answer from the person] use option B"]
+    );
+    assert_eq!(*locked(&runtime.written), [(agent_id, b"\r".to_vec())]);
+}
+
+#[test]
 fn an_edited_answer_is_recorded_with_the_kind_label_answer() {
     let recorder = Arc::new(RecordingRecorder::default());
     let journal = journal_of(&recorder);

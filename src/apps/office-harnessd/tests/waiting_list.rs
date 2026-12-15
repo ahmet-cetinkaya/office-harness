@@ -18,6 +18,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use agent_application::common::interfaces::SessionKeys;
 use agent_domain::enums::AgentStatus;
 use agent_infrastructure::persistence::SharedConnection;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
@@ -620,6 +621,13 @@ async fn an_answer_is_listed_as_the_persons_editable_entry_and_its_edit_and_with
  {
     let mut world = World::open().await;
     let (_lead, member) = world.lead_and_stored_member().await;
+    // The stored agent has no session row, so the key that the answer
+    // carries is set as a start would set it.
+    world
+        .services()
+        .agent
+        .current_sessions
+        .stored(agent_id(&member), answer_entry().session);
     world
         .handler()
         .queue_answer(agent_id(&member), "use option B", answer_entry())
@@ -656,6 +664,163 @@ async fn an_answer_is_listed_as_the_persons_editable_entry_and_its_edit_and_with
     assert_eq!(
         answers[0]["detail"],
         "answer withdrawn: withdrawn by the person: use option C"
+    );
+    world.stop().await;
+}
+
+// 0055/FR-003, FR-004: the delivery of an answer.
+
+const ANSWER_LINE_START: &str = "[answer from the person to your question report of ";
+const ANSWER_LINE_END: &str = "\"Use option A or B?\"] use option B\r";
+const RACE_ROUNDS: usize = 100;
+const RACE_LIMIT: Duration = Duration::from_secs(60);
+
+impl World {
+    /// The key of the agent's conversation, once its session row is stored.
+    async fn session_key_of(&self, agent: &str) -> String {
+        wait_for("the session key of the agent", || {
+            self.services()
+                .agent
+                .current_sessions
+                .key_of(agent_id(agent))
+        })
+        .await
+    }
+
+    fn queue_answer_of_session(&self, agent: &str, session: &str) {
+        let answer = AnswerEntry {
+            session: session.to_owned(),
+            ..answer_entry()
+        };
+        self.handler()
+            .queue_answer(agent_id(agent), "use option B", answer)
+            .expect("accepted");
+    }
+
+    async fn answer_details(&mut self, agent: &str) -> Vec<String> {
+        self.actions_of(agent, "answer")
+            .await
+            .iter()
+            .map(|record| record["detail"].as_str().expect("detail").to_owned())
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn an_answer_is_typed_as_one_line_with_its_heading_and_reported_submitted_once() {
+    let mut world = World::open().await;
+    let member = world.busy_agent("Member").await;
+    let session = world.session_key_of(&member).await;
+    world.queue_answer_of_session(&member, &session);
+
+    world.release_busy_clis();
+    wait_for("the answer line to be typed", || {
+        world.typed("Member").ends_with('\r').then_some(())
+    })
+    .await;
+
+    let typed = world.typed("Member");
+    assert!(typed.starts_with(ANSWER_LINE_START), "{typed:?}");
+    assert!(typed.ends_with(ANSWER_LINE_END), "{typed:?}");
+    assert_eq!(typed.matches('\r').count(), 1, "{typed:?}");
+    wait_for("the submitted record", || {
+        (world.handler().waiting_count(agent_id(&member)) == 0).then_some(())
+    })
+    .await;
+    assert_eq!(world.answer_details(&member).await, ["answer submitted"]);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn an_answer_of_another_session_is_withdrawn_with_its_reason_and_nothing_is_typed() {
+    let mut world = World::open().await;
+    let member = world.busy_agent("Member").await;
+    let session = world.session_key_of(&member).await;
+    world.queue_answer_of_session(&member, &format!("not-{session}"));
+
+    world.release_busy_clis();
+    wait_for("the withdrawal", || {
+        (world.handler().waiting_count(agent_id(&member)) == 0).then_some(())
+    })
+    .await;
+    sleep(NOTHING_MORE_WAIT).await;
+
+    assert_eq!(world.typed("Member"), "");
+    assert_eq!(
+        world.answer_details(&member).await,
+        ["answer withdrawn: the agent started a new session: use option B"]
+    );
+    world.stop().await;
+}
+
+/// Changes the key of one agent while answers are accepted and delivery
+/// rounds run: the session hook, an accept, and a round never deadlock, and
+/// each accepted answer has exactly one record. It takes no `StatusOrder`.
+#[tokio::test]
+async fn session_changes_racing_acceptances_and_delivery_rounds_end_with_one_record_per_answer() {
+    let mut world = World::open().await;
+    let (_lead, member) = world.lead_and_stored_member().await;
+    let handler = Arc::clone(world.handler());
+    let sessions = Arc::clone(&world.services().agent.current_sessions);
+    let agent = agent_id(&member);
+    let accepted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (finished, finish_events) = std::sync::mpsc::channel();
+
+    let changer = {
+        let (sessions, finished) = (Arc::clone(&sessions), finished.clone());
+        std::thread::spawn(move || {
+            for _ in 0..RACE_ROUNDS {
+                sessions.stored(agent, "race-session".to_owned());
+                sessions.starting(agent, false);
+            }
+            finished.send(()).expect("finish event");
+        })
+    };
+    let acceptor = {
+        let (handler, accepted, finished) = (
+            Arc::clone(&handler),
+            Arc::clone(&accepted),
+            finished.clone(),
+        );
+        std::thread::spawn(move || {
+            for _ in 0..RACE_ROUNDS {
+                let answer = AnswerEntry {
+                    session: "race-session".to_owned(),
+                    ..answer_entry()
+                };
+                if handler.queue_answer(agent, "use option B", answer).is_ok() {
+                    accepted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+            finished.send(()).expect("finish event");
+        })
+    };
+    let deliverer = {
+        let handler = Arc::clone(&handler);
+        std::thread::spawn(move || {
+            for _ in 0..RACE_ROUNDS {
+                handler.deliver_waiting();
+            }
+            finished.send(()).expect("finish event");
+        })
+    };
+    for _ in 0..3 {
+        finish_events
+            .recv_timeout(RACE_LIMIT)
+            .expect("a thread ended without a deadlock");
+    }
+    for thread in [changer, acceptor, deliverer] {
+        thread.join().expect("thread");
+    }
+    handler.session_changed(agent);
+    handler.deliver_waiting();
+
+    assert_eq!(handler.waiting_count(agent), 0);
+    let records = world.answer_details(&member).await;
+    assert_eq!(
+        records.len(),
+        accepted.load(std::sync::atomic::Ordering::SeqCst),
+        "{records:?}"
     );
     world.stop().await;
 }
