@@ -145,16 +145,29 @@ function originOf(prop: DeskProp, desk: WorldBox): Origin {
   };
 }
 
+/** The parts of the props of a desk, and a text that names what was built. */
+export interface DeskPropParts extends PropParts {
+  /** Side, kind, and the tone of each built part: a part that goes missing or changes tone changes it. */
+  builtKey: string;
+}
+
 /** The parts of the props of a desk, on the top of `desk`. */
 export function deskPropPartsOf(
   props: readonly DeskProp[],
   desk: WorldBox,
-): PropParts {
-  const parts: PropParts = { boxes: [], shapes: [] };
+): DeskPropParts {
+  const parts: DeskPropParts = { boxes: [], shapes: [], builtKey: "" };
+  const built: string[] = [];
   for (const prop of props) {
-    const built = FORMS[prop.kind](originOf(prop, desk));
-    parts.boxes.push(...built.boxes);
-    parts.shapes.push(...built.shapes);
+    const form = FORMS[prop.kind](originOf(prop, desk));
+    parts.boxes.push(...form.boxes);
+    parts.shapes.push(...form.shapes);
+    const partNames = [
+      ...form.boxes.map(({ tone }) => tone),
+      ...form.shapes.map(({ kind }) => kind),
+    ];
+    built.push(`${prop.side}:${prop.kind}:${partNames.join("+")}`);
   }
+  parts.builtKey = built.join("|");
   return parts;
 }

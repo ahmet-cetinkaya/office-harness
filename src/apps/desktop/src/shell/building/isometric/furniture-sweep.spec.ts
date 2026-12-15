@@ -7,16 +7,20 @@ import { join } from "node:path";
 import type { NeedsYouItem } from "../../../modules/needs-you";
 import {
   arrangementOf,
+  fitKeyOf,
   fitsAt,
+  type ArrangementInput,
   differentArrangements,
   slotCentreOf,
 } from "./arrangement";
+import { lookOf } from "../../assets/characters/character-eyes";
 import { leadIdOf, type OfficeSeed, type TeamSeed } from "./furniture-fixtures";
 import { isRoundKind } from "./furniture";
 import {
   DESK_FOOTPRINTS,
   DESK_KINDS,
   ROOM_FOOTPRINTS,
+  type RoomKind,
 } from "./furniture-kinds";
 import {
   boxCorners,
@@ -27,6 +31,7 @@ import {
   floorViewAt,
   FOCUS_MARK_OFFSET_PX,
   FOCUS_MARK_WIDTH_PX,
+  LARGEST_LAPTOP,
   furnitureOf,
   GLASS_HEIGHT,
   GLASS_THICKNESS,
@@ -1307,19 +1312,28 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
   );
 
   /**
-   * The drift guard of the fit table (0064/T12a, OD-18): every kind that the
-   * table lists for a spot is placed, not left out, at the widest width of
-   * each column count and at every team size, and no prop that the draw
-   * makes is left out. When placement changes, run
-   * `bun run scripts/generate-fit-table.ts` to make the table again.
+   * The drift guard of the fit table (0064/T12a, OD-18), both ways. The
+   * table lists a kind for a key exactly when placement keeps it in every
+   * measurement of that key, at the widest width of each column count and at
+   * every team size; so a listed kind that stops fitting, and a kind that
+   * fits everywhere but is not listed, both fail. Every drawn prop is placed
+   * too. When placement changes, run `bun run scripts/generate-fit-table.ts`
+   * to make the table again.
    */
   test(
-    "every kind that the fit table lists for a spot, and every drawn prop, is placed, not left out, at the widest width of each column count (0064/OD-18)",
+    "the fit table lists exactly the kinds that placement keeps, and every drawn prop is placed (0064/OD-18)",
     () => {
-      let checkedCount = 0;
-      const leftOut = FLOOR_TYPES.flatMap((type) =>
+      interface Measurement {
+        where: string;
+        input: ArrangementInput;
+        spot: string;
+        kind: RoomKind;
+        isPlaced: boolean;
+      }
+      const drift: string[] = [];
+      const measurements = FLOOR_TYPES.flatMap((type) =>
         WIDEST_WIDTH_PER_COLUMNS.flatMap((width, index) =>
-          TEAM_SIZES.flatMap((deskCount) => {
+          TEAM_SIZES.flatMap((deskCount): Measurement[] => {
             const layout = layoutOf(seedOfType(type, deskCount), width, false);
             const floor = floorOfKind(layout, type);
             const columns = columnsOf(floor, index + 1);
@@ -1329,34 +1343,57 @@ describe("the worst-case visibility guard (0064/OD-23)", () => {
               columns,
               deskCount: floor.desks.length,
             };
-            const drawn = arrangementOf(input).map(({ kind, slot }) => ({
+            const where = `${type} of ${deskCount} at ${columns} columns`;
+            const isPlaced = (kind: RoomKind, spot: string) =>
+              placeRoomProps([{ kind, slot: spot }], frame, obstacles)[0]
+                .box !== null;
+            for (const { kind, slot } of arrangementOf(input)) {
+              if (!isPlaced(kind, slot)) {
+                drift.push(`${where}: ${kind}@${slot} is drawn, not placed`);
+              }
+            }
+            return capacitySpotsOf(floor, columns).map(({ kind, spot }) => ({
+              where,
+              input,
+              spot,
               kind,
-              spot: slot,
+              isPlaced: isPlaced(kind, spot),
             }));
-            const listed = capacitySpotsOf(floor, columns).filter(
-              ({ kind, spot }) => fitsAt(input, spot, kind),
-            );
-            return [...drawn, ...listed].flatMap(({ kind, spot }) => {
-              checkedCount += 1;
-              const [placed] = placeRoomProps(
-                [{ kind, slot: spot }],
-                frame,
-                obstacles,
-              );
-              return placed.box === null
-                ? [
-                    `${type} of ${deskCount} at ${columns} columns: ${kind}@${spot}`,
-                  ]
-                : [];
-            });
           }),
         ),
       );
-      expect(checkedCount).toBeGreaterThan(0);
-      expect(summaryOf(leftOut)).toEqual(NO_FAILURES);
+      const keptEverywhere = new Map<string, boolean>();
+      for (const { input, spot, kind, isPlaced } of measurements) {
+        const id = `${fitKeyOf(input, spot)}|${kind}`;
+        keptEverywhere.set(id, (keptEverywhere.get(id) ?? true) && isPlaced);
+      }
+      for (const { where, input, spot, kind } of measurements) {
+        const id = `${fitKeyOf(input, spot)}|${kind}`;
+        if (fitsAt(input, spot, kind) !== keptEverywhere.get(id)) {
+          drift.push(
+            `${where}: ${kind}@${spot} is ${keptEverywhere.get(id) ? "kept, not listed" : "listed, not kept"}`,
+          );
+        }
+      }
+      expect(measurements.length).toBeGreaterThan(0);
+      expect(summaryOf(drift)).toEqual(NO_FAILURES);
     },
     GUARD_TIMEOUT_MS,
   );
+
+  /**
+   * The table is made from layouts of the fixture offices, whose desks the
+   * app places against its largest laptop (0064/D3). The two agree only
+   * while the fixtures show that laptop, so a change of either shows here.
+   */
+  test("the desks that the fit table is measured on show the largest laptop (0064/OD-18)", () => {
+    const layout = layoutOf(seedOfType("team", TEAM_SIZES.length), 1128, false);
+    const laptops = layout.floors
+      .flatMap(({ desks }) => desks)
+      .map(({ desk }) => lookOf(desk.agent.status).laptop);
+    expect(laptops.length).toBeGreaterThan(0);
+    expect(new Set(laptops)).toEqual(new Set([LARGEST_LAPTOP]));
+  });
 });
 
 describe("the focus ring over room props (0064/OD-24)", () => {

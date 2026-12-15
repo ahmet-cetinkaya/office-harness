@@ -416,16 +416,69 @@ describe("hidden props leave the desk as it was (0064/A14)", () => {
     }
   });
 
-  test("a desk furnished with no props equals the desk before desk props", () => {
+  test("a desk furnished with props is the same desk with only their boxes added", () => {
     const deskBox = {
       center: { x: 100, y: 12, z: 60 },
       size: { x: DESK_SIZE.width, y: DESK_SIZE.height, z: DESK_SIZE.depth },
     };
-    for (const laptop of ["lit", "dim", "closed", null] as const) {
-      expect(deskFurniture(deskBox, laptop, [])).toEqual(
-        deskFurniture(deskBox, laptop),
-      );
+    const propBoxes = deskPropPartsOf(
+      deskPropSetOf("agent-ada"),
+      deskBox,
+    ).boxes;
+    expect(propBoxes.length).toBeGreaterThan(0);
+    for (const laptop of ["lit", "dim", "closed"] as const) {
+      expect(deskFurniture(deskBox, laptop, propBoxes)).toEqual([
+        ...deskFurniture(deskBox, laptop, []),
+        ...propBoxes,
+      ]);
     }
+    expect(deskFurniture(deskBox, null, propBoxes)).toEqual(
+      deskFurniture(deskBox, null, []),
+    );
+  });
+});
+
+describe("the text of the props that a desk reports (0064/FR-003)", () => {
+  /** How many parts a text names: each prop is `side:kind:part+part`. */
+  function partCountOf(propsKey: string): number {
+    return propsKey
+      .split("|")
+      .reduce((count, prop) => count + prop.split(":")[2].split("+").length, 0);
+  }
+
+  test("names as many parts as the layout draws on the desk top beside the laptop", () => {
+    for (const width of WIDTHS) {
+      for (const view of deskPropViews(layoutOf(officeOf(OFFICE), width))) {
+        expect(partCountOf(view.desk.propsKey), view.agentId).toBe(
+          view.parts.length,
+        );
+      }
+    }
+  });
+
+  test("names the kind and the side of each prop of the set of the agent id, at every width", () => {
+    for (const width of WIDTHS) {
+      for (const { agentId, desk } of deskPropViews(
+        layoutOf(officeOf(OFFICE), width),
+      )) {
+        const named = desk.propsKey
+          .split("|")
+          .map((prop) => prop.split(":").slice(0, 2).join(":"));
+        const expected = deskPropSetOf(agentId).map(
+          ({ side, kind }) => `${side}:${kind}`,
+        );
+        expect(named, agentId).toEqual(expected);
+      }
+    }
+  });
+
+  test("is empty for every desk when the props are hidden", () => {
+    const layout = layoutOf(officeOf(OFFICE), 1128, false);
+    const keys = layout.floors.flatMap(({ desks }) =>
+      desks.map(({ propsKey }) => propsKey),
+    );
+    expect(keys.length).toBeGreaterThan(0);
+    expect(keys.every((key) => key === "")).toBe(true);
   });
 });
 

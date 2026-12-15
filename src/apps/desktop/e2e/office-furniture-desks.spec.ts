@@ -2,8 +2,8 @@
 
 // 0064/T12: the desk props of the Isometric Office (US2; FR-003, SC-003 desk
 // part, SC-004), read from the `data-desk-props` text of each desk's scene art
-// (the key of the set that the layout draws), not from pixels. The text is
-// empty where the layout draws no props.
+// (side, kind, and the parts that the layout built for each prop), not from
+// pixels. The text is empty where the layout draws no props.
 
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -51,6 +51,9 @@ const OTHER_STATUS = "waiting_for_input";
 const SITE_PROJECT = { id: "project-site", name: "Site", folder: "/work/site" };
 const SCENE_ART_SELECTOR = "button[data-agent-id] > [data-scene-art]";
 const LONG_TEST_MS = 180_000;
+/** One prop is `side:kind:part+part`; a desk holds one or two of them, left then right. */
+const PROP_TEXT = "(left|right):[a-z0-9-]+:[a-z0-9-]+(\\+[a-z0-9-]+)*";
+const DESK_PROPS_TEXT = new RegExp(`^${PROP_TEXT}(\\|${PROP_TEXT})?$`);
 
 type PropSets = Record<string, string>;
 
@@ -148,7 +151,9 @@ test("FR-003: every desk of a team floor of 8 shows a set that is not empty", as
   const sets = await openOffice(page, seedOf(TEAM_FLOOR_SHAPE));
 
   expect(Object.keys(sets).length).toBeGreaterThan(TEAM_SIZE);
-  for (const key of Object.values(sets)) expect(key).not.toBe("");
+  for (const [id, key] of Object.entries(sets)) {
+    expect(key, id).toMatch(DESK_PROPS_TEXT);
+  }
 });
 
 test.describe("the set of each desk stays equal across the events of SC-003", () => {
@@ -247,7 +252,7 @@ test("SC-003: a floor of 14 desks shows props on each desk", async ({
 
   const teamDesks = Object.entries(sets).filter(([id]) => id !== CEO_ID);
   expect(teamDesks).toHaveLength(FOURTEEN);
-  for (const [id, key] of teamDesks) expect(key, id).not.toBe("");
+  for (const [id, key] of teamDesks) expect(key, id).toMatch(DESK_PROPS_TEXT);
 });
 
 test.describe("the project choice and the search", () => {
