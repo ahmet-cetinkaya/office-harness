@@ -885,7 +885,7 @@ test("0040/FR-006: after a refusal for a place changed in another window, a new 
   );
   await dialog.getByRole("radio", { name: "Team Web, parent Bo" }).check();
   await dialog.getByRole("button", { name: "Move" }).click();
-  await expect(dialog).toContainText("the agent is no longer at that place");
+  await expect(dialog).toContainText("The agent is no longer at that place");
 
   await dialog.getByRole("button", { name: "Move" }).click();
 
