@@ -296,9 +296,11 @@ impl DirectiveTargetBridge {
         }
         // A Pi question that no person has answered holds the target as a
         // question on the screen, also after it left the screen (0053 D9).
-        if self.hooks.question_hold_open(agent_id)
-            || !self.screen_is_clear(agent_id, self.question_markers_of(agent_id)?)
-        {
+        let markers = self.question_markers_of(agent_id)?;
+        self.hooks.release_hold_of_lost_report(agent_id, || {
+            self.screen_is_clear(agent_id, QuestionMarkers::Pi)
+        });
+        if self.hooks.question_hold_open(agent_id) || !self.screen_is_clear(agent_id, markers) {
             return Ok(WaitCause::QuestionOnScreen);
         }
         Ok(match self.hooks.typing_block(agent_id) {

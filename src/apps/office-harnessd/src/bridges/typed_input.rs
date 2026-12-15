@@ -249,8 +249,8 @@ impl PromptWait {
     /// question hold is closed, and the screen shows no question.
     ///
     /// After a lag the counts of this reader are no longer right, so the
-    /// check goes without the barrier; the hold is open then, if a `blocked`
-    /// report was among the lost events.
+    /// check goes without the barrier; the lag opened the hold, which ends
+    /// here once the screen shows no Pi question.
     ///
     /// The barrier cannot wait for ever: a start holds the status order, so
     /// the status bridge applies the events of a run only after its session
@@ -261,13 +261,19 @@ impl PromptWait {
                 .services
                 .hooks
                 .program_events_pending(self.agent_id, read_so_far.program_events_seen);
-        !pending
-            && !self.services.hooks.blocks_typing(self.agent_id)
-            && self
-                .services
+        if pending {
+            return false;
+        }
+        let screen_is_clear = || {
+            self.services
                 .runtime
                 .screen(self.agent_id)
                 .is_some_and(|screen| !shows_open_question_with(&screen, QuestionMarkers::Pi))
+        };
+        self.services
+            .hooks
+            .release_hold_of_lost_report(self.agent_id, screen_is_clear);
+        !self.services.hooks.blocks_typing(self.agent_id) && screen_is_clear()
     }
 
     /// A lost event may have been the quiet period: a run that has been quiet
@@ -289,6 +295,10 @@ impl PromptWait {
     /// `Done` once the prompt is pasted, the run ended, or the wait for
     /// bracketed paste ran out.
     fn paste(&self, text: &str, bracketed_wait_began: Instant) -> Step {
+        // A newer start of the agent must not receive this run's prompt.
+        if self.services.runtime.current_run(self.agent_id) != Some(self.run) {
+            return Step::Done;
+        }
         match self
             .services
             .runtime

@@ -138,6 +138,7 @@ mod pi_prompt {
     use crate::bridges::hook_sessions::{SessionStart, StatusChannel};
 
     const RUN: RunId = RunId(3);
+    const NEWER_RUN: RunId = RunId(4);
     const FAST: PromptTiming = PromptTiming {
         recheck: Duration::from_millis(2),
         bracketed_paste_wait: Duration::from_millis(150),
@@ -149,6 +150,10 @@ mod pi_prompt {
         screen: Mutex<ScreenView>,
         bracketed: AtomicBool,
         pasted: Mutex<Vec<String>>,
+        run: Mutex<Option<RunId>>,
+        /// A read of the screen starts a newer run, as a restart of the
+        /// agent between the check of the question and the paste would.
+        restart_on_screen_read: AtomicBool,
     }
 
     impl PiRuntime {
@@ -157,6 +162,8 @@ mod pi_prompt {
                 screen: Mutex::new(screen_of(rows)),
                 bracketed: AtomicBool::new(true),
                 pasted: Mutex::default(),
+                run: Mutex::new(Some(RUN)),
+                restart_on_screen_read: AtomicBool::new(false),
             }
         }
 
@@ -231,10 +238,13 @@ mod pi_prompt {
         }
 
         fn current_run(&self, _agent_id: AgentId) -> Option<RunId> {
-            Some(RUN)
+            *self.run.lock().expect("lock")
         }
 
         fn screen(&self, _agent_id: AgentId) -> Option<ScreenView> {
+            if self.restart_on_screen_read.load(Ordering::SeqCst) {
+                *self.run.lock().expect("lock") = Some(NEWER_RUN);
+            }
             Some(self.screen.lock().expect("lock").clone())
         }
 
@@ -443,6 +453,36 @@ mod pi_prompt {
         );
         waiting.join().expect("thread");
         assert_eq!(fixture.pasted().len(), 1);
+    }
+
+    #[test]
+    fn a_hold_that_a_lag_opened_lets_the_prompt_through_once_no_question_shows() {
+        let fixture = Fixture::new(&TRUST);
+        fixture
+            .hooks
+            .open_question_holds_of_program_status_runs(Instant::now());
+        let waiting = fixture.start(FAST);
+        fixture.send(TerminalEvent::FirstOutput);
+        fixture.send(TerminalEvent::QuietPeriod);
+        assert!(!fixture.pasted_within(Duration::from_millis(60)));
+        fixture.runtime.show(&IDLE);
+        waiting.join().expect("thread");
+        assert_eq!(fixture.pasted().len(), 1);
+        assert!(!fixture.hooks.question_hold_open(fixture.agent));
+    }
+
+    #[test]
+    fn a_restart_between_the_question_check_and_the_paste_gets_no_prompt() {
+        let fixture = Fixture::new(&IDLE);
+        fixture
+            .runtime
+            .restart_on_screen_read
+            .store(true, Ordering::SeqCst);
+        let waiting = fixture.start(FAST);
+        fixture.send(TerminalEvent::FirstOutput);
+        fixture.send(TerminalEvent::QuietPeriod);
+        waiting.join().expect("thread");
+        assert_eq!(fixture.pasted(), Vec::<String>::new());
     }
 
     #[test]

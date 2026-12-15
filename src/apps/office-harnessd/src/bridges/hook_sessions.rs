@@ -120,11 +120,21 @@ pub struct SessionStart {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuestionHold {
     Closed,
-    /// Opened by the `blocked` report read at `opened_at`, or by a report that
-    /// may have been lost.
+    /// Opened at `opened_at` by `cause`.
     Open {
         opened_at: Instant,
+        cause: HoldCause,
     },
+}
+
+/// What opened a question hold (0053 D9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoldCause {
+    /// A `blocked` report: only a person closes the hold.
+    BlockedReport,
+    /// A report that may have been lost to a lag or to the rate limit: a
+    /// screen that shows no Pi question also closes the hold.
+    LostReport,
 }
 
 impl QuestionHold {
@@ -135,7 +145,36 @@ impl QuestionHold {
     /// The hold after a `blocked` report read at `at`: it opens, and a new one
     /// moves `opened_at`.
     fn after_blocked_report(at: Instant) -> Self {
-        Self::Open { opened_at: at }
+        Self::Open {
+            opened_at: at,
+            cause: HoldCause::BlockedReport,
+        }
+    }
+
+    /// The hold after a report that may have been lost at `at`. A hold that
+    /// a `blocked` report opened keeps that cause.
+    fn after_lost_report(self, at: Instant) -> Self {
+        let cause = match self {
+            Self::Open {
+                cause: HoldCause::BlockedReport,
+                ..
+            } => HoldCause::BlockedReport,
+            _ => HoldCause::LostReport,
+        };
+        Self::Open {
+            opened_at: at,
+            cause,
+        }
+    }
+
+    fn opened_by_lost_report(self) -> bool {
+        matches!(
+            self,
+            Self::Open {
+                cause: HoldCause::LostReport,
+                ..
+            }
+        )
     }
 
     /// The hold after any other report read at `at`. It closes only when a person
@@ -148,7 +187,7 @@ impl QuestionHold {
         last_person_input: Option<Instant>,
     ) -> Self {
         match (self, last_person_input) {
-            (Self::Open { opened_at }, Some(input)) if input > opened_at && at > input => {
+            (Self::Open { opened_at, .. }, Some(input)) if input > opened_at && at > input => {
                 Self::Closed
             }
             _ => self,
@@ -349,6 +388,36 @@ impl HookSessions {
             .is_some_and(|record| record.hold.is_open())
     }
 
+    /// Closes the agent's question hold when only a report that may have
+    /// been lost opened it and `screen_is_clear` finds no Pi question on the
+    /// screen: nothing then says that a question waits, and an idle run
+    /// that only a lead drives would wait for a person for ever. A hold that
+    /// a `blocked` report opened still waits for a person (0053 D9).
+    pub fn release_hold_of_lost_report(
+        &self,
+        agent_id: AgentId,
+        screen_is_clear: impl FnOnce() -> bool,
+    ) {
+        let Some(hold) = self
+            .locked()
+            .get(&agent_id)
+            .map(|record| record.hold)
+            .filter(|hold| hold.opened_by_lost_report())
+        else {
+            return;
+        };
+        // The screen is read without the lock, so the hold is closed only
+        // when no newer event changed it meanwhile.
+        if !screen_is_clear() {
+            return;
+        }
+        if let Some(record) = self.locked().get_mut(&agent_id)
+            && record.hold == hold
+        {
+            record.hold = QuestionHold::Closed;
+        }
+    }
+
     /// A person typed or pasted into the agent's terminal at `at`. A terminal's
     /// own replies are not that, and the caller leaves them out.
     pub fn person_typed(&self, agent_id: AgentId, at: Instant) {
@@ -365,7 +434,7 @@ impl HookSessions {
     pub fn open_question_holds_of_program_status_runs(&self, at: Instant) {
         for record in self.locked().values_mut() {
             if record.channel == StatusChannel::ProgramStatus {
-                record.hold = QuestionHold::Open { opened_at: at };
+                record.hold = record.hold.after_lost_report(at);
                 record.program_events_lost = true;
             }
         }
@@ -482,7 +551,7 @@ impl HookSessions {
             && record.run == Some(run)
             && record.channel == StatusChannel::ProgramStatus
         {
-            record.hold = QuestionHold::Open { opened_at: at };
+            record.hold = record.hold.after_lost_report(at);
             record.program_events_applied += 1;
         }
     }

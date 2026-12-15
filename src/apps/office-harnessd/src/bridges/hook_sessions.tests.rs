@@ -492,6 +492,60 @@ mod program_status {
     }
 
     #[test]
+    fn a_hold_that_a_lag_opened_closes_once_the_screen_shows_no_question() {
+        let sessions = program_status_sessions();
+        sessions.open_question_holds_of_program_status_runs(Instant::now());
+
+        sessions.release_hold_of_lost_report(agent(), || false);
+        assert!(sessions.question_hold_open(agent()), "a question shows");
+        sessions.release_hold_of_lost_report(agent(), || true);
+        assert!(!sessions.question_hold_open(agent()));
+        assert!(!sessions.blocks_typing(agent()));
+    }
+
+    #[test]
+    fn a_hold_that_the_rate_limit_opened_closes_once_the_screen_shows_no_question() {
+        let sessions = program_status_sessions();
+        sessions.open_question_hold(agent(), run(), Instant::now());
+
+        sessions.release_hold_of_lost_report(agent(), || true);
+
+        assert!(!sessions.question_hold_open(agent()));
+    }
+
+    #[test]
+    fn a_hold_that_a_blocked_report_opened_waits_for_a_person_on_a_clear_screen() {
+        let sessions = program_status_sessions();
+        let start = Instant::now();
+        report_at(&sessions, ProgramState::Blocked, start);
+        let mut screen_read = false;
+
+        sessions.release_hold_of_lost_report(agent(), || {
+            screen_read = true;
+            true
+        });
+
+        assert!(sessions.question_hold_open(agent()));
+        assert!(!screen_read, "the screen is not read for a blocked report");
+        // A lag after the blocked report keeps the person rule.
+        sessions.open_question_holds_of_program_status_runs(instant(start, 10));
+        sessions.release_hold_of_lost_report(agent(), || true);
+        assert!(sessions.question_hold_open(agent()));
+    }
+
+    #[test]
+    fn a_blocked_report_after_a_lag_makes_the_hold_wait_for_a_person() {
+        let sessions = program_status_sessions();
+        let start = Instant::now();
+        sessions.open_question_holds_of_program_status_runs(start);
+        report_at(&sessions, ProgramState::Blocked, instant(start, 10));
+
+        sessions.release_hold_of_lost_report(agent(), || true);
+
+        assert!(sessions.question_hold_open(agent()));
+    }
+
+    #[test]
     fn a_silent_run_gives_up_after_one_quiet_period_when_the_rule_is_on() {
         let sessions = program_status_sessions();
         sessions.set_silent_channel_gives_up(true);

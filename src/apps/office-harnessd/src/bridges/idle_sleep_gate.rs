@@ -232,6 +232,11 @@ impl GateInputs {
     /// agent has no item (0024/FR-017, FR-025), and the open question hold of
     /// a Pi run, which a key does not end (0053 D9).
     fn check_permission_ask(&self, agent_id: AgentId) -> Result<(), String> {
+        self.hooks.release_hold_of_lost_report(agent_id, || {
+            self.runtime
+                .screen(agent_id)
+                .is_some_and(|screen| !shows_open_question_with(&screen, QuestionMarkers::Pi))
+        });
         if self.hooks.ask_open(agent_id) || self.hooks.question_hold_open(agent_id) {
             return Err(PERMISSION_ASK_OPEN.to_owned());
         }
