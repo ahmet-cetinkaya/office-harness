@@ -466,13 +466,31 @@ test.describe("the reserved places hold the real overlay (0064/OD-16, FR-005)", 
       expect(measured.floors.some(({ note: rect }) => rect !== null)).toBe(
         true,
       );
-      if (note === "no-agents") {
-        await expect(
-          page.getByRole("button", { name: "New agent" }),
-        ).toBeVisible();
-      }
     });
   }
+
+  test("every floor but the No team floor offers New agent, inside the place of its note", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: WIDEST_WINDOW, height: WINDOW_HEIGHT });
+    const office = company({ teamSizes: [2, 2], looseAgents: 1 });
+    await openOffice(page, office);
+
+    const measured = await expectPlacesHoldOverlay(page, office);
+    const floorsWithPlace = measured.floors.filter(
+      ({ floorId }) => floorId !== "no-team",
+    );
+    expect(floorsWithPlace.length).toBeGreaterThan(1);
+    for (const { floorId } of floorsWithPlace) {
+      await expect(
+        page
+          .locator(`[data-floor="${floorId}"]`)
+          .getByRole("button", { name: "New agent" }),
+      ).toBeVisible();
+    }
+    await page.getByRole("button", { name: "New agent" }).first().click();
+    await expect(page.getByRole("dialog", { name: "New agent" })).toBeVisible();
+  });
 
   /**
    * Letter spacing that pushes the text past the width of its place on any
@@ -506,7 +524,13 @@ test.describe("the reserved places hold the real overlay (0064/OD-16, FR-005)", 
       }, letterSpacing);
 
       const measured = await measureOverlay(page);
-      const withNote = measured.floors.find(({ note: rect }) => rect !== null)!;
+      const noteFloorId = await text.evaluate(
+        (element) =>
+          element.closest("[data-floor]")?.getAttribute("data-floor") ?? "",
+      );
+      const withNote = measured.floors.find(
+        ({ floorId }) => floorId === noteFloorId,
+      )!;
       const floor = layoutOfPage(office, measured.width, search).find(
         ({ id }) => id === withNote.floorId,
       )!;

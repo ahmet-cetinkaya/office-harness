@@ -248,6 +248,8 @@
           status={agent.status}
           sleep={store.sleep}
           shouldFocus={shouldFocusTerminal}
+          isBusy={office.isBusy}
+          onstart={() => void store.office.controller.startAgent(agent.id)}
         />
       {/key}
     {:else if tab === "details"}

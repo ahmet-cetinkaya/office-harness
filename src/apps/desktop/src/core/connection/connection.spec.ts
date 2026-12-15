@@ -33,10 +33,12 @@ function fakeClient(overrides: Partial<CoreClient> = {}): CoreClient & {
   };
 }
 
-function observe(client: CoreClient) {
+function observe(client: CoreClient, serverStopWaitMs?: number) {
   const snapshots: ConnectionSnapshot[] = [];
-  const controller = createConnectionController(client, (snapshot) =>
-    snapshots.push(snapshot),
+  const controller = createConnectionController(
+    client,
+    (snapshot) => snapshots.push(snapshot),
+    serverStopWaitMs,
   );
   return { controller, snapshots, last: () => snapshots[snapshots.length - 1] };
 }
@@ -110,19 +112,47 @@ describe("connection controller", () => {
     expect(last().action).toEqual({ phase: "idle" });
   });
 
-  test("restart asks the server to restart", async () => {
-    const kinds: string[] = [];
+  test("restart asks the server to stop, then starts it when it is gone", async () => {
+    const steps: string[] = [];
     const client = fakeClient({
       sendRequest: async (kind) => {
-        kinds.push(kind);
+        steps.push(kind);
         return null;
+      },
+      startServer: async () => {
+        steps.push("start");
       },
     });
     const { controller, last } = observe(client);
+    await controller.start();
+
+    const restart = controller.restartServer();
+    await Promise.resolve();
+    expect(steps).toEqual(["server.restart"]);
+    client.push({ status: "not_reachable" });
+    await restart;
+
+    expect(steps).toEqual(["server.restart", "start"]);
+    expect(last().action).toEqual({ phase: "idle" });
+  });
+
+  test("restart keeps its progress in the next view and starts at once when the server is already gone", async () => {
+    const steps: string[] = [];
+    const client = fakeClient({
+      sendRequest: async () => {
+        client.push({ status: "not_reachable" });
+        return null;
+      },
+      startServer: async () => {
+        steps.push("start");
+      },
+    });
+    const { controller, last } = observe(client);
+    await controller.start();
 
     await controller.restartServer();
 
-    expect(kinds).toEqual(["server.restart"]);
+    expect(steps).toEqual(["start"]);
     expect(last().action).toEqual({ phase: "idle" });
   });
 
@@ -133,10 +163,39 @@ describe("connection controller", () => {
       },
     });
     const { controller, last } = observe(client);
+    await controller.start();
+    client.push({ status: "not_reachable" });
 
     await controller.restartServer();
 
     expect(last().action).toEqual({ phase: "idle" });
+  });
+
+  test("restart shows why the new server did not start", async () => {
+    const client = fakeClient({
+      startServer: async () => {
+        throw new CoreRequestError("start_failed", "the program is missing");
+      },
+    });
+    const { controller, last } = observe(client);
+    await controller.start();
+    client.push({ status: "not_reachable" });
+
+    await controller.restartServer();
+
+    expect(last().action).toEqual({
+      phase: "failed",
+      message: "the program is missing",
+    });
+  });
+
+  test("restart fails when the old server does not go away", async () => {
+    const { controller, last } = observe(fakeClient(), 5);
+    await controller.start();
+
+    await controller.restartServer();
+
+    expect(last().action.phase).toBe("failed");
   });
 
   test("restart shows a refusal from the server", async () => {

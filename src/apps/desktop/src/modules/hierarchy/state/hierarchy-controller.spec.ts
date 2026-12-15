@@ -96,7 +96,7 @@ describe("hierarchy controller", () => {
     const controller = createHierarchyController(client);
     await controller.load();
     expect(controller.snapshot.phase).toBe("failed");
-    expect(controller.snapshot.failure).toBe("the tree read broke");
+    expect(controller.snapshot.failure).toBe("The tree read broke");
     expect(controller.snapshot.tree.ceo).toBeNull();
   });
 
@@ -189,7 +189,7 @@ describe("hierarchy controller", () => {
 
     const failure = await controller.createCeo({ name: "Ada", command: "n" });
 
-    expect(failure).toBe("the office already has a CEO: Bo");
+    expect(failure).toBe("The office already has a CEO: Bo");
   });
 
   test("creating a member carries the lead as its parent (FR-001)", async () => {
@@ -347,7 +347,7 @@ describe("hierarchy controller", () => {
 
     expect(outcome).toEqual({
       kind: "refused",
-      message: "the agent has 3 members now",
+      message: "The agent has 3 members now",
     });
   });
 
@@ -456,7 +456,7 @@ describe("hierarchy controller", () => {
 
     expect(outcome).toEqual({
       kind: "refused",
-      reason: "the team's lead is now Eve",
+      reason: "The team's lead is now Eve",
     });
   });
 
@@ -495,7 +495,7 @@ describe("hierarchy controller", () => {
     const controller = createHierarchyController(client);
     await controller.watch();
     expect(controller.snapshot.phase).toBe("failed");
-    expect(controller.snapshot.failure).toBe("no desktop core");
+    expect(controller.snapshot.failure).toBe("No desktop core");
   });
   describe("archive and restore (0044)", () => {
     const EXPECTED = { agentIds: ["bo"], tempIds: [], teamIds: [] };

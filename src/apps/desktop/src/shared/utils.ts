@@ -28,3 +28,8 @@ const TIMESTAMP_FORMAT = new Intl.DateTimeFormat("en-GB", {
 export function formatTimestamp(unixMillis: number): string {
   return TIMESTAMP_FORMAT.format(new Date(unixMillis));
 }
+
+/** A text with its first letter upper-cased, for words that start a sentence. */
+export function capitalizeFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

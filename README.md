@@ -412,7 +412,7 @@ A client that is already connected can also send the `token.regenerate` request.
 
 **"The office server is busy"**. The server has no free connection slot. The app tries again on its own. Wait a few seconds.
 
-**"The server has another version"**. The app and the running server have different versions. Choose "Restart server" and confirm. This stops every running agent and ends its session. Then start the server again. If the server speaks a protocol that the app does not know, the app cannot restart it. Stop the server program yourself, then reopen the app.
+**"The server has another version"**. The app and the running server have different versions. Choose "Restart server" and confirm. This stops every running agent and ends its session, and the app starts the server again. If the server speaks a protocol that the app does not know, the app cannot restart it. Stop the server program yourself, then reopen the app.
 
 ## Supported CLIs
 

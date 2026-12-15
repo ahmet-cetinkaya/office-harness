@@ -1220,7 +1220,7 @@ test("a refused create shows the server's refusal text (FR-003)", async ({
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("alert")).toContainText(
-    "invalid: the office already has a CEO: Chief",
+    "Invalid: the office already has a CEO: Chief",
   );
   await expect(page.getByRole("dialog", { name: "New CEO" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -1329,7 +1329,7 @@ test("a stale counted permanent delete shows the server's recount refusal", asyn
     .click();
 
   await expect(page.getByRole("alert")).toContainText(
-    "the confirmation counted 2 descendants, but there are 3",
+    "The confirmation counted 2 descendants, but there are 3",
   );
   await expect(
     tree.getByRole("treeitem", { name: /^Bo, lead, archived,/ }),
@@ -1400,7 +1400,7 @@ test("tree changes from elsewhere keep the refusal notice of the agent it is abo
   page,
 }) => {
   const tree = page.getByRole("tree", { name: "Organization" });
-  const REFUSAL = "conflict: the agent is stopping somewhere else";
+  const REFUSAL = "Conflict: the agent is stopping somewhere else";
 
   // Bo's stop refuses, and the message shows under the tree.
   await openOffice(page, {

@@ -490,7 +490,9 @@ test('0040/SC-001 inventory Team 17: a refused team delete and a refused move sh
   await dialog.getByRole("radio").first().check();
   await dialog.getByRole("button", { name: "Move" }).click();
   await expect(dialog).toContainText("The hierarchy did not change.");
-  await expect(dialog).toContainText(reason);
+  await expect(dialog).toContainText(
+    "The hierarchy did not change. Invalid: the office refused the change",
+  );
   await expect(row(page, /^Cy,/)).toHaveAccessibleName(/member, parent Bo$/);
 });
 

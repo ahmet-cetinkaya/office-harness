@@ -6,6 +6,7 @@ import {
   type CoreClient,
   type ServerEvent,
 } from "../../../core/api";
+import { capitalizeFirst } from "../../../shared/utils";
 import {
   archiveFailure,
   createAgentService,
@@ -84,8 +85,11 @@ export function createHierarchyController(
     for (const listener of listeners) listener(snapshot);
   }
 
+  /** The office's reason as a sentence, for it follows a lead that ends one. */
   function describe(rejection: unknown): string {
-    return toCoreRequestError(rejection).message || REQUEST_FAILED;
+    return capitalizeFirst(
+      toCoreRequestError(rejection).message || REQUEST_FAILED,
+    );
   }
 
   function load(): Promise<void> {
@@ -299,7 +303,8 @@ export function createHierarchyController(
         return { kind: "deleted", result };
       } catch (rejection) {
         unmarkOwnDeletes();
-        return failedOutcome(rejection, choice ?? KEEP_WORKTREES);
+        const failed = failedOutcome(rejection, choice ?? KEEP_WORKTREES);
+        return { ...failed, message: capitalizeFirst(failed.message) };
       }
     },
 

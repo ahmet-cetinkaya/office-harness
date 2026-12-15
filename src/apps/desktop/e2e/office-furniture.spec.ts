@@ -578,11 +578,16 @@ async function tourOf(page: Page): Promise<KeyboardTour> {
   const tabStops = await building
     .locator('button[data-agent-id][tabindex="0"]')
     .count();
-  const tabbableCount = await building
-    .locator(
-      'button:not([tabindex="-1"]), [tabindex="0"], a[href], input, select, textarea',
-    )
+  // The New agent button of each floor is a tab stop of its own, not a desk.
+  const newAgentButtons = await building
+    .getByRole("button", { name: "New agent" })
     .count();
+  const tabbableCount =
+    (await building
+      .locator(
+        'button:not([tabindex="-1"]), [tabindex="0"], a[href], input, select, textarea',
+      )
+      .count()) - newAgentButtons;
   const accessibleTree = await officeScene(page).ariaSnapshot();
 
   // Next waiting goes on from the desk with focus, so it comes first.
