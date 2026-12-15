@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -32,8 +32,13 @@ use crate::template_files;
 /// The machine name when the system gives none; the server uses the same one.
 const FALLBACK_MACHINE_NAME: &str = "localhost";
 
-/// How long "start server" waits for the new server to answer.
-const START_WAIT: Duration = Duration::from_secs(15);
+/// The longest "start server" waits for the new server to answer while its
+/// process is alive. A first start on a slow machine took 31 s to be ready, so
+/// the limit leaves a wide margin; a server that exits ends the wait at once.
+const START_WAIT: Duration = Duration::from_secs(90);
+
+/// How often the wait looks at whether the server process has exited.
+const START_POLL: Duration = Duration::from_millis(500);
 
 /// The window title without a count; it is the one in `tauri.conf.json`.
 const APP_TITLE: &str = "office-harness";
@@ -91,18 +96,37 @@ fn start_failed(error: impl std::fmt::Display) -> ApiError {
 
 #[tauri::command]
 pub async fn start_server(connection: State<'_, Connection>) -> Result<(), ApiError> {
-    tokio::task::spawn_blocking(server_process::start_with_fresh_login_copy)
+    let has_exited = tokio::task::spawn_blocking(server_process::start_with_fresh_login_copy)
         .await
         .map_err(start_failed)?
         .map_err(start_failed)?;
     connection.retry_now();
-    if connection.wait_until_settled(START_WAIT).await {
+    if wait_while_server_runs(&connection, &has_exited, START_WAIT).await {
         return Ok(());
     }
     Err(ApiError::new(
         START_TIMEOUT,
         "The server started but did not answer in time. Its log file in the office data folder says why.",
     ))
+}
+
+/// True when the connection settled. It keeps waiting up to `limit` while the
+/// server process runs, and gives up once that process has exited and the
+/// connection still has not settled.
+async fn wait_while_server_runs(
+    connection: &Connection,
+    has_exited: &AtomicBool,
+    limit: Duration,
+) -> bool {
+    let started_at = Instant::now();
+    loop {
+        if connection.wait_until_settled(START_POLL).await {
+            return true;
+        }
+        if has_exited.load(Ordering::Acquire) || started_at.elapsed() >= limit {
+            return false;
+        }
+    }
 }
 
 /// The sidecar runs for a moment and may touch the OS, so it must not hold

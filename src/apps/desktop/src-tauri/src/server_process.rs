@@ -6,7 +6,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 
 use thiserror::Error;
@@ -58,8 +59,9 @@ pub fn sidecar_build_id() -> Option<&'static str> {
         .as_deref()
 }
 
-/// Starts the sidecar that sits next to the app, as a process of its own.
-pub fn start_detached() -> Result<(), StartServerError> {
+/// Starts the sidecar that sits next to the app, as a process of its own. The
+/// flag it returns turns true when that process has exited.
+pub fn start_detached() -> Result<Arc<AtomicBool>, StartServerError> {
     let mut command = Command::new(locate_sidecar().map_err(StartServerError::NoAppFolder)?);
     command
         .stdin(Stdio::null())
@@ -67,10 +69,16 @@ pub fn start_detached() -> Result<(), StartServerError> {
         .stderr(Stdio::null());
     detach(&mut command);
     let mut child = command.spawn().map_err(StartServerError::Spawn)?;
-    // The server keeps running after the app. This only collects the exit
-    // status of a server that stops while the app is still open.
-    thread::spawn(move || child.wait());
-    Ok(())
+    let has_exited = Arc::new(AtomicBool::new(false));
+    let exit_flag = Arc::clone(&has_exited);
+    // The server keeps running after the app. This collects the exit status of
+    // a server that stops while the app is still open, and tells the start
+    // that waits for it.
+    thread::spawn(move || {
+        let _ = child.wait();
+        exit_flag.store(true, Ordering::Release);
+    });
+    Ok(has_exited)
 }
 
 /// Brings the login copy up to date, then starts the sidecar. On Windows the
@@ -78,14 +86,14 @@ pub fn start_detached() -> Result<(), StartServerError> {
 /// would start again at the next login; once that server has stopped, for
 /// example after a Restart, the copy is free (0048). A failed refresh is
 /// logged and the start goes on.
-pub fn start_with_fresh_login_copy() -> Result<(), StartServerError> {
+pub fn start_with_fresh_login_copy() -> Result<Arc<AtomicBool>, StartServerError> {
     start_after_refresh(refresh_login_start, start_detached)
 }
 
-fn start_after_refresh(
+fn start_after_refresh<Started>(
     refresh: impl FnOnce() -> Result<(), LoginStartError>,
-    start: impl FnOnce() -> Result<(), StartServerError>,
-) -> Result<(), StartServerError> {
+    start: impl FnOnce() -> Result<Started, StartServerError>,
+) -> Result<Started, StartServerError> {
     report_login_start_failure(refresh());
     start()
 }

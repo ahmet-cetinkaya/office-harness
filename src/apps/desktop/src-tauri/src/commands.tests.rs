@@ -96,3 +96,41 @@ fn only_one_folder_dialog_opens_at_a_time() {
     drop(first);
     assert!(FolderDialogTurn::take().is_some());
 }
+
+fn unreachable_connection() -> Connection {
+    Connection::new(crate::connection::DataFolder::at(std::env::temp_dir()))
+}
+
+#[tokio::test]
+async fn a_start_keeps_waiting_while_the_server_process_runs() {
+    let limit = START_POLL * 3;
+    let started_at = Instant::now();
+
+    let settled =
+        wait_while_server_runs(&unreachable_connection(), &AtomicBool::new(false), limit).await;
+
+    assert!(!settled);
+    assert!(started_at.elapsed() >= limit);
+}
+
+#[tokio::test]
+async fn a_start_ends_when_the_server_process_has_exited() {
+    let started_at = Instant::now();
+
+    let settled = wait_while_server_runs(
+        &unreachable_connection(),
+        &AtomicBool::new(true),
+        Duration::from_secs(60),
+    )
+    .await;
+
+    assert!(!settled);
+    assert!(started_at.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn a_slow_first_start_fits_in_the_wait() {
+    const SLOWEST_SEEN_FIRST_START: Duration = Duration::from_secs(31);
+
+    assert!(START_WAIT > SLOWEST_SEEN_FIRST_START * 2);
+}
