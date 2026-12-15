@@ -4,8 +4,10 @@
   import Dialog from "$shared/ui/dialog.svelte";
   import DialogFooter from "$shared/ui/dialog-footer.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
+  import FolderField from "$shared/ui/folder-field.svelte";
   import SelectField from "$shared/ui/select-field.svelte";
   import TextField from "$shared/ui/text-field.svelte";
+  import { pickFolder } from "../../../core/api";
   import type { Project } from "../../agent";
   import type { NewTeam } from "../services/hierarchy-service";
   import type { FailureText } from "../state/hierarchy-controller";
@@ -34,6 +36,7 @@
   let projectId = $state(initialProjectId ?? NO_PROJECT);
   let leadName = $state("");
   let leadCommand = $state("");
+  let leadWorkingFolder = $state("");
   let failure = $state<FailureText>(null);
 
   const projectOptions = $derived([
@@ -48,6 +51,9 @@
       lead: { name: leadName.trim(), command: leadCommand.trim() },
     };
     if (projectId !== NO_PROJECT) team.project_id = projectId;
+    // Without a project the lead needs a folder of its own to start in.
+    if (leadWorkingFolder.trim() !== "")
+      team.lead.working_folder = leadWorkingFolder.trim();
     failure = await onsubmit(team);
     if (failure === null) onclose();
   }
@@ -70,6 +76,12 @@
       label="Team lead command"
       hint="The CLI program and its fixed arguments, for example claude."
       bind:value={leadCommand}
+    />
+    <FolderField
+      label="Team lead working folder"
+      hint="An absolute path. Leave it empty to use the project folder."
+      {pickFolder}
+      bind:value={leadWorkingFolder}
     />
     {#if failure !== null}
       <FailureMessage lead={HIERARCHY_REFUSAL_LEAD} message={failure} />

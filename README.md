@@ -6,6 +6,8 @@ For the product goals, see [docs/PRD.md](docs/PRD.md). For the design, see [docs
 
 ## Install
 
+For a step-by-step guide on Linux, including NixOS, see [Getting started on Linux](docs/getting-started-linux.md).
+
 The manual `release` workflow in `.github/workflows/release.yml` builds the installers on Linux, macOS, and Windows. It keeps them as workflow artifacts and publishes nothing.
 
 1. Open the Actions tab of the repository on GitHub and run the `release` workflow.
