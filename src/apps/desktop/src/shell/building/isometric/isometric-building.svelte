@@ -381,23 +381,6 @@
     >
       {floor.label}
     </h2>
-    {#if floor.note !== null}
-      <div
-        class="absolute flex flex-col items-start gap-2"
-        style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
-        style:left="{placed.backLeft + NOTE_INSET_PX}px"
-      >
-        <p
-          class="rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
-          style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
-        >
-          {floorNoteText(floor.note)}
-        </p>
-        {#if floor.note === "no-agents"}
-          <Button size="compact" onclick={oncreateagent}>New agent</Button>
-        {/if}
-      </div>
-    {/if}
     {#each placed.desks as placedDesk (placedDesk.desk.agentId)}
       {@const desk = placedDesk.desk}
       {@const isSelected = desk.agentId === selectedAgentId}
@@ -423,6 +406,24 @@
         />
       </div>
     {/each}
+    <!-- After the desks, so that Tab reaches the desks first. Every floor with a note place offers New agent, with or without a note. -->
+    {#if floor.kind !== "no-team"}
+      <div
+        class="absolute flex flex-col items-start gap-2"
+        style:top="{placed.groundTop - placed.top + NOTE_INSET_PX}px"
+        style:left="{placed.backLeft + NOTE_INSET_PX}px"
+      >
+        {#if floor.note !== null}
+          <p
+            class="rounded-[4px] border border-sign-line bg-sign px-2 text-ui text-mut"
+            style:max-width="{NOTE_LONGEST_WIDTH_PX}px"
+          >
+            {floorNoteText(floor.note)}
+          </p>
+        {/if}
+        <Button size="compact" onclick={oncreateagent}>New agent</Button>
+      </div>
+    {/if}
     <p
       class="absolute bottom-0 flex h-[17px] items-center gap-1 px-2.5 text-xs leading-none font-semibold text-mut"
       style:left="{placed.left}px"

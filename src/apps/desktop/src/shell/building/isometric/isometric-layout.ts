@@ -1190,7 +1190,7 @@ function floorSignBoxOf(sign: FloorSign, floorTop: number): ScreenBox {
   };
 }
 
-/** The note at its longest text, wrapped to `NOTE_MAX_LINES`, with the button that only one note has. */
+/** The note at its longest text, wrapped to `NOTE_MAX_LINES`, with the New agent button that every floor with a note place has. */
 function floorNoteBoxOf(groundTop: number, backLeft: number): ScreenBox {
   return {
     left: backLeft + NOTE_INSET_PX,
