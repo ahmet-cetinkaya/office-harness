@@ -14,6 +14,7 @@ use crate::common::ports::{KeptChange, KeptRow, KeptRowKey};
 
 const CUT_OFF_REASON: &str = "the background server ended during typing";
 const ORPHAN_RUN: i64 = 41;
+const ARCHIVED_REASON: &str = "the agent was archived";
 
 fn scheduled_for(family: &Family, run_id: i64) -> WaitingDirective {
     WaitingDirective::for_test(
@@ -108,6 +109,32 @@ fn the_start_names_only_the_refused_entries_and_writes_when_it_withdraws_them() 
     assert!(matches!(kept[0].1, KeptChange::Withdrawn(_)));
     let untouched = outcomes_of(&outcomes);
     assert!(untouched.is_empty(), "{untouched:?}");
+}
+
+#[test]
+fn the_start_refuses_the_kept_entries_that_wait_for_or_come_from_an_archived_agent() {
+    let family = family();
+    let (harness, _outcomes) = with_outcomes(named_harness(&family));
+    let scheduled = scheduled_for(&family, 9);
+    let from_lead = WaitingDirective::for_test(
+        Sender::Agent(family.lead),
+        family.member,
+        "from the lead",
+        Timestamp::from_unix_millis(0),
+        Origin::Directive,
+    );
+    let entries = [scheduled.clone(), from_lead.clone()];
+
+    mark_archived(&harness, family.lead);
+    assert_eq!(
+        harness.handler.refused_at_start(&entries),
+        [(from_lead, ARCHIVED_REASON.to_owned())]
+    );
+
+    mark_archived(&harness, family.member);
+    let refused = harness.handler.refused_at_start(&entries);
+    assert_eq!(refused.len(), 2);
+    assert_eq!(refused[0], (scheduled, ARCHIVED_REASON.to_owned()));
 }
 
 #[test]

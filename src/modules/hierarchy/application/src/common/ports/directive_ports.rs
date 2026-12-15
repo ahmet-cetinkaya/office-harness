@@ -123,6 +123,14 @@ pub trait DirectiveTarget: Send + Sync {
         false
     }
 
+    /// Whether the agent is archived, so nothing that waits for it or that
+    /// it sent is typed (0044/FR-002). A store failure reads as not archived:
+    /// the next recheck asks again. A host that keeps no archive answers no.
+    #[must_use]
+    fn is_archived(&self, _agent_id: AgentId) -> bool {
+        false
+    }
+
     /// The agent's name as the office shows it, so a refusal can name the
     /// agent instead of its id. `None` when the id cannot be resolved, for
     /// example when the agent is deleted between the tree snapshot and this

@@ -183,6 +183,14 @@ impl DirectiveTarget for DirectiveTargetBridge {
         matches!(self.agents.find(agent_id), Ok(None))
     }
 
+    fn is_archived(&self, agent_id: AgentId) -> bool {
+        self.agents
+            .find(agent_id)
+            .ok()
+            .flatten()
+            .is_some_and(|agent| agent.is_archived())
+    }
+
     fn wait_cause(&self, agent_id: AgentId, for_task: bool) -> Result<WaitCause, String> {
         self.wait_cause_of_target(agent_id, for_task)
     }
