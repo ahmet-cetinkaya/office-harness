@@ -17,6 +17,7 @@ use tokio::sync::{Semaphore, watch};
 
 use super::agent_call::recorded_and_published;
 use super::agent_requests::AgentGateway;
+use super::answer_requests::AnswerGateway;
 use super::board_requests::BoardGateway;
 use super::dispatcher::Dispatcher;
 use super::event_hub::EventHub;
@@ -49,10 +50,10 @@ use crate::bootstrap::{
     AgentCommandCheck, ServerLog, Services, TreeParentCheck, restore_kept_entries,
 };
 use crate::bridges::{
-    AgentLineBridge, AgentStatusBridge, BoardJournal, DefinitionAgentSettings, HookStatusBridge,
-    PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
-    SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
-    TempLedger,
+    AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, BoardJournal,
+    DefinitionAgentSettings, HookStatusBridge, PersonRefusalJournal, ScheduleBridge, ScheduleParts,
+    ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder,
+    TempEndings, TempHooks, TempLedger,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -347,6 +348,20 @@ fn notification_gateway(services: &Services) -> NotificationGateway {
     )
 }
 
+/// The user's `needs_you.answer` request.
+fn answer_gateway(services: &Services, log: &ServerLog) -> AnswerGateway {
+    AnswerGateway::new(AnswerBridge::new(AnswerServices {
+        handler: Arc::clone(&services.hierarchy.send_directive),
+        needs_you: services.needs_you_bridge.clone(),
+        sessions: Arc::clone(&services.agent.current_sessions),
+        agents: Arc::clone(&services.agent_bridge_store),
+        status_order: Arc::clone(&services.agent.status_order),
+        outcomes: services.hierarchy.answer_outcomes.clone(),
+        alerts: services.storage_alerts.clone(),
+        log: log.clone(),
+    }))
+}
+
 fn hierarchy_gateway(services: &Services, events: &EventHub) -> HierarchyGateway {
     HierarchyGateway::new(
         Arc::clone(&services.hierarchy.handlers),
@@ -563,6 +578,7 @@ impl Server {
             directive_journal: Arc::clone(&services.hierarchy.directive_journal),
             hooks: hook_gateway(services, hook_sink),
             notification: notification_gateway(services),
+            answer: answer_gateway(services, log),
             office_backup: OfficeBackupGateway::new(
                 Arc::clone(&services.backup.handlers),
                 services.storage_alerts.clone(),

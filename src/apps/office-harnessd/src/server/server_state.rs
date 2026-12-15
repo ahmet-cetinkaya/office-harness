@@ -17,6 +17,7 @@ use crate::bridges::{
 };
 
 use super::agent_requests::AgentGateway;
+use super::answer_requests::AnswerGateway;
 use super::board_requests::BoardGateway;
 use super::dispatcher::Dispatcher;
 use super::event_hub::EventHub;
@@ -68,6 +69,9 @@ pub struct ServerState {
     /// answers with the session secret, never with the office token.
     pub hooks: HookGateway,
     pub notification: NotificationGateway,
+    /// The user's `needs_you.answer` request, routed ahead of the
+    /// notification gateway (0055).
+    pub answer: AnswerGateway,
     /// The user's `office.export.*` and `office.import.*` requests (0061).
     /// The agent connection never routes requests to it.
     pub office_backup: OfficeBackupGateway,

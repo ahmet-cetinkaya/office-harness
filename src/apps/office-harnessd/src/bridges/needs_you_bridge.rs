@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use agent_application::common::interfaces::AgentStore;
-use kernel::AgentId;
+use kernel::{AgentId, Timestamp};
 use notification_application::commands::needs_you::{NeedsYouClearReason, NeedsYouService};
 use notification_application::common::errors::NotificationApplicationError;
 use notification_application::common::interfaces::AgentNameLookup;
@@ -117,6 +117,18 @@ impl NeedsYouBridge {
         self.publish_if_changed("recorded", agent_id, outcome);
     }
 
+    /// Takes the turn lock for the check and the set of an accepted answer:
+    /// no item change and no second Send comes between them (0055/D10). The
+    /// caller holds `StatusOrder` already, and the lock is released when the
+    /// returned turn is dropped.
+    #[must_use]
+    pub fn begin_answer(&self) -> AnswerTurn<'_> {
+        AnswerTurn {
+            bridge: self,
+            _turn: self.take_turn(),
+        }
+    }
+
     pub fn clear(&self, agent_id: AgentId, reason: NeedsYouClearReason) {
         let _turn = self.take_turn();
         let outcome = self.service.clear(agent_id, reason);
@@ -192,6 +204,44 @@ impl NeedsYouBridge {
         } else {
             self.log.error(&message);
         }
+    }
+}
+
+/// The turn lock of the bridge, held while an answer is checked and set.
+pub struct AnswerTurn<'bridge> {
+    bridge: &'bridge NeedsYouBridge,
+    _turn: MutexGuard<'bridge, ()>,
+}
+
+impl AnswerTurn<'_> {
+    /// The agent's item as it is while the turn is held.
+    ///
+    /// # Errors
+    /// `Storage` when the item cannot be read.
+    pub fn item_of(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Option<NeedsYouItem>, NotificationApplicationError> {
+        self.bridge.service.item_of(agent_id)
+    }
+
+    /// Sets `item` to wait for the answer `entry` and tells the clients. The
+    /// caller reports a failure, because it decides what the failure means
+    /// for the answer.
+    ///
+    /// # Errors
+    /// `Storage` when the item cannot be saved; the item stays as it was.
+    pub fn keep_waiting(
+        &self,
+        item: NeedsYouItem,
+        entry: String,
+        quoted: Option<(String, Timestamp)>,
+    ) -> Result<(), NotificationApplicationError> {
+        self.bridge
+            .service
+            .keep_waiting_answer(item, entry, quoted)?;
+        self.bridge.publish_when(true);
+        Ok(())
     }
 }
 

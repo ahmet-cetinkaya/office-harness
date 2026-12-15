@@ -82,6 +82,9 @@ pub struct HierarchyServices {
     /// The task deliveries, which the start step settles for the kept and
     /// the lost task directives (0063/D9).
     pub task_registry: Arc<dyn TaskRegistry>,
+    /// Writes the records of an answer from Needs you; the acceptance and
+    /// the delivery share it (0055/D10).
+    pub answer_outcomes: AnswerOutcomesBridge,
 }
 
 /// One target bridge for directives and reports: both read whether the
@@ -216,6 +219,7 @@ pub fn build_hierarchy_services(
         Arc::new(SystemClock),
         alerts.clone(),
     ));
+    let answer_outcomes = AnswerOutcomesBridge::new(directive_journal.as_ref().clone());
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -238,9 +242,7 @@ pub fn build_hierarchy_services(
         .with_hold_guard(Arc::clone(&holds))
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
-        .with_answer_outcomes(Arc::new(AnswerOutcomesBridge::new(
-            directive_journal.as_ref().clone(),
-        )))
+        .with_answer_outcomes(Arc::new(answer_outcomes.clone()))
         .with_answer_sessions(Arc::clone(&agent.current_sessions) as Arc<dyn AnswerSessions>)
         .with_temp_objectives(Arc::new(TempObjectiveBridge::new(
             Arc::clone(&agents),
@@ -288,6 +290,7 @@ pub fn build_hierarchy_services(
         resume_guard,
         kept_store,
         task_registry,
+        answer_outcomes,
     })
 }
 

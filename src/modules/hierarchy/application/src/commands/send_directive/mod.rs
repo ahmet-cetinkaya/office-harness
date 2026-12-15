@@ -6,7 +6,8 @@ mod task_choice;
 
 pub use directive_queue::{
     AnswerEntry, AnswerItemState, AnswerPush, EntryRefusal, Origin, QUEUE_LIMIT, QueuedTask,
-    QuotedAnswer, REPORT_SHARE, SETTLE_AFTER_TYPING, Sender, WAIT_LIMIT, WaitingDirective,
+    QuotedAnswer, REPORT_SHARE, SETTLE_AFTER_TYPING, Sender, TakeBackMiss, WAIT_LIMIT,
+    WaitingDirective,
 };
 pub use send_directive_handler::{
     DirectiveOutcome, DirectivePorts, DisplaySender, EntryKind, ListedEntry, ListedReason,

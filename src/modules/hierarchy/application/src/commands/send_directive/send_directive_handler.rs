@@ -17,7 +17,8 @@ pub use self::waiting_list::{
 };
 use super::directive_queue::{
     AnswerEntry, AnswerPush, DirectivePush, DirectiveQueue, EntryRefusal, Origin, QUEUE_LIMIT,
-    QueuedTask, REPORT_SHARE, ReportPush, ReportRoom, Sender, WaitingDirective, at_least,
+    QueuedTask, REPORT_SHARE, ReportPush, ReportRoom, Sender, TakeBackMiss, WaitingDirective,
+    at_least,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
 use crate::commands::hold::{DirectiveSlot, HoldService, ReportSlot, ScheduledSlot};
@@ -708,6 +709,28 @@ impl SendDirectiveHandler {
             AnswerPush::Closed => Err(HierarchyApplicationError::Refused(STOPPING.to_owned())),
             AnswerPush::NotKept => Err(HierarchyApplicationError::Storage(NOT_KEPT.to_owned())),
         }
+    }
+
+    /// Takes the answer `entry_id` back out of its target's queue because the
+    /// item that it belongs to could not keep it: the row is deleted first.
+    ///
+    /// # Errors
+    /// `NotWaiting` when the delivery took the entry for typing already, and
+    /// `RowKept` when its row could not be deleted; the answer is typed then
+    /// (0055/D10).
+    pub fn take_back_answer(&self, target: AgentId, entry_id: EntryId) -> Result<(), TakeBackMiss> {
+        self.queue.take_back(target, entry_id)
+    }
+
+    /// Refuses a second answer to `target` while one waits or is being typed.
+    ///
+    /// # Errors
+    /// `Refused` with the reason of contracts section 2.
+    pub fn check_no_answer_waits(&self, target: AgentId) -> Result<(), HierarchyApplicationError> {
+        if self.queue.has_answer(target) {
+            return Err(HierarchyApplicationError::Refused(ANSWER_WAITS.to_owned()));
+        }
+        Ok(())
     }
 
     /// Puts the directive of a schedule run in its target's queue, or types

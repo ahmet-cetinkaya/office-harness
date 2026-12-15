@@ -7,6 +7,7 @@ mod action_recorder;
 mod agent_definition_bridge;
 mod agent_line_bridge;
 mod agent_status_bridge;
+mod answer_bridge;
 mod answer_outcomes;
 mod backup_failpoints;
 pub mod backup_mapping;
@@ -75,6 +76,9 @@ pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
 pub use agent_definition_bridge::AgentDefinitionBridge;
 pub use agent_line_bridge::AgentLineBridge;
 pub use agent_status_bridge::{AgentStatusBridge, StatusOrder, StoppingFlag};
+pub use answer_bridge::{
+    AcceptedAnswer, AnswerBridge, AnswerFailure, AnswerRequest, AnswerServices,
+};
 pub use answer_outcomes::AnswerOutcomesBridge;
 pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
@@ -92,7 +96,7 @@ pub use hook_sessions::{
 pub use hook_status_bridge::HookStatusBridge;
 pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
 pub use kept_entry_journal::KeptEntryJournal;
-pub use needs_you_bridge::{AgentNames, NeedsYouBridge};
+pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
 pub use notification_bridge::NotificationBridge;
 pub use office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,

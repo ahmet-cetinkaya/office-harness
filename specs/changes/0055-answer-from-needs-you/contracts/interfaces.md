@@ -53,8 +53,9 @@ Refusal: the wire error `Refused` (`wire::ErrorCode`) with the reason text as it
 | `the agent shows another session` | The current session is not the answer session, or none is known. |
 | `an answer waits for this agent; edit or withdraw it in the waiting list` | An answer to the agent waits. |
 | `an answer was typed but not sent; open the terminal` | The item shows "answer typed but not sent". |
+| `the office server is stopping` | The server is stopping, so the queue takes nothing (0063). |
 
-The checks run in the order of this table; the first that fails gives the reason.
+The checks run in the order of this table; the first that fails gives the reason. The row for a stopping server applies when no earlier row does.
 
 After every check passes, a store failure answers the wire error `Internal` with the fixed message `the office could not keep the answer`: the kept entry store refused the push (0063), or the item save failed after the push and the entry was taken back (PLAN D10). The store message goes only to the log and the storage alert (0063 OD-16). Nothing waits, the item stays as it was, the field keeps the text, and the refusal is recorded. When the entry could not be taken back (already taken for typing, or its row delete failed), the Send answers as accepted and the answer is typed (PLAN D10).
 

@@ -10,6 +10,7 @@ use wire::{CLOSE_TRY_AGAIN_LATER, CLOSE_UNAUTHORIZED, ErrorCode, Request, Respon
 
 use super::agent_call::serve_agent_connection;
 use super::agent_requests::AgentGateway;
+use super::answer_requests::AnswerGateway;
 use super::board_requests::BoardGateway;
 use super::handshake::{Authenticated, HandshakeFailure, authenticate};
 use super::hierarchy_requests::HierarchyGateway;
@@ -287,6 +288,14 @@ async fn answer_request(
                 // The connection may be gone by now; the request still ran.
                 let _ = responses.send(answer).await;
             });
+            return Ok(());
+        }
+        Some(request) if AnswerGateway::accepts(&request.kind) => {
+            let answer = state.answer.clone();
+            spawn_answer(
+                responses.clone(),
+                async move { answer.handle(request).await },
+            );
             return Ok(());
         }
         Some(request) if NotificationGateway::accepts(&request.kind) => {

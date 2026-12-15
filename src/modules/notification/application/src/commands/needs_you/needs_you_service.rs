@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use kernel::AgentId;
+use kernel::{AgentId, Timestamp};
 use notification_domain::{
     AttentionEvent, ItemReport, NeedsYouItem, NotificationId, order, record_event, record_report,
 };
@@ -62,6 +62,34 @@ impl NeedsYouService {
         let item = record_report(existing, agent_id, report, origin).in_session(session);
         self.store.save(&item)?;
         Ok(item)
+    }
+
+    /// The agent's item, if it has one.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn item_of(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Option<NeedsYouItem>, NotificationApplicationError> {
+        self.store.find(agent_id)
+    }
+
+    /// Stores `item` with its answer set to waiting for `entry`; `quoted` is
+    /// the kind and accept time of the report that the answer replies to.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn keep_waiting_answer(
+        &self,
+        mut item: NeedsYouItem,
+        entry: String,
+        quoted: Option<(String, Timestamp)>,
+    ) -> Result<(), NotificationApplicationError> {
+        let report_id = item.report.as_ref().map(|report| report.id.clone());
+        let (quoted_kind, quoted_at) = quoted.unzip();
+        item.answer_accepted(entry, report_id, quoted_kind, quoted_at);
+        self.store.save(&item)
     }
 
     /// Clears the agent's item when the reason applies to it.

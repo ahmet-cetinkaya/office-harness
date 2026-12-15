@@ -283,3 +283,58 @@ fn a_withdrawal_reports_the_answer_once_and_writes_no_entry_record() {
     let left = harness.handler.queue.entries(family.member);
     assert!(left.is_empty(), "{left:?}");
 }
+
+#[test]
+fn taking_back_a_waiting_answer_deletes_its_row_first_and_removes_it() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    let queued = answer_to(&harness, family.member, ANSWER_TEXT);
+
+    let taken_back = harness
+        .handler
+        .take_back_answer(family.member, queued.entry.entry_id);
+
+    assert_eq!(taken_back, Ok(()));
+    assert_eq!(harness.handler.queue.entries(family.member).len(), 0);
+    let calls = harness.kept_store.calls();
+    assert_eq!(
+        calls.last(),
+        Some(&KeptCall::Remove(queued.entry.entry_id)),
+        "{calls:?}"
+    );
+}
+
+#[test]
+fn taking_back_an_answer_that_is_being_typed_finds_nothing_and_leaves_it_to_typing() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Ready);
+    let queued = answer_to(&harness, family.member, ANSWER_TEXT);
+    harness.clock.advance(SETTLE_AFTER_TYPING);
+    let claimed = claimed_head(&harness, family.member);
+    assert!(harness.handler.queue.take_head(&claimed));
+
+    let taken_back = harness
+        .handler
+        .take_back_answer(family.member, queued.entry.entry_id);
+
+    assert_eq!(taken_back, Err(TakeBackMiss::NotWaiting));
+    assert_eq!(harness.handler.queue.entries(family.member).len(), 1);
+}
+
+#[test]
+fn taking_back_an_answer_whose_row_will_not_go_keeps_it_waiting() {
+    let family = family();
+    let harness = named_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    let queued = answer_to(&harness, family.member, ANSWER_TEXT);
+    harness.kept_store.fail_on("remove");
+
+    let taken_back = harness
+        .handler
+        .take_back_answer(family.member, queued.entry.entry_id);
+
+    assert_eq!(taken_back, Err(TakeBackMiss::RowKept));
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+}

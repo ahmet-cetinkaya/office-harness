@@ -420,6 +420,16 @@ pub enum AnswerPush {
     NotKept,
 }
 
+/// Why a take-back removed nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TakeBackMiss {
+    /// The entry does not wait any more: the delivery took it for typing, or
+    /// a person or the office removed it.
+    NotWaiting,
+    /// The store could not delete the row, so the entry stays waiting.
+    RowKept,
+}
+
 /// What a delivery round found at the head of one target's queue.
 #[derive(Debug, Default)]
 pub struct HeadClaim {
@@ -1055,22 +1065,46 @@ impl DirectiveQueue {
     /// removes the row first; when it cannot, the entry stays for the next
     /// round.
     pub fn remove_by_office(&self, target: AgentId, entry_id: EntryId) -> Option<WaitingDirective> {
+        self.remove_waiting(target, entry_id).ok()
+    }
+
+    /// As `remove_by_office`, but says why nothing was removed: the entry did
+    /// not wait any more, or its row would not go and it stays (0055/D10).
+    pub fn take_back(&self, target: AgentId, entry_id: EntryId) -> Result<(), TakeBackMiss> {
+        self.remove_waiting(target, entry_id).map(|_| ())
+    }
+
+    fn remove_waiting(
+        &self,
+        target: AgentId,
+        entry_id: EntryId,
+    ) -> Result<WaitingDirective, TakeBackMiss> {
         self.locked_reporting(|queues, messages| {
             let Queues {
                 by_target, alerted, ..
             } = queues;
-            let queue = by_target.get_mut(&target)?;
+            let queue = by_target.get_mut(&target).ok_or(TakeBackMiss::NotWaiting)?;
             let index = queue
                 .waiting
                 .iter()
-                .position(|waiting| waiting.entry_id == entry_id)?;
+                .position(|waiting| waiting.entry_id == entry_id)
+                .ok_or(TakeBackMiss::NotWaiting)?;
             if let Err(message) = self.remove_row(entry_id) {
                 alerted.note(&[entry_id], &message, messages);
-                return None;
+                return Err(TakeBackMiss::RowKept);
             }
             alerted.forgive(&[entry_id]);
-            queue.waiting.remove(index)
+            queue.waiting.remove(index).ok_or(TakeBackMiss::NotWaiting)
         })
+    }
+
+    /// Whether an answer to `target` waits or is being typed.
+    #[must_use]
+    pub fn has_answer(&self, target: AgentId) -> bool {
+        self.locked()
+            .by_target
+            .get(&target)
+            .is_some_and(TargetQueue::has_answer)
     }
 
     /// The waiting entries of one target in order, without the one being
