@@ -37,6 +37,9 @@ mod unix_scenarios {
     const TURN_SAFE_QUIET_PERIOD_MS: u64 = 3_000;
     const POLL: Duration = Duration::from_millis(25);
     const LIMIT: Duration = Duration::from_secs(10);
+    /// How long the office may take to type into a run, as long as
+    /// `wait_for` allows.
+    const TYPED_LIMIT: Duration = Duration::from_secs(60);
     /// The exact status shows within a second of the report (SC-003).
     const REPORT_LIMIT: Duration = Duration::from_secs(1);
     /// How long a test watches a terminal to see that nothing more arrives.
@@ -558,13 +561,20 @@ mod unix_scenarios {
 
         /// Waits until the terminal of start `index` has received `typed`.
         async fn wait_for_typed(&self, index: usize, typed: &str) -> Vec<Run> {
-            wait_for("the typed text", || {
+            let deadline = Instant::now() + TYPED_LIMIT;
+            loop {
                 let runs = self.runs();
-                runs.get(index)
-                    .is_some_and(|run| run.typed() == typed)
-                    .then_some(runs)
-            })
-            .await
+                let seen = runs.get(index).map(Run::typed);
+                if seen == Some(typed) {
+                    return runs;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "run {index} of {} got {seen:?}, not {typed:?}",
+                    runs.len()
+                );
+                tokio::time::sleep(POLL).await;
+            }
         }
 
         /// A person types a line into the member, so its run had input.
