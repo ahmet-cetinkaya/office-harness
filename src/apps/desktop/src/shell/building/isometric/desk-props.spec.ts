@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DESK_SIDES,
+  deskPropPartsOf,
   deskPropSetKey,
   deskPropSetOf,
   type DeskProp,
@@ -54,10 +55,18 @@ describe("desk prop sets (0064/D1, D4; FR-003, SC-004)", () => {
     ]);
   });
 
-  test("the set reads only the agent id", () => {
-    // A rename, an order, a team, a role, a floor, a command, and the search
-    // are not inputs, so none of them can change the set.
-    expect(deskPropSetOf.length).toBe(1);
+  test("the text of the built parts names every part of the pinned sets", () => {
+    // Pinned values: a part that goes missing or changes tone changes the
+    // text that the desk reports, which the e2e checks read.
+    const desk = { center: { x: 0, y: 0, z: 0 }, size: { x: 60, y: 7, z: 30 } };
+    const builtKeyOf = (agentId: string) =>
+      deskPropPartsOf(deskPropSetOf(agentId), desk).builtKey;
+    expect(builtKeyOf("agent-ada")).toBe(
+      "left:cup:cup-body|right:paper-stack:paper+paper+paper",
+    );
+    expect(builtKeyOf("agent-bob")).toBe(
+      "left:book:book-red+paper+book-red+laptop+laptop|right:paper-stack:paper+paper+paper",
+    );
   });
 
   test("every set holds 1 or 2 desk props, at most one on each side of the laptop", () => {

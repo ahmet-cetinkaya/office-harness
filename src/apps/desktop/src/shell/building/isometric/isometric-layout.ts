@@ -902,12 +902,14 @@ function laptopOf(desk: Desk | null): LaptopState | null {
  * (lit, with its glow), so no prop changes with an agent's status (0064/D3,
  * 0051/FR-008).
  */
-const LARGEST_LAPTOP: LaptopState = "lit";
+export const LARGEST_LAPTOP: LaptopState = "lit";
 
 /** The boxes and the round shapes of one desk, its props included. */
 interface DeskParts {
   boxes: SceneBox[];
   shapes: ScenePropPlacement[];
+  /** The text of the props that were built, for the desk's `data-desk-props`. */
+  propsKey: string;
 }
 
 function deskBoxes(
@@ -938,6 +940,7 @@ function deskBoxes(
       ...chairAt({ ...home, z: home.z - CHARACTER_SIZE.depth / 2 }),
     ],
     shapes: propParts.shapes,
+    propsKey: propParts.builtKey,
   };
 }
 
@@ -1523,7 +1526,7 @@ function placeFloor(
       row,
       home: homeAt(x, floorY, deskFront),
       artBox: artBoxOf(x, floorY, deskFront, view),
-      propsKey: choice.key,
+      propsKey: drawn.propsKey,
     });
   };
 
