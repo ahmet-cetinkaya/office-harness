@@ -2,12 +2,11 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-
 use tempfile::TempDir;
 
 use super::*;
+#[cfg(unix)]
+use crate::services::executable_fixture::write_executable;
 
 const SESSION_ID: &str = "11111111-2222-3333-4444-555555555555";
 #[cfg(unix)]
@@ -221,8 +220,7 @@ fn fake_opencode(root: &Path, body: &str) -> PathBuf {
         "#!/bin/sh\nfor argument in \"$@\"; do echo \"$argument\" >> '{}'; done\n{body}\n",
         arguments.display()
     );
-    fs::write(&program, script).expect("script");
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("executable");
+    write_executable(&program, &script);
     program
 }
 
