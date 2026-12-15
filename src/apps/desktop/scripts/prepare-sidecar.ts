@@ -5,6 +5,7 @@
 
 import { cpSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { cargoTargetFolder } from "./cargo-target-folder";
 
 const repositoryRoot = join(import.meta.dir, "..", "..", "..", "..");
 const sidecarName = "office-harnessd";
@@ -43,8 +44,7 @@ if (buildProfile === "release") {
 runOrExit(buildCommand);
 
 const builtBinary = join(
-  repositoryRoot,
-  "target",
+  cargoTargetFolder(repositoryRoot, process.env),
   buildProfile,
   `${sidecarName}${extension}`,
 );

@@ -130,7 +130,7 @@ jobs:
       - name: Webview tests
         if: runner.os == 'Linux' && steps.changes.outputs.web == 'true'
         working-directory: src/apps/desktop
-        run: bun test src
+        run: bun test src scripts
 
       - name: Playwright
         if: runner.os == 'Linux' && steps.changes.outputs.web == 'true'
