@@ -675,6 +675,24 @@ async fn a_receiver_going_to_sleep_that_stays_awake_drops_the_wake_and_keeps_the
 }
 
 #[tokio::test]
+async fn a_receiver_going_to_sleep_that_stays_awake_still_ends_the_wake_the_person_joined() {
+    let mut world = Box::pin(World::awake(TAKES_THE_LINE, TAKES_THE_LINE)).await;
+    world.hold_the_runner();
+    world.send_directive(DIRECTIVE);
+    world.wait_until_held().await;
+    let claim = world.person_joins().await;
+    assert!(matches!(claim, Claim::Joined { .. }), "the person joins");
+
+    world.release_the_runner();
+
+    assert_eq!(
+        world.wake_results().await.last().map(String::as_str),
+        Some("no_longer_asleep")
+    );
+    world.stop().await;
+}
+
+#[tokio::test]
 async fn a_receiver_that_stopped_while_the_wake_waited_ends_it_with_no_longer_asleep() {
     let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
     world.hold_the_runner();

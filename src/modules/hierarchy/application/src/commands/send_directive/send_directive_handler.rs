@@ -870,7 +870,14 @@ impl SendDirectiveHandler {
     ) -> Result<ScheduledQueue, HierarchyApplicationError> {
         let target = directive.target;
         validate_directive_text(&directive.text)?;
-        let arrival = arrival_at(&*self.targets, target)?;
+        let arrival = match arrival_at(&*self.targets, target) {
+            // A run that joined the wake goes into its queue and keeps its
+            // fallback, which starts a new session (0025/FR-010, 0059/PB-4).
+            Err(HierarchyApplicationError::Invalid(HierarchyError::AsleepCannotContinue {
+                ..
+            })) if joined => Arrival::AfterWake,
+            other => other?,
+        };
         // The run owns its claim on the wake, so an entry pushed with no claim
         // behind it would wait for a wake that nobody starts (0059/D5).
         if arrival == Arrival::AfterWake && !joined {

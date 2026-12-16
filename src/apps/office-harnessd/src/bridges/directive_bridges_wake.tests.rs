@@ -16,11 +16,15 @@ use crate::config::Config;
 const NO_SESSION_REASON: &str = "the agent's command does not support continuing a session";
 
 /// Answers one reason for every receiver, or none.
-struct Continues(Option<&'static str>);
+struct Continues(Option<ContinueRefusal>);
 
 impl ContinueCheck for Continues {
-    fn can_continue_last(&self, _agent_id: AgentId, _going_to_sleep: bool) -> Result<(), String> {
-        self.0.map_or(Ok(()), |reason| Err(reason.to_owned()))
+    fn can_continue_last(
+        &self,
+        _agent_id: AgentId,
+        _going_to_sleep: bool,
+    ) -> Result<(), ContinueRefusal> {
+        self.0.clone().map_or(Ok(()), Err)
     }
 }
 
@@ -29,7 +33,11 @@ impl ContinueCheck for Continues {
 struct AskedWhileGoingToSleep(Mutex<Vec<bool>>);
 
 impl ContinueCheck for AskedWhileGoingToSleep {
-    fn can_continue_last(&self, _agent_id: AgentId, going_to_sleep: bool) -> Result<(), String> {
+    fn can_continue_last(
+        &self,
+        _agent_id: AgentId,
+        going_to_sleep: bool,
+    ) -> Result<(), ContinueRefusal> {
         locked(&self.0).push(going_to_sleep);
         Ok(())
     }
@@ -67,7 +75,9 @@ fn an_asleep_receiver_that_can_continue_takes_the_entry_after_a_wake() {
 #[test]
 fn an_asleep_receiver_that_cannot_continue_is_refused_with_the_reason() {
     let (bridge, agent_id) = bridge_of(AgentStatus::Asleep);
-    let bridge = bridge.with_continuation(Arc::new(Continues(Some(NO_SESSION_REASON))));
+    let bridge = bridge.with_continuation(Arc::new(Continues(Some(ContinueRefusal::Reason(
+        NO_SESSION_REASON.to_owned(),
+    )))));
 
     assert_eq!(
         bridge.receiving(agent_id),
@@ -96,6 +106,38 @@ fn a_receiver_going_to_sleep_is_checked_as_going_to_sleep_although_its_status_re
         })
     );
     assert_eq!(*locked(&asked.0), [true]);
+}
+
+#[test]
+fn a_receiver_stored_asleep_while_its_sleep_mark_is_set_is_checked_as_going_to_sleep() {
+    let gate = IdleSleepGate::default();
+    let (bridge, agent_id) = bridge_of(AgentStatus::Asleep);
+    let asked = Arc::new(AskedWhileGoingToSleep::default());
+    let bridge = bridge
+        .with_sleeping(gate.sleeping())
+        .with_continuation(Arc::clone(&asked) as Arc<dyn ContinueCheck>);
+    gate.begin(agent_id);
+
+    assert_eq!(
+        bridge.receiving(agent_id),
+        Ok(Receiving::Wakes {
+            going_to_sleep: true
+        })
+    );
+    assert_eq!(*locked(&asked.0), [true]);
+}
+
+#[test]
+fn a_check_that_cannot_read_the_store_is_a_storage_failure_not_a_refusal() {
+    let (bridge, agent_id) = bridge_of(AgentStatus::Asleep);
+    let bridge = bridge.with_continuation(Arc::new(Continues(Some(ContinueRefusal::Unreadable(
+        "the store is down".to_owned(),
+    )))));
+
+    assert_eq!(
+        bridge.receiving(agent_id),
+        Err("the store is down".to_owned())
+    );
 }
 
 #[test]

@@ -378,6 +378,7 @@ struct FakeSteps {
     finds_person_entry: bool,
     stages_seen: Mutex<Vec<Option<WakeStage>>>,
     request_actors: Mutex<Vec<Actor>>,
+    request_fields: Mutex<Vec<Map<String, Value>>>,
     _folder: tempfile::TempDir,
 }
 
@@ -400,6 +401,7 @@ impl FakeSteps {
             finds_person_entry: false,
             stages_seen: Mutex::default(),
             request_actors: Mutex::default(),
+            request_fields: Mutex::default(),
             _folder: folder,
         }
     }
@@ -493,10 +495,14 @@ impl WatchSteps for FakeSteps {
     async fn send_request(
         &self,
         _kind: &str,
-        _fields: Map<String, Value>,
+        fields: Map<String, Value>,
         actor: Actor,
     ) -> Response {
         self.record("send_request");
+        self.request_fields
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(fields);
         self.request_actors
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -756,15 +762,27 @@ async fn a_refused_continue_that_the_person_joined_goes_on_as_a_normal_wake_by_t
     let ticket = steps.ticket(directive_cause()).await;
     let _joined = SettleMark::new(&ticket, SettleKind::BeginSettle).person_entry();
 
-    let result =
-        wake_after_refused_continue_on(&steps, agent(), ticket, "no session".to_owned(), false)
-            .await;
+    let result = wake_after_refused_continue_on(
+        &steps,
+        agent(),
+        ticket,
+        "no session".to_owned(),
+        false,
+        "directive from Ada",
+    )
+    .await;
 
     assert!(result.is_ok(), "the normal start is accepted");
     assert_eq!(steps.count("send_request"), 1);
     assert_eq!(
         *steps.request_actors.lock().expect("actors"),
         vec![Actor::Office]
+    );
+    let fields = steps.request_fields.lock().expect("fields");
+    assert_eq!(
+        fields[0].get("detail"),
+        Some(&json!("directive from Ada")),
+        "the sender's detail goes with the normal wake, so its record keeps it"
     );
 }
 
@@ -773,9 +791,15 @@ async fn a_refused_continue_that_nobody_joined_ends_not_continued_when_the_settl
     let steps = FakeSteps::new(vec![]);
     let ticket = steps.ticket(directive_cause()).await;
 
-    let result =
-        wake_after_refused_continue_on(&steps, agent(), ticket, "no session".to_owned(), false)
-            .await;
+    let result = wake_after_refused_continue_on(
+        &steps,
+        agent(),
+        ticket,
+        "no session".to_owned(),
+        false,
+        "directive from Ada",
+    )
+    .await;
 
     assert!(matches!(result, Ok(ResumeResult::NotContinued { .. })));
     assert_eq!(steps.count("send_request"), 0);
@@ -896,6 +920,21 @@ async fn a_refusal_of_an_agent_that_is_no_longer_asleep_only_finishes_the_wake()
 }
 
 #[tokio::test]
+async fn a_refusal_of_an_agent_that_is_no_longer_asleep_ends_a_joined_wake_with_a_final_result() {
+    let steps = FakeSteps::new(vec![]).with_status(Some("working"));
+    let refused = refused_with(&steps, ErrorCode::Conflict, directive_cause()).await;
+    steps
+        .book
+        .claim_for_person(agent(), WakeCause::Person)
+        .await;
+
+    end_refused(&steps, refused).await;
+
+    assert_eq!(steps.published(), vec![ResumeResult::NoLongerAsleep]);
+    assert_eq!(steps.book.stage(agent()), None);
+}
+
+#[tokio::test]
 async fn a_refusal_while_asleep_settles_a_directive_wake_and_ends_it_not_continued() {
     let steps = FakeSteps::new(vec![]);
     let refused = refused_with(&steps, ErrorCode::Internal, directive_cause()).await;
@@ -984,9 +1023,9 @@ async fn a_refusal_of_another_wake_settles_with_the_wake_text_and_publishes_noth
 #[tokio::test]
 async fn a_join_shows_its_stage_while_the_wake_runs() {
     let steps = FakeSteps::new(vec![]);
-    let _ticket = steps.ticket(directive_cause()).await;
+    let ticket = steps.ticket(directive_cause()).await;
 
-    publish_join_stage(&steps, agent(), WakeStage::Waking);
+    publish_join_stage(&steps, TicketKey::from(&ticket), WakeStage::Waking);
 
     assert_eq!(steps.published(), vec![ResumeResult::Waking]);
 }
@@ -994,9 +1033,24 @@ async fn a_join_shows_its_stage_while_the_wake_runs() {
 #[tokio::test]
 async fn a_join_shows_no_stage_after_the_wake_ended() {
     let steps = FakeSteps::new(vec![]);
-    steps.ticket(directive_cause()).await.finish(None);
+    let ticket = steps.ticket(directive_cause()).await;
+    let key = TicketKey::from(&ticket);
+    ticket.finish(None);
 
-    publish_join_stage(&steps, agent(), WakeStage::Waking);
+    publish_join_stage(&steps, key, WakeStage::Waking);
+
+    assert_eq!(steps.published(), Vec::new());
+}
+
+#[tokio::test]
+async fn a_join_shows_no_stage_when_a_later_wake_of_the_agent_runs() {
+    let steps = FakeSteps::new(vec![]);
+    let ticket = steps.ticket(directive_cause()).await;
+    let key = TicketKey::from(&ticket);
+    ticket.finish(None);
+    let _later = steps.ticket(directive_cause()).await;
+
+    publish_join_stage(&steps, key, WakeStage::Waking);
 
     assert_eq!(steps.published(), Vec::new());
 }

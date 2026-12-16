@@ -314,6 +314,28 @@ fn a_sweep_under_a_hold_on_the_receiver_withdraws_every_entry_once_with_the_hold
 }
 
 #[test]
+fn a_sweep_under_a_hold_settles_a_scheduled_entry_as_a_failed_wake() {
+    let family = family();
+    let (harness, outcomes) = with_outcomes(harness_for(
+        &family,
+        full_names(&family),
+        RecordingWriter::new(None),
+    ));
+    let (harness, _wakes) = with_wakes(harness);
+    queue_scheduled_for(&harness, family.member, true);
+    let mut marks = RecordingMarks::allowing();
+
+    harness
+        .handler
+        .sweep_before_wake(family.member, Some(HOLD_REASON.to_owned()), &mut marks);
+
+    assert_eq!(
+        outcomes_of(&outcomes),
+        [(RUN, ScheduledOutcome::WakeFailed(HOLD_REASON.to_owned()))]
+    );
+}
+
+#[test]
 fn a_sweep_whose_settle_mark_is_denied_removes_nothing_and_goes_on_as_the_persons_wake() {
     let family = family();
     let (harness, _wakes) = sleeping_family_harness(&family);

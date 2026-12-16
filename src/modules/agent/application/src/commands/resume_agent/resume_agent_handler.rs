@@ -24,6 +24,15 @@ const DETAIL_SEPARATOR: &str = "; ";
 const NEW_SESSION_PREFIX: &str = "new session: ";
 const MILLIS_PER_SECOND: i64 = 1000;
 
+/// Why the check at sending finds no session to continue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContinueRefusal {
+    /// The last session cannot be continued, with the reason to show.
+    Reason(String),
+    /// The agent or its sessions could not be read, so nothing is known.
+    Unreadable(String),
+}
+
 /// What `agent.resume` started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResumeOutcome {
@@ -165,7 +174,14 @@ impl ResumeAgentHandler {
                 "the agent is no longer asleep".to_owned(),
             ));
         }
-        match self.last_continuation(&agent, false)? {
+        let continuation = match self.last_continuation(&agent, false) {
+            Ok(continuation) => continuation,
+            Err(error) => {
+                self.record_refused_wake(agent_id, detail, &error.to_string())?;
+                return Err(error);
+            }
+        };
+        match continuation {
             Ok((from, cli_session_id)) => {
                 let kind = LaunchKind::Continue {
                     from: &from,
@@ -194,10 +210,20 @@ impl ResumeAgentHandler {
         detail: &str,
         reason: String,
     ) -> Result<ResumeOutcome, ApplicationError> {
+        self.record_refused_wake(agent_id, detail, &reason)?;
+        Err(ApplicationError::Conflict(reason))
+    }
+
+    fn record_refused_wake(
+        &self,
+        agent_id: AgentId,
+        detail: &str,
+        reason: &str,
+    ) -> Result<(), ApplicationError> {
         let refused = format!("{detail}{NOT_CONTINUED_SEPARATOR}{reason}");
         self.journal
             .record_detailed(agent_id, AgentAction::Wake, None, Some(&refused))?;
-        Err(ApplicationError::Conflict(reason))
+        Ok(())
     }
 
     /// Whether the agent's last session can be continued, for the check at
@@ -205,12 +231,18 @@ impl ResumeAgentHandler {
     /// clause, because the sleep ends that session.
     ///
     /// # Errors
-    /// The reason why not, as text to show.
-    pub fn can_continue_last(&self, agent_id: AgentId, going_to_sleep: bool) -> Result<(), String> {
-        let agent = require_agent(&*self.agents, agent_id).map_err(|error| error.to_string())?;
+    /// The reason why not, as text to show, or the failed lookup.
+    pub fn can_continue_last(
+        &self,
+        agent_id: AgentId,
+        going_to_sleep: bool,
+    ) -> Result<(), ContinueRefusal> {
+        let unreadable = |error: ApplicationError| ContinueRefusal::Unreadable(error.to_string());
+        let agent = require_agent(&*self.agents, agent_id).map_err(unreadable)?;
         self.last_continuation(&agent, going_to_sleep)
-            .map_err(|error| error.to_string())?
+            .map_err(unreadable)?
             .map(|_| ())
+            .map_err(ContinueRefusal::Reason)
     }
 
     /// The last session and the CLI's id of it when it can be continued, or

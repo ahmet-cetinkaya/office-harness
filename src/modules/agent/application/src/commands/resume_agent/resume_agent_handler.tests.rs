@@ -516,6 +516,37 @@ fn a_continue_only_wake_of_an_agent_without_a_session_never_starts_a_new_one() {
 }
 
 #[test]
+fn a_continue_only_wake_whose_lookup_fails_records_one_entry_and_starts_nothing() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "claude", &ExitResult::Signal, AgentStatus::Stopped);
+    office.change_definition(
+        agent.id,
+        &agent_domain::entities::DefinitionChange {
+            working_folder: Some(std::path::PathBuf::new()),
+            project_id: Some(Some(kernel::ProjectId::generate())),
+            ..agent_domain::entities::DefinitionChange::default()
+        },
+    );
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Asleep)
+        .expect("status");
+
+    let error = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL)
+        .expect_err("the project cannot be read");
+
+    let wakes = wake_entries(&office);
+    assert_eq!(wakes.len(), 1);
+    assert_eq!(
+        wakes[0].detail.as_deref(),
+        Some(format!("{WAKE_DETAIL}; not continued: {error}").as_str())
+    );
+    assert_eq!(office.terminals.started().len(), 1, "only the first start");
+}
+
+#[test]
 fn a_continue_only_wake_that_fails_to_start_records_exactly_one_entry() {
     let office = Office::new();
     let (agent, _) = agent_after(
@@ -576,13 +607,28 @@ fn the_check_passes_for_a_continuable_session() {
 }
 
 #[test]
+fn the_check_says_unreadable_and_not_a_reason_when_the_agent_cannot_be_read() {
+    let office = Office::new();
+
+    let refusal = office
+        .resume_agent()
+        .can_continue_last(AgentId::generate(), false)
+        .expect_err("no such agent");
+
+    assert!(
+        matches!(refusal, ContinueRefusal::Unreadable(_)),
+        "{refusal:?}"
+    );
+}
+
+#[test]
 fn the_check_names_a_cli_without_continue_support() {
     let office = Office::new();
     let (agent, _) = agent_after(&office, "generic", &ExitResult::Signal, AgentStatus::Asleep);
 
     assert_eq!(
         office.resume_agent().can_continue_last(agent.id, false),
-        Err(NO_CONTINUE_REASON.to_owned())
+        Err(ContinueRefusal::Reason(NO_CONTINUE_REASON.to_owned()))
     );
 }
 
@@ -598,7 +644,9 @@ fn the_check_names_a_session_that_never_started() {
 
     assert_eq!(
         office.resume_agent().can_continue_last(agent.id, false),
-        Err("the session never started".to_owned())
+        Err(ContinueRefusal::Reason(
+            "the session never started".to_owned()
+        ))
     );
 }
 
@@ -614,7 +662,7 @@ fn the_check_names_another_origin() {
 
     assert_eq!(
         office.resume_agent().can_continue_last(agent.id, false),
-        Err(OTHER_ORIGIN_REASON.to_owned())
+        Err(ContinueRefusal::Reason(OTHER_ORIGIN_REASON.to_owned()))
     );
 }
 
@@ -628,10 +676,13 @@ fn the_check_names_a_session_without_the_cli_session_id() {
         AgentStatus::Asleep,
     );
 
-    let reason = office
+    let ContinueRefusal::Reason(reason) = office
         .resume_agent()
         .can_continue_last(agent.id, false)
-        .expect_err("no id");
+        .expect_err("no id")
+    else {
+        panic!("a reason, not a failed lookup");
+    };
 
     assert!(reason.contains("could not tell which of the CLI's sessions"));
 }
@@ -645,7 +696,9 @@ fn a_running_session_with_an_id_passes_only_for_an_agent_going_to_sleep() {
 
     assert_eq!(
         office.resume_agent().can_continue_last(agent.id, false),
-        Err("the session is still running".to_owned())
+        Err(ContinueRefusal::Reason(
+            "the session is still running".to_owned()
+        ))
     );
     assert_eq!(
         office.resume_agent().can_continue_last(agent.id, true),
@@ -660,7 +713,7 @@ fn a_cli_without_continue_support_is_refused_even_for_an_agent_going_to_sleep() 
 
     assert_eq!(
         office.resume_agent().can_continue_last(agent.id, true),
-        Err(NO_CONTINUE_REASON.to_owned())
+        Err(ContinueRefusal::Reason(NO_CONTINUE_REASON.to_owned()))
     );
 }
 

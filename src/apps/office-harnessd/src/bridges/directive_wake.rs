@@ -142,7 +142,12 @@ impl WakeMarks for StepMarks {
         self.joined_now |= self.mark.person_entry();
     }
 
+    /// A wake that the person joined stays, even with no entry waiting: the
+    /// press asked to wake the agent.
     fn finish(&mut self) {
+        if self.mark.person_joined_directive_wake() {
+            return;
+        }
         if let Some(ticket) = self.ticket.take() {
             ticket.finish(None);
         }
@@ -319,16 +324,19 @@ impl Runner {
         if was_going_to_sleep {
             self.resume.book.set_stage(&ticket, WakeStage::GoingToSleep);
             if !self.wait_out_going_to_sleep(receiver).await {
-                ticket.finish(None);
+                let announce = self.resume.book.person_joined(&ticket);
+                self.end_no_longer_asleep(ticket, announce);
                 return None;
             }
         }
         let status = self.status_of(receiver).await;
         if !status.is_some_and(is_asleep_status) {
-            // A receiver that stayed awake shows no wake: its entries wait
-            // under the delivery conditions.
+            // A receiver that stayed awake shows no wake, unless the person
+            // joined and a view shows "waking": its entries wait under the
+            // delivery conditions.
             let stayed_awake = was_going_to_sleep && status.is_some_and(AgentStatus::is_running);
-            self.end_no_longer_asleep(ticket, !stayed_awake);
+            let announce = !stayed_awake || self.resume.book.person_joined(&ticket);
+            self.end_no_longer_asleep(ticket, announce);
             return None;
         }
         self.resume.book.set_stage(&ticket, WakeStage::Waking);
@@ -432,16 +440,25 @@ impl Runner {
             )
             .await;
         if let Err(refused) = started {
-            self.after_refusal(receiver, refused, continue_only).await;
+            self.after_refusal(receiver, refused, continue_only, &detail)
+                .await;
         }
     }
 
     /// A first start that the office refused (0059/D7 step 5).
-    async fn after_refusal(&self, receiver: AgentId, refused: RefusedWake, continue_only: bool) {
+    async fn after_refusal(
+        &self,
+        receiver: AgentId,
+        refused: RefusedWake,
+        continue_only: bool,
+        detail: &str,
+    ) {
         let is_asleep = self.status_of(receiver).await.is_some_and(is_asleep_status);
         match refused_start(&refused, is_asleep, continue_only) {
             RefusedStart::NoLongerAsleep => self.end_no_longer_asleep(refused.ticket, true),
-            RefusedStart::ContinueRefused => self.after_continue_refused(receiver, refused).await,
+            RefusedStart::ContinueRefused => {
+                self.after_continue_refused(receiver, refused, detail).await;
+            }
             RefusedStart::Stopping | RefusedStart::DidNotStart => {
                 self.resume.end_refused_wake(refused).await;
             }
@@ -452,12 +469,12 @@ impl Runner {
     /// the reason, unless the person joined or a person entry waits: that wake
     /// goes on once as a normal wake by the office, which starts a new session
     /// when nothing can be continued (0059/OD-16, F13).
-    async fn after_continue_refused(&self, receiver: AgentId, refused: RefusedWake) {
+    async fn after_continue_refused(&self, receiver: AgentId, refused: RefusedWake, detail: &str) {
         let RefusedWake { reason, ticket, .. } = refused;
         let settled = self.settle_with_begin(receiver, &reason, &ticket).await;
         let ended = self
             .resume
-            .wake_after_refused_continue(receiver, ticket, reason, settled)
+            .wake_after_refused_continue(receiver, ticket, reason, settled, detail)
             .await;
         if let Err(refused) = ended {
             self.resume.end_refused_wake(refused).await;

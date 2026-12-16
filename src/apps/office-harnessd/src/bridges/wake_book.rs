@@ -87,6 +87,8 @@ pub enum Claim {
     Started(WakeTicket),
     /// A wake of the agent runs or waits; the caller's entry joins it.
     Joined {
+        /// The wake that was joined, for a stage that must not outlive it.
+        ticket: TicketKey,
         cause: WakeCause,
         stage: WakeStage,
         person_joined: bool,
@@ -103,6 +105,13 @@ pub enum Claim {
 pub struct TicketKey {
     agent_id: AgentId,
     generation: u64,
+}
+
+impl TicketKey {
+    #[must_use]
+    pub const fn agent_id(self) -> AgentId {
+        self.agent_id
+    }
 }
 
 impl From<&WakeTicket> for TicketKey {
@@ -263,6 +272,13 @@ impl WakeBook {
         self.locked().get(&agent_id).map(|entry| entry.stage)
     }
 
+    /// The stage of the wake of this ticket, `None` once it ended, also when a
+    /// later wake of the same agent runs.
+    #[must_use]
+    pub fn stage_of(&self, ticket: impl Into<TicketKey>) -> Option<WakeStage> {
+        self.change(ticket.into(), |entry| entry.stage)
+    }
+
     pub fn set_stage(&self, ticket: impl Into<TicketKey>, stage: WakeStage) {
         self.change(ticket.into(), |entry| entry.stage = stage);
     }
@@ -279,6 +295,17 @@ impl WakeBook {
     pub fn is_wake_on_directive(&self, ticket: impl Into<TicketKey>) -> bool {
         self.change(ticket.into(), |entry| entry.is_wake_on_directive())
             .unwrap_or(false)
+    }
+
+    /// Whether the person joined a wake that a directive or a report began.
+    /// A wake that began as the person's has no entry to wait for, so it is
+    /// not this.
+    #[must_use]
+    pub fn person_joined_directive_wake(&self, ticket: impl Into<TicketKey>) -> bool {
+        self.change(ticket.into(), |entry| {
+            entry.person_joined && entry.cause.is_directive_or_report()
+        })
+        .unwrap_or(false)
     }
 
     /// Writes an error line for a failure of a wake step that has no other
@@ -311,6 +338,7 @@ impl WakeBook {
             entry.person_joined = true;
         }
         Look::Done(Claim::Joined {
+            ticket: entry.key,
             cause: entry.cause.clone(),
             stage: entry.stage,
             person_joined: entry.person_joined,
@@ -448,6 +476,13 @@ impl SettleMark {
             SettleKind::BeginSettle => self.book.begin_settle(self.key),
             SettleKind::MarkSettling => self.book.mark_settling(self.key),
         }
+    }
+
+    /// Whether the person joined this wake, which then has work to do with
+    /// no entry waiting.
+    #[must_use]
+    pub fn person_joined_directive_wake(&self) -> bool {
+        self.book.person_joined_directive_wake(self.key)
     }
 
     /// A person entry waits: the wake becomes the person's. True when this

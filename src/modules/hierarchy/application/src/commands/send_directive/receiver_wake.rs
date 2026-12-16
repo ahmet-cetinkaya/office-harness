@@ -98,7 +98,7 @@ impl SendDirectiveHandler {
     ) -> SweepEnd {
         let reason = hold.unwrap_or_else(|| NO_ENTRY_WAITS.to_owned());
         for entry in &settled.removed {
-            self.withdrawn(entry, &reason);
+            self.withdrawn_with(entry, &reason, ScheduledOutcome::WakeFailed(reason.clone()));
         }
         SweepEnd::Settled {
             reason,

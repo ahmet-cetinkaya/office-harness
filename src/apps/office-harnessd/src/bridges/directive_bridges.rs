@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use agent_application::commands::resume_agent::ResumeAgentHandler;
+use agent_application::commands::resume_agent::{ContinueRefusal, ResumeAgentHandler};
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::{AgentStore, Clock};
@@ -102,12 +102,21 @@ const MISSING_AGENT_STATUS_WORD: &str = "stopped";
 /// check at sending (0059/FR-001). The agent module answers it.
 pub trait ContinueCheck: Send + Sync {
     /// # Errors
-    /// The reason why the session cannot be continued, as text to show.
-    fn can_continue_last(&self, agent_id: AgentId, going_to_sleep: bool) -> Result<(), String>;
+    /// The reason why the session cannot be continued, as text to show, or
+    /// the failed lookup.
+    fn can_continue_last(
+        &self,
+        agent_id: AgentId,
+        going_to_sleep: bool,
+    ) -> Result<(), ContinueRefusal>;
 }
 
 impl ContinueCheck for ResumeAgentHandler {
-    fn can_continue_last(&self, agent_id: AgentId, going_to_sleep: bool) -> Result<(), String> {
+    fn can_continue_last(
+        &self,
+        agent_id: AgentId,
+        going_to_sleep: bool,
+    ) -> Result<(), ContinueRefusal> {
         Self::can_continue_last(self, agent_id, going_to_sleep)
     }
 }
@@ -219,7 +228,9 @@ impl DirectiveTarget for DirectiveTargetBridge {
         let status = self.stored_status(agent_id)?;
         let is_asleep = status == Some(AgentStatus::Asleep);
         let is_running = status.is_some_and(AgentStatus::is_running);
-        let going_to_sleep = is_running && self.sleeping.contains(agent_id);
+        // The sleep stores `asleep` before it ends the session, so a mark
+        // that is still set covers that last moment too.
+        let going_to_sleep = (is_running || is_asleep) && self.sleeping.contains(agent_id);
         if is_running && !going_to_sleep {
             return Ok(Receiving::Runs);
         }
@@ -230,12 +241,11 @@ impl DirectiveTarget for DirectiveTargetBridge {
         else {
             return Ok(Receiving::NotRunning);
         };
-        Ok(
-            match continuation.can_continue_last(agent_id, going_to_sleep) {
-                Ok(()) => Receiving::Wakes { going_to_sleep },
-                Err(reason) => Receiving::CannotContinue { reason },
-            },
-        )
+        match continuation.can_continue_last(agent_id, going_to_sleep) {
+            Ok(()) => Ok(Receiving::Wakes { going_to_sleep }),
+            Err(ContinueRefusal::Reason(reason)) => Ok(Receiving::CannotContinue { reason }),
+            Err(ContinueRefusal::Unreadable(error)) => Err(error),
+        }
     }
 
     fn is_asleep(&self, agent_id: AgentId) -> bool {

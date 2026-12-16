@@ -257,6 +257,7 @@ impl WakeParts for HostWakeParts {
         match claim {
             Claim::Started(ticket) => self.start(agent_id, ticket).await,
             Claim::Joined {
+                ticket,
                 joined_now,
                 cause,
                 stage,
@@ -264,7 +265,7 @@ impl WakeParts for HostWakeParts {
                 ..
             } => {
                 if joined_now {
-                    self.resume.record_join(agent_id, cause, stage).await;
+                    self.resume.record_join(ticket, cause, stage).await;
                 }
                 Some(Self::join(ended))
             }

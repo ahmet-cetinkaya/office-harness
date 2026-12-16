@@ -124,12 +124,13 @@ impl ResumeGateway {
         match claim {
             Claim::Started(ticket) => self.start_wake(agent_id, ticket).await,
             Claim::Joined {
+                ticket,
                 joined_now: true,
                 cause,
                 stage,
                 ..
             } => {
-                self.context.record_join(agent_id, cause, stage).await;
+                self.context.record_join(ticket, cause, stage).await;
                 Ok(json!({ "joined": true }))
             }
             Claim::Joined { stage, .. } => Err((ErrorCode::Conflict, second_press_reason(stage))),

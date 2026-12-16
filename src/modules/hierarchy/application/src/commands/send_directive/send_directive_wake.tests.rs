@@ -338,7 +338,7 @@ fn a_receiver_whose_session_cannot_be_continued_refuses_and_records_the_refusal(
         .handle(family.lead, family.member, "please deploy");
     let scheduled = harness
         .handler
-        .queue_scheduled(&scheduled_for(&family), true);
+        .queue_scheduled(&scheduled_for(&family), false);
 
     let refusal = || {
         HierarchyApplicationError::Invalid(HierarchyError::AsleepCannotContinue {
@@ -355,6 +355,31 @@ fn a_receiver_whose_session_cannot_be_continued_refuses_and_records_the_refusal(
         )]
     );
     assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(wakes.calls(), Vec::new());
+}
+
+#[test]
+fn a_scheduled_run_that_joined_the_wake_of_a_receiver_that_cannot_continue_goes_into_its_queue() {
+    let family = family();
+    let (harness, wakes) = sleeping_harness(&family);
+    set_receiving(
+        &harness,
+        Receiving::CannotContinue {
+            reason: CONTINUE_REASON.to_owned(),
+        },
+    );
+
+    let queued = harness
+        .handler
+        .queue_scheduled(&scheduled_for(&family), true);
+
+    assert_eq!(
+        queued,
+        Ok(ScheduledQueue::Outcome(DirectiveOutcome::WaitingForWake {
+            position: 1
+        }))
+    );
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
     assert_eq!(wakes.calls(), Vec::new());
 }
 

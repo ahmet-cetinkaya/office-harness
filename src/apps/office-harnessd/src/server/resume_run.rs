@@ -24,8 +24,8 @@ use super::event_hub::EventHub;
 use super::resume_guard::{GuardedResume, ResumeGuard};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    ScheduleLabels, SettleKind, SettleMark, SettleScope, WakeBook, WakeCause, WakeRecorder,
-    WakeSettler, WakeStage, WakeTicket,
+    ScheduleLabels, SettleKind, SettleMark, SettleScope, TicketKey, WakeBook, WakeCause,
+    WakeRecorder, WakeSettler, WakeStage, WakeTicket,
 };
 
 const RESUME_REQUEST: &str = "agent.resume";
@@ -520,17 +520,19 @@ impl ResumeContext {
         ticket: WakeTicket,
         reason: String,
         settled: bool,
+        detail: &str,
     ) -> Result<ResumeResult, RefusedWake> {
-        wake_after_refused_continue_on(self, agent_id, ticket, reason, settled).await
+        wake_after_refused_continue_on(self, agent_id, ticket, reason, settled, detail).await
     }
 
     /// The person's press or answer made the wake on directive of `agent_id`
     /// the person's: records the join and shows the stage the wake is in, so
     /// the view needs no press of its own to follow it (0059/OD-8, contracts
     /// 4.4).
-    pub async fn record_join(&self, agent_id: AgentId, cause: WakeCause, stage: WakeStage) {
+    pub async fn record_join(&self, ticket: TicketKey, cause: WakeCause, stage: WakeStage) {
+        let agent_id = ticket.agent_id();
         // Before the slow write, so the final result cannot come first.
-        publish_join_stage(self, agent_id, stage);
+        publish_join_stage(self, ticket, stage);
         let recorder = self.recorder.clone();
         if let Err(error) = spawn_blocking(move || recorder.record_join(agent_id, &cause)).await {
             self.book
@@ -808,6 +810,7 @@ async fn wake_after_refused_continue_on<S: WatchSteps>(
     ticket: WakeTicket,
     reason: String,
     settled: bool,
+    detail: &str,
 ) -> Result<ResumeResult, RefusedWake> {
     // A settle step that failed says false as well: only the book knows that
     // the person joined, and a wake nobody joined starts no new session.
@@ -822,7 +825,7 @@ async fn wake_after_refused_continue_on<S: WatchSteps>(
         Flow::Wake,
         agent_id,
         Actor::Office,
-        Map::new(),
+        Map::from_iter([("detail".to_owned(), json!(detail))]),
         ticket,
     )
     .await?;
@@ -891,8 +894,20 @@ async fn end_refused<S: WatchSteps>(steps: &S, refused: RefusedWake) -> WakeRefu
     };
     let agent_id = ticket.agent_id();
     let is_asleep = steps.stored_status(agent_id).await.as_deref() == Some(STATUS_ASLEEP);
-    if refusal.is_server_stopping || !is_asleep {
+    if refusal.is_server_stopping {
         ticket.finish(None);
+        return refusal;
+    }
+    if !is_asleep {
+        // A person who joined sees "waking": that view needs an end.
+        let final_result = steps
+            .book()
+            .person_joined_directive_wake(&ticket)
+            .then_some(ResumeResult::NoLongerAsleep);
+        if let Some(result) = &final_result {
+            steps.publish(Flow::DirectiveWake, agent_id, result);
+        }
+        ticket.finish(final_result);
         return refusal;
     }
     let on_directive = ticket.cause().is_directive_or_report();
@@ -1104,9 +1119,10 @@ struct WatchEnd {
 /// before the person joins it.
 /// Shows the stage a person joined, unless the wake has ended since: the
 /// final result is already out, and a stage after it would stay on screen.
-fn publish_join_stage<S: WatchSteps>(steps: &S, agent_id: AgentId, stage: WakeStage) {
-    if steps.book().stage(agent_id).is_some() {
-        steps.publish(Flow::DirectiveWake, agent_id, &stage_result(stage));
+fn publish_join_stage<S: WatchSteps>(steps: &S, ticket: TicketKey, stage: WakeStage) {
+    // By ticket: a later wake of the same agent must not show this stage.
+    if steps.book().stage_of(ticket).is_some() {
+        steps.publish(Flow::DirectiveWake, ticket.agent_id(), &stage_result(stage));
     }
 }
 

@@ -3,6 +3,7 @@
 use kernel::{AgentId, ScheduleId};
 
 use super::*;
+use crate::bridges::WakeBook;
 
 fn sender(is_report: bool) -> WakeActor {
     WakeActor::Sender {
@@ -167,4 +168,61 @@ mod refused_starts {
             );
         }
     }
+}
+
+async fn step_marks_of(cause: WakeCause, person_joins: bool) -> (WakeBook, StepMarks) {
+    let folder = tempfile::tempdir().expect("folder");
+    let config = crate::config::Config {
+        data_folder: folder.path().join("office"),
+    };
+    let log = crate::bootstrap::open_log(&config).expect("log");
+    let book = WakeBook::new(log, Arc::new(std::sync::atomic::AtomicBool::new(false)));
+    let agent_id = AgentId::from_u128(3);
+    let Claim::Started(ticket) = book.claim(agent_id, cause).await else {
+        panic!("the first claim starts the wake");
+    };
+    if person_joins {
+        book.claim_for_person(agent_id, WakeCause::Person).await;
+    }
+    (book, StepMarks::owning(ticket, SettleKind::BeginSettle))
+}
+
+fn directive_cause() -> WakeCause {
+    WakeCause::Directive {
+        sender: AgentId::from_u128(1),
+        sender_name: "Lead".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_wake_on_directive_with_no_entry_left_finishes() {
+    let (_book, mut marks) = step_marks_of(directive_cause(), false).await;
+
+    marks.finish();
+
+    assert!(marks.into_ticket().is_none(), "the wake ended");
+}
+
+#[tokio::test]
+async fn a_wake_on_directive_that_the_person_joined_is_kept_when_no_entry_is_left() {
+    let (_book, mut marks) = step_marks_of(directive_cause(), true).await;
+
+    marks.finish();
+
+    assert!(
+        marks.into_ticket().is_some(),
+        "the press asked for this wake, so it goes on"
+    );
+}
+
+#[tokio::test]
+async fn a_wake_that_began_as_the_persons_finishes_when_no_entry_is_left() {
+    let (_book, mut marks) = step_marks_of(WakeCause::Person, false).await;
+
+    marks.finish();
+
+    assert!(
+        marks.into_ticket().is_none(),
+        "an answer wake with no answer ends"
+    );
 }
