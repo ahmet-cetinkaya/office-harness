@@ -278,15 +278,18 @@ async fn the_first_report_that_is_not_blocked_releases_the_prompt() {
     pi.office.serving.stop().await;
 }
 
+/// The hold that a dropped report opens ends once the screen shows no
+/// question, so a lost report does not keep the prompt back for good.
 #[tokio::test]
-async fn a_blocked_report_that_the_rate_limit_drops_still_holds_the_prompt() {
+async fn a_report_that_the_rate_limit_drops_holds_the_prompt_until_the_screen_is_clear() {
     let mut states = vec!["working"; 55];
     states.push("blocked:kind=permission");
     let mut pi = PiOffice::open(|script, _| script.reporting_at_start(&states)).await;
     pi.start_agent(true, Some(PROMPT)).await;
 
-    pi.assert_nothing_typed_for(NOTHING_MORE_WAIT + Duration::from_millis(QUIET_PERIOD_MS))
-        .await;
+    let typed = pi.wait_for_prompt().await;
+
+    assert!(!typed.contains('\r'), "the prompt was submitted: {typed:?}");
     pi.office.serving.stop().await;
 }
 
