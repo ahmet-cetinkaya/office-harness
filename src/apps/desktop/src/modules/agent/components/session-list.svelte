@@ -5,6 +5,7 @@
   import type { Session } from "../models/agent";
   import {
     CANNOT_BE_REOPENED,
+    cannotContinueText,
     offersContinue,
     sessionAccessibleName,
     sessionLabel,
@@ -22,8 +23,6 @@
   }
 
   let { sessions, isBusy, oncontinue, readOnlyNote }: Props = $props();
-
-  const NO_REASON = "The CLI cannot continue this session.";
 
   let list = $state<HTMLUListElement | null>(null);
   let continuedKey: string | null = null;
@@ -96,7 +95,7 @@
             </Button>
           {:else if oncontinue !== undefined && !states.includes(CANNOT_BE_REOPENED)}
             <span class="text-mut">
-              Cannot continue: {session.reason ?? NO_REASON}
+              {cannotContinueText(session)}
             </span>
           {/if}
         </li>

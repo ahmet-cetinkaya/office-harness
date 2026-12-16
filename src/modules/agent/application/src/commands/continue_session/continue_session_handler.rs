@@ -6,29 +6,31 @@ use agent_domain::entities::{Agent, Session, TaskSession};
 use agent_domain::value_objects::{SessionId, TaskSource, TaskText};
 
 use crate::common::action_journal::ActionJournal;
-use crate::common::command_line::split_command;
-use crate::common::continuation::{adapter_of, continuation_of};
+use crate::common::continuation::{adapter_of, continuation_of, unchecked_session_note};
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
-    AgentStore, CliAdapters, Presence, PresenceQuery, SessionPresence, SessionStore, TaskStore,
+    AgentStore, CliAdapter, CliAdapters, Presence, SessionStore, TaskStore,
 };
 use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
 use crate::common::session_ender::SessionEnder;
-use crate::common::session_launcher::{LaunchKind, PreparedStart, SessionLauncher, StartOutcome};
+use crate::common::session_launcher::{
+    LaunchKind, PreparedStart, SessionLauncher, StartOutcome, cannot_continue,
+};
 
 /// Starts the CLI so that it continues a previous session
 /// (`session.continue`, FR-025). The new session records which one it
 /// continued. A running session of the agent ends first. A run that holds a
 /// task session is checked in the CLI first, and after the continue the
-/// agent's task text is the task session's last text (0052 D10, US2).
+/// agent's task text is the task session's last text (0052 D10, US2). A CLI
+/// that checks its stored sessions (`pi`) is asked first for any session
+/// (0053 D5).
 #[derive(Clone)]
 pub struct ContinueSessionHandler {
     agents: Arc<dyn AgentStore>,
     sessions: Arc<dyn SessionStore>,
     adapters: Arc<dyn CliAdapters>,
     tasks: Arc<dyn TaskStore>,
-    presence: Arc<dyn SessionPresence>,
     ender: SessionEnder,
     launcher: SessionLauncher,
     journal: ActionJournal,
@@ -36,16 +38,11 @@ pub struct ContinueSessionHandler {
 
 impl ContinueSessionHandler {
     #[must_use]
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "one store or service per port, wired once at startup"
-    )]
     pub fn new(
         agents: Arc<dyn AgentStore>,
         sessions: Arc<dyn SessionStore>,
         adapters: Arc<dyn CliAdapters>,
         tasks: Arc<dyn TaskStore>,
-        presence: Arc<dyn SessionPresence>,
         ender: SessionEnder,
         launcher: SessionLauncher,
         journal: ActionJournal,
@@ -55,7 +52,6 @@ impl ContinueSessionHandler {
             sessions,
             adapters,
             tasks,
-            presence,
             ender,
             launcher,
             journal,
@@ -90,10 +86,17 @@ impl ContinueSessionHandler {
             cli_session_id,
         };
         let prepared = self.launcher.prepare_replacing(&agent, &kind)?;
-        let mut task_session = self.task_session_of(session)?;
-        if let Some(task_session) = task_session.as_mut() {
-            self.require_in_cli(&agent, &prepared, cli_session_id, task_session)?;
+        if let Some(reason) = prepared.cannot_continue_reason() {
+            return Err(cannot_continue(reason));
         }
+        let mut task_session = self.task_session_of(session)?;
+        let prepared = self.gate_on_presence(
+            &agent,
+            &*adapter,
+            prepared,
+            cli_session_id,
+            task_session.as_mut(),
+        )?;
         if agent.status.is_running() {
             self.ender.stop_for_restart(&mut agent)?;
         }
@@ -111,28 +114,45 @@ impl ContinueSessionHandler {
         Ok(self.tasks.find_task_session(task_session_id)?)
     }
 
-    /// The CLI must still have the task session (0052 D10): a missing one
-    /// starts no run, is listed as "cannot be reopened", and the person's
-    /// record says why.
+    /// The CLI must still have the session when it is a task session (0052
+    /// D10) or when the CLI checks its sessions (0053 D5). A missing session
+    /// starts no run; a task session is listed as "cannot be reopened", and
+    /// the person's record says why. A session that the check could not
+    /// judge goes on with a note, unless it is a task session.
+    fn gate_on_presence(
+        &self,
+        agent: &Agent,
+        adapter: &dyn CliAdapter,
+        prepared: PreparedStart,
+        cli_session_id: &str,
+        task_session: Option<&mut TaskSession>,
+    ) -> Result<PreparedStart, ApplicationError> {
+        if task_session.is_none() && !adapter.checks_presence_before_continue() {
+            return Ok(prepared);
+        }
+        let presence = self
+            .launcher
+            .presence_of(agent, &prepared, cli_session_id)?;
+        if let Some(task_session) = task_session {
+            self.require_in_cli(agent, &presence, task_session)?;
+            return Ok(prepared);
+        }
+        match presence {
+            Presence::Present => Ok(prepared),
+            Presence::Missing(reason) => Err(cannot_continue(&reason)),
+            Presence::Unchecked(reason) => {
+                Ok(prepared.with_note(unchecked_session_note(&agent.command, &reason)))
+            }
+        }
+    }
+
     fn require_in_cli(
         &self,
         agent: &Agent,
-        prepared: &PreparedStart,
-        cli_session_id: &str,
+        presence: &Presence,
         task_session: &mut TaskSession,
     ) -> Result<(), ApplicationError> {
-        let Some(place) = prepared.launch_place() else {
-            return Ok(());
-        };
-        let (_, fixed_arguments) = split_command(&agent.command)?;
-        let presence = self.presence.check(&PresenceQuery {
-            program: place.program,
-            fixed_arguments: &fixed_arguments,
-            cli_session_id,
-            working_folder: place.working_folder,
-            environment: place.environment,
-        });
-        let Presence::Missing(reason) = presence else {
+        let Some(reason) = presence.reason_to_refuse() else {
             return Ok(());
         };
         *task_session = self
@@ -145,7 +165,7 @@ impl ContinueSessionHandler {
         self.journal.record_detailed(
             agent.id,
             AgentAction::TaskSessionReopened,
-            Some(&reason),
+            Some(reason),
             Some(&detail),
         )?;
         Err(ApplicationError::Refused(format!(

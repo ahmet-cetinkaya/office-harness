@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::sync::{Arc, PoisonError};
+use std::time::Instant;
 
 use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
 use agent_domain::enums::StatusEvent;
 use agent_presentation::agent_status_event;
 use kernel::AgentId;
 use terminal_application::common::interfaces::TerminalRuntime;
+use terminal_application::common::models::RunId;
+use terminal_domain::events::ProgramState;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use super::agent_status_bridge::StatusOrder;
-use super::hook_sessions::HookSessions;
+use super::hook_sessions::{HookSessions, ReportOutcome};
 use super::notification_bridge::NotificationBridge;
 use super::task_session_names::TaskNameChecks;
 use super::wait_tracker::WaitTracker;
@@ -36,7 +39,7 @@ impl HookReportSink for HookWorkQueue {
     }
 }
 
-/// Turns the reports of `claude` sessions into status changes with the same
+/// Turns the reports of `claude` and `pi` sessions into status changes with the same
 /// status machine and the same `agent.status` frames as the terminal
 /// events (0024 D7), and tells every client.
 #[derive(Clone)]
@@ -52,6 +55,30 @@ pub struct HookStatusBridge {
     /// Compares the session title of a task submit with its name (0052
     /// D11).
     pub name_checks: TaskNameChecks,
+}
+
+/// Applies what a CLI wrote into its terminal output as reports of its
+/// session. The caller holds the status order.
+pub trait ProgramStatusFollower: Send + Sync {
+    /// The agent's current run `run` reported `state`, read at `at`.
+    fn report(&self, agent_id: AgentId, run: RunId, state: ProgramState, at: Instant);
+    /// The rate limit of the terminal dropped a `blocked` report of `run`.
+    fn report_dropped(&self, agent_id: AgentId, run: RunId, at: Instant);
+}
+
+impl ProgramStatusFollower for HookStatusBridge {
+    fn report(&self, agent_id: AgentId, run: RunId, state: ProgramState, at: Instant) {
+        if self.runtime.current_run(agent_id) == Some(run) {
+            let outcome = self.hooks.apply_program_status(agent_id, run, state, at);
+            self.apply_outcome(agent_id, outcome);
+        }
+    }
+
+    fn report_dropped(&self, agent_id: AgentId, run: RunId, at: Instant) {
+        if self.runtime.current_run(agent_id) == Some(run) {
+            self.hooks.open_question_hold(agent_id, run, at);
+        }
+    }
 }
 
 impl HookStatusBridge {
@@ -100,14 +127,20 @@ impl HookStatusBridge {
         let Some(run) = self.runtime.current_run(report.agent_id) else {
             return;
         };
-        let Some(outcome) = self.hooks.apply_report(report, run) else {
+        let outcome = self.hooks.apply_report(report, run);
+        self.apply_outcome(report.agent_id, outcome);
+    }
+
+    /// Moves the status by what a report asked of the status machine.
+    fn apply_outcome(&self, agent_id: AgentId, outcome: Option<ReportOutcome>) {
+        let Some(outcome) = outcome else {
             return;
         };
-        let changed = self.change(report.agent_id, outcome.status_event, outcome.detail);
+        let changed = self.change(agent_id, outcome.status_event, outcome.detail);
         // The status already showed `waiting for input`, so no frame will
         // tell the notification bridge of the ask.
         if outcome.ask_opened && !changed {
-            self.notifications.record_permission_ask(report.agent_id);
+            self.notifications.record_permission_ask(agent_id);
         }
     }
 

@@ -8,6 +8,7 @@ import {
   listStatusText,
   locksDefinition,
   readHook,
+  sessionNoteText,
   statusSourceText,
   OBJECTIVE_MAX_CHARACTERS,
   OBJECTIVE_ONE_LINE_TEXT,
@@ -67,6 +68,7 @@ const EXACT: AgentHook = {
   reason: null,
   ask_open: false,
   compacting: false,
+  note: null,
 };
 
 function agentWith(hook: unknown): Agent {
@@ -89,6 +91,18 @@ describe("readHook", () => {
     expect(readHook(EXACT)).toEqual(EXACT);
     expect(readHook(undefined)).toBeNull();
     expect(readHook({ source: "bogus" })).toBeNull();
+  });
+});
+
+describe("sessionNoteText (0053 D12)", () => {
+  test("a note reads from the hook and shows for an exact session too", () => {
+    const note =
+      "the command chooses its own pi session, so the office cannot continue it";
+    expect(readHook({ ...EXACT, note })?.note).toBe(note);
+    expect(sessionNoteText(agentWith({ ...EXACT, note }))).toBe(note);
+    expect(sessionNoteText(agentWith(EXACT))).toBeNull();
+    expect(sessionNoteText(agentWith(null))).toBeNull();
+    expect(readHook({ ...EXACT, note: 5 })?.note).toBeNull();
   });
 });
 

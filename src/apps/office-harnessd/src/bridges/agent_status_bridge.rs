@@ -2,6 +2,7 @@
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use access_application::common::interfaces::AgentCallStore;
 use agent_application::commands::change_agent_status::ChangeAgentStatusHandler;
@@ -18,6 +19,7 @@ use terminal_domain::events::TerminalEvent;
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use super::hook_sessions::{HookSessions, TerminalVerdict};
+use super::hook_status_bridge::ProgramStatusFollower;
 use super::sign_in_watch::SignInEnds;
 use super::status_hook_files::StatusHookFiles;
 use super::terminal_events::AgentTerminalEvent;
@@ -57,12 +59,15 @@ pub struct AgentStatusBridge {
     pub journal: ActionJournal,
     /// Told when a session ends, which is a wait end (0022 D2).
     pub waits: WaitTracker,
-    /// The state that the reports of `claude` sessions keep (0024). In an
+    /// The state that the reports of `claude` and `pi` sessions keep (0024). In an
     /// exact session output and the quiet period do not decide the status.
     pub hooks: HookSessions,
     /// Deletes the office settings file and revokes the secret of a session
     /// that ended (0024/FR-010).
     pub hook_files: StatusHookFiles,
+    /// Applies the program status reports of the terminal events as reports
+    /// of the session, under the status order of this bridge (0053).
+    pub program_status: Arc<dyn ProgramStatusFollower>,
 }
 
 impl AgentStatusBridge {
@@ -76,10 +81,15 @@ impl AgentStatusBridge {
                         // The store write blocks, so it leaves the async threads.
                         let _ = tokio::task::spawn_blocking(move || bridge.apply(item)).await;
                     }
-                    Err(RecvError::Lagged(missed)) => self.log.error(&format!(
-                        "the status bridge missed {missed} terminal events; \
-                         agent statuses may be stale until the next event"
-                    )),
+                    Err(RecvError::Lagged(missed)) => {
+                        self.log.error(&format!(
+                            "the status bridge missed {missed} terminal events; \
+                             agent statuses may be stale until the next event"
+                        ));
+                        // A missed event may be a `blocked` report.
+                        self.hooks
+                            .open_question_holds_of_program_status_runs(Instant::now());
+                    }
                     Err(RecvError::Closed) => break,
                 }
             }
@@ -99,6 +109,9 @@ impl AgentStatusBridge {
                 "the output file of agent {} cannot be written",
                 item.agent_id
             ));
+            return;
+        }
+        if self.pass_program_status(&item) {
             return;
         }
         if self.hooks.judge_terminal_event(item.agent_id, item.event) == TerminalVerdict::Drop {
@@ -144,6 +157,24 @@ impl AgentStatusBridge {
 }
 
 impl AgentStatusBridge {
+    /// Applies a program status event as a report of the session. True when
+    /// the event was one. The caller holds the status order, so a report is
+    /// judged against the same quiet period and run as the other events.
+    fn pass_program_status(&self, item: &AgentTerminalEvent) -> bool {
+        match item.event {
+            TerminalEvent::ProgramStatus { state, at } => {
+                self.program_status
+                    .report(item.agent_id, item.run, state, at);
+            }
+            TerminalEvent::ProgramStatusDropped { at } => {
+                self.program_status
+                    .report_dropped(item.agent_id, item.run, at);
+            }
+            _ => return false,
+        }
+        true
+    }
+
     /// Closes the session that the child's exit ends. A stop that already
     /// closed it leaves nothing to do.
     fn end_session(&self, agent_id: kernel::AgentId, result: &ExitResult) {
@@ -179,8 +210,12 @@ pub(super) fn status_event(event: TerminalEvent) -> Option<(StatusEvent, Option<
         // The child keeps running; the bridge raises the alert instead. The
         // bell is not a status change either: the notification bridge (0003
         // T3) subscribes to the same source and turns it into the
-        // notification.
-        TerminalEvent::OutputStorageFailed | TerminalEvent::Bell => None,
+        // notification. The program status channel reaches the hook status
+        // bridge, not this machine (0053/D7).
+        TerminalEvent::OutputStorageFailed
+        | TerminalEvent::Bell
+        | TerminalEvent::ProgramStatus { .. }
+        | TerminalEvent::ProgramStatusDropped { .. } => None,
     }
 }
 

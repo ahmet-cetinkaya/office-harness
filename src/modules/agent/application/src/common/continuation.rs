@@ -129,6 +129,31 @@ fn continuation_after_end<'a>(
     })
 }
 
+/// The name of the CLI that a command starts, for the notes of 0053 D12.
+fn cli_name(command: &AgentCommand) -> String {
+    command_program_stem(command).unwrap_or_else(|| "the CLI".to_owned())
+}
+
+/// The note of a continue that went on though the office could not check
+/// that the CLI still stores the session (0053 D12 N5).
+#[must_use]
+pub fn unchecked_session_note(command: &AgentCommand, reason: &str) -> String {
+    format!(
+        "the office could not check that {} still stores this session: {reason}",
+        cli_name(command)
+    )
+}
+
+/// The note of a new session that took the place of a continue, because the
+/// CLI no longer stores the earlier session (0053 D12 N4).
+#[must_use]
+pub fn replaced_session_note(command: &AgentCommand) -> String {
+    format!(
+        "{} no longer stores the earlier session, so a new session started",
+        cli_name(command)
+    )
+}
+
 /// The view of a session that a start just made: it runs, or it never
 /// started, so it cannot be continued yet.
 #[must_use]

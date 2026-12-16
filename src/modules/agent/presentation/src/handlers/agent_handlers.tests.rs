@@ -326,6 +326,10 @@ impl SessionStore for FakeSessions {
         never_called()
     }
 
+    fn cli_session_id_exists(&self, _cli_session_id: &str) -> Result<bool, PortError> {
+        never_called()
+    }
+
     fn set_task_session_id(
         &self,
         _id: SessionId,
@@ -517,6 +521,10 @@ impl CliAdapters for FakeAdapters {
     fn for_program(&self, _program: &str) -> Arc<dyn CliAdapter> {
         never_called()
     }
+
+    fn general(&self) -> Arc<dyn CliAdapter> {
+        never_called()
+    }
 }
 
 #[derive(Default)]
@@ -703,6 +711,7 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
             status_commands: Arc::new(NoStatusCommands),
             sign_in_timeout: agent_application::common::sign_in_check::SIGN_IN_TIMEOUT,
             session_keys: Arc::new(NoSessionKeys),
+            presence: Arc::new(EverySessionPresent),
         },
     )
 }
@@ -718,7 +727,6 @@ fn continue_handler(
         Arc::clone(&stores.sessions),
         Arc::clone(&stores.adapters),
         Arc::clone(&stores.tasks),
-        Arc::new(EverySessionPresent),
         ender,
         launcher,
         journal,

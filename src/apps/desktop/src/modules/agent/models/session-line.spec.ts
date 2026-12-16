@@ -5,6 +5,7 @@ import { formatTimestamp } from "$shared/utils";
 import type { Session } from "./agent";
 import {
   CANNOT_BE_REOPENED,
+  cannotContinueText,
   NAME_NOT_IN_CLI,
   offersContinue,
   sessionAccessibleName,
@@ -116,5 +117,21 @@ describe("offersContinue", () => {
     expect(offersContinue(taskSession())).toBe(true);
     expect(offersContinue(taskSession({ can_continue: false }))).toBe(false);
     expect(offersContinue(run())).toBe(true);
+  });
+});
+
+describe("cannotContinueText", () => {
+  test("a refused pick shows the reason as text", () => {
+    expect(
+      cannotContinueText(
+        run({ can_continue: false, reason: "pi no longer stores it" }),
+      ),
+    ).toBe("Cannot continue: pi no longer stores it");
+  });
+
+  test("a refusal with no reason shows the default words", () => {
+    expect(cannotContinueText(run({ can_continue: false }))).toBe(
+      "Cannot continue: The CLI cannot continue this session.",
+    );
   });
 });

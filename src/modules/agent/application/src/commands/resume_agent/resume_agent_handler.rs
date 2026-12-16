@@ -8,12 +8,15 @@ use agent_domain::value_objects::{ExitResult, SessionId};
 use kernel::AgentId;
 
 use crate::common::action_journal::ActionJournal;
-use crate::common::continuation::{adapter_of, continuation_of, continuation_of_going_to_sleep};
+use crate::common::continuation::{
+    adapter_of, continuation_of, continuation_of_going_to_sleep, replaced_session_note,
+    unchecked_session_note,
+};
 use crate::common::errors::ApplicationError;
-use crate::common::interfaces::{AgentStore, CliAdapters, SessionStore};
+use crate::common::interfaces::{AgentStore, CliAdapters, Presence, SessionStore};
 use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
-use crate::common::session_launcher::{LaunchKind, SessionLauncher, StartOutcome};
+use crate::common::session_launcher::{LaunchKind, PreparedStart, SessionLauncher, StartOutcome};
 
 const NO_EARLIER_SESSION: &str = "the agent has no earlier session";
 const NOT_CONTINUED_SEPARATOR: &str = "; not continued: ";
@@ -29,6 +32,25 @@ pub struct ResumeOutcome {
     pub continued: bool,
     /// Why a new session started instead of a continue.
     pub reason: Option<String>,
+}
+
+/// Why a continue gives way to a new session: `reason` is why, and `note`
+/// goes to the new session that takes its place.
+struct Replacement {
+    reason: String,
+    note: Option<String>,
+}
+
+/// What a continue of the last session came to.
+enum Continued {
+    Started(Box<StartOutcome>),
+    Replaced(Replacement),
+}
+
+/// What the checks before a continue decided.
+enum Gated {
+    Go(PreparedStart),
+    Replaced(Replacement),
 }
 
 /// Which request a continue or new session answers. It only picks the action
@@ -149,21 +171,33 @@ impl ResumeAgentHandler {
                     from: &from,
                     cli_session_id: &cli_session_id,
                 };
-                let start =
-                    self.launch_and_record(agent_id, &kind, AgentAction::Wake, Some(detail))?;
-                Ok(ResumeOutcome {
-                    start,
-                    continued: true,
-                    reason: None,
-                })
+                match self.continue_and_record(agent_id, &kind, AgentAction::Wake, Some(detail))? {
+                    Continued::Started(start) => Ok(ResumeOutcome {
+                        start: *start,
+                        continued: true,
+                        reason: None,
+                    }),
+                    Continued::Replaced(Replacement { reason, .. }) => {
+                        self.refuse_wake(agent_id, detail, reason)
+                    }
+                }
             }
-            Err(reason) => {
-                let refused = format!("{detail}{NOT_CONTINUED_SEPARATOR}{reason}");
-                self.journal
-                    .record_detailed(agent_id, AgentAction::Wake, None, Some(&refused))?;
-                Err(ApplicationError::Conflict(reason))
-            }
+            Err(reason) => self.refuse_wake(agent_id, detail, reason),
         }
+    }
+
+    /// Writes the one record of a continue-only wake that could not continue,
+    /// with why, and refuses.
+    fn refuse_wake(
+        &self,
+        agent_id: AgentId,
+        detail: &str,
+        reason: String,
+    ) -> Result<ResumeOutcome, ApplicationError> {
+        let refused = format!("{detail}{NOT_CONTINUED_SEPARATOR}{reason}");
+        self.journal
+            .record_detailed(agent_id, AgentAction::Wake, None, Some(&refused))?;
+        Err(ApplicationError::Conflict(reason))
     }
 
     /// Whether the agent's last session can be continued, for the check at
@@ -212,15 +246,18 @@ impl ResumeAgentHandler {
                     from: &from,
                     cli_session_id: &cli_session_id,
                 };
-                let start =
-                    self.launch_and_record(agent.id, &kind, flow.action_of(true), detail)?;
-                Ok(ResumeOutcome {
-                    start,
-                    continued: true,
-                    reason: None,
-                })
+                match self.continue_and_record(agent.id, &kind, flow.action_of(true), detail)? {
+                    Continued::Started(start) => Ok(ResumeOutcome {
+                        start: *start,
+                        continued: true,
+                        reason: None,
+                    }),
+                    Continued::Replaced(Replacement { reason, note }) => {
+                        self.start_new_session(agent.id, reason, flow, detail, note)
+                    }
+                }
             }
-            Err(reason) => self.start_new_session(agent.id, reason, flow, detail),
+            Err(reason) => self.start_new_session(agent.id, reason, flow, detail, None),
         }
     }
 
@@ -249,32 +286,102 @@ impl ResumeAgentHandler {
                 "the agent changed after the refused session".to_owned(),
             ));
         };
-        self.start_new_session(agent_id, reason, Flow::Resume, None)
+        self.start_new_session(agent_id, reason, Flow::Resume, None, None)
     }
 
-    /// A new session in place of a continue, with the reason in the record.
+    /// A new session in place of a continue, with the reason in the record
+    /// and, when the CLI lost the earlier session, the note in its details.
     fn start_new_session(
         &self,
         agent_id: AgentId,
         reason: String,
         flow: Flow,
         lead: Option<&str>,
+        note: Option<String>,
     ) -> Result<ResumeOutcome, ApplicationError> {
-        let note = format!("{NEW_SESSION_PREFIX}{reason}");
-        let detail = lead.map_or(note.clone(), |lead| {
-            format!("{lead}{DETAIL_SEPARATOR}{note}")
+        let new_session_text = format!("{NEW_SESSION_PREFIX}{reason}");
+        let detail = lead.map_or(new_session_text.clone(), |lead| {
+            format!("{lead}{DETAIL_SEPARATOR}{new_session_text}")
         });
         let start = self.launch_and_record(
             agent_id,
             &LaunchKind::NewTask,
             flow.action_of(false),
             Some(&detail),
+            note,
         )?;
         Ok(ResumeOutcome {
             start,
             continued: false,
             reason: Some(reason),
         })
+    }
+
+    /// Continues and writes the action record as `launch_and_record` does,
+    /// unless a check sent the start to a new session: the version check
+    /// (the general adapter cannot continue) or the CLI's own check that it
+    /// no longer stores the session. Nothing starts and nothing is recorded
+    /// then, and the reason goes to the new session that the caller starts
+    /// (0053 D3, D5).
+    fn continue_and_record(
+        &self,
+        agent_id: AgentId,
+        kind: &LaunchKind<'_>,
+        action: AgentAction,
+        detail: Option<&str>,
+    ) -> Result<Continued, ApplicationError> {
+        let mut agent = require_agent(&*self.agents, agent_id)?;
+        let gated = self
+            .launcher
+            .prepare(&agent, kind)
+            .and_then(|prepared| self.gate_on_presence(&agent, kind, prepared));
+        let prepared = match gated {
+            Ok(Gated::Go(prepared)) => Ok(prepared),
+            Ok(Gated::Replaced(replacement)) => return Ok(Continued::Replaced(replacement)),
+            Err(error) => Err(error),
+        };
+        let outcome = prepared.and_then(|prepared| self.launcher.start(&mut agent, kind, prepared));
+        self.journal
+            .record_start(agent_id, action, &outcome, detail)?;
+        outcome.map(|started| Continued::Started(Box::new(started)))
+    }
+
+    /// The checks between `prepare` and the start of a continue: a start
+    /// that cannot continue, and a CLI that checks its stored sessions (a
+    /// missing one gives a new session, one that could not be judged goes
+    /// on with a note).
+    fn gate_on_presence(
+        &self,
+        agent: &Agent,
+        kind: &LaunchKind<'_>,
+        prepared: PreparedStart,
+    ) -> Result<Gated, ApplicationError> {
+        if let Some(reason) = prepared.cannot_continue_reason() {
+            return Ok(Gated::Replaced(Replacement {
+                reason: reason.to_owned(),
+                note: None,
+            }));
+        }
+        let LaunchKind::Continue { cli_session_id, .. } = kind else {
+            return Ok(Gated::Go(prepared));
+        };
+        let adapter = adapter_of(&*self.adapters, &agent.command)?;
+        if !adapter.checks_presence_before_continue() {
+            return Ok(Gated::Go(prepared));
+        }
+        match self
+            .launcher
+            .presence_of(agent, &prepared, cli_session_id)?
+        {
+            Presence::Present => Ok(Gated::Go(prepared)),
+            Presence::Missing(reason) => Ok(Gated::Replaced(Replacement {
+                reason,
+                note: Some(replaced_session_note(&agent.command)),
+            })),
+            Presence::Unchecked(reason) => Ok(Gated::Go(
+                prepared.with_note(unchecked_session_note(&agent.command, &reason)),
+            )),
+        }
     }
 
     /// Launches and writes the action record with the failure of the start,
@@ -285,9 +392,17 @@ impl ResumeAgentHandler {
         kind: &LaunchKind<'_>,
         action: AgentAction,
         detail: Option<&str>,
+        note: Option<String>,
     ) -> Result<StartOutcome, ApplicationError> {
         let mut agent = require_agent(&*self.agents, agent_id)?;
-        let outcome = self.launcher.launch(&mut agent, kind);
+        let outcome = self
+            .launcher
+            .prepare(&agent, kind)
+            .map(|prepared| match note {
+                Some(note) => prepared.with_note(note),
+                None => prepared,
+            })
+            .and_then(|prepared| self.launcher.start(&mut agent, kind, prepared));
         self.journal
             .record_start(agent_id, action, &outcome, detail)?;
         outcome

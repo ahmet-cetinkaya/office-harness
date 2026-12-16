@@ -28,12 +28,18 @@ The installers are not signed. Your OS can warn you when you open them. Use an i
 
 The exact wording of these OS notices depends on the OS version. The macOS and Windows installers have not been tested by hand yet (see [Known limits](#known-limits)).
 
+### Build the Linux installers yourself
+
+You need the tools of the [Development](#development) section. In the repository root, run `bun install --frozen-lockfile`. Then run `bun run tauri build` in `src/apps/desktop`. The installers appear in `target/release/bundle/deb/` and `target/release/bundle/appimage/`. The build also makes `.dmg` and `.exe` targets only on macOS and Windows. Install the `.deb` as shown above, or start the AppImage. The app starts `office-harnessd` for you, and it needs no other setup.
+
+To update, install the new package over the old one. Copy `office.db` first, because the database upgrade cannot go back (see [Known limits](#known-limits)). To remove the app, run `sudo apt remove office-harness`. The data folder stays (see [Data folder](#data-folder)).
+
 ## First use
 
 1. Start the office-harness app. If the office server is not running, the app shows "The office server is not running". Choose "Start server".
 2. The app connects to the server. A new office shows "The office is empty". Choose "Create the first agent".
 3. Enter a name, a command, and a working folder. You can also choose a project.
-   - **Command.** "Command preset" offers Claude Code, Codex, Antigravity CLI, OpenCode, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it; another preset keeps your arguments. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
+   - **Command.** "Command preset" offers Claude Code, Codex, Antigravity CLI, OpenCode, Pi, and Custom. A new agent starts with Claude Code. With a preset, the program (for example `claude`) is fixed and you type only the arguments and flags after it; another preset keeps your arguments. Custom lets you edit the whole command. The form picks the preset whose program is the first word of the command, else Custom.
    - **Project.** The project field opens a list with a search box. It keeps the names that contain the text you type, in any letter case. "No project" clears the choice. "Add project…" opens the new project form; the project that you create there becomes the choice.
 4. Select the agent and choose "Start agent".
 5. The terminal of the agent opens in the Terminal tab of the agent region, on the right of the window. Type into it as in a normal terminal. Every key goes to the CLI, except the app shortcuts (described below), which leave the terminal for the app.
@@ -56,13 +62,13 @@ The shapes of the request and the event are in [the definition protocol](specs/c
 
 Every shortcut can be changed in Settings, under Shortcuts. Open "Show all shortcuts", which also says how many shortcuts you changed, choose "Change" on a row and press the new keys, or press `Esc` to cancel. "Reset" gives one shortcut its default keys back, "Turn off" removes its keys, and "Reset all shortcuts" restores every default. A change applies at once and the server keeps it, so it survives a restart of the app. The status bar shows the current keys. On Linux and Windows the `Alt+0` default takes that digit-argument key away from shells such as bash inside agents; you can change it in Settings > Shortcuts.
 
-| Action                               | Linux and Windows  | macOS              |
-| ------------------------------------ | ------------------ | ------------------ |
-| Leave the terminal (focus the app)   | `Alt+0`            | `Cmd+0`            |
-| Next region / previous region        | `F6` / `Shift+F6`  | `F6` / `Shift+F6`  |
-| Switch agent (find an agent by name) | `Ctrl+Shift+K`     | `Cmd+K`            |
-| Next that needs you (see below)      | `Ctrl+Shift+J`     | `Cmd+J`            |
-| Hold the office                      | `Ctrl+Shift+H`     | `Cmd+Shift+H`      |
+| Action                               | Linux and Windows | macOS             |
+| ------------------------------------ | ----------------- | ----------------- |
+| Leave the terminal (focus the app)   | `Alt+0`           | `Cmd+0`           |
+| Next region / previous region        | `F6` / `Shift+F6` | `F6` / `Shift+F6` |
+| Switch agent (find an agent by name) | `Ctrl+Shift+K`    | `Cmd+K`           |
+| Next that needs you (see below)      | `Ctrl+Shift+J`    | `Cmd+J`           |
+| Hold the office                      | `Ctrl+Shift+H`    | `Cmd+Shift+H`     |
 
 Every shortcut except the region keys also works while a terminal has focus, and the CLI does not get its keys. The region keys go to the CLI while a terminal has focus.
 
@@ -442,6 +448,7 @@ A client that is already connected can also send the `token.regenerate` request.
 | Gemini CLI      | `gemini`    | Yes                |
 | Antigravity CLI | `agy`       | Yes                |
 | OpenCode        | `opencode`  | Yes                |
+| Pi              | `pi`        | Yes                |
 | Other           | any command | No                 |
 
 You can run any other command as an agent. It starts as a generic command and cannot continue a session.
@@ -465,9 +472,38 @@ The office shows at most one line of what the CLI printed, at most 200 character
 
 ### Status from CLI hooks
 
-For an agent whose CLI is `claude`, the office takes the status from the hooks of the CLI, not from a guess on the output. The office starts the session with its own settings file, which holds report-only hooks. It keeps the file in the `hooks/` folder of the data folder, never in the configuration of the CLI, and your own hooks and settings stay in effect. The status shows within about a second when a turn ends, and a request for permission shows as "asks permission". The details of the agent show the status source, `exact`, `estimated`, or `late`. The other CLIs use the quiet period.
+For an agent whose CLI is `claude`, the office takes the status from the hooks of the CLI, not from a guess on the output. The office starts the session with its own settings file, which holds report-only hooks. It keeps the file in the `hooks/` folder of the data folder, never in the configuration of the CLI, and your own hooks and settings stay in effect. The status shows within about a second when a turn ends, and a request for permission shows as "asks permission". The details of the agent show the status source, `exact`, `estimated`, or `late`. `pi` reports its status in its own terminal output (see [Pi](#pi)). The other CLIs use the quiet period.
 
 The setting is on by default. To turn it off, open "Status from CLI hooks" in the "Settings" view. A client can use `settings.set` and the key `hook_status` (`on` or `off`). A change applies from the next session start of each agent. When an agent's command or additions already pass a settings option to `claude`, the office adds no file and the session stays estimated.
+
+### Pi
+
+An agent whose command runs `pi` (the program name, with no folder, extension, or case) is a Pi agent. It needs Pi 1.6.1 or later. At each start the office runs `pi --version` for at most 5 seconds. When Pi is older, gives no version, or does not answer, the agent runs as a general command and the details say why. It keeps the Pi preset and the Pi character.
+
+What the office adds to a Pi start:
+
+- A new session starts with `--session-id <id>`, where the office chooses the id. A continue starts with the same option and the recorded id, never by name and never as "the latest session".
+- A new task session also gets `--name <name>` as a start option, so that Pi's own `/resume` list shows the task name. The office never types the name into the terminal.
+- One environment value, `PI_PROGRAM_STATUS=1`. Pi then writes its status reports into its terminal output, and the office reads only the state of each report (`working`, `blocked`, `done`, `error`, or `idle`). It drops the message of a report and keeps nothing of it. The status is `exact` from the first report, and a Pi question shows as `asks permission`. The session has no settings file and no secret.
+
+The office never passes `--approve` or any other option that trusts the project, answers a question, or turns off a tool, extension, skill, or context file. Pi asks its own questions (project trust, first-time setup, sign-in, the dialogs of extensions). While one shows, the office types nothing into the terminal: the startup prompt and the directives wait until you answer it. The startup prompt is pasted only after Pi turns bracketed paste on. When Pi does not do that within 30 seconds, the office types nothing, and the session note says so. Then you type the prompt yourself.
+
+The session stays `estimated`, with the reason in the details, when:
+
+- the hook status setting is off;
+- the command, the additions, or your login environment set `PI_PROGRAM_STATUS` to a value other than `1` (the office keeps your value);
+- the command runs Pi without its terminal interface (`-p`, `--print`, `--mode json`, `--mode rpc`);
+- no report arrives (see Windows below).
+
+When the command already chooses its own session (`--session`, `--session-id`, `--fork`, `--continue`, `-c`, `--resume`, `-r`, `--no-session`), or holds `--`, the office adds no session option and cannot continue the session. The details show a "Session note" with the reason. Pi's own `/new`, `/resume`, `/fork`, and `/clone` change the session inside the terminal; the office keeps the id that it chose.
+
+**What the presence check reads.** Before a continue, the office checks that Pi still stores the session. It looks where Pi looks, in Pi's order: `--session-dir`, then `PI_CODING_AGENT_SESSION_DIR`, then the `sessionDir` setting of `.pi/settings.json` in the agent's folder (also when Pi does not trust the project), then the same setting of `settings.json` in Pi's configuration folder, else the default folder `sessions/` in that configuration folder (`~/.pi/agent`, or the folder that `--agent-dir` or `PI_CODING_AGENT_DIR` names). It reads only that setting, the names of the files in the session folder, and the id and the working folder in the first line of each stored session. It never reads the messages of a session, never changes a file, and never reads a Pi file to find the status. Pi reads `--session-dir <folder>` and `--agent-dir <folder>` as two words and does not accept the `--option=<folder>` form, so the office reads only the two-word form.
+
+- When Pi stores no such session, a pick in the session list shows "Cannot continue: " with the reason, and nothing starts. A bulk resume or a wake starts a new session and says so in the details and the action record. A task session shows "cannot be reopened".
+- When the office cannot tell within 10 seconds (a file cannot be read), it continues on the recorded id and says in the details that it could not check. A task session shows "cannot be reopened".
+- A Pi session gets a file only after its first message, so a session with no input cannot be continued.
+
+**Windows.** Whether the Windows terminal layer passes Pi's status reports through depends on the Windows build, so the office decides at run time. On Windows a Pi run starts with the reports on. When no report arrives within one quiet period after the first output, the run stays `estimated` with the reason "no status report from pi arrived, so the status is estimated (on Windows the terminal layer may not pass them)", and the next start tries again. This README states no Windows test result yet.
 
 ## Calling the office from an agent
 
@@ -532,7 +568,7 @@ office-harnessd agent-call directive.send '{"target_agent_id":"<agent id>","text
 ```
 
 ```json
-{"delivery":"submitted","task_id":"T-1"}
+{ "delivery": "submitted", "task_id": "T-1" }
 ```
 
 The office opens the new session only when the checks of a directive hold, and then types the startup prompt of the agent and the task text as one input. A directive with no task fields goes into the session that the CLI shows, as before. Each CLI treats a task directive in its own way:
@@ -644,6 +680,7 @@ Turn the "Agents may edit agent definitions" switch of the "Safety" group in the
 - Windows stops an agent with `taskkill /T /F`. It can miss a child process whose parent already ended.
 - The quiet period and the output limit apply after a server restart.
 - After an unclean stop of the server, a CLI that ignores the terminal hang-up can keep running until the next server start. The `opencode` background service does. The next start ends it (see [Resume interrupted agents](#resume-interrupted-agents)). On macOS and on a Linux kernel before 5.3, no process handle exists, so a process that exits and whose id is reused in the short time before the end could be ended by mistake.
+- A Pi extension can show a custom dialog that waits for you and sends no blocked report. The office finds such a dialog only when it shows a choice list or question words, and types nothing into a dialog that it finds. A dialog of another form is not found by any check.
 - The update check of the About view only tells you about a newer release and links to its page. The app downloads and installs nothing.
 - The database upgrade is forward-only. An older program refuses a database that a newer one upgraded. To go back, use the previous program together with a copy of `office.db` that you made before the upgrade (see [Data folder](#data-folder)). The program does not make that copy for you, so copy the file before you install a new version. Restore the copy and the previous program as one step.
 

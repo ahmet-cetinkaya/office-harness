@@ -35,14 +35,14 @@ use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
-    FailureReporter, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore, SessionStore,
-    SessionTracking, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost, WorktreeCreate,
-    WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
+    FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore,
+    SessionStore, SessionTracking, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost,
+    WorktreeCreate, WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
 };
 use crate::common::models::{
-    AgentActionEntry, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind, SessionCommand,
-    SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal, StatusCommand, StatusRun,
-    StatusRunResult, StoredProcess, TrackedSession, TrackingRequest,
+    AgentActionEntry, CliVersion, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
+    SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal,
+    StatusCommand, StatusRun, StatusRunResult, StoredProcess, TrackedSession, TrackingRequest,
 };
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -436,6 +436,12 @@ impl SessionStore for MemorySessions {
         Ok(())
     }
 
+    fn cli_session_id_exists(&self, cli_session_id: &str) -> Result<bool, PortError> {
+        Ok(locked(&self.rows)
+            .iter()
+            .any(|session| session.cli_session_id.as_deref() == Some(cli_session_id)))
+    }
+
     fn set_task_session_id(
         &self,
         id: SessionId,
@@ -506,7 +512,8 @@ impl FailureReporter for IgnoredFailures {
 
 /// Adapters that build recognizable command lines. A program named `generic`
 /// cannot continue, a program named `tracked` learns its id after the
-/// start, as `codex` does, and a program named `signin` has a sign-in
+/// start, as `codex` does, a program named `versioned` needs version 1.6.1
+/// and falls back to the general adapter below it, and a program named `signin` has a sign-in
 /// status command and sign-in screen words (0019).
 pub struct FakeAdapters;
 
@@ -521,6 +528,9 @@ pub const FAKE_SIGN_IN: SignIn = SignIn {
     screen_words: &["please sign in"],
 };
 
+/// The minimum version of the program named `versioned`.
+pub const FAKE_MINIMUM_VERSION: CliVersion = CliVersion::new(1, 6, 1);
+
 /// The longest session name of the program named `named`.
 pub const FAKE_NAME_LIMIT: usize = 200;
 
@@ -534,7 +544,27 @@ struct FakeAdapter {
     /// first submit).
     is_untracked: bool,
     sign_in: SignIn,
+    /// The program named `versioned` has a minimum version.
+    minimum_version: Option<CliVersion>,
+    quirk: Quirk,
 }
+
+/// What a fake adapter does that the plain one does not.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Quirk {
+    None,
+    /// The program named `checked` checks its stored sessions before a
+    /// continue and takes the session name at its start, as `pi` does.
+    ChecksPresence,
+    /// The program named `chooser` chooses its own session, so its continue
+    /// has no command line, and says why.
+    ChoosesOwnSession,
+    /// The adapter of `CliAdapters::general`: it starts with no session id.
+    General,
+}
+
+/// What the program named `chooser` says when it cannot continue.
+pub const FAKE_OWN_SESSION_REASON: &str = "the command chooses its own session";
 
 struct ImmediateTracking {
     id: &'static str,
@@ -572,8 +602,9 @@ fn command_line(plan: &SessionPlan<'_>, middle: &[&str], with_prompt: bool) -> S
         .map(str::to_owned);
     SessionCommand {
         arguments,
-        cli_session_id: None,
         typed_input,
+        names_session: plan.session_name.is_some(),
+        ..SessionCommand::default()
     }
 }
 
@@ -583,7 +614,7 @@ impl CliAdapter for FakeAdapter {
     }
 
     fn new_session(&self, plan: &SessionPlan<'_>) -> SessionCommand {
-        if self.tracked_id.is_some() || self.is_untracked {
+        if self.tracked_id.is_some() || self.is_untracked || self.quirk == Quirk::General {
             return command_line(plan, &[], true);
         }
         let mut command = command_line(plan, &["--session-id", plan.proposed_cli_session_id], true);
@@ -596,8 +627,16 @@ impl CliAdapter for FakeAdapter {
         plan: &SessionPlan<'_>,
         cli_session_id: &str,
     ) -> Option<SessionCommand> {
-        self.supports_continue
+        (self.supports_continue && self.quirk != Quirk::ChoosesOwnSession)
             .then(|| command_line(plan, &["--resume", cli_session_id], false))
+    }
+
+    fn continue_refusal(&self, _plan: &SessionPlan<'_>) -> Option<String> {
+        (self.quirk == Quirk::ChoosesOwnSession).then(|| FAKE_OWN_SESSION_REASON.to_owned())
+    }
+
+    fn checks_presence_before_continue(&self) -> bool {
+        self.quirk == Quirk::ChecksPresence
     }
 
     fn track_new_session(
@@ -622,6 +661,10 @@ impl CliAdapter for FakeAdapter {
     fn session_naming(&self) -> SessionNaming {
         self.naming
     }
+
+    fn minimum_version(&self) -> Option<CliVersion> {
+        self.minimum_version
+    }
 }
 
 /// A status command runner that runs nothing: it keeps each run and gives
@@ -629,6 +672,8 @@ impl CliAdapter for FakeAdapter {
 pub struct FakeStatusCommands {
     runs: Mutex<Vec<StatusRun>>,
     result: Mutex<StatusRunResult>,
+    /// The answer to a run of `--version`, version 1.9.1 by default.
+    version_result: Mutex<StatusRunResult>,
 }
 
 impl Default for FakeStatusCommands {
@@ -639,11 +684,20 @@ impl Default for FakeStatusCommands {
                 exit_code: Some(0),
                 output: String::new(),
             }),
+            version_result: Mutex::new(StatusRunResult::Ended {
+                exit_code: Some(0),
+                output: "1.9.1\n".to_owned(),
+            }),
         }
     }
 }
 
 impl FakeStatusCommands {
+    /// The answer to the version check of every later start.
+    pub fn answer_version_with(&self, result: StatusRunResult) {
+        *locked(&self.version_result) = result;
+    }
+
     #[must_use]
     pub fn runs(&self) -> Vec<StatusRun> {
         locked(&self.runs).clone()
@@ -657,7 +711,13 @@ impl FakeStatusCommands {
 impl StatusCommandRunner for FakeStatusCommands {
     fn run(&self, run: &StatusRun) -> StatusRunResult {
         locked(&self.runs).push(run.clone());
-        locked(&self.result).clone()
+        let is_version_check = run.arguments == ["--version"];
+        let answer = if is_version_check {
+            &self.version_result
+        } else {
+            &self.result
+        };
+        locked(answer).clone()
     }
 }
 
@@ -665,12 +725,14 @@ impl CliAdapters for FakeAdapters {
     fn for_program(&self, program: &str) -> Arc<dyn CliAdapter> {
         Arc::new(FakeAdapter {
             supports_continue: program != "generic",
-            naming: if program == "named" {
-                SessionNaming::StartOption {
+            naming: match program {
+                "named" => SessionNaming::StartOption {
                     max_chars: FAKE_NAME_LIMIT,
-                }
-            } else {
-                SessionNaming::OfficeOnly
+                },
+                "checked" => SessionNaming::StartOptionChecked {
+                    max_chars: FAKE_NAME_LIMIT,
+                },
+                _ => SessionNaming::OfficeOnly,
             },
             tracked_id: matches!(program, "tracked" | "tracked-at-submit").then_some("tracked-id"),
             is_tracked_at_first_submit: program == "tracked-at-submit",
@@ -680,6 +742,25 @@ impl CliAdapters for FakeAdapters {
             } else {
                 SignIn::default()
             },
+            minimum_version: (program == "versioned").then_some(FAKE_MINIMUM_VERSION),
+            quirk: match program {
+                "checked" => Quirk::ChecksPresence,
+                "chooser" => Quirk::ChoosesOwnSession,
+                _ => Quirk::None,
+            },
+        })
+    }
+
+    fn general(&self) -> Arc<dyn CliAdapter> {
+        Arc::new(FakeAdapter {
+            supports_continue: false,
+            naming: SessionNaming::OfficeOnly,
+            tracked_id: None,
+            is_tracked_at_first_submit: false,
+            is_untracked: false,
+            sign_in: SignIn::default(),
+            minimum_version: None,
+            quirk: Quirk::General,
         })
     }
 }
@@ -1182,6 +1263,15 @@ impl Office {
 
     #[must_use]
     pub fn launcher(&self) -> SessionLauncher {
+        self.launcher_with(self.presence.clone())
+    }
+
+    /// A launcher whose presence checks go to `presence`.
+    #[must_use]
+    pub fn launcher_with(
+        &self,
+        presence: Arc<dyn crate::common::interfaces::SessionPresence>,
+    ) -> SessionLauncher {
         SessionLauncher::new(
             self.agents.clone(),
             self.projects.clone(),
@@ -1196,6 +1286,7 @@ impl Office {
                 status_commands: self.status_commands.clone(),
                 sign_in_timeout: SIGN_IN_TIMEOUT,
                 session_keys: self.session_keys.clone(),
+                presence,
             },
         )
     }
@@ -1222,7 +1313,6 @@ impl Office {
             self.sessions.clone(),
             Arc::new(FakeAdapters),
             self.tasks.clone(),
-            self.presence.clone(),
             self.ender(),
             self.launcher(),
             self.journal(),
@@ -1458,28 +1548,34 @@ impl WorktreeManager for FakeWorktrees {
     }
 }
 
-/// A CLI that has every session, or none after `lose_every_session` (0052
-/// D10).
+/// A CLI that has every session, or none after `lose_every_session`, or
+/// cannot tell after `leave_every_session_unchecked` (0052 D10, 0053 D6). It
+/// keeps the flags of every query.
 #[derive(Default)]
 pub struct FakePresence {
-    missing: Mutex<Option<String>>,
+    answer: Mutex<Option<Presence>>,
+    flags_seen: Mutex<Vec<Vec<String>>>,
 }
 
 impl FakePresence {
     pub fn lose_every_session(&self, reason: &str) {
-        *locked(&self.missing) = Some(reason.to_owned());
+        *locked(&self.answer) = Some(Presence::Missing(reason.to_owned()));
+    }
+
+    pub fn leave_every_session_unchecked(&self, reason: &str) {
+        *locked(&self.answer) = Some(Presence::Unchecked(reason.to_owned()));
+    }
+
+    /// The additions' flags of each query, in order.
+    pub fn flags_seen(&self) -> Vec<Vec<String>> {
+        locked(&self.flags_seen).clone()
     }
 }
 
 impl crate::common::interfaces::SessionPresence for FakePresence {
-    fn check(
-        &self,
-        _query: &crate::common::interfaces::PresenceQuery<'_>,
-    ) -> crate::common::interfaces::Presence {
-        locked(&self.missing).clone().map_or(
-            crate::common::interfaces::Presence::Present,
-            crate::common::interfaces::Presence::Missing,
-        )
+    fn check(&self, query: &crate::common::interfaces::PresenceQuery<'_>) -> Presence {
+        locked(&self.flags_seen).push(query.flags.to_vec());
+        locked(&self.answer).clone().unwrap_or(Presence::Present)
     }
 }
 

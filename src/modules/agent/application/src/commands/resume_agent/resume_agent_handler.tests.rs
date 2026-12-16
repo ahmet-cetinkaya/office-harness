@@ -663,3 +663,140 @@ fn a_cli_without_continue_support_is_refused_even_for_an_agent_going_to_sleep() 
         Err(NO_CONTINUE_REASON.to_owned())
     );
 }
+
+const LOST_REASON: &str = "checked no longer stores session x for this folder";
+const UNCHECKED_REASON: &str = "the folder could not be listed";
+const REPLACED_NOTE: &str =
+    "checked no longer stores the earlier session, so a new session started";
+
+/// An agent of the checking program whose last session ended, in the status
+/// that a resume (`wake` false) or a wake (`wake` true) starts from.
+fn checking_agent(office: &Office, wake: bool) -> (Agent, Session) {
+    let status = if wake {
+        AgentStatus::Asleep
+    } else {
+        AgentStatus::Interrupted
+    };
+    agent_after(office, "checked", &ExitResult::Interrupted, status)
+}
+
+fn resume_or_wake(office: &Office, agent: &Agent, wake: bool) -> ResumeOutcome {
+    let handler = office.resume_agent();
+    if wake {
+        handler.wake(agent.id)
+    } else {
+        handler.resume(agent.id)
+    }
+    .expect("started")
+}
+
+#[test]
+fn a_resume_and_a_wake_continue_a_session_that_the_cli_still_stores() {
+    for wake in [false, true] {
+        let office = Office::new();
+        let (agent, first) = checking_agent(&office, wake);
+
+        let outcome = resume_or_wake(&office, &agent, wake);
+
+        assert!(outcome.continued);
+        assert_eq!(outcome.start.session.continued_from, Some(first.id));
+        assert_eq!(office.presence.flags_seen().len(), 1);
+        assert_eq!(office.terminals.started()[1].session_note, None);
+    }
+}
+
+#[test]
+fn a_resume_and_a_wake_start_a_new_session_with_a_note_when_the_cli_lost_the_old_one() {
+    for wake in [false, true] {
+        let office = Office::new();
+        let (agent, first) = checking_agent(&office, wake);
+        office.presence.lose_every_session(LOST_REASON);
+
+        let outcome = resume_or_wake(&office, &agent, wake);
+
+        assert!(!outcome.continued, "wake {wake}");
+        assert_eq!(outcome.reason.as_deref(), Some(LOST_REASON));
+        assert_eq!(outcome.start.session.continued_from, None);
+        assert_ne!(outcome.start.session.id, first.id);
+        let entry = last_entry(&office);
+        assert_eq!(
+            entry.action,
+            if wake {
+                AgentAction::Wake
+            } else {
+                AgentAction::Start
+            }
+        );
+        assert_eq!(
+            entry.detail.as_deref(),
+            Some(format!("new session: {LOST_REASON}").as_str())
+        );
+        let started = office.terminals.started();
+        assert_eq!(started.len(), 2);
+        assert_eq!(started[1].session_note.as_deref(), Some(REPLACED_NOTE));
+        assert!(!started[1].arguments.contains(&"--resume".to_owned()));
+    }
+}
+
+#[test]
+fn a_resume_and_a_wake_continue_with_a_note_when_the_check_could_not_judge() {
+    for wake in [false, true] {
+        let office = Office::new();
+        let (agent, first) = checking_agent(&office, wake);
+        office
+            .presence
+            .leave_every_session_unchecked(UNCHECKED_REASON);
+
+        let outcome = resume_or_wake(&office, &agent, wake);
+
+        assert!(outcome.continued);
+        assert_eq!(outcome.start.session.continued_from, Some(first.id));
+        assert_eq!(
+            office.terminals.started()[1].session_note.as_deref(),
+            Some(
+                "the office could not check that checked still stores this session: \
+                 the folder could not be listed"
+            )
+        );
+    }
+}
+
+#[test]
+fn a_command_that_chooses_its_own_session_starts_a_new_one_with_its_reason() {
+    let office = Office::new();
+    let (agent, _) = agent_after(
+        &office,
+        "chooser",
+        &ExitResult::Interrupted,
+        AgentStatus::Interrupted,
+    );
+
+    let outcome = office.resume_agent().resume(agent.id).expect("resume");
+
+    assert!(!outcome.continued);
+    assert_eq!(
+        outcome.reason.as_deref(),
+        Some(crate::test_support::FAKE_OWN_SESSION_REASON)
+    );
+}
+
+#[test]
+fn a_continue_only_wake_of_a_session_the_cli_lost_is_a_conflict_that_starts_nothing() {
+    let office = Office::new();
+    let (agent, _) = checking_agent(&office, true);
+    office.presence.lose_every_session(LOST_REASON);
+
+    let error = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL)
+        .expect_err("conflict");
+
+    assert_eq!(error, ApplicationError::Conflict(LOST_REASON.to_owned()));
+    assert_eq!(office.terminals.started().len(), 1, "only the first start");
+    let wakes = wake_entries(&office);
+    assert_eq!(wakes.len(), 1);
+    assert_eq!(
+        wakes[0].detail.as_deref(),
+        Some(format!("{WAKE_DETAIL}; not continued: {LOST_REASON}").as_str())
+    );
+}

@@ -187,3 +187,302 @@ fn a_choice_list_with_the_cursor_on_its_mark_is_still_a_question() {
     ];
     assert!(shows_open_question(&screen_with_cursor(&dialog, 2, 1)));
 }
+
+// The screens below are the T1 hands-on screens of Pi 1.10.0, cut to the rows
+// that matter: the first lines, the dialog or the answer, and the footer.
+
+const BORDER: &str = "────────────────────────────────────────";
+const PI_HEADER: [&str; 5] = [
+    " ▀▀█  v1.10.0",
+    " █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more",
+    " Press ctrl+o to show full startup help and loaded resources.",
+    "",
+    "[Extensions]",
+];
+const PI_FOOTER: [&str; 3] = [BORDER, "/tmp/work", "0.0%/8.0k (auto)"];
+const SELECT_HINT: &str = " ↑↓ navigate  enter select  escape/ctrl+c cancel";
+
+fn pi_screen(body: &[&str]) -> ScreenView {
+    let rows: Vec<&str> = PI_HEADER
+        .iter()
+        .chain(body)
+        .chain(PI_FOOTER.iter())
+        .copied()
+        .collect();
+    screen(&rows)
+}
+
+fn pi_list_dialog_screens() -> Vec<(&'static str, ScreenView)> {
+    let trust = [
+        BORDER,
+        "",
+        " Trust project folder?",
+        " /tmp/work",
+        "",
+        " → Trust",
+        "   Trust parent folder (/tmp)",
+        "   Do not trust",
+        "",
+        SELECT_HINT,
+    ];
+    let first_time_setup = [
+        BORDER,
+        "",
+        " Welcome to pi, the minimal coding agent.",
+        "",
+        " Opt-in to anonymous usage data sharing?",
+        "",
+        " → Share anonymous usage data",
+        "   Don't share",
+        "",
+        " ↑↓ navigate  enter finish  escape/ctrl+c skip setup",
+    ];
+    let missing_session_folder = [
+        BORDER,
+        "",
+        " Session cwd does not exist: /tmp/gone",
+        "",
+        " → Continue in /tmp/work (asks again next time)",
+        "   Fork into /tmp/work (new session ID, original kept)",
+        "   Cancel",
+        "",
+        SELECT_HINT,
+    ];
+    let select = [
+        BORDER,
+        "",
+        " Pick a flavor",
+        "",
+        " → Vanilla",
+        "   Chocolate",
+        "   Mint",
+        "",
+        SELECT_HINT,
+    ];
+    let confirm = [
+        " select -> Chocolate",
+        "",
+        BORDER,
+        "",
+        " Delete everything?",
+        " This cannot be undone",
+        "",
+        " → Yes",
+        "   No",
+        "",
+        SELECT_HINT,
+    ];
+    vec![
+        ("trust", pi_screen(&trust)),
+        ("first-time-setup", pi_screen(&first_time_setup)),
+        ("missing-session-folder", pi_screen(&missing_session_folder)),
+        ("ext-select", pi_screen(&select)),
+        ("ext-confirm", pi_screen(&confirm)),
+    ]
+}
+
+/// A dialog of Pi's own select list: no title, no hint, no frame. Its footer
+/// follows at once.
+fn custom_select_list() -> ScreenView {
+    let rows = [
+        " ▀▀█  v1.10.0",
+        " █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit",
+        "[Extensions]",
+        "  t1ext.ts",
+        "",
+        " input -> Ada",
+        "",
+        "Custom list dialog (t1)",
+        "→ Alpha",
+        "  Beta",
+        "  Gamma",
+        "/tmp/work",
+        "0.0%/8.0k (auto)",
+    ];
+    ScreenView {
+        // The cursor sits on the marked entry, past its mark.
+        cursor_row: 8,
+        cursor_column: 3,
+        ..screen(&rows)
+    }
+}
+
+fn pi_input_dialog_screens() -> Vec<(&'static str, ScreenView)> {
+    let input = [
+        " confirm -> true",
+        "",
+        BORDER,
+        "",
+        " Your name:",
+        "",
+        ">",
+        "",
+        " enter submit  escape/ctrl+c cancel",
+    ];
+    let sign_in_methods = [
+        BORDER,
+        "",
+        " Select authentication method:",
+        "",
+        " → Sign in with an account",
+        "   Sign in with an API key",
+        "",
+        SELECT_HINT,
+    ];
+    let sign_in_providers = [
+        BORDER,
+        "",
+        " Select provider to configure:",
+        "",
+        ">",
+        "",
+        " → Radius ✦ • not configured",
+        "   OpenRouter ✦ • not configured",
+        "   Anthropic • not configured",
+        "   (1/44)",
+    ];
+    let sign_in_api_key = [
+        BORDER,
+        " Login to Radius",
+        "",
+        " Enter Radius API key",
+        ">",
+        " (escape/ctrl+c to cancel, enter to submit)",
+    ];
+    vec![
+        ("ext-input", pi_screen(&input)),
+        ("ext-custom-select-list", custom_select_list()),
+        ("signin-methods", pi_screen(&sign_in_methods)),
+        ("signin-providers", pi_screen(&sign_in_providers)),
+        ("signin-api-key", pi_screen(&sign_in_api_key)),
+        (
+            "fork-offer",
+            screen(&[
+                "Session found in different project: /tmp/other",
+                "Fork this session into current directory? [y/N]",
+            ]),
+        ),
+    ]
+}
+
+fn pi_dialog_screens() -> Vec<(&'static str, ScreenView)> {
+    let mut screens = pi_list_dialog_screens();
+    screens.extend(pi_input_dialog_screens());
+    screens
+}
+
+fn pi_quiet_screens() -> Vec<(&'static str, ScreenView)> {
+    let working = [
+        " ✓ New session started",
+        "",
+        " STUBSLOW go",
+        "",
+        " slow answer word",
+        "",
+        "── ⠸ Working ─────────────────────────────────────",
+    ];
+    let finished = [" hello", "", " Stub answer one.", ""];
+    let error = [
+        " STUBERROR x",
+        "",
+        " Error: 400: {\"message\":\"stub forced error\"}",
+        " If this looks like a pi bug, use /bug to send a report to the developers.",
+        "",
+    ];
+    let after_escape = [
+        " STUBSLOW go",
+        "",
+        " slow answer word",
+        "",
+        " Operation aborted",
+        "",
+    ];
+    let resume_list = [
+        BORDER,
+        "",
+        "Resume Session (Current Folder)        ◉ Current Folder | ○ All",
+        "tab scope · re:<pattern> regex · \"phrase\" exact",
+        "ctrl+s sort · ctrl+n named · ctrl+d delete · ctrl+p path (off) · ctrl+r rename",
+        "",
+        ">",
+        "",
+        "› a \"b\" c",
+        "  /quit",
+        "  -x",
+        "  web fix login T-1",
+        "  hello",
+    ];
+    vec![
+        ("idle-editor", pi_screen(&[BORDER, ""])),
+        ("working", pi_screen(&working)),
+        ("finished-answer", pi_screen(&finished)),
+        ("error", pi_screen(&error)),
+        ("after-escape", pi_screen(&after_escape)),
+        (
+            "continue-history",
+            pi_screen(&[" hello from A", "", " Stub answer one.", ""]),
+        ),
+        ("resume-list", pi_screen(&resume_list)),
+    ]
+}
+
+#[test]
+fn each_question_screen_of_pi_is_found_with_the_pi_markers() {
+    for (name, screen) in pi_dialog_screens() {
+        assert!(
+            shows_open_question_with(&screen, QuestionMarkers::Pi),
+            "{name} is a question"
+        );
+    }
+}
+
+#[test]
+fn the_idle_working_finished_and_error_screens_of_pi_are_not_questions() {
+    for (name, screen) in pi_quiet_screens() {
+        assert!(
+            !shows_open_question_with(&screen, QuestionMarkers::Pi),
+            "{name} is no question"
+        );
+    }
+}
+
+#[test]
+fn a_dialog_that_only_the_pi_markers_know_stays_open_for_the_standard_markers() {
+    let (_, input) = pi_dialog_screens()
+        .into_iter()
+        .find(|(name, _)| *name == "ext-input")
+        .expect("the fixture exists");
+    assert!(!shows_open_question_with(&input, QuestionMarkers::Standard));
+    assert!(!shows_open_question(&input));
+}
+
+#[test]
+fn rows_of_box_drawing_do_not_count_below_a_choice_list_for_pi() {
+    let rows = [" → Yes", "   No", BORDER, " ──── ──── "];
+    assert!(!shows_open_question_with(
+        &screen(&rows),
+        QuestionMarkers::Standard
+    ));
+    assert!(shows_open_question_with(
+        &screen(&rows),
+        QuestionMarkers::Pi
+    ));
+}
+
+#[test]
+fn the_standard_markers_judge_screens_of_other_clis_as_before() {
+    let screens: [(&[&str], bool); 5] = [
+        (&["Do you want to proceed?", "❯ 1. Yes", "  2. No"], true),
+        (&["Allow once   Allow always   Reject"], true),
+        (&["● Done.", "", "> "], false),
+        (&["Esc to cancel", BORDER, "/tmp/work", "model"], false),
+        (&["Continue? [Y/n]"], true),
+    ];
+    for (rows, expected) in screens {
+        assert_eq!(
+            shows_open_question_with(&screen(rows), QuestionMarkers::Standard),
+            expected
+        );
+        assert_eq!(shows_open_question(&screen(rows)), expected);
+    }
+}

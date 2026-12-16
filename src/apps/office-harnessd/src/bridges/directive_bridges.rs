@@ -11,7 +11,8 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::{AgentStore, Clock};
 use agent_application::common::models::AgentAction;
 use agent_domain::enums::AgentStatus;
-use agent_domain::value_objects::{Objective, TaskSource, TaskText};
+use agent_domain::services::command_program_stem;
+use agent_domain::value_objects::{AgentCommand, Objective, TaskSource, TaskText};
 use agent_presentation::agent_task_event;
 use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
@@ -24,16 +25,28 @@ use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId};
 use sha2::{Digest, Sha256};
 use terminal_application::common::interfaces::TerminalRuntime;
-use terminal_domain::services::{shows_open_question, shows_typed_text};
+use terminal_domain::services::{QuestionMarkers, shows_open_question_with, shows_typed_text};
 use terminal_domain::value_objects::ScreenView;
 
 use super::answer_outcomes::typed_line_of;
+use super::typed_input::is_pi_program;
 use super::{
     DirectiveHold, HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock,
     TypingBlock, WakeBook, WakeStage,
 };
 use crate::bootstrap::StorageAlerts;
 use crate::server::{EventHub, ResumeGuard};
+
+/// The markers that the screen check of an agent with `command` reads: only
+/// an agent of kind `pi` gets those of Pi (0053 OD-3).
+#[must_use]
+pub fn question_markers(command: &AgentCommand) -> QuestionMarkers {
+    if is_pi_program(command_program_stem(command).as_deref()) {
+        QuestionMarkers::Pi
+    } else {
+        QuestionMarkers::Standard
+    }
+}
 
 /// The longest text the journal keeps: the directive bound itself, so the
 /// journal never holds more than a directive may carry.
@@ -179,10 +192,10 @@ impl DirectiveTargetBridge {
 
     /// A screen the office cannot read counts as busy: it cannot tell that
     /// no question shows.
-    fn screen_is_clear(&self, agent_id: AgentId) -> bool {
+    fn screen_is_clear(&self, agent_id: AgentId, markers: QuestionMarkers) -> bool {
         self.runtime
             .screen(agent_id)
-            .is_some_and(|screen| !shows_open_question(&screen))
+            .is_some_and(|screen| !shows_open_question_with(&screen, markers))
     }
 }
 
@@ -300,6 +313,18 @@ impl DirectiveTargetBridge {
             .map_err(|error| error.to_string())
     }
 
+    /// The question markers of the agent's command, or the standard ones for
+    /// a missing agent.
+    fn question_markers_of(&self, agent_id: AgentId) -> Result<QuestionMarkers, String> {
+        Ok(self
+            .agents
+            .find(agent_id)
+            .map_err(|error| error.to_string())?
+            .map_or(QuestionMarkers::Standard, |agent| {
+                question_markers(&agent.command)
+            }))
+    }
+
     /// The target keeps its entries while it shows `interrupted` or a bulk
     /// resume still checks it (0063/D4).
     fn keeps_entries_in(&self, agent_id: AgentId, status: AgentStatus) -> bool {
@@ -356,7 +381,13 @@ impl DirectiveTargetBridge {
             }
             _ => {}
         }
-        if !self.screen_is_clear(agent_id) {
+        // A Pi question that no person has answered holds the target as a
+        // question on the screen, also after it left the screen (0053 D9).
+        let markers = self.question_markers_of(agent_id)?;
+        self.hooks.release_hold_of_lost_report(agent_id, || {
+            self.screen_is_clear(agent_id, QuestionMarkers::Pi)
+        });
+        if self.hooks.question_hold_open(agent_id) || !self.screen_is_clear(agent_id, markers) {
             return Ok(WaitCause::QuestionOnScreen);
         }
         Ok(match self.hooks.typing_block(agent_id) {

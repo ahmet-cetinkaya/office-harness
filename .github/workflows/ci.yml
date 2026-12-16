@@ -109,6 +109,12 @@ jobs:
         if: steps.changes.outputs.rust == 'true'
         run: cargo test --workspace
 
+      # Records which way the pseudo terminal of each OS goes for the status
+      # reports of pi (0053 D8); the line is in the test output.
+      - name: Status report pass-through
+        if: steps.changes.outputs.rust == 'true'
+        run: cargo test -p terminal-infrastructure --test terminal_runtime a_status_report_printed_in_the_pseudo_terminal_reaches_the_scanner -- --exact --show-output
+
       - name: Boundaries
         if: runner.os == 'Linux' && steps.changes.outputs.rust == 'true'
         run: |

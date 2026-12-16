@@ -32,6 +32,7 @@ fn check_with(
     presence.check(&PresenceQuery {
         program,
         fixed_arguments: arguments,
+        flags: &[],
         cli_session_id: SESSION_ID,
         working_folder: Path::new("."),
         environment,
@@ -46,7 +47,7 @@ fn write(path: &Path, content: &str) {
 fn missing_reason(presence: Presence) -> String {
     match presence {
         Presence::Missing(reason) => reason,
-        Presence::Present => panic!("expected Missing"),
+        other => panic!("expected Missing, got {other:?}"),
     }
 }
 

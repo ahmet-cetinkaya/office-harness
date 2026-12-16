@@ -6,8 +6,9 @@ use std::time::{Duration, Instant};
 
 use kernel::AgentId;
 use terminal_application::common::models::RunId;
-use terminal_domain::services::{InputDraft, SentLine};
+use terminal_domain::services::{InputDraft, SentLine, is_typing};
 
+use super::hook_sessions::HookSessions;
 use super::wait_tracker::WaitTracker;
 
 /// How long after a person's last input the office keeps directives out of
@@ -32,6 +33,9 @@ pub enum DirectiveHold {
 #[derive(Default)]
 struct TerminalInput {
     last_input: Option<Instant>,
+    /// When a person last typed or pasted; the terminal's own replies to
+    /// the program's queries do not count.
+    last_person_typing: Option<Instant>,
     /// What the person typed at the input line and has not sent or cleared
     /// (0012 A5).
     draft: InputDraft,
@@ -53,6 +57,8 @@ pub struct PersonInput {
     waits: WaitTracker,
     typing_pause: Arc<OnceLock<Duration>>,
     line_listener: Arc<OnceLock<LineListener>>,
+    /// Told when a person types, for the question hold of a Pi run (0053 D9).
+    hooks: Option<HookSessions>,
 }
 
 impl PersonInput {
@@ -61,6 +67,14 @@ impl PersonInput {
     #[must_use]
     pub fn with_wait_tracker(mut self, waits: WaitTracker) -> Self {
         self.waits = waits;
+        self
+    }
+
+    /// Tells `hooks` of each input that a person typed or pasted, with its
+    /// instant.
+    #[must_use]
+    pub fn with_hook_sessions(mut self, hooks: HookSessions) -> Self {
+        self.hooks = Some(hooks);
         self
     }
 
@@ -113,10 +127,14 @@ impl PersonInput {
     fn stamp_at(&self, agent_id: AgentId, bytes: &[u8], at: Instant) {
         // Before the status event that the input causes (0022 D2).
         self.waits.wait_end(agent_id);
+        let typed_by_person = is_person_input(bytes);
         let sends_a_line = {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
             terminal.last_input = Some(at);
+            if typed_by_person {
+                terminal.last_person_typing = Some(at);
+            }
             let office_text_waited = terminal.pending_office_text.take().is_some();
             match terminal.draft.feed(bytes) {
                 SentLine::WithText => true,
@@ -124,6 +142,9 @@ impl PersonInput {
                 SentLine::Nothing => false,
             }
         };
+        if let Some(hooks) = self.hooks.as_ref().filter(|_| typed_by_person) {
+            hooks.person_typed(agent_id, at);
+        }
         if sends_a_line {
             self.line_sent(agent_id);
         }
@@ -196,6 +217,17 @@ impl PersonInput {
         })
     }
 
+    /// True when, since the agent's session started, no person typed or
+    /// pasted into its terminal and the office typed no directive into it.
+    /// Unlike `had_no_input`, the terminal's own replies to the program's
+    /// queries do not count.
+    #[must_use]
+    pub fn had_no_typing(&self, agent_id: AgentId) -> bool {
+        self.locked().get(&agent_id).is_none_or(|terminal| {
+            terminal.last_person_typing.is_none() && terminal.last_directive.is_none()
+        })
+    }
+
     /// True while a person typed within the pause, their typed text waits
     /// unsent, or office text waits for them in the agent's current run.
     /// Office text from an older run is ignored.
@@ -265,6 +297,45 @@ impl PersonInput {
             .and_then(|terminal| terminal.last_input)
             .map(|at| at.elapsed())
     }
+}
+
+/// What a person typed or pasted, for the question hold: a terminal's own
+/// replies are not that. The replies that `is_typing` counts as typing are
+/// left out here too: a cursor position report (a person's Ctrl+F3 sends the
+/// same bytes, so the hold only ends later for it), and the answers to the
+/// kitty keyboard query and the color scheme report that Pi asks for.
+fn is_person_input(bytes: &[u8]) -> bool {
+    let mut kept = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if let Some(length) = terminal_report_length(&bytes[index..]) {
+            index += length;
+        } else {
+            kept.push(bytes[index]);
+            index += 1;
+        }
+    }
+    is_typing(&kept)
+}
+
+/// The length of the report at the start of `input`: `ESC [ row ; column R`,
+/// or `ESC [ ?` and numbers ended by `u` (keyboard flags) or `n` (color
+/// scheme).
+fn terminal_report_length(input: &[u8]) -> Option<usize> {
+    let body = input.strip_prefix(b"\x1b[")?;
+    let (private, body) = match body.strip_prefix(b"?") {
+        Some(rest) => (true, rest),
+        None => (false, body),
+    };
+    let numbers_end = body
+        .iter()
+        .position(|byte| !(byte.is_ascii_digit() || *byte == b';'))?;
+    let is_report = match (private, body[numbers_end]) {
+        (true, b'u' | b'n') => numbers_end > 0,
+        (false, b'R') => body[..numbers_end].split(|byte| *byte == b';').count() == 2,
+        _ => false,
+    };
+    is_report.then_some(input.len() - body.len() + numbers_end + 1)
 }
 
 impl TerminalInput {

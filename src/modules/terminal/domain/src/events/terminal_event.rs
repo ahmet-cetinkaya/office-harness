@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::time::Instant;
+
 /// What a terminal reports about its child. The agent bridge turns these into
 /// status changes; the terminal module knows nothing about agents' meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,4 +22,24 @@ pub enum TerminalEvent {
     Exited { exit_code: u32 },
     /// The output file could not be written. The child keeps running.
     OutputStorageFailed,
+    /// The child reported its own status on the program status channel
+    /// (`ESC ] 7501`). `at` is the monotonic instant at which the terminal read
+    /// the bytes of the report. Only runs that asked for the scan send it.
+    ProgramStatus { state: ProgramState, at: Instant },
+    /// A `blocked` report of the program status channel was dropped by the
+    /// rate limit of 50 reports per second, so the host must treat the run as
+    /// blocked (open the question hold) instead of losing the report. `at` is
+    /// as for `ProgramStatus`. At most one of these is sent per window of the limit.
+    ProgramStatusDropped { at: Instant },
+}
+
+/// The state of a program status report. The message, kind, and app of a
+/// report are never read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgramState {
+    Working,
+    Blocked,
+    Done,
+    Error,
+    Idle,
 }

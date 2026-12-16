@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::common::models::{
-    SessionCommand, SessionNaming, SessionPlan, SignIn, TrackedSession, TrackingRequest,
+    CliVersion, SessionCommand, SessionNaming, SessionPlan, SignIn, TrackedSession, TrackingRequest,
 };
 
 /// Follows a started CLI until its own session id is known.
@@ -41,6 +41,12 @@ pub trait CliAdapter: Send + Sync {
         cli_session_id: &str,
     ) -> Option<SessionCommand>;
 
+    /// Why `continue_session` gives `None` for this command, when the
+    /// command itself is the reason (0053 D4). The default has none.
+    fn continue_refusal(&self, _plan: &SessionPlan<'_>) -> Option<String> {
+        None
+    }
+
     /// For a CLI that does not accept a chosen id: starts to watch for the
     /// session that the next start creates. Called before the start.
     fn track_new_session(
@@ -68,6 +74,26 @@ pub trait CliAdapter: Send + Sync {
     fn sign_in(&self) -> SignIn {
         SignIn::default()
     }
+
+    /// The oldest version of the CLI that this adapter's session options
+    /// work with. A start of an older one, or of one that gives no
+    /// version, runs as a general command (0053 D3). The default asks no
+    /// check.
+    fn minimum_version(&self) -> Option<CliVersion> {
+        None
+    }
+
+    /// Whether the CLI reports its own status in its terminal output. The
+    /// default is no.
+    fn reports_program_status(&self) -> bool {
+        false
+    }
+
+    /// Whether the office checks that the CLI still stores a session
+    /// before it continues it. The default is no.
+    fn checks_presence_before_continue(&self) -> bool {
+        false
+    }
 }
 
 /// Chooses the adapter for a program name.
@@ -75,4 +101,8 @@ pub trait CliAdapters: Send + Sync {
     /// `program` is the first word of the agent's command: a bare name, or a
     /// path. An unknown program gets the generic adapter.
     fn for_program(&self, program: &str) -> Arc<dyn CliAdapter>;
+
+    /// The adapter of a command that no adapter knows: the one that a
+    /// start runs with when its own adapter cannot (0053 D3).
+    fn general(&self) -> Arc<dyn CliAdapter>;
 }

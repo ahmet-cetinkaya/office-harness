@@ -14,8 +14,9 @@ use kernel::AgentId;
 use notification_domain::NeedsYouItem;
 use notification_presentation::NeedsYouUseCases;
 use terminal_application::common::interfaces::TerminalRuntime;
-use terminal_domain::services::shows_open_question;
+use terminal_domain::services::{QuestionMarkers, shows_open_question_with};
 
+use super::directive_bridges::question_markers;
 use super::{HookSessions, NeedsYouBridge, PersonInput};
 
 const NOT_CONNECTED: &str = "the office is still starting";
@@ -225,13 +226,26 @@ impl GateInputs {
     /// waits and the screen is readable and shows no open question (0022 D7).
     fn check_attention_for_sleep(&self, agent_id: AgentId) -> Result<(), String> {
         let items = self.needs_you.list().map_err(|error| error.to_string())?;
-        item_allows_sleep(&items, self.runtime.as_ref(), agent_id)
+        let markers = self
+            .agents
+            .find(agent_id)
+            .map_err(|error| error.to_string())?
+            .map_or(QuestionMarkers::Standard, |agent| {
+                question_markers(&agent.command)
+            });
+        item_allows_sleep(&items, self.runtime.as_ref(), agent_id, markers)
     }
 
     /// FR-002 g: an open permission ask of an exact session, also when the
-    /// agent has no item (0024/FR-017, FR-025).
+    /// agent has no item (0024/FR-017, FR-025), and the open question hold of
+    /// a Pi run, which a key does not end (0053 D9).
     fn check_permission_ask(&self, agent_id: AgentId) -> Result<(), String> {
-        if self.hooks.ask_open(agent_id) {
+        self.hooks.release_hold_of_lost_report(agent_id, || {
+            self.runtime
+                .screen(agent_id)
+                .is_some_and(|screen| !shows_open_question_with(&screen, QuestionMarkers::Pi))
+        });
+        if self.hooks.ask_open(agent_id) || self.hooks.question_hold_open(agent_id) {
             return Err(PERMISSION_ASK_OPEN.to_owned());
         }
         Ok(())
@@ -299,6 +313,7 @@ fn item_allows_sleep(
     items: &[NeedsYouItem],
     runtime: &dyn TerminalRuntime,
     agent_id: AgentId,
+    markers: QuestionMarkers,
 ) -> Result<(), String> {
     let Some(item) = items.iter().find(|item| item.agent_id == agent_id) else {
         return Ok(());
@@ -309,7 +324,7 @@ fn item_allows_sleep(
     let screen = runtime
         .screen(agent_id)
         .ok_or_else(|| SCREEN_UNREADABLE.to_owned())?;
-    if shows_open_question(&screen) {
+    if shows_open_question_with(&screen, markers) {
         return Err(QUESTION_SHOWS.to_owned());
     }
     Ok(())

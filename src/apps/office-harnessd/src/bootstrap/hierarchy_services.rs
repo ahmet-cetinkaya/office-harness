@@ -295,6 +295,7 @@ pub fn build_hierarchy_services(
                 status_order: Arc::clone(&agent.status_order),
                 stopping: Arc::clone(&agent.stopping),
                 titler: Arc::new(CliSessionTitler::new()),
+                presence: Arc::clone(&agent.presence),
                 name_checks: task_name_checks.clone(),
             },
         ))),

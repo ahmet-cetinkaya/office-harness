@@ -50,6 +50,20 @@ pub trait TerminalRuntime: Send + Sync {
     /// `NotRunning` or `Io`.
     fn paste(&self, agent_id: AgentId, text: &str) -> Result<(), TerminalRuntimeError>;
 
+    /// Pastes `text` only while the child has bracketed paste on, so that a
+    /// line break of the text can never act as Enter. True when it pasted.
+    /// A runtime that cannot tell never pastes.
+    ///
+    /// # Errors
+    /// `NotRunning` or `Io`.
+    fn paste_if_bracketed(
+        &self,
+        _agent_id: AgentId,
+        _text: &str,
+    ) -> Result<bool, TerminalRuntimeError> {
+        Ok(false)
+    }
+
     /// Returns whether the size changed. A resize to the current size is
     /// ignored and sends nothing to the child.
     ///

@@ -9,6 +9,7 @@ import { openView } from "./support/navigation";
 
 const SERIOUS_IMPACTS = ["serious", "critical"];
 const REPOSITORY = "/work/repo";
+const PI_CREATES = 10;
 const SITE: Project = { id: "project-site", name: "Site", folder: REPOSITORY };
 const DOCS: Project = {
   id: "project-docs",
@@ -20,6 +21,7 @@ const PRESET_LABELS = [
   "Codex",
   "Antigravity CLI",
   "OpenCode",
+  "Pi",
   "Custom",
 ];
 
@@ -143,6 +145,28 @@ test.describe("command presets", () => {
 
     expect(await createdAgent(page)).toMatchObject({ command: "agy" });
   });
+
+  for (let attempt = 1; attempt <= PI_CREATES; attempt += 1) {
+    test(`0053/SC-008: the Pi preset with --x sends pi --x (${attempt} of ${PI_CREATES})`, async ({
+      page,
+    }) => {
+      const dialog = await openForm(page);
+      await chooseOption(dialog.getByLabel("Command preset"), { label: "Pi" });
+      await dialog.getByLabel("Command", { exact: true }).fill("--x");
+      expect(await createdAgent(page)).toMatchObject({ command: "pi --x" });
+    });
+
+    test(`0053/SC-008: the Pi preset with empty arguments sends pi (${attempt} of ${PI_CREATES})`, async ({
+      page,
+    }) => {
+      const dialog = await openForm(page);
+      await chooseOption(dialog.getByLabel("Command preset"), { label: "Pi" });
+      await expect(dialog.getByLabel("Command", { exact: true })).toHaveValue(
+        "",
+      );
+      expect(await createdAgent(page)).toMatchObject({ command: "pi" });
+    });
+  }
 
   test("a pasted full command does not repeat the program", async ({
     page,

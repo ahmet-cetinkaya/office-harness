@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_application::common::interfaces::{FileView, WorktreeManager};
+use agent_application::common::interfaces::{FileView, SessionPresence, WorktreeManager};
 use agent_domain::value_objects::Settings;
 use agent_infrastructure::services::{
     AttributionTiming, Environment, GitWorktrees, LazyGitRunner, LocalFileView, LoginEnvironment,
@@ -63,6 +63,9 @@ pub struct LoginSetup {
     pub attribution: AttributionTiming,
     /// How long each new session is watched for a sign-in screen (0019).
     pub sign_in_watch: SignInWatchTiming,
+    /// The check that a CLI still stores a session; `None` is the real one.
+    /// Tests give a slow or scripted one (0053 D5).
+    pub session_presence: Option<Arc<dyn SessionPresence>>,
 }
 
 impl LoginSetup {
@@ -75,6 +78,7 @@ impl LoginSetup {
             server_environment,
             attribution: AttributionTiming::default(),
             sign_in_watch: SignInWatchTiming::default(),
+            session_presence: None,
         }
     }
 }
@@ -122,6 +126,7 @@ pub fn build_terminal_services(
         Arc::new(alerts.clone()),
     ));
     let waits = WaitTracker::new(quiet_period);
+    let hook_sessions = HookSessions::new(waits.clone());
     Ok(TerminalServices {
         handlers: Arc::new(TerminalHandlers::new(&runtime)),
         launcher: TerminalLauncher::new(runtime.clone(), login_environment, server_environment),
@@ -131,8 +136,10 @@ pub fn build_terminal_services(
         runtime,
         redactor,
         events,
-        person_input: PersonInput::default().with_wait_tracker(waits.clone()),
-        hook_sessions: HookSessions::new(waits),
+        person_input: PersonInput::default()
+            .with_wait_tracker(waits)
+            .with_hook_sessions(hook_sessions.clone()),
+        hook_sessions,
         sign_in_ends: SignInEnds::default(),
         sign_in_timing: sign_in_watch,
     })

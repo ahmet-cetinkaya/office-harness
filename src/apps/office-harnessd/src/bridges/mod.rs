@@ -40,6 +40,7 @@ mod person_refusal_journal;
 mod person_reports;
 mod place_change_bridges;
 mod process_probe_bridge;
+mod program_status_plan;
 mod project_teams_bridge;
 mod rate_limit_source;
 mod redacting_stores;
@@ -102,9 +103,9 @@ pub use directive_wake::{
 pub use hold_bridges::{HoldJournalBridge, HoldNotifierBridge};
 pub use hook_sessions::{
     DETAIL_PERMISSION_ASKED, DETAIL_TURN_FAILED, DETAIL_TURN_STOPPED, HookSessions, HookState,
-    StatusSource, TypingBlock,
+    SessionStart, StatusChannel, StatusSource, TypingBlock,
 };
-pub use hook_status_bridge::HookStatusBridge;
+pub use hook_status_bridge::{HookStatusBridge, ProgramStatusFollower};
 pub use idle_sleep_gate::{
     GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, GateInputs, IdleRule, IdleSleepGate, SleepingAgents,
 };
@@ -157,6 +158,7 @@ pub use terminal_launcher::{
     LaunchError, LaunchOutcome, LaunchRequest, PrepareRequest, PreparedProgram, SpawnRequest,
     TerminalLauncher,
 };
+pub use typed_input::NOT_TYPED_NOTE;
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
 pub use waiting_list_watch::{WaitingListListener, spawn_waiting_list_watch};
 pub use wake_book::{

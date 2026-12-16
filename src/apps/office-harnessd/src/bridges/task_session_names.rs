@@ -6,13 +6,15 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent_application::commands::start_task_session::TitlePlace;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::errors::PortError;
-use agent_application::common::interfaces::{AgentStore, Clock, SessionStore, TaskStore};
+use agent_application::common::interfaces::{
+    AgentStore, Clock, Presence, SessionPresence, SessionStore, TaskStore,
+};
 use agent_application::common::models::AgentAction;
 use agent_domain::entities::TaskSession;
 use agent_domain::value_objects::{SessionId, TaskSessionId};
@@ -23,6 +25,7 @@ use crate::bootstrap::StorageAlerts;
 use crate::server::EventHub;
 
 const NAMED_AFTER_SUBMIT: &str = "named after the submit";
+const NAMED_IN_CLI: &str = "named in the CLI";
 const KEPT_IN_OFFICE: &str = "name kept in the office";
 /// The check never writes what the CLI shows: a title that the CLI made
 /// itself can come from the prompt.
@@ -113,12 +116,24 @@ impl TaskSessionStores {
         check: &NameCheck,
         kept_in_office: Option<&str>,
     ) {
+        self.settle_name_shown_as(target, check, kept_in_office, NAMED_AFTER_SUBMIT);
+    }
+
+    /// As `settle_name`, with the words of the record when the CLI shows the
+    /// name.
+    pub(super) fn settle_name_shown_as(
+        &self,
+        target: AgentId,
+        check: &NameCheck,
+        kept_in_office: Option<&str>,
+        shown_text: &str,
+    ) {
         let shown = kept_in_office.is_none();
         self.change_task_session(check.task_session_id, |task_session| {
             task_session.name_in_cli = shown;
         });
         let (action, outcome) = if shown {
-            (AgentAction::TaskSessionNamed, NAMED_AFTER_SUBMIT)
+            (AgentAction::TaskSessionNamed, shown_text)
         } else {
             (AgentAction::TaskNameInOffice, KEPT_IN_OFFICE)
         };
@@ -141,14 +156,56 @@ pub struct NameCheck {
     pub expected: String,
 }
 
-/// The title step of a task session that exists only after its first
-/// input: a title command names it once the task is submitted (`opencode`,
-/// A2).
+/// The name step of a task session that is checked after its first input:
+/// a title command names it once the task is submitted (`opencode`, A2), or
+/// the office looks for the stored session of the CLI that took the name at
+/// its start (`pi`, 0053 D10).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitleStep {
     pub check: NameCheck,
     pub place: TitlePlace,
     pub cli_session_id: String,
+    /// The step looks for the stored session instead of running a title
+    /// command.
+    pub checks_stored_session: bool,
+}
+
+/// How often the office looks for the stored session after the submit
+/// (0053 D10).
+pub const STORED_SESSION_POLL: Duration = Duration::from_millis(500);
+
+/// How long the office looks for the stored session after the submit.
+pub const STORED_SESSION_LIMIT: Duration = Duration::from_secs(10);
+
+impl TaskSessionStores {
+    /// Settles the name of a task session by the stored session of its CLI:
+    /// the name counts as shown when the CLI stores the session within the
+    /// limit (0053 D10).
+    pub(super) fn settle_name_by_stored_session(
+        &self,
+        target: AgentId,
+        step: &TitleStep,
+        presence: &dyn SessionPresence,
+    ) {
+        let query = step.place.presence_query(&step.cli_session_id);
+        let deadline = Instant::now() + STORED_SESSION_LIMIT;
+        let not_stored = loop {
+            match presence.check(&query) {
+                Presence::Present => {
+                    return self.settle_name_shown_as(target, &step.check, None, NAMED_IN_CLI);
+                }
+                Presence::Missing(reason) | Presence::Unchecked(reason) => {
+                    // A check that starts after this one would end past the
+                    // limit, so the last answer stands.
+                    if Instant::now() + STORED_SESSION_POLL >= deadline {
+                        break reason;
+                    }
+                }
+            }
+            std::thread::sleep(STORED_SESSION_POLL);
+        };
+        self.settle_name(target, &step.check, Some(&not_stored));
+    }
 }
 
 /// The hook checks that wait for the first prompt report of the run that

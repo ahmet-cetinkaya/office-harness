@@ -12,13 +12,14 @@ use crate::common::command_line::split_command;
 use crate::common::continuation::{adapter_of, continuation_of};
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
-    AgentStore, CliAdapter, CliAdapters, Clock, Presence, PresenceQuery, ProjectStore,
-    SessionPresence, SessionStore, TaskStore, TitleQuery,
+    AgentStore, CliAdapter, CliAdapters, Clock, PresenceQuery, ProjectStore, SessionStore,
+    TaskStore, TitleQuery,
 };
 use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::{AgentAction, SessionNaming};
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LaunchKind, PreparedStart, SessionLauncher, StartOutcome};
+use crate::common::start_checks_scope::StartChecksScope;
 
 /// The open entry of the second task run says that no command was typed
 /// into an earlier session (0052 D9, FR-006).
@@ -26,6 +27,7 @@ const NO_COMMAND_TYPED: &str = "the command reached the earlier session as input
 const IN_NEW_RUN: &str = "new run";
 const IN_RUNS_OWN_SESSION: &str = "the run's own session";
 const NAMED_AT_START: &str = "named at the start";
+const NAME_KEPT_PREFIX: &str = "name kept in the office: ";
 const NO_NAME_OPTION: &str = "name kept in the office: the CLI took no name at the start (an older version, or a name its start script cannot pass)";
 const NO_SESSION_NAMES: &str = "name kept in the office: the CLI has no session names";
 
@@ -64,24 +66,53 @@ pub struct OpenedTaskSession {
     /// The run that holds the task session.
     pub run: Session,
     pub opened_in: OpenedIn,
-    /// Where the CLI runs, for a CLI that is named after the submit
-    /// (`opencode`, amendment A2).
-    pub title_place: Option<TitlePlace>,
+    /// What the office does about the name after the submit.
+    pub name_step: NameStep,
     /// The new run started with the office's hook arguments, so its first
     /// prompt report says whether the CLI shows the name (D11).
     pub has_hook_arguments: bool,
 }
 
-/// The launch of a task run, kept for its title command (0052 D11, A2).
+/// What the office does about the name of a task run after the submit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameStep {
+    /// Nothing: the name was settled at the start, or stays in the office.
+    None,
+    /// A CLI that is named after the submit sets the title where it runs
+    /// (`opencode`, amendment A2).
+    Title(TitlePlace),
+    /// A CLI whose name counts as shown only when the office finds the
+    /// stored session where it runs (`pi`, 0053 D10). Only a start that
+    /// passed a name has this step.
+    StoredSession(TitlePlace),
+}
+
+/// The launch of a task run, kept for its name step (0052 D11, A2; 0053
+/// D10).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TitlePlace {
     pub program: String,
     pub fixed_arguments: Vec<String>,
+    /// The flags of the office additions.
+    pub flags: Vec<String>,
     pub working_folder: PathBuf,
     pub environment: Vec<(String, String)>,
 }
 
 impl TitlePlace {
+    /// The question that asks the CLI whether it stores `cli_session_id`.
+    #[must_use]
+    pub fn presence_query<'a>(&'a self, cli_session_id: &'a str) -> PresenceQuery<'a> {
+        PresenceQuery {
+            program: &self.program,
+            fixed_arguments: &self.fixed_arguments,
+            flags: &self.flags,
+            cli_session_id,
+            working_folder: &self.working_folder,
+            environment: &self.environment,
+        }
+    }
+
     #[must_use]
     pub fn query<'a>(&'a self, cli_session_id: &'a str, title: &'a str) -> TitleQuery<'a> {
         TitleQuery {
@@ -124,7 +155,6 @@ pub struct TaskSessionServices {
     pub adapters: Arc<dyn CliAdapters>,
     pub launcher: SessionLauncher,
     pub ender: SessionEnder,
-    pub presence: Arc<dyn SessionPresence>,
     pub journal: ActionJournal,
     pub clock: Arc<dyn Clock>,
 }
@@ -167,6 +197,36 @@ impl StartTaskSessionHandler {
             self.record_failed_start(request, reason)?;
         }
         Ok(opening)
+    }
+
+    /// Runs the checks of a start for `target` before the request takes its
+    /// turn in the status order, with the presence check of the run that a
+    /// reopen of the task's session would continue (0053 D5): a slow check
+    /// of the CLI's session folder holds no other agent's status.
+    #[must_use]
+    pub fn check_starts_ahead(&self, target: AgentId, task_id: &str) -> Option<StartChecksScope> {
+        let launcher = &self.services.launcher;
+        let reopened_run = self.run_a_reopen_would_continue(target, task_id);
+        match reopened_run {
+            Some(run) => launcher.check_starts_ahead_of_run(&run),
+            None => launcher.check_starts_ahead(target),
+        }
+    }
+
+    /// The latest run of the task's reopenable session, unless the agent
+    /// still runs it (the text then goes into that run, with no reopen).
+    fn run_a_reopen_would_continue(&self, target: AgentId, task_id: &str) -> Option<Session> {
+        let agent = require_agent(&*self.services.agents, target).ok()?;
+        if agent.status.is_running() {
+            return None;
+        }
+        let task_session = self
+            .services
+            .tasks
+            .reopenable_task_session(target, task_id)
+            .ok()??;
+        task_session.submitted_at?;
+        self.latest_run_of(target, task_session.id).ok()?
     }
 
     fn open(
@@ -254,8 +314,16 @@ impl StartTaskSessionHandler {
             cli_session_id: &cli_session_id,
         };
         let prepared = self.services.launcher.prepare_replacing(agent, &kind)?;
-        if let Presence::Missing(reason) = self.presence_of(agent, &prepared, &cli_session_id)? {
-            return self.cannot_reopen(&mut task_session, request, &reason);
+        if let Some(reason) = prepared.cannot_continue_reason() {
+            return self.cannot_reopen(&mut task_session, request, reason);
+        }
+        if let Some(reason) = self
+            .services
+            .launcher
+            .presence_of(agent, &prepared, &cli_session_id)?
+            .reason_to_refuse()
+        {
+            return self.cannot_reopen(&mut task_session, request, reason);
         }
         let outcome = self.replace_run(agent, &kind, prepared)?;
         if let Some(failure) = outcome.failure {
@@ -276,27 +344,6 @@ impl StartTaskSessionHandler {
         self.record_both(request, AgentAction::TaskSessionReopened, None, &detail)?;
         let opened = self.opened(request, task_session, outcome.session, OpenedIn::Reopened)?;
         Ok(Earlier::Opened(opened))
-    }
-
-    /// Whether the CLI still has the session, checked where the continue
-    /// would run it. A start that cannot run has nothing to check.
-    fn presence_of(
-        &self,
-        agent: &Agent,
-        prepared: &PreparedStart,
-        cli_session_id: &str,
-    ) -> Result<Presence, ApplicationError> {
-        let Some(place) = prepared.launch_place() else {
-            return Ok(Presence::Present);
-        };
-        let (_, fixed_arguments) = split_command(&agent.command)?;
-        Ok(self.services.presence.check(&PresenceQuery {
-            program: place.program,
-            fixed_arguments: &fixed_arguments,
-            cli_session_id,
-            working_folder: place.working_folder,
-            environment: place.environment,
-        }))
     }
 
     fn open_new(
@@ -432,11 +479,22 @@ impl StartTaskSessionHandler {
             cli_session_id: run.cli_session_id,
         };
         let prepared = self.services.launcher.prepare_replacing(agent, &kind)?;
-        let title_place = match run.naming {
-            SessionNaming::ServerTitle => title_place_of(agent, &prepared)?,
+        // A CLI that fell back to the general adapter keeps no id and shows
+        // no name, whatever its own adapter would do (0053 D3).
+        let naming = if prepared.runs_as_general() {
+            SessionNaming::OfficeOnly
+        } else {
+            run.naming
+        };
+        let place = match naming {
+            SessionNaming::ServerTitle | SessionNaming::StartOptionChecked { .. } => {
+                title_place_of(agent, &prepared)?
+            }
             SessionNaming::StartOption { .. } | SessionNaming::OfficeOnly => None,
         };
         let has_hook_arguments = prepared.has_hook_arguments();
+        let name_kept_reason = prepared.name_kept_reason().map(str::to_owned);
+        let can_reopen = !prepared.runs_as_general();
         let outcome = self.replace_run(agent, &kind, prepared)?;
         if let Some(failure) = outcome.failure {
             return Ok(TaskSessionOpening::StartFailed(failure));
@@ -448,15 +506,24 @@ impl StartTaskSessionHandler {
                 .change_task_session(task_session_id, &mut |row| {
                     row.cli_session_id
                         .clone_from(&outcome.session.cli_session_id);
-                    row.name_in_cli = outcome.named_at_start;
+                    row.name_in_cli = outcome.named_at_start && !naming.is_checked_after_submit();
+                    row.can_reopen &= can_reopen;
                     row.last_used_at = now;
                 })?;
         self.record_opened(request, &task_session, IN_NEW_RUN)?;
-        if let Some((action, outcome_text)) = naming_at_start(run.naming, outcome.named_at_start) {
-            self.record_naming(request, &task_session, action, outcome_text)?;
+        if let Some((action, outcome_text)) =
+            naming_at_start(naming, outcome.named_at_start, name_kept_reason.as_deref())
+        {
+            self.record_naming(request, &task_session, action, &outcome_text)?;
         }
         let mut opened = self.opened(request, task_session, outcome.session, OpenedIn::NewRun)?;
-        opened.title_place = title_place;
+        opened.name_step = match place {
+            Some(place) if naming.is_checked_after_submit() && outcome.named_at_start => {
+                NameStep::StoredSession(place)
+            }
+            Some(place) if matches!(naming, SessionNaming::ServerTitle) => NameStep::Title(place),
+            _ => NameStep::None,
+        };
         opened.has_hook_arguments = has_hook_arguments;
         Ok(TaskSessionOpening::Opened(opened))
     }
@@ -490,7 +557,7 @@ impl StartTaskSessionHandler {
             task_session,
             run,
             opened_in,
-            title_place: None,
+            name_step: NameStep::None,
             has_hook_arguments: false,
         }))
     }
@@ -655,18 +722,30 @@ struct TaskRun<'a> {
 }
 
 /// The record of the name at the start of a task run, if the start decides
-/// it: a CLI named after the submit gets its record then (A2).
+/// it: a CLI named after the submit gets its record then (A2, 0053 D10).
 fn naming_at_start(
     naming: SessionNaming,
     named_at_start: bool,
-) -> Option<(AgentAction, &'static str)> {
-    match naming {
-        SessionNaming::StartOption { .. } if named_at_start => {
-            Some((AgentAction::TaskSessionNamed, NAMED_AT_START))
+    kept_reason: Option<&str>,
+) -> Option<(AgentAction, String)> {
+    let kept = |text: &str| {
+        let text = kept_reason.map_or_else(
+            || text.to_owned(),
+            |reason| format!("{NAME_KEPT_PREFIX}{reason}"),
+        );
+        Some((AgentAction::TaskNameInOffice, text))
+    };
+    match (naming, named_at_start) {
+        (SessionNaming::StartOption { .. }, true) => {
+            Some((AgentAction::TaskSessionNamed, NAMED_AT_START.to_owned()))
         }
-        SessionNaming::StartOption { .. } => Some((AgentAction::TaskNameInOffice, NO_NAME_OPTION)),
-        SessionNaming::OfficeOnly => Some((AgentAction::TaskNameInOffice, NO_SESSION_NAMES)),
-        SessionNaming::ServerTitle => None,
+        (SessionNaming::StartOption { .. } | SessionNaming::StartOptionChecked { .. }, false) => {
+            kept(NO_NAME_OPTION)
+        }
+        (SessionNaming::OfficeOnly, _) => kept(NO_SESSION_NAMES),
+        // The check after the submit decides and records a name that a
+        // start option carried (0053 D10); a title command records its own.
+        (SessionNaming::StartOptionChecked { .. } | SessionNaming::ServerTitle, _) => None,
     }
 }
 
@@ -683,6 +762,7 @@ fn title_place_of(
     Ok(Some(TitlePlace {
         program: place.program.to_owned(),
         fixed_arguments,
+        flags: place.flags.to_vec(),
         working_folder: place.working_folder.to_path_buf(),
         environment: place.environment.to_vec(),
     }))

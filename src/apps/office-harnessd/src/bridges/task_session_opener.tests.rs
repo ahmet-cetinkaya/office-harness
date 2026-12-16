@@ -36,7 +36,7 @@ fn opened(opened_in: OpenedIn, prompt: Option<&str>) -> AgentOpened {
         },
         run,
         opened_in,
-        title_place: None,
+        name_step: NameStep::None,
         has_hook_arguments: false,
     }
 }

@@ -2,12 +2,13 @@
 
 use std::sync::Arc;
 
-use agent_application::common::interfaces::Clock;
+use agent_application::common::interfaces::{Clock, SessionPresence};
 use agent_domain::entities::Machine;
 use agent_infrastructure::persistence::{
     AgentRepository, LEDGER_TABLE, MachineRepository, PRE_MIGRATION_CHECKS, ProjectRepository,
     SCRIPTS, SessionProcessRepository, SessionRepository, SettingsRepository, SharedConnection,
 };
+use agent_infrastructure::services::CliSessionPresence;
 use audit_infrastructure::persistence::{
     LEDGER_TABLE as AUDIT_LEDGER_TABLE, SCRIPTS as AUDIT_SCRIPTS,
 };
@@ -171,6 +172,10 @@ pub fn start_with(
     let machine = MachineRepository::new(connection.clone()).ensure_local(&host_name())?;
     let settings = SettingsRepository::new(connection.clone());
     let attribution = login.attribution;
+    let presence: Arc<dyn SessionPresence> = login
+        .session_presence
+        .clone()
+        .unwrap_or_else(|| Arc::new(CliSessionPresence::new()));
     let startup_settings = settings.load()?;
     let storage_alerts = StorageAlerts::new(log.clone());
     let redactor = Arc::new(SecretRedactor::new());
@@ -208,6 +213,7 @@ pub fn start_with(
         &terminal,
         &storage_alerts,
         attribution,
+        presence,
         log,
         agent_calls,
     );
