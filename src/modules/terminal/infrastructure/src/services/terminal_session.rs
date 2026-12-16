@@ -450,6 +450,15 @@ impl TerminalSession {
                 .program_status
                 .as_mut()
                 .map_or_default(|gate| gate.read(bytes, now));
+            // A report draws nothing, yet it is the child at work: it restarts
+            // the quiet time, so an open turn is never judged silent from a
+            // time before its own report, and it arms the next quiet period,
+            // so a run that hangs after a report without drawing is still
+            // seen as quiet. It draws nothing, so it resumes no output.
+            if !status_events.is_empty() {
+                core.last_output = now;
+                core.quiet_reported = false;
+            }
             let stored = core.redaction.push(bytes);
             let replies = core.emulator.process(&stored);
             let (dropped_oldest, storage_event) = core.record(&stored);

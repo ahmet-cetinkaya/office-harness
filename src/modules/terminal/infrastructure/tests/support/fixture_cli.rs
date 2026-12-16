@@ -27,6 +27,10 @@ const CLEARING_PROMPT: &str = "\x1b[2J\x1b[H> ";
 const IN_PLACE_PROMPT: &str = "\x1b[H> ";
 const SIZE_POLL: Duration = Duration::from_millis(50);
 const USAGE_EXIT_CODE: i32 = 64;
+/// How long `report-after-quiet` stays quiet before its report.
+const QUIET_BEFORE_REPORT: Duration = Duration::from_millis(600);
+/// How long `paced-reports` idles after its last report.
+const IDLE_AFTER_REPORTS: Duration = Duration::from_millis(1500);
 const TIMEOUT_EXIT_CODE: i32 = 2;
 
 fn main() {
@@ -48,6 +52,8 @@ fn main() {
             counter(number(argument(2)), number(argument(3)));
         }
         "reports" => reports(number(argument(1)), argument(2)),
+        "paced-reports" => paced_reports(number(argument(1)), number(argument(2))),
+        "report-after-quiet" => report_after_quiet(),
         "keys" => keys(),
         "lines" => lines(),
         "progress" => progress(),
@@ -153,6 +159,28 @@ fn counter(count: u32, delay_milliseconds: u64) {
 fn reports(count: usize, state: &str) {
     announce(&format!("\x1b]7501;state={state}:app=pi\x1b\\").repeat(count));
     announce("REPORTED\n");
+}
+
+/// Prints a line, then `count` `working` reports, one every
+/// `gap_milliseconds` (a run at work that draws nothing new), then a second
+/// line, and idles long enough for the quiet period after it.
+fn paced_reports(count: usize, gap_milliseconds: u64) {
+    announce("WORKING\n");
+    for _ in 0..count {
+        thread::sleep(Duration::from_millis(gap_milliseconds));
+        announce("\x1b]7501;state=working:app=pi\x1b\\");
+    }
+    announce("DONE\n");
+    thread::sleep(IDLE_AFTER_REPORTS);
+}
+
+/// Prints a line, stays quiet past the quiet period, sends one `working`
+/// report, and idles again: a run that hangs after a report without drawing.
+fn report_after_quiet() {
+    announce("WORKING\n");
+    thread::sleep(QUIET_BEFORE_REPORT);
+    announce("\x1b]7501;state=working:app=pi\x1b\\");
+    thread::sleep(IDLE_AFTER_REPORTS);
 }
 
 fn keys() {

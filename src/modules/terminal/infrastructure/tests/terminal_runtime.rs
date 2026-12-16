@@ -26,6 +26,8 @@ const GRACE: Duration = Duration::from_millis(300);
 /// The runtime reports the last line at most once per this interval.
 const LINE_REPORT_INTERVAL: Duration = Duration::from_secs(1);
 const REPORT_INTERVAL_MARGIN: Duration = Duration::from_millis(100);
+/// How late a quiet period may be seen on a slow runner.
+const QUIET_PERIOD_LATENESS: Duration = Duration::from_secs(1);
 
 #[cfg(unix)]
 #[test]
@@ -611,6 +613,150 @@ fn a_session_that_did_not_ask_for_the_scan_gets_no_status_event() {
     wait_until("the exit", || sink.has_exited());
 
     assert_eq!(program_status_states(&sink), []);
+}
+
+/// What a run of the `paced-reports` fixture showed.
+#[cfg(unix)]
+struct PacedRun {
+    events: Vec<TerminalEvent>,
+    /// When the sink was first seen with a quiet period.
+    quiet_seen: Instant,
+    /// Whether the line after the last report was on the screen by then.
+    done_shown_at_quiet: bool,
+}
+
+/// Runs the fixture that prints a line, sends 30 `working` reports 20 ms
+/// apart (four times the quiet period of 150 ms), prints `DONE`, and idles.
+#[cfg(unix)]
+fn run_paced_reports(scanning: bool) -> PacedRun {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    let arguments = ["paced-reports", "30", "20"];
+    if scanning {
+        spawn_fixture_scanning(&runtime, agent, &arguments);
+    } else {
+        spawn_fixture(&runtime, agent, &arguments);
+    }
+    wait_until("a quiet period", || quiet_periods(&sink) > 0);
+    let quiet_seen = Instant::now();
+    let done_shown_at_quiet = runtime
+        .screen(agent)
+        .is_some_and(|screen| screen.rows.iter().any(|row| row.contains("DONE")));
+    wait_until("the exit", || sink.has_exited());
+    PacedRun {
+        events: sink.events(),
+        quiet_seen,
+        done_shown_at_quiet,
+    }
+}
+
+/// A status report that the scanner found is output of the child even though
+/// it draws nothing: a run that reports more often than its quiet period
+/// never goes quiet between two reports, so an open turn is not judged
+/// silent from before its own report. The quiet period still comes once,
+/// one quiet period after the last report.
+#[cfg(unix)]
+#[test]
+fn status_reports_keep_a_run_from_going_quiet() {
+    let PacedRun {
+        events,
+        quiet_seen,
+        done_shown_at_quiet,
+    } = run_paced_reports(true);
+    assert!(done_shown_at_quiet, "{events:?}");
+
+    let is_report = |event: &TerminalEvent| matches!(event, TerminalEvent::ProgramStatus { .. });
+    let last_report_at = events
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            TerminalEvent::ProgramStatus { at, .. } => Some(*at),
+            _ => None,
+        })
+        .expect("a report");
+    let others: Vec<_> = events.iter().filter(|event| !is_report(event)).collect();
+    assert_eq!(
+        others,
+        [
+            &TerminalEvent::FirstOutput,
+            &TerminalEvent::QuietPeriod,
+            &TerminalEvent::Exited { exit_code: 0 }
+        ],
+        "{events:?}"
+    );
+    let quiet = events
+        .iter()
+        .position(|event| *event == TerminalEvent::QuietPeriod)
+        .expect("a quiet period");
+    assert!(
+        events.iter().rposition(is_report) < Some(quiet),
+        "{events:?}"
+    );
+    assert!(
+        quiet_seen.duration_since(last_report_at) < QUIET_PERIOD + QUIET_PERIOD_LATENESS,
+        "the quiet period came {:?} after the last report",
+        quiet_seen.duration_since(last_report_at)
+    );
+}
+
+/// The same bytes in a session that did not ask for the scan restart
+/// nothing: its quiet period comes on time, during the reports.
+#[cfg(unix)]
+#[test]
+fn report_bytes_of_a_session_without_the_scan_do_not_delay_its_quiet_period() {
+    let run = run_paced_reports(false);
+
+    assert!(!run.done_shown_at_quiet, "{:?}", run.events);
+    assert_eq!(
+        run.events,
+        [
+            TerminalEvent::FirstOutput,
+            TerminalEvent::QuietPeriod,
+            TerminalEvent::Exited { exit_code: 0 }
+        ]
+    );
+}
+
+/// A report after a quiet period arms the next one: a run that hangs after
+/// the report without drawing gets a second quiet period one quiet period
+/// after the report, and no resumed output in between.
+#[cfg(unix)]
+#[test]
+fn a_report_after_a_quiet_period_arms_the_next_one() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    spawn_fixture_scanning(&runtime, AgentId::generate(), &["report-after-quiet"]);
+    wait_until("the second quiet period", || quiet_periods(&sink) == 2);
+    let second_quiet_seen = Instant::now();
+    wait_until("the exit", || sink.has_exited());
+
+    let events = sink.events();
+    let report_at = events
+        .iter()
+        .find_map(|event| match event {
+            TerminalEvent::ProgramStatus { at, .. } => Some(*at),
+            _ => None,
+        })
+        .expect("a report");
+    assert!(
+        matches!(
+            events.as_slice(),
+            [
+                TerminalEvent::FirstOutput,
+                TerminalEvent::QuietPeriod,
+                TerminalEvent::ProgramStatus { .. },
+                TerminalEvent::QuietPeriod,
+                TerminalEvent::Exited { exit_code: 0 },
+            ]
+        ),
+        "{events:?}"
+    );
+    let after_report = second_quiet_seen.duration_since(report_at);
+    assert!(
+        after_report >= QUIET_PERIOD && after_report < QUIET_PERIOD + QUIET_PERIOD_LATENESS,
+        "the second quiet period came {after_report:?} after the report"
+    );
 }
 
 #[cfg(unix)]
