@@ -491,6 +491,29 @@ fn a_submit_removes_the_item_unless_a_later_report_came() {
 }
 
 #[test]
+fn an_item_keeps_its_answer_while_it_waits_or_was_not_delivered_only() {
+    let mut item = item_with_answer("e1");
+    assert!(item.keeps_answer());
+
+    assert!(item.answer_unsubmitted("e1", "r".to_owned()));
+    assert!(!item.keeps_answer());
+
+    assert!(item.answer_withdrawn("e1", "r".to_owned(), "typed".to_owned()));
+    assert!(item.keeps_answer());
+
+    item.report = Some(report("done", "newer", 9));
+    assert_eq!(item.answer_submitted("e1"), AfterSubmit::Kept);
+    assert!(!item.keeps_answer());
+}
+
+#[test]
+fn an_item_without_an_answer_keeps_none() {
+    let item = item(AgentId::generate(), AttentionKind::Bell, 1);
+
+    assert!(!item.keeps_answer());
+}
+
+#[test]
 fn answer_state_words_round_trip_and_unknown_words_fail() {
     for state in [
         AnswerState::Settled,

@@ -29,6 +29,7 @@ use hierarchy_infrastructure::persistence::repositories::kept_entry_repository::
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use hierarchy_presentation::{HierarchyHandlers, HierarchyUseCases};
 use kernel::AgentId;
+use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
 
 use super::directive_delivery::spawn_directive_delivery;
 use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
@@ -143,6 +144,7 @@ pub fn build_hierarchy_services(
     events: &EventHub,
     notifications: &NotificationBridge,
     needs_you: &NeedsYouBridge,
+    read_agent: &ReadAgentNotificationsHandler,
 ) -> Result<HierarchyServices, StartupError> {
     let repository = open_repository(connection, log);
     let store: Arc<dyn HierarchyStore> = Arc::clone(&repository) as Arc<dyn HierarchyStore>;
@@ -219,7 +221,11 @@ pub fn build_hierarchy_services(
         Arc::new(SystemClock),
         alerts.clone(),
     ));
-    let answer_outcomes = AnswerOutcomesBridge::new(directive_journal.as_ref().clone());
+    let answer_outcomes = AnswerOutcomesBridge::new(
+        directive_journal.as_ref().clone(),
+        needs_you.clone(),
+        read_agent.clone(),
+    );
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -262,9 +268,15 @@ pub fn build_hierarchy_services(
             },
         ))),
     );
+    needs_you.connect_queue(&send_directive);
     withdraw_answers_on_session_change(&agent.current_sessions, &send_directive);
+    republish_items_on_session_change(&agent.current_sessions, needs_you);
     spawn_directive_delivery(&send_directive, events.clone(), log.clone());
-    spawn_waiting_list_watch(&send_directive, events.clone());
+    spawn_waiting_list_watch(
+        &send_directive,
+        events.clone(),
+        vec![Arc::new(needs_you.clone())],
+    );
     let send_report = Arc::new(
         SendReportHandler::new(ReportPorts {
             store: Arc::clone(&store),
@@ -306,6 +318,16 @@ fn withdraw_answers_on_session_change(
         if let Some(handler) = handler.upgrade() {
             handler.session_changed(change.agent_id);
         }
+    }));
+}
+
+/// Shows an agent's item again when its conversation changes, because the
+/// offer to answer follows the conversation (0055/D9). It is added after the
+/// withdrawal above, so the list that it sends already shows the withdrawal.
+fn republish_items_on_session_change(sessions: &CurrentSessions, needs_you: &NeedsYouBridge) {
+    let needs_you = needs_you.clone();
+    sessions.on_change(Arc::new(move |change| {
+        needs_you.republish_for(change.agent_id);
     }));
 }
 

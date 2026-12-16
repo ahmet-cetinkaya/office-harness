@@ -22,6 +22,7 @@ mod hook_sessions;
 mod hook_status_bridge;
 mod idle_sleep_gate;
 mod kept_entry_journal;
+mod needs_you_answers;
 mod needs_you_bridge;
 mod notification_bridge;
 mod office_backup_bridge;
@@ -145,4 +146,4 @@ pub use terminal_launcher::{
     TerminalLauncher,
 };
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
-pub use waiting_list_watch::spawn_waiting_list_watch;
+pub use waiting_list_watch::{WaitingListListener, spawn_waiting_list_watch};

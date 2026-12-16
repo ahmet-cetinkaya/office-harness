@@ -256,7 +256,7 @@ fn sender_json(sender: &DisplaySender) -> Value {
     }
 }
 
-pub(super) fn reason_json(reason: &ListedReason) -> Value {
+pub(crate) fn reason_json(reason: &ListedReason) -> Value {
     let mut fields = Map::new();
     match reason {
         ListedReason::BeingTyped => {

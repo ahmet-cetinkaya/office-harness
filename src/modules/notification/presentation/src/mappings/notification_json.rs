@@ -49,12 +49,11 @@ pub fn needs_you_item_json(item: &NeedsYouItem) -> Value {
 }
 
 /// `needs_you.changed`: the full ordered list after any change (contract).
+/// The caller gives the items in their wire form, so the host can add what
+/// only it knows (0055 D9).
 #[must_use]
-pub fn needs_you_changed_event(items: &[NeedsYouItem]) -> Event {
+pub fn needs_you_changed_event(items: Vec<Value>) -> Event {
     let mut fields = Map::new();
-    fields.insert(
-        "items".to_owned(),
-        Value::Array(items.iter().map(needs_you_item_json).collect()),
-    );
+    fields.insert("items".to_owned(), Value::Array(items));
     Event::new("needs_you.changed", fields)
 }

@@ -307,7 +307,7 @@ fn failure_of(error: HierarchyApplicationError) -> AnswerFailure {
 
 /// The current session is the one that the item's answers belong to; none
 /// known never matches.
-fn is_in_answer_session(item: &NeedsYouItem, current_session: Option<&str>) -> bool {
+pub(super) fn is_in_answer_session(item: &NeedsYouItem, current_session: Option<&str>) -> bool {
     current_session.is_some() && current_session == item.answer_session()
 }
 

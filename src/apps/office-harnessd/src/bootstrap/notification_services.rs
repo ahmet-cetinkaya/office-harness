@@ -24,6 +24,9 @@ pub struct NotificationServices {
     pub create: CreateNotificationHandler,
     /// The Needs you queue, for the bridges that feed and clear it.
     pub needs_you: NeedsYouService,
+    /// Marks an agent's notifications read for the answers that settle
+    /// (0055 D9).
+    pub read_agent: ReadAgentNotificationsHandler,
 }
 
 /// Builds the notification services over the shared connection that the host
@@ -41,13 +44,15 @@ pub fn build_notification_services(
     let store: Arc<dyn NotificationStore> = Arc::new(NotificationRepository::new(connection));
     let clock: Arc<dyn NotificationClock> = Arc::new(SystemClock);
     let create = CreateNotificationHandler::new(Arc::clone(&store));
+    let read_agent = ReadAgentNotificationsHandler::new(Arc::clone(&store), Arc::clone(&clock));
     NotificationServices {
         handlers: NotificationHandlers::new(NotificationUseCases {
             list: ListNotificationsHandler::new(Arc::clone(&store)),
-            read: ReadNotificationHandler::new(Arc::clone(&store), Arc::clone(&clock)),
-            read_agent: ReadAgentNotificationsHandler::new(store, clock),
+            read: ReadNotificationHandler::new(Arc::clone(&store), clock),
+            read_agent: read_agent.clone(),
         }),
         create,
         needs_you,
+        read_agent,
     }
 }

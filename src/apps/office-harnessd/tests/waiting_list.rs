@@ -1268,8 +1268,11 @@ fn the_watch_thread_ends_soon_after_the_handler_is_dropped() {
     let config = support::config_in(&folder);
     let log = bootstrap::open_log(&config).expect("log");
     let services = bootstrap::start(&config, &log).expect("start");
-    let watch =
-        spawn_waiting_list_watch(&services.hierarchy.send_directive, services.events.clone());
+    let watch = spawn_waiting_list_watch(
+        &services.hierarchy.send_directive,
+        services.events.clone(),
+        Vec::new(),
+    );
     assert!(!watch.is_finished(), "it runs while the handler lives");
 
     drop(services);

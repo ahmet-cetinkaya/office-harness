@@ -85,7 +85,7 @@ impl NotificationHandlers {
     fn read_agent(&self, request: &Request) -> Result<Value, HandlerError> {
         let body = ReadAgentRequest::read(&request.fields).map_err(HandlerError::invalid)?;
         let agent_id = parse_id::<AgentId>("agent_id", &body.agent_id)?;
-        self.use_cases.read_agent.handle(agent_id)?;
+        self.use_cases.read_agent.handle(agent_id, None)?;
         Ok(Value::Null)
     }
 }

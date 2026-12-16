@@ -71,3 +71,4 @@ pub use temp_requests::TempGateway;
 pub use temp_run::{QuietBoard, TempWatcher, WatcherParts};
 pub use template_requests::TemplateGateway;
 pub use waiting_requests::WaitingGateway;
+pub(crate) use waiting_requests::reason_json;

@@ -3,15 +3,18 @@
 use agent_application::common::models::{AgentAction, AnswerEvent};
 use hierarchy_application::commands::send_directive::WaitingDirective;
 use hierarchy_application::common::ports::AnswerOutcomes;
-use hierarchy_domain::DIRECTIVE_MAX_CHARS;
 use hierarchy_domain::services::answer_heading::{
     LocalDate, LocalMoment, QuotedReport, answer_line, time_of,
 };
 use hierarchy_domain::visible_text;
+use hierarchy_domain::{DIRECTIVE_MAX_CHARS, EntryId};
 use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, Timestamp};
+use notification_application::commands::needs_you::AnswerOutcome;
+use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
 
 use super::directive_bridges::{DirectiveJournalBridge, capped_at, escape_control_characters};
+use super::needs_you_bridge::NeedsYouBridge;
 
 /// The most characters that one character of the answer text takes in its
 /// visible form: a bidirectional format character shows as `\uXXXX`.
@@ -36,16 +39,31 @@ const ANSWER_DETAIL_MAX_CHARS: usize =
 /// Writes the action record of every event of an answer from Needs you
 /// (0055/FR-007): the person is the actor, the target's record holds it, and
 /// the detail says which event. It owns a failed record write, as the
-/// journal does.
+/// journal does. Each outcome then shows on the agent's item (0055/D9): the
+/// record comes first, so a crash between the two leaves a record and an
+/// item that the start reconciles (0055/D6). It takes the needs-you turn lock
+/// and the database; the republish then also reads the waiting list (queue
+/// lock) and the leaf locks (sessions, wait cause). Never `StatusOrder` or
+/// `TaskOrder`, and no caller holds the queue lock (0055/D10).
 #[derive(Clone)]
 pub struct AnswerOutcomesBridge {
     journal: DirectiveJournalBridge,
+    needs_you: NeedsYouBridge,
+    read_agent: ReadAgentNotificationsHandler,
 }
 
 impl AnswerOutcomesBridge {
     #[must_use]
-    pub fn new(journal: DirectiveJournalBridge) -> Self {
-        Self { journal }
+    pub fn new(
+        journal: DirectiveJournalBridge,
+        needs_you: NeedsYouBridge,
+        read_agent: ReadAgentNotificationsHandler,
+    ) -> Self {
+        Self {
+            journal,
+            needs_you,
+            read_agent,
+        }
     }
 
     /// Records the accept of `entry` at `position`, counted from 1.
@@ -66,9 +84,30 @@ impl AnswerOutcomesBridge {
         );
     }
 
-    /// Records an answer that the start could not find any more.
-    pub fn lost(&self, target: AgentId) {
+    /// Records an answer that the start could not find any more, and shows
+    /// it on the item that still names it.
+    pub fn lost(&self, target: AgentId, entry_id: EntryId) {
         self.record(target, AnswerEvent::Lost, "answer lost at the start");
+        self.settle(target, entry_id, AnswerOutcome::Lost);
+    }
+
+    fn settle(&self, target: AgentId, entry_id: EntryId, outcome: AnswerOutcome) {
+        self.needs_you
+            .settle_answer(target, &entry_id.as_uuid_text(), outcome);
+    }
+
+    /// Marks read what the agent said before the answer was accepted, whether
+    /// or not its item is still there (0055/FR-005).
+    fn mark_read_before_accept(&self, entry: &WaitingDirective) {
+        if let Err(error) = self
+            .read_agent
+            .handle(entry.target, Some(entry.accepted_wall))
+        {
+            self.needs_you.report(
+                "the notifications of an answered agent were not marked read",
+                &error,
+            );
+        }
     }
 
     fn record(&self, target: AgentId, event: AnswerEvent, detail: &str) {
@@ -87,6 +126,8 @@ impl AnswerOutcomesBridge {
 impl AnswerOutcomes for AnswerOutcomesBridge {
     fn submitted(&self, entry: &WaitingDirective) {
         self.record(entry.target, AnswerEvent::Submitted, "answer submitted");
+        self.mark_read_before_accept(entry);
+        self.settle(entry.target, entry.entry_id, AnswerOutcome::Submitted);
     }
 
     fn unsubmitted(&self, entry: &WaitingDirective, reason: &str) {
@@ -95,6 +136,11 @@ impl AnswerOutcomes for AnswerOutcomesBridge {
             entry.target,
             AnswerEvent::Unsubmitted,
             &format!("answer typed but not sent: {reason}"),
+        );
+        self.settle(
+            entry.target,
+            entry.entry_id,
+            AnswerOutcome::Unsubmitted { reason },
         );
     }
 
@@ -106,6 +152,11 @@ impl AnswerOutcomes for AnswerOutcomesBridge {
             AnswerEvent::Withdrawn,
             &format!("answer withdrawn: {reason}: {text}"),
         );
+        let outcome = AnswerOutcome::Withdrawn {
+            reason,
+            text: entry.text.clone(),
+        };
+        self.settle(entry.target, entry.entry_id, outcome);
     }
 
     fn cut_off(&self, entry: &WaitingDirective) {
@@ -115,6 +166,10 @@ impl AnswerOutcomes for AnswerOutcomesBridge {
             AnswerEvent::CutOff,
             &format!("answer cut off, it may have reached the agent: {text}"),
         );
+        let outcome = AnswerOutcome::CutOff {
+            text: entry.text.clone(),
+        };
+        self.settle(entry.target, entry.entry_id, outcome);
     }
 }
 

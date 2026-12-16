@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kernel::{AgentId, Timestamp};
-use notification_domain::{AttentionEvent, AttentionKind, ItemReport, NotificationId};
+use notification_domain::{AnswerState, AttentionEvent, AttentionKind, ItemReport, NotificationId};
 
 use super::*;
 use crate::common::errors::NotificationApplicationError;
@@ -241,4 +241,305 @@ fn a_new_event_and_a_new_report_each_record_the_current_session() {
     assert_ne!(waited.latest_id, reported.latest_id);
     let stored = needs_you.list().expect("list");
     assert_eq!(stored, vec![reported]);
+}
+
+// What became of an answer (0055 D9).
+
+const ENTRY: &str = "entry-1";
+
+/// An item of a wait with no report, whose answer `ENTRY` waits.
+fn waiting_answer_without_report(needs_you: &NeedsYouService, agent: AgentId) {
+    let item = needs_you
+        .record(agent, event(AttentionKind::WaitingForInput, 10), None, None)
+        .expect("record");
+    needs_you
+        .keep_waiting_answer(item, ENTRY.to_owned(), None)
+        .expect("keep");
+}
+
+fn answer_state_of(needs_you: &NeedsYouService, agent: AgentId) -> Option<AnswerState> {
+    needs_you
+        .item_of(agent)
+        .expect("item")
+        .and_then(|item| item.answer.map(|answer| answer.state))
+}
+
+#[test]
+fn a_submitted_answer_removes_the_item_it_was_sent_from() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    waiting_answer_without_report(&needs_you, agent);
+
+    let changed = needs_you
+        .settle_answer(agent, ENTRY, AnswerOutcome::Submitted)
+        .expect("settle");
+
+    assert!(changed);
+    assert_eq!(needs_you.item_of(agent).expect("item"), None);
+}
+
+#[test]
+fn a_submitted_answer_keeps_the_item_of_a_report_that_came_after_it() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    waiting_answer_without_report(&needs_you, agent);
+    needs_you
+        .record_report(agent, report(20), None, None)
+        .expect("later report");
+
+    let changed = needs_you
+        .settle_answer(agent, ENTRY, AnswerOutcome::Submitted)
+        .expect("settle");
+
+    assert!(changed);
+    assert_eq!(
+        answer_state_of(&needs_you, agent),
+        Some(AnswerState::Settled)
+    );
+    let stopped = needs_you
+        .clear(agent, NeedsYouClearReason::Stopped)
+        .expect("stopped");
+    assert!(stopped);
+}
+
+#[test]
+fn a_settled_answer_leaves_an_item_of_a_newer_report_on_a_resume_only() {
+    let outcomes = [
+        (NeedsYouClearReason::Resumed, false),
+        (NeedsYouClearReason::TerminalOpened, true),
+        (NeedsYouClearReason::Stopped, true),
+    ];
+
+    for (reason, is_cleared) in outcomes {
+        let needs_you = service();
+        let agent = AgentId::generate();
+        waiting_answer_without_report(&needs_you, agent);
+        needs_you
+            .record_report(agent, report(20), None, None)
+            .expect("later report");
+        needs_you
+            .settle_answer(agent, ENTRY, AnswerOutcome::Submitted)
+            .expect("settle");
+
+        let cleared = needs_you.clear(agent, reason).expect("clear");
+
+        assert_eq!(cleared, is_cleared, "{reason:?}");
+    }
+}
+
+/// Records the holds that a hold release clears, after the answer was kept.
+fn hold_the_agent(needs_you: &NeedsYouService, agent: AgentId) {
+    for kind in [AttentionKind::AutoHold, AttentionKind::ResumeHold] {
+        needs_you
+            .record(agent, event(kind, 30), None, None)
+            .expect("hold");
+        let released = needs_you
+            .clear(agent, NeedsYouClearReason::HoldReleased)
+            .expect("released");
+        assert!(!released, "{kind:?}");
+    }
+}
+
+#[test]
+fn a_hold_release_keeps_an_item_whose_answer_waits() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    waiting_answer_without_report(&needs_you, agent);
+
+    hold_the_agent(&needs_you, agent);
+
+    assert_eq!(answer_state_of(&needs_you, agent), Some(AnswerState::Waits));
+}
+
+#[test]
+fn a_hold_release_keeps_an_item_that_shows_answer_not_delivered() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    waiting_answer_without_report(&needs_you, agent);
+    needs_you
+        .settle_answer(agent, ENTRY, AnswerOutcome::Lost)
+        .expect("settle");
+
+    hold_the_agent(&needs_you, agent);
+
+    assert_eq!(
+        answer_state_of(&needs_you, agent),
+        Some(AnswerState::NotDelivered)
+    );
+}
+
+#[test]
+fn only_a_terminal_open_a_stop_a_dismiss_and_a_read_clear_an_item_whose_answer_waits() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    waiting_answer_without_report(&needs_you, agent);
+
+    let resumed = needs_you
+        .clear(agent, NeedsYouClearReason::Resumed)
+        .expect("resumed");
+    let released = needs_you
+        .clear(agent, NeedsYouClearReason::HoldReleased)
+        .expect("released");
+
+    assert!(!resumed);
+    assert!(!released);
+    for reason in [
+        NeedsYouClearReason::TerminalOpened,
+        NeedsYouClearReason::Stopped,
+    ] {
+        waiting_answer_without_report(&needs_you, agent);
+        assert!(needs_you.clear(agent, reason).expect("clear"), "{reason:?}");
+    }
+    waiting_answer_without_report(&needs_you, agent);
+    assert_eq!(needs_you.dismiss(agent).expect("dismiss"), Vec::new());
+}
+
+#[test]
+fn a_read_of_the_origin_notification_removes_an_item_whose_answer_waits() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    let origin = NotificationId::generate();
+    let item = needs_you
+        .record(
+            agent,
+            event(AttentionKind::WaitingForInput, 10),
+            Some(origin),
+            None,
+        )
+        .expect("record");
+    needs_you
+        .keep_waiting_answer(item, ENTRY.to_owned(), None)
+        .expect("keep");
+
+    let removed = needs_you.clear_on_read(origin).expect("read");
+
+    assert!(removed);
+    assert_eq!(needs_you.item_of(agent).expect("item"), None);
+}
+
+#[test]
+fn an_item_that_shows_answer_not_delivered_leaves_only_by_a_terminal_open_a_stop_or_a_dismiss() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    waiting_answer_without_report(&needs_you, agent);
+    needs_you
+        .settle_answer(
+            agent,
+            ENTRY,
+            AnswerOutcome::Withdrawn {
+                reason: "the agent started a new session".to_owned(),
+                text: "use option B".to_owned(),
+            },
+        )
+        .expect("settle");
+
+    let resumed = needs_you
+        .clear(agent, NeedsYouClearReason::Resumed)
+        .expect("resumed");
+    let released = needs_you
+        .clear(agent, NeedsYouClearReason::HoldReleased)
+        .expect("released");
+    let stopped = needs_you
+        .clear(agent, NeedsYouClearReason::Stopped)
+        .expect("stopped");
+
+    assert!(!resumed);
+    assert!(!released);
+    assert!(stopped);
+}
+
+#[test]
+fn an_item_that_shows_typed_but_not_sent_follows_the_ordinary_clear_rules() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    waiting_answer_without_report(&needs_you, agent);
+    needs_you
+        .settle_answer(
+            agent,
+            ENTRY,
+            AnswerOutcome::Unsubmitted {
+                reason: "the text did not show".to_owned(),
+            },
+        )
+        .expect("settle");
+
+    let resumed = needs_you
+        .clear(agent, NeedsYouClearReason::Resumed)
+        .expect("resumed");
+
+    assert!(resumed);
+}
+
+#[test]
+fn each_outcome_changes_the_item_only_when_its_entry_is_the_last_answer() {
+    let needs_you = service();
+    let agent = AgentId::generate();
+    waiting_answer_without_report(&needs_you, agent);
+
+    for outcome in [
+        AnswerOutcome::Submitted,
+        AnswerOutcome::Unsubmitted {
+            reason: "r".to_owned(),
+        },
+        AnswerOutcome::Withdrawn {
+            reason: "r".to_owned(),
+            text: "t".to_owned(),
+        },
+        AnswerOutcome::CutOff {
+            text: "t".to_owned(),
+        },
+        AnswerOutcome::Lost,
+    ] {
+        let changed = needs_you
+            .settle_answer(agent, "another-entry", outcome)
+            .expect("settle");
+        assert!(!changed);
+    }
+
+    assert_eq!(answer_state_of(&needs_you, agent), Some(AnswerState::Waits));
+}
+
+#[test]
+fn an_outcome_for_an_agent_without_an_item_changes_nothing() {
+    let needs_you = service();
+
+    let changed = needs_you
+        .settle_answer(AgentId::generate(), ENTRY, AnswerOutcome::Lost)
+        .expect("settle");
+
+    assert!(!changed);
+}
+
+#[test]
+fn a_cut_off_and_a_lost_answer_show_not_delivered_with_their_reasons() {
+    let needs_you = service();
+    let cut = AgentId::generate();
+    let lost = AgentId::generate();
+    waiting_answer_without_report(&needs_you, cut);
+    waiting_answer_without_report(&needs_you, lost);
+
+    needs_you
+        .settle_answer(
+            cut,
+            ENTRY,
+            AnswerOutcome::CutOff {
+                text: "use option B".to_owned(),
+            },
+        )
+        .expect("cut off");
+    needs_you
+        .settle_answer(lost, ENTRY, AnswerOutcome::Lost)
+        .expect("lost");
+
+    let cut_answer = needs_you.item_of(cut).expect("item").and_then(|i| i.answer);
+    let lost_answer = needs_you
+        .item_of(lost)
+        .expect("item")
+        .and_then(|i| i.answer);
+    let cut_answer = cut_answer.expect("answer");
+    let lost_answer = lost_answer.expect("answer");
+    assert_eq!(cut_answer.state, AnswerState::NotDelivered);
+    assert_eq!(cut_answer.text.as_deref(), Some("use option B"));
+    assert_eq!(lost_answer.state, AnswerState::NotDelivered);
+    assert_eq!(lost_answer.text, None);
 }

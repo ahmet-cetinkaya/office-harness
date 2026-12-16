@@ -255,6 +255,7 @@ pub fn start_with(
         &events,
         &notification_bridge,
         &needs_you_bridge,
+        &notification.read_agent,
     )?;
     agent
         .project_teams

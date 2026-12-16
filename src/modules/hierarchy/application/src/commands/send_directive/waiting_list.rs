@@ -122,6 +122,8 @@ pub struct ListedEntry {
     pub is_being_typed: bool,
     pub is_editable: bool,
     pub reason: ListedReason,
+    /// An answer that waits for the wake of its asleep agent (0055/D6).
+    pub waits_for_wake: bool,
 }
 
 /// The waiting entries of one target, in queue order.
@@ -199,5 +201,6 @@ fn listed(entry: &WaitingDirective, place: usize, reason: ListedReason) -> Liste
         is_being_typed,
         is_editable: entry.is_editable() && !is_being_typed,
         reason,
+        waits_for_wake: entry.is_awaiting_wake(),
     }
 }

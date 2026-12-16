@@ -110,6 +110,15 @@ impl NeedsYouItem {
         }
     }
 
+    /// The item shows an answer that waits or was not delivered: only a
+    /// terminal open, a stop, a deletion, and a dismiss clear it (0055 D9).
+    #[must_use]
+    pub fn keeps_answer(&self) -> bool {
+        self.answer.as_ref().is_some_and(|answer| {
+            matches!(answer.state, AnswerState::Waits | AnswerState::NotDelivered)
+        })
+    }
+
     /// An answer from this item waits in the queue. It replaces the item's
     /// last answer, so from now on only outcomes of `entry` change the item.
     pub fn answer_accepted(

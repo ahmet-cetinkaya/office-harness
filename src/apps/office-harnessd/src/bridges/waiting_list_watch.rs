@@ -30,25 +30,33 @@ struct EntryDigest {
     place: usize,
     is_being_typed: bool,
     reason: ListedReason,
+    waits_for_wake: bool,
 }
 
 type ListDigest = Vec<EntryDigest>;
+
+/// Hears of each target whose waiting list changed, after the windows were
+/// told. It runs on the watch thread, never under the queue lock (0055/D9).
+pub trait WaitingListListener: Send + Sync {
+    fn changed(&self, agent: AgentId);
+}
 
 /// Starts the thread that tells every window when the waiting list of an
 /// agent would read differently: an entry came, left, changed, or its reason
 /// changed (0058/D9). Reasons change on time and status as well as on queue
 /// changes, so a pass every 500 ms replaces a wake-up from the queue. The
 /// thread holds the handler only during a pass and ends soon after the
-/// handler is dropped.
+/// handler is dropped. Each listener hears of every change that a pass sent.
 pub fn spawn_waiting_list_watch(
     handler: &Arc<SendDirectiveHandler>,
     events: EventHub,
+    listeners: Vec<Arc<dyn WaitingListListener>>,
 ) -> JoinHandle<()> {
     let handler = Arc::downgrade(handler);
     thread::spawn(move || {
         let mut sent: HashMap<AgentId, ListDigest> = HashMap::new();
         while let Some(handler) = handler.upgrade() {
-            publish_changes(&handler, &events, &mut sent);
+            publish_changes(&handler, &events, &listeners, &mut sent);
             drop(handler);
             thread::sleep(WATCH_PASS);
         }
@@ -61,6 +69,7 @@ pub fn spawn_waiting_list_watch(
 fn publish_changes(
     handler: &SendDirectiveHandler,
     events: &EventHub,
+    listeners: &[Arc<dyn WaitingListListener>],
     sent: &mut HashMap<AgentId, ListDigest>,
 ) {
     let targets: HashSet<AgentId> = handler
@@ -68,10 +77,21 @@ fn publish_changes(
         .into_iter()
         .chain(sent.keys().copied())
         .collect();
-    for target in targets {
-        let Ok(list) = handler.waiting_list(target) else {
-            continue;
-        };
+    let lists = targets
+        .into_iter()
+        .filter_map(|target| Some((target, handler.waiting_list(target).ok()?)));
+    announce_changes(lists, events, listeners, sent);
+}
+
+/// Tells the windows and the listeners of each list whose digest differs from
+/// the one sent, once per target.
+fn announce_changes(
+    lists: impl IntoIterator<Item = (AgentId, WaitingList)>,
+    events: &EventHub,
+    listeners: &[Arc<dyn WaitingListListener>],
+    sent: &mut HashMap<AgentId, ListDigest>,
+) {
+    for (target, list) in lists {
         let digest = digest_of(list);
         if sent.get(&target).unwrap_or(&Vec::new()) == &digest {
             continue;
@@ -81,6 +101,9 @@ fn publish_changes(
             sent.remove(&target);
         } else {
             sent.insert(target, digest);
+        }
+        for listener in listeners {
+            listener.changed(target);
         }
     }
 }
@@ -95,6 +118,7 @@ fn digest_of(list: WaitingList) -> ListDigest {
             place: entry.place,
             is_being_typed: entry.is_being_typed,
             reason: entry.reason,
+            waits_for_wake: entry.waits_for_wake,
         })
         .collect()
 }
