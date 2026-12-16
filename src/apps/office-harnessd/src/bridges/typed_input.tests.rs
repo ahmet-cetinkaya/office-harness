@@ -128,7 +128,7 @@ fn a_child_that_ended_is_not_a_failure_but_another_error_is() {
 }
 
 mod pi_prompt {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::Instant;
 
     use terminal_domain::value_objects::ScreenView;
@@ -155,6 +155,8 @@ mod pi_prompt {
         /// A read of the screen starts a newer run, as a restart of the
         /// agent between the check of the question and the paste would.
         restart_on_screen_read: AtomicBool,
+        /// How many times the wait read the screen.
+        screen_reads: AtomicUsize,
     }
 
     impl PiRuntime {
@@ -165,6 +167,7 @@ mod pi_prompt {
                 pasted: Mutex::default(),
                 run: Mutex::new(Some(RUN)),
                 restart_on_screen_read: AtomicBool::new(false),
+                screen_reads: AtomicUsize::new(0),
             }
         }
 
@@ -246,7 +249,9 @@ mod pi_prompt {
             if self.restart_on_screen_read.load(Ordering::SeqCst) {
                 *self.run.lock().expect("lock") = Some(NEWER_RUN);
             }
-            Some(self.screen.lock().expect("lock").clone())
+            let screen = self.screen.lock().expect("lock").clone();
+            self.screen_reads.fetch_add(1, Ordering::SeqCst);
+            Some(screen)
         }
 
         fn quiet_for(&self, _agent_id: AgentId) -> Option<Duration> {
@@ -319,6 +324,16 @@ mod pi_prompt {
 
         fn pasted(&self) -> Vec<String> {
             self.runtime.pasted.lock().expect("lock").clone()
+        }
+
+        /// Returns once the wait has read the screen as it is now.
+        fn wait_for_a_screen_read(&self) {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let reads_before = self.runtime.screen_reads.load(Ordering::SeqCst);
+            while self.runtime.screen_reads.load(Ordering::SeqCst) == reads_before {
+                assert!(Instant::now() < deadline, "the wait never read the screen");
+                thread::sleep(Duration::from_millis(1));
+            }
         }
 
         fn pasted_within(&self, wait: Duration) -> bool {
@@ -531,7 +546,7 @@ mod pi_prompt {
         let fixture = Fixture::new(&TRUST);
         let waiting = fixture.start(FAST);
         fixture.send(TerminalEvent::FirstOutput);
-        thread::sleep(Duration::from_millis(30));
+        fixture.wait_for_a_screen_read();
         fixture.person_input.stamp(fixture.agent, b"\r");
         fixture.runtime.show(&IDLE);
         fixture.send(TerminalEvent::QuietPeriod);
