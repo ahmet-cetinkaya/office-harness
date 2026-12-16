@@ -55,100 +55,154 @@ const THIRTY_AGENTS = Array.from({ length: AGENT_COUNT }, (_, index) =>
   }),
 );
 
-/** Waits for the terminal of the agent to take focus and show a new output line. */
-async function expectLiveOutput(page: Page, agentName: string): Promise<void> {
-  const id = uuidOf(Number(agentName.slice(-2)));
+/** One open as the page records it, on the page's clock (`performance.now()`). */
+interface OpenTiming {
+  agentId: string;
+  snapshot: string;
+  line: string;
+  inputAt: number | null;
+  /** When the snapshot showed and the agent printed its new line. */
+  snapshotAt: number | null;
+  shownAt: number | null;
+}
+
+type TimedWindow = Window & { __openTiming?: OpenTiming };
+
+/**
+ * Lets the page time each open by itself. The time starts at the time stamp of
+ * the click or key press, so input that waits on a busy page counts. When the
+ * terminal shows the agent's snapshot, the agent prints a new line at once, and
+ * the time stops at the first frame that shows that line. The test runner's own
+ * waits, to find a desk before it clicks and to poll after, are not part of
+ * what the user waits for (0031/SC-002), so they stay out of the time.
+ */
+async function timeOpensInPage(page: Page): Promise<void> {
+  await page.addInitScript(
+    ({ rowsSelector, outputKind }) => {
+      const timedWindow = window as TimedWindow;
+      const startTiming = (event: Event): void => {
+        const timing = timedWindow.__openTiming;
+        if (timing !== undefined && timing.inputAt === null) {
+          timing.inputAt = event.timeStamp;
+        }
+      };
+      window.addEventListener("pointerdown", startTiming, true);
+      window.addEventListener("keydown", startTiming, true);
+      new MutationObserver(() => {
+        const timing = timedWindow.__openTiming;
+        if (timing === undefined || timing.shownAt !== null) return;
+        const shownText =
+          document.querySelector(rowsSelector)?.textContent ?? "";
+        if (timing.snapshotAt === null && shownText.includes(timing.snapshot)) {
+          timing.snapshotAt = performance.now();
+          window.__mockCore.pushTerminalFrame(
+            outputKind,
+            timing.agentId,
+            `\r\n${timing.line}`,
+          );
+        }
+        if (shownText.includes(timing.line)) {
+          timing.shownAt = performance.now();
+        }
+      }).observe(document, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    },
+    { rowsSelector: TERMINAL_TEXT, outputKind: KIND_OUTPUT },
+  );
+}
+
+/** Opens the numbered agent with `open` and checks the open against the budget. */
+async function expectOpenWithinBudget(
+  page: Page,
+  openedNumber: number,
+  open: () => Promise<void>,
+  budgetMs = OPEN_BUDGET_MS,
+): Promise<void> {
+  const agentName = `Agent ${numbered(openedNumber)}`;
   const line = `live output of ${agentName}`;
+  await page.evaluate(
+    ([agentId, snapshot, liveLine]) => {
+      (window as TimedWindow).__openTiming = {
+        agentId,
+        snapshot,
+        line: liveLine,
+        inputAt: null,
+        snapshotAt: null,
+        shownAt: null,
+      };
+    },
+    [uuidOf(openedNumber), `ready ${numbered(openedNumber)}`, line],
+  );
+  await open();
+
   await expect(terminalInput(page, agentName)).toBeFocused();
   // Below the fold xterm pauses its rendering, so the terminal comes into view.
   await page.locator(".xterm").scrollIntoViewIfNeeded();
-  await expect(page.locator(TERMINAL_TEXT)).toContainText(
-    `ready ${agentName.slice(-2)}`,
-  );
-  await page.evaluate(
-    ([kind, agentId, text]) =>
-      window.__mockCore.pushTerminalFrame(
-        kind as number,
-        agentId as string,
-        `\r\n${text}`,
-      ),
-    [KIND_OUTPUT, id, line],
-  );
   await expect(page.locator(TERMINAL_TEXT)).toContainText(line);
-}
-
-async function expectLiveOutputWithin(
-  page: Page,
-  agentName: string,
-  startedAt: number,
-  budgetMs = OPEN_BUDGET_MS,
-): Promise<void> {
-  await expectLiveOutput(page, agentName);
-  expect(Date.now() - startedAt).toBeLessThanOrEqual(budgetMs);
-}
-
-/**
- * The first open in a page takes 2 to 3 times as long as the next ones, and on a
- * slow runner that one-time cost alone can pass the 1 second budget. It is
- * checked against its own looser bound, so a slower first open still fails,
- * and the 20 trials come after it.
- */
-async function expectFirstOpenWithinItsBound(page: Page): Promise<void> {
-  const agentName = `Agent ${numbered(FIRST_OPEN_NUMBER)}`;
-  const desk = officeScene(page).getByRole("button", {
-    name: new RegExp(`^${agentName},`),
-  });
-  const startedAt = Date.now();
-  await desk.click();
-  await expectLiveOutputWithin(
-    page,
-    agentName,
-    startedAt,
-    FIRST_OPEN_BUDGET_MS,
+  const timing = await page.evaluate(
+    () => (window as TimedWindow).__openTiming,
   );
+  const { inputAt, snapshotAt, shownAt } = timing ?? {
+    inputAt: null,
+    snapshotAt: null,
+    shownAt: null,
+  };
+  expect(
+    inputAt,
+    `the page saw the input that opened ${agentName}`,
+  ).not.toBeNull();
+  expect(shownAt, `the page saw the new line of ${agentName}`).not.toBeNull();
+  const sinceInput = (at: number | null) => (at ?? Number.NaN) - (inputAt ?? 0);
+  expect(
+    sinceInput(shownAt),
+    `${agentName}: the snapshot showed ${sinceInput(snapshotAt)} ms after the input`,
+  ).toBeLessThanOrEqual(budgetMs);
 }
 
 test("0031/SC-002: with 30 agents, 1 click or 1 key press opens an agent, its terminal shows live output within 1 second, and the Office view stays, in 20 of 20 trials", async ({
   page,
 }) => {
+  await timeOpensInPage(page);
   await openWindow(page, {
     agents: THIRTY_AGENTS,
     snapshots: THIRTY_SNAPSHOTS,
     needsYou: [item(uuidOf(AGENT_COUNT), "bell", SECOND_MS)],
   });
   await expect(shownView(page, "Office")).toBeVisible();
-  await expectFirstOpenWithinItsBound(page);
+  const desk = (openedNumber: number) =>
+    officeScene(page).getByRole("button", {
+      name: new RegExp(`^Agent ${numbered(openedNumber)},`),
+    });
+  // The first open in a page is slower in the page itself, up to just past
+  // 1 second on a loaded runner, so it has its own bound and the 20 trials
+  // come after it; a slower first open still fails.
+  await expectOpenWithinBudget(
+    page,
+    FIRST_OPEN_NUMBER,
+    () => desk(FIRST_OPEN_NUMBER).click(),
+    FIRST_OPEN_BUDGET_MS,
+  );
 
   for (let trial = 0; trial < TRIAL_COUNT; trial += 1) {
-    let openedNumber: number;
-    let startedAt: number;
     if (trial < POINTER_TRIALS) {
-      openedNumber = POINTER_TRIALS + 1 + trial;
-      const desk = officeScene(page).getByRole("button", {
-        name: new RegExp(`^Agent ${numbered(openedNumber)},`),
-      });
-      startedAt = Date.now();
-      await desk.click();
+      const openedNumber = POINTER_TRIALS + 1 + trial;
+      await expectOpenWithinBudget(page, openedNumber, () =>
+        desk(openedNumber).click(),
+      );
     } else if (trial < POINTER_TRIALS + KEYBOARD_TRIALS) {
-      openedNumber = trial - POINTER_TRIALS + 1;
-      await officeScene(page)
-        .getByRole("button", {
-          name: new RegExp(`^Agent ${numbered(openedNumber)},`),
-        })
-        .focus();
-      startedAt = Date.now();
-      await page.keyboard.press("Enter");
+      const openedNumber = trial - POINTER_TRIALS + 1;
+      await desk(openedNumber).focus();
+      await expectOpenWithinBudget(page, openedNumber, () =>
+        page.keyboard.press("Enter"),
+      );
     } else {
-      openedNumber = AGENT_COUNT;
-      startedAt = Date.now();
-      await page.keyboard.press(JUMP_KEY);
+      await expectOpenWithinBudget(page, AGENT_COUNT, () =>
+        page.keyboard.press(JUMP_KEY),
+      );
     }
-
-    await expectLiveOutputWithin(
-      page,
-      `Agent ${numbered(openedNumber)}`,
-      startedAt,
-    );
     await expect(shownView(page, "Office")).toBeVisible();
     await expect(officeScene(page)).toBeVisible();
   }
