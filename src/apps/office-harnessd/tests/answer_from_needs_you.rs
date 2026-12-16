@@ -580,7 +580,7 @@ fn shows_no_echo(records: &Path, name: &str) -> String {
 fn shows_a_question_until_released(records: &Path, name: &str) -> String {
     let folder = records.display();
     format!(
-        "printf '{QUESTION}'\nwhile [ ! -e {folder}/{RELEASE_FILE} ]; do sleep 0.05; done\nstty raw -echo min 0 time 1\ndd bs=64 count=1 of={folder}/{name}.early 2>/dev/null\nstty raw echo min 1 time 0\nprintf '\\033[2J\\033[H> '\n: > {folder}/{name}.cleared\ncat >> {folder}/{name}.typed"
+        "printf '{QUESTION}'\nwhile [ ! -e {folder}/{RELEASE_FILE} ]; do sleep 0.2; done\nstty raw -echo min 0 time 1\ndd bs=64 count=1 of={folder}/{name}.early 2>/dev/null\nstty raw echo min 1 time 0\nprintf '\\033[2J\\033[H> '\n: > {folder}/{name}.cleared\ncat >> {folder}/{name}.typed"
     )
 }
 
@@ -893,9 +893,11 @@ async fn twenty_answers_wait_while_a_question_shows_and_are_typed_after_it() {
     fleet.release();
     for member in fleet.members.clone() {
         fleet.wait_for_file(&member, "cleared").await;
-        let cleared_at = Instant::now();
+        // SC-002 counts from the moment every other delivery condition
+        // holds, and the quiet period after the redraw is one of them.
+        let conditions_hold_at = Instant::now() + Duration::from_millis(QUIET_PERIOD_MS);
         let typed = fleet.wait_for_typed_line(&member).await;
-        assert!(cleared_at.elapsed() < WITHIN, "{}", member.name);
+        assert!(conditions_hold_at.elapsed() < WITHIN, "{}", member.name);
         assert_heading(&typed, "question", REPORT_TEXT, ANSWER_TEXT);
         let early = fs::read(fleet.file_of(&member, "early")).expect("early read");
         assert!(

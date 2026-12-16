@@ -70,6 +70,14 @@ const INPUT_LINE_WAIT: Duration = Duration::from_secs(2);
 /// How often the screen is read while the office waits for the text.
 const INPUT_LINE_POLL: Duration = Duration::from_millis(50);
 
+/// How often the screen is read in the first moments, when a CLI that echoes
+/// its input shows the text at once. Deliveries run one after another, so a
+/// full poll period per delivery would add up for every agent that waits.
+const INPUT_LINE_FAST_POLL: Duration = Duration::from_millis(5);
+
+/// How long the fast poll lasts before the plain poll takes over.
+const INPUT_LINE_FAST_WINDOW: Duration = Duration::from_millis(250);
+
 const ENTER: &[u8] = b"\r";
 
 /// The status word of a target that no longer exists: the word the agent row
@@ -307,7 +315,8 @@ impl DirectiveWriterBridge {
 
     /// Reads the screen until the typed text shows or the wait ends.
     fn text_showed(&self, agent_id: AgentId, before: &ScreenView, text: &str) -> bool {
-        let deadline = Instant::now() + self.input_line_wait;
+        let started = Instant::now();
+        let deadline = started + self.input_line_wait;
         loop {
             let shows = self
                 .runtime
@@ -316,7 +325,12 @@ impl DirectiveWriterBridge {
             if shows || Instant::now() >= deadline {
                 return shows;
             }
-            thread::sleep(INPUT_LINE_POLL);
+            let poll = if started.elapsed() < INPUT_LINE_FAST_WINDOW {
+                INPUT_LINE_FAST_POLL
+            } else {
+                INPUT_LINE_POLL
+            };
+            thread::sleep(poll);
         }
     }
 }
