@@ -528,13 +528,18 @@ struct FakeAdapter {
     supports_continue: bool,
     naming: SessionNaming,
     tracked_id: Option<&'static str>,
+    /// The tracked CLI writes its session only at the first submit (`codex`).
+    is_tracked_at_first_submit: bool,
     /// A CLI whose session the tracking never finds (`codex` before its
     /// first submit).
     is_untracked: bool,
     sign_in: SignIn,
 }
 
-struct ImmediateTracking(&'static str);
+struct ImmediateTracking {
+    id: &'static str,
+    appears_at_first_submit: bool,
+}
 
 struct UnmatchedTracking;
 
@@ -546,7 +551,11 @@ impl SessionTracking for UnmatchedTracking {
 
 impl SessionTracking for ImmediateTracking {
     fn follow(self: Box<Self>, report: Box<dyn FnOnce(TrackedSession) + Send>) {
-        report(TrackedSession::Found(self.0.to_owned()));
+        report(TrackedSession::Found(self.id.to_owned()));
+    }
+
+    fn appears_at_first_submit(&self) -> bool {
+        self.appears_at_first_submit
     }
 }
 
@@ -598,8 +607,12 @@ impl CliAdapter for FakeAdapter {
         if self.is_untracked {
             return Some(Box::new(UnmatchedTracking));
         }
-        self.tracked_id
-            .map(|id| Box::new(ImmediateTracking(id)) as Box<dyn SessionTracking>)
+        self.tracked_id.map(|id| {
+            Box::new(ImmediateTracking {
+                id,
+                appears_at_first_submit: self.is_tracked_at_first_submit,
+            }) as Box<dyn SessionTracking>
+        })
     }
 
     fn sign_in(&self) -> SignIn {
@@ -659,7 +672,8 @@ impl CliAdapters for FakeAdapters {
             } else {
                 SessionNaming::OfficeOnly
             },
-            tracked_id: (program == "tracked").then_some("tracked-id"),
+            tracked_id: matches!(program, "tracked" | "tracked-at-submit").then_some("tracked-id"),
+            is_tracked_at_first_submit: program == "tracked-at-submit",
             is_untracked: program == "untracked",
             sign_in: if program == "signin" {
                 FAKE_SIGN_IN

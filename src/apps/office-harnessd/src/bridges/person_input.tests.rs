@@ -150,3 +150,37 @@ fn an_enter_in_another_run_leaves_the_office_text_waiting() {
 
     assert!(input.holds_text(agent(), Some(NEWER_RUN)));
 }
+
+/// The person input that tells each sent line to the returned counter.
+fn counting_lines() -> (PersonInput, Arc<std::sync::atomic::AtomicUsize>) {
+    let input = PersonInput::default();
+    let lines = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = Arc::clone(&lines);
+    input.set_line_listener(Box::new(move |agent_id| {
+        assert_eq!(agent_id, agent());
+        counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }));
+    (input, lines)
+}
+
+#[test]
+fn a_line_that_a_person_sends_is_told_and_an_empty_enter_is_not() {
+    let (input, lines) = counting_lines();
+    input.stamp(agent(), b"\r");
+    input.stamp(agent(), b"half");
+    assert_eq!(lines.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    input.stamp(agent(), b" a line\r");
+
+    assert_eq!(lines.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn enter_on_office_text_and_a_submitted_directive_are_sent_lines() {
+    let (input, lines) = counting_lines();
+    input.office_text_left(agent(), RUN);
+    input.stamp(agent(), b"\r");
+    input.office_line_sending(agent());
+
+    assert_eq!(lines.load(std::sync::atomic::Ordering::SeqCst), 2);
+}

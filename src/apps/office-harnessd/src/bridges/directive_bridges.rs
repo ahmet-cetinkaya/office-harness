@@ -328,6 +328,7 @@ impl DirectiveWriter for DirectiveWriterBridge {
             .paste(agent_id, text)
             .map_err(|error| error.to_string())?;
         if self.text_showed(agent_id, &before, text) {
+            self.person_input.office_line_sending(agent_id);
             self.runtime
                 .write_input(agent_id, ENTER)
                 .map_err(|error| error.to_string())?;
