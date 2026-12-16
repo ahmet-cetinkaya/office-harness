@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use kernel::visible_text;
 
-use crate::common::models::{SignIn, StatusCommand, StatusRunResult};
+use crate::common::models::{SignIn, StatusCommand, StatusRunResult, UNSAFE_BATCH_TEXT};
 
 /// How long a status command may run before the start goes on without it
 /// (0019 A3).
@@ -78,6 +78,9 @@ pub fn answer(
         StatusRunResult::TimedOut => SignInAnswer::NoAnswer(NoAnswerReason::TimedOut(timeout)),
         StatusRunResult::CouldNotRun(error) => {
             SignInAnswer::NoAnswer(NoAnswerReason::CouldNotRun(quoted_line(error)))
+        }
+        StatusRunResult::UnsafeBatch => {
+            SignInAnswer::NoAnswer(NoAnswerReason::CouldNotRun(UNSAFE_BATCH_TEXT.to_owned()))
         }
         StatusRunResult::Skipped => SignInAnswer::NotChecked,
     }

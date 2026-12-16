@@ -12,9 +12,7 @@ use kernel::AgentId;
 use terminal_application::common::errors::TerminalRuntimeError;
 use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_domain::errors::TerminalError;
-use terminal_domain::services::{
-    first_unsafe_batch_argument, first_unsafe_batch_character, is_batch_script,
-};
+use terminal_domain::services::{BatchRefusal, first_batch_refusal, is_batch_script};
 use terminal_domain::value_objects::{OutputKey, TerminalSize};
 use tokio::sync::broadcast::Receiver;
 
@@ -185,14 +183,16 @@ impl TerminalHost for TerminalHostBridge {
         if !prepared.is_batch_script {
             return Ok(());
         }
-        if let Some(character) = first_unsafe_batch_character(&prepared.program) {
-            return Err(refused(&TerminalError::UnsafeBatchProgram { character }));
-        }
-        match first_unsafe_batch_argument(arguments) {
-            Some((index, character)) => Err(refused(&TerminalError::UnsafeBatchArgument {
-                index,
-                character,
-            })),
+        match first_batch_refusal(&prepared.program, arguments) {
+            Some(BatchRefusal::Program { character }) => {
+                Err(refused(&TerminalError::UnsafeBatchProgram { character }))
+            }
+            Some(BatchRefusal::Argument { index, character }) => {
+                Err(refused(&TerminalError::UnsafeBatchArgument {
+                    index,
+                    character,
+                }))
+            }
             None => Ok(()),
         }
     }

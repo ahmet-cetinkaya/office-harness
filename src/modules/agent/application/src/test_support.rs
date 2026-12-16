@@ -33,6 +33,7 @@ use crate::commands::stop_agent::StopAgentHandler;
 use crate::commands::update_definition::UpdateDefinitionHandler;
 use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
+use crate::common::hook_options_gate::StatusOptionsOffer;
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
     FailureReporter, Presence, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore,
@@ -42,7 +43,8 @@ use crate::common::interfaces::{
 use crate::common::models::{
     AgentActionEntry, CliVersion, PrepareLaunch, PreparedLaunch, ProbeError, ProcessKind,
     SessionCommand, SessionNaming, SessionPlan, SessionProcess, SignIn, StartTerminal,
-    StatusCommand, StatusRun, StatusRunResult, StoredProcess, TrackedSession, TrackingRequest,
+    StatusCommand, StatusHookStyle, StatusRun, StatusRunResult, StoredProcess, TrackedSession,
+    TrackingRequest,
 };
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -502,7 +504,7 @@ impl AdditionsStore for MemoryAdditions {
 }
 
 /// Reports nothing: the tests that need no background failure.
-struct IgnoredFailures;
+pub struct IgnoredFailures;
 
 impl FailureReporter for IgnoredFailures {
     fn report(&self, _error: &PortError) {}
@@ -561,7 +563,19 @@ enum Quirk {
     ChoosesOwnSession,
     /// The adapter of `CliAdapters::general`: it starts with no session id.
     General,
+    /// The program named `optioned` takes the status options on its command
+    /// line, and refuses them for a command that holds `--own-hook`.
+    RunOptions,
 }
+
+/// The argument that keeps the status options off the fake `optioned`.
+pub const FAKE_OWN_HOOK_ARGUMENT: &str = "--own-hook";
+
+/// What the fake `optioned` says when its command holds its own hook option.
+pub const FAKE_OWN_HOOK_REASON: &str = "the command sets its own hook options";
+
+/// The value that the fake host offers as the status options.
+pub const FAKE_STATUS_OPTION_VALUE: &str = "hooks={}";
 
 /// What the program named `chooser` says when it cannot continue.
 pub const FAKE_OWN_SESSION_REASON: &str = "the command chooses its own session";
@@ -665,6 +679,25 @@ impl CliAdapter for FakeAdapter {
     fn minimum_version(&self) -> Option<CliVersion> {
         self.minimum_version
     }
+
+    fn status_hook_style(&self) -> StatusHookStyle {
+        match self.quirk {
+            Quirk::RunOptions => StatusHookStyle::RunOptions,
+            _ => StatusHookStyle::None,
+        }
+    }
+
+    fn status_options_refusal(
+        &self,
+        fixed_arguments: &[String],
+        flags: &[String],
+    ) -> Option<String> {
+        fixed_arguments
+            .iter()
+            .chain(flags)
+            .any(|argument| argument == FAKE_OWN_HOOK_ARGUMENT)
+            .then(|| FAKE_OWN_HOOK_REASON.to_owned())
+    }
 }
 
 /// A status command runner that runs nothing: it keeps each run and gives
@@ -746,6 +779,7 @@ impl CliAdapters for FakeAdapters {
             quirk: match program {
                 "checked" => Quirk::ChecksPresence,
                 "chooser" => Quirk::ChoosesOwnSession,
+                "optioned" => Quirk::RunOptions,
                 _ => Quirk::None,
             },
         })
@@ -1277,6 +1311,8 @@ impl Office {
                 sign_in_timeout: SIGN_IN_TIMEOUT,
                 session_keys: self.session_keys.clone(),
                 presence,
+                settings: self.settings.clone(),
+                status_options: StatusOptionsOffer::Value(FAKE_STATUS_OPTION_VALUE.to_owned()),
             },
         )
     }

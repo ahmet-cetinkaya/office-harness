@@ -59,4 +59,10 @@ pub enum StatusRunResult {
     /// The command did not run, because a sign-in key variable is set in
     /// the login environment (0019/FR-010).
     Skipped,
+    /// The host did not run the command: its program is a batch script that
+    /// cannot receive the command's arguments safely. Nothing was started.
+    UnsafeBatch,
 }
+
+/// What a check says when the host refused to run its command as unsafe.
+pub const UNSAFE_BATCH_TEXT: &str = "the program cannot receive the command safely";

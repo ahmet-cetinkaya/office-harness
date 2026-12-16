@@ -8,6 +8,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use access_application::common::interfaces::HookSecretStore;
+use agent_application::common::hook_options_gate::{
+    HOOK_STATUS_OFF_REASON, SETTINGS_UNREADABLE_REASON,
+};
 use agent_application::common::interfaces::SettingsStore;
 use agent_application::common::models::StatusHooksRequest;
 use agent_domain::services::program_stem;
@@ -58,9 +61,9 @@ const HOOK_EVENTS: [&str; 6] = [
 const SETTINGS_FILE_EXTENSION: &str = "json";
 
 const NOTE_NO_HOOKS: &str = "this CLI has no status hooks";
-const NOTE_SWITCHED_OFF: &str = "hook status is off";
+const NOTE_SWITCHED_OFF: &str = HOOK_STATUS_OFF_REASON;
 const NOTE_NOT_LISTENING: &str = "the office was not listening yet";
-const NOTE_SETTINGS_UNREADABLE: &str = "the office settings could not be read";
+const NOTE_SETTINGS_UNREADABLE: &str = SETTINGS_UNREADABLE_REASON;
 const NOTE_OLD_VERSION: &str = "the CLI version does not support status hooks";
 const NOTE_FILE_FAILED: &str = "the office settings file could not be written";
 pub(super) const NOTE_FIRST_REPORT: &str = "no report has arrived yet";

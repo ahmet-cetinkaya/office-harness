@@ -27,7 +27,7 @@ pub use session_process::{
     ProbeError, ProcessKind, SessionProcess, StoredProcess, SweepOutcome, SweepSummary,
 };
 pub use session_view::SessionView;
-pub use sign_in::{SignIn, StatusCommand, StatusRun, StatusRunResult};
+pub use sign_in::{SignIn, StatusCommand, StatusRun, StatusRunResult, UNSAFE_BATCH_TEXT};
 pub use start_terminal::{
     PrepareLaunch, PreparedLaunch, StartTerminal, StatusHookStyle, StatusHooksRequest,
 };

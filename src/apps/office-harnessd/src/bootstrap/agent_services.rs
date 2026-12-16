@@ -60,7 +60,7 @@ use super::{ServerLog, StorageAlerts, TerminalServices};
 use crate::bridges::{
     ActionRecorderBridge, AgentCalls, CurrentSessions, IdleSleepGate, ProcessProbeBridge,
     RedactingActionLog, RedactingProcessStore, SavedOutputs, SignInWatch, StatusCommandBridge,
-    StatusOrder, StoppingFlag, SystemClock, TaskOrder, TerminalHostBridge,
+    StatusOrder, StoppingFlag, SystemClock, TaskOrder, TerminalHostBridge, status_options_offer,
 };
 
 /// The agent and audit modules, wired: the use cases behind their handlers,
@@ -315,6 +315,8 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             sign_in_timeout: SIGN_IN_TIMEOUT,
             session_keys: Arc::clone(&wiring.current_sessions) as Arc<dyn SessionKeys>,
             presence: Arc::clone(&wiring.presence),
+            settings: Arc::clone(&wiring.settings),
+            status_options: status_options_offer(),
         },
     )
 }

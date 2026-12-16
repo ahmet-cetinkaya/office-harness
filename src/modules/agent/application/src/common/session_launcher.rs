@@ -15,10 +15,11 @@ use crate::common::cli_version_gate::{CliVersionGate, VersionDecision};
 use crate::common::command_line::split_command;
 use crate::common::continuation::{SessionOrigin, adapter_of, continuation_of};
 use crate::common::errors::{ApplicationError, PortError, TerminalHostError};
+use crate::common::hook_options_gate::{HookOptionsDecision, HookOptionsGate, StatusOptionsOffer};
 use crate::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, FailureReporter, Presence,
     PresenceQuery, ProjectStore, SessionKeys, SessionPresence, SessionStore, SessionTracking,
-    StatusCommandRunner, TerminalHost,
+    SettingsStore, StatusCommandRunner, TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
@@ -91,6 +92,7 @@ pub struct SessionLauncher {
     session_keys: Arc<dyn SessionKeys>,
     sign_in: SignInChecker,
     version_gate: CliVersionGate,
+    hook_options: HookOptionsGate,
     presence: Arc<dyn SessionPresence>,
     /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
@@ -133,6 +135,11 @@ pub struct LauncherServices {
     /// Asks whether a CLI still stores a session, before a continue (0053
     /// D5) and before the reopen of a task session (0052 D10).
     pub presence: Arc<dyn SessionPresence>,
+    /// The hook status setting, read at every start of a CLI that takes the
+    /// status options on its command line (0057 D4).
+    pub settings: Arc<dyn SettingsStore>,
+    /// What the host offers such a start as status options (0057 D5).
+    pub status_options: StatusOptionsOffer,
 }
 
 /// A start that `prepare` accepted: the new session's id, the additions it
@@ -303,7 +310,14 @@ impl SessionLauncher {
             ),
             version_gate: CliVersionGate::new(
                 Arc::clone(&services.adapters),
+                Arc::clone(&services.status_commands),
+            ),
+            hook_options: HookOptionsGate::new(
+                Arc::clone(&services.adapters),
+                services.settings,
+                Arc::clone(&services.failures),
                 services.status_commands,
+                services.status_options,
             ),
             presence: services.presence,
             terminals: services.terminals,
@@ -314,6 +328,13 @@ impl SessionLauncher {
             session_keys: services.session_keys,
             held_tracking: Arc::default(),
         }
+    }
+
+    /// The gate of the status options, whose one-time marks the host sets
+    /// and clears (0057 D11).
+    #[must_use]
+    pub fn hook_options(&self) -> &HookOptionsGate {
+        &self.hook_options
     }
 
     /// What the agent starts a session under now (0037/FR-007).
@@ -373,7 +394,8 @@ impl SessionLauncher {
         // Before the presence check, which reads the answer that it keeps.
         let version = self.version_gate.check_ahead(&agent, &folder, &additions);
         let presence = continuing.and_then(|from| self.check_presence_ahead(&agent, from, &folder));
-        StartChecksScope::of(sign_in, version, presence)
+        let hook_options = self.hook_options.check_ahead(&agent, &folder, &additions);
+        StartChecksScope::of(sign_in, version, hook_options, presence)
     }
 
     /// The presence check of the continue of `from`, for a CLI that checks
@@ -711,7 +733,14 @@ impl SessionLauncher {
                 environment_additions: environment_pairs(additions),
                 agent_id: agent.id,
                 session_id,
-                status_hooks: status_hooks_request(&*adapter, &fixed_arguments, additions.flags()),
+                status_hooks: self.status_hooks_for(
+                    &*adapter,
+                    agent,
+                    &program,
+                    &fixed_arguments,
+                    folder,
+                    additions,
+                ),
                 wants_name_option: name.is_some(),
             })
             .map_err(|error| match error {
@@ -758,6 +787,31 @@ impl SessionLauncher {
             adapter,
             general_reason,
         })
+    }
+
+    /// What the start asks of the host for the status hooks. A CLI with run
+    /// options also passes the gate (0057 D4): the scan of its command came
+    /// first, then the rules and the check.
+    fn status_hooks_for(
+        &self,
+        adapter: &dyn CliAdapter,
+        agent: &Agent,
+        program: &str,
+        fixed_arguments: &[String],
+        folder: &Path,
+        additions: &OfficeAdditions,
+    ) -> StatusHooksRequest {
+        let request = status_hooks_request(adapter, fixed_arguments, additions.flags());
+        if request != StatusHooksRequest::Wanted(StatusHookStyle::RunOptions) {
+            return request;
+        }
+        match self
+            .hook_options
+            .decision_for_start(agent.id, program, folder, additions)
+        {
+            HookOptionsDecision::Accepted(_) => request,
+            HookOptionsDecision::Refused(reason) => StatusHooksRequest::Refused(reason),
+        }
     }
 
     /// Adds the hook arguments of 0024 to the command and checks the whole

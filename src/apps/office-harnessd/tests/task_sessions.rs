@@ -1782,3 +1782,63 @@ async fn a_slow_check_of_a_pi_reopen_holds_no_status_change_of_another_agent() {
     assert!(waited < STATUS_WAIT_LIMIT, "{waited:?}");
     Box::pin(office.stop()).await;
 }
+
+/// A `codex` that signs in, answers the version question only after a long
+/// sleep, and notes that the question began.
+fn slow_version_codex(records: &Path) -> String {
+    let folder = records.display();
+    format!(
+        "case \"$1 $2\" in 'login status') exit 0;; esac\n\
+         if [ \"$1\" = '--version' ]; then echo began > {folder}/slow-version-began; sleep 30 & wait; fi\n\
+         sleep {LEAD_LIFETIME_SECONDS}"
+    )
+}
+
+/// 0057 T3: the check before a task run of a `codex` member waits outside
+/// the status order, so another agent's stop is not held by it.
+#[tokio::test]
+async fn a_task_run_waiting_on_a_slow_codex_check_holds_no_status_change_of_another_agent() {
+    let clis = FakeClis::new().with_cli_version("0.166.0");
+    let mut office = TaskOffice::open_with_clis(
+        CliShape::Codex,
+        Some(STARTUP_PROMPT),
+        DEFAULT_QUIET_PERIOD_MS,
+        clis,
+    )
+    .await;
+    office.office.clis.add("worker", "sleep 600");
+    let worker = office
+        .client
+        .create_agent(&office.office, "Bo", "worker", None)
+        .await;
+    office.client.start(&worker).await;
+    office.person_types().await;
+    // Renamed over the running script, which its shell reads as it runs.
+    office.office.clis.add_raw(
+        "codex-slow",
+        &slow_version_codex(office.office.records_path()),
+    );
+    let tools = office.office.clis.tool_folder();
+    fs::rename(tools.join("codex-slow"), tools.join("codex")).expect("replace the fake codex");
+
+    office
+        .send(TASK_TEXT, json!({"task_name": "fix login"}))
+        .await;
+    wait_for("the slow version question", || {
+        fs::read_to_string(office.office.records_path().join("slow-version-began")).ok()
+    })
+    .await;
+    let mut other_client = office.office.client().await;
+    let stop_began = Instant::now();
+    let stopped = other_client
+        .ask("agent.stop", json!({"agent_id": worker}))
+        .await;
+
+    assert_eq!(stopped["ok"], true, "{stopped}");
+    assert!(
+        stop_began.elapsed() < Duration::from_secs(1),
+        "{:?}",
+        stop_began.elapsed()
+    );
+    Box::pin(office.stop()).await;
+}

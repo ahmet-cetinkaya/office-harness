@@ -40,6 +40,24 @@ pub fn first_unsafe_batch_argument(arguments: &[String]) -> Option<(usize, char)
     })
 }
 
+/// What a batch script cannot receive safely in a start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BatchRefusal {
+    Program { character: char },
+    Argument { index: usize, character: char },
+}
+
+/// The first reason that a batch script `program` cannot be started with
+/// `arguments`: its own path first, then the arguments in order.
+#[must_use]
+pub fn first_batch_refusal(program: &str, arguments: &[String]) -> Option<BatchRefusal> {
+    if let Some(character) = first_unsafe_batch_character(program) {
+        return Some(BatchRefusal::Program { character });
+    }
+    first_unsafe_batch_argument(arguments)
+        .map(|(index, character)| BatchRefusal::Argument { index, character })
+}
+
 #[cfg(test)]
 #[path = "batch_script_rules.tests.rs"]
 mod tests;
