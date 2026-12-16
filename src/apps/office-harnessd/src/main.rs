@@ -6,6 +6,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::env;
+use std::ffi::OsString;
 use std::process::ExitCode;
 
 use office_harnessd::bootstrap::{self, ServerLog, Services, StartupError};
@@ -14,16 +15,29 @@ use office_harnessd::config::Config;
 use office_harnessd::server::{RestartSignal, Server, ServerOptions};
 use tokio::sync::oneshot;
 
-#[tokio::main]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     let arguments: Vec<_> = env::args_os().skip(1).collect();
+    // Before the async runtime and before anything that opens the data
+    // folder, the server file, or the log: the sender starts no extra
+    // threads of its own and its time budget starts at once.
+    if arguments
+        .first()
+        .is_some_and(|first| first == cli::hook_report::HOOK_REPORT)
+    {
+        return cli::hook_report::run(&arguments[1..]);
+    }
+    run_with_runtime(&arguments)
+}
+
+#[tokio::main]
+async fn run_with_runtime(arguments: &[OsString]) -> ExitCode {
     if arguments
         .first()
         .is_some_and(|first| first == cli::agent_call::AGENT_CALL)
     {
         return cli::agent_call::run(&arguments[1..]).await;
     }
-    if let Some((command, rest)) = cli::split_command(&arguments) {
+    if let Some((command, rest)) = cli::split_command(arguments) {
         return cli::run(command, rest);
     }
     // The start futures hold every service the server builds, which is large.
