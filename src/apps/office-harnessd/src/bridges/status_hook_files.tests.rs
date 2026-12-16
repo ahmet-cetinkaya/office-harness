@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 use super::*;
+use agent_application::common::models::StatusHookStyle;
 
 #[test]
 fn the_first_version_in_a_text_is_read() {
@@ -155,9 +156,12 @@ mod files {
     fn the_switch_and_a_missing_port_give_no_file() {
         let fixture = fixture();
         fixture.switch.0.store(false, Ordering::SeqCst);
-        let off = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s1", "x", &[]);
+        let off = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s1",
+            "x",
+            &[],
+        );
         assert_eq!(
             (off.arguments.len(), off.note.as_str()),
             (0, NOTE_SWITCHED_OFF)
@@ -168,7 +172,12 @@ mod files {
         };
         let log = crate::bootstrap::open_log(&config).expect("log");
         let unbound = StatusHookFiles::for_tests(folder.path().join("hooks"), log);
-        let plan = unbound.plan(&StatusHooksRequest::Wanted, "s1", "x", &[]);
+        let plan = unbound.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s1",
+            "x",
+            &[],
+        );
         assert_eq!(
             (plan.arguments.len(), plan.note.as_str()),
             (0, NOTE_NOT_LISTENING)
@@ -180,9 +189,12 @@ mod files {
     fn a_new_enough_version_gets_the_option_and_an_old_or_silent_one_does_not() {
         let fixture = fixture();
         let new = program_answering(&fixture.folder, "2.1.322 (Claude Code)");
-        let plan = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s1", &new, &[]);
+        let plan = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s1",
+            &new,
+            &[],
+        );
         assert_eq!(plan.arguments.len(), 2);
         assert_eq!(plan.arguments[0], SETTINGS_OPTION);
         assert!(plan.arguments[1].ends_with("s1.json"));
@@ -190,20 +202,28 @@ mod files {
 
         let other = tempfile::tempdir().expect("folder");
         let old = program_answering(&other, "2.1.100 (Claude Code)");
-        let old_plan = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s1", &old, &[]);
+        let old_plan = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s1",
+            &old,
+            &[],
+        );
         assert_eq!(old_plan.note, NOTE_OLD_VERSION);
 
         let silent = program_answering(&tempfile::tempdir().expect("folder"), "no version");
-        let silent_plan = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s1", &silent, &[]);
+        let silent_plan = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s1",
+            &silent,
+            &[],
+        );
         assert_eq!(silent_plan.note, NOTE_OLD_VERSION);
-        let missing =
-            fixture
-                .files
-                .plan(&StatusHooksRequest::Wanted, "s1", "/no/such/program", &[]);
+        let missing = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s1",
+            "/no/such/program",
+            &[],
+        );
         assert_eq!(missing.note, NOTE_OLD_VERSION);
     }
 
@@ -233,21 +253,30 @@ mod files {
     fn a_failed_or_old_probe_is_asked_again_at_the_next_start() {
         let fixture = fixture();
         let program = program_answering(&fixture.folder, "no version");
-        let silent = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s1", &program, &[]);
+        let silent = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s1",
+            &program,
+            &[],
+        );
         assert_eq!(silent.note, NOTE_OLD_VERSION);
 
         program_answering(&fixture.folder, "2.1.100 (Claude Code)");
-        let old = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s2", &program, &[]);
+        let old = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s2",
+            &program,
+            &[],
+        );
         assert_eq!(old.note, NOTE_OLD_VERSION);
 
         program_answering(&fixture.folder, "2.1.322 (Claude Code)");
-        let updated = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s3", &program, &[]);
+        let updated = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s3",
+            &program,
+            &[],
+        );
         assert_eq!(updated.note, NOTE_FIRST_REPORT);
     }
 
@@ -266,9 +295,12 @@ mod files {
         // Now the program would answer, but it timed out a moment ago.
         program_answering(&fixture.folder, "2.1.322 (Claude Code)");
 
-        let paused = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s1", &program, &[]);
+        let paused = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s1",
+            &program,
+            &[],
+        );
 
         assert_eq!(paused.note, NOTE_OLD_VERSION);
         fixture
@@ -278,9 +310,12 @@ mod files {
             .lock()
             .expect("lock")
             .clear();
-        let asked = fixture
-            .files
-            .plan(&StatusHooksRequest::Wanted, "s2", &program, &[]);
+        let asked = fixture.files.plan(
+            &StatusHooksRequest::Wanted(StatusHookStyle::SettingsFile),
+            "s2",
+            &program,
+            &[],
+        );
         assert_eq!(asked.note, NOTE_FIRST_REPORT);
     }
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use agent_application::common::models::{CliVersion, SessionCommand, SessionNaming, SessionPlan};
+use agent_application::common::models::{
+    CliVersion, SessionCommand, SessionNaming, SessionPlan, StatusHookStyle,
+};
 
 use super::*;
 
@@ -298,7 +300,7 @@ fn the_pi_adapter_asks_for_the_version_check_the_status_channel_and_the_presence
     assert!(pi.supports_continue());
     assert!(pi.reports_program_status());
     assert!(pi.checks_presence_before_continue());
-    assert!(!pi.status_hooks());
+    assert_eq!(pi.status_hook_style(), StatusHookStyle::None);
     assert_eq!(
         pi.session_naming(),
         SessionNaming::StartOptionChecked { max_chars: 100 }
@@ -313,5 +315,25 @@ fn the_other_adapters_ask_for_none_of_the_new_checks() {
         assert!(adapter.minimum_version().is_none(), "{program}");
         assert!(!adapter.reports_program_status(), "{program}");
         assert!(!adapter.checks_presence_before_continue(), "{program}");
+    }
+}
+
+#[test]
+fn only_claude_and_codex_take_status_hooks() {
+    let styles = [
+        ("claude", StatusHookStyle::SettingsFile),
+        ("codex", StatusHookStyle::RunOptions),
+        ("gemini", StatusHookStyle::None),
+        ("opencode", StatusHookStyle::None),
+        ("agy", StatusHookStyle::None),
+        ("pi", StatusHookStyle::None),
+        ("my-script", StatusHookStyle::None),
+    ];
+    for (program, style) in styles {
+        assert_eq!(
+            registry().for_program(program).status_hook_style(),
+            style,
+            "{program}"
+        );
     }
 }

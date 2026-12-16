@@ -23,8 +23,8 @@ use crate::common::interfaces::{
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
 use crate::common::models::{
-    PrepareLaunch, PreparedLaunch, SessionCommand, SessionPlan, StartTerminal, StatusHooksRequest,
-    TrackedSession, TrackingRequest,
+    PrepareLaunch, PreparedLaunch, SessionCommand, SessionPlan, StartTerminal, StatusHookStyle,
+    StatusHooksRequest, TrackedSession, TrackingRequest,
 };
 use crate::common::presence_scope::{PresenceKey, PresenceScope};
 use crate::common::session_key::session_key_of;
@@ -1207,13 +1207,21 @@ fn status_hooks_request(
     fixed_arguments: &[String],
     flags: &[String],
 ) -> StatusHooksRequest {
-    if !adapter.status_hooks() {
-        return StatusHooksRequest::Unsupported;
+    let style = adapter.status_hook_style();
+    match style {
+        StatusHookStyle::None => return StatusHooksRequest::Unsupported,
+        StatusHookStyle::SettingsFile => {
+            if passes_settings_option(fixed_arguments) || passes_settings_option(flags) {
+                return StatusHooksRequest::Refused(OWN_SETTINGS_OPTION_NOTE.to_owned());
+            }
+        }
+        StatusHookStyle::RunOptions => {
+            if let Some(reason) = adapter.status_options_refusal(fixed_arguments, flags) {
+                return StatusHooksRequest::Refused(reason);
+            }
+        }
     }
-    if passes_settings_option(fixed_arguments) || passes_settings_option(flags) {
-        return StatusHooksRequest::Refused(OWN_SETTINGS_OPTION_NOTE.to_owned());
-    }
-    StatusHooksRequest::Wanted
+    StatusHooksRequest::Wanted(style)
 }
 
 /// The command line of the start that `kind` asks for.

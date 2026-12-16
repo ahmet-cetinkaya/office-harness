@@ -193,7 +193,7 @@ impl StatusHookFiles {
         match request {
             StatusHooksRequest::Unsupported => return Some(NOTE_NO_HOOKS.to_owned()),
             StatusHooksRequest::Refused(reason) => return Some(reason.clone()),
-            StatusHooksRequest::Wanted => {}
+            StatusHooksRequest::Wanted(_) => {}
         }
         if let Some(note) = self.switched_off_reason() {
             return Some(note);
