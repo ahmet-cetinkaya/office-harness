@@ -1,6 +1,6 @@
 # Requirements checklist: 0055-answer-from-needs-you
 
-Spec: `specs/changes/0055-answer-from-needs-you/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass (after a round by the spec writer, a round by an independent advisor, and one gate round). 0 `[NEEDS CLARIFICATION]` markers: the open decisions were taken on the owner's behalf and are in Clarifications. A search checked every qualified id that SPEC.md cites against the living specs and the shipped change specs on this branch, 0052 against the branch `spec/0052-task-sessions`, 0058 against the branch `spec/0058-waiting-directives`, and 0063 against the branch `spec/0063-waiting-directives-restart`: 0 are missing.
+Spec: `specs/changes/archive/0055-answer-from-needs-you/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass (after a round by the spec writer, a round by an independent advisor, and one gate round). 0 `[NEEDS CLARIFICATION]` markers: the open decisions were taken on the owner's behalf and are in Clarifications. A search checked every qualified id that SPEC.md cites against the living specs and the shipped change specs on this branch, 0052 against the branch `spec/0052-task-sessions`, 0058 against the branch `spec/0058-waiting-directives`, and 0063 against the branch `spec/0063-waiting-directives-restart`: 0 are missing.
 
 ## Checklist
 

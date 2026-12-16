@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/0055-answer-from-needs-you/SPEC.md
+status: completed
+spec: specs/changes/archive/0055-answer-from-needs-you/SPEC.md
 commits: per-task
 approved_by: owner (approval confirmed on his behalf after the plan review passed at 72e10ac; the owner may overturn it)
 approved_at: 2026-12-13
@@ -31,7 +31,7 @@ Each Needs you item that waits for an answer gets an Answer action. It opens a o
 
 ## Goal
 
-Every FR, SC, and PB of `specs/changes/0055-answer-from-needs-you/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
+Every FR, SC, and PB of `specs/changes/archive/0055-answer-from-needs-you/SPEC.md`, proven by unit, host, and e2e tests and by a hands-on run in a scratch office, with CI green on Linux, macOS, and Windows, and the change merged into its living specs.
 
 ## Context
 
