@@ -66,3 +66,7 @@ Payload: one JSON object on standard input with `session_id`, `turn_id`, `transc
 - A turn that ends with a model error: no `Stop` (spec A3).
 - The hook activity line for a hook over 300 ms, and that a hook that ends within its limit leaves no hook line in the transcript.
 - The lowest release that has every fact above; until then the minimum version is 0.166.0 (plan D5, OD-2).
+
+## T1 result, 2026-12-16 (Linux, `codex` 0.166.0 and 0.178.0)
+
+Run by hand with a scratch `CODEX_HOME` and a stub model; details in `.agents/work/0057-codex-hook-status/evidence/t1-codex-check.md`. Items (a), (b), (c), (d), (e), (f) without the managed file, (h), (i) changed paths, (l), and (m) hold on 0.166.0, and (a), (c), (e), (h) also on 0.178.0 (podman, no network), but 0.178.0 adds the value option `--env <ENV_ID>` and the flag `--cloud` (and drops the `cloud` subcommand), which the D3 scan does not know, so `CHECKED_UP_TO` stays 0.166.0 in this change; raising it means adding those options to D3 first, then the bump procedure of OD-13. A helper's `PermissionRequest` payload holds `agent_id` and `agent_type`. (n): `codex` closes the hook's standard input right after the payload (EOF 2 ms after the hook started), so the sender need not rely on it. Open: (g) Windows and macOS, the managed requirements file of (f), and the office reader of (i).
