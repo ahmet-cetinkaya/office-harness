@@ -151,6 +151,8 @@ struct StartupEvents {
     program_events_seen: u64,
     /// This reader's receiver lost events, so its counts cannot be trusted.
     lagged: bool,
+    /// A `blocked` report came: Pi asked a question in this run.
+    question_reported: bool,
 }
 
 impl StartupEvents {
@@ -167,7 +169,9 @@ impl StartupEvents {
             TerminalEvent::ProgramStatusDropped { .. } => self.program_events_seen += 1,
             TerminalEvent::ProgramStatus { state, .. } => {
                 self.program_events_seen += 1;
-                if state != ProgramState::Blocked {
+                if state == ProgramState::Blocked {
+                    self.question_reported = true;
+                } else {
                     self.release_by(Release::Report);
                 }
             }
@@ -206,6 +210,9 @@ impl PromptWait {
                 return;
             }
             self.settle_after_a_lag(&mut read_so_far);
+            // Seen at every step, so an answer that came before the prompt
+            // was due does not count as typing at the editor.
+            question_seen |= read_so_far.question_reported || self.screen_shows_question();
             if read_so_far.settled() && self.question_is_clear(&read_so_far, &mut question_seen) {
                 let began = *bracketed_wait_began.get_or_insert_with(Instant::now);
                 match self.paste(text, began, question_seen) {
@@ -272,18 +279,29 @@ impl PromptWait {
         if pending {
             return false;
         }
-        let screen_is_clear = || {
-            self.services
-                .runtime
-                .screen(self.agent_id)
-                .is_some_and(|screen| !shows_open_question_with(&screen, QuestionMarkers::Pi))
-        };
         self.services
             .hooks
-            .release_hold_of_lost_report(self.agent_id, screen_is_clear);
-        let is_clear = !self.services.hooks.blocks_typing(self.agent_id) && screen_is_clear();
+            .release_hold_of_lost_report(self.agent_id, || self.screen_is_clear());
+        let is_clear = !self.services.hooks.blocks_typing(self.agent_id) && self.screen_is_clear();
         *question_seen |= !is_clear;
         is_clear
+    }
+
+    /// The run's screen shows no Pi question; no screen yet counts as not
+    /// clear.
+    fn screen_is_clear(&self) -> bool {
+        self.services
+            .runtime
+            .screen(self.agent_id)
+            .is_some_and(|screen| !shows_open_question_with(&screen, QuestionMarkers::Pi))
+    }
+
+    /// The run's screen shows a Pi question.
+    fn screen_shows_question(&self) -> bool {
+        self.services
+            .runtime
+            .screen(self.agent_id)
+            .is_some_and(|screen| shows_open_question_with(&screen, QuestionMarkers::Pi))
     }
 
     /// A lost event may have been the quiet period: a run that has been quiet
