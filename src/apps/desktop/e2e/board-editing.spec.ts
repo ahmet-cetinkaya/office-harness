@@ -412,8 +412,10 @@ test("with 3 projects, 10 cards in each and 5 with no project, each pick shows e
     await dialog.getByRole("button", { name: "Save card" }).click();
     await expect(dialog).toBeHidden();
     await expect(
+      // Exact: the live region speaks the same words inside a longer text.
       page.getByText(
         `Elsewhere ${trial} is kept and is not visible under Docs`,
+        { exact: true },
       ),
     ).toBeVisible();
     await expect(titleButton(page, `Elsewhere ${trial}`)).toHaveCount(0);
@@ -800,7 +802,10 @@ test("a new card starts in the picked project, and a card saved under another pr
 
   await expect(dialog).toBeHidden();
   await expect(
-    page.getByText("Elsewhere is kept and is not visible under Docs"),
+    // Exact: the live region speaks the same words inside a longer text.
+    page.getByText("Elsewhere is kept and is not visible under Docs", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(titleButton(page, "Elsewhere")).toHaveCount(0);
   await expect
