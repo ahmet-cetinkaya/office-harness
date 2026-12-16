@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - Unreleased
+
+First release. office-harness is a self-hosted control room for AI agent CLIs. It runs on your machine only and sends no office data to any outside service.
+
+### Added
+
+- A background server that runs your agents in their own terminals and keeps them running while the desktop app is closed. The server can start at login.
+- A desktop app for Linux, macOS, and Windows that shows every agent with its status and attaches to the live terminal of any agent, with copy, paste, text-edit keys, and your own font, text size, line height, and cursor shape.
+- Presets for Claude Code, Codex, Antigravity CLI, and OpenCode, and a custom command for any other CLI. A check before each start tells you when a CLI is not signed in.
+- An office view that shows your agents as people at desks in an isometric office, with rooms, furniture, and a desk for each agent.
+- An organization view with a CEO, projects, teams, team leads, and members. Create, rename, and move agents and teams, and edit the name, command, folder, and project of an agent from its settings tab.
+- Archive an agent instead of deleting it. The office keeps its sessions, files, and history, and you can restore it later.
+- A "Needs you" list for agents that wait for input, ring the bell, fail, exit, or send you a report, with a shortcut to jump to the next one, and a way to answer an agent right from its item.
+- Directives from you or from a parent agent to a running agent. You can see, withdraw, and edit waiting directives, and they survive a restart.
+- Reports from agents to you or to their parent, and a task line on each agent row that shows the last task it was given. Each task goes into its own CLI session.
+- Agent and team templates with import and export, and creation of a whole team in one step.
+- Temporary agents that do one job and are cleaned up when they finish.
+- Git worktree isolation for agents, a read-only browser for the files of an agent, a comparison of an agent branch with its base, and live file previews.
+- A task board for you and for CEO and team lead agents.
+- Schedules that send a directive or start a new temporary agent at a set time.
+- Encrypted secrets that you can grant to single agents. The office replaces secret values in what it stores.
+- Safety controls: hold the whole office or one agent, per-agent rate limits, and an automatic hold for an agent that keeps hitting a limit.
+- Sleep for idle agents, with one key to wake them, and a plan for resuming interrupted sessions after a crash or restart. The next start ends processes that an unclean stop left behind.
+- Save the whole office to a file and import it into an empty office.
+- Shortcuts that you can change in Settings, a switcher to find an agent by name, and an About view with an update check.
+- Open an agent project folder in your code editor and pick folders with the system folder dialog.
+- Screen reader support and keyboard access across the app.
+- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer from the manual `release` workflow. They are not signed.
+
+### Security
+
+- The server accepts only local clients that hold the office token, and it keeps its files readable by your user only.
+- The app never writes the configuration files of the CLIs that it runs.
