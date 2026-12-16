@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { taskLine, visibleText } from "../../agent";
+import { readWakeResult, wakeText } from "../../sleep";
 import { quotedTimeText, waitReasonText, type WaitReason } from "../../waiting";
 
 /** The event kinds of an item (contract `needs_you.list`). */
@@ -194,6 +195,7 @@ function readWaitReason(value: unknown): WaitReason | null {
     code: fields.code,
     status: textOrNull(fields.status),
     count: typeof fields.count === "number" ? fields.count : null,
+    stage: typeof fields.stage === "string" ? fields.stage : undefined,
   };
 }
 
@@ -339,12 +341,7 @@ const ASLEEP_STATUS = "asleep";
 const WAKE_FOR_ANSWER_TEXT = "waits for the wake";
 const NO_QUOTE_DESCRIPTION = "This answer quotes no report";
 
-const WAKE_RESULT_TEXTS: ReadonlyMap<string, string> = new Map([
-  ["checking", "Wake: checking"],
-  ["continued", "Wake: continued"],
-  ["new_session", "Wake: new session"],
-  ["held", "Wake: on hold"],
-]);
+const WAKE_TEXT_PREFIX = "Wake: ";
 
 function waitingStateText(answer: ItemAnswer): string {
   const place = answer.place === null ? "" : `, place ${answer.place}`;
@@ -385,10 +382,15 @@ function quoteNoteOf(item: NeedsYouItem, now: number): string | null {
 
 function wakeTextOf(answer: ItemAnswer): string | null {
   if (answer.state !== "waits" || answer.wake_result === null) return null;
-  return (
-    WAKE_RESULT_TEXTS.get(answer.wake_result) ??
-    `Wake: ${visibleText(answer.wake_result)}`
-  );
+  const result = readWakeResult({
+    agent_id: "",
+    result: answer.wake_result,
+  });
+  const text =
+    result === null
+      ? visibleText(answer.wake_result)
+      : wakeText({ kind: "result", result });
+  return `${WAKE_TEXT_PREFIX}${text}`;
 }
 
 function fieldDescriptionOf(report: ItemReport | null, now: number): string {

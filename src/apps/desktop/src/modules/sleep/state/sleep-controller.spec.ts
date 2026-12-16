@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { CoreClient, ServerEvent } from "../../../core/api";
+import { isWakeBusy } from "../models/sleep";
 import { createSleepController } from "./sleep-controller";
 
 type Handler = (kind: string, fields?: Record<string, unknown>) => unknown;
@@ -105,6 +106,37 @@ describe("sleep controller wake", () => {
     expect(controller.snapshot.wakes.ada).toEqual({
       kind: "failure",
       text: "This agent is no longer asleep",
+    });
+  });
+
+  test("a second press on a wake that is being started reads as already being woken", async () => {
+    const { controller } = await watched(() => {
+      throw { code: "conflict", message: "the agent is already being woken" };
+    });
+    await controller.wake("ada");
+    expect(controller.snapshot.wakes.ada).toEqual({
+      kind: "failure",
+      text: "This agent is already being woken",
+    });
+  });
+
+  test("a waking event for an agent the person did not press shows Waking", async () => {
+    const { controller, push } = await watched();
+    push(wakeEvent("waking", { is_final: false }));
+    expect(controller.snapshot.wakes.ada).toMatchObject({
+      kind: "result",
+      result: { result: "waking", isFinal: false },
+    });
+    expect(isWakeBusy(controller.snapshot.wakes.ada)).toBe(true);
+  });
+
+  test("the joined answer resolves the wake and the events follow", async () => {
+    const { controller, push } = await watched(() => ({ joined: true }));
+    await controller.wake("ada");
+    expect(controller.snapshot.wakes.ada).toEqual({ kind: "pending" });
+    push(wakeEvent("not_continued", { reason: "no session id" }));
+    expect(controller.snapshot.wakes.ada).toMatchObject({
+      result: { result: "not_continued", reason: "no session id" },
     });
   });
 

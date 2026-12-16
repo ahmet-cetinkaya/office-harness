@@ -83,6 +83,40 @@ describe("wake results", () => {
     expect(wakeText({ kind: "failure", text: "refused" })).toBe("refused");
   });
 
+  test("a wake that was not continued shows its reason as text", () => {
+    expect(
+      wakeText({
+        kind: "result",
+        result: result({ result: "not_continued", reason: "no session id" }),
+      }),
+    ).toBe("Not continued: no session id");
+    expect(
+      wakeText({ kind: "result", result: result({ result: "waking" }) }),
+    ).toBe("Waking");
+  });
+
+  test("a wake that finds the agent awake says so", () => {
+    expect(
+      wakeText({
+        kind: "result",
+        result: result({ result: "no_longer_asleep" }),
+      }),
+    ).toBe("This agent is no longer asleep");
+  });
+
+  test("readWakeResult reads the waking, not_continued, and no_longer_asleep kinds", () => {
+    for (const kind of [
+      "waking",
+      "not_continued",
+      "no_longer_asleep",
+    ] as const) {
+      expect(
+        readWakeResult({ type: "wake.result", agent_id: "ada", result: kind })
+          ?.result,
+      ).toBe(kind);
+    }
+  });
+
   test("a reason that is missing leaves the lead alone", () => {
     expect(
       wakeText({ kind: "result", result: result({ result: "held" }) }),
@@ -94,6 +128,9 @@ describe("wake results", () => {
     expect(isWakeBusy({ kind: "pending" })).toBe(true);
     expect(
       isWakeBusy({ kind: "result", result: result({ result: "checking" }) }),
+    ).toBe(true);
+    expect(
+      isWakeBusy({ kind: "result", result: result({ result: "waking" }) }),
     ).toBe(true);
     expect(isWakeBusy({ kind: "result", result: result() })).toBe(false);
     expect(isWakeBusy({ kind: "failure", text: "x" })).toBe(false);

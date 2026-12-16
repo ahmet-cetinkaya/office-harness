@@ -83,6 +83,22 @@ describe("wait reason texts", () => {
     });
   }
 
+  test("being_woken gives the text of each stage", () => {
+    for (const [stage, text] of [
+      ["going_to_sleep", "the agent is being woken: going to sleep"],
+      ["waking", "the agent is being woken: waking"],
+      ["checking", "the agent is being woken: checking"],
+    ]) {
+      expect(waitReasonText({ ...reasonOf("being_woken"), stage })).toBe(text);
+    }
+  });
+
+  test("an unknown stage of being_woken shows the code", () => {
+    expect(
+      waitReasonText({ ...reasonOf("being_woken"), stage: "later_stage" }),
+    ).toBe("the agent is being woken: later_stage");
+  });
+
   test("not_running names the status word", () => {
     expect(waitReasonText(reasonOf("not_running", "starting"))).toBe(
       "the agent does not run: starting",
