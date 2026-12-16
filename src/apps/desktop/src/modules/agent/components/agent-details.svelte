@@ -44,7 +44,10 @@
     /** True when the caller asks its own delete question (the agent has
      * descendants), so Delete calls `ondelete` without this confirmation. */
     asksDeleteElsewhere?: boolean;
+    /** Deletes a temp from here; an agent that is not a temp is archived (0044). */
     ondelete: () => void;
+    /** Opens the archive question of an agent that is not a temp (0044/FR-001). */
+    onarchive: () => void;
     onsavetask: (text: string) => Promise<FailureText>;
     /** Opens the "save as template" dialog for this agent (0009). */
     onsaveastemplate: () => void;
@@ -66,6 +69,7 @@
     oncontinue,
     asksDeleteElsewhere = false,
     ondelete,
+    onarchive,
     onsavetask,
     onsaveastemplate,
     onretry,
@@ -192,14 +196,25 @@
     </p>
     <!-- Apart from the harmless actions, so a slip does not land on it. -->
     <div class="flex flex-wrap gap-3 border-t border-hair pt-3">
-      <Button
-        size="compact"
-        variant="outline-danger"
-        disabled={isBusy}
-        onclick={() => ask({ kind: "delete" })}
-      >
-        Delete agent
-      </Button>
+      {#if agent.temp}
+        <Button
+          size="compact"
+          variant="outline-danger"
+          disabled={isBusy}
+          onclick={() => ask({ kind: "delete" })}
+        >
+          Delete agent
+        </Button>
+      {:else}
+        <Button
+          size="compact"
+          variant="secondary"
+          disabled={isBusy}
+          onclick={onarchive}
+        >
+          Archive
+        </Button>
+      {/if}
     </div>
   </header>
 

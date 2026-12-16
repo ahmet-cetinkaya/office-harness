@@ -148,7 +148,7 @@ impl ResumeGateway {
             .list()
             .map_err(|error| internal(&error))?
             .into_iter()
-            .filter(|agent| agent.status == AgentStatus::Interrupted)
+            .filter(|agent| agent.status == AgentStatus::Interrupted && !agent.is_archived())
             .map(|agent| agent.id)
             .collect();
         let held = self.held_agents();

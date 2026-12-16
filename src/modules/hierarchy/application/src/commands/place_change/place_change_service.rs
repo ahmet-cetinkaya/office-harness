@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use hierarchy_domain::entities::TeamId;
 use hierarchy_domain::{
-    HierarchyError, Hold, HoldScope, KeptHold, PlaceChange, Role, Team, TreeRow,
-    apply_place_change, covered_by, kept_holds,
+    HierarchyError, KeptHold, PlaceChange, Role, Team, TreeRow, apply_place_change, covered_by,
+    kept_holds,
 };
 use kernel::{AgentId, ProjectId};
 
@@ -129,7 +129,7 @@ impl PlaceChangeService {
                     .collect(),
                 teams: changed_teams(&snapshot.teams, &teams),
                 deleted_team: deleted_team(&change),
-                kept_holds: kept.iter().map(own_hold).collect(),
+                kept_holds: kept.iter().map(KeptHold::as_hold).collect(),
             };
             self.writer.write_place_change_held(&tree, &write)?;
             let outcome = PlaceChangeOutcome {
@@ -384,15 +384,6 @@ const fn deleted_team(change: &PlaceChange) -> Option<TeamId> {
     match change {
         PlaceChange::TeamDelete { team } => Some(*team),
         _ => None,
-    }
-}
-
-fn own_hold(kept: &KeptHold) -> Hold {
-    Hold {
-        scope: HoldScope::Agent(kept.agent_id),
-        set_by: kept.set_by,
-        since: kept.since,
-        reason: kept.reason.clone(),
     }
 }
 

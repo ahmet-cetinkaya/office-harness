@@ -3,7 +3,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   countAgentsText,
+  deletedText,
   deleteQuestionText,
+  permanentDeleteQuestionText,
   roleKindText,
   stopChoiceTexts,
   stopConfirmLabel,
@@ -87,5 +89,30 @@ describe("counted questions", () => {
     expect(stopConfirmLabel(AGENT, 2, false)).toBe("Stop only Bo");
     expect(stopConfirmLabel(AGENT, 2, true)).toBe("Stop Bo and 2 agents");
     expect(stopConfirmLabel(TEMP, 2, true)).toBe("End Tia and 2 agents");
+  });
+});
+
+describe("the permanent delete question (0044/FR-007)", () => {
+  test("an agent alone says what goes and that it cannot be undone", () => {
+    const question = permanentDeleteQuestionText("Zed", [], null);
+    expect(question.title).toBe("Delete Zed permanently?");
+    expect(question.body).toContain(
+      "sessions, office additions, and secret grants",
+    );
+    expect(question.body).toContain("This cannot be undone.");
+    expect(question.body).not.toContain("team");
+  });
+
+  test("a lead names the agents below, the count in all, and its team", () => {
+    const question = permanentDeleteQuestionText("Lia", ["Max", "Ned"], "Ops");
+    expect(question.body).toContain(
+      "2 agents below Lia (Max, Ned), 3 agents in all",
+    );
+    expect(question.body).toContain("The team Ops is removed with its lead.");
+  });
+
+  test("a done delete names the agent and the agents below", () => {
+    expect(deletedText("Zed", 0)).toBe("Zed was deleted.");
+    expect(deletedText("Lia", 4)).toBe("Lia and 4 agents were deleted.");
   });
 });

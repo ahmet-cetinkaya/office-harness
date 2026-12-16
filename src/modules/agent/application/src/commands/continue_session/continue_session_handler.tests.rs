@@ -317,6 +317,41 @@ fn a_task_session_that_the_cli_lost_is_refused_and_listed_as_cannot_reopen() {
 }
 
 #[test]
+fn a_task_run_of_an_archived_agent_is_not_reopened_and_its_task_session_stays_reopenable() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "claude");
+    let task_session = task_session_on(&office, &agent, &first);
+    office.agents.archive(agent.id);
+
+    let refused = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("archived");
+
+    assert!(
+        matches!(refused, ApplicationError::Archived(_)),
+        "{refused:?}"
+    );
+    assert_eq!(office.terminals.started().len(), 1, "only the first start");
+    assert!(
+        office
+            .tasks
+            .find_task_session(task_session.id)
+            .expect("find")
+            .expect("stored")
+            .can_reopen
+    );
+    assert!(
+        office
+            .recorder
+            .entries()
+            .iter()
+            .all(|entry| entry.action != AgentAction::TaskSessionReopened),
+        "no reopen is recorded for a refused one"
+    );
+}
+
+#[test]
 fn a_lost_session_without_a_task_session_is_still_continued() {
     let office = Office::new();
     let (_, first) = ended_session(&office, "Ana", "claude");
@@ -367,4 +402,22 @@ fn resume_and_wake_continue_the_run_that_holds_the_task_session() {
         assert_eq!(outcome.start.session.continued_from, Some(first.id));
         assert_eq!(outcome.start.session.task_session_id, Some(task_session.id));
     }
+}
+
+#[test]
+fn a_session_of_an_archived_agent_is_not_continued() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "claude");
+    office.agents.archive(agent.id);
+
+    let refused = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("archived");
+
+    assert!(
+        matches!(refused, ApplicationError::Archived(_)),
+        "{refused:?}"
+    );
+    assert_eq!(office.terminals.started().len(), 1, "only the first start");
 }

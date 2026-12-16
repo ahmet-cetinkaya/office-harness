@@ -19,6 +19,9 @@ pub enum SubtreeResult {
     },
     /// The action ran on no agent: the wire code and message to answer.
     Failed { code: ErrorCode, message: String },
+    /// A delete reached an agent that a restore made active after the
+    /// caller's check: answered as the caller's own check answers it.
+    NotArchived(String),
 }
 
 /// The hierarchy's subtree stop and delete, as the host bridges them for

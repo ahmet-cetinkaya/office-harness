@@ -77,7 +77,7 @@
     >
       <p id="restart-warning" class="text-fg">
         Restarting the server stops every running agent and ends its session.
-        The server stops, then you start it again. Press Escape to cancel.
+        The server stops and then starts again. Press Escape to cancel.
       </p>
       <div class="flex flex-wrap gap-3">
         <Button onclick={confirmRestart}>Restart and stop agents</Button>
@@ -93,13 +93,13 @@
   {:else}
     <div>
       <Button onclick={() => (isConfirming = true)} disabled={isRestarting}>
-        {isRestarting ? "Stopping the server" : "Restart server"}
+        {isRestarting ? "Restarting the server" : "Restart server"}
       </Button>
     </div>
   {/if}
   {#if isRestarting}
     <p role="status" class="text-sm text-mut">
-      Stopping the server. The app then shows its Start action.
+      Restarting the server. This takes a few seconds.
     </p>
   {/if}
 </StatusPanel>

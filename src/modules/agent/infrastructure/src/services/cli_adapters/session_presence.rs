@@ -14,6 +14,7 @@ use agent_application::common::interfaces::{Presence, PresenceQuery, SessionPres
 use agent_domain::services::program_stem;
 use serde_json::Value;
 
+use super::agy_sessions::{conversation_id, conversations_folder};
 use super::codex_sessions::{is_session_file, sessions_folder};
 use crate::services::bounded_child::{
     bounded_reader, end_tree, exited_output, own_process_group, wait_until,
@@ -84,6 +85,7 @@ impl SessionPresence for CliSessionPresence {
         // One deadline for the whole check, whichever CLI it asks.
         let deadline = Instant::now() + self.time_limit;
         let outcome = match program_stem(query.program).as_deref() {
+            Some("agy") => check_agy(query, deadline),
             Some("claude") => check_claude(query, deadline),
             Some("codex") => check_codex(query, deadline),
             Some("gemini") => check_gemini(query, deadline),
@@ -92,6 +94,22 @@ impl SessionPresence for CliSessionPresence {
         };
         outcome.map_or_else(Presence::Missing, |()| Presence::Present)
     }
+}
+
+/// `agy` keeps each conversation in `conversations/<id>.db`.
+fn check_agy(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {
+    let conversations =
+        conversations_folder(query.environment).ok_or_else(|| REASON_NO_HOME.to_owned())?;
+    let found = files_under(&conversations, 0, deadline)?
+        .iter()
+        .any(|file| conversation_id(file) == Some(query.cli_session_id));
+    found_or(found, || {
+        format!(
+            "no conversation file of session {} in {}",
+            query.cli_session_id,
+            conversations.display()
+        )
+    })
 }
 
 fn check_claude(query: &PresenceQuery<'_>, deadline: Instant) -> Result<(), String> {

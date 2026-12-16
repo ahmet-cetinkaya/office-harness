@@ -5,9 +5,39 @@ use super::*;
 fn after(inputs: &[&[u8]]) -> InputDraft {
     let mut draft = InputDraft::default();
     for input in inputs {
-        draft.feed(input);
+        let _ = draft.feed(input);
     }
     draft
+}
+
+fn sent_by(inputs: &[&[u8]]) -> SentLine {
+    let mut draft = InputDraft::default();
+    inputs
+        .iter()
+        .map(|input| draft.feed(input))
+        .max()
+        .unwrap_or_default()
+}
+
+#[test]
+fn enter_tells_whether_the_line_it_sent_held_text() {
+    assert_eq!(sent_by(&[b"fix login\r"]), SentLine::WithText);
+    assert_eq!(sent_by(&[b"fix login", b"\r"]), SentLine::WithText);
+    assert_eq!(sent_by(&[b"\r"]), SentLine::Empty);
+    assert_eq!(sent_by(&[b"draft", b"\x15", b"\r"]), SentLine::Empty);
+    assert_eq!(sent_by(&[b"half a line"]), SentLine::Nothing);
+}
+
+#[test]
+fn enter_inside_a_paste_sends_nothing() {
+    assert_eq!(
+        sent_by(&[b"\x1b[200~two\rlines\x1b[201~"]),
+        SentLine::Nothing
+    );
+    assert_eq!(
+        sent_by(&[b"\x1b[200~two\rlines\x1b[201~", b"\r"]),
+        SentLine::WithText
+    );
 }
 
 #[test]

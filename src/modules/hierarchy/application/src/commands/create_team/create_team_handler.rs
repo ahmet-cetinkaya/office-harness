@@ -7,7 +7,7 @@ use hierarchy_domain::{Placement, Role, Team, check_placement, resolved_parent};
 use kernel::{AgentId, ProjectId};
 
 use crate::common::errors::HierarchyApplicationError;
-use crate::common::interfaces::HierarchyStore;
+use crate::common::interfaces::{ArchiveStore, HierarchyStore};
 use crate::common::ports::{AgentCreator, AgentSeed, CreatorError, TeamClock};
 
 /// What `team.create` carries.
@@ -34,6 +34,9 @@ pub struct CreateTeamHandler {
     store: Arc<dyn HierarchyStore>,
     clock: Arc<dyn TeamClock>,
     creator: Option<Arc<dyn AgentCreator>>,
+    /// Where the archived agents are read, so an archived agent does not
+    /// become the lead of a second team (0044 D2).
+    archive: Option<Arc<dyn ArchiveStore>>,
 }
 
 impl CreateTeamHandler {
@@ -43,7 +46,15 @@ impl CreateTeamHandler {
             store,
             clock,
             creator: None,
+            archive: None,
         }
+    }
+
+    /// Attaches the archive, which a lead named by id is read against.
+    #[must_use]
+    pub fn with_archive(mut self, archive: Arc<dyn ArchiveStore>) -> Self {
+        self.archive = Some(archive);
+        self
     }
 
     /// The agent module's create, which a team with a new lead needs.
@@ -54,8 +65,9 @@ impl CreateTeamHandler {
     }
 
     /// # Errors
-    /// `Invalid` for a bad name; `Conflict` when the name is taken or the
-    /// lead already leads another team; `Invalid` when the placement breaks
+    /// `Refused` when the lead is archived: its last place stays as the
+    /// archive left it. `Invalid` for a bad name; `Conflict` when the name is
+    /// taken or the lead already leads another team; `Invalid` when the placement breaks
     /// another tree rule, naming the reason.
     pub fn handle(&self, request: &CreateTeamRequest) -> Result<Team, HierarchyApplicationError> {
         let name = self.free_name(&request.name)?;
@@ -65,6 +77,10 @@ impl CreateTeamHandler {
             request.lead_agent_id,
             self.clock.now(),
         );
+        // The archive is read under the exclusion an archive writes under,
+        // so none can commit between the check and the team write.
+        let exclusion = self.store.tree_exclusion();
+        self.refuse_archived_lead(request.lead_agent_id)?;
         let snapshot = self.store.snapshot()?;
         // The lead is checked against the current tree first, so a refusal
         // writes nothing.
@@ -72,7 +88,8 @@ impl CreateTeamHandler {
         check_placement(&snapshot.rows, placement)
             .map_err(HierarchyApplicationError::from_place)?;
         let parent = resolved_parent(&snapshot.rows, placement);
-        self.store.save_team_and_place_lead(&team, parent)?;
+        self.store
+            .save_team_and_place_lead_held(&exclusion, &team, parent)?;
         Ok(team)
     }
 
@@ -112,13 +129,30 @@ impl CreateTeamHandler {
         .map_err(|failure| remove_lead(creator.as_ref(), lead_agent_id, failure))
     }
 
+    fn refuse_archived_lead(
+        &self,
+        lead_agent_id: AgentId,
+    ) -> Result<(), HierarchyApplicationError> {
+        let Some(archive) = &self.archive else {
+            return Ok(());
+        };
+        let archived = archive.archived()?.agents;
+        match archived
+            .iter()
+            .find(|row| row.row.agent_id == lead_agent_id)
+        {
+            Some(row) => Err(HierarchyApplicationError::Refused(format!(
+                "{} is archived; restore it first",
+                row.row.name
+            ))),
+            None => Ok(()),
+        }
+    }
+
     fn free_name(&self, text: &str) -> Result<TeamName, HierarchyApplicationError> {
         let name = TeamName::parse(text)?;
-        if self.store.team_name_taken(name.key())? {
-            return Err(HierarchyApplicationError::Conflict(format!(
-                "a team named {} already exists",
-                name.display()
-            )));
+        if let Some(message) = self.store.taken_team_name_message(&name)? {
+            return Err(HierarchyApplicationError::Conflict(message));
         }
         Ok(name)
     }

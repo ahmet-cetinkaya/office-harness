@@ -62,6 +62,40 @@ pub trait HierarchyStore: Send + Sync {
     /// `Storage` when the read fails.
     fn team_name_taken(&self, key: &str) -> Result<bool, HierarchyApplicationError>;
 
+    /// Whether an archived team has the name, ignoring case (0044 D13): a
+    /// team is archived while its lead is. A store that keeps no archive
+    /// answers no.
+    ///
+    /// # Errors
+    /// `Storage` when the read fails.
+    fn team_name_is_archived(&self, key: &str) -> Result<bool, HierarchyApplicationError> {
+        let _ = key;
+        Ok(false)
+    }
+
+    /// The refusal text of a team name that is taken, or `None` while it is
+    /// free. It says when the name belongs to an archived team.
+    ///
+    /// # Errors
+    /// `Storage` when a read fails.
+    fn taken_team_name_message(
+        &self,
+        name: &TeamName,
+    ) -> Result<Option<String>, HierarchyApplicationError> {
+        if !self.team_name_taken(name.key())? {
+            return Ok(None);
+        }
+        let message = if self.team_name_is_archived(name.key())? {
+            format!(
+                "an archived team named {} already exists; restore or delete it first",
+                name.display()
+            )
+        } else {
+            format!("a team named {} already exists", name.display())
+        };
+        Ok(Some(message))
+    }
+
     /// Saves a new team and places its lead in one write. `parent_agent_id`
     /// is the lead's resolved parent (the CEO when one exists). It takes the
     /// tree exclusion itself; a caller that already holds it calls

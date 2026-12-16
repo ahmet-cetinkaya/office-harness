@@ -2,12 +2,11 @@
 
 #![allow(clippy::expect_used, reason = "tests fail by panicking")]
 
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-
 use tempfile::TempDir;
 
 use super::*;
+#[cfg(unix)]
+use crate::services::executable_fixture::write_executable;
 
 const SESSION_ID: &str = "11111111-2222-3333-4444-555555555555";
 #[cfg(unix)]
@@ -164,6 +163,42 @@ fn codex_says_archived_for_a_rollout_only_in_the_archive() {
     assert!(missing_reason(missing).contains("archived"));
 }
 
+const AGY_CONVERSATIONS: &str = ".gemini/antigravity-cli/conversations";
+
+#[test]
+fn agy_finds_the_conversation_file_in_the_data_folder() {
+    let root = root();
+    write(
+        &root
+            .path()
+            .join(format!("{AGY_CONVERSATIONS}/{SESSION_ID}.db")),
+        "",
+    );
+
+    let found = check("agy", &[], &environment(&[("HOME", root.path())]));
+
+    assert_eq!(found, Presence::Present);
+}
+
+#[test]
+fn agy_is_missing_without_the_conversation_file() {
+    let root = root();
+    write(
+        &root
+            .path()
+            .join(format!("{AGY_CONVERSATIONS}/{SESSION_ID}.db-wal")),
+        "",
+    );
+
+    let missing = check("agy", &[], &environment(&[("HOME", root.path())]));
+
+    assert!(missing_reason(missing).contains("no conversation file"));
+    assert_eq!(
+        missing_reason(check("agy", &[], &[])),
+        REASON_NO_HOME.to_owned()
+    );
+}
+
 fn gemini_chat(root: &Path, first_line: &str) {
     write(
         &root.join(".gemini/tmp/project-hash/chats/session-2026-11-15T10-00-abc.jsonl"),
@@ -221,8 +256,7 @@ fn fake_opencode(root: &Path, body: &str) -> PathBuf {
         "#!/bin/sh\nfor argument in \"$@\"; do echo \"$argument\" >> '{}'; done\n{body}\n",
         arguments.display()
     );
-    fs::write(&program, script).expect("script");
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("executable");
+    write_executable(&program, &script);
     program
 }
 

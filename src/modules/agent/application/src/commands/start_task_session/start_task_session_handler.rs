@@ -15,7 +15,7 @@ use crate::common::interfaces::{
     AgentStore, CliAdapter, CliAdapters, Clock, Presence, PresenceQuery, ProjectStore,
     SessionPresence, SessionStore, TaskStore, TitleQuery,
 };
-use crate::common::lookup::require_agent;
+use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::{AgentAction, SessionNaming};
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LaunchKind, PreparedStart, SessionLauncher, StartOutcome};
@@ -155,8 +155,9 @@ impl StartTaskSessionHandler {
     }
 
     /// # Errors
-    /// A store failure, or a start that the launcher refuses (for example a
-    /// CLI that is not signed in while a session runs).
+    /// `Archived` for an archived target, which neither reopens nor starts a
+    /// task session (0044 D15); a store failure, or a start that the launcher
+    /// refuses (for example a CLI that is not signed in while a session runs).
     pub fn handle(
         &self,
         request: &TaskSessionRequest<'_>,
@@ -173,6 +174,7 @@ impl StartTaskSessionHandler {
         request: &TaskSessionRequest<'_>,
     ) -> Result<TaskSessionOpening, ApplicationError> {
         let mut agent = require_agent(&*self.services.agents, request.target)?;
+        refuse_archived(&agent)?;
         let adapter = adapter_of(&*self.services.adapters, &agent.command)?;
         if let Some(opened) = self.current_task_run(&agent, request)? {
             return Ok(TaskSessionOpening::Opened(opened));

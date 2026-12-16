@@ -71,7 +71,7 @@ pub struct ProjectRow {
 }
 
 /// An agent with its definition, office additions (environment names only),
-/// own-worktree columns, and place columns. `write` never writes the
+/// own-worktree columns, place columns, and archive marks. `write` never writes the
 /// worktree columns: an import does not make a worktree (A8).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentRow {
@@ -90,6 +90,16 @@ pub struct AgentRow {
     pub worktree_repository: Option<String>,
     pub worktree_folder: Option<String>,
     pub worktree_branch: Option<String>,
+    pub archive: Option<ArchiveMarks>,
+}
+
+/// The archive columns of an archived agent (0044). Its place columns stay
+/// as its last place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveMarks {
+    pub archived_at: i64,
+    pub archived_by: String,
+    pub archive_set_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -213,7 +223,7 @@ fn read_agents(connection: &Connection) -> Result<(Vec<AgentRow>, u64), Persiste
         "SELECT agent.id, agent.name, agent.command, agent.working_folder, agent.project_id, \
          agent.role, agent.parent_agent_id, agent.team_id, agent.created_at, \
          agent.worktree_repository, agent.worktree_folder, agent.worktree_branch, \
-         additions.additions \
+         additions.additions, agent.archived_at, agent.archived_by, agent.archive_set_id \
          FROM agent_agents AS agent \
          LEFT JOIN agent_office_additions AS additions ON additions.agent_id = agent.id \
          WHERE agent.temp_objective IS NULL OR agent.temp_creator IS NULL \
@@ -238,6 +248,7 @@ fn read_agents(connection: &Connection) -> Result<(Vec<AgentRow>, u64), Persiste
                     worktree_repository: row.get(9)?,
                     worktree_folder: row.get(10)?,
                     worktree_branch: row.get(11)?,
+                    archive: archive_marks(row.get(13)?, row.get(14)?, row.get(15)?),
                 },
                 row.get::<_, Option<String>>(12)?,
             ))
@@ -251,6 +262,19 @@ fn read_agents(connection: &Connection) -> Result<(Vec<AgentRow>, u64), Persiste
         agents.push(agent);
     }
     Ok((agents, environment_values_emptied))
+}
+
+/// The marks of an archived agent; a NULL `archived_at` is an active agent.
+fn archive_marks(
+    archived_at: Option<i64>,
+    archived_by: Option<String>,
+    archive_set_id: Option<String>,
+) -> Option<ArchiveMarks> {
+    Some(ArchiveMarks {
+        archived_at: archived_at?,
+        archived_by: archived_by.unwrap_or_default(),
+        archive_set_id: archive_set_id.unwrap_or_default(),
+    })
 }
 
 /// Copies the flags, the startup prompt, and the environment names; the
@@ -384,8 +408,9 @@ fn write_agent(
     let name = DisplayName::parse("agent name", &agent.name)?;
     transaction.execute(
         "INSERT INTO agent_agents (id, name, name_key, command, working_folder, project_id, \
-         machine_id, status, created_at, role, parent_agent_id, team_id) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+         machine_id, status, created_at, role, parent_agent_id, team_id, \
+         archived_at, archived_by, archive_set_id) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             agent.id,
             name.as_str(),
@@ -399,6 +424,9 @@ fn write_agent(
             agent.role,
             agent.parent_agent_id,
             agent.team_id,
+            agent.archive.as_ref().map(|marks| marks.archived_at),
+            agent.archive.as_ref().map(|marks| &marks.archived_by),
+            agent.archive.as_ref().map(|marks| &marks.archive_set_id),
         ],
     )?;
     write_additions(transaction, agent)

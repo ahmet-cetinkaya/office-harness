@@ -8,7 +8,8 @@ use hierarchy_domain::AgentAction;
 use kernel::AgentId;
 use secret_application::{SecretRedactor, SecretService};
 use secret_presentation::{
-    Handled, USER_REQUESTS, answer_available, answer_get, answer_user_request, secret_changed_event,
+    Handled, USER_REQUESTS, answer_available, answer_get, answer_get_not_granted,
+    answer_user_request, secret_changed_event,
 };
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -90,6 +91,17 @@ impl SecretGateway {
         let id = request.id;
         let gateway = self.clone();
         spawn_blocking(move || gateway.get_blocking(caller, &request))
+            .await
+            .unwrap_or_else(|error| task_failed(id, &error))
+    }
+
+    /// `secret.get` in the name of an archived agent: it answers and records
+    /// as a secret that was never granted does (0044/FR-004, 0026/FR-007),
+    /// so the caller learns nothing, and no hold or limit counts.
+    pub async fn agent_get_archived(&self, caller: AgentId, request: Request) -> Response {
+        let id = request.id;
+        let gateway = self.clone();
+        spawn_blocking(move || gateway.finish(answer_get_not_granted(caller, &request)))
             .await
             .unwrap_or_else(|error| task_failed(id, &error))
     }

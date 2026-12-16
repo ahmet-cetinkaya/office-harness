@@ -14,10 +14,10 @@ use agent_domain::entities::{
 };
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{
-    AgentCommand, AgentWorktree, DisplayName, ExitResult, MachineId, ProjectId, SessionId,
-    Settings, TaskSessionId, TaskText,
+    AgentCommand, AgentWorktree, ArchiveMark, DisplayName, ExitResult, MachineId, ProjectId,
+    SessionId, Settings, TaskSessionId, TaskText,
 };
-use kernel::{AgentId, Timestamp};
+use kernel::{Actor, AgentId, ArchiveSetId, Timestamp};
 
 use crate::commands::continue_session::ContinueSessionHandler;
 use crate::commands::create_agent::CreateAgentHandler;
@@ -95,6 +95,20 @@ impl MemoryAgents {
     #[must_use]
     pub fn all(&self) -> Vec<Agent> {
         locked(&self.0).clone()
+    }
+
+    /// Marks the agent archived, as the archive of the hierarchy module does.
+    pub fn archive(&self, id: AgentId) {
+        let mut agents = locked(&self.0);
+        let agent = agents
+            .iter_mut()
+            .find(|agent| agent.id == id)
+            .expect("an agent to archive");
+        agent.archive = Some(ArchiveMark {
+            at: Timestamp::from_unix_millis(NOW_MILLIS),
+            by: Actor::User,
+            set_id: ArchiveSetId::generate(),
+        });
     }
 
     #[must_use]
@@ -514,13 +528,18 @@ struct FakeAdapter {
     supports_continue: bool,
     naming: SessionNaming,
     tracked_id: Option<&'static str>,
+    /// The tracked CLI writes its session only at the first submit (`codex`).
+    is_tracked_at_first_submit: bool,
     /// A CLI whose session the tracking never finds (`codex` before its
     /// first submit).
     is_untracked: bool,
     sign_in: SignIn,
 }
 
-struct ImmediateTracking(&'static str);
+struct ImmediateTracking {
+    id: &'static str,
+    appears_at_first_submit: bool,
+}
 
 struct UnmatchedTracking;
 
@@ -532,7 +551,11 @@ impl SessionTracking for UnmatchedTracking {
 
 impl SessionTracking for ImmediateTracking {
     fn follow(self: Box<Self>, report: Box<dyn FnOnce(TrackedSession) + Send>) {
-        report(TrackedSession::Found(self.0.to_owned()));
+        report(TrackedSession::Found(self.id.to_owned()));
+    }
+
+    fn appears_at_first_submit(&self) -> bool {
+        self.appears_at_first_submit
     }
 }
 
@@ -584,8 +607,12 @@ impl CliAdapter for FakeAdapter {
         if self.is_untracked {
             return Some(Box::new(UnmatchedTracking));
         }
-        self.tracked_id
-            .map(|id| Box::new(ImmediateTracking(id)) as Box<dyn SessionTracking>)
+        self.tracked_id.map(|id| {
+            Box::new(ImmediateTracking {
+                id,
+                appears_at_first_submit: self.is_tracked_at_first_submit,
+            }) as Box<dyn SessionTracking>
+        })
     }
 
     fn sign_in(&self) -> SignIn {
@@ -645,7 +672,8 @@ impl CliAdapters for FakeAdapters {
             } else {
                 SessionNaming::OfficeOnly
             },
-            tracked_id: (program == "tracked").then_some("tracked-id"),
+            tracked_id: matches!(program, "tracked" | "tracked-at-submit").then_some("tracked-id"),
+            is_tracked_at_first_submit: program == "tracked-at-submit",
             is_untracked: program == "untracked",
             sign_in: if program == "signin" {
                 FAKE_SIGN_IN

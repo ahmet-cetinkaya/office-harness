@@ -119,3 +119,21 @@ fn an_unknown_agent_is_not_found() {
 
     assert!(matches!(error, ApplicationError::NotFound(_)), "{error:?}");
 }
+
+#[test]
+fn an_archived_agent_keeps_its_task_text_and_the_refusal_names_the_archive() {
+    let office = Office::new();
+    let agent = add_agent(&office);
+    office.agents.archive(agent.id);
+
+    let error = office
+        .set_task_text()
+        .handle(agent.id, "new task")
+        .expect_err("archived");
+
+    assert_eq!(
+        error,
+        ApplicationError::Archived("Ana is archived; restore it first".to_owned())
+    );
+    assert_eq!(stored_task(&office, agent.id), None);
+}

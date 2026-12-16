@@ -1,6 +1,6 @@
 # Requirements checklist: 0044-agent-archive
 
-Spec: `specs/changes/0044-agent-archive/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-11 · Result: 15 of 16 items pass, 1 passes with a note (one observable per requirement). No `[NEEDS CLARIFICATION]` marker. A script checked every qualified id that SPEC.md cites against the living specs on this branch and against 0040 on its open branch: 0 are missing.
+Spec: `specs/changes/archive/0044-agent-archive/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-11 · Result: 15 of 16 items pass, 1 passes with a note (one observable per requirement). No `[NEEDS CLARIFICATION]` marker. A script checked every qualified id that SPEC.md cites against the living specs on this branch and against 0040 on its open branch: 0 are missing.
 
 ## Checklist
 

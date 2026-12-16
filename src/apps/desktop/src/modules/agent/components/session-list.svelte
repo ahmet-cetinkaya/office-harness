@@ -15,10 +15,13 @@
   interface Props {
     sessions: Session[];
     isBusy: boolean;
-    oncontinue: (sessionId: string) => void;
+    /** Continues a session; left out, the list is read only and says
+     * `readOnlyNote` (the sessions of an archived agent, 0044/FR-005). */
+    oncontinue?: (sessionId: string) => void;
+    readOnlyNote?: string;
   }
 
-  let { sessions, isBusy, oncontinue }: Props = $props();
+  let { sessions, isBusy, oncontinue, readOnlyNote }: Props = $props();
 
   const NO_REASON = "The CLI cannot continue this session.";
 
@@ -34,7 +37,7 @@
 
   function continueSession(session: Session): void {
     continuedKey = lineKey(session);
-    oncontinue(session.id);
+    oncontinue?.(session.id);
   }
 
   // The button is disabled while the request runs, which drops its focus.
@@ -57,6 +60,9 @@
   <h3 id="sessions-heading" class="text-[13px] font-semibold text-fg">
     Sessions
   </h3>
+  {#if oncontinue === undefined && readOnlyNote !== undefined}
+    <p class="text-ui text-mut">{readOnlyNote}</p>
+  {/if}
   {#if sessions.length === 0}
     <p class="text-ui text-mut">This agent has not run yet.</p>
   {:else}
@@ -77,7 +83,7 @@
           {#each states as state (state)}
             <span class="text-mut">{state}</span>
           {/each}
-          {#if offersContinue(session)}
+          {#if oncontinue !== undefined && offersContinue(session)}
             <Button
               size="compact"
               variant="secondary"
@@ -88,7 +94,7 @@
                 session.started_at,
               )}{#if label !== null}<span class="sr-only">, {label}</span>{/if}
             </Button>
-          {:else if !states.includes(CANNOT_BE_REOPENED)}
+          {:else if oncontinue !== undefined && !states.includes(CANNOT_BE_REOPENED)}
             <span class="text-mut">
               Cannot continue: {session.reason ?? NO_REASON}
             </span>

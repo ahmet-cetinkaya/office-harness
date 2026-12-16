@@ -252,6 +252,10 @@ pub struct Hold {
     pub since: UnixMillis,
 }
 
+/// The `archived_by` of every archive: only the person archives an agent
+/// (0044/FR-001).
+pub const ARCHIVED_BY_PERSON: &str = "person";
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Archive {

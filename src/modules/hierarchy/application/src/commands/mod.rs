@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+pub mod archive;
 pub mod create_role_agent;
 pub mod create_team;
 pub mod hold;

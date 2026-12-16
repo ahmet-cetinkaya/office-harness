@@ -19,7 +19,9 @@ export type RowActionId =
   | "wake"
   | "stop"
   | "end_temp"
-  | "delete_agent"
+  | "archive_agent"
+  | "restore_agent"
+  | "delete_permanently"
   | "delete_team"
   | "delete_project";
 
@@ -31,14 +33,14 @@ export interface RowAction {
   id: RowActionId;
   label: string;
   group: RowActionGroup;
-  /** A remove action, which the menu marks with the danger tone. */
+  /** A remove action that cannot be undone, which the menu marks with the danger tone. */
   isDanger: boolean;
 }
 
 /** Where a row action menu opens: the row, the menu sign, or the pointer. */
 export type MenuAnchor = HTMLElement | { getBoundingClientRect: () => DOMRect };
 
-type ActionRow = Pick<OrganizationRow, "kind" | "agent" | "place">;
+type ActionRow = Pick<OrganizationRow, "kind" | "agent" | "place" | "archive">;
 
 const LABEL: Record<RowActionId, string> = {
   open: "Open",
@@ -54,7 +56,9 @@ const LABEL: Record<RowActionId, string> = {
   wake: "Wake",
   stop: "Stop",
   end_temp: "End temp",
-  delete_agent: "Delete",
+  archive_agent: "Archive",
+  restore_agent: "Restore",
+  delete_permanently: "Delete permanently",
   delete_team: "Delete team",
   delete_project: "Delete project",
 };
@@ -73,7 +77,9 @@ const GROUP: Record<RowActionId, RowActionGroup> = {
   new_agent: "add",
   new_member: "add",
   from_template: "add",
-  delete_agent: "remove",
+  restore_agent: "run",
+  archive_agent: "remove",
+  delete_permanently: "remove",
   delete_team: "remove",
   delete_project: "remove",
 };
@@ -87,7 +93,7 @@ function actionsOf(ids: readonly RowActionId[]): RowAction[] {
       id,
       label: LABEL[id],
       group: GROUP[id],
-      isDanger: GROUP[id] === "remove",
+      isDanger: GROUP[id] === "remove" && id !== "archive_agent",
     }));
 }
 
@@ -120,9 +126,17 @@ export function rowActions(row: ActionRow): RowAction[] {
   }
 }
 
+/** An archived agent offers Open, Restore, and Delete permanently, and no other action (0044/FR-005). */
+const ARCHIVED_ACTION_IDS: readonly RowActionId[] = [
+  "open",
+  "restore_agent",
+  "delete_permanently",
+];
+
 function agentActionIds(row: ActionRow): RowActionId[] {
   const agent = row.agent;
   if (agent === null) return [];
+  if (row.archive !== null) return [...ARCHIVED_ACTION_IDS];
   const isTemp = row.place === "temp";
   const ids: RowActionId[] = ["open", "rename"];
   if (row.place === "member" || row.place === "none") {
@@ -133,7 +147,7 @@ function agentActionIds(row: ActionRow): RowActionId[] {
   if (isActive(agent.status)) ids.push(isTemp ? "end_temp" : "stop");
   else if (agent.status === ASLEEP_STATUS) ids.push("wake");
   else ids.push("start");
-  if (!isTemp) ids.push("delete_agent");
+  if (!isTemp) ids.push("archive_agent");
   return ids;
 }
 
@@ -145,8 +159,13 @@ export function removeAction(row: ActionRow): RowActionId | null {
     case "team":
       return "delete_team";
     case "agent":
-      return row.place === "temp" ? "end_temp" : "delete_agent";
+      return agentRemoveAction(row);
     default:
       return null;
   }
+}
+
+function agentRemoveAction(row: ActionRow): RowActionId {
+  if (row.archive !== null) return "delete_permanently";
+  return row.place === "temp" ? "end_temp" : "archive_agent";
 }

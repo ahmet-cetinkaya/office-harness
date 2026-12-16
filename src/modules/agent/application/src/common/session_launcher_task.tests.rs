@@ -310,3 +310,75 @@ fn the_tracking_of_a_task_run_starts_only_after_the_submit() {
     assert_eq!(stored(&office).as_deref(), Some("tracked-id"));
     assert!(!launcher.follow_after_submit(agent.id, outcome.session.id, Box::new(|_| {})));
 }
+
+fn stored_cli_session_id(office: &Office, run: &Session) -> Option<String> {
+    office
+        .sessions
+        .find(run.id)
+        .expect("read")
+        .expect("run")
+        .cli_session_id
+}
+
+#[test]
+fn the_tracking_of_a_run_without_a_task_starts_at_its_first_line() {
+    let office = Office::new();
+    let mut agent = agent_with(&office, "tracked-at-submit", AgentStatus::Stopped);
+    let launcher = office.launcher();
+    let first_line = launcher.first_line_listener();
+    let outcome = launcher
+        .launch(&mut agent, &LaunchKind::NewTask)
+        .expect("launch");
+
+    assert_eq!(stored_cli_session_id(&office, &outcome.session), None);
+
+    first_line(agent.id);
+
+    assert_eq!(
+        stored_cli_session_id(&office, &outcome.session).as_deref(),
+        Some("tracked-id")
+    );
+}
+
+#[test]
+fn the_first_line_leaves_the_tracking_of_a_task_run_to_the_task_submit() {
+    let office = Office::new();
+    let mut agent = agent_with(&office, "tracked-at-submit", AgentStatus::Stopped);
+    let launcher = office.launcher();
+    let outcome = start_named_task_run(
+        &launcher,
+        &mut agent,
+        TaskSessionId::generate(),
+        None,
+        "fix login",
+    );
+
+    launcher.first_line_listener()(agent.id);
+
+    assert_eq!(stored_cli_session_id(&office, &outcome.session), None);
+    assert!(launcher.follow_after_submit(agent.id, outcome.session.id, Box::new(|_| {})));
+}
+
+#[test]
+fn a_start_drops_the_held_tracking_of_a_run_that_ended_without_a_line() {
+    let office = Office::new();
+    let mut ended = agent_with(&office, "tracked-at-submit", AgentStatus::Stopped);
+    let mut other = agent_with(&office, "tracked-at-submit", AgentStatus::Stopped);
+    let launcher = office.launcher();
+    let first_line = launcher.first_line_listener();
+    let ended_run = launcher
+        .launch(&mut ended, &LaunchKind::NewTask)
+        .expect("launch")
+        .session;
+    office
+        .end_session()
+        .handle(ended.id, &ExitResult::Code(0))
+        .expect("end");
+
+    launcher
+        .launch(&mut other, &LaunchKind::NewTask)
+        .expect("launch");
+    first_line(ended.id);
+
+    assert_eq!(stored_cli_session_id(&office, &ended_run), None);
+}

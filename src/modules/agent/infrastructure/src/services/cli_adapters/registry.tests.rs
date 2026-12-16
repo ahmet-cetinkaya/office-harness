@@ -41,6 +41,7 @@ fn each_adapter_builds_its_documented_new_session_command_line() {
         ["--flag", "--session-id", "id-1"]
     );
     assert_eq!(new_session_arguments("codex", Some("say hi")), ["--flag"]);
+    assert_eq!(new_session_arguments("agy", Some("say hi")), ["--flag"]);
     assert_eq!(
         new_session_arguments("gemini", Some("say hi")),
         ["--flag", "--session-id", "id-1"]
@@ -81,7 +82,7 @@ fn opencode_starts_and_records_a_session_id_in_its_own_ses_shape() {
 
 #[test]
 fn every_adapter_types_the_prompt_in() {
-    for program in ["claude", "codex", "gemini", "opencode", "some-tool"] {
+    for program in ["agy", "claude", "codex", "gemini", "opencode", "some-tool"] {
         let plan = SessionPlan {
             fixed_arguments: &[],
             flags: &[],
@@ -113,6 +114,10 @@ fn each_adapter_builds_its_documented_continue_command_line() {
     assert_eq!(
         continue_arguments("opencode"),
         Some(vec!["--session".into(), "cli-9".into()])
+    );
+    assert_eq!(
+        continue_arguments("agy"),
+        Some(vec!["--conversation".into(), "cli-9".into()])
     );
 }
 
@@ -172,6 +177,14 @@ fn claude_and_codex_have_a_status_command_and_gemini_only_screen_words() {
             .contains(&"how would you like to authenticate")
     );
 
+    let agy = registry().for_program("/usr/local/bin/agy").sign_in();
+    assert_eq!(agy.cli, "agy");
+    assert_eq!(agy.status, None);
+    assert_eq!(
+        agy.screen_words,
+        ["you are currently not signed in", "select login method"]
+    );
+
     for program in ["opencode", "bash"] {
         assert_eq!(
             registry().for_program(program).sign_in(),
@@ -182,7 +195,7 @@ fn claude_and_codex_have_a_status_command_and_gemini_only_screen_words() {
 
 #[test]
 fn every_word_is_lower_case_so_a_case_free_match_finds_it() {
-    for program in ["claude", "codex", "gemini"] {
+    for program in ["agy", "claude", "codex", "gemini"] {
         let sign_in = registry().for_program(program).sign_in();
         let status_words = sign_in
             .status
@@ -229,6 +242,7 @@ fn a_task_run_of_claude_passes_each_name_as_one_argument_and_types_nothing() {
 #[test]
 fn a_task_run_of_a_cli_without_a_name_option_has_its_new_session_line_and_types_nothing() {
     for (program, expected) in [
+        ("agy", vec![]),
         ("codex", vec![]),
         ("gemini", vec!["--session-id", "id-3"]),
         ("some-tool", vec![]),
@@ -254,7 +268,7 @@ fn each_adapter_says_how_its_cli_shows_the_session_name() {
         SessionNaming::StartOption { max_chars: 200 }
     );
     assert_eq!(naming("opencode"), SessionNaming::ServerTitle);
-    for program in ["codex", "gemini", "some-tool"] {
+    for program in ["agy", "codex", "gemini", "some-tool"] {
         assert_eq!(naming(program), SessionNaming::OfficeOnly, "{program}");
     }
 }

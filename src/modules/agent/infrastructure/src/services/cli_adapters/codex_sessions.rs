@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Finds the id of the session that a started `codex` created, by reading
-//! its session files. Nothing here writes: the CLI's folder is only listed
-//! and read (FR-021).
+//! Finds the id of the session that a started CLI created, by reading its
+//! session files: `codex` here, `agy` through its own [`SessionLayout`].
+//! Nothing here writes: the CLI's folder is only listed and read (FR-021).
 
 use std::collections::HashSet;
 use std::fs;
@@ -133,9 +133,39 @@ impl Drop for PendingGuard {
     }
 }
 
-/// One start of `codex`, from the list of session files before it to the
+/// Where a CLI keeps one file for each session, and what a file says about
+/// its session.
+pub trait SessionLayout: Sync {
+    /// How many folders below the sessions folder a session file may lie.
+    fn depth(&self) -> usize;
+
+    fn is_session_file(&self, path: &Path) -> bool;
+
+    fn read(&self, file: &Path) -> SessionFile;
+}
+
+/// `codex`: `sessions/<year>/<month>/<day>/rollout-*.jsonl`, whose first
+/// line names the session and its folder.
+pub struct CodexLayout;
+
+impl SessionLayout for CodexLayout {
+    fn depth(&self) -> usize {
+        MAX_DEPTH
+    }
+
+    fn is_session_file(&self, path: &Path) -> bool {
+        is_session_file(path)
+    }
+
+    fn read(&self, file: &Path) -> SessionFile {
+        read_session_file(file)
+    }
+}
+
+/// One start of a CLI, from the list of session files before it to the
 /// matching of the new one.
-pub struct CodexTracking {
+pub struct SessionFileTracking {
+    layout: &'static dyn SessionLayout,
     sessions_folder: PathBuf,
     working_folder: PathBuf,
     /// Files that are listed before the start, or are rejected for good, and
@@ -145,19 +175,23 @@ pub struct CodexTracking {
     guard: PendingGuard,
 }
 
-impl CodexTracking {
+impl SessionFileTracking {
     /// Takes the list of session files that exist now. Call it before the
     /// start, so the start's own file is the only new one.
     #[must_use]
     pub fn begin(
+        layout: &'static dyn SessionLayout,
         sessions_folder: PathBuf,
         working_folder: &Path,
         timing: AttributionTiming,
         pending: &Arc<PendingStarts>,
     ) -> Self {
         let guard = pending.register(working_folder);
-        let known_files = session_files(&sessions_folder).into_iter().collect();
+        let known_files = session_files(layout, &sessions_folder)
+            .into_iter()
+            .collect();
         Self {
+            layout,
             sessions_folder,
             working_folder: working_folder.to_path_buf(),
             known_files,
@@ -197,13 +231,13 @@ impl CodexTracking {
     }
 
     fn new_sessions_of_the_folder(&mut self) -> Vec<String> {
-        let unknown: Vec<PathBuf> = session_files(&self.sessions_folder)
+        let unknown: Vec<PathBuf> = session_files(self.layout, &self.sessions_folder)
             .into_iter()
             .filter(|file| !self.known_files.contains(file))
             .collect();
         let mut ids = Vec::new();
         for file in unknown {
-            match read_session_file(&file) {
+            match self.layout.read(&file) {
                 SessionFile::Incomplete => {}
                 SessionFile::Session(meta)
                     if same_folder(&meta.working_folder, &self.working_folder) =>
@@ -220,7 +254,7 @@ impl CodexTracking {
     }
 }
 
-impl SessionTracking for CodexTracking {
+impl SessionTracking for SessionFileTracking {
     fn follow(mut self: Box<Self>, report: Box<dyn FnOnce(TrackedSession) + Send>) {
         thread::spawn(move || {
             let tracked = self.resolve();
@@ -235,24 +269,37 @@ impl SessionTracking for CodexTracking {
 
     // `begin` runs when the terminal opens, but a task is submitted later,
     // and another agent of this folder may write its first file in between.
-    // Codex writes ours at the submit, so the files of this moment are not.
+    // Codex and agy write ours at the submit, so the files of this moment
+    // are not.
     fn forget_earlier_sessions(&mut self) {
-        self.known_files = session_files(&self.sessions_folder).into_iter().collect();
+        self.known_files = session_files(self.layout, &self.sessions_folder)
+            .into_iter()
+            .collect();
+    }
+
+    // Codex and agy both write the session file at the first submit.
+    fn appears_at_first_submit(&self) -> bool {
+        true
     }
 }
 
-struct SessionMeta {
-    id: String,
-    working_folder: PathBuf,
+pub struct SessionMeta {
+    pub id: String,
+    pub working_folder: PathBuf,
 }
 
-fn session_files(root: &Path) -> Vec<PathBuf> {
+fn session_files(layout: &dyn SessionLayout, root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
-    collect_session_files(root, 0, &mut files);
+    collect_session_files(layout, root, 0, &mut files);
     files
 }
 
-fn collect_session_files(folder: &Path, depth: usize, files: &mut Vec<PathBuf>) {
+fn collect_session_files(
+    layout: &dyn SessionLayout,
+    folder: &Path,
+    depth: usize,
+    files: &mut Vec<PathBuf>,
+) {
     let Ok(entries) = fs::read_dir(folder) else {
         return;
     };
@@ -264,10 +311,10 @@ fn collect_session_files(folder: &Path, depth: usize, files: &mut Vec<PathBuf>) 
         };
         let path = entry.path();
         if kind.is_dir() {
-            if depth < MAX_DEPTH {
-                collect_session_files(&path, depth + 1, files);
+            if depth < layout.depth() {
+                collect_session_files(layout, &path, depth + 1, files);
             }
-        } else if kind.is_file() && is_session_file(&path) {
+        } else if kind.is_file() && layout.is_session_file(&path) {
             files.push(path);
         }
     }
@@ -284,9 +331,9 @@ pub(super) fn is_session_file(path: &Path) -> bool {
     named_like_a_session && has_extension
 }
 
-/// What the first line of a file says about it.
-enum SessionFile {
-    /// The line is not complete yet: the file may be read again.
+/// What a file says about its session.
+pub enum SessionFile {
+    /// The file is not complete yet: it may be read again.
     Incomplete,
     /// Not a session file of the CLI, and it will not become one.
     Rejected,
@@ -327,7 +374,7 @@ fn read_session_file(file: &Path) -> SessionFile {
 }
 
 /// The 8-4-4-4-12 hexadecimal shape of a session id.
-fn is_uuid(text: &str) -> bool {
+pub(super) fn is_uuid(text: &str) -> bool {
     let groups: Vec<&str> = text.split('-').collect();
     groups.len() == UUID_GROUP_LENGTHS.len()
         && groups

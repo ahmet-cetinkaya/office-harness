@@ -8,6 +8,8 @@ export const AGENT_TABS_HOST = Symbol("agent tabs host");
 /** The selected agent's part switch: the tab that shows and how to ask for one. */
 export interface AgentTabsControl {
   readonly tab: AgentTab;
+  /** The parts that the agent has. */
+  readonly tabs: readonly AgentTab[];
   readonly onshow: (tab: AgentTab) => void;
 }
 

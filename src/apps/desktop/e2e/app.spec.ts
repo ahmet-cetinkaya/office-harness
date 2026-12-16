@@ -180,6 +180,40 @@ test.describe("version mismatch", () => {
     ).toMatchObject({ kind: "server.restart" });
   });
 
+  test("starts the server again once the old one has stopped", async ({
+    page,
+  }) => {
+    await openWith(page, {
+      initialState: mismatch,
+      startServer: {
+        outcome: "ok",
+        stateAfterStart: { status: "connected" },
+      },
+    });
+
+    await page.getByRole("button", { name: "Restart server" }).click();
+    await page.getByRole("button", { name: "Restart and stop agents" }).click();
+    await expect(page.getByRole("status")).toContainText(
+      "Restarting the server.",
+    );
+    const beforeStop = await page.evaluate(() => window.__mockCore.calls);
+    expect(beforeStop.map((call) => call.command)).not.toContain(
+      "start_server",
+    );
+
+    await page.evaluate(() =>
+      window.__mockCore.push({ status: "not_reachable" }),
+    );
+
+    await expect
+      .poll(async () =>
+        (await page.evaluate(() => window.__mockCore.calls)).map(
+          (call) => call.command,
+        ),
+      )
+      .toContain("start_server");
+  });
+
   test("offers no restart for a protocol the app does not know", async ({
     page,
   }) => {

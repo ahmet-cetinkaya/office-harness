@@ -86,8 +86,11 @@ export function createWindowStore() {
     setSearch(search: string): void {
       state = setSearchIn(state, search);
     },
-    forgetMissingAgent(agentIds: readonly string[]): void {
-      state = forgetMissingAgentIn(state, agentIds);
+    forgetMissingAgent(
+      agentIds: readonly string[],
+      archivedAgentIds: readonly string[],
+    ): void {
+      state = forgetMissingAgentIn(state, agentIds, archivedAgentIds);
     },
     /** The result of a speed check, stored with the last view (0051/FR-006). */
     setSceneCheck(check: SceneCheck): void {

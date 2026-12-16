@@ -24,7 +24,9 @@ export async function restoreLastView(
   const stored = await readLastView(panel.client);
   if (stored === null) return;
   const projectIds = panel.office.snapshot.projects.map(({ id }) => id);
-  const agentIds = panel.office.snapshot.agents.map(({ id }) => id);
+  // An archived agent can be the last one that was open (0044/FR-005).
+  const { agents, archivedAgents } = panel.office.snapshot;
+  const agentIds = [...agents, ...archivedAgents].map(({ id }) => id);
   const plan = resolveLastView(stored, projectIds, agentIds);
   panel.setProjectChoice(plan.choice);
   windowStore.restore(restoreWindowState(stored, projectIds, agentIds));

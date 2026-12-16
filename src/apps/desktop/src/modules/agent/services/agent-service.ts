@@ -10,6 +10,12 @@ import type {
   Project,
   Session,
 } from "../models/agent";
+import {
+  readArchivedAgents,
+  readArchiveResult,
+  readRestoreResult,
+  type ArchiveExpectation,
+} from "../models/archive";
 import type { DefinitionChanges } from "../models/definition";
 import {
   readDeleteResult,
@@ -31,6 +37,9 @@ export function createAgentService(client: CoreClient) {
 
   return {
     listAgents: async () => asList<Agent>(await send("agent.list")),
+    /** The archived agents, each with `archive.last_place` (0044). */
+    listArchivedAgents: async () =>
+      readArchivedAgents(await send("agent.list_archived")),
     listProjects: async () => asList<Project>(await send("project.list")),
     createAgent: async (agent: NewAgent) =>
       (await send("agent.create", { ...agent })) as Agent,
@@ -58,6 +67,34 @@ export function createAgentService(client: CoreClient) {
     startNewTask: async (agentId: string) => {
       await send("agent.new_task", { agent_id: agentId });
     },
+    /** Archives an agent with the agents of the set its question named; a
+     * stale set answers `conflict` and a failed stop `refused` (0044). */
+    archiveAgent: async (agentId: string, expected: ArchiveExpectation) =>
+      readArchiveResult(
+        await send("agent.archive", {
+          agent_id: agentId,
+          expected_agent_ids: expected.agentIds,
+          expected_temp_ids: expected.tempIds,
+          expected_team_ids: expected.teamIds,
+        }),
+      ),
+    /** Restores an archived agent; `expectedTeamId` is null when no team
+     * comes back with it (0044). */
+    restoreAgent: async (
+      agentId: string,
+      expectedAgentIds: string[],
+      expectedTeamId: string | null,
+    ) =>
+      readRestoreResult(
+        await send("agent.restore", {
+          agent_id: agentId,
+          expected_agent_ids: expectedAgentIds,
+          expected_team_id: expectedTeamId,
+        }),
+      ),
+    /** Deletes an agent. The server accepts it only for an archived agent
+     * or a temp (`refused` `not_archived`): this is the permanent delete
+     * of 0044, with the questions of today. */
     deleteAgent: async (
       agentId: string,
       choice?: WorktreeChoice,

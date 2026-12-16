@@ -24,7 +24,6 @@ const NOT_CARRIED_SUFFIX: &str = "(not in the file)";
 const NO_LINK_TEXT: &str = "none";
 const FOLDER_OF_ANOTHER_SYSTEM: &str = "is not an absolute path on this system. It comes in as \
                                         it is, and no agent can start in it until you edit it.";
-const ARCHIVE_NOT_CARRIED: &str = "this version does not carry the archive state yet.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preview {
@@ -224,9 +223,7 @@ fn preview_template(template: &Template) -> PreviewTemplate {
 }
 
 /// A folder that is absolute only on another system comes in as it is, and
-/// an agent cannot start in it until the person edits it. An archived agent
-/// comes in active, because this build does not carry the archive state yet
-/// (deviation DV-1).
+/// an agent cannot start in it until the person edits it.
 fn warnings(document: &OfficeDocument) -> Vec<String> {
     let projects = document.projects.iter().filter_map(|project| {
         folder_warning(
@@ -234,16 +231,12 @@ fn warnings(document: &OfficeDocument) -> Vec<String> {
             &project.folder,
         )
     });
-    let agents = document.agents.iter().flat_map(|agent| {
+    let agents = document.agents.iter().filter_map(|agent| {
         let record = format!("Agent \"{}\"", visible_text(&agent.name));
-        let folder = agent
+        agent
             .working_folder
             .as_deref()
-            .and_then(|folder| folder_warning(&record, folder));
-        let archive = agent.archive.as_ref().map(|_| {
-            format!("{record} is archived in the file and comes in active: {ARCHIVE_NOT_CARRIED}")
-        });
-        folder.into_iter().chain(archive)
+            .and_then(|folder| folder_warning(&record, folder))
     });
     let schedules = document
         .schedules

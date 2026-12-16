@@ -202,3 +202,24 @@ describe("actorText", () => {
     expect(detailText(deleted)).toBe("Detail: Fix the login test");
   });
 });
+
+describe("archive entries (0044)", () => {
+  test("an archive and a restore read as text with a Detail line", () => {
+    expect(actionText("archive")).toBe("Archived");
+    expect(actionText("restore")).toBe("Restored");
+    expect(
+      detailText({
+        ...entry(1),
+        action: "archive",
+        detail: "set: 3 agents",
+      }),
+    ).toBe("Detail: set: 3 agents");
+    expect(
+      detailText({
+        ...entry(2),
+        action: "restore",
+        detail: "place: no team (lead_not_active)",
+      }),
+    ).toBe("Detail: place: no team (lead_not_active)");
+  });
+});

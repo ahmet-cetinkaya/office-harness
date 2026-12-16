@@ -131,6 +131,7 @@ struct ToggledTargets {
     /// What `runs` answers; `None` answers as `is_running` does.
     runs: Mutex<Option<bool>>,
     deleted: AtomicBool,
+    archived: Mutex<Vec<AgentId>>,
 }
 
 impl ToggledTargets {
@@ -152,6 +153,7 @@ impl ToggledTargets {
             keeps: Mutex::new(Ok(false)),
             runs: Mutex::new(None),
             deleted: AtomicBool::new(false),
+            archived: Mutex::new(Vec::new()),
         }
     }
 
@@ -170,6 +172,7 @@ impl ToggledTargets {
             keeps: Mutex::new(Ok(false)),
             runs: Mutex::new(None),
             deleted: AtomicBool::new(false),
+            archived: Mutex::new(Vec::new()),
         }
     }
 }
@@ -189,6 +192,10 @@ impl DirectiveTarget for ToggledTargets {
 
     fn is_deleted(&self, _agent_id: AgentId) -> bool {
         self.deleted.load(AtomicOrdering::SeqCst)
+    }
+
+    fn is_archived(&self, agent_id: AgentId) -> bool {
+        locked(&self.archived).contains(&agent_id)
     }
 
     fn keeps_entries(&self, _agent_id: AgentId) -> Result<bool, String> {
@@ -869,6 +876,28 @@ fn a_waiting_directive_is_typed_once_the_target_is_ready() {
 }
 
 #[test]
+fn a_waiting_directive_is_not_typed_while_an_archive_names_its_target_or_sender() {
+    let family = family();
+    for archived in [family.member, family.lead] {
+        let mut harness = ready_harness(&family);
+        let archiving = ArchivingList::default();
+        harness.handler = harness.handler.with_archiving(archiving.clone());
+        harness.set_readiness(Readiness::Busy);
+        send(&harness, &family, "please deploy");
+        harness.set_readiness(Readiness::Ready);
+
+        let guard = archiving.begin(&[archived]);
+        harness.deliver_all();
+        assert!(harness.writer.lines().is_empty(), "{archived} is archiving");
+
+        // The archive failed and let the agents go: the directive goes on.
+        drop(guard);
+        harness.deliver_all();
+        assert_eq!(harness.texts_written(), ["please deploy"]);
+    }
+}
+
+#[test]
 fn ten_waiting_directives_are_typed_once_each_in_the_order_sent() {
     let family = family();
     let harness = ready_harness(&family);
@@ -990,6 +1019,124 @@ fn a_target_that_went_to_sleep_withdraws_every_waiting_directive_as_asleep() {
             "withdrawn before typing: the agent is not running, it is asleep: Member",
         ]
     );
+}
+
+#[test]
+fn an_archive_withdraws_the_directives_that_wait_for_its_agents_and_leaves_the_others() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    send(&harness, &family, "second");
+
+    harness.handler.withdraw_for(&[family.member]);
+
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(
+        harness.failures(),
+        [
+            "withdrawn before typing: the agent was archived",
+            "withdrawn before typing: the agent was archived",
+        ]
+    );
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    assert!(harness.writer.lines().is_empty(), "nothing is typed later");
+}
+
+/// Marks the agent archived as the agent store does, without the archive's
+/// own withdrawal, as when the store could not remove the entries' rows.
+fn mark_archived(harness: &Harness, agent_id: AgentId) {
+    locked(&harness.targets.archived).push(agent_id);
+}
+
+#[test]
+fn an_archive_withdrawal_that_the_store_refused_is_done_by_the_next_retry() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    mark_archived(&harness, family.lead);
+    harness.kept_store.fail_on("remove_all");
+    harness.handler.withdraw_for(&[family.lead]);
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+
+    harness.kept_store.stop_failing("remove_all");
+    harness.handler.retry_unremoved();
+
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(
+        harness.failures(),
+        ["withdrawn before typing: the agent was archived"]
+    );
+}
+
+#[test]
+fn an_agent_restored_before_the_retry_keeps_its_entries() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    mark_archived(&harness, family.lead);
+    harness.kept_store.fail_on("remove_all");
+    harness.handler.withdraw_for(&[family.lead]);
+    harness.kept_store.stop_failing("remove_all");
+    locked(&harness.targets.archived).clear();
+
+    harness.handler.retry_unremoved();
+
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+    assert_eq!(harness.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn a_directive_that_an_archived_agent_sent_is_withdrawn_and_never_typed() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    mark_archived(&harness, family.lead);
+
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+
+    assert!(harness.writer.lines().is_empty());
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(
+        harness.failures(),
+        ["withdrawn before typing: the agent was archived"]
+    );
+}
+
+#[test]
+fn a_stopped_archived_target_drains_with_the_archived_reason() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+    mark_archived(&harness, family.member);
+
+    harness.set_readiness(Readiness::Gone);
+    harness.handler.deliver_waiting();
+
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(
+        harness.failures(),
+        ["withdrawn before typing: the agent was archived"]
+    );
+}
+
+#[test]
+fn an_archive_of_an_unrelated_agent_withdraws_nothing() {
+    let family = family();
+    let harness = ready_harness(&family);
+    harness.set_readiness(Readiness::Busy);
+    send(&harness, &family, "first");
+
+    harness.handler.withdraw_for(&[family.other_lead]);
+
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+    assert_eq!(harness.failures(), Vec::<String>::new());
 }
 
 #[test]

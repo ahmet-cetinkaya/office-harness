@@ -101,6 +101,10 @@ pub const TABLES: &[(&str, TableCoverage)] = &[
                 Coverage::NotCarried("temps are not carried"),
             ),
             ("definition_version", COUNTER),
+            ("archived_at", CARRIED),
+            ("archived_by", CARRIED),
+            // Carried as a label local to the file; each label is a new set.
+            ("archive_set_id", CARRIED),
         ]),
     ),
     (

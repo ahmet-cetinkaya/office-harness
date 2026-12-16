@@ -2,6 +2,7 @@
 
 mod agent_creator_ports;
 mod answer_ports;
+mod archive_ports;
 mod directive_ports;
 mod hold_ports;
 #[cfg(test)]
@@ -17,6 +18,7 @@ pub use agent_creator_ports::{
     AgentCreator, AgentSeed, CreatorError, CreatorErrorKind, SeedAdditions, SeedWorktree, TempSeed,
 };
 pub use answer_ports::{AnswerOutcomes, AnswerSessions};
+pub use archive_ports::{ArchiveAgents, ArchiveJournal, ArchivePorts};
 pub use directive_ports::{
     Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
     KeptChange, PersonChange, Readiness, ScheduledOutcome, ScheduledOutcomes, TempObjectives,

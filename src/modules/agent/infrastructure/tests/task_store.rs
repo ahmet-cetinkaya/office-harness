@@ -24,6 +24,8 @@ use tempfile::TempDir;
 const FIRST_SENT: Timestamp = Timestamp::from_unix_millis(1_700_000_000_000);
 /// The scripts before 0014, which this change adds.
 const SCRIPTS_BEFORE_TASKS: usize = 13;
+/// The scripts up to and with 0014, before the archive script of 0044.
+const SCRIPTS_BEFORE_ARCHIVE: usize = 14;
 
 struct Office {
     machine: Machine,
@@ -501,6 +503,60 @@ fn the_migration_keeps_every_existing_row() {
         .query_row("SELECT task_text FROM agent_agents", [], |row| row.get(0))
         .expect("agent");
     assert_eq!(task_text, "fix it");
+}
+
+/// A database at version 14 with an agent, a task, a task session, and a task
+/// delivery; the archive script keeps each row and leaves the agent active.
+#[test]
+fn the_archive_migration_keeps_the_task_rows_of_a_version_14_database() {
+    let folder = TempDir::new().expect("folder");
+    let connection = Connection::open(folder.path().join("office.db")).expect("open");
+    connection
+        .execute_batch("PRAGMA foreign_keys = ON;")
+        .expect("pragma");
+    for script in &SCRIPTS[..SCRIPTS_BEFORE_ARCHIVE] {
+        connection.execute_batch(script).expect("migrate");
+    }
+    connection
+        .execute_batch(
+            "INSERT INTO agent_machines (id, name) VALUES \
+             ('00000000-0000-4000-8000-000000000001', 'office-host');
+             INSERT INTO agent_agents (id, name, name_key, command, working_folder, \
+             machine_id, status, created_at) VALUES \
+             ('00000000-0000-4000-8000-000000000003', 'Ana', 'ana', 'claude', '/tmp', \
+             '00000000-0000-4000-8000-000000000001', 'stopped', 1);
+             INSERT INTO agent_tasks (task_id, name, first_sent_at) VALUES ('T-1', 'fix', 2);
+             INSERT INTO agent_task_sessions (id, agent_id, task_id, session_name, name_in_cli, \
+             can_reopen, started_at, last_used_at) VALUES \
+             ('00000000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000003', \
+             'T-1', 'shop T-1 fix', 0, 1, 3, 3);
+             INSERT INTO agent_task_deliveries (id, task_id, sender_agent_id, target_agent_id, \
+             task_session_id, accepted_at) VALUES \
+             ('00000000-0000-4000-8000-000000000007', 'T-1', \
+             '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000003', \
+             '00000000-0000-4000-8000-000000000006', 4);",
+        )
+        .expect("rows of 0052");
+    for script in &SCRIPTS[SCRIPTS_BEFORE_ARCHIVE..] {
+        connection.execute_batch(script).expect("archive script");
+    }
+
+    for table in [
+        "agent_tasks",
+        "agent_task_sessions",
+        "agent_task_deliveries",
+    ] {
+        let rows: i64 = connection
+            .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .expect("count");
+        assert_eq!(rows, 1, "{table}");
+    }
+    let archived_at: Option<i64> = connection
+        .query_row("SELECT archived_at FROM agent_agents", [], |row| row.get(0))
+        .expect("agent");
+    assert_eq!(archived_at, None);
 }
 
 const EXISTING_TABLES: [&str; 9] = [

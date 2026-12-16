@@ -10,7 +10,7 @@ use kernel::AgentId;
 
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AgentStore, DiffRequest, FileView, ProjectStore};
-use crate::common::lookup::{require_agent, start_folder};
+use crate::common::lookup::{refuse_archived, require_agent, start_folder};
 use crate::common::models::{
     BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent, FileDiff, FolderListing,
 };
@@ -109,15 +109,16 @@ impl FileViewHandler {
     }
 
     /// # Errors
-    /// `NotFound` for an unknown agent; `Invalid` for a commit that is not a
-    /// full commit id or not one of the repository; `Internal` from the
-    /// view.
+    /// `NotFound` for an unknown agent; `Archived` for an archived one;
+    /// `Invalid` for a commit that is not a full commit id or not one of the
+    /// repository; `Internal` from the view.
     pub fn commit(
         &self,
         agent_id: AgentId,
         commit: &str,
     ) -> Result<CommitDetail, ApplicationError> {
         let commit = full_commit_id(commit)?;
+        refuse_archived(&require_agent(&*self.agents, agent_id)?)?;
         Ok(self.view.commit(&self.root_of(agent_id)?, &commit)?)
     }
 

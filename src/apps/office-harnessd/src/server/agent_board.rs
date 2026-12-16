@@ -6,12 +6,14 @@ use access_application::commands::authenticate_agent_call::AgentGrant;
 use board_presentation::Requester;
 use hierarchy_domain::{Role, TreeRow};
 use kernel::AgentId;
+use serde_json::Value;
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
 
 use super::agent_call::{
     MAX_REFUSAL_TEXT_CHARS, NOT_ALLOWED, journal_refusal, smuggled_field, truncated,
 };
+use super::archive_guard::archived_reason;
 use super::board_requests::AfterDelete;
 use super::server_state::ServerState;
 
@@ -95,10 +97,36 @@ pub(super) async fn answer_board_request(
     let requester = Requester::Agent {
         name: caller.map_or_default(|caller| caller.name),
     };
+    if let Some(refusal) = archived_assignee_refusal(state, caller_id, &request).await {
+        return refusal;
+    }
     if is_read {
         run_read(state, caller_id, request, requester, &rows).await
     } else {
         run_change(state, caller_id, request, requester, &rows).await
+    }
+}
+
+/// The refusal of a card that an agent assigns to an archived agent
+/// (0044/FR-004). The card keeps a link that the person or an archive left,
+/// so only a request that sets the assignee is checked. A read that fails
+/// refuses the request: an archived agent must not take a card on a guess.
+async fn archived_assignee_refusal(
+    state: &ServerState,
+    caller: AgentId,
+    request: &Request,
+) -> Option<Response> {
+    let assignee = request
+        .fields
+        .get("assignee_id")
+        .and_then(Value::as_str)
+        .and_then(AgentId::from_uuid_text)?;
+    let guard = state.archive_guard.clone();
+    match spawn_blocking(move || guard.is_archived(assignee)).await {
+        Ok(Ok(false)) => None,
+        Ok(Ok(true)) => Some(refuse(state, caller, request, archived_reason(assignee))),
+        Ok(Err(error)) => Some(unreadable(state, caller, request, &error)),
+        Err(error) => Some(unreadable(state, caller, request, &error.to_string())),
     }
 }
 

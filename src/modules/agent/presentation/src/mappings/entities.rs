@@ -6,7 +6,7 @@ use agent_application::common::models::{AdditionsView, SessionLine, SessionView,
 use agent_application::queries::worktrees::WorktreeStatusView;
 use agent_domain::entities::{Agent, FinishedTemp, Project};
 use agent_domain::value_objects::{
-    AgentWorktree, OfficeAdditions, TaskText, TempMark, creator_text,
+    AgentWorktree, ArchiveMark, OfficeAdditions, TaskText, TempMark, creator_text,
 };
 use serde_json::{Value, json};
 
@@ -39,6 +39,28 @@ pub fn agent_json_with_task(agent: &Agent, task: Option<&TaskSessionLine>) -> Va
         "task_name": task.map(|task| task.task_name.as_str()),
         "worktree": agent.worktree.as_ref().map_or(Value::Null, worktree_json),
         "temp": agent.temp.as_ref().map_or(Value::Null, temp_json),
+    })
+}
+
+/// The agent as `agent.list_archived` and the `agent.archived` event show it:
+/// the agent object plus `archive: { at, by, set_id, last_place }`. The host
+/// fills `last_place` from the hierarchy, which owns the place columns.
+#[must_use]
+pub fn archived_agent_json(agent: &Agent) -> Value {
+    let mut object = agent_json(agent);
+    object["archive"] = agent
+        .archive
+        .as_ref()
+        .map_or(Value::Null, archive_mark_json);
+    object
+}
+
+fn archive_mark_json(mark: &ArchiveMark) -> Value {
+    json!({
+        "at": mark.at.as_unix_millis(),
+        "by": creator_text(mark.by),
+        "set_id": mark.set_id.as_uuid_text(),
+        "last_place": Value::Null,
     })
 }
 

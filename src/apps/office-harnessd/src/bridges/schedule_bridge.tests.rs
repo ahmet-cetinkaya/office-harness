@@ -104,6 +104,10 @@ fn off_for(reason: Option<OffReason>) -> Schedule {
 #[test]
 fn a_lost_target_replaces_no_office_reason() {
     assert!(!keeps_reason_when_target_is_lost(&off_for(None)));
+    assert!(
+        !keeps_reason_when_target_is_lost(&off_for(Some(OffReason::AgentArchived))),
+        "a permanent delete replaces the archived reason"
+    );
     for reason in [
         OffReason::Imported,
         OffReason::AgentSwitchOff,

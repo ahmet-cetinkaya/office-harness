@@ -6,6 +6,8 @@ For the product goals, see [docs/PRD.md](docs/PRD.md). For the design, see [docs
 
 ## Install
 
+For a step-by-step guide on Linux, including NixOS, see [Getting started on Linux](docs/getting-started-linux.md).
+
 The manual `release` workflow in `.github/workflows/release.yml` builds the installers on Linux, macOS, and Windows. It keeps them as workflow artifacts and publishes nothing.
 
 1. Open the Actions tab of the repository on GitHub and run the `release` workflow.
@@ -138,13 +140,15 @@ The "Organization" view shows the office as one tree: the CEO, each project with
 
 A click or `Enter` on an agent row opens the agent on the right. `Space` or a click on a project or team row shows its detail there: the name, the folder or the lead, the counts, and the actions. `Enter` on a project or team row expands or collapses it.
 
-Create a project, a CEO, a team, or an agent with the buttons above the tree, or from the menu of a row: "New team" in a project's menu fills in the project, and "New member" in a team's menu fills in the team. The role choice offers only the roles that the chosen place allows. From the menu of a row you also rename a project, a team, or an agent, move a member or a team ("Move to"), and change the lead of a team ("Change lead", "Make lead"). The agents keep running through each of these changes, with the same CLI process and session. "Stop" and "Delete" ask for confirmation and show how many agents the action affects. The server applies the same rules: it refuses a second CEO and names the existing one, it refuses a name that another project, team, or agent already has (ignoring case), it refuses a role that a place does not allow, naming the roles that are allowed there, and it refuses a change to a place that another window changed first, with the reason.
+Create a project, a CEO, a team, or an agent with the buttons above the tree, or from the menu of a row: "New team" in a project's menu fills in the project, and "New member" in a team's menu fills in the team. The role choice offers only the roles that the chosen place allows. From the menu of a row you also rename a project, a team, or an agent, move a member or a team ("Move to"), and change the lead of a team ("Change lead", "Make lead"). The agents keep running through each of these changes, with the same CLI process and session. "Stop" and "Archive" ask for confirmation and show how many agents the action affects. The server applies the same rules: it refuses a second CEO and names the existing one, it refuses a name that another project, team, or agent already has (ignoring case), it refuses a role that a place does not allow, naming the roles that are allowed there, and it refuses a change to a place that another window changed first, with the reason.
 
-Stopping or deleting an agent that has agents under it affects them too. A confirmed delete removes the agent and every agent under it. A stop can stop the agent alone, or the agent together with the agents under it in one action. The server counts the agents under the deleted one again and refuses the delete when the number has changed since your confirmation.
+Stopping or archiving an agent that has agents under it affects them too. A confirmed archive archives the agent and every agent under it that is not a temp, and ends the temps under it. A stop can stop the agent alone, or the agent together with the agents under it in one action. The server counts the agents again and refuses the archive when they have changed since your confirmation.
+
+**Archive, restore, and delete permanently.** Archive replaces the delete of an agent that is not a temp. The agent and the agents under it stop and leave the tree, the counts, and every other view, but the office keeps their sessions, files, action record, secret grants, holds, and worktrees. A team lead takes its team with it. Archived agents show in the Archived group at the end of the Organization tree. The group starts collapsed with its number as text, a search that matches an archived name opens it, and the Running and Needs you filters hide it. Open an archived agent to read its action record, its sessions, and the last output of its terminal; it takes no input and no Start, Wake, Stop, or Continue. Schedules that target it are switched off. A restore brings the agent back to its last place, stopped, after a question that names what comes back. An agent whose lead or team is gone comes back without a role in the No team group of its project, and the window says why. The server refuses a restore of a CEO while another CEO is active. "Delete permanently" shows only on an archived agent, asks the questions that a delete asked before, and cannot be undone. The names of archived agents and teams stay taken until then.
 
 Deleting a team removes the team only. Its lead and members keep running and show without a role in the No team group of their project. The app refuses to delete a project that agents use, and names them.
 
-A client reaches the hierarchy over the protocol: the `team.create`, `team.delete`, `hierarchy.tree`, and `hierarchy.descendants` requests, and `agent.stop` and `agent.delete` extended with an `include_descendants` field; deleting an agent that has agents under it also carries `descendant_count`, the number that a confirmation showed. The shapes are in [the hierarchy protocol](specs/changes/archive/0002-agent-hierarchy/contracts/hierarchy-protocol.md). The rename, move, and lead change requests (`project.rename`, `team.rename`, `team.move`, `team.change_lead`, `agent.move`) and their events are in [the organization protocol](specs/changes/archive/0040-organization-screen/contracts/organization-protocol.md).
+A client reaches the hierarchy over the protocol: the `team.create`, `team.delete`, `hierarchy.tree`, and `hierarchy.descendants` requests, and `agent.stop` and `agent.delete` extended with an `include_descendants` field; deleting an agent that has agents under it also carries `descendant_count`, the number that a confirmation showed. The shapes are in [the hierarchy protocol](specs/changes/archive/0002-agent-hierarchy/contracts/hierarchy-protocol.md). The `agent.archive` and `agent.restore` requests carry the agents and the team that the question named, and `agent.list_archived` lists the archived agents; `agent.delete` takes only an archived agent or a temp. Their shapes and events are in [the archive protocol](specs/changes/archive/0044-agent-archive/contracts/archive-protocol.md). The rename, move, and lead change requests (`project.rename`, `team.rename`, `team.move`, `team.change_lead`, `agent.move`) and their events are in [the organization protocol](specs/changes/archive/0040-organization-screen/contracts/organization-protocol.md).
 
 ## Templates
 
@@ -243,7 +247,7 @@ Two agents that work in one git repository folder change the same files. To keep
 
 **In the details.** The agent's Details tab shows its branch, its base, and the worktree folder. If the worktree folder is gone or no longer linked to its repository (for example after you moved the repository), the agent does not start and says why.
 
-**At delete.** Deleting an agent with an own worktree asks once, for the agent and every descendant that the delete covers, whether to keep or remove the worktrees. Keep is the default.
+**At permanent delete.** Deleting an archived agent with an own worktree asks once, for the agent and every descendant that the delete covers, whether to keep or remove the worktrees. Keep is the default.
 
 - **Keep:** the folder and the branch stay, and the office shows where they are. From then on they are yours; the office does not manage them.
 - **Remove:** the office stops the agent, counts the changes in the worktree again, and removes it only if nothing changed since the question. A worktree with uncommitted changes (changed, added, deleted, or untracked files) is removed only after a second confirmation that names the number of changed files. Files that git ignores are not counted and are removed with the worktree.
@@ -336,7 +340,7 @@ The office ends a temp when:
 - it produced no output for the idle limit (30 minutes by default) while no hold covers it, none of its children runs, and it has no item in Needs you;
 - its CLI exits or fails by itself;
 - you or an agent stop it, alone or with an ancestor, or you end it in the **Temps** view;
-- you delete it or one of its ancestors, or its parent temp ends.
+- you archive or delete one of its ancestors, you delete it, or its parent temp ends.
 
 A new task or a continued session on a temp does not end it. A temp that is `interrupted` after a restart is not ended; resume it, end it, or delete it.
 
@@ -427,7 +431,7 @@ A client that is already connected can also send the `token.regenerate` request.
 
 **"The office server is busy"**. The server has no free connection slot. The app tries again on its own. Wait a few seconds.
 
-**"The server has another version"**. The app and the running server have different versions. Choose "Restart server" and confirm. This stops every running agent and ends its session. Then start the server again. If the server speaks a protocol that the app does not know, the app cannot restart it. Stop the server program yourself, then reopen the app.
+**"The server has another version"**. The app and the running server have different versions. Choose "Restart server" and confirm. This stops every running agent and ends its session, and the app starts the server again. If the server speaks a protocol that the app does not know, the app cannot restart it. Stop the server program yourself, then reopen the app.
 
 ## Supported CLIs
 
@@ -436,13 +440,13 @@ A client that is already connected can also send the `token.regenerate` request.
 | Claude Code     | `claude`    | Yes                |
 | Codex           | `codex`     | Yes                |
 | Gemini CLI      | `gemini`    | Yes                |
-| Antigravity CLI | `agy`       | No                 |
+| Antigravity CLI | `agy`       | Yes                |
 | OpenCode        | `opencode`  | Yes                |
 | Other           | any command | No                 |
 
 You can run any other command as an agent. It starts as a generic command and cannot continue a session.
 
-Antigravity CLI (`agy`) follows Gemini CLI. The office has no adapter of its own for it yet, so an `agy` agent starts as a generic command: it cannot continue a session, gets no sign-in check, and takes its status from its terminal. It shows the same character as a `gemini` agent. Agents that run `gemini` keep working as before; the form shows them under Custom.
+Antigravity CLI (`agy`) follows Gemini CLI. `agy` makes a conversation at the first input that you submit; the office reads its id from the conversation files of `agy` and continues that conversation with `--conversation <id>`. A session that ended before its first input cannot be continued. The sign-in screen of `agy` ends the session as not signed in. An `agy` agent takes its status from its terminal, because `agy` reads its hooks only from its own settings files. It shows the same character as a `gemini` agent. Agents that run `gemini` keep working as before; the form shows them under Custom.
 
 office-harness starts each CLI with your home folder, your login environment, and your CLI configuration. It adds only the flags, environment variables, and startup prompt that you set for that agent. It never creates, changes, or deletes a file in a CLI's configuration. It reads some session files of a CLI to tell its sessions apart.
 
@@ -455,7 +459,7 @@ Before a session of `claude` or `codex` starts, the office asks the CLI whether 
 - When the CLI says it is not signed in, the agent shows `failed`, and the reason says so and tells you to sign in to the CLI in your own terminal. On a running agent, a new task or a continue is refused with that reason, and the running session goes on.
 - When the command times out, cannot run, or gives an answer the office does not know, the start goes on as before, with a note in the action record.
 - No check runs when the agent's command has its own arguments, the additions hold flags, or a sign-in key variable is set (for example `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`), because the status command cannot see what those change.
-- For the first 20 seconds of a `claude`, `codex`, or `gemini` session, the office reads the bottom of the screen for the CLI's sign-in screen. When it shows and nobody typed into the terminal, the office ends the CLI, the session ends as not signed in, and you get one notification. A startup prompt that holds the sign-in words turns this watch off.
+- For the first 20 seconds of a `claude`, `codex`, `gemini`, or `agy` session, the office reads the bottom of the screen for the CLI's sign-in screen. When it shows and nobody typed into the terminal, the office ends the CLI, the session ends as not signed in, and you get one notification. A startup prompt that holds the sign-in words turns this watch off.
 
 The office shows at most one line of what the CLI printed, at most 200 characters, with control characters made visible. It never shows or keeps the output of a signed-in answer.
 

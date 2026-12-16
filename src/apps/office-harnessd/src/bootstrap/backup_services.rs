@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use agent_application::common::interfaces::Clock;
+use agent_application::common::interfaces::{AgentStore, Clock};
 use agent_infrastructure::persistence::SharedConnection;
 use audit_application::commands::record_action::RecordActionHandler;
 use backup_application::{
@@ -34,6 +34,7 @@ pub struct BackupServices {
 pub fn build_backup_services(
     connection: &SharedConnection,
     holds: Arc<HoldService>,
+    agents: Arc<dyn AgentStore>,
     templates: Arc<dyn TemplateStore>,
     record_action: RecordActionHandler,
     events: &EventHub,
@@ -42,6 +43,7 @@ pub fn build_backup_services(
     let publisher: Arc<dyn OfficeChangePublisher> = Arc::new(OfficeEventPublisher::new(
         events.clone(),
         Arc::clone(&holds),
+        agents,
         templates,
         alerts.clone(),
     ));

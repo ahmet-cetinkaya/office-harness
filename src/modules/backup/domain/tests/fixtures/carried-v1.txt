@@ -1,3 +1,6 @@
+column agent_agents.archive_set_id
+column agent_agents.archived_at
+column agent_agents.archived_by
 column agent_agents.command
 column agent_agents.created_at
 column agent_agents.name

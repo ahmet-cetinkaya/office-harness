@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::json;
-use support::fake_cli::SHORT_ATTRIBUTION;
+use support::fake_cli::{FakeClis, SHORT_ATTRIBUTION};
 use support::office_client::{
     Office, error_text, first_additions, recording_body, wait_for, wait_for_records,
 };
@@ -168,12 +168,14 @@ async fn a_stopped_agent_attaches_to_the_output_of_its_last_session() {
 
 // (d): codex attribution.
 
-/// A fake `codex` that writes its session file as the real one does, in
-/// `$HOME/.codex/sessions`, after `delay` seconds, and tells the test its id.
-fn fake_codex_body(office: &Office, delay: &str) -> String {
+/// A fake `codex` that writes its session file as the real one does: in
+/// `$HOME/.codex/sessions`, only once the first line is submitted (Enter,
+/// byte 13). It tells the test its id.
+fn fake_codex_body(office: &Office) -> String {
     let records = office.records_path().display();
     format!(
-        "tag=\"$2\"\nid=\"$(printf '00000000-0000-0000-0000-%012d' $$)\"\nsleep {delay}\nday=\"$HOME/.codex/sessions/2026/11/15\"\nmkdir -p \"$day\"\n\
+        "tag=\"$2\"\nid=\"$(printf '00000000-0000-0000-0000-%012d' $$)\"\nstty raw -echo\necho ready\n\
+         until [ \"$(dd bs=1 count=1 2>/dev/null)\" = \"$(printf '\\r')\" ]; do :; done\nday=\"$HOME/.codex/sessions/2026/11/15\"\nmkdir -p \"$day\"\n\
          printf '{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"%s\",\"cwd\":\"%s\"}}}}\\n' \"$id\" \"$PWD\" > \"$day/rollout-$id.jsonl\"\n\
          printf '%s' \"$id\" > {records}/own-$tag\nsleep 30"
     )
@@ -183,10 +185,25 @@ fn own_id(office: &Office, tag: &str) -> Option<String> {
     fs::read_to_string(office.records_path().join(format!("own-{tag}"))).ok()
 }
 
+/// "hi" and Enter, in base64 as `terminal.input` takes it.
+const FIRST_LINE: &str = "aGkN";
+
+/// Sends the first line as a person types it, once the CLI is ready for it.
+async fn send_first_line(client: &mut support::office_client::Client, agent: &str) {
+    client.wait_for_status(agent, "waiting_for_input").await;
+    let typed = client
+        .ask(
+            "terminal.input",
+            json!({"agent_id": agent, "data": FIRST_LINE}),
+        )
+        .await;
+    assert_eq!(typed["ok"], true, "{typed}");
+}
+
 #[tokio::test]
 async fn two_codex_agents_in_one_folder_never_get_each_others_id() {
     let office = Office::open().await;
-    office.clis.add("codex", &fake_codex_body(&office, "0.4"));
+    office.clis.add("codex", &fake_codex_body(&office));
     let mut client = office.client().await;
     let ana = client
         .create_agent(&office, "Ana", "codex --tag ana", None)
@@ -198,6 +215,8 @@ async fn two_codex_agents_in_one_folder_never_get_each_others_id() {
     let second = client.send("agent.start", json!({"agent_id": ben})).await;
     client.answer_of(first).await;
     client.answer_of(second).await;
+    send_first_line(&mut client, &ana).await;
+    send_first_line(&mut client, &ben).await;
     let ana_id = wait_for("Ana's session file", || own_id(&office, "ana")).await;
     let ben_id = wait_for("Ben's session file", || own_id(&office, "ben")).await;
     tokio::time::sleep(SHORT_ATTRIBUTION + Duration::from_millis(400)).await;
@@ -226,12 +245,13 @@ async fn two_codex_agents_in_one_folder_never_get_each_others_id() {
 #[tokio::test]
 async fn a_lone_codex_agent_gets_its_session_id_and_continues_it_with_resume() {
     let office = Office::open().await;
-    office.clis.add("codex", &fake_codex_body(&office, "0.1"));
+    office.clis.add("codex", &fake_codex_body(&office));
     let mut client = office.client().await;
     let agent = client
         .create_agent(&office, "Ana", "codex --tag ana", None)
         .await;
     let started = client.start(&agent).await;
+    send_first_line(&mut client, &agent).await;
     let own = wait_for("the session file", || own_id(&office, "ana")).await;
     let found = wait_for_session_id(&mut client, &agent).await;
     assert_eq!(found, own);
@@ -243,6 +263,171 @@ async fn a_lone_codex_agent_gets_its_session_id_and_continues_it_with_resume() {
 
     assert_eq!(continued["ok"], true, "{continued}");
     assert_eq!(continued["result"]["cli_session_id"], own.as_str());
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+    office.serving.stop().await;
+}
+
+/// Codex writes its session only at the first submit, which may come long
+/// after the start: the look for the session starts at the first line.
+#[tokio::test]
+async fn a_codex_agent_whose_first_line_comes_after_the_attribution_window_gets_its_id() {
+    let office =
+        Office::open_with(FakeClis::new().with_attribution_timeout(SHORT_ATTRIBUTION)).await;
+    office.clis.add("codex", &fake_codex_body(&office));
+    let mut client = office.client().await;
+    let agent = client
+        .create_agent(&office, "Ana", "codex --tag ana", None)
+        .await;
+    let started = client.start(&agent).await;
+    client.wait_for_status(&agent, "waiting_for_input").await;
+    tokio::time::sleep(SHORT_ATTRIBUTION * 2).await;
+
+    send_first_line(&mut client, &agent).await;
+
+    let own = wait_for("the session file", || own_id(&office, "ana")).await;
+    assert_eq!(wait_for_session_id(&mut client, &agent).await, own);
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+    let continued = client
+        .ask("session.continue", json!({"session_id": started["id"]}))
+        .await;
+    assert_eq!(continued["ok"], true, "{continued}");
+    assert_eq!(continued["result"]["cli_session_id"], own.as_str());
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+    office.serving.stop().await;
+}
+
+/// A codex that the person runs in their own terminal, in the folder of the
+/// agent, writes its session between the start and the first line: it is not
+/// the session of the agent's run.
+#[tokio::test]
+async fn a_codex_session_of_the_same_folder_written_before_the_first_line_is_not_taken() {
+    let office = Office::open().await;
+    office.clis.add("codex", &fake_codex_body(&office));
+    let mut client = office.client().await;
+    let agent = client
+        .create_agent(&office, "Ana", "codex --tag ana", None)
+        .await;
+    client.start(&agent).await;
+    client.wait_for_status(&agent, "waiting_for_input").await;
+    let day = office.clis.home_folder().join(".codex/sessions/2026/11/14");
+    fs::create_dir_all(&day).expect("day folder");
+    let foreign = "11111111-1111-1111-1111-111111111111";
+    fs::write(
+        day.join(format!("rollout-{foreign}.jsonl")),
+        format!(
+            "{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{foreign}\",\"cwd\":\"{}\"}}}}\n",
+            office.work_path()
+        ),
+    )
+    .expect("foreign session file");
+
+    send_first_line(&mut client, &agent).await;
+
+    let own = wait_for("the session file", || own_id(&office, "ana")).await;
+    assert_eq!(wait_for_session_id(&mut client, &agent).await, own);
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+    office.serving.stop().await;
+}
+
+// agy attribution.
+
+/// A fake `agy` that makes its conversation file as the real one does: in
+/// `$HOME/.gemini/antigravity-cli/conversations`, only once the first line is
+/// submitted (Enter, byte 13). It records its arguments and tells the test
+/// its id. The real CLI also writes the conversation's folder
+/// into its SQLite index; the test writes that row (`write_agy_index_row`).
+fn fake_agy_body(office: &Office) -> String {
+    let records = office.records_path().display();
+    format!(
+        "printf '%s\\n' \"$@\" > {records}/agy-args-$$\nid=\"$(printf '00000000-0000-4000-8000-%012d' $$)\"\nfor argument; do [ \"$previous\" = --conversation ] && id=\"$argument\"; previous=\"$argument\"; done\n\
+         stty raw -echo\necho ready\nuntil [ \"$(dd bs=1 count=1 2>/dev/null)\" = \"$(printf '\\r')\" ]; do :; done\n\
+         d=\"$HOME/.gemini/antigravity-cli/conversations\"\nmkdir -p \"$d\"\n: > \"$d/$id.db\"\nprintf '%s' \"$id\" > {records}/own-agy\nsleep 30"
+    )
+}
+
+/// The row of the conversation in the index of `agy`, with the folder as
+/// the CLI writes it: a JSON list of `file://` addresses.
+fn write_agy_index_row(office: &Office, id: &str) {
+    let index = office
+        .clis
+        .home_folder()
+        .join(".gemini/antigravity-cli/conversation_summaries.db");
+    let workspaces = json!([format!("file://{}", office.work_path())]).to_string();
+    let connection = rusqlite::Connection::open(index).expect("index");
+    connection
+        .execute(
+            "CREATE TABLE IF NOT EXISTS conversation_summaries (conversation_id text, \
+             workspace_uris text NOT NULL, PRIMARY KEY (conversation_id))",
+            [],
+        )
+        .expect("table");
+    connection
+        .execute(
+            "INSERT INTO conversation_summaries VALUES (?1, ?2)",
+            [id, workspaces.as_str()],
+        )
+        .expect("row");
+}
+
+#[tokio::test]
+async fn a_lone_agy_agent_gets_its_conversation_id_and_continues_it() {
+    let office = Office::open().await;
+    office.clis.add("agy", &fake_agy_body(&office));
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "agy", None).await;
+    let started = client.start(&agent).await;
+    send_first_line(&mut client, &agent).await;
+    let own = wait_for("the conversation file", || own_id(&office, "agy")).await;
+    write_agy_index_row(&office, &own);
+    let found = wait_for_session_id(&mut client, &agent).await;
+    assert_eq!(found, own);
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+
+    let continued = client
+        .ask("session.continue", json!({"session_id": started["id"]}))
+        .await;
+
+    assert_eq!(continued["ok"], true, "{continued}");
+    assert_eq!(continued["result"]["cli_session_id"], own.as_str());
+    let continue_line = format!("--conversation\n{own}\n");
+    wait_for("the continue arguments", || {
+        fs::read_dir(office.records_path())
+            .expect("records")
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("agy-args-"))
+            .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+            .find(|arguments| arguments.contains(&continue_line))
+    })
+    .await;
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+    office.serving.stop().await;
+}
+
+/// `agy` makes its conversation only at the first submit, like codex: a run
+/// started with no task takes the id of the conversation that the first line
+/// made, not one of the same folder made before that line.
+#[tokio::test]
+async fn an_agy_conversation_of_the_same_folder_made_before_the_first_line_is_not_taken() {
+    let office = Office::open().await;
+    office.clis.add("agy", &fake_agy_body(&office));
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "agy", None).await;
+    client.start(&agent).await;
+    client.wait_for_status(&agent, "waiting_for_input").await;
+    let conversations = office
+        .clis
+        .home_folder()
+        .join(".gemini/antigravity-cli/conversations");
+    fs::create_dir_all(&conversations).expect("conversations folder");
+    let foreign = "11111111-1111-4111-8111-111111111111";
+    fs::write(conversations.join(format!("{foreign}.db")), "").expect("foreign conversation");
+    write_agy_index_row(&office, foreign);
+
+    send_first_line(&mut client, &agent).await;
+
+    let own = wait_for("the conversation file", || own_id(&office, "agy")).await;
+    write_agy_index_row(&office, &own);
+    assert_eq!(wait_for_session_id(&mut client, &agent).await, own);
     client.ask("agent.stop", json!({"agent_id": agent})).await;
     office.serving.stop().await;
 }

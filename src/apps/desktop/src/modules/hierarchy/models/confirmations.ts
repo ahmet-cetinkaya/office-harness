@@ -36,6 +36,31 @@ export function deleteQuestionText(
   };
 }
 
+/** The question a permanent delete of an archived agent asks (0044/FR-007). */
+export function permanentDeleteQuestionText(
+  agentName: string,
+  belowNames: readonly string[],
+  teamName: string | null,
+): { title: string; body: string } {
+  const removed =
+    belowNames.length === 0
+      ? `This removes ${agentName}, its sessions, office additions, and secret grants.`
+      : `This removes ${agentName} and ${countAgentsText(belowNames.length)} below ${agentName} (${belowNames.join(", ")}), ${countAgentsText(belowNames.length + 1)} in all, with their sessions, office additions, and secret grants.`;
+  const team =
+    teamName === null ? "" : ` The team ${teamName} is removed with its lead.`;
+  return {
+    title: `Delete ${agentName} permanently?`,
+    body: `${removed}${team} This cannot be undone. The action record keeps the entries.`,
+  };
+}
+
+/** What a done delete says, for the window's live region. */
+export function deletedText(agentName: string, belowCount: number): string {
+  return belowCount === 0
+    ? `${agentName} was deleted.`
+    : `${agentName} and ${countAgentsText(belowCount)} were deleted.`;
+}
+
 /** Who a stop is for: a temp is ended, and its words say "End temp". */
 export interface StopSubject {
   name: string;

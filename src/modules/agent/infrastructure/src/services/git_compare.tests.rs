@@ -1168,6 +1168,7 @@ mod with_a_logging_git {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+    use crate::services::executable_fixture::write_executable;
     use crate::services::file_view_fixture::test_environment;
     use crate::services::git_runner::GitRunner;
     use crate::services::program_lookup::find_program;
@@ -1179,16 +1180,14 @@ mod with_a_logging_git {
         let git = find_program("git", &environment, &office.repo.home).expect("git");
         let log = office.repo.temp_path.join("git.log");
         let script = office.repo.temp_path.join("logging-git");
-        fs::write(
+        write_executable(
             &script,
-            format!(
+            &format!(
                 "#!/bin/sh\necho \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
                 log.display(),
                 git.display()
             ),
-        )
-        .expect("script");
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("runnable");
+        );
         let runner = GitRunner::new(script, &environment);
         (
             GitCompare::new(Arc::new(LazyGitRunner::fixed(Some(runner)))),

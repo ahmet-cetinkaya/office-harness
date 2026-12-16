@@ -399,6 +399,30 @@ fn a_submitted_task_session_whose_run_ended_is_reopened_after_the_presence_check
 }
 
 #[test]
+fn a_task_session_of_an_archived_agent_is_not_reopened_and_stays_reopenable() {
+    let setup = Setup::new("named");
+    let first = setup.open(&setup.request());
+    setup.mark_submitted(&first.task_session);
+    setup.end_run();
+    setup.office.agents.archive(setup.target.id);
+    let starts_before = setup.started_arguments().len();
+    let reopen_entries_before = setup.entries_of(AgentAction::TaskSessionReopened).len();
+
+    let refused = setup.handler().handle(&setup.request());
+
+    assert!(
+        matches!(refused, Err(ApplicationError::Archived(_))),
+        "{refused:?}"
+    );
+    assert_eq!(setup.started_arguments().len(), starts_before);
+    assert_eq!(
+        setup.entries_of(AgentAction::TaskSessionReopened).len(),
+        reopen_entries_before
+    );
+    assert!(setup.task_session(first.task_session.id).can_reopen);
+}
+
+#[test]
 fn a_task_session_that_the_cli_lost_cannot_be_reopened_and_a_new_one_opens() {
     let setup = Setup::new("named");
     let first = setup.open(&setup.request());

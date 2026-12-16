@@ -74,10 +74,16 @@ pub enum ActionKind {
     /// The person answered a report from Needs you, or the answer was
     /// refused, typed, or taken back; the detail says which (0055).
     Answer,
+    /// The person archived an agent, alone or with its set; the detail names
+    /// the set, the team of a lead, and the hold the agent kept (0044 D12).
+    Archive,
+    /// The person restored an archived agent; the detail names the place it
+    /// came back to (0044 D12).
+    Restore,
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 38] = [
+    pub const ALL: [Self; 40] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -116,6 +122,8 @@ impl ActionKind {
         Self::EntriesKept,
         Self::EntriesLost,
         Self::Answer,
+        Self::Archive,
+        Self::Restore,
     ];
 
     /// The stored and wire name.
@@ -160,6 +168,8 @@ impl ActionKind {
             Self::EntriesKept => "entries_kept",
             Self::EntriesLost => "entries_lost",
             Self::Answer => "answer",
+            Self::Archive => "archive",
+            Self::Restore => "restore",
         }
     }
 }

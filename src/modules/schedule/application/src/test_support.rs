@@ -312,12 +312,19 @@ impl ScheduleCapSource for FixedCap {
     }
 }
 
-/// The agents that exist.
-pub struct KnownAgents(pub HashSet<AgentId>);
+/// The agents that exist, and the ones among them that are archived.
+pub struct KnownAgents {
+    pub existing: HashSet<AgentId>,
+    pub archived: HashSet<AgentId>,
+}
 
 impl TargetCheck for KnownAgents {
     fn exists(&self, agent_id: AgentId) -> bool {
-        self.0.contains(&agent_id)
+        self.existing.contains(&agent_id)
+    }
+
+    fn is_archived(&self, agent_id: AgentId) -> bool {
+        self.archived.contains(&agent_id)
     }
 }
 
@@ -325,11 +332,14 @@ impl TargetCheck for KnownAgents {
 pub struct KnownParents {
     pub team_leads: HashSet<AgentId>,
     pub members: HashSet<AgentId>,
+    pub archived: HashSet<AgentId>,
 }
 
 impl ParentCheck for KnownParents {
     fn standing(&self, agent_id: AgentId) -> ParentStanding {
-        if self.team_leads.contains(&agent_id) {
+        if self.archived.contains(&agent_id) {
+            ParentStanding::Archived
+        } else if self.team_leads.contains(&agent_id) {
             ParentStanding::TeamLead
         } else if self.members.contains(&agent_id) {
             ParentStanding::NotTeamLead
@@ -383,6 +393,16 @@ pub fn other_team_lead() -> AgentId {
     AgentId::from_u128(72)
 }
 
+/// An agent that exists and is archived.
+pub fn archived_agent() -> AgentId {
+    AgentId::from_u128(43)
+}
+
+/// A team lead that exists and is archived.
+pub fn archived_team_lead() -> AgentId {
+    AgentId::from_u128(73)
+}
+
 pub fn member() -> AgentId {
     AgentId::from_u128(71)
 }
@@ -428,10 +448,14 @@ pub fn fixture_with_caps(cap: u32, per_agent_cap: u32) -> Fixture {
             agent: lead_agent(),
             destinations: HashSet::from([target_agent_id(), team_lead(), other_team_lead()]),
         }),
-        targets: Arc::new(KnownAgents(HashSet::from([target_agent_id()]))),
+        targets: Arc::new(KnownAgents {
+            existing: HashSet::from([target_agent_id(), archived_agent()]),
+            archived: HashSet::from([archived_agent()]),
+        }),
         parents: Arc::new(KnownParents {
             team_leads: HashSet::from([team_lead(), other_team_lead()]),
             members: HashSet::from([member()]),
+            archived: HashSet::from([archived_team_lead()]),
         }),
         commands: Arc::new(RefusesOneCommand),
         zone: Arc::new(FixedZone(utc())),

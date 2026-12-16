@@ -101,7 +101,7 @@ fn a_failed_refresh_does_not_stop_the_start() {
 fn a_failed_start_is_reported() {
     let outcome = start_after_refresh(
         || Ok(()),
-        || Err(StartServerError::Spawn(io::Error::other("no program"))),
+        || Err::<(), _>(StartServerError::Spawn(io::Error::other("no program"))),
     );
 
     assert!(matches!(outcome, Err(StartServerError::Spawn(_))));

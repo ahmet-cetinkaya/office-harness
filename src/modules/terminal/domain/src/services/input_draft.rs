@@ -26,6 +26,17 @@ enum Escape {
     SingleShift,
 }
 
+/// What one input did with the input line: nothing was sent, Enter sent an
+/// empty line, or Enter sent a line that may hold text. Ordered, so that the
+/// most an input sent is the one it reports.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SentLine {
+    #[default]
+    Nothing,
+    Empty,
+    WithText,
+}
+
 /// An estimate of the text a person typed at a CLI's input line and has not
 /// sent or cleared (0012 A5), read from the keys alone. It counts typed
 /// characters, takes one off for an erase key, and returns to zero on Enter
@@ -48,12 +59,28 @@ impl InputDraft {
         self.characters > 0 || self.escape != Escape::None
     }
 
-    /// Reads one input that a person's client sent to the terminal.
-    pub fn feed(&mut self, bytes: &[u8]) {
+    /// Reads one input that a person's client sent to the terminal, and
+    /// tells what it sent.
+    #[must_use]
+    pub fn feed(&mut self, bytes: &[u8]) -> SentLine {
+        let mut sent = SentLine::Nothing;
         for character in String::from_utf8_lossy(bytes).chars() {
+            sent = sent.max(self.line_sent_by(character));
             self.read(character);
         }
         self.settle_lone_escape();
+        sent
+    }
+
+    /// What `character` sends, read before it changes the line.
+    fn line_sent_by(&self, character: char) -> SentLine {
+        if self.escape != Escape::None || !self.sends_line(character) {
+            SentLine::Nothing
+        } else if self.is_unsent() {
+            SentLine::WithText
+        } else {
+            SentLine::Empty
+        }
     }
 
     /// A terminal sends an Alt chord in one input, so an escape that ends an
@@ -95,8 +122,11 @@ impl InputDraft {
 
     /// Enter outside a paste sends the line; a line-clearing key empties it.
     fn sends_or_clears(&self, character: char) -> bool {
-        (ENTER_KEYS.contains(&character) && !self.in_paste)
-            || LINE_CLEARING_KEYS.contains(&character)
+        self.sends_line(character) || LINE_CLEARING_KEYS.contains(&character)
+    }
+
+    fn sends_line(&self, character: char) -> bool {
+        ENTER_KEYS.contains(&character) && !self.in_paste
     }
 
     fn read_after_escape(&mut self, character: char) {

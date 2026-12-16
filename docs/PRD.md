@@ -246,7 +246,7 @@ Approving this PRD does not start development. Each change starts when its spec 
 | D-09 | Hierarchy levels | **Decided:** CEO, team lead, member. No office sub-agents (2026-11-15) |
 | D-10 | Server install with Docker Compose | **Later.** The container runs `office-harnessd` and the CLIs, with configuration and project folders mounted. It needs the R5 network listener with TLS first. |
 | D-11 | R8 meeting presets and output format | **Decided:** four fixed presets (Decision, Brainstorm, Review, Status round) and one meeting record per meeting, as 0004's approved Clarifications state (2026-11-17). |
-| D-12 | macOS and Windows test machines | **Open:** which machines and who runs the tests (plan PB-3). Needed before the 0001 terminal gate. |
+| D-12 | macOS and Windows test machines | **Windows decided, macOS open.** A Windows 10 Pro virtual machine on the project owner's host runs the Windows hands-on tests, driven by an agent over SSH (first run 2026-12-16, [report](qa/windows-hands-on.md)). The virtual machine is slow and has no GPU for the webview, so timing rows are an upper bound. A macOS machine is still open (plan PB-3). |
 | D-13 | Update check | **Decided:** the About view compares the running version with the latest GitHub release when the person opens it or presses "Check for updates". No check runs in the background, and the app installs nothing (0042, 2026-12-11). |
 
 ## 12. Non-goals

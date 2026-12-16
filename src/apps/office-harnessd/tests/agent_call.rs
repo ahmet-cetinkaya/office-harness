@@ -596,8 +596,16 @@ async fn a_ceo_creates_a_lead_through_agent_call_and_the_row_carries_the_team() 
         .await;
     assert_eq!(team["ok"], true, "{team}");
     let team_id = team["result"]["id"].as_str().expect("team id").to_owned();
-    let deleted = client.ask("agent.delete", json!({"agent_id": scout})).await;
-    assert_eq!(deleted["ok"], true, "{deleted}");
+    // An office from before the archive can hold a team whose lead was
+    // deleted (0044 O1); the lead's row goes without the use case that
+    // would now remove the team with it.
+    office
+        .serving
+        .office
+        .services
+        .agent_bridge_store
+        .delete(scout.parse().expect("agent id"))
+        .expect("the placeholder is removed");
     let lead_request = json!({
         "name": "Bo",
         "command": "lead-cli",
@@ -1226,8 +1234,9 @@ async fn an_agent_stop_with_an_extra_field_is_refused_and_recorded() {
     office.serving.stop().await;
 }
 
-/// How many requests the criterion names (0002 SC-003).
-const DISALLOWED_REQUEST_COUNT: usize = 20;
+/// The 20 requests that criterion 0002 SC-003 names, plus the archive, the
+/// restore and the archived list of 0044, which stay the person's.
+const DISALLOWED_REQUEST_COUNT: usize = 23;
 
 /// Requests that FR-008 does not allow a lead: acts on a stranger outside its
 /// subtree, acts on itself, types that are the person's, a type nobody knows,
@@ -1248,12 +1257,15 @@ fn disallowed_requests(lead: &str, stranger: &str, work_path: &str) -> Vec<(&'st
         ("agent.new_task", on(lead)),
         ("agent.stop", on(lead)),
         ("agent.delete", on(stranger)),
+        ("agent.archive", on(stranger)),
+        ("agent.restore", on(stranger)),
         (
             "team.create",
             json!({"name": "Rogue", "lead_agent_id": stranger}),
         ),
         ("hierarchy.tree", json!({})),
         ("agent.list", json!({})),
+        ("agent.list_archived", json!({})),
         (
             "settings.set",
             json!({"key": "agent_schedules", "value": "on"}),
@@ -1275,11 +1287,11 @@ fn disallowed_requests(lead: &str, stranger: &str, work_path: &str) -> Vec<(&'st
     ]
 }
 
-/// SC-003: 20 requests that FR-008 does not allow are all refused, all show
+/// SC-003: the requests that FR-008 does not allow are all refused, all show
 /// in the action record with the lead as actor and a reason, and change
 /// nothing.
 #[tokio::test]
-async fn twenty_disallowed_agent_requests_are_all_refused_recorded_and_change_nothing() {
+async fn every_disallowed_agent_request_is_refused_recorded_and_change_nothing() {
     let office = Office::open().await;
     office
         .clis

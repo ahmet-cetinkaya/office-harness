@@ -62,3 +62,32 @@ describe("tree focus after a row leaves (FR-008)", () => {
     expect(nextFocusKey(before, [], "team")).toBeNull();
   });
 });
+
+describe("tree focus after an archive (0044, FR-008)", () => {
+  test("goes to the next row when the archived row leaves the tree", () => {
+    const before = rows("Team", "Lead", "Member", "Other");
+    const after = rows("Team", "Lead", "Other");
+
+    expect(nextFocusKey(before, after, "member")).toBe("other");
+  });
+
+  test("goes to the previous row when no row follows", () => {
+    const before = rows("Team", "Lead", "Member");
+
+    expect(nextFocusKey(before, rows("Team", "Lead"), "member")).toBe("lead");
+  });
+
+  test("an archived row under an open Archived group has its own key, so focus does not follow the agent into the group", () => {
+    const before = [
+      { key: "agent:ada", name: "Ada" },
+      { key: "agent:bo", name: "Bo" },
+    ];
+    const after = [
+      { key: "agent:bo", name: "Bo" },
+      { key: "archived-group", name: "Archived" },
+      { key: "archived-agent:ada", name: "Ada" },
+    ];
+
+    expect(nextFocusKey(before, after, "agent:ada")).toBe("agent:bo");
+  });
+});

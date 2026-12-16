@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use agent_application::common::interfaces::AgentStore;
+use agent_domain::entities::Agent;
 use audit_application::common::errors::AuditError;
 use audit_application::queries::list_office_actions::ListOfficeActionsHandler;
 use audit_presentation::action_entry_json;
@@ -59,6 +60,18 @@ fn holds_fields(view: &HoldsView) -> Map<String, Value> {
         Value::Array(view.agents.iter().map(hold_json).collect()),
     );
     fields
+}
+
+/// The view without the holds of the archived agents among `agents`
+/// (0044/FR-002). The office keeps those holds; the panel does not list them.
+#[must_use]
+pub fn without_archived(view: HoldsView, agents: &[Agent]) -> HoldsView {
+    let archived: HashSet<AgentId> = agents
+        .iter()
+        .filter(|agent| agent.is_archived())
+        .map(|agent| agent.id)
+        .collect();
+    view.without_agents(&archived)
 }
 
 /// `hold.changed`: the full hold state, which clients replace their copy
@@ -123,9 +136,10 @@ impl HoldGateway {
             return Response::failure(request.id, code, message);
         }
         match request.kind.as_str() {
-            HOLD_LIST => {
-                Response::success(request.id, Value::Object(holds_fields(&self.holds.list())))
-            }
+            HOLD_LIST => Response::success(
+                request.id,
+                Value::Object(holds_fields(&self.visible_holds(self.holds.list()))),
+            ),
             HOLD_SET => self.change(request, |scope| self.holds.set_hold(scope)),
             HOLD_RELEASE => self.change(request, |scope| self.holds.release_hold(scope)),
             _ => self.list_office_actions(request.id),
@@ -152,6 +166,7 @@ impl HoldGateway {
         }
         match apply(scope) {
             Ok(view) => {
+                let view = self.visible_holds(view);
                 self.events.publish(&hold_changed_event(&view));
                 Response::success(request.id, result_of(request, scope, &view))
             }
@@ -177,8 +192,15 @@ impl HoldGateway {
         }
         let after = self.holds.list();
         if after != before {
-            self.events.publish(&hold_changed_event(&after));
+            self.events
+                .publish(&hold_changed_event(&self.visible_holds(after)));
         }
+    }
+
+    /// A failed read of the agents leaves the view whole: the holds stay
+    /// stored either way.
+    fn visible_holds(&self, view: HoldsView) -> HoldsView {
+        without_archived(view, &self.agents.list().unwrap_or_default())
     }
 
     fn report(&self, message: &str) {
@@ -282,7 +304,9 @@ fn error_code(error: &HierarchyApplicationError) -> ErrorCode {
         HierarchyApplicationError::Invalid(_) | HierarchyApplicationError::InvalidInput(_) => {
             ErrorCode::Invalid
         }
-        HierarchyApplicationError::Refused(_) => ErrorCode::Refused,
+        HierarchyApplicationError::Refused(_) | HierarchyApplicationError::NotArchived(_) => {
+            ErrorCode::Refused
+        }
         HierarchyApplicationError::Storage(_) => ErrorCode::Internal,
     }
 }

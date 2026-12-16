@@ -50,6 +50,8 @@ const ACTION_TEXT: Record<string, string> = {
   entries_kept: "Kept across restart",
   entries_lost: "Lost at start",
   answer: "Answered from Needs you",
+  archive: "Archived",
+  restore: "Restored",
 };
 
 /**
@@ -75,6 +77,8 @@ const DETAIL_ACTIONS: readonly string[] = [
   "entries_kept",
   "entries_lost",
   "answer",
+  "archive",
+  "restore",
 ];
 
 /**

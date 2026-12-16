@@ -62,6 +62,7 @@
       buildOrganization({
         tree,
         agents: office.agents,
+        archivedAgents: [],
         projects: office.projects,
         needsYouAgentIds: new Set(needsYouItems.map((item) => item.agent_id)),
         projectChoice,

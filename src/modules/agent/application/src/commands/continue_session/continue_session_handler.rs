@@ -12,7 +12,7 @@ use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{
     AgentStore, CliAdapters, Presence, PresenceQuery, SessionPresence, SessionStore, TaskStore,
 };
-use crate::common::lookup::require_agent;
+use crate::common::lookup::{refuse_archived, require_agent};
 use crate::common::models::AgentAction;
 use crate::common::session_ender::SessionEnder;
 use crate::common::session_launcher::{LaunchKind, PreparedStart, SessionLauncher, StartOutcome};
@@ -63,7 +63,8 @@ impl ContinueSessionHandler {
     }
 
     /// # Errors
-    /// `NotFound` for an unknown session, `Refused` with the reason when the
+    /// `NotFound` for an unknown session, `Archived` for an archived agent,
+    /// `Refused` with the reason when the
     /// session cannot be continued, and the errors of a start.
     pub fn handle(&self, session_id: SessionId) -> Result<StartOutcome, ApplicationError> {
         let session = self.sessions.find(session_id)?.ok_or_else(|| {
@@ -71,7 +72,7 @@ impl ContinueSessionHandler {
         })?;
         let agent = require_agent(&*self.agents, session.agent_id)?;
         let agent_id = agent.id;
-        let outcome = self.begin(agent, &session);
+        let outcome = refuse_archived(&agent).and_then(|()| self.begin(agent, &session));
         self.journal
             .record_start(agent_id, AgentAction::Continue, &outcome, None)?;
         outcome

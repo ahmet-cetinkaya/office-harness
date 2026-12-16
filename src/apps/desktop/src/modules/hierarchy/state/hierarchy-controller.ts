@@ -6,12 +6,18 @@ import {
   type CoreClient,
   type ServerEvent,
 } from "../../../core/api";
+import { capitalizeFirst } from "../../../shared/utils";
 import {
+  archiveFailure,
   createAgentService,
   KEEP_WORKTREES,
   failedOutcome,
+  restoreFailure,
+  type ArchiveExpectation,
+  type ArchiveOutcome,
   type DeleteOutcome,
   type NewAgent,
+  type RestoreOutcome,
   type WorktreeChoice,
   type WorktreeQuery,
   type WorktreeStatus,
@@ -58,7 +64,12 @@ export type PlaceChangeOutcome =
  * reads it again on `hierarchy.changed`, so agents that other clients or
  * agents created show up without a reload (D6).
  */
-export function createHierarchyController(client: CoreClient) {
+export function createHierarchyController(
+  client: CoreClient,
+  /** Marks the agents that this window deletes, so their delete events are
+   * no news; the returned function takes the marks back (office controller). */
+  markOwnDeletes: (agentIds: readonly string[]) => () => void = () => () => {},
+) {
   const service = createHierarchyService(client);
   const agentService = createAgentService(client);
   let snapshot: HierarchySnapshot = INITIAL_HIERARCHY;
@@ -74,8 +85,11 @@ export function createHierarchyController(client: CoreClient) {
     for (const listener of listeners) listener(snapshot);
   }
 
+  /** The office's reason as a sentence, for it follows a lead that ends one. */
   function describe(rejection: unknown): string {
-    return toCoreRequestError(rejection).message || REQUEST_FAILED;
+    return capitalizeFirst(
+      toCoreRequestError(rejection).message || REQUEST_FAILED,
+    );
   }
 
   function load(): Promise<void> {
@@ -122,11 +136,17 @@ export function createHierarchyController(client: CoreClient) {
     } catch (rejection) {
       return { kind: "refused", reason: describe(rejection) };
     }
-    // The window moves focus to the changed row, so the tree it shows must
-    // hold the change; a read that the change's event started may be newer.
+    await reloadTree();
+    return { kind: "done", result };
+  }
+
+  /**
+   * The window moves focus to the changed row, so the tree it shows must hold
+   * the change; a read that the change's event started may be newer.
+   */
+  async function reloadTree(): Promise<void> {
     await load();
     await newestLoad;
-    return { kind: "done", result };
   }
 
   function handleEvent(event: ServerEvent): void {
@@ -208,6 +228,42 @@ export function createHierarchyController(client: CoreClient) {
     changeLead: (change: LeadChange): Promise<PlaceChangeOutcome> =>
       changePlace(() => service.changeLead(change)),
 
+    /** Archives an agent with the set its question named. A stale set, a
+     * failed stop, or a refusal changes nothing and comes back as the
+     * outcome (0044/FR-001). */
+    archiveAgent: async (
+      agentId: string,
+      expected: ArchiveExpectation,
+    ): Promise<ArchiveOutcome> => {
+      try {
+        const result = await agentService.archiveAgent(agentId, expected);
+        await reloadTree();
+        return { kind: "archived", result };
+      } catch (rejection) {
+        return archiveFailure(toCoreRequestError(rejection));
+      }
+    },
+
+    /** Restores an archived agent with the agents and team its question
+     * named (0044/FR-006). */
+    restoreAgent: async (
+      agentId: string,
+      expectedAgentIds: string[],
+      expectedTeamId: string | null,
+    ): Promise<RestoreOutcome> => {
+      try {
+        const result = await agentService.restoreAgent(
+          agentId,
+          expectedAgentIds,
+          expectedTeamId,
+        );
+        await reloadTree();
+        return { kind: "restored", result };
+      } catch (rejection) {
+        return restoreFailure(toCoreRequestError(rejection));
+      }
+    },
+
     /** The agents that sit below this one (FR-006, FR-007). */
     countDescendants: (agentId: string): Promise<number> =>
       service.countDescendants(agentId),
@@ -230,8 +286,13 @@ export function createHierarchyController(client: CoreClient) {
       agentId: string,
       includeDescendants: boolean,
       descendantCount: number,
+      descendantIds: readonly string[],
       choice?: WorktreeChoice,
     ): Promise<DeleteOutcome> => {
+      const removedIds = includeDescendants
+        ? [agentId, ...descendantIds]
+        : [agentId];
+      const unmarkOwnDeletes = markOwnDeletes(removedIds);
       try {
         const result = await service.deleteSubtree(
           agentId,
@@ -241,7 +302,9 @@ export function createHierarchyController(client: CoreClient) {
         );
         return { kind: "deleted", result };
       } catch (rejection) {
-        return failedOutcome(rejection, choice ?? KEEP_WORKTREES);
+        unmarkOwnDeletes();
+        const failed = failedOutcome(rejection, choice ?? KEEP_WORKTREES);
+        return { ...failed, message: capitalizeFirst(failed.message) };
       }
     },
 

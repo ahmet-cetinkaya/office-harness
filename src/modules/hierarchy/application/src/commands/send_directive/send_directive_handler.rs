@@ -21,6 +21,7 @@ use super::directive_queue::{
     at_least,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
+use crate::commands::archive::ArchivingList;
 use crate::commands::hold::{DirectiveSlot, HoldService, ReportSlot, ScheduledSlot};
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
@@ -66,6 +67,10 @@ const KEPT_TOO_LONG: &str = "the target did not run again within 24 hours";
 
 /// The reason of an entry whose target no longer exists (0063/D5).
 const TARGET_DELETED: &str = "the target was deleted";
+
+/// Why a waiting directive or report that waits for an archived agent, or
+/// that one sent, was withdrawn (0044/FR-002).
+const ARCHIVED_WITHDRAWAL: &str = "the agent was archived";
 
 /// The least time between two rechecks of the entries that one target keeps,
 /// so a target that stays down costs one tree read a second at most
@@ -176,7 +181,8 @@ fn accept_task(
 enum Recheck {
     Allowed,
     Refused(String),
-    /// The tree cannot be read; the directive keeps waiting.
+    /// The tree cannot be read, or an archive that names the sender or the
+    /// target runs; the directive keeps waiting.
     Unreadable,
 }
 
@@ -195,6 +201,9 @@ pub struct SendDirectiveHandler {
     clock: Arc<dyn DirectiveClock>,
     queue: DirectiveQueue,
     hold_guard: Option<Arc<HoldService>>,
+    /// The agents of an archive that runs now: nothing waiting for or from
+    /// one of them is typed until the archive ends (0044 D5).
+    archiving: Option<ArchivingList>,
     report_journal: Option<Arc<dyn ReportJournal>>,
     scheduled_outcomes: Option<Arc<dyn ScheduledOutcomes>>,
     answer_outcomes: Option<Arc<dyn AnswerOutcomes>>,
@@ -219,6 +228,10 @@ pub struct SendDirectiveHandler {
     /// exists, so no run settles for them; the entry writes the one record of
     /// a typed run itself (0063/D10).
     orphan_runs: Mutex<HashSet<i64>>,
+    /// The archived agents whose waiting entries the store could not remove
+    /// at the archive; every pass of the delivery thread tries again
+    /// (0044/FR-002).
+    unwithdrawn_archived: Mutex<HashSet<AgentId>>,
 }
 
 /// The ports a `SendDirectiveHandler` talks to.
@@ -258,6 +271,7 @@ impl SendDirectiveHandler {
             clock,
             queue: DirectiveQueue::with_store(kept_store, kept_alerts),
             hold_guard: None,
+            archiving: None,
             report_journal: None,
             scheduled_outcomes: None,
             answer_outcomes: None,
@@ -270,6 +284,7 @@ impl SendDirectiveHandler {
             person_changes: Mutex::new(()),
             kept_rechecks: Mutex::default(),
             orphan_runs: Mutex::default(),
+            unwithdrawn_archived: Mutex::default(),
         }
     }
 
@@ -338,6 +353,15 @@ impl SendDirectiveHandler {
     #[must_use]
     pub fn with_hold_guard(mut self, hold_guard: Arc<HoldService>) -> Self {
         self.hold_guard = Some(hold_guard);
+        self
+    }
+
+    /// Keeps a waiting directive untyped while an archive that names its
+    /// sender or its target runs; the archive's own withdrawal removes it
+    /// once the archive is written, and a failed archive lets it go on.
+    #[must_use]
+    pub fn with_archiving(mut self, archiving: ArchivingList) -> Self {
+        self.archiving = Some(archiving);
         self
     }
 
@@ -1045,10 +1069,30 @@ impl SendDirectiveHandler {
         self.queue.checkpoint_log_after_removal()
     }
 
-    /// Tries again to remove the rows of typed entries whose removal failed;
-    /// every pass of the delivery thread calls it (0063/D3).
+    /// Tries again to remove the rows of typed entries whose removal failed,
+    /// and to withdraw the entries of archived agents that an archive could
+    /// not withdraw; every pass of the delivery thread calls it (0063/D3,
+    /// 0044/FR-002).
     pub fn retry_unremoved(&self) {
         self.queue.retry_unremoved();
+        self.retry_archive_withdrawal();
+    }
+
+    /// An agent restored since its archive keeps its entries.
+    fn retry_archive_withdrawal(&self) {
+        let pending = std::mem::take(
+            &mut *self
+                .unwithdrawn_archived
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        let still_archived: Vec<AgentId> = pending
+            .into_iter()
+            .filter(|agent_id| self.targets.is_archived(*agent_id))
+            .collect();
+        if !still_archived.is_empty() {
+            self.withdraw_for(&still_archived);
+        }
     }
 
     /// Withdraws the waiting entry `entry_id` of `version` for the person
@@ -1203,6 +1247,24 @@ impl SendDirectiveHandler {
     /// waiting for the wake (0055/D6).
     pub fn end_wake_wait(&self, target: AgentId, entry_id: EntryId) -> bool {
         self.queue.clear_awaiting_wake(target, entry_id)
+    }
+
+    /// Withdraws every waiting directive and report that waits for one of
+    /// the `agent_ids` of an archive or was sent by one, and records each
+    /// (0044/FR-002). When the store cannot remove them, `retry_unremoved`
+    /// tries again. The queue stays open.
+    pub fn withdraw_for(&self, agent_ids: &[AgentId]) {
+        let agents: HashSet<AgentId> = agent_ids.iter().copied().collect();
+        let Some(taken) = self.queue.take_involving(&agents) else {
+            self.unwithdrawn_archived
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend(agents);
+            return;
+        };
+        for directive in taken {
+            self.withdrawn(&directive, ARCHIVED_WITHDRAWAL);
+        }
     }
 
     /// Blocks until a directive waits or `timeout` passes, and says whether
@@ -1479,8 +1541,14 @@ impl SendDirectiveHandler {
     }
 
     /// Withdraws every entry of a target whose session is gone, or whose
-    /// agent no longer exists.
+    /// agent is archived or no longer exists.
     fn drain_gone(&self, target: AgentId) {
+        if self.targets.is_archived(target) {
+            for directive in self.queue.drain(target) {
+                self.withdrawn(&directive, ARCHIVED_WITHDRAWAL);
+            }
+            return;
+        }
         if self.targets.is_deleted(target) {
             for directive in self.queue.drain(target) {
                 self.withdrawn_kept(&directive, TARGET_DELETED);
@@ -1641,14 +1709,22 @@ impl SendDirectiveHandler {
     /// objective of a temp the person created is the person's own action,
     /// which no hold stops (0007/PB-1).
     fn recheck(&self, head: &WaitingDirective) -> Recheck {
+        if self.is_archiving(head) {
+            return Recheck::Unreadable;
+        }
         let Ok(snapshot) = self.store.snapshot() else {
             return Recheck::Unreadable;
         };
         self.recheck_against(head, &snapshot.rows)
     }
 
-    /// `recheck` against a tree that the caller read.
+    /// `recheck` against a tree that the caller read. An entry of an
+    /// archived agent is refused before any other rule, so one that the
+    /// archive's own withdrawal missed is never typed (0044/FR-002).
     fn recheck_against(&self, head: &WaitingDirective, rows: &[TreeRow]) -> Recheck {
+        if self.involves_archived(head) {
+            return Recheck::Refused(ARCHIVED_WITHDRAWAL.to_owned());
+        }
         if let Some(reason) = self
             .tree_refusal(head, rows)
             .or_else(|| self.owner_refusal(head))
@@ -1670,6 +1746,23 @@ impl SendDirectiveHandler {
                 Sender::Person => None,
             });
         hold_reason.map_or(Recheck::Allowed, Recheck::Refused)
+    }
+
+    /// True when the target of the entry or, for an agent's directive or
+    /// report, its sender is archived.
+    fn involves_archived(&self, head: &WaitingDirective) -> bool {
+        self.targets.is_archived(head.target)
+            || matches!(head.sender, Sender::Agent(sender) if self.targets.is_archived(sender))
+    }
+
+    /// True while an archive names the target of the directive or, for an
+    /// agent's directive or report, its sender.
+    fn is_archiving(&self, head: &WaitingDirective) -> bool {
+        let Some(archiving) = &self.archiving else {
+            return false;
+        };
+        archiving.contains(head.target)
+            || matches!(head.sender, Sender::Agent(sender) if archiving.contains(sender))
     }
 
     /// Why the schedule that made a waiting directive no longer allows it, or

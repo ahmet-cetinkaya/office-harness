@@ -326,7 +326,7 @@ test("0040 smoke: the row menu opens by Shift+F10, the Menu key, a secondary cli
   await page.keyboard.press("ContextMenu");
   await expect(
     menu(page, "Actions for agent Bo").getByRole("menuitem"),
-  ).toHaveText(["Open", "Start", "Rename", "Change lead", "Delete"]);
+  ).toHaveText(["Open", "Start", "Rename", "Change lead", "Archive"]);
   await page.keyboard.press("Escape");
   await expect(lead).toBeFocused();
 
@@ -634,7 +634,7 @@ test("0040/US3 scenario 7: Stop on a running agent with 2 agents below asks whet
   ).toBeVisible();
 });
 
-test("0040/FR-008: focus goes back to the row after the stop question, and to the next row of the tree after a delete", async ({
+test("0040/FR-008: focus goes back to the row after the stop question, and to the next row of the tree after an archive", async ({
   page,
 }) => {
   await openPlaces(page);
@@ -657,10 +657,10 @@ test("0040/FR-008: focus goes back to the row after the stop question, and to th
   expect(nextKey).toBeDefined();
 
   await page.keyboard.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
   await page
-    .getByRole("dialog", { name: "Delete Cy?" })
-    .getByRole("button", { name: "Delete agent" })
+    .getByRole("dialog", { name: "Archive Cy?" })
+    .getByRole("button", { name: "Archive", exact: true })
     .click();
 
   await expect(row(page, /^Cy,/)).toHaveCount(0);
@@ -885,7 +885,7 @@ test("0040/FR-006: after a refusal for a place changed in another window, a new 
   );
   await dialog.getByRole("radio", { name: "Team Web, parent Bo" }).check();
   await dialog.getByRole("button", { name: "Move" }).click();
-  await expect(dialog).toContainText("the agent is no longer at that place");
+  await expect(dialog).toContainText("The agent is no longer at that place");
 
   await dialog.getByRole("button", { name: "Move" }).click();
 

@@ -18,6 +18,7 @@ use crate::bridges::{
 
 use super::agent_requests::AgentGateway;
 use super::answer_requests::AnswerGateway;
+use super::archive_guard::ArchiveGuard;
 use super::board_requests::BoardGateway;
 use super::dispatcher::Dispatcher;
 use super::event_hub::EventHub;
@@ -62,6 +63,9 @@ pub struct ServerState {
     /// (FR-008): a request an agent sends names an agent in its own subtree,
     /// or it never reaches a use case.
     pub hierarchy_tree: Arc<TreeQuery>,
+    /// Tells the paths of an agent, a hook, and a terminal whether an agent
+    /// is archived (0044 D10, D11).
+    pub archive_guard: ArchiveGuard,
     /// Journals the refusals the agent-call gateway itself rejects; the use
     /// case journals the attempts it runs.
     pub directive_journal: Arc<DirectiveJournalBridge>,

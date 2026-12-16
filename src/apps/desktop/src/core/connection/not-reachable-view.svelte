@@ -29,7 +29,7 @@
   </div>
   {#if isStarting}
     <p role="status" class="text-sm text-mut">
-      Starting the server. This takes a few seconds.
+      Starting the server. A first start can take up to a minute.
     </p>
   {/if}
 </StatusPanel>

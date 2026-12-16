@@ -267,6 +267,8 @@ async fn an_office_hold_refuses_every_agent_kind_while_the_user_acts_and_types()
     let stopped = setup.ask("agent.stop", json!({"agent_id": extra})).await;
     assert_eq!(stopped["ok"], true, "{stopped}");
     setup.client.wait_for_status(&extra, "stopped").await;
+    let archived = setup.client.archive(&extra).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = setup.ask("agent.delete", json!({"agent_id": extra})).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
 }
@@ -507,6 +509,8 @@ async fn deleting_a_held_agent_leaves_no_hold() {
     // delete's.
     let mut watcher = setup.office.client().await;
 
+    let archived = setup.client.archive(&member).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = setup.ask("agent.delete", json!({"agent_id": member})).await;
     assert_eq!(deleted["ok"], true, "{deleted}");
 

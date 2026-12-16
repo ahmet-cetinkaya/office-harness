@@ -7,7 +7,9 @@ use agent_application::common::models::{
     SessionCommand, SessionPlan, SignIn, StatusCommand, TrackingRequest,
 };
 
-use super::codex_sessions::{AttributionTiming, CodexTracking, PendingStarts, sessions_folder};
+use super::codex_sessions::{
+    AttributionTiming, CodexLayout, PendingStarts, SessionFileTracking, sessions_folder,
+};
 use super::command_builder::{continue_command, new_session_command};
 
 /// `codex`: it does not take an id at the start, so the id is found by
@@ -60,7 +62,8 @@ impl CliAdapter for CodexAdapter {
 
     fn track_new_session(&self, request: &TrackingRequest<'_>) -> Option<Box<dyn SessionTracking>> {
         let folder = sessions_folder(request.environment)?;
-        Some(Box::new(CodexTracking::begin(
+        Some(Box::new(SessionFileTracking::begin(
+            &CodexLayout,
             folder,
             request.working_folder,
             self.timing,

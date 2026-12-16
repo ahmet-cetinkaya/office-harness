@@ -6,6 +6,8 @@ use kernel::AgentId;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ParentStanding {
     Missing,
+    /// The agent is archived (0044/FR-002).
+    Archived,
     NotTeamLead,
     TeamLead,
 }

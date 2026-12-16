@@ -285,6 +285,7 @@ pub fn start_with(
     let backup = build_backup_services(
         &connection,
         Arc::clone(&hierarchy.holds),
+        Arc::clone(&agent_bridge_store),
         Arc::clone(&template.templates),
         agent.record_action.clone(),
         &events,

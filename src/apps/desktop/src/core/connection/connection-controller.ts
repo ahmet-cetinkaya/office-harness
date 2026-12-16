@@ -2,6 +2,7 @@
 
 import {
   CORE_UNAVAILABLE,
+  CoreRequestError,
   NOT_CONNECTED,
   toCoreRequestError,
   type ConnectionState,
@@ -25,23 +26,39 @@ export interface ConnectionSnapshot {
 
 const IDLE: ActionProgress = { phase: "idle" };
 
+/** How long a restart waits for the old server to go away before it gives up. */
+const SERVER_STOP_WAIT_MS = 30_000;
+const SERVER_DID_NOT_STOP =
+  "The server did not stop. Stop the server program yourself, then reopen the app.";
+
 export function createConnectionController(
   client: CoreClient,
   onChange: (snapshot: ConnectionSnapshot) => void,
+  serverStopWaitMs: number = SERVER_STOP_WAIT_MS,
 ) {
   let snapshot: ConnectionSnapshot = {
     state: { status: "loading" },
     action: IDLE,
     coreError: null,
   };
+  /** Set while a restart waits for the old server to go away. */
+  let notifyServerGone: (() => void) | null = null;
 
   function update(changes: Partial<ConnectionSnapshot>): void {
     snapshot = { ...snapshot, ...changes };
     onChange(snapshot);
   }
 
-  /** An action's outcome belongs to the view it was started from. */
+  /**
+   * An action's outcome belongs to the view it was started from. A restart
+   * goes on in the next view, so its progress stays when the server is gone.
+   */
   function showState(state: ConnectionState): void {
+    if (state.status === "not_reachable" && notifyServerGone !== null) {
+      notifyServerGone();
+      update({ state });
+      return;
+    }
     update(
       state.status === snapshot.state.status
         ? { state }
@@ -66,6 +83,37 @@ export function createConnectionController(
     }
   }
 
+  /**
+   * Resolves once the server is not reachable. A new server cannot start while
+   * the old one still holds the office, so the restart waits for it.
+   */
+  function waitForServerToStop(): Promise<void> {
+    if (snapshot.state.status === "not_reachable") return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        notifyServerGone = null;
+        reject(new CoreRequestError("restart_timeout", SERVER_DID_NOT_STOP));
+      }, serverStopWaitMs);
+      notifyServerGone = () => {
+        clearTimeout(timer);
+        notifyServerGone = null;
+        resolve();
+      };
+    });
+  }
+
+  /**
+   * The server closes the connection as it restarts, so "not connected"
+   * after the request went out means that the restart began.
+   */
+  async function askServerToStop(): Promise<void> {
+    try {
+      await client.sendRequest(RESTART_SERVER_REQUEST);
+    } catch (rejection) {
+      if (toCoreRequestError(rejection).code !== NOT_CONNECTED) throw rejection;
+    }
+  }
+
   return {
     async start(): Promise<void> {
       try {
@@ -81,16 +129,15 @@ export function createConnectionController(
         (_code, message) => message,
       ),
 
-    /**
-     * The server closes the connection as it restarts, so "not connected"
-     * after the request went out means that the restart began.
-     */
+    /** A restart is a stop and then a start (0048). */
     restartServer: () =>
       runAction(
         async () => {
-          await client.sendRequest(RESTART_SERVER_REQUEST);
+          await askServerToStop();
+          await waitForServerToStop();
+          await client.startServer();
         },
-        (code, message) => (code === NOT_CONNECTED ? null : message),
+        (_code, message) => message,
       ),
 
     async retry(): Promise<void> {

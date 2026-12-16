@@ -16,7 +16,7 @@ use super::fake_cli::FakeClis;
 use super::running_office::{
     CrashImage, ServingOffice, serve_again_with, serve_office_with, stop_normally,
 };
-use super::wire_client::WireClient;
+use super::wire_client::{WireClient, archive_request};
 
 const QUIET_PERIOD_MS: u64 = 400;
 /// Generous, because a wait returns as soon as its condition holds: a cold
@@ -158,6 +158,40 @@ impl Client {
         self.answer_of(id).await
     }
 
+    /// Archives an agent as the person does: the first request names no set,
+    /// the stale answer carries the current one, and the second request
+    /// confirms it. Returns the answer of the archive, or the first answer
+    /// when it was not a stale one.
+    pub async fn archive(&mut self, agent_id: &str) -> Value {
+        let first = self.ask_archive(agent_id, &Value::Null).await;
+        match first["error"]["fields"].as_object() {
+            Some(current) if current.contains_key("agent_ids") => {
+                self.ask_archive(agent_id, &Value::Object(current.clone()))
+                    .await
+            }
+            _ => first,
+        }
+    }
+
+    /// Asks the question of an archive, then sends its confirm and returns
+    /// the id of that request without waiting for the answer, for a test that
+    /// stops the server in between.
+    pub async fn begin_archive(&mut self, agent_id: &str) -> u32 {
+        let question = self.ask_archive(agent_id, &Value::Null).await;
+        let current = question["error"]["fields"].clone();
+        assert!(
+            current.is_object(),
+            "the stale answer names the set: {question}"
+        );
+        self.send("agent.archive", archive_fields(agent_id, &current))
+            .await
+    }
+
+    async fn ask_archive(&mut self, agent_id: &str, current: &Value) -> Value {
+        self.ask("agent.archive", archive_fields(agent_id, current))
+            .await
+    }
+
     /// Sends a request without waiting for its answer.
     pub async fn send(&mut self, kind: &str, fields: Value) -> u32 {
         let id = self.next_id;
@@ -234,6 +268,26 @@ impl Client {
         answer["result"].as_array().expect("sessions").clone()
     }
 
+    /// Waits until the last session of the agent has ended: its exit has been
+    /// handled, so the hook secrets of the agent are gone by then.
+    pub async fn wait_for_session_end(&mut self, agent_id: &str) {
+        let deadline = Instant::now() + WAIT_LIMIT;
+        loop {
+            let sessions = self.sessions(agent_id).await;
+            if sessions
+                .first()
+                .is_some_and(|session| !session["ended_at"].is_null())
+            {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for the session end: {sessions:?}"
+            );
+            tokio::time::sleep(POLL).await;
+        }
+    }
+
     pub async fn status_of(&mut self, agent_id: &str) -> String {
         let listed = self.ask("agent.list", json!({})).await;
         listed["result"]
@@ -287,6 +341,13 @@ impl Client {
             tokio::time::sleep(POLL).await;
         }
     }
+}
+
+/// The fields of an `agent.archive` request for the set that `current` names.
+fn archive_fields(agent_id: &str, current: &Value) -> Value {
+    let mut fields = archive_request(agent_id, current);
+    fields.as_object_mut().expect("an object").remove("type");
+    fields
 }
 
 /// The additions that the first session of a test starts with.

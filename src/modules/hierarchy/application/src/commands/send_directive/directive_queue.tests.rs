@@ -1284,3 +1284,48 @@ fn a_closed_queue_takes_no_answer() {
 
     assert_eq!(queue.push_answer(answer("first")), AnswerPush::Closed);
 }
+
+#[test]
+fn taking_the_entries_of_agents_takes_those_sent_to_them_and_those_they_sent() {
+    let queue = new_queue();
+    let sent_to_set = waiting("to the set", at(Duration::ZERO));
+    let sent_by_set = WaitingDirective {
+        target: AgentId::from_u128(8),
+        sender: Sender::Agent(target()),
+        ..waiting("by the set", at(Duration::ZERO))
+    };
+    let unrelated = WaitingDirective {
+        target: AgentId::from_u128(8),
+        ..waiting("unrelated", at(Duration::ZERO))
+    };
+    queue.push(sent_to_set.clone());
+    queue.push(sent_by_set.clone());
+    queue.push(unrelated.clone());
+    let agents: HashSet<AgentId> = [target()].into();
+
+    let taken = queue.take_involving(&agents).expect("removed");
+
+    assert_eq!(taken.len(), 2);
+    assert!(taken.contains(&sent_to_set));
+    assert!(taken.contains(&sent_by_set));
+    assert_eq!(queue.waiting_count(AgentId::from_u128(8)), 1);
+    assert_eq!(queue.waiting_count(target()), 0);
+}
+
+#[test]
+fn a_failed_take_of_the_entries_of_agents_keeps_every_entry_and_alerts() {
+    let (queue, store, alerts) = queue_with_fakes();
+    queue.push(waiting("to the set", at(Duration::ZERO)));
+    store.fail_on("remove_all");
+    let agents: HashSet<AgentId> = [target()].into();
+
+    assert_eq!(queue.take_involving(&agents), None);
+
+    assert_eq!(queue.waiting_count(target()), 1);
+    assert_eq!(alerts.messages().len(), 1);
+    store.stop_failing("remove_all");
+    assert_eq!(
+        queue.take_involving(&agents).map(|taken| taken.len()),
+        Some(1)
+    );
+}

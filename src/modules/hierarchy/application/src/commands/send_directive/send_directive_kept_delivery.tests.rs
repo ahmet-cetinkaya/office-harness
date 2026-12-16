@@ -19,6 +19,7 @@ use hierarchy_domain::HoldScope;
 
 const KEPT_TOO_LONG_REASON: &str = "the target did not run again within 24 hours";
 const DELETED_REASON: &str = "the target was deleted";
+const ARCHIVED_REASON: &str = "the agent was archived";
 const ONE_SECOND: Duration = Duration::from_secs(1);
 const HOURS_24: Duration = Duration::from_hours(24);
 const MINUTE: Duration = Duration::from_mins(1);
@@ -286,6 +287,32 @@ fn a_missing_agent_drains_with_the_deleted_reason_recorded_once_per_entry() {
         [DELETED_REASON, DELETED_REASON]
     );
     assert_eq!(harness.failures(), Vec::<String>::new());
+}
+
+#[test]
+fn a_kept_entry_of_an_archived_target_is_withdrawn_so_a_restore_and_resume_never_type_it() {
+    let family = family();
+    let (harness, _outcomes) = with_outcomes(interrupted_harness(&family));
+    let scheduled = queue_scheduled(&harness, &family, false);
+    harness.handler.queue.drain(family.member);
+    keep(&harness, vec![scheduled], Duration::ZERO);
+    harness.set_readiness(Readiness::Gone);
+    // The archive's own withdrawal missed the entry.
+    mark_archived(&harness, family.member);
+
+    harness.handler.deliver_waiting();
+
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+    assert_eq!(withdrawn_reasons(&harness), [ARCHIVED_REASON]);
+    // Restored and resumed well within the 24 hours.
+    locked(&harness.targets.archived).clear();
+    set_keeps(&harness, Ok(false));
+    harness.set_readiness(Readiness::Ready);
+    harness.deliver_all();
+    assert!(
+        harness.writer.lines().is_empty(),
+        "nothing typed after the restore"
+    );
 }
 
 #[test]

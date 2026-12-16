@@ -217,7 +217,6 @@ fn write_in_transaction(
     let outcome = WriteOutcome {
         counts: plan.counts(),
         schedule_off_reasons: plan.schedule_off_reasons(),
-        archive_dropped_agents: plan.archive_dropped_agents().to_vec(),
         holds_in_force: true,
     };
     let import_entry = record_import(&transaction, plan, &outcome.counts, now_ms)?;

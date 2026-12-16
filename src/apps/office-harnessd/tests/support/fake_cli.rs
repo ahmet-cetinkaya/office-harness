@@ -10,9 +10,15 @@
 
 use std::fs;
 #[cfg(unix)]
+use std::io::ErrorKind;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::process::{Command, Stdio};
 use std::sync::Arc;
+#[cfg(unix)]
+use std::thread;
 use std::time::Duration;
 
 use agent_infrastructure::services::{AttributionTiming, Environment, LoginEnvironment};
@@ -27,6 +33,10 @@ use super::office_client::recording_body;
 const MARKER: &str = "__OFFICE_HARNESS_ENVIRONMENT__";
 #[cfg(unix)]
 const SHELL_TIMEOUT: Duration = Duration::from_secs(5);
+#[cfg(unix)]
+const START_TRIES: usize = 100;
+#[cfg(unix)]
+const START_PAUSE: Duration = Duration::from_millis(10);
 /// What a script needs for `sleep` and `cat`, since the login PATH of the
 /// stand-in holds only the tool folder.
 #[cfg(unix)]
@@ -187,14 +197,12 @@ impl FakeClis {
     pub fn add_with_status_answer(&self, name: &str, status: &str, body: &str) {
         let path = self.tool_folder.join(name);
         let version = &self.cli_version;
-        fs::write(
+        write_executable(
             &path,
-            format!(
+            &format!(
                 "#!/bin/sh\n{SCRIPT_PATH}\nif [ \"$1\" = '--version' ]; then echo '{version} (Claude Code)'; exit 0; fi\n{status}\n{body}\n"
             ),
-        )
-        .expect("write script");
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("make executable");
+        );
     }
 
     /// Adds the batch file `name.cmd` that runs `body` with `cmd.exe`. The
@@ -321,10 +329,36 @@ fn delete_files_named_with(folder: &Path, text: &str) {
     }
 }
 
+/// Writes `script`, makes it executable, and returns once the system agrees
+/// to start it. A test thread that forks while the script is open for writing
+/// keeps it open in the child until that child runs its own program, so the
+/// first start by the office can fail with "Text file busy". The probe asks
+/// for `--version`, which every script here either answers or ignores, and
+/// ends the script as soon as it has started.
 #[cfg(unix)]
 fn write_executable(path: &Path, script: &str) {
     fs::write(path, script).expect("write script");
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).expect("make executable");
+    for _ in 0..START_TRIES {
+        match Command::new(path)
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy => {
+                thread::sleep(START_PAUSE);
+            }
+            Err(_) => return,
+            Ok(mut child) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+        }
+    }
+    panic!("{} stays busy", path.display());
 }
 
 /// The adapter shape of a fake CLI that keeps sessions: the program's name

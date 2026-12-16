@@ -665,6 +665,8 @@ async fn each_action_adds_one_entry_for_the_user_and_agent_actions_returns_it() 
     assert_eq!(started["ok"], true, "{started}");
     let stopped = call(&mut client, 3, "agent.stop", json!({"agent_id": agent_id})).await;
     assert_eq!(stopped["ok"], true, "{stopped}");
+    let archived = client.archive_agent(&agent_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = call(
         &mut client,
         4,
@@ -686,7 +688,11 @@ async fn each_action_adds_one_entry_for_the_user_and_agent_actions_returns_it() 
         .iter()
         .map(|entry| entry["action"].as_str().expect("action"))
         .collect();
-    assert_eq!(names, ["create", "start", "stop", "delete"], "{actions}");
+    assert_eq!(
+        names,
+        ["create", "start", "stop", "archive", "delete"],
+        "{actions}"
+    );
     for entry in entries {
         assert_eq!(entry["actor"], "user");
         assert_eq!(entry["agent_id"], agent_id);
@@ -717,6 +723,8 @@ async fn deleting_an_agent_sends_agent_deleted_to_a_second_client() {
     let answer = call(&mut attached, 3, "terminal.attach", attach).await;
     assert_eq!(answer["ok"], true, "{answer}");
 
+    let archived = client.archive_agent(&agent_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let deleted = call(
         &mut client,
         4,
@@ -948,6 +956,8 @@ async fn a_delete_during_a_slow_start_waits_for_it_and_leaves_no_child_running()
     // The start is inside the login shell now.
     tokio::time::sleep(Duration::from_millis(300)).await;
 
+    let archived = second_client.archive_agent(&agent_id).await;
+    assert_eq!(archived["ok"], true, "{archived}");
     let delete_answer = call(
         &mut second_client,
         3,

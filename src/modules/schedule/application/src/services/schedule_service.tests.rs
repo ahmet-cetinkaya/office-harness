@@ -8,9 +8,9 @@ use schedule_domain::{
 
 use super::*;
 use crate::test_support::{
-    COMMAND_REFUSAL, Fixture, HOUR, NOW, REFUSED_COMMAND, agent_requester, daily_at_eight, fixture,
-    fixture_with_cap, fixture_with_caps, lead_agent, member, other_agent, other_team_lead, target,
-    team_lead,
+    COMMAND_REFUSAL, Fixture, HOUR, NOW, REFUSED_COMMAND, agent_requester, archived_agent,
+    archived_team_lead, daily_at_eight, fixture, fixture_with_cap, fixture_with_caps, lead_agent,
+    member, other_agent, other_team_lead, target, team_lead,
 };
 
 fn input(name: &str, repeat: Repeat, switched_on: bool) -> SaveInput {
@@ -1379,6 +1379,95 @@ fn an_agent_edit_that_changes_no_field_keeps_nothing() {
 
     assert_eq!(same, made);
     assert_eq!(fixture.service.changes(made.id).expect("changes").len(), 1);
+}
+
+#[test]
+fn a_save_that_names_an_archived_target_is_refused_with_the_archived_rule() {
+    let fixture = fixture();
+    let mut archived = input("Report", every(1), true);
+    archived.target = Target::Agent(archived_agent());
+
+    assert_eq!(
+        named(fixture.service.save(&Actor::Person, None, archived)),
+        [("target", Rule::TargetArchived)]
+    );
+    assert_eq!(fixture.service.list().expect("list"), []);
+}
+
+#[test]
+fn a_save_that_names_an_archived_parent_is_refused_with_the_archived_rule() {
+    let fixture = fixture();
+    let template = TempTemplate {
+        parent: archived_team_lead(),
+        ..template()
+    };
+
+    assert_eq!(
+        named(
+            fixture
+                .service
+                .save(&Actor::Person, None, temp_input("Report", template))
+        ),
+        [("temp_parent", Rule::ParentArchived)]
+    );
+}
+
+#[test]
+fn a_switch_on_is_refused_while_the_target_is_archived() {
+    let fixture = fixture();
+    let saved = made_by_person(&fixture, "Report", true);
+    let archived_target = Schedule {
+        target: Target::Agent(archived_agent()),
+        switched_on: false,
+        off_reason: Some(OffReason::AgentArchived),
+        ..saved
+    };
+    fixture
+        .store
+        .save(&archived_target, schedule_domain::ScheduleCap::default())
+        .expect("stored");
+
+    assert_eq!(
+        fixture
+            .service
+            .switch(&Actor::Person, None, archived_target.id, true)
+            .map(|switched| switched.schedule),
+        Err(ScheduleApplicationError::SwitchRefused(
+            SwitchRefusal::AgentArchived
+        ))
+    );
+}
+
+#[test]
+fn a_switch_on_is_refused_while_the_parent_of_a_new_temp_is_archived() {
+    let fixture = fixture();
+    let saved = fixture
+        .service
+        .save(&Actor::Person, None, temp_input("Report", template()))
+        .expect("saved");
+    let archived_parent = Schedule {
+        target: Target::NewTemp(TempTemplate {
+            parent: archived_team_lead(),
+            ..template()
+        }),
+        switched_on: false,
+        off_reason: Some(OffReason::AgentArchived),
+        ..saved
+    };
+    fixture
+        .store
+        .save(&archived_parent, schedule_domain::ScheduleCap::default())
+        .expect("stored");
+
+    assert_eq!(
+        fixture
+            .service
+            .switch(&Actor::Person, None, archived_parent.id, true)
+            .map(|switched| switched.schedule),
+        Err(ScheduleApplicationError::SwitchRefused(
+            SwitchRefusal::AgentArchived
+        ))
+    );
 }
 
 #[test]

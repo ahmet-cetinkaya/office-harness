@@ -290,6 +290,50 @@ fn a_server_stop_keeps_a_waiting_task_directive_and_its_delivery_open() {
     assert_eq!(harness.handler.waiting_count(family.member), 1);
 }
 
+const ARCHIVE_REASON: &str = "the agent was archived";
+
+#[test]
+fn an_archive_of_the_target_withdraws_a_waiting_task_directive_and_ends_its_delivery() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+    harness.set_readiness(Readiness::Busy);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    harness.handler.withdraw_for(&[family.member]);
+
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert!(locked(&registry.submitted).is_empty());
+    assert_eq!(harness.failures(), withdrawn_failures(ARCHIVE_REASON));
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn an_archive_of_the_sender_withdraws_a_waiting_task_directive_and_ends_its_delivery() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+    harness.set_readiness(Readiness::Busy);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    harness.handler.withdraw_for(&[family.lead]);
+
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert_eq!(harness.failures(), withdrawn_failures(ARCHIVE_REASON));
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn an_archive_of_an_unrelated_agent_leaves_a_waiting_task_directive_and_its_delivery() {
+    let family = family();
+    let (harness, registry) = with_registry(ready_harness(&family));
+    harness.set_readiness(Readiness::Busy);
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+
+    harness.handler.withdraw_for(&[family.other_lead]);
+
+    assert!(locked(&registry.withdrawn).is_empty());
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+}
+
 #[test]
 fn a_typed_task_directive_ends_its_delivery_submitted() {
     let family = family();
@@ -564,6 +608,25 @@ fn an_open_task_directive_withdrawn_while_its_target_is_gone_drops_its_waits() {
     round(&harness);
 
     assert_eq!(opener.abandoned(), [session]);
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
+fn an_archive_of_the_target_drops_the_session_that_an_open_task_directive_holds() {
+    let family = family();
+    let session = opened_session(&family, "");
+    let (harness, registry, opener) = with_opener(
+        ready_harness(&family),
+        vec![Opening::Opened(session.clone())],
+    );
+    send_task(&harness, &family, &named("fix login")).expect("queued");
+    round(&harness);
+
+    harness.handler.withdraw_for(&[family.member]);
+
+    assert_eq!(opener.abandoned(), [session]);
+    assert_eq!(*locked(&registry.withdrawn), ["delivery-1"]);
+    assert_eq!(harness.failures(), withdrawn_failures(ARCHIVE_REASON));
     assert_eq!(harness.handler.waiting_count(family.member), 0);
 }
 

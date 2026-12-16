@@ -278,6 +278,23 @@ test("the search filters desks, keeps focus in the field, and says when nothing 
   await expect(
     page.getByRole("button", { name: "Next waiting" }),
   ).toBeFocused();
+  // The floors above Bo's, which the search left without desks, each offer
+  // New agent before the desk.
+  const floorsAbove = await desks(page)
+    .filter({ hasText: "Bo" })
+    .evaluate((desk) =>
+      [
+        ...(desk
+          .closest("[data-isometric-building]")
+          ?.querySelectorAll("[data-floor]") ?? []),
+      ].indexOf(desk.closest("[data-floor]")!),
+    );
+  for (let floor = 0; floor < floorsAbove; floor += 1) {
+    await page.keyboard.press("Tab");
+    await expect(
+      scene(page).getByRole("button", { name: "New agent" }).nth(floor),
+    ).toBeFocused();
+  }
   await page.keyboard.press("Tab");
   await expect(desks(page).filter({ hasText: "Bo" })).toBeFocused();
 
@@ -391,8 +408,8 @@ test("the scene exposes no create, start, stop, or delete control (PB-1)", async
 }) => {
   await openScene(page);
 
+  // New agent is no longer among them: every floor offers it.
   for (const label of [
-    "New agent",
     "New project",
     "Start agent",
     "Stop agent",
