@@ -80,7 +80,7 @@ test("the setting is on by default, and turning it off by keyboard stores off", 
   await toggle.focus();
   await expect(toggle).toBeChecked();
   await expect(section).toContainText(
-    "On: claude and pi sessions report their status.",
+    "On: claude, codex, and pi sessions report their status.",
   );
   await expect(section).toContainText(
     "The change applies from the next session start of each agent.",
@@ -307,3 +307,42 @@ test("0053: the session list says a pi session cannot be continued and offers no
   ).toHaveCount(0);
   await expectNoSeriousViolations(page);
 });
+
+const CODEX_ESTIMATED: { name: string; reason: string }[] = [
+  {
+    name: "a version below the minimum",
+    reason:
+      "codex 0.165.0 is older than 0.166.0, so it runs without status hooks",
+  },
+  {
+    name: "a command with its own hook options",
+    reason: "the command sets its own codex hook options",
+  },
+  { name: "work without a report", reason: "work without a report" },
+];
+
+test("the details show an exact codex status source", async ({ page }) => {
+  await openOffice(page, { agents: [{ ...agent(EXACT), command: "codex" }] });
+  await openDetails(page, "Ada, working");
+  await expect(
+    page
+      .getByText("Status source", { exact: true })
+      .locator("xpath=following-sibling::dd[1]"),
+  ).toHaveText("exact");
+  await expectNoSeriousViolations(page);
+});
+
+for (const { name, reason } of CODEX_ESTIMATED) {
+  test(`the details show a codex status estimated for ${name}`, async ({
+    page,
+  }) => {
+    const hook: AgentHook = { ...EXACT, source: "estimated", reason };
+    await openOffice(page, { agents: [{ ...agent(hook), command: "codex" }] });
+    await openDetails(page, "Ada, working");
+    const source = page.getByText("Status source", { exact: true });
+    await expect(source.locator("xpath=following-sibling::dd[1]")).toHaveText(
+      `estimated (${reason})`,
+    );
+    await expectNoSeriousViolations(page);
+  });
+}
