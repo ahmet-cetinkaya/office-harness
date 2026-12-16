@@ -13,6 +13,9 @@ use crate::common::interfaces::{CliAdapter, CliAdapters, ProjectStore};
 use crate::common::lookup::start_folder;
 use crate::common::models::SessionView;
 
+const NO_CONTINUE_SUPPORT_REASON: &str =
+    "the agent's command does not support continuing a session";
+const STILL_RUNNING_REASON: &str = "the session is still running";
 const OTHER_ORIGIN_REASON: &str = "Started with another command or folder; it cannot be continued.";
 
 /// The program and the effective folder that an agent starts a session under
@@ -83,11 +86,36 @@ pub fn continuation_of<'a>(
     origin: &SessionOrigin,
 ) -> Result<&'a str, String> {
     if !adapter.supports_continue() {
-        return Err("the agent's command does not support continuing a session".to_owned());
+        return Err(NO_CONTINUE_SUPPORT_REASON.to_owned());
     }
     if session.is_running() {
-        return Err("the session is still running".to_owned());
+        return Err(STILL_RUNNING_REASON.to_owned());
     }
+    continuation_after_end(session, origin)
+}
+
+/// Like [`continuation_of`] for an agent that is going to sleep (0059/FR-001):
+/// its session is still running while the sleep ends it, so that clause is
+/// skipped and the others stay.
+///
+/// # Errors
+/// The reason, as text to show.
+pub fn continuation_of_going_to_sleep<'a>(
+    session: &'a Session,
+    adapter: &dyn CliAdapter,
+    origin: &SessionOrigin,
+) -> Result<&'a str, String> {
+    if !adapter.supports_continue() {
+        return Err(NO_CONTINUE_SUPPORT_REASON.to_owned());
+    }
+    continuation_after_end(session, origin)
+}
+
+/// The clauses of a continuation that hold whether or not the session still runs.
+fn continuation_after_end<'a>(
+    session: &'a Session,
+    origin: &SessionOrigin,
+) -> Result<&'a str, String> {
     if !session.has_started() {
         return Err("the session never started".to_owned());
     }
@@ -106,7 +134,7 @@ pub fn continuation_of<'a>(
 #[must_use]
 pub fn fresh_session_view(session: Session) -> SessionView {
     let reason = if session.is_running() {
-        "the session is still running"
+        STILL_RUNNING_REASON
     } else {
         "the session never started"
     };

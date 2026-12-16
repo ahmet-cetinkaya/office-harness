@@ -2,4 +2,4 @@
 
 mod resume_agent_handler;
 
-pub use resume_agent_handler::{ResumeAgentHandler, ResumeOutcome};
+pub use resume_agent_handler::{ResumeAgentHandler, ResumeOutcome, refusal_reason};

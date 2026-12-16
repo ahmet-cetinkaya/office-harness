@@ -8,7 +8,7 @@ use agent_domain::value_objects::{ExitResult, SessionId};
 use kernel::AgentId;
 
 use crate::common::action_journal::ActionJournal;
-use crate::common::continuation::{adapter_of, continuation_of};
+use crate::common::continuation::{adapter_of, continuation_of, continuation_of_going_to_sleep};
 use crate::common::errors::ApplicationError;
 use crate::common::interfaces::{AgentStore, CliAdapters, SessionStore};
 use crate::common::lookup::{refuse_archived, require_agent};
@@ -16,6 +16,7 @@ use crate::common::models::AgentAction;
 use crate::common::session_launcher::{LaunchKind, SessionLauncher, StartOutcome};
 
 const NO_EARLIER_SESSION: &str = "the agent has no earlier session";
+const NOT_CONTINUED_SEPARATOR: &str = "; not continued: ";
 const NEW_SESSION_PREFIX: &str = "new session: ";
 const MILLIS_PER_SECOND: i64 = 1000;
 
@@ -109,23 +110,92 @@ impl ResumeAgentHandler {
         self.continue_or_start_new(&agent, Flow::Wake)
     }
 
+    /// Continues the last session of an asleep agent, or refuses (0059/FR-001).
+    /// It never starts a new session. The wake's one record entry keeps
+    /// `detail`, and a refusal adds why nothing continued.
+    ///
+    /// # Errors
+    /// `NotFound` for an unknown agent, `Archived` for an archived one, `Conflict` when the agent is no longer
+    /// asleep or its last session cannot be continued any more, and the errors of a start.
+    pub fn wake_continue_only(
+        &self,
+        agent_id: AgentId,
+        detail: &str,
+    ) -> Result<ResumeOutcome, ApplicationError> {
+        let agent = require_agent(&*self.agents, agent_id)?;
+        refuse_archived(&agent)?;
+        if agent.status != AgentStatus::Asleep {
+            return Err(ApplicationError::Conflict(
+                "the agent is no longer asleep".to_owned(),
+            ));
+        }
+        match self.last_continuation(&agent, false)? {
+            Ok((from, cli_session_id)) => {
+                let kind = LaunchKind::Continue {
+                    from: &from,
+                    cli_session_id: &cli_session_id,
+                };
+                let start =
+                    self.launch_and_record(agent_id, &kind, AgentAction::Wake, Some(detail))?;
+                Ok(ResumeOutcome {
+                    start,
+                    continued: true,
+                    reason: None,
+                })
+            }
+            Err(reason) => {
+                let refused = format!("{detail}{NOT_CONTINUED_SEPARATOR}{reason}");
+                self.journal
+                    .record_detailed(agent_id, AgentAction::Wake, None, Some(&refused))?;
+                Err(ApplicationError::Conflict(reason))
+            }
+        }
+    }
+
+    /// Whether the agent's last session can be continued, for the check at
+    /// sending (0059/FR-001). `going_to_sleep` skips the "still running"
+    /// clause, because the sleep ends that session.
+    ///
+    /// # Errors
+    /// The reason why not, as text to show.
+    pub fn can_continue_last(&self, agent_id: AgentId, going_to_sleep: bool) -> Result<(), String> {
+        let agent = require_agent(&*self.agents, agent_id).map_err(|error| error.to_string())?;
+        self.last_continuation(&agent, going_to_sleep)
+            .map_err(|error| error.to_string())?
+            .map(|_| ())
+    }
+
+    /// The last session and the CLI's id of it when it can be continued, or
+    /// the reason why not. The outer error is a failed lookup.
+    fn last_continuation(
+        &self,
+        agent: &Agent,
+        going_to_sleep: bool,
+    ) -> Result<Result<(Session, String), String>, ApplicationError> {
+        let last = self.sessions.latest_for_agent(agent.id)?;
+        let adapter = adapter_of(&*self.adapters, &agent.command)?;
+        let origin = self.launcher.origin_of(agent)?;
+        let Some(last) = last else {
+            return Ok(Err(NO_EARLIER_SESSION.to_owned()));
+        };
+        let continuation = if going_to_sleep {
+            continuation_of_going_to_sleep(&last, &*adapter, &origin)
+        } else {
+            continuation_of(&last, &*adapter, &origin)
+        };
+        Ok(continuation.map(str::to_owned).map(|id| (last, id)))
+    }
+
     fn continue_or_start_new(
         &self,
         agent: &Agent,
         flow: Flow,
     ) -> Result<ResumeOutcome, ApplicationError> {
-        let last = self.sessions.latest_for_agent(agent.id)?;
-        let adapter = adapter_of(&*self.adapters, &agent.command)?;
-        let origin = self.launcher.origin_of(agent)?;
-        let continuation = match &last {
-            Some(session) => continuation_of(session, &*adapter, &origin).map(|id| (session, id)),
-            None => Err(NO_EARLIER_SESSION.to_owned()),
-        };
-        match continuation {
+        match self.last_continuation(agent, false)? {
             Ok((from, cli_session_id)) => {
                 let kind = LaunchKind::Continue {
-                    from,
-                    cli_session_id,
+                    from: &from,
+                    cli_session_id: &cli_session_id,
                 };
                 let start = self.launch_and_record(agent.id, &kind, flow.action_of(true), None)?;
                 Ok(ResumeOutcome {
@@ -204,9 +274,11 @@ impl ResumeAgentHandler {
     }
 }
 
-/// Why a new session replaces a refused continue, built from the refused
+/// Why a new session replaces a refused continue (and why a wake on directive
+/// is not continued), built from the refused
 /// session only. `None` when the session has not ended.
-fn refusal_reason(session: &Session) -> Option<String> {
+#[must_use]
+pub fn refusal_reason(session: &Session) -> Option<String> {
     let ended_at = session.ended_at?;
     let result = session.exit_result.as_ref()?;
     if let ExitResult::SpawnError(text) = result {

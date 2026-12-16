@@ -417,3 +417,223 @@ fn an_archived_agent_is_neither_resumed_nor_woken_nor_given_the_fall_back() {
     }
     assert_eq!(office.terminals.started().len(), 1, "only the first start");
 }
+
+const WAKE_DETAIL: &str = "a directive from the sender";
+const NO_CONTINUE_REASON: &str = "the agent's command does not support continuing a session";
+
+fn wake_entries(office: &Office) -> Vec<crate::common::models::AgentActionEntry> {
+    office
+        .recorder
+        .entries()
+        .into_iter()
+        .filter(|entry| entry.action == AgentAction::Wake)
+        .collect()
+}
+
+#[test]
+fn a_continue_only_wake_continues_the_last_session_and_records_one_wake_with_the_detail() {
+    let office = Office::new();
+    let (agent, first) = agent_after(&office, "claude", &ExitResult::Signal, AgentStatus::Asleep);
+
+    let outcome = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL)
+        .expect("wake");
+
+    assert!(outcome.continued);
+    assert_eq!(outcome.start.session.continued_from, Some(first.id));
+    let wakes = wake_entries(&office);
+    assert_eq!(wakes.len(), 1);
+    assert_eq!(wakes[0].detail.as_deref(), Some(WAKE_DETAIL));
+}
+
+#[test]
+fn a_continue_only_wake_without_a_continuation_is_a_conflict_that_starts_nothing_and_records_the_reason()
+ {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "generic", &ExitResult::Signal, AgentStatus::Asleep);
+
+    let error = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL)
+        .expect_err("conflict");
+
+    assert_eq!(
+        error,
+        ApplicationError::Conflict(NO_CONTINUE_REASON.to_owned())
+    );
+    assert_eq!(office.terminals.started().len(), 1, "only the first start");
+    let wakes = wake_entries(&office);
+    assert_eq!(wakes.len(), 1);
+    assert_eq!(
+        wakes[0].detail.as_deref(),
+        Some(format!("{WAKE_DETAIL}; not continued: {NO_CONTINUE_REASON}").as_str())
+    );
+}
+
+#[test]
+fn a_continue_only_wake_of_an_agent_without_a_session_never_starts_a_new_one() {
+    let office = Office::new();
+    let folder = TempDir::new().expect("folder");
+    let agent = office.add_agent("Ana", "claude", folder.path(), AgentStatus::Asleep);
+
+    let error = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL)
+        .expect_err("conflict");
+
+    assert_eq!(
+        error,
+        ApplicationError::Conflict(NO_EARLIER_SESSION.to_owned())
+    );
+    assert_eq!(office.terminals.started().len(), 0);
+}
+
+#[test]
+fn a_continue_only_wake_that_fails_to_start_records_exactly_one_entry() {
+    let office = Office::new();
+    let (agent, _) = agent_after(
+        &office,
+        "nonesuch",
+        &ExitResult::Signal,
+        AgentStatus::Asleep,
+    );
+    office.terminals.make_unstartable("nonesuch");
+
+    let outcome = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL)
+        .expect("wake");
+
+    assert!(outcome.start.failure.is_some());
+    let wakes = wake_entries(&office);
+    assert_eq!(wakes.len(), 1);
+    assert_eq!(wakes[0].failure, outcome.start.failure);
+}
+
+#[test]
+fn a_continue_only_wake_keeps_the_archived_and_not_asleep_refusals() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "claude", &ExitResult::Code(0), AgentStatus::Exited);
+
+    let not_asleep = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL);
+    office.agents.archive(agent.id);
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Asleep)
+        .expect("status");
+    let archived = office
+        .resume_agent()
+        .wake_continue_only(agent.id, WAKE_DETAIL);
+
+    assert_eq!(
+        not_asleep,
+        Err(ApplicationError::Conflict(
+            "the agent is no longer asleep".to_owned()
+        ))
+    );
+    assert!(matches!(archived, Err(ApplicationError::Archived(_))));
+    assert_eq!(wake_entries(&office).len(), 0);
+}
+
+#[test]
+fn the_check_passes_for_a_continuable_session() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "claude", &ExitResult::Signal, AgentStatus::Asleep);
+
+    assert_eq!(
+        office.resume_agent().can_continue_last(agent.id, false),
+        Ok(())
+    );
+}
+
+#[test]
+fn the_check_names_a_cli_without_continue_support() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "generic", &ExitResult::Signal, AgentStatus::Asleep);
+
+    assert_eq!(
+        office.resume_agent().can_continue_last(agent.id, false),
+        Err(NO_CONTINUE_REASON.to_owned())
+    );
+}
+
+#[test]
+fn the_check_names_a_session_that_never_started() {
+    let office = Office::new();
+    let (agent, _) = agent_after(
+        &office,
+        "claude",
+        &ExitResult::SpawnError("no such program".to_owned()),
+        AgentStatus::Asleep,
+    );
+
+    assert_eq!(
+        office.resume_agent().can_continue_last(agent.id, false),
+        Err("the session never started".to_owned())
+    );
+}
+
+#[test]
+fn the_check_names_another_origin() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "claude", &ExitResult::Signal, AgentStatus::Stopped);
+    change_command(&office, &agent, "tracked");
+    office
+        .agents
+        .update_status(agent.id, AgentStatus::Asleep)
+        .expect("status");
+
+    assert_eq!(
+        office.resume_agent().can_continue_last(agent.id, false),
+        Err(OTHER_ORIGIN_REASON.to_owned())
+    );
+}
+
+#[test]
+fn the_check_names_a_session_without_the_cli_session_id() {
+    let office = Office::new();
+    let (agent, _) = agent_after(
+        &office,
+        "untracked",
+        &ExitResult::Signal,
+        AgentStatus::Asleep,
+    );
+
+    let reason = office
+        .resume_agent()
+        .can_continue_last(agent.id, false)
+        .expect_err("no id");
+
+    assert!(reason.contains("could not tell which of the CLI's sessions"));
+}
+
+#[test]
+fn a_running_session_with_an_id_passes_only_for_an_agent_going_to_sleep() {
+    let office = Office::new();
+    let folder = TempDir::new().expect("folder");
+    let agent = office.add_agent("Ana", "claude", folder.path(), AgentStatus::Stopped);
+    office.start_agent().handle(agent.id).expect("start");
+
+    assert_eq!(
+        office.resume_agent().can_continue_last(agent.id, false),
+        Err("the session is still running".to_owned())
+    );
+    assert_eq!(
+        office.resume_agent().can_continue_last(agent.id, true),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_cli_without_continue_support_is_refused_even_for_an_agent_going_to_sleep() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "generic", &ExitResult::Signal, AgentStatus::Asleep);
+
+    assert_eq!(
+        office.resume_agent().can_continue_last(agent.id, true),
+        Err(NO_CONTINUE_REASON.to_owned())
+    );
+}
