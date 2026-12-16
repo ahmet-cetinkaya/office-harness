@@ -217,3 +217,13 @@ fn a_conversation_from_before_the_submit_is_forgotten() {
 
     assert_eq!(tracking.resolve(), TrackedSession::Found(id(2)));
 }
+
+#[test]
+fn only_a_busy_or_locked_index_is_transient() {
+    let failure = |code| rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None);
+
+    assert!(is_transient(&failure(rusqlite::ffi::SQLITE_BUSY)));
+    assert!(is_transient(&failure(rusqlite::ffi::SQLITE_LOCKED)));
+    assert!(!is_transient(&failure(rusqlite::ffi::SQLITE_CANTOPEN)));
+    assert!(!is_transient(&rusqlite::Error::QueryReturnedNoRows));
+}

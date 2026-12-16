@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Once;
 use std::time::Duration;
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension};
+use rusqlite::{Connection, ErrorCode, OpenFlags, OptionalExtension};
 use serde_json::Value;
 
 use super::codex_sessions::{SessionFile, SessionLayout, SessionMeta, is_uuid};
@@ -100,14 +100,27 @@ impl SessionLayout for AgyLayout {
 /// An index that cannot be read, such as a write-ahead-log index whose `-shm`
 /// file cannot be opened read only, ends every read as no id. That stays the
 /// result (it is safe), but the cause is printed once for the process, so the
-/// missing id can be diagnosed without a line for each poll.
+/// missing id can be diagnosed without a line for each poll. A busy or locked
+/// index is only the CLI writing, so it never uses up that one report.
 #[allow(
     clippy::print_stderr,
     reason = "the server has no logging crate; its errors go to the error stream"
 )]
 fn report_unreadable_index_once(error: &rusqlite::Error) {
     static REPORTED: Once = Once::new();
+    if is_transient(error) {
+        return;
+    }
     REPORTED.call_once(|| eprintln!("agy: the conversation index cannot be read: {error}"));
+}
+
+/// A read that failed only because the CLI held the index at that moment.
+fn is_transient(error: &rusqlite::Error) -> bool {
+    matches!(
+        error,
+        rusqlite::Error::SqliteFailure(failure, _)
+            if matches!(failure.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+    )
 }
 
 /// The `workspace_uris` of the conversation's row, or `None` before the CLI
