@@ -36,6 +36,10 @@ function fakeClient(handler: Handler) {
     retryConnection: async () => {},
     exportTemplatesFile: async () => "cancelled",
     importTemplatesFile: async () => null,
+    exportOfficeFile: async () => "cancelled",
+    importOfficeFile: async () => null,
+    previewOfficeImport: async () => ({ import_id: "", preview: {} }),
+    confirmOfficeImport: async () => ({}),
   };
   const kinds = () => requests.map((request) => request.kind);
   return {

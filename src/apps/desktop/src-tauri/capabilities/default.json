@@ -23,6 +23,10 @@
     "core:app:allow-version",
     "allow-open-in-editor",
     "allow-pick-folder",
+    "allow-export-office-file",
+    "allow-import-office-file",
+    "allow-preview-office-import",
+    "allow-confirm-office-import",
     "notification:default",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text"

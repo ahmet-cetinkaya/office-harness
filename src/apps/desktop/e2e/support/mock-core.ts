@@ -5077,6 +5077,14 @@ export async function installMockCore(
               throw mock.templateFiles.importFailure;
             }
             return mock.templateFiles?.importText ?? null;
+          case "export_office_file":
+            return "saved";
+          case "import_office_file":
+            return "upload-1";
+          case "preview_office_import":
+            return { import_id: "import-1", preview: {} };
+          case "confirm_office_import":
+            return { counts: {} };
           case "open_in_editor": {
             // As the core: the program comes from the office setting (0043).
             const program = office.settings.code_editor ?? "";

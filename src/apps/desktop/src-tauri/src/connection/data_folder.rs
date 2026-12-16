@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
 use thiserror::Error;
@@ -45,6 +45,10 @@ impl DataFolder {
                 path: directories.data_local_dir().to_path_buf(),
             })
             .ok_or(DataFolderError::NoHomeFolder)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     pub fn read_server_file(&self) -> Result<ServerFile, ReadError> {

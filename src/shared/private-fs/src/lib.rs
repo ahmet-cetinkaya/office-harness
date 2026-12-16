@@ -40,6 +40,18 @@ pub fn open_private_file(path: &Path, options: &mut OpenOptions) -> io::Result<F
     Ok(file)
 }
 
+/// Creates the file, which must not exist yet, as owner-only before its first
+/// byte, so no reader can open it while it is wider. A final symlink at
+/// `path` counts as existing and is refused. A file system that cannot keep
+/// the file owner-only gives an error and leaves no file.
+///
+/// # Errors
+/// Returns the I/O error of the creation (`AlreadyExists` when the path is
+/// taken), or an error when the file cannot be made owner-only.
+pub fn create_new_private_file(path: &Path) -> io::Result<File> {
+    platform::create_new_private_file(path)
+}
+
 /// Replaces the file with `contents` in one step: the bytes go to an
 /// owner-only sibling file that then takes the place of `path`, so a reader
 /// sees the old file or the new one, never a partial one.
@@ -58,8 +70,11 @@ pub fn replace_private_file(path: &Path, contents: &[u8]) -> io::Result<()> {
 
 /// Writes the folder entry of the rename to disk, so that after a crash the
 /// new file cannot roll back to the old one.
+///
+/// # Errors
+/// Returns the I/O error of opening or syncing the folder.
 #[cfg(unix)]
-fn sync_parent_folder(path: &Path) -> io::Result<()> {
+pub fn sync_parent_folder(path: &Path) -> io::Result<()> {
     let parent = path
         .parent()
         .filter(|folder| !folder.as_os_str().is_empty())
@@ -69,9 +84,12 @@ fn sync_parent_folder(path: &Path) -> io::Result<()> {
 
 /// Windows has no folder sync; `MoveFileExW` with write-through is not used
 /// because `fs::rename` does not offer it.
+///
+/// # Errors
+/// Never fails.
 #[cfg(not(unix))]
 #[allow(clippy::unnecessary_wraps)]
-fn sync_parent_folder(_path: &Path) -> io::Result<()> {
+pub fn sync_parent_folder(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 

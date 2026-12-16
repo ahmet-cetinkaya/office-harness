@@ -150,3 +150,29 @@ async fn a_start_ends_when_the_server_process_has_failed() {
         assert!(started_at.elapsed() < Duration::from_secs(10));
     }
 }
+
+#[test]
+fn the_webview_cannot_send_a_kind_that_carries_the_office_file_text() {
+    for kind in [
+        "office.export.chunk",
+        "office.import.chunk",
+        "office.import.preview_page",
+        "office.import.result_page",
+    ] {
+        let refused = refuse_core_only_kind(kind).expect_err("refused");
+        assert_eq!(refused.code, CORE_ONLY_REQUEST);
+    }
+}
+
+#[test]
+fn the_webview_still_sends_the_office_kinds_that_carry_no_file_text() {
+    for kind in [
+        "office.export.prepare",
+        "office.export.done",
+        "office.export.cancel",
+        "office.import.cancel",
+        "agent.list",
+    ] {
+        assert!(refuse_core_only_kind(kind).is_ok(), "{kind}");
+    }
+}

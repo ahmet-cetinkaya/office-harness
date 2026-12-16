@@ -29,6 +29,10 @@ function fakeClient(handler: Handler) {
     retryConnection: async () => {},
     exportTemplatesFile: async () => "cancelled",
     importTemplatesFile: async () => null,
+    exportOfficeFile: async () => "cancelled",
+    importOfficeFile: async () => null,
+    previewOfficeImport: async () => ({ import_id: "", preview: {} }),
+    confirmOfficeImport: async () => ({}),
   };
   return { client, requests, push: (event: ServerEvent) => onEvent(event) };
 }

@@ -58,6 +58,10 @@ function fakeClient(
     retryConnection: async () => {},
     exportTemplatesFile: async () => "cancelled",
     importTemplatesFile: async () => null,
+    exportOfficeFile: async () => "cancelled",
+    importOfficeFile: async () => null,
+    previewOfficeImport: async () => ({ import_id: "", preview: {} }),
+    confirmOfficeImport: async () => ({}),
     sentFields: (kind) => sent.get(kind),
     sendEvent: (event) => listeners.forEach((listener) => listener(event)),
     holdNextTreeRead: () => {
