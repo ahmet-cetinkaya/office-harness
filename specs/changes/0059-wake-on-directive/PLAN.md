@@ -1,9 +1,9 @@
 ---
-status: draft
+status: in_progress
 spec: specs/changes/0059-wake-on-directive/SPEC.md
 commits: per-task
-approved_by:
-approved_at:
+approved_by: ahmet-cetinkaya
+approved_at: 2026-12-16
 ---
 
 # Plan: Wake an asleep agent on a directive or a report (0059)
@@ -69,6 +69,25 @@ D1 re-reads each row against the merged code before T1; a row that no longer hol
 | 0055 D7, D8, data-model | `awaiting_wake` (memory only), the `Gone` drain exemption for it, `answer.waits_for_wake`, and `answer.wake_result` (`checking`, `continued`, `new_session`, `held`) exist and are rewritten by T5 and T8 as D9 lists | D9, T5, T8 |
 | 0052 `3665413` | only a run that started a new session holds a task; a continued wake opens the next task session | T7 |
 | 0054 `d67627f` | no shape of 0054 is used; 0054 touches no wake, queue, or record path of this plan | none |
+
+### D1 fit check on main `5fc421d` (2026-12-16)
+
+0052, 0058, 0063, and 0055 are merged. Each row below states what the merged code does where it differs from the text above; where this section and the text above differ, this section wins and the task applies it. Every other assumption in the table above holds (checked: `WaitCause`, `EntryId`, the `typing` marks, `ScheduledOutcomes::settled -> bool`, `deliver_next` keep branch, store writes under the queue lock, `close` without drain, `Flow::Wake` adds nothing to `ResumeGuard`, 0055's `WakeStages` and `answer.wake_result`, the 0052 amendment at `start_task_session_handler.rs`).
+
+| Id | Merged code | Applies to |
+|---|---|---|
+| F1 | `ResumeContext::wake_with_result(agent, actor)` returns `Result<oneshot::Receiver<WakeResult>, WakeRefusal>`, `WakeRefusal { reason, is_server_stopping }`, not `String`. The ticket parameter is added, and `WakeRefusal` carries the ticket back; `is_server_stopping` is D4's `Stopping` test. | D4, D9, T2, T5 |
+| F2 | An asleep target answers `drains: true` today (`wait_cause_of_target` in `directive_bridges.rs`: `drains = !keeps && !status.is_running()`), so `drain_gone` drains it, and the function never reads `SleepingAgents`. T4 changes both as D6 says (asleep: `drains: false`; `BeingWoken` first, from the book and from `SleepingAgents`). A deleted or archived target keeps reaching the `Gone` branches of `drain_gone` first. | D6, T3, T4 |
+| F3 | `deliver_next` calls `runs_again` only when `DirectiveTarget::runs` is true (Working or WaitingForInput), and a restored entry has `count_from = None`. D6's count-on for an asleep target needs a new port question (`counts_on(target)`: running or asleep) that `deliver_next` asks in that place; T3 adds it with the test of D6. | D6, T3 |
+| F4 | The waiting list copies the entries, releases the queue lock, and then calls `wait_cause`. The wake-book mutex stays innermost; no lock order claim about the list is needed. | D2 |
+| F5 | `ScheduledOutcome` also has `LostAtStart` (0063); `WakeFailed(reason)` is added next to it, and `schedule_bridge.rs` `settled` maps it to run result `failed`. | D8, T4 |
+| F6 | `take_head_untyped(&claimed) -> bool` pops only the front. Removal by id is `remove_by_person(target, entry_id, version)` and the office's `remove_by_office`; the sweep and the settle step use the office form by id and version, and T3 adds a by-snapshot form only if it needs one. | D7, D8, T3 |
+| F7 | `queue_scheduled(&self, directive)` has no `joined` argument and answers `DirectiveOutcome`; no `ScheduledQueue` exists. T3 adds both, as contracts section 2 says. | D5, T3 |
+| F8 | `agent.wake` is `refuse_other_than("agent.wake", ["agent_id"])` today; T1 allows `continue_only` and `detail`. `wake_continue_only` keeps `refuse_archived`. | D3, T1 |
+| F9 | The sleep step is `blocking_reason`, then `GateScope::begin`, then `sleep` (`sleep_agent_handler.rs`); T4 adds the re-check after `begin` (OD-12). | D9, T4 |
+| F10 | 0055's start step 6a withdraws an answer of an asleep agent (`ASLEEP_AT_START_REASON` in `kept_answers.rs`). It stays: the edge row "a server end before the wake" covers directives and reports, and T7 tests those. `awaiting_wake` is also built in `answer_restart.rs`, `idle_sleep.rs`, `waiting_list.rs`, and `kept_entry_repository.rs`; T5 removes the field there too. | D9, T5, T7 |
+| F11 | `GOING_TO_SLEEP_POLL` exists twice (`answer_wake.rs`, `schedule_run_job.rs`); D7's shared constant replaces both. | D7, T4, T5 |
+| F12 | 0012/PB-1 and 0012/FR-005 live in `specs/directive-delivery/SPEC.md` (0012 moved out of agent-hierarchy). T10 edits that file and the 0055 text about `awaiting_wake` in `specs/needs-you-queue/SPEC.md`, `specs/idle-sleep/SPEC.md`, and `docs/ARCHITECTURE.md`. | T10 |
 
 ## Decisions
 
@@ -220,7 +239,7 @@ Done when: `bun run e2e` passes for the new spec and the existing specs.
 
 ### T10 Docs and ship step
 
-Files: `docs/ARCHITECTURE.md` (wake book, wake on directive, settle; 0055's `awaiting_wake` text replaced by the wake book; each 0055 rule that D9 rewrites, with the new values of `answer.wake_result`), `specs/idle-sleep/SPEC.md` (ADDED FR-001 to FR-004 as the next free numbers with their text, MODIFIED 0018/FR-004, FR-005, FR-008, REMOVED 0018/SC-009, PB, entities), `specs/agent-reports/SPEC.md` (MODIFIED 0015/FR-005), `specs/agent-hierarchy/SPEC.md` (MODIFIED 0012/PB-1), `specs/scheduled-directives/SPEC.md` (MODIFIED 0025/FR-010 with "(Modified by change 0034 and 0059.)", REMOVED 0025/PB-6), the spec's Deviations (D14), the checklist, and the archive move of the change folder as earlier changes did.
+Files: `docs/ARCHITECTURE.md` (wake book, wake on directive, settle; 0055's `awaiting_wake` text replaced by the wake book; each 0055 rule that D9 rewrites, with the new values of `answer.wake_result`), `specs/idle-sleep/SPEC.md` (ADDED FR-001 to FR-004 as the next free numbers with their text, MODIFIED 0018/FR-004, FR-005, FR-008, REMOVED 0018/SC-009, PB, entities), `specs/agent-reports/SPEC.md` (MODIFIED 0015/FR-005), `specs/directive-delivery/SPEC.md` (MODIFIED 0012/PB-1; 0012 moved there from agent-hierarchy), `specs/scheduled-directives/SPEC.md` (MODIFIED 0025/FR-010 with "(Modified by change 0034 and 0059.)", REMOVED 0025/PB-6), the spec's Deviations (D14), the checklist, and the archive move of the change folder as earlier changes did.
 Depends on: T1 to T9.
 Done when: the living specs read as the spec says, a word diff of each MODIFIED entry shows only the 0059 words, and no internal name, em dash, or arrow is in the diff.
 
