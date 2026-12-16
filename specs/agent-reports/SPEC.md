@@ -17,6 +17,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
+- Since 0055, the assumption A8 of 0015 (the person answers a report only in the agent's terminal, and Needs you has no answer form) and the line of the 0015 Out of scope that puts an answer form in Needs you out of scope no longer hold. The person can answer a report from its item in Needs you, as [Needs-you queue](../needs-you-queue/SPEC.md), Change 0055 says. This file does not carry the 0015 assumptions or its Out of scope, so those two lines are read with this note.
 
 Modified requirements:
 
@@ -142,4 +143,5 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0014-subtree-status - 2026-11-23
 - 0015-upward-reports - 2026-11-23
+- 0055-answer-from-needs-you - 2026-12-16 - noted as the end of the A8 and Out of scope lines of 0015 only; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)
