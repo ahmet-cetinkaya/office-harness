@@ -22,8 +22,8 @@ use tokio::sync::{broadcast, oneshot};
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
-use super::SleepingAgents;
 use super::needs_you_bridge::NeedsYouBridge;
+use super::{Claim, SleepingAgents, WakeCause};
 use crate::server::{EventHub, ResumeContext, WakeRefusal, WakeResult, wake_stage_of};
 
 /// How often an agent that is going to sleep is looked at, as the delivery
@@ -72,7 +72,8 @@ trait WakeParts {
     fn is_asleep(&self, agent_id: AgentId) -> impl Future<Output = bool> + Send;
     /// Every event from now on, for the stage that the item shows.
     fn subscribe(&self) -> broadcast::Receiver<Arc<str>>;
-    /// Wakes the agent as the person; `Err` when the first start fails.
+    /// Wakes the agent as the person, after any wake that already runs has
+    /// ended; `Err` when the first start fails.
     fn wake(
         &self,
         agent_id: AgentId,
@@ -207,7 +208,9 @@ async fn settle<P: WakeParts>(parts: &P, agent_id: AgentId, entry_id: EntryId, r
                 .withdraw(agent_id, entry_id, NEW_SESSION.to_owned())
                 .await;
         }
-        WakeResult::Held(reason) => parts.withdraw(agent_id, entry_id, reason).await,
+        WakeResult::Held(reason) | WakeResult::NotContinued(reason) => {
+            parts.withdraw(agent_id, entry_id, reason).await;
+        }
         WakeResult::Refused(reason) => {
             settle_refused(parts, agent_id, entry_id, reason).await;
         }
@@ -275,7 +278,31 @@ impl WakeParts for HostWakeParts {
     }
 
     async fn wake(&self, agent_id: AgentId) -> Result<oneshot::Receiver<WakeResult>, WakeRefusal> {
-        self.resume.wake_with_result(agent_id, Actor::User).await
+        let ticket = loop {
+            let claim = self
+                .resume
+                .book
+                .claim_for_person(agent_id, WakeCause::Answer)
+                .await;
+            match claim {
+                Claim::Started(ticket) => break ticket,
+                // Another wake of the agent runs. Once it ended, the claim is
+                // made again: a running agent gets the refusal of the agent
+                // module, and an agent still asleep, because that wake did not
+                // start, gets this start.
+                Claim::Joined { ended, .. } => {
+                    ended.result().await;
+                }
+            }
+        };
+        match self
+            .resume
+            .wake_with_result(agent_id, Actor::User, ticket)
+            .await
+        {
+            Ok(receiver) => Ok(receiver),
+            Err(refused) => Err(self.resume.end_refused_wake(refused).await),
+        }
     }
 
     async fn end_wake_wait(&self, agent_id: AgentId, entry_id: EntryId) {

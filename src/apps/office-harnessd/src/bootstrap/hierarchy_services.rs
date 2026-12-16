@@ -43,7 +43,7 @@ use crate::bridges::{
     NotificationBridge, OpenerServices, PersonReportsBridge, PlaceChangeJournalBridge,
     ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
     SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
-    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge,
+    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge, WakeBook,
     spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
@@ -84,6 +84,8 @@ pub struct HierarchyServices {
     /// The agents that a bulk resume still checks; the target bridge and the
     /// resume run share it (0063/D4).
     pub resume_guard: ResumeGuard,
+    /// The one wake per agent that every wake path claims or joins (0059/D2).
+    pub wake_book: WakeBook,
     /// The table of kept waiting entries, which the start step reads before
     /// any delivery (0063/D9).
     pub kept_store: Arc<dyn KeptEntryStore>,
@@ -222,6 +224,7 @@ pub fn build_hierarchy_services(
             .with_schedule_labels(schedule_labels.clone()),
     );
     let resume_guard = ResumeGuard::default();
+    let wake_book = WakeBook::new(log.clone(), Arc::clone(&agent.stopping));
     let targets = directive_targets(&agents, agent, terminal, &resume_guard);
     let task_stores = TaskSessionStores {
         agents: Arc::clone(&agents),
@@ -321,6 +324,7 @@ pub fn build_hierarchy_services(
         scheduled_outcomes,
         task_name_checks,
         resume_guard,
+        wake_book,
         kept_store,
         task_registry,
         answer_outcomes,

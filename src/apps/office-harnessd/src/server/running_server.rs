@@ -52,9 +52,9 @@ use crate::bootstrap::{
 };
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
-    DefinitionAgentSettings, HookStatusBridge, PersonRefusalJournal, ScheduleBridge, ScheduleParts,
-    ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder,
-    TempEndings, TempHooks, TempLedger,
+    DefinitionAgentSettings, HookStatusBridge, MarkOnlySettler, PersonRefusalJournal,
+    ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock,
+    SystemScheduleTime, TempEnder, TempEndings, TempHooks, TempLedger,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -137,6 +137,9 @@ fn resume_context(
         check_period,
         labels: services.hierarchy.schedule_labels.clone(),
         guard: services.hierarchy.resume_guard.clone(),
+        book: services.hierarchy.wake_book.clone(),
+        settler: Arc::new(MarkOnlySettler),
+        sessions: Arc::clone(&services.agent.sessions),
     }
 }
 

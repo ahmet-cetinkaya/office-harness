@@ -15,8 +15,9 @@ use wire::{ErrorCode, Request, Response};
 
 use super::agent_requests::STOPPING_MESSAGE;
 use super::resume_order::start_order;
-use super::resume_run::{ResumeContext, run_resume};
+use super::resume_run::{NO_LONGER_ASLEEP_REASON, ResumeContext, run_resume};
 use super::unclean_stop::UncleanStop;
+use crate::bridges::{Claim, WakeCause};
 use crate::sweep::{SweepGate, SweepState};
 
 const RESUME_PLAN: &str = "resume.plan";
@@ -113,7 +114,24 @@ impl ResumeGateway {
                     "agent_id must be an agent id".to_owned(),
                 )
             })?;
-        self.context.wake(agent_id, Actor::User).await
+        // A wake that runs or waits is not joined here yet: the answer is the
+        // refusal that a second wake of a running agent gets.
+        let Claim::Started(ticket) = self
+            .context
+            .book
+            .claim_for_person(agent_id, WakeCause::Person)
+            .await
+        else {
+            return Err((ErrorCode::Conflict, NO_LONGER_ASLEEP_REASON.to_owned()));
+        };
+        match self.context.wake(agent_id, Actor::User, ticket).await {
+            Ok(result) => Ok(result),
+            Err(refused) => {
+                let code = refused.code;
+                let refusal = self.context.end_refused_wake(refused).await;
+                Err((code, refusal.reason))
+            }
+        }
     }
 
     fn answer(&self, request: &Request) -> Result<(Value, Vec<AgentId>), Refusal> {

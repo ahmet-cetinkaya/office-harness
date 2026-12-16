@@ -19,7 +19,7 @@ use schedule_domain::{LastTemp, Schedule, Target};
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
-use super::{ScheduleBridge, lasting_agent, take_recorded_events};
+use super::{Claim, ScheduleBridge, WakeCause, lasting_agent, take_recorded_events};
 use crate::server::WakeResult;
 
 /// How often a run that waits for its target to fall asleep looks again.
@@ -251,16 +251,35 @@ impl ScheduleBridge {
         if let Some(ended) = stopped {
             return ended;
         }
-        let woke = self
-            .parts
-            .resume
-            .wake_and_wait(target, Actor::Schedule(schedule.id))
-            .await;
+        let resume = &self.parts.resume;
+        let ticket = loop {
+            let claim = resume
+                .book
+                .claim(target, WakeCause::Schedule(schedule.id))
+                .await;
+            match claim {
+                Claim::Started(ticket) => break ticket,
+                // The agent is being woken by another wake. Once it ended, the
+                // claim is made again: a running target gets the refusal of the
+                // agent module, which lands in `queue_if_running`, and a target
+                // still asleep, because that wake did not start, gets this wake.
+                Claim::Joined { ended, .. } => {
+                    ended.result().await;
+                }
+            }
+        };
+        let woke = match resume
+            .wake_and_wait(target, Actor::Schedule(schedule.id), ticket)
+            .await
+        {
+            Ok(result) => result,
+            Err(refused) => WakeResult::Refused(resume.end_refused_wake(refused).await.reason),
+        };
         match woke {
             WakeResult::Continued | WakeResult::NewSession => {
                 self.queue(schedule, run, target).await
             }
-            WakeResult::Held(reason) => Ended::failed(reason),
+            WakeResult::Held(reason) | WakeResult::NotContinued(reason) => Ended::failed(reason),
             WakeResult::Refused(reason) => {
                 self.queue_if_running(schedule, run, target, reason).await
             }
