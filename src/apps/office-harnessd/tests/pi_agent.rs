@@ -866,6 +866,12 @@ mod unix_scenarios {
         let names = hostile_names(Path::new(CANARY));
         assert_eq!(names.len(), HOSTILE_NAME_COUNT);
         for name in &names {
+            assert!(
+                name.chars().count() <= hierarchy_domain::TASK_NAME_MAX_CHARS,
+                "{name:?} is longer than a task name may be"
+            );
+        }
+        for name in &names {
             let (index, id, task_id) = team.run_task(TASK_TEXT, name).await;
             let session_name = format!("{name} {task_id}");
             let run = &team.runs()[index];

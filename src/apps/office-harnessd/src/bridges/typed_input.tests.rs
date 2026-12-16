@@ -136,6 +136,7 @@ mod pi_prompt {
 
     use super::*;
     use crate::bridges::hook_sessions::{SessionStart, StatusChannel};
+    use crate::bridges::person_input::DirectiveHold;
 
     const RUN: RunId = RunId(3);
     const NEWER_RUN: RunId = RunId(4);
@@ -483,6 +484,28 @@ mod pi_prompt {
         fixture.send(TerminalEvent::QuietPeriod);
         waiting.join().expect("thread");
         assert_eq!(fixture.pasted(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn input_that_came_before_the_prompt_keeps_it_out_and_the_reason_shows() {
+        let fixture = Fixture::new(&IDLE);
+        let waiting = fixture.start(FAST);
+        fixture.send(TerminalEvent::FirstOutput);
+        fixture.person_input.stamp(fixture.agent, b"x\r");
+        fixture.send(TerminalEvent::QuietPeriod);
+        waiting.join().expect("thread");
+        assert_eq!(fixture.pasted(), Vec::<String>::new());
+        assert_ne!(
+            fixture
+                .person_input
+                .directive_hold(fixture.agent, Some(RUN)),
+            Some(DirectiveHold::PendingOfficeText),
+            "no office text waits for an Enter"
+        );
+        assert_eq!(
+            fixture.hooks.state(fixture.agent).and_then(|s| s.note),
+            Some(INPUT_CAME_FIRST_NOTE.to_owned())
+        );
     }
 
     #[test]

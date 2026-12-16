@@ -38,6 +38,10 @@ const BRACKETED_PASTE_WAIT: Duration = Duration::from_secs(30);
 pub const NOT_TYPED_NOTE: &str =
     "the startup prompt was not typed: pi did not turn bracketed paste on";
 
+/// The session note when input reached the Pi run before its startup prompt.
+pub const INPUT_CAME_FIRST_NOTE: &str =
+    "the startup prompt was not typed: input reached pi before it";
+
 /// Types `text` into the agent's terminal after the run's first output, as a
 /// paste: wrapped in the bracketed-paste markers when the CLI turned that
 /// mode on, so a line break does not submit early. The text is never
@@ -89,7 +93,8 @@ pub struct PiPromptServices {
 /// event and at an interval, once more right before the paste, and pastes
 /// only while the child has bracketed paste on, so that a line break of the
 /// text can never act as Enter in a list. The text is never submitted. It
-/// stops when the run ends. `events` must have been subscribed before the
+/// stops when the run ends, and also, with a session note, when input that
+/// answered no question reached the run first. `events` must have been subscribed before the
 /// run started.
 pub fn type_startup_prompt_of_pi(
     services: PiPromptServices,
@@ -195,14 +200,15 @@ impl PromptWait {
     fn until_typed(&self, mut events: Receiver<AgentTerminalEvent>, text: &str) {
         let mut read_so_far = StartupEvents::default();
         let mut bracketed_wait_began: Option<Instant> = None;
+        let mut question_seen = false;
         loop {
             if !self.read_events(&mut events, &mut read_so_far) {
                 return;
             }
             self.settle_after_a_lag(&mut read_so_far);
-            if read_so_far.settled() && self.question_is_clear(&read_so_far) {
+            if read_so_far.settled() && self.question_is_clear(&read_so_far, &mut question_seen) {
                 let began = *bracketed_wait_began.get_or_insert_with(Instant::now);
-                match self.paste(text, began) {
+                match self.paste(text, began, question_seen) {
                     Step::Done => return,
                     Step::Wait => {}
                 }
@@ -255,7 +261,9 @@ impl PromptWait {
     /// The barrier cannot wait for ever: a start holds the status order, so
     /// the status bridge applies the events of a run only after its session
     /// record exists, and it applies each one it reads.
-    fn question_is_clear(&self, read_so_far: &StartupEvents) -> bool {
+    /// `question_seen` turns true once a question or another typing block
+    /// held the prompt back.
+    fn question_is_clear(&self, read_so_far: &StartupEvents, question_seen: &mut bool) -> bool {
         let pending = !read_so_far.lagged
             && self
                 .services
@@ -273,7 +281,9 @@ impl PromptWait {
         self.services
             .hooks
             .release_hold_of_lost_report(self.agent_id, screen_is_clear);
-        !self.services.hooks.blocks_typing(self.agent_id) && screen_is_clear()
+        let is_clear = !self.services.hooks.blocks_typing(self.agent_id) && screen_is_clear();
+        *question_seen |= !is_clear;
+        is_clear
     }
 
     /// A lost event may have been the quiet period: a run that has been quiet
@@ -292,11 +302,20 @@ impl PromptWait {
     }
 
     /// Pastes right after the check of the question, in the same step.
-    /// `Done` once the prompt is pasted, the run ended, or the wait for
-    /// bracketed paste ran out.
-    fn paste(&self, text: &str, bracketed_wait_began: Instant) -> Step {
+    /// `Done` once the prompt is pasted, the run ended, input that answered
+    /// no question came first, or the wait for bracketed paste ran out.
+    fn paste(&self, text: &str, bracketed_wait_began: Instant, question_seen: bool) -> Step {
         // A newer start of the agent must not receive this run's prompt.
         if self.services.runtime.current_run(self.agent_id) != Some(self.run) {
+            return Step::Done;
+        }
+        // Input at the editor came first, not an answer to a question: a
+        // prompt pasted after it would wait for an Enter that nobody gives,
+        // and hold every later directive.
+        if !question_seen && !self.services.person_input.had_no_input(self.agent_id) {
+            self.services
+                .hooks
+                .append_note(self.agent_id, INPUT_CAME_FIRST_NOTE);
             return Step::Done;
         }
         match self
