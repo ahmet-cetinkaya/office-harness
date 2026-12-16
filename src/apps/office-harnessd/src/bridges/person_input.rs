@@ -33,6 +33,9 @@ pub enum DirectiveHold {
 #[derive(Default)]
 struct TerminalInput {
     last_input: Option<Instant>,
+    /// When a person last typed or pasted; the terminal's own replies to
+    /// the program's queries do not count.
+    last_person_typing: Option<Instant>,
     /// What the person typed at the input line and has not sent or cleared
     /// (0012 A5).
     draft: InputDraft,
@@ -124,10 +127,14 @@ impl PersonInput {
     fn stamp_at(&self, agent_id: AgentId, bytes: &[u8], at: Instant) {
         // Before the status event that the input causes (0022 D2).
         self.waits.wait_end(agent_id);
+        let typed_by_person = is_person_input(bytes);
         let sends_a_line = {
             let mut terminals = self.locked();
             let terminal = terminals.entry(agent_id).or_default();
             terminal.last_input = Some(at);
+            if typed_by_person {
+                terminal.last_person_typing = Some(at);
+            }
             let office_text_waited = terminal.pending_office_text.take().is_some();
             match terminal.draft.feed(bytes) {
                 SentLine::WithText => true,
@@ -135,7 +142,7 @@ impl PersonInput {
                 SentLine::Nothing => false,
             }
         };
-        if let Some(hooks) = self.hooks.as_ref().filter(|_| is_person_input(bytes)) {
+        if let Some(hooks) = self.hooks.as_ref().filter(|_| typed_by_person) {
             hooks.person_typed(agent_id, at);
         }
         if sends_a_line {
@@ -207,6 +214,17 @@ impl PersonInput {
     pub fn had_no_input(&self, agent_id: AgentId) -> bool {
         self.locked().get(&agent_id).is_none_or(|terminal| {
             terminal.last_input.is_none() && terminal.last_directive.is_none()
+        })
+    }
+
+    /// True when, since the agent's session started, no person typed or
+    /// pasted into its terminal and the office typed no directive into it.
+    /// Unlike `had_no_input`, the terminal's own replies to the program's
+    /// queries do not count.
+    #[must_use]
+    pub fn had_no_typing(&self, agent_id: AgentId) -> bool {
+        self.locked().get(&agent_id).is_none_or(|terminal| {
+            terminal.last_person_typing.is_none() && terminal.last_directive.is_none()
         })
     }
 

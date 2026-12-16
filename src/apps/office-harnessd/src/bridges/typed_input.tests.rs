@@ -509,6 +509,24 @@ mod pi_prompt {
     }
 
     #[test]
+    fn replies_of_the_terminal_before_the_prompt_do_not_keep_it_out() {
+        let fixture = Fixture::new(&IDLE);
+        let waiting = fixture.start(FAST);
+        fixture.send(TerminalEvent::FirstOutput);
+        fixture.person_input.stamp(fixture.agent, b"\x1b[?0u");
+        fixture
+            .person_input
+            .stamp(fixture.agent, b"\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\");
+        fixture.send(TerminalEvent::QuietPeriod);
+        waiting.join().expect("thread");
+        assert_eq!(fixture.pasted().len(), 1);
+        assert_eq!(
+            fixture.hooks.state(fixture.agent).and_then(|s| s.note),
+            None
+        );
+    }
+
+    #[test]
     fn without_bracketed_paste_nothing_is_typed_and_the_reason_shows() {
         let fixture = Fixture::new(&IDLE);
         fixture.runtime.bracketed.store(false, Ordering::SeqCst);

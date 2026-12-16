@@ -120,6 +120,22 @@ fn a_person_input_or_a_typed_directive_ends_had_no_input() {
 }
 
 #[test]
+fn a_terminal_reply_is_input_but_not_typing() {
+    let replied = PersonInput::default();
+    replied.stamp(agent(), b"\x1b[?0u\x1b[?62;4c");
+    assert!(!replied.had_no_input(agent()));
+    assert!(replied.had_no_typing(agent()));
+
+    let typed = PersonInput::default();
+    typed.stamp(agent(), SENT);
+    assert!(!typed.had_no_typing(agent()));
+
+    let directed = PersonInput::default();
+    directed.directive_typed(agent());
+    assert!(!directed.had_no_typing(agent()));
+}
+
+#[test]
 fn waiting_office_text_is_not_input_and_a_new_session_resets_it() {
     let input = PersonInput::default();
     input.office_text_left(agent(), RUN);

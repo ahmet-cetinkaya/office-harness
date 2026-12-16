@@ -93,8 +93,8 @@ pub struct PiPromptServices {
 /// event and at an interval, once more right before the paste, and pastes
 /// only while the child has bracketed paste on, so that a line break of the
 /// text can never act as Enter in a list. The text is never submitted. It
-/// stops when the run ends, and also, with a session note, when input that
-/// answered no question reached the run first. `events` must have been subscribed before the
+/// stops when the run ends, and also, with a session note, when typing that
+/// answered no question or a directive reached the run first. `events` must have been subscribed before the
 /// run started.
 pub fn type_startup_prompt_of_pi(
     services: PiPromptServices,
@@ -302,17 +302,18 @@ impl PromptWait {
     }
 
     /// Pastes right after the check of the question, in the same step.
-    /// `Done` once the prompt is pasted, the run ended, input that answered
-    /// no question came first, or the wait for bracketed paste ran out.
+    /// `Done` once the prompt is pasted, the run ended, typing that answered
+    /// no question or a directive came first, or the wait for bracketed paste
+    /// ran out.
     fn paste(&self, text: &str, bracketed_wait_began: Instant, question_seen: bool) -> Step {
         // A newer start of the agent must not receive this run's prompt.
         if self.services.runtime.current_run(self.agent_id) != Some(self.run) {
             return Step::Done;
         }
-        // Input at the editor came first, not an answer to a question: a
+        // Typing or a directive came first, not an answer to a question: a
         // prompt pasted after it would wait for an Enter that nobody gives,
         // and hold every later directive.
-        if !question_seen && !self.services.person_input.had_no_input(self.agent_id) {
+        if !question_seen && !self.services.person_input.had_no_typing(self.agent_id) {
             self.services
                 .hooks
                 .append_note(self.agent_id, INPUT_CAME_FIRST_NOTE);
