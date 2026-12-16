@@ -10,7 +10,7 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 
 - A background server that runs your agents in their own terminals and keeps them running while the desktop app is closed. The server can start at login.
 - A desktop app for Linux, macOS, and Windows that shows every agent with its status and attaches to the live terminal of any agent, with copy, paste, text-edit keys, and your own font, text size, line height, and cursor shape.
-- Presets for Claude Code, Codex, Antigravity CLI, and OpenCode, and a custom command for any other CLI. A check before each start tells you when a CLI is not signed in.
+- Presets for Claude Code, Codex, Antigravity CLI, OpenCode, and Pi, and a custom command for any other CLI. A check before each start tells you when a CLI is not signed in.
 - An office view that shows your agents as people at desks in an isometric office, with rooms, furniture, and a desk for each agent.
 - An organization view with a CEO, projects, teams, team leads, and members. Create, rename, and move agents and teams, and edit the name, command, folder, and project of an agent from its settings tab.
 - Archive an agent instead of deleting it. The office keeps its sessions, files, and history, and you can restore it later.
