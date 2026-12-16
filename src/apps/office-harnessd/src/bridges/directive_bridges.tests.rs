@@ -31,6 +31,7 @@ use terminal_domain::value_objects::{OutputKey, ScreenView, TerminalSize};
 
 use super::*;
 use crate::bridges::SystemClock;
+use crate::bridges::hook_sessions::{SessionStart, StatusChannel};
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -1112,6 +1113,59 @@ fn a_question_on_the_screen_is_the_cause() {
     );
     assert_eq!(cause, WaitCause::QuestionOnScreen);
     assert_eq!(cause.code(), "question_on_screen");
+}
+
+/// Hook sessions with one program status run of the agent, whose question
+/// hold a lag opened.
+fn hooks_after_a_lag(agent_id: AgentId) -> HookSessions {
+    let hooks = HookSessions::default();
+    hooks.session_started_on(
+        agent_id,
+        Some(RUN),
+        SessionStart {
+            channel: StatusChannel::ProgramStatus,
+            reason: None,
+            note: None,
+        },
+    );
+    hooks.open_question_holds_of_program_status_runs(std::time::Instant::now());
+    hooks
+}
+
+#[test]
+fn a_hold_that_a_lag_opened_ends_on_a_screen_with_no_question() {
+    let agent_id = AgentId::generate();
+    let hooks = hooks_after_a_lag(agent_id);
+
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        RecordingRuntime::idle(agent_id),
+        &PersonInput::default(),
+        hooks.clone(),
+        false,
+    );
+
+    assert_eq!(cause, WaitCause::Ready);
+    assert!(!hooks.question_hold_open(agent_id));
+}
+
+#[test]
+fn a_hold_that_a_lag_opened_stays_while_a_question_shows() {
+    let agent_id = AgentId::generate();
+    let hooks = hooks_after_a_lag(agent_id);
+
+    let cause = wait_cause_of(
+        AgentStatus::WaitingForInput,
+        agent_id,
+        question_runtime(agent_id),
+        &PersonInput::default(),
+        hooks.clone(),
+        false,
+    );
+
+    assert_eq!(cause, WaitCause::QuestionOnScreen);
+    assert!(hooks.question_hold_open(agent_id));
 }
 
 #[test]

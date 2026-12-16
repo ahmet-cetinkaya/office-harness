@@ -7,6 +7,7 @@ use access_application::common::interfaces::AgentCallStore;
 use agent_application::common::errors::TerminalHostError;
 use agent_application::common::interfaces::TerminalHost;
 use agent_application::common::models::{PrepareLaunch, PreparedLaunch, StartTerminal};
+use agent_domain::services::program_stem;
 use kernel::AgentId;
 use terminal_application::common::errors::TerminalRuntimeError;
 use terminal_application::common::interfaces::TerminalRuntime;
@@ -15,14 +16,21 @@ use terminal_domain::services::{
     first_unsafe_batch_argument, first_unsafe_batch_character, is_batch_script,
 };
 use terminal_domain::value_objects::{OutputKey, TerminalSize};
+use tokio::sync::broadcast::Receiver;
 
-use super::hook_sessions::HookSessions;
+use super::hook_sessions::{HookSessions, SessionStart, StatusChannel};
 use super::person_input::PersonInput;
+use super::program_status_plan::{
+    PROGRAM_STATUS_VARIABLE, ProgramStatusInputs, ProgramStatusPlan, REPORTS_ON,
+};
 use super::sign_in_watch::SignInWatch;
-use super::status_hook_files::{SETTINGS_OPTION, StatusHookFiles};
+use super::status_hook_files::{NOTE_FIRST_REPORT, SETTINGS_OPTION, StatusHookFiles};
+use super::terminal_events::AgentTerminalEvent;
 use super::terminal_events::TerminalEvents;
 use super::terminal_launcher::{LaunchError, PrepareRequest, SpawnRequest, TerminalLauncher};
-use super::typed_input::type_after_first_output;
+use super::typed_input::{
+    PiPromptServices, is_pi_program, type_after_first_output, type_startup_prompt_of_pi,
+};
 use crate::bootstrap::ServerLog;
 
 /// The size of a terminal until the first client attaches and resizes it.
@@ -203,6 +211,7 @@ impl TerminalHost for TerminalHostBridge {
             .as_ref()
             .map(|_| self.events.subscribe());
         let mut hooks = self.activate_hooks(request);
+        self.plan_program_status(request, &mut hooks);
         if let Err(error) = self.add_call_credential(request, &mut hooks.environment) {
             self.hook_files.end(request.agent_id);
             return Err(error);
@@ -216,6 +225,7 @@ impl TerminalHost for TerminalHostBridge {
                 environment: hooks.environment,
                 size,
                 output_key,
+                scan_program_status: hooks.channel == StatusChannel::ProgramStatus,
             })
             .inspect_err(|_| {
                 self.calls
@@ -235,22 +245,25 @@ impl TerminalHost for TerminalHostBridge {
                 request.typed_input.as_deref(),
             );
         }
-        if let (Some(text), Some(events)) = (request.typed_input.clone(), first_output) {
-            type_after_first_output(
-                Arc::clone(&self.runtime),
-                events,
-                request.agent_id,
-                text,
-                self.log.clone(),
-                self.person_input.clone(),
-            );
-        }
         let run = self.runtime.current_run(request.agent_id);
         self.person_input
             .wait_tracker()
             .session_started(request.agent_id, run);
-        self.hook_sessions
-            .session_started(request.agent_id, run, hooks.note);
+        self.hook_sessions.session_started_on(
+            request.agent_id,
+            run,
+            SessionStart {
+                channel: hooks.channel,
+                reason: hooks.reason,
+                note: request.session_note.clone(),
+            },
+        );
+        // After the session record exists, so that the question hold of a Pi
+        // run is read from its first moment. A start holds the status order,
+        // so the status bridge applies no event of this run before then.
+        if let (Some(text), Some(events)) = (request.typed_input.clone(), first_output) {
+            self.type_startup_prompt(request, events, text);
+        }
         Ok(())
     }
 
@@ -268,11 +281,45 @@ impl TerminalHost for TerminalHostBridge {
 struct SpawnHooks {
     arguments: Vec<String>,
     environment: Vec<(String, String)>,
-    /// The note that the hook state starts with.
-    note: Option<String>,
+    /// The reason that the hook state starts with.
+    reason: Option<String>,
+    /// Where the reports of the run come from.
+    channel: StatusChannel,
 }
 
 impl TerminalHostBridge {
+    /// Types the startup prompt: a Pi agent waits for its questions to be
+    /// answered (0053 D9), every other agent pastes at the first output.
+    fn type_startup_prompt(
+        &self,
+        request: &StartTerminal,
+        events: Receiver<AgentTerminalEvent>,
+        text: String,
+    ) {
+        if is_pi_program(program_stem(&request.program).as_deref()) {
+            type_startup_prompt_of_pi(
+                PiPromptServices {
+                    runtime: Arc::clone(&self.runtime),
+                    hooks: self.hook_sessions.clone(),
+                    person_input: self.person_input.clone(),
+                    log: self.log.clone(),
+                },
+                events,
+                request.agent_id,
+                text,
+            );
+            return;
+        }
+        type_after_first_output(
+            Arc::clone(&self.runtime),
+            events,
+            request.agent_id,
+            text,
+            self.log.clone(),
+            self.person_input.clone(),
+        );
+    }
+
     /// Issues the session's call credential right before the spawn and puts
     /// it in the spawn environment only. A new session gets a new
     /// credential, so the one of an earlier session never works again.
@@ -293,13 +340,40 @@ impl TerminalHostBridge {
         Ok(())
     }
 
+    /// Decides the status channel of a CLI that reports its own status
+    /// (0053 D7): the one environment value that turns the reports on is
+    /// the only change to the child's environment.
+    fn plan_program_status(&self, request: &StartTerminal, hooks: &mut SpawnHooks) {
+        if !request.reports_program_status {
+            return;
+        }
+        let plan = ProgramStatusPlan::decide(&ProgramStatusInputs {
+            switched_off: self.hook_files.switched_off_reason(),
+            environment: &hooks.environment,
+            without_terminal_interface: request.without_terminal_interface,
+        });
+        match plan {
+            ProgramStatusPlan::Reporting { add_variable } => {
+                if add_variable {
+                    hooks
+                        .environment
+                        .push((PROGRAM_STATUS_VARIABLE.to_owned(), REPORTS_ON.to_owned()));
+                }
+                hooks.channel = StatusChannel::ProgramStatus;
+                hooks.reason = Some(NOTE_FIRST_REPORT.to_owned());
+            }
+            ProgramStatusPlan::Estimated(reason) => hooks.reason = Some(reason),
+        }
+    }
+
     /// Makes the file and the secret right before the spawn. A session whose
     /// file cannot be made runs without the option that names it.
     fn activate_hooks(&self, request: &StartTerminal) -> SpawnHooks {
         let mut hooks = SpawnHooks {
             arguments: request.arguments.clone(),
             environment: request.environment.clone(),
-            note: request.hook_note.clone(),
+            reason: request.hook_note.clone(),
+            channel: StatusChannel::None,
         };
         if !request.has_hook_arguments {
             return hooks;
@@ -308,10 +382,13 @@ impl TerminalHostBridge {
             .hook_files
             .activate(request.agent_id, &request.session_id.to_string())
         {
-            Ok(secret) => hooks.environment.push(secret),
+            Ok(secret) => {
+                hooks.environment.push(secret);
+                hooks.channel = StatusChannel::Hooks;
+            }
             Err(reason) => {
                 remove_settings_arguments(&mut hooks.arguments);
-                hooks.note = Some(reason);
+                hooks.reason = Some(reason);
             }
         }
         hooks

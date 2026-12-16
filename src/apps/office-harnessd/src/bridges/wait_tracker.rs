@@ -116,6 +116,12 @@ impl WaitTracker {
         self.locked().work_bound_extra = work_bound_extra;
     }
 
+    /// The quiet period that the tracker follows.
+    #[must_use]
+    pub fn quiet_period(&self) -> Duration {
+        self.locked().quiet_period
+    }
+
     /// How long a stretch of `working` may last before it counts as work.
     #[must_use]
     pub fn work_bound(&self) -> Duration {

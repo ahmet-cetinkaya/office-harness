@@ -40,6 +40,7 @@ import {
   storedOfficeView,
 } from "./support/mock-core";
 import {
+  agent,
   agentHeading,
   agentRegion,
   expectNoViolations,
@@ -212,6 +213,43 @@ async function plateTexts(page: Page): Promise<string[]> {
     ),
   );
 }
+
+const MASCOT_COMMANDS = [
+  "claude",
+  "codex",
+  "gemini",
+  "opencode",
+  "pi",
+  "other-program",
+];
+
+/** The scene is opaque in the middle of the box, so something is drawn there. */
+const isPixelDrawn = (
+  page: Page,
+  box: { x: number; y: number; width: number; height: number } | null,
+): Promise<boolean> =>
+  sceneCanvas(page).evaluate(
+    (canvas: HTMLCanvasElement, { point, channels, opaque }) => {
+      const context = canvas.getContext("webgl2");
+      if (context === null || point === null) return false;
+      const area = canvas.getBoundingClientRect();
+      const ratio = context.drawingBufferWidth / area.width;
+      const x = Math.floor((point.x + point.width / 2 - area.left) * ratio);
+      const y = Math.floor((point.y + point.height / 2 - area.top) * ratio);
+      const color = new Uint8Array(channels);
+      context.readPixels(
+        x,
+        context.drawingBufferHeight - y - 1,
+        1,
+        1,
+        context.RGBA,
+        context.UNSIGNED_BYTE,
+        color,
+      );
+      return color[channels - 1] === opaque;
+    },
+    { point: box, channels: RGBA_CHANNELS, opaque: OPAQUE },
+  );
 
 const officeHeading = (page: Page) =>
   officeScene(page).getByRole("heading", { name: "Office building" });
@@ -658,6 +696,29 @@ test("the scene draws the rooms: a pixel under a desk is drawn", async ({
   // The canvas is clear where nothing is drawn, so an opaque pixel was drawn.
   expect(pixel).not.toBeNull();
   expect(pixel![RGBA_CHANNELS - 1]).toBe(OPAQUE);
+});
+
+test("0053/SC-007: six commands draw six mascots, and the scene is not blank at any desk", async ({
+  page,
+}) => {
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  await keepDrawings(page);
+  const agents = MASCOT_COMMANDS.map((command, index) =>
+    agent(agentId(index), agentName(index), "working", { command }),
+  );
+  await openWindow(page, { agents, projects: [] });
+  await expect(sceneCanvas(page)).toBeVisible();
+  await expect(allDesks(page)).toHaveCount(MASCOT_COMMANDS.length);
+  await page.waitForTimeout(SETTLE_MS);
+
+  const painted: boolean[] = [];
+  for (let index = 0; index < MASCOT_COMMANDS.length; index += 1) {
+    const box = await deskOf(page, agentId(index)).boundingBox();
+    painted.push(await isPixelDrawn(page, box));
+  }
+  expect(painted).toEqual(MASCOT_COMMANDS.map(() => true));
+  expect(problems).toEqual([]);
 });
 
 test("axe finds no serious violation in the header, the overlay, or the notice", async ({

@@ -9,6 +9,7 @@
     SWITCH_OFF_TEXT,
     SWITCH_ON_TEXT,
     HOOK_STATUS_HELP_TEXT,
+    HOOK_STATUS_SUMMARY,
   } from "../models/hook-status";
   import type { HookStatusController } from "../state/hook-status-controller";
 
@@ -19,8 +20,6 @@
   let { controller }: Props = $props();
 
   const HEADING_ID = "hook-status-heading";
-  const SUMMARY =
-    "Claude agents report their status to the office through hooks.";
   const SAVED_TEXT = "Status from CLI hooks was saved.";
   const HELP_ID = "hook-status-help";
   const ERROR_ID = "hook-status-error";
@@ -51,7 +50,7 @@
 <SettingsCard
   title="Status from CLI hooks"
   headingId={HEADING_ID}
-  summary={SUMMARY}
+  summary={HOOK_STATUS_SUMMARY}
 >
   {#snippet details()}
     <p id={HELP_ID}>{HOOK_STATUS_HELP_TEXT}</p>

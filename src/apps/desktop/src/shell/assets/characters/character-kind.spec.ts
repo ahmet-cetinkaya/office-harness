@@ -13,6 +13,9 @@ import {
 
 const MAX_ART_BYTES = 20 * 1024;
 const SVG = "<svg></svg>";
+/** The fill of the body rectangle, 30 wide, as the isometric spec reads it. */
+const BODY_FILL =
+  /<g class="body"[\s\S]*?<rect\b[^>]*width="30"[^>]*fill="(#[0-9a-f]{6})"/;
 
 describe("character kind of a command", () => {
   test.each<[string, CharacterKind]>([
@@ -32,6 +35,19 @@ describe("character kind of a command", () => {
     ["  opencode run  ", "opencode"],
     ["bash -c claude", "general"],
   ])("the program of %s, not its arguments, gives %s", (command, kind) => {
+    expect(characterKindOf(command)).toBe(kind);
+  });
+
+  test.each<[string, CharacterKind]>([
+    ["pi --x", "pi"],
+    ["/usr/bin/pi", "pi"],
+    ["C:\\tools\\pi.cmd --x", "pi"],
+    ["PI", "pi"],
+    ["pip", "general"],
+    ["pi-agent", "general"],
+    ["npx pi", "general"],
+    ["claude --model x", "claude"],
+  ])("the program name of %s gives %s (0053/PB-6)", (command, kind) => {
     expect(characterKindOf(command)).toBe(kind);
   });
 
@@ -88,6 +104,15 @@ describe("art files", () => {
     expect(files.map((name) => name.slice(0, -4)).sort()).toEqual(
       [...CHARACTER_KINDS, PLACEHOLDER_KIND].sort(),
     );
+  });
+
+  test("the six kinds have six different body colors", () => {
+    const bodyColors = CHARACTER_KINDS.map((kind) => {
+      const art = readFileSync(join(import.meta.dir, `${kind}.svg`), "utf8");
+      return BODY_FILL.exec(art)?.[1];
+    });
+    expect(bodyColors.every((color) => color !== undefined)).toBe(true);
+    expect(new Set(bodyColors).size).toBe(CHARACTER_KINDS.length);
   });
 
   test.each(files)("%s is small and has no text", (name) => {

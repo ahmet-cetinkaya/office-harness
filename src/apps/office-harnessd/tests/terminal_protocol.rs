@@ -52,6 +52,7 @@ fn start_shell(office: &support::running_office::RunningOffice, agent: AgentId, 
             environment: vec![("PATH".to_owned(), "/usr/bin:/bin".to_owned())],
             size: TerminalSize::new(80, 24).expect("size"),
             output_key: OutputKey::parse(&agent.to_string()).expect("key"),
+            scan_program_status: false,
         })
         .expect("spawn");
 }

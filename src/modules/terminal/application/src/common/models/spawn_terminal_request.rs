@@ -16,4 +16,8 @@ pub struct SpawnTerminalRequest {
     pub environment: Vec<(String, String)>,
     pub size: TerminalSize,
     pub output_key: OutputKey,
+    /// Read the program status reports (`ESC ] 7501`) from the output and
+    /// publish them as `TerminalEvent::ProgramStatus`. Off for every session
+    /// that does not ask.
+    pub scan_program_status: bool,
 }

@@ -6,6 +6,7 @@ mod output_store;
 mod portable_terminal_runtime;
 mod process_inspection;
 mod process_tree;
+mod program_status_gate;
 mod pty_host;
 mod screen_emulator;
 mod terminal_session;

@@ -144,6 +144,10 @@ mod runs {
             Ok(())
         }
 
+        fn cli_session_id_exists(&self, _cli_session_id: &str) -> Result<bool, PortError> {
+            Ok(false)
+        }
+
         fn set_task_session_id(
             &self,
             _id: SessionId,
@@ -269,6 +273,7 @@ mod runs {
                 log_folder.path().join("hooks"),
                 log,
             ),
+            program_status: Arc::new(Followed::default()),
         };
         (bridge, store, ends, records)
     }
@@ -371,5 +376,132 @@ mod runs {
 
         assert_eq!(store.0.lock().expect("lock").status, AgentStatus::Stopped);
         assert!(records.0.lock().expect("lock").is_empty());
+    }
+
+    /// What a bridge asked its follower to apply.
+    #[derive(Debug, Default)]
+    struct Followed(Mutex<Vec<String>>);
+
+    impl crate::bridges::ProgramStatusFollower for Followed {
+        fn report(
+            &self,
+            agent_id: AgentId,
+            run: RunId,
+            state: terminal_domain::events::ProgramState,
+            _at: std::time::Instant,
+        ) {
+            self.0
+                .lock()
+                .expect("lock")
+                .push(format!("{agent_id} {run:?} {state:?}"));
+        }
+
+        fn report_dropped(&self, agent_id: AgentId, run: RunId, _at: std::time::Instant) {
+            self.0
+                .lock()
+                .expect("lock")
+                .push(format!("{agent_id} {run:?} dropped"));
+        }
+    }
+
+    fn followed_bridge(agent: &Agent) -> (AgentStatusBridge, Arc<Followed>) {
+        let (mut bridge, _store, _ends) = bridge_for(agent, RunId(2));
+        let followed = Arc::new(Followed::default());
+        bridge.program_status = followed.clone();
+        (bridge, followed)
+    }
+
+    #[test]
+    fn a_program_status_event_goes_to_the_follower_and_changes_no_status() {
+        use terminal_domain::events::ProgramState;
+        let agent = running_agent();
+        let (bridge, followed) = followed_bridge(&agent);
+
+        bridge.apply(AgentTerminalEvent {
+            agent_id: agent.id,
+            run: RunId(2),
+            event: TerminalEvent::ProgramStatus {
+                state: ProgramState::Blocked,
+                at: std::time::Instant::now(),
+            },
+        });
+
+        assert_eq!(
+            *followed.0.lock().expect("lock"),
+            [format!("{} RunId(2) Blocked", agent.id)]
+        );
+    }
+
+    #[test]
+    fn a_report_of_an_earlier_run_is_not_passed_on() {
+        use terminal_domain::events::ProgramState;
+        let agent = running_agent();
+        let (bridge, followed) = followed_bridge(&agent);
+
+        bridge.apply(AgentTerminalEvent {
+            agent_id: agent.id,
+            run: RunId(1),
+            event: TerminalEvent::ProgramStatus {
+                state: ProgramState::Working,
+                at: std::time::Instant::now(),
+            },
+        });
+
+        assert!(followed.0.lock().expect("lock").is_empty());
+    }
+
+    #[test]
+    fn a_dropped_blocked_report_is_passed_on_as_dropped() {
+        let agent = running_agent();
+        let (bridge, followed) = followed_bridge(&agent);
+
+        bridge.apply(AgentTerminalEvent {
+            agent_id: agent.id,
+            run: RunId(2),
+            event: TerminalEvent::ProgramStatusDropped {
+                at: std::time::Instant::now(),
+            },
+        });
+
+        assert_eq!(
+            *followed.0.lock().expect("lock"),
+            [format!("{} RunId(2) dropped", agent.id)]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_lagged_receiver_holds_typing_of_every_program_status_run() {
+        use crate::bridges::{SessionStart, StatusChannel};
+        let agent = running_agent();
+        let (bridge, _followed) = followed_bridge(&agent);
+        bridge.hooks.session_started_on(
+            agent.id,
+            Some(RunId(2)),
+            SessionStart {
+                channel: StatusChannel::ProgramStatus,
+                reason: None,
+                note: None,
+            },
+        );
+        let hooks = bridge.hooks.clone();
+        let (sender, receiver) = broadcast::channel(2);
+        for _ in 0..5 {
+            sender
+                .send(AgentTerminalEvent {
+                    agent_id: agent.id,
+                    run: RunId(2),
+                    event: TerminalEvent::Bell,
+                })
+                .expect("receiver");
+        }
+
+        bridge.spawn(receiver);
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !hooks.blocks_typing(agent.id) {
+            assert!(std::time::Instant::now() < deadline, "typing never held");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(!hooks.ask_open(agent.id));
     }
 }

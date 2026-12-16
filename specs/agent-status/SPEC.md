@@ -9,6 +9,7 @@ The status of an agent comes exactly from the hooks of its CLI, `claude` first, 
 Archived change specs merged here:
 
 - [0024-cli-hook-status](../changes/archive/0024-cli-hook-status/SPEC.md)
+- [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0024/FR-021 only; its other entries are in [Server and terminal](../server-and-terminal/SPEC.md))
 
 ## How to read this file
 
@@ -16,6 +17,7 @@ Archived change specs merged here:
 - When a later change modified a requirement, this file keeps one entry under the original id with the final text, and a note names the change that modified it. The earlier text is not repeated.
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
+- Modified requirements: 0024/FR-021 (by 0053). The entry under Change 0024 keeps the original id with the final text.
 
 Changes of other capabilities that this file names:
 
@@ -27,7 +29,7 @@ Changes of other capabilities that this file names:
 - 0018, 0022: [Idle sleep](../idle-sleep/SPEC.md)
 - 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0005: [Office scene](../office-scene/SPEC.md)
-- 0001: [Server and terminal](../server-and-terminal/SPEC.md)
+- 0001, 0053: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
 
 ## Change 0024: Exact agent status from CLI hooks, `claude` first
@@ -58,7 +60,7 @@ The office guesses what an agent does from its terminal output: after a quiet pe
 - **0024/FR-018** (US1, US2): THE SYSTEM SHALL show the event of an item and of a notification for an exact session as `finished its turn`, `its turn ended with an error`, or `asks permission`, and for an estimated or late session as before (`quiet for the quiet period`).
 - **0024/FR-019** (US5): THE SYSTEM SHALL show the status source of each session, `exact`, `estimated`, or `late`, as text in the agent's details, with a short reason when it is not `exact`.
 - **0024/FR-020** (US5): THE SYSTEM SHALL show `asks permission` or `compacting` as text next to the status of an agent in the agent list, while it applies.
-- **0024/FR-021** (US3): THE SYSTEM SHALL NOT change the status, the notifications, the items, the gates, or the sleep of a session of a CLI other than `claude`.
+- **0024/FR-021** (US3): THE SYSTEM SHALL NOT change the status, the notifications, the items, the gates, or the sleep of a session of a CLI other than `claude` and, by 0053/FR-005, `pi`; for a `pi` session, a report is a status report of 0053/FR-005, "starts with the office settings file" and "runs with the office settings file" read "starts with its status reports on" and "runs with them on", and FR-007, FR-008, and FR-010 do not apply. (modified by 0053)
 - **0024/FR-022** (US4): THE SYSTEM SHALL treat a report with an event kind that it does not know as no event: no change of status, no error to the CLI, and no effect on other reports.
 - **0024/FR-023** (US1): THE SYSTEM SHALL ignore the reports of the CLI's own helper sub-agents for the status of the agent: only the main conversation opens and closes a turn.
 - **0024/FR-024** (US3): THE SYSTEM SHALL let the person turn the hook status off for the whole office, with the default on. WHEN it is off, THE SYSTEM SHALL make no office settings file, and the change SHALL apply from the next session start and be said so in the setting, as in 0001/FR-023.
@@ -169,4 +171,5 @@ The bare `A1` to `A10` in the text above name these assumptions of 0024.
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
 
 - 0024-cli-hook-status - 2026-11-26
+- 0053-pi-agent-kind - 2026-12-13 (0024/FR-021 only)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

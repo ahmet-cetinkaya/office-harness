@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::common::interfaces::TaskStore;
-use crate::test_support::Office;
+use crate::test_support::{FAKE_OWN_SESSION_REASON, Office};
 
 fn ended_session(office: &Office, name: &str, command: &str) -> (Agent, Session) {
     let folder = TempDir::new().expect("folder");
@@ -352,6 +352,59 @@ fn a_task_run_of_an_archived_agent_is_not_reopened_and_its_task_session_stays_re
 }
 
 #[test]
+fn a_task_session_that_the_cli_could_not_check_is_listed_as_cannot_reopen() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "claude");
+    let task_session = task_session_on(&office, &agent, &first);
+    office.presence.leave_every_session_unchecked(LOST_REASON);
+
+    let error = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("refused");
+
+    assert!(
+        matches!(&error, ApplicationError::Refused(text)
+            if text.contains("cannot be reopened") && text.contains(LOST_REASON)),
+        "{error:?}"
+    );
+    assert_eq!(office.terminals.started().len(), 1);
+    let stored = office
+        .tasks
+        .find_task_session(task_session.id)
+        .expect("find")
+        .expect("stored");
+    assert!(!stored.can_reopen);
+}
+
+#[test]
+fn the_additions_flags_reach_the_presence_check() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "claude");
+    task_session_on(&office, &agent, &first);
+    office
+        .set_additions()
+        .handle(
+            agent.id,
+            crate::common::additions_input::AdditionsInput {
+                flags: vec!["--session-dir".to_owned(), "/x".to_owned()],
+                ..Default::default()
+            },
+        )
+        .expect("additions");
+
+    office
+        .continue_session()
+        .handle(first.id)
+        .expect("continue");
+
+    assert_eq!(
+        office.presence.flags_seen(),
+        vec![vec!["--session-dir".to_owned(), "/x".to_owned()]]
+    );
+}
+
+#[test]
 fn a_lost_session_without_a_task_session_is_still_continued() {
     let office = Office::new();
     let (_, first) = ended_session(&office, "Ana", "claude");
@@ -420,4 +473,112 @@ fn a_session_of_an_archived_agent_is_not_continued() {
         "{refused:?}"
     );
     assert_eq!(office.terminals.started().len(), 1, "only the first start");
+}
+
+const CHECKED_REASON: &str = "checked no longer stores session x for this folder";
+const UNCHECKED_REASON: &str = "the folder could not be listed";
+
+#[test]
+fn a_session_that_a_checking_cli_still_stores_is_continued_after_one_check() {
+    let office = Office::new();
+    let (_, first) = ended_session(&office, "Ana", "checked");
+
+    let outcome = office
+        .continue_session()
+        .handle(first.id)
+        .expect("continue");
+
+    assert_eq!(outcome.session.continued_from, Some(first.id));
+    assert_eq!(office.presence.flags_seen().len(), 1);
+    assert_eq!(office.terminals.started()[1].session_note, None);
+}
+
+#[test]
+fn a_session_that_a_checking_cli_lost_is_refused_with_the_reason_and_starts_nothing() {
+    let office = Office::new();
+    let (_, first) = ended_session(&office, "Ana", "checked");
+    office.presence.lose_every_session(CHECKED_REASON);
+
+    let error = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("refused");
+
+    assert!(
+        matches!(&error, ApplicationError::Refused(text)
+            if text == &format!("cannot be continued: {CHECKED_REASON}")),
+        "{error:?}"
+    );
+    assert_eq!(office.terminals.started().len(), 1);
+    assert_eq!(office.sessions.all().len(), 1);
+}
+
+#[test]
+fn a_session_that_a_checking_cli_could_not_judge_is_continued_with_a_note() {
+    let office = Office::new();
+    let (_, first) = ended_session(&office, "Ana", "checked");
+    office
+        .presence
+        .leave_every_session_unchecked(UNCHECKED_REASON);
+
+    let outcome = office
+        .continue_session()
+        .handle(first.id)
+        .expect("continue");
+
+    assert_eq!(outcome.session.continued_from, Some(first.id));
+    assert_eq!(
+        office.terminals.started()[1].session_note.as_deref(),
+        Some(
+            "the office could not check that checked still stores this session: \
+             the folder could not be listed"
+        )
+    );
+}
+
+#[test]
+fn a_command_that_chooses_its_own_session_is_refused_with_its_reason() {
+    let office = Office::new();
+    let (_, first) = ended_session(&office, "Ana", "chooser");
+
+    let error = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("refused");
+
+    assert!(
+        matches!(&error, ApplicationError::Refused(text)
+            if text == &format!("cannot be continued: {FAKE_OWN_SESSION_REASON}")),
+        "{error:?}"
+    );
+    assert_eq!(office.terminals.started().len(), 1);
+}
+
+#[test]
+fn a_task_session_of_a_checking_cli_is_checked_once_and_unchecked_counts_as_lost() {
+    let office = Office::new();
+    let (agent, first) = ended_session(&office, "Ana", "checked");
+    let task_session = task_session_on(&office, &agent, &first);
+    office
+        .presence
+        .leave_every_session_unchecked(UNCHECKED_REASON);
+
+    let error = office
+        .continue_session()
+        .handle(first.id)
+        .expect_err("refused");
+
+    assert!(
+        matches!(&error, ApplicationError::Refused(text)
+            if text.contains("cannot be reopened") && text.contains(UNCHECKED_REASON)),
+        "{error:?}"
+    );
+    assert_eq!(office.presence.flags_seen().len(), 1);
+    assert_eq!(office.terminals.started().len(), 1);
+    let stored = office
+        .tasks
+        .find_task_session(task_session.id)
+        .expect("find")
+        .expect("stored");
+    assert!(!stored.can_reopen);
 }

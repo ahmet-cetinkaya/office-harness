@@ -11,7 +11,12 @@
     wakeText,
     type SleepController,
   } from "../../sleep";
-  import { isActive, statusSourceText, type Agent } from "../models/agent";
+  import {
+    isActive,
+    sessionNoteText,
+    statusSourceText,
+    type Agent,
+  } from "../models/agent";
   import { taskLabel } from "../models/task-text";
   import {
     confirmationText,
@@ -84,6 +89,7 @@
   let confirmation = $state<DetailsConfirmation | null>(null);
   const isRunning = $derived(isActive(agent.status));
   const sourceText = $derived(statusSourceText(agent));
+  const noteText = $derived(sessionNoteText(agent));
   const isAsleep = $derived(agent.status === ASLEEP_STATUS);
   let sleepSnapshot = $state(INITIAL_SLEEP);
   $effect(() => sleep.subscribe((next) => (sleepSnapshot = next)));
@@ -124,6 +130,10 @@
       {#if sourceText !== null}
         <dt class="font-semibold">Status source</dt>
         <dd>{sourceText}</dd>
+      {/if}
+      {#if noteText !== null}
+        <dt class="font-semibold">Session note</dt>
+        <dd>{noteText}</dd>
       {/if}
       {#if isOnHold}
         <dt class="font-semibold">Hold</dt>

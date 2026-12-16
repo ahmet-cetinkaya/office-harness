@@ -23,6 +23,9 @@ pub struct SessionPlan<'a> {
 pub enum SessionNaming {
     /// A start option names the session; the name is cut to `max_chars`.
     StartOption { max_chars: usize },
+    /// As `StartOption`, but the name counts as shown only when the office
+    /// finds the stored session after the submit (0053 D10).
+    StartOptionChecked { max_chars: usize },
     /// The CLI's own server sets the title after the first submit.
     ServerTitle,
     /// The CLI cannot show the name; it stays in the office.
@@ -34,20 +37,46 @@ impl SessionNaming {
     #[must_use]
     pub fn max_chars(self) -> Option<usize> {
         match self {
-            Self::StartOption { max_chars } => Some(max_chars),
+            Self::StartOption { max_chars } | Self::StartOptionChecked { max_chars } => {
+                Some(max_chars)
+            }
             Self::ServerTitle | Self::OfficeOnly => None,
         }
+    }
+
+    /// A start option carries the name.
+    #[must_use]
+    pub fn is_start_option(self) -> bool {
+        matches!(
+            self,
+            Self::StartOption { .. } | Self::StartOptionChecked { .. }
+        )
+    }
+
+    /// The name counts as shown only after the office checked the CLI's
+    /// stored session, once the task was submitted.
+    #[must_use]
+    pub fn is_checked_after_submit(self) -> bool {
+        matches!(self, Self::StartOptionChecked { .. })
     }
 }
 
 /// The command line to start, and what goes with it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionCommand {
     pub arguments: Vec<String>,
     /// The CLI's session id when the start fixes it.
     pub cli_session_id: Option<String>,
     /// Text to type into the terminal after its first output.
     pub typed_input: Option<String>,
+    /// Why the office cannot continue this session, or did not continue it
+    /// as expected (0053 D12). It goes to the host with the start.
+    pub note: Option<String>,
+    /// The command line carries the session name as a start option.
+    pub names_session: bool,
+    /// The command runs the CLI without its terminal interface (0053 D4), so
+    /// the CLI reports no status through the terminal.
+    pub without_terminal_interface: bool,
 }
 
 /// Where to look for the session that a CLI start creates.

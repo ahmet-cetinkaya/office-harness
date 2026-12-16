@@ -7,6 +7,7 @@ export const CHARACTER_KINDS = [
   "codex",
   "gemini",
   "opencode",
+  "pi",
   "general",
 ] as const;
 
@@ -22,9 +23,16 @@ const SVG_START = "<svg";
 /** A program that shows the kind of the program it follows (0066/FR-001). */
 const KIND_OF_SUCCESSOR = new Map<string, CharacterKind>([["agy", "gemini"]]);
 
-/** The kind of the program that `command` runs: its basename, any case. */
+/** The program name as the server reads it: no folder, one extension, any case. */
+function programStemOf(command: string): string {
+  return programOf(command)
+    .replace(/\.[^.]*$/, "")
+    .toLowerCase();
+}
+
+/** The kind of the program that `command` runs, by its program name. */
 export function characterKindOf(command: string): CharacterKind {
-  const program = programOf(command).toLowerCase();
+  const program = programStemOf(command);
   return (
     KIND_OF_SUCCESSOR.get(program) ??
     CHARACTER_KINDS.find((kind) => kind === program) ??

@@ -184,6 +184,10 @@ export interface OfficeSeed {
    * than their agent has now (0037). Every other seeded session counts as
    * started under the agent's definition at the seed. */
   sessionsOfOtherOrigin?: string[];
+  /** The reason that the CLI gives for each seeded session it cannot
+   * continue, by session id (0053). The list shows the line as refused and a
+   * pick answers `refused` with the reason. */
+  refusedSessions?: Record<string, string>;
   additions?: Record<string, AdditionsView>;
   /** The 0002 tree shape that `hierarchy.tree` answers with. Left out, the
    * office holds no tree answer at all and `hierarchy.tree` answers empty. */
@@ -1152,13 +1156,19 @@ export async function installMockCore(
         (origin.program !== now.program || origin.folder !== now.folder)
       );
     };
+    const refusalOf = (agent: Agent, session: Session): string | null => {
+      const refused = mock.office?.refusedSessions?.[session.id];
+      if (refused !== undefined) return refused;
+      return hasOtherOrigin(agent, session) ? OTHER_ORIGIN_REASON : null;
+    };
     const sessionsWithOrigin = (agentId: string): Session[] => {
       const agent = office.agents.find((known) => known.id === agentId);
-      return (office.sessions[agentId] ?? []).map((session) =>
-        agent !== undefined && hasOtherOrigin(agent, session)
-          ? { ...session, can_continue: false, reason: OTHER_ORIGIN_REASON }
-          : session,
-      );
+      return (office.sessions[agentId] ?? []).map((session) => {
+        const reason = agent === undefined ? null : refusalOf(agent, session);
+        return reason === null
+          ? session
+          : { ...session, can_continue: false, reason };
+      });
     };
     const startSession = (agent: Agent, continuedFrom: string | null) => {
       endSessions(agent.id);
@@ -3782,9 +3792,9 @@ export async function installMockCore(
           const picked = office.sessions[agent.id].find(
             (known) => known.id === fields.session_id,
           );
-          if (picked !== undefined && hasOtherOrigin(agent, picked)) {
-            refuse("refused", OTHER_ORIGIN_REASON);
-          }
+          const refusal =
+            picked === undefined ? null : refusalOf(agent, picked);
+          if (refusal !== null) refuse("refused", refusal);
           const session = startSession(agent, String(fields.session_id));
           record(agent.id, "continue");
           if (picked?.task_id !== undefined) {

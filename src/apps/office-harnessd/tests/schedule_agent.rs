@@ -149,7 +149,7 @@ struct Fixture {
 /// with its own member, and an agent `Loner` with no role. Every one
 /// but the other member is started.
 async fn fixture() -> Fixture {
-    Box::pin(fixture_on(Office::open().await)).await
+    Box::pin(fixture_on(Box::pin(Office::open()).await)).await
 }
 
 /// Boxed because the fixture future is too large to sit on the stack.

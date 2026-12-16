@@ -34,22 +34,90 @@ const LEAST_CHOICES: usize = 2;
 /// key hint, for the list to still end the screen.
 const ROWS_BELOW_A_CHOICE_LIST: usize = 1;
 
+/// The rows that Pi draws under everything else: the working folder and the
+/// usage line. A dialog of its own select list ends right above them, with no
+/// frame and no hint.
+const PI_FOOTER_ROWS: usize = 2;
+
+/// The box-drawing block, which Pi frames its dialogs with.
+const BOX_DRAWING: std::ops::RangeInclusive<char> = '\u{2500}'..='\u{257f}';
+
+/// The key hint that every dialog of Pi (select, confirm, input, sign-in,
+/// first-time setup) shows under its choices or its input line.
+const PI_KEY_HINT: &str = "escape/ctrl+c";
+
+/// The titles of Pi's questions that may show no key hint: the one about
+/// trusting the project folder, and the two pickers of its sign-in. The
+/// provider picker has a search line, which parks the cursor on a prompt.
+const PI_QUESTION_TITLES: [&str; 3] = [
+    "trust project folder?",
+    "select authentication method",
+    "select provider to configure",
+];
+
+/// Which CLI's screens the check reads: the rules of 0012 for every CLI,
+/// plus what Pi's dialogs show (0053 D9). Only an agent of kind `pi` gets
+/// the Pi markers, so no other CLI is judged by them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuestionMarkers {
+    Standard,
+    Pi,
+}
+
+impl QuestionMarkers {
+    fn row_marks_a_question(self, lowered_row: &str) -> bool {
+        self == Self::Pi
+            && (lowered_row.contains(PI_KEY_HINT)
+                || PI_QUESTION_TITLES
+                    .iter()
+                    .any(|title| lowered_row.contains(title)))
+    }
+
+    /// Whether the row counts as a row below a choice list. Pi frames its
+    /// dialogs with rows of box-drawing characters, which show nothing.
+    fn row_counts_below_a_list(self, row: &str) -> bool {
+        !row.trim().is_empty() && (self != Self::Pi || !is_box_drawing_only(row))
+    }
+
+    /// Pi's footer rows do not count below a list when no frame row lies
+    /// between the list and them: the list is a dialog, not output that a
+    /// framed editor or a framed picker follows.
+    fn leaves_footer_unframed(self, rows_after_the_list: &[String]) -> bool {
+        self == Self::Pi
+            && !rows_after_the_list
+                .iter()
+                .any(|row| !row.trim().is_empty() && is_box_drawing_only(row))
+    }
+}
+
+fn is_box_drawing_only(row: &str) -> bool {
+    row.chars()
+        .all(|character| character.is_whitespace() || BOX_DRAWING.contains(&character))
+}
+
 /// True when the bottom of the screen shows a question that a key answers:
 /// a yes-or-no choice, a choice list with a selection mark, or words that
 /// ask for permission or approval (0012/FR-002). A false match only delays
 /// a directive, so the markers lean toward matching.
 #[must_use]
 pub fn shows_open_question(screen: &ScreenView) -> bool {
+    shows_open_question_with(screen, QuestionMarkers::Standard)
+}
+
+/// As `shows_open_question`, with the markers of one CLI.
+#[must_use]
+pub fn shows_open_question_with(screen: &ScreenView, markers: QuestionMarkers) -> bool {
     screen
         .bottom_rows(QUESTION_ROWS)
         .into_iter()
-        .any(row_asks_a_question)
-        || (!cursor_is_on_a_prompt(screen) && ends_with_a_choice_list(&screen.rows))
+        .any(|row| row_asks_a_question(row, markers))
+        || ends_with_a_choice_list(screen, markers)
 }
 
-fn row_asks_a_question(row: &str) -> bool {
+fn row_asks_a_question(row: &str, markers: QuestionMarkers) -> bool {
     let lowered = row.to_lowercase();
-    YES_NO_CHOICES.iter().any(|choice| lowered.contains(choice))
+    markers.row_marks_a_question(&lowered)
+        || YES_NO_CHOICES.iter().any(|choice| lowered.contains(choice))
         || PERMISSION_PHRASES
             .iter()
             .any(|phrase| lowered.contains(phrase))
@@ -96,10 +164,15 @@ fn selection_mark_column(row: &str) -> usize {
 /// above or below it, each starting at the column where the marked entry's
 /// text starts. A blank row ends the list, and only a key hint may follow
 /// it, so a marked row with wrapped text in older output does not count.
-fn ends_with_a_choice_list(rows: &[String]) -> bool {
+fn ends_with_a_choice_list(screen: &ScreenView, markers: QuestionMarkers) -> bool {
+    let rows = &screen.rows;
+    let beside_a_prompt = cursor_is_on_a_prompt(screen);
     rows.iter().enumerate().any(|(index, row)| {
-        selected_choice_column(row)
-            .is_some_and(|column| choice_list_ends_the_screen(rows, index, column))
+        // Pi parks the cursor on the marked entry of its own select list.
+        let parked_on_the_entry = markers == QuestionMarkers::Pi && screen.cursor_row == index;
+        (!beside_a_prompt || parked_on_the_entry)
+            && selected_choice_column(row)
+                .is_some_and(|column| choice_list_ends_the_screen(rows, index, column, markers))
     })
 }
 
@@ -109,14 +182,25 @@ fn selected_choice_column(row: &str) -> Option<usize> {
     Some(row.chars().count() - text.chars().count())
 }
 
-fn choice_list_ends_the_screen(rows: &[String], marked: usize, column: usize) -> bool {
+fn choice_list_ends_the_screen(
+    rows: &[String],
+    marked: usize,
+    column: usize,
+    markers: QuestionMarkers,
+) -> bool {
     let is_entry = |row: &&String| is_choice_at_column(row, column);
     let above = rows[..marked].iter().rev().take_while(is_entry).count();
     let below = rows[marked + 1..].iter().take_while(is_entry).count();
-    let rows_after = rows[marked + below + 1..]
+    let after = &rows[marked + below + 1..];
+    let rows_after = after
         .iter()
-        .filter(|row| !row.trim().is_empty())
+        .filter(|row| markers.row_counts_below_a_list(row))
         .count();
+    let rows_after = if markers.leaves_footer_unframed(after) {
+        rows_after.saturating_sub(PI_FOOTER_ROWS)
+    } else {
+        rows_after
+    };
     above + 1 + below >= LEAST_CHOICES && rows_after <= ROWS_BELOW_A_CHOICE_LIST
 }
 

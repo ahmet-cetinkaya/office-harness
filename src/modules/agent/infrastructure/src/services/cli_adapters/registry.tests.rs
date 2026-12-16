@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use agent_application::common::models::{SessionCommand, SessionNaming, SessionPlan};
+use agent_application::common::models::{CliVersion, SessionCommand, SessionNaming, SessionPlan};
 
 use super::*;
 
@@ -270,5 +270,48 @@ fn each_adapter_says_how_its_cli_shows_the_session_name() {
     assert_eq!(naming("opencode"), SessionNaming::ServerTitle);
     for program in ["agy", "codex", "gemini", "some-tool"] {
         assert_eq!(naming(program), SessionNaming::OfficeOnly, "{program}");
+    }
+}
+
+fn is_the_pi_adapter(program: &str) -> bool {
+    registry().for_program(program).minimum_version() == Some(CliVersion::new(1, 6, 1))
+}
+
+#[test]
+fn only_the_program_pi_gets_the_pi_adapter_whatever_its_folder_extension_or_case() {
+    for program in ["pi", "PI.cmd", "/usr/bin/pi", "pi.exe", "/usr/bin/PI"] {
+        assert!(is_the_pi_adapter(program), "{program}");
+    }
+    for program in ["pip", "pi-agent", "npx", "python", "api"] {
+        assert!(!is_the_pi_adapter(program), "{program}");
+        assert!(
+            registry().for_program(program).minimum_version().is_none(),
+            "{program}"
+        );
+    }
+}
+
+#[test]
+fn the_pi_adapter_asks_for_the_version_check_the_status_channel_and_the_presence_check() {
+    let pi = registry().for_program("pi");
+
+    assert!(pi.supports_continue());
+    assert!(pi.reports_program_status());
+    assert!(pi.checks_presence_before_continue());
+    assert!(!pi.status_hooks());
+    assert_eq!(
+        pi.session_naming(),
+        SessionNaming::StartOptionChecked { max_chars: 100 }
+    );
+}
+
+#[test]
+fn the_other_adapters_ask_for_none_of_the_new_checks() {
+    for program in ["claude", "codex", "gemini", "opencode", "some-tool"] {
+        let adapter = registry().for_program(program);
+
+        assert!(adapter.minimum_version().is_none(), "{program}");
+        assert!(!adapter.reports_program_status(), "{program}");
+        assert!(!adapter.checks_presence_before_continue(), "{program}");
     }
 }

@@ -3,6 +3,6 @@
 mod start_task_session_handler;
 
 pub use start_task_session_handler::{
-    OpenedIn, OpenedTaskSession, StartTaskSessionHandler, TaskSessionOpening, TaskSessionRequest,
-    TaskSessionServices, TitlePlace,
+    NameStep, OpenedIn, OpenedTaskSession, StartTaskSessionHandler, TaskSessionOpening,
+    TaskSessionRequest, TaskSessionServices, TitlePlace,
 };

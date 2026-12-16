@@ -20,6 +20,7 @@ use terminal_domain::value_objects::{ScreenView, TerminalSize};
 use crate::services::batch_confirmation::answer_after_interrupt;
 use crate::services::output_store::OutputStore;
 use crate::services::process_tree;
+use crate::services::program_status_gate::ProgramStatusGate;
 use crate::services::pty_host::{SpawnedPty, pty_size};
 use crate::services::screen_emulator::ScreenEmulator;
 
@@ -90,6 +91,8 @@ struct SessionCore {
     /// The last line this session reported, so a redraw that leaves the text
     /// unchanged reports nothing.
     reported_line: Option<String>,
+    /// Reads the status reports of the child, for a run that asked for it.
+    program_status: Option<ProgramStatusGate>,
 }
 
 impl SessionCore {
@@ -137,6 +140,7 @@ pub struct SessionParts {
     pub store: OutputStore,
     pub size: TerminalSize,
     pub quiet_period: Duration,
+    pub scan_program_status: bool,
     pub sink: Arc<dyn TerminalEventSink>,
     pub run: RunId,
 }
@@ -177,6 +181,7 @@ impl TerminalSession {
             store,
             size,
             quiet_period,
+            scan_program_status,
             sink,
             run,
         } = parts;
@@ -198,6 +203,7 @@ impl TerminalSession {
                 resume_run: VisibleOutputRun::default(),
                 typed_since_quiet: false,
                 reported_line: None,
+                program_status: scan_program_status.then(ProgramStatusGate::new),
             }),
             writer: Mutex::new(pty.writer),
             master: Mutex::new(Some(pty.master)),
@@ -290,6 +296,22 @@ impl TerminalSession {
         bytes.extend_from_slice(text.as_bytes());
         bytes.extend_from_slice(PASTE_END);
         self.write_input(&bytes)
+    }
+
+    /// Pastes only while the child has bracketed paste on. True when it did.
+    ///
+    /// # Errors
+    /// Same as `write_input`.
+    pub fn paste_if_bracketed(&self, text: &str) -> Result<bool, TerminalRuntimeError> {
+        // The mode is read once, and the wrapped bytes follow from that read:
+        // the text is never written raw.
+        if !locked(&self.core).emulator.bracketed_paste() {
+            return Ok(false);
+        }
+        let mut bytes = PASTE_START.to_vec();
+        bytes.extend_from_slice(text.as_bytes());
+        bytes.extend_from_slice(PASTE_END);
+        self.write_input(&bytes).map(|()| true)
     }
 
     /// Returns whether the size changed; the last resize wins.
@@ -421,6 +443,22 @@ impl TerminalSession {
         let mut events = Vec::new();
         let replies = {
             let mut core = locked(&self.core);
+            let now = Instant::now();
+            // Scanned first, queued after `FirstOutput`: a report that is the
+            // very first output must still follow the first output.
+            let status_events = core
+                .program_status
+                .as_mut()
+                .map_or_default(|gate| gate.read(bytes, now));
+            // A report draws nothing, yet it is the child at work: it restarts
+            // the quiet time, so an open turn is never judged silent from a
+            // time before its own report, and it arms the next quiet period,
+            // so a run that hangs after a report without drawing is still
+            // seen as quiet. It draws nothing, so it resumes no output.
+            if !status_events.is_empty() {
+                core.last_output = now;
+                core.quiet_reported = false;
+            }
             let stored = core.redaction.push(bytes);
             let replies = core.emulator.process(&stored);
             let (dropped_oldest, storage_event) = core.record(&stored);
@@ -433,10 +471,10 @@ impl TerminalSession {
                 core.output_seen = true;
                 events.push(TerminalEvent::FirstOutput);
             }
+            events.extend(status_events);
             for _ in 0..core.emulator.take_bells() {
                 events.push(TerminalEvent::Bell);
             }
-            let now = Instant::now();
             core.last_read = now;
             if core.emulator.take_cell_change() && core.ends_quiet(now) {
                 if core.quiet_reported {

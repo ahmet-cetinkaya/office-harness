@@ -11,6 +11,7 @@ Archived change specs merged here:
 - [0003-panel-practicality](../changes/archive/0003-panel-practicality/SPEC.md)
 - [0011-task-line](../changes/archive/0011-task-line/SPEC.md)
 - [0031-window-regions](../changes/archive/0031-window-regions/SPEC.md)
+- [0053-pi-agent-kind](../changes/archive/0053-pi-agent-kind/SPEC.md) (modifies 0047/FR-001 only; its other entries are in [Server and terminal](../server-and-terminal/SPEC.md))
 
 0031, 0032, and 0033 shipped together; their QA report is [qa-report.md](../changes/archive/0031-window-regions/qa-report.md).
 
@@ -36,6 +37,7 @@ Modified requirements:
 | 0031/FR-005 | layout fix after 0031 shipped (#206) | Change 0031, Requirements |
 | 0031/FR-001, 0031/SC-001 | 0040 | Change 0031 |
 | 0011/PB-2 | 0052 | Change 0011, Preserved behaviors |
+| 0047/FR-001 | 0053 | Change 0047, Requirements |
 
 Changes of other capabilities that this file names:
 
@@ -284,6 +286,14 @@ This change modified 0003/FR-008 and the Last view entity of this file; their fi
 - **0031/A8:** The status bar names the one machine that runs the office. More than one machine is parked (0006).
 - **0031/A9:** The agent region shows the program of the agent's command, not its arguments, so that the line stays short.
 
+## Change 0047: Command presets in the new agent form
+
+This file does not yet hold the other entries of change 0047. The entry below is the final text of 0047/FR-001 as 0066 and 0053 modified it, kept here under its original id. The ship step of 0066 merges its own entries.
+
+### Requirements
+
+- **0047/FR-001** (US1): THE SYSTEM SHALL show a Command preset field directly below the Command field of the new agent form, with the presets Claude Code (program `claude`), Codex (`codex`), Antigravity CLI (`agy`), OpenCode (`opencode`), Pi (`pi`), and Custom, in this order. (modified by 0066 and 0053; 0066 replaced Gemini CLI with Antigravity CLI in its code before 0053 shipped)
+
 ## History
 
 Each line is a change that was folded into this file, with the date its spec was archived. The last line records the split of the office spec.
@@ -293,4 +303,5 @@ Each line is a change that was folded into this file, with the date its spec was
 - 0052-task-sessions - 2026-12-13
 - 0031-window-regions - 2026-12-03
 - 0070-isometric-only - 2026-12-14
+- 0053-pi-agent-kind - 2026-12-13 (0047/FR-001 only)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

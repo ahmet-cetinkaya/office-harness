@@ -36,6 +36,7 @@ export {
   isActive,
   listStatusText,
   shownStatusText,
+  sessionNoteText,
   statusSourceText,
   statusText,
 } from "./models/agent";

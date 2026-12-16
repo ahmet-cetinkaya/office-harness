@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock, PoisonError};
 use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::interfaces::Clock;
 use agent_application::common::session_launcher::SessionLauncher;
-use agent_application::common::sign_in_scope::SignInScope;
+use agent_application::common::start_checks_scope::StartChecksScope;
 use agent_domain::entities::DefinitionField;
 use agent_domain::enums::AgentStatus;
 use agent_domain::value_objects::{SessionId, SettingKey};
@@ -81,6 +81,9 @@ const STARTING_REQUESTS: [&str; 5] = [
     "agent.resume",
     "agent.wake",
 ];
+
+/// The requests that continue the agent's latest session when its CLI can.
+const CONTINUING_REQUESTS: [&str; 2] = ["agent.resume", "agent.wake"];
 
 /// The start request that names a session instead of an agent.
 const CONTINUE_REQUEST: &str = "session.continue";
@@ -413,7 +416,7 @@ impl AgentGateway {
             .filter(|_| is_temp_create(request))
             .map(|temps| temps.endings.begin_create());
         // Held to the end of the request, which is where the start reads it.
-        let _sign_in = self.check_sign_in_ahead(request);
+        let _checks = self.check_starts_ahead(request);
         let _turn = ORDERED_REQUESTS.contains(&request.kind.as_str()).then(|| {
             self.status_order
                 .lock()
@@ -617,10 +620,10 @@ impl AgentGateway {
         Some(started)
     }
 
-    /// The sign-in check of the agent that a start request names, or of the
-    /// session's agent for a continue. A request it cannot read gets no
-    /// check here; the start then checks in place.
-    fn check_sign_in_ahead(&self, request: &Request) -> Option<SignInScope> {
+    /// The sign-in, version, and presence checks of the agent that a start
+    /// request names, or of the session's agent for a continue. A request it
+    /// cannot read gets no check here; the start then checks in place.
+    fn check_starts_ahead(&self, request: &Request) -> Option<StartChecksScope> {
         let launcher = self.sign_in.as_ref()?;
         // A stopping server refuses the start anyway.
         let is_stopping = self.stopping.load(Ordering::SeqCst);
@@ -630,10 +633,17 @@ impl AgentGateway {
         let text = |name: &str| request.fields.get(name).and_then(Value::as_str);
         if request.kind == CONTINUE_REQUEST {
             let session_id = SessionId::from_str(text("session_id")?).ok()?;
-            return launcher.check_sign_in_ahead_of_session(session_id);
+            return launcher.check_starts_ahead_of_session(session_id);
         }
         let agent_id = AgentId::from_str(text("agent_id")?).ok()?;
-        launcher.check_sign_in_ahead(agent_id)
+        // The one new session after a refused continue (`after_session`)
+        // continues nothing.
+        let continues_latest = CONTINUING_REQUESTS.contains(&request.kind.as_str())
+            && !request.fields.contains_key("after_session");
+        if continues_latest {
+            return launcher.check_starts_ahead_of_latest_session(agent_id);
+        }
+        launcher.check_starts_ahead(agent_id)
     }
 
     /// True when the agent that a delete names holds a place in the tree

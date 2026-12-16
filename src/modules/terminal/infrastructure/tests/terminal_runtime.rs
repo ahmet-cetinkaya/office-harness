@@ -13,19 +13,21 @@ use std::time::{Duration, Instant};
 use kernel::AgentId;
 use support::{
     Client, QUIET_PERIOD, RecordingSink, Release, limits, runtime_in, size, spawn_fixture,
-    wait_until,
+    spawn_fixture_scanning, wait_until,
 };
 #[cfg(unix)]
 use support::{process_is_alive, spawn_program};
 use tempfile::TempDir;
 use terminal_application::common::interfaces::TerminalRuntime;
-use terminal_domain::events::TerminalEvent;
+use terminal_domain::events::{ProgramState, TerminalEvent};
 use terminal_infrastructure::services::OutputStore;
 
 const GRACE: Duration = Duration::from_millis(300);
 /// The runtime reports the last line at most once per this interval.
 const LINE_REPORT_INTERVAL: Duration = Duration::from_secs(1);
 const REPORT_INTERVAL_MARGIN: Duration = Duration::from_millis(100);
+/// How late a quiet period may be seen on a slow runner.
+const QUIET_PERIOD_LATENESS: Duration = Duration::from_secs(1);
 
 #[cfg(unix)]
 #[test]
@@ -456,6 +458,7 @@ fn a_command_that_cannot_start_keeps_the_saved_output_of_the_last_session() {
         environment: Vec::new(),
         size: size(80, 24),
         output_key: key.clone(),
+        scan_program_status: false,
     };
     assert!(runtime.spawn(&request).is_err());
 
@@ -538,6 +541,7 @@ fn the_runtime_refuses_an_unsafe_batch_script_whoever_calls_it() {
         environment: Vec::new(),
         size: size(80, 24),
         output_key: terminal_domain::value_objects::OutputKey::parse("x").expect("key"),
+        scan_program_status: false,
     };
     assert!(matches!(
         runtime.spawn(&request),
@@ -568,4 +572,246 @@ fn each_start_has_a_new_run_and_its_events_name_it() {
             .iter()
             .all(|run| *run == second)
     );
+}
+
+fn program_status_states(sink: &RecordingSink) -> Vec<ProgramState> {
+    sink.events()
+        .iter()
+        .filter_map(|event| match event {
+            TerminalEvent::ProgramStatus { state, .. } => Some(*state),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A child that prints OSC 7501 through the office's own pseudo terminal. On
+/// Unix the bytes always arrive. On Windows the pseudo console may swallow the
+/// sequence (0053/D8), so the test records which way this system goes and
+/// fails only where the reports must arrive.
+#[test]
+fn a_status_report_printed_in_the_pseudo_terminal_reaches_the_scanner() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    spawn_fixture_scanning(&runtime, agent, &["reports", "1", "blocked"]);
+    wait_until("the exit", || sink.has_exited());
+
+    let arrived = program_status_states(&sink) == [ProgramState::Blocked];
+    println!(
+        "program status pass-through on {}: {}",
+        std::env::consts::OS,
+        if arrived { "arrived" } else { "did not arrive" }
+    );
+    assert!(arrived || cfg!(windows), "events: {:?}", sink.events());
+}
+
+#[test]
+fn a_session_that_did_not_ask_for_the_scan_gets_no_status_event() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    spawn_fixture(&runtime, AgentId::generate(), &["reports", "3", "working"]);
+    wait_until("the exit", || sink.has_exited());
+
+    assert_eq!(program_status_states(&sink), []);
+}
+
+/// What a run of the `paced-reports` fixture showed.
+#[cfg(unix)]
+struct PacedRun {
+    events: Vec<TerminalEvent>,
+    /// When the sink was first seen with a quiet period.
+    quiet_seen: Instant,
+    /// Whether the line after the last report was on the screen by then.
+    done_shown_at_quiet: bool,
+}
+
+/// Runs the fixture that prints a line, sends 30 `working` reports 20 ms
+/// apart (four times the quiet period of 150 ms), prints `DONE`, and idles.
+#[cfg(unix)]
+fn run_paced_reports(scanning: bool) -> PacedRun {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let agent = AgentId::generate();
+    let arguments = ["paced-reports", "30", "20"];
+    if scanning {
+        spawn_fixture_scanning(&runtime, agent, &arguments);
+    } else {
+        spawn_fixture(&runtime, agent, &arguments);
+    }
+    wait_until("a quiet period", || quiet_periods(&sink) > 0);
+    let quiet_seen = Instant::now();
+    let done_shown_at_quiet = runtime
+        .screen(agent)
+        .is_some_and(|screen| screen.rows.iter().any(|row| row.contains("DONE")));
+    wait_until("the exit", || sink.has_exited());
+    PacedRun {
+        events: sink.events(),
+        quiet_seen,
+        done_shown_at_quiet,
+    }
+}
+
+/// A status report that the scanner found is output of the child even though
+/// it draws nothing: a run that reports more often than its quiet period
+/// never goes quiet between two reports, so an open turn is not judged
+/// silent from before its own report. The quiet period still comes once,
+/// one quiet period after the last report.
+#[cfg(unix)]
+#[test]
+fn status_reports_keep_a_run_from_going_quiet() {
+    let PacedRun {
+        events,
+        quiet_seen,
+        done_shown_at_quiet,
+    } = run_paced_reports(true);
+    assert!(done_shown_at_quiet, "{events:?}");
+
+    let is_report = |event: &TerminalEvent| matches!(event, TerminalEvent::ProgramStatus { .. });
+    let last_report_at = events
+        .iter()
+        .rev()
+        .find_map(|event| match event {
+            TerminalEvent::ProgramStatus { at, .. } => Some(*at),
+            _ => None,
+        })
+        .expect("a report");
+    let others: Vec<_> = events.iter().filter(|event| !is_report(event)).collect();
+    assert_eq!(
+        others,
+        [
+            &TerminalEvent::FirstOutput,
+            &TerminalEvent::QuietPeriod,
+            &TerminalEvent::Exited { exit_code: 0 }
+        ],
+        "{events:?}"
+    );
+    let quiet = events
+        .iter()
+        .position(|event| *event == TerminalEvent::QuietPeriod)
+        .expect("a quiet period");
+    assert!(
+        events.iter().rposition(is_report) < Some(quiet),
+        "{events:?}"
+    );
+    assert!(
+        quiet_seen.duration_since(last_report_at) < QUIET_PERIOD + QUIET_PERIOD_LATENESS,
+        "the quiet period came {:?} after the last report",
+        quiet_seen.duration_since(last_report_at)
+    );
+}
+
+/// The same bytes in a session that did not ask for the scan restart
+/// nothing: its quiet period comes on time, during the reports.
+#[cfg(unix)]
+#[test]
+fn report_bytes_of_a_session_without_the_scan_do_not_delay_its_quiet_period() {
+    let run = run_paced_reports(false);
+
+    assert!(!run.done_shown_at_quiet, "{:?}", run.events);
+    assert_eq!(
+        run.events,
+        [
+            TerminalEvent::FirstOutput,
+            TerminalEvent::QuietPeriod,
+            TerminalEvent::Exited { exit_code: 0 }
+        ]
+    );
+}
+
+/// A report after a quiet period arms the next one: a run that hangs after
+/// the report without drawing gets a second quiet period one quiet period
+/// after the report, and no resumed output in between.
+#[cfg(unix)]
+#[test]
+fn a_report_after_a_quiet_period_arms_the_next_one() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    spawn_fixture_scanning(&runtime, AgentId::generate(), &["report-after-quiet"]);
+    wait_until("the second quiet period", || quiet_periods(&sink) == 2);
+    let second_quiet_seen = Instant::now();
+    wait_until("the exit", || sink.has_exited());
+
+    let events = sink.events();
+    let report_at = events
+        .iter()
+        .find_map(|event| match event {
+            TerminalEvent::ProgramStatus { at, .. } => Some(*at),
+            _ => None,
+        })
+        .expect("a report");
+    assert!(
+        matches!(
+            events.as_slice(),
+            [
+                TerminalEvent::FirstOutput,
+                TerminalEvent::QuietPeriod,
+                TerminalEvent::ProgramStatus { .. },
+                TerminalEvent::QuietPeriod,
+                TerminalEvent::Exited { exit_code: 0 },
+            ]
+        ),
+        "{events:?}"
+    );
+    let after_report = second_quiet_seen.duration_since(report_at);
+    assert!(
+        after_report >= QUIET_PERIOD && after_report < QUIET_PERIOD + QUIET_PERIOD_LATENESS,
+        "the second quiet period came {after_report:?} after the report"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn fifty_one_reports_in_one_second_publish_fifty() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let began = std::time::Instant::now();
+    spawn_fixture_scanning(&runtime, AgentId::generate(), &["reports", "51", "working"]);
+    wait_until("the exit", || sink.has_exited());
+
+    // A slow runner may cross into the next window; each window passes 50.
+    let windows = began.elapsed().as_secs() + 1;
+    let published = program_status_states(&sink).len();
+    assert!(published >= 50 && published <= 50 * usize::try_from(windows).unwrap_or(1));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_flood_of_reports_leaves_the_events_of_another_agent_intact() {
+    let folder = TempDir::new().expect("temp folder");
+    let (runtime, sink) = runtime_in(folder.path(), limits(1000));
+    let quiet_agent = AgentId::generate();
+    spawn_fixture(&runtime, quiet_agent, &["altscreen"]);
+    wait_until("the quiet period of the other agent", || {
+        quiet_periods(&sink) == 1
+    });
+
+    let began = std::time::Instant::now();
+    spawn_fixture_scanning(
+        &runtime,
+        AgentId::generate(),
+        &["reports", "10000", "blocked"],
+    );
+    wait_until("the flood to end", || sink.has_exited());
+    runtime.stop(quiet_agent, GRACE).expect("stop");
+    wait_until("both exits", || {
+        sink.events()
+            .iter()
+            .filter(|event| matches!(event, TerminalEvent::Exited { .. }))
+            .count()
+            == 2
+    });
+
+    let status_events = program_status_states(&sink).len();
+    let dropped_events = sink
+        .events()
+        .iter()
+        .filter(|event| matches!(event, TerminalEvent::ProgramStatusDropped { .. }))
+        .count();
+    let windows = usize::try_from(began.elapsed().as_secs() + 1).unwrap_or(1);
+    assert!(
+        (50..=50 * windows).contains(&status_events),
+        "{status_events} reports in {windows} window(s)"
+    );
+    assert!(dropped_events >= 1, "a dropped blocked report is signalled");
+    assert_eq!(quiet_periods(&sink), 1);
 }

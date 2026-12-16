@@ -55,6 +55,12 @@ pub trait SessionStore: Send + Sync {
     /// `NotFound` when the session does not exist.
     fn set_cli_session_id(&self, id: SessionId, cli_session_id: &str) -> Result<(), PortError>;
 
+    /// Whether any stored session of any agent has this CLI session id.
+    ///
+    /// # Errors
+    /// `Storage`.
+    fn cli_session_id_exists(&self, cli_session_id: &str) -> Result<bool, PortError>;
+
     /// Makes a run that had no input the run of a task session (0052 D5).
     ///
     /// # Errors

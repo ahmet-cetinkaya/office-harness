@@ -35,6 +35,7 @@ export const EYE_ANCHORS: Record<ArtKind, EyeAnchors> = {
   codex: STANDARD_ANCHORS,
   gemini: STANDARD_ANCHORS,
   opencode: STANDARD_ANCHORS,
+  pi: STANDARD_ANCHORS,
   general: STANDARD_ANCHORS,
   placeholder: STANDARD_ANCHORS,
 };

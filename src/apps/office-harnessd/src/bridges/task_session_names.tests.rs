@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use agent_application::common::errors::PortError;
-use agent_application::common::interfaces::ActionRecorder;
+use agent_application::common::interfaces::{ActionRecorder, PresenceQuery};
 use agent_application::common::models::{AgentActionEntry, TrackedSession};
 use agent_infrastructure::persistence::{
     AgentRepository, LEDGER_TABLE, PRE_MIGRATION_CHECKS, SCRIPTS, SessionRepository,
@@ -345,4 +346,71 @@ fn an_id_found_after_the_submit_is_kept_on_the_task_session() {
         .expect("find")
         .expect("stored");
     assert_eq!(stored.cli_session_id.as_deref(), Some("cli-2"));
+}
+
+/// Answers the checks of a stored session from a list, the last one for
+/// every check after it.
+struct ScriptedPresence {
+    answers: Mutex<Vec<Presence>>,
+}
+
+impl SessionPresence for ScriptedPresence {
+    fn check(&self, _query: &PresenceQuery<'_>) -> Presence {
+        let mut answers = self.answers.lock().expect("answers");
+        if answers.len() > 1 {
+            answers.remove(0)
+        } else {
+            answers[0].clone()
+        }
+    }
+}
+
+fn stored_session_step(setup: &Setup) -> TitleStep {
+    TitleStep {
+        check: setup.check.clone(),
+        place: TitlePlace {
+            program: "pi".to_owned(),
+            fixed_arguments: Vec::new(),
+            flags: Vec::new(),
+            working_folder: PathBuf::from("/work"),
+            environment: Vec::new(),
+        },
+        cli_session_id: "cli-1".to_owned(),
+        checks_stored_session: true,
+    }
+}
+
+/// D10: a session that the first check cannot find, and a later check
+/// does, counts as named in the CLI.
+#[test]
+fn a_stored_session_found_by_a_later_check_counts_the_name_as_shown() {
+    let setup = Setup::new();
+    let presence = ScriptedPresence {
+        answers: Mutex::new(vec![
+            Presence::Missing("not yet".to_owned()),
+            Presence::Present,
+        ]),
+    };
+
+    setup.stores.settle_name_by_stored_session(
+        setup.target,
+        &stored_session_step(&setup),
+        &presence,
+    );
+
+    assert!(setup.name_in_cli());
+    let entries = setup.recorder.entries();
+    let actions: Vec<AgentAction> = entries.iter().map(|entry| entry.action).collect();
+    assert!(
+        !actions.contains(&AgentAction::TaskNameInOffice),
+        "{actions:?}"
+    );
+    assert!(
+        entries.iter().any(|entry| entry
+            .detail
+            .as_deref()
+            .unwrap_or_default()
+            .contains("named in the CLI")),
+        "{entries:?}"
+    );
 }

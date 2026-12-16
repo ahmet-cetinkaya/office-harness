@@ -10,11 +10,13 @@ pub mod git_repository;
 pub mod guard;
 pub mod hook_client;
 pub mod kept_lab;
+pub mod lead;
 pub mod office_client;
 pub mod running_office;
 pub mod scratch_office;
 pub mod secret_agents;
 pub mod server_process;
+pub mod session_runs;
 pub mod wire_client;
 
 use std::collections::BTreeMap;

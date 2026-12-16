@@ -21,7 +21,10 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use agent_infrastructure::services::{AttributionTiming, Environment, LoginEnvironment};
+use agent_application::common::interfaces::{Presence, PresenceQuery, SessionPresence};
+use agent_infrastructure::services::{
+    AttributionTiming, CliSessionPresence, Environment, LoginEnvironment,
+};
 use office_harnessd::bootstrap::LoginSetup;
 use office_harnessd::bridges::SignInWatchTiming;
 use tempfile::TempDir;
@@ -44,6 +47,9 @@ const SCRIPT_PATH: &str = "PATH=/usr/bin:/bin";
 /// The version that every fake CLI answers to `--version`, as the office
 /// asks before it gives a `claude` session its status hooks (0024 D5).
 const DEFAULT_CLI_VERSION: &str = "2.1.322";
+/// The version that the fake `pi` answers when a test sets none, in the
+/// style of the real one (`pi --version` prints the bare number).
+const DEFAULT_PI_VERSION: &str = "1.10.0";
 /// Every fake CLI answers a sign-in status command (`claude auth status`,
 /// `codex login status`) as signed in, so a test that is not about the
 /// check sees each start as before (0019).
@@ -79,6 +85,9 @@ pub struct FakeClis {
     /// How long the stand-in login shell takes to answer, in seconds.
     #[cfg(unix)]
     login_delay_seconds: u32,
+    /// Variables the stand-in login shell reports besides its own.
+    #[cfg(unix)]
+    login_variables: Vec<(String, String)>,
     /// Folders after the tool folder on the fixed `PATH`, such as the one of
     /// `node.exe`.
     #[cfg(windows)]
@@ -87,6 +96,22 @@ pub struct FakeClis {
     sign_in_watch: SignInWatchTiming,
     /// What `--version` answers.
     cli_version: String,
+    /// How long each presence check waits before it answers, as a check of
+    /// a slow folder does; none for the real check alone.
+    presence_delay: Option<Duration>,
+}
+
+/// The real presence check after a wait.
+struct SlowPresence {
+    delay: Duration,
+    real: CliSessionPresence,
+}
+
+impl SessionPresence for SlowPresence {
+    fn check(&self, query: &PresenceQuery<'_>) -> Presence {
+        std::thread::sleep(self.delay);
+        self.real.check(query)
+    }
 }
 
 impl FakeClis {
@@ -109,6 +134,8 @@ impl FakeClis {
             tool_folder,
             #[cfg(unix)]
             login_delay_seconds: 0,
+            #[cfg(unix)]
+            login_variables: Vec::new(),
             #[cfg(windows)]
             extra_path_folders: Vec::new(),
             attribution: AttributionTiming {
@@ -118,13 +145,32 @@ impl FakeClis {
             },
             sign_in_watch: SignInWatchTiming::default(),
             cli_version: DEFAULT_CLI_VERSION.to_owned(),
+            presence_delay: None,
         }
+    }
+
+    /// Makes every presence check of the office wait `delay` before it
+    /// answers.
+    #[must_use]
+    pub fn with_presence_delay(mut self, delay: Duration) -> Self {
+        self.presence_delay = Some(delay);
+        self
     }
 
     /// The version that the CLIs added later answer to `--version`.
     #[must_use]
     pub fn with_cli_version(mut self, version: &str) -> Self {
         version.clone_into(&mut self.cli_version);
+        self
+    }
+
+    /// A variable that the login environment holds, as the person's own
+    /// profile would set it. `value` holds no quote.
+    #[cfg(unix)]
+    #[must_use]
+    pub fn with_login_variable(mut self, name: &str, value: &str) -> Self {
+        self.login_variables
+            .push((name.to_owned(), value.to_owned()));
         self
     }
 
@@ -195,13 +241,28 @@ impl FakeClis {
     /// sign-in check decides how the status command answers (0019).
     #[cfg(unix)]
     pub fn add_with_status_answer(&self, name: &str, status: &str, body: &str) {
+        self.add_answering_version(name, &self.cli_version, status, body);
+    }
+
+    #[cfg(unix)]
+    fn add_answering_version(&self, name: &str, version: &str, status: &str, body: &str) {
         let path = self.tool_folder.join(name);
-        let version = &self.cli_version;
         write_executable(
             &path,
             &format!(
                 "#!/bin/sh\n{SCRIPT_PATH}\nif [ \"$1\" = '--version' ]; then echo '{version} (Claude Code)'; exit 0; fi\n{status}\n{body}\n"
             ),
+        );
+    }
+
+    /// Adds an executable `name` that runs `script` and nothing else: it has
+    /// no answer of its own to `--version` or to a sign-in status command, so
+    /// a test decides what the program does for them.
+    #[cfg(unix)]
+    pub fn add_raw(&self, name: &str, script: &str) {
+        write_executable(
+            &self.tool_folder.join(name),
+            &format!("#!/bin/sh\n{SCRIPT_PATH}\n{script}\n"),
         );
     }
 
@@ -229,6 +290,24 @@ impl FakeClis {
         self.add(shape.program(), &session_store_body(shape, records));
     }
 
+    /// Adds the fake `pi` with the scripted behavior of `script` (see
+    /// `PiScript`). Its sessions go to `$PI_CODING_AGENT_DIR`, which a test
+    /// sets through the agent's variables, or else to the fake home.
+    #[cfg(unix)]
+    pub fn add_pi_cli(&self, records: &Path, script: &PiScript) {
+        let version = if self.cli_version == DEFAULT_CLI_VERSION {
+            DEFAULT_PI_VERSION
+        } else {
+            &self.cli_version
+        };
+        self.add_answering_version(
+            CliShape::Pi.program(),
+            version,
+            SIGNED_IN_STATUS,
+            &session_store_body_scripted(CliShape::Pi, records, script),
+        );
+    }
+
     /// Removes the stored session `cli_session_id` from every fake store, as
     /// a person deletes a session in the CLI.
     #[cfg(unix)]
@@ -251,6 +330,12 @@ impl FakeClis {
             )]),
             attribution: self.attribution,
             sign_in_watch: self.sign_in_watch,
+            session_presence: self.presence_delay.map(|delay| {
+                Arc::new(SlowPresence {
+                    delay,
+                    real: CliSessionPresence::new(),
+                }) as Arc<dyn SessionPresence>
+            }),
         }
     }
 
@@ -302,8 +387,16 @@ impl FakeClis {
     fn stand_in_login_shell(&self) -> PathBuf {
         let shell = self.tool_folder.with_file_name("login-shell");
         let [config, data, state, cache] = self.xdg_folders();
+        let extra = self
+            .login_variables
+            .iter()
+            .fold(String::new(), |mut text, (name, value)| {
+                use std::fmt::Write as _;
+                let _ = write!(text, "{name}={value}\\0");
+                text
+            });
         let script = format!(
-            "#!/bin/sh\n{SCRIPT_PATH}\nsleep {}\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0APPDIR=/appimage/mount\\0HOME={}\\0XDG_CONFIG_HOME={}\\0XDG_DATA_HOME={}\\0XDG_STATE_HOME={}\\0XDG_CACHE_HOME={}\\0'\nprintf '%s' '{MARKER}'\n",
+            "#!/bin/sh\n{SCRIPT_PATH}\nsleep {}\nprintf '%s' '{MARKER}'\nprintf 'PATH={}\\0APPDIR=/appimage/mount\\0HOME={}\\0XDG_CONFIG_HOME={}\\0XDG_DATA_HOME={}\\0XDG_STATE_HOME={}\\0XDG_CACHE_HOME={}\\0{extra}'\nprintf '%s' '{MARKER}'\n",
             self.login_delay_seconds,
             self.tool_folder.display(),
             self.home_folder().display(),
@@ -371,6 +464,9 @@ pub enum CliShape {
     Codex,
     Gemini,
     Opencode,
+    /// `pi`: takes `--session-id <id>` and `--name <name>`, keeps sessions in
+    /// its own layout, and prints status reports (see `PiScript`).
+    Pi,
 }
 
 #[cfg(unix)]
@@ -382,6 +478,7 @@ impl CliShape {
             Self::Codex => "codex",
             Self::Gemini => "gemini",
             Self::Opencode => "opencode",
+            Self::Pi => "pi",
         }
     }
 
@@ -390,6 +487,7 @@ impl CliShape {
     fn id_options(self) -> &'static str {
         match self {
             Self::Claude | Self::Gemini => "--session-id|--resume",
+            Self::Pi => "--session-id",
             Self::Codex => "resume",
             Self::Opencode => "--session",
         }
@@ -421,6 +519,7 @@ impl CliShape {
                 "d=\"$XDG_DATA_HOME/opencode-sessions\"; mkdir -p \"$d\"\n",
                 ": > \"$d/$id\"\n",
             ),
+            Self::Pi => PI_STORE_LINES,
         }
     }
 
@@ -455,6 +554,298 @@ impl CliShape {
     }
 }
 
+/// The session store of the fake `pi`, in the layout of the real one: under
+/// `$PI_CODING_AGENT_DIR` (the fake home's `.pi/agent` when it is not set),
+/// `sessions/--<working folder, with / and : as ->--/<time>_<id>.jsonl`.
+/// The first line is the header with the id and the folder; a session name
+/// follows as a `session_info` line.
+#[cfg(unix)]
+const PI_STORE_LINES: &str = concat!(
+    "agent=\"${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}\"\n",
+    "encoded=$(printf '%s' \"$PWD\" | sed 's|^[/\\\\]||; s|[/\\\\:]|-|g')\n",
+    "d=\"$agent/sessions/--$encoded--\"; mkdir -p \"$d\"\n",
+    "file=\"$d/$(date -u +%Y-%m-%dT%H-%M-%S-000Z)_$id.jsonl\"\n",
+    "printf '{\"type\":\"session\",\"version\":3,\"id\":\"%s\",\"cwd\":\"%s\"}\\n' \"$id\" \"$PWD\" > \"$file\"\n",
+    "escaped=$(printf '%s' \"$name\" | sed 's/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g')\n",
+    "if [ -n \"$name\" ]; then printf '{\"type\":\"session_info\",\"name\":\"%s\"}\\n' \"$escaped\" >> \"$file\"; fi\n",
+);
+
+/// How long the fake `pi` stays in a state that `reporting_every_turn`
+/// gave it, in seconds.
+#[cfg(unix)]
+const TURN_REPORT_PAUSE: &str = "0.4";
+
+/// The scripted behavior of a fake `pi` (`FakeClis::add_pi_cli`). Each knob
+/// shapes what the fake prints at its pseudo terminal; the session file is
+/// written at the first submitted input (Enter, byte 13), as by the real
+/// `pi`. A report is `ESC ] 7501 ; state=<state>:app=pi ESC \` (the end is ESC and a backslash).
+///
+/// - `bracketed_paste` (default on): the fake prints `ESC [ ? 2004 h` before
+///   anything else; off, it prints nothing, so the terminal stays in plain
+///   mode.
+/// - `startup_reports`: the states reported at the start, before the first
+///   plain output (`ready`), in order.
+/// - `submit_reports`: the states reported right after the first submitted
+///   input stored the session, in order (for example `working`, `done`).
+/// - `trust_question_after_ms`: draws the trust question (`Trust project
+///   folder?` and two choices) this long after the first output; none by
+///   default. `trust_reports_blocked` (default on) prints the `blocked`
+///   report (`kind=permission`) just before the question.
+/// - `question_answered_when`: a file; once it exists, the fake clears its
+///   screen and reports `idle`, as Pi does after the person answers.
+#[cfg(unix)]
+#[derive(Debug, Clone)]
+pub struct PiScript {
+    pub bracketed_paste: bool,
+    pub startup_reports: Vec<String>,
+    pub submit_reports: Vec<String>,
+    pub trust_question_after_ms: Option<u32>,
+    pub trust_reports_blocked: bool,
+    pub question_answered_when: Option<std::path::PathBuf>,
+    pub custom_dialog_after_ms: Option<u32>,
+    pub question: PiQuestion,
+    pub false_reports_after_question: u32,
+    pub turn_reports: Vec<String>,
+    pub environment_folder: Option<std::path::PathBuf>,
+}
+
+/// The question that `asking_after_ms` draws, with the title, the
+/// choices, and the key hint of the screens that Pi 1.10.0 showed (T1 (f)),
+/// and the kind of blocked report that Pi sends with it.
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PiQuestion {
+    /// The project trust question.
+    Trust,
+    /// The first-time setup question.
+    FirstTimeSetup,
+    /// A select dialog of an extension.
+    ExtensionSelect,
+}
+
+#[cfg(unix)]
+impl PiQuestion {
+    fn blocked_report(self) -> &'static str {
+        match self {
+            Self::Trust | Self::FirstTimeSetup => "blocked:kind=permission",
+            Self::ExtensionSelect => "blocked:kind=question",
+        }
+    }
+
+    fn screen(self) -> &'static str {
+        match self {
+            Self::Trust => concat!(
+                "Trust project folder?\\r\\n  1. Yes, trust this folder\\r\\n",
+                "  2. No, do not trust it\\r\\n"
+            ),
+            Self::FirstTimeSetup => concat!(
+                "Welcome to pi, the minimal coding agent.\\r\\n",
+                "Opt-in to anonymous usage data sharing?\\r\\n",
+                "\u{2192} Share anonymous usage data\\r\\n  Don'\\''t share\\r\\n",
+                "\u{2191}\u{2193} navigate  enter finish  escape/ctrl+c skip setup\\r\\n"
+            ),
+            Self::ExtensionSelect => concat!(
+                "Pick a flavor\\r\\n\u{2192} Vanilla\\r\\n  Chocolate\\r\\n  Mint\\r\\n",
+                "\u{2191}\u{2193} navigate  enter select  escape/ctrl+c cancel\\r\\n"
+            ),
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Default for PiScript {
+    fn default() -> Self {
+        Self {
+            bracketed_paste: true,
+            startup_reports: Vec::new(),
+            submit_reports: Vec::new(),
+            trust_question_after_ms: None,
+            trust_reports_blocked: true,
+            question_answered_when: None,
+            custom_dialog_after_ms: None,
+            question: PiQuestion::Trust,
+            false_reports_after_question: 0,
+            turn_reports: Vec::new(),
+            environment_folder: None,
+        }
+    }
+}
+
+#[cfg(unix)]
+impl PiScript {
+    #[must_use]
+    pub fn without_bracketed_paste(mut self) -> Self {
+        self.bracketed_paste = false;
+        self
+    }
+
+    #[must_use]
+    pub fn reporting_at_start(mut self, states: &[&str]) -> Self {
+        self.startup_reports = states.iter().map(|state| (*state).to_owned()).collect();
+        self
+    }
+
+    #[must_use]
+    pub fn reporting_after_submit(mut self, states: &[&str]) -> Self {
+        self.submit_reports = states.iter().map(|state| (*state).to_owned()).collect();
+        self
+    }
+
+    #[must_use]
+    pub fn asking_after_ms(mut self, delay_ms: u32) -> Self {
+        self.trust_question_after_ms = Some(delay_ms);
+        self
+    }
+
+    /// Draws the list dialog of an extension this long after the first
+    /// output: no title, no key hint, no frame, no report, and the footer
+    /// rows of Pi (the working folder and the usage line) right under it.
+    #[must_use]
+    pub fn asking_custom_dialog_after_ms(mut self, delay_ms: u32) -> Self {
+        self.custom_dialog_after_ms = Some(delay_ms);
+        self
+    }
+
+    /// Draws `question` instead of the trust question, with the blocked
+    /// report of its kind.
+    #[must_use]
+    pub fn asking(mut self, question: PiQuestion) -> Self {
+        self.question = question;
+        self
+    }
+
+    /// Each start writes its environment to `environment-<pid>` in `folder`.
+    #[must_use]
+    pub fn recording_its_environment_in(mut self, folder: &Path) -> Self {
+        self.environment_folder = Some(folder.to_path_buf());
+        self
+    }
+
+    /// While the question shows, the fake reports `idle` and `done`, `count`
+    /// reports in all, as a tool of the person that prints false reports
+    /// does.
+    #[must_use]
+    pub fn reporting_false_idle_while_asking(mut self, count: u32) -> Self {
+        self.false_reports_after_question = count;
+        self
+    }
+
+    /// Each submitted input, the first one included, gets `states` as
+    /// reports, a pause after each so that a test sees every state.
+    #[must_use]
+    pub fn reporting_every_turn(mut self, states: &[&str]) -> Self {
+        self.turn_reports = states.iter().map(|state| (*state).to_owned()).collect();
+        self
+    }
+
+    /// The question closes once `file` exists: the screen is cleared and the
+    /// fake reports `idle`.
+    #[must_use]
+    pub fn closing_the_question_when(mut self, file: &Path) -> Self {
+        self.question_answered_when = Some(file.to_path_buf());
+        self
+    }
+
+    /// The shell lines at the start of the fake, before its first output.
+    fn start_lines(&self) -> String {
+        let paste = if self.bracketed_paste {
+            "printf '\\033[?2004h'\n"
+        } else {
+            ""
+        };
+        let environment = self
+            .environment_folder
+            .as_ref()
+            .map_or_else(String::new, |folder| {
+                format!("env > \"{}/environment-$$\"\n", folder.display())
+            });
+        format!(
+            "{environment}{paste}{}",
+            report_lines(&self.startup_reports)
+        )
+    }
+
+    /// The shell lines that run after the session was stored.
+    fn submit_lines(&self) -> String {
+        let first = report_lines(&self.submit_reports);
+        if self.turn_reports.is_empty() {
+            return first;
+        }
+        let paced = self
+            .turn_reports
+            .iter()
+            .fold(String::new(), |mut lines, state| {
+                use std::fmt::Write as _;
+                let _ = writeln!(
+                    lines,
+                    "{}sleep {TURN_REPORT_PAUSE}",
+                    report_lines(std::slice::from_ref(state))
+                );
+                lines
+            });
+        format!(
+            "{first}turns=0\nwhile true; do\nuntil [ \"$(tr -cd '\\r' < \"$typed\" | wc -c)\" -gt \"$turns\" ]; do sleep 0.05; done\nturns=$((turns+1))\n{paced}done\n"
+        )
+    }
+
+    /// The shell lines that draw the trust question in the background, after
+    /// the first output.
+    fn question_lines(&self) -> String {
+        let custom = self.custom_dialog_lines();
+        let Some(delay_ms) = self.trust_question_after_ms else {
+            return custom;
+        };
+        let blocked = if self.trust_reports_blocked {
+            report_lines(&[self.question.blocked_report().to_owned()])
+        } else {
+            String::new()
+        };
+        let closing = self
+            .question_answered_when
+            .as_ref()
+            .map_or_else(String::new, |file| {
+                format!(
+                    "until [ -e \"{}\" ]; do sleep 0.05; done; printf '\\033[2J\\033[H'; {}",
+                    file.display(),
+                    report_lines(&["idle".to_owned()])
+                )
+            });
+        let false_reports = report_lines(
+            &(0..self.false_reports_after_question)
+                .map(|number| if number % 2 == 0 { "idle" } else { "done" }.to_owned())
+                .collect::<Vec<_>>(),
+        );
+        format!(
+            "( sleep {}.{:03}; {blocked}printf '{}'; {false_reports}{closing} ) &\n",
+            delay_ms / 1000,
+            delay_ms % 1000,
+            self.question.screen()
+        ) + &custom
+    }
+
+    fn custom_dialog_lines(&self) -> String {
+        let Some(delay_ms) = self.custom_dialog_after_ms else {
+            return String::new();
+        };
+        format!(
+            "( sleep {}.{:03}; printf 'Pick one\\r\\n→ Alpha\\r\\n  Beta\\r\\n  Gamma\\r\\n/tmp/work\\r\\n0.0%%/8.0k (auto)' ) &\n",
+            delay_ms / 1000,
+            delay_ms % 1000
+        )
+    }
+}
+
+/// One `printf` line for each report; `state` may carry more pairs after the
+/// state, joined by `:`.
+#[cfg(unix)]
+fn report_lines(states: &[String]) -> String {
+    use std::fmt::Write as _;
+    states.iter().fold(String::new(), |mut lines, state| {
+        let _ = writeln!(lines, "printf '\\033]7501;state={state}:app=pi\\033\\\\'");
+        lines
+    })
+}
+
 /// The terminal mode of a fake CLI that keeps sessions: it reads each byte
 /// as it comes and sees Enter as byte 13, as `stty raw` does, but it keeps
 /// the output processing, so the echo of a pasted empty line returns to the
@@ -471,6 +862,23 @@ const SESSION_CLI_TERMINAL: &str = "stty -icanon -icrnl -echoctl min 1 echo";
 #[cfg(unix)]
 #[must_use]
 pub fn session_store_body(shape: CliShape, records: &Path) -> String {
+    session_store_body_scripted(shape, records, &PiScript::default())
+}
+
+/// As `session_store_body`; `script` shapes the output of the `Pi` shape and
+/// is ignored by every other shape.
+#[cfg(unix)]
+#[must_use]
+pub fn session_store_body_scripted(shape: CliShape, records: &Path, script: &PiScript) -> String {
+    let (start, trust, submit) = if shape == CliShape::Pi {
+        (
+            script.start_lines(),
+            script.question_lines(),
+            script.submit_lines(),
+        )
+    } else {
+        (String::new(), String::new(), String::new())
+    };
     let folder = records.display();
     let export = shape.own_command_lines();
     let options = shape.id_options();
@@ -478,7 +886,7 @@ pub fn session_store_body(shape: CliShape, records: &Path) -> String {
     let record = recording_body(
         records,
         &format!(
-            "id=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\necho ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\nuntil grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\nwait\n"
+            "id=''\nname=''\nprevious=''\nfor argument in \"$@\"; do\ncase \"$previous\" in {options}) id=\"$argument\";; --name) name=\"$argument\";; esac\nprevious=\"$argument\"\ndone\n{SESSION_CLI_TERMINAL}\nprintf '%s' \"$OFFICE_HARNESS_AGENT_TOKEN\" > \"{folder}/token-$$\"\nprintf '%s' \"$OFFICE_HARNESS_HOOK_SECRET\" > \"{folder}/hook-secret-$$\"\n{start}echo ready\ntyped=\"{folder}/typed-$$\"\n: > \"$typed\"\nexec 3<&0\ncat <&3 >> \"$typed\" &\n{trust}until grep -qa \"$(printf '\\r')\" \"$typed\"; do sleep 0.05; done\n{store}printf '%s' \"$id\" > \"{folder}/id-$$\"\n{submit}wait\n"
         ),
     );
     format!("{export}{record}")
