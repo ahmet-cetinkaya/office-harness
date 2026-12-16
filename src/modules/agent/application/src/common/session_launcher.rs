@@ -637,10 +637,13 @@ impl SessionLauncher {
             };
             if let Some(Held {
                 session_id,
-                tracking,
+                mut tracking,
                 ..
             }) = held
             {
+                // A session written between the start and this line belongs to
+                // someone else, such as a codex run in the person's terminal.
+                tracking.forget_earlier_sessions();
                 follow_tracking(&sessions, &failures, session_id, tracking, None);
             }
         }

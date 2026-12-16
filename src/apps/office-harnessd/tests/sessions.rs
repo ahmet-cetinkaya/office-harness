@@ -296,6 +296,39 @@ async fn a_codex_agent_whose_first_line_comes_after_the_attribution_window_gets_
     office.serving.stop().await;
 }
 
+/// A codex that the person runs in their own terminal, in the folder of the
+/// agent, writes its session between the start and the first line: it is not
+/// the session of the agent's run.
+#[tokio::test]
+async fn a_codex_session_of_the_same_folder_written_before_the_first_line_is_not_taken() {
+    let office = Office::open().await;
+    office.clis.add("codex", &fake_codex_body(&office));
+    let mut client = office.client().await;
+    let agent = client
+        .create_agent(&office, "Ana", "codex --tag ana", None)
+        .await;
+    client.start(&agent).await;
+    client.wait_for_status(&agent, "waiting_for_input").await;
+    let day = office.clis.home_folder().join(".codex/sessions/2026/11/14");
+    fs::create_dir_all(&day).expect("day folder");
+    let foreign = "11111111-1111-1111-1111-111111111111";
+    fs::write(
+        day.join(format!("rollout-{foreign}.jsonl")),
+        format!(
+            "{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{foreign}\",\"cwd\":\"{}\"}}}}\n",
+            office.work_path()
+        ),
+    )
+    .expect("foreign session file");
+
+    send_first_line(&mut client, &agent).await;
+
+    let own = wait_for("the session file", || own_id(&office, "ana")).await;
+    assert_eq!(wait_for_session_id(&mut client, &agent).await, own);
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+    office.serving.stop().await;
+}
+
 async fn wait_for_session_id(client: &mut support::office_client::Client, agent: &str) -> String {
     for _ in 0..200 {
         let sessions = client.sessions(agent).await;
