@@ -57,7 +57,9 @@ describe("desk prop sets (0064/D1, D4; FR-003, SC-004)", () => {
 
   test("the text of the built parts names every part of the pinned sets", () => {
     // Pinned values: a part that goes missing or changes tone changes the
-    // text that the desk reports, which the e2e checks read.
+    // text that the desk reports. The e2e checks read that text only for its
+    // shape and for the same text before and after a change, so this test is
+    // the one that catches a missing part.
     const desk = { center: { x: 0, y: 0, z: 0 }, size: { x: 60, y: 7, z: 30 } };
     const builtKeyOf = (agentId: string) =>
       deskPropPartsOf(deskPropSetOf(agentId), desk).builtKey;

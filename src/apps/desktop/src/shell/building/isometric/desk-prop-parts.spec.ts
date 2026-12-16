@@ -448,7 +448,9 @@ describe("the text of the props that a desk reports (0064/FR-003)", () => {
 
   test("names as many parts as the layout draws on the desk top beside the laptop", () => {
     for (const width of WIDTHS) {
-      for (const view of deskPropViews(layoutOf(officeOf(OFFICE), width))) {
+      const views = deskPropViews(layoutOf(officeOf(OFFICE), width));
+      expect(views.length, `${width}`).toBeGreaterThan(0);
+      for (const view of views) {
         expect(partCountOf(view.desk.propsKey), view.agentId).toBe(
           view.parts.length,
         );
@@ -458,9 +460,9 @@ describe("the text of the props that a desk reports (0064/FR-003)", () => {
 
   test("names the kind and the side of each prop of the set of the agent id, at every width", () => {
     for (const width of WIDTHS) {
-      for (const { agentId, desk } of deskPropViews(
-        layoutOf(officeOf(OFFICE), width),
-      )) {
+      const views = deskPropViews(layoutOf(officeOf(OFFICE), width));
+      expect(views.length, `${width}`).toBeGreaterThan(0);
+      for (const { agentId, desk } of views) {
         const named = desk.propsKey
           .split("|")
           .map((prop) => prop.split(":").slice(0, 2).join(":"));
