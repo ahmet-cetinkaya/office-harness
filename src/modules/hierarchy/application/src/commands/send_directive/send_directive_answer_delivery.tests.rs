@@ -379,6 +379,34 @@ fn an_answer_that_waits_for_the_wake_is_not_typed_until_the_wait_ends() {
 }
 
 #[test]
+fn withdrawing_a_waiting_answer_removes_it_once_and_leaves_any_other_entry() {
+    let fixture = Fixture::new();
+    fixture.harness.set_readiness(Readiness::Busy);
+    send(&fixture.harness, &fixture.family, "first");
+    let answer = fixture.answer_awaiting_wake();
+    let handler = &fixture.harness.handler;
+    let member = fixture.family.member;
+    let directive = handler
+        .queue
+        .waiting_of(member)
+        .into_iter()
+        .find(|entry| entry.origin.answer().is_none())
+        .expect("the directive waits");
+
+    assert!(!handler.withdraw_waiting_answer(member, directive.entry_id, NEW_SESSION));
+    assert_eq!(fixture.waiting(), 2);
+
+    assert!(handler.withdraw_waiting_answer(member, answer.entry_id, NEW_SESSION));
+    assert!(!handler.withdraw_waiting_answer(member, answer.entry_id, NEW_SESSION));
+
+    assert_eq!(
+        fixture.log.outcomes(),
+        [Outcome::Withdrawn(NEW_SESSION.to_owned())]
+    );
+    assert_eq!(fixture.waiting(), 1);
+}
+
+#[test]
 fn the_drain_of_a_gone_agent_keeps_the_answer_that_waits_for_the_wake() {
     let fixture = Fixture::new();
     fixture.harness.set_readiness(Readiness::Busy);

@@ -45,7 +45,12 @@ fn answered_item() -> NeedsYouItem {
 }
 
 fn answer_of(item: &NeedsYouItem, sessions: &CurrentSessions) -> Value {
-    let mut shown = with_answers(std::slice::from_ref(item), sessions, None);
+    let mut shown = with_answers(
+        std::slice::from_ref(item),
+        sessions,
+        None,
+        &WakeStages::default(),
+    );
     shown.remove(0)["answer"].clone()
 }
 
@@ -76,6 +81,7 @@ fn the_item_json_keeps_the_event_and_report_ids_next_to_the_answer() {
         std::slice::from_ref(&item),
         &sessions_in(Some(SESSION)),
         None,
+        &WakeStages::default(),
     );
 
     assert_eq!(shown[0]["event_id"], item.latest_id.as_str());
@@ -171,6 +177,7 @@ fn the_wire_names_the_quoted_report_while_a_newer_report_shows() {
         std::slice::from_ref(&item),
         &sessions_in(Some(SESSION)),
         None,
+        &WakeStages::default(),
     );
 
     assert_eq!(shown[0]["report"]["kind"], "done");

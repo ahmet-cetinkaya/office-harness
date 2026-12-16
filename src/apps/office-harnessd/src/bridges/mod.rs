@@ -9,6 +9,7 @@ mod agent_line_bridge;
 mod agent_status_bridge;
 mod answer_bridge;
 mod answer_outcomes;
+mod answer_wake;
 mod backup_failpoints;
 pub mod backup_mapping;
 pub mod backup_rules;
@@ -81,6 +82,7 @@ pub use answer_bridge::{
     AcceptedAnswer, AnswerBridge, AnswerFailure, AnswerRequest, AnswerServices,
 };
 pub use answer_outcomes::AnswerOutcomesBridge;
+pub use answer_wake::{AnswerWake, WakeStages};
 pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
 pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};

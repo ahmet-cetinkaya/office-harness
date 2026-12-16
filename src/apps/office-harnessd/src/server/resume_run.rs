@@ -10,6 +10,7 @@ use hierarchy_application::HoldService;
 use kernel::{Actor, AgentId};
 use serde_json::{Map, Value, json};
 use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::oneshot;
 use tokio::task::spawn_blocking;
 use tokio::time::{Instant, timeout_at};
 use wire::{ErrorCode, Event, Request, Response};
@@ -24,6 +25,10 @@ const RESUME_REQUEST: &str = "agent.resume";
 const WAKE_REQUEST: &str = "agent.wake";
 const RESUME_RESULT_EVENT: &str = "resume.result";
 const WAKE_RESULT_EVENT: &str = "wake.result";
+const STAGE_CHECKING: &str = "checking";
+const STAGE_CONTINUED: &str = "continued";
+const STAGE_NEW_SESSION: &str = "new_session";
+const STAGE_HELD: &str = "held";
 const STATUS_EVENT: &str = "agent.status";
 /// Requests that the server sends itself never reach a client, so their id
 /// is never matched with an answer.
@@ -271,7 +276,10 @@ pub async fn run_resume(context: ResumeContext, order: Vec<AgentId>) {
                     agent_id,
                     statuses,
                     started,
-                    guarded,
+                    WatchEnd {
+                        _guarded: guarded,
+                        final_result: None,
+                    },
                 ));
             }
             Err(reason) => {
@@ -289,6 +297,14 @@ fn guard_after_start(guarded: GuardedResume, started: &Started) -> Option<Guarde
     started.continued.then_some(guarded)
 }
 
+/// Why the first start of a wake was refused.
+#[derive(Debug)]
+pub struct WakeRefusal {
+    pub reason: String,
+    /// The server is stopping: the refusal says nothing of the agent.
+    pub is_server_stopping: bool,
+}
+
 impl ResumeContext {
     /// Wakes one asleep agent for `actor` (0018/FR-007): the person, or a
     /// schedule run (0025/FR-010). The first start answers the request, and
@@ -302,6 +318,39 @@ impl ResumeContext {
         agent_id: AgentId,
         actor: Actor,
     ) -> Result<Value, (ErrorCode, String)> {
+        self.start_wake(agent_id, actor, None).await
+    }
+
+    /// Wakes the agent for `actor` as `wake` does, and hands the final result
+    /// of the watch to the receiver, whichever way the watch ends: a watch
+    /// that ends without a result drops the sender, which the receiver shows
+    /// as an error (read it as `WakeResult::Unfinished`). The result does not
+    /// travel by the event broadcast, so a lagging subscriber cannot lose it
+    /// (0055/D7).
+    ///
+    /// # Errors
+    /// The reason that the first start was refused; no watch runs then.
+    pub async fn wake_with_result(
+        &self,
+        agent_id: AgentId,
+        actor: Actor,
+    ) -> Result<oneshot::Receiver<WakeResult>, WakeRefusal> {
+        let (sender, receiver) = oneshot::channel();
+        self.start_wake(agent_id, actor, Some(sender))
+            .await
+            .map(|_| receiver)
+            .map_err(|(code, reason)| WakeRefusal {
+                reason,
+                is_server_stopping: is_server_stopping(code),
+            })
+    }
+
+    async fn start_wake(
+        &self,
+        agent_id: AgentId,
+        actor: Actor,
+        final_result: Option<oneshot::Sender<WakeResult>>,
+    ) -> Result<Value, (ErrorCode, String)> {
         // Subscribed before the start, so no status of this start is missed.
         let statuses = self.events.subscribe();
         let mut fields = Map::new();
@@ -314,10 +363,16 @@ impl ResumeContext {
                         "the wake answered without a session".to_owned(),
                     )
                 })?;
-                tokio::spawn(
-                    self.clone()
-                        .watch(Flow::Wake, agent_id, statuses, started, None),
-                );
+                tokio::spawn(self.clone().watch(
+                    Flow::Wake,
+                    agent_id,
+                    statuses,
+                    started,
+                    WatchEnd {
+                        _guarded: None,
+                        final_result,
+                    },
+                ));
                 Ok(result)
             }
             Response::Failure { code, message, .. } => Err((code, message)),
@@ -429,22 +484,38 @@ impl ResumeContext {
         })
     }
 
-    /// Watches the first start and, when the CLI refuses, the one new
-    /// session after it (FR-004, FR-005). Never a third start (A8). The
-    /// resume guard of a continue, when there is one, is held until the watch
-    /// ends, whichever way it ends (0063/D4).
+    /// Runs `follow` and hands its final result on `end`. The resume guard of
+    /// a continue, when there is one, is held until the watch ends, whichever
+    /// way it ends (0063/D4).
     async fn watch(
         self,
         flow: Flow,
         agent_id: AgentId,
+        statuses: broadcast::Receiver<Arc<str>>,
+        first: Started,
+        end: WatchEnd,
+    ) {
+        let last = self.follow(flow, agent_id, statuses, first).await;
+        if let Some(sender) = end.final_result {
+            // The receiver is gone when its waiter gave up: nobody to tell.
+            let _ = sender.send(WakeResult::of_final(last));
+        }
+    }
+
+    /// Watches the first start and, when the CLI refuses, the one new
+    /// session after it (FR-004, FR-005). Never a third start (A8). Gives the
+    /// final result that it published.
+    async fn follow(
+        &self,
+        flow: Flow,
+        agent_id: AgentId,
         mut statuses: broadcast::Receiver<Arc<str>>,
         first: Started,
-        _guarded: Option<GuardedResume>,
-    ) {
+    ) -> ResumeResult {
         self.publish(flow, agent_id, &first.checking());
         let first_end = self.wait_for_end(&mut statuses, agent_id, &first).await;
         if !matches!(first_end, SessionEnd::ByItself { .. }) {
-            return self.publish(flow, agent_id, &first.settled());
+            return self.publish_final(flow, agent_id, first.settled());
         }
         if !first.continued {
             return self
@@ -458,7 +529,7 @@ impl ResumeContext {
         let fresh = match self.fall_back(agent_id, &first).await {
             Ok(fresh) => fresh,
             Err((code, _)) if is_changed_by_person(code) || is_server_stopping(code) => {
-                return self.publish(flow, agent_id, &first.settled());
+                return self.publish_final(flow, agent_id, first.settled());
             }
             Err((_, refusal)) => {
                 return self
@@ -470,9 +541,9 @@ impl ResumeContext {
         let fresh_end = self.wait_for_end(&mut statuses, agent_id, &fresh).await;
         if matches!(fresh_end, SessionEnd::ByItself { .. }) {
             self.hold(flow, agent_id, hold_reason(flow, &fresh, fresh_end))
-                .await;
+                .await
         } else {
-            self.publish(flow, agent_id, &fresh.settled());
+            self.publish_final(flow, agent_id, fresh.settled())
         }
     }
 
@@ -516,7 +587,7 @@ impl ResumeContext {
 
     /// Puts the agent on hold with the reason (FR-005). An agent already on
     /// hold gets no second hold and no second notification (A9).
-    async fn hold(&self, flow: Flow, agent_id: AgentId, reason: String) {
+    async fn hold(&self, flow: Flow, agent_id: AgentId, reason: String) -> ResumeResult {
         let holds = Arc::clone(&self.holds);
         let stored_reason = reason.clone();
         let outcome = spawn_blocking(move || holds.hold_by_office(agent_id, &stored_reason)).await;
@@ -526,7 +597,7 @@ impl ResumeContext {
             Ok(Err(error)) => self.hold_failed(&reason, &error.to_string()),
             Err(error) => self.hold_failed(&reason, &error.to_string()),
         };
-        self.publish(flow, agent_id, &ResumeResult::Held { reason });
+        self.publish_final(flow, agent_id, ResumeResult::Held { reason })
     }
 
     fn hold_failed(&self, reason: &str, error: &str) -> String {
@@ -539,6 +610,19 @@ impl ResumeContext {
     fn publish(&self, flow: Flow, agent_id: AgentId, result: &ResumeResult) {
         self.events.publish(&result.event(flow, agent_id));
     }
+
+    fn publish_final(&self, flow: Flow, agent_id: AgentId, result: ResumeResult) -> ResumeResult {
+        self.publish(flow, agent_id, &result);
+        result
+    }
+}
+
+/// What a watch holds until it ends: the guard of a continue and the sender of
+/// its final result, when someone waits for it.
+struct WatchEnd {
+    /// Kept until the watch ends, whichever way it ends (0063/D4).
+    _guarded: Option<GuardedResume>,
+    final_result: Option<oneshot::Sender<WakeResult>>,
 }
 
 /// The last word of a wake that a schedule run waits for (0025/FR-010).
@@ -558,6 +642,31 @@ pub enum WakeResult {
     Unfinished,
 }
 
+impl WakeResult {
+    /// The stage that an item shows once the watch ended with this result.
+    #[must_use]
+    pub fn final_stage(&self) -> Option<&'static str> {
+        match self {
+            Self::Continued => Some(STAGE_CONTINUED),
+            Self::NewSession => Some(STAGE_NEW_SESSION),
+            Self::Held(_) => Some(STAGE_HELD),
+            Self::Refused(_) | Self::Unfinished => None,
+        }
+    }
+
+    /// The result of a watch that published `last`.
+    fn of_final(last: ResumeResult) -> Self {
+        match last {
+            ResumeResult::Continued => Self::Continued,
+            ResumeResult::NewSession { .. } => Self::NewSession,
+            ResumeResult::Held { reason } => Self::Held(reason),
+            ResumeResult::Skipped { reason } => Self::Refused(reason),
+            // The watch ends on a final result only.
+            ResumeResult::Checking { .. } => Self::Unfinished,
+        }
+    }
+}
+
 /// The final `wake.result` of this agent that the event frame carries.
 fn final_wake_result(event: &str, agent_id: AgentId) -> Option<WakeResult> {
     let body: Value = serde_json::from_str(event).ok()?;
@@ -573,10 +682,29 @@ fn final_wake_result(event: &str, agent_id: AgentId) -> Option<WakeResult> {
         .unwrap_or_default()
         .to_owned();
     match body.get("result")?.as_str()? {
-        "continued" => Some(WakeResult::Continued),
-        "new_session" => Some(WakeResult::NewSession),
-        "held" => Some(WakeResult::Held(reason)),
+        STAGE_CONTINUED => Some(WakeResult::Continued),
+        STAGE_NEW_SESSION => Some(WakeResult::NewSession),
+        STAGE_HELD => Some(WakeResult::Held(reason)),
         _ => Some(WakeResult::Refused(reason)),
+    }
+}
+
+/// The stage of a `wake.result` event of this agent, final or not, if it has
+/// one of the four that an item shows.
+#[must_use]
+pub fn wake_stage_of(event: &str, agent_id: AgentId) -> Option<&'static str> {
+    let body: Value = serde_json::from_str(event).ok()?;
+    if body.get("type")?.as_str()? != WAKE_RESULT_EVENT
+        || body.get("agent_id")?.as_str()? != agent_id.to_string()
+    {
+        return None;
+    }
+    match body.get("result")?.as_str()? {
+        STAGE_CHECKING => Some(STAGE_CHECKING),
+        STAGE_CONTINUED => Some(STAGE_CONTINUED),
+        STAGE_NEW_SESSION => Some(STAGE_NEW_SESSION),
+        STAGE_HELD => Some(STAGE_HELD),
+        _ => None,
     }
 }
 

@@ -1175,6 +1175,29 @@ impl SendDirectiveHandler {
         }
     }
 
+    /// Withdraws the waiting answer `entry_id` of `agent` with `reason`, for
+    /// the wake that ended without a running session (0055/D7). It finds the
+    /// entry by id and records once, so a withdrawal that came first leaves
+    /// nothing to do; says whether this call withdrew it. The caller holds no
+    /// lock of the queue.
+    pub fn withdraw_waiting_answer(&self, agent: AgentId, entry_id: EntryId, reason: &str) -> bool {
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let is_waiting_answer = self
+            .queue
+            .waiting_of(agent)
+            .iter()
+            .any(|entry| entry.entry_id == entry_id && entry.origin.answer().is_some());
+        if !is_waiting_answer {
+            return false;
+        }
+        self.queue
+            .remove_by_office(agent, entry_id)
+            .is_some_and(|removed| self.answer_withdrawn(&removed, reason))
+    }
+
     /// Ends the wait of the answer `entry_id` for the wake of its agent, so
     /// it is typed under the delivery conditions; says whether it was
     /// waiting for the wake (0055/D6).

@@ -352,7 +352,7 @@ fn each_outcome_is_one_answer_record_by_the_person_at_the_target() {
     bridge.withdrawn(&entry, "the agent started a new session");
     bridge.cut_off(&entry);
     bridge.refused(entry.target, "the item changed");
-    bridge.lost(entry.target, entry.entry_id);
+    bridge.lost(entry.target, &entry.entry_id.as_uuid_text());
 
     let records: Vec<_> = recorder
         .entries()
@@ -636,7 +636,9 @@ fn a_lost_answer_shows_not_delivered_with_no_text() {
     let entry = entry_with("use option B", true);
     world.answer_waits(&entry);
 
-    world.bridge.lost(entry.target, entry.entry_id);
+    world
+        .bridge
+        .lost(entry.target, &entry.entry_id.as_uuid_text());
 
     let answer = world.answer_of_item();
     assert_eq!(answer.state, AnswerState::NotDelivered);
@@ -654,7 +656,9 @@ fn an_outcome_of_an_earlier_answer_changes_no_item() {
     world.bridge.withdrawn(&earlier, "withdrawn by the person");
     world.bridge.unsubmitted(&earlier, "the text did not show");
     world.bridge.cut_off(&earlier);
-    world.bridge.lost(earlier.target, earlier.entry_id);
+    world
+        .bridge
+        .lost(earlier.target, &earlier.entry_id.as_uuid_text());
 
     assert_eq!(world.answer_of_item().state, AnswerState::Waits);
 }
@@ -678,7 +682,11 @@ fn the_record_is_written_before_the_item_changes() {
             Some(AnswerState::NotDelivered),
         ),
         (
-            |world, entry| world.bridge.lost(entry.target, entry.entry_id),
+            |world, entry| {
+                world
+                    .bridge
+                    .lost(entry.target, &entry.entry_id.as_uuid_text());
+            },
             Some(AnswerState::NotDelivered),
         ),
     ];

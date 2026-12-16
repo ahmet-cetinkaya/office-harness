@@ -9,6 +9,7 @@ mod directive_delivery;
 mod hierarchy_services;
 mod instance_lock;
 mod interrupt_agents;
+mod kept_answers;
 mod kept_entries;
 mod migrations;
 mod notification_services;

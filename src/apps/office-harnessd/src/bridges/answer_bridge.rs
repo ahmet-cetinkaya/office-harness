@@ -14,8 +14,9 @@ use kernel::AgentId;
 use notification_domain::{AnswerState, ItemReport, NeedsYouItem};
 
 use super::answer_outcomes::AnswerOutcomesBridge;
+use super::answer_wake::AnswerWake;
 use super::needs_you_bridge::{AnswerTurn, NeedsYouBridge};
-use super::{CurrentSessions, StatusOrder};
+use super::{CurrentSessions, SleepingAgents, StatusOrder};
 use crate::bootstrap::{ServerLog, StorageAlerts};
 
 /// The reason texts of a refused answer (0055 contracts section 2). The
@@ -91,6 +92,8 @@ pub struct AnswerBridge {
     agents: Arc<dyn AgentStore>,
     status_order: StatusOrder,
     outcomes: AnswerOutcomesBridge,
+    wake: AnswerWake,
+    sleeping: SleepingAgents,
     alerts: StorageAlerts,
     log: ServerLog,
 }
@@ -103,6 +106,8 @@ pub struct AnswerServices {
     pub agents: Arc<dyn AgentStore>,
     pub status_order: StatusOrder,
     pub outcomes: AnswerOutcomesBridge,
+    pub wake: AnswerWake,
+    pub sleeping: SleepingAgents,
     pub alerts: StorageAlerts,
     pub log: ServerLog,
 }
@@ -117,6 +122,8 @@ impl AnswerBridge {
             agents: services.agents,
             status_order: services.status_order,
             outcomes: services.outcomes,
+            wake: services.wake,
+            sleeping: services.sleeping,
             alerts: services.alerts,
             log: services.log,
         }
@@ -131,7 +138,9 @@ impl AnswerBridge {
         match self.check_and_queue(request) {
             Ok(queued) => {
                 self.outcomes.accepted(&queued.entry, queued.position);
-                Ok(self.shown_place(request.agent_id, &queued))
+                let shown = self.shown_place(request.agent_id, &queued);
+                self.start_wake_if_waiting(&queued);
+                Ok(shown)
             }
             Err(failure) => {
                 self.record_refusal(request.agent_id, &failure);
@@ -148,8 +157,9 @@ impl AnswerBridge {
             .unwrap_or_else(PoisonError::into_inner);
         let turn = self.needs_you.begin_answer();
         let session = self.sessions.key_of(request.agent_id);
-        let item = self.checked_item(&turn, request, session.as_deref())?;
-        let answer = answer_entry_of(request, &item, session.unwrap_or_default());
+        let (item, status) = self.checked_item(&turn, request, session.as_deref())?;
+        let awaiting_wake = self.is_asleep_or_going_to_sleep(request.agent_id, status);
+        let answer = answer_entry_of(request, &item, session.unwrap_or_default(), awaiting_wake);
         let quoted = answer
             .quoted
             .as_ref()
@@ -169,12 +179,12 @@ impl AnswerBridge {
         turn: &AnswerTurn<'_>,
         request: &AnswerRequest,
         current_session: Option<&str>,
-    ) -> Result<NeedsYouItem, AnswerFailure> {
+    ) -> Result<(NeedsYouItem, AgentStatus), AnswerFailure> {
         let item = turn
             .item_of(request.agent_id)
             .map_err(|error| self.store_failure(&error.to_string()))?
             .ok_or_else(|| refused(REASON_ITEM_GONE))?;
-        self.check_status(request.agent_id)?;
+        let status = self.check_status(request.agent_id)?;
         if !item.answerable() {
             return Err(refused(REASON_NOT_ANSWERABLE));
         }
@@ -194,11 +204,11 @@ impl AnswerBridge {
         if is_typed_not_sent {
             return Err(refused(REASON_TYPED_NOT_SENT));
         }
-        Ok(item)
+        Ok((item, status))
     }
 
     /// A deleted agent has no item, so it is `the item is gone` as well.
-    fn check_status(&self, agent_id: AgentId) -> Result<(), AnswerFailure> {
+    fn check_status(&self, agent_id: AgentId) -> Result<AgentStatus, AnswerFailure> {
         let agent = self
             .agents
             .find(agent_id)
@@ -210,7 +220,30 @@ impl AnswerBridge {
                 agent.status
             )));
         }
-        Ok(())
+        Ok(agent.status)
+    }
+
+    /// An asleep agent, or one that is going to sleep, types nothing until
+    /// the wake ends (0055/D7). Read under `StatusOrder`, which `agent.sleep`
+    /// holds from its check to the switch to asleep.
+    fn is_asleep_or_going_to_sleep(&self, agent_id: AgentId, status: AgentStatus) -> bool {
+        status == AgentStatus::Asleep || self.sleeping.contains(agent_id)
+    }
+
+    /// Starts the wake of an answer that waits for one. The locks of the
+    /// accept are released by now, because `agent.wake` takes `StatusOrder`
+    /// (0055/D10).
+    fn start_wake_if_waiting(&self, queued: &QueuedAnswer) {
+        let entry = &queued.entry;
+        let is_awaiting_wake = entry
+            .origin
+            .answer()
+            .is_some_and(|answer| answer.awaiting_wake);
+        if is_awaiting_wake {
+            self.wake.start(entry.target, entry.entry_id);
+        } else {
+            self.needs_you.wake_stages().clear(entry.entry_id);
+        }
     }
 
     fn queue(
@@ -272,7 +305,7 @@ impl AnswerBridge {
             Some(listed) => AcceptedAnswer {
                 place: listed.place,
                 reason: listed.reason,
-                waits_for_wake: false,
+                waits_for_wake: listed.waits_for_wake,
             },
             None => AcceptedAnswer {
                 place: queued.position,
@@ -311,7 +344,12 @@ pub(super) fn is_in_answer_session(item: &NeedsYouItem, current_session: Option<
     current_session.is_some() && current_session == item.answer_session()
 }
 
-fn answer_entry_of(request: &AnswerRequest, item: &NeedsYouItem, session: String) -> AnswerEntry {
+fn answer_entry_of(
+    request: &AnswerRequest,
+    item: &NeedsYouItem,
+    session: String,
+    awaiting_wake: bool,
+) -> AnswerEntry {
     AnswerEntry {
         quoted: item.report.as_ref().and_then(quoted_of),
         session,
@@ -319,7 +357,7 @@ fn answer_entry_of(request: &AnswerRequest, item: &NeedsYouItem, session: String
             report_id: item.report.as_ref().map(|report| report.id.clone()),
             event_id: request.event_id.clone(),
         },
-        awaiting_wake: false,
+        awaiting_wake,
     }
 }
 

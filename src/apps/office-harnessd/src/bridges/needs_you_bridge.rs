@@ -14,6 +14,7 @@ use notification_domain::{AnswerState, AttentionEvent, ItemReport, NeedsYouItem,
 use notification_presentation::NeedsYouUseCases;
 use serde_json::Value;
 
+use super::answer_wake::WakeStages;
 use super::needs_you_answers::with_answers;
 use super::{CurrentSessions, WaitingListListener};
 use crate::bootstrap::{ServerLog, StorageAlerts};
@@ -61,6 +62,8 @@ pub struct NeedsYouBridge {
     /// The agents' queues, joined after the bridge exists because the queue
     /// is built over the bridge's outcomes. Weak, so the join is no cycle.
     queue: Arc<OnceLock<Weak<SendDirectiveHandler>>>,
+    /// The wake stage that each waiting answer shows (0055 D7).
+    wake_stages: WakeStages,
     turn: Arc<Mutex<()>>,
 }
 
@@ -82,6 +85,7 @@ impl NeedsYouBridge {
             log,
             sessions,
             queue: Arc::new(OnceLock::new()),
+            wake_stages: WakeStages::default(),
             turn: Arc::new(Mutex::new(())),
         }
     }
@@ -96,7 +100,13 @@ impl NeedsYouBridge {
     #[must_use]
     pub fn with_answers(&self, items: &[NeedsYouItem]) -> Vec<Value> {
         let queue = self.queue.get().and_then(Weak::upgrade);
-        with_answers(items, &self.sessions, queue.as_deref())
+        with_answers(items, &self.sessions, queue.as_deref(), &self.wake_stages)
+    }
+
+    /// The wake stages that the items show; clones share them.
+    #[must_use]
+    pub fn wake_stages(&self) -> WakeStages {
+        self.wake_stages.clone()
     }
 
     /// Applies what became of the answer `entry` to the agent's item and

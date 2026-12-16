@@ -86,9 +86,10 @@ impl AnswerOutcomesBridge {
 
     /// Records an answer that the start could not find any more, and shows
     /// it on the item that still names it.
-    pub fn lost(&self, target: AgentId, entry_id: EntryId) {
+    pub fn lost(&self, target: AgentId, entry: &str) {
         self.record(target, AnswerEvent::Lost, "answer lost at the start");
-        self.settle(target, entry_id, AnswerOutcome::Lost);
+        self.needs_you
+            .settle_answer(target, entry, AnswerOutcome::Lost);
     }
 
     fn settle(&self, target: AgentId, entry_id: EntryId, outcome: AnswerOutcome) {

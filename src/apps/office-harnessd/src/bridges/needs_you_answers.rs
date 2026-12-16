@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use super::CurrentSessions;
 use super::answer_bridge::is_in_answer_session;
+use super::answer_wake::WakeStages;
 use crate::server::reason_json;
 
 const ANSWER_FIELD: &str = "answer";
@@ -23,13 +24,17 @@ pub(super) fn with_answers(
     items: &[NeedsYouItem],
     sessions: &CurrentSessions,
     queue: Option<&SendDirectiveHandler>,
+    wake_stages: &WakeStages,
 ) -> Vec<Value> {
     items
         .iter()
         .map(|item| {
             let mut json = needs_you_item_json(item);
             if let Some(fields) = json.as_object_mut() {
-                fields.insert(ANSWER_FIELD.to_owned(), answer_json(item, sessions, queue));
+                fields.insert(
+                    ANSWER_FIELD.to_owned(),
+                    answer_json(item, sessions, queue, wake_stages),
+                );
             }
             json
         })
@@ -40,6 +45,7 @@ fn answer_json(
     item: &NeedsYouItem,
     sessions: &CurrentSessions,
     queue: Option<&SendDirectiveHandler>,
+    wake_stages: &WakeStages,
 ) -> Value {
     let answer = item.answer.as_ref();
     let state = answer.map_or(AnswerState::Settled, |answer| answer.state);
@@ -54,7 +60,7 @@ fn answer_json(
         "place": waiting.as_ref().map(|entry| entry.place),
         "wait_reason": waiting.as_ref().map(|entry| reason_json(&entry.reason)),
         "waits_for_wake": waiting.as_ref().is_some_and(|entry| entry.waits_for_wake),
-        "wake_result": null,
+        "wake_result": waiting.as_ref().and_then(|entry| wake_stages.of(entry.entry_id)),
         "quoted": answer.and_then(quoted_json),
     })
 }

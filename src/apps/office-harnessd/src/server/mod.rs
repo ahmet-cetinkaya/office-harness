@@ -59,7 +59,7 @@ pub use notification_requests::NotificationGateway;
 pub use office_backup_requests::{IdleTimeLink, OfficeBackupGateway, OfficeEventPublisher};
 pub use restart_signal::{RESTART_REQUEST, RestartSignal};
 pub use resume_guard::{GuardedResume, ResumeGuard};
-pub use resume_run::{ResumeContext, WakeResult};
+pub use resume_run::{ResumeContext, WakeRefusal, WakeResult, wake_stage_of};
 pub use running_server::Server;
 pub(crate) use schedule_reach::subtree_schedule;
 pub use schedule_requests::ScheduleGateway;
