@@ -71,7 +71,11 @@ export function createSleepController(client: CoreClient) {
     if (event.type === EVENT_WAKE_RESULT) {
       const result = readWakeResult(event);
       if (result !== null)
-        setEntry(result.agent_id, { kind: "result", result });
+        setEntry(result.agent_id, {
+          kind: "result",
+          result,
+          isPersons: isWakeBusy(snapshot.wakes[result.agent_id]),
+        });
       return;
     }
     if (event.type === EVENT_AGENT_STATUS && event.status === ASLEEP_STATUS) {

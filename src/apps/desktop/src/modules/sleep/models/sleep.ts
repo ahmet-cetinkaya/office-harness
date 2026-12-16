@@ -43,10 +43,14 @@ export interface WakeResult {
   isFinal: boolean;
 }
 
-/** What the person sees of one agent's wake, newest only. */
+/**
+ * What the person sees of one agent's wake, newest only. `isPersons` marks
+ * the results of a wake that the person pressed Wake for; a wake that the
+ * office started, such as one on a directive, only shows here.
+ */
 export type WakeEntry =
   | { kind: "pending" }
-  | { kind: "result"; result: WakeResult }
+  | { kind: "result"; result: WakeResult; isPersons?: boolean }
   | { kind: "failure"; text: string };
 
 const RESULT_KINDS: readonly string[] = [
@@ -133,11 +137,17 @@ export function wakeText(entry: WakeEntry): string {
   }
 }
 
-/** True while a wake runs, so Wake is not available (FR-008). */
+/**
+ * True while a wake that the person started runs, so Wake is not available
+ * (FR-008). A wake that the office started leaves Wake available: pressing it
+ * joins that wake.
+ */
 export function isWakeBusy(entry: WakeEntry | undefined): boolean {
   if (entry === undefined) return false;
   return (
     entry.kind === "pending" ||
-    (entry.kind === "result" && BUSY_RESULTS.includes(entry.result.result))
+    (entry.kind === "result" &&
+      entry.isPersons === true &&
+      BUSY_RESULTS.includes(entry.result.result))
   );
 }

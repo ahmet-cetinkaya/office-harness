@@ -120,14 +120,43 @@ describe("sleep controller wake", () => {
     });
   });
 
-  test("a waking event for an agent the person did not press shows Waking", async () => {
+  test("a waking event for an agent the person did not press shows Waking and leaves Wake available", async () => {
     const { controller, push } = await watched();
     push(wakeEvent("waking", { is_final: false }));
     expect(controller.snapshot.wakes.ada).toMatchObject({
       kind: "result",
       result: { result: "waking", isFinal: false },
     });
+    expect(isWakeBusy(controller.snapshot.wakes.ada)).toBe(false);
+    push(wakeEvent("checking", { is_final: false }));
+    expect(isWakeBusy(controller.snapshot.wakes.ada)).toBe(false);
+  });
+
+  test("the person's press on an observed wake joins it and keeps Wake busy until the final result", async () => {
+    const { controller, push, requests } = await watched(() => ({
+      joined: true,
+    }));
+    push(wakeEvent("waking", { is_final: false }));
+
+    await controller.wake("ada");
+
+    expect(requests).toHaveLength(1);
     expect(isWakeBusy(controller.snapshot.wakes.ada)).toBe(true);
+    push(wakeEvent("waking", { is_final: false }));
+    expect(isWakeBusy(controller.snapshot.wakes.ada)).toBe(true);
+    push(wakeEvent("checking", { is_final: false }));
+    expect(isWakeBusy(controller.snapshot.wakes.ada)).toBe(true);
+    push(wakeEvent("continued"));
+    expect(isWakeBusy(controller.snapshot.wakes.ada)).toBe(false);
+  });
+
+  test("a wake observed after the person's wake ended leaves Wake available", async () => {
+    const { controller, push } = await watched();
+    await controller.wake("ada");
+    push(wakeEvent("checking", { is_final: false }));
+    push(wakeEvent("continued"));
+    push(wakeEvent("waking", { is_final: false }));
+    expect(isWakeBusy(controller.snapshot.wakes.ada)).toBe(false);
   });
 
   test("the joined answer resolves the wake and the events follow", async () => {

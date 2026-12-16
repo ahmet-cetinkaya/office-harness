@@ -123,15 +123,21 @@ describe("wake results", () => {
     ).toBe("On hold");
   });
 
-  test("only waking and checking are busy", () => {
+  test("only waking and checking of the person's wake are busy", () => {
     expect(isWakeBusy(undefined)).toBe(false);
     expect(isWakeBusy({ kind: "pending" })).toBe(true);
-    expect(
-      isWakeBusy({ kind: "result", result: result({ result: "checking" }) }),
-    ).toBe(true);
-    expect(
-      isWakeBusy({ kind: "result", result: result({ result: "waking" }) }),
-    ).toBe(true);
+    for (const kind of ["checking", "waking"] as const) {
+      expect(
+        isWakeBusy({
+          kind: "result",
+          result: result({ result: kind }),
+          isPersons: true,
+        }),
+      ).toBe(true);
+      expect(
+        isWakeBusy({ kind: "result", result: result({ result: kind }) }),
+      ).toBe(false);
+    }
     expect(isWakeBusy({ kind: "result", result: result() })).toBe(false);
     expect(isWakeBusy({ kind: "failure", text: "x" })).toBe(false);
   });

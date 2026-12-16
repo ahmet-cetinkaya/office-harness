@@ -196,15 +196,20 @@ test.describe("a wake on directive in the terminal view", () => {
 });
 
 test.describe("the person's Wake during a wake on directive", () => {
-  test("shows that wake's result and starts nothing new", async ({ page }) => {
+  test("joins that wake, shows its result, and starts nothing new", async ({
+    page,
+  }) => {
     await openMemberDetails(page);
     await openAgentTab(page, "Terminal");
-    await beginWake(page, false);
-    await expect(wakeResult(page)).toHaveText("");
+    await beginWake(page);
+    await expect(wakeResult(page)).toHaveText("Waking");
+    const wake = agentRegion(page).getByRole("button", { name: "Wake" });
+    await expect(wake).toBeEnabled();
 
-    await agentRegion(page).getByRole("button", { name: "Wake" }).click();
+    await wake.click();
 
     await expect(wakeResult(page)).toHaveText("Waking");
+    await expect(wake).toBeDisabled();
     expect(await wakeRequests(page)).toEqual([{ agent_id: MEMBER.id }]);
     await expect(
       agentTreeRowWithStatus(page, "Member", "asleep"),
