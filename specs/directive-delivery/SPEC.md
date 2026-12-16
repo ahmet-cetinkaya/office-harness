@@ -11,6 +11,7 @@ Archived change specs merged here:
 - [0012-safe-directive-delivery](../changes/archive/0012-safe-directive-delivery/SPEC.md)
 - [0058-waiting-directives](../changes/archive/0058-waiting-directives/SPEC.md)
 - [0063-waiting-directives-restart](../changes/archive/0063-waiting-directives-restart/SPEC.md)
+- [0059-wake-on-directive](../changes/archive/0059-wake-on-directive/SPEC.md)
 
 ## How to read this file
 

@@ -10,6 +10,7 @@ Archived change specs merged here:
 
 - [0014-subtree-status](../changes/archive/0014-subtree-status/SPEC.md)
 - [0015-upward-reports](../changes/archive/0015-upward-reports/SPEC.md)
+- [0059-wake-on-directive](../changes/archive/0059-wake-on-directive/SPEC.md)
 
 ## How to read this file
 

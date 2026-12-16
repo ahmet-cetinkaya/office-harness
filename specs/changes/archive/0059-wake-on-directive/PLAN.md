@@ -1,6 +1,6 @@
 ---
-status: in_progress
-spec: specs/changes/0059-wake-on-directive/SPEC.md
+status: completed
+spec: specs/changes/archive/0059-wake-on-directive/SPEC.md
 commits: per-task
 approved_by: ahmet-cetinkaya
 approved_at: 2026-12-16

@@ -187,7 +187,7 @@ pub fn can_continue_last(&self, agent_id: AgentId, going_to_sleep: bool)
 {"receiver": "parent", "delivery": "waiting", "position": 1, "wake": "asleep_being_woken"}
 ```
 
-An agent that reads only `delivery` and `position` sees the shape of today. The answer is the same when the entry joins a wake that runs or waits.
+An agent that reads only `delivery` and `position` sees the shape of today. The answer is the same when the entry joins a wake that waits for the CLI to continue. Once the continue has started, the receiver is running and the entry gets the ordinary answer of a running receiver, `delivery` and `position` only; it still waits behind the wake's result.
 
 ### 4.2 Refusal at sending
 

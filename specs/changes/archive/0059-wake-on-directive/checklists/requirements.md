@@ -1,6 +1,6 @@
 # Requirements checklist: 0059-wake-on-directive
 
-Spec: `specs/changes/0059-wake-on-directive/SPEC.md` · Status: draft · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass (after a review round by the spec writer, an independent advisor read, and one gate round). 0 `[NEEDS CLARIFICATION]` markers: every open decision took the recommended default on the owner's behalf (Clarifications, 12 lines). A search checked every qualified id that SPEC.md cites against the living specs, the archived change specs, and the branches `spec/0052-task-sessions`, `spec/0058-waiting-directives`, `spec/0063-waiting-directives-restart`, and `spec/0055-answer-from-needs-you`: 0 are missing.
+Spec: `specs/changes/archive/0059-wake-on-directive/SPEC.md` · Status: shipped · Shape: full · Date: 2026-12-13 · Result: 16 of 16 items pass (after a review round by the spec writer, an independent advisor read, and one gate round). 0 `[NEEDS CLARIFICATION]` markers: every open decision took the recommended default on the owner's behalf (Clarifications, 12 lines). A search checked every qualified id that SPEC.md cites against the living specs, the archived change specs, and the branches `spec/0052-task-sessions`, `spec/0058-waiting-directives`, `spec/0063-waiting-directives-restart`, and `spec/0055-answer-from-needs-you`: 0 are missing.
 
 ## Checklist
 

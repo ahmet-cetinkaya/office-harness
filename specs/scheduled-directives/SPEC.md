@@ -11,6 +11,7 @@ Archived change specs merged here:
 - [0025-scheduled-directives](../changes/archive/0025-scheduled-directives/SPEC.md)
 - [0034-scheduled-temp](../changes/archive/0034-scheduled-temp/SPEC.md)
 - [0035-agent-schedules](../changes/archive/0035-agent-schedules/SPEC.md)
+- [0059-wake-on-directive](../changes/archive/0059-wake-on-directive/SPEC.md)
 
 ## How to read this file
 

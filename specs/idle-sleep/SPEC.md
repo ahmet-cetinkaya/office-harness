@@ -10,6 +10,7 @@ Archived change specs merged here:
 
 - [0018-idle-sleep](../changes/archive/0018-idle-sleep/SPEC.md)
 - [0022-waiting-item-sleep](../changes/archive/0022-waiting-item-sleep/SPEC.md)
+- [0059-wake-on-directive](../changes/archive/0059-wake-on-directive/SPEC.md)
 
 ## How to read this file
 
