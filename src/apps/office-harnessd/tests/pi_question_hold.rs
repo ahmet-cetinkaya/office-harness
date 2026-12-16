@@ -35,8 +35,10 @@ const POLL: Duration = Duration::from_millis(25);
 const LIMIT: Duration = Duration::from_secs(10);
 /// How long a test watches a terminal to see that nothing more arrives.
 const NOTHING_MORE_WAIT: Duration = Duration::from_millis(1500);
-/// The question appears this long after the first output.
-const QUESTION_DELAY_MS: u32 = 300;
+/// The question appears this long after the first output: well inside the
+/// quiet period, so a late runner still draws it before one quiet period
+/// releases the startup prompt onto a screen that shows no question yet.
+const QUESTION_DELAY_MS: u32 = 50;
 /// The prompt of three lines.
 const PROMPT: &str = "line one\nline two\nline three";
 const LAST_PROMPT_LINE: &str = "line three";
