@@ -26,6 +26,13 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Ahmet Cetinkaya",
+    "homepage": "https://github.com/ahmet-cetinkaya/office-harness",
+    "category": "DeveloperTool",
+    "copyright": "Copyright (c) Ahmet Cetinkaya",
+    "license": "AGPL-3.0-or-later",
+    "shortDescription": "A self-hosted control room for AI agent CLIs",
+    "longDescription": "office-harness runs your AI agent CLIs in their own terminals, keeps them running while the desktop app is closed, and shows every agent with its status. It runs on your machine only and sends no office data to any outside service.",
     "targets": ["deb", "appimage", "dmg", "nsis"],
     "icon": [
       "icons/32x32.png",

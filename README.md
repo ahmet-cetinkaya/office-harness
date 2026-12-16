@@ -28,6 +28,12 @@ The installers are not signed. Your OS can warn you when you open them. Use an i
 
 The exact wording of these OS notices depends on the OS version. The macOS and Windows installers have not been tested by hand yet (see [Known limits](#known-limits)).
 
+### Build the Linux installers yourself
+
+You need the tools of the [Development](#development) section. In the repository root, run `bun install --frozen-lockfile`. Then run `bun run tauri build` in `src/apps/desktop`. The installers appear in `target/release/bundle/deb/` and `target/release/bundle/appimage/`. The build also makes `.dmg` and `.exe` targets only on macOS and Windows. Install the `.deb` as shown above, or start the AppImage. The app starts `office-harnessd` for you, and it needs no other setup.
+
+To update, install the new package over the old one. Copy `office.db` first, because the database upgrade cannot go back (see [Known limits](#known-limits)). To remove the app, run `sudo apt remove office-harness`. The data folder stays (see [Data folder](#data-folder)).
+
 ## First use
 
 1. Start the office-harness app. If the office server is not running, the app shows "The office server is not running". Choose "Start server".
