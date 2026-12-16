@@ -53,7 +53,7 @@ Abbreviations: `M/` = `src/modules/agent`, `H/` = `src/apps/office-harnessd/src`
 
 ### D1 fit check on main `19d3a60` (2026-12-16)
 
-0052 is merged; 0053 is read from its pull request head `8fcfbba` (main `19d3a60` plus 0053), which this branch is based on until 0053 merges, and the rows are read again after that rebase. Each row below states what the code does where it differs from the text above; where this section and the text above differ, this section wins and the task applies it. Every other assumption above holds.
+0052 is merged; 0053 was read from its pull request head `8fcfbba` (main `19d3a60` plus 0053). 0053 then merged as `c117840` with the same tree, and this branch is rebased onto main `ff9c4cb`, which adds only release files, so every row holds as read. Each row below states what the code does where it differs from the text above; where this section and the text above differ, this section wins and the task applies it. Every other assumption above holds.
 
 | Id | Code on the base | Applies to |
 |---|---|---|
