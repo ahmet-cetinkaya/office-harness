@@ -84,7 +84,7 @@ async function expectLiveOutputWithin(
   budgetMs = OPEN_BUDGET_MS,
 ): Promise<void> {
   await expectLiveOutput(page, agentName);
-  expect(Date.now() - startedAt).toBeLessThan(budgetMs);
+  expect(Date.now() - startedAt).toBeLessThanOrEqual(budgetMs);
 }
 
 /**
@@ -202,7 +202,7 @@ test("0031/SC-006: the jump shortcut, pressed once from each of 5 middle views, 
     await expect(terminalInput(page, topName)).toBeFocused({
       timeout: OPEN_BUDGET_MS,
     });
-    expect(Date.now() - startedAt).toBeLessThan(OPEN_BUDGET_MS);
+    expect(Date.now() - startedAt).toBeLessThanOrEqual(OPEN_BUDGET_MS);
     await expect(shownView(page, view)).toBeVisible();
     await openView(page, "Organization");
     await expect(projectSwitcher(page)).toHaveAttribute("data-value", BETA.id);

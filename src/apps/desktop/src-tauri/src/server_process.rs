@@ -6,7 +6,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::thread;
 
 use thiserror::Error;
@@ -58,8 +58,17 @@ pub fn sidecar_build_id() -> Option<&'static str> {
         .as_deref()
 }
 
-/// Starts the sidecar that sits next to the app, as a process of its own.
-pub fn start_detached() -> Result<(), StartServerError> {
+/// The exit code of a server that finds another one running for the same data
+/// folder; it is `ALREADY_RUNNING_EXIT_CODE` of the server.
+pub const ALREADY_RUNNING_EXIT_CODE: i32 = 75;
+
+/// Set once the started server process has ended, to its exit code, or to none
+/// when the system ended it without one.
+pub type ServerExit = Arc<OnceLock<Option<i32>>>;
+
+/// Starts the sidecar that sits next to the app, as a process of its own. The
+/// exit it returns is set when that process has ended.
+pub fn start_detached() -> Result<ServerExit, StartServerError> {
     let mut command = Command::new(locate_sidecar().map_err(StartServerError::NoAppFolder)?);
     command
         .stdin(Stdio::null())
@@ -67,10 +76,16 @@ pub fn start_detached() -> Result<(), StartServerError> {
         .stderr(Stdio::null());
     detach(&mut command);
     let mut child = command.spawn().map_err(StartServerError::Spawn)?;
-    // The server keeps running after the app. This only collects the exit
-    // status of a server that stops while the app is still open.
-    thread::spawn(move || child.wait());
-    Ok(())
+    let exit = ServerExit::default();
+    let exit_to_set = Arc::clone(&exit);
+    // The server keeps running after the app. This collects the exit status of
+    // a server that stops while the app is still open, and tells the start
+    // that waits for it.
+    thread::spawn(move || {
+        let code = child.wait().ok().and_then(|status| status.code());
+        let _ = exit_to_set.set(code);
+    });
+    Ok(exit)
 }
 
 /// Brings the login copy up to date, then starts the sidecar. On Windows the
@@ -78,14 +93,14 @@ pub fn start_detached() -> Result<(), StartServerError> {
 /// would start again at the next login; once that server has stopped, for
 /// example after a Restart, the copy is free (0048). A failed refresh is
 /// logged and the start goes on.
-pub fn start_with_fresh_login_copy() -> Result<(), StartServerError> {
+pub fn start_with_fresh_login_copy() -> Result<ServerExit, StartServerError> {
     start_after_refresh(refresh_login_start, start_detached)
 }
 
-fn start_after_refresh(
+fn start_after_refresh<Started>(
     refresh: impl FnOnce() -> Result<(), LoginStartError>,
-    start: impl FnOnce() -> Result<(), StartServerError>,
-) -> Result<(), StartServerError> {
+    start: impl FnOnce() -> Result<Started, StartServerError>,
+) -> Result<Started, StartServerError> {
     report_login_start_failure(refresh());
     start()
 }

@@ -96,3 +96,57 @@ fn only_one_folder_dialog_opens_at_a_time() {
     drop(first);
     assert!(FolderDialogTurn::take().is_some());
 }
+
+fn unreachable_connection() -> Connection {
+    Connection::new(crate::connection::DataFolder::at(std::env::temp_dir()))
+}
+
+fn exited_with(code: Option<i32>) -> OnceLock<Option<i32>> {
+    let exit = OnceLock::new();
+    exit.set(code).expect("a new exit is empty");
+    exit
+}
+
+#[tokio::test]
+async fn a_start_keeps_waiting_while_the_server_process_runs() {
+    let limit = START_POLL * 3;
+    let started_at = Instant::now();
+
+    let settled = wait_while_server_runs(&unreachable_connection(), &OnceLock::new(), limit).await;
+
+    assert!(!settled);
+    assert!(started_at.elapsed() >= limit);
+}
+
+#[tokio::test]
+async fn a_start_keeps_waiting_when_another_server_is_already_running() {
+    let limit = START_POLL * 3;
+    let started_at = Instant::now();
+
+    let settled = wait_while_server_runs(
+        &unreachable_connection(),
+        &exited_with(Some(server_process::ALREADY_RUNNING_EXIT_CODE)),
+        limit,
+    )
+    .await;
+
+    assert!(!settled);
+    assert!(started_at.elapsed() >= limit);
+}
+
+#[tokio::test]
+async fn a_start_ends_when_the_server_process_has_failed() {
+    for code in [Some(1), None] {
+        let started_at = Instant::now();
+
+        let settled = wait_while_server_runs(
+            &unreachable_connection(),
+            &exited_with(code),
+            Duration::from_secs(60),
+        )
+        .await;
+
+        assert!(!settled);
+        assert!(started_at.elapsed() < Duration::from_secs(10));
+    }
+}
