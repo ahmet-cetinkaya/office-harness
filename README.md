@@ -421,13 +421,13 @@ A client that is already connected can also send the `token.regenerate` request.
 | Claude Code     | `claude`    | Yes                |
 | Codex           | `codex`     | Yes                |
 | Gemini CLI      | `gemini`    | Yes                |
-| Antigravity CLI | `agy`       | No                 |
+| Antigravity CLI | `agy`       | Yes                |
 | OpenCode        | `opencode`  | Yes                |
 | Other           | any command | No                 |
 
 You can run any other command as an agent. It starts as a generic command and cannot continue a session.
 
-Antigravity CLI (`agy`) follows Gemini CLI. The office has no adapter of its own for it yet, so an `agy` agent starts as a generic command: it cannot continue a session, gets no sign-in check, and takes its status from its terminal. It shows the same character as a `gemini` agent. Agents that run `gemini` keep working as before; the form shows them under Custom.
+Antigravity CLI (`agy`) follows Gemini CLI. `agy` makes a conversation at the first input that you submit; the office reads its id from the conversation files of `agy` and continues that conversation with `--conversation <id>`. A session that ended before its first input cannot be continued. The sign-in screen of `agy` ends the session as not signed in. An `agy` agent takes its status from its terminal, because `agy` reads its hooks only from its own settings files. It shows the same character as a `gemini` agent. Agents that run `gemini` keep working as before; the form shows them under Custom.
 
 office-harness starts each CLI with your home folder, your login environment, and your CLI configuration. It adds only the flags, environment variables, and startup prompt that you set for that agent. It never creates, changes, or deletes a file in a CLI's configuration. It reads some session files of a CLI to tell its sessions apart.
 
@@ -440,7 +440,7 @@ Before a session of `claude` or `codex` starts, the office asks the CLI whether 
 - When the CLI says it is not signed in, the agent shows `failed`, and the reason says so and tells you to sign in to the CLI in your own terminal. On a running agent, a new task or a continue is refused with that reason, and the running session goes on.
 - When the command times out, cannot run, or gives an answer the office does not know, the start goes on as before, with a note in the action record.
 - No check runs when the agent's command has its own arguments, the additions hold flags, or a sign-in key variable is set (for example `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`), because the status command cannot see what those change.
-- For the first 20 seconds of a `claude`, `codex`, or `gemini` session, the office reads the bottom of the screen for the CLI's sign-in screen. When it shows and nobody typed into the terminal, the office ends the CLI, the session ends as not signed in, and you get one notification. A startup prompt that holds the sign-in words turns this watch off.
+- For the first 20 seconds of a `claude`, `codex`, `gemini`, or `agy` session, the office reads the bottom of the screen for the CLI's sign-in screen. When it shows and nobody typed into the terminal, the office ends the CLI, the session ends as not signed in, and you get one notification. A startup prompt that holds the sign-in words turns this watch off.
 
 The office shows at most one line of what the CLI printed, at most 200 characters, with control characters made visible. It never shows or keeps the output of a signed-in answer.
 

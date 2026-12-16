@@ -48,8 +48,9 @@ fn write_session(fixture: &Fixture, id: &str, folder: &Path) {
     fs::write(day.join(format!("rollout-{id}.jsonl")), format!("{meta}\n")).expect("write");
 }
 
-fn begin(fixture: &Fixture) -> CodexTracking {
-    CodexTracking::begin(
+fn begin(fixture: &Fixture) -> SessionFileTracking {
+    SessionFileTracking::begin(
+        &CodexLayout,
         fixture.sessions.clone(),
         &fixture.folder,
         QUICK,
@@ -151,7 +152,8 @@ fn a_start_in_another_folder_does_not_disturb_this_one() {
     let other_folder = fixture.folder.with_file_name("other");
     fs::create_dir_all(&other_folder).expect("other folder");
     let mut first = begin(&fixture);
-    let mut second = CodexTracking::begin(
+    let mut second = SessionFileTracking::begin(
+        &CodexLayout,
         fixture.sessions.clone(),
         &other_folder,
         QUICK,
@@ -173,7 +175,8 @@ fn a_session_file_that_is_not_complete_yet_is_looked_at_again() {
         timeout: Duration::from_secs(10),
         ..QUICK
     };
-    let mut tracking = CodexTracking::begin(
+    let mut tracking = SessionFileTracking::begin(
+        &CodexLayout,
         fixture.sessions.clone(),
         &fixture.folder,
         patient,
@@ -223,7 +226,8 @@ fn a_second_new_session_inside_the_settle_time_makes_the_match_ambiguous() {
         settle: Duration::from_secs(10),
         ..QUICK
     };
-    let mut tracking = CodexTracking::begin(
+    let mut tracking = SessionFileTracking::begin(
+        &CodexLayout,
         fixture.sessions.clone(),
         &fixture.folder,
         patient,
@@ -316,7 +320,7 @@ fn a_file_of_another_folder_is_not_read_again() {
 }
 
 fn listing(folder: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    let mut files: Vec<_> = session_files(folder)
+    let mut files: Vec<_> = session_files(&CodexLayout, folder)
         .into_iter()
         .map(|file| {
             let bytes = fs::read(&file).expect("read");
@@ -410,7 +414,10 @@ fn a_fifo_named_like_a_session_file_is_skipped_and_never_opened() {
         .expect("mkfifo");
     assert!(status.success());
 
-    assert_eq!(session_files(&fixture.sessions), Vec::<PathBuf>::new());
+    assert_eq!(
+        session_files(&CodexLayout, &fixture.sessions),
+        Vec::<PathBuf>::new()
+    );
 }
 
 #[test]
@@ -437,7 +444,7 @@ fn a_file_written_at_the_submit_before_the_follow_is_taken() {
     assert_eq!(follow_once(tracking), TrackedSession::Found(id(8)));
 }
 
-fn follow_once(tracking: CodexTracking) -> TrackedSession {
+fn follow_once(tracking: SessionFileTracking) -> TrackedSession {
     let (sender, receiver) = std::sync::mpsc::channel();
     Box::new(tracking).follow(Box::new(move |tracked| {
         let _ = sender.send(tracked);
