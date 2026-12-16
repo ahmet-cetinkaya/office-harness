@@ -13,12 +13,12 @@ const ANSWER_TEXT: &str = "use option B";
 
 /// Keeps every outcome of an answer, in call order.
 #[derive(Default)]
-struct RecordingAnswers {
+pub(super) struct RecordingAnswers {
     withdrawn: Mutex<Vec<(WaitingDirective, String)>>,
 }
 
 impl RecordingAnswers {
-    fn withdrawn(&self) -> Vec<(WaitingDirective, String)> {
+    pub(super) fn withdrawn(&self) -> Vec<(WaitingDirective, String)> {
         locked(&self.withdrawn).clone()
     }
 }
@@ -35,7 +35,7 @@ impl AnswerOutcomes for RecordingAnswers {
     fn cut_off(&self, _entry: &WaitingDirective) {}
 }
 
-fn with_answers(mut harness: Harness) -> (Harness, Arc<RecordingAnswers>) {
+pub(super) fn with_answers(mut harness: Harness) -> (Harness, Arc<RecordingAnswers>) {
     let answers = Arc::new(RecordingAnswers::default());
     harness.handler = harness.handler.with_answer_outcomes(answers.clone());
     (harness, answers)
@@ -91,10 +91,10 @@ fn an_answer_in_the_queue_leaves_the_room_of_a_scheduled_directive_alone() {
     };
 
     assert_eq!(
-        harness.handler.queue_scheduled(&scheduled),
-        Ok(DirectiveOutcome::Waiting {
+        harness.handler.queue_scheduled(&scheduled, false),
+        Ok(ScheduledQueue::Outcome(DirectiveOutcome::Waiting {
             position: QUEUE_LIMIT + 1
-        })
+        }))
     );
 }
 

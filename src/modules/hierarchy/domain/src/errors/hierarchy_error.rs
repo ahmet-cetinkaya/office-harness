@@ -79,6 +79,8 @@ pub enum HierarchyError {
     NotRunning { name: String },
     #[error("the agent is not running, it is asleep: {name}")]
     Asleep { name: String },
+    #[error("the agent is asleep and its session cannot be continued: {name} ({reason})")]
+    AsleepCannotContinue { name: String, reason: String },
     #[error("the confirmation counted {confirmed} descendants, but there are {actual}")]
     DescendantCountChanged { confirmed: usize, actual: usize },
     #[error("storage failed: {0}")]

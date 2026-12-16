@@ -10,7 +10,9 @@ use agent_application::common::actor_scope::ActorScope;
 use agent_application::common::models::AgentAction;
 use agent_domain::enums::AgentStatus;
 use hierarchy_application::HierarchyApplicationError;
-use hierarchy_application::commands::send_directive::{DirectiveOutcome, ScheduledDirective};
+use hierarchy_application::commands::send_directive::{
+    DirectiveOutcome, ScheduledDirective, ScheduledQueue,
+};
 use kernel::{Actor, AgentId};
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::models::{RunId, RunOutcome, RunResult};
@@ -31,6 +33,7 @@ const STILL_GOING_TO_SLEEP: &str = "still going to sleep";
 const WAKE_DID_NOT_END: &str = "the wake did not end in time";
 const NOT_SHOWN_AT_INPUT_LINE: &str = "the text did not show at the input line";
 const TARGET_GONE_REASON: &str = "the target no longer exists";
+const FELL_ASLEEP_BEFORE_QUEUE: &str = "the agent fell asleep before the directive was queued";
 
 /// What a run did, before it is written to the history.
 pub(super) struct Ended {
@@ -364,8 +367,12 @@ impl ScheduleBridge {
             let _actor = ActorScope::enter_labeled(Actor::Schedule(schedule.id), &*schedule.name);
             drop(take_recorded_events());
             let outcome = match schedule.target {
-                Target::Agent(_) => self.parts.directives.queue_scheduled(&directive),
-                Target::NewTemp(_) => self.parts.directives.queue_scheduled_objective(&directive),
+                Target::Agent(_) => self.parts.directives.queue_scheduled(&directive, false),
+                Target::NewTemp(_) => self
+                    .parts
+                    .directives
+                    .queue_scheduled_objective(&directive)
+                    .map(ScheduledQueue::Outcome),
             };
             for event in take_recorded_events() {
                 self.parts.events.publish(&event);
@@ -373,11 +380,15 @@ impl ScheduleBridge {
             outcome
         };
         let ended = match outcome {
-            Ok(DirectiveOutcome::Submitted) => Ended::submitted(),
-            Ok(DirectiveOutcome::Waiting { position }) => Ended::waiting(position),
-            Ok(DirectiveOutcome::Unsubmitted) => {
+            Ok(ScheduledQueue::Outcome(DirectiveOutcome::Submitted)) => Ended::submitted(),
+            Ok(ScheduledQueue::Outcome(
+                DirectiveOutcome::Waiting { position }
+                | DirectiveOutcome::WaitingForWake { position },
+            )) => Ended::waiting(position),
+            Ok(ScheduledQueue::Outcome(DirectiveOutcome::Unsubmitted)) => {
                 Ended::with_reason(RunResult::Unsubmitted, NOT_SHOWN_AT_INPUT_LINE)
             }
+            Ok(ScheduledQueue::Asleep) => Ended::skipped(FELL_ASLEEP_BEFORE_QUEUE),
             Err(error) => self.ended_by(&error, target),
         };
         if ended.result != RunResult::Waiting {

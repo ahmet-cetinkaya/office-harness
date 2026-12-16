@@ -12,7 +12,7 @@ use crate::commands::send_directive::{QUEUE_LIMIT, SETTLE_AFTER_TYPING, WAIT_LIM
 
 use crate::common::interfaces::{TreeExclusion, TreeSnapshot};
 use crate::common::ports::kept_entry_fake::{FakeKeptAlerts, FakeKeptStore, KeptCall};
-use crate::common::ports::{DirectiveReceipt, KeptChange, PersonChange, WaitCause};
+use crate::common::ports::{DirectiveReceipt, KeptChange, PersonChange, Receiving, WaitCause};
 
 #[path = "send_directive_task.tests.rs"]
 mod task_directives;
@@ -37,6 +37,12 @@ mod kept_delivery;
 
 #[path = "send_directive_kept_start.tests.rs"]
 mod kept_start;
+
+#[path = "send_directive_wake.tests.rs"]
+mod wake_accept;
+
+#[path = "send_directive_settle.tests.rs"]
+mod wake_settle;
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
@@ -132,6 +138,10 @@ struct ToggledTargets {
     runs: Mutex<Option<bool>>,
     deleted: AtomicBool,
     archived: Mutex<Vec<AgentId>>,
+    /// What `receiving` answers; `None` answers from `is_running`.
+    receiving: Mutex<Option<Receiving>>,
+    /// What `wait_cause` answers; `None` answers from the readiness.
+    cause: Mutex<Option<WaitCause>>,
 }
 
 impl ToggledTargets {
@@ -154,6 +164,8 @@ impl ToggledTargets {
             runs: Mutex::new(None),
             deleted: AtomicBool::new(false),
             archived: Mutex::new(Vec::new()),
+            receiving: Mutex::new(None),
+            cause: Mutex::new(None),
         }
     }
 
@@ -173,6 +185,8 @@ impl ToggledTargets {
             runs: Mutex::new(None),
             deleted: AtomicBool::new(false),
             archived: Mutex::new(Vec::new()),
+            receiving: Mutex::new(None),
+            cause: Mutex::new(None),
         }
     }
 }
@@ -207,6 +221,24 @@ impl DirectiveTarget for ToggledTargets {
         answer.map_or_else(|| self.is_running(agent_id), Ok)
     }
 
+    fn counts_on(&self, agent_id: AgentId) -> Result<bool, String> {
+        if self.is_asleep(agent_id) {
+            return Ok(true);
+        }
+        self.runs(agent_id)
+    }
+
+    fn receiving(&self, agent_id: AgentId) -> Result<Receiving, String> {
+        if let Some(receiving) = locked(&self.receiving).clone() {
+            return Ok(receiving);
+        }
+        Ok(if self.is_running(agent_id)? {
+            Receiving::Runs
+        } else {
+            Receiving::NotRunning
+        })
+    }
+
     fn name_of(&self, agent_id: AgentId) -> Option<String> {
         self.names
             .iter()
@@ -215,6 +247,9 @@ impl DirectiveTarget for ToggledTargets {
     }
 
     fn wait_cause(&self, _agent_id: AgentId, _for_task: bool) -> Result<WaitCause, String> {
+        if let Some(cause) = locked(&self.cause).clone() {
+            return Ok(cause);
+        }
         Ok(WaitCause::standing_for(*locked(&self.readiness)))
     }
 }
@@ -1377,6 +1412,7 @@ fn parent_report(family: &Family) -> ParentReport {
         line: "[report from Member: done] built".to_owned(),
         record_text: "done: built".to_owned(),
         kind: ReportKind::Done,
+        arrival: Arrival::AtOnce,
     }
 }
 
@@ -1729,7 +1765,13 @@ fn a_directive_that_finds_the_queue_filled_since_its_count_is_refused_and_record
     // The push itself refuses, whatever count an earlier read gave.
     let error = harness
         .handler
-        .accept(family.lead, family.member, "one more", None)
+        .accept(
+            family.lead,
+            family.member,
+            "one more",
+            None,
+            Arrival::AtOnce,
+        )
         .expect_err("the queue is full");
 
     let reason = format!("the queue of Member is full: {QUEUE_LIMIT} directives wait");
@@ -1921,7 +1963,11 @@ mod hold_guard {
         guarded_with(family, targets, RateLimits::default())
     }
 
-    fn guarded_with(family: &Family, targets: ToggledTargets, limits: RateLimits) -> Guarded {
+    pub(super) fn guarded_with(
+        family: &Family,
+        targets: ToggledTargets,
+        limits: RateLimits,
+    ) -> Guarded {
         let counting = Arc::new(Counting::default());
         let service = Arc::new(
             HoldService::new(
@@ -2014,6 +2060,7 @@ mod hold_guard {
             line: "report text".to_owned(),
             record_text: "record".to_owned(),
             kind: ReportKind::Done,
+            arrival: Arrival::AtOnce,
         };
         let refused = guarded
             .harness
@@ -2052,7 +2099,7 @@ mod hold_guard {
         let refused = guarded
             .harness
             .handler
-            .queue_scheduled(&directive)
+            .queue_scheduled(&directive, false)
             .expect_err("not kept");
         assert!(matches!(refused, HierarchyApplicationError::Storage(_)));
 
@@ -2060,9 +2107,12 @@ mod hold_guard {
         let accepted = guarded
             .harness
             .handler
-            .queue_scheduled(&directive)
+            .queue_scheduled(&directive, false)
             .expect("the scheduled slot is free again");
-        assert!(matches!(accepted, DirectiveOutcome::Waiting { .. }));
+        assert!(matches!(
+            accepted,
+            ScheduledQueue::Outcome(DirectiveOutcome::Waiting { .. })
+        ));
     }
 
     #[test]
@@ -2423,10 +2473,13 @@ mod hold_guard {
         let outcome = guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "nightly check"))
+            .queue_scheduled(&scheduled(&family, "nightly check"), false)
             .expect("accepted");
 
-        assert_eq!(outcome, DirectiveOutcome::Submitted);
+        assert_eq!(
+            outcome,
+            ScheduledQueue::Outcome(DirectiveOutcome::Submitted)
+        );
         assert_eq!(guarded.harness.texts_written(), ["nightly check"]);
         assert_eq!(guarded.harness.receipt.received().len(), 1);
         assert!(guarded.harness.journal.attempts().is_empty());
@@ -2443,9 +2496,12 @@ mod hold_guard {
         let outcome = guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "nightly check"))
+            .queue_scheduled(&scheduled(&family, "nightly check"), false)
             .expect("accepted");
-        assert_eq!(outcome, DirectiveOutcome::Waiting { position: 1 });
+        assert_eq!(
+            outcome,
+            ScheduledQueue::Outcome(DirectiveOutcome::Waiting { position: 1 })
+        );
         let waiting = waiting_of(&guarded.harness, family.member);
         assert_eq!(waiting[0].sender, Sender::Schedule(schedule()));
         assert_eq!(
@@ -2476,9 +2532,12 @@ mod hold_guard {
         let immediate = guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "first"))
+            .queue_scheduled(&scheduled(&family, "first"), false)
             .expect("accepted");
-        assert_eq!(immediate, DirectiveOutcome::Unsubmitted);
+        assert_eq!(
+            immediate,
+            ScheduledQueue::Outcome(DirectiveOutcome::Unsubmitted)
+        );
         assert_eq!(
             guarded.harness.journal.scheduled(),
             [(
@@ -2494,7 +2553,7 @@ mod hold_guard {
         guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "second"))
+            .queue_scheduled(&scheduled(&family, "second"), false)
             .expect("accepted");
         guarded.harness.set_readiness(Readiness::Ready);
         guarded.harness.deliver_all();
@@ -2516,7 +2575,7 @@ mod hold_guard {
         guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "slow"))
+            .queue_scheduled(&scheduled(&family, "slow"), false)
             .expect("accepted");
         guarded.harness.clock.advance(WAIT_LIMIT);
         guarded.harness.handler.deliver_waiting();
@@ -2524,7 +2583,7 @@ mod hold_guard {
         guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "stopped"))
+            .queue_scheduled(&scheduled(&family, "stopped"), false)
             .expect("accepted");
         guarded.harness.set_readiness(Readiness::Gone);
         guarded.harness.deliver_all();
@@ -2533,7 +2592,7 @@ mod hold_guard {
         guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "stopping"))
+            .queue_scheduled(&scheduled(&family, "stopping"), false)
             .expect("accepted");
         guarded.harness.handler.stop_for_server_end(Duration::ZERO);
 
@@ -2571,7 +2630,7 @@ mod hold_guard {
         guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "nightly check"))
+            .queue_scheduled(&scheduled(&family, "nightly check"), false)
             .expect("accepted");
         guarded
             .service
@@ -2602,7 +2661,7 @@ mod hold_guard {
         guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "nightly check"))
+            .queue_scheduled(&scheduled(&family, "nightly check"), false)
             .expect("accepted");
         for row in locked(&guarded.harness.store.rows).iter_mut() {
             if row.agent_id == family.member {
@@ -2631,14 +2690,14 @@ mod hold_guard {
             guarded
                 .harness
                 .handler
-                .queue_scheduled(&scheduled(&family, &format!("task {number}")))
+                .queue_scheduled(&scheduled(&family, &format!("task {number}")), false)
                 .expect("room");
         }
 
         let error = guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "one more"))
+            .queue_scheduled(&scheduled(&family, "one more"), false)
             .expect_err("full");
 
         let reason = format!("the queue of Member is full: {QUEUE_LIMIT} directives wait");
@@ -2648,7 +2707,7 @@ mod hold_guard {
         guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "the last slot"))
+            .queue_scheduled(&scheduled(&family, "the last slot"), false)
             .expect("one slot is left");
         assert!(guarded.harness.journal.attempts().is_empty());
     }
@@ -2695,7 +2754,7 @@ mod hold_guard {
             guarded
                 .harness
                 .handler
-                .queue_scheduled(&scheduled(&family, &format!("task {number}")))
+                .queue_scheduled(&scheduled(&family, &format!("task {number}")), false)
                 .expect("within the limit");
         }
     }
@@ -2709,14 +2768,14 @@ mod hold_guard {
             guarded
                 .harness
                 .handler
-                .queue_scheduled(&scheduled(&family, &format!("task {number}")))
+                .queue_scheduled(&scheduled(&family, &format!("task {number}")), false)
                 .expect("within the limit");
         }
 
         let error = guarded
             .harness
             .handler
-            .queue_scheduled(&scheduled(&family, "fourth"))
+            .queue_scheduled(&scheduled(&family, "fourth"), false)
             .expect_err("limit");
         let HierarchyApplicationError::Refused(reason) = error else {
             panic!("expected a refusal");
@@ -2747,7 +2806,7 @@ mod hold_guard {
             guarded
                 .harness
                 .handler
-                .queue_scheduled(&scheduled(&family, "nightly check")),
+                .queue_scheduled(&scheduled(&family, "nightly check"), false),
             Err(HierarchyApplicationError::Refused(
                 "the office is on hold".to_owned()
             ))
@@ -2757,7 +2816,7 @@ mod hold_guard {
             guarded
                 .harness
                 .handler
-                .queue_scheduled(&scheduled(&family, "  ")),
+                .queue_scheduled(&scheduled(&family, "  "), false),
             Err(HierarchyApplicationError::Invalid(_))
         ));
         *locked(&guarded.harness.targets.stopped) = Some(family.member);
@@ -2765,7 +2824,7 @@ mod hold_guard {
             guarded
                 .harness
                 .handler
-                .queue_scheduled(&scheduled(&family, "nightly check")),
+                .queue_scheduled(&scheduled(&family, "nightly check"), false),
             Err(HierarchyApplicationError::Invalid(
                 HierarchyError::NotRunning { .. }
             ))

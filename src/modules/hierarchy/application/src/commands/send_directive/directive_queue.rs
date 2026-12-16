@@ -1080,7 +1080,7 @@ impl DirectiveQueue {
         self.remove_waiting(target, entry_id).map(|_| ())
     }
 
-    fn remove_waiting(
+    pub(super) fn remove_waiting(
         &self,
         target: AgentId,
         entry_id: EntryId,
@@ -1551,6 +1551,11 @@ pub(super) fn at_least(earlier: Timestamp, now: Timestamp, span: Duration) -> bo
         .saturating_sub(earlier.as_unix_millis())
         >= span_millis
 }
+
+#[path = "directive_queue_wake.rs"]
+mod wake_entries;
+
+pub(super) use self::wake_entries::SettledEntries;
 
 #[cfg(test)]
 #[path = "directive_queue.tests.rs"]

@@ -16,7 +16,7 @@ use agent_presentation::mappings::agent_changed_event;
 use hierarchy_application::commands::send_directive::{Origin, Sender, WaitingDirective};
 use hierarchy_application::common::ports::{
     Delivery, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter, KeptChange,
-    PersonChange, ReportJournal, TempObjectives, WaitCause,
+    PersonChange, Receiving, ReportJournal, TempObjectives, WaitCause,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
 use jiff::tz::TimeZone;
@@ -160,6 +160,16 @@ impl DirectiveTarget for DirectiveTargetBridge {
                 })
             })
             .map_err(|error| error.to_string())
+    }
+
+    /// Every receiver that does not run is refused, as before: the office
+    /// does not wake a receiver for a directive yet.
+    fn receiving(&self, agent_id: AgentId) -> Result<Receiving, String> {
+        Ok(if self.is_running(agent_id)? {
+            Receiving::Runs
+        } else {
+            Receiving::NotRunning
+        })
     }
 
     fn is_asleep(&self, agent_id: AgentId) -> bool {

@@ -478,6 +478,10 @@ fn send_directive(
     Ok(answer_json)
 }
 
+/// The `wake` field of the answer for an entry that waits for the wake of an
+/// asleep receiver (0059/FR-001).
+const WAKE_ANSWER: &str = "asleep_being_woken";
+
 /// The answer of an accepted directive (0012/FR-004): `submitted`, `waiting`
 /// with the place in the target's queue counted from 1, or `unsubmitted`.
 fn delivery_json(outcome: DirectiveOutcome) -> Value {
@@ -487,6 +491,9 @@ fn delivery_json(outcome: DirectiveOutcome) -> Value {
             json!({"delivery": "waiting", "position": position})
         }
         DirectiveOutcome::Unsubmitted => json!({"delivery": "unsubmitted"}),
+        DirectiveOutcome::WaitingForWake { position } => {
+            json!({"delivery": "waiting", "position": position, "wake": WAKE_ANSWER})
+        }
     }
 }
 
