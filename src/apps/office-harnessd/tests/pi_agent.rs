@@ -82,6 +82,8 @@ mod unix_scenarios {
     const TASK_COUNT: usize = 10;
     /// SC-010: the number of hostile task names.
     const HOSTILE_NAME_COUNT: usize = 20;
+    /// The file that a command run from a hostile task name would create.
+    const CANARY: &str = "ran";
     /// The arguments of a named start: `--session-id <id> --name <name>`.
     const NAMED_START_ARGUMENTS: usize = 4;
     /// The file whose creation closes the fake's question.
@@ -560,7 +562,7 @@ mod unix_scenarios {
         }
 
         /// Waits until the terminal of start `index` has received `typed`.
-        async fn wait_for_typed(&self, index: usize, typed: &str) -> Vec<Run> {
+        async fn wait_for_typed(&mut self, index: usize, typed: &str) -> Vec<Run> {
             let deadline = Instant::now() + TYPED_LIMIT;
             loop {
                 let runs = self.runs();
@@ -568,13 +570,25 @@ mod unix_scenarios {
                 if seen == Some(typed) {
                     return runs;
                 }
-                assert!(
-                    Instant::now() < deadline,
-                    "run {index} of {} got {seen:?}, not {typed:?}",
-                    runs.len()
-                );
+                if Instant::now() >= deadline {
+                    let member = self.member_entry().await;
+                    panic!(
+                        "run {index} of {} got {seen:?}, not {typed:?}; the member is {member}",
+                        runs.len()
+                    );
+                }
                 tokio::time::sleep(POLL).await;
             }
+        }
+
+        /// The member's line in the agent list: its status and hook state.
+        async fn member_entry(&mut self) -> Value {
+            let listed = self.client.ask("agent.list", json!({})).await;
+            listed["result"]
+                .as_array()
+                .and_then(|agents| agents.iter().find(|entry| entry["id"] == self.member))
+                .cloned()
+                .unwrap_or(listed)
         }
 
         /// A person types a line into the member, so its run had input.
@@ -811,7 +825,9 @@ mod unix_scenarios {
 
     /// The 20 task names of SC-010: each holds a character that a shell, a
     /// command host, or an option parser reads. `{canary}` becomes a path
-    /// that a command run from the name would create.
+    /// that a command run from the name would create. A relative canary
+    /// keeps every name under the 80 character limit where the temporary
+    /// folder has a long path, as on macOS.
     fn hostile_names(canary: &Path) -> Vec<String> {
         let canary = canary.display();
         [
@@ -847,8 +863,7 @@ mod unix_scenarios {
     #[tokio::test]
     async fn sc010_twenty_hostile_task_names_run_nothing_and_are_read_as_no_option() {
         let mut team = Team::open(&PiScript::default(), None).await;
-        let canary = team.office.records_path().join("ran");
-        let names = hostile_names(&canary);
+        let names = hostile_names(Path::new(CANARY));
         assert_eq!(names.len(), HOSTILE_NAME_COUNT);
         for name in &names {
             let (index, id, task_id) = team.run_task(TASK_TEXT, name).await;
@@ -866,9 +881,11 @@ mod unix_scenarios {
                 Some(session_name.as_str())
             );
         }
-        let ran: Vec<_> = files_under(team.office.records_path())
+        // A command from a name runs in the agent's working folder.
+        let ran: Vec<_> = files_under(Path::new(team.office.work_path()))
             .into_iter()
-            .filter(|path| path.to_string_lossy().contains("/ran-"))
+            .chain(files_under(team.office.records_path()))
+            .filter(|path| path.to_string_lossy().contains(&format!("/{CANARY}-")))
             .collect();
         assert!(ran.is_empty(), "a name ran a command: {ran:?}");
         Box::pin(team.office.serving.stop()).await;
