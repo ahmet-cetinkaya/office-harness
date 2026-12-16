@@ -1155,16 +1155,19 @@ async fn a_hold_release_and_a_resume_leave_an_item_whose_answer_waits() {
 }
 
 #[tokio::test]
-async fn an_item_whose_answer_waits_goes_with_the_deletion_of_its_agent() {
+async fn an_item_whose_answer_waits_goes_with_the_archive_and_the_deletion_of_its_agent() {
     let mut world = World::open(AgentStatus::Working).await;
     world.answer(ANSWER_TEXT).await;
     world.set_status(AgentStatus::Stopped);
 
+    let archived = world.client.archive(&world.agent).await;
+
+    assert_eq!(archived["ok"], true, "{archived}");
+    assert_eq!(world.item(), None, "the archive takes the item");
     let deleted = world
         .client
         .ask("agent.delete", json!({"agent_id": world.agent}))
         .await;
-
     assert_eq!(deleted["ok"], true, "{deleted}");
     assert_eq!(world.item(), None);
     world.stop().await;
