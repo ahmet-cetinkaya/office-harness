@@ -24,19 +24,21 @@ use super::event_hub::EventHub;
 use super::resume_guard::{GuardedResume, ResumeGuard};
 use crate::bootstrap::StorageAlerts;
 use crate::bridges::{
-    ScheduleLabels, SettleKind, SettleMark, SettleScope, WakeBook, WakeSettler, WakeStage,
-    WakeTicket,
+    ScheduleLabels, SettleKind, SettleMark, SettleScope, WakeBook, WakeCause, WakeRecorder,
+    WakeSettler, WakeStage, WakeTicket,
 };
 
 const RESUME_REQUEST: &str = "agent.resume";
 const WAKE_REQUEST: &str = "agent.wake";
 const RESUME_RESULT_EVENT: &str = "resume.result";
 const WAKE_RESULT_EVENT: &str = "wake.result";
+const STAGE_WAKING: &str = "waking";
 const STAGE_CHECKING: &str = "checking";
 const STAGE_CONTINUED: &str = "continued";
 const STAGE_NEW_SESSION: &str = "new_session";
 const STAGE_HELD: &str = "held";
 const STAGE_NOT_CONTINUED: &str = "not_continued";
+const STAGE_NO_LONGER_ASLEEP: &str = "no_longer_asleep";
 const STATUS_ASLEEP: &str = "asleep";
 const STATUS_EVENT: &str = "agent.status";
 /// Requests that the server sends itself never reach a client, so their id
@@ -55,6 +57,9 @@ const CONTINUE_DID_NOT_START: &str = "the continue did not start";
 const WAKE_DID_NOT_START: &str = "the wake did not start";
 const WAKE_ENDED_ON_HOLD: &str = "the wake ended on hold";
 pub const NO_LONGER_ASLEEP_REASON: &str = "the agent is no longer asleep";
+/// The refusal of a second press while a wake still starts: the stored status
+/// reads `asleep` or going to sleep, so "no longer asleep" would be false.
+pub const ALREADY_BEING_WOKEN_REASON: &str = "the agent is already being woken";
 
 /// What a bulk resume needs while it runs, after its request was answered.
 #[derive(Clone)]
@@ -80,6 +85,8 @@ pub struct ResumeContext {
     pub settler: Arc<dyn WakeSettler>,
     /// The session whose end by itself a wake on directive reports.
     pub sessions: Arc<dyn SessionStore>,
+    /// Writes the entry of a person who joins a wake on directive.
+    pub recorder: WakeRecorder,
 }
 
 /// The person action that a watch follows: the bulk resume of 0013 or the
@@ -515,6 +522,20 @@ impl ResumeContext {
         settled: bool,
     ) -> Result<ResumeResult, RefusedWake> {
         wake_after_refused_continue_on(self, agent_id, ticket, reason, settled).await
+    }
+
+    /// The person's press or answer made the wake on directive of `agent_id`
+    /// the person's: records the join and shows the stage the wake is in, so
+    /// the view needs no press of its own to follow it (0059/OD-8, contracts
+    /// 4.4).
+    pub async fn record_join(&self, agent_id: AgentId, cause: WakeCause, stage: WakeStage) {
+        // Before the slow write, so the final result cannot come first.
+        publish_join_stage(self, agent_id, stage);
+        let recorder = self.recorder.clone();
+        if let Err(error) = spawn_blocking(move || recorder.record_join(agent_id, &cause)).await {
+            self.book
+                .report_error(&format!("the entry of a joined wake failed: {error}"));
+        }
     }
 
     /// The end of a wake whose first start was refused, for a holder that has
@@ -1078,6 +1099,27 @@ struct WatchEnd {
     ticket: Option<WakeTicket>,
 }
 
+/// What a view shows for a wake that is in `stage` now. A wake that checks
+/// has continued the last session, which is all a wake on directive starts
+/// before the person joins it.
+/// Shows the stage a person joined, unless the wake has ended since: the
+/// final result is already out, and a stage after it would stay on screen.
+fn publish_join_stage<S: WatchSteps>(steps: &S, agent_id: AgentId, stage: WakeStage) {
+    if steps.book().stage(agent_id).is_some() {
+        steps.publish(Flow::DirectiveWake, agent_id, &stage_result(stage));
+    }
+}
+
+fn stage_result(stage: WakeStage) -> ResumeResult {
+    match stage {
+        WakeStage::GoingToSleep | WakeStage::Waking => ResumeResult::Waking,
+        WakeStage::Checking => ResumeResult::Checking {
+            continued: true,
+            reason: None,
+        },
+    }
+}
+
 /// The last word of a wake that a schedule run waits for (0025/FR-010).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WakeResult {
@@ -1110,7 +1152,7 @@ impl WakeResult {
     }
 
     /// The result of a watch that published `last`.
-    fn of_final(last: ResumeResult) -> Self {
+    pub(crate) fn of_final(last: ResumeResult) -> Self {
         match last {
             ResumeResult::Continued => Self::Continued,
             ResumeResult::NewSession { .. } => Self::NewSession,
@@ -1148,7 +1190,7 @@ fn final_wake_result(event: &str, agent_id: AgentId) -> Option<WakeResult> {
 }
 
 /// The stage of a `wake.result` event of this agent, final or not, if it has
-/// one of the four that an item shows.
+/// one of the six that an item shows.
 #[must_use]
 pub fn wake_stage_of(event: &str, agent_id: AgentId) -> Option<&'static str> {
     let body: Value = serde_json::from_str(event).ok()?;
@@ -1158,6 +1200,8 @@ pub fn wake_stage_of(event: &str, agent_id: AgentId) -> Option<&'static str> {
         return None;
     }
     match body.get("result")?.as_str()? {
+        STAGE_WAKING => Some(STAGE_WAKING),
+        STAGE_NO_LONGER_ASLEEP => Some(STAGE_NO_LONGER_ASLEEP),
         STAGE_CHECKING => Some(STAGE_CHECKING),
         STAGE_CONTINUED => Some(STAGE_CONTINUED),
         STAGE_NEW_SESSION => Some(STAGE_NEW_SESSION),

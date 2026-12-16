@@ -31,10 +31,11 @@ use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::H
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use jiff::tz::TimeZone;
 use kernel::{AgentId, Timestamp};
-use office_harnessd::bridges::ScheduleTime;
-use office_harnessd::server::ServerOptions;
+use office_harnessd::bridges::{ScheduleTime, WakeStage};
+use office_harnessd::server::{ResumeResult, ServerOptions};
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
+use support::held_wakes;
 use support::office_client::{Client, Office, error_text, wait_for};
 use support::running_office::serve_again_with;
 
@@ -2756,5 +2757,157 @@ async fn a_wake_whose_session_does_not_start_fails_the_run_and_types_nothing() {
         "{failed}"
     );
     assert_eq!(world.typed("Ana"), "");
+    world.stop().await;
+}
+
+const WAKE_OF_A_DIRECTIVE_SENDER: &str = "Boss";
+
+/// A run that meets a wake on directive in `stage` makes no wake: its directive
+/// waits in the queue at once, and the run ends with what the wake ends with
+/// (0059/D9).
+async fn a_run_during_a_wake_on_directive_waits_and_fails_with_the_wake_reason(stage: WakeStage) {
+    let (mut world, agent) = world_with_asleep_ana().await;
+    let agent_id = AgentId::from_str(&agent).expect("agent id");
+    let services = &world.office.serving.office.services;
+    let ticket =
+        held_wakes::hold_wake_on_directive(services, agent_id, WAKE_OF_A_DIRECTIVE_SENDER, stage)
+            .await;
+    let id = world
+        .saved("joined", &agent, "after the wake", every_hours(24))
+        .await;
+
+    world
+        .client
+        .ask("schedule.run_now", json!({"schedule_id": id}))
+        .await;
+    let waiting = world.wait_for_result(&id, "waiting").await;
+
+    assert_eq!(waiting["reason"], "place 1 in the queue", "{waiting}");
+    assert!(
+        world
+            .entries_of_schedule(&agent, &id)
+            .await
+            .iter()
+            .all(|entry| entry["action"] != "wake"),
+        "the run started no wake"
+    );
+    held_wakes::settle_and_finish(
+        &world.office.serving.office.services,
+        agent_id,
+        ticket,
+        "the wake did not continue the session: the session ended",
+        ResumeResult::NotContinued {
+            reason: "the wake did not continue the session: the session ended".to_owned(),
+        },
+    );
+    let failed = world.wait_for_result(&id, "failed").await;
+    assert_eq!(
+        failed["reason"], "the wake did not continue the session: the session ended",
+        "{failed}"
+    );
+    assert_eq!(world.wait_for_schedule_notifications(1).await.len(), 1);
+    assert_eq!(world.typed("Ana"), "");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_run_during_the_going_to_sleep_stage_of_a_wake_on_directive_waits_and_fails_with_its_reason()
+ {
+    a_run_during_a_wake_on_directive_waits_and_fails_with_the_wake_reason(WakeStage::GoingToSleep)
+        .await;
+}
+
+#[tokio::test]
+async fn a_run_during_the_waking_stage_of_a_wake_on_directive_waits_and_fails_with_its_reason() {
+    a_run_during_a_wake_on_directive_waits_and_fails_with_the_wake_reason(WakeStage::Waking).await;
+}
+
+#[tokio::test]
+async fn a_run_during_the_checking_stage_of_a_wake_on_directive_waits_and_fails_with_its_reason() {
+    a_run_during_a_wake_on_directive_waits_and_fails_with_the_wake_reason(WakeStage::Checking)
+        .await;
+}
+
+#[tokio::test]
+async fn a_run_that_joined_a_wake_is_submitted_when_the_agent_runs_again() {
+    let (mut world, agent) = world_with_asleep_ana().await;
+    let agent_id = AgentId::from_str(&agent).expect("agent id");
+    let ticket = held_wakes::hold_wake_on_directive(
+        &world.office.serving.office.services,
+        agent_id,
+        WAKE_OF_A_DIRECTIVE_SENDER,
+        WakeStage::Waking,
+    )
+    .await;
+    let id = world
+        .saved("joined", &agent, "after the wake", every_hours(24))
+        .await;
+    world
+        .client
+        .ask("schedule.run_now", json!({"schedule_id": id}))
+        .await;
+    world.wait_for_result(&id, "waiting").await;
+    assert_eq!(world.typed("Ana"), "");
+
+    // The held wake ends with nothing to settle, and the person's wake takes
+    // the agent up: the entry is typed as the head of its queue.
+    ticket.finish(None);
+    let woken = world
+        .client
+        .ask("wake.start", json!({"agent_id": agent}))
+        .await;
+    assert_eq!(woken["ok"], true, "{woken}");
+
+    world.wait_for_result(&id, "submitted").await;
+    world.wait_for_typed("Ana", "after the wake\r").await;
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_directive_during_a_schedules_wake_that_falls_back_to_a_new_session_is_typed_there() {
+    // The continue shows its prompt for a while and ends by itself, so the
+    // schedule's wake falls back to a new session. The new session of the fake
+    // CLI is ready at once, so the directive is typed there and never waits
+    // with office text.
+    let (mut world, agent) = world_with_asleep_ana_that_wakes_into(|records| {
+        format!(
+            "case \"$1\" in --resume) echo ready; sleep 0.8; exit 1;; *) echo ready; stty raw echo; cat >> {}/typed-Ana;; esac",
+            records.display()
+        )
+    })
+    .await;
+    let boss = world
+        .client
+        .create_agent(&world.office, "Boss", "claude", None)
+        .await;
+    place(&world, &boss, Role::Ceo, None);
+    place(&world, &agent, Role::Lead, Some(&boss));
+    let agent_id = AgentId::from_str(&agent).expect("agent id");
+    let id = world
+        .saved("wake", &agent, "from the schedule", every_hours(24))
+        .await;
+    world
+        .client
+        .ask("schedule.run_now", json!({"schedule_id": id}))
+        .await;
+    let services = &world.office.serving.office.services;
+    let deadline = Instant::now() + RESULT_LIMIT;
+    while services.hierarchy.wake_book.stage(agent_id) != Some(WakeStage::Checking) {
+        assert!(Instant::now() < deadline, "the wake never checked");
+        tokio::time::sleep(POLL).await;
+    }
+
+    services
+        .hierarchy
+        .send_directive
+        .handle(
+            AgentId::from_str(&boss).expect("agent id"),
+            agent_id,
+            "from the boss",
+        )
+        .expect("the directive is accepted");
+
+    world.wait_for_typed("Ana", "from the boss").await;
+    world.wait_for_typed("Ana", "from the schedule").await;
     world.stop().await;
 }

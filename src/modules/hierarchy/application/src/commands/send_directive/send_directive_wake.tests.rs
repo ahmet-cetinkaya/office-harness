@@ -592,3 +592,38 @@ fn a_kept_entry_of_an_asleep_target_counts_on_while_a_stopped_target_stays_pause
         assert_eq!(counting, count_runs);
     }
 }
+
+#[test]
+fn an_answer_waits_for_the_wake_while_one_runs_or_the_agent_is_asleep_and_a_directive_never_does() {
+    let family = family();
+    let (harness, _wakes) = sleeping_harness(&family);
+    harness
+        .handler
+        .handle(family.lead, family.member, "please deploy")
+        .expect("accepted");
+    harness
+        .handler
+        .queue_answer(family.member, "use option B", AnswerEntry::for_test())
+        .expect("answer accepted");
+    harness.set_readiness(Readiness::Busy);
+    let waits_for_wake = |harness: &Harness| -> Vec<bool> {
+        harness
+            .handler
+            .waiting_list(family.member)
+            .expect("list")
+            .entries
+            .iter()
+            .map(|entry| entry.waits_for_wake)
+            .collect()
+    };
+
+    set_cause(&harness, WaitCause::BeingWoken(WakeStage::Waking));
+    assert_eq!(waits_for_wake(&harness), [false, true]);
+
+    set_cause(&harness, WaitCause::WorkingOnTurn);
+    assert_eq!(waits_for_wake(&harness), [false, false]);
+
+    // Asleep, and no wake claimed yet: the answer still waits for one.
+    *locked(&harness.targets.asleep) = Some(family.member);
+    assert_eq!(waits_for_wake(&harness), [false, true]);
+}

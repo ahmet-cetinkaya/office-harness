@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! The wake that an answer to an asleep agent starts (0055 D7), after the
-//! model of the wake of a schedule run, except that the entry is in the queue
-//! already, marked as waiting for the wake. The state of the answer follows
-//! the final result of the watch only; the event broadcast shows the stage on
-//! the item and changes nothing else, so a lagging subscriber cannot clear
-//! the wait or type the answer too soon.
+//! The wake that an answer to an asleep agent needs (0055 D7, 0059/D9): the
+//! answer claims the agent's wake in the wake book as the person, and starts it
+//! or joins the one that runs. The entry is in the queue already, and the
+//! delivery conditions keep it there while a wake runs. The wake settles the
+//! answer when it ends on hold or never starts; this flow only withdraws it for
+//! a new session. The event broadcast shows the stage on the item and changes
+//! nothing else, so a lagging subscriber cannot type the answer too soon.
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
-use agent_application::common::interfaces::AgentStore;
 use agent_domain::enums::AgentStatus;
-use hierarchy_application::commands::send_directive::{SendDirectiveHandler, WAIT_LIMIT};
+use hierarchy_application::commands::send_directive::SendDirectiveHandler;
 use hierarchy_domain::EntryId;
 use kernel::{Actor, AgentId};
 use tokio::runtime::Handle;
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::broadcast;
 use tokio::task::spawn_blocking;
-use tokio::time::sleep;
 
+use super::directive_wake::StepMarks;
 use super::needs_you_bridge::NeedsYouBridge;
-use super::{Claim, GOING_TO_SLEEP_POLL, SleepingAgents, WakeCause};
-use crate::server::{EventHub, ResumeContext, WakeRefusal, WakeResult, wake_stage_of};
+use super::{Claim, SettleKind, WakeCause, WakeEnded, WakeTicket};
+use crate::server::{EventHub, ResumeContext, WakeResult, wake_stage_of};
 
 /// The reason of the withdrawal when the wake gave the agent a new session.
 const NEW_SESSION: &str = "the agent started a new session";
@@ -61,24 +61,18 @@ impl WakeStages {
     }
 }
 
+/// The final result of the wake that the answer waits for.
+type WakeWait = Pin<Box<dyn Future<Output = WakeResult> + Send>>;
+
 /// What the wake of an answer needs from the host. Each method that takes a
 /// lock or the database is async, so the flow never blocks its task.
 trait WakeParts {
-    fn is_going_to_sleep(&self, agent_id: AgentId) -> bool;
-    fn is_asleep(&self, agent_id: AgentId) -> impl Future<Output = bool> + Send;
     /// Every event from now on, for the stage that the item shows.
     fn subscribe(&self) -> broadcast::Receiver<Arc<str>>;
-    /// Wakes the agent as the person, after any wake that already runs has
-    /// ended; `Err` when the first start fails.
-    fn wake(
-        &self,
-        agent_id: AgentId,
-    ) -> impl Future<Output = Result<oneshot::Receiver<WakeResult>, WakeRefusal>> + Send;
-    fn end_wake_wait(
-        &self,
-        agent_id: AgentId,
-        entry_id: EntryId,
-    ) -> impl Future<Output = ()> + Send;
+    /// Starts the person's wake of the agent, or joins the wake that runs.
+    /// `None` when there is no wake to wait for: the answer is gone, the agent
+    /// is no longer asleep, or the first start ended in the settle step.
+    fn wake(&self, agent_id: AgentId) -> impl Future<Output = Option<WakeWait>> + Send;
     fn withdraw(
         &self,
         agent_id: AgentId,
@@ -104,16 +98,12 @@ impl AnswerWake {
     #[must_use]
     pub fn new(
         resume: ResumeContext,
-        sleeping: SleepingAgents,
-        agents: Arc<dyn AgentStore>,
         handler: Arc<SendDirectiveHandler>,
         needs_you: NeedsYouBridge,
     ) -> Self {
         Self {
             parts: Arc::new(HostWakeParts {
                 resume,
-                sleeping,
-                agents,
                 handler,
                 stages: needs_you.wake_stages(),
                 needs_you,
@@ -131,50 +121,37 @@ impl AnswerWake {
     }
 }
 
-/// Follows the wake of the answer to its end, and settles the answer by the
-/// final result (0055/D7).
+/// Follows the wake of the answer to its end. Only a new session settles the
+/// answer here; a wake that ends on hold or never starts settled it already
+/// (0059/D8).
 async fn wake_for_answer<P: WakeParts>(parts: &P, agent_id: AgentId, entry_id: EntryId) {
     parts.show_stage(agent_id, entry_id, None).await;
-    if !wait_out_going_to_sleep(parts, agent_id).await || !parts.is_asleep(agent_id).await {
-        return parts.end_wake_wait(agent_id, entry_id).await;
-    }
+    // Before the claim, so no stage of the wake is missed.
     let events = parts.subscribe();
-    match parts.wake(agent_id).await {
-        Err(refusal) => settle_refusal(parts, agent_id, entry_id, refusal).await,
-        Ok(receiver) => {
-            let result = result_with_stages(parts, agent_id, entry_id, events, receiver).await;
-            settle(parts, agent_id, entry_id, result).await;
-        }
+    let Some(wait) = parts.wake(agent_id).await else {
+        return;
+    };
+    let result = result_with_stages(parts, agent_id, entry_id, events, wait).await;
+    if result == WakeResult::NewSession {
+        parts
+            .withdraw(agent_id, entry_id, NEW_SESSION.to_owned())
+            .await;
     }
 }
 
-/// Waits until the agent has left `SleepingAgents`; false when the limit of
-/// the queue passed first.
-async fn wait_out_going_to_sleep<P: WakeParts>(parts: &P, agent_id: AgentId) -> bool {
-    let mut waited = Duration::ZERO;
-    while parts.is_going_to_sleep(agent_id) {
-        if waited >= WAIT_LIMIT {
-            return false;
-        }
-        sleep(GOING_TO_SLEEP_POLL).await;
-        waited += GOING_TO_SLEEP_POLL;
-    }
-    true
-}
-
-/// The final result of the watch. The stages that the events carry go to the
+/// The final result of the wake. The stages that the events carry go to the
 /// item as they come; a lost event changes nothing, because only the result
-/// of the watch decides what happens to the answer.
+/// of the wake decides what happens to the answer.
 async fn result_with_stages<P: WakeParts>(
     parts: &P,
     agent_id: AgentId,
     entry_id: EntryId,
     mut events: broadcast::Receiver<Arc<str>>,
-    mut receiver: oneshot::Receiver<WakeResult>,
+    mut wait: WakeWait,
 ) -> WakeResult {
     let result = loop {
         tokio::select! {
-            result = &mut receiver => break result.unwrap_or(WakeResult::Unfinished),
+            result = &mut wait => break result,
             event = events.recv() => match event {
                 Ok(frame) => {
                     if let Some(stage) = wake_stage_of(&frame, agent_id) {
@@ -182,9 +159,7 @@ async fn result_with_stages<P: WakeParts>(
                     }
                 }
                 Err(broadcast::error::RecvError::Lagged(_)) => {}
-                Err(broadcast::error::RecvError::Closed) => {
-                    break receiver.await.unwrap_or(WakeResult::Unfinished);
-                }
+                Err(broadcast::error::RecvError::Closed) => break wait.await,
             },
         }
     };
@@ -194,72 +169,70 @@ async fn result_with_stages<P: WakeParts>(
     result
 }
 
-async fn settle<P: WakeParts>(parts: &P, agent_id: AgentId, entry_id: EntryId, result: WakeResult) {
-    match result {
-        WakeResult::Continued | WakeResult::Unfinished => {
-            parts.end_wake_wait(agent_id, entry_id).await;
-        }
-        WakeResult::NewSession => {
-            parts
-                .withdraw(agent_id, entry_id, NEW_SESSION.to_owned())
-                .await;
-        }
-        WakeResult::Held(reason) | WakeResult::NotContinued(reason) => {
-            parts.withdraw(agent_id, entry_id, reason).await;
-        }
-        WakeResult::Refused(reason) => {
-            settle_refused(parts, agent_id, entry_id, reason).await;
-        }
-    }
-}
-
-/// A first start that was refused. A stopping server is no verdict on the
-/// answer: it stays, and step 6a of the next start settles it.
-async fn settle_refusal<P: WakeParts>(
-    parts: &P,
-    agent_id: AgentId,
-    entry_id: EntryId,
-    refusal: WakeRefusal,
-) {
-    if !refusal.is_server_stopping {
-        settle_refused(parts, agent_id, entry_id, refusal.reason).await;
-    }
-}
-
-/// A refused start: another route may have woken the agent first, and then
-/// the answer waits as usual; an agent that is still asleep never starts, so
-/// the answer goes back with the reason.
-async fn settle_refused<P: WakeParts>(
-    parts: &P,
-    agent_id: AgentId,
-    entry_id: EntryId,
-    reason: String,
-) {
-    if parts.is_asleep(agent_id).await {
-        parts.withdraw(agent_id, entry_id, reason).await;
-    } else {
-        parts.end_wake_wait(agent_id, entry_id).await;
-    }
-}
-
 /// The wake over the real services.
 struct HostWakeParts {
     resume: ResumeContext,
-    sleeping: SleepingAgents,
-    agents: Arc<dyn AgentStore>,
     handler: Arc<SendDirectiveHandler>,
     needs_you: NeedsYouBridge,
     stages: WakeStages,
 }
 
-impl WakeParts for HostWakeParts {
-    fn is_going_to_sleep(&self, agent_id: AgentId) -> bool {
-        self.sleeping.contains(agent_id)
+impl HostWakeParts {
+    /// The wake of the agent that runs, which this answer waits for.
+    fn join(ended: WakeEnded) -> WakeWait {
+        Box::pin(async move {
+            ended
+                .result()
+                .await
+                .map_or(WakeResult::Unfinished, WakeResult::of_final)
+        })
+    }
+
+    /// The agent had no wake: starts it, unless no entry of the wake waits any
+    /// more or the agent is no longer asleep, and the delivery conditions
+    /// decide the entries then (0059/D9).
+    async fn start(&self, agent_id: AgentId, ticket: WakeTicket) -> Option<WakeWait> {
+        let ticket = self.keep_if_entries_wait(agent_id, ticket).await?;
+        if !self.is_asleep(agent_id).await {
+            ticket.finish(None);
+            return None;
+        }
+        match self
+            .resume
+            .wake_with_result(agent_id, Actor::User, ticket)
+            .await
+        {
+            Ok(receiver) => Some(Box::pin(async move {
+                receiver.await.unwrap_or(WakeResult::Unfinished)
+            })),
+            Err(refused) => {
+                self.resume.end_refused_wake(refused).await;
+                None
+            }
+        }
+    }
+
+    /// The ticket, or `None` when no entry of the wake waits and the step
+    /// finished the wake in the same queue-lock step.
+    async fn keep_if_entries_wait(
+        &self,
+        agent_id: AgentId,
+        ticket: WakeTicket,
+    ) -> Option<WakeTicket> {
+        let handler = Arc::clone(&self.handler);
+        let mut marks = StepMarks::owning(ticket, SettleKind::BeginSettle);
+        let marks = spawn_blocking(move || {
+            handler.finish_if_no_entries(agent_id, &mut marks);
+            marks
+        })
+        .await
+        .ok()?;
+        marks.into_ticket()
     }
 
     async fn is_asleep(&self, agent_id: AgentId) -> bool {
-        let agents = Arc::clone(&self.agents);
-        spawn_blocking(move || agents.find(agent_id))
+        let store = Arc::clone(&self.resume.store);
+        spawn_blocking(move || store.find(agent_id))
             .await
             .is_ok_and(|found| {
                 found
@@ -268,42 +241,34 @@ impl WakeParts for HostWakeParts {
                     .is_some_and(|agent| agent.status == AgentStatus::Asleep)
             })
     }
+}
 
+impl WakeParts for HostWakeParts {
     fn subscribe(&self) -> broadcast::Receiver<Arc<str>> {
         EventHub::subscribe(&self.resume.events)
     }
 
-    async fn wake(&self, agent_id: AgentId) -> Result<oneshot::Receiver<WakeResult>, WakeRefusal> {
-        let ticket = loop {
-            let claim = self
-                .resume
-                .book
-                .claim_for_person(agent_id, WakeCause::Answer)
-                .await;
-            match claim {
-                Claim::Started(ticket) => break ticket,
-                // Another wake of the agent runs. Once it ended, the claim is
-                // made again: a running agent gets the refusal of the agent
-                // module, and an agent still asleep, because that wake did not
-                // start, gets this start.
-                Claim::Joined { ended, .. } => {
-                    ended.result().await;
-                }
-            }
-        };
-        match self
+    async fn wake(&self, agent_id: AgentId) -> Option<WakeWait> {
+        let claim = self
             .resume
-            .wake_with_result(agent_id, Actor::User, ticket)
-            .await
-        {
-            Ok(receiver) => Ok(receiver),
-            Err(refused) => Err(self.resume.end_refused_wake(refused).await),
+            .book
+            .claim_for_person(agent_id, WakeCause::Answer)
+            .await;
+        match claim {
+            Claim::Started(ticket) => self.start(agent_id, ticket).await,
+            Claim::Joined {
+                joined_now,
+                cause,
+                stage,
+                ended,
+                ..
+            } => {
+                if joined_now {
+                    self.resume.record_join(agent_id, cause, stage).await;
+                }
+                Some(Self::join(ended))
+            }
         }
-    }
-
-    async fn end_wake_wait(&self, agent_id: AgentId, entry_id: EntryId) {
-        let handler = Arc::clone(&self.handler);
-        let _ = spawn_blocking(move || handler.end_wake_wait(agent_id, entry_id)).await;
     }
 
     async fn withdraw(&self, agent_id: AgentId, entry_id: EntryId, reason: String) {

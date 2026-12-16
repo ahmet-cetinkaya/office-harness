@@ -52,7 +52,7 @@ const WAIT_LIMIT: Duration = Duration::from_secs(60);
 /// How long a test watches for something that must not happen.
 const NOTHING_MORE_WAIT: Duration = Duration::from_millis(1500);
 
-fn answer_entry(target: AgentId, awaiting_wake: bool) -> WaitingDirective {
+fn answer_entry(target: AgentId) -> WaitingDirective {
     entry(
         Sender::Person,
         target,
@@ -64,7 +64,6 @@ fn answer_entry(target: AgentId, awaiting_wake: bool) -> WaitingDirective {
                 report_id: None,
                 event_id: "event-1".to_owned(),
             },
-            awaiting_wake,
         }),
     )
 }
@@ -97,7 +96,7 @@ impl KeptAnswer {
 
     fn kept(seed: &Seed, target: AgentId, typing_begun: bool) -> Self {
         let kept = Self {
-            entry: answer_entry(target, false),
+            entry: answer_entry(target),
         };
         seed.keep(&kept.entry, typing_begun);
         kept.give_item(&seed.services);
@@ -453,7 +452,7 @@ async fn a_second_answer_row_of_a_target_is_lost_and_counted() {
     let lab = Lab::new();
     let seed = lab.seed();
     drop(KeptAnswer::accepted(&seed, seed.member));
-    seed.keep(&answer_entry(seed.member, false), false);
+    seed.keep(&answer_entry(seed.member), false);
     let member = seed.member;
     drop(seed);
 
@@ -469,7 +468,7 @@ async fn a_second_answer_row_of_a_target_is_lost_and_counted() {
 async fn of_two_answer_rows_of_a_target_the_one_that_the_item_waits_for_stays() {
     let lab = Lab::new();
     let seed = lab.seed();
-    seed.keep(&answer_entry(seed.member, false), false);
+    seed.keep(&answer_entry(seed.member), false);
     let named = KeptAnswer::accepted(&seed, seed.member);
     let member = seed.member;
     drop(seed);
@@ -530,12 +529,12 @@ async fn a_row_that_survived_an_unreadable_table_is_removed_at_the_next_start_wi
     assert_eq!(answer_of(&second, member).state, AnswerState::NotDelivered);
 }
 
-// D8: the wake never survives a stop, so a restored answer blocks nothing.
+// D8: the wake book is memory only, so a restored answer waits for no wake.
 #[tokio::test]
-async fn a_kept_answer_never_comes_back_awaiting_a_wake() {
+async fn a_kept_answer_never_comes_back_waiting_for_a_wake() {
     let lab = Lab::new();
     let seed = lab.seed();
-    let waiting = answer_entry(seed.member, true);
+    let waiting = answer_entry(seed.member);
     seed.keep(&waiting, false);
     let member = seed.member;
     drop(seed);
@@ -550,8 +549,7 @@ async fn a_kept_answer_never_comes_back_awaiting_a_wake() {
         .expect("load")
         .readable;
     assert_eq!(loaded.len(), 1);
-    let answer = loaded[0].entry.origin.answer().expect("an answer");
-    assert!(!answer.awaiting_wake);
+    assert!(loaded[0].entry.origin.answer().is_some(), "an answer");
     let listed = restarted
         .services
         .hierarchy
@@ -625,7 +623,7 @@ const CONTINUES_AND_TAKES_THE_LINE: &str = "R=RECORDS\nif [ \"$1\" = --resume ];
 
 // US3 scenario 5: the same session continues and the kept answer is typed
 // once. The crash during a wake leaves the same kept row, because
-// `awaiting_wake` is kept in memory only.
+// the wake book is kept in memory only.
 #[tokio::test]
 async fn a_kept_answer_is_typed_once_after_the_agent_continues_the_same_session() {
     let office = Box::pin(Office::open_with_options(

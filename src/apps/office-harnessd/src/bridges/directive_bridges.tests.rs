@@ -1267,7 +1267,6 @@ fn answer_entry() -> WaitingDirective {
                 report_id: None,
                 event_id: "event-1".to_owned(),
             },
-            awaiting_wake: false,
         }),
         Sender::Person,
         "use option B",

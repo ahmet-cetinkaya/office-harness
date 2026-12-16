@@ -29,13 +29,14 @@ use hierarchy_application::common::ports::{EntryWakeCause, ReceiverWakes};
 use hierarchy_domain::{EntryId, ReportKind, Role};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
-use kernel::AgentId;
+use kernel::{AgentId, ScheduleId};
 use office_harnessd::bootstrap::Services;
-use office_harnessd::bridges::{Claim, WakeCause, WakeStage};
-use office_harnessd::server::ServerOptions;
+use office_harnessd::bridges::{Claim, WakeCause, WakeStage, WakeTicket};
+use office_harnessd::server::{ResumeResult, ServerOptions};
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
-use support::office_client::{Client, Office, recording_body, records_of};
+use support::held_wakes;
+use support::office_client::{Client, Office, error_text, recording_body, records_of};
 
 /// One minute of the idle time setting; 5 minutes pass in half a second.
 const MINUTE: Duration = Duration::from_millis(100);
@@ -316,6 +317,23 @@ impl World {
             .count()
     }
 
+    /// The result text of the first withdrawal of `text` in the records of
+    /// `agent`.
+    async fn withdrawal_reason_in(&mut self, agent: &str, text: &str) -> String {
+        let answer = self
+            .client
+            .ask("agent.actions", json!({"agent_id": agent}))
+            .await;
+        answer["result"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .filter_map(|entry| entry["result"].as_str())
+            .find(|result| result.contains("withdrawn") && result.contains(text))
+            .expect("a withdrawal")
+            .to_owned()
+    }
+
     async fn waiting(&mut self) -> Vec<Value> {
         let listed = self
             .client
@@ -409,6 +427,34 @@ impl World {
             .await
     }
 
+    /// Puts a wake of the receiver in the book at `stage`, as a runner that
+    /// has not started yet would.
+    async fn hold_a_wake(&self, cause: WakeCause, stage: WakeStage) -> WakeTicket {
+        let book = &self.services().hierarchy.wake_book;
+        let Claim::Started(ticket) = book.claim(Self::id_of(&self.receiver), cause).await else {
+            panic!("the receiver has a wake already");
+        };
+        book.set_stage(&ticket, stage);
+        ticket
+    }
+
+    /// The person presses Wake for the receiver.
+    async fn press_wake(&mut self) -> Value {
+        self.client
+            .ask("wake.start", json!({"agent_id": self.receiver}))
+            .await
+    }
+
+    /// The details of the person's entries that say the person joined a wake.
+    async fn person_joins_recorded(&mut self) -> Vec<String> {
+        self.wakes()
+            .await
+            .iter()
+            .filter(|entry| entry["actor"] == "user" && detail_of(entry).starts_with("joined"))
+            .map(|entry| detail_of(entry).to_owned())
+            .collect()
+    }
+
     /// Waits until the runner of the first entry waits for the sleep to end.
     async fn wait_until_held(&self) {
         self.wait_for_stage(|stage| stage == Some(WakeStage::GoingToSleep))
@@ -469,7 +515,6 @@ impl World {
                         report_id: None,
                         event_id: "event-1".to_owned(),
                     },
-                    awaiting_wake: false,
                 },
             )
             .expect("the answer is accepted");
@@ -477,6 +522,14 @@ impl World {
 
     async fn stop(self) {
         Box::pin(self.office.serving.stop()).await;
+    }
+}
+
+/// The cause of a wake that the directive of the boss makes.
+fn directive_cause(world: &World) -> WakeCause {
+    WakeCause::Directive {
+        sender: World::id_of(&world.boss),
+        sender_name: "Boss".to_owned(),
     }
 }
 
@@ -1119,5 +1172,243 @@ async fn an_answer_pushed_after_the_sweep_turns_a_continue_that_ends_into_the_pe
         0,
         "the fallback of the person's wake"
     );
+    world.stop().await;
+}
+
+/// The person's Wake joins a wake on directive in `stage` that has no runner
+/// of its own: the answer says `joined`, and the join is one person entry.
+async fn press_joins_a_wake_on_directive_at(stage: WakeStage) {
+    let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
+    let ticket = world.hold_a_wake(directive_cause(&world), stage).await;
+
+    let pressed = world.press_wake().await;
+
+    assert_eq!(pressed["result"]["joined"], true, "{pressed}");
+    let joins = world.person_joins_recorded().await;
+    assert_eq!(joins, ["joined the wake of a directive from Boss"]);
+    let second = world.press_wake().await;
+    assert_eq!(error_text(&second).0, "conflict", "{second}");
+    ticket.finish(None);
+    assert_eq!(world.runs(), 1, "the press started no second session");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn the_persons_wake_before_the_start_joins_the_wake_on_directive_once() {
+    Box::pin(press_joins_a_wake_on_directive_at(WakeStage::Waking)).await;
+}
+
+#[tokio::test]
+async fn the_persons_wake_during_the_going_to_sleep_wait_joins_and_the_second_press_is_refused() {
+    let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
+    world.hold_the_runner();
+    world.send_directive(DIRECTIVE);
+    world.wait_until_held().await;
+
+    let first = world.press_wake().await;
+    let second = world.press_wake().await;
+    world.release_the_runner();
+
+    assert_eq!(first["result"]["joined"], true, "{first}");
+    assert_eq!(
+        error_text(&second),
+        ("conflict", "the agent is already being woken")
+    );
+    let names = world.wake_results().await;
+    assert_eq!(names.last().map(String::as_str), Some("continued"));
+    assert_eq!(world.runs(), 2, "one wake: the first run and one continue");
+    assert_eq!(world.person_joins_recorded().await.len(), 1);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn the_persons_wake_during_the_check_period_joins_and_a_continue_that_ends_falls_back_once() {
+    let mut world = Box::pin(World::asleep(ENDS_AT_ONCE, TAKES_THE_LINE)).await;
+    world.send_directive(DIRECTIVE);
+    world.wait_for_result("checking").await;
+
+    let first = world.press_wake().await;
+
+    assert_eq!(first["result"]["joined"], true, "{first}");
+    let second = world.press_wake().await;
+    assert_eq!(
+        error_text(&second),
+        ("conflict", "the agent is no longer asleep"),
+        "the second press while the wake checks"
+    );
+    let names = world.wake_results().await;
+    assert_eq!(
+        names.last().map(String::as_str),
+        Some("new_session"),
+        "{names:?}"
+    );
+    assert_eq!(world.person_joins_recorded().await.len(), 1);
+    assert_eq!(world.runs(), 3, "the first run, the continue, one fallback");
+    assert_eq!(world.agent_holds().await, 0);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn the_persons_wake_during_a_wake_of_the_person_an_answer_or_a_schedule_is_refused() {
+    let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
+    let causes = [
+        WakeCause::Person,
+        WakeCause::Answer,
+        WakeCause::Schedule(ScheduleId::generate()),
+    ];
+    for cause in causes {
+        let ticket = world.hold_a_wake(cause, WakeStage::Waking).await;
+
+        let pressed = world.press_wake().await;
+
+        assert_eq!(
+            error_text(&pressed),
+            ("conflict", "the agent is already being woken"),
+            "{pressed}"
+        );
+        ticket.finish(None);
+    }
+    assert_eq!(world.runs(), 1);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn the_persons_wake_at_checking_of_a_wake_that_is_not_a_wake_on_directive_says_no_longer_asleep()
+ {
+    let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
+    let ticket = world
+        .hold_a_wake(WakeCause::Person, WakeStage::Checking)
+        .await;
+
+    let pressed = world.press_wake().await;
+
+    assert_eq!(
+        error_text(&pressed),
+        ("conflict", "the agent is no longer asleep")
+    );
+    ticket.finish(None);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn an_answer_to_an_asleep_agent_with_no_wake_waits_is_not_drained_and_shows_the_wake_wait() {
+    let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
+
+    world.queue_answer();
+    tokio::time::sleep(NOTHING_HAPPENS).await;
+
+    let waiting = world.waiting().await;
+    assert_eq!(waiting.len(), 1, "an asleep target drains nothing");
+    let listed = world
+        .handler()
+        .waiting_list(World::id_of(&world.receiver))
+        .expect("the list");
+    assert!(listed.entries[0].waits_for_wake);
+    assert_eq!(world.typed(), "");
+    assert_eq!(world.status().await, "asleep");
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn a_directive_during_the_persons_wake_joins_it_and_is_withdrawn_once_when_the_wake_ends_on_hold()
+ {
+    let mut world = Box::pin(World::asleep(TAKES_THE_LINE, TAKES_THE_LINE)).await;
+    let ticket = world
+        .hold_a_wake(WakeCause::Person, WakeStage::Waking)
+        .await;
+
+    let outcome = world.send_directive(DIRECTIVE);
+    // The directive joined the wake of the person: no second wake is claimed.
+    assert_eq!(outcome, DirectiveOutcome::WaitingForWake { position: 1 });
+    tokio::time::sleep(NOTHING_HAPPENS).await;
+    assert_eq!(
+        world.wakes().await.len(),
+        0,
+        "the directive started nothing"
+    );
+    let reason = "the wake ended on hold: the new session ended";
+    held_wakes::settle_and_finish(
+        world.services(),
+        World::id_of(&world.receiver),
+        ticket,
+        reason,
+        ResumeResult::Held {
+            reason: reason.to_owned(),
+        },
+    );
+
+    let receiver = world.receiver.clone();
+    let boss = world.boss.clone();
+    assert_eq!(world.withdrawals_in(&receiver, DIRECTIVE).await, 1);
+    assert_eq!(world.withdrawals_in(&boss, DIRECTIVE).await, 1);
+    assert!(
+        world
+            .withdrawal_reason_in(&receiver, DIRECTIVE)
+            .await
+            .contains(reason),
+    );
+    assert_eq!(world.typed(), "");
+    world.stop().await;
+}
+
+/// The CLI of the receiver continues, shows its prompt for a while, and ends by
+/// itself, so a person's wake of it falls back to a new session.
+const ENDS_AFTER_A_WHILE: &str = "echo ready; sleep 0.8; exit 1";
+
+#[tokio::test]
+async fn a_directive_during_the_persons_wake_that_falls_back_to_a_new_session_is_typed_there() {
+    let mut world = Box::pin(World::asleep(ENDS_AFTER_A_WHILE, TAKES_THE_LINE)).await;
+    let pressed = world.press_wake().await;
+    assert_eq!(pressed["ok"], true, "{pressed}");
+    world.wait_for_result("checking").await;
+
+    world.send_directive(DIRECTIVE);
+
+    let names = world.wake_results().await;
+    assert_eq!(
+        names.last().map(String::as_str),
+        Some("new_session"),
+        "{names:?}"
+    );
+    world.wait_for_typed(DIRECTIVE).await;
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn an_answer_pushed_before_a_failed_start_is_withdrawn_once_with_the_wakes_reason() {
+    let mut world = World::asleep(TAKES_THE_LINE, TAKES_THE_LINE).await;
+    world.hold_the_runner();
+    world.send_directive(DIRECTIVE);
+    world.wait_until_held().await;
+    fs::remove_dir_all(world.office.work_path()).expect("the working folder goes");
+    world.queue_answer();
+
+    world.release_the_runner();
+
+    let names = world.wake_results().await;
+    assert_eq!(
+        names.last().map(String::as_str),
+        Some("not_continued"),
+        "{names:?}"
+    );
+    tokio::time::sleep(NOTHING_HAPPENS).await;
+    let receiver = world.receiver.clone();
+    let answer = world
+        .client
+        .ask("agent.actions", json!({"agent_id": receiver}))
+        .await;
+    let withdrawn = answer["result"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .filter(|entry| {
+            entry["action"] == "answer"
+                && entry["detail"]
+                    .as_str()
+                    .is_some_and(|detail| detail.starts_with("answer withdrawn"))
+        })
+        .count();
+    assert_eq!(withdrawn, 1, "{answer}");
+    assert_eq!(world.typed(), "");
     world.stop().await;
 }

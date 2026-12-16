@@ -1336,13 +1336,6 @@ impl SendDirectiveHandler {
             .is_some_and(|removed| self.answer_withdrawn(&removed, reason))
     }
 
-    /// Ends the wait of the answer `entry_id` for the wake of its agent, so
-    /// it is typed under the delivery conditions; says whether it was
-    /// waiting for the wake (0055/D6).
-    pub fn end_wake_wait(&self, target: AgentId, entry_id: EntryId) -> bool {
-        self.queue.clear_awaiting_wake(target, entry_id)
-    }
-
     /// Withdraws every waiting directive and report that waits for one of
     /// the `agent_ids` of an archive or was sent by one, and records each
     /// (0044/FR-002). When the store cannot remove them, `retry_unremoved`
@@ -1637,9 +1630,6 @@ impl SendDirectiveHandler {
             self.withdrawn(directive, EXPIRED);
         }
         let Some(head) = claim.head else {
-            if claim.held_for_wake {
-                self.drain_if_gone(target);
-            }
             return;
         };
         if self.is_stale_answer(&head) {
@@ -1657,15 +1647,6 @@ impl SendDirectiveHandler {
                 self.drain_gone(target);
             }
             Ok(Readiness::Busy) | Err(_) => self.queue.release(target),
-        }
-    }
-
-    /// For a round that claimed nothing because an answer waits for the wake
-    /// at the front: the entries behind it still leave when the target is
-    /// gone, and a deleted target takes the answer too.
-    fn drain_if_gone(&self, target: AgentId) {
-        if self.targets.readiness(target) == Ok(Readiness::Gone) {
-            self.drain_gone(target);
         }
     }
 
@@ -1690,7 +1671,7 @@ impl SendDirectiveHandler {
         } else {
             format!("{name} is no longer running")
         };
-        for directive in self.queue.drain_except_waking(target) {
+        for directive in self.queue.drain(target) {
             self.withdrawn(&directive, &reason);
         }
     }

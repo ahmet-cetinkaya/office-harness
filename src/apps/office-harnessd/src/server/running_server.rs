@@ -128,6 +128,7 @@ fn resume_context(
     events: &EventHub,
     check_period: Duration,
 ) -> ResumeContext {
+    let recorder = wake_recorder(services, events);
     ResumeContext {
         agents: agents.clone(),
         store: Arc::clone(&services.agent_bridge_store),
@@ -141,9 +142,10 @@ fn resume_context(
         book: services.hierarchy.wake_book.clone(),
         settler: Arc::new(DirectiveWakeSettler::new(
             &services.hierarchy.send_directive,
-            wake_recorder(services, events),
+            recorder.clone(),
         )),
         sessions: Arc::clone(&services.agent.sessions),
+        recorder,
     }
 }
 
@@ -401,8 +403,6 @@ fn answer_gateway(services: &Services, log: &ServerLog, context: ResumeContext) 
     let sleeping = services.agent.sleep_gate.sleeping();
     let wake = AnswerWake::new(
         context,
-        sleeping.clone(),
-        Arc::clone(&services.agent_bridge_store),
         Arc::clone(&services.hierarchy.send_directive),
         services.needs_you_bridge.clone(),
     );

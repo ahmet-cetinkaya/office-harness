@@ -980,3 +980,23 @@ async fn a_refusal_of_another_wake_settles_with_the_wake_text_and_publishes_noth
         assert_eq!(steps.book.stage(agent()), None);
     }
 }
+
+#[tokio::test]
+async fn a_join_shows_its_stage_while_the_wake_runs() {
+    let steps = FakeSteps::new(vec![]);
+    let _ticket = steps.ticket(directive_cause()).await;
+
+    publish_join_stage(&steps, agent(), WakeStage::Waking);
+
+    assert_eq!(steps.published(), vec![ResumeResult::Waking]);
+}
+
+#[tokio::test]
+async fn a_join_shows_no_stage_after_the_wake_ended() {
+    let steps = FakeSteps::new(vec![]);
+    steps.ticket(directive_cause()).await.finish(None);
+
+    publish_join_stage(&steps, agent(), WakeStage::Waking);
+
+    assert_eq!(steps.published(), Vec::new());
+}

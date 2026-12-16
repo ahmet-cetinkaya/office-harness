@@ -83,7 +83,7 @@ impl WakeRecorder {
     }
 
     /// The entry of the person who made a wake on directive the person's.
-    fn record_join(&self, agent_id: AgentId, cause: &WakeCause) {
+    pub(crate) fn record_join(&self, agent_id: AgentId, cause: &WakeCause) {
         if let Some(detail) = join_detail(cause) {
             self.record(agent_id, &WakeActor::Person, &detail);
         }
@@ -103,7 +103,7 @@ impl WakeRecorder {
 
 /// The marks of one wake that a queue step calls inside its lock, over the
 /// wake book. A step that may end the wake with no entry left owns the ticket.
-struct StepMarks {
+pub(super) struct StepMarks {
     mark: SettleMark,
     ticket: Option<WakeTicket>,
     /// This step made the wake the person's, so the join is recorded.
@@ -119,12 +119,17 @@ impl StepMarks {
         }
     }
 
-    fn owning(ticket: WakeTicket, kind: SettleKind) -> Self {
+    pub(super) fn owning(ticket: WakeTicket, kind: SettleKind) -> Self {
         Self {
             mark: SettleMark::new(&ticket, kind),
             ticket: Some(ticket),
             joined_now: false,
         }
+    }
+
+    /// The ticket, unless a step finished the wake.
+    pub(super) fn into_ticket(self) -> Option<WakeTicket> {
+        self.ticket
     }
 }
 
@@ -304,7 +309,7 @@ impl Runner {
                 marks
             })
             .await?;
-        marks.ticket
+        marks.into_ticket()
     }
 
     /// Steps 2 and 3: waits for a receiver that goes to sleep, then checks

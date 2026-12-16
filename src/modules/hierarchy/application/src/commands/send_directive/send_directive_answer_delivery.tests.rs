@@ -126,13 +126,6 @@ impl Fixture {
             .entry
     }
 
-    fn answer_awaiting_wake(&self) -> WaitingDirective {
-        self.queue_answer(AnswerEntry {
-            awaiting_wake: true,
-            ..AnswerEntry::for_test()
-        })
-    }
-
     fn deliver(&self) {
         self.harness.clock.advance(SETTLE_AFTER_TYPING);
         self.harness.handler.deliver_waiting();
@@ -359,20 +352,16 @@ fn a_server_stop_keeps_the_answer_and_reports_nothing() {
 }
 
 #[test]
-fn an_answer_that_waits_for_the_wake_is_not_typed_until_the_wait_ends() {
+fn an_answer_is_not_typed_while_the_target_is_busy_with_a_wake_and_is_typed_when_it_is_ready() {
     let fixture = Fixture::new();
-    let entry = fixture.answer_awaiting_wake();
+    fixture.harness.set_readiness(Readiness::Busy);
+    fixture.answer();
 
     fixture.deliver();
     assert!(fixture.harness.writer.lines().is_empty());
     assert_eq!(fixture.waiting(), 1);
 
-    assert!(
-        fixture
-            .harness
-            .handler
-            .end_wake_wait(fixture.family.member, entry.entry_id)
-    );
+    fixture.harness.set_readiness(Readiness::Ready);
     fixture.deliver();
 
     assert_eq!(fixture.log.outcomes(), [Outcome::Submitted]);
@@ -383,7 +372,7 @@ fn withdrawing_a_waiting_answer_removes_it_once_and_leaves_any_other_entry() {
     let fixture = Fixture::new();
     fixture.harness.set_readiness(Readiness::Busy);
     send(&fixture.harness, &fixture.family, "first");
-    let answer = fixture.answer_awaiting_wake();
+    let answer = fixture.answer();
     let handler = &fixture.harness.handler;
     let member = fixture.family.member;
     let directive = handler
@@ -407,35 +396,14 @@ fn withdrawing_a_waiting_answer_removes_it_once_and_leaves_any_other_entry() {
 }
 
 #[test]
-fn the_drain_of_a_gone_agent_keeps_the_answer_that_waits_for_the_wake() {
+fn an_answer_to_an_asleep_agent_with_no_wake_waits_and_ends_at_the_ten_minute_limit() {
     let fixture = Fixture::new();
+    *locked(&fixture.harness.targets.asleep) = Some(fixture.family.member);
     fixture.harness.set_readiness(Readiness::Busy);
-    send(&fixture.harness, &fixture.family, "first");
-    let entry = fixture.answer_awaiting_wake();
+    fixture.answer();
 
-    fixture.harness.set_readiness(Readiness::Gone);
-    fixture.deliver();
-
-    assert_eq!(fixture.waiting(), 1);
-    fixture.assert_no_outcome();
-    assert_eq!(fixture.harness.failures().len(), 1);
-    let removed_answer = fixture
-        .harness
-        .kept_store
-        .calls()
-        .iter()
-        .any(|call| match call {
-            KeptCall::Remove(id) => *id == entry.entry_id,
-            KeptCall::RemoveAll(ids) => ids.contains(&entry.entry_id),
-            _ => false,
-        });
-    assert!(!removed_answer);
-}
-
-#[test]
-fn an_answer_that_waits_for_the_wake_still_ends_at_the_ten_minute_limit() {
-    let fixture = Fixture::new();
-    fixture.answer_awaiting_wake();
+    fixture.harness.handler.deliver_waiting();
+    assert_eq!(fixture.log.outcomes(), []);
 
     fixture.harness.clock.advance(WAIT_LIMIT);
     fixture.harness.handler.deliver_waiting();
@@ -712,9 +680,9 @@ fn a_task_directive_that_opens_a_new_session_withdraws_the_answer_behind_it_and_
 }
 
 #[test]
-fn an_asleep_target_drains_the_report_behind_a_waking_answer_and_keeps_the_answer() {
+fn a_gone_target_drains_the_answer_with_the_report_behind_it() {
     let fixture = Fixture::new();
-    fixture.answer_awaiting_wake();
+    fixture.answer();
     let report = WaitingDirective::for_test(
         Sender::Agent(fixture.family.lead),
         fixture.family.member,
@@ -727,19 +695,23 @@ fn an_asleep_target_drains_the_report_behind_a_waking_answer_and_keeps_the_answe
         DirectivePush::Added { .. }
     ));
     fixture.harness.set_readiness(Readiness::Gone);
-    *locked(&fixture.harness.targets.asleep) = Some(fixture.family.member);
 
     fixture.deliver();
 
-    assert_eq!(fixture.waiting(), 1);
+    assert_eq!(fixture.waiting(), 0);
     assert_eq!(fixture.harness.failures().len(), 1);
-    fixture.assert_no_outcome();
+    assert_eq!(
+        fixture.log.outcomes().len(),
+        1,
+        "{:?}",
+        fixture.log.outcomes()
+    );
 }
 
 #[test]
-fn a_deleted_target_withdraws_a_waking_answer_at_the_front_once_with_the_deleted_reason() {
+fn a_deleted_target_withdraws_an_answer_at_the_front_once_with_the_deleted_reason() {
     let fixture = Fixture::new();
-    fixture.answer_awaiting_wake();
+    fixture.answer();
     fixture.harness.set_readiness(Readiness::Gone);
     fixture
         .harness

@@ -55,11 +55,12 @@ fn a_waiting_run_blocks_until_it_settles() {
 }
 
 #[test]
-fn waiting_settles_to_submitted_unsubmitted_or_withdrawn_only() {
+fn waiting_settles_to_submitted_unsubmitted_withdrawn_or_failed_only() {
     for result in [
         RunResult::Submitted,
         RunResult::Unsubmitted,
         RunResult::Withdrawn,
+        RunResult::Failed,
     ] {
         let (book, store) = book();
         let id = book
@@ -76,7 +77,7 @@ fn waiting_settles_to_submitted_unsubmitted_or_withdrawn_only() {
         .open(&new_run(Some(outcome(RunResult::Waiting))))
         .expect("open");
     assert!(matches!(
-        book.settle(id, &outcome(RunResult::Failed)),
+        book.settle(id, &outcome(RunResult::Refused)),
         Err(ScheduleApplicationError::RunSettled(_))
     ));
 }

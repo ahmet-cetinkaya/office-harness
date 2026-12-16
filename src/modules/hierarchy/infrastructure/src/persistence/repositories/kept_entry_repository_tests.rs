@@ -212,7 +212,6 @@ fn answer_entry(quoted: bool) -> AnswerEntry {
             report_id: quoted.then(|| "report-1".to_owned()),
             event_id: "event-1".to_owned(),
         },
-        awaiting_wake: false,
     }
 }
 
@@ -814,23 +813,6 @@ fn an_answer_is_kept_with_a_person_sender_with_no_id_and_every_attribute() {
             "item_state": { "report_id": "report-1", "event_id": "event-1" },
         })
     );
-}
-
-#[test]
-fn a_wake_that_was_awaited_is_not_kept() {
-    let fixture = Fixture::new();
-    let mut answer = answer_entry(true);
-    answer.awaiting_wake = true;
-    let mut waiting = entry(FIRST_TARGET, 1, Origin::Answer(answer));
-    waiting.sender = Sender::Person;
-    fixture.repository.insert(&waiting).expect("insert");
-
-    let loaded = load(&fixture);
-
-    let Origin::Answer(restored) = &loaded.readable[0].entry.origin else {
-        panic!("an answer is read back");
-    };
-    assert!(!restored.awaiting_wake);
 }
 
 #[test]
