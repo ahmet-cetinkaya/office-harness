@@ -277,6 +277,7 @@ impl SessionTracking for SessionFileTracking {
             .collect();
     }
 
+    // Codex and agy both write the session file at the first submit.
     fn appears_at_first_submit(&self) -> bool {
         true
     }

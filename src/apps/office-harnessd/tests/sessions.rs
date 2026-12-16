@@ -403,6 +403,35 @@ async fn a_lone_agy_agent_gets_its_conversation_id_and_continues_it() {
     office.serving.stop().await;
 }
 
+/// `agy` makes its conversation only at the first submit, like codex: a run
+/// started with no task takes the id of the conversation that the first line
+/// made, not one of the same folder made before that line.
+#[tokio::test]
+async fn an_agy_conversation_of_the_same_folder_made_before_the_first_line_is_not_taken() {
+    let office = Office::open().await;
+    office.clis.add("agy", &fake_agy_body(&office));
+    let mut client = office.client().await;
+    let agent = client.create_agent(&office, "Ana", "agy", None).await;
+    client.start(&agent).await;
+    client.wait_for_status(&agent, "waiting_for_input").await;
+    let conversations = office
+        .clis
+        .home_folder()
+        .join(".gemini/antigravity-cli/conversations");
+    fs::create_dir_all(&conversations).expect("conversations folder");
+    let foreign = "11111111-1111-4111-8111-111111111111";
+    fs::write(conversations.join(format!("{foreign}.db")), "").expect("foreign conversation");
+    write_agy_index_row(&office, foreign);
+
+    send_first_line(&mut client, &agent).await;
+
+    let own = wait_for("the conversation file", || own_id(&office, "agy")).await;
+    write_agy_index_row(&office, &own);
+    assert_eq!(wait_for_session_id(&mut client, &agent).await, own);
+    client.ask("agent.stop", json!({"agent_id": agent})).await;
+    office.serving.stop().await;
+}
+
 async fn wait_for_session_id(client: &mut support::office_client::Client, agent: &str) -> String {
     for _ in 0..200 {
         let sessions = client.sessions(agent).await;
