@@ -35,7 +35,7 @@ use crate::common::action_journal::ActionJournal;
 use crate::common::errors::{PortError, ProjectInUse, TerminalHostError};
 use crate::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, CreatedWorktree,
-    FailureReporter, ProcessProbe, ProjectStore, SessionProcessStore, SessionStore,
+    FailureReporter, ProcessProbe, ProjectStore, SessionKeys, SessionProcessStore, SessionStore,
     SessionTracking, SettingsStore, SleepGate, StatusCommandRunner, TerminalHost, WorktreeCreate,
     WorktreeError, WorktreeInfo, WorktreeManager, WorktreeStatus,
 };
@@ -1040,6 +1040,36 @@ impl SleepGate for FakeSleepGate {
     }
 }
 
+/// What the launcher told the session keys port, in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionKeyCall {
+    Starting { agent_id: AgentId, continues: bool },
+    Stored { agent_id: AgentId, key: String },
+}
+
+#[derive(Default)]
+pub struct RecordedSessionKeys(Mutex<Vec<SessionKeyCall>>);
+
+impl RecordedSessionKeys {
+    #[must_use]
+    pub fn calls(&self) -> Vec<SessionKeyCall> {
+        locked(&self.0).clone()
+    }
+}
+
+impl SessionKeys for RecordedSessionKeys {
+    fn starting(&self, agent_id: AgentId, continues: bool) {
+        locked(&self.0).push(SessionKeyCall::Starting {
+            agent_id,
+            continues,
+        });
+    }
+
+    fn stored(&self, agent_id: AgentId, key: String) {
+        locked(&self.0).push(SessionKeyCall::Stored { agent_id, key });
+    }
+}
+
 /// Every port as an in-memory fake, with the handlers built on them.
 pub struct Office {
     pub agents: Arc<MemoryAgents>,
@@ -1055,6 +1085,7 @@ pub struct Office {
     pub probe: Arc<FakeProbe>,
     pub sleep_gate: Arc<FakeSleepGate>,
     pub status_commands: Arc<FakeStatusCommands>,
+    pub session_keys: Arc<RecordedSessionKeys>,
     pub machine_id: MachineId,
 }
 
@@ -1076,6 +1107,7 @@ impl Office {
             probe: Arc::new(FakeProbe::default()),
             sleep_gate: Arc::new(FakeSleepGate::default()),
             status_commands: Arc::new(FakeStatusCommands::default()),
+            session_keys: Arc::new(RecordedSessionKeys::default()),
             machine_id: MachineId::generate(),
         }
     }
@@ -1153,6 +1185,7 @@ impl Office {
                 processes: self.process_recorder(),
                 status_commands: self.status_commands.clone(),
                 sign_in_timeout: SIGN_IN_TIMEOUT,
+                session_keys: self.session_keys.clone(),
             },
         )
     }

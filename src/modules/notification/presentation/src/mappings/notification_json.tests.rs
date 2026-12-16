@@ -66,6 +66,9 @@ fn the_created_event_names_the_notification_object() {
     assert_eq!(body["notification"]["agent_name"], "Ana");
 }
 
+const LATEST_ID: &str = "00000000-0000-4000-8000-0000000000aa";
+const REPORT_ID: &str = "00000000-0000-4000-8000-0000000000bb";
+
 fn item_with_origin(origin: Option<NotificationId>) -> NeedsYouItem {
     let at = Timestamp::from_unix_millis(1_000);
     NeedsYouItem {
@@ -79,6 +82,9 @@ fn item_with_origin(origin: Option<NotificationId>) -> NeedsYouItem {
         origin,
         report: None,
         waits_only: false,
+        latest_id: LATEST_ID.to_owned(),
+        latest_session: None,
+        answer: None,
     }
 }
 
@@ -103,16 +109,23 @@ fn an_item_names_its_origin_notification_or_sends_null() {
 fn an_item_with_a_report_sends_its_kind_text_and_time() {
     let mut item = item_with_origin(None);
     item.report = Some(ItemReport {
+        id: REPORT_ID.to_owned(),
         kind: "question".to_owned(),
         text: "which branch?".to_owned(),
         at: Timestamp::from_unix_millis(2_000),
+        session: None,
     });
 
     let json = needs_you_item_json(&item);
 
     assert_eq!(
         json["report"],
-        serde_json::json!({"kind": "question", "text": "which branch?", "at": 2_000})
+        serde_json::json!({
+            "id": REPORT_ID,
+            "kind": "question",
+            "text": "which branch?",
+            "at": 2_000,
+        })
     );
 }
 
@@ -128,4 +141,11 @@ fn a_notification_without_an_agent_has_a_null_agent_id_and_keeps_its_display_tex
     assert_eq!(body["agent_name"], "Nightly report");
     assert_eq!(body["event"], "schedule");
     assert_eq!(body["detail"], "missed 2 runs");
+}
+
+#[test]
+fn an_item_sends_the_id_of_its_latest_event() {
+    let json = needs_you_item_json(&item_with_origin(None));
+
+    assert_eq!(json["event_id"], LATEST_ID);
 }

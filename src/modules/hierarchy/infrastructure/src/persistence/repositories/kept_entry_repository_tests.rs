@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use hierarchy_application::commands::send_directive::{
-    Origin, QueuedTask, Sender, WaitingDirective,
+    AnswerEntry, AnswerItemState, Origin, QueuedTask, QuotedAnswer, Sender, WaitingDirective,
 };
 use hierarchy_application::common::ports::{KeptEntryStore, KeptLoad, KeptRowKey};
 use hierarchy_domain::{EntryId, ReportKind};
@@ -50,6 +50,19 @@ impl Fixture {
             .expect("lock")
             .execute_batch(sql)
             .expect("statement");
+    }
+
+    /// The stored body of the row of entry `entry`.
+    fn body_of(&self, entry: u128) -> String {
+        self.connection
+            .lock()
+            .expect("lock")
+            .query_row(
+                "SELECT body FROM hierarchy_kept_entries WHERE entry_id = ?1",
+                [EntryId::from_u128(entry).as_uuid_text()],
+                |row| row.get(0),
+            )
+            .expect("body")
     }
 
     fn count(&self) -> i64 {
@@ -181,8 +194,36 @@ fn every_origin() -> Vec<Origin> {
             name: "Fix it".to_owned(),
             delivery_id: "delivery-1".to_owned(),
         }),
+        Origin::Answer(answer_entry(true)),
+        Origin::Answer(answer_entry(false)),
     ]
 }
+
+fn answer_entry(quoted: bool) -> AnswerEntry {
+    AnswerEntry {
+        quoted: quoted.then(|| QuotedAnswer {
+            report_id: "report-1".to_owned(),
+            kind: ReportKind::Blocked,
+            at: Timestamp::from_unix_millis(WALL_MILLIS),
+            quote: "needs \"make\" ünï".to_owned(),
+        }),
+        session: "session-1".to_owned(),
+        item_state: AnswerItemState {
+            report_id: quoted.then(|| "report-1".to_owned()),
+            event_id: "event-1".to_owned(),
+        },
+        awaiting_wake: false,
+    }
+}
+
+/// A body whose sender is the person, with the origin text that follows.
+fn person_body(origin: &str) -> String {
+    format!(
+        r#"{{"v":1,"version":1,"sender":{{"kind":"person"}},"sender_name":"","text":"{GOOD_TEXT}","accepted_wall":{WALL_MILLIS},"from_temp":false,"origin":{origin}}}"#
+    )
+}
+
+const GOOD_ANSWER_ORIGIN: &str = r#"{"kind":"answer","quoted":{"report_id":"r","kind":"done","at":5,"quote":"q"},"session":"s","item_state":{"report_id":null,"event_id":"e"}}"#;
 
 #[test]
 fn every_origin_kind_and_every_field_round_trips() {
@@ -191,10 +232,10 @@ fn every_origin_kind_and_every_field_round_trips() {
     for (index, origin) in every_origin().into_iter().enumerate() {
         let mut waiting = entry(FIRST_TARGET, 100 + index as u128, origin);
         waiting.text = format!("line {index}: ünïcode \"quoted\" {{braces}}");
-        waiting.sender = if index % 2 == 0 {
-            Sender::Agent(agent(SENDER))
-        } else {
-            Sender::Schedule(ScheduleId::from_u128(6))
+        waiting.sender = match (&waiting.origin, index % 2) {
+            (Origin::Answer(_), _) => Sender::Person,
+            (_, 0) => Sender::Agent(agent(SENDER)),
+            _ => Sender::Schedule(ScheduleId::from_u128(6)),
         };
         fixture.repository.insert(&waiting).expect("insert");
         expected.push(waiting);
@@ -745,5 +786,152 @@ fn remove_raw_deletes_a_row_whose_id_is_no_entry_id_and_nothing_else() {
         .expect("remove raw");
 
     assert_eq!(fixture.count(), 1);
+    assert_eq!(load(&fixture).readable.len(), 1);
+}
+
+#[test]
+fn an_answer_is_kept_with_a_person_sender_with_no_id_and_every_attribute() {
+    let fixture = Fixture::new();
+    let mut waiting = entry(FIRST_TARGET, 1, Origin::Answer(answer_entry(true)));
+    waiting.sender = Sender::Person;
+    waiting.sender_name = String::new();
+    fixture.repository.insert(&waiting).expect("insert");
+
+    let body: serde_json::Value = serde_json::from_str(&fixture.body_of(1)).expect("json");
+
+    assert_eq!(body["sender"], serde_json::json!({ "kind": "person" }));
+    assert_eq!(
+        body["origin"],
+        serde_json::json!({
+            "kind": "answer",
+            "quoted": {
+                "report_id": "report-1",
+                "kind": "blocked",
+                "at": WALL_MILLIS,
+                "quote": "needs \"make\" ünï",
+            },
+            "session": "session-1",
+            "item_state": { "report_id": "report-1", "event_id": "event-1" },
+        })
+    );
+}
+
+#[test]
+fn a_wake_that_was_awaited_is_not_kept() {
+    let fixture = Fixture::new();
+    let mut answer = answer_entry(true);
+    answer.awaiting_wake = true;
+    let mut waiting = entry(FIRST_TARGET, 1, Origin::Answer(answer));
+    waiting.sender = Sender::Person;
+    fixture.repository.insert(&waiting).expect("insert");
+
+    let loaded = load(&fixture);
+
+    let Origin::Answer(restored) = &loaded.readable[0].entry.origin else {
+        panic!("an answer is read back");
+    };
+    assert!(!restored.awaiting_wake);
+}
+
+#[test]
+fn a_person_sender_on_any_other_origin_is_unreadable() {
+    let origins = [
+        r#"{"kind":"directive"}"#,
+        r#"{"kind":"report","text":"x","report_kind":"done"}"#,
+        r#"{"kind":"objective","by":"user"}"#,
+        r#"{"kind":"end_notice","text":"x"}"#,
+    ];
+    for origin in origins {
+        let fixture = Fixture::new();
+        fixture.insert_raw(&RawRow {
+            body: person_body(origin),
+            ..good_raw(1)
+        });
+
+        let loaded = load(&fixture);
+
+        assert_eq!(loaded.readable.len(), 0, "{origin}");
+        assert_eq!(loaded.unreadable.len(), 1, "{origin}");
+    }
+}
+
+#[test]
+fn an_answer_from_an_agent_or_a_schedule_is_unreadable() {
+    let fixture = Fixture::new();
+    fixture.insert_raw(&RawRow {
+        body: good_body(GOOD_ANSWER_ORIGIN),
+        ..good_raw(1)
+    });
+
+    let loaded = load(&fixture);
+
+    assert_eq!(loaded.readable.len(), 0);
+    assert_eq!(loaded.unreadable.len(), 1);
+}
+
+#[test]
+fn an_answer_row_that_lacks_or_breaks_a_field_is_unreadable() {
+    let control = Fixture::new();
+    control.insert_raw(&RawRow {
+        body: person_body(GOOD_ANSWER_ORIGIN),
+        ..good_raw(1)
+    });
+    assert_eq!(load(&control).readable.len(), 1, "the whole row reads");
+    let cases = [
+        (
+            "quoted missing",
+            GOOD_ANSWER_ORIGIN.replace(
+                r#""quoted":{"report_id":"r","kind":"done","at":5,"quote":"q"},"#,
+                "",
+            ),
+        ),
+        (
+            "session missing",
+            GOOD_ANSWER_ORIGIN.replace(r#""session":"s","#, ""),
+        ),
+        (
+            "item state missing",
+            GOOD_ANSWER_ORIGIN.replace(r#","item_state":{"report_id":null,"event_id":"e"}"#, ""),
+        ),
+        (
+            "item report id missing",
+            GOOD_ANSWER_ORIGIN.replace(r#""report_id":null,"#, ""),
+        ),
+        (
+            "event id missing",
+            GOOD_ANSWER_ORIGIN.replace(r#","event_id":"e""#, ""),
+        ),
+        (
+            "unknown quoted kind",
+            GOOD_ANSWER_ORIGIN.replace(r#""kind":"done""#, r#""kind":"loud""#),
+        ),
+        (
+            "quoted time not a number",
+            GOOD_ANSWER_ORIGIN.replace(r#""at":5"#, r#""at":"soon""#),
+        ),
+    ];
+    for (name, origin) in cases {
+        let fixture = Fixture::new();
+        fixture.insert_raw(&RawRow {
+            body: person_body(&origin),
+            ..good_raw(1)
+        });
+
+        let loaded = load(&fixture);
+
+        assert_eq!(loaded.readable.len(), 0, "{name}");
+        assert_eq!(loaded.unreadable.len(), 1, "{name}");
+    }
+}
+
+#[test]
+fn an_answer_row_with_a_null_quote_and_a_null_report_id_is_readable() {
+    let fixture = Fixture::new();
+    let origin = r#"{"kind":"answer","quoted":null,"session":"s","item_state":{"report_id":null,"event_id":"e"}}"#;
+    fixture.insert_raw(&RawRow {
+        body: person_body(origin),
+        ..good_raw(1)
+    });
+
     assert_eq!(load(&fixture).readable.len(), 1);
 }

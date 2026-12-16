@@ -22,7 +22,6 @@ use kernel::{AgentId, ScheduleId};
 use office_harnessd::bootstrap::{self};
 use office_harnessd::bridges::take_recorded_events;
 use office_harnessd::server::{Server, ServerOptions};
-use rusqlite::Connection;
 use schedule_application::common::errors::ScheduleApplicationError;
 use schedule_application::common::interfaces::{SaveLimits, ScheduleStore};
 use schedule_application::common::models::{NewRun, RunId, RunOutcome, RunResult, ScheduleRun};
@@ -30,7 +29,7 @@ use schedule_domain::{LastTemp, Schedule, ScheduleCap, ScheduleChange, Target, T
 use support::agent_named;
 use support::kept_lab::{
     CUT_OFF_REASON, CUT_OFF_TEXT, LOST_REASON, Lab, QUEUE_LIMIT, Restarted, any_says,
-    assert_nothing, entry,
+    assert_nothing, entry, make_table_readable, make_table_unreadable,
 };
 
 fn scheduled_entry(schedule: &Schedule, run: RunId, target: AgentId) -> WaitingDirective {
@@ -600,19 +599,6 @@ async fn a_hold_and_a_moved_sender_withdraw_at_the_start_with_their_reasons() {
     assert_eq!(result, "withdrawn");
     assert_eq!(reason.as_deref(), Some("the office is on hold"));
     assert_nothing(&lab.records(Some(member), "entries_kept"));
-}
-
-/// Renames the body column, so the table cannot be read as a whole.
-fn make_table_unreadable(connection: &Connection) {
-    connection
-        .execute_batch("ALTER TABLE hierarchy_kept_entries RENAME COLUMN body TO body_hidden")
-        .expect("rename");
-}
-
-fn make_table_readable(connection: &Connection) {
-    connection
-        .execute_batch("ALTER TABLE hierarchy_kept_entries RENAME COLUMN body_hidden TO body")
-        .expect("rename back");
 }
 
 // FR-003, OD-14: a table that cannot be read at all.

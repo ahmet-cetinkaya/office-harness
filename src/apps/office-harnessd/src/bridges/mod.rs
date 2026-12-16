@@ -7,12 +7,16 @@ mod action_recorder;
 mod agent_definition_bridge;
 mod agent_line_bridge;
 mod agent_status_bridge;
+mod answer_bridge;
+mod answer_outcomes;
+mod answer_wake;
 mod archive_bridges;
 mod backup_failpoints;
 pub mod backup_mapping;
 pub mod backup_rules;
 mod board_directory;
 mod board_journal;
+mod current_sessions;
 mod definition_agent_settings_source;
 mod directive_bridges;
 mod hold_bridges;
@@ -20,6 +24,7 @@ mod hook_sessions;
 mod hook_status_bridge;
 mod idle_sleep_gate;
 mod kept_entry_journal;
+mod needs_you_answers;
 mod needs_you_bridge;
 mod notification_bridge;
 mod office_backup_bridge;
@@ -75,9 +80,15 @@ pub use action_recorder::{ActionRecorderBridge, take_recorded_events};
 pub use agent_definition_bridge::AgentDefinitionBridge;
 pub use agent_line_bridge::AgentLineBridge;
 pub use agent_status_bridge::{AgentStatusBridge, StatusOrder, StoppingFlag};
+pub use answer_bridge::{
+    AcceptedAnswer, AnswerBridge, AnswerFailure, AnswerRequest, AnswerServices,
+};
+pub use answer_outcomes::AnswerOutcomesBridge;
+pub use answer_wake::{AnswerWake, WakeStages};
 pub use archive_bridges::{ArchiveAgentsBridge, ArchiveJournalBridge};
 pub use board_directory::BoardDirectory;
 pub use board_journal::BoardJournal;
+pub use current_sessions::{CurrentSessions, SessionChangeListener, SessionChanged};
 pub use definition_agent_settings_source::DefinitionAgentSettings;
 pub use directive_bridges::{
     DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge,
@@ -91,7 +102,7 @@ pub use hook_sessions::{
 pub use hook_status_bridge::HookStatusBridge;
 pub use idle_sleep_gate::{GateInputs, IdleRule, IdleSleepGate, SleepingAgents};
 pub use kept_entry_journal::KeptEntryJournal;
-pub use needs_you_bridge::{AgentNames, NeedsYouBridge};
+pub use needs_you_bridge::{AgentNames, AnswerTurn, NeedsYouBridge};
 pub use notification_bridge::NotificationBridge;
 pub use office_backup_bridge::{
     IdleTimeSink, OfficeBackupBridge, OfficeChange, OfficeChangePublisher,
@@ -140,4 +151,4 @@ pub use terminal_launcher::{
     TerminalLauncher,
 };
 pub use wait_tracker::{Change, StatusChange, WORK_BOUND_EXTRA, WaitTracker};
-pub use waiting_list_watch::spawn_waiting_list_watch;
+pub use waiting_list_watch::{WaitingListListener, spawn_waiting_list_watch};

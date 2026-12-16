@@ -223,6 +223,7 @@ pub fn start_with(
         events.clone(),
         storage_alerts.clone(),
         log.clone(),
+        Arc::clone(&agent.current_sessions),
     );
     // Items of agents deleted while the server was down would never clear.
     needs_you_bridge.forget_deleted_agents();
@@ -254,6 +255,7 @@ pub fn start_with(
         &events,
         &notification_bridge,
         &needs_you_bridge,
+        &notification.read_agent,
     )?;
     agent
         .project_teams

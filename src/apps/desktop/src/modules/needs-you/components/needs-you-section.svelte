@@ -1,11 +1,20 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import Button from "$shared/ui/button.svelte";
   import FailureMessage from "$shared/ui/failure-message.svelte";
-  import { EMPTY_TEXT, type NeedsYouRow } from "../models/needs-you";
-  import type { DismissFailure } from "../state/needs-you-controller";
+  import {
+    EMPTY_TEXT,
+    type NeedsYouRow,
+    type ShownItemState,
+  } from "../models/needs-you";
+  import type {
+    AnswerOutcome,
+    DismissFailure,
+  } from "../state/needs-you-controller";
   import type { Agent } from "../../agent";
+  import NeedsYouAnswerField from "./needs-you-answer-field.svelte";
+  import NeedsYouAnswerState from "./needs-you-answer-state.svelte";
 
   interface Props {
     rows: NeedsYouRow[];
@@ -22,6 +31,15 @@
     /** The wait text in the few characters a row has room for. */
     shortWait: (wait: string) => string;
     ondismiss: (agentId: string) => Promise<DismissFailure>;
+    /** Sends an answer with the item state its field showed. */
+    onanswer: (
+      agentId: string,
+      text: string,
+      shown: ShownItemState,
+    ) => Promise<AnswerOutcome>;
+    /** The text an agent's field held when it last closed; empty when none. */
+    draftOf: (agentId: string) => string;
+    ondraft: (agentId: string, text: string) => void;
   }
 
   let {
@@ -33,6 +51,9 @@
     character,
     shortWait,
     ondismiss,
+    onanswer,
+    draftOf,
+    ondraft,
   }: Props = $props();
 
   const HEADING_ID = "needs-you-heading";
@@ -44,6 +65,10 @@
   let clippedAgentIds = $state<string[]>([]);
   let failure = $state<DismissFailure>(null);
   let heading = $state<HTMLHeadingElement | null>(null);
+  let root = $state<HTMLElement | null>(null);
+  let answeringAgentIds = $state<string[]>([]);
+  // The controller keeps the drafts; this copy makes a change show at once.
+  let drafts = $state<Record<string, string>>({});
 
   const agentById = $derived(new Map(agents.map((agent) => [agent.id, agent])));
 
@@ -87,6 +112,57 @@
       : [...expandedAgentIds, agentId];
   }
 
+  const draftOfAgent = (agentId: string) => drafts[agentId] ?? draftOf(agentId);
+  const isAnswering = (agentId: string) => answeringAgentIds.includes(agentId);
+
+  function setDraft(agentId: string, text: string): void {
+    drafts[agentId] = text;
+    ondraft(agentId, text);
+  }
+
+  // The undelivered text is offered again when the field has no draft.
+  function openAnswer(row: NeedsYouRow): void {
+    if (
+      draftOfAgent(row.agentId) === "" &&
+      row.answer.undeliveredText !== null
+    ) {
+      setDraft(row.agentId, row.answer.undeliveredText);
+    }
+    answeringAgentIds = [...answeringAgentIds, row.agentId];
+  }
+
+  function closeAnswer(agentId: string): void {
+    answeringAgentIds = answeringAgentIds.filter((known) => known !== agentId);
+  }
+
+  function putInField(row: NeedsYouRow, text: string): void {
+    setDraft(row.agentId, text);
+    if (!isAnswering(row.agentId)) openAnswer(row);
+  }
+
+  // The Answer button, or the field when the person left it open.
+  function answerAction(agentId: string): HTMLElement | null {
+    const item = root?.querySelector(
+      `[data-answer-action="${CSS.escape(agentId)}"]`,
+    );
+    return item?.querySelector<HTMLElement>("textarea, button") ?? null;
+  }
+
+  // The sent item's field is gone and its Answer action too, so focus would
+  // fall to the page: it moves to the next item's Answer action, or to the
+  // heading when no item is left (0055 D12).
+  async function send(row: NeedsYouRow, text: string): Promise<AnswerOutcome> {
+    const outcome = await onanswer(row.agentId, text, row.answer.shown);
+    if (outcome.kind === "refused") return outcome;
+    drafts[row.agentId] = "";
+    closeAnswer(row.agentId);
+    await tick();
+    const target =
+      outcome.focusAgentId === null ? null : answerAction(outcome.focusAgentId);
+    (target ?? heading)?.focus();
+    return outcome;
+  }
+
   // The dismissed row's button is gone, so focus would fall to the page.
   async function dismiss(agentId: string): Promise<void> {
     const request = ondismiss(agentId);
@@ -95,7 +171,7 @@
   }
 </script>
 
-<section aria-labelledby={HEADING_ID} class="flex flex-col">
+<section bind:this={root} aria-labelledby={HEADING_ID} class="flex flex-col">
   <header class="flex h-10 items-center border-b border-hair px-3">
     <h1
       id={HEADING_ID}
@@ -188,6 +264,34 @@
                     : WHOLE_REPORT_TEXT}
                 </button>
               {/if}
+            {/if}
+            <NeedsYouAnswerState
+              {row}
+              canPutInField={row.answer.isOffered &&
+                draftOfAgent(row.agentId) !== ""}
+              onputinfield={(text) => putInField(row, text)}
+            />
+            {#if row.answer.isOffered}
+              <div data-answer-action={row.agentId} class="flex flex-col">
+                {#if isAnswering(row.agentId)}
+                  <NeedsYouAnswerField
+                    {row}
+                    draft={draftOfAgent(row.agentId)}
+                    ondraft={(text) => setDraft(row.agentId, text)}
+                    onsend={(text) => send(row, text)}
+                    onclose={() => closeAnswer(row.agentId)}
+                  />
+                {:else}
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    onclick={() => openAnswer(row)}
+                  >
+                    <span aria-hidden="true">Answer</span>
+                    <span class="sr-only">Answer {row.agentName}</span>
+                  </Button>
+                {/if}
+              </div>
             {/if}
           </div>
         </li>

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use hierarchy_application::commands::send_directive::{
-    Origin, QueuedTask, Sender, WaitingDirective,
+    AnswerEntry, AnswerItemState, Origin, QueuedTask, QuotedAnswer, Sender, WaitingDirective,
 };
 use hierarchy_application::common::ports::{
     KeptEntryStore, KeptLoad, KeptRow, KeptRowKey, LostRow,
@@ -12,7 +12,7 @@ use hierarchy_application::common::ports::{
 use hierarchy_domain::{EntryId, ReportKind, validate_directive_text};
 use kernel::{Actor, AgentId, ScheduleId, Timestamp};
 use rusqlite::{Connection, Row, params};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// The format version of the `body` column. A row of another version is
 /// unreadable (0063 data model).
@@ -73,6 +73,7 @@ struct Body {
 enum SenderBody {
     Agent { id: String },
     Schedule { id: String },
+    Person,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -98,6 +99,40 @@ enum OriginBody {
         name: String,
         delivery_id: String,
     },
+    Answer(Box<AnswerBody>),
+}
+
+#[derive(Serialize, Deserialize)]
+struct AnswerBody {
+    #[serde(deserialize_with = "required_option")]
+    quoted: Option<QuotedBody>,
+    session: String,
+    item_state: ItemStateBody,
+}
+
+#[derive(Serialize, Deserialize)]
+struct QuotedBody {
+    report_id: String,
+    kind: String,
+    at: i64,
+    quote: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ItemStateBody {
+    #[serde(deserialize_with = "required_option")]
+    report_id: Option<String>,
+    event_id: String,
+}
+
+/// Reads a field that may be null but may not be missing: serde alone reads
+/// a missing optional field as none, and the row must then be unreadable.
+fn required_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::deserialize(deserializer)
 }
 
 impl SenderBody {
@@ -109,6 +144,7 @@ impl SenderBody {
             Sender::Schedule(schedule) => Self::Schedule {
                 id: schedule.as_uuid_text(),
             },
+            Sender::Person => Self::Person,
         }
     }
 
@@ -116,6 +152,7 @@ impl SenderBody {
         match self {
             Self::Agent { id } => AgentId::from_uuid_text(id).map(Sender::Agent),
             Self::Schedule { id } => ScheduleId::from_uuid_text(id).map(Sender::Schedule),
+            Self::Person => Some(Sender::Person),
         }
     }
 }
@@ -141,6 +178,19 @@ impl OriginBody {
                 name: task.name.clone(),
                 delivery_id: task.delivery_id.clone(),
             },
+            Origin::Answer(answer) => Self::Answer(Box::new(AnswerBody {
+                quoted: answer.quoted.as_ref().map(|quoted| QuotedBody {
+                    report_id: quoted.report_id.clone(),
+                    kind: quoted.kind.as_str().to_owned(),
+                    at: quoted.at.as_unix_millis(),
+                    quote: quoted.quote.clone(),
+                }),
+                session: answer.session.clone(),
+                item_state: ItemStateBody {
+                    report_id: answer.item_state.report_id.clone(),
+                    event_id: answer.item_state.event_id.clone(),
+                },
+            })),
         }
     }
 
@@ -168,6 +218,29 @@ impl OriginBody {
                 name: name.clone(),
                 delivery_id: delivery_id.clone(),
             }),
+            Self::Answer(answer) => Origin::Answer(AnswerEntry {
+                quoted: match &answer.quoted {
+                    Some(body) => Some(body.to_quoted()?),
+                    None => None,
+                },
+                session: answer.session.clone(),
+                item_state: AnswerItemState {
+                    report_id: answer.item_state.report_id.clone(),
+                    event_id: answer.item_state.event_id.clone(),
+                },
+                awaiting_wake: false,
+            }),
+        })
+    }
+}
+
+impl QuotedBody {
+    fn to_quoted(&self) -> Option<QuotedAnswer> {
+        Some(QuotedAnswer {
+            report_id: self.report_id.clone(),
+            kind: ReportKind::from_wire(&self.kind).ok()?,
+            at: Timestamp::from_unix_millis(self.at),
+            quote: self.quote.clone(),
         })
     }
 }
@@ -204,7 +277,8 @@ fn origin_links(origin: &Origin) -> (Option<i64>, Option<&str>) {
         Origin::Directive
         | Origin::Report { .. }
         | Origin::Objective { .. }
-        | Origin::EndNotice { .. } => (None, None),
+        | Origin::EndNotice { .. }
+        | Origin::Answer(_) => (None, None),
     }
 }
 
@@ -223,6 +297,10 @@ fn encode_body(entry: &WaitingDirective) -> Result<String, String> {
 }
 
 /// What one stored row reads as.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "a row is read once per start and moved on; boxing it would only add an allocation"
+)]
 enum StoredRow {
     Readable(KeptRow),
     Lost(LostRow),
@@ -251,6 +329,12 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
         return None;
     }
     let origin = body.origin.to_origin()?;
+    let sender = body.sender.to_sender()?;
+    // The person sends an answer and nothing else, and only the person
+    // answers, so a row cannot get an answer's exemptions (0055 data model).
+    if (sender == Sender::Person) != matches!(origin, Origin::Answer(_)) {
+        return None;
+    }
     if origin_links(&origin) != (run_id, delivery_id.as_deref()) {
         return None;
     }
@@ -259,7 +343,7 @@ fn parse_row(row: &Row<'_>) -> Option<KeptRow> {
         entry: WaitingDirective {
             entry_id,
             version: body.version,
-            sender: body.sender.to_sender()?,
+            sender,
             sender_name: body.sender_name,
             target,
             text: body.text,

@@ -19,9 +19,13 @@ pub enum NeedsYouClearReason {
 }
 
 impl NeedsYouClearReason {
-    pub(super) const fn clears(self, item: &NeedsYouItem) -> bool {
+    /// While an answer waits or was not delivered, only a terminal open and
+    /// a stop clear the item: the item shows what became of the answer
+    /// (0055 D9).
+    pub(super) fn clears(self, item: &NeedsYouItem) -> bool {
         match self {
             Self::TerminalOpened | Self::Stopped => true,
+            Self::Resumed | Self::HoldReleased if item.keeps_answer() => false,
             Self::Resumed => item.report.is_none(),
             Self::HoldReleased => {
                 item.report.is_none()

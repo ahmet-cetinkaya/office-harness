@@ -20,6 +20,7 @@ use kernel::{Actor, AgentId, Timestamp};
 use schedule_application::common::models::RunId;
 use schedule_application::services::RunBook;
 
+use super::kept_answers::{ASLEEP_AT_START_REASON, KeptAnswers, SettledAnswers};
 use super::{ServerLog, Services};
 use crate::bridges::{KeptEntryJournal, RunAdoption, ScheduleBridge, SystemClock};
 use crate::server::EventHub;
@@ -39,6 +40,7 @@ pub fn restore_kept_entries(
         bridge,
         log,
         book: RunBook::new(services.schedule.store.clone()),
+        answers: KeptAnswers::new(services),
         office_journal: KeptEntryJournal::new(
             services.agent.record_action.clone(),
             events.clone(),
@@ -98,6 +100,8 @@ struct Tally {
     /// Filled when the lost entries settle, after the removal.
     lost_by_target: HashMap<Option<AgentId>, usize>,
     lost_schedules: Vec<String>,
+    /// The answers that steps 5 to 6a settled (0055/D8).
+    answers: SettledAnswers,
 }
 
 impl Tally {
@@ -130,6 +134,8 @@ struct Restore<'a> {
     bridge: &'a ScheduleBridge,
     log: &'a ServerLog,
     book: RunBook,
+    /// Reads the items that witness what became of the answers (0055/D8).
+    answers: KeptAnswers<'a>,
     /// Writes the lost entries that no agent's record can hold.
     office_journal: KeptEntryJournal,
 }
@@ -146,7 +152,8 @@ impl Restore<'_> {
         }
         let rows = self.cut_off_typed(rows, &adoptions, &mut tally);
         let rows = self.withdraw_refused(rows, &mut tally);
-        let rows = Self::lose_beyond_the_cap(rows, &mut tally);
+        let rows = self.withdraw_stale_answers(rows, &mut tally);
+        let rows = self.lose_beyond_the_cap(rows, &mut tally);
         let mut kept_delivery_ids: HashSet<String> = rows
             .iter()
             .filter_map(|row| delivery_of(&row.entry))
@@ -157,6 +164,7 @@ impl Restore<'_> {
             // The next start settles these deliveries with their rows.
             kept_delivery_ids.extend(tally.delivery_ids());
         }
+        self.answers.reconcile(&rows, &tally.answers);
         cut_off_open_deliveries(
             &*self.services.agent.tasks,
             &self.services.agent.journal,
@@ -360,7 +368,10 @@ impl Restore<'_> {
             tally
                 .removals
                 .push(KeptRowKey::EntryId(row.entry.entry_id.as_uuid_text()));
-            if !self.is_settled_elsewhere(&row.entry, adoptions) {
+            tally.answers.note(&row.entry);
+            let is_recorded = self.is_settled_elsewhere(&row.entry, adoptions)
+                || self.answers.outcome_recorded(&row.entry);
+            if !is_recorded {
                 tally.cut_off.push(row.entry);
             }
         }
@@ -382,16 +393,58 @@ impl Restore<'_> {
                 .iter()
                 .map(|entry_id| KeptRowKey::EntryId(entry_id.as_uuid_text())),
         );
+        for (entry, _) in &refused {
+            tally.answers.note(entry);
+        }
         tally.withdrawn.extend(refused);
         rows.into_iter()
             .filter(|row| !withdrawn.contains(&row.entry.entry_id))
             .collect()
     }
 
+    /// Step 6a (0055/D8): the answer rows that a stale item or an asleep
+    /// agent keeps out of the queue. A stale row goes with no record; the
+    /// answer of an asleep agent is withdrawn, so no delivery round drains it
+    /// with the asleep reason.
+    fn withdraw_stale_answers(&self, rows: Vec<KeptRow>, tally: &mut Tally) -> Vec<KeptRow> {
+        let sweep = self.answers.sweep(rows);
+        for entry in sweep.stale.iter().chain(&sweep.asleep) {
+            tally
+                .removals
+                .push(KeptRowKey::EntryId(entry.entry_id.as_uuid_text()));
+            tally.answers.note(entry);
+        }
+        tally.withdrawn.extend(
+            sweep
+                .asleep
+                .into_iter()
+                .map(|entry| (entry, ASLEEP_AT_START_REASON.to_owned())),
+        );
+        sweep.kept
+    }
+
     /// Step 7: per target, the rows beyond the first `QUEUE_LIMIT` are lost.
-    fn lose_beyond_the_cap(rows: Vec<KeptRow>, tally: &mut Tally) -> Vec<KeptRow> {
+    /// An answer is outside the count, and a second one of a target is lost,
+    /// because the queue never holds two (0055/D5). The answer that stays is
+    /// the one that the item of the target waits for, else the first loaded.
+    fn lose_beyond_the_cap(&self, rows: Vec<KeptRow>, tally: &mut Tally) -> Vec<KeptRow> {
+        let answers: Vec<&WaitingDirective> = rows
+            .iter()
+            .map(|row| &row.entry)
+            .filter(|entry| entry.origin.answer().is_some())
+            .collect();
+        let mut answer_kept: HashMap<AgentId, EntryId> = HashMap::new();
+        let awaited = answers
+            .iter()
+            .filter(|entry| self.answers.is_awaited(entry));
+        for entry in awaited.chain(answers.iter()) {
+            answer_kept.entry(entry.target).or_insert(entry.entry_id);
+        }
         let mut seen: HashMap<AgentId, usize> = HashMap::new();
         let (within, beyond): (Vec<_>, Vec<_>) = rows.into_iter().partition(|row| {
+            if row.entry.origin.answer().is_some() {
+                return answer_kept.get(&row.entry.target) == Some(&row.entry.entry_id);
+            }
             let place = seen.entry(row.entry.target).or_default();
             *place += 1;
             *place <= QUEUE_LIMIT

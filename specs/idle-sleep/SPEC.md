@@ -22,7 +22,7 @@ Modified requirements:
 
 | Requirement | Modified by | Final text is under |
 |---|---|---|
-| 0018/FR-002 | 0022, 0024 | Change 0018, Requirements |
+| 0018/FR-002 | 0022, 0024, 0055 | Change 0018, Requirements |
 | 0018/FR-004 | 0025 | Change 0018, Requirements |
 | 0018/FR-009 | 0022 | Change 0018, Requirements |
 | 0018 Terms, Idle and Idle since | 0022 | Change 0022, Terms |
@@ -37,7 +37,7 @@ Changes of other capabilities that this file names:
 - 0013: [Resume all interrupted agents](../bulk-resume/SPEC.md)
 - 0019: [CLI sign-in check before a start](../cli-sign-in-check/SPEC.md)
 - 0007: [Hold switch and agent action limits](../hold-and-limits/SPEC.md)
-- 0008: [Needs-you queue](../needs-you-queue/SPEC.md)
+- 0008, 0055: [Needs-you queue](../needs-you-queue/SPEC.md)
 - 0005: [Office scene](../office-scene/SPEC.md)
 - 0017: [Leftover processes and ended commands](../process-cleanup/SPEC.md)
 - 0025: [Scheduled directives](../scheduled-directives/SPEC.md)
@@ -52,7 +52,7 @@ With 20 to 30 agents, many of them wait for input for hours. Each idle CLI, and 
 ### Requirements
 
 - **0018/FR-001** (US1): THE SYSTEM SHALL let the person turn idle sleep on and off in the office settings, with idle sleep off by default and an idle time of 30 minutes when the person first turns it on; SHALL accept an idle time only as a whole number of minutes from 5 to 1440, and refuse any other value with that rule and keep the previous value; SHALL keep the setting in the background server across server and machine restarts; and SHALL apply each change at once, without a restart.
-- **0018/FR-002** (US1): WHILE idle sleep is on, THE SYSTEM SHALL begin to put an agent to sleep within 60 seconds of the first moment at which the agent shows `waiting for input`, the idle time has passed since its idle-since moment, and none of these blocking conditions holds: (a) the agent does not show `waiting for input`; (b) it has an item in Needs you that is not a plain waiting item, that is, an item that recorded a bell, a failure, an exit, an automatic hold, a resume hold, a kept leftover, or a permission ask (0024), an item that holds a report for the person, or a waiting item whose agent's screen shows an open question under the question check of 0012/FR-002; (c) a hold covers it (0007/FR-004); (d) a directive or a report waits in its queue (0012, 0015); (e) pending office text or unsent person text waits at its input line (0012); (f) one of its children runs; (g) the agent's session is exact and a permission ask is open, also when the agent has no item (0024/FR-017). The idle-since moment is the latest of the agent's last prompted change to `waiting for input`, the last person input that reached its terminal, and the last time the person turned idle sleep on or changed the idle time; an unprompted change does not move it. THE SYSTEM SHALL check all seven conditions again right before it ends the CLI, and SHALL NOT end it when one of them holds. (modified by 0022, 0024)
+- **0018/FR-002** (US1): WHILE idle sleep is on, THE SYSTEM SHALL begin to put an agent to sleep within 60 seconds of the first moment at which the agent shows `waiting for input`, the idle time has passed since its idle-since moment, and none of these blocking conditions holds: (a) the agent does not show `waiting for input`; (b) it has an item in Needs you that is not a plain waiting item, that is, an item that recorded a bell, a failure, an exit, an automatic hold, a resume hold, a kept leftover, or a permission ask (0024), an item that holds a report for the person, or a waiting item whose agent's screen shows an open question under the question check of 0012/FR-002; (c) a hold covers it (0007/FR-004); (d) a directive, a report, or an answer waits in its queue (0012, 0015, 0055); (e) pending office text or unsent person text waits at its input line (0012); (f) one of its children runs; (g) the agent's session is exact and a permission ask is open, also when the agent has no item (0024/FR-017). The idle-since moment is the latest of the agent's last prompted change to `waiting for input`, the last person input that reached its terminal, and the last time the person turned idle sleep on or changed the idle time; an unprompted change does not move it. THE SYSTEM SHALL check all seven conditions again right before it ends the CLI, and SHALL NOT end it when one of them holds. (modified by 0022, 0024, 0055)
 - **0018/FR-003** (US1): WHEN the system puts an agent to sleep, THE SYSTEM SHALL end the agent's CLI as the person's stop does (0001 A3), SHALL show the agent as `asleep` once the CLI has ended, SHALL keep the last session as the session that a wake continues, SHALL keep the recent output of that session with the lines that the CLI printed while it ended, SHALL add one action record entry for the sleep, and no separate stop entry, with the office as actor and the reason "idle for N minutes", and SHALL NOT notify the person or add a Needs you item for the sleep or for the end of the CLI that the sleep caused.
 - **0018/FR-004** (US1, US2): WHILE an agent is asleep, THE SYSTEM SHALL keep it `asleep` across server and machine restarts and after idle sleep is turned off, until the person wakes it, a run of a schedule wakes it (0025/FR-010), the person or an agent-made action stops it (it then shows `stopped`), deletes it, starts a new task on it (0001/FR-024), or continues one of its sessions (0001/FR-025), or an agent-made action starts it as 0002/FR-008 allows for an agent that is not running; and SHALL NOT list it in "Resume interrupted" (0013/FR-001). (modified by 0025)
 - **0018/FR-005** (US4): WHILE an agent is going to sleep or asleep, THE SYSTEM SHALL refuse a directive to it and a report to it, SHALL answer the sender that the receiver is not running because it is asleep, and SHALL record the refusal as 0002/FR-011 and 0015/FR-009 require; and WHEN a directive or a report still waits in the queue of an agent that is going to sleep, THE SYSTEM SHALL withdraw it with the reason that the receiver is asleep and record the withdrawal as 0012/FR-005 requires.
@@ -63,7 +63,7 @@ With 20 to 30 agents, many of them wait for input for hours. Each idle CLI, and 
 
 This change modified: 0001/FR-014. The final text is under the change that owns that id.
 
-Change 0022 modified 0018/FR-002, 0018/FR-009, and the Terms Idle and Idle since. The text above is final. The Terms are under Change 0022, Terms.
+Change 0022 modified 0018/FR-002, 0018/FR-009, and the Terms Idle and Idle since. Change 0055 modified 0018/FR-002 again, for condition (d). The text above is final. The Terms are under Change 0022, Terms.
 
 ### Preserved behaviors
 
@@ -181,4 +181,5 @@ Each line is a change that was folded into this file, with the date its spec was
 
 - 0018-idle-sleep - 2026-11-23
 - 0022-waiting-item-sleep - 2026-11-23
+- 0055-answer-from-needs-you - 2026-12-16 - folded in as the modified 0018/FR-002 only; its own requirements are in the [Needs-you queue](../needs-you-queue/SPEC.md)
 - split - 2026-11-28 - from `specs/office/SPEC.md` (capability `office`)

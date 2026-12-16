@@ -17,10 +17,10 @@ use hierarchy_application::common::interfaces::{
     ArchiveStore, HierarchyStore, HoldStore, PlaceChangeStore,
 };
 use hierarchy_application::common::ports::{
-    AgentCreator, ArchiveAgents, ArchiveJournal, ArchivePorts, DirectiveJournal, DirectiveTarget,
-    HoldClock, HoldJournal, HoldNotifier, KeptEntryStore, KeptStoreAlerts, PlaceChangePorts,
-    RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder, SubtreeAgentRemover,
-    SubtreeWorktrees, TaskRegistry, WorktreeReport,
+    AgentCreator, AnswerSessions, ArchiveAgents, ArchiveJournal, ArchivePorts, DirectiveJournal,
+    DirectiveTarget, HoldClock, HoldJournal, HoldNotifier, KeptEntryStore, KeptStoreAlerts,
+    PlaceChangePorts, RateLimitSource, ReportJournal, SubtreeActionError, SubtreeAgentEnder,
+    SubtreeAgentRemover, SubtreeWorktrees, TaskRegistry, WorktreeReport,
 };
 use hierarchy_application::{
     ArchiveService, ArchivingList, CreateTeamHandler, PlaceAgentHandler, PlaceChangeService,
@@ -32,17 +32,19 @@ use hierarchy_infrastructure::persistence::repositories::kept_entry_repository::
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
 use hierarchy_presentation::{HierarchyHandlers, HierarchyUseCases};
 use kernel::AgentId;
+use notification_application::commands::read_agent_notifications::ReadAgentNotificationsHandler;
 
 use super::directive_delivery::spawn_directive_delivery;
 use super::{AgentServices, ServerLog, StartupError, StorageAlerts, TerminalServices};
 use crate::bridges::{
-    AgentCreatorBridge, ArchiveAgentsBridge, ArchiveJournalBridge, DirectiveJournalBridge,
-    DirectiveReceiptBridge, DirectiveTargetBridge, DirectiveWriterBridge, HoldJournalBridge,
-    HoldNotifierBridge, NeedsYouBridge, NotificationBridge, OpenerServices, PersonReportsBridge,
-    PlaceChangeJournalBridge, ProjectsBridge, RoleRequestsBridge, ScheduleLabels,
-    ScheduledOutcomeRelay, SettingsRateLimits, SteadyClock, SubtreeRequestsBridge, SystemClock,
-    TaskNameChecks, TaskRegistryBridge, TaskSessionOpenerBridge, TaskSessionStores,
-    TempAgentsBridge, TempObjectiveBridge, spawn_waiting_list_watch,
+    AgentCreatorBridge, AnswerOutcomesBridge, ArchiveAgentsBridge, ArchiveJournalBridge,
+    CurrentSessions, DirectiveJournalBridge, DirectiveReceiptBridge, DirectiveTargetBridge,
+    DirectiveWriterBridge, HoldJournalBridge, HoldNotifierBridge, NeedsYouBridge,
+    NotificationBridge, OpenerServices, PersonReportsBridge, PlaceChangeJournalBridge,
+    ProjectsBridge, RoleRequestsBridge, ScheduleLabels, ScheduledOutcomeRelay, SettingsRateLimits,
+    SteadyClock, SubtreeRequestsBridge, SystemClock, TaskNameChecks, TaskRegistryBridge,
+    TaskSessionOpenerBridge, TaskSessionStores, TempAgentsBridge, TempObjectiveBridge,
+    spawn_waiting_list_watch,
 };
 use crate::server::{EventHub, ResumeGuard};
 
@@ -88,6 +90,9 @@ pub struct HierarchyServices {
     /// The task deliveries, which the start step settles for the kept and
     /// the lost task directives (0063/D9).
     pub task_registry: Arc<dyn TaskRegistry>,
+    /// Writes the records of an answer from Needs you; the acceptance and
+    /// the delivery share it (0055/D10).
+    pub answer_outcomes: AnswerOutcomesBridge,
 }
 
 /// One target bridge for directives and reports: both read whether the
@@ -148,6 +153,7 @@ pub fn build_hierarchy_services(
     events: &EventHub,
     notifications: &NotificationBridge,
     needs_you: &NeedsYouBridge,
+    read_agent: &ReadAgentNotificationsHandler,
 ) -> Result<HierarchyServices, StartupError> {
     let repository = open_repository(connection, log);
     let store: Arc<dyn HierarchyStore> = Arc::clone(&repository) as Arc<dyn HierarchyStore>;
@@ -234,6 +240,11 @@ pub fn build_hierarchy_services(
         Arc::new(SystemClock),
         alerts.clone(),
     ));
+    let answer_outcomes = AnswerOutcomesBridge::new(
+        directive_journal.as_ref().clone(),
+        needs_you.clone(),
+        read_agent.clone(),
+    );
     let send_directive = Arc::new(
         SendDirectiveHandler::new(DirectivePorts {
             store: Arc::clone(&store),
@@ -257,6 +268,8 @@ pub fn build_hierarchy_services(
         .with_archiving(archiving.clone())
         .with_report_journal(Arc::clone(&directive_journal) as Arc<dyn ReportJournal>)
         .with_scheduled_outcomes(Arc::new(scheduled_outcomes.clone()))
+        .with_answer_outcomes(Arc::new(answer_outcomes.clone()))
+        .with_answer_sessions(Arc::clone(&agent.current_sessions) as Arc<dyn AnswerSessions>)
         .with_temp_objectives(Arc::new(TempObjectiveBridge::new(
             Arc::clone(&agents),
             events.clone(),
@@ -275,8 +288,15 @@ pub fn build_hierarchy_services(
             },
         ))),
     );
+    needs_you.connect_queue(&send_directive);
+    withdraw_answers_on_session_change(&agent.current_sessions, &send_directive);
+    republish_items_on_session_change(&agent.current_sessions, needs_you);
     spawn_directive_delivery(&send_directive, events.clone(), log.clone());
-    spawn_waiting_list_watch(&send_directive, events.clone());
+    spawn_waiting_list_watch(
+        &send_directive,
+        events.clone(),
+        vec![Arc::new(needs_you.clone())],
+    );
     let send_report = Arc::new(
         SendReportHandler::new(ReportPorts {
             store: Arc::clone(&store),
@@ -303,7 +323,33 @@ pub fn build_hierarchy_services(
         resume_guard,
         kept_store,
         task_registry,
+        answer_outcomes,
     })
+}
+
+/// Withdraws the waiting answers of an agent when its conversation changes
+/// (0055/D6). The listener runs after the session map lock is released, so
+/// it may take the locks of the handler.
+fn withdraw_answers_on_session_change(
+    sessions: &CurrentSessions,
+    send_directive: &Arc<SendDirectiveHandler>,
+) {
+    let handler = Arc::downgrade(send_directive);
+    sessions.on_change(Arc::new(move |change| {
+        if let Some(handler) = handler.upgrade() {
+            handler.session_changed(change.agent_id);
+        }
+    }));
+}
+
+/// Shows an agent's item again when its conversation changes, because the
+/// offer to answer follows the conversation (0055/D9). It is added after the
+/// withdrawal above, so the list that it sends already shows the withdrawal.
+fn republish_items_on_session_change(sessions: &CurrentSessions, needs_you: &NeedsYouBridge) {
+    let needs_you = needs_you.clone();
+    sessions.on_change(Arc::new(move |change| {
+        needs_you.republish_for(change.agent_id);
+    }));
 }
 
 /// The one use case of every change of place (0040 D4), over the same

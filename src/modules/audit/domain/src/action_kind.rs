@@ -71,6 +71,9 @@ pub enum ActionKind {
     EntriesKept,
     /// Waiting entries could not be read at a server start (0063).
     EntriesLost,
+    /// The person answered a report from Needs you, or the answer was
+    /// refused, typed, or taken back; the detail says which (0055).
+    Answer,
     /// The person archived an agent, alone or with its set; the detail names
     /// the set, the team of a lead, and the hold the agent kept (0044 D12).
     Archive,
@@ -80,7 +83,7 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::Create,
         Self::Start,
         Self::Stop,
@@ -118,6 +121,7 @@ impl ActionKind {
         Self::Import,
         Self::EntriesKept,
         Self::EntriesLost,
+        Self::Answer,
         Self::Archive,
         Self::Restore,
     ];
@@ -163,6 +167,7 @@ impl ActionKind {
             Self::Import => "import",
             Self::EntriesKept => "entries_kept",
             Self::EntriesLost => "entries_lost",
+            Self::Answer => "answer",
             Self::Archive => "archive",
             Self::Restore => "restore",
         }

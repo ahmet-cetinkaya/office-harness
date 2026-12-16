@@ -87,3 +87,14 @@ fn only_a_kept_idle_time_reaches_the_idle_setting() {
     assert_eq!(kept_idle_minutes(&request, &other), None);
     assert_eq!(kept_idle_minutes(&request, &refused), None);
 }
+
+/// A start writes `starting` and stores its session row; holding the status
+/// order there keeps every answer check out of that step (0055 D10). A temp's
+/// first start and the bulk resume and wake run these same requests, and the
+/// task session opener takes the order itself.
+#[test]
+fn every_request_that_starts_a_session_takes_the_status_order() {
+    for kind in STARTING_REQUESTS {
+        assert!(ORDERED_REQUESTS.contains(&kind), "{kind}");
+    }
+}

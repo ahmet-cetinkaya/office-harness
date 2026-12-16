@@ -438,11 +438,7 @@ impl NotificationBridge {
             NotificationEvent::Report,
             Some(kind.to_owned()),
             |at, origin, announce_created| {
-                let report = ItemReport {
-                    kind: kind.to_owned(),
-                    text,
-                    at,
-                };
+                let report = ItemReport::new(kind.to_owned(), text, at);
                 self.needs_you
                     .record_report(agent_id, report, origin, announce_created);
             },

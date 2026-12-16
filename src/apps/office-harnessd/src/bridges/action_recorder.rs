@@ -100,6 +100,7 @@ fn action_kind(action: AgentAction) -> ActionKind {
         AgentAction::EntryEdited => ActionKind::EntryEdited,
         AgentAction::EntriesKept { .. } => ActionKind::EntriesKept,
         AgentAction::EntriesLost { .. } => ActionKind::EntriesLost,
+        AgentAction::Answer(_) => ActionKind::Answer,
     }
 }
 

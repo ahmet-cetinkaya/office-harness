@@ -18,16 +18,19 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use agent_application::common::interfaces::SessionKeys;
 use agent_domain::enums::AgentStatus;
 use agent_infrastructure::persistence::SharedConnection;
 use hierarchy_application::commands::place_agent::{PlaceAgentHandler, PlaceAgentRequest};
-use hierarchy_application::commands::send_directive::{SendDirectiveHandler, TaskRequest};
+use hierarchy_application::commands::send_directive::{
+    AnswerEntry, AnswerItemState, QuotedAnswer, SendDirectiveHandler, TaskRequest,
+};
 use hierarchy_application::commands::send_report::Report;
 use hierarchy_application::common::interfaces::HierarchyStore;
 use hierarchy_domain::{ReportKind, Role};
 use hierarchy_infrastructure::persistence::repositories::hierarchy_repository::HierarchyRepository;
 use hierarchy_infrastructure::services::agent_places::AgentPlaces;
-use kernel::{Actor, AgentId};
+use kernel::{Actor, AgentId, Timestamp};
 use office_harnessd::bootstrap::{self, Services};
 use office_harnessd::bridges::spawn_waiting_list_watch;
 use office_harnessd::server::ServerOptions;
@@ -592,6 +595,236 @@ async fn withdrawing_all_twenty_types_nothing_records_each_and_settles_four_runs
     world.stop().await;
 }
 
+// 0055/FR-006: an answer in the list, and the records of its withdraw and edit.
+
+const QUOTED_AT_MILLIS: i64 = 1_700_000_000_000;
+
+fn answer_entry() -> AnswerEntry {
+    AnswerEntry {
+        quoted: Some(QuotedAnswer {
+            report_id: "report-1".to_owned(),
+            kind: ReportKind::Question,
+            at: Timestamp::from_unix_millis(QUOTED_AT_MILLIS),
+            quote: "Use option A or B?".to_owned(),
+        }),
+        session: "session-1".to_owned(),
+        item_state: AnswerItemState {
+            report_id: Some("report-1".to_owned()),
+            event_id: "event-1".to_owned(),
+        },
+        awaiting_wake: false,
+    }
+}
+
+#[tokio::test]
+async fn an_answer_is_listed_as_the_persons_editable_entry_and_its_edit_and_withdrawal_are_recorded()
+ {
+    let mut world = World::open().await;
+    let (_lead, member) = world.lead_and_stored_member().await;
+    // The stored agent has no session row, so the key that the answer
+    // carries is set as a start would set it.
+    world
+        .services()
+        .agent
+        .current_sessions
+        .stored(agent_id(&member), answer_entry().session);
+    world
+        .handler()
+        .queue_answer(agent_id(&member), "use option B", answer_entry())
+        .expect("accepted");
+
+    let list = world.list(&member).await;
+
+    let shown = &entries(&list)[0];
+    assert_eq!(shown["kind"], "answer", "{shown}");
+    assert_eq!(shown["report_kind"], "question", "{shown}");
+    assert_eq!(shown["quoted_at"], QUOTED_AT_MILLIS, "{shown}");
+    assert_eq!(
+        shown["sender"],
+        json!({ "kind": "person", "id": null, "name": "" })
+    );
+    assert_eq!(shown["editable"], true, "{shown}");
+    assert_eq!(shown["text"], "use option B", "{shown}");
+
+    let edited = world.edit(&member, shown, "use option C").await;
+    assert_eq!(edited["edited"], true, "{edited}");
+    let edits = world.actions_of(&member, "entry_edited").await;
+    assert_eq!(edits.len(), 1, "{edits:?}");
+    let detail = edits[0]["detail"].as_str().expect("detail");
+    assert!(detail.contains("edited by the person: answer"), "{detail}");
+
+    let list = world.list(&member).await;
+    let withdrawn = world.withdraw(&member, &entries(&list)[0]).await;
+    assert_eq!(withdrawn["withdrawn"], true, "{withdrawn}");
+    let entry_records = world.actions_of(&member, "entry_withdrawn").await;
+    assert!(entry_records.is_empty(), "{entry_records:?}");
+    let answers = world.actions_of(&member, "answer").await;
+    assert_eq!(answers.len(), 1, "{answers:?}");
+    assert_eq!(answers[0]["actor"], "user", "{answers:?}");
+    assert_eq!(
+        answers[0]["detail"],
+        "answer withdrawn: withdrawn by the person: use option C"
+    );
+    world.stop().await;
+}
+
+// 0055/FR-003, FR-004: the delivery of an answer.
+
+const ANSWER_LINE_START: &str = "[answer from the person to your question report of ";
+const ANSWER_LINE_END: &str = "\"Use option A or B?\"] use option B\r";
+const RACE_ROUNDS: usize = 100;
+const RACE_LIMIT: Duration = Duration::from_secs(60);
+
+impl World {
+    /// The key of the agent's conversation, once its session row is stored.
+    async fn session_key_of(&self, agent: &str) -> String {
+        wait_for("the session key of the agent", || {
+            self.services()
+                .agent
+                .current_sessions
+                .key_of(agent_id(agent))
+        })
+        .await
+    }
+
+    fn queue_answer_of_session(&self, agent: &str, session: &str) {
+        let answer = AnswerEntry {
+            session: session.to_owned(),
+            ..answer_entry()
+        };
+        self.handler()
+            .queue_answer(agent_id(agent), "use option B", answer)
+            .expect("accepted");
+    }
+
+    async fn answer_details(&mut self, agent: &str) -> Vec<String> {
+        self.actions_of(agent, "answer")
+            .await
+            .iter()
+            .map(|record| record["detail"].as_str().expect("detail").to_owned())
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn an_answer_is_typed_as_one_line_with_its_heading_and_reported_submitted_once() {
+    let mut world = World::open().await;
+    let member = world.busy_agent("Member").await;
+    let session = world.session_key_of(&member).await;
+    world.queue_answer_of_session(&member, &session);
+
+    world.release_busy_clis();
+    wait_for("the answer line to be typed", || {
+        world.typed("Member").ends_with('\r').then_some(())
+    })
+    .await;
+
+    let typed = world.typed("Member");
+    assert!(typed.starts_with(ANSWER_LINE_START), "{typed:?}");
+    assert!(typed.ends_with(ANSWER_LINE_END), "{typed:?}");
+    assert_eq!(typed.matches('\r').count(), 1, "{typed:?}");
+    wait_for("the submitted record", || {
+        (world.handler().waiting_count(agent_id(&member)) == 0).then_some(())
+    })
+    .await;
+    assert_eq!(world.answer_details(&member).await, ["answer submitted"]);
+    world.stop().await;
+}
+
+#[tokio::test]
+async fn an_answer_of_another_session_is_withdrawn_with_its_reason_and_nothing_is_typed() {
+    let mut world = World::open().await;
+    let member = world.busy_agent("Member").await;
+    let session = world.session_key_of(&member).await;
+    world.queue_answer_of_session(&member, &format!("not-{session}"));
+
+    world.release_busy_clis();
+    wait_for("the withdrawal", || {
+        (world.handler().waiting_count(agent_id(&member)) == 0).then_some(())
+    })
+    .await;
+    sleep(NOTHING_MORE_WAIT).await;
+
+    assert_eq!(world.typed("Member"), "");
+    assert_eq!(
+        world.answer_details(&member).await,
+        ["answer withdrawn: the agent started a new session: use option B"]
+    );
+    world.stop().await;
+}
+
+/// Changes the key of one agent while answers are accepted and delivery
+/// rounds run: the session hook, an accept, and a round never deadlock, and
+/// each accepted answer has exactly one record. It takes no `StatusOrder`.
+#[tokio::test]
+async fn session_changes_racing_acceptances_and_delivery_rounds_end_with_one_record_per_answer() {
+    let mut world = World::open().await;
+    let (_lead, member) = world.lead_and_stored_member().await;
+    let handler = Arc::clone(world.handler());
+    let sessions = Arc::clone(&world.services().agent.current_sessions);
+    let agent = agent_id(&member);
+    let accepted = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let (finished, finish_events) = std::sync::mpsc::channel();
+
+    let changer = {
+        let (sessions, finished) = (Arc::clone(&sessions), finished.clone());
+        std::thread::spawn(move || {
+            for _ in 0..RACE_ROUNDS {
+                sessions.stored(agent, "race-session".to_owned());
+                sessions.starting(agent, false);
+            }
+            finished.send(()).expect("finish event");
+        })
+    };
+    let acceptor = {
+        let (handler, accepted, finished) = (
+            Arc::clone(&handler),
+            Arc::clone(&accepted),
+            finished.clone(),
+        );
+        std::thread::spawn(move || {
+            for _ in 0..RACE_ROUNDS {
+                let answer = AnswerEntry {
+                    session: "race-session".to_owned(),
+                    ..answer_entry()
+                };
+                if handler.queue_answer(agent, "use option B", answer).is_ok() {
+                    accepted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+            finished.send(()).expect("finish event");
+        })
+    };
+    let deliverer = {
+        let handler = Arc::clone(&handler);
+        std::thread::spawn(move || {
+            for _ in 0..RACE_ROUNDS {
+                handler.deliver_waiting();
+            }
+            finished.send(()).expect("finish event");
+        })
+    };
+    for _ in 0..3 {
+        finish_events
+            .recv_timeout(RACE_LIMIT)
+            .expect("a thread ended without a deadlock");
+    }
+    for thread in [changer, acceptor, deliverer] {
+        thread.join().expect("thread");
+    }
+    handler.session_changed(agent);
+    handler.deliver_waiting();
+
+    assert_eq!(handler.waiting_count(agent), 0);
+    let records = world.answer_details(&member).await;
+    assert_eq!(
+        records.len(),
+        accepted.load(std::sync::atomic::Ordering::SeqCst),
+        "{records:?}"
+    );
+    world.stop().await;
+}
+
 // SC-003: ten edits are typed with the new text only.
 
 #[tokio::test]
@@ -1035,8 +1268,11 @@ fn the_watch_thread_ends_soon_after_the_handler_is_dropped() {
     let config = support::config_in(&folder);
     let log = bootstrap::open_log(&config).expect("log");
     let services = bootstrap::start(&config, &log).expect("start");
-    let watch =
-        spawn_waiting_list_watch(&services.hierarchy.send_directive, services.events.clone());
+    let watch = spawn_waiting_list_watch(
+        &services.hierarchy.send_directive,
+        services.events.clone(),
+        Vec::new(),
+    );
     assert!(!watch.is_finished(), "it runs while the handler lives");
 
     drop(services);

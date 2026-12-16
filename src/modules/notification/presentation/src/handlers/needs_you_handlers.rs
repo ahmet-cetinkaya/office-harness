@@ -31,6 +31,12 @@ pub trait NeedsYouUseCases: Send + Sync {
     /// `NotFound` when the agent has no item, `Storage`.
     fn dismiss(&self, agent_id: AgentId)
     -> Result<Vec<NeedsYouItem>, NotificationApplicationError>;
+
+    /// The items in their wire form. The host overrides it to add what only
+    /// it knows (0055 D9).
+    fn items_json(&self, items: &[NeedsYouItem]) -> Vec<Value> {
+        items.iter().map(needs_you_item_json).collect()
+    }
 }
 
 /// The handlers of `needs_you.list` and `needs_you.dismiss`. They block, so
@@ -56,7 +62,9 @@ impl NeedsYouHandlers {
     pub fn handle(&self, request: &Request) -> Response {
         let id = request.id;
         match self.route(request) {
-            Ok(items) => Response::success(id, items_result(&items)),
+            Ok(items) => {
+                Response::success(id, json!({ "items": self.use_cases.items_json(&items) }))
+            }
             Err(error) => Response::failure(id, error.code, error.message),
         }
     }
@@ -88,8 +96,4 @@ impl NeedsYouHandlers {
                 other @ NotificationApplicationError::Storage { .. } => other.into(),
             })
     }
-}
-
-fn items_result(items: &[NeedsYouItem]) -> Value {
-    json!({ "items": items.iter().map(needs_you_item_json).collect::<Vec<_>>() })
 }

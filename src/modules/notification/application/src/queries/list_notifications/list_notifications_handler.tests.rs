@@ -98,7 +98,7 @@ fn read_agent_marks_only_that_agents_rows() {
     let read_agent = read_agent_handler(&store);
     let list = list_handler(&store);
 
-    let marked = read_agent.handle(ana).expect("read agent");
+    let marked = read_agent.handle(ana, None).expect("read agent");
 
     assert_eq!(marked, 2);
     let unread_agents: Vec<Option<AgentId>> = list
@@ -116,9 +116,33 @@ fn reading_an_unknown_agent_marks_nothing_and_fails_not() {
     let read_agent = read_agent_handler(&store);
 
     let marked = read_agent
-        .handle(AgentId::generate())
+        .handle(AgentId::generate(), None)
         .expect("no error for an unknown agent");
 
     assert_eq!(marked, 0);
     assert_eq!(store.all().len(), 0);
+}
+
+#[test]
+fn read_agent_with_a_cut_time_marks_only_the_rows_created_before_it() {
+    let store = Arc::new(MemoryNotifications::default());
+    let ana = AgentId::generate();
+    store.seed(stored(ana, "Ana", NotificationEvent::Exited, 10));
+    store.seed(stored(ana, "Ana", NotificationEvent::Bell, 20));
+    store.seed(stored(ana, "Ana", NotificationEvent::Failed, 30));
+    let read_agent = read_agent_handler(&store);
+
+    let marked = read_agent
+        .handle(ana, Some(Timestamp::from_unix_millis(20)))
+        .expect("read agent before the cut");
+
+    assert_eq!(marked, 1);
+    let unread: Vec<_> = list_handler(&store)
+        .handle_unread()
+        .expect("unread list")
+        .iter()
+        .map(|notification| notification.created_at.as_unix_millis())
+        .collect();
+    assert_eq!(unread.len(), 2);
+    assert!(unread.contains(&20) && unread.contains(&30));
 }

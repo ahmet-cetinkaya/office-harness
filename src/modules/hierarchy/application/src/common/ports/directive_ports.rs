@@ -202,6 +202,16 @@ pub trait DirectiveWriter: Send + Sync {
     /// # Errors
     /// The host's message when the text could not be written.
     fn deliver(&self, agent_id: AgentId, text: &str) -> Result<Delivery, String>;
+
+    /// Types an answer from the person as one line: its heading, then its
+    /// text (0055/FR-004). The host builds the heading, because it knows the
+    /// local time that the heading shows. The default types the text alone.
+    ///
+    /// # Errors
+    /// The host's message when the line could not be written.
+    fn deliver_answer(&self, answer: &WaitingDirective) -> Result<Delivery, String> {
+        self.deliver(answer.target, &answer.text)
+    }
 }
 
 /// The time the queue measures waits and gaps with: one that a step of the

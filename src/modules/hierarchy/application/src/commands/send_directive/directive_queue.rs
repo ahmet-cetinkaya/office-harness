@@ -39,6 +39,8 @@ const TOO_LONG_RULE: &str = "the text is longer than 8,192 characters";
 pub enum Sender {
     Agent(AgentId),
     Schedule(ScheduleId),
+    /// The person, who sends an answer from Needs you (0055/D5).
+    Person,
 }
 
 /// Why an entry waits, which decides how it is recorded and when the tree
@@ -62,6 +64,41 @@ pub enum Origin {
     Scheduled { run_id: i64, objective: bool },
     /// A directive that a sender sent as a task (0052/FR-001).
     TaskDirective(QueuedTask),
+    /// The person's answer to a report from Needs you (0055/FR-002).
+    Answer(AnswerEntry),
+}
+
+/// What an answer entry keeps besides its text (0055 data-model): the
+/// report it replies to, the session it belongs to, and the item state that
+/// Send carried.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerEntry {
+    pub quoted: Option<QuotedAnswer>,
+    /// The plain string of the session key of the agent's session at accept.
+    pub session: String,
+    pub item_state: AnswerItemState,
+    /// True from accept until the wake of an asleep agent ends. Kept in
+    /// memory only, so a restored answer never blocks its queue (0055/D8).
+    pub awaiting_wake: bool,
+}
+
+/// The report that an answer replies to, as the item held it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuotedAnswer {
+    pub report_id: String,
+    pub kind: ReportKind,
+    /// The time the office accepted the report.
+    pub at: Timestamp,
+    /// The report text as the item stores it.
+    pub quote: String,
+}
+
+/// The shown item state that Send carried: the held report, if any, and the
+/// latest event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerItemState {
+    pub report_id: Option<String>,
+    pub event_id: String,
 }
 
 /// The task of a task directive in a queue (0052): the task as stored, and
@@ -83,7 +120,8 @@ impl Origin {
             Self::Directive
             | Self::Objective { .. }
             | Self::Scheduled { .. }
-            | Self::TaskDirective(_) => None,
+            | Self::TaskDirective(_)
+            | Self::Answer(_) => None,
         }
     }
 
@@ -101,6 +139,21 @@ impl Origin {
             Self::EndNotice { text } => Some(text),
             Self::Directive
             | Self::Objective { .. }
+            | Self::Scheduled { .. }
+            | Self::TaskDirective(_)
+            | Self::Answer(_) => None,
+        }
+    }
+
+    /// The answer attributes of an answer.
+    #[must_use]
+    pub fn answer(&self) -> Option<&AnswerEntry> {
+        match self {
+            Self::Answer(answer) => Some(answer),
+            Self::Directive
+            | Self::Report { .. }
+            | Self::Objective { .. }
+            | Self::EndNotice { .. }
             | Self::Scheduled { .. }
             | Self::TaskDirective(_) => None,
         }
@@ -173,6 +226,14 @@ impl WaitingDirective {
         self.waited(now) >= WAIT_LIMIT
     }
 
+    /// Whether this is an answer that waits for the wake of its asleep agent
+    /// (0055/D6): it is neither typed nor drained until the wake ends.
+    pub(super) fn is_awaiting_wake(&self) -> bool {
+        self.origin
+            .answer()
+            .is_some_and(|answer| answer.awaiting_wake)
+    }
+
     /// A report and an end notice share the report share and the one place
     /// per sender, so the person can only withdraw them (0058/D8).
     pub(super) fn is_editable(&self) -> bool {
@@ -193,6 +254,27 @@ impl WaitingDirective {
     /// round claimed it: an edit raises the version (0058/D2).
     fn is_same_entry(&self, claimed: &Self) -> bool {
         self.entry_id == claimed.entry_id && self.version == claimed.version
+    }
+}
+
+#[cfg(test)]
+impl AnswerEntry {
+    /// An answer to a report of the shown item, for tests.
+    pub(crate) fn for_test() -> Self {
+        Self {
+            quoted: Some(QuotedAnswer {
+                report_id: "report-1".to_owned(),
+                kind: ReportKind::Question,
+                at: Timestamp::from_unix_millis(1_700_000_000_000),
+                quote: "Use option A or B?".to_owned(),
+            }),
+            session: "session-1".to_owned(),
+            item_state: AnswerItemState {
+                report_id: Some("report-1".to_owned()),
+                event_id: "event-1".to_owned(),
+            },
+            awaiting_wake: false,
+        }
     }
 }
 
@@ -330,6 +412,30 @@ pub enum DirectivePush {
     NotKept,
 }
 
+/// What became of an answer put at the end of its target's queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnswerPush {
+    /// Its place, counted from 1.
+    Added {
+        position: usize,
+    },
+    /// An answer to this target waits or is being typed already.
+    AlreadyWaiting,
+    Closed,
+    /// The store could not keep the entry; nothing changed (0063/D3).
+    NotKept,
+}
+
+/// Why a take-back removed nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TakeBackMiss {
+    /// The entry does not wait any more: the delivery took it for typing, or
+    /// a person or the office removed it.
+    NotWaiting,
+    /// The store could not delete the row, so the entry stays waiting.
+    RowKept,
+}
+
 /// What a delivery round found at the head of one target's queue.
 #[derive(Debug, Default)]
 pub struct HeadClaim {
@@ -338,6 +444,10 @@ pub struct HeadClaim {
     /// The head the caller now owns the delivery of, still in the queue; the
     /// caller ends the claim with `take_head`, `finish`, or `release`.
     pub head: Option<WaitingDirective>,
+    /// The front entry is an answer that waits for the wake of its agent, so
+    /// no head was claimed; the caller still needs to see whether the target
+    /// is gone, because the entries behind it would never leave otherwise.
+    pub held_for_wake: bool,
 }
 
 #[derive(Default)]
@@ -406,11 +516,27 @@ impl TargetQueue {
         Ok(index)
     }
 
+    /// How many waiting entries count toward `QUEUE_LIMIT`: an answer is
+    /// outside it (0055/D5).
+    fn limited_count(&self) -> usize {
+        self.waiting
+            .iter()
+            .filter(|waiting| waiting.origin.answer().is_none())
+            .count()
+    }
+
+    fn has_answer(&self) -> bool {
+        self.typing
+            .iter()
+            .chain(&self.waiting)
+            .any(|entry| entry.origin.answer().is_some())
+    }
+
     fn report_room(&self, sender: Sender) -> ReportRoom {
         if self.replaceable_report_of(sender).is_some() {
             return ReportRoom::Replace;
         }
-        if self.waiting.len() >= QUEUE_LIMIT {
+        if self.limited_count() >= QUEUE_LIMIT {
             return ReportRoom::Full;
         }
         let reports = self
@@ -562,12 +688,23 @@ impl DirectiveQueue {
         answer
     }
 
+    /// How many entries wait for `target`, an answer included.
     #[must_use]
     pub fn waiting_count(&self, target: AgentId) -> usize {
         self.locked()
             .by_target
             .get(&target)
             .map_or(0, |queue| queue.waiting.len())
+    }
+
+    /// How many waiting entries count toward `QUEUE_LIMIT`: all but an
+    /// answer (0055/D5).
+    #[must_use]
+    pub fn limited_count(&self, target: AgentId) -> usize {
+        self.locked()
+            .by_target
+            .get(&target)
+            .map_or(0, TargetQueue::limited_count)
     }
 
     /// Claims the delivery to `target` for a directive that has not entered
@@ -597,20 +734,53 @@ impl DirectiveQueue {
                 return DirectivePush::Closed;
             }
             let queue = queues.by_target.entry(directive.target).or_default();
-            if queue.waiting.len() >= QUEUE_LIMIT {
+            if queue.limited_count() >= QUEUE_LIMIT {
                 return DirectivePush::Full;
             }
-            if let Err(message) = self.store.insert(&directive) {
-                messages.push(format!("{ALERT_PREFIX}{message}"));
-                return DirectivePush::NotKept;
-            }
-            queue.waiting.push_back(directive);
-            DirectivePush::Added {
-                position: queue.place_of(queue.waiting.len() - 1),
+            match self.append(queue, directive, messages) {
+                Some(position) => DirectivePush::Added { position },
+                None => DirectivePush::NotKept,
             }
         });
         self.work.notify_all();
         pushed
+    }
+
+    /// Adds an answer at the end of its target's queue under one lock: one
+    /// answer per target, and it counts toward neither `QUEUE_LIMIT` nor
+    /// `REPORT_SHARE` (0055/D5). The store keeps it first.
+    pub fn push_answer(&self, answer: WaitingDirective) -> AnswerPush {
+        let pushed = self.locked_reporting(|queues, messages| {
+            if queues.closed {
+                return AnswerPush::Closed;
+            }
+            let queue = queues.by_target.entry(answer.target).or_default();
+            if queue.has_answer() {
+                return AnswerPush::AlreadyWaiting;
+            }
+            match self.append(queue, answer, messages) {
+                Some(position) => AnswerPush::Added { position },
+                None => AnswerPush::NotKept,
+            }
+        });
+        self.work.notify_all();
+        pushed
+    }
+
+    /// Keeps `entry` in the store, then puts it at the end of `queue`; says
+    /// its place, or `None` when the store could not keep it.
+    fn append(
+        &self,
+        queue: &mut TargetQueue,
+        entry: WaitingDirective,
+        messages: &mut Vec<String>,
+    ) -> Option<usize> {
+        if let Err(message) = self.store.insert(&entry) {
+            messages.push(format!("{ALERT_PREFIX}{message}"));
+            return None;
+        }
+        queue.waiting.push_back(entry);
+        Some(queue.place_of(queue.waiting.len() - 1))
     }
 
     /// Where a report of `sender` would go in `target`'s queue now.
@@ -712,7 +882,9 @@ impl DirectiveQueue {
                 claim.expired = expired.into();
             }
             if !queue.delivering && queue.settled(now) {
-                claim.head = queue.waiting.front().cloned();
+                let front = queue.waiting.front();
+                claim.held_for_wake = front.is_some_and(WaitingDirective::is_awaiting_wake);
+                claim.head = front.filter(|front| !front.is_awaiting_wake()).cloned();
                 if claim.head.is_some() {
                     queue.start_claim();
                 }
@@ -899,22 +1071,46 @@ impl DirectiveQueue {
     /// removes the row first; when it cannot, the entry stays for the next
     /// round.
     pub fn remove_by_office(&self, target: AgentId, entry_id: EntryId) -> Option<WaitingDirective> {
+        self.remove_waiting(target, entry_id).ok()
+    }
+
+    /// As `remove_by_office`, but says why nothing was removed: the entry did
+    /// not wait any more, or its row would not go and it stays (0055/D10).
+    pub fn take_back(&self, target: AgentId, entry_id: EntryId) -> Result<(), TakeBackMiss> {
+        self.remove_waiting(target, entry_id).map(|_| ())
+    }
+
+    fn remove_waiting(
+        &self,
+        target: AgentId,
+        entry_id: EntryId,
+    ) -> Result<WaitingDirective, TakeBackMiss> {
         self.locked_reporting(|queues, messages| {
             let Queues {
                 by_target, alerted, ..
             } = queues;
-            let queue = by_target.get_mut(&target)?;
+            let queue = by_target.get_mut(&target).ok_or(TakeBackMiss::NotWaiting)?;
             let index = queue
                 .waiting
                 .iter()
-                .position(|waiting| waiting.entry_id == entry_id)?;
+                .position(|waiting| waiting.entry_id == entry_id)
+                .ok_or(TakeBackMiss::NotWaiting)?;
             if let Err(message) = self.remove_row(entry_id) {
                 alerted.note(&[entry_id], &message, messages);
-                return None;
+                return Err(TakeBackMiss::RowKept);
             }
             alerted.forgive(&[entry_id]);
-            queue.waiting.remove(index)
+            queue.waiting.remove(index).ok_or(TakeBackMiss::NotWaiting)
         })
+    }
+
+    /// Whether an answer to `target` waits or is being typed.
+    #[must_use]
+    pub fn has_answer(&self, target: AgentId) -> bool {
+        self.locked()
+            .by_target
+            .get(&target)
+            .is_some_and(TargetQueue::has_answer)
     }
 
     /// The waiting entries of one target in order, without the one being
@@ -1115,6 +1311,20 @@ impl DirectiveQueue {
     /// store transaction. When the store cannot remove them, they all stay
     /// and nothing is taken; the next round tries again.
     pub fn drain(&self, target: AgentId) -> Vec<WaitingDirective> {
+        self.drain_where(target, |_| true)
+    }
+
+    /// As `drain`, but an answer that waits for the wake of its agent stays:
+    /// the wake ends first, and its result decides the answer (0055/D6).
+    pub fn drain_except_waking(&self, target: AgentId) -> Vec<WaitingDirective> {
+        self.drain_where(target, |entry| !entry.is_awaiting_wake())
+    }
+
+    fn drain_where(
+        &self,
+        target: AgentId,
+        is_drained: impl Fn(&WaitingDirective) -> bool,
+    ) -> Vec<WaitingDirective> {
         self.locked_reporting(|queues, messages| {
             let Queues {
                 by_target, alerted, ..
@@ -1122,7 +1332,12 @@ impl DirectiveQueue {
             let Some(queue) = by_target.get_mut(&target) else {
                 return Vec::new();
             };
-            let entry_ids: Vec<EntryId> = queue.waiting.iter().map(|w| w.entry_id).collect();
+            let entry_ids: Vec<EntryId> = queue
+                .waiting
+                .iter()
+                .filter(|entry| is_drained(entry))
+                .map(|entry| entry.entry_id)
+                .collect();
             if entry_ids.is_empty() {
                 return Vec::new();
             }
@@ -1131,8 +1346,34 @@ impl DirectiveQueue {
                 return Vec::new();
             }
             alerted.forgive(&entry_ids);
-            queue.waiting.drain(..).collect()
+            let (drained, kept): (VecDeque<_>, VecDeque<_>) =
+                queue.waiting.drain(..).partition(|entry| is_drained(entry));
+            queue.waiting = kept;
+            drained.into()
         })
+    }
+
+    /// Ends the wait of the answer `entry_id` for the wake of its agent, so
+    /// the delivery conditions decide it again; says whether it was found
+    /// waiting (0055/D6). The flag lives in memory only, so no row changes.
+    pub fn clear_awaiting_wake(&self, target: AgentId, entry_id: EntryId) -> bool {
+        let found = self
+            .locked()
+            .by_target
+            .get_mut(&target)
+            .and_then(|queue| {
+                queue
+                    .waiting
+                    .iter_mut()
+                    .find(|entry| entry.entry_id == entry_id)
+            })
+            .and_then(|entry| match &mut entry.origin {
+                Origin::Answer(answer) => Some(std::mem::replace(&mut answer.awaiting_wake, false)),
+                _ => None,
+            })
+            .unwrap_or(false);
+        self.work.notify_all();
+        found
     }
 
     /// Closes the queue for a server stop: from now on nothing enters or is

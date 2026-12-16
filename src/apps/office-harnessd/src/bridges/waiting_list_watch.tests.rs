@@ -6,6 +6,8 @@ use hierarchy_application::commands::send_directive::{
 use hierarchy_application::common::ports::WaitCause;
 use kernel::{AgentId, Timestamp};
 
+use std::sync::Mutex;
+
 use super::*;
 
 fn list_with(reason: ListedReason) -> WaitingList {
@@ -16,6 +18,7 @@ fn list_with(reason: ListedReason) -> WaitingList {
             place: 1,
             kind: EntryKind::TempObjective,
             report_kind: None,
+            quoted_at: None,
             task: None,
             sender: DisplaySender::Agent {
                 id: AgentId::generate(),
@@ -26,6 +29,7 @@ fn list_with(reason: ListedReason) -> WaitingList {
             is_being_typed: false,
             is_editable: true,
             reason,
+            waits_for_wake: false,
         }],
     }
 }
@@ -52,4 +56,41 @@ fn the_same_list_gives_the_same_digest_whatever_its_text() {
     other.entries[0].text = "another objective".to_owned();
 
     assert_eq!(first, digest_of(other));
+}
+
+#[derive(Default)]
+struct Hearing {
+    heard: Mutex<Vec<AgentId>>,
+}
+
+impl WaitingListListener for Hearing {
+    fn changed(&self, agent: AgentId) {
+        self.heard.lock().expect("heard").push(agent);
+    }
+}
+
+#[test]
+fn a_listener_hears_each_changed_target_once() {
+    let hearing = Arc::new(Hearing::default());
+    let listeners: Vec<Arc<dyn WaitingListListener>> = vec![hearing.clone()];
+    let events = EventHub::new();
+    let mut sent = HashMap::new();
+    let changed = AgentId::from_u128(1);
+    let unchanged = AgentId::from_u128(2);
+    let lists = || {
+        [
+            (changed, list_with(not_running("starting", false))),
+            (
+                unchanged,
+                WaitingList {
+                    entries: Vec::new(),
+                },
+            ),
+        ]
+    };
+
+    announce_changes(lists(), &events, &listeners, &mut sent);
+    announce_changes(lists(), &events, &listeners, &mut sent);
+
+    assert_eq!(*hearing.heard.lock().expect("heard"), [changed]);
 }

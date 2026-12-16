@@ -42,6 +42,19 @@ pub const DEAD_BODY: &str = "this is not json";
 pub const SCHEDULE_CAP: i64 = 50;
 pub const QUEUE_LIMIT: usize = 20;
 
+/// Renames the body column, so the table cannot be read as a whole.
+pub fn make_table_unreadable(connection: &Connection) {
+    connection
+        .execute_batch("ALTER TABLE hierarchy_kept_entries RENAME COLUMN body TO body_hidden")
+        .expect("rename");
+}
+
+pub fn make_table_readable(connection: &Connection) {
+    connection
+        .execute_batch("ALTER TABLE hierarchy_kept_entries RENAME COLUMN body_hidden TO body")
+        .expect("rename back");
+}
+
 /// The office folder of one test, seeded before a start and read after it.
 pub struct Lab {
     _folder: TempDir,

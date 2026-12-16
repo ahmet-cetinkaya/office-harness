@@ -9,7 +9,7 @@ use hierarchy_application::commands::send_directive::{
 };
 use hierarchy_application::common::ports::WaitCause;
 use hierarchy_domain::{EntryId, ReportKind};
-use kernel::{Actor, AgentId};
+use kernel::{Actor, AgentId, Timestamp};
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 use wire::{ErrorCode, Request, Response};
@@ -231,6 +231,7 @@ fn entry_json(entry: &ListedEntry) -> Value {
         "place": entry.place,
         "kind": entry.kind.word(),
         "report_kind": entry.report_kind.map(ReportKind::as_str),
+        "quoted_at": entry.quoted_at.map(Timestamp::as_unix_millis),
         "task_id": entry.task.as_ref().map(|task| &task.id),
         "task_name": entry.task.as_ref().map(|task| &task.name),
         "sender": sender_json(&entry.sender),
@@ -255,7 +256,7 @@ fn sender_json(sender: &DisplaySender) -> Value {
     }
 }
 
-fn reason_json(reason: &ListedReason) -> Value {
+pub(crate) fn reason_json(reason: &ListedReason) -> Value {
     let mut fields = Map::new();
     match reason {
         ListedReason::BeingTyped => {

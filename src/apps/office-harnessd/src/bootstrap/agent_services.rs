@@ -25,9 +25,9 @@ use agent_application::commands::stop_agent::StopAgentHandler;
 use agent_application::commands::update_definition::UpdateDefinitionHandler;
 use agent_application::common::action_journal::ActionJournal;
 use agent_application::common::interfaces::{
-    AdditionsStore, AgentStore, CliAdapters, Clock, FileView, FinishedTempStore, LateProjectTeams,
-    ProjectStore, SessionStore, SettingsStore, SleepGate, StatusCommandRunner, TaskStore,
-    TerminalHost, WorktreeManager,
+    AdditionsStore, AgentStore, CliAdapters, Clock, FailureReporter, FileView, FinishedTempStore,
+    LateProjectTeams, ProjectStore, SessionKeys, SessionStore, SettingsStore, SleepGate,
+    StatusCommandRunner, TaskStore, TerminalHost, WorktreeManager,
 };
 use agent_application::common::session_ender::SessionEnder;
 use agent_application::common::session_launcher::{LauncherServices, SessionLauncher};
@@ -58,9 +58,9 @@ use audit_presentation::AuditHandlers;
 
 use super::{ServerLog, StorageAlerts, TerminalServices};
 use crate::bridges::{
-    ActionRecorderBridge, AgentCalls, IdleSleepGate, ProcessProbeBridge, RedactingActionLog,
-    RedactingProcessStore, SavedOutputs, SignInWatch, StatusCommandBridge, StatusOrder,
-    StoppingFlag, SystemClock, TaskOrder, TerminalHostBridge,
+    ActionRecorderBridge, AgentCalls, CurrentSessions, IdleSleepGate, ProcessProbeBridge,
+    RedactingActionLog, RedactingProcessStore, SavedOutputs, SignInWatch, StatusCommandBridge,
+    StatusOrder, StoppingFlag, SystemClock, TaskOrder, TerminalHostBridge,
 };
 
 /// The agent and audit modules, wired: the use cases behind their handlers,
@@ -117,6 +117,8 @@ pub struct AgentServices {
     /// Opens the task session of a task directive (0052 D8); the
     /// hierarchy's delivery runs it through its task session bridge.
     pub start_task_session: StartTaskSessionHandler,
+    /// Each agent's conversation, which an answer belongs to (0055 D2).
+    pub current_sessions: Arc<CurrentSessions>,
 }
 
 /// The stores and services that the use cases share.
@@ -137,6 +139,7 @@ struct Wiring {
     process_recorder: SessionProcessRecorder,
     file_view: Arc<dyn FileView>,
     sleep_gate: Arc<dyn SleepGate>,
+    current_sessions: Arc<CurrentSessions>,
 }
 
 /// Joins the agent use cases to the SQLite stores, the terminal, the clock,
@@ -177,8 +180,10 @@ pub fn build_agent_services(
         Arc::new(alerts.clone()),
     );
     let sleep_gate = Arc::new(IdleSleepGate::default());
+    let agents: Arc<dyn AgentStore> = Arc::new(AgentRepository::new(connection.clone()));
+    let current_sessions = Arc::new(current_sessions_of(&*agents, &*sessions, alerts));
     let wiring = Wiring {
-        agents: Arc::new(AgentRepository::new(connection.clone())),
+        agents,
         projects: Arc::new(ProjectRepository::new(connection.clone())),
         settings: Arc::new(SettingsRepository::new(connection.clone())),
         additions: Arc::new(AdditionsRepository::new(connection.clone())),
@@ -194,6 +199,7 @@ pub fn build_agent_services(
         worktrees: Arc::clone(&terminal.worktrees),
         file_view: Arc::clone(&terminal.file_view),
         sleep_gate: Arc::clone(&sleep_gate) as Arc<dyn SleepGate>,
+        current_sessions,
     };
     let project_teams = Arc::new(LateProjectTeams::default());
     // One launcher, so every start sees the tracking that a run holds until
@@ -216,6 +222,7 @@ pub fn build_agent_services(
         agent_reader: ListAgentsHandler::new(Arc::clone(&wiring.agents)),
         sign_in_checks: launcher.clone(),
         start_task_session: task_session_handler(&wiring, launcher),
+        current_sessions: Arc::clone(&wiring.current_sessions),
         change_status: ChangeAgentStatusHandler::new(Arc::clone(&wiring.agents)),
         end_session: EndSessionHandler::new(
             Arc::clone(&wiring.sessions),
@@ -296,8 +303,25 @@ fn launcher_of(wiring: &Wiring) -> SessionLauncher {
             processes: wiring.process_recorder.clone(),
             status_commands: Arc::clone(&wiring.status_commands),
             sign_in_timeout: SIGN_IN_TIMEOUT,
+            session_keys: Arc::clone(&wiring.current_sessions) as Arc<dyn SessionKeys>,
         },
     )
+}
+
+/// Keys that cannot be read leave every agent with no conversation, so no
+/// kept answer is typed into a session it was not written for.
+fn current_sessions_of(
+    agents: &dyn AgentStore,
+    sessions: &dyn SessionStore,
+    alerts: &StorageAlerts,
+) -> CurrentSessions {
+    let read = agents.list().and_then(|listed| {
+        CurrentSessions::read_from(listed.iter().map(|agent| agent.id), sessions)
+    });
+    read.unwrap_or_else(|error| {
+        alerts.report(&error);
+        CurrentSessions::default()
+    })
 }
 
 fn continue_handler(

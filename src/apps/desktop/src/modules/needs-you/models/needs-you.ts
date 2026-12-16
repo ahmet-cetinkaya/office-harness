@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { taskLine, visibleText } from "../../agent";
+import { quotedTimeText, waitReasonText, type WaitReason } from "../../waiting";
+
 /** The event kinds of an item (contract `needs_you.list`). */
 export type NeedsYouKind =
   | "failed"
@@ -25,10 +28,35 @@ export interface NeedsYouItem {
   origin_notification_id: string | null;
   /** The last report the agent sent; stays while a later event changes the kind. */
   report: ItemReport | null;
+  /** The id of the latest event, which Send carries (0055 contract section 2). */
+  event_id?: string;
+  /** What the item offers and shows of an answer. Always set by `readItems`; a hand-built item may leave it out. */
+  answer?: ItemAnswer;
+}
+
+/** The answer states of an item (0055 contract section 2). */
+export type AnswerState = "none" | "waits" | "typed_not_sent" | "not_delivered";
+
+/** The `answer` object of an item, as the server sends it (0055 contract section 2). */
+export interface ItemAnswer {
+  /** The server's offer; the desktop also needs an answerable status. */
+  offered: boolean;
+  state: AnswerState;
+  reason: string | null;
+  undelivered_text: string | null;
+  place: number | null;
+  wait_reason: WaitReason | null;
+  waits_for_wake: boolean;
+  /** `checking`, `continued`, `new_session`, `held`, or a later word. */
+  wake_result: string | null;
+  /** The report that the last answer from the item quoted; `at` is Unix ms. */
+  quoted: { kind: string; at: number } | null;
 }
 
 /** A report on an item (contract `report-protocol`); the text is already visible text. */
 export interface ItemReport {
+  /** The id that Send carries; null when the server sent none. */
+  id: string | null;
   kind: string;
   text: string;
   /** Unix ms. */
@@ -57,8 +85,34 @@ export interface NeedsYouRow {
   /** "<report kind>: <report text>" when the item holds a report. */
   reportText: string | null;
   wait: string;
-  /** The row's accessible name: name, project, event, and wait time. */
+  /** The row's accessible name: name, project, event, wait time, and answer state. */
   label: string;
+  answer: AnswerRow;
+}
+
+/** The report and the latest event as the field showed them; Send carries both. */
+export interface ShownItemState {
+  reportId: string | null;
+  eventId: string;
+}
+
+/** What a row shows of the answer (0055 D12). */
+export interface AnswerRow {
+  /** The server offers Answer and the agent has an answerable status (FR-001). */
+  isOffered: boolean;
+  isAsleep: boolean;
+  state: AnswerState;
+  /** The state as a text row; null while there is no answer to show. */
+  stateText: string | null;
+  /** Which report an answer quotes, when the item shows a newer one. */
+  quoteNote: string | null;
+  /** The wake result, while the answer waits for its wake. */
+  wakeText: string | null;
+  /** The undelivered text in visible form; null when the office has none. */
+  undeliveredText: string | null;
+  /** What the field says of the report that it quotes. */
+  fieldDescription: string;
+  shown: ShownItemState;
 }
 
 const KINDS: readonly string[] = [
@@ -104,7 +158,71 @@ function readReport(value: unknown): ItemReport | null {
   ) {
     return null;
   }
-  return { kind: fields.kind, text: fields.text, at: fields.at };
+  return {
+    id: textOrNull(fields.id),
+    kind: fields.kind,
+    text: fields.text,
+    at: fields.at,
+  };
+}
+
+const ANSWER_STATES: readonly string[] = [
+  "none",
+  "waits",
+  "typed_not_sent",
+  "not_delivered",
+];
+
+/** The answer of an item that the server sends no `answer` for. */
+export const NO_ANSWER: ItemAnswer = {
+  offered: false,
+  state: "none",
+  reason: null,
+  undelivered_text: null,
+  place: null,
+  wait_reason: null,
+  waits_for_wake: false,
+  wake_result: null,
+  quoted: null,
+};
+
+function readWaitReason(value: unknown): WaitReason | null {
+  if (typeof value !== "object" || value === null) return null;
+  const fields = value as Record<string, unknown>;
+  if (typeof fields.code !== "string") return null;
+  return {
+    code: fields.code,
+    status: textOrNull(fields.status),
+    count: typeof fields.count === "number" ? fields.count : null,
+  };
+}
+
+function readQuoted(value: unknown): ItemAnswer["quoted"] {
+  if (typeof value !== "object" || value === null) return null;
+  const fields = value as Record<string, unknown>;
+  if (typeof fields.kind !== "string" || typeof fields.at !== "number") {
+    return null;
+  }
+  return { kind: fields.kind, at: fields.at };
+}
+
+/** The `answer` object of an item; a missing or bad one is no answer. */
+export function readAnswer(value: unknown): ItemAnswer {
+  if (typeof value !== "object" || value === null) return NO_ANSWER;
+  const fields = value as Record<string, unknown>;
+  return {
+    offered: fields.offered === true,
+    state: ANSWER_STATES.includes(fields.state as string)
+      ? (fields.state as AnswerState)
+      : "none",
+    reason: textOrNull(fields.reason),
+    undelivered_text: textOrNull(fields.undelivered_text),
+    place: typeof fields.place === "number" ? fields.place : null,
+    wait_reason: readWaitReason(fields.wait_reason),
+    waits_for_wake: fields.waits_for_wake === true,
+    wake_result: textOrNull(fields.wake_result),
+    quoted: readQuoted(fields.quoted),
+  };
 }
 
 /**
@@ -116,6 +234,8 @@ export function readItems(value: unknown): NeedsYouItem[] {
   const { items } = value as { items?: unknown };
   if (!Array.isArray(items)) return [];
   return items.filter(isItem).map((item) => ({
+    event_id: textOrNull((item as { event_id?: unknown }).event_id) ?? "",
+    answer: readAnswer((item as { answer?: unknown }).answer),
     agent_id: item.agent_id,
     kind: item.kind,
     detail: textOrNull(item.detail),
@@ -207,20 +327,114 @@ export function groupRows(rows: readonly NeedsYouRow[]): NeedsYouGroup[] {
   })).filter((group) => group.rows.length > 0);
 }
 
+/** The statuses in which the office types an answer; the server refuses the others. */
+const ANSWERABLE_STATUSES: readonly string[] = [
+  "starting",
+  "working",
+  "waiting_for_input",
+  "asleep",
+];
+const ASLEEP_STATUS = "asleep";
+
+const WAKE_FOR_ANSWER_TEXT = "waits for the wake";
+const NO_QUOTE_DESCRIPTION = "This answer quotes no report";
+
+const WAKE_RESULT_TEXTS: ReadonlyMap<string, string> = new Map([
+  ["checking", "Wake: checking"],
+  ["continued", "Wake: continued"],
+  ["new_session", "Wake: new session"],
+  ["held", "Wake: on hold"],
+]);
+
+function waitingStateText(answer: ItemAnswer): string {
+  const place = answer.place === null ? "" : `, place ${answer.place}`;
+  const reason = answer.waits_for_wake
+    ? WAKE_FOR_ANSWER_TEXT
+    : answer.wait_reason === null
+      ? null
+      : waitReasonText(answer.wait_reason);
+  return `Answer waits${place}${reason === null ? "" : `: ${reason}`}`;
+}
+
+function notDeliveredText(reason: string | null): string {
+  return reason === null
+    ? "Answer not delivered"
+    : `Answer not delivered: ${visibleText(reason)}`;
+}
+
+/** The state of an answer as a text row; null while there is nothing to show. */
+export function answerStateText(answer: ItemAnswer): string | null {
+  switch (answer.state) {
+    case "waits":
+      return waitingStateText(answer);
+    case "typed_not_sent":
+      return "Answer typed but not sent: open the terminal to send or clear it";
+    case "not_delivered":
+      return notDeliveredText(answer.reason);
+    case "none":
+      return null;
+  }
+}
+
+function quoteNoteOf(item: NeedsYouItem, now: number): string | null {
+  const { report } = item;
+  const quoted = item.answer?.quoted ?? null;
+  if (report === null || quoted === null || report.at <= quoted.at) return null;
+  return `This answer quotes the ${visibleText(quoted.kind)} report of ${quotedTimeText(quoted.at, now)}`;
+}
+
+function wakeTextOf(answer: ItemAnswer): string | null {
+  if (answer.state !== "waits" || answer.wake_result === null) return null;
+  return (
+    WAKE_RESULT_TEXTS.get(answer.wake_result) ??
+    `Wake: ${visibleText(answer.wake_result)}`
+  );
+}
+
+function fieldDescriptionOf(report: ItemReport | null, now: number): string {
+  if (report === null) return NO_QUOTE_DESCRIPTION;
+  return `Answers the ${visibleText(report.kind)} report of ${quotedTimeText(report.at, now)}: ${taskLine(report.text)}`;
+}
+
+function answerRowOf(
+  item: NeedsYouItem,
+  agentStatus: string,
+  now: number,
+): AnswerRow {
+  const answer = item.answer ?? NO_ANSWER;
+  return {
+    isOffered: answer.offered && ANSWERABLE_STATUSES.includes(agentStatus),
+    isAsleep: agentStatus === ASLEEP_STATUS,
+    state: answer.state,
+    stateText: answerStateText(answer),
+    quoteNote: answer.state === "waits" ? quoteNoteOf(item, now) : null,
+    wakeText: wakeTextOf(answer),
+    undeliveredText:
+      answer.state === "not_delivered" && answer.undelivered_text !== null
+        ? visibleText(answer.undelivered_text)
+        : null,
+    fieldDescription: fieldDescriptionOf(item.report, now),
+    shown: { reportId: item.report?.id ?? null, eventId: item.event_id ?? "" },
+  };
+}
+
 export function rowOf(
   item: NeedsYouItem,
   agentName: string,
   projectName: string | null,
   now: number,
+  agentStatus: string = "",
 ): NeedsYouRow {
   const event = eventText(item);
   const wait = waitText(item.first_event_at, now);
   const { report } = item;
+  const answer = answerRowOf(item, agentStatus, now);
   const label = [
     agentName,
     ...(projectName === null ? [] : [`project ${projectName}`]),
     event,
     wait,
+    ...(answer.stateText === null ? [] : [answer.stateText]),
   ].join(", ");
   return {
     agentId: item.agent_id,
@@ -231,7 +445,56 @@ export function rowOf(
     reportText: report === null ? null : `${report.kind}: ${report.text}`,
     wait,
     label,
+    answer,
   };
+}
+
+export const ANSWER_RULE_HINT = "1 to 8,192 characters on one line";
+export const ANSWER_WAKE_HINT = "Sending wakes the agent";
+export const ANSWER_SENDING_HINT = "Checking the answer";
+export const NOT_SENT_LEAD = "Not sent:";
+export const COPY_TEXT = "Copy";
+export const PUT_IN_FIELD_TEXT = "Put the text in the field";
+/** The words of the terminal view when the clipboard refuses. */
+export const CLIPBOARD_PROBLEM_TEXT =
+  "The clipboard could not be used. The system refused it or has none.";
+const LINE_BREAK_LEAD = "Will be refused:";
+const LINE_BREAK_RULE =
+  "the answer holds a line break or another control character";
+
+/** What the hint row under the answer field says; a lead makes it a failure. */
+export interface AnswerHint {
+  lead: string | null;
+  text: string;
+}
+
+/** C0, DEL, and C1 characters, line breaks included: the rule of the answer text (FR-002). */
+export function hasControlCharacter(text: string): boolean {
+  return /\p{Cc}/u.test(text);
+}
+
+/**
+ * The hint of the field by state: the office's check, the refusal, the rule
+ * a paste breaks, the wake of an asleep agent, else the rule of the text. An
+ * empty field always shows the rule, because it is what the person lacks.
+ */
+export function answerHint(field: {
+  draft: string;
+  isSending: boolean;
+  refusal: string | null;
+  isAsleep: boolean;
+}): AnswerHint {
+  if (field.isSending) return { lead: null, text: ANSWER_SENDING_HINT };
+  if (field.refusal !== null) {
+    return { lead: NOT_SENT_LEAD, text: field.refusal };
+  }
+  if (hasControlCharacter(field.draft)) {
+    return { lead: LINE_BREAK_LEAD, text: LINE_BREAK_RULE };
+  }
+  if (field.isAsleep && field.draft !== "") {
+    return { lead: null, text: ANSWER_WAKE_HINT };
+  }
+  return { lead: null, text: ANSWER_RULE_HINT };
 }
 
 /** What the live region says when the count changes. */

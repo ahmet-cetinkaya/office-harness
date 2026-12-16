@@ -9,6 +9,7 @@ use wire::ErrorCode;
 use super::{
     Flow, ResumeResult, SessionEnd, Started, WakeResult, end_of, fallback_refused_reason,
     final_wake_result, guard_after_start, hold_reason, is_server_stopping, status_of,
+    wake_stage_of,
 };
 use crate::server::ResumeGuard;
 
@@ -210,6 +211,39 @@ fn a_schedule_run_waits_for_the_final_wake_result_of_its_own_agent_only() {
 }
 
 #[test]
+fn the_stage_of_a_wake_frame_is_one_of_the_four_texts_of_this_agent() {
+    let agent_id = AgentId::generate();
+    let checking = ResumeResult::Checking {
+        continued: true,
+        reason: None,
+    };
+    let stage_of = |result: &ResumeResult| wake_stage_of(&wake_frame(agent_id, result), agent_id);
+
+    assert_eq!(stage_of(&checking), Some("checking"));
+    assert_eq!(stage_of(&ResumeResult::Continued), Some("continued"));
+    assert_eq!(
+        stage_of(&ResumeResult::Held {
+            reason: "x".to_owned()
+        }),
+        Some("held")
+    );
+    assert_eq!(
+        stage_of(&ResumeResult::Skipped {
+            reason: "x".to_owned()
+        }),
+        None
+    );
+    assert_eq!(
+        wake_stage_of(
+            &wake_frame(agent_id, &ResumeResult::Continued),
+            AgentId::generate()
+        ),
+        None
+    );
+    assert_eq!(wake_stage_of("not json", agent_id), None);
+}
+
+#[test]
 fn the_final_wake_results_map_to_what_a_run_does_next() {
     let agent_id = AgentId::generate();
     let result_of =
@@ -235,6 +269,39 @@ fn the_final_wake_results_map_to_what_a_run_does_next() {
         }),
         Some(WakeResult::Refused("no longer asleep".to_owned()))
     );
+}
+
+#[test]
+fn the_final_result_of_a_watch_maps_to_the_same_wake_result_as_its_event() {
+    let agent_id = AgentId::generate();
+    let finals = [
+        ResumeResult::Continued,
+        ResumeResult::NewSession { reason: None },
+        ResumeResult::Held {
+            reason: "the wake failed".to_owned(),
+        },
+        ResumeResult::Skipped {
+            reason: "no longer asleep".to_owned(),
+        },
+    ];
+
+    for result in finals {
+        assert_eq!(
+            Some(WakeResult::of_final(result.clone())),
+            final_wake_result(&wake_frame(agent_id, &result), agent_id),
+            "{result:?}"
+        );
+    }
+}
+
+#[test]
+fn a_watch_that_published_no_final_result_is_unfinished() {
+    let checking = ResumeResult::Checking {
+        continued: true,
+        reason: None,
+    };
+
+    assert_eq!(WakeResult::of_final(checking), WakeResult::Unfinished);
 }
 
 #[test]

@@ -33,7 +33,10 @@ export function createPanelStore(
   terminalAgentId: () => string | null,
 ) {
   const office = createOfficeStore(client, () => void notifications.load());
-  const needsYou = createNeedsYouController(client);
+  const needsYou = createNeedsYouController(
+    client,
+    () => void notifications.load(),
+  );
   const waiting = createWaitingController(client);
   const notifications = createNotificationController(
     client,

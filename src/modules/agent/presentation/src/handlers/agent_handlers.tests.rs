@@ -24,8 +24,8 @@ use agent_application::common::errors::{PortError, TerminalHostError};
 use agent_application::common::interfaces::{
     ActionRecorder, AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, DiffRequest,
     FailureReporter, FileView, FileViewError, Presence, PresenceQuery, ProcessProbe, ProjectStore,
-    SessionPresence, SessionProcessStore, SessionStore, SettingsStore, SleepGate, TaskStore,
-    TerminalHost,
+    SessionKeys, SessionPresence, SessionProcessStore, SessionStore, SettingsStore, SleepGate,
+    TaskStore, TerminalHost,
 };
 use agent_application::common::models::{
     AgentActionEntry, BranchComparison, ChangeList, CommitDetail, CommitPage, FileContent,
@@ -553,6 +553,15 @@ impl SleepGate for OpenSleepGate {
 
 #[derive(Default)]
 /// The fake adapters know no status command, so this never runs.
+/// The handler tests do not follow conversations (0055 D2).
+struct NoSessionKeys;
+
+impl SessionKeys for NoSessionKeys {
+    fn starting(&self, _agent_id: AgentId, _continues: bool) {}
+
+    fn stored(&self, _agent_id: AgentId, _key: String) {}
+}
+
 struct NoStatusCommands;
 
 impl agent_application::common::interfaces::StatusCommandRunner for NoStatusCommands {
@@ -693,6 +702,7 @@ fn launcher_of(stores: &FakeStores, journal: &ActionJournal) -> SessionLauncher 
             ),
             status_commands: Arc::new(NoStatusCommands),
             sign_in_timeout: agent_application::common::sign_in_check::SIGN_IN_TIMEOUT,
+            session_keys: Arc::new(NoSessionKeys),
         },
     )
 }

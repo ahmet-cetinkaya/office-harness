@@ -13,6 +13,8 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use hierarchy_application::commands::send_directive::{AnswerEntry, AnswerItemState};
+use kernel::AgentId;
 use office_harnessd::server::ServerOptions;
 use serde_json::{Value, json};
 use support::fake_cli::FakeClis;
@@ -383,6 +385,44 @@ async fn a_hold_keeps_the_agent_awake() {
     let agent = idle_agent(&mut client, &office, "Ana", "plain-cli").await;
     let held = client.ask("hold.set", json!({"agent_id": agent})).await;
     assert_eq!(held["ok"], true, "{held}");
+
+    turn_on(&mut client, IDLE_MINUTES).await;
+    stays_awake(&mut client, &agent).await;
+    office.serving.stop().await;
+}
+
+/// An answer that waits for the wake of its agent: it stays in the queue
+/// whatever the delivery conditions are, so only idle sleep can be asked.
+fn waiting_answer() -> AnswerEntry {
+    AnswerEntry {
+        quoted: None,
+        session: "session-1".to_owned(),
+        item_state: AnswerItemState {
+            report_id: None,
+            event_id: "event-1".to_owned(),
+        },
+        awaiting_wake: true,
+    }
+}
+
+#[tokio::test]
+async fn a_waiting_answer_keeps_the_agent_awake() {
+    let office = open_office().await;
+    office.clis.add("plain-cli", KEEPS_RUNNING);
+    let mut client = office.client().await;
+    let agent = idle_agent(&mut client, &office, "Ana", "plain-cli").await;
+    office
+        .serving
+        .office
+        .services
+        .hierarchy
+        .send_directive
+        .queue_answer(
+            AgentId::from_uuid_text(&agent).expect("agent id"),
+            "use option B",
+            waiting_answer(),
+        )
+        .expect("accepted");
 
     turn_on(&mut client, IDLE_MINUTES).await;
     stays_awake(&mut client, &agent).await;

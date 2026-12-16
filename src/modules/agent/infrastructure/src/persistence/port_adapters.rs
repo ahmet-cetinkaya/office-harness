@@ -166,6 +166,10 @@ impl SessionStore for SessionRepository {
         Ok(Self::latest_for_agent(self, agent_id)?)
     }
 
+    fn root_of(&self, id: SessionId) -> Result<SessionId, PortError> {
+        Ok(Self::root_of(self, id)?)
+    }
+
     fn set_cli_session_id(&self, id: SessionId, cli_session_id: &str) -> Result<(), PortError> {
         Ok(Self::set_cli_session_id(self, id, cli_session_id)?)
     }

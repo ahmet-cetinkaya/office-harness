@@ -109,7 +109,26 @@ Press `Ctrl+Shift+J` (`Cmd+J` on macOS) to open the terminal of the agent at the
 
 If two shortcuts have the same keys (a stored setting can hold that), the shortcut higher in the table keeps them and the other has none. When the jump loses its keys this way, the Needs you section says which shortcut has them. Change one of them in Settings, under Shortcuts.
 
-A report from an agent shows its kind and text on the item; a long text shows its first three lines and a "Show the whole report" button. The item stays when the agent works again, and leaves when you open its terminal or dismiss it. Answer the agent in its terminal.
+A report from an agent shows its kind and text on the item; a long text shows its first three lines and a "Show the whole report" button. The item stays when the agent works again, and leaves when you open its terminal or dismiss it. Answer the agent from the item (see below) or in its terminal.
+
+### Answer from an item
+
+An item of an agent that sent a report, or that finished its turn and waits, has an "Answer" button. It opens a one-line field under the item text. Press `Enter` or "Send" to send, and `Escape` to close the field and keep your draft. The text has 1 to 8,192 characters and no line break or other control character. Typing in the field is not input to the agent's terminal, so it does not move the idle time. An item for a permission ask, a bell, a failure, an exit, or a hold has no "Answer" button. Answer those in the terminal.
+
+The office types the answer as your text, under the same rules as a directive: it waits while a question shows on the agent's screen, while you typed in the terminal in the last 30 seconds, and while other text waits at the input line. It starts with a heading line, so the agent knows what the answer is for: `[answer from the person to your <kind> report of <time>: "<first 200 characters of the report>"]`, then your text on the same line. An item with no report gets `[answer from the person]`. A hold and the rate limits do not refuse an answer. An answer to an asleep agent wakes it first.
+
+An answer belongs to the session in which the agent sent the report. If the agent shows another session when you send, the office refuses the answer with "the agent shows another session". If the agent starts another session while the answer waits, the office withdraws the answer and types nothing. A wake that starts a new session is such a case.
+
+The item shows what became of the answer:
+
+- "Answer waits": the answer is in the agent's queue, with its place and the reason it waits. The item stays. A newer report from the agent shows on the item, and the item says which report your answer quotes. You can withdraw or edit the answer in the waiting list of the agent's Details tab.
+- Submitted: the item leaves the list, unless the agent sent a newer report after you sent the answer.
+- "Answer typed but not sent": the office typed the answer and could not press `Enter`. The text stays at the input line. Open the terminal to send or clear it.
+- "Answer not delivered": the answer was withdrawn, was cut off by a stop of the background server (it may have reached the agent), or was lost at a start. The item shows the reason and your text with a "Copy" button, and, when you can still answer, offers the text in the field again. After a loss at a start the office has no text to show.
+
+Every accepted answer and every result has one entry in the agent's action record, with you as the actor.
+
+A client sends an answer with the `needs_you.answer` request. The shapes are in [the answer contract](specs/changes/archive/0055-answer-from-needs-you/contracts/interfaces.md).
 
 A client reaches the list with the `needs_you.list` and `needs_you.dismiss` requests and the `needs_you.changed` event. The shapes are in [the needs-you protocol](specs/changes/archive/0008-needs-you-queue/contracts/needs-you-protocol.md).
 

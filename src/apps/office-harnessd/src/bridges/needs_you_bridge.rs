@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use agent_application::common::interfaces::AgentStore;
-use kernel::AgentId;
-use notification_application::commands::needs_you::{NeedsYouClearReason, NeedsYouService};
+use hierarchy_application::commands::send_directive::SendDirectiveHandler;
+use kernel::{AgentId, Timestamp};
+use notification_application::commands::needs_you::{
+    AnswerOutcome, NeedsYouClearReason, NeedsYouService,
+};
 use notification_application::common::errors::NotificationApplicationError;
 use notification_application::common::interfaces::AgentNameLookup;
-use notification_domain::{AttentionEvent, ItemReport, NeedsYouItem, NotificationId};
+use notification_domain::{AnswerState, AttentionEvent, ItemReport, NeedsYouItem, NotificationId};
 use notification_presentation::NeedsYouUseCases;
+use serde_json::Value;
 
+use super::answer_wake::WakeStages;
+use super::needs_you_answers::with_answers;
+use super::{CurrentSessions, WaitingListListener};
 use crate::bootstrap::{ServerLog, StorageAlerts};
 use crate::server::EventHub;
 
@@ -51,6 +58,12 @@ pub struct NeedsYouBridge {
     hub: EventHub,
     alerts: StorageAlerts,
     log: ServerLog,
+    sessions: Arc<CurrentSessions>,
+    /// The agents' queues, joined after the bridge exists because the queue
+    /// is built over the bridge's outcomes. Weak, so the join is no cycle.
+    queue: Arc<OnceLock<Weak<SendDirectiveHandler>>>,
+    /// The wake stage that each waiting answer shows (0055 D7).
+    wake_stages: WakeStages,
     turn: Arc<Mutex<()>>,
 }
 
@@ -62,6 +75,7 @@ impl NeedsYouBridge {
         hub: EventHub,
         alerts: StorageAlerts,
         log: ServerLog,
+        sessions: Arc<CurrentSessions>,
     ) -> Self {
         Self {
             service,
@@ -69,7 +83,51 @@ impl NeedsYouBridge {
             hub,
             alerts,
             log,
+            sessions,
+            queue: Arc::new(OnceLock::new()),
+            wake_stages: WakeStages::default(),
             turn: Arc::new(Mutex::new(())),
+        }
+    }
+
+    /// Joins the queue whose waiting list gives each answer its place and
+    /// reason. The first call counts.
+    pub fn connect_queue(&self, queue: &Arc<SendDirectiveHandler>) {
+        let _ = self.queue.set(Arc::downgrade(queue));
+    }
+
+    /// The items in their wire form, each with its `answer` object (0055 D9).
+    #[must_use]
+    pub fn with_answers(&self, items: &[NeedsYouItem]) -> Vec<Value> {
+        let queue = self.queue.get().and_then(Weak::upgrade);
+        with_answers(items, &self.sessions, queue.as_deref(), &self.wake_stages)
+    }
+
+    /// The wake stages that the items show; clones share them.
+    #[must_use]
+    pub fn wake_stages(&self) -> WakeStages {
+        self.wake_stages.clone()
+    }
+
+    /// Applies what became of the answer `entry` to the agent's item and
+    /// tells the clients when the item changed or went away. It takes the
+    /// turn lock and the database; the republish then also reads the waiting
+    /// list (queue lock) and the leaf locks (sessions, wait cause). Never
+    /// `StatusOrder` or `TaskOrder`, and no caller holds the queue lock
+    /// (0055 D10).
+    pub fn settle_answer(&self, agent_id: AgentId, entry: &str, outcome: AnswerOutcome) {
+        let _turn = self.take_turn();
+        let settled = self.service.settle_answer(agent_id, entry, outcome);
+        self.publish_if_changed("settled", agent_id, settled);
+    }
+
+    /// Tells the clients again when the agent has an item: its offer follows
+    /// the agent's current session (0055 D9).
+    pub fn republish_for(&self, agent_id: AgentId) {
+        let _turn = self.take_turn();
+        match self.service.item_of(agent_id) {
+            Ok(item) => self.publish_when(item.is_some()),
+            Err(error) => self.report("the item of an agent could not be read", &error),
         }
     }
 
@@ -85,7 +143,11 @@ impl NeedsYouBridge {
         announce_origin: impl FnOnce(),
     ) {
         let _turn = self.take_turn();
-        let outcome = self.service.record(agent_id, event, origin).map(|_| true);
+        let session = self.sessions.key_of(agent_id);
+        let outcome = self
+            .service
+            .record(agent_id, event, origin, session)
+            .map(|_| true);
         announce_origin();
         self.publish_if_changed("recorded", agent_id, outcome);
     }
@@ -100,12 +162,25 @@ impl NeedsYouBridge {
         announce_origin: impl FnOnce(),
     ) {
         let _turn = self.take_turn();
+        let session = self.sessions.key_of(agent_id);
         let outcome = self
             .service
-            .record_report(agent_id, report, origin)
+            .record_report(agent_id, report, origin, session)
             .map(|_| true);
         announce_origin();
         self.publish_if_changed("recorded", agent_id, outcome);
+    }
+
+    /// Takes the turn lock for the check and the set of an accepted answer:
+    /// no item change and no second Send comes between them (0055/D10). The
+    /// caller holds `StatusOrder` already, and the lock is released when the
+    /// returned turn is dropped.
+    #[must_use]
+    pub fn begin_answer(&self) -> AnswerTurn<'_> {
+        AnswerTurn {
+            bridge: self,
+            _turn: self.take_turn(),
+        }
     }
 
     pub fn clear(&self, agent_id: AgentId, reason: NeedsYouClearReason) {
@@ -193,18 +268,58 @@ impl NeedsYouBridge {
         match self.service.list() {
             Ok(items) => self
                 .hub
-                .publish(&notification_presentation::needs_you_changed_event(&items)),
+                .publish(&notification_presentation::needs_you_changed_event(
+                    self.with_answers(&items),
+                )),
             Err(error) => self.report("the needs-you list could not be read", &error),
         }
     }
 
-    fn report(&self, what: &str, error: &NotificationApplicationError) {
+    pub(super) fn report(&self, what: &str, error: &NotificationApplicationError) {
         let message = format!("{what}: {error}");
         if error.is_disk_failure() {
             self.alerts.report_disk_failure(&message);
         } else {
             self.log.error(&message);
         }
+    }
+}
+
+/// The turn lock of the bridge, held while an answer is checked and set.
+pub struct AnswerTurn<'bridge> {
+    bridge: &'bridge NeedsYouBridge,
+    _turn: MutexGuard<'bridge, ()>,
+}
+
+impl AnswerTurn<'_> {
+    /// The agent's item as it is while the turn is held.
+    ///
+    /// # Errors
+    /// `Storage` when the item cannot be read.
+    pub fn item_of(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Option<NeedsYouItem>, NotificationApplicationError> {
+        self.bridge.service.item_of(agent_id)
+    }
+
+    /// Sets `item` to wait for the answer `entry` and tells the clients. The
+    /// caller reports a failure, because it decides what the failure means
+    /// for the answer.
+    ///
+    /// # Errors
+    /// `Storage` when the item cannot be saved; the item stays as it was.
+    pub fn keep_waiting(
+        &self,
+        item: NeedsYouItem,
+        entry: String,
+        quoted: Option<(String, Timestamp)>,
+    ) -> Result<(), NotificationApplicationError> {
+        self.bridge
+            .service
+            .keep_waiting_answer(item, entry, quoted)?;
+        self.bridge.publish_when(true);
+        Ok(())
     }
 }
 
@@ -222,9 +337,33 @@ impl NeedsYouUseCases for NeedsYouBridge {
         let _turn = self.take_turn();
         let items = self.service.dismiss(agent_id)?;
         self.hub
-            .publish(&notification_presentation::needs_you_changed_event(&items));
+            .publish(&notification_presentation::needs_you_changed_event(
+                self.with_answers(&items),
+            ));
         Ok(items)
     }
+
+    fn items_json(&self, items: &[NeedsYouItem]) -> Vec<Value> {
+        self.with_answers(items)
+    }
+}
+
+/// A change of an agent's waiting list shows on its item while an answer
+/// waits: the place and the wait reason are part of the item (0055 D9).
+impl WaitingListListener for NeedsYouBridge {
+    fn changed(&self, agent: AgentId) {
+        let _turn = self.take_turn();
+        match self.service.item_of(agent) {
+            Ok(item) => self.publish_when(item.is_some_and(|item| has_waiting_answer(&item))),
+            Err(error) => self.report("the item of an agent could not be read", &error),
+        }
+    }
+}
+
+fn has_waiting_answer(item: &NeedsYouItem) -> bool {
+    item.answer
+        .as_ref()
+        .is_some_and(|answer| answer.state == AnswerState::Waits)
 }
 
 #[cfg(test)]
@@ -247,7 +386,14 @@ impl NeedsYouBridge {
             Arc::new(store),
             Arc::new(AgentNames::new(Arc::clone(&agents))),
         );
-        Self::new(service, agents, hub, alerts, log)
+        Self::new(
+            service,
+            agents,
+            hub,
+            alerts,
+            log,
+            Arc::new(CurrentSessions::default()),
+        )
     }
 
     /// The queue as the clients see it.

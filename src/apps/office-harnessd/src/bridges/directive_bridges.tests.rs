@@ -15,7 +15,7 @@ use agent_infrastructure::persistence::{
     AgentRepository, LEDGER_TABLE, PRE_MIGRATION_CHECKS, SCRIPTS, SharedConnection,
 };
 use agent_presentation::mappings::agent_json;
-use hierarchy_application::commands::send_directive::QueuedTask;
+use hierarchy_application::commands::send_directive::{AnswerEntry, AnswerItemState, QueuedTask};
 use hierarchy_application::common::ports::{
     Delivery, DirectiveJournal, DirectiveTarget, DirectiveWriter, KeptChange, Readiness, WaitCause,
 };
@@ -1258,6 +1258,64 @@ fn scheduled(objective: bool) -> WaitingDirective {
     )
 }
 
+fn answer_entry() -> WaitingDirective {
+    entry_of(
+        Origin::Answer(AnswerEntry {
+            quoted: None,
+            session: "session-1".to_owned(),
+            item_state: AnswerItemState {
+                report_id: None,
+                event_id: "event-1".to_owned(),
+            },
+            awaiting_wake: false,
+        }),
+        Sender::Person,
+        "use option B",
+    )
+}
+
+#[test]
+fn the_writer_types_an_answer_as_its_heading_and_text_in_one_paste() {
+    let agent_id = AgentId::from_u128(TARGET);
+    let runtime = Arc::new(RecordingRuntime::idle(agent_id));
+    let writer = DirectiveWriterBridge::new(runtime.clone(), PersonInput::default());
+
+    assert_eq!(
+        writer.deliver_answer(&answer_entry()),
+        Ok(Delivery::Submitted)
+    );
+
+    assert_eq!(
+        *locked(&runtime.pasted),
+        ["[answer from the person] use option B"]
+    );
+    assert_eq!(*locked(&runtime.written), [(agent_id, b"\r".to_vec())]);
+}
+
+#[test]
+fn an_edited_answer_is_recorded_with_the_kind_label_answer() {
+    let recorder = Arc::new(RecordingRecorder::default());
+    let journal = journal_of(&recorder);
+    let entry = answer_entry();
+
+    journal.record_by_person(
+        &entry,
+        PersonChange::Edited {
+            old: "use option A".to_owned(),
+            new: "use option B".to_owned(),
+        },
+    );
+
+    let records = recorder.entries();
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].action, AgentAction::EntryEdited);
+    assert_eq!(records[0].actor, Actor::User);
+    assert_eq!(
+        records[0].detail.as_deref(),
+        Some("edited by the person: answer from \"use option A\" to \"use option B\"")
+    );
+}
+
 #[test]
 fn the_record_targets_follow_the_table_of_each_entry_kind() {
     let sender = AgentId::from_u128(SENDER);
@@ -1308,6 +1366,7 @@ fn the_record_targets_follow_the_table_of_each_entry_kind() {
         ),
         (scheduled(false), vec![target]),
         (scheduled(true), vec![target]),
+        (answer_entry(), vec![target]),
     ];
     for (entry, targets) in rows {
         assert_eq!(entry_record_targets(&entry), targets, "{:?}", entry.origin);

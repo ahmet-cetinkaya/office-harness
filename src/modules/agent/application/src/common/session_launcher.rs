@@ -16,7 +16,7 @@ use crate::common::continuation::{SessionOrigin, adapter_of};
 use crate::common::errors::{ApplicationError, PortError, TerminalHostError};
 use crate::common::interfaces::{
     AdditionsStore, AgentStore, CliAdapter, CliAdapters, Clock, FailureReporter, ProjectStore,
-    SessionStore, SessionTracking, StatusCommandRunner, TerminalHost,
+    SessionKeys, SessionStore, SessionTracking, StatusCommandRunner, TerminalHost,
 };
 use crate::common::lookup::require_agent;
 use crate::common::lookup::start_folder;
@@ -24,6 +24,7 @@ use crate::common::models::{
     PrepareLaunch, PreparedLaunch, SessionCommand, SessionNaming, SessionPlan, StartTerminal,
     StatusHooksRequest, TrackedSession, TrackingRequest,
 };
+use crate::common::session_key::session_key_of;
 use crate::common::session_process_recorder::SessionProcessRecorder;
 use crate::common::sign_in_checker::{SignInChecker, environment_pairs};
 use crate::common::sign_in_scope::{SignInDecision, SignInScope};
@@ -83,6 +84,7 @@ pub struct SessionLauncher {
     clock: Arc<dyn Clock>,
     failures: Arc<dyn FailureReporter>,
     processes: SessionProcessRecorder,
+    session_keys: Arc<dyn SessionKeys>,
     sign_in: SignInChecker,
     /// The tracking of each agent's run that waits for a submit.
     held_tracking: Arc<Mutex<HeldTracking>>,
@@ -120,6 +122,8 @@ pub struct LauncherServices {
     pub status_commands: Arc<dyn StatusCommandRunner>,
     /// How long a status command may run (0019 A3).
     pub sign_in_timeout: Duration,
+    /// Learns each agent's conversation from its starts (0055 D2).
+    pub session_keys: Arc<dyn SessionKeys>,
 }
 
 /// A start that `prepare` accepted: the new session's id, the additions it
@@ -208,6 +212,7 @@ impl SessionLauncher {
             clock: services.clock,
             failures: services.failures,
             processes: services.processes,
+            session_keys: services.session_keys,
             held_tracking: Arc::default(),
         }
     }
@@ -332,6 +337,8 @@ impl SessionLauncher {
             ApplicationError::Conflict(format!("agent {} is already running", agent.name))
         })?;
         let prepared = self.claim_starting(agent, kind, prepared)?;
+        self.session_keys
+            .starting(agent.id, matches!(kind, LaunchKind::Continue { .. }));
         let PreparedStart {
             session_id,
             origin,
@@ -558,6 +565,7 @@ impl SessionLauncher {
     /// failed insert must not leave the agent in it with no session to end it.
     fn insert_session(&self, agent: &mut Agent, session: &Session) -> Result<(), ApplicationError> {
         let Err(insert_error) = self.sessions.insert(session) else {
+            self.learn_session_key(session);
             return Ok(());
         };
         // The insert error is the one to report; a failure to release the
@@ -566,6 +574,15 @@ impl SessionLauncher {
             let _ = self.agents.update_status(agent.id, agent.status);
         }
         Err(insert_error.into())
+    }
+
+    /// A key that cannot be read leaves the agent with no conversation, so an
+    /// answer to its earlier one is never typed into this session.
+    fn learn_session_key(&self, session: &Session) {
+        match session_key_of(session, &*self.sessions) {
+            Ok(key) => self.session_keys.stored(session.agent_id, key),
+            Err(error) => self.failures.report(&error),
+        }
     }
 
     /// Learns the CLI's session id in the background and tells `then` what

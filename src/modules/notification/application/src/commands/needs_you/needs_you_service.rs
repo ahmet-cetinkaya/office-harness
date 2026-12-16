@@ -3,14 +3,25 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use kernel::AgentId;
+use kernel::{AgentId, Timestamp};
 use notification_domain::{
-    AttentionEvent, ItemReport, NeedsYouItem, NotificationId, order, record_event, record_report,
+    AfterSubmit, AttentionEvent, ItemReport, NeedsYouItem, NotificationId, order, record_event,
+    record_report,
 };
 
 use super::NeedsYouClearReason;
 use crate::common::errors::NotificationApplicationError;
 use crate::common::interfaces::{AgentNameLookup, NeedsYouStore};
+
+/// What became of an answer, as the item shows it (0055 D9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnswerOutcome {
+    Submitted,
+    Unsubmitted { reason: String },
+    Withdrawn { reason: String, text: String },
+    CutOff { text: String },
+    Lost,
+}
 
 /// Keeps one needs-you item per agent (0008 D1, D2).
 ///
@@ -29,7 +40,7 @@ impl NeedsYouService {
     }
 
     /// Records an attention event: a new item, or a new latest event on the
-    /// agent's item.
+    /// agent's item. `session` is the agent's current session key.
     ///
     /// # Errors
     /// `Storage`.
@@ -38,9 +49,10 @@ impl NeedsYouService {
         agent_id: AgentId,
         event: AttentionEvent,
         origin: Option<NotificationId>,
+        session: Option<String>,
     ) -> Result<NeedsYouItem, NotificationApplicationError> {
         let existing = self.store.find(agent_id)?;
-        let item = record_event(existing, agent_id, event, origin);
+        let item = record_event(existing, agent_id, event, origin).in_session(session);
         self.store.save(&item)?;
         Ok(item)
     }
@@ -55,11 +67,73 @@ impl NeedsYouService {
         agent_id: AgentId,
         report: ItemReport,
         origin: Option<NotificationId>,
+        session: Option<String>,
     ) -> Result<NeedsYouItem, NotificationApplicationError> {
         let existing = self.store.find(agent_id)?;
-        let item = record_report(existing, agent_id, report, origin);
+        let item = record_report(existing, agent_id, report, origin).in_session(session);
         self.store.save(&item)?;
         Ok(item)
+    }
+
+    /// The agent's item, if it has one.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn item_of(
+        &self,
+        agent_id: AgentId,
+    ) -> Result<Option<NeedsYouItem>, NotificationApplicationError> {
+        self.store.find(agent_id)
+    }
+
+    /// Stores `item` with its answer set to waiting for `entry`; `quoted` is
+    /// the kind and accept time of the report that the answer replies to.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn keep_waiting_answer(
+        &self,
+        mut item: NeedsYouItem,
+        entry: String,
+        quoted: Option<(String, Timestamp)>,
+    ) -> Result<(), NotificationApplicationError> {
+        let report_id = item.report.as_ref().map(|report| report.id.clone());
+        let (quoted_kind, quoted_at) = quoted.unzip();
+        item.answer_accepted(entry, report_id, quoted_kind, quoted_at);
+        self.store.save(&item)
+    }
+
+    /// Applies what became of the answer `entry` to the agent's item. The
+    /// item changes only when its last answer is `entry`; a submitted answer
+    /// removes the item unless a newer report came. True when the item
+    /// changed or went away.
+    ///
+    /// # Errors
+    /// `Storage`.
+    pub fn settle_answer(
+        &self,
+        agent_id: AgentId,
+        entry: &str,
+        outcome: AnswerOutcome,
+    ) -> Result<bool, NotificationApplicationError> {
+        let Some(mut item) = self.store.find(agent_id)? else {
+            return Ok(false);
+        };
+        let is_changed = match outcome {
+            AnswerOutcome::Submitted => match item.answer_submitted(entry) {
+                AfterSubmit::Unchanged => false,
+                AfterSubmit::Removed => return self.store.remove(agent_id),
+                AfterSubmit::Kept => true,
+            },
+            AnswerOutcome::Unsubmitted { reason } => item.answer_unsubmitted(entry, reason),
+            AnswerOutcome::Withdrawn { reason, text } => item.answer_withdrawn(entry, reason, text),
+            AnswerOutcome::CutOff { text } => item.answer_cut_off(entry, text),
+            AnswerOutcome::Lost => item.answer_lost(entry),
+        };
+        if is_changed {
+            self.store.save(&item)?;
+        }
+        Ok(is_changed)
     }
 
     /// Clears the agent's item when the reason applies to it.

@@ -38,7 +38,9 @@ pub fn needs_you_item_json(item: &NeedsYouItem) -> Value {
         "first_event_at": item.first_event_at.as_unix_millis(),
         "latest_at": item.latest.at.as_unix_millis(),
         "origin_notification_id": item.origin.map(|origin| origin.as_uuid_text()),
+        "event_id": item.latest_id,
         "report": item.report.as_ref().map(|report| json!({
+            "id": report.id,
             "kind": report.kind,
             "text": report.text,
             "at": report.at.as_unix_millis(),
@@ -47,12 +49,11 @@ pub fn needs_you_item_json(item: &NeedsYouItem) -> Value {
 }
 
 /// `needs_you.changed`: the full ordered list after any change (contract).
+/// The caller gives the items in their wire form, so the host can add what
+/// only it knows (0055 D9).
 #[must_use]
-pub fn needs_you_changed_event(items: &[NeedsYouItem]) -> Event {
+pub fn needs_you_changed_event(items: Vec<Value>) -> Event {
     let mut fields = Map::new();
-    fields.insert(
-        "items".to_owned(),
-        Value::Array(items.iter().map(needs_you_item_json).collect()),
-    );
+    fields.insert("items".to_owned(), Value::Array(items));
     Event::new("needs_you.changed", fields)
 }

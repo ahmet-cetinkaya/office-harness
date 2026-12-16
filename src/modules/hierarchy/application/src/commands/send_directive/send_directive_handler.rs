@@ -16,8 +16,9 @@ pub use self::waiting_list::{
     DisplaySender, EntryKind, ListedEntry, ListedReason, ListedTask, WaitingList,
 };
 use super::directive_queue::{
-    DirectivePush, DirectiveQueue, EntryRefusal, Origin, QUEUE_LIMIT, QueuedTask, REPORT_SHARE,
-    ReportPush, ReportRoom, Sender, WaitingDirective, at_least,
+    AnswerEntry, AnswerPush, DirectivePush, DirectiveQueue, EntryRefusal, Origin, QUEUE_LIMIT,
+    QueuedTask, REPORT_SHARE, ReportPush, ReportRoom, Sender, TakeBackMiss, WaitingDirective,
+    at_least,
 };
 use super::task_choice::{TaskChoice, TaskRequest, choose_task, register};
 use crate::commands::archive::ArchivingList;
@@ -25,10 +26,10 @@ use crate::commands::hold::{DirectiveSlot, HoldService, ReportSlot, ScheduledSlo
 use crate::common::errors::HierarchyApplicationError;
 use crate::common::interfaces::HierarchyStore;
 use crate::common::ports::{
-    Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt, DirectiveTarget, DirectiveWriter,
-    KeptChange, KeptEntryStore, KeptRow, KeptRowKey, KeptStoreAlerts, PersonChange, Readiness,
-    ReportJournal, ScheduledOutcome, ScheduledOutcomes, TaskRegistry, TaskSessionOpener,
-    TempObjectives,
+    AnswerOutcomes, AnswerSessions, Delivery, DirectiveClock, DirectiveJournal, DirectiveReceipt,
+    DirectiveTarget, DirectiveWriter, KeptChange, KeptEntryStore, KeptRow, KeptRowKey,
+    KeptStoreAlerts, PersonChange, Readiness, ReportJournal, ScheduledOutcome, ScheduledOutcomes,
+    TaskRegistry, TaskSessionOpener, TempObjectives,
 };
 
 /// Why a target that does not run refuses a directive or a report: asleep
@@ -80,6 +81,22 @@ const KEPT_RECHECK_PERIOD: Duration = Duration::from_secs(1);
 /// typing the end of the server cut off (0063 contracts section 4).
 const CUT_OFF_REASON: &str = "the background server ended during typing";
 
+/// The reason that the record of an answer gives when the person takes it
+/// out of the waiting list (0055/D5).
+const WITHDRAWN_BY_PERSON: &str = "withdrawn by the person";
+
+/// The reason that the record of an answer gives when the agent left the
+/// conversation that the answer replies in (0055/FR-003).
+const SESSION_CHANGED: &str = "the agent started a new session";
+
+/// The reason that the record of an answer gives when its text was typed and
+/// did not show at the input line (0055/FR-003).
+const ANSWER_NOT_SHOWN: &str = "the text did not show at the input line";
+
+/// The refusal of a second answer to one target (0055/FR-002).
+const ANSWER_WAITS: &str =
+    "an answer waits for this agent; edit or withdraw it in the waiting list";
+
 /// Why a waiting report left the queue: its sender sent a newer one
 /// (0015/FR-010).
 const REPLACED: &str = "replaced by a newer report";
@@ -109,6 +126,14 @@ pub struct ScheduledDirective {
     pub target: AgentId,
     pub text: String,
     pub run_id: i64,
+}
+
+/// An answer that the queue took: the entry as queued, with its id for the
+/// item and its text for the record, and its place counted from 1.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedAnswer {
+    pub entry: WaitingDirective,
+    pub position: usize,
 }
 
 /// What became of an accepted directive (0012/FR-004).
@@ -181,6 +206,8 @@ pub struct SendDirectiveHandler {
     archiving: Option<ArchivingList>,
     report_journal: Option<Arc<dyn ReportJournal>>,
     scheduled_outcomes: Option<Arc<dyn ScheduledOutcomes>>,
+    answer_outcomes: Option<Arc<dyn AnswerOutcomes>>,
+    answer_sessions: Option<Arc<dyn AnswerSessions>>,
     task_registry: Option<Arc<dyn TaskRegistry>>,
     task_opener: Option<Arc<dyn TaskSessionOpener>>,
     temp_objectives: Option<Arc<dyn TempObjectives>>,
@@ -247,6 +274,8 @@ impl SendDirectiveHandler {
             archiving: None,
             report_journal: None,
             scheduled_outcomes: None,
+            answer_outcomes: None,
+            answer_sessions: None,
             task_registry: None,
             task_opener: None,
             temp_objectives: None,
@@ -298,6 +327,23 @@ impl SendDirectiveHandler {
     #[must_use]
     pub fn with_scheduled_outcomes(mut self, outcomes: Arc<dyn ScheduledOutcomes>) -> Self {
         self.scheduled_outcomes = Some(outcomes);
+        self
+    }
+
+    /// Reports what became of an answer from Needs you (0055/D6); without it
+    /// the outcomes of an answer are not recorded.
+    #[must_use]
+    pub fn with_answer_outcomes(mut self, outcomes: Arc<dyn AnswerOutcomes>) -> Self {
+        self.answer_outcomes = Some(outcomes);
+        self
+    }
+
+    /// Tells the handler which conversation each agent is in, so an answer
+    /// to another conversation is never typed (0055/D6). Without it no answer
+    /// is held back for its session.
+    #[must_use]
+    pub fn with_answer_sessions(mut self, sessions: Arc<dyn AnswerSessions>) -> Self {
+        self.answer_sessions = Some(sessions);
         self
     }
 
@@ -416,7 +462,7 @@ impl SendDirectiveHandler {
         }
         // Before the hold guard, so a full queue never takes a rate-window
         // slot or feeds the automatic hold (0012 A6, 0007/FR-008).
-        if self.queue.waiting_count(target) >= QUEUE_LIMIT {
+        if self.queue.limited_count(target) >= QUEUE_LIMIT {
             return Err(self.journaled(sender, target, text, self.queue_full(target)));
         }
         Ok(snapshot.rows)
@@ -656,6 +702,61 @@ impl SendDirectiveHandler {
         )
     }
 
+    /// Puts the person's answer at the end of its target's queue, never typed
+    /// at once: the delivery loop types it under the delivery conditions
+    /// (0055/D5). The caller has checked the text and the item, and records
+    /// the accept; an answer is outside the cap, the holds, and the rate
+    /// windows.
+    ///
+    /// # Errors
+    /// `Refused` when an answer to the target waits already or a server stop
+    /// has begun; `Storage` when the store could not keep the entry.
+    pub fn queue_answer(
+        &self,
+        target: AgentId,
+        text: &str,
+        answer: AnswerEntry,
+    ) -> Result<QueuedAnswer, HierarchyApplicationError> {
+        let entry = self.entry(
+            Sender::Person,
+            String::new(),
+            target,
+            text,
+            Origin::Answer(answer),
+            false,
+        );
+        match self.queue.push_answer(entry.clone()) {
+            AnswerPush::Added { position } => Ok(QueuedAnswer { entry, position }),
+            AnswerPush::AlreadyWaiting => {
+                Err(HierarchyApplicationError::Refused(ANSWER_WAITS.to_owned()))
+            }
+            AnswerPush::Closed => Err(HierarchyApplicationError::Refused(STOPPING.to_owned())),
+            AnswerPush::NotKept => Err(HierarchyApplicationError::Storage(NOT_KEPT.to_owned())),
+        }
+    }
+
+    /// Takes the answer `entry_id` back out of its target's queue because the
+    /// item that it belongs to could not keep it: the row is deleted first.
+    ///
+    /// # Errors
+    /// `NotWaiting` when the delivery took the entry for typing already, and
+    /// `RowKept` when its row could not be deleted; the answer is typed then
+    /// (0055/D10).
+    pub fn take_back_answer(&self, target: AgentId, entry_id: EntryId) -> Result<(), TakeBackMiss> {
+        self.queue.take_back(target, entry_id)
+    }
+
+    /// Refuses a second answer to `target` while one waits or is being typed.
+    ///
+    /// # Errors
+    /// `Refused` with the reason of contracts section 2.
+    pub fn check_no_answer_waits(&self, target: AgentId) -> Result<(), HierarchyApplicationError> {
+        if self.queue.has_answer(target) {
+            return Err(HierarchyApplicationError::Refused(ANSWER_WAITS.to_owned()));
+        }
+        Ok(())
+    }
+
     /// Puts the directive of a schedule run in its target's queue, or types
     /// it at once when nothing waits there and the target is ready
     /// (0025/FR-009). The caller decides `skipped` for a target that is not
@@ -689,7 +790,7 @@ impl SendDirectiveHandler {
         }
         // Before the guard, so a full queue takes no slot of the schedule
         // window (as 0012 A6 does for agents).
-        if self.queue.waiting_count(target) >= QUEUE_LIMIT {
+        if self.queue.limited_count(target) >= QUEUE_LIMIT {
             return Err(self.queue_full(target));
         }
         let scheduled_slot = self.reserve_scheduled_directive(target)?;
@@ -886,8 +987,15 @@ impl SendDirectiveHandler {
     /// Records an entry whose typing the end of the server cut off: the
     /// action record shows it at the targets of its kind, the delivery of a
     /// task directive ends as cut off, and the run of a scheduled entry
-    /// settles `unsubmitted` (0063/D9 step 5). The caller removes the row.
+    /// settles `unsubmitted` (0063/D9 step 5). An answer goes to
+    /// `AnswerOutcomes` only (0055/D6). The caller removes the row.
     pub fn cut_off_at_start(&self, entry: &WaitingDirective) {
+        if entry.origin.answer().is_some() {
+            if let Some(outcomes) = &self.answer_outcomes {
+                outcomes.cut_off(entry);
+            }
+            return;
+        }
         self.journal.record_kept(entry, KeptChange::CutOff);
         if let (Some(task), Some(registry)) = (entry.origin.task(), &self.task_registry) {
             registry.cut_off(&task.delivery_id);
@@ -1009,6 +1117,9 @@ impl SendDirectiveHandler {
         if let Some(task) = entry.origin.task() {
             self.task_withdrawn(target, task);
         }
+        if self.answer_withdrawn(&entry, WITHDRAWN_BY_PERSON) {
+            return Ok(());
+        }
         if !self.settled_withdrawn_by_person(&entry) {
             self.journal
                 .record_by_person(&entry, PersonChange::Withdrawn);
@@ -1086,6 +1197,56 @@ impl SendDirectiveHandler {
                 objective: *objective,
             },
         )
+    }
+
+    /// Withdraws the waiting answers of `agent` that belong to another
+    /// conversation than the agent's current one, so the item shows it at
+    /// once, also when the answer is not the head (0055/D6). An answer that
+    /// is being typed is not waiting and stays with its delivery. The caller
+    /// holds no lock of the queue.
+    pub fn session_changed(&self, agent: AgentId) {
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for entry in self.queue.waiting_of(agent) {
+            if !self.is_stale_answer(&entry) {
+                continue;
+            }
+            if let Some(removed) = self.queue.remove_by_office(agent, entry.entry_id) {
+                self.answer_withdrawn(&removed, SESSION_CHANGED);
+            }
+        }
+    }
+
+    /// Withdraws the waiting answer `entry_id` of `agent` with `reason`, for
+    /// the wake that ended without a running session (0055/D7). It finds the
+    /// entry by id and records once, so a withdrawal that came first leaves
+    /// nothing to do; says whether this call withdrew it. The caller holds no
+    /// lock of the queue.
+    pub fn withdraw_waiting_answer(&self, agent: AgentId, entry_id: EntryId, reason: &str) -> bool {
+        let _one_change = self
+            .person_changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let is_waiting_answer = self
+            .queue
+            .waiting_of(agent)
+            .iter()
+            .any(|entry| entry.entry_id == entry_id && entry.origin.answer().is_some());
+        if !is_waiting_answer {
+            return false;
+        }
+        self.queue
+            .remove_by_office(agent, entry_id)
+            .is_some_and(|removed| self.answer_withdrawn(&removed, reason))
+    }
+
+    /// Ends the wait of the answer `entry_id` for the wake of its agent, so
+    /// it is typed under the delivery conditions; says whether it was
+    /// waiting for the wake (0055/D6).
+    pub fn end_wake_wait(&self, target: AgentId, entry_id: EntryId) -> bool {
+        self.queue.clear_awaiting_wake(target, entry_id)
     }
 
     /// Withdraws every waiting directive and report that waits for one of
@@ -1278,6 +1439,23 @@ impl SendDirectiveHandler {
         delivery
     }
 
+    /// Types the line of an answer under the target's claim and ends it. No
+    /// receipt follows: an answer is no task text (0055/PB-4).
+    fn type_answer(&self, answer: &WaitingDirective) -> Result<Delivery, String> {
+        let delivery = self.writer.deliver_answer(answer);
+        self.queue.finish(answer.target, self.clock.steady_now());
+        delivery
+    }
+
+    /// Whether the entry is an answer to another conversation than the one
+    /// its agent is in now (0055/D6).
+    fn is_stale_answer(&self, entry: &WaitingDirective) -> bool {
+        let (Some(answer), Some(sessions)) = (entry.origin.answer(), &self.answer_sessions) else {
+            return false;
+        };
+        sessions.current_key(entry.target).as_deref() != Some(answer.session.as_str())
+    }
+
     /// How many directives and reports wait in the target's queue.
     #[must_use]
     pub fn waiting_count(&self, target: AgentId) -> usize {
@@ -1330,8 +1508,14 @@ impl SendDirectiveHandler {
             self.withdrawn(directive, EXPIRED);
         }
         let Some(head) = claim.head else {
+            if claim.held_for_wake {
+                self.drain_if_gone(target);
+            }
             return;
         };
+        if self.is_stale_answer(&head) {
+            return self.withdraw_head(&head, SESSION_CHANGED);
+        }
         let readiness = if self.delivers_in_steps(&head) {
             self.targets.readiness_for_task(target)
         } else {
@@ -1344,6 +1528,15 @@ impl SendDirectiveHandler {
                 self.drain_gone(target);
             }
             Ok(Readiness::Busy) | Err(_) => self.queue.release(target),
+        }
+    }
+
+    /// For a round that claimed nothing because an answer waits for the wake
+    /// at the front: the entries behind it still leave when the target is
+    /// gone, and a deleted target takes the answer too.
+    fn drain_if_gone(&self, target: AgentId) {
+        if self.targets.readiness(target) == Ok(Readiness::Gone) {
+            self.drain_gone(target);
         }
     }
 
@@ -1368,7 +1561,7 @@ impl SendDirectiveHandler {
         } else {
             format!("{name} is no longer running")
         };
-        for directive in self.queue.drain(target) {
+        for directive in self.queue.drain_except_waking(target) {
             self.withdrawn(&directive, &reason);
         }
     }
@@ -1447,12 +1640,16 @@ impl SendDirectiveHandler {
                     self.queue.release(target);
                     return;
                 }
-                let task_text = head
-                    .origin
-                    .report_text()
-                    .is_none()
-                    .then_some(head.text.as_str());
-                let typed = self.type_claimed(target, &head.text, task_text);
+                let typed = if head.origin.answer().is_some() {
+                    self.type_answer(head)
+                } else {
+                    let task_text = head
+                        .origin
+                        .report_text()
+                        .is_none()
+                        .then_some(head.text.as_str());
+                    self.type_claimed(target, &head.text, task_text)
+                };
                 self.settle_typed(head, typed);
             }
         }
@@ -1470,6 +1667,11 @@ impl SendDirectiveHandler {
 
     /// Records how the typing of a head that left the queue went.
     fn settle_typed(&self, head: &WaitingDirective, typed: Result<Delivery, String>) {
+        if head.origin.answer().is_some() {
+            self.settle_typed_answer(head, typed);
+            self.queue.typed_settled(head.target, head.entry_id);
+            return;
+        }
         if let (Some(task), Ok(delivery)) = (head.origin.task(), &typed) {
             self.task_typed(task, *delivery);
         }
@@ -1484,6 +1686,21 @@ impl SendDirectiveHandler {
             }
         }
         self.queue.typed_settled(head.target, head.entry_id);
+    }
+
+    /// Tells `AnswerOutcomes` how the typing of an answer went, before the
+    /// kept row goes (0055/D6 crash order).
+    fn settle_typed_answer(&self, answer: &WaitingDirective, typed: Result<Delivery, String>) {
+        let Some(outcomes) = &self.answer_outcomes else {
+            return;
+        };
+        match typed {
+            Ok(Delivery::Submitted) => outcomes.submitted(answer),
+            Ok(Delivery::Unsubmitted) => outcomes.unsubmitted(answer, ANSWER_NOT_SHOWN),
+            Err(message) => {
+                outcomes.withdrawn(answer, &format!("the text could not be typed: {message}"));
+            }
+        }
     }
 
     /// Runs the tree rule and the hold check again for a directive that
@@ -1514,7 +1731,10 @@ impl SendDirectiveHandler {
         {
             return Recheck::Refused(reason);
         }
-        if matches!(head.origin, Origin::Objective { by: Actor::User }) {
+        if matches!(
+            head.origin,
+            Origin::Objective { by: Actor::User } | Origin::Answer(_)
+        ) {
             return Recheck::Allowed;
         }
         let hold_reason = self
@@ -1523,6 +1743,7 @@ impl SendDirectiveHandler {
             .and_then(|guard| match head.sender {
                 Sender::Agent(sender) => guard.refusal(sender, head.target, rows),
                 Sender::Schedule(_) => guard.scheduled_refusal(head.target, rows),
+                Sender::Person => None,
             });
         hold_reason.map_or(Recheck::Allowed, Recheck::Refused)
     }
@@ -1563,7 +1784,7 @@ impl SendDirectiveHandler {
             return None;
         };
         match head.origin {
-            Origin::Objective { .. } | Origin::Scheduled { .. } => None,
+            Origin::Objective { .. } | Origin::Scheduled { .. } | Origin::Answer(_) => None,
             Origin::Directive | Origin::TaskDirective(_) => {
                 check_descendant(rows, sender, head.target)
                     .err()
@@ -1587,6 +1808,9 @@ impl SendDirectiveHandler {
     /// Records a directive that left the queue untyped, in the sender's and
     /// the target's records (0012/FR-005).
     fn withdrawn(&self, directive: &WaitingDirective, reason: &str) {
+        if self.answer_withdrawn(directive, reason) {
+            return;
+        }
         if let Some(task) = directive.origin.task() {
             self.task_withdrawn(directive.target, task);
         }
@@ -1599,12 +1823,28 @@ impl SendDirectiveHandler {
     /// directive ends, the action record shows it at the targets of the kind,
     /// and the run of a scheduled entry settles.
     fn withdrawn_kept(&self, directive: &WaitingDirective, reason: &str) {
+        if self.answer_withdrawn(directive, reason) {
+            return;
+        }
         if let Some(task) = directive.origin.task() {
             self.task_withdrawn(directive.target, task);
         }
         self.journal
             .record_kept(directive, KeptChange::Withdrawn(reason.to_owned()));
         self.settle(directive, ScheduledOutcome::Withdrawn(reason.to_owned()));
+    }
+
+    /// Sends an answer that left the queue untyped to `AnswerOutcomes`, the
+    /// one place that records it (0055/D6), and says whether `directive` was
+    /// an answer. An answer never reaches the directive journal.
+    fn answer_withdrawn(&self, directive: &WaitingDirective, reason: &str) -> bool {
+        if directive.origin.answer().is_none() {
+            return false;
+        }
+        if let Some(outcomes) = &self.answer_outcomes {
+            outcomes.withdrawn(directive, reason);
+        }
+        true
     }
 
     /// Tells the schedule module how a scheduled entry ended; any other
@@ -1648,6 +1888,9 @@ impl SendDirectiveHandler {
                     .record_scheduled(schedule, directive.target, &directive.text, failure);
                 return;
             }
+            // An answer reports through `AnswerOutcomes`, never the journal
+            // of directives (0055/D6).
+            Sender::Person => return,
         };
         match (directive.origin.report_text(), &self.report_journal) {
             (Some(record_text), Some(report_journal)) => {

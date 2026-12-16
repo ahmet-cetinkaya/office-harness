@@ -19,12 +19,14 @@ use hierarchy_application::common::ports::{
     PersonChange, ReportJournal, TempObjectives, WaitCause,
 };
 use hierarchy_domain::DIRECTIVE_MAX_CHARS;
+use jiff::tz::TimeZone;
 use kernel::{Actor, AgentId, ScheduleId};
 use sha2::{Digest, Sha256};
 use terminal_application::common::interfaces::TerminalRuntime;
 use terminal_domain::services::{shows_open_question, shows_typed_text};
 use terminal_domain::value_objects::ScreenView;
 
+use super::answer_outcomes::typed_line_of;
 use super::{
     DirectiveHold, HookSessions, PersonInput, ScheduleLabels, SleepingAgents, SystemClock,
     TypingBlock,
@@ -55,6 +57,8 @@ const EDITED_DETAIL_MAX_CHARS: usize = 2 * DIRECTIVE_MAX_CHARS + PERSON_CHANGE_F
 
 const TEMP_OBJECTIVE_LABEL: &str = "temp objective";
 
+const ANSWER_LABEL: &str = "answer";
+
 /// How many characters of a schedule's id its short form in a detail keeps,
 /// as the desktop shows it.
 const SCHEDULE_ID_SHORT_CHARS: usize = 8;
@@ -65,6 +69,14 @@ const INPUT_LINE_WAIT: Duration = Duration::from_secs(2);
 
 /// How often the screen is read while the office waits for the text.
 const INPUT_LINE_POLL: Duration = Duration::from_millis(50);
+
+/// How often the screen is read in the first moments, when a CLI that echoes
+/// its input shows the text at once. Deliveries run one after another, so a
+/// full poll period per delivery would add up for every agent that waits.
+const INPUT_LINE_FAST_POLL: Duration = Duration::from_millis(5);
+
+/// How long the fast poll lasts before the plain poll takes over.
+const INPUT_LINE_FAST_WINDOW: Duration = Duration::from_millis(250);
 
 const ENTER: &[u8] = b"\r";
 
@@ -303,7 +315,8 @@ impl DirectiveWriterBridge {
 
     /// Reads the screen until the typed text shows or the wait ends.
     fn text_showed(&self, agent_id: AgentId, before: &ScreenView, text: &str) -> bool {
-        let deadline = Instant::now() + self.input_line_wait;
+        let started = Instant::now();
+        let deadline = started + self.input_line_wait;
         loop {
             let shows = self
                 .runtime
@@ -312,12 +325,23 @@ impl DirectiveWriterBridge {
             if shows || Instant::now() >= deadline {
                 return shows;
             }
-            thread::sleep(INPUT_LINE_POLL);
+            let poll = if started.elapsed() < INPUT_LINE_FAST_WINDOW {
+                INPUT_LINE_FAST_POLL
+            } else {
+                INPUT_LINE_POLL
+            };
+            thread::sleep(poll);
         }
     }
 }
 
 impl DirectiveWriter for DirectiveWriterBridge {
+    fn deliver_answer(&self, answer: &WaitingDirective) -> Result<Delivery, String> {
+        let now_millis = jiff::Timestamp::now().as_millisecond();
+        let line = typed_line_of(answer, now_millis, &TimeZone::system());
+        self.deliver(answer.target, &line)
+    }
+
     fn deliver(&self, agent_id: AgentId, text: &str) -> Result<Delivery, String> {
         let before = self.runtime.screen(agent_id).unwrap_or_default();
         let run = self.runtime.current_run(agent_id);
@@ -348,8 +372,10 @@ impl DirectiveWriter for DirectiveWriterBridge {
 /// so that clients see the events in the order the texts were stored (0011).
 ///
 /// Lock order: `write_order` (the directive handler) or `StatusOrder` (the
-/// agent gateway) comes first, and this lock is always the innermost. Nothing
-/// that takes either of those runs while this one is held.
+/// agent gateway) comes first. Nothing that takes either of those runs while
+/// this one is held. A new task session started under it withdraws the
+/// agent's waiting answer, which takes the directive handler's locks after
+/// this one; no holder of those takes this lock (0055/D10).
 pub type TaskOrder = Arc<Mutex<()>>;
 
 /// Keeps the text of a received directive as the target's task text (0011,
@@ -545,7 +571,7 @@ impl DirectiveJournalBridge {
         self.record_as(Actor::Agent(actor), None, target, action, failure, detail);
     }
 
-    fn record_as(
+    pub(super) fn record_as(
         &self,
         actor: Actor,
         label: Option<Arc<str>>,
@@ -674,7 +700,8 @@ fn recording_sender(entry: &WaitingDirective) -> Option<AgentId> {
             | Origin::TaskDirective(_)
             | Origin::Report { .. }
             | Origin::EndNotice { .. }
-            | Origin::Scheduled { .. },
+            | Origin::Scheduled { .. }
+            | Origin::Answer(_),
             _,
         ) => None,
     }
@@ -760,6 +787,7 @@ pub(super) fn entry_kind_label(origin: &Origin) -> String {
         Origin::Objective { .. } => TEMP_OBJECTIVE_LABEL.to_owned(),
         Origin::EndNotice { .. } => "end notice".to_owned(),
         Origin::Scheduled { objective, .. } => scheduled_kind_label(*objective).to_owned(),
+        Origin::Answer(_) => ANSWER_LABEL.to_owned(),
     }
 }
 
@@ -817,7 +845,7 @@ fn capped_at_journal_bound(escaped: &str) -> String {
 
 /// The text itself when it has at most `max_chars` characters; otherwise its
 /// first characters, one ellipsis, and the hash, in `max_chars` in all.
-fn capped_at(escaped: &str, max_chars: usize) -> String {
+pub(super) fn capped_at(escaped: &str, max_chars: usize) -> String {
     if escaped.chars().count() <= max_chars {
         return escaped.to_owned();
     }
@@ -831,7 +859,7 @@ fn capped_at(escaped: &str, max_chars: usize) -> String {
 /// Control characters cannot travel the record as themselves, so each
 /// becomes its `\u00xx` escape; `escape_debug` would also quote and shorten,
 /// which the record must not show.
-fn escape_control_characters(text: &str) -> String {
+pub(super) fn escape_control_characters(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         if character.is_control() {

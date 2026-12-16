@@ -4,7 +4,7 @@ mod clear_reason;
 mod needs_you_service;
 
 pub use clear_reason::NeedsYouClearReason;
-pub use needs_you_service::NeedsYouService;
+pub use needs_you_service::{AnswerOutcome, NeedsYouService};
 
 #[cfg(test)]
 #[path = "needs_you_service.tests.rs"]

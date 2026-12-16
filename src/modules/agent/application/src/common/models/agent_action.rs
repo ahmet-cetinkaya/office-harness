@@ -58,6 +58,22 @@ pub enum AgentAction {
     EntriesLost {
         count: usize,
     },
+    /// The person's answer to a report from Needs you (0055/FR-007); the
+    /// detail text says which event.
+    Answer(AnswerEvent),
+}
+
+/// What became of an answer from Needs you, one entry of the action record
+/// each (0055 contracts section 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnswerEvent {
+    Accepted,
+    Refused,
+    Submitted,
+    Unsubmitted,
+    Withdrawn,
+    CutOff,
+    Lost,
 }
 
 impl AgentAction {

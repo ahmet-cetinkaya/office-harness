@@ -529,6 +529,30 @@ fn sessions_keep_their_additions_snapshot_and_list_newest_first() {
 }
 
 #[test]
+fn the_first_session_of_a_chain_of_continues_is_found_in_one_query_and_an_unknown_one_is_not_found()
+{
+    let folder = TempDir::new().expect("folder");
+    let office = open_office(&database_in(&folder));
+    let agent = agent_named(&office, "Ana", None);
+    office.agents.insert(&agent).expect("agent");
+    let first = session_of(&agent, 10, OfficeAdditions::default());
+    let mut second = session_of(&agent, 20, OfficeAdditions::default());
+    second.continued_from = Some(first.id);
+    let mut third = session_of(&agent, 30, OfficeAdditions::default());
+    third.continued_from = Some(second.id);
+    for session in [&first, &second, &third] {
+        office.sessions.insert(session).expect("session");
+    }
+
+    assert_eq!(office.sessions.root_of(third.id).expect("root"), first.id);
+    assert_eq!(office.sessions.root_of(first.id).expect("root"), first.id);
+    assert!(matches!(
+        office.sessions.root_of(SessionId::generate()),
+        Err(PersistenceError::NotFound { .. })
+    ));
+}
+
+#[test]
 fn ending_the_running_session_happens_once_and_keeps_the_first_result() {
     let folder = TempDir::new().expect("folder");
     let office = open_office(&database_in(&folder));

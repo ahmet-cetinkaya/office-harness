@@ -32,6 +32,25 @@ pub trait SessionStore: Send + Sync {
     /// `Storage`.
     fn running(&self) -> Result<Vec<Session>, PortError>;
 
+    /// The first stored session of the chain of continues that ends at `id`
+    /// (0055 D2). A chain whose earlier row is gone starts at the earliest
+    /// row that is still stored.
+    ///
+    /// # Errors
+    /// `NotFound` when `id` does not exist, `Storage`.
+    fn root_of(&self, id: SessionId) -> Result<SessionId, PortError> {
+        let mut session = self.find(id)?.ok_or_else(|| PortError::NotFound {
+            what: format!("session {id}"),
+        })?;
+        while let Some(earlier_id) = session.continued_from {
+            let Some(earlier) = self.find(earlier_id)? else {
+                break;
+            };
+            session = earlier;
+        }
+        Ok(session.id)
+    }
+
     /// # Errors
     /// `NotFound` when the session does not exist.
     fn set_cli_session_id(&self, id: SessionId, cli_session_id: &str) -> Result<(), PortError>;
