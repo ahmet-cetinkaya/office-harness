@@ -22,6 +22,7 @@ import type { HierarchyTree } from "../../src/modules/hierarchy/models/hierarchy
 import { LATEST_RELEASE_API_URL } from "../../src/modules/about/models/project-links";
 import type { Hold, HoldState } from "../../src/modules/hold/models/hold";
 import type {
+  ItemAnswer,
   NeedsYouItem,
   NeedsYouKind,
 } from "../../src/modules/needs-you/models/needs-you";
@@ -460,6 +461,13 @@ declare global {
         /** The entry ids of the queue, in order. */
         ids(agentId: string): string[];
       };
+      /** The answer states of Needs you items that only the server reaches (0055). */
+      answers: {
+        /** Sets fields of the item's answer, for example `not_delivered` or a wake result. Its event is sent. */
+        set(agentId: string, fields: Partial<ItemAnswer>): void;
+        /** The office submits the answer: the entry leaves the queue and the item leaves Needs you. */
+        submit(agentId: string): void;
+      };
       /** Replaces the tree that `hierarchy.tree` answers with. */
       setHierarchy(tree: HierarchyTree): void;
       /** Sends one `agent.line` frame, as the line bridge does (0003). */
@@ -822,6 +830,20 @@ export async function installMockCore(
         ? { code, message }
         : { code, message, fields };
     };
+    let idSerial = 0;
+    /** The ids of the events and reports that an item carries (0055). */
+    const nextId = (prefix: string) => `${prefix}-${++idSerial}`;
+    const emptyAnswer = (): ItemAnswer => ({
+      offered: false,
+      state: "none",
+      reason: null,
+      undelivered_text: null,
+      place: null,
+      wait_reason: null,
+      waits_for_wake: false,
+      wake_result: null,
+      quoted: null,
+    });
     /** The name rule of a rename (0040/FR-005): 1 to 64 characters after
      * the trim, unique without regard to case. */
     const refuseTakenName = (
@@ -876,12 +898,18 @@ export async function installMockCore(
     /** The items in the FR-003 order: group, longest wait, then name. */
     const orderedNeedsYou = (): NeedsYouItem[] =>
       structuredClone(
-        [...office.needsYou].sort(
-          (first, second) =>
-            needsYouRank(first.kind) - needsYouRank(second.kind) ||
-            first.first_event_at - second.first_event_at ||
-            nameOf(first.agent_id).localeCompare(nameOf(second.agent_id)),
-        ),
+        office.needsYou
+          .map((item) => {
+            // A seeded item has no event id yet; it keeps the one it gets.
+            item.event_id ??= nextId("event");
+            return { ...item, answer: shownAnswer(item) };
+          })
+          .sort(
+            (first, second) =>
+              needsYouRank(first.kind) - needsYouRank(second.kind) ||
+              first.first_event_at - second.first_event_at ||
+              nameOf(first.agent_id).localeCompare(nameOf(second.agent_id)),
+          ),
       );
     const pushNeedsYouChanged = () => {
       pushEvent({ type: "needs_you.changed", items: orderedNeedsYou() });
@@ -919,9 +947,16 @@ export async function installMockCore(
           latest_at: Date.now(),
           origin_notification_id: row?.id ?? null,
           report: null,
+          event_id: nextId("event"),
+          answer: emptyAnswer(),
         });
       } else {
-        Object.assign(known, { kind, detail, latest_at: Date.now() });
+        Object.assign(known, {
+          kind,
+          detail,
+          latest_at: Date.now(),
+          event_id: nextId("event"),
+        });
       }
       pushNeedsYouChanged();
     };
@@ -940,7 +975,12 @@ export async function installMockCore(
       const row = hasUnreadReport
         ? null
         : createNotification(agent, "report", reportKind);
-      const report = { kind: reportKind, text, at: Date.now() };
+      const report = {
+        id: nextId("report"),
+        kind: reportKind,
+        text,
+        at: Date.now(),
+      };
       const known = office.needsYou.find((item) => item.agent_id === agent.id);
       if (known === undefined) {
         office.needsYou.push({
@@ -951,6 +991,8 @@ export async function installMockCore(
           latest_at: report.at,
           origin_notification_id: row?.id ?? null,
           report,
+          event_id: nextId("event"),
+          answer: emptyAnswer(),
         });
       } else {
         Object.assign(known, {
@@ -958,6 +1000,7 @@ export async function installMockCore(
           detail: reportKind,
           latest_at: report.at,
           report,
+          event_id: nextId("event"),
         });
       }
       pushNeedsYouChanged();
@@ -2364,6 +2407,8 @@ export async function installMockCore(
     // The waiting lists of 0058: one queue per agent. The place and the wait
     // reason come from the queue, as the server derives them.
     interface WaitingRow {
+      /** The quoted report's accept time of an answer row (0055). */
+      quoted_at?: number | null;
       entry_id: string;
       version: number;
       kind: string;
@@ -2381,8 +2426,10 @@ export async function installMockCore(
       "task_directive",
       "temp_objective",
       "scheduled_directive",
+      "answer",
     ];
     const WAITING_KIND_LABELS: Record<string, string> = {
+      answer: "answer",
       directive: "directive",
       temp_objective: "temp objective",
       end_notice: "end notice",
@@ -2491,6 +2538,10 @@ export async function installMockCore(
       }
       const queue = waitingQueue(agentId);
       queue.splice(queue.indexOf(outcome.row), 1);
+      if (outcome.row.kind === "answer") {
+        withdrawAnswer(agentId, outcome.row);
+        return { withdrawn: true, list: waitingList(agentId) };
+      }
       recordWaitingChange(
         agentId,
         outcome.row,
@@ -2528,6 +2579,166 @@ export async function installMockCore(
       );
       pushWaitingChanged(agentId);
       return { edited: true, version: row.version, list: waitingList(agentId) };
+    };
+
+    // The answer from Needs you (0055): one `answer` row in the agent's
+    // queue, and its state on the item. The reasons are those of contracts
+    // section 2; the two that need a server state the mock has no model of
+    // (another session, a stopping server) come from `refusals`.
+    const ANSWER_MAX_CHARACTERS = 8192;
+    const ANSWERABLE_ITEM_KINDS = ["report", "waiting_for_input"];
+    const UNANSWERABLE_STATUSES = [
+      "interrupted",
+      "stopped",
+      "exited",
+      "failed",
+    ];
+    const answerRowOf = (agentId: string) =>
+      waitingQueue(agentId).find((row) => row.kind === "answer");
+    const findNeedsYouItem = (agentId: string) =>
+      office.needsYou.find((item) => item.agent_id === agentId);
+    /** The `answer` object as the server sends it: the offer, place, and reason come from the item and the queue. */
+    const shownAnswer = (item: NeedsYouItem): ItemAnswer => {
+      const stored = item.answer ?? emptyAnswer();
+      const row =
+        stored.state === "waits" ? answerRowOf(item.agent_id) : undefined;
+      const place =
+        row === undefined
+          ? stored.place
+          : waitingQueue(item.agent_id).indexOf(row) + 1;
+      return {
+        ...stored,
+        offered:
+          ANSWERABLE_ITEM_KINDS.includes(item.kind) &&
+          stored.state !== "typed_not_sent",
+        place,
+        wait_reason:
+          row === undefined || place === null
+            ? stored.wait_reason
+            : {
+                status: null,
+                count: null,
+                ...waitingReason(item.agent_id, row, place),
+              },
+      };
+    };
+    const answerReason = (fields: Record<string, unknown>): string | null => {
+      const text = String(fields.text);
+      if (text.trim() === "") return "the answer is blank";
+      if (Array.from(text).length > ANSWER_MAX_CHARACTERS) {
+        return "the answer has more than 8,192 characters";
+      }
+      if (/\p{Cc}/u.test(text)) {
+        return "the answer holds a line break or another control character";
+      }
+      const agentId = String(fields.agent_id);
+      const item = findNeedsYouItem(agentId);
+      const agent = office.agents.find((known) => known.id === agentId);
+      if (item === undefined || agent === undefined) return "the item is gone";
+      if (UNANSWERABLE_STATUSES.includes(agent.status)) {
+        return `the agent is ${agent.status}`;
+      }
+      if (!ANSWERABLE_ITEM_KINDS.includes(item.kind)) {
+        return "the item is no longer answerable";
+      }
+      const isChanged =
+        (item.report?.id ?? null) !== (fields.report_id ?? null) ||
+        item.event_id !== fields.event_id;
+      if (isChanged) return "the item changed";
+      if (answerRowOf(agentId) !== undefined) {
+        return "an answer waits for this agent; edit or withdraw it in the waiting list";
+      }
+      if (item.answer?.state === "typed_not_sent") {
+        return "an answer was typed but not sent; open the terminal";
+      }
+      return null;
+    };
+    const answerFromNeedsYou = (fields: Record<string, unknown>) => {
+      const agentId = String(fields.agent_id);
+      const text = String(fields.text);
+      const reason = answerReason(fields);
+      const item = findNeedsYouItem(agentId);
+      const agent = office.agents.find((known) => known.id === agentId);
+      if (reason !== null || item === undefined || agent === undefined) {
+        const refusal = reason ?? "the item is gone";
+        record(
+          agent?.id ?? null,
+          "answer",
+          "user",
+          `answer refused: ${refusal}`,
+        );
+        return refuse("refused", refusal);
+      }
+      const quoted =
+        item.report === null
+          ? null
+          : { kind: item.report.kind, at: item.report.at };
+      const queue = waitingQueue(agentId);
+      const row: WaitingRow = {
+        entry_id: `00000000-0000-4000-8000-${String(waiting.nextEntry++).padStart(12, "0")}`,
+        version: 1,
+        kind: "answer",
+        report_kind: quoted?.kind ?? null,
+        quoted_at: quoted?.at ?? null,
+        task_id: null,
+        task_name: null,
+        sender: { kind: "person", id: null, name: "" },
+        accepted_at: Date.now(),
+        text,
+        being_typed: false,
+      };
+      queue.push(row);
+      const place = queue.length;
+      const waitsForWake = agent.status === "asleep";
+      item.answer = {
+        ...emptyAnswer(),
+        state: "waits",
+        quoted,
+        waits_for_wake: waitsForWake,
+        wake_result: waitsForWake ? "checking" : null,
+      };
+      // The server marks the agent's earlier notifications read (FR-005).
+      readAgentRows(agentId);
+      const quotedText =
+        quoted === null
+          ? ""
+          : `, to the ${quoted.kind} report of ${new Date(quoted.at).toTimeString().slice(0, 5)}`;
+      record(
+        agentId,
+        "answer",
+        "user",
+        `answer accepted at place ${place}${quotedText}: ${text}`,
+      );
+      pushWaitingChanged(agentId);
+      pushNeedsYouChanged();
+      return {
+        result: "accepted",
+        place,
+        wait_reason: waitingReason(agentId, row, place),
+        waits_for_wake: waitsForWake,
+      };
+    };
+    /** A withdrawal in the waiting list: the item stays and shows the answer as not delivered (US3). */
+    const withdrawAnswer = (agentId: string, row: WaitingRow) => {
+      const item = findNeedsYouItem(agentId);
+      const reason = "withdrawn by the person";
+      if (item !== undefined) {
+        item.answer = {
+          ...emptyAnswer(),
+          state: "not_delivered",
+          reason,
+          undelivered_text: row.text,
+          quoted: item.answer?.quoted ?? null,
+        };
+      }
+      record(
+        agentId,
+        "answer",
+        "user",
+        `answer withdrawn: ${reason}: ${row.text}`,
+      );
+      pushWaitingChanged(agentId);
+      pushNeedsYouChanged();
     };
 
     // The requests that the real server answers, in the shapes of the
@@ -3279,6 +3490,8 @@ export async function installMockCore(
         }
         case "needs_you.list":
           return { items: orderedNeedsYou() };
+        case "needs_you.answer":
+          return answerFromNeedsYou(fields);
         case "needs_you.dismiss": {
           const agentId = String(fields.agent_id);
           if (!office.needsYou.some((item) => item.agent_id === agentId)) {
@@ -4639,6 +4852,22 @@ export async function installMockCore(
             waitingQueue(findAgent(agentId).id).map((row) => row.text),
           ids: (agentId: string) =>
             waitingQueue(findAgent(agentId).id).map((row) => row.entry_id),
+        },
+        answers: {
+          set: (agentId: string, fields: Partial<ItemAnswer>) => {
+            const item = findNeedsYouItem(agentId);
+            if (item === undefined) return;
+            item.answer = { ...(item.answer ?? emptyAnswer()), ...fields };
+            pushNeedsYouChanged();
+          },
+          submit: (agentId: string) => {
+            waiting.queues[agentId] = waitingQueue(agentId).filter(
+              (row) => row.kind !== "answer",
+            );
+            record(agentId, "answer", "user", "answer submitted");
+            pushWaitingChanged(agentId);
+            clearNeedsYou((item) => item.agent_id === agentId);
+          },
         },
         setHierarchy: (tree: HierarchyTree) => {
           office.hierarchy = structuredClone(tree);

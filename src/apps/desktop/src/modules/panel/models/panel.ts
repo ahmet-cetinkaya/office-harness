@@ -103,6 +103,14 @@ export function needsYouRowsOf(
   return items.flatMap((item) => {
     const agent = agents.find((known) => known.id === item.agent_id);
     if (agent === undefined) return [];
-    return [rowOf(item, agent.name, projectNameOf(agent, projects), now)];
+    return [
+      rowOf(
+        item,
+        agent.name,
+        projectNameOf(agent, projects),
+        now,
+        agent.status,
+      ),
+    ];
   });
 }

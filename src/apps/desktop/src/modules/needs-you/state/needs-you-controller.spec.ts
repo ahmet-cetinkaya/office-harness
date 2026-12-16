@@ -45,8 +45,8 @@ function item(agentId: string, origin: string | null = null): NeedsYouItem {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const allKnown = () => true;
 
-function observe(client: CoreClient) {
-  const controller = createNeedsYouController(client);
+function observe(client: CoreClient, onAnswered: () => void = () => {}) {
+  const controller = createNeedsYouController(client, onAnswered);
   let last = controller.snapshot;
   controller.subscribe((next) => (last = next));
   void controller.watch();
@@ -269,6 +269,113 @@ describe("needs-you controller", () => {
           resolve();
         }, 30),
       );
+    });
+  });
+});
+
+describe("needs-you answers", () => {
+  const SHOWN = { reportId: "r1", eventId: "e1" };
+  const offeredAll = () => true;
+
+  test("a send names the agent, the text as typed, and the shown item state", async () => {
+    const { client, requests } = fakeClient();
+    const { controller } = observe(client);
+
+    const outcome = await controller.answer("a", "use  B\n", SHOWN, offeredAll);
+
+    expect(outcome.kind).toBe("sent");
+    expect(requests).toEqual([
+      {
+        kind: "needs_you.answer",
+        fields: {
+          agent_id: "a",
+          text: "use  B\n",
+          report_id: "r1",
+          event_id: "e1",
+        },
+      },
+    ]);
+  });
+
+  test("a taken answer reloads the notifications once and drops the draft", async () => {
+    const { client } = fakeClient();
+    let reloads = 0;
+    const { controller } = observe(client, () => (reloads += 1));
+    controller.setDraft("a", "use B");
+
+    await controller.answer("a", "use B", SHOWN, offeredAll);
+
+    expect(reloads).toBe(1);
+    expect(controller.draftOf("a")).toBe("");
+  });
+
+  test("a Refused error gives its message, keeps the draft, and reloads nothing", async () => {
+    const reason =
+      "an answer waits for this agent; edit or withdraw it in the waiting list";
+    const { client } = fakeClient((kind) => {
+      if (kind === "needs_you.answer") {
+        throw { code: "refused", message: reason };
+      }
+      return { items: [] };
+    });
+    let reloads = 0;
+    const { controller } = observe(client, () => (reloads += 1));
+    controller.setDraft("a", "use B");
+
+    const outcome = await controller.answer("a", "use B", SHOWN, offeredAll);
+
+    expect(outcome).toEqual({ kind: "refused", message: reason });
+    expect(controller.draftOf("a")).toBe("use B");
+    expect(reloads).toBe(0);
+  });
+
+  test("a draft is kept per agent, and an empty text takes it away", () => {
+    const { controller } = observe(fakeClient().client);
+
+    controller.setDraft("a", "one");
+    controller.setDraft("b", "two");
+    controller.setDraft("b", "");
+
+    expect(controller.draftOf("a")).toBe("one");
+    expect(controller.draftOf("b")).toBe("");
+  });
+
+  describe("focus after a send", () => {
+    async function sendFrom(agentId: string, offered: string[]) {
+      const { client, push } = fakeClient();
+      const { controller } = observe(client);
+      push({
+        type: "needs_you.changed",
+        items: [item("a"), item("b"), item("c")],
+      });
+      return controller.answer(agentId, "x", SHOWN, (id) =>
+        offered.includes(id),
+      );
+    }
+
+    test("moves to the Answer action of the next item", async () => {
+      expect(await sendFrom("a", ["b", "c"])).toEqual({
+        kind: "sent",
+        focusAgentId: "b",
+      });
+    });
+
+    test("skips an item that offers no Answer", async () => {
+      expect(await sendFrom("a", ["c"])).toEqual({
+        kind: "sent",
+        focusAgentId: "c",
+      });
+    });
+
+    test("falls to the heading when no later item offers Answer", async () => {
+      expect(await sendFrom("c", ["a", "b"])).toEqual({
+        kind: "sent",
+        focusAgentId: null,
+      });
+      expect(await sendFrom("a", [])).toEqual({
+        kind: "sent",
+        focusAgentId: null,
+      });
     });
   });
 });

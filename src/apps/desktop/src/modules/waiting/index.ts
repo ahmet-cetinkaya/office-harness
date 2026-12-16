@@ -36,6 +36,7 @@ export {
   load,
   notDoneText,
   openField,
+  quotedTimeText,
   refusalText,
   save,
   senderText,

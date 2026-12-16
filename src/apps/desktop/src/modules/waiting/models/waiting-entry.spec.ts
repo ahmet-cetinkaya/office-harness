@@ -47,6 +47,7 @@ function entry(changes: Partial<WaitingEntry> = {}): WaitingEntry {
     place: 1,
     kind: "directive",
     reportKind: null,
+    quotedAt: null,
     taskId: null,
     taskName: null,
     sender: { kind: "agent", id: "a-1", name: "Lead" },
@@ -132,10 +133,44 @@ describe("kind labels and senders", () => {
   test("an unknown kind shows raw and is not editable", () => {
     const list = readWaitingList({
       agent_id: "a-1",
-      entries: [{ ...wireEntry(), kind: "answer", editable: true }],
+      entries: [{ ...wireEntry(), kind: "later_kind", editable: true }],
     });
-    expect(kindLabel(list.entries[0])).toBe("answer");
+    expect(kindLabel(list.entries[0])).toBe("later_kind");
     expect(list.entries[0].editable).toBe(false);
+  });
+
+  test("an answer row names the report it quotes and offers Edit", () => {
+    const quotedAt = new Date(2026, 11, 12, 9, 5).getTime();
+    const sameDay = new Date(2026, 11, 12, 18, 0).getTime();
+    const nextDay = new Date(2026, 11, 13, 18, 0).getTime();
+    const list = readWaitingList({
+      agent_id: "a-1",
+      entries: [
+        {
+          ...wireEntry(),
+          kind: "answer",
+          report_kind: "question",
+          quoted_at: quotedAt,
+          sender: { kind: "person", id: null, name: "" },
+          editable: true,
+        },
+      ],
+    });
+    const [answer] = list.entries;
+
+    expect(answer.quotedAt).toBe(quotedAt);
+    expect(answer.editable).toBe(true);
+    expect(kindLabel(answer, sameDay)).toBe(
+      "answer to the question report of 09:05",
+    );
+    expect(kindLabel(answer, nextDay)).toBe(
+      "answer to the question report of 09:05 on 2026-12-12",
+    );
+    expect(describeEntry(answer, sameDay).senderText).toBe("the person");
+  });
+
+  test("an answer without a quoted report is only an answer", () => {
+    expect(kindLabel(entry({ kind: "answer" }))).toBe("answer");
   });
 
   test("a known kind keeps the editable flag of the server", () => {

@@ -10,6 +10,7 @@ import {
   EMPTY_TEXT,
   readItems,
   type NeedsYouItem,
+  type ShownItemState,
 } from "../models/needs-you";
 import { createNeedsYouService } from "../services/needs-you-service";
 
@@ -31,6 +32,15 @@ export const INITIAL_NEEDS_YOU: NeedsYouSnapshot = {
 /** The refusal text of a dismiss, or null when the item left. */
 export type DismissFailure = string | null;
 
+/**
+ * What a Send came to. A refusal carries the server's reason, which the hint
+ * row shows; the draft stays. A sent answer names the agent whose Answer
+ * action takes the focus, or null for the Needs you heading (0055 D12).
+ */
+export type AnswerOutcome =
+  | { kind: "sent"; focusAgentId: string | null }
+  | { kind: "refused"; message: string };
+
 const EVENT_NEEDS_YOU_CHANGED = "needs_you.changed";
 const EVENT_RESYNC = "client.resync";
 const NOT_FOUND = "not_found";
@@ -43,10 +53,17 @@ const PENDING_TAKE_MS = 5_000;
  * copy on each `needs_you.changed`. An item whose origin notification the
  * desktop marked read on arrival is never shown, counted, or announced
  * (FR-001, D8): the server removes it on that read, and the event that
- * carries it comes first.
+ * carries it comes first. It keeps one answer draft per agent in memory, so
+ * a closed field, a refusal, and a view change lose no typed text.
+ * `onAnswered` runs after the office takes an answer, because the server
+ * marks the agent's notifications read and sends no event for it (0055 PB-2).
  */
-export function createNeedsYouController(client: CoreClient) {
+export function createNeedsYouController(
+  client: CoreClient,
+  onAnswered: () => void = () => {},
+) {
   const service = createNeedsYouService(client);
+  const drafts = new Map<string, string>();
   let snapshot: NeedsYouSnapshot = INITIAL_NEEDS_YOU;
   // Everything the server sent, including items that are hidden.
   let received: NeedsYouItem[] = [];
@@ -159,6 +176,18 @@ export function createNeedsYouController(client: CoreClient) {
     }
   }
 
+  /** The agent of the first item after `agentId` that offers Answer, or null. */
+  function nextAnswerAgent(
+    agentId: string,
+    isOffered: (agentId: string) => boolean,
+  ): string | null {
+    const position = snapshot.items.findIndex(
+      (item) => item.agent_id === agentId,
+    );
+    const later = snapshot.items.slice(position + 1);
+    return later.find((item) => isOffered(item.agent_id))?.agent_id ?? null;
+  }
+
   return {
     get snapshot(): NeedsYouSnapshot {
       return snapshot;
@@ -229,6 +258,41 @@ export function createNeedsYouController(client: CoreClient) {
       replace(withoutAgent(top.agent_id), true);
       pendingTakes.set(top.agent_id, Date.now() + PENDING_TAKE_MS);
       return top.agent_id;
+    },
+
+    /** The answer text the person left in the agent's field; empty when none. */
+    draftOf: (agentId: string): string => drafts.get(agentId) ?? "",
+
+    setDraft(agentId: string, text: string): void {
+      if (text === "") drafts.delete(agentId);
+      else drafts.set(agentId, text);
+    },
+
+    /**
+     * Sends the answer as typed, with the item state the field showed. The
+     * draft stays until the office takes the answer. `isOffered` tells which
+     * agents' items still offer Answer, for the focus after the Send.
+     */
+    answer: async (
+      agentId: string,
+      text: string,
+      shown: ShownItemState,
+      isOffered: (agentId: string) => boolean,
+    ): Promise<AnswerOutcome> => {
+      try {
+        await service.answer(agentId, text, shown);
+      } catch (rejection) {
+        return {
+          kind: "refused",
+          message: toCoreRequestError(rejection).message,
+        };
+      }
+      drafts.delete(agentId);
+      onAnswered();
+      return {
+        kind: "sent",
+        focusAgentId: nextAnswerAgent(agentId, isOffered),
+      };
     },
 
     /**

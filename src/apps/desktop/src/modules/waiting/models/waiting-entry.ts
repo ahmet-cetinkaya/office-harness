@@ -26,6 +26,8 @@ export interface WaitingEntry {
   /** The server's kind word, shown raw when the desktop does not know it. */
   kind: string;
   reportKind: string | null;
+  /** The quoted report's accept time of an `answer` entry (Unix ms); null for every other kind. */
+  quotedAt: number | null;
   taskId: string | null;
   taskName: string | null;
   sender: WaitingSender;
@@ -115,23 +117,27 @@ const REFUSAL_INVALID = "invalid";
 const INVALID_PREFIX = "Not saved: ";
 
 const KIND_TEMP_OBJECTIVE = "temp_objective";
+const KIND_ANSWER = "answer";
 
 /** One row per kind the desktop knows; a later change adds its row here. */
-const KIND_LABELS: ReadonlyMap<string, (entry: WaitingEntry) => string> =
-  new Map<string, (entry: WaitingEntry) => string>([
-    ["directive", () => "directive"],
-    [
-      "task_directive",
-      (entry) => `task directive ${waitingVisibleText(entry.taskId ?? "")}`,
-    ],
-    [
-      "report",
-      (entry) => `report (${waitingVisibleText(entry.reportKind ?? "")})`,
-    ],
-    [KIND_TEMP_OBJECTIVE, () => "temp objective"],
-    ["end_notice", () => "end notice"],
-    ["scheduled_directive", () => "scheduled directive"],
-  ]);
+const KIND_LABELS: ReadonlyMap<
+  string,
+  (entry: WaitingEntry, now: number) => string
+> = new Map<string, (entry: WaitingEntry, now: number) => string>([
+  ["directive", () => "directive"],
+  [
+    "task_directive",
+    (entry) => `task directive ${waitingVisibleText(entry.taskId ?? "")}`,
+  ],
+  [
+    "report",
+    (entry) => `report (${waitingVisibleText(entry.reportKind ?? "")})`,
+  ],
+  [KIND_TEMP_OBJECTIVE, () => "temp objective"],
+  ["end_notice", () => "end notice"],
+  ["scheduled_directive", () => "scheduled directive"],
+  [KIND_ANSWER, answerLabel],
+]);
 
 /** One row per sender kind: how the sender reads. */
 const SENDER_TEXTS: ReadonlyMap<string, (sender: WaitingSender) => string> =
@@ -150,9 +156,42 @@ export function waitingVisibleText(text: string): string {
   return visibleText(text).replaceAll("\n", LINE_FEED_SIGN);
 }
 
-export function kindLabel(entry: WaitingEntry): string {
+function twoDigits(value: number): string {
+  return String(value).padStart(TWO_DIGITS, "0");
+}
+
+/**
+ * "HH:MM" of a moment in the local time, with " on YYYY-MM-DD" when it is not
+ * on the day of `now`.
+ */
+export function quotedTimeText(unixMs: number, now: number): string {
+  const moment = new Date(unixMs);
+  const today = new Date(now);
+  const isToday =
+    moment.getFullYear() === today.getFullYear() &&
+    moment.getMonth() === today.getMonth() &&
+    moment.getDate() === today.getDate();
+  if (isToday) return clockText(unixMs);
+  const day = `${moment.getFullYear()}-${twoDigits(moment.getMonth() + 1)}-${twoDigits(moment.getDate())}`;
+  return `${clockText(unixMs)} on ${day}`;
+}
+
+/** The answer's label names the report it quotes, when it quotes one. */
+function answerLabel(entry: WaitingEntry, now: number): string {
+  if (entry.reportKind === null || entry.quotedAt === null) return "answer";
+  const kind = waitingVisibleText(entry.reportKind);
+  return `answer to the ${kind} report of ${quotedTimeText(entry.quotedAt, now)}`;
+}
+
+/** `now` only matters for the answer, whose time carries the day when it is not today. */
+export function kindLabel(
+  entry: WaitingEntry,
+  now: number = Date.now(),
+): string {
   const label = KIND_LABELS.get(entry.kind);
-  return label === undefined ? waitingVisibleText(entry.kind) : label(entry);
+  return label === undefined
+    ? waitingVisibleText(entry.kind)
+    : label(entry, now);
 }
 
 export function senderText(sender: WaitingSender): string {
@@ -218,8 +257,7 @@ export function withdrawConfirmation(entry: WaitingEntry): {
 /** "HH:MM" in the local time. */
 export function clockText(unixMs: number): string {
   const moment = new Date(unixMs);
-  const pad = (value: number) => String(value).padStart(TWO_DIGITS, "0");
-  return `${pad(moment.getHours())}:${pad(moment.getMinutes())}`;
+  return `${twoDigits(moment.getHours())}:${twoDigits(moment.getMinutes())}`;
 }
 
 /** Everything a line shows, ready to render; `now` moves the age. */
@@ -238,7 +276,7 @@ export interface WaitingLine {
 }
 
 export function describeEntry(entry: WaitingEntry, now: number): WaitingLine {
-  const label = kindLabel(entry);
+  const label = kindLabel(entry, now);
   const sender = senderText(entry.sender);
   const age = taskAge(entry.acceptedAt, now);
   const reason = waitReasonText(entry.reason);
@@ -433,6 +471,7 @@ function readEntry(value: unknown): WaitingEntry {
     place: readNumber(record, "place"),
     kind,
     reportKind: readNullableString(record, "report_kind"),
+    quotedAt: typeof record.quoted_at === "number" ? record.quoted_at : null,
     taskId: readNullableString(record, "task_id"),
     taskName: readNullableString(record, "task_name"),
     sender: {

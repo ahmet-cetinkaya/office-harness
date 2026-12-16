@@ -47,6 +47,9 @@
       office.projects,
     ),
   );
+
+  const isOffered = (agentId: string) =>
+    rows.find((row) => row.agentId === agentId)?.answer.isOffered ?? false;
 </script>
 
 <NeedsYouSection
@@ -58,4 +61,8 @@
   {character}
   {shortWait}
   ondismiss={store.needsYou.dismiss}
+  onanswer={(agentId, text, shown) =>
+    store.needsYou.answer(agentId, text, shown, isOffered)}
+  draftOf={store.needsYou.draftOf}
+  ondraft={store.needsYou.setDraft}
 />

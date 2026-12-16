@@ -116,6 +116,26 @@ describe("kept entries records (0063)", () => {
   });
 });
 
+describe("answer entries (0055)", () => {
+  test("the answer reads as text with a Detail line that stays visible", () => {
+    expect(actionText("answer")).toBe("Answered from Needs you");
+    expect(
+      detailText({
+        ...entry(1),
+        action: "answer",
+        detail: "answer accepted at place 1: use B\u202E",
+      }),
+    ).toBe("Detail: answer accepted at place 1: use B\\u{202e}");
+    expect(
+      detailText({
+        ...entry(1),
+        action: "answer",
+        detail: "answer refused: the answer is blank",
+      }),
+    ).toBe("Detail: answer refused: the answer is blank");
+  });
+});
+
 describe("sweep entries", () => {
   const LEFTOVER_DETAIL =
     "identity 12: ended by force: pid 4242, session s1, node server.js";

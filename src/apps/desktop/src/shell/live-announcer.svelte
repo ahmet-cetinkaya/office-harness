@@ -14,6 +14,11 @@
   } from "../modules/notification";
   import type { PanelStore } from "../modules/panel";
   import {
+    answerChangeTexts,
+    answersOf,
+    type KnownAnswers,
+  } from "./answer-announcements";
+  import {
     statusChangeTexts,
     statusesOf,
     type KnownStatuses,
@@ -72,6 +77,16 @@
     const { agents, stoppingAgentIds } = store.office.snapshot;
     const texts = statusChangeTexts(knownStatuses, agents, stoppingAgentIds);
     knownStatuses = statusesOf(agents);
+    void speakEach(texts);
+  });
+  // The same for the answer state of an item: each change is said once,
+  // without a move of the focus (0055 D12).
+  let knownAnswers: KnownAnswers = new Map();
+  $effect(() => {
+    const { items } = needsYouSnapshot;
+    const { agents } = store.office.snapshot;
+    const texts = answerChangeTexts(knownAnswers, items, agents);
+    knownAnswers = answersOf(items);
     void speakEach(texts);
   });
   $effect(() => {

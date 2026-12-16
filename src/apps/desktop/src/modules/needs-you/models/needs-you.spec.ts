@@ -2,12 +2,17 @@
 
 import { describe, expect, test } from "bun:test";
 import {
+  ANSWER_RULE_HINT,
+  answerHint,
   countAnnouncement,
   eventText,
   groupRows,
+  hasControlCharacter,
+  NO_ANSWER,
   readItems,
   rowOf,
   waitText,
+  type ItemAnswer,
   type NeedsYouItem,
 } from "./needs-you";
 
@@ -124,7 +129,12 @@ describe("wait time", () => {
 });
 
 describe("reports", () => {
-  const report = { kind: "done", text: "All tests pass", at: 2_000 };
+  const report = {
+    id: "r1",
+    kind: "done",
+    text: "All tests pass",
+    at: 2_000,
+  };
   const base = { agent_id: "a", kind: "report", first_event_at: 1 };
 
   test("an item reads its report, and an item without one reads null", () => {
@@ -241,5 +251,273 @@ describe("groups", () => {
     expect(groups).toHaveLength(1);
     expect(groups[0].rows.map((each) => each.agentId)).toEqual(["a", "b"]);
     expect(groupRows([])).toEqual([]);
+  });
+});
+
+describe("answer fields", () => {
+  const wireAnswer = {
+    offered: true,
+    state: "waits",
+    reason: "the reason",
+    undelivered_text: "use B",
+    place: 2,
+    wait_reason: { code: "behind", count: 1 },
+    waits_for_wake: true,
+    wake_result: "checking",
+    quoted: { kind: "question", at: 5_000 },
+  };
+  const wireItem = {
+    agent_id: "a",
+    kind: "report",
+    first_event_at: 1,
+    event_id: "e7",
+    report: { id: "r3", kind: "question", text: "A or B?", at: 5_000 },
+    answer: wireAnswer,
+  };
+
+  test("the model reads every field of the answer, the ids, and the wake", () => {
+    const [read] = readItems({ items: [wireItem] });
+
+    expect(read.event_id).toBe("e7");
+    expect(read.report?.id).toBe("r3");
+    expect(read.answer).toEqual({
+      offered: true,
+      state: "waits",
+      reason: "the reason",
+      undelivered_text: "use B",
+      place: 2,
+      wait_reason: { code: "behind", status: null, count: 1 },
+      waits_for_wake: true,
+      wake_result: "checking",
+      quoted: { kind: "question", at: 5_000 },
+    });
+  });
+
+  test("an item without an answer, or with a bad one, offers nothing", () => {
+    const bare = { agent_id: "a", kind: "report", first_event_at: 1 };
+    const [none, bad, unknownState] = readItems({
+      items: [
+        bare,
+        { ...bare, answer: "x" },
+        { ...bare, answer: { offered: true, state: "later" } },
+      ],
+    });
+
+    expect(none.answer).toEqual(NO_ANSWER);
+    expect(bad.answer).toEqual(NO_ANSWER);
+    expect(unknownState.answer?.state).toBe("none");
+    expect(none.event_id).toBe("");
+  });
+});
+
+describe("answer rows", () => {
+  const report = { id: "r1", kind: "question", text: "A or B?", at: 5_000 };
+
+  function answered(answer: Partial<ItemAnswer>, status = "working") {
+    const base = item({
+      kind: "report",
+      report,
+      event_id: "e1",
+      answer: { ...NO_ANSWER, offered: true, ...answer },
+    });
+    return rowOf(base, "Ada", null, 6_000, status);
+  }
+
+  test("the offer needs both the server's offer and an answerable status", () => {
+    expect(answered({}).answer.isOffered).toBe(true);
+    expect(answered({ offered: false }).answer.isOffered).toBe(false);
+    for (const status of ["interrupted", "stopped", "exited", "failed", ""]) {
+      expect(answered({}, status).answer.isOffered).toBe(false);
+    }
+    expect(answered({}, "asleep").answer.isOffered).toBe(true);
+  });
+
+  test("a hand-built item without an answer offers none and shows no state", () => {
+    const row = rowOf(item(), "Ada", null, 1_000, "working");
+
+    expect(row.answer.isOffered).toBe(false);
+    expect(row.answer.stateText).toBeNull();
+  });
+
+  test("the shown item state carries the report and the latest event", () => {
+    expect(answered({}).answer.shown).toEqual({
+      reportId: "r1",
+      eventId: "e1",
+    });
+    const withoutReport = rowOf(item({ event_id: "e2" }), "Ada", null, 0);
+    expect(withoutReport.answer.shown).toEqual({
+      reportId: null,
+      eventId: "e2",
+    });
+  });
+
+  describe("the wait reason of a waiting answer", () => {
+    const reasons: [ItemAnswer["wait_reason"], string][] = [
+      [
+        { code: "working_on_turn", status: null, count: null },
+        "the agent works on a turn",
+      ],
+      [
+        { code: "person_typed", status: null, count: null },
+        "a person typed in the last 30 seconds",
+      ],
+      [{ code: "behind", status: null, count: 2 }, "waits behind 2 entries"],
+      [{ code: "behind", status: null, count: 1 }, "waits behind 1 entry"],
+      [
+        { code: "not_running", status: "asleep", count: null },
+        "the agent does not run: asleep",
+      ],
+      [{ code: "ready", status: null, count: null }, "ready to be typed"],
+      [{ code: "later_code", status: null, count: null }, "waits: later_code"],
+    ];
+    for (const [waitReason, text] of reasons) {
+      test(`${waitReason?.code} reads "${text}" with the place`, () => {
+        const row = answered({
+          state: "waits",
+          place: 3,
+          wait_reason: waitReason,
+        });
+        expect(row.answer.stateText).toBe(`Answer waits, place 3: ${text}`);
+      });
+    }
+
+    test("the wake wins over the reason of the waiting list", () => {
+      const row = answered({
+        state: "waits",
+        place: 1,
+        waits_for_wake: true,
+        wait_reason: { code: "not_running", status: "asleep", count: null },
+      });
+      expect(row.answer.stateText).toBe(
+        "Answer waits, place 1: waits for the wake",
+      );
+    });
+  });
+
+  test("the state is part of the row's accessible name", () => {
+    const row = answered({ state: "waits", place: 1, waits_for_wake: true });
+    expect(row.label).toBe(
+      "Ada, sent a report, waiting 5 s, Answer waits, place 1: waits for the wake",
+    );
+  });
+
+  test("the wake result shows as text only while the answer waits", () => {
+    expect(
+      answered({ state: "waits", wake_result: "checking" }).answer.wakeText,
+    ).toBe("Wake: checking");
+    expect(
+      answered({ state: "waits", wake_result: "new_session" }).answer.wakeText,
+    ).toBe("Wake: new session");
+    expect(
+      answered({ state: "waits", wake_result: "held" }).answer.wakeText,
+    ).toBe("Wake: on hold");
+    expect(
+      answered({ state: "waits", wake_result: "later" }).answer.wakeText,
+    ).toBe("Wake: later");
+    expect(answered({ state: "waits" }).answer.wakeText).toBeNull();
+    expect(
+      answered({ state: "not_delivered", wake_result: "continued" }).answer
+        .wakeText,
+    ).toBeNull();
+  });
+
+  test("a newer report than the quoted one is named, an equal one is not", () => {
+    const quoted = { kind: "blocked", at: 1_000 };
+    const newer = answered({ state: "waits", quoted });
+    expect(newer.answer.quoteNote).toMatch(
+      /^This answer quotes the blocked report of \d\d:\d\d/,
+    );
+    const same = answered({
+      state: "waits",
+      quoted: { kind: "question", at: 5_000 },
+    });
+    expect(same.answer.quoteNote).toBeNull();
+  });
+
+  test("typed but not sent asks the person to open the terminal", () => {
+    expect(answered({ state: "typed_not_sent" }).answer.stateText).toBe(
+      "Answer typed but not sent: open the terminal to send or clear it",
+    );
+  });
+
+  test("not delivered shows the reason and the text in visible form", () => {
+    const row = answered({
+      state: "not_delivered",
+      reason: "cut off, it may have reached the agent",
+      undelivered_text: "use B\u202E",
+    });
+
+    expect(row.answer.stateText).toBe(
+      "Answer not delivered: cut off, it may have reached the agent",
+    );
+    expect(row.answer.undeliveredText).toBe("use B\\u202E");
+  });
+
+  test("a loss at the start shows no text, because the office has none", () => {
+    const row = answered({
+      state: "not_delivered",
+      reason: "lost at the start",
+      undelivered_text: null,
+    });
+
+    expect(row.answer.stateText).toBe(
+      "Answer not delivered: lost at the start",
+    );
+    expect(row.answer.undeliveredText).toBeNull();
+  });
+
+  test("the field's description names the quoted report's kind, time, and quote", () => {
+    expect(answered({}).answer.fieldDescription).toMatch(
+      /^Answers the question report of \d\d:\d\d: A or B\?$/,
+    );
+    expect(
+      rowOf(item({ kind: "waiting_for_input" }), "Ada", null, 0).answer
+        .fieldDescription,
+    ).toBe("This answer quotes no report");
+  });
+});
+
+describe("answer hint", () => {
+  const idle = { draft: "", isSending: false, refusal: null, isAsleep: false };
+
+  test("an empty field names the rule", () => {
+    expect(answerHint(idle)).toEqual({ lead: null, text: ANSWER_RULE_HINT });
+    expect(ANSWER_RULE_HINT).toBe("1 to 8,192 characters on one line");
+  });
+
+  test("an asleep agent is told that sending wakes it, once there is text", () => {
+    expect(answerHint({ ...idle, draft: "x", isAsleep: true })).toEqual({
+      lead: null,
+      text: "Sending wakes the agent",
+    });
+    expect(answerHint({ ...idle, isAsleep: true }).text).toBe(ANSWER_RULE_HINT);
+  });
+
+  test("the check shows while the answer is sent, before anything else", () => {
+    expect(
+      answerHint({ ...idle, draft: "x", isSending: true, refusal: "no" }),
+    ).toEqual({ lead: null, text: "Checking the answer" });
+  });
+
+  test("a refusal shows its reason as a failure", () => {
+    expect(
+      answerHint({ ...idle, draft: "x", refusal: "the item changed" }),
+    ).toEqual({ lead: "Not sent:", text: "the item changed" });
+  });
+
+  test("a pasted line break names the rule at once", () => {
+    const hint = answerHint({ ...idle, draft: "a\nb" });
+
+    expect(hint.lead).not.toBeNull();
+    expect(hint.text).toBe(
+      "the answer holds a line break or another control character",
+    );
+  });
+
+  test("the rule counts C0, DEL, and C1 characters, and nothing else", () => {
+    for (const text of ["a\nb", "a\rb", "a\tb", "a\u007fb", "a\u0085b"]) {
+      expect(hasControlCharacter(text)).toBe(true);
+    }
+    expect(hasControlCharacter("plain text, ünï")).toBe(false);
   });
 });
