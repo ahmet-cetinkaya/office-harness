@@ -17,12 +17,19 @@ Archived change specs merged here:
 - A bare id inside a requirement text, such as `FR-001`, names a requirement of the same change as that entry.
 - Requirements removed by a later change: none.
 
+Modified requirements:
+
+| Requirement | Modified by | Final text is under       |
+| ----------- | ----------- | ------------------------- |
+| 0010/FR-001 | 0047        | Change 0010, Requirements |
+
 Changes of other capabilities that this file names:
 
 - 0002: [Agent hierarchy and directives](../agent-hierarchy/SPEC.md)
 - 0009: [Agent and team templates](../agent-templates/SPEC.md)
 - 0001: [Server and terminal](../server-and-terminal/SPEC.md)
 - 0020: [Temporary agents](../temporary-agents/SPEC.md)
+- 0047: [New agent form](../agent-form/SPEC.md)
 
 ## Change 0010: Opt-in own worktree per agent
 
@@ -43,7 +50,7 @@ The person runs several agents on one git repository. Without this change they s
 
 ### Requirements
 
-- **0010/FR-001** (US1): WHERE the working folder of a new agent is inside a git repository, THE SYSTEM SHALL offer an "own worktree" choice, off by default, that shows the base and the branch name it will create.
+- **0010/FR-001** (US1): WHERE the working folder of a new agent is inside a git repository, or, in the new agent form, the working folder is empty and the folder of the chosen project is inside a git repository, THE SYSTEM SHALL offer a "Git worktree isolation" choice, off by default, that shows the base and the branch name it will create. (modified by 0047: the label was "own worktree", and the choice also shows for the folder of the chosen project; 0047/FR-011 and 0047/FR-012 give its place in the form and the outside-repository note, in [New agent form](../agent-form/SPEC.md))
 - **0010/FR-002** (US1): WHEN the user creates an agent with own worktree on, THE SYSTEM SHALL create a new branch from the base and a worktree of that branch in a folder that office-harness owns outside the repository, and SHALL use that worktree, at the same subfolder as the chosen folder, as the agent's working folder.
 - **0010/FR-003** (US1): THE SYSTEM SHALL show the branch, the base, and the worktree folder in the details of each agent that has an own worktree.
 - **0010/FR-004** (US1): IF the office cannot create the branch or the worktree, THEN THE SYSTEM SHALL create no agent, leave no branch or folder behind, and say why.

@@ -1,7 +1,7 @@
 ---
-status: approved
+status: shipped
 shape: small
-capability: agent-panel
+capability: agent-form
 supersedes: 0047/FR-001
 approved_by: ahmet-cetinkaya (decided on his behalf on 2026-12-13; he may overturn it)
 approved_at: 2026-12-13
