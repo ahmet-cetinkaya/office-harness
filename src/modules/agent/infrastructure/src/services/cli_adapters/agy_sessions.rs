@@ -7,6 +7,7 @@
 //! only listed and read (FR-021): the index is opened read only.
 
 use std::path::{Path, PathBuf};
+use std::sync::Once;
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
@@ -87,9 +88,26 @@ impl SessionLayout for AgyLayout {
                     })
                 })
             }
-            Ok(None) | Err(_) => SessionFile::Incomplete,
+            Ok(None) => SessionFile::Incomplete,
+            Err(error) => {
+                report_unreadable_index_once(&error);
+                SessionFile::Incomplete
+            }
         }
     }
+}
+
+/// An index that cannot be read, such as a write-ahead-log index whose `-shm`
+/// file cannot be opened read only, ends every read as no id. That stays the
+/// result (it is safe), but the cause is printed once for the process, so the
+/// missing id can be diagnosed without a line for each poll.
+#[allow(
+    clippy::print_stderr,
+    reason = "the server has no logging crate; its errors go to the error stream"
+)]
+fn report_unreadable_index_once(error: &rusqlite::Error) {
+    static REPORTED: Once = Once::new();
+    REPORTED.call_once(|| eprintln!("agy: the conversation index cannot be read: {error}"));
 }
 
 /// The `workspace_uris` of the conversation's row, or `None` before the CLI
