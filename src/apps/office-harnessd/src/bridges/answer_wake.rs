@@ -23,12 +23,8 @@ use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
 use super::needs_you_bridge::NeedsYouBridge;
-use super::{Claim, SleepingAgents, WakeCause};
+use super::{Claim, GOING_TO_SLEEP_POLL, SleepingAgents, WakeCause};
 use crate::server::{EventHub, ResumeContext, WakeRefusal, WakeResult, wake_stage_of};
-
-/// How often an agent that is going to sleep is looked at, as the delivery
-/// loop looks at its queue.
-const GOING_TO_SLEEP_POLL: Duration = Duration::from_millis(250);
 
 /// The reason of the withdrawal when the wake gave the agent a new session.
 const NEW_SESSION: &str = "the agent started a new session";

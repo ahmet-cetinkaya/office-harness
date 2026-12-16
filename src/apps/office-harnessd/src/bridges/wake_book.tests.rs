@@ -408,7 +408,7 @@ async fn a_person_entry_makes_the_wake_the_persons() {
     let fixture = Fixture::new();
     let ticket = fixture.start(directive()).await;
 
-    SettleMark::new(&ticket, SettleKind::BeginSettle).person_entry();
+    let _joined = SettleMark::new(&ticket, SettleKind::BeginSettle).person_entry();
 
     assert!(fixture.book.person_joined(&ticket));
     assert!(!fixture.book.begin_settle(&ticket));

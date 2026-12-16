@@ -359,6 +359,39 @@ fn a_sweep_leaves_an_entry_whose_row_the_store_cannot_remove_and_does_not_count_
 }
 
 #[test]
+fn a_settle_leaves_an_entry_whose_row_the_store_cannot_remove_and_the_next_settle_withdraws_it_once()
+ {
+    let family = family();
+    let (harness, _wakes) = sleeping_family_harness(&family);
+    send_from(&harness, family.lead, family.member, "from the lead");
+    harness.kept_store.fail_on("remove");
+    let mut marks = RecordingMarks::allowing();
+
+    let took = harness.handler.settle_wake(
+        family.member,
+        WAKE_REASON,
+        SettleScope::HeldWake,
+        &mut marks,
+    );
+
+    assert!(took);
+    assert_eq!(harness.handler.waiting_count(family.member), 1);
+    assert!(withdrawals(&harness).is_empty());
+
+    harness.kept_store.stop_failing("remove");
+    for _ in 0..2 {
+        let _ = harness.handler.settle_wake(
+            family.member,
+            WAKE_REASON,
+            SettleScope::HeldWake,
+            &mut marks,
+        );
+    }
+    assert_eq!(withdrawals(&harness).len(), 1);
+    assert_eq!(harness.handler.waiting_count(family.member), 0);
+}
+
+#[test]
 fn settling_records_each_entry_once_in_the_records_its_kind_names() {
     let family = family();
     let (harness, outcomes) = with_outcomes(harness_for(

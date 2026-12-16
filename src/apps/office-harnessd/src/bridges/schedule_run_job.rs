@@ -21,14 +21,12 @@ use schedule_domain::{LastTemp, Schedule, Target};
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
-use super::{Claim, ScheduleBridge, WakeCause, lasting_agent, take_recorded_events};
+use super::{
+    Claim, GOING_TO_SLEEP_LIMIT, GOING_TO_SLEEP_POLL, ScheduleBridge, WakeCause, lasting_agent,
+    take_recorded_events,
+};
 use crate::server::WakeResult;
 
-/// How often a run that waits for its target to fall asleep looks again.
-const GOING_TO_SLEEP_POLL: Duration = Duration::from_millis(250);
-/// The longest a run waits for a target that is going to sleep, as long as a
-/// directive may wait in a queue (0012/FR-005).
-const GOING_TO_SLEEP_LIMIT: Duration = Duration::from_secs(600);
 const STILL_GOING_TO_SLEEP: &str = "still going to sleep";
 const WAKE_DID_NOT_END: &str = "the wake did not end in time";
 const NOT_SHOWN_AT_INPUT_LINE: &str = "the text did not show at the input line";

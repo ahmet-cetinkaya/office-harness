@@ -17,6 +17,7 @@ use crate::common::session_launcher::{LaunchKind, SessionLauncher, StartOutcome}
 
 const NO_EARLIER_SESSION: &str = "the agent has no earlier session";
 const NOT_CONTINUED_SEPARATOR: &str = "; not continued: ";
+const DETAIL_SEPARATOR: &str = "; ";
 const NEW_SESSION_PREFIX: &str = "new session: ";
 const MILLIS_PER_SECOND: i64 = 1000;
 
@@ -90,7 +91,7 @@ impl ResumeAgentHandler {
                 "the agent is no longer interrupted".to_owned(),
             ));
         }
-        self.continue_or_start_new(&agent, Flow::Resume)
+        self.continue_or_start_new(&agent, Flow::Resume, None)
     }
 
     /// Wakes an asleep agent (`agent.wake`, spec 0018): the same continue or
@@ -100,6 +101,19 @@ impl ResumeAgentHandler {
     /// `NotFound` for an unknown agent, `Archived` for an archived one, `Conflict` when the agent is no longer
     /// asleep, and the errors of a start.
     pub fn wake(&self, agent_id: AgentId) -> Result<ResumeOutcome, ApplicationError> {
+        self.wake_with_detail(agent_id, None)
+    }
+
+    /// Wakes an asleep agent as `wake` does, and keeps `detail` in the one
+    /// record entry of the wake, before the new-session note when there is one.
+    ///
+    /// # Errors
+    /// The errors of `wake`.
+    pub fn wake_with_detail(
+        &self,
+        agent_id: AgentId,
+        detail: Option<&str>,
+    ) -> Result<ResumeOutcome, ApplicationError> {
         let agent = require_agent(&*self.agents, agent_id)?;
         refuse_archived(&agent)?;
         if agent.status != AgentStatus::Asleep {
@@ -107,7 +121,7 @@ impl ResumeAgentHandler {
                 "the agent is no longer asleep".to_owned(),
             ));
         }
-        self.continue_or_start_new(&agent, Flow::Wake)
+        self.continue_or_start_new(&agent, Flow::Wake, detail)
     }
 
     /// Continues the last session of an asleep agent, or refuses (0059/FR-001).
@@ -190,6 +204,7 @@ impl ResumeAgentHandler {
         &self,
         agent: &Agent,
         flow: Flow,
+        detail: Option<&str>,
     ) -> Result<ResumeOutcome, ApplicationError> {
         match self.last_continuation(agent, false)? {
             Ok((from, cli_session_id)) => {
@@ -197,14 +212,15 @@ impl ResumeAgentHandler {
                     from: &from,
                     cli_session_id: &cli_session_id,
                 };
-                let start = self.launch_and_record(agent.id, &kind, flow.action_of(true), None)?;
+                let start =
+                    self.launch_and_record(agent.id, &kind, flow.action_of(true), detail)?;
                 Ok(ResumeOutcome {
                     start,
                     continued: true,
                     reason: None,
                 })
             }
-            Err(reason) => self.start_new_session(agent.id, reason, flow),
+            Err(reason) => self.start_new_session(agent.id, reason, flow, detail),
         }
     }
 
@@ -233,7 +249,7 @@ impl ResumeAgentHandler {
                 "the agent changed after the refused session".to_owned(),
             ));
         };
-        self.start_new_session(agent_id, reason, Flow::Resume)
+        self.start_new_session(agent_id, reason, Flow::Resume, None)
     }
 
     /// A new session in place of a continue, with the reason in the record.
@@ -242,8 +258,12 @@ impl ResumeAgentHandler {
         agent_id: AgentId,
         reason: String,
         flow: Flow,
+        lead: Option<&str>,
     ) -> Result<ResumeOutcome, ApplicationError> {
-        let detail = format!("{NEW_SESSION_PREFIX}{reason}");
+        let note = format!("{NEW_SESSION_PREFIX}{reason}");
+        let detail = lead.map_or(note.clone(), |lead| {
+            format!("{lead}{DETAIL_SEPARATOR}{note}")
+        });
         let start = self.launch_and_record(
             agent_id,
             &LaunchKind::NewTask,

@@ -535,7 +535,7 @@ impl AgentHandlers {
         let outcome = if body.continue_only {
             waker.wake_continue_only(agent_id, body.detail.as_deref().unwrap_or_default())?
         } else {
-            waker.wake(agent_id)?
+            waker.wake_with_detail(agent_id, body.detail.as_deref())?
         };
         Ok(resumed_session(outcome))
     }

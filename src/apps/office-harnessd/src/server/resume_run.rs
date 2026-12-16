@@ -500,6 +500,23 @@ impl ResumeContext {
         wake_directive_on(self, agent_id, ticket, actor, detail, continue_only).await
     }
 
+    /// The end of a wake on directive whose continue was refused. When the
+    /// settle step took the entries, or nobody joined the wake, it ends with
+    /// `not_continued`. Otherwise the person joined, and the wake goes on as a
+    /// normal wake by the office on this task (0059/OD-16, F13).
+    ///
+    /// # Errors
+    /// The refusal of the normal start, with the ticket.
+    pub async fn wake_after_refused_continue(
+        &self,
+        agent_id: AgentId,
+        ticket: WakeTicket,
+        reason: String,
+        settled: bool,
+    ) -> Result<ResumeResult, RefusedWake> {
+        wake_after_refused_continue_on(self, agent_id, ticket, reason, settled).await
+    }
+
     /// The end of a wake whose first start was refused, for a holder that has
     /// no end of its own (0059/D4). Gives what the caller shows.
     pub async fn end_refused_wake(&self, refused: RefusedWake) -> WakeRefusal {
@@ -762,6 +779,39 @@ async fn wake_directive_on<S: WatchSteps>(
         ..
     } = start;
     Ok(watch_to_end(steps, flow, agent_id, statuses, started, Some(ticket)).await)
+}
+
+async fn wake_after_refused_continue_on<S: WatchSteps>(
+    steps: &S,
+    agent_id: AgentId,
+    ticket: WakeTicket,
+    reason: String,
+    settled: bool,
+) -> Result<ResumeResult, RefusedWake> {
+    // A settle step that failed says false as well: only the book knows that
+    // the person joined, and a wake nobody joined starts no new session.
+    if settled || !steps.book().person_joined(&ticket) {
+        let result = ResumeResult::NotContinued { reason };
+        steps.publish(Flow::DirectiveWake, agent_id, &result);
+        ticket.finish(Some(result.clone()));
+        return Ok(result);
+    }
+    let start = begin_wake(
+        steps,
+        Flow::Wake,
+        agent_id,
+        Actor::Office,
+        Map::new(),
+        ticket,
+    )
+    .await?;
+    let WakeStart {
+        started,
+        statuses,
+        ticket,
+        ..
+    } = start;
+    Ok(watch_to_end(steps, Flow::Wake, agent_id, statuses, started, Some(ticket)).await)
 }
 
 /// Sends the first request of a wake, with the ticket of the wake kept for its

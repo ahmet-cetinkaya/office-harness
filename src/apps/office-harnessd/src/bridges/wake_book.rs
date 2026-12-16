@@ -249,9 +249,13 @@ impl WakeBook {
         true
     }
 
-    /// A person entry was found: the wake becomes the person's.
-    pub fn mark_person_joined(&self, ticket: impl Into<TicketKey>) {
-        self.change(ticket.into(), |entry| entry.person_joined = true);
+    /// A person entry was found: the wake becomes the person's. True when this
+    /// call made it so, which is when the join is recorded.
+    pub fn mark_person_joined(&self, ticket: impl Into<TicketKey>) -> bool {
+        self.change(ticket.into(), |entry| {
+            !std::mem::replace(&mut entry.person_joined, true)
+        })
+        .unwrap_or(false)
     }
 
     #[must_use]
@@ -416,6 +420,7 @@ pub enum SettleKind {
 pub struct SettleMark {
     book: WakeBook,
     key: TicketKey,
+    cause: WakeCause,
     kind: SettleKind,
 }
 
@@ -425,8 +430,15 @@ impl SettleMark {
         Self {
             book: ticket.book.clone(),
             key: ticket.key,
+            cause: ticket.cause.clone(),
             kind,
         }
+    }
+
+    /// Why the wake runs, for the record of a person's join.
+    #[must_use]
+    pub const fn cause(&self) -> &WakeCause {
+        &self.cause
     }
 
     /// Marks the wake settling; false means the step removes nothing.
@@ -438,9 +450,11 @@ impl SettleMark {
         }
     }
 
-    /// A person entry waits: the wake becomes the person's.
-    pub fn person_entry(&self) {
-        self.book.mark_person_joined(self.key);
+    /// A person entry waits: the wake becomes the person's. True when this
+    /// call made it so.
+    #[must_use]
+    pub fn person_entry(&self) -> bool {
+        self.book.mark_person_joined(self.key)
     }
 }
 
@@ -455,22 +469,6 @@ pub trait WakeSettler: Send + Sync {
         scope: SettleScope,
         mark: &SettleMark,
     ) -> bool;
-}
-
-/// Marks the wake and takes no entry: the entries of a wake leave by their own
-/// paths until the runner of the wake on directive withdraws them.
-pub struct MarkOnlySettler;
-
-impl WakeSettler for MarkOnlySettler {
-    fn settle(
-        &self,
-        _agent_id: AgentId,
-        _reason: &str,
-        _scope: SettleScope,
-        mark: &SettleMark,
-    ) -> bool {
-        mark.settle()
-    }
 }
 
 #[cfg(test)]

@@ -791,7 +791,7 @@ async fn office_with_fast_idle_sleep() -> Office {
 const AWAKE_WATCH: std::time::Duration = std::time::Duration::from_millis(1_500);
 
 #[tokio::test]
-async fn a_directive_to_an_asleep_member_is_refused_as_asleep_and_recorded() {
+async fn a_directive_to_an_asleep_member_that_cannot_continue_is_refused_and_recorded() {
     let office = office_with_fast_idle_sleep().await;
     let (lead, member, token, server_file) =
         office_with_member_cli(&office, Some(Role::Lead), "echo ready; sleep 30").await;
@@ -805,9 +805,9 @@ async fn a_directive_to_an_asleep_member_is_refused_as_asleep_and_recorded() {
     let answer = answer_of(&send_directive(&token, &server_file, &request).await);
 
     let message = answer["error"]["message"].as_str().expect("message");
-    assert!(message.contains("it is asleep"), "{answer}");
+    assert!(message.contains("cannot be continued"), "{answer}");
     for agent in [&lead, &member] {
-        failure_containing(&mut client, agent, "it is asleep").await;
+        failure_containing(&mut client, agent, "cannot be continued").await;
     }
     office.serving.stop().await;
 }

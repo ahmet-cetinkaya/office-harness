@@ -88,6 +88,7 @@ D1 re-reads each row against the merged code before T1; a row that no longer hol
 | F10 | 0055's start step 6a withdraws an answer of an asleep agent (`ASLEEP_AT_START_REASON` in `kept_answers.rs`). It stays: the edge row "a server end before the wake" covers directives and reports, and T7 tests those. `awaiting_wake` is also built in `answer_restart.rs`, `idle_sleep.rs`, `waiting_list.rs`, and `kept_entry_repository.rs`; T5 removes the field there too. | D9, T5, T7 |
 | F11 | `GOING_TO_SLEEP_POLL` exists twice (`answer_wake.rs`, `schedule_run_job.rs`); D7's shared constant replaces both. | D7, T4, T5 |
 | F12 | 0012/PB-1 and 0012/FR-005 live in `specs/directive-delivery/SPEC.md` (0012 moved out of agent-hierarchy). T10 edits that file and the 0055 text about `awaiting_wake` in `specs/needs-you-queue/SPEC.md`, `specs/idle-sleep/SPEC.md`, and `docs/ARCHITECTURE.md`. | T10 |
+| F13 | `ResumeAgentHandler::fall_back` needs a status `exited` or `failed` and a refused session id, so it cannot run for an asleep agent whose continue was refused (D7 step 5, OD-16). The fallback there is a normal office wake: `agent.wake` without `continue_only`, with the office as actor (recorded as kind `wake`, with the sender's detail kept), under the same ticket, followed by the `Flow::Wake` watch. It runs only when the person joined or a person entry waits; a settle that cannot answer (a panic, a missing handler) falls back to `!person_joined`, never to a new session for a wake nobody joined. | D7, OD-16, T4 |
 
 ## Decisions
 

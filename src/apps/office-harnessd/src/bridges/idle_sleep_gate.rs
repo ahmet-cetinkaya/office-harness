@@ -29,6 +29,14 @@ const TEXT_WAITS: &str = "text waits at its input line";
 const CHILD_RUNS: &str = "one of its children runs";
 const PERMISSION_ASK_OPEN: &str = "it asks for permission";
 
+/// How often a wake that waits for an agent to fall asleep looks at it, as the
+/// delivery loop looks at its queue.
+pub const GOING_TO_SLEEP_POLL: Duration = Duration::from_millis(250);
+
+/// The longest a wake or a schedule run waits for an agent that is going to
+/// sleep, as long as a directive may wait in a queue (0012/FR-005).
+pub const GOING_TO_SLEEP_LIMIT: Duration = Duration::from_secs(600);
+
 /// The agents that are going to sleep: from the office's last check until
 /// their CLI has ended (0018 Terms). Directives and reports to them are
 /// refused as asleep (FR-005). Clones share one set.

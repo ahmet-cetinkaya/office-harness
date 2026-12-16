@@ -101,6 +101,29 @@ fn a_reason_of_the_gate_conflicts_without_a_record_or_a_stop() {
 }
 
 #[test]
+fn an_entry_accepted_after_the_first_check_gives_up_the_sleep_and_ends_the_gate_scope() {
+    let office = Office::new();
+    let (agent, _) = waiting_agent(&office);
+    let entries_before = office.recorder.entries().len();
+    let reason = "a directive, a report, or an answer waits in its queue";
+    office.sleep_gate.block_after_begin_with(reason);
+
+    let error = office
+        .sleep_agent()
+        .handle(agent.id, 30)
+        .expect_err("an entry waits");
+
+    assert_eq!(error, ApplicationError::Conflict(reason.to_owned()));
+    assert_eq!(office.recorder.entries().len(), entries_before);
+    assert_eq!(office.terminals.stopped().len(), 0);
+    assert_eq!(
+        office.agents.status_of(agent.id),
+        Some(AgentStatus::WaitingForInput)
+    );
+    assert_eq!(office.sleep_gate.calls(), ["begin", "end"]);
+}
+
+#[test]
 fn a_stop_that_fails_records_the_failure_and_keeps_the_status() {
     let office = Office::new();
     let (agent, _) = waiting_agent(&office);

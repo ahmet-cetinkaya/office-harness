@@ -1252,7 +1252,8 @@ fn wire_code(error: &HierarchyApplicationError) -> ErrorCode {
         HierarchyApplicationError::Invalid(
             HierarchyError::NotADescendant { .. }
             | HierarchyError::NotRunning { .. }
-            | HierarchyError::Asleep { .. },
+            | HierarchyError::Asleep { .. }
+            | HierarchyError::AsleepCannotContinue { .. },
         )
         | HierarchyApplicationError::Refused(_)
         | HierarchyApplicationError::NotArchived(_) => ErrorCode::Refused,

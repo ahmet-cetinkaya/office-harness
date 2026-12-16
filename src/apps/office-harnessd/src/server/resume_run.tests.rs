@@ -377,6 +377,7 @@ struct FakeSteps {
     lagged_bus: bool,
     finds_person_entry: bool,
     stages_seen: Mutex<Vec<Option<WakeStage>>>,
+    request_actors: Mutex<Vec<Actor>>,
     _folder: tempfile::TempDir,
 }
 
@@ -398,6 +399,7 @@ impl FakeSteps {
             lagged_bus: false,
             finds_person_entry: false,
             stages_seen: Mutex::default(),
+            request_actors: Mutex::default(),
             _folder: folder,
         }
     }
@@ -492,9 +494,13 @@ impl WatchSteps for FakeSteps {
         &self,
         _kind: &str,
         _fields: Map<String, Value>,
-        _actor: Actor,
+        actor: Actor,
     ) -> Response {
         self.record("send_request");
+        self.request_actors
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(actor);
         self.answer
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -550,7 +556,7 @@ impl WatchSteps for FakeSteps {
         self.record("settle");
         let mark = SettleMark::new(ticket, kind);
         let marked = if self.finds_person_entry && scope == SettleScope::DirectiveWake {
-            mark.person_entry();
+            let _joined = mark.person_entry();
             false
         } else {
             mark.settle()
@@ -741,6 +747,39 @@ async fn a_lagged_event_bus_does_not_end_the_directive_wake_early() {
         matches!(last, ResumeResult::NotContinued { .. }),
         "{last:?}"
     );
+}
+
+#[tokio::test]
+async fn a_refused_continue_that_the_person_joined_goes_on_as_a_normal_wake_by_the_office() {
+    let started_answer = Response::success(OWN_REQUEST_ID, json!({"id": "s1", "continued": false}));
+    let steps = FakeSteps::new(vec![by_itself()]).answering(started_answer);
+    let ticket = steps.ticket(directive_cause()).await;
+    let _joined = SettleMark::new(&ticket, SettleKind::BeginSettle).person_entry();
+
+    let result =
+        wake_after_refused_continue_on(&steps, agent(), ticket, "no session".to_owned(), false)
+            .await;
+
+    assert!(result.is_ok(), "the normal start is accepted");
+    assert_eq!(steps.count("send_request"), 1);
+    assert_eq!(
+        *steps.request_actors.lock().expect("actors"),
+        vec![Actor::Office]
+    );
+}
+
+#[tokio::test]
+async fn a_refused_continue_that_nobody_joined_ends_not_continued_when_the_settle_step_failed() {
+    let steps = FakeSteps::new(vec![]);
+    let ticket = steps.ticket(directive_cause()).await;
+
+    let result =
+        wake_after_refused_continue_on(&steps, agent(), ticket, "no session".to_owned(), false)
+            .await;
+
+    assert!(matches!(result, Ok(ResumeResult::NotContinued { .. })));
+    assert_eq!(steps.count("send_request"), 0);
+    assert_eq!(steps.published(), vec![not_continued("no session")]);
 }
 
 #[test]

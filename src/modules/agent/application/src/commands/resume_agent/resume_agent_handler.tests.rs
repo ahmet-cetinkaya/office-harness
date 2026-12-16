@@ -352,6 +352,32 @@ fn an_asleep_agent_wakes_into_its_last_session_and_the_record_is_a_wake_without_
 }
 
 #[test]
+fn a_wake_with_a_detail_keeps_it_in_the_record_and_before_the_new_session_note() {
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "claude", &ExitResult::Signal, AgentStatus::Asleep);
+    office
+        .resume_agent()
+        .wake_with_detail(agent.id, Some(WAKE_DETAIL))
+        .expect("wake");
+    assert_eq!(
+        wake_entries(&office)[0].detail.as_deref(),
+        Some(WAKE_DETAIL)
+    );
+
+    let office = Office::new();
+    let (agent, _) = agent_after(&office, "generic", &ExitResult::Signal, AgentStatus::Asleep);
+    office
+        .resume_agent()
+        .wake_with_detail(agent.id, Some(WAKE_DETAIL))
+        .expect("wake");
+    let detail = wake_entries(&office)[0].detail.clone().expect("detail");
+    assert!(
+        detail.starts_with(&format!("{WAKE_DETAIL}; new session: ")),
+        "{detail}"
+    );
+}
+
+#[test]
 fn a_wake_with_a_cli_that_cannot_continue_starts_a_new_session_with_the_reason() {
     let office = Office::new();
     let (agent, _) = agent_after(&office, "generic", &ExitResult::Signal, AgentStatus::Asleep);

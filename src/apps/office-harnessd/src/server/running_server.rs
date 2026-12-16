@@ -52,9 +52,10 @@ use crate::bootstrap::{
 };
 use crate::bridges::{
     AgentLineBridge, AgentStatusBridge, AnswerBridge, AnswerServices, AnswerWake, BoardJournal,
-    DefinitionAgentSettings, HookStatusBridge, MarkOnlySettler, PersonRefusalJournal,
-    ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal, SharedScheduleTime, SystemClock,
-    SystemScheduleTime, TempEnder, TempEndings, TempHooks, TempLedger,
+    DefinitionAgentSettings, DirectiveWakeServices, DirectiveWakeSettler, HookStatusBridge,
+    PersonRefusalJournal, ScheduleBridge, ScheduleParts, ScheduleTime, SecretJournal,
+    SharedScheduleTime, SystemClock, SystemScheduleTime, TempEnder, TempEndings, TempHooks,
+    TempLedger, WakeRecorder,
 };
 use crate::config::Config;
 use crate::sweep::SweepGate;
@@ -138,9 +139,37 @@ fn resume_context(
         labels: services.hierarchy.schedule_labels.clone(),
         guard: services.hierarchy.resume_guard.clone(),
         book: services.hierarchy.wake_book.clone(),
-        settler: Arc::new(MarkOnlySettler),
+        settler: Arc::new(DirectiveWakeSettler::new(
+            &services.hierarchy.send_directive,
+            wake_recorder(services, events),
+        )),
         sessions: Arc::clone(&services.agent.sessions),
     }
+}
+
+/// Writes the wake entries that the agent module does not write (0059/D10).
+fn wake_recorder(services: &Services, events: &EventHub) -> WakeRecorder {
+    WakeRecorder {
+        journal: services.agent.journal.clone(),
+        events: events.clone(),
+        alerts: services.storage_alerts.clone(),
+        labels: services.hierarchy.schedule_labels.clone(),
+    }
+}
+
+/// Connects the runner that wakes a receiver for a directive or a report: the
+/// queue was built before the services that start a wake.
+fn connect_directive_wakes(services: &Services, context: &ResumeContext, events: &EventHub) {
+    services
+        .hierarchy
+        .directive_wakes
+        .connect(DirectiveWakeServices {
+            resume: context.clone(),
+            handler: &services.hierarchy.send_directive,
+            tree: Arc::clone(&services.hierarchy.tree),
+            sleeping: services.agent.sleep_gate.sleeping(),
+            recorder: wake_recorder(services, events),
+        });
 }
 
 /// The bulk resume of 0013 over `context`.
@@ -571,6 +600,7 @@ impl Server {
         .with_hook_sessions(services.terminal.hook_sessions.clone());
         let hierarchy = hierarchy_gateway(services, &events);
         let context = resume_context(services, &agents, &events, options.resume_check_period);
+        connect_directive_wakes(services, &context, &events);
         let resume = resume_gateway(services, context.clone()).with_sweep_gate(sweep_gate.clone());
         let (shutdown, stopping) = watch::channel(false);
         spawn_process_scan(
