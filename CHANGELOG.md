@@ -29,7 +29,7 @@ First release. office-harness is a self-hosted control room for AI agent CLIs. I
 - Shortcuts that you can change in Settings, a switcher to find an agent by name, and an About view with an update check.
 - Open an agent project folder in your code editor and pick folders with the system folder dialog.
 - Screen reader support and keyboard access across the app.
-- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer from the manual `release` workflow. They are not signed.
+- Linux installers (`.deb` and AppImage), a macOS image, and a Windows installer from the `release` workflow, which attaches them to a draft release for each version tag. They are not signed.
 
 ### Security
 

@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Builds the installers on each OS and keeps them as workflow artifacts. It
-# publishes nothing, uses no secrets, and signs nothing, so the installers are
-# unsigned.
+# Builds the installers on each OS and keeps them as workflow artifacts. A
+# pushed `v*` tag also creates a draft GitHub Release for that tag with the
+# installers and a SHA256SUMS file; a person reviews and publishes the draft.
+# It uses no secrets beyond the workflow token and signs nothing, so the
+# installers are unsigned. A manual run keeps the artifacts only.
 name: release
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -73,3 +78,53 @@ jobs:
             target/release/bundle/dmg/*.dmg
             target/release/bundle/nsis/*.exe
           if-no-files-found: error
+
+  # The only job with write access. It runs for tag pushes only and creates a
+  # draft, so nothing is public until a person publishes it.
+  draft-release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: installers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: installers-*
+          path: installers
+          merge-multiple: true
+
+      # The release notes are the section of CHANGELOG.md for the tag version.
+      - name: Take the release notes from the changelog
+        run: |
+          version="${RELEASE_TAG#v}"
+          awk -v heading="## [${version}]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "CHANGELOG.md has no section for version ${version}." >&2
+            exit 1
+          fi
+
+      - name: Write the checksums
+        working-directory: installers
+        run: sha256sum -- * > SHA256SUMS
+
+      - name: Create the draft release
+        run: |
+          gh release create "$RELEASE_TAG" installers/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --title "office-harness ${RELEASE_TAG#v}" \
+            --notes-file release-notes.md
