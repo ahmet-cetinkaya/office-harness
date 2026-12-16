@@ -1125,8 +1125,12 @@ async fn five_entries_survive_a_restart_a_dismiss_removes_one_and_an_interrupted
         .await;
 
     let stopped = fixture.office.serving.stop().await;
-    fixture.office.serving =
-        serve_again_with(stopped, fixture.office.clis.login_setup(), options(TICK)).await;
+    fixture.office.serving = Box::pin(serve_again_with(
+        stopped,
+        fixture.office.clis.login_setup(),
+        options(TICK),
+    ))
+    .await;
     fixture.client = fixture.office.client().await;
 
     let listed = fixture.temp_list().await;

@@ -1664,7 +1664,12 @@ async fn restart_without_start(world: World) -> StoppedWorld {
 
 impl StoppedWorld {
     async fn start_again(self, time: &'static FakeTime) -> World {
-        let serving = serve_again_with(self.stopped, self.clis.login_setup(), options(time)).await;
+        let serving = Box::pin(serve_again_with(
+            self.stopped,
+            self.clis.login_setup(),
+            options(time),
+        ))
+        .await;
         let office = Office {
             serving,
             clis: self.clis,

@@ -1346,8 +1346,12 @@ impl StoppedTaskOffice {
 
     /// Starts the server again on the same data folder.
     async fn start_again(self) -> TaskOffice {
-        let serving =
-            serve_again_with(self.stopped, self.clis.login_setup(), short_typing_pause()).await;
+        let serving = Box::pin(serve_again_with(
+            self.stopped,
+            self.clis.login_setup(),
+            short_typing_pause(),
+        ))
+        .await;
         let office = Office {
             serving,
             clis: self.clis,
