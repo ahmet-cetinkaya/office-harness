@@ -351,7 +351,12 @@ test("10 edits and 10 deletes each reach the live region with the title and the 
   const kinds = calls.map((call) =>
     call.command === "send_request" ? String(call.args.kind) : call.command,
   );
-  expect(kinds.filter((kind) => !kind.startsWith("board."))).toEqual([]);
+  // The running icon that the app sets once at launch (0071) can land late.
+  expect(
+    kinds.filter(
+      (kind) => !kind.startsWith("board.") && kind !== "set_app_icon",
+    ),
+  ).toEqual([]);
   expect(await keptCards(page)).toHaveLength(0);
 });
 

@@ -78,7 +78,12 @@ test("an agent's create, edit, move, and delete show with the agent as the chang
   const kinds = calls.map((call) =>
     call.command === "send_request" ? String(call.args.kind) : call.command,
   );
-  expect(kinds.filter((kind) => !kind.startsWith("board."))).toEqual([]);
+  // The running icon that the app sets once at launch (0071) can land late.
+  expect(
+    kinds.filter(
+      (kind) => !kind.startsWith("board.") && kind !== "set_app_icon",
+    ),
+  ).toEqual([]);
 });
 
 test("a card shows who changed it last, and 5 of 5 cards of an agent keep its name after the agent is deleted (0030/SC-005)", async ({
